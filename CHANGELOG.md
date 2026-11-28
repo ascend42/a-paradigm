@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- **Gnomon: set up a mod's MCP server from your Claude Code config** (T-2026-11-28-001). A mod whose server is not set up now says so in the Mods panel, in Settings › MCP servers and in the session ("gm_gnomon_neurons isn't set up, so this session doesn't have it"). One press, **Set up from your Claude Code config**, copies the matching server from your `~/.claude.json` or plugin into the mod's launch, on one card you allow in the stack. **Review first** shows what would be copied. Values never leave the kernel: the card and status show names only. `gnomon mod config <mod> --from-claude` is the terminal form.
+- **Gnomon: a mod's launch can no longer be rewritten by a session.** The command and script paths of a mod launch override are write-denied in every session, as enabled MCP servers already were.
+- **Gnomon: a secret-looking argument is refused** when you set a mod's launch, because the card would print it.
+- **Gnomon: the Mods panel shows the launch in force**, not the manifest's default, and hides secret-looking arguments.
+- A mod server that fails to start now reads "neurons failed to start in this session · Gnomon can't see why from here" in the session, with **Open Mods**, instead of the model guessing why. A setup card that is waiting says so, with **Show the card**.
+- `gnomon mod config --from-claude` takes a server without being named only when it is safe in one press; otherwise it lists the candidates and asks you to name one.
+
 ### Changed
 - **Gnomon: every mod's MCP server now runs outside the session, in its own sandbox, and Neurons can write its vault** (`#mod-mcp-relay`, `#mod-mcp-sandbox`, `#mcp-write-roots`, `#mcp-passthrough`, `#neurons-mod`; T-2026-11-28-004). The session reaches each mod server through an SDK relay under the same name. The kernel starts the server under a new `mod-mcp` profile (v1). Env values no longer land in the session's `mcp.json`. A mod may declare `config.writeEnv`, and a first-party mod may declare `config.credentials: ['git']`. The vault is pinned when you approve the card: it must be strictly inside your home folder or on a local drive under `/Volumes`. Only the server can write it, and agents change it only through its tools. Each request times out after 5 minutes. Neurons 1.2.0 declares its vault and git sign-in, and its first-party pin moves; the 1.1.0 pin stays, so an existing install keeps its tier until you approve its Update card. The override store moves to `gnomon-mcp-overrides:v3` and still reads v2. The session profile is unchanged (v9). Before release, the Neurons-side `Vault.abs` containment fix (a-neurons, T-2026-11-28-005) must ship.
 
