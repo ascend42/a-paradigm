@@ -23,7 +23,7 @@
     "context"
   ],
   "dependencies": {
-    "@a-company/gnomon": "8.2.1",
+    "@a-company/gnomon": "8.2.2",
     "@a-company/paradigm-logger": "*",
     "@a-company/portal-core": "*",
     "@a-company/premise-core": "*",

@@ -5,7 +5,23 @@ All notable changes to Paradigm will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [8.2.2] — 2026-11-29
+
+A Gnomon fix release. Mod MCP servers now run in their own sandbox, outside the session, so Neurons works in a session and can write its vault. A mod whose server isn't set up can be set up in one press from your Claude Code config. You can remove a session from the sidebar, with undo. The session sandbox moves to v10, which closes a way a session could plant git hooks in a nested repo; that gap was already in 8.2.1 and earlier. The rest are kernel and GUI follow-ups to 8.2.
+
+**Requires:** for the Neurons and Constellation mods, a-neurons 0.1.1 (main) and a-constellation (main). Under Gnomon, start the Constellation app outside the session; a server in a session's sandbox never starts it.
+
+**Changes you may notice:**
+- Inside a session you can no longer write a nested repo's git config (`git config`, `push -u`, `remote add`), commit in a nested repo's linked worktree, or run `git worktree add` on the session's own repo. Gnomon's own git actions still do these.
+- Neurons asks you once to re-approve its update (mod 1.2.0), because it now declares its vault folder and git sign-in.
+- A mod server whose code sits inside a folder your session can change is refused. Run it from outside the session's folders.
+- Remote changes to hidden files in the vault, such as `.obsidian`, are no longer pulled in the background. They wait for `neurons sync` in your terminal, which lists them and asks first.
+
+### Added
+- **Gnomon: remove a session from the sidebar, with undo** (`#session-names`, T-2026-11-28-002). One press removes an ended session; the row turns into "Removed · Undo" for 8 seconds, and "▸ Removed" lists removed sessions with Restore. A running session offers "Stop and remove": the first press moves focus there, the second stops it, and the row then reads "Stopped and removed · Show again". Resuming a removed session shows it again. Only the owner can remove a session, and the kernel refuses one that is live or still starting. Cards and counts are never filtered. `gnomon session hide|unhide <hsid>` is the terminal form. On the way, renaming from the session list works again (it never opened), and a double click now renames.
+
+### Changed
+- **Gnomon: every mod's MCP server now runs outside the session, in its own sandbox, and Neurons can write its vault** (`#mod-mcp-relay`, `#mod-mcp-sandbox`, `#mcp-write-roots`, `#mcp-passthrough`, `#neurons-mod`; T-2026-11-28-004). The session reaches each mod server through an SDK relay under the same name. The kernel starts the server under a new `mod-mcp` profile (v1). Env values no longer land in the session's `mcp.json`. A mod may declare `config.writeEnv`, and a first-party mod may declare `config.credentials: ['git']`. The vault is pinned when you approve the card: it must be strictly inside your home folder or on a local drive under `/Volumes`. Only the server can write it, and agents change it only through its tools. Each request times out after 5 minutes. Neurons 1.2.0 declares its vault and git sign-in, and its first-party pin moves; the 1.1.0 pin stays, so an existing install keeps its tier until you approve its Update card. The override store moves to `gnomon-mcp-overrides:v3` and still reads v2. The session profile moves to v10: a nested repo's git control files below a session folder are now write-protected (its files and commits are not), which also closes a way a session could plant a hook you later ran. It pairs with the Neurons-side `Vault.abs` containment fix in a-neurons 0.1.1 (T-2026-11-28-005).
 
 ### Fixed
 
@@ -32,9 +48,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Gnomon board: the two upward "+k" menus are one component** (`#gui-up-menu`, T-2026-11-27-004). The notices' +k and the hands foot's +k share their placement and keys (`ui/up-menu.ts`), written into the design record as `components.menu.upward`. The notices' menu now also moves between rows with ↑ ↓, and ↑ from the first row returns to +k.
 - **Gnomon: the chat head gives the session title room at a 1024 window** (`#gui-chat-head-fit`, T-2026-11-28-007). The title is no longer cut to "Totals a…" by the model and run mode keys: on a narrow head the project shows as its colour swatch (its name in the swatch's tooltip and still read by screen readers), and the keys keep their words.
 - **Gnomon: a mod server that floods its stderr no longer slows the relay** (`#mod-mcp-relay`). Redacting URL credentials re-scanned every line from each letter, so 8 MiB of stderr took seconds to drain; it now takes milliseconds, and every URL's credentials are still removed.
-
-### Changed
-- **Gnomon: every mod's MCP server now runs outside the session, in its own sandbox, and Neurons can write its vault** (`#mod-mcp-relay`, `#mod-mcp-sandbox`, `#mcp-write-roots`, `#mcp-passthrough`, `#neurons-mod`; T-2026-11-28-004). The session reaches each mod server through an SDK relay under the same name. The kernel starts the server under a new `mod-mcp` profile (v1). Env values no longer land in the session's `mcp.json`. A mod may declare `config.writeEnv`, and a first-party mod may declare `config.credentials: ['git']`. The vault is pinned when you approve the card: it must be strictly inside your home folder or on a local drive under `/Volumes`. Only the server can write it, and agents change it only through its tools. Each request times out after 5 minutes. Neurons 1.2.0 declares its vault and git sign-in, and its first-party pin moves; the 1.1.0 pin stays, so an existing install keeps its tier until you approve its Update card. The override store moves to `gnomon-mcp-overrides:v3` and still reads v2. The session profile moves to v10: a nested repo's git control files below a session folder are now write-protected (its files and commits are not), which also closes a way a session could plant a hook you later ran. Before release, the Neurons-side `Vault.abs` containment fix (a-neurons, T-2026-11-28-005) must ship.
 
 ## [8.2.1] — 2026-11-28
 
