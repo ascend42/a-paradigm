@@ -7,9 +7,9 @@
     "note": "Commands were run read-only in the main checkout. The dossier was measured the same day at 53b5a636; values that moved are noted on the fact."
   },
   "excerpts_pinned_to": {
-    "branch": "feat/hero-pages",
-    "commit": "6f29f25aea36ca64642cac0032e1ee5792f15033",
-    "note": "Re-pinned by the builder on 2026-11-23. Every excerpt, capture link and source link points at this commit; stamp.mjs reads the files as they are there."
+    "branch": "main",
+    "commit": "011817dac849245d59698499d9e0851d10adf800",
+    "note": "Re-pinned by the builder on 2026-11-30 from 6f29f25a (feat/hero-pages) to main at 8.2.3, so the lately rows can cite the 8.2.x releases. Every path:line reference was checked against the new commit and moved where its lines moved; CHANGELOG.md moved down 208 lines. Notes that record a discrepancy in README.md:6, :54, :91 and packages/gnomon/README.md:19 describe those files at 6f29f25a; those lines have since been corrected. Every excerpt, capture link and source link points at this commit; stamp.mjs reads the files as they are there."
   },
   "stale_after_days": 90,
   "kinds": [
@@ -121,7 +121,7 @@
         "tokens": 30000
       },
       "claim": "was the tool list before 7.13.0 (about 134 tools, about 30k tokens).",
-      "source": "CHANGELOG.md:441",
+      "source": "CHANGELOG.md:649",
       "measured": "2026-09-29",
       "kind": "recorded earlier",
       "standing": "built",
@@ -135,7 +135,7 @@
       "measured": "2026-11-23",
       "kind": "verified today",
       "standing": "built",
-      "note": "README.md:91 says 13 and CHANGELOG.md:445 says 12. The code says 14."
+      "note": "README.md:91 says 13 and CHANGELOG.md:653 says 12. The code says 14."
     },
     {
       "id": "paradigm.audit-vulns",
@@ -205,7 +205,7 @@
       "id": "paradigm.stop-hook-fix",
       "value": "about 1 s",
       "claim": "is how long the Stop hook takes since 7.15.2. Before that it hit its 30 s timeout, so its checks did not run to the end.",
-      "source": "CHANGELOG.md:311",
+      "source": "CHANGELOG.md:519",
       "measured": "2026-10-22",
       "kind": "recorded earlier",
       "standing": "built"
@@ -234,7 +234,7 @@
       "id": "paradigm.ripple-false-safe",
       "value": "0 dependents and \"safe to proceed\"",
       "claim": "is what paradigm_ripple reported for a gate that was in use, until 7.15.0 fixed it.",
-      "source": "CHANGELOG.md:347",
+      "source": "CHANGELOG.md:555",
       "measured": "2026-10-14",
       "kind": "recorded earlier",
       "standing": "built"
@@ -243,7 +243,7 @@
       "id": "paradigm.gates-for-route",
       "value": "empty list",
       "claim": "is what paradigm_gates_for_route returns today: it cannot see the routes in portal.yaml.",
-      "source": "CHANGELOG.md:301; task T-2026-10-22-002 (open)",
+      "source": "CHANGELOG.md:509; task T-2026-10-22-002 (open)",
       "measured": "2026-10-24",
       "kind": "recorded earlier",
       "standing": "in progress"
@@ -329,7 +329,7 @@
       "id": "paradigm.learning-gate",
       "value": "two confirmed scenario runs, by a different agent",
       "claim": "is what a certified learning needs before it counts as survived, since 8.1.1.",
-      "source": "CHANGELOG.md:51",
+      "source": "CHANGELOG.md:259",
       "measured": "2026-11-04",
       "kind": "design, not measured",
       "standing": "in progress",
@@ -440,7 +440,7 @@
         "purpose-core": 11
       },
       "claim": "tests passed at 7.15.0.",
-      "source": "CHANGELOG.md:371",
+      "source": "CHANGELOG.md:579",
       "measured": "2026-10-14",
       "kind": "recorded earlier",
       "standing": "built",
@@ -450,7 +450,7 @@
       "id": "paradigm.security-fixes",
       "value": "8.0.4",
       "claim": "fixed command injection through file names, found by the project's own security review. Versions up to 8.0.4 had it.",
-      "source": "CHANGELOG.md:157",
+      "source": "CHANGELOG.md:365",
       "measured": "2026-10-28",
       "kind": "recorded earlier",
       "standing": "built"
@@ -507,7 +507,7 @@
       "value": 32,
       "unit": "threats",
       "claim": "threats are listed in the spec, each with what is still exposed.",
-      "source": "docs/specs/gnomon.md:1887-1923",
+      "source": "docs/specs/gnomon.md:1983-2019",
       "measured": "2026-11-23",
       "kind": "verified today",
       "standing": "built"
@@ -552,7 +552,7 @@
       "value": 7,
       "unit": "days",
       "claim": "days from the first package commit (2026-10-17) to the first npm release (8.0.2, 2026-10-24).",
-      "source": ".paradigm/research/hero-pages/evidence-dossier.md (3B, G8); CHANGELOG.md:212",
+      "source": ".paradigm/research/hero-pages/evidence-dossier.md (3B, G8); CHANGELOG.md:420",
       "measured": "2026-11-23",
       "kind": "recorded earlier",
       "standing": "built",
@@ -631,7 +631,7 @@
       "id": "gnomon.spend",
       "value": "measures and does not enforce",
       "claim": "is how the changelog describes the budget meter. Gnomon shows spending. It does not cap it.",
-      "source": "CHANGELOG.md:235; docs/specs/gnomon.md:1893",
+      "source": "CHANGELOG.md:443; docs/specs/gnomon.md:1989",
       "measured": "2026-10-24",
       "kind": "recorded earlier",
       "standing": "untested or not built",
@@ -641,7 +641,7 @@
       "id": "gnomon.helper-caller",
       "value": "not built",
       "claim": "The Mac helper does not yet check which program calls it. Every signature still needs Touch ID or your password.",
-      "source": "CHANGELOG.md:298; README.md:69",
+      "source": "CHANGELOG.md:506; README.md:91",
       "measured": "2026-10-24",
       "kind": "recorded earlier",
       "standing": "untested or not built"
@@ -650,7 +650,7 @@
       "id": "gnomon.platform",
       "value": "Apple silicon, macOS 15 or later",
       "claim": "is the only platform Gnomon runs on. Intel, Windows and Linux are refused.",
-      "source": "CHANGELOG.md:295; README.md:64",
+      "source": "CHANGELOG.md:503; README.md:86",
       "measured": "2026-10-24",
       "kind": "recorded earlier",
       "standing": "built"
@@ -659,7 +659,7 @@
       "id": "gnomon.loops",
       "value": "off in release builds",
       "claim": "Loops are specified and switched off in the app you install.",
-      "source": "CHANGELOG.md:130",
+      "source": "CHANGELOG.md:338",
       "measured": "2026-10-29",
       "kind": "recorded earlier",
       "standing": "untested or not built"
@@ -673,7 +673,7 @@
         "Node 24 or later"
       ],
       "claim": "are the four requirements. Gnomon refuses API-key billing.",
-      "source": "README.md:62-67",
+      "source": "README.md:84-89",
       "measured": "2026-11-23",
       "kind": "verified today",
       "standing": "built",
@@ -684,7 +684,7 @@
       "value": 2,
       "unit": "prompts",
       "claim": "Touch ID or password prompts during setup.",
-      "source": "README.md:47; CHANGELOG.md:231",
+      "source": "README.md:69; CHANGELOG.md:439",
       "measured": "2026-11-23",
       "kind": "recorded earlier",
       "standing": "built"
@@ -698,7 +698,7 @@
         "other credential stores"
       ],
       "claim": "are denied to every session by the sandbox profile.",
-      "source": "CHANGELOG.md:238; docs/specs/gnomon.md:1936-1946",
+      "source": "CHANGELOG.md:446; docs/specs/gnomon.md:2032-2042",
       "measured": "2026-10-24",
       "kind": "recorded earlier",
       "standing": "built",
@@ -823,7 +823,7 @@
       "id": "warpline.field-test",
       "value": "not run",
       "claim": "The field test written down in advance has not been run.",
-      "source": "CHANGELOG.md:686; docs/guides/warpline-field-test-runbook.md:3",
+      "source": "CHANGELOG.md:894; docs/guides/warpline-field-test-runbook.md:3",
       "measured": "2026-08-24",
       "kind": "recorded earlier",
       "standing": "untested or not built"
@@ -887,7 +887,7 @@
       "id": "warpline.tests-recorded",
       "value": "1328 to 1330 of 1333",
       "claim": "tests passed at 7.15.0; the failures were 60-second timeouts under load.",
-      "source": "CHANGELOG.md:372",
+      "source": "CHANGELOG.md:580",
       "measured": "2026-10-14",
       "kind": "recorded earlier",
       "standing": "built",
@@ -897,7 +897,7 @@
       "id": "warpline.fabric-branch",
       "value": "warpline/fabric",
       "claim": "is the protected git branch where Warpline 0.3.0 keeps its record, with verified adoption on a fresh clone.",
-      "source": "CHANGELOG.md:26",
+      "source": "CHANGELOG.md:234",
       "measured": "2026-11-06",
       "kind": "recorded earlier",
       "standing": "built"
@@ -991,7 +991,7 @@
         {
           "state": "built",
           "what": "Hooks and enforcement levels. Off by default; you choose minimal, balanced or strict",
-          "evidence": "loader.ts:21; CHANGELOG.md:311",
+          "evidence": "loader.ts:21; CHANGELOG.md:519",
           "facts": [
             "paradigm.enforcement-default",
             "paradigm.stop-hook-fix"
@@ -1017,7 +1017,7 @@
         {
           "state": "in progress",
           "what": "Looking up the gates for a route: the tool returns an empty list today",
-          "evidence": "CHANGELOG.md:301; task T-2026-10-22-002 is open",
+          "evidence": "CHANGELOG.md:509; task T-2026-10-22-002 is open",
           "facts": [
             "paradigm.gates-for-route"
           ]
@@ -1025,7 +1025,7 @@
         {
           "state": "in progress",
           "what": "Gated learning: the rules are built (8.1.1); nothing has passed through them on this repo",
-          "evidence": "CHANGELOG.md:51; paradigm doctor",
+          "evidence": "CHANGELOG.md:259; paradigm doctor",
           "facts": [
             "paradigm.learning-gate",
             "paradigm.learning-survival"
@@ -1156,7 +1156,7 @@
         {
           "state": "built",
           "what": "The decision stack: requests arrive as cards, silence means deny, each answer is signed",
-          "evidence": "CHANGELOG.md:231-238; packages/gnomon/test/approval-broker.test.ts (named, not run by us today)"
+          "evidence": "CHANGELOG.md:439-446; packages/gnomon/test/approval-broker.test.ts (named, not run by us today)"
         },
         {
           "state": "built",
@@ -1169,7 +1169,7 @@
         {
           "state": "built",
           "what": "Sandboxed sessions: credential folders denied",
-          "evidence": "CHANGELOG.md:238; packages/gnomon/test/session-sandbox.test.ts (named, not run by us today)",
+          "evidence": "CHANGELOG.md:446; packages/gnomon/test/session-sandbox.test.ts (named, not run by us today)",
           "facts": [
             "gnomon.sandbox-denies"
           ]
@@ -1182,12 +1182,12 @@
         {
           "state": "built",
           "what": "Local models with tools, under the same cards",
-          "evidence": "CHANGELOG.md:75"
+          "evidence": "CHANGELOG.md:283"
         },
         {
           "state": "built",
           "what": "A published threat list with what is still exposed for each",
-          "evidence": "docs/specs/gnomon.md:1887-1923",
+          "evidence": "docs/specs/gnomon.md:1983-2019",
           "facts": [
             "gnomon.threats"
           ]
@@ -1219,7 +1219,7 @@
         {
           "state": "in progress",
           "what": "Windows: tested in CI and probes, not shipped",
-          "evidence": "CHANGELOG.md:295; .github/workflows/gnomon.yml:45",
+          "evidence": "CHANGELOG.md:503; .github/workflows/gnomon.yml:45",
           "facts": [
             "gnomon.ci-matrix"
           ]
@@ -1227,7 +1227,7 @@
         {
           "state": "untested",
           "what": "Loops: specified, off in the app you install",
-          "evidence": "CHANGELOG.md:130",
+          "evidence": "CHANGELOG.md:338",
           "facts": [
             "gnomon.loops"
           ]
@@ -1243,7 +1243,7 @@
         {
           "state": "not built",
           "what": "A spending cap. Gnomon meters spending and does not stop it",
-          "evidence": "CHANGELOG.md:235; docs/specs/gnomon.md:1893",
+          "evidence": "CHANGELOG.md:443; docs/specs/gnomon.md:1989",
           "facts": [
             "gnomon.spend"
           ]
@@ -1251,7 +1251,7 @@
         {
           "state": "not built",
           "what": "The helper checking which program calls it",
-          "evidence": "CHANGELOG.md:298",
+          "evidence": "CHANGELOG.md:506",
           "facts": [
             "gnomon.helper-caller"
           ]
@@ -1259,12 +1259,12 @@
         {
           "state": "not built",
           "what": "Spawning from contracts, kernel linking, CI signing: specified, not built",
-          "evidence": "CHANGELOG.md:302"
+          "evidence": "CHANGELOG.md:510"
         },
         {
           "state": "not built",
           "what": "Intel Macs and Linux: refused. Windows is under In progress",
-          "evidence": "CHANGELOG.md:295",
+          "evidence": "CHANGELOG.md:503",
           "facts": [
             "gnomon.platform"
           ]
@@ -1294,7 +1294,7 @@
         {
           "state": "built",
           "what": "The command line: init, orient, and the save cycle (fork, propose, admit)",
-          "evidence": "CHANGELOG.md:13 (the agent guide names the save cycle); CHANGELOG.md:14 (warpline orient); warpline --help",
+          "evidence": "CHANGELOG.md:221 (the agent guide names the save cycle); CHANGELOG.md:222 (warpline orient); warpline --help",
           "facts": [
             "warpline.commands"
           ]
@@ -1310,7 +1310,7 @@
         {
           "state": "built",
           "what": "The record kept on its own protected git branch, with verified adoption on a fresh clone",
-          "evidence": "CHANGELOG.md:26 (Warpline 0.3.0)",
+          "evidence": "CHANGELOG.md:234 (Warpline 0.3.0)",
           "facts": [
             "warpline.fabric-branch"
           ]
@@ -1335,12 +1335,12 @@
         {
           "state": "untested",
           "what": "Whether an agent with no prior knowledge can use it from the shipped guide alone",
-          "evidence": "CHANGELOG.md:20 (the F4 cold-agent runs are set up); no result is recorded"
+          "evidence": "CHANGELOG.md:228 (the F4 cold-agent runs are set up); no result is recorded"
         },
         {
           "state": "untested",
           "what": "The field test we wrote down in advance",
-          "evidence": "not run; CHANGELOG.md:686",
+          "evidence": "not run; CHANGELOG.md:894",
           "facts": [
             "warpline.field-test"
           ]
@@ -1478,8 +1478,8 @@
     "gnomon.threat-row-3": {
       "path": "docs/specs/gnomon.md",
       "lines": [
-        1893,
-        1893
+        1989,
+        1989
       ],
       "used_in": [
         "gnomon.md section 2, row 3"
@@ -1566,57 +1566,54 @@
     "capture": "pages/captures/lately.txt",
     "paradigm": [
       {
+        "version": "8.2.3",
+        "date": "2026-11-29",
+        "line": 26,
+        "lead": "Gnomon: click approvals on macOS"
+      },
+      {
+        "version": "8.2.2",
+        "date": "2026-11-29",
+        "line": 56,
+        "lead": "Gnomon: every mod's MCP server now runs outside the session, in its own sandbox"
+      },
+      {
+        "version": "8.2.1",
+        "date": "2026-11-28",
+        "line": 89,
+        "lead": "8.2.0's platform package carried a stale 8.0.0 app, so `gnomon` refused to update"
+      },
+      {
+        "version": "8.2.0",
+        "date": "2026-11-27",
+        "line": 96,
+        "lead": "What Paradigm says about itself in the first hour is now true."
+      },
+      {
         "version": "8.1.3",
         "date": "2026-11-12",
-        "line": 10,
+        "line": 218,
         "lead": "Agents now know when a project uses Warpline."
-      },
-      {
-        "version": "8.1.2",
-        "date": "2026-11-06",
-        "line": 26,
-        "lead": "Commits no longer leave your tree dirty."
-      },
-      {
-        "version": "8.1.1",
-        "date": "2026-11-04",
-        "line": 51,
-        "lead": "The learning loop now tells the truth about what it knows.",
-        "moved": "gated learning: design -> in progress"
-      },
-      {
-        "version": "8.0.3",
-        "date": "2026-10-24",
-        "line": 206,
-        "lead": "A clean `npm audit` for anyone installing Paradigm.",
-        "moved": "clean audit: in progress -> built"
-      },
-      {
-        "version": "7.15.2",
-        "date": "2026-10-22",
-        "line": 311,
-        "lead": "The Stop hook finishes in about 1 s, and read-only commands write nothing.",
-        "moved": "hooks: in progress -> built"
       }
     ],
     "gnomon": [
       {
         "version": "8.1.0",
         "date": "2026-10-29",
-        "line": 75,
+        "line": 283,
         "lead": "Local models in Gnomon can use tools, and you stay in charge of every one."
       },
       {
         "version": "8.0.2",
         "date": "2026-10-24",
-        "line": 231,
+        "line": 439,
         "lead": "Gnomon, the Paradigm 8.0 kernel, ships as a signed Mac app installed through npm.",
         "moved": "the app: not built -> built"
       },
       {
         "version": "8.0.2",
         "date": "2026-10-24",
-        "line": 214,
+        "line": 422,
         "lead": "Gnomon 8.0 for testers, with loops switched off for this round."
       }
     ],
@@ -1624,22 +1621,22 @@
       {
         "version": "0.3.1 (in Paradigm 8.1.3)",
         "date": "2026-11-12",
-        "line": 10,
+        "line": 218,
         "lead": "Agents now know when a project uses Warpline."
       },
       {
         "version": "0.3.0 (in Paradigm 8.1.2)",
         "date": "2026-11-06",
-        "line": 26,
+        "line": 234,
         "lead": "Commits no longer leave your tree dirty."
       }
     ],
     "hub": [
-      "paradigm 8.1.3",
-      "paradigm 8.1.2",
-      "paradigm 8.1.1"
+      "paradigm 8.2.3",
+      "paradigm 8.2.2",
+      "paradigm 8.2.1"
     ],
-    "note": "The hub wants the three most recent releases across the products. The three most recent changelog entries are all Paradigm releases; 8.1.3 and 8.1.2 carried Warpline 0.3.1 and 0.3.0. The most recent Gnomon release is 8.1.0 (2026-10-29), the fourth entry. Warpline has no changelog of its own."
+    "note": "The hub wants the three most recent releases across the products. The three most recent changelog entries are all Paradigm releases, and all three are mostly Gnomon fixes: Gnomon ships inside Paradigm releases. The rows are capped at five, the most the Paradigm page shows. Warpline has no changelog of its own."
   },
   "placeholders": [
     {
@@ -1773,15 +1770,15 @@
     "_note": "Structural references that appear in page prose and hold a digit: a release, a level, a requirement. Each names where it is written down. Stamped with <!-- ref:id -->.",
     "release.tool-budget": {
       "value": "7.13.0",
-      "source": "CHANGELOG.md:441"
+      "source": "CHANGELOG.md:649"
     },
     "release.gated-learning": {
       "value": "8.1.1",
-      "source": "CHANGELOG.md:51"
+      "source": "CHANGELOG.md:259"
     },
     "release.ripple-fix": {
       "value": "7.15.0",
-      "source": "CHANGELOG.md:347"
+      "source": "CHANGELOG.md:555"
     },
     "study.paradigm-version": {
       "value": "v2",
@@ -1804,7 +1801,7 @@
       "source": ".atelier/sessions/2026-11-23-hero-pages/DIRECTION.md (the levels table); pages/content/learn.md"
     },
     "hub.fit-sources": {
-      "value": ".paradigm/research/hero-pages/evidence-dossier.md, section 7; CHANGELOG.md:209; CHANGELOG.md:231; .paradigm/research/hero-pages/teaching-audit.md:81",
+      "value": ".paradigm/research/hero-pages/evidence-dossier.md, section 7; CHANGELOG.md:417; CHANGELOG.md:439; .paradigm/research/hero-pages/teaching-audit.md:81",
       "source": "pages/content/hub.md (the provenance line for \"How the three fit\")"
     },
     "repo.slug": {
@@ -1812,7 +1809,7 @@
       "source": "pages/build/pages.json (repo); README.md"
     },
     "gnomon.proof-stack": {
-      "value": "CHANGELOG.md:231; packages/gnomon/test/approval-broker.test.ts",
+      "value": "CHANGELOG.md:439; packages/gnomon/test/approval-broker.test.ts",
       "source": "facts standing.gnomon.ledger; pages/content/gnomon.md"
     },
     "gnomon.proof-log": {
@@ -1820,7 +1817,7 @@
       "source": "facts standing.gnomon.ledger; pages/content/gnomon.md"
     },
     "gnomon.proof-sandbox": {
-      "value": "CHANGELOG.md:238; packages/gnomon/test/session-sandbox.test.ts",
+      "value": "CHANGELOG.md:446; packages/gnomon/test/session-sandbox.test.ts",
       "source": "facts standing.gnomon.ledger; pages/content/gnomon.md"
     },
     "gnomon.desk-source": {
@@ -1840,7 +1837,7 @@
       "source": "pages/content/warpline.md section 3"
     },
     "learn.p2-evidence": {
-      "value": "packages/paradigm/src/core/ide-adapters/claude.ts:110",
+      "value": "packages/paradigm/src/core/ide-adapters/claude.ts:111",
       "source": "pages/content/learn.md; .paradigm/research/hero-pages/teaching-audit.md"
     },
     "learn.p3-evidence": {
@@ -1860,7 +1857,7 @@
       "source": "pages/content/learn.md; .paradigm/research/hero-pages/teaching-audit.md"
     },
     "learn.p7-evidence": {
-      "value": "docs/guides/agents.md:79",
+      "value": "docs/guides/agents.md:83",
       "source": "pages/content/learn.md; .paradigm/research/hero-pages/teaching-audit.md"
     },
     "learn.p8-quote": {
@@ -1868,15 +1865,15 @@
       "source": "paradigm enforcement status on this repo; pages/captures/counts.txt"
     },
     "learn.p10-evidence": {
-      "value": "packages/paradigm/src/core/ide-adapters/claude.ts:118",
+      "value": "packages/paradigm/src/core/ide-adapters/claude.ts:119",
       "source": "pages/content/learn.md; .paradigm/research/hero-pages/teaching-audit.md"
     },
     "learn.p11-evidence": {
-      "value": "packages/paradigm/src/core/ide-adapters/index.ts:308-322",
+      "value": "packages/paradigm/src/core/ide-adapters/index.ts:314-328",
       "source": "pages/content/learn.md; .paradigm/research/hero-pages/teaching-audit.md"
     },
     "learn.p12-evidence": {
-      "value": "packages/paradigm/src/core/ide-adapters/claude.ts:157-169",
+      "value": "packages/paradigm/src/core/ide-adapters/claude.ts:148-160",
       "source": "pages/content/learn.md; .paradigm/research/hero-pages/teaching-audit.md"
     },
     "learn.guide-default": {
