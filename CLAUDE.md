@@ -45,6 +45,13 @@ Use these prefixes in documentation and commits:
 - **Logging:** Library code (packages/paradigm-mcp, packages/sentinel, etc.) — use Paradigm logger, never console.log
 - **CLI output:** CLI commands (packages/paradigm/src/commands/) — use the `packages/paradigm/src/utils/cli-output.ts` helpers (`out()`, `success()`, `warn()`, `error()`, `dim()`, `header()`, `kv()`, `json()`) for user-facing output. Raw console.log is acceptable but helpers are preferred for consistency
 
+## Running tests
+
+- `npm run test:gnomon` is the default Gnomon run. Real-Chrome tests skip in it.
+- Run `npm run test:browser` before a GUI, board or CSP PR. It runs every real-Chrome test (`GNOMON_BROWSER_TESTS=1`).
+- `npm run test:perf` runs the speed falsifiers on demand. They are not in CI.
+- CI path-filters by package: `.github/workflows/gnomon.yml` (the Chrome board jobs and P12 run only for GUI, board or CSP paths, and on every push to `main`) and `.github/workflows/paradigm-ci.yml` (paradigm, paradigm-mcp, sentinel, warpline, root typecheck).
+
 ## UI Design Systems (Atelier)
 
 - **Gnomon console** (`packages/gnomon-gui/{src,static}`, `packages/gnomon-wrapper/static`, `packages/gnomon-mods/workshop`) is governed by `.atelier/systems/gnomon/design-system.yaml`, `.atelier/systems/gnomon/DESIGN.md` and `.atelier/systems/gnomon/specimen.html`. Gnomon is desktop-only for now.

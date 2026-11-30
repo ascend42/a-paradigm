@@ -1,0 +1,191 @@
+# Paradigm CI: the 7.x/8.x packages outside Gnomon (paradigm CLI, paradigm-mcp, sentinel, warpline) and the root
+# typecheck, on ubuntu, Node 24 (the floor for every package).
+#
+# Re-enabled T-2026-11-30-003 (TD-2026-11-30-757). This file was ci.yml, disabled by hand on 2026-02-04 after every
+# push that week failed (pre-v2 TypeScript debt, cleared 2026-02-06 in d7f807dd9: 171 errors to 0). The suites pass on
+# main today. It is a NEW file name so it runs: the old ci.yml workflow entry stays disabled in the repo settings.
+# Gnomon's suites run in gnomon.yml, never here.
+#
+# Path filters: a `changes` job decides which suites a PR needs; a suite with nothing changed is SKIPPED (a skipped
+# job or step reports success, so no check is ever left pending). Each list is the package plus its workspace
+# dependency closure (package.json dependencies), the lock and this workflow. Every push to main runs everything.
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  changes:
+    name: changes
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: read
+    outputs:
+      paradigm: ${{ github.event_name == 'push' && 'true' || steps.f.outputs.paradigm }}
+      mcp: ${{ github.event_name == 'push' && 'true' || steps.f.outputs.mcp }}
+      sentinel: ${{ github.event_name == 'push' && 'true' || steps.f.outputs.sentinel }}
+      warpline: ${{ github.event_name == 'push' && 'true' || steps.f.outputs.warpline }}
+      typecheck: ${{ github.event_name == 'push' && 'true' || steps.f.outputs.typecheck }}
+      any: ${{ github.event_name == 'push' && 'true' || steps.f.outputs.paradigm == 'true' || steps.f.outputs.mcp == 'true' || steps.f.outputs.sentinel == 'true' || steps.f.outputs.typecheck == 'true' }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - uses: dorny/paths-filter@de90cc6fb38fc0963ad72b210f1f284cd68cea36 # v3.0.2
+        id: f
+        with:
+          filters: |
+            shared: &shared
+              - 'package.json'
+              - 'package-lock.json'
+              - 'tsconfig.base.json'
+              - '.github/workflows/paradigm-ci.yml'
+              - '.github/actions/**'
+            core: &core
+              - 'packages/logger/**'
+              - 'packages/university-core/**'
+              - 'packages/purpose/core/**'
+              - 'packages/portal/core/**'
+              - 'packages/probe/core/**'
+              - 'packages/premise/core/**'
+            sentinel:
+              - *shared
+              - 'packages/sentinel/**'
+              - 'packages/logger/**'
+            mcp:
+              - *shared
+              - *core
+              - 'packages/paradigm-mcp/**'
+              - 'packages/sentinel/**'
+              - 'packages/gnomon/src/**'
+              - 'packages/gnomon-contracts/src/**'
+            paradigm:
+              - *shared
+              - *core
+              - 'packages/paradigm/**'
+              - 'packages/paradigm-mcp/**'
+              - 'packages/sentinel/**'
+              - 'packages/gnomon/src/**'
+              - 'packages/gnomon-contracts/src/**'
+            typecheck:
+              - *shared
+              - *core
+              - 'packages/paradigm/**'
+              - 'packages/paradigm-mcp/**'
+              - 'packages/sentinel/**'
+              - 'packages/gnomon/src/**'
+              - 'packages/gnomon-contracts/src/**'
+            warpline:
+              - *shared
+              - 'packages/warpline/**'
+              - 'packages/purpose/core/**'
+              - 'packages/portal/core/**'
+              - 'packages/premise/core/**'
+
+  build:
+    name: paradigm, paradigm-mcp, sentinel, typecheck
+    needs: changes
+    if: needs.changes.outputs.any == 'true'
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 24
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: 'npm'
+
+      - name: Install dependencies
+        uses: ./.github/actions/install-deps
+
+      - name: Build all packages
+        run: npm run build
+
+      - name: Test (@a-company/paradigm)
+        if: needs.changes.outputs.paradigm == 'true'
+        run: npm run test:cli
+
+      - name: Test (@a-company/paradigm-mcp)
+        if: needs.changes.outputs.mcp == 'true'
+        run: npm run test --workspace=@a-company/paradigm-mcp
+
+      - name: Test (@a-company/sentinel)
+        if: needs.changes.outputs.sentinel == 'true'
+        run: npm run test --workspace=@a-company/sentinel
+
+      # Root script runs the per-project typechecks (paradigm-mcp, paradigm —
+      # which also checks the paradigm-mcp sources it bundles — sentinel, gnomon).
+      # T-2026-10-21-032: the old root `tsc --noEmit` had no tsconfig and never
+      # checked a file.
+      - name: Typecheck
+        if: needs.changes.outputs.typecheck == 'true'
+        run: npm run typecheck
+
+      - name: Dry run publish
+        if: github.event_name == 'pull_request' && needs.changes.outputs.paradigm == 'true'
+        run: npm publish --dry-run --workspace=@a-company/paradigm
+        continue-on-error: true
+
+  # Warpline's vitest suite (packages/warpline/test/) gets its OWN blocking job
+  # rather than riding the `build` job, which also carries @a-company/paradigm —
+  # a warpline gate mixed into that would be red for unrelated reasons and
+  # therefore ignored (the "wired to nothing" failure this job exists to close,
+  # panel B-1).
+  #
+  # Pinned to Node 24 (the repo floor), with the same dependency build chain warpline-guard.yml
+  # establishes. Unlike warpline-guard, this one is NOT continue-on-error:
+  # descriptors-frozen.test.ts and the rest of the F4 tripwires have to be able
+  # to fail a PR.
+  warpline:
+    needs: changes
+    if: needs.changes.outputs.warpline == 'true'
+    runs-on: ubuntu-latest
+    name: Warpline tests
+
+    steps:
+      # full history: absorb, absorb-concurrency and oracle read HEAD~1 / HEAD~2 and merge-bases of the real repo
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: 'npm'
+
+      - name: Install dependencies
+        uses: ./.github/actions/install-deps
+
+      # Same chain as warpline-guard.yml: purpose-core → portal-core →
+      # premise-core, then the engine itself.
+      - name: Build workspace dependencies
+        run: |
+          npm run build --workspace=@a-company/purpose-core
+          npm run build --workspace=@a-company/portal-core
+          npm run build --workspace=@a-company/premise-core
+
+      # `test:warpline` rebuilds dist before running. That is load-bearing, not
+      # belt-and-braces: four tests (f4-cli-arm, pick-agentid-env, two in
+      # stake-denylist-v2) are `it.skipIf(!existsSync(dist/cli.js))`, so an
+      # unbuilt or STALE dist makes them vanish silently while the run still
+      # reports green. Building immediately before the run is what makes the
+      # CLI arm observable at all.
+      - name: Test (@a-company/warpline)
+        run: npm run test:warpline
+
+      - name: Typecheck (@a-company/warpline src)
+        run: npm run typecheck --workspace=@a-company/warpline
