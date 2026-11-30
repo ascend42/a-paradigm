@@ -40,7 +40,7 @@
         <!-- TBD-FOUNDER: default-enforcement (shown with the working default: the level stays none) -->
         <p class="plain">Those checks are off until you turn them on. The default level is <code><!-- fact:paradigm.enforcement-default -->none<!-- /fact --></code>.</p>
         <ul class="standing" aria-label="Where Paradigm stands">
-          <li><span class="mark built" aria-hidden="true"></span><b>Built</b><span>the symbol map, the hooks, the MCP server. <!-- fact:paradigm.version -->8.1.3<!-- /fact --> on npm.</span></li>
+          <li><span class="mark built" aria-hidden="true"></span><b>Built</b><span>the symbol map, the hooks, the MCP server. <!-- fact:paradigm.version -->8.2.3<!-- /fact --> on npm.</span></li>
           <li><span class="mark untested" aria-hidden="true"></span><b>Untested</b><span>whether what agents learn improves their work. No outcome data yet.</span></li>
           <li><span></span><span class="of">as of <!-- fact:paradigm.learning-liveness.measured -->2026-11-23<!-- /fact --> · real: <code>paradigm doctor</code> on this repo · <a href="#standing">every row</a></span></li>
         </ul>
@@ -204,8 +204,8 @@
           <div class="fact">
             <div class="fact-n"><!-- fact:paradigm.audit-vulns -->0<!-- /fact --><small>known vulnerabilities</small></div>
             <div>
-              <p class="fact-claim">in a fresh lockfile install of <!-- fact:paradigm.version -->8.1.3<!-- /fact -->.</p>
-              <p class="fact-src"><!-- src:paradigm.audit-vulns -->real · npm install --package-lock-only --ignore-scripts @a-company/paradigm@8.1.3 &amp;&amp; npm audit; <a href="https://github.com/ascend42/a-paradigm/blob/011817dac849245d59698499d9e0851d10adf800/pages/captures/npm-audit.txt">pages/captures/npm-audit.txt</a> · run 2026-11-23<!-- /src --> · a new advisory can change this on any day, which is why the date is printed</p>
+              <p class="fact-claim">in a fresh lockfile install of <!-- fact:paradigm.version -->8.2.3<!-- /fact -->.</p>
+              <p class="fact-src"><!-- src:paradigm.audit-vulns -->real · npm install --package-lock-only --ignore-scripts @a-company/paradigm@8.2.3 &amp;&amp; npm audit; <a href="https://github.com/ascend42/a-paradigm/blob/011817dac849245d59698499d9e0851d10adf800/pages/captures/npm-audit.txt">pages/captures/npm-audit.txt</a> · run 2026-11-30<!-- /src --> · a new advisory can change this on any day, which is why the date is printed</p>
             </div>
           </div>
         </div>
@@ -281,8 +281,6 @@
             <h3 class="step-term">Change the code</h3>
             <div class="step-body">
               <p>The agent makes the change and updates the <code>.purpose</code> file in the same edit. The index picks it up on commit, or on demand with <code>paradigm reindex</code>.</p>
-              <!-- DEPENDS paradigm-reindex: merged into the integration branch, so it will ship; it is not in the released CLI, so the page gives no Copy key for it yet. -->
-              <p>That command is not in <!-- fact:paradigm.version -->8.1.3<!-- /fact --> yet; until it ships, ask your agent to reindex.</p>
             </div>
           </li>
           <li class="step">
@@ -316,10 +314,10 @@
         <h2 class="h2" id="lately-h">What changed lately.</h2>
         <div class="facts">
           <div class="fact">
-            <div class="fact-n"><!-- fact:paradigm.npm-versions -->123<!-- /fact --><small>versions</small></div>
+            <div class="fact-n"><!-- fact:paradigm.npm-versions -->127<!-- /fact --><small>versions</small></div>
             <div>
               <p class="fact-claim">published on npm.</p>
-              <p class="fact-src"><!-- src:paradigm.npm-versions -->real · npm view @a-company/paradigm versions --json; <a href="https://github.com/ascend42/a-paradigm/blob/011817dac849245d59698499d9e0851d10adf800/pages/captures/counts.txt">pages/captures/counts.txt</a> · run 2026-11-23<!-- /src --></p>
+              <p class="fact-src"><!-- src:paradigm.npm-versions -->real · npm view @a-company/paradigm versions --json; <a href="https://github.com/ascend42/a-paradigm/blob/011817dac849245d59698499d9e0851d10adf800/pages/captures/counts.txt">pages/captures/counts.txt</a> · run 2026-11-30<!-- /src --></p>
             </div>
           </div>
         </div>
@@ -363,7 +361,7 @@
 <li class="ledger-row is-progress"><div class="ledger-state"><span class="mark progress" aria-hidden="true"></span>In progress</div><div class="ledger-what">Gated learning: the rules are built (8.1.1); nothing has passed through them on this repo</div><div class="ledger-ev"><a href="https://github.com/ascend42/a-paradigm/blob/011817dac849245d59698499d9e0851d10adf800/CHANGELOG.md#L259">CHANGELOG.md:259</a>; paradigm doctor</div></li>
 <li class="ledger-row is-progress"><div class="ledger-state"><span class="mark progress" aria-hidden="true"></span>In progress</div><div class="ledger-what">Purpose coverage on our own repo is 65% (186 of 288 directories), below its own 80% line</div><div class="ledger-ev">paradigm doctor, 2026-11-23</div></li>
 <li class="ledger-row is-progress"><div class="ledger-state"><span class="mark progress" aria-hidden="true"></span>In progress</div><div class="ledger-what">CI for the CLI and MCP test suites: the general workflows are disabled</div><div class="ledger-ev">gh workflow list --all (dossier, 2026-11-23)</div></li>
-<li class="ledger-row is-progress"><div class="ledger-state"><span class="mark progress" aria-hidden="true"></span>In progress</div><div class="ledger-what">A CLI command to rebuild the index (paradigm reindex)</div><div class="ledger-ev">companion branch; not on main</div></li>
+<li class="ledger-row is-built"><div class="ledger-state"><span class="mark built" aria-hidden="true"></span>Built</div><div class="ledger-what">A CLI command to rebuild the index (paradigm reindex)</div><div class="ledger-ev">shipped in 8.2.0 (<a href="https://github.com/ascend42/a-paradigm/blob/011817dac849245d59698499d9e0851d10adf800/CHANGELOG.md#L158">CHANGELOG.md:158</a>); paradigm reindex --help</div></li>
 <li class="ledger-row is-untested"><div class="ledger-state"><span class="mark untested" aria-hidden="true"></span>Untested</div><div class="ledger-what">Whether Paradigm saves tokens or improves results in use</div><div class="ledger-ev">the one paired study: same results, more tool calls, too small</div></li>
 <li class="ledger-row is-untested"><div class="ledger-state"><span class="mark untested" aria-hidden="true"></span>Untested</div><div class="ledger-what">Whether what agents learn improves their work</div><div class="ledger-ev">paradigm doctor: FLATLINE, no survival evidence</div></li>
 <li class="ledger-row is-untested"><div class="ledger-state"><span class="mark untested" aria-hidden="true"></span>Untested</div><div class="ledger-what">Journals from the learning loop on this repo: none recorded</div><div class="ledger-ev">paradigm doctor, 2026-11-23: &quot;FLATLINE: 0 journals / 20 completions&quot;; <a href="https://github.com/ascend42/a-paradigm/blob/011817dac849245d59698499d9e0851d10adf800/pages/captures/paradigm-doctor.txt">pages/captures/paradigm-doctor.txt</a></div></li>

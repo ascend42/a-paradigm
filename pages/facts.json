@@ -27,10 +27,10 @@
   "facts": [
     {
       "id": "paradigm.version",
-      "value": "8.1.3",
+      "value": "8.2.3",
       "claim": "is the current release on npm.",
       "source": "npm view @a-company/paradigm version; pages/captures/counts.txt",
-      "measured": "2026-11-23",
+      "measured": "2026-11-30",
       "kind": "verified today",
       "standing": "built"
     },
@@ -141,20 +141,20 @@
       "id": "paradigm.audit-vulns",
       "value": 0,
       "unit": "vulnerabilities",
-      "claim": "known vulnerabilities in a fresh lockfile install of 8.1.3.",
-      "source": "npm install --package-lock-only --ignore-scripts @a-company/paradigm@8.1.3 && npm audit; pages/captures/npm-audit.txt",
-      "measured": "2026-11-23",
+      "claim": "known vulnerabilities in a fresh lockfile install of 8.2.3.",
+      "source": "npm install --package-lock-only --ignore-scripts @a-company/paradigm@8.2.3 && npm audit; pages/captures/npm-audit.txt",
+      "measured": "2026-11-30",
       "kind": "verified today",
       "standing": "built",
       "note": "True on the date shown. A new advisory can change it any day; always print the date and command."
     },
     {
       "id": "paradigm.npm-versions",
-      "value": 123,
+      "value": 127,
       "unit": "published versions",
       "claim": "versions published on npm.",
       "source": "npm view @a-company/paradigm versions --json; pages/captures/counts.txt",
-      "measured": "2026-11-23",
+      "measured": "2026-11-30",
       "kind": "verified today",
       "standing": "built",
       "note": "CHANGELOG.md has 271 version headings and the repo has 0 git tags. Print the npm number for 'published'."
@@ -457,12 +457,22 @@
     },
     {
       "id": "gnomon.version",
-      "value": "8.1.0",
+      "value": "8.2.3",
       "claim": "is the current Gnomon release on npm.",
-      "source": "npm view @a-company/gnomon version; gnomon --version; pages/captures/counts.txt",
-      "measured": "2026-11-23",
+      "source": "npm view @a-company/gnomon version; pages/captures/counts.txt",
+      "measured": "2026-11-30",
       "kind": "verified today",
       "standing": "built"
+    },
+    {
+      "id": "gnomon.verified-version",
+      "value": "8.1.0",
+      "claim": "is the Gnomon release the four verification commands were recorded on.",
+      "source": "npm pack @a-company/gnomon-darwin-arm64@8.1.0; pages/captures/gnomon-verification.txt",
+      "measured": "2026-11-23",
+      "kind": "recorded earlier",
+      "standing": "built",
+      "note": "Not re-run on 8.2.3. gnomon.version is the current release; this is the one the capture shows."
     },
     {
       "id": "gnomon.notarized",
@@ -716,20 +726,20 @@
     },
     {
       "id": "warpline.version",
-      "value": "0.3.1",
+      "value": "0.3.2",
       "claim": "is the current Warpline release on npm. It is labelled experimental.",
-      "source": "npm view @a-company/warpline versions; warpline --version; pages/captures/counts.txt",
-      "measured": "2026-11-23",
+      "source": "npm view @a-company/warpline versions; pages/captures/counts.txt",
+      "measured": "2026-11-30",
       "kind": "verified today",
       "standing": "in progress"
     },
     {
       "id": "warpline.npm-versions",
-      "value": 4,
+      "value": 5,
       "unit": "published versions",
-      "claim": "versions published: 0.2.1, 0.2.2, 0.3.0, 0.3.1.",
+      "claim": "versions published: 0.2.1, 0.2.2, 0.3.0, 0.3.1, 0.3.2.",
       "source": "npm view @a-company/warpline versions; pages/captures/counts.txt",
-      "measured": "2026-11-23",
+      "measured": "2026-11-30",
       "kind": "verified today",
       "standing": "in progress"
     },
@@ -1049,9 +1059,9 @@
           ]
         },
         {
-          "state": "in progress",
+          "state": "built",
           "what": "A CLI command to rebuild the index (paradigm reindex)",
-          "evidence": "companion branch; not on main"
+          "evidence": "shipped in 8.2.0 (CHANGELOG.md:158); paradigm reindex --help"
         },
         {
           "state": "untested",
@@ -1598,6 +1608,30 @@
     ],
     "gnomon": [
       {
+        "version": "8.2.3",
+        "date": "2026-11-29",
+        "line": 26,
+        "lead": "Gnomon: click approvals on macOS"
+      },
+      {
+        "version": "8.2.2",
+        "date": "2026-11-29",
+        "line": 56,
+        "lead": "Gnomon: every mod's MCP server now runs outside the session, in its own sandbox"
+      },
+      {
+        "version": "8.2.1",
+        "date": "2026-11-28",
+        "line": 89,
+        "lead": "8.2.0's platform package carried a stale 8.0.0 app, so `gnomon` refused to update"
+      },
+      {
+        "version": "8.2.0",
+        "date": "2026-11-27",
+        "line": 99,
+        "lead": "Gnomon boards, S1.4 P5: the gnomon-mods bridge is on, so an agent can view, draw on and undo on a board"
+      },
+      {
         "version": "8.1.0",
         "date": "2026-10-29",
         "line": 283,
@@ -1619,6 +1653,12 @@
     ],
     "warpline": [
       {
+        "version": "0.3.2 (in Paradigm 8.2.0)",
+        "date": "2026-11-27",
+        "line": 96,
+        "lead": "What Paradigm says about itself in the first hour is now true."
+      },
+      {
         "version": "0.3.1 (in Paradigm 8.1.3)",
         "date": "2026-11-12",
         "line": 218,
@@ -1636,7 +1676,7 @@
       "paradigm 8.2.2",
       "paradigm 8.2.1"
     ],
-    "note": "The hub wants the three most recent releases across the products. The three most recent changelog entries are all Paradigm releases, and all three are mostly Gnomon fixes: Gnomon ships inside Paradigm releases. The rows are capped at five, the most the Paradigm page shows. Warpline has no changelog of its own."
+    "note": "The hub wants the three most recent releases across the products. The three most recent changelog entries are all Paradigm releases, and all three are mostly Gnomon fixes: Gnomon ships inside Paradigm releases. The rows are capped at five, the most the Paradigm page shows. Warpline has no changelog of its own. Gnomon's rows are its own list: 8.2.0 to 8.2.3 are mostly Gnomon releases, so they lead it, and the older 8.1.0 and 8.0.2 rows stay below them."
   },
   "placeholders": [
     {
@@ -1694,13 +1734,6 @@
       "where": "paradigm.md section 3",
       "default_shown": "The paired study is shown as a before and after: 71 tool calls without Paradigm, about 95 with.",
       "fills_it": "The founder confirms showing it."
-    },
-    {
-      "id": "depends: paradigm-reindex",
-      "kind": "depends on a merge",
-      "where": "paradigm.md section 4 (row 2) and section 6 (ledger); learn.md level 1",
-      "default_shown": "`paradigm reindex` is shown as the command that rebuilds the index.",
-      "fills_it": "The companion branch that adds `paradigm reindex` merges. It is not in CLI 8.1.3 (`paradigm --help` has no reindex). If it does not merge, use the sentence 'ask your agent to reindex' (the MCP tool paradigm_reindex exists)."
     },
     {
       "id": "slot: gnomon-card-and-log-row",

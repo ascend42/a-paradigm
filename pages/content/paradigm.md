@@ -171,7 +171,7 @@ $ paradigm ripple '#init-handler'
 paradigm reindex
 ```
 
-: [[depends: paradigm-reindex]] This command arrives with a companion branch. It is not in {{paradigm.version}}.
+: Shipped in 8.2.0.
 
 3. The hook checks
 : When the session tries to stop, the Stop hook compares what changed with what was described. With enforcement on and a `.purpose` file left behind, the session is blocked until the agent fixes it. With the default level, nothing is checked. The hook takes {{paradigm.stop-hook-fix}}.

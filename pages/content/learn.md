@@ -111,7 +111,7 @@ Symbols: #fabric-mirror, #fabric-mirror-sync, #fabric-writer, #fabric-adopt, #mi
 
 Source: `pages/captures/commit-trailer.txt`. That commit also changed two `.purpose` files.
 
-If the map looks out of date afterwards, rebuild the index: `paradigm reindex`. [[depends: paradigm-reindex]]
+If the map looks out of date afterwards, rebuild the index: `paradigm reindex`.
 
 **The practice that belongs here: P4**
 

@@ -109,7 +109,7 @@ source=Notarized Developer ID
 The validate action worked!
 ```
 
-Source line: recorded output, `pages/captures/gnomon-verification.txt`, run {{gnomon.notarized.measured}} on version {{gnomon.version}}. The capture has every step, including unpacking the zip. Published hash: {{gnomon.sha256}}.
+Source line: recorded output, `pages/captures/gnomon-verification.txt`, run {{gnomon.notarized.measured}} on version {{gnomon.verified-version}}. The capture has every step, including unpacking the zip. Published hash: {{gnomon.sha256}}.
 
 **Fact lines** (four)
 

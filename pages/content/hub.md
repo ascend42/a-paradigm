@@ -98,9 +98,9 @@ The last three releases.
 
 **Body** (dated rows, newest first; each row is the release's own lead sentence, stamped from `CHANGELOG.md`)
 
-- {{lately.paradigm[0].date}} · Paradigm {{lately.paradigm[0].version}}, with Warpline 0.3.1 — "{{lately.paradigm[0].lead}}"
-- {{lately.paradigm[1].date}} · Paradigm {{lately.paradigm[1].version}}, with Warpline 0.3.0 — "{{lately.paradigm[1].lead}}"
-- {{lately.paradigm[2].date}} · Paradigm {{lately.paradigm[2].version}} — "{{lately.paradigm[2].lead}}" Standing mark: gated learning moved from design to in progress.
+- {{lately.paradigm[0].date}} · Paradigm {{lately.paradigm[0].version}} — "{{lately.paradigm[0].lead}}"
+- {{lately.paradigm[1].date}} · Paradigm {{lately.paradigm[1].version}} — "{{lately.paradigm[1].lead}}"
+- {{lately.paradigm[2].date}} · Paradigm {{lately.paradigm[2].version}} — "{{lately.paradigm[2].lead}}"
 
 **Closing line**
 
@@ -108,7 +108,7 @@ All three are Paradigm releases. Gnomon's latest is {{gnomon.version}}, from {{l
 
 **Prints:** `lately.paradigm[0..2]`, `lately.gnomon[0]`, `gnomon.version`, `paradigm.git-tags`. Capture: `pages/captures/lately.txt`.
 
-Note for the build: DIRECTION asks for the three most recent releases "across the products". The three most recent changelog entries are all Paradigm's, and two of them carried a Warpline release. We print that as it is and do not reach back to make the row set look balanced.
+Note for the build: DIRECTION asks for the three most recent releases "across the products". The three most recent changelog entries (8.2.3, 8.2.2, 8.2.1) are all Paradigm's, and mostly Gnomon fixes; none carried a Warpline release (Warpline 0.3.2 shipped with 8.2.0). A row that carries one gets ", with Warpline x.y.z" from `lately.warpline`. We print that as it is and do not reach back to make the row set look balanced.
 
 ---
 
