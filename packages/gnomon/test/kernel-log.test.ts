@@ -1023,3 +1023,5 @@ function sortDeep(v: unknown): unknown {
   }
   return v;
 }
+
+// path-filter demo (T-2026-11-30-003): a kernel-only test change; do not merge
