@@ -13,7 +13,9 @@ components:
       head, masthead and footer) from facts.json. --check fails when a page is out of date; --release
       also refuses slots, facts without a source or date, standing rows without evidence, excerpts
       that stop inside a list, and a changelog whose first version heading is newer than the first
-      lately row ([Unreleased] is not a release).
+      lately row ([Unreleased] is not a release). T-2026-11-30-005: the lately rows read CHANGELOG.md
+      at their own pin, facts.json lately.pinned_to (lib.mjs latelyCommit; default the excerpts' pin),
+      so a release is a two-field edit and excerpts_pinned_to stays put.
     type: build
     tags: [site, build, facts]
   pages-check:

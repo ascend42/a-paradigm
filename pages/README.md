@@ -32,9 +32,11 @@ or `CHANGELOG.md`, and deploys only if they pass. While a page in `build/pages.j
 
 The release stamp also fails when the first version heading in `CHANGELOG.md` is not the first row of
 `lately.paradigm` in `facts.json`: update the lately rows at each release. `## [Unreleased]` is not a release.
-The lately rows are checked against `CHANGELOG.md` at `excerpts_pinned_to`, so a new row also needs the pin moved
-to a `main` commit that has the new changelog. Moving the pin moves every excerpt and `path:line` source with it:
-check each against the new commit and shift the line numbers that moved (`CHANGELOG.md` grows at the top).
+The lately rows have their own pin, `lately.pinned_to` (T-2026-11-30-005): they are checked against `CHANGELOG.md`
+at that commit, and their links point there. A release is a two-field edit: add the row (its `line` at the new
+commit) and move `lately.pinned_to.commit` to a `main` commit that has the new changelog. `excerpts_pinned_to` stays
+put; move it only when an excerpt or `path:line` source needs newer text (then check each one against the new commit
+and shift the line numbers that moved).
 
 ## Stamped regions
 

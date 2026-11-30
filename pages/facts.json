@@ -1573,6 +1573,11 @@
   },
   "lately": {
     "source": "CHANGELOG.md",
+    "pinned_to": {
+      "branch": "main",
+      "commit": "011817dac849245d59698499d9e0851d10adf800",
+      "note": "T-2026-11-30-005: the lately rows' own pin, separate from excerpts_pinned_to. At each release add the row and move this commit to a main commit that has the new CHANGELOG; the excerpts stay where they are."
+    },
     "capture": "pages/captures/lately.txt",
     "paradigm": [
       {

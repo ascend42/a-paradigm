@@ -7,8 +7,8 @@ snippet: >-
   to match — this has been missed repeatedly and it's the version users see. (5) CHANGELOG: Keep a Changelog format, NO
   [Unreleased] on main — every push is a release. (6) npm publish for each bumped package. (7) Pushing to GitHub updates
   the plugin automatically. (8) Pages: add the release as the first row of lately.paradigm in pages/facts.json
-  (version, date, CHANGELOG line and its bold lead), move excerpts_pinned_to to a main commit that has the new
-  CHANGELOG (shifting every path:line reference that moved), run node pages/build/stamp.mjs, then both release checks
+  (version, date, CHANGELOG line and its bold lead) and move lately.pinned_to.commit to a main commit that has the new
+  CHANGELOG (excerpts_pinned_to stays put), run node pages/build/stamp.mjs, then both release checks
   in .github/workflows/pages.yml; Pages › Release check fails on main until this is done.
 provenance:
   source: manual
