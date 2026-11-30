@@ -1,5 +1,5 @@
 # Paradigm plugin: the MCP launcher (plugins/paradigm/scripts/paradigm-mcp-launch.cjs) and the shell hooks on
-# Windows and Linux (PR #63). General CI (ci.yml) runs on ubuntu only and gnomon.yml covers packages/gnomon* only,
+# Windows and Linux (PR #63). General CI (paradigm-ci.yml) runs on ubuntu only and gnomon.yml covers packages/gnomon* only,
 # so this is the Windows test bed for the plugin.
 #
 # On Windows the hooks run through Git Bash, as Claude Code runs plugin hooks with bash: the hook suites spawn
@@ -74,7 +74,7 @@ jobs:
         working-directory: packages/paradigm
         run: node scripts/generate-hooks.mjs --check
 
-      # The suites below load @a-company/premise-core (doctor) and portal-core; same chain as ci.yml's warpline job.
+      # The suites below load @a-company/premise-core (doctor) and portal-core; same chain as paradigm-ci.yml's warpline job.
       - name: Build workspace dependencies
         run: |
           npm run build --workspace=@a-company/purpose-core
@@ -95,7 +95,7 @@ jobs:
         # `bash -n` on ~20 scripts).
         run: npx vitest run --testTimeout=180000 --hookTimeout=180000 tests/plugin-mcp-launch.test.ts tests/hooks-missing-cli.test.ts tests/hooks-severity.test.ts tests/hooks-delegation.test.ts src/commands/hooks/index.test.ts src/commands/doctor.test.ts
 
-      # No typecheck here: it needs the full workspace build (gnomon types); ci.yml runs it after `npm run build`.
+      # No typecheck here: it needs the full workspace build (gnomon types); paradigm-ci.yml runs it after `npm run build`.
 
       # Claude Code's project key (C:\Users\x -> C--Users-x) for the native-memory store census.
       - name: Test (learning-stores project key)
