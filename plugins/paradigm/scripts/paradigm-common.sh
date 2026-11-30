@@ -215,7 +215,9 @@ if [ -f "$_ROSTER_FILE" ]; then
   # Extract the 'active:' section: from 'active:' line until the next non-indented
   # top-level key, then look for 'compliance' as a list item or array entry.
   _ACTIVE_BLOCK=$(awk '/^active:/{flag=1; print; next} /^[A-Za-z]/{flag=0} flag' "$_ROSTER_FILE" 2>/dev/null)
-  if echo "$_ACTIVE_BLOCK" | grep -Eq '(^[[:space:]]*-[[:space:]]*compliance[[:space:]]*$|[[\,[:space:]]compliance[\],[:space:]])'; then
+  # Portable bracket expressions (T-2026-11-30-003): ']' first in a bracket is literal in BSD and GNU grep alike. The
+  # old '[\],[:space:]]' made GNU grep reject the whole pattern (exit 2), so on Linux compliance was never seen.
+  if echo "$_ACTIVE_BLOCK" | grep -Eq '(^[[:space:]]*-[[:space:]]*compliance[[:space:]]*$|[[,[:space:]]compliance[],[:space:]])'; then
     HAS_COMPLIANCE_CLAIMANT=true
   fi
 fi
