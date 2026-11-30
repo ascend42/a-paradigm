@@ -1,5 +1,7 @@
 # Captured 2026-11-23 in the main checkout, branch feat/gnomon-boards-s1.0, HEAD d4dd05b7. Counts by ls, grep and git, as the dossier shows.
-# Dossier values the same day, where they differ: lore files 707, G ids 339 and 367, commits 2,406 (dossier HEAD 53b5a636).
+# The version block (paradigm --version through npm view ... versions) was re-captured 2026-11-30 by the builder.
+# The installed CLIs (paradigm 8.2.2, warpline 0.3.1, gnomon 8.2.2) lag npm; the version facts cite npm, not the CLIs.
+# Dossier values on 2026-11-23, where they differ: lore files 707, G ids 339 and 367, commits 2,406 (dossier HEAD 53b5a636).
 
 $ ls packages/paradigm/templates/agents/*.agent | wc -l
 68
@@ -61,25 +63,25 @@ $ sed -n '4,5p' packages/paradigm-mcp/src/tools/families.ts
 * On-demand tier = 14 tools, listed only when named in config.yaml
 
 $ paradigm --version
-8.1.3
+8.2.2
 
 $ warpline --version
 0.3.1
 
 $ gnomon --version
-gnomon 8.1.0
+gnomon 8.2.2
 
 $ npm view @a-company/paradigm version
-8.1.3
+8.2.3
 
 $ npm view @a-company/warpline versions
-[ '0.2.1', '0.2.2', '0.3.0', '0.3.1' ]
+[ '0.2.1', '0.2.2', '0.3.0', '0.3.1', '0.3.2' ]
 
 $ npm view @a-company/gnomon version
-8.1.0
+8.2.3
 
 $ npm view @a-company/paradigm versions --json | grep -c '"'
-123
+127
 
 $ paradigm enforcement status | sed -n '2,8p'
 Enforcement Configuration

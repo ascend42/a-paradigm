@@ -6,7 +6,10 @@ snippet: >-
   @a-company/university only on course changes. (4) CRITICAL: bump plugins/paradigm/.claude-plugin/plugin.json version
   to match — this has been missed repeatedly and it's the version users see. (5) CHANGELOG: Keep a Changelog format, NO
   [Unreleased] on main — every push is a release. (6) npm publish for each bumped package. (7) Pushing to GitHub updates
-  the plugin automatically.
+  the plugin automatically. (8) Pages: add the release as the first row of lately.paradigm in pages/facts.json
+  (version, date, CHANGELOG line and its bold lead), move excerpts_pinned_to to a main commit that has the new
+  CHANGELOG (shifting every path:line reference that moved), run node pages/build/stamp.mjs, then both release checks
+  in .github/workflows/pages.yml; Pages › Release check fails on main until this is done.
 provenance:
   source: manual
   createdBy: release
@@ -23,4 +26,4 @@ tags:
 id: nb-release-checklist-mn53yrtf
 appliedCount: 0
 created: '2026-03-24T21:09:55.923Z'
-updated: '2026-03-24T21:09:55.923Z'
+updated: '2026-11-30T12:00:00.000Z'
