@@ -293,3 +293,5 @@ describe('#gui-slash-runs: the run row over a fake document', () => {
     expect(running.text).toContain('running… · 5s');
   });
 });
+
+// path-filter demo (T-2026-11-30-003): a GUI-only test change; do not merge
