@@ -155,8 +155,11 @@ jobs:
     name: Warpline tests
 
     steps:
+      # full history: absorb, absorb-concurrency and oracle read HEAD~1 / HEAD~2 and merge-bases of the real repo
       - name: Checkout
         uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
 
       - name: Setup Node.js
         uses: actions/setup-node@v4
