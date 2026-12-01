@@ -20,6 +20,7 @@ import {
   markHandoffDelivered,
   type PendingHandoff,
 } from '../utils/global-store.js';
+import { log } from '../utils/mcp-logger.js';
 
 /**
  * Track a tool call (convenience wrapper for the session tracker)
@@ -692,6 +693,30 @@ function detectCurrentBranch(rootDir: string): string | undefined {
   } catch {
     return undefined;
   }
+}
+
+/** The env var a host sets to `0` to turn first-call auto-recovery off (Gnomon taint arc §4d, G-TNT-21). */
+export const AUTO_RECOVERY_ENV = 'PARADIGM_AUTO_RECOVERY';
+
+/**
+ * Is first-call auto-recovery off? Gnomon sets `PARADIGM_AUTO_RECOVERY=0` on the first-party Paradigm server of a
+ * session reset from a tainted one (checkpoint or rewind), so the tainted session's `.paradigm/session-checkpoint.json`
+ * and pending handoffs do not re-enter through the first tool call's preamble. Only the exact value `0` turns it off.
+ */
+export function autoRecoveryDisabled(env: NodeJS.ProcessEnv = process.env): boolean {
+  return env[AUTO_RECOVERY_ENV] === '0';
+}
+
+/**
+ * The preamble for the first tool call of a session: null when auto-recovery is off (no checkpoint, no pending
+ * handoff, no board read), else buildRecoveryPreamble(). An explicit paradigm_session recover is unaffected.
+ */
+export async function firstCallRecoveryPreamble(rootDir: string, env: NodeJS.ProcessEnv = process.env): Promise<string | null> {
+  if (autoRecoveryDisabled(env)) {
+    log.component('#session-tracker').info('Auto-recovery off: first tool call skips the recovery preamble and pending handoffs', { env: AUTO_RECOVERY_ENV });
+    return null;
+  }
+  return buildRecoveryPreamble(rootDir);
 }
 
 /**

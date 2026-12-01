@@ -310,10 +310,20 @@ components:
       - '!handoff-persisted'
       - '!wisdom-promoted'
   SessionTracker:
-    description: Session tracking with dual-write breadcrumbs (local + global)
+    description: >-
+      Session tracking with dual-write breadcrumbs (local + global). First-call
+      auto-recovery (index.ts → context.ts firstCallRecoveryPreamble) is
+      skipped when PARADIGM_AUTO_RECOVERY=0 (exact value): no checkpoint, no
+      pending handoff, no board read in the preamble. Gnomon sets it on the
+      first-party Paradigm server of a session reset from a tainted one (taint
+      arc §4d, G-TNT-21), so the tainted session's state does not re-enter.
+      An explicit paradigm_session recover is unaffected.
     type: utility
     anchors:
       - src/utils/session-tracker.ts:1-520
+      - src/tools/context.ts:699-721
+    tests:
+      - src/tools/auto-recovery-off.test.ts
     tags:
       - persistence
     aspects:
