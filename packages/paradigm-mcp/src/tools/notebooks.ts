@@ -8,6 +8,7 @@
  */
 
 import type { ProjectContext } from '../utils/index-loader.js';
+import { labelProvenance } from '../utils/provenance.js';
 import {
   loadNotebookEntries,
   searchNotebooks,
@@ -174,11 +175,11 @@ export async function handleNotebookTool(
           text: JSON.stringify({
             agentId,
             count: entries.length,
-            entries: entries.map(e => ({
+            entries: entries.map(e => labelProvenance({
               id: e.id,
               context: e.context,
               concepts: e.concepts,
-            })),
+            }, e)),
           }, null, 2),
         };
       }
@@ -188,7 +189,7 @@ export async function handleNotebookTool(
         text: JSON.stringify({
           agentId,
           count: entries.length,
-          entries: entries.map(e => ({
+          entries: entries.map(e => labelProvenance({
             id: e.id,
             context: e.context,
             snippet: e.snippet.length > 500 ? e.snippet.slice(0, 500) + '...' : e.snippet,
@@ -197,7 +198,7 @@ export async function handleNotebookTool(
             appliedCount: e.appliedCount,
             confidence: e.confidence,
             provenance: e.provenance,
-          })),
+          }, e)),
         }, null, 2),
       };
     }

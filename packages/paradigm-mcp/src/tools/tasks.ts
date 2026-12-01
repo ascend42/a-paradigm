@@ -5,6 +5,7 @@
 import type { ProjectContext } from '../utils/index-loader.js';
 import { loadTasks, loadTask, createTask, updateTask, completeTask, shelveTask } from '../utils/task-loader.js';
 import type { Claimant, ExternalRef, TaskFilterStatus, TaskFilter } from '../utils/task-loader.js';
+import { labelProvenance, provenanceSuffix } from '../utils/provenance.js';
 
 // ── Tool definitions ──────────────────────────────────────
 
@@ -154,7 +155,7 @@ export async function handleTasksTool(
       const task = await loadTask(ctx.rootDir, id);
       return {
         handled: true,
-        text: JSON.stringify({ created: id, task }, null, 2),
+        text: JSON.stringify({ created: id, task: task && labelProvenance(task) }, null, 2),
       };
     }
 
@@ -170,7 +171,7 @@ export async function handleTasksTool(
       const lines = [`${tasks.length} ${statusLabel} task(s):`];
       for (const t of tasks) {
         const tags = t.tags.length > 0 ? ` [${t.tags.join(', ')}]` : '';
-        lines.push(`  [${t.priority}] ${t.id}: ${t.blurb}${tags}`);
+        lines.push(`  [${t.priority}] ${t.id}: ${t.blurb}${tags}${provenanceSuffix(t)}`);
       }
 
       return { handled: true, text: lines.join('\n') };
@@ -204,7 +205,7 @@ export async function handleTasksTool(
       }
 
       const updated = await loadTask(ctx.rootDir, id);
-      return { handled: true, text: JSON.stringify({ updated: id, task: updated }, null, 2) };
+      return { handled: true, text: JSON.stringify({ updated: id, task: updated && labelProvenance(updated) }, null, 2) };
     }
 
     case 'paradigm_task_done': {
@@ -219,7 +220,7 @@ export async function handleTasksTool(
         handled: true,
         text: JSON.stringify({
           completed: id,
-          task,
+          task: task && labelProvenance(task),
           hint: 'Consider recording a lore entry with arc:* tags if this was a significant milestone.',
         }, null, 2),
       };
@@ -233,7 +234,7 @@ export async function handleTasksTool(
       }
 
       const task = await loadTask(ctx.rootDir, id);
-      return { handled: true, text: JSON.stringify({ shelved: id, task }, null, 2) };
+      return { handled: true, text: JSON.stringify({ shelved: id, task: task && labelProvenance(task) }, null, 2) };
     }
 
     default:

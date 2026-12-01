@@ -429,6 +429,34 @@ components:
       - feature
       - tasks
       - orchestration
+  paradigm-provenance:
+    description: >-
+      Gnomon taint arc D8 (arky-d4-plan §8). When PARADIGM_PROVENANCE=outside-text
+      (exact value; exported as PROVENANCE_ENV, set by Gnomon on guarded spawns),
+      the one shared helper stampProvenance stamps provenance.tainted: true
+      (tainted_by, tainted_at; merged into any existing provenance object, so
+      notebook/journal source and trust survive) on every entry a write creates:
+      lore (recordLoreEntry, companion lore), decision (recordDecision), task
+      (createTask), notebook (addNotebookEntry), journal (recordJournalEntry),
+      habit (saveHabit) and protocol (recordProtocol). Read ops label tainted
+      entries provenance_label: 'written after outside text' (labelProvenance,
+      provenanceSuffix for text lists) in lore search/timeline/get, decision and
+      journal search, task create/list/update/done/shelve, notebook search,
+      habits list, protocol search/get and the first-call recovery preamble
+      (tasks and lore arc counts). A static label, not a gate: Gnomon's review is
+      the gate. Entries without the field read as untainted.
+    type: utility
+    anchors:
+      - src/utils/provenance.ts
+    tests:
+      - src/tools/provenance-label.test.ts
+    tags:
+      - feature
+      - gnomon-taint
+    components:
+      - '#task-loader'
+      - '#LoreTools'
+      - '#SessionTracker'
 signals:
   context-loaded:
     description: Project context successfully loaded from disk

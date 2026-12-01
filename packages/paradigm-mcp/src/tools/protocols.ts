@@ -10,6 +10,7 @@
  */
 
 import type { ProjectContext } from '../utils/index-loader.js';
+import { labelProvenance } from '../utils/provenance.js';
 import {
   searchProtocols,
   loadProtocol,
@@ -258,7 +259,7 @@ export async function handleProtocolsTool(
         text: JSON.stringify({
           count: results.length,
           task,
-          matches: results.map(r => ({
+          matches: results.map(r => labelProvenance({
             id: r.protocol.id,
             name: r.protocol.name,
             description: r.protocol.description,
@@ -267,7 +268,7 @@ export async function handleProtocolsTool(
             exemplar: r.protocol.exemplar,
             last_verified: r.protocol.last_verified,
             steps: r.protocol.steps.map(summarizeStep),
-          })),
+          }, r.protocol)),
         }, null, 2),
       };
     }
@@ -288,13 +289,13 @@ export async function handleProtocolsTool(
 
       return {
         handled: true,
-        text: JSON.stringify({
+        text: JSON.stringify(labelProvenance({
           ...protocol,
           freshness: {
             status: validation.status,
             issues: validation.issues,
           },
-        }, null, 2),
+        }, protocol), null, 2),
       };
     }
 

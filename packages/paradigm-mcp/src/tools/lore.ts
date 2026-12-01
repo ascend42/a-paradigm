@@ -25,6 +25,7 @@ import { getSessionTracker } from '../utils/session-tracker.js';
 import { detectProtocolSuggestion } from '../utils/protocol-loader.js';
 import { log } from '../utils/mcp-logger.js';
 import { rejectionErr, DECISION_REMOVED_ENVELOPE } from '../utils/lore-rejection.js';
+import { labelProvenance } from '../utils/provenance.js';
 import { execSync } from 'child_process';
 import * as os from 'os';
 
@@ -500,7 +501,7 @@ export async function handleLoreTool(
           filter: Object.fromEntries(
             Object.entries(filter).filter(([, v]) => v !== undefined)
           ),
-          entries: entries.map(summarizeEntry),
+          entries: entries.map(e => labelProvenance(summarizeEntry(e), e)),
         }, null, 2),
       };
     }
@@ -719,7 +720,7 @@ export async function handleLoreTool(
         handled: true,
         text: JSON.stringify({
           timeline: timeline || { version: '1.0', project: 'unknown', entries: 0, last_updated: '', authors: [] },
-          recentEntries: entries.map(summarizeEntry),
+          recentEntries: entries.map(e => labelProvenance(summarizeEntry(e), e)),
           hotSymbols,
           authors: Object.entries(authorActivity).map(([id, info]) => ({
             id,
@@ -744,7 +745,7 @@ export async function handleLoreTool(
 
       return {
         handled: true,
-        text: JSON.stringify(entry, null, 2),
+        text: JSON.stringify(labelProvenance(entry), null, 2),
       };
     }
 

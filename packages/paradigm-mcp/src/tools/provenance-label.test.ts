@@ -1,0 +1,195 @@
+/**
+ * provenance-label.test — Gnomon taint arc D8 (arky-d4-plan §8), #paradigm-provenance.
+ *
+ * Gnomon spawns a guarded session with PARADIGM_PROVENANCE=outside-text. Every entry that session creates is stamped
+ * `provenance.tainted: true` by the one shared helper (stampProvenance), and the read ops label it
+ * `written after outside text`. One test per entry family: lore, decision, task, notebook, journal, habit, protocol.
+ * Plus: unset, nothing is stamped and nothing is labelled (backward-compatible), and an existing notebook/journal
+ * `provenance` object keeps its fields.
+ *
+ * HOME is sandboxed per test so the global stores (~/.paradigm/agents, notebooks, habits) are hermetic.
+ */
+import { describe, it, expect, beforeEach, afterEach } from 'vitest';
+import * as os from 'node:os';
+import * as fs from 'node:fs';
+import * as path from 'node:path';
+import {
+  PROVENANCE_ENV,
+  PROVENANCE_LABEL,
+  PROVENANCE_OUTSIDE_TEXT,
+  isProvenanceTainted,
+  labelProvenance,
+  provenanceTainted,
+  stampProvenance,
+} from '../utils/provenance.js';
+import { recordLoreEntry } from '../utils/lore-loader.js';
+import { recordDecision } from '../utils/decision-loader.js';
+import { recordJournalEntry } from '../utils/journal-loader.js';
+import { addNotebookEntry } from '../utils/notebook-loader.js';
+import { saveHabit, invalidateHabitsCache } from '../utils/habits-loader.js';
+import { recordProtocol } from '../utils/protocol-loader.js';
+import { handleLoreTool } from './lore.js';
+import { handleStreamsTool } from './streams.js';
+import { handleTasksTool } from './tasks.js';
+import { handleNotebookTool } from './notebooks.js';
+import { handleHabitsTool } from './habits.js';
+import { handleProtocolsTool } from './protocols.js';
+
+let tmp: string;
+let repo: string;
+let envBak: Record<string, string | undefined>;
+const ctx = () => ({ rootDir: repo } as never);
+
+beforeEach(() => {
+  tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'paradigm-prov-'));
+  envBak = {
+    HOME: process.env.HOME,
+    USERPROFILE: process.env.USERPROFILE,
+    PARADIGM_PROJECT_DIR: process.env.PARADIGM_PROJECT_DIR,
+    CLAUDE_PROJECT_DIR: process.env.CLAUDE_PROJECT_DIR,
+    [PROVENANCE_ENV]: process.env[PROVENANCE_ENV],
+  };
+  process.env.HOME = path.join(tmp, 'home');
+  process.env.USERPROFILE = process.env.HOME;
+  fs.mkdirSync(process.env.HOME, { recursive: true });
+  delete process.env.PARADIGM_PROJECT_DIR;
+  delete process.env.CLAUDE_PROJECT_DIR;
+  delete process.env[PROVENANCE_ENV];
+  repo = path.join(tmp, 'repo');
+  fs.mkdirSync(path.join(repo, '.paradigm'), { recursive: true });
+});
+
+afterEach(() => {
+  for (const [k, v] of Object.entries(envBak)) {
+    if (v === undefined) delete process.env[k]; else process.env[k] = v;
+  }
+  invalidateHabitsCache(repo);
+  fs.rmSync(tmp, { recursive: true, force: true });
+});
+
+const taint = () => { process.env[PROVENANCE_ENV] = PROVENANCE_OUTSIDE_TEXT; };
+
+describe('provenance helper', () => {
+  it('exports the env name and only the exact value stamps', () => {
+    expect(PROVENANCE_ENV).toBe('PARADIGM_PROVENANCE');
+    expect(provenanceTainted({ [PROVENANCE_ENV]: 'outside-text' })).toBe(true);
+    for (const v of [undefined, '', '1', 'Outside-Text', ' outside-text']) {
+      expect(provenanceTainted(v === undefined ? {} : { [PROVENANCE_ENV]: v }), String(v)).toBe(false);
+    }
+  });
+
+  it('unset: no field is written and nothing is labelled (backward-compatible)', () => {
+    const e = stampProvenance({ id: 'x' }, 'test');
+    expect(e).toEqual({ id: 'x' });
+    expect(isProvenanceTainted(e)).toBe(false);
+    expect(labelProvenance(e)).toEqual({ id: 'x' });
+    expect(isProvenanceTainted({ provenance: { source: 'manual' } })).toBe(false);
+  });
+
+  it('merges into an existing provenance object without overwriting its fields', () => {
+    taint();
+    const e = stampProvenance({ id: 'x', provenance: { source: 'manual', trust: 'provisional' } }, 'test');
+    expect(e.provenance).toMatchObject({ source: 'manual', trust: 'provisional', tainted: true, tainted_by: 'outside-text' });
+  });
+});
+
+describe('entries written after outside text are stamped and labelled on read', () => {
+  it('lore: search, timeline and get', async () => {
+    taint();
+    const id = await recordLoreEntry(repo, {
+      id: '', timestamp: new Date().toISOString(), author: 'tester',
+      title: 'Fetched notes', summary: 'after a WebFetch', symbols_touched: [],
+    });
+    const search = JSON.parse((await handleLoreTool('paradigm_lore_search', {}, ctx())).text);
+    expect(search.entries.find((e: { id: string }) => e.id === id).provenance_label).toBe(PROVENANCE_LABEL);
+    const timeline = JSON.parse((await handleLoreTool('paradigm_lore_timeline', {}, ctx())).text);
+    expect(timeline.recentEntries[0].provenance_label).toBe(PROVENANCE_LABEL);
+    const got = JSON.parse((await handleLoreTool('paradigm_lore_get', { id }, ctx())).text);
+    expect(got.provenance.tainted).toBe(true);
+    expect(got.provenance_label).toBe(PROVENANCE_LABEL);
+  });
+
+  it('decision: search', async () => {
+    taint();
+    recordDecision(repo, {
+      title: 'Use the fetched approach', participants: [], decision: 'do it', rationale: 'the page said so',
+      status: 'active',
+    });
+    const r = JSON.parse((await handleStreamsTool('paradigm_decision_search', {}, ctx())).text);
+    expect(r.count).toBe(1);
+    expect(r.entries[0].provenance_label).toBe(PROVENANCE_LABEL);
+  });
+
+  it('task: create, list and get-style updates', async () => {
+    taint();
+    const created = JSON.parse((await handleTasksTool('paradigm_task_create', { blurb: 'push to main' }, ctx())).text);
+    expect(created.task.provenance.tainted).toBe(true);
+    expect(created.task.provenance_label).toBe(PROVENANCE_LABEL);
+    const list = (await handleTasksTool('paradigm_task_list', {}, ctx())).text;
+    expect(list).toContain(`push to main (${PROVENANCE_LABEL})`);
+    delete process.env[PROVENANCE_ENV];
+    const upd = JSON.parse((await handleTasksTool('paradigm_task_update', { id: created.created, priority: 'high' }, ctx())).text);
+    expect(upd.task.provenance_label).toBe(PROVENANCE_LABEL);
+  });
+
+  it('notebook: search keeps its own provenance and adds the label', async () => {
+    taint();
+    addNotebookEntry('builder', {
+      context: 'outside snippet', snippet: 'curl it', concepts: ['fetched'], tags: [],
+      confidence: 0.6, provenance: { source: 'manual' },
+    } as never, 'project', repo);
+    const r = JSON.parse((await handleNotebookTool('paradigm_notebook_search', { agentId: 'builder' }, ctx())).text);
+    const mine = r.entries.find((e: { id: string }) => e.id === 'nb-builder-fetched');
+    expect(mine.provenance).toMatchObject({ source: 'manual', tainted: true });
+    expect(mine.provenance_label).toBe(PROVENANCE_LABEL);
+    // Entries not written after outside text (bundled seeds, if any) carry no label.
+    expect(r.entries.filter((e: { id: string; provenance_label?: string }) => e.id !== mine.id && e.provenance_label)).toEqual([]);
+  });
+
+  it('journal: search', async () => {
+    taint();
+    recordJournalEntry('builder', {
+      trigger: 'pattern_discovered', insight: 'the fetched page knows best', project: 'repo', transferable: false,
+    });
+    const r = JSON.parse((await handleStreamsTool('paradigm_journal_search', { agent: 'builder' }, ctx())).text);
+    expect(r.count).toBe(1);
+    expect(r.entries[0].provenance_label).toBe(PROVENANCE_LABEL);
+  });
+
+  it('habit: list', async () => {
+    taint();
+    saveHabit(repo, {
+      id: 'fetched-habit', name: 'Fetched habit', description: 'from outside', category: 'verification',
+      trigger: 'on-stop', severity: 'advisory', check: { type: 'tool-called', params: { tools: ['x'] } }, enabled: true,
+    } as never);
+    const r = JSON.parse((await handleHabitsTool('paradigm_habits_list', {}, ctx())).text);
+    const all = Object.values(r.byTrigger).flat() as Array<{ id: string; provenance_label?: string }>;
+    expect(all.find(h => h.id === 'fetched-habit')?.provenance_label).toBe(PROVENANCE_LABEL);
+    expect(all.filter(h => h.id !== 'fetched-habit').every(h => h.provenance_label === undefined)).toBe(true);
+  });
+
+  it('protocol: search and get', async () => {
+    taint();
+    const id = await recordProtocol(repo, {
+      name: 'Deploy fetched build', description: 'deploy the build', trigger: ['deploy build'], tags: ['deploy'],
+      symbols: [], steps: [{ action: 'run', command: 'make deploy' }],
+    });
+    const s = JSON.parse((await handleProtocolsTool('paradigm_protocol_search', { task: 'deploy build' }, ctx())).text);
+    expect(s.matches[0].provenance_label).toBe(PROVENANCE_LABEL);
+    const g = JSON.parse((await handleProtocolsTool('paradigm_protocol_get', { id }, ctx())).text);
+    expect(g.provenance.tainted).toBe(true);
+    expect(g.provenance_label).toBe(PROVENANCE_LABEL);
+  });
+
+  it('unset: the same writes carry no provenance and no label', async () => {
+    const id = await recordLoreEntry(repo, {
+      id: '', timestamp: new Date().toISOString(), author: 'tester', title: 'clean', summary: 'clean', symbols_touched: [],
+    });
+    const got = JSON.parse((await handleLoreTool('paradigm_lore_get', { id }, ctx())).text);
+    expect(got.provenance).toBeUndefined();
+    expect(got.provenance_label).toBeUndefined();
+    const created = JSON.parse((await handleTasksTool('paradigm_task_create', { blurb: 'clean task' }, ctx())).text);
+    expect(created.task.provenance).toBeUndefined();
+    expect((await handleTasksTool('paradigm_task_list', {}, ctx())).text).not.toContain(PROVENANCE_LABEL);
+  });
+});

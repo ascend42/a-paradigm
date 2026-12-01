@@ -20,6 +20,7 @@ import * as crypto from 'crypto';
 import * as yaml from 'js-yaml';
 import type { NotebookEntry, NotebookProvenance, NotebookScope } from '../types/notebooks.js';
 import { assertHomePlacement, effectiveHome, hasRepoHome, isLearningHome, pathFor, type LearningHome } from './learning-stores.js';
+import { stampProvenance } from './provenance.js';
 
 // ────────────────────────────────────────────────────────
 // Constants
@@ -435,6 +436,7 @@ export function addNotebookEntry(
     updated: now,
   };
 
+  stampProvenance(fullEntry, 'notebook');
   const fileName = `${id}${NOTEBOOK_EXT}`;
   const filePath = path.join(dir, fileName);
 

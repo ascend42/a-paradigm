@@ -21,6 +21,7 @@ import * as fs from 'fs';
 import * as path from 'path';
 import * as yaml from 'js-yaml';
 import { log } from './mcp-logger.js';
+import { stampProvenance } from './provenance.js';
 
 const TASKS_ROOT = '.paradigm/tasks';
 const ENTRIES_DIR = 'entries';
@@ -508,6 +509,7 @@ export async function createTask(
 
   // Heal a legacy session_link into external_ref at creation time too.
   normalizeTask(entry);
+  stampProvenance(entry, 'task');
 
   fs.writeFileSync(path.join(datePath, `${id}.yaml`), yaml.dump(pruneUndefined(entry), { lineWidth: -1, noRefs: true }));
   await rebuildTaskIndex(rootDir);

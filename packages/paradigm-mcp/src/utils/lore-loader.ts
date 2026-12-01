@@ -21,6 +21,7 @@ import {
   migrateLegacyEntries as migrateLegacy,
   readLoreEntriesWithLegacy,
 } from './lore-legacy.js';
+import { stampProvenance } from './provenance.js';
 
 const LORE_DIR = '.paradigm/lore';
 const ENTRIES_DIR = 'entries';
@@ -378,6 +379,7 @@ export async function recordLoreEntry(rootDir: string, entry: LoreEntry): Promis
     throw new Error(`Invalid lore entry id or timestamp: ids use letters, digits, - and _ only; timestamps start YYYY-MM-DD`);
   }
 
+  stampProvenance(entry, 'lore');
   const entryPath = path.join(datePath, `${entry.id}.lore`);
   fs.writeFileSync(entryPath, yaml.dump(entry, { lineWidth: -1, noRefs: true }));
 

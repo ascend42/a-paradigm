@@ -21,6 +21,7 @@ import {
   type PendingHandoff,
 } from '../utils/global-store.js';
 import { log } from '../utils/mcp-logger.js';
+import { isProvenanceTainted, PROVENANCE_LABEL, provenanceSuffix } from '../utils/provenance.js';
 
 /**
  * Track a tool call (convenience wrapper for the session tracker)
@@ -815,9 +816,11 @@ export async function buildRecoveryPreamble(rootDir: string): Promise<string | n
       for (const u of topN) {
         const tags = u.tags.length > 0 ? ` [${u.tags.join(', ')}]` : '';
         let proposed = u.proposedClaimant;
+        const t = await loadTask(rootDir, u.taskId);
+        // #paradigm-provenance: label a task written after outside text.
+        const taint = provenanceSuffix(t);
         if (!proposed) {
           // assembleCaptainBoard already proposed, but defensively re-derive.
-          const t = await loadTask(rootDir, u.taskId);
           if (t) proposed = await proposeClaimantFor(t, rootDir);
         }
         if (proposed) {
@@ -830,9 +833,9 @@ export async function buildRecoveryPreamble(rootDir: string): Promise<string | n
           } catch {
             // Claimant write is best-effort.
           }
-          lines.push(`  [${u.priority}] ${u.taskId}: ${u.blurb}${tags} → proposed ${proposed.ref}`);
+          lines.push(`  [${u.priority}] ${u.taskId}: ${u.blurb}${tags}${taint} → proposed ${proposed.ref}`);
         } else {
-          lines.push(`  [${u.priority}] ${u.taskId}: ${u.blurb}${tags}`);
+          lines.push(`  [${u.priority}] ${u.taskId}: ${u.blurb}${tags}${taint}`);
         }
       }
     }
@@ -847,7 +850,7 @@ export async function buildRecoveryPreamble(rootDir: string): Promise<string | n
         lines.push('Open tasks:');
         for (const task of openTasks) {
           const tags = task.tags.length > 0 ? ` [${task.tags.join(', ')}]` : '';
-          lines.push(`  [${task.priority}] ${task.id}: ${task.blurb}${tags}`);
+          lines.push(`  [${task.priority}] ${task.id}: ${task.blurb}${tags}${provenanceSuffix(task)}`);
         }
       }
     } catch {
@@ -864,9 +867,11 @@ export async function buildRecoveryPreamble(rootDir: string): Promise<string | n
     if (entriesWithArcs.length > 0) {
       // Group by arc tag
       const arcGroups = new Map<string, number>();
+      const arcTainted = new Map<string, number>();
       for (const e of entriesWithArcs) {
         const arcTag = e.tags?.find(t => t.startsWith('arc:')) || '';
         arcGroups.set(arcTag, (arcGroups.get(arcTag) || 0) + 1);
+        if (isProvenanceTainted(e)) arcTainted.set(arcTag, (arcTainted.get(arcTag) || 0) + 1);
       }
 
       const checkpointSymbols = checkpoint?.symbolsTouched || [];
@@ -878,7 +883,8 @@ export async function buildRecoveryPreamble(rootDir: string): Promise<string | n
         lines.push('');
         lines.push('Active lore arcs:');
         for (const [arcTag, count] of arcGroups) {
-          lines.push(`  ${arcTag} (${count} entries)`);
+          const tainted = arcTainted.get(arcTag) || 0;
+          lines.push(`  ${arcTag} (${count} entries${tainted > 0 ? `, ${tainted} ${PROVENANCE_LABEL}` : ''})`);
         }
       }
     }
