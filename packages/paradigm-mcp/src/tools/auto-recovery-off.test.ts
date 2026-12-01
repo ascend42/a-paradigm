@@ -15,7 +15,7 @@ import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { resetSessionTracker, SessionTracker } from '../utils/session-tracker.js';
 import { writePendingHandoff } from '../utils/global-store.js';
-import { AUTO_RECOVERY_ENV, autoRecoveryDisabled, firstCallRecoveryPreamble } from './context.js';
+import { AUTO_RECOVERY_ENV, autoRecoveryDisabled, firstCallRecoveryPreamble, handleContextTool } from './context.js';
 
 let tmp: string;
 let envBak: Record<string, string | undefined>;
@@ -80,6 +80,16 @@ describe('PARADIGM_AUTO_RECOVERY', () => {
     const repo = taintedProject();
     process.env[AUTO_RECOVERY_ENV] = '0';
     expect(await firstCallRecoveryPreamble(repo)).toBeNull();
+  });
+
+  it('G-TNT-21: with 0, an explicit paradigm_session_recover returns "no checkpoint (reset session)", never the tainted one', async () => {
+    const repo = taintedProject();
+    process.env[AUTO_RECOVERY_ENV] = '0';
+    const r = await handleContextTool('paradigm_session_recover', {}, { rootDir: repo } as never);
+    expect(r.handled).toBe(true);
+    expect(JSON.parse(r.text)).toEqual({ found: false, message: 'no checkpoint (reset session)' });
+    expect(r.text).not.toContain('FETCHED');
+    expect(r.text).not.toContain('HANDOFF');
   });
 
   it('unset, the first call surfaces the checkpoint and the pending handoff as before', async () => {

@@ -475,6 +475,12 @@ ${nextSteps.map((step, i) => `${i + 1}. ${step}`).join('\n') || '(none specified
   }
 
   if (name === 'paradigm_session_recover') {
+    // Gnomon taint arc §4d (G-TNT-21): a reset session never recovers the tainted session's checkpoint or handoffs,
+    // not through the first-call preamble and not through this explicit call either
+    if (autoRecoveryDisabled()) {
+      log.component('#session-tracker').info('Explicit recover refused: auto-recovery is off for this (reset) session', { env: AUTO_RECOVERY_ENV });
+      return { handled: true, text: JSON.stringify({ found: false, message: 'no checkpoint (reset session)' }, null, 2) };
+    }
     const { checkpoint, pendingHandoffs, previousSession } = loadRecoveryData(_ctx.rootDir);
 
     if (!previousSession && pendingHandoffs.length === 0 && !checkpoint) {
