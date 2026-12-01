@@ -36,13 +36,24 @@ function git(args) {
   return execFileSync('git', ['-C', REPO, ...args], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], maxBuffer: 64 * 1024 * 1024 });
 }
 
-/** A repo file as it is at the pinned commit. Falls back to the working tree when the commit is not in this clone. */
-export function readPinned(F, rel) {
-  const key = rel;
+/**
+ * T-2026-11-30-005: the commit the lately rows are checked against, its own pin (`lately.pinned_to`), so a release
+ * is a two-field edit (the new row and this pin) and never moves the excerpts. Absent: the excerpts' pin.
+ */
+export function latelyCommit(F) {
+  return F.lately?.pinned_to?.commit || F.excerpts_pinned_to.commit;
+}
+
+/**
+ * A repo file as it is at the pinned commit (`commit`, default the excerpts' pin). Falls back to the working tree
+ * when the commit is not in this clone.
+ */
+export function readPinned(F, rel, commit = F.excerpts_pinned_to.commit) {
+  const key = `${commit}:${rel}`;
   if (pinCache.has(key)) return pinCache.get(key);
   let text;
   try {
-    text = git(['show', `${F.excerpts_pinned_to.commit}:${rel}`]);
+    text = git(['show', `${commit}:${rel}`]);
   } catch {
     pinState.missing = true;
     const p = path.join(REPO, rel);
@@ -64,9 +75,9 @@ function inRepo(F, rel) {
   return pinTree ? pinTree.has(rel) : fs.existsSync(path.join(REPO, rel));
 }
 
-export function blobUrl(F, M, rel, a, b) {
+export function blobUrl(F, M, rel, a, b, commit = F.excerpts_pinned_to.commit) {
   const frag = a ? `#L${a}${b && b !== a ? `-L${b}` : ''}` : '';
-  return `${M.repo}/blob/${F.excerpts_pinned_to.commit}/${rel}${frag}`;
+  return `${M.repo}/blob/${commit}/${rel}${frag}`;
 }
 
 /** Escape a source string and link every repo path in it (with its :line or :a-b) to the pinned commit. */

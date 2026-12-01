@@ -35,8 +35,10 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 24
-      - name: Fetch the commit the excerpts are pinned to
-        run: git fetch --quiet origin "$(node -p "require('./pages/facts.json').excerpts_pinned_to.commit")" || true
+      - name: Fetch the commits the excerpts and the lately rows are pinned to
+        run: |
+          git fetch --quiet origin "$(node -p "require('./pages/facts.json').excerpts_pinned_to.commit")" || true
+          git fetch --quiet origin "$(node -p "const f=require('./pages/facts.json');(f.lately.pinned_to||f.excerpts_pinned_to).commit")" || true
       - name: The committed HTML is up to date with facts.json, and release rules hold
         run: node pages/build/stamp.mjs --check --release
       - name: Tokens, typed digits, slots, links and budgets

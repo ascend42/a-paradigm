@@ -24,6 +24,7 @@ import type {
   DecisionStatus,
 } from '../types/knowledge-streams.js';
 import { log } from './mcp-logger.js';
+import { stampProvenance } from './provenance.js';
 
 const DECISIONS_DIR = '.paradigm/decisions';
 const LORE_DIR = '.paradigm/lore';
@@ -47,7 +48,7 @@ export function recordDecision(
     path.join(rootDir, DECISIONS_DIR),
     (suffix) => decisionIdFor(now, suffix),
     (id) => {
-      full = { id, timestamp: now.toISOString(), ...entry };
+      full = stampProvenance({ id, timestamp: now.toISOString(), ...entry }, 'decision');
       return yaml.dump(full, { lineWidth: 120, noRefs: true });
     },
   );
@@ -143,7 +144,7 @@ export function writeCompanionLoreEntry(rootDir: string, decisionId: string): st
     const hhmmss = new Date().toISOString().slice(11, 19).replace(/:/g, '');
     const loreId = `L-${today}-${author}-${hhmmss}-${counter}`;
 
-    const loreEntry = {
+    const loreEntry = stampProvenance({
       id: loreId,
       type: 'insight',
       timestamp: new Date().toISOString(),
@@ -155,7 +156,7 @@ export function writeCompanionLoreEntry(rootDir: string, decisionId: string): st
         decision_id: decision.id,
       },
       tags: ['companion-lore', 'decision-reference'],
-    };
+    }, 'lore');
 
     const loreEntriesDir = path.join(rootDir, LORE_DIR, 'entries', today);
     fs.mkdirSync(loreEntriesDir, { recursive: true });

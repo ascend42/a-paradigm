@@ -20,6 +20,8 @@ import {
   markHandoffDelivered,
   type PendingHandoff,
 } from '../utils/global-store.js';
+import { log } from '../utils/mcp-logger.js';
+import { isProvenanceTainted, PROVENANCE_LABEL, provenanceSuffix } from '../utils/provenance.js';
 
 /**
  * Track a tool call (convenience wrapper for the session tracker)
@@ -474,6 +476,12 @@ ${nextSteps.map((step, i) => `${i + 1}. ${step}`).join('\n') || '(none specified
   }
 
   if (name === 'paradigm_session_recover') {
+    // Gnomon taint arc §4d (G-TNT-21): a reset session never recovers the tainted session's checkpoint or handoffs,
+    // not through the first-call preamble and not through this explicit call either
+    if (autoRecoveryDisabled()) {
+      log.component('#session-tracker').info('Explicit recover refused: auto-recovery is off for this (reset) session', { env: AUTO_RECOVERY_ENV });
+      return { handled: true, text: JSON.stringify({ found: false, message: 'no checkpoint (reset session)', detail: 'auto-recovery is off for this session: no checkpoint and no handoff text is returned' }, null, 2) };
+    }
     const { checkpoint, pendingHandoffs, previousSession } = loadRecoveryData(_ctx.rootDir);
 
     if (!previousSession && pendingHandoffs.length === 0 && !checkpoint) {
@@ -694,6 +702,31 @@ function detectCurrentBranch(rootDir: string): string | undefined {
   }
 }
 
+/** The env var a host sets to `0` to turn first-call auto-recovery off (Gnomon taint arc §4d, G-TNT-21). */
+export const AUTO_RECOVERY_ENV = 'PARADIGM_AUTO_RECOVERY';
+
+/**
+ * Is first-call auto-recovery off? Gnomon sets `PARADIGM_AUTO_RECOVERY=0` on the first-party Paradigm server of a
+ * session reset from a tainted one (checkpoint or rewind), so the tainted session's `.paradigm/session-checkpoint.json`
+ * and pending handoffs do not re-enter through the first tool call's preamble. Only the exact value `0` turns it off.
+ */
+export function autoRecoveryDisabled(env: NodeJS.ProcessEnv = process.env): boolean {
+  return env[AUTO_RECOVERY_ENV] === '0';
+}
+
+/**
+ * The preamble for the first tool call of a session: null when auto-recovery is off (no checkpoint, no pending
+ * handoff, no board read), else buildRecoveryPreamble(). An explicit paradigm_session recover is gated the same way
+ * (handleContextTool 'paradigm_session_recover' returns no checkpoint and no handoff text, and says so; Aegis 824 H3a).
+ */
+export async function firstCallRecoveryPreamble(rootDir: string, env: NodeJS.ProcessEnv = process.env): Promise<string | null> {
+  if (autoRecoveryDisabled(env)) {
+    log.component('#session-tracker').info('Auto-recovery off: first tool call skips the recovery preamble and pending handoffs', { env: AUTO_RECOVERY_ENV });
+    return null;
+  }
+  return buildRecoveryPreamble(rootDir);
+}
+
 /**
  * Build a recovery preamble from checkpoint + handoff data.
  * Returns null if no recovery data is available.
@@ -784,9 +817,11 @@ export async function buildRecoveryPreamble(rootDir: string): Promise<string | n
       for (const u of topN) {
         const tags = u.tags.length > 0 ? ` [${u.tags.join(', ')}]` : '';
         let proposed = u.proposedClaimant;
+        const t = await loadTask(rootDir, u.taskId);
+        // #paradigm-provenance: label a task written after outside text.
+        const taint = provenanceSuffix(t);
         if (!proposed) {
           // assembleCaptainBoard already proposed, but defensively re-derive.
-          const t = await loadTask(rootDir, u.taskId);
           if (t) proposed = await proposeClaimantFor(t, rootDir);
         }
         if (proposed) {
@@ -799,9 +834,9 @@ export async function buildRecoveryPreamble(rootDir: string): Promise<string | n
           } catch {
             // Claimant write is best-effort.
           }
-          lines.push(`  [${u.priority}] ${u.taskId}: ${u.blurb}${tags} → proposed ${proposed.ref}`);
+          lines.push(`  [${u.priority}] ${u.taskId}: ${u.blurb}${tags}${taint} → proposed ${proposed.ref}`);
         } else {
-          lines.push(`  [${u.priority}] ${u.taskId}: ${u.blurb}${tags}`);
+          lines.push(`  [${u.priority}] ${u.taskId}: ${u.blurb}${tags}${taint}`);
         }
       }
     }
@@ -816,7 +851,7 @@ export async function buildRecoveryPreamble(rootDir: string): Promise<string | n
         lines.push('Open tasks:');
         for (const task of openTasks) {
           const tags = task.tags.length > 0 ? ` [${task.tags.join(', ')}]` : '';
-          lines.push(`  [${task.priority}] ${task.id}: ${task.blurb}${tags}`);
+          lines.push(`  [${task.priority}] ${task.id}: ${task.blurb}${tags}${provenanceSuffix(task)}`);
         }
       }
     } catch {
@@ -833,9 +868,11 @@ export async function buildRecoveryPreamble(rootDir: string): Promise<string | n
     if (entriesWithArcs.length > 0) {
       // Group by arc tag
       const arcGroups = new Map<string, number>();
+      const arcTainted = new Map<string, number>();
       for (const e of entriesWithArcs) {
         const arcTag = e.tags?.find(t => t.startsWith('arc:')) || '';
         arcGroups.set(arcTag, (arcGroups.get(arcTag) || 0) + 1);
+        if (isProvenanceTainted(e)) arcTainted.set(arcTag, (arcTainted.get(arcTag) || 0) + 1);
       }
 
       const checkpointSymbols = checkpoint?.symbolsTouched || [];
@@ -847,7 +884,8 @@ export async function buildRecoveryPreamble(rootDir: string): Promise<string | n
         lines.push('');
         lines.push('Active lore arcs:');
         for (const [arcTag, count] of arcGroups) {
-          lines.push(`  ${arcTag} (${count} entries)`);
+          const tainted = arcTainted.get(arcTag) || 0;
+          lines.push(`  ${arcTag} (${count} entries${tainted > 0 ? `, ${tainted} ${PROVENANCE_LABEL}` : ''})`);
         }
       }
     }

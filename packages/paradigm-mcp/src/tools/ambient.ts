@@ -30,6 +30,7 @@ import {
 import { mineProvisionalCandidates } from '../utils/provisional-intake.js';
 import type { NominationUrgencyLevel, EventType, EventSource } from '../types/ambient.js';
 import type { JournalTrigger } from '../types/knowledge-streams.js';
+import { provenancePromptTag } from '../utils/provenance.js';
 
 export function getAmbientToolsList() {
   return [
@@ -378,7 +379,7 @@ export async function handleAmbientTool(
         if (decisions.length > 0) {
           parts.push('## Recent Team Decisions');
           for (const d of decisions) {
-            parts.push(`- **${d.title}**: ${d.decision.slice(0, 150)}${d.decision.length > 150 ? '...' : ''}`);
+            parts.push(`- ${provenancePromptTag(d)}**${d.title}**: ${d.decision.slice(0, 150)}${d.decision.length > 150 ? '...' : ''}`);
           }
           parts.push('');
         }
@@ -393,7 +394,7 @@ export async function handleAmbientTool(
         if (journalEntries.length > 0) {
           parts.push('## Transferable Insights');
           for (const j of journalEntries) {
-            parts.push(`- [${j.trigger}] ${j.insight.slice(0, 150)}${j.insight.length > 150 ? '...' : ''}`);
+            parts.push(`- ${provenancePromptTag(j)}[${j.trigger}] ${j.insight.slice(0, 150)}${j.insight.length > 150 ? '...' : ''}`);
           }
           parts.push('');
         }

@@ -39,7 +39,7 @@ import { ANCHOR_TOOLS, DEFAULT_FAMILIES, FAMILY_META, LOCAL_ONLY_OPS, ON_DEMAND,
 import { getWisdomToolsList, handleWisdomTool } from './wisdom.js';
 import { getHistoryToolsList, handleHistoryTool } from './history.js';
 import { getNavigateToolsList, handleNavigateTool } from './navigate.js';
-import { getContextToolsList, handleContextTool, trackToolCall, addToolBreadcrumb, buildRecoveryPreamble } from './context.js';
+import { getContextToolsList, handleContextTool, trackToolCall, addToolBreadcrumb, firstCallRecoveryPreamble } from './context.js';
 import { getSessionTracker } from '../utils/session-tracker.js';
 import { getSentinelToolsList, handleSentinelTool } from './sentinel.js';
 import { getFlowsToolsList, handleFlowTool } from './flows.js';
@@ -801,13 +801,14 @@ export function registerTools(server: Server, getContext: () => ProjectContext, 
       toolCache.bindIndex(ctx.index);
 
       // Auto-recovery: on the first tool call of a new session, surface checkpoint/handoff data
+      // (skipped when PARADIGM_AUTO_RECOVERY=0: a Gnomon reset session must not recover the tainted session's state)
       const tracker = getSessionTracker();
       tracker.setRootDir(ctx.rootDir);
       // Plugin-update facts are NOT surfaced here: third-party plugin state
       // belongs to paradigm_status check:'plugins', not every first tool call.
       let recoveryPreamble: string | null = null;
       if (!tracker.hasRecoveredThisSession()) {
-        recoveryPreamble = await buildRecoveryPreamble(ctx.rootDir);
+        recoveryPreamble = await firstCallRecoveryPreamble(ctx.rootDir);
         tracker.markRecovered();
       }
 

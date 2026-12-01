@@ -19,6 +19,7 @@ import { resolveJournalHome, teachConfirmationLine } from '../utils/teach-home.j
 import { promotionHomeOf, readLearningHomeConfig } from '../utils/learning-stores.js';
 import { visibilityOf } from '../utils/learning-commit-guard.js';
 import { normalizeLessonEvidence } from '../utils/lesson-evidence.js';
+import { labelProvenance } from '../utils/provenance.js';
 
 export function getStreamsToolsList() {
   return [
@@ -362,7 +363,7 @@ export async function handleStreamsTool(
       return {
         text: json({
           count: entries.length,
-          entries: entries.map(e => ({
+          entries: entries.map(e => labelProvenance({
             id: e.id,
             agent: e.agent,
             trigger: e.trigger,
@@ -370,7 +371,7 @@ export async function handleStreamsTool(
             project: e.project,
             transferable: e.transferable,
             timestamp: e.timestamp,
-          })),
+          }, e)),
         }),
         handled: true,
       };
@@ -425,7 +426,7 @@ export async function handleStreamsTool(
       return {
         text: json({
           count: entries.length,
-          entries: entries.map(e => ({
+          entries: entries.map(e => labelProvenance({
             id: e.id,
             title: e.title,
             status: e.status,
@@ -433,7 +434,7 @@ export async function handleStreamsTool(
             participants: e.participants.map(p => `${p.id} (${p.stance})`),
             symbols_affected: e.symbols_affected,
             timestamp: e.timestamp,
-          })),
+          }, e)),
         }),
         handled: true,
       };

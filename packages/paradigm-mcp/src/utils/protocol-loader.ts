@@ -12,6 +12,7 @@ import * as fs from 'fs';
 import * as path from 'path';
 import * as yaml from 'js-yaml';
 import { repoPathTokens } from './skill-loader.js';
+import { stampProvenance } from './provenance.js';
 
 const PROTOCOLS_DIR = '.paradigm/protocols';
 const INDEX_FILE = 'index.yaml';
@@ -254,6 +255,7 @@ export async function recordProtocol(
     status: 'current',
   };
 
+  stampProvenance(full, 'protocol');
   const filePath = path.join(protocolsDir, `${slug}.protocol`);
   fs.writeFileSync(filePath, yaml.dump(full, { lineWidth: -1, noRefs: true }), 'utf8');
 

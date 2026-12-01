@@ -13,6 +13,7 @@ import * as fs from 'fs';
 import * as path from 'path';
 import * as yaml from 'js-yaml';
 import { canonicalizeToolRef } from './tool-family.js';
+import { stampProvenance } from './provenance.js';
 
 // ═══════════════════════════════════════════════════════════════════
 // TYPES
@@ -512,6 +513,7 @@ export function saveHabit(rootDir: string, habit: HabitDefinition, scope: 'proje
     fs.mkdirSync(baseDir, { recursive: true });
   }
 
+  stampProvenance(habit, 'habit');
   const filePath = path.join(baseDir, `${habit.id}.habit`);
   const content = yaml.dump(habit, { lineWidth: 120, noRefs: true });
   fs.writeFileSync(filePath, content, 'utf8');

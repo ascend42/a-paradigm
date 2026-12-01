@@ -35,6 +35,8 @@ export interface ContextBriefProtocol {
   id?: string;
   name?: string;
   steps?: string[];
+  /** #paradigm-provenance: 'written after outside text' when the protocol is tainted. */
+  provenance_label?: string;
 }
 
 export interface ContextBriefCoverage {
@@ -47,6 +49,8 @@ export interface ContextBriefLoreRef {
   id: string;
   summary: string;
   relevance: string;
+  /** #paradigm-provenance: 'written after outside text' when the lore entry is tainted. */
+  provenance_label?: string;
 }
 
 export interface ContextBrief {
@@ -166,6 +170,8 @@ export interface BoardNode {
    * cut: not a separate block). Empty when no ripple risk detected.
    */
   fragileSymbols: string[];
+  /** #paradigm-provenance: 'written after outside text' when the task is tainted. */
+  provenance_label?: string;
 }
 
 /** One orchestration run: its epic + ordered stage-children. */
@@ -175,6 +181,8 @@ export interface BoardRun {
   runStatus: RunStatus;
   settledAt?: string;
   nodes: BoardNode[];
+  /** #paradigm-provenance: 'written after outside text' when the epic task is tainted. */
+  provenance_label?: string;
 }
 
 /** An unclaimed open task, ripple-ranked, with a proposed claimant. */
@@ -188,6 +196,8 @@ export interface BoardUnclaimed {
   fragileSymbols: string[];
   /** Cid's proposed archetype owner (session-open writes this back as claimant). */
   proposedClaimant?: Claimant;
+  /** #paradigm-provenance: 'written after outside text' when the task is tainted. */
+  provenance_label?: string;
 }
 
 export interface CaptainBoard {

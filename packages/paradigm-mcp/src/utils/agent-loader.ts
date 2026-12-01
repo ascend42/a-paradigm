@@ -18,6 +18,7 @@ import * as os from 'os';
 import * as crypto from 'crypto';
 import * as yaml from 'js-yaml';
 import { log } from './mcp-logger.js';
+import { PROVENANCE_PROMPT_TAG, provenancePromptTag } from './provenance.js';
 import type {
   AgentProfile,
   AgentExpertiseEntry,
@@ -580,10 +581,10 @@ function renderSkillLines(agentId: string, skills?: SkillSummary[]): string[] {
 export function buildProfileEnrichment(
   profile: AgentProfile,
   relevantSymbols: string[],
-  notebookEntries?: Array<{ context: string; snippet: string; concepts: string[] }>,
+  notebookEntries?: Array<{ context: string; snippet: string; concepts: string[]; provenance_label?: string }>,
   ambientContext?: {
-    recentDecisions?: Array<{ title: string; decision: string }>;
-    journalInsights?: Array<{ trigger: string; insight: string }>;
+    recentDecisions?: Array<{ title: string; decision: string; provenance_label?: string }>;
+    journalInsights?: Array<{ trigger: string; insight: string; provenance_label?: string }>;
     pendingNominations?: Array<{ urgency: string; brief: string }>;
   },
   agentState?: {
@@ -664,6 +665,8 @@ export function buildProfileEnrichment(
     parts.push('## Relevant Notebook Entries');
     for (const nb of notebookEntries.slice(0, 5)) {
       parts.push(`### ${sanitizeForPrompt(nb.context, { maxLength: 200 })}`);
+      // #paradigm-provenance: a tainted entry keeps its label into the prompt, framed as data.
+      if (provenancePromptTag(nb)) parts.push(PROVENANCE_PROMPT_TAG);
       parts.push(`Concepts: ${sanitizeForPrompt(nb.concepts.join(', '), { maxLength: 200 })}`);
       parts.push('```');
       parts.push(sanitizeForPrompt(nb.snippet, { maxLength: 300 }));
@@ -763,7 +766,7 @@ export function buildProfileEnrichment(
       parts.push('');
       parts.push('## Recent Team Decisions');
       for (const d of ambientContext.recentDecisions.slice(0, 5)) {
-        parts.push(`- **${sanitizeForPrompt(d.title, { maxLength: 200 })}**: ${sanitizeForPrompt(d.decision, { maxLength: 150 })}`);
+        parts.push(`- ${provenancePromptTag(d)}**${sanitizeForPrompt(d.title, { maxLength: 200 })}**: ${sanitizeForPrompt(d.decision, { maxLength: 150 })}`);
       }
     }
 
@@ -771,7 +774,7 @@ export function buildProfileEnrichment(
       parts.push('');
       parts.push('## Transferable Insights');
       for (const j of ambientContext.journalInsights.slice(0, 5)) {
-        parts.push(`- [${sanitizeForPrompt(j.trigger, { maxLength: 100 })}] ${sanitizeForPrompt(j.insight, { maxLength: 150 })}`);
+        parts.push(`- ${provenancePromptTag(j)}[${sanitizeForPrompt(j.trigger, { maxLength: 100 })}] ${sanitizeForPrompt(j.insight, { maxLength: 150 })}`);
       }
     }
 

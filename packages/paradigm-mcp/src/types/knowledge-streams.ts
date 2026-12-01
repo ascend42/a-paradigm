@@ -110,6 +110,10 @@ export interface JournalProvenance {
   trust?: 'certified' | 'provisional' | 'external';
   /** Source refs this entry was distilled from (e.g., foraged URLs). */
   sourceSet?: string[];
+  /** #paradigm-provenance: written after outside text (PARADIGM_PROVENANCE=outside-text). Absent reads as false. */
+  tainted?: boolean;
+  tainted_by?: string;
+  tainted_at?: string;
 }
 
 export interface JournalEntry {

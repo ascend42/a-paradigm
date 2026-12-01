@@ -11,6 +11,7 @@ import * as path from 'path';
 import * as yaml from 'js-yaml';
 import type { JournalEntry, JournalFilter, JournalTrigger } from '../types/knowledge-streams.js';
 import { writeUniqueRecord } from './unique-record.js';
+import { stampProvenance } from './provenance.js';
 
 // ────────────────────────────────────────────────────────
 // Helpers
@@ -44,7 +45,7 @@ export function recordJournalEntry(
     getJournalDir(agentId),
     (suffix) => journalIdFor(now, suffix),
     (id) => {
-      full = { id, agent: agentId, timestamp: now.toISOString(), ...entry };
+      full = stampProvenance({ id, agent: agentId, timestamp: now.toISOString(), ...entry }, 'journal');
       return yaml.dump(full, { lineWidth: 120, noRefs: true });
     },
   );

@@ -8,7 +8,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import {
-  PAGES, REGION_RE, STATES, esc, inl, hl, fmt, linkify, blobUrl, srcLine, resolveFact, readPinned, pinState,
+  PAGES, REGION_RE, STATES, esc, inl, hl, fmt, linkify, blobUrl, srcLine, resolveFact, readPinned, pinState, latelyCommit,
   loadFacts, loadManifest, listCut, isYaml, midCut, parseOpts, lineGroups, strayMarkers, latelyBehind,
 } from './lib.mjs';
 
@@ -134,7 +134,7 @@ const R = {
   lately(ctx, product, o) {
     const all = F.lately[product];
     if (!Array.isArray(all)) return fail(ctx.file, `lately ${product} is not in facts.json`);
-    const log = readPinned(F, F.lately.source)?.split('\n') || [];
+    const log = readPinned(F, F.lately.source, latelyCommit(F))?.split('\n') || [];
     const rows = all.slice(0, Number(o.rows || all.length));
     return '\n' + rows.map((row) => {
       if (!(log[row.line - 1] || '').includes(`**${row.lead}`)) fail(ctx.file, `lately ${product} ${row.version}: ${F.lately.source} line ${row.line} does not lead with "${row.lead}"`);
@@ -142,7 +142,7 @@ const R = {
       const name = `${o.name ? `${o.name} ` : ''}${row.version}`;
       const moved = row.moved?.match(/^(.*): .* -> (.*)$/);
       const st = moved && STATES[moved[2]];
-      return `<li class="lately-row"><div class="lately-when">${esc(row.date)} · <a href="${esc(blobUrl(F, M, F.lately.source, row.line))}">${esc(name)}</a>${rider ? `, with ${o.with[0].toUpperCase()}${o.with.slice(1)} ${esc(rider.version.split(' ')[0])}` : ''}</div><div><p class="lately-lead">“${inl(row.lead)}”</p>${st ? `<p class="lately-moved"><span class="mark ${st[0]}" aria-hidden="true"></span>${esc(row.moved.replace(' -> ', ' to '))}</p>` : ''}</div></li>\n`;
+      return `<li class="lately-row"><div class="lately-when">${esc(row.date)} · <a href="${esc(blobUrl(F, M, F.lately.source, row.line, undefined, latelyCommit(F)))}">${esc(name)}</a>${rider ? `, with ${o.with[0].toUpperCase()}${o.with.slice(1)} ${esc(rider.version.split(' ')[0])}` : ''}</div><div><p class="lately-lead">“${inl(row.lead)}”</p>${st ? `<p class="lately-moved"><span class="mark ${st[0]}" aria-hidden="true"></span>${esc(row.moved.replace(' -> ', ' to '))}</p>` : ''}</div></li>\n`;
     }).join('');
   },
   graph(ctx, id, o) {
@@ -306,7 +306,7 @@ for (const page of M.pages.filter((p) => p.built)) {
 if (RELEASE) {
   // the first version heading; [Unreleased] is not a release
   latelyBehind(fs.readFileSync(path.join(PAGES, '..', F.lately.source), 'utf8'), F.lately.paradigm[0].version).forEach((m) => fail(F.lately.source, m));
-  if (pinState.missing) notices.push(`the pinned commit ${F.excerpts_pinned_to.commit.slice(0, 8)} is not in this clone; excerpts were checked against the working tree`);
+  if (pinState.missing) notices.push(`a pinned commit (excerpts ${F.excerpts_pinned_to.commit.slice(0, 8)}, lately ${latelyCommit(F).slice(0, 8)}) is not in this clone; it was checked against the working tree`);
   if (tbd.size) notices.push(`deferred founder decisions shown with their working default: ${[...tbd].join(', ')}`);
 }
 

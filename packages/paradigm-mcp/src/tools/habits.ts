@@ -30,6 +30,7 @@ import {
   type EvaluationResult,
 } from '../utils/habits-loader.js';
 import { portalRoutes } from '../utils/portal-routes.js';
+import { labelProvenance } from '../utils/provenance.js';
 import {
   recordEvaluationResults,
   getComplianceRate,
@@ -367,7 +368,7 @@ function handleHabitsList(
       byTrigger: Object.fromEntries(
         Object.entries(byTrigger).map(([trigger, list]) => [
           trigger,
-          list.map((h) => ({
+          list.map((h) => labelProvenance({
             id: h.id,
             name: h.name,
             description: h.description,
@@ -376,7 +377,7 @@ function handleHabitsList(
             enabled: h.enabled,
             check: { type: h.check.type, params: h.check.params },
             platforms: h.platforms || null,
-          })),
+          }, h)),
         ])
       ),
     },

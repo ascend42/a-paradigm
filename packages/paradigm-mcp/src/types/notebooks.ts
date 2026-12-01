@@ -192,4 +192,8 @@ export interface NotebookProvenance {
    * refs) this entry was distilled from. Informational; feeds syllabus lineage.
    */
   sourceSet?: string[];
+  /** #paradigm-provenance: written after outside text (PARADIGM_PROVENANCE=outside-text). Absent reads as false. */
+  tainted?: boolean;
+  tainted_by?: string;
+  tainted_at?: string;
 }

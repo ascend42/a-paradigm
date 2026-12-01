@@ -5,6 +5,39 @@ All notable changes to Paradigm will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [8.2.4] — unreleased
+
+A Gnomon release about safe autonomy: contained checks with no card, and a session that read the web asks again.
+- **Auto-work mode.** A new run mode above auto-edits. Everything auto-edits passes, plus contained checks with no card: `npm`/`pnpm`/`yarn`/`bun test`, the repo's allowed scripts and `npx tsc`, run through the kernel's `gnomon_check` verb inside a sandbox with no network, no keys and no writes to config or build files. Entering auto-work takes your password, or a standing grant you made for it; it is never one click. A loop, local or tainted session gets a card for each check instead.
+- **Session taint.** A Claude Code session that reads the web (WebFetch or WebSearch, a subagent's included), that a loop opened, or that resumes a tainted conversation is tainted for the rest of its life. It shows an "outside text" mark. Reads that would have passed ask first, tool-scope Always rules stop matching, every Always takes a fresh password, and a contained check asks first.
+- **App identity instead of the per-launch password.** With Touch ID off, the kernel now asks the signed helper to check that the Gnomon app that started it is the real, signed app, and then arms click approvals with no password. This needs helper 1.12.0 and is pending the founder's signed-build probe (P-C1); until it passes, the once-per-launch password stays.
+- **Smaller fixes.** Card and activity times show your local time, not UTC. The site's "lately" rows have their own pin. The dimension mod's `dim-view` takes an `offset` and says where to read on (dimension 1.2.1). A process group whose only members are zombies reads as `zombie`, so a stalled reaper no longer reports that the group survived. Always rules are keyed on a re-clone-aware repo key.
+- **Sandbox hardening.** Sessions can no longer write 12 more config files: `~/.npmrc`, `~/.yarnrc`, `~/.yarnrc.yml`, `~/.bunfig.toml`, `~/.cargo/config`, `~/.cargo/config.toml`, `~/.config/pip`, `~/.pip`, `~/.gemrc`, `~/.curlrc`, `~/.wgetrc` and `~/.config/direnv`.
+
+**Changes you may notice:**
+- A standing grant made under 8.2.3's repo key stops covering after the upgrade, so its cards ask again until you renew it. This fails closed. An Always rule from 8.2.3 is re-keyed once, the first time it matches.
+- Repo-key residuals (Aegis, accepted): a legacy rule re-keys once in whatever repo now sits at its path, and on Linux without file birth times only the folder's device and inode tell a re-clone apart.
+- Edits to `node_modules` and to Yarn PnP files (`.pnp.cjs`, `.pnp.loader.mjs`, `.pnp.data.json`) now raise a card in auto-edits and auto-work.
+- The `clientApiId` moved twice (`sha256:61119c09…` → `sha256:928d73d4…` → `sha256:2ee22b3b…`; the taint arc's contract folded into the second move, which stood at `sha256:cb783a06…` before it, and the outside-text choice added the card's Continue, Rewind and Checkpoint decisions, voice's Continue-only row, `rewindWhy`, the held count and the `held-reset` reason, then stood at `sha256:0bdfbda8…` before the D4 contract added the net guard, file marks and review, at `sha256:9a250707…` before C7 added the rewind since list and Back, and at `sha256:7d061dec…` before the last contract move closed the kernel gaps: the guarded pass flag, Paradigm-id intakes, the sweep timeout, the checkpoint review ticks, the file-review and netguard-resume cards, the held step's tool id and the context-marks count, then stood at `sha256:437415fc…` before the review fixes bound a Paradigm review to the text shown, added the sweep-kill and carve-link anomaly rows, the `gnomon_run` orphan count, and the review, reset and rewind refusal reasons), so an older GUI that connects to an 8.2.4 kernel can't read auto-work, taint, outside-text or app-identity rows.
+
+### Added
+- **Gnomon: auto-work mode** (`#auto-work`, `#work-check`, `^auto-work-gate`, `$auto-work-check`; T-2026-11-29-009, TD-2026-11-30-560). The `gnomon_check` kernel verb classifies a check (`npm`/`pnpm`/`yarn`/`bun test`, allowed scripts, `npx tsc`), writes `approval.auto{modeRef:'mode:auto-work:check'}` and runs it under the darwin `work-check` profile: default deny, no network, no mach-lookup, keys, credential stores and persistence paths denied, protected and gate-class files write-denied, hard links, renames and symlinks to them refused, its own tool cache. Auto-work is suspended when a file in the check closure changes, and resumes after a re-snapshot. Entering it takes fresh presence or a standing `mode.loosen:auto-work` grant; the default standing grant leaves it out, and it is never a click.
+- **Gnomon: Claude-lane session taint** (`#session-taint`, `^session-taint-clamp`; T-2026-11-29-011). Causes: `web-fetch`, `web-search`, `loop-origin`, `peer-handoff`, `inherited`, plus the local lane's `local-tool-result` and `skill-template`. One `session.tainted` row per cause, names and ids only. The GUI shows an "outside text" chip, and cards that taint changed carry one line saying why.
+- **Gnomon: app identity for click approvals** (`#wrapper-identity`, `^click-armed`; T-2026-11-30-001). The wrapper's kernel channel is a socketpair, and helper 1.12.0's `wrapper.identity` op checks the kernel's parent against the signed wrapper's requirement (strict validation, hardened runtime, no debug entitlements, strict release/dev pairing). A pass arms click mode with `via:'app-identity'`. Pending the signed P-C1 probe.
+
+### Fixed
+- **Gnomon: local times** (`#gui-session-options`). A card's "raised" time and the activity line used the UTC clock.
+- **Gnomon: `lately` pin** (`#pages-build`). The lately rows have their own `lately.pinned_to`, separate from `excerpts_pinned_to`.
+- **Gnomon: `dim-view` offset** (`#dimension-mod`). `dim-view` takes `offset` and returns `truncated.next`; dimension 1.2.1.
+- **Gnomon: zombie process groups** (`$daemon-lifecycle`). `probeGroup` reads a zombie-only group as `zombie`, not `foreign` (macOS) or `alive` (Linux).
+- **Gnomon: repo key** (`#always-rules`). Legacy rules re-key once (`approval.rule.rekeyed`); the key is domain-separated and tells re-clones apart by the git folder's device, inode and birth time.
+- **Gnomon: a starting session's roots count** (`#supervisor-mod-relay`). The cross-session PATH filter now sees a session between its open row and its registration.
+
+### Security
+- **Gnomon: a standing grant no longer covers an Always that needs a fresh password** (`#approval-broker`, `standingMayCover`). The 8.2.3 notes say an Always on a loop session needs a fresh password, but a live `permission:always` standing grant covered it. That is fixed for loop sessions and for tainted ones.
+- **Gnomon: sandbox persistence denies v11** (`#session-sandbox`). The 12 package-manager and fetch-tool config files above are write-denied in every session.
+- **Gnomon: wrapper identity defence in depth** (`#wrapper-identity`; Aegis 8.2.4 L1/L2). A dev helper matches only `gnomon.wrapper.dev` and a release helper only `gnomon.wrapper`. The wrapper's CLI passthrough refuses `--wrapper`, so only the app itself starts a wrapper-mode kernel; plain `gnomon up` keeps working.
+
 ## [8.2.3] — 2026-11-29
 
 A Gnomon fix release about approvals: far fewer passwords.
