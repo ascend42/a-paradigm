@@ -27,12 +27,13 @@
   "facts": [
     {
       "id": "paradigm.version",
-      "value": "8.2.3",
+      "value": "8.2.4",
       "claim": "is the current release on npm.",
-      "source": "npm view @a-company/paradigm version; pages/captures/counts.txt",
-      "measured": "2026-11-30",
+      "source": "packages/paradigm/package.json at the 8.2.4 release commit; npm view @a-company/paradigm version once published",
+      "measured": "2026-12-01",
       "kind": "verified today",
-      "standing": "built"
+      "standing": "built",
+      "note": "Set at the 8.2.4 release (PR to main); the founder publishes to npm after the merge."
     },
     {
       "id": "paradigm.symbols-total",
@@ -141,12 +142,12 @@
       "id": "paradigm.audit-vulns",
       "value": 0,
       "unit": "vulnerabilities",
-      "claim": "known vulnerabilities in a fresh lockfile install of 8.2.3.",
-      "source": "npm install --package-lock-only --ignore-scripts @a-company/paradigm@8.2.3 && npm audit; pages/captures/npm-audit.txt",
-      "measured": "2026-11-30",
+      "claim": "known vulnerabilities in a fresh install of 8.2.4.",
+      "source": "npm pack of @a-company/paradigm, @a-company/gnomon and @a-company/gnomon-darwin-arm64 8.2.4 at the release commit, installed into an empty folder, then npm audit --omit=dev",
+      "measured": "2026-12-01",
       "kind": "verified today",
       "standing": "built",
-      "note": "True on the date shown. A new advisory can change it any day; always print the date and command."
+      "note": "True on the date shown. A new advisory can change it any day; always print the date and command. Measured from the release tarballs before publish; pages/captures/npm-audit.txt is the 8.2.3 capture."
     },
     {
       "id": "paradigm.npm-versions",
@@ -457,12 +458,13 @@
     },
     {
       "id": "gnomon.version",
-      "value": "8.2.3",
+      "value": "8.2.4",
       "claim": "is the current Gnomon release on npm.",
-      "source": "npm view @a-company/gnomon version; pages/captures/counts.txt",
-      "measured": "2026-11-30",
+      "source": "packages/gnomon/package.json at the 8.2.4 release commit; npm view @a-company/gnomon version once published",
+      "measured": "2026-12-01",
       "kind": "verified today",
-      "standing": "built"
+      "standing": "built",
+      "note": "Set at the 8.2.4 release (PR to main); the founder publishes to npm after the merge, gnomon before paradigm."
     },
     {
       "id": "gnomon.verified-version",
@@ -472,7 +474,7 @@
       "measured": "2026-11-23",
       "kind": "recorded earlier",
       "standing": "built",
-      "note": "Not re-run on 8.2.3. gnomon.version is the current release; this is the one the capture shows."
+      "note": "Not re-run on 8.2.4. gnomon.version is the current release; this is the one the capture shows."
     },
     {
       "id": "gnomon.notarized",
@@ -1575,90 +1577,96 @@
     "source": "CHANGELOG.md",
     "pinned_to": {
       "branch": "main",
-      "commit": "3592a7d9ef8d0e00e09a16ecd20a5129cde9ffef",
-      "note": "T-2026-11-30-005: the lately rows' own pin, separate from excerpts_pinned_to. At each release add the row and move this commit to a main commit that has the new CHANGELOG; the excerpts stay where they are. 8.2.4: pinned to 3592a7d9e on feat/gnomon-8.2.4-fixes (the last commit touching CHANGELOG.md; PRs merge as merge commits, so it lands on main unchanged); every row moved down 33 lines. The 8.2.4 paradigm row's date reads 'unreleased' as the CHANGELOG heading does: set it (and the heading) at release, and add the 8.2.4 gnomon row then (index.html quotes lately.gnomon[0].date beside gnomon.version, which is 8.2.3 until publish)."
+      "commit": "bc1a3679cc984f77e6588467d627562ee441a81b",
+      "note": "T-2026-11-30-005: the lately rows' own pin, separate from excerpts_pinned_to. At each release add the row and move this commit to a main commit that has the new CHANGELOG; the excerpts stay where they are. 8.2.4 release: pinned to bc1a3679c on release/8.2.4, the chore(#release) 8.2.4 commit that holds the final CHANGELOG (the PR merges as a merge commit, so it lands on main unchanged); the 8.2.4 paradigm row is dated 2026-12-01, the 8.2.4 gnomon row is added at line 32, and every older row moved down 21 lines."
     },
     "capture": "pages/captures/lately.txt",
     "paradigm": [
       {
         "version": "8.2.4",
-        "date": "unreleased",
+        "date": "2026-12-01",
         "line": 11,
         "lead": "Auto-work mode."
       },
       {
         "version": "8.2.3",
         "date": "2026-11-29",
-        "line": 59,
+        "line": 80,
         "lead": "Gnomon: click approvals on macOS"
       },
       {
         "version": "8.2.2",
         "date": "2026-11-29",
-        "line": 89,
+        "line": 110,
         "lead": "Gnomon: every mod's MCP server now runs outside the session, in its own sandbox"
       },
       {
         "version": "8.2.1",
         "date": "2026-11-28",
-        "line": 122,
+        "line": 143,
         "lead": "8.2.0's platform package carried a stale 8.0.0 app, so `gnomon` refused to update"
       },
       {
         "version": "8.2.0",
         "date": "2026-11-27",
-        "line": 129,
+        "line": 150,
         "lead": "What Paradigm says about itself in the first hour is now true."
       },
       {
         "version": "8.1.3",
         "date": "2026-11-12",
-        "line": 251,
+        "line": 272,
         "lead": "Agents now know when a project uses Warpline."
       }
     ],
     "gnomon": [
       {
+        "version": "8.2.4",
+        "date": "2026-12-01",
+        "line": 32,
+        "lead": "Gnomon: auto-work mode"
+      },
+      {
         "version": "8.2.3",
         "date": "2026-11-29",
-        "line": 59,
+        "line": 80,
         "lead": "Gnomon: click approvals on macOS"
       },
       {
         "version": "8.2.2",
         "date": "2026-11-29",
-        "line": 89,
+        "line": 110,
         "lead": "Gnomon: every mod's MCP server now runs outside the session, in its own sandbox"
       },
       {
         "version": "8.2.1",
         "date": "2026-11-28",
-        "line": 122,
+        "line": 143,
         "lead": "8.2.0's platform package carried a stale 8.0.0 app, so `gnomon` refused to update"
       },
       {
         "version": "8.2.0",
         "date": "2026-11-27",
-        "line": 132,
+        "line": 153,
         "lead": "Gnomon boards, S1.4 P5: the gnomon-mods bridge is on, so an agent can view, draw on and undo on a board"
       },
       {
         "version": "8.1.0",
         "date": "2026-10-29",
-        "line": 316,
+        "line": 337,
         "lead": "Local models in Gnomon can use tools, and you stay in charge of every one."
       },
       {
         "version": "8.0.2",
         "date": "2026-10-24",
-        "line": 472,
+        "line": 493,
         "lead": "Gnomon, the Paradigm 8.0 kernel, ships as a signed Mac app installed through npm.",
         "moved": "the app: not built -> built"
       },
       {
         "version": "8.0.2",
         "date": "2026-10-24",
-        "line": 455,
+        "line": 476,
         "lead": "Gnomon 8.0 for testers, with loops switched off for this round."
       }
     ],
@@ -1666,19 +1674,19 @@
       {
         "version": "0.3.2 (in Paradigm 8.2.0)",
         "date": "2026-11-27",
-        "line": 129,
+        "line": 150,
         "lead": "What Paradigm says about itself in the first hour is now true."
       },
       {
         "version": "0.3.1 (in Paradigm 8.1.3)",
         "date": "2026-11-12",
-        "line": 251,
+        "line": 272,
         "lead": "Agents now know when a project uses Warpline."
       },
       {
         "version": "0.3.0 (in Paradigm 8.1.2)",
         "date": "2026-11-06",
-        "line": 267,
+        "line": 288,
         "lead": "Commits no longer leave your tree dirty."
       }
     ],
