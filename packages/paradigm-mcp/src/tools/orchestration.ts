@@ -18,6 +18,7 @@ import { ROLE_PROMPTS } from '../utils/role-prompts.js';
 import { resolveDispatchableAgents, formatUndispatchableNote } from '../utils/agent-registry.js';
 import { handleCaptainTool } from './captain.js';
 import { log } from '../utils/mcp-logger.js';
+import { labelProvenance, provenancePromptTag } from '../utils/provenance.js';
 import type { AgentRelay } from '../utils/agent-relay.js';
 import { learnedTablePath } from '../utils/calibration-aggregate.js';
 import { appendLearningRows, homeOf, readLearningHomeConfig, type CalibrationPopulation } from '../utils/learning-stores.js';
@@ -863,7 +864,7 @@ async function handleOrchestrateInline(
 
     // Load ambient context once (shared across all agents)
     const recentDecisions = loadDecisions(ctx.rootDir, { status: 'active', limit: 5 })
-      .map(d => ({ title: d.title, decision: d.decision.slice(0, 150) }));
+      .map(d => labelProvenance({ title: d.title, decision: d.decision.slice(0, 150) }, d));
     const pendingNominations = loadNominations(ctx.rootDir, { pending_only: true, limit: 10 })
       .map(n => ({ urgency: n.urgency, brief: n.brief }));
 
@@ -882,13 +883,13 @@ async function handleOrchestrateInline(
             const journalInsights = loadJournalEntries(agentStep.name, {
               transferable: true,
               limit: 5,
-            }).map(j => ({ trigger: j.trigger, insight: j.insight.slice(0, 150) }));
+            }).map(j => labelProvenance({ trigger: j.trigger, insight: j.insight.slice(0, 150) }, j));
 
             // Load agent's project state for continuity
             const agentProjectState = loadState(agentStep.name, ctx.rootDir);
 
             // Load notebook entries filtered by task symbols, sorted by confidence then recency
-            let notebookEntries: Array<{ context: string; snippet: string; concepts: string[] }> | undefined;
+            let notebookEntries: Array<{ context: string; snippet: string; concepts: string[]; provenance_label?: string }> | undefined;
             try {
               const rawEntries = loadNotebookEntries(agentStep.name, ctx.rootDir,
                 symbolConcepts.length > 0 ? { concepts: symbolConcepts } : undefined
@@ -898,11 +899,11 @@ async function handleOrchestrateInline(
                 const sorted = rawEntries
                   .sort((a, b) => b.confidence - a.confidence || new Date(b.updated).getTime() - new Date(a.updated).getTime())
                   .slice(0, 5);
-                notebookEntries = sorted.map(e => ({
+                notebookEntries = sorted.map(e => labelProvenance({
                   context: e.context,
                   snippet: e.snippet,
                   concepts: e.concepts,
-                }));
+                }, e));
 
                 // Record which notebook entries were injected (non-blocking, pure data collection)
                 try {
@@ -1428,7 +1429,7 @@ async function handleQuickCheck(
       advocateInsights = entries
         .sort((a, b) => b.confidence - a.confidence)
         .slice(0, 3)
-        .map(e => e.snippet);
+        .map(e => `${provenancePromptTag(e)}${e.snippet}`);
     }
   } catch { /* non-fatal */ }
 
@@ -1573,14 +1574,14 @@ async function handleAgentPrompt(
 
       // Load ambient context
       const recentDecisions = loadDecisions(ctx.rootDir, { status: 'active', limit: 5 })
-        .map(d => ({ title: d.title, decision: d.decision.slice(0, 150) }));
+        .map(d => labelProvenance({ title: d.title, decision: d.decision.slice(0, 150) }, d));
       const journalInsights = loadJournalEntries(agentName, { transferable: true, limit: 5 })
-        .map(j => ({ trigger: j.trigger, insight: j.insight.slice(0, 150) }));
+        .map(j => labelProvenance({ trigger: j.trigger, insight: j.insight.slice(0, 150) }, j));
       const pendingNominations = loadNominations(ctx.rootDir, { pending_only: true, limit: 10 })
         .map(n => ({ urgency: n.urgency, brief: n.brief }));
 
       // Load notebook entries filtered by task symbols, sorted by confidence then recency
-      let notebookEntries: Array<{ context: string; snippet: string; concepts: string[] }> | undefined;
+      let notebookEntries: Array<{ context: string; snippet: string; concepts: string[]; provenance_label?: string }> | undefined;
       try {
         const symbolConcepts = symbols.map(s => s.replace(/^[#$^!~@&%?]/, '').toLowerCase());
         const rawEntries = loadNotebookEntries(agentName, ctx.rootDir,
@@ -1590,11 +1591,11 @@ async function handleAgentPrompt(
           const sorted = rawEntries
             .sort((a, b) => b.confidence - a.confidence || new Date(b.updated).getTime() - new Date(a.updated).getTime())
             .slice(0, 5);
-          notebookEntries = sorted.map(e => ({
+          notebookEntries = sorted.map(e => labelProvenance({
             context: e.context,
             snippet: e.snippet,
             concepts: e.concepts,
-          }));
+          }, e));
 
           // Record which notebook entries were injected (non-blocking, pure data collection)
           try {

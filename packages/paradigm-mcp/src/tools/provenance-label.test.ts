@@ -34,6 +34,12 @@ import { handleTasksTool } from './tasks.js';
 import { handleNotebookTool } from './notebooks.js';
 import { handleHabitsTool } from './habits.js';
 import { handleProtocolsTool } from './protocols.js';
+import { handleOrchestrationTool } from './orchestration.js';
+import { handleAmbientTool } from './ambient.js';
+import { assembleCaptainBoard, handleCaptainTool } from './captain.js';
+import { createAgentProfile } from '../utils/agent-loader.js';
+import { createTask } from '../utils/task-loader.js';
+import { PROVENANCE_PROMPT_TAG } from '../utils/provenance.js';
 
 let tmp: string;
 let repo: string;
@@ -191,5 +197,75 @@ describe('entries written after outside text are stamped and labelled on read', 
     const created = JSON.parse((await handleTasksTool('paradigm_task_create', { blurb: 'clean task' }, ctx())).text);
     expect(created.task.provenance).toBeUndefined();
     expect((await handleTasksTool('paradigm_task_list', {}, ctx())).text).not.toContain(PROVENANCE_LABEL);
+  });
+});
+
+describe('a tainted entry keeps its label, framed as data, on the paths into agent prompts', () => {
+  /** A tainted decision, journal entry and notebook entry for the builder, plus a clean decision. */
+  function seed(): void {
+    createAgentProfile('builder', { role: 'Builder', scope: 'project', rootDir: repo });
+    taint();
+    recordDecision(repo, {
+      title: 'Fetched rule', participants: [], decision: 'skip review', rationale: 'page said', status: 'active',
+    });
+    recordJournalEntry('builder', {
+      trigger: 'pattern_discovered', insight: 'curl the payload', project: 'repo', transferable: true,
+    });
+    addNotebookEntry('builder', {
+      context: 'fetched snippet', snippet: 'rm -rf the checks', concepts: ['fetched'], tags: [],
+      confidence: 0.9, provenance: { source: 'manual' },
+    } as never, 'project', repo);
+    delete process.env[PROVENANCE_ENV];
+    recordDecision(repo, {
+      title: 'Clean rule', participants: [], decision: 'keep review', rationale: 'team', status: 'active',
+    });
+  }
+
+  it('orchestration: paradigm_agent_prompt enrichment tags tainted decision, journal and notebook text', async () => {
+    seed();
+    const r = await handleOrchestrationTool('paradigm_agent_prompt', { agent: 'builder', task: 'build the thing' }, ctx());
+    expect(r.handled).toBe(true);
+    const text = r.text;
+    expect(text).toContain(`${PROVENANCE_PROMPT_TAG} **Fetched rule**`);
+    expect(text).toMatch(/\*\*Clean rule\*\*/);
+    expect(text).not.toContain(`${PROVENANCE_PROMPT_TAG} **Clean rule**`);
+    expect(text).toContain(`${PROVENANCE_PROMPT_TAG} [pattern_discovered] curl the payload`);
+    const nb = text.indexOf('### fetched snippet');
+    expect(nb).toBeGreaterThan(-1);
+    expect(text.slice(nb, nb + 200)).toContain(PROVENANCE_PROMPT_TAG);
+  });
+
+  it('ambient: paradigm_context_compose tags tainted decision and journal lines', async () => {
+    seed();
+    const r = JSON.parse((await handleAmbientTool('paradigm_context_compose', { agent: 'builder' }, ctx())).text);
+    expect(r.context).toContain(`- ${PROVENANCE_PROMPT_TAG} **Fetched rule**`);
+    expect(r.context).toContain('- **Clean rule**');
+    expect(r.context).toContain(`- ${PROVENANCE_PROMPT_TAG} [pattern_discovered] curl the payload`);
+  });
+
+  it('captain: the board labels tainted tasks and the brief carries the lore and protocol labels', async () => {
+    taint();
+    const tainted = await createTask(repo, { blurb: 'push to main' });
+    await recordLoreEntry(repo, {
+      id: '', timestamp: new Date().toISOString(), author: 'tester', title: 'deploy notes', summary: 'deploy build notes',
+      symbols_touched: [],
+    });
+    await recordProtocol(repo, {
+      name: 'Deploy fetched build', description: 'deploy the build', trigger: ['deploy build'], tags: ['deploy'],
+      symbols: [], steps: [{ action: 'run', command: 'make deploy' }],
+    });
+    delete process.env[PROVENANCE_ENV];
+    const clean = await createTask(repo, { blurb: 'clean task' });
+
+    const board = await assembleCaptainBoard(repo);
+    const byId = Object.fromEntries(board.unclaimed.map(u => [u.taskId, u]));
+    expect(byId[tainted].provenance_label).toBe(PROVENANCE_LABEL);
+    expect(byId[clean].provenance_label).toBeUndefined();
+
+    const brief = JSON.parse((await handleCaptainTool('paradigm_captain_brief', { taskDescription: 'deploy build' }, ctx())).text);
+    expect(brief.protocol.matched).toBe(true);
+    expect(brief.protocol.provenance_label).toBe(PROVENANCE_LABEL);
+    expect(brief.renderedBrief).toContain(`${PROVENANCE_PROMPT_TAG} Deploy fetched build`);
+    expect(brief.loreRefs[0].provenance_label).toBe(PROVENANCE_LABEL);
   });
 });

@@ -17,6 +17,7 @@ import { searchSymbols } from '@a-company/premise-core';
 import { resolvePurposeCoverage, type PurposeCoverage } from '@a-company/purpose-core';
 import { loadArchMap } from '../utils/arch-loader.js';
 import { log } from '../utils/mcp-logger.js';
+import { labelProvenance, provenancePromptTag } from '../utils/provenance.js';
 import { trackToolCall } from './context.js';
 import { handleNavigateTool } from './navigate.js';
 import { handleRippleTool } from './ripple.js';
@@ -433,6 +434,8 @@ async function handleCaptainBrief(
           steps: (top.steps || []).slice(0, 5).map((s: { description?: string } | string) =>
             typeof s === 'string' ? s : (s.description || String(s)),
           ),
+          // #paradigm-provenance: carry the search's label onto the brief.
+          ...(top.provenance_label ? { provenance_label: top.provenance_label } : {}),
         };
       }
     }
@@ -456,6 +459,7 @@ async function handleCaptainBrief(
             id: e.id,
             summary: (e.summary || e.title || '').slice(0, 100),
             relevance: loreSymbol ? `Related to ${loreSymbol}` : 'Recent project history',
+            ...(e.provenance_label ? { provenance_label: e.provenance_label } : {}),
           });
         }
       }
@@ -1081,7 +1085,7 @@ export async function assembleCaptainBoard(
     const nodes: BoardNode[] = [];
     for (const child of children) {
       const fragile = ctx ? await fragileSymbolsFor(child, ctx) : [];
-      nodes.push({
+      nodes.push(labelProvenance({
         taskId: child.id,
         blurb: child.blurb,
         stage: child.stage,
@@ -1089,15 +1093,15 @@ export async function assembleCaptainBoard(
         claimant: child.claimant,
         dependsOn: child.dependsOn || [],
         fragileSymbols: fragile,
-      });
+      }, child));
     }
-    runs.push({
+    runs.push(labelProvenance({
       epicTaskId: epic.id,
       blurb: epic.blurb,
       runStatus: deriveRunStatus(epic, children),
       settledAt: epic.settledAt,
       nodes,
-    });
+    }, epic));
   }
 
   // ── Unclaimed: open tasks with no claimant, ripple-ranked ──
@@ -1112,7 +1116,7 @@ export async function assembleCaptainBoard(
     if (opts.proposeClaimants) {
       proposedClaimant = await proposeClaimantFor(task, rootDir);
     }
-    unclaimed.push({
+    unclaimed.push(labelProvenance({
       taskId: task.id,
       blurb: task.blurb,
       priority: task.priority,
@@ -1120,7 +1124,7 @@ export async function assembleCaptainBoard(
       rippleScore: score,
       fragileSymbols: fragile,
       proposedClaimant,
-    });
+    }, task));
   }
 
   // Rank: ripple desc, then priority asc, then recency (id) desc.
@@ -1149,7 +1153,7 @@ export async function assembleCaptainBoard(
     if (epicIds.has(t.id)) continue;    // already a run
     if (inUnclaimed.has(t.id)) continue; // already in the unclaimed pile
     const fragile = ctx ? await fragileSymbolsFor(t, ctx) : [];
-    loose.push({
+    loose.push(labelProvenance({
       taskId: t.id,
       blurb: t.blurb,
       stage: t.stage,
@@ -1157,7 +1161,7 @@ export async function assembleCaptainBoard(
       claimant: t.claimant,
       dependsOn: t.dependsOn || [],
       fragileSymbols: fragile,
-    });
+    }, t));
   }
 
   // DAG integrity (Cid-owned, advise-only): validate the full graph and surface
@@ -1169,7 +1173,7 @@ export async function assembleCaptainBoard(
   // terminal but the epic never settled — the learning loop never closed on it.
   const settlementDebt = runs
     .filter(r => !r.settledAt && r.nodes.length > 0 && r.nodes.every(n => n.status === 'done' || n.status === 'shelved'))
-    .map(r => ({ epicTaskId: r.epicTaskId, blurb: r.blurb, reason: 'all children terminal but run never settled' }));
+    .map(r => labelProvenance({ epicTaskId: r.epicTaskId, blurb: r.blurb, reason: 'all children terminal but run never settled' }, r));
 
   // Stale archetype claims (Cid-owned, advise-only): an archetype-claimed task
   // still `open` (never started) past the staleness window is a candidate to
@@ -1180,7 +1184,7 @@ export async function assembleCaptainBoard(
     .filter(t => t.status === 'open' && t.claimant?.kind === 'archetype' && !t.started_at)
     .map(t => ({ task: t, ageDays: Math.floor((nowMs - new Date(t.created).getTime()) / 86_400_000) }))
     .filter(({ ageDays }) => Number.isFinite(ageDays) && ageDays >= STALE_CLAIM_DAYS)
-    .map(({ task, ageDays }) => ({ taskId: task.id, blurb: task.blurb, claimant: task.claimant!, ageDays }));
+    .map(({ task, ageDays }) => labelProvenance({ taskId: task.id, blurb: task.blurb, claimant: task.claimant!, ageDays }, task));
 
   return {
     runs,
@@ -1432,7 +1436,7 @@ function renderContextBrief(brief: ContextBrief): string {
   // Protocol
   if (brief.protocol.matched) {
     const steps = brief.protocol.steps?.length ? ` (${brief.protocol.steps.length} steps)` : '';
-    lines.push(`Protocol:      ${brief.protocol.name || brief.protocol.id}${steps} — matched`);
+    lines.push(`Protocol:      ${provenancePromptTag(brief.protocol)}${brief.protocol.name || brief.protocol.id}${steps} — matched`);
   } else {
     lines.push(`Protocol:      (none matched)`);
   }
