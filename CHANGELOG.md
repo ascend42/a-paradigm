@@ -18,7 +18,6 @@ A Gnomon release about safe autonomy: contained checks with no card, and a sessi
 - A standing grant made under 8.2.3's repo key stops covering after the upgrade, so its cards ask again until you renew it. This fails closed. An Always rule from 8.2.3 is re-keyed once, the first time it matches.
 - Repo-key residuals (Aegis, accepted): a legacy rule re-keys once in whatever repo now sits at its path, and on Linux without file birth times only the folder's device and inode tell a re-clone apart.
 - Edits to `node_modules` and to Yarn PnP files (`.pnp.cjs`, `.pnp.loader.mjs`, `.pnp.data.json`) now raise a card in auto-edits and auto-work.
-- `gnomon-wrapper --cli` refuses `up`, `dev up` and `--wrapper`, so `gnomon up` through the installed app is refused. Run bare `gnomon` to open the app.
 - The `clientApiId` moved twice (`sha256:61119c09…` → `sha256:928d73d4…` → `sha256:cb783a06…`), so an older GUI that connects to an 8.2.4 kernel can't read auto-work, taint or app-identity rows.
 
 ### Added
@@ -37,7 +36,7 @@ A Gnomon release about safe autonomy: contained checks with no card, and a sessi
 ### Security
 - **Gnomon: a standing grant no longer covers an Always that needs a fresh password** (`#approval-broker`, `standingMayCover`). The 8.2.3 notes say an Always on a loop session needs a fresh password, but a live `permission:always` standing grant covered it. That is fixed for loop sessions and for tainted ones.
 - **Gnomon: sandbox persistence denies v11** (`#session-sandbox`). The 12 package-manager and fetch-tool config files above are write-denied in every session.
-- **Gnomon: wrapper identity defence in depth** (`#wrapper-identity`; Aegis 8.2.4 L1/L2). A dev helper matches only `gnomon.wrapper.dev` and a release helper only `gnomon.wrapper`. The wrapper's CLI passthrough refuses `up`, `dev up` and `--wrapper`.
+- **Gnomon: wrapper identity defence in depth** (`#wrapper-identity`; Aegis 8.2.4 L1/L2). A dev helper matches only `gnomon.wrapper.dev` and a release helper only `gnomon.wrapper`. The wrapper's CLI passthrough refuses `--wrapper`, so only the app itself starts a wrapper-mode kernel; plain `gnomon up` keeps working.
 
 ## [8.2.3] — 2026-11-29
 
