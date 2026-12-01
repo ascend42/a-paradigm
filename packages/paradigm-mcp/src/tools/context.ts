@@ -480,7 +480,7 @@ ${nextSteps.map((step, i) => `${i + 1}. ${step}`).join('\n') || '(none specified
     // not through the first-call preamble and not through this explicit call either
     if (autoRecoveryDisabled()) {
       log.component('#session-tracker').info('Explicit recover refused: auto-recovery is off for this (reset) session', { env: AUTO_RECOVERY_ENV });
-      return { handled: true, text: JSON.stringify({ found: false, message: 'no checkpoint (reset session)' }, null, 2) };
+      return { handled: true, text: JSON.stringify({ found: false, message: 'no checkpoint (reset session)', detail: 'auto-recovery is off for this session: no checkpoint and no handoff text is returned' }, null, 2) };
     }
     const { checkpoint, pendingHandoffs, previousSession } = loadRecoveryData(_ctx.rootDir);
 
@@ -716,7 +716,8 @@ export function autoRecoveryDisabled(env: NodeJS.ProcessEnv = process.env): bool
 
 /**
  * The preamble for the first tool call of a session: null when auto-recovery is off (no checkpoint, no pending
- * handoff, no board read), else buildRecoveryPreamble(). An explicit paradigm_session recover is unaffected.
+ * handoff, no board read), else buildRecoveryPreamble(). An explicit paradigm_session recover is gated the same way
+ * (handleContextTool 'paradigm_session_recover' returns no checkpoint and no handoff text, and says so; Aegis 824 H3a).
  */
 export async function firstCallRecoveryPreamble(rootDir: string, env: NodeJS.ProcessEnv = process.env): Promise<string | null> {
   if (autoRecoveryDisabled(env)) {
