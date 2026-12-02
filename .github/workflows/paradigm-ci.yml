@@ -91,6 +91,26 @@ jobs:
               - 'packages/portal/core/**'
               - 'packages/premise/core/**'
 
+  # 8.2.5: every PR and push, no path filter (any change can carry a lock or version bump). package-lock.json must
+  # name each PUBLISHED platform package (@a-company/gnomon-darwin-*) at its package.json version, never as the
+  # versionless placeholder that crashes npm ci; a version not on npm yet is skipped, a registry error fails.
+  # node: built-ins and `npm view` only, so no install.
+  platform-lock:
+    name: platform lock
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 24
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+
+      - name: Platform lock check
+        run: node scripts/refresh-platform-lock.mjs --check --if-published
+
   build:
     name: paradigm, paradigm-mcp, sentinel, typecheck
     needs: changes
