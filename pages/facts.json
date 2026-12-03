@@ -147,7 +147,7 @@
       "measured": "2026-12-03",
       "kind": "verified today",
       "standing": "built",
-      "note": "True on the date shown. A new advisory can change it any day; always print the date and command. Measured from the release tarballs before publish; pages/captures/npm-audit.txt is the 8.2.3 capture. On 2026-12-03 the same install with warpline 0.3.2 audited at 2 moderate (@stablelib/ed25519 through @anthropic-ai/sdk and standardwebhooks 1.4.x); warpline 0.3.3 makes the SDK an optional peer, and paradigm 8.2.5 needs warpline ^0.3.3."
+      "note": "True on the date shown. A new advisory can change it any day; always print the date and command. Measured from the release tarballs before publish; pages/captures/npm-audit.txt is the 8.2.3 capture. On 2026-12-03 the same install with warpline 0.3.2 audited at 2 moderate (@stablelib/ed25519 through @anthropic-ai/sdk and standardwebhooks 1.4.x); warpline 0.3.3 makes the SDK an optional peer, and a fresh paradigm 8.2.5 install resolves it through its ^0.3.1 range once 0.3.3 is published (publish warpline first)."
     },
     {
       "id": "paradigm.npm-versions",
