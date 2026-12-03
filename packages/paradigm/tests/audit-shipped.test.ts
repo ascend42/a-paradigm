@@ -13,11 +13,15 @@ import {
   embeddedGuiHash,
   guiBundleProblems,
   isNodeModulesInput,
+  unrecordedOutputs,
+  vendoredLockProblems,
   fileProblems,
   forbiddenImports,
   vendoredBundleProblems,
   // @ts-expect-error untyped repo script
 } from '../../../scripts/audit-shipped.mjs';
+// @ts-expect-error untyped repo script
+import { recordBundleInputs } from '../../../scripts/record-bundle-inputs.mjs';
 
 describe('audit-shipped: bundled third-party signatures', () => {
   it('finds minimatch by its GLOBSTAR symbol and path-scurry by its error strings, minified or not', () => {
@@ -131,7 +135,7 @@ describe('audit-shipped: tsup inline records', () => {
 
 describe('audit-shipped: the Gnomon GUI bundle (dev-only lock entries, audited anyway)', () => {
   const record = {
-    hash: 'sha256:abc',
+    hash: 'sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',
     packages: [
       { name: 'nanoid', version: '3.3.11', lockKey: 'node_modules/nanoid' },
       { name: 'react', version: '19.3.1', lockKey: 'packages/gnomon-gui/node_modules/react' },
@@ -143,7 +147,7 @@ describe('audit-shipped: the Gnomon GUI bundle (dev-only lock entries, audited a
   const audit = (vulnerabilities: Record<string, unknown>) => ({ vulnerabilities, metadata: { vulnerabilities: { total: Object.keys(vulnerabilities).length } } });
 
   it('fails every direct advisory against an inlined package, dev or not', () => {
-    const problems = guiBundleProblems({ record, embeddedHash: 'sha256:abc', lock, audit: audit({ nanoid: { severity: 'high', via: [advisory], nodes: ['node_modules/nanoid'] } }) });
+    const problems = guiBundleProblems({ record, embeddedHash: 'sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa', lock, audit: audit({ nanoid: { severity: 'high', via: [advisory], nodes: ['node_modules/nanoid'] } }) });
     expect(problems).toEqual(['gui bundle inlines nanoid@3.3.11 (node_modules/nanoid): high: nanoid: loops with negative size https://github.com/advisories/GHSA-28wg-ghj8-5hjv']);
   });
 
@@ -152,18 +156,71 @@ describe('audit-shipped: the Gnomon GUI bundle (dev-only lock entries, audited a
       nanoid: { severity: 'high', via: [advisory], nodes: ['node_modules/postcss/node_modules/nanoid'] },
       react: { severity: 'moderate', via: ['scheduler'], nodes: ['packages/gnomon-gui/node_modules/react'] },
     });
-    expect(guiBundleProblems({ record, embeddedHash: 'sha256:abc', lock, audit: v })).toEqual([]);
+    expect(guiBundleProblems({ record, embeddedHash: 'sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa', lock, audit: v })).toEqual([]);
   });
 
   it('fails a record that is not for the pinned bundle, an empty one, and a version the lock does not resolve', () => {
-    expect(guiBundleProblems({ record, embeddedHash: 'sha256:def', lock, audit: audit({}) })[0]).toContain('pins sha256:def');
+    expect(guiBundleProblems({ record, embeddedHash: 'sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd', lock, audit: audit({}) })[0]).toContain('pins sha256:dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd');
     expect(guiBundleProblems({ record: { hash: 'x', packages: [] }, embeddedHash: 'x', lock, audit: audit({}) })[0]).toContain('no packages recorded');
+    // no pin on either side is not a match
+    for (const pin of [null, undefined, '', 'sha256:', 'sha256:xyz', 'md5:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa']) {
+      expect(guiBundleProblems({ record: { ...record, hash: pin as unknown as string }, embeddedHash: pin, lock, audit: audit({}) })[0], String(pin)).toContain('no GUI_BUNDLE_HASH pin');
+    }
     const stale = { packages: { ...lock.packages, 'node_modules/nanoid': { version: '3.3.20', dev: true } } };
-    expect(guiBundleProblems({ record, embeddedHash: 'sha256:abc', lock: stale, audit: audit({}) })[0]).toContain('package-lock.json has 3.3.20');
+    expect(guiBundleProblems({ record, embeddedHash: 'sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa', lock: stale, audit: audit({}) })[0]).toContain('package-lock.json has 3.3.20');
   });
 
   it('reads the pin from a generated gui-bundle.ts', () => {
     expect(embeddedGuiHash('export const GUI_BUNDLE_HASH = "sha256:0123";\n')).toBe('sha256:0123');
     expect(embeddedGuiHash('nothing here')).toBeNull();
+  });
+});
+
+describe('audit-shipped: every built file is an output of some record', () => {
+  it('names each built .js no record covers (stale record, unrecorded config), nothing else', () => {
+    const recorded = new Set(['packages/paradigm/dist/index.js', 'packages/paradigm/dist/chunk-A.js']);
+    expect(unrecordedOutputs(['packages/paradigm/dist/index.js', 'packages/paradigm/dist/chunk-A.js'], recorded)).toEqual([]);
+    const problems = unrecordedOutputs(['packages/paradigm/dist/index.js', 'packages/paradigm/dist/chunk-B.js'], recorded);
+    expect(problems).toHaveLength(1);
+    expect(problems[0]).toMatch(/^packages\/paradigm\/dist\/chunk-B\.js: not an output in any inline record/);
+  });
+});
+
+describe('audit-shipped: a vendored Vite bundle (the Sentinel UI)', () => {
+  const lock = { packages: { 'node_modules/react': { version: '18.3.1' }, 'node_modules/vite': { version: '6.4.5', dev: true } } };
+
+  it('passes runtime lock entries at the inlined version', () => {
+    expect(vendoredLockProblems('ui.js', [{ name: 'react', version: '18.3.1', lockKey: 'node_modules/react' }], lock)).toEqual([]);
+  });
+
+  it('fails a dev-only entry, a version mismatch and a package the lock lacks', () => {
+    const problems = vendoredLockProblems('ui.js', [
+      { name: 'vite', version: '6.4.5', lockKey: 'node_modules/vite' },
+      { name: 'react', version: '18.2.0', lockKey: 'node_modules/react' },
+      { name: 'x', version: '1.0.0', lockKey: 'node_modules/x' },
+    ], lock);
+    expect(problems).toHaveLength(3);
+    expect(problems[0]).toContain('dev-only');
+    expect(problems[1]).toContain('package-lock.json has 18.3.1');
+    expect(problems[2]).toContain('no entry');
+  });
+});
+
+describe('record-bundle-inputs', () => {
+  // a fake esbuild builder: setup() registers onEnd, the test fires it
+  const fire = (result: Record<string, unknown>): void => {
+    let end: ((r: Record<string, unknown>) => void) | undefined;
+    const initialOptions: Record<string, unknown> = {};
+    recordBundleInputs('/nowhere', 'x').setup({ initialOptions, onEnd: (cb: (r: Record<string, unknown>) => void) => (end = cb) });
+    expect(initialOptions.metafile).toBe(true);
+    end!(result);
+  };
+
+  it('fails a successful build that produced no metafile instead of leaving dist unrecorded', () => {
+    expect(() => fire({ errors: [] })).toThrow(/produced no metafile/);
+  });
+
+  it('leaves a failed build to report its own errors', () => {
+    expect(() => fire({ errors: [{ text: 'boom' }] })).not.toThrow();
   });
 });

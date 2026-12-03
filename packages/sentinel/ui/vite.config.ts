@@ -1,10 +1,12 @@
 import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
 import { resolve } from 'path';
+// #audit-shipped: records what Rollup inlines into dist (copied into paradigm's dist/sentinel-ui)
+import { recordViteInputs } from '../../../scripts/record-bundle-inputs.mjs';
 
 // https://vitejs.dev/config/
 export default defineConfig({
-  plugins: [react()],
+  plugins: [react(), recordViteInputs(__dirname, 'vite')],
   root: __dirname,
   resolve: {
     alias: {

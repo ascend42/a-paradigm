@@ -18,7 +18,12 @@ export function recordBundleInputs(pkgDir, name) {
     setup(b) {
       b.initialOptions.metafile = true;
       b.onEnd((result) => {
-        if (!result.metafile) return;
+        // a failed build reports its own errors; a successful one without a metafile would leave dist unrecorded,
+        // which audit-shipped --dist refuses anyway, so fail here where the cause is visible
+        if (!result.metafile) {
+          if ((result.errors ?? []).length) return;
+          throw new Error(`record-bundle-inputs (${name}): esbuild produced no metafile, so ${pkgDir}/${BUNDLE_INPUTS_DIR}/${name}.json cannot be written`);
+        }
         const rel = (p) => path.relative(pkgDir, path.resolve(p)).split(path.sep).join('/');
         const outputs = {};
         for (const [out, meta] of Object.entries(result.metafile.outputs)) {
@@ -29,6 +34,35 @@ export function recordBundleInputs(pkgDir, name) {
         mkdirSync(dir, { recursive: true });
         writeFileSync(path.join(dir, `${name}.json`), `${JSON.stringify({ schema: BUNDLE_INPUTS_SCHEMA, outputs }, null, 2)}\n`);
       });
+    },
+  };
+}
+
+/**
+ * The Vite/Rollup counterpart, for a Vite app whose dist ships inside a published package (the Sentinel UI, copied
+ * into paradigm's dist/sentinel-ui). Writes <pkgDir>/.bundle-inputs/<name>.json in the same shape: each emitted chunk
+ * (relative to pkgDir, e.g. dist/assets/index-x.js) with the module files Rollup put in it. audit-shipped --dist
+ * requires each inlined node_modules package to be a runtime (non-dev) lock entry at that version.
+ */
+export function recordViteInputs(pkgDir, name) {
+  return {
+    name: 'record-vite-inputs',
+    apply: 'build',
+    writeBundle(options, bundle) {
+      const outDir = options.dir ?? path.dirname(options.file ?? '');
+      const rel = (p) => path.relative(pkgDir, path.resolve(p)).split(path.sep).join('/');
+      const outputs = {};
+      for (const [fileName, chunk] of Object.entries(bundle)) {
+        if (chunk.type !== 'chunk') continue;
+        outputs[rel(path.join(outDir, fileName))] = Object.keys(chunk.modules ?? {})
+          .filter((id) => !id.startsWith('\0'))
+          .map((id) => rel(id.split('?')[0]))
+          .sort();
+      }
+      if (Object.keys(outputs).length === 0) throw new Error(`record-vite-inputs (${name}): the bundle emitted no chunk`);
+      const dir = path.join(pkgDir, BUNDLE_INPUTS_DIR);
+      mkdirSync(dir, { recursive: true });
+      writeFileSync(path.join(dir, `${name}.json`), `${JSON.stringify({ schema: BUNDLE_INPUTS_SCHEMA, outputs }, null, 2)}\n`);
     },
   };
 }
