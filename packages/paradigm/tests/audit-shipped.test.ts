@@ -8,7 +8,9 @@ import { describe, it, expect } from 'vitest';
 import {
   auditCounts,
   auditProblems,
+  bundleInputProblems,
   bundledSignatures,
+  isNodeModulesInput,
   fileProblems,
   forbiddenImports,
   vendoredBundleProblems,
@@ -32,13 +34,13 @@ describe('audit-shipped: bundled third-party signatures', () => {
 
 describe('audit-shipped: forbidden imports', () => {
   it("flags glob's prebuilt root in static, dynamic, require and side-effect form", () => {
-    for (const t of ['import{glob}from"glob";', "import { glob } from 'glob';", 'await import("glob")', "require('glob')", 'import"glob";']) {
+    for (const t of ['import{glob}from"glob";', "import { glob } from 'glob';", 'await import("glob")', "require('glob')", 'import"glob";', 'var g=__require("glob");', 'x=__require ( "glob" )']) {
       expect(forbiddenImports(t).map((f: { specifier: string }) => f.specifier), t).toEqual(['glob']);
     }
   });
 
   it('allows glob/raw and unrelated names', () => {
-    for (const t of ['import{glob}from"glob/raw";', 'await import("glob/raw")', 'import x from"globby";', 'const glob = "glob";', 'from"@x/glob"']) {
+    for (const t of ['import{glob}from"glob/raw";', 'await import("glob/raw")', '__require("glob/raw")', 'import x from"globby";', 'const glob = "glob";', 'from"@x/glob"', 'myrequire("glob")']) {
       expect(forbiddenImports(t), t).toEqual([]);
     }
   });
@@ -86,8 +88,41 @@ describe('audit-shipped: the vendored MCP bundle', () => {
     expect(problems[1]).toContain('no entry');
   });
 
+  it('fails an inlined package whose lock entry is dev-only (npm audit --omit=dev never checks it)', () => {
+    const devLock = { packages: { ...lock.packages, 'node_modules/minimatch': { version: '11.0.10', dev: true } } };
+    const problems = vendoredBundleProblems(raw, devLock);
+    expect(problems).toHaveLength(1);
+    expect(problems[0]).toContain('minimatch@11.0.10, a dev-only lock entry');
+  });
+
   it("fails glob inlined without its own minimatch (it bundled glob's prebuilt root) and an empty record", () => {
     expect(vendoredBundleProblems(rec([['glob', '14.0.7', 'node_modules/glob']]), lock)[0]).toContain("glob/raw");
     expect(vendoredBundleProblems({ packages: [] }, lock)[0]).toContain('no packages recorded');
+  });
+});
+
+describe('audit-shipped: tsup inline records', () => {
+  it('knows a node_modules input at any depth and either separator, and nothing else', () => {
+    for (const i of ['../../node_modules/glob/dist/esm/index.js', 'node_modules/yaml/dist/index.js', '..\\..\\node_modules\\ignore\\index.js', '../../node_modules/a/node_modules/b/x.js']) expect(isNodeModulesInput(i), i).toBe(true);
+    for (const i of ['src/index.ts', '../purpose/core/dist/index.js', '../warpline/dist/chunk.js', 'my_node_modules_helper.ts']) expect(isNodeModulesInput(i), i).toBe(false);
+  });
+
+  it('passes a record of first-party inputs only', () => {
+    expect(bundleInputProblems('rec', { outputs: { 'dist/index.js': ['src/index.ts', '../purpose/core/dist/index.js'] } })).toEqual([]);
+  });
+
+  it('names each output that inlines node_modules code and its innermost packages (a bypass the signatures miss)', () => {
+    const problems = bundleInputProblems('rec', {
+      outputs: {
+        'dist/a.js': ['src/a.ts', '../../node_modules/yaml/dist/compose/a.js', '../../node_modules/yaml/dist/b.js', '../../node_modules/x/node_modules/@scope/y/index.js'],
+        'dist/b.js': ['src/b.ts'],
+      },
+    });
+    expect(problems).toEqual(['rec: dist/a.js inlines yaml, @scope/y from node_modules; keep it external in tsup.config.ts and declare it as a dependency']);
+  });
+
+  it('fails an empty or missing record', () => {
+    expect(bundleInputProblems('rec', { outputs: {} })[0]).toContain('no outputs recorded');
+    expect(bundleInputProblems('rec', null)[0]).toContain('no outputs recorded');
   });
 });
