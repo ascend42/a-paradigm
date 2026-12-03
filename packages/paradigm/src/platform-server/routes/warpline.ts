@@ -57,6 +57,7 @@ import * as fs from 'node:fs';
 import { simpleGit, type SimpleGit } from 'simple-git';
 
 import type { PlatformWsContext } from '../ws/index.js';
+import { log } from '../../../../paradigm-mcp/src/utils/mcp-logger.js';
 
 // ── Concurrency control ──────────────────────────────────────────────────────
 //
@@ -100,6 +101,15 @@ export const WARPLINE_MISSING = 'Warpline is not installed';
 export const WARPLINE_MISSING_HINT =
   '@a-company/warpline is an optional dependency of @a-company/paradigm and is not installed here. Install it (npm install @a-company/warpline) or reinstall paradigm without --omit=optional.';
 
+/** What a 500 tells the client: the error itself (it can carry filesystem paths) stays in the server log. */
+export const WARPLINE_ERROR_DETAIL = 'see the Paradigm platform server log for the cause';
+
+/** Log `err` server-side and answer 500 with `label` and a generic detail. */
+export function sendServerError(res: Response, label: string, err: unknown): void {
+  log.component('#WarplineRouter').error(label, { error: err instanceof Error ? err.message : String(err) });
+  res.status(500).json({ error: label, detail: WARPLINE_ERROR_DETAIL });
+}
+
 /** True when `err` is the module-resolution failure for @a-company/warpline itself (not a failure inside it). */
 export function isWarplineMissing(err: unknown): boolean {
   const e = err as { code?: unknown; message?: unknown } | null;
@@ -139,7 +149,7 @@ export function createWarplineRouter(projectDir: string, ws?: PlatformWsContext,
       const newestFirst = records.reverse();
       res.json(limit ? newestFirst.slice(0, limit) : newestFirst);
     } catch (err) {
-      res.status(500).json({ error: 'Failed to read ledger', detail: String(err) });
+      sendServerError(res, 'Failed to read ledger', err);
     }
   });
 
@@ -153,7 +163,7 @@ export function createWarplineRouter(projectDir: string, ws?: PlatformWsContext,
       const branches = Object.values(info.branches).map((b) => b.name);
       res.json({ head: info.current, branches });
     } catch (err) {
-      res.status(500).json({ error: 'Failed to list refs', detail: String(err) });
+      sendServerError(res, 'Failed to list refs', err);
     }
   });
 
@@ -177,7 +187,7 @@ export function createWarplineRouter(projectDir: string, ws?: PlatformWsContext,
       res.status(503).json({ error: WARPLINE_MISSING, detail: WARPLINE_MISSING_HINT });
       return;
     }
-    res.status(500).json({ error: label, detail: String(err) });
+    sendServerError(res, label, err);
   };
 
   /** Try the daemon lane: null = not available (caller serves in-process). */

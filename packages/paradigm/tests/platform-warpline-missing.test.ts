@@ -15,6 +15,7 @@ import express from 'express';
 import {
   createWarplineRouter,
   isWarplineMissing,
+  WARPLINE_ERROR_DETAIL,
   WARPLINE_MISSING,
   WARPLINE_MISSING_HINT,
 } from '../src/platform-server/routes/warpline.js';
@@ -83,5 +84,33 @@ describe('/api/warpline without the optional engine installed', () => {
     expect(((await refs.json()) as { head: string }).head).toBe('main');
     const ledger = await fetch(`${base}/ledger`);
     expect(ledger.status).toBe(200);
+  });
+});
+
+describe('/api/warpline 500s keep the cause in the server log', () => {
+  it('answers a failure inside the engine with its label and a generic detail, never the error text or a path', async () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'warpline-500-'));
+    const inner = Object.assign(new Error("Cannot find package 'typescript' imported from /Users/someone/secret/node_modules/@a-company/warpline/dist/a.js"), { code: 'ERR_MODULE_NOT_FOUND' });
+    const app = express();
+    app.use(express.json());
+    // a non-repo dir: /refs fails inside simple-git with the dir in its message
+    app.use('/api/warpline', createWarplineRouter(root, undefined, { loadEngine: () => Promise.reject(inner) }));
+    const server = await new Promise<http.Server>((resolve) => {
+      const s = app.listen(0, '127.0.0.1', () => resolve(s));
+    });
+    try {
+      const base = `http://127.0.0.1:${(server.address() as { port: number }).port}/api/warpline`;
+      for (const [p, label] of [['/fabric/status', 'Fabric status failed'], ['/refs', 'Failed to list refs']] as const) {
+        const res = await fetch(`${base}${p}`);
+        const text = await res.text();
+        expect(res.status, p).toBe(500);
+        expect(JSON.parse(text), p).toEqual({ error: label, detail: WARPLINE_ERROR_DETAIL });
+        expect(text).not.toContain('/Users/');
+        expect(text).not.toContain(root);
+      }
+    } finally {
+      await new Promise<void>((resolve) => server.close(() => resolve()));
+      fs.rmSync(root, { recursive: true, force: true });
+    }
   });
 });
