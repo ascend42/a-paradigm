@@ -40,7 +40,7 @@
         <!-- TBD-FOUNDER: default-enforcement (shown with the working default: the level stays none) -->
         <p class="plain">Those checks are off until you turn them on. The default level is <code><!-- fact:paradigm.enforcement-default -->none<!-- /fact --></code>.</p>
         <ul class="standing" aria-label="Where Paradigm stands">
-          <li><span class="mark built" aria-hidden="true"></span><b>Built</b><span>the symbol map, the hooks, the MCP server. <!-- fact:paradigm.version -->8.2.4<!-- /fact --> on npm.</span></li>
+          <li><span class="mark built" aria-hidden="true"></span><b>Built</b><span>the symbol map, the hooks, the MCP server. <!-- fact:paradigm.version -->8.2.5<!-- /fact --> on npm.</span></li>
           <li><span class="mark untested" aria-hidden="true"></span><b>Untested</b><span>whether what agents learn improves their work. No outcome data yet.</span></li>
           <li><span></span><span class="of">as of <!-- fact:paradigm.learning-liveness.measured -->2026-11-23<!-- /fact --> · real: <code>paradigm doctor</code> on this repo · <a href="#standing">every row</a></span></li>
         </ul>
@@ -204,8 +204,8 @@
           <div class="fact">
             <div class="fact-n"><!-- fact:paradigm.audit-vulns -->0<!-- /fact --><small>known vulnerabilities</small></div>
             <div>
-              <p class="fact-claim">in a fresh lockfile install of <!-- fact:paradigm.version -->8.2.4<!-- /fact -->.</p>
-              <p class="fact-src"><!-- src:paradigm.audit-vulns -->real · npm pack of @a-company/paradigm, @a-company/gnomon and @a-company/gnomon-darwin-arm64 8.2.4 at the release commit, installed into an empty folder, then npm audit --omit=dev · run 2026-12-01<!-- /src --> · a new advisory can change this on any day, which is why the date is printed</p>
+              <p class="fact-claim">in a fresh lockfile install of <!-- fact:paradigm.version -->8.2.5<!-- /fact -->.</p>
+              <p class="fact-src"><!-- src:paradigm.audit-vulns -->real · npm pack of @a-company/warpline 0.3.3 and @a-company/paradigm, @a-company/gnomon and @a-company/gnomon-darwin-arm64 8.2.5 at the release commit, installed into an empty folder, then npm audit --omit=dev · run 2026-12-03<!-- /src --> · a new advisory can change this on any day, which is why the date is printed</p>
             </div>
           </div>
         </div>
@@ -323,11 +323,11 @@
         </div>
         <ol class="lately">
           <!-- lately:paradigm rows=5 -->
-<li class="lately-row"><div class="lately-when">2026-12-01 · <a href="https://github.com/ascend42/a-paradigm/blob/bc1a3679cc984f77e6588467d627562ee441a81b/CHANGELOG.md#L11">8.2.4</a></div><div><p class="lately-lead">“Auto-work mode.”</p></div></li>
-<li class="lately-row"><div class="lately-when">2026-11-29 · <a href="https://github.com/ascend42/a-paradigm/blob/bc1a3679cc984f77e6588467d627562ee441a81b/CHANGELOG.md#L80">8.2.3</a></div><div><p class="lately-lead">“Gnomon: click approvals on macOS”</p></div></li>
-<li class="lately-row"><div class="lately-when">2026-11-29 · <a href="https://github.com/ascend42/a-paradigm/blob/bc1a3679cc984f77e6588467d627562ee441a81b/CHANGELOG.md#L110">8.2.2</a></div><div><p class="lately-lead">“Gnomon: every mod's MCP server now runs outside the session, in its own sandbox”</p></div></li>
-<li class="lately-row"><div class="lately-when">2026-11-28 · <a href="https://github.com/ascend42/a-paradigm/blob/bc1a3679cc984f77e6588467d627562ee441a81b/CHANGELOG.md#L143">8.2.1</a></div><div><p class="lately-lead">“8.2.0's platform package carried a stale 8.0.0 app, so <code>gnomon</code> refused to update”</p></div></li>
-<li class="lately-row"><div class="lately-when">2026-11-27 · <a href="https://github.com/ascend42/a-paradigm/blob/bc1a3679cc984f77e6588467d627562ee441a81b/CHANGELOG.md#L150">8.2.0</a></div><div><p class="lately-lead">“What Paradigm says about itself in the first hour is now true.”</p></div></li>
+<li class="lately-row"><div class="lately-when">2026-12-03 · <a href="https://github.com/ascend42/a-paradigm/blob/10f500b9ce32008c4ce6584892b645536d93d080/CHANGELOG.md#L11">8.2.5</a></div><div><p class="lately-lead">“Auto-work runs more checks.”</p></div></li>
+<li class="lately-row"><div class="lately-when">2026-12-01 · <a href="https://github.com/ascend42/a-paradigm/blob/10f500b9ce32008c4ce6584892b645536d93d080/CHANGELOG.md#L49">8.2.4</a></div><div><p class="lately-lead">“Auto-work mode.”</p></div></li>
+<li class="lately-row"><div class="lately-when">2026-11-29 · <a href="https://github.com/ascend42/a-paradigm/blob/10f500b9ce32008c4ce6584892b645536d93d080/CHANGELOG.md#L118">8.2.3</a></div><div><p class="lately-lead">“Gnomon: click approvals on macOS”</p></div></li>
+<li class="lately-row"><div class="lately-when">2026-11-29 · <a href="https://github.com/ascend42/a-paradigm/blob/10f500b9ce32008c4ce6584892b645536d93d080/CHANGELOG.md#L148">8.2.2</a></div><div><p class="lately-lead">“Gnomon: every mod's MCP server now runs outside the session, in its own sandbox”</p></div></li>
+<li class="lately-row"><div class="lately-when">2026-11-28 · <a href="https://github.com/ascend42/a-paradigm/blob/10f500b9ce32008c4ce6584892b645536d93d080/CHANGELOG.md#L181">8.2.1</a></div><div><p class="lately-lead">“8.2.0's platform package carried a stale 8.0.0 app, so <code>gnomon</code> refused to update”</p></div></li>
 <!-- /lately -->
         </ol>
         <p class="prose">Most of these releases corrected what Paradigm says about itself: hooks that finish, read-only commands that write nothing, learning that needs evidence. One of them, <!-- fact:paradigm.security-fixes -->8.0.4<!-- /fact -->, <!-- fact:paradigm.security-fixes.claim -->fixed command injection through file names, found by the project's own security review. Versions up to 8.0.4 had it.<!-- /fact --></p>
