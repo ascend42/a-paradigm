@@ -8,7 +8,7 @@ components:
     description: >-
       #audit-shipped: audit-shipped.test.ts covers the pure parts of scripts/audit-shipped.mjs (the bundled-package
       signatures and their first-party false positive, the forbidden 'glob' import forms, npm audit count parsing, the
-      vendored MCP bundle's package record against the lock, including a dev-only entry; __require forms; the tsup inline records' node_modules detection). runtime-deps.test.ts also requires glob and minimatch
+      vendored MCP bundle's package record against the lock, including a dev-only entry; __require forms; the tsup inline records' node_modules detection; the GUI bundle's advisory matching). platform-warpline-missing.test.ts: without the optional warpline engine every engine route answers 503 with the install hint and /refs, /ledger keep working. runtime-deps.test.ts also requires glob and minimatch
       external in paradigm's and sentinel's tsup.config.ts and declared at or above the fixed versions.
     type: test
     tags: [test, release, security]
