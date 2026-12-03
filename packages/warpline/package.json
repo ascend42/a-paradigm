@@ -1,6 +1,6 @@
 {
   "name": "@a-company/warpline",
-  "version": "0.3.2",
+  "version": "0.3.3",
   "description": "Warpline — version control for meaning (experimental). The Convergence/Divergence Oracle plus a native hash-chained fabric: pick/admit/resolve multi-writer history, a content-addressed object store, and git-absent restore.",
   "type": "module",
   "main": "./dist/index.js",
@@ -38,6 +38,14 @@
     "tsup": "^9.0.0",
     "vitest": "^5.0.5"
   },
+  "peerDependencies": {
+    "@anthropic-ai/sdk": "^0.120.0"
+  },
+  "peerDependenciesMeta": {
+    "@anthropic-ai/sdk": {
+      "optional": true
+    }
+  },
   "publishConfig": {
     "access": "public"
   },
@@ -62,8 +70,5 @@
   ],
   "engines": {
     "node": ">=24.0.0"
-  },
-  "optionalDependencies": {
-    "@anthropic-ai/sdk": "^0.120.0"
   }
 }

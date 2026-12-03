@@ -27,6 +27,12 @@ jobs:
           cache: 'npm'
           registry-url: 'https://registry.npmjs.org'
 
+      # 8.2.5: main's package-lock.json must name each PUBLISHED platform package at its package.json version, never as
+      # the versionless placeholder that crashes npm ci (8.2.4's main kept it until 123aec5a3). Skips a version not on
+      # npm yet; a registry error fails. Before install, so a bad lock reads as this, not as "Invalid Version:".
+      - name: Platform lock check
+        run: node scripts/refresh-platform-lock.mjs --check --if-published
+
       - name: Install dependencies
         uses: ./.github/actions/install-deps
 

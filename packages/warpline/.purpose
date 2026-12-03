@@ -2137,8 +2137,15 @@ components:
       #judge/judge-run — the INSTRUMENT: an INJECTABLE CallModel (unit tests pass a
       deterministic fake, NEVER the network), N=3 sampling with no-2-of-3 → INDETERMINATE,
       run-record.json frozen pin + verbatim judgments.jsonl; liveCallModel lazily wires
-      @anthropic-ai/sdk (OPTIONAL dep) at the pinned model + temp 0, guarded to construct
+      @anthropic-ai/sdk at the pinned model + temp 0, guarded to construct
       only with an API key — imports NOTHING from src/daemon or the agent loader.
+      Warpline 0.3.3: the SDK is an OPTIONAL PEER dependency (peerDependenciesMeta
+      optional), never installed with warpline, because its standardwebhooks
+      dependency pulled a vulnerable @stablelib/ed25519 (GHSA-x3ff-w252-2g7j) into
+      every fresh paradigm install. When it is missing, the first live call rejects
+      with SDK_MISSING_MESSAGE ("install @anthropic-ai/sdk to run the live judge");
+      any other load error is left as it is. `importSdk` is the test seam
+      (test/judge-sdk-missing.test.ts).
       #judge/ledger — hash-chained content-addressed custody (rowHash = sha256(canonical
       (body)+prevRowHash)) with WRITE-BEFORE-REVEAL (the judge-verdict row sealed before
       the warpline-join that references it), head() as the git external witness, and
