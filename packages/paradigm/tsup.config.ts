@@ -33,9 +33,11 @@ export default defineConfig([
     // Keep the Warpline engine (and its TS-compiler dep) EXTERNAL: it pulls in
     // the `typescript` package via the code-lens, a large CJS module whose
     // dynamic `require('fs')` calls do not survive ESM bundling ("Dynamic
-    // require of 'fs' is not supported" at runtime). Warpline is a hard
-    // dependency in package.json, so it resolves from node_modules at runtime
-    // with its own resolution intact. The platform-server imports it lazily.
+    // require of 'fs' is not supported" at runtime). Warpline is an
+    // optionalDependency (it backs the optional /api/warpline routes only), so
+    // it resolves from node_modules at runtime with its own resolution intact
+    // when installed. The platform-server imports it lazily; without it those
+    // routes answer 503 "Warpline is not installed" (routes/warpline.ts).
     external: [...shared.external, '@a-company/warpline', 'typescript'],
   },
   {

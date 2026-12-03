@@ -96,7 +96,23 @@ class Semaphore {
   }
 }
 
-export function createWarplineRouter(projectDir: string, ws?: PlatformWsContext): Router {
+export const WARPLINE_MISSING = 'Warpline is not installed';
+export const WARPLINE_MISSING_HINT =
+  '@a-company/warpline is an optional dependency of @a-company/paradigm and is not installed here. Install it (npm install @a-company/warpline) or reinstall paradigm without --omit=optional.';
+
+/** True when `err` is the module-resolution failure for @a-company/warpline itself (not a failure inside it). */
+export function isWarplineMissing(err: unknown): boolean {
+  const e = err as { code?: unknown; message?: unknown } | null;
+  if (!e || (e.code !== 'ERR_MODULE_NOT_FOUND' && e.code !== 'MODULE_NOT_FOUND')) return false;
+  return /Cannot find (?:package|module) '@a-company\/warpline'/.test(String(e.message ?? ''));
+}
+
+export interface WarplineRouterOptions {
+  /** Loads the engine (default: the lazy import of @a-company/warpline); tests inject a missing one. */
+  loadEngine?: () => Promise<typeof import('@a-company/warpline')>;
+}
+
+export function createWarplineRouter(projectDir: string, ws?: PlatformWsContext, options: WarplineRouterOptions = {}): Router {
   const router = Router();
   const git: SimpleGit = simpleGit(projectDir);
   const ledgerPath = path.join(projectDir, '.warpline', 'oracle.jsonl');
@@ -153,7 +169,16 @@ export function createWarplineRouter(projectDir: string, ws?: PlatformWsContext)
   // DaemonClient's constructor is private (connect() is the factory) — derive
   // the instance type from the factory, not InstanceType.
   type EngineClient = Awaited<ReturnType<Engine['DaemonClient']['connect']>>;
-  const loadEngine = (): Promise<Engine> => import('@a-company/warpline');
+  // Warpline is paradigm's optionalDependency (it backs these optional routes only): an install without it
+  // (--omit=optional) answers 503 with what to install, never a crash or a raw module-resolution path.
+  const loadEngine = options.loadEngine ?? ((): Promise<Engine> => import('@a-company/warpline'));
+  const sendEngineError = (res: Response, label: string, err: unknown): void => {
+    if (isWarplineMissing(err)) {
+      res.status(503).json({ error: WARPLINE_MISSING, detail: WARPLINE_MISSING_HINT });
+      return;
+    }
+    res.status(500).json({ error: label, detail: String(err) });
+  };
 
   /** Try the daemon lane: null = not available (caller serves in-process). */
   const tryDaemon = async <T>(
@@ -198,7 +223,7 @@ export function createWarplineRouter(projectDir: string, ws?: PlatformWsContext)
       }
       res.json({ mode: 'in-process', selvage, daemon: null });
     } catch (err) {
-      res.status(500).json({ error: 'Fabric status failed', detail: String(err) });
+      sendEngineError(res, 'Fabric status failed', err);
     }
   });
 
@@ -215,7 +240,7 @@ export function createWarplineRouter(projectDir: string, ws?: PlatformWsContext)
       const wdir = w.warplineDirOf(projectDir);
       res.json({ refs: Object.fromEntries(w.listRefs(wdir)), heads: w.heads(wdir) });
     } catch (err) {
-      res.status(500).json({ error: 'Fabric refs failed', detail: String(err) });
+      sendEngineError(res, 'Fabric refs failed', err);
     }
   });
 
@@ -233,7 +258,7 @@ export function createWarplineRouter(projectDir: string, ws?: PlatformWsContext)
       const rows = w.readShadowVerdicts(projectDir);
       res.json({ rows: rows.slice(-Math.max(0, Math.floor(n))), total: rows.length });
     } catch (err) {
-      res.status(500).json({ error: 'Shadow tail failed', detail: String(err) });
+      sendEngineError(res, 'Shadow tail failed', err);
     }
   });
 
@@ -263,7 +288,7 @@ export function createWarplineRouter(projectDir: string, ws?: PlatformWsContext)
       }
       res.json(payload);
     } catch (err) {
-      res.status(500).json({ error: 'Knot payload failed', detail: String(err) });
+      sendEngineError(res, 'Knot payload failed', err);
     }
   });
 
@@ -280,7 +305,7 @@ export function createWarplineRouter(projectDir: string, ws?: PlatformWsContext)
       }
       res.json(w.gradeFabric(projectDir, window !== undefined ? { window } : {}));
     } catch (err) {
-      res.status(500).json({ error: 'Grade report failed', detail: String(err) });
+      sendEngineError(res, 'Grade report failed', err);
     }
   });
 
@@ -296,13 +321,13 @@ export function createWarplineRouter(projectDir: string, ws?: PlatformWsContext)
       return;
     }
     try {
-      const { forecast } = await import('@a-company/warpline');
+      const { forecast } = await loadEngine();
       const result = await semaphore.run(() =>
         forecast(branchA, branchB, { cwd: projectDir, vsGit: vsGit === true }),
       );
       res.json(result);
     } catch (err) {
-      res.status(500).json({ error: 'Forecast failed', detail: String(err) });
+      sendEngineError(res, 'Forecast failed', err);
     }
   });
 
@@ -317,11 +342,11 @@ export function createWarplineRouter(projectDir: string, ws?: PlatformWsContext)
       return;
     }
     try {
-      const { oracle } = await import('@a-company/warpline');
+      const { oracle } = await loadEngine();
       const record = await semaphore.run(() => oracle(branchA, branchB, { cwd: projectDir }));
       res.json(record);
     } catch (err) {
-      res.status(500).json({ error: 'Oracle failed', detail: String(err) });
+      sendEngineError(res, 'Oracle failed', err);
     }
   });
 
@@ -331,11 +356,11 @@ export function createWarplineRouter(projectDir: string, ws?: PlatformWsContext)
     const refA = isRef(req.body?.refA) ? req.body.refA : 'WORKTREE';
     const refB = isRef(req.body?.refB) ? req.body.refB : 'HEAD';
     try {
-      const { semanticDiff } = await import('@a-company/warpline');
+      const { semanticDiff } = await loadEngine();
       const report = await semaphore.run(() => semanticDiff(refA, refB, { cwd: projectDir }));
       res.json(report);
     } catch (err) {
-      res.status(500).json({ error: 'Semantic diff failed', detail: String(err) });
+      sendEngineError(res, 'Semantic diff failed', err);
     }
   });
 
@@ -354,7 +379,7 @@ export function createWarplineRouter(projectDir: string, ws?: PlatformWsContext)
         res.json(cached);
         return;
       }
-      const { absorb, serializeState } = await import('@a-company/warpline');
+      const { absorb, serializeState } = await loadEngine();
       const serialized = await semaphore.run(async () => {
         const state = await absorb(ref, { cwd: projectDir });
         return serializeState(state);
@@ -362,7 +387,7 @@ export function createWarplineRouter(projectDir: string, ws?: PlatformWsContext)
       absorbCache.set(ref, serialized);
       res.json(serialized);
     } catch (err) {
-      res.status(500).json({ error: 'Absorb failed', detail: String(err) });
+      sendEngineError(res, 'Absorb failed', err);
     }
   });
 
