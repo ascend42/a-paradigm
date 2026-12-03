@@ -1578,7 +1578,7 @@
     "source": "CHANGELOG.md",
     "pinned_to": {
       "branch": "main",
-      "commit": "10f500b9ce32008c4ce6584892b645536d93d080",
+      "commit": "be6d44ff6752dbbfa88ce79973ad315fdd7c2228",
       "note": "T-2026-11-30-005: the lately rows' own pin, separate from excerpts_pinned_to. At each release add the row and move this commit to a main commit that has the new CHANGELOG; the excerpts stay where they are. 8.2.5 release: pinned to 10f500b9c on feat/gnomon-8.2.5, the fix(#warpline) 0.3.3 commit that holds the final CHANGELOG (the PR merges as a merge commit, so it lands on main unchanged); the 8.2.5 paradigm row is added at line 11, the 8.2.5 gnomon row at line 26 and the warpline 0.3.3 row at line 44, and every older row moved down 38 lines."
     },
     "capture": "pages/captures/lately.txt",
