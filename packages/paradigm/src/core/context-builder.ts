@@ -8,7 +8,8 @@
 import * as fs from 'fs';
 import * as path from 'path';
 import * as yaml from 'js-yaml';
-import { glob } from 'glob';
+// glob/raw, never 'glob': the package root is a prebuilt bundle with its own frozen minimatch npm audit can't see (#audit-shipped)
+import { glob } from 'glob/raw';
 import { AgentDefinition } from '../commands/team/types.js';
 import { AgentContext, FacetConfig } from './agent-provider.js';
 import type { ParadigmConfig } from './paradigm-config.js';

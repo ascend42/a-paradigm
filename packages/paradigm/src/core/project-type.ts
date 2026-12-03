@@ -7,7 +7,8 @@
 
 import * as fs from 'fs';
 import * as path from 'path';
-import { Glob } from 'glob';
+// glob/raw, never 'glob': the package root is a prebuilt bundle with its own frozen minimatch npm audit can't see (#audit-shipped)
+import { Glob } from 'glob/raw';
 
 export type ProjectType =
   | 'saas-web-app'

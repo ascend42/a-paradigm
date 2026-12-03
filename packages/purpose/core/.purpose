@@ -6,6 +6,19 @@ features:
   purpose-parsing:
     description: '@purpose-parsing: Parse .purpose files into structured data'
     aspects:
+  ~glob-raw-import:
+    description: >-
+      #audit-shipped: import glob from 'glob/raw', never 'glob'. glob's package root is a prebuilt bundle carrying a
+      frozen minimatch (11.0.5 in glob 14.0.7) that npm audit can't see; the raw entry imports minimatch and
+      path-scurry from node_modules. scripts/audit-shipped.mjs fails a built or installed dist importing 'glob'.
+    category: rule
+    severity: high
+    tags: [security, dependencies]
+    anchors:
+      - src/aggregator.ts:7-8
+    applies-to:
+      - "#aggregator"
+
       - "~yaml-config-loading"
       - "~zod-validated"
     flows:

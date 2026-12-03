@@ -9,7 +9,10 @@ const shared = {
     js: '#!/usr/bin/env node',
   },
   noExternal: [/^@a-company\//],
+  // glob/minimatch stay external (#audit-shipped): an inlined copy freezes a version npm audit can't see.
+  // portal-core and purpose-core import glob; they are inlined (noExternal above), their glob is not.
   external: [
+    'glob',
     'minimatch',
     'express',
   ],
