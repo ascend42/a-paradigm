@@ -10,6 +10,8 @@ import {
   auditProblems,
   bundleInputProblems,
   bundledSignatures,
+  embeddedGuiHash,
+  guiBundleProblems,
   isNodeModulesInput,
   fileProblems,
   forbiddenImports,
@@ -124,5 +126,44 @@ describe('audit-shipped: tsup inline records', () => {
   it('fails an empty or missing record', () => {
     expect(bundleInputProblems('rec', { outputs: {} })[0]).toContain('no outputs recorded');
     expect(bundleInputProblems('rec', null)[0]).toContain('no outputs recorded');
+  });
+});
+
+describe('audit-shipped: the Gnomon GUI bundle (dev-only lock entries, audited anyway)', () => {
+  const record = {
+    hash: 'sha256:abc',
+    packages: [
+      { name: 'nanoid', version: '3.3.11', lockKey: 'node_modules/nanoid' },
+      { name: 'react', version: '19.3.1', lockKey: 'packages/gnomon-gui/node_modules/react' },
+    ],
+  };
+  const lock = { packages: { 'node_modules/nanoid': { version: '3.3.11', dev: true }, 'packages/gnomon-gui/node_modules/react': { version: '19.3.1', dev: true } } };
+  const advisory = { source: 1, title: 'nanoid: loops with negative size', url: 'https://github.com/advisories/GHSA-28wg-ghj8-5hjv' };
+  // the shape of a real `npm audit --json` entry
+  const audit = (vulnerabilities: Record<string, unknown>) => ({ vulnerabilities, metadata: { vulnerabilities: { total: Object.keys(vulnerabilities).length } } });
+
+  it('fails every direct advisory against an inlined package, dev or not', () => {
+    const problems = guiBundleProblems({ record, embeddedHash: 'sha256:abc', lock, audit: audit({ nanoid: { severity: 'high', via: [advisory], nodes: ['node_modules/nanoid'] } }) });
+    expect(problems).toEqual(['gui bundle inlines nanoid@3.3.11 (node_modules/nanoid): high: nanoid: loops with negative size https://github.com/advisories/GHSA-28wg-ghj8-5hjv']);
+  });
+
+  it('ignores an advisory against a copy the bundle does not inline, and a package that only depends on a vulnerable one', () => {
+    const v = audit({
+      nanoid: { severity: 'high', via: [advisory], nodes: ['node_modules/postcss/node_modules/nanoid'] },
+      react: { severity: 'moderate', via: ['scheduler'], nodes: ['packages/gnomon-gui/node_modules/react'] },
+    });
+    expect(guiBundleProblems({ record, embeddedHash: 'sha256:abc', lock, audit: v })).toEqual([]);
+  });
+
+  it('fails a record that is not for the pinned bundle, an empty one, and a version the lock does not resolve', () => {
+    expect(guiBundleProblems({ record, embeddedHash: 'sha256:def', lock, audit: audit({}) })[0]).toContain('pins sha256:def');
+    expect(guiBundleProblems({ record: { hash: 'x', packages: [] }, embeddedHash: 'x', lock, audit: audit({}) })[0]).toContain('no packages recorded');
+    const stale = { packages: { ...lock.packages, 'node_modules/nanoid': { version: '3.3.20', dev: true } } };
+    expect(guiBundleProblems({ record, embeddedHash: 'sha256:abc', lock: stale, audit: audit({}) })[0]).toContain('package-lock.json has 3.3.20');
+  });
+
+  it('reads the pin from a generated gui-bundle.ts', () => {
+    expect(embeddedGuiHash('export const GUI_BUNDLE_HASH = "sha256:0123";\n')).toBe('sha256:0123');
+    expect(embeddedGuiHash('nothing here')).toBeNull();
   });
 });
