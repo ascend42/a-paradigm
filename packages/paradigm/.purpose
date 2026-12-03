@@ -28,6 +28,12 @@ features:
       minimatch). Every glob import is 'glob/raw': glob's package root is a prebuilt bundle with its own frozen
       minimatch 11.0.5 (glob 14.0.7 and 15.0.0 alike), its raw entry imports minimatch/path-scurry from node_modules.
       Guarded by tests/runtime-deps.test.ts and scripts/audit-shipped.mjs.
+      noExternal is /^@a-company\/(?!warpline)/: noExternal wins over `external`, so the plain regex had inlined
+      warpline (and its ignore + yaml) despite the index entry's external list; warpline (optionalDependency
+      ^0.3.1) now loads from node_modules as intended. Each tsup config records what esbuild inlined in
+      .bundle-inputs/<entry>.json (scripts/record-bundle-inputs.mjs, gitignored, outside dist); audit-shipped --dist
+      fails any output with a node_modules input. platform-ui keeps its own lock (not a workspace) and Vite inlines
+      its react/@xyflow/@craftjs/zustand into platform-ui/dist, so audit-shipped --root audits that lock too.
     type: build
     tags: [build, release, security]
   shift-command:

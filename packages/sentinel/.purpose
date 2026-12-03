@@ -9,9 +9,10 @@ description: |
 # ============================================
 # Components (#)
 # ============================================
-# #audit-shipped: tsup.config.ts keeps glob and minimatch external in every entry (UNBUNDLED). portal-core and
-# purpose-core are bundled in (not runtime deps) and import glob/raw; glob ^14.0.7 is a declared dependency, so the
-# installed copy is the one npm audit sees.
+# #audit-shipped: tsup.config.ts keeps glob, minimatch and js-yaml external in every entry (UNBUNDLED). portal-core
+# and purpose-core are bundled in (not runtime deps) and import glob/raw and js-yaml; glob ^14.0.7 and js-yaml ^4.1.0
+# are declared dependencies, so the installed copies are the ones npm audit sees. Each config records its inlined
+# inputs in .bundle-inputs/ (scripts/record-bundle-inputs.mjs) for audit-shipped --dist.
 
 #IncidentStorage:
   description: SQLite-based storage for incidents, patterns, and resolutions. Ids from node:crypto randomUUID (no uuid dependency).
