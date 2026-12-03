@@ -8,6 +8,11 @@
  *   dist/mcp-bundle/paradigm-mcp.mjs     every dependency bundled (no import outside node: builtins)
  *   dist/mcp-bundle/sql-wasm.wasm        loaded by sql.js beside the script (__dirname)
  *   dist/mcp-bundle/manifest.json        {schema: 'paradigm-mcp-bundle:v1', entry, files: [{relativePath, mode, sha256, size}]}
+ *   dist/mcp-bundle.packages.json        (#audit-shipped) every node_modules package inlined, with its lock key and version
+ *
+ * The bundle inlines third-party code by design, so npm audit can't see it. mcp-bundle.packages.json (outside the
+ * bundle dir, so the kernel never stages it) lets scripts/audit-shipped.mjs prove each inlined package is exactly the
+ * version the audited root package-lock.json resolves.
  *
  * The kernel never trusts this manifest's hashes: it copies the named files, hashes the COPY and pins that.
  */
@@ -44,6 +49,25 @@ const ZOD_V4_ROOT = {
   },
 };
 
+// #audit-shipped: collect the node_modules packages esbuild inlined (from its metafile)
+const REPO = path.resolve(PKG, '..', '..');
+const inlined = new Map();
+const RECORD_INLINED = {
+  name: 'record-inlined-packages',
+  setup(b) {
+    b.initialOptions.metafile = true;
+    b.onEnd((result) => {
+      for (const input of Object.keys(result.metafile?.inputs ?? {})) {
+        const abs = path.resolve(input.replace(/^[a-z-]+:/, ''));
+        const m = /^(.*[\\/]node_modules[\\/](?:@[^\\/]+[\\/])?[^\\/]+)[\\/]/.exec(abs);
+        if (!m || inlined.has(m[1])) continue;
+        const { name, version } = JSON.parse(fs.readFileSync(path.join(m[1], 'package.json'), 'utf8'));
+        inlined.set(m[1], { name, version, lockKey: path.relative(REPO, m[1]).split(path.sep).join('/') });
+      }
+    });
+  },
+};
+
 fs.rmSync(OUT, { recursive: true, force: true });
 await build({
   entry: { 'paradigm-mcp': path.join(PKG, '..', 'paradigm-mcp', 'src', 'index.ts') },
@@ -59,7 +83,7 @@ await build({
   config: false,
   silent: true,
   noExternal: [/.*/],
-  esbuildPlugins: [ZOD_V4_ROOT],
+  esbuildPlugins: [ZOD_V4_ROOT, RECORD_INLINED],
   // keep node: prefixes (node:sqlite exists only under its prefix)
   removeNodeProtocol: false,
   outExtension: () => ({ js: '.mjs' }),
@@ -82,4 +106,7 @@ const files = fs
   });
 if (!files.some((f) => f.relativePath === ENTRY)) throw new Error(`build-mcp-bundle: ${ENTRY} was not built`);
 fs.writeFileSync(path.join(OUT, 'manifest.json'), `${JSON.stringify({ schema: BUNDLE_SCHEMA, entry: ENTRY, files }, null, 2)}\n`);
+const packages = [...inlined.values()].sort((a, b) => a.lockKey.localeCompare(b.lockKey));
+if (packages.length === 0) throw new Error('build-mcp-bundle: esbuild reported no inlined node_modules packages (metafile missing?)');
+fs.writeFileSync(path.join(OUT, '..', 'mcp-bundle.packages.json'), `${JSON.stringify({ schema: 'paradigm-mcp-bundle-packages:v1', packages }, null, 2)}\n`);
 process.stdout.write(`build-mcp-bundle: ${files.map((f) => `${f.relativePath} ${f.size}`).join(', ')}\n`);

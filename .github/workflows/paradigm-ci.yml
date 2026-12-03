@@ -111,6 +111,36 @@ jobs:
       - name: Platform lock check
         run: node scripts/refresh-platform-lock.mjs --check --if-published
 
+  # #audit-shipped: zero known vulnerabilities in what paradigm ships, on every PR (unfiltered: a lock or a tsup change
+  # anywhere can move it). --root audits the root lock before installing anything; --dist scans the built paradigm and
+  # sentinel dists for third-party code inlined where npm audit can't see it (8.2.5 shipped glob + minimatch that way).
+  # The fresh install of the packed tarballs (--installed) runs in scripts/release.mjs before changeset publish.
+  audit-shipped:
+    name: audit shipped
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 24
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: 'npm'
+
+      - name: Audit the root lock
+        run: node scripts/audit-shipped.mjs --root
+
+      - name: Install dependencies
+        uses: ./.github/actions/install-deps
+
+      - name: Build all packages
+        run: npm run build
+
+      - name: Scan the built dist for inlined third-party code
+        run: node scripts/audit-shipped.mjs --dist
+
   build:
     name: paradigm, paradigm-mcp, sentinel, typecheck
     needs: changes
