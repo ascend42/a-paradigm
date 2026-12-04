@@ -493,7 +493,7 @@ export async function doctorCommand(options: DoctorOptions = {}): Promise<boolea
           for (const entry of purposeRequired) {
             if (!entry.pattern) continue;
             // Expand glob pattern using simple directory listing
-            const { glob } = await import('glob');
+            const { glob } = await import('glob/raw'); // not 'glob' (#audit-shipped)
             const matches = await glob(entry.pattern, { cwd, nodir: false });
 
             for (const match of matches) {

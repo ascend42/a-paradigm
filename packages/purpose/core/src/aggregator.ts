@@ -4,7 +4,8 @@
 
 import * as fs from 'fs';
 import * as path from 'path';
-import { glob } from 'glob';
+// glob/raw, never 'glob': the package root is a prebuilt bundle with its own frozen minimatch npm audit can't see (#audit-shipped)
+import { glob } from 'glob/raw';
 import type {
   AggregatedPurpose,
   PurposeFile,

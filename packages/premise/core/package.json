@@ -24,8 +24,8 @@
     "prepublishOnly": "npm run build"
   },
   "dependencies": {
-    "@a-company/purpose-core": "^3.7.0",
-    "@a-company/portal-core": "^3.5.0",
+    "@a-company/purpose-core": "^3.8.0",
+    "@a-company/portal-core": "^3.5.2",
     "js-yaml": "^4.1.0",
     "zod": "^4.6.7"
   },

@@ -1,4 +1,11 @@
 import { defineConfig } from 'tsup';
+// #audit-shipped: per-config record of what esbuild inlined (.bundle-inputs/, outside dist)
+import { recordBundleInputs } from '../../scripts/record-bundle-inputs.mjs';
+
+// glob/minimatch/js-yaml stay external in every entry (#audit-shipped): portal-core and purpose-core are bundled in
+// (they are not runtime dependencies), and their third-party imports would otherwise be inlined as frozen copies npm
+// audit can't see. Each is a declared dependency.
+const UNBUNDLED = ['glob', 'minimatch', 'js-yaml'];
 
 export default defineConfig([
   // Config 1: Library + Server + Adapters (with DTS)
@@ -16,7 +23,8 @@ export default defineConfig([
     clean: true,
     treeshake: true,
     minify: true,
-    external: ['express', 'simple-git', 'open', 'ws'],
+    external: [...UNBUNDLED, 'express', 'simple-git', 'open', 'ws'],
+    esbuildPlugins: [recordBundleInputs(process.cwd(), 'library')],
   },
   // Config 2: CLI entry (shebang, no DTS)
   {
@@ -27,7 +35,8 @@ export default defineConfig([
     treeshake: true,
     minify: true,
     banner: { js: '#!/usr/bin/env node' },
-    external: ['express', 'simple-git', 'open', 'sql.js'],
+    external: [...UNBUNDLED, 'express', 'simple-git', 'open', 'sql.js'],
+    esbuildPlugins: [recordBundleInputs(process.cwd(), 'cli')],
   },
   // Config 3: MCP server entry (shebang, no DTS)
   {
@@ -38,6 +47,7 @@ export default defineConfig([
     treeshake: true,
     minify: true,
     banner: { js: '#!/usr/bin/env node' },
-    external: ['sql.js'],
+    external: [...UNBUNDLED, 'sql.js'],
+    esbuildPlugins: [recordBundleInputs(process.cwd(), 'mcp')],
   },
 ]);

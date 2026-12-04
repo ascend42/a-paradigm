@@ -5,6 +5,10 @@ description: |
   React application for visualizing Paradigm symbols, incidents, and patterns.
   Provides canvas, grid, and list views with live editing capabilities.
 
+# #audit-shipped: vite.config.ts records what Rollup inlines into each chunk (recordViteInputs, scripts/
+# record-bundle-inputs.mjs) in .bundle-inputs/vite.json; paradigm ships this dist as dist/sentinel-ui, and
+# audit-shipped --dist requires each inlined package to be a runtime (non-dev) lock entry at that version.
+
 # ============================================
 # Components (#)
 # ============================================

@@ -239,3 +239,6 @@ packages/gnomon/node/
 packages/gnomon-darwin-*/Gnomon.app.zip
 packages/gnomon-darwin-*/Gnomon.app.zip.sha256
 packages/gnomon/gnomon-mods/
+
+# #audit-shipped: tsup inline records (scripts/record-bundle-inputs.mjs)
+.bundle-inputs/

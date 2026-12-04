@@ -40,4 +40,22 @@ describe('paradigm runtime dependencies', () => {
     const stars = manifests.flatMap((m) => Object.entries(companyDeps(read(m))).filter(([, v]) => v === '*' || v === 'latest').map(([n]) => `${path.relative(PACKAGES, m)}: ${n}`));
     expect(stars).toEqual([]);
   });
+
+  // #audit-shipped: glob and minimatch are loaded from node_modules (npm audit sees them), never inlined. tsup inlines
+  // portal-core and purpose-core (noExternal / not runtime deps), which import glob; only `external` keeps it out.
+  it('keeps glob and minimatch external and declares them with ranges at or above the fixed versions', () => {
+    const FLOOR: Record<string, [number, number, number]> = { glob: [14, 0, 7], minimatch: [11, 0, 10] };
+    const atLeast = (range: string, floor: [number, number, number]): boolean => {
+      const m = /^\^(\d+)\.(\d+)\.(\d+)$/.exec(range ?? '');
+      if (!m) return false;
+      const v = m.slice(1).map(Number);
+      return v[0] === floor[0] && (v[1] > floor[1] || (v[1] === floor[1] && v[2] >= floor[2]));
+    };
+    for (const [dir, need] of [['paradigm', ['glob', 'minimatch']], ['sentinel', ['glob']]] as const) {
+      const config = fs.readFileSync(path.join(PACKAGES, dir, 'tsup.config.ts'), 'utf8');
+      const deps = read(path.join(PACKAGES, dir, 'package.json')).dependencies ?? {};
+      for (const name of ['glob', 'minimatch']) expect(config, `${dir} tsup.config.ts keeps ${name} external`).toContain(`'${name}'`);
+      for (const name of need) expect(atLeast(deps[name], FLOOR[name]), `${dir} ${name}: ${deps[name]}`).toBe(true);
+    }
+  });
 });
