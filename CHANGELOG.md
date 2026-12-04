@@ -5,6 +5,25 @@ All notable changes to Paradigm will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [8.2.6] — 2026-12-04
+
+**A security fix: Paradigm no longer ships its own frozen copies of glob and minimatch.** Paradigm 8.2.5 and earlier carried vulnerable copies of both inside its built files, where `npm audit` can't see them, so a clean audit said nothing about them. Paradigm now loads glob, minimatch and js-yaml from `node_modules` like any other dependency, and a new check fails CI, the release and the Gnomon publish if anything we ship inlines a third-party package again. Upgrade; a fresh install of 8.2.6 audits at 0. Gnomon is unchanged at 8.2.5, and Warpline at 0.3.3.
+
+### Security
+- **No vulnerable glob or minimatch inside paradigm or sentinel** (`#paradigm-cli`, `#sentinel`, `#portal-core`, `#purpose-core`, `#shipped-deps`). The build inlined `@a-company/portal-core` and `@a-company/purpose-core`, and with them glob 14.0.3 (GHSA-qxr8-q827-836c, moderate) and minimatch 11.0.5 (GHSA-cf2h-pxjq-68xw, GHSA-c859-jr93-m5j4 and GHSA-hqmv-qgp3-jx75, up to high) into `paradigm`, `paradigm-mcp`, `sentinel` and `sentinel-mcp`. glob, minimatch and js-yaml now stay external in every paradigm and sentinel entry, and paradigm no longer inlines Warpline (with its `ignore` and `yaml`) either: it loads Warpline from `node_modules`, as documented.
+- **Every glob import uses `glob/raw`** (`~glob-raw-import`). glob's package root is a prebuilt bundle with its own frozen minimatch 11.0.5 (in glob 14.0.7 and 15.0.0 alike), which `npm audit` can't see. The raw entry imports minimatch and path-scurry from `node_modules`. portal-core 3.5.2 and purpose-core 3.8.0 carry the same change, and premise-core 3.13.0 requires them, so Warpline's chain can't keep the old versions.
+- **The MCP bundle carries only audited versions** (`#mcp-bundle`). `dist/mcp-bundle` still inlines everything by design; `dist/mcp-bundle.packages.json` now records each inlined package, and it must match the audited lock (glob 14.0.7 and minimatch 11.0.10, was 14.0.3 and 10.2.6).
+- **The Paradigm platform UI** (`packages/paradigm/platform-ui`, its own lock, inlined into the shipped `platform-ui/dist`): lodash 4.17.23 → 4.18.1 and nanoid 3.3.11 → 3.3.20 (2 high → 0).
+- **A guard on what ships** (`#audit-shipped`, `#record-bundle-inputs`, `#release-publish`, `#gate-gnomon-publish`, `#audit-shipped-weekly`). `scripts/audit-shipped.mjs` runs `npm audit --omit=dev` on the root and platform-ui locks (`--root`); fails any paradigm or sentinel output that inlines a path under `node_modules`, carries a minimatch or path-scurry signature, imports bare `glob`, or is not a recorded build output (`--dist`); audits everything the Gnomon GUI bundle inlines, dev or not (`--gui`); and packs, installs and audits paradigm, gnomon and warpline in an empty folder (`--installed`). CI runs `--root --dist` on every PR, the release runs `--root --dist --installed` before publishing, `publish:gnomon` runs `--root --dist --gui`, and a weekly job runs `--root --gui` on `main`.
+- **The root lock audits at 0** (was 1 critical, 3 high, 4 moderate): cross-spawn 7.1.2, ws 8.23.1, hono 4.13.23, @hono/node-server 2.1.11, glob 14.0.7, minimatch 11.0.10, and next 15.5.29 with postcss ^8.5.31 for the site.
+
+### Fixed
+- **Warpline routes answer 503 when Warpline is not installed** (`#WarplineRouter`). Warpline is an optional dependency. With `--omit=optional`, the platform server's Warpline routes answered 500 with a raw module-not-found error carrying an absolute path; they now answer 503 "Warpline is not installed" with what to install. `/refs` and `/ledger` never load it.
+- **Warpline route errors no longer leak paths** (`#WarplineRouter`). A 500 from `/ledger`, `/refs` or an engine route logs its cause on the server and answers a generic detail ("see the Paradigm platform server log for the cause") instead of the error text.
+
+### Changed
+- **Declared dependencies** (`#paradigm-cli`, `#sentinel`, `#portal-core`, `#purpose-core`, `#premise-core`). `@a-company/paradigm` declares glob ^14.0.7 and minimatch ^11.0.10 (new); `@a-company/sentinel` 3.9.1 declares glob ^14.0.7 and js-yaml ^4.1.0 (new); portal-core 3.5.2 and purpose-core 3.8.0 require glob ^14.0.7; premise-core 3.13.0 requires purpose-core ^3.8.0 and portal-core ^3.5.2. Publish portal-core 3.5.2, purpose-core 3.8.0, premise-core 3.13.0 and sentinel 3.9.1 before paradigm 8.2.6.
+
 ## [8.2.5] — 2026-12-03
 
 A Gnomon release that widens auto-work: more checks run with no card, the app says why auto-work is off, and today's grant can include it. Ships with `@a-company/warpline` 0.3.3.
