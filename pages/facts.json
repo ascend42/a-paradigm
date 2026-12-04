@@ -27,13 +27,13 @@
   "facts": [
     {
       "id": "paradigm.version",
-      "value": "8.2.5",
+      "value": "8.2.6",
       "claim": "is the current release on npm.",
-      "source": "packages/paradigm/package.json at the 8.2.5 release commit; npm view @a-company/paradigm version once published",
-      "measured": "2026-12-03",
+      "source": "packages/paradigm/package.json at the 8.2.6 release commit; npm view @a-company/paradigm version once published",
+      "measured": "2026-12-04",
       "kind": "verified today",
       "standing": "built",
-      "note": "Set at the 8.2.5 release (PR to main); the founder publishes to npm after the merge, warpline 0.3.3 and gnomon before paradigm."
+      "note": "Set at the 8.2.6 release (PR to main); the founder publishes to npm after the merge: portal-core 3.5.2, purpose-core 3.8.0, premise-core 3.13.0 and sentinel 3.9.1 before paradigm. Gnomon 8.2.5 and warpline 0.3.3 are already on npm."
     },
     {
       "id": "paradigm.symbols-total",
@@ -142,12 +142,12 @@
       "id": "paradigm.audit-vulns",
       "value": 0,
       "unit": "vulnerabilities",
-      "claim": "known vulnerabilities in a fresh install of 8.2.5.",
-      "source": "npm pack of @a-company/warpline 0.3.3 and @a-company/paradigm, @a-company/gnomon and @a-company/gnomon-darwin-arm64 8.2.5 at the release commit, installed into an empty folder, then npm audit --omit=dev",
-      "measured": "2026-12-03",
+      "claim": "known vulnerabilities in a fresh install of 8.2.6.",
+      "source": "npm pack of @a-company/paradigm 8.2.6 and of @a-company/portal-core 3.5.2, @a-company/purpose-core 3.8.0 and @a-company/premise-core 3.13.0 at the release commit, with @a-company/warpline 0.3.3 and @a-company/gnomon and @a-company/gnomon-darwin-arm64 8.2.5 from npm, installed into an empty folder, then npm audit --omit=dev",
+      "measured": "2026-12-04",
       "kind": "verified today",
       "standing": "built",
-      "note": "True on the date shown. A new advisory can change it any day; always print the date and command. Measured from the release tarballs before publish; pages/captures/npm-audit.txt is the 8.2.3 capture. On 2026-12-03 the same install with warpline 0.3.2 audited at 2 moderate (@stablelib/ed25519 through @anthropic-ai/sdk and standardwebhooks 1.4.x); warpline 0.3.3 makes the SDK an optional peer, and a fresh paradigm 8.2.5 install resolves it through its ^0.3.1 range once 0.3.3 is published (publish warpline first)."
+      "note": "True on the date shown. A new advisory can change it any day; always print the date and command. Measured from the release tarballs before publish; pages/captures/npm-audit.txt is the 8.2.3 capture. npm audit cannot see code a package inlines: paradigm 8.2.5 and earlier inlined glob 14.0.3 (moderate) and minimatch 11.0.5 (high) into dist while the same audit said 0. From 8.2.6, scripts/audit-shipped.mjs --dist and --installed check the shipped dists too, and the installed 8.2.6 dists carry no inlined glob or minimatch outside dist/mcp-bundle, whose inlined versions are recorded and audited."
     },
     {
       "id": "paradigm.npm-versions",
@@ -730,11 +730,11 @@
       "id": "warpline.version",
       "value": "0.3.3",
       "claim": "is the current Warpline release on npm. It is labelled experimental.",
-      "source": "packages/warpline/package.json at the 8.2.5 release; npm view @a-company/warpline versions once published",
+      "source": "packages/warpline/package.json at the 8.2.5 release; npm view @a-company/warpline versions",
       "measured": "2026-12-03",
       "kind": "verified today",
       "standing": "in progress",
-      "note": "Set at the 8.2.5 release (PR to main); the founder publishes warpline 0.3.3 before paradigm 8.2.5. warpline.npm-versions counts what is on npm and moves after publish."
+      "note": "Published 2026-12-03 and unchanged in 8.2.6. warpline.npm-versions counts what is on npm and moves with its capture."
     },
     {
       "id": "warpline.npm-versions",
@@ -1578,51 +1578,57 @@
     "source": "CHANGELOG.md",
     "pinned_to": {
       "branch": "main",
-      "commit": "be6d44ff6752dbbfa88ce79973ad315fdd7c2228",
-      "note": "T-2026-11-30-005: the lately rows' own pin, separate from excerpts_pinned_to. At each release add the row and move this commit to a main commit that has the new CHANGELOG; the excerpts stay where they are. 8.2.5 release: pinned to 10f500b9c on feat/gnomon-8.2.5, the fix(#warpline) 0.3.3 commit that holds the final CHANGELOG (the PR merges as a merge commit, so it lands on main unchanged); the 8.2.5 paradigm row is added at line 11, the 8.2.5 gnomon row at line 26 and the warpline 0.3.3 row at line 44, and every older row moved down 38 lines."
+      "commit": "97cc36a05769414fb06ea851741d95bf589a4f9c",
+      "note": "T-2026-11-30-005: the lately rows' own pin, separate from excerpts_pinned_to. At each release add the row and move this commit to a main commit that has the new CHANGELOG; the excerpts stay where they are. 8.2.6 release: pinned to 97cc36a05 on release/8.2.6, the chore(#release) 8.2.6 commit that holds the final CHANGELOG (the PR merges as a merge commit, so it lands on main unchanged); the 8.2.6 paradigm row is added at line 10, Gnomon (8.2.5) and Warpline (0.3.3) get no row because neither changed, and every older row moved down 19 lines."
     },
     "capture": "pages/captures/lately.txt",
     "paradigm": [
       {
+        "version": "8.2.6",
+        "date": "2026-12-04",
+        "line": 10,
+        "lead": "A security fix: Paradigm no longer ships its own frozen copies of glob and minimatch."
+      },
+      {
         "version": "8.2.5",
         "date": "2026-12-03",
-        "line": 11,
+        "line": 30,
         "lead": "Auto-work runs more checks."
       },
       {
         "version": "8.2.4",
         "date": "2026-12-01",
-        "line": 49,
+        "line": 68,
         "lead": "Auto-work mode."
       },
       {
         "version": "8.2.3",
         "date": "2026-11-29",
-        "line": 118,
+        "line": 137,
         "lead": "Gnomon: click approvals on macOS"
       },
       {
         "version": "8.2.2",
         "date": "2026-11-29",
-        "line": 148,
+        "line": 167,
         "lead": "Gnomon: every mod's MCP server now runs outside the session, in its own sandbox"
       },
       {
         "version": "8.2.1",
         "date": "2026-11-28",
-        "line": 181,
+        "line": 200,
         "lead": "8.2.0's platform package carried a stale 8.0.0 app, so `gnomon` refused to update"
       },
       {
         "version": "8.2.0",
         "date": "2026-11-27",
-        "line": 188,
+        "line": 207,
         "lead": "What Paradigm says about itself in the first hour is now true."
       },
       {
         "version": "8.1.3",
         "date": "2026-11-12",
-        "line": 310,
+        "line": 329,
         "lead": "Agents now know when a project uses Warpline."
       }
     ],
@@ -1630,56 +1636,56 @@
       {
         "version": "8.2.5",
         "date": "2026-12-03",
-        "line": 26,
+        "line": 45,
         "lead": "Gnomon: auto-work runs `npx vitest`, `npx eslint` and cargo"
       },
       {
         "version": "8.2.4",
         "date": "2026-12-01",
-        "line": 70,
+        "line": 89,
         "lead": "Gnomon: auto-work mode"
       },
       {
         "version": "8.2.3",
         "date": "2026-11-29",
-        "line": 118,
+        "line": 137,
         "lead": "Gnomon: click approvals on macOS"
       },
       {
         "version": "8.2.2",
         "date": "2026-11-29",
-        "line": 148,
+        "line": 167,
         "lead": "Gnomon: every mod's MCP server now runs outside the session, in its own sandbox"
       },
       {
         "version": "8.2.1",
         "date": "2026-11-28",
-        "line": 181,
+        "line": 200,
         "lead": "8.2.0's platform package carried a stale 8.0.0 app, so `gnomon` refused to update"
       },
       {
         "version": "8.2.0",
         "date": "2026-11-27",
-        "line": 191,
+        "line": 210,
         "lead": "Gnomon boards, S1.4 P5: the gnomon-mods bridge is on, so an agent can view, draw on and undo on a board"
       },
       {
         "version": "8.1.0",
         "date": "2026-10-29",
-        "line": 375,
+        "line": 394,
         "lead": "Local models in Gnomon can use tools, and you stay in charge of every one."
       },
       {
         "version": "8.0.2",
         "date": "2026-10-24",
-        "line": 531,
+        "line": 550,
         "lead": "Gnomon, the Paradigm 8.0 kernel, ships as a signed Mac app installed through npm.",
         "moved": "the app: not built -> built"
       },
       {
         "version": "8.0.2",
         "date": "2026-10-24",
-        "line": 514,
+        "line": 533,
         "lead": "Gnomon 8.0 for testers, with loops switched off for this round."
       }
     ],
@@ -1687,34 +1693,34 @@
       {
         "version": "0.3.3 (in Paradigm 8.2.5)",
         "date": "2026-12-03",
-        "line": 44,
+        "line": 63,
         "lead": "Warpline: no vulnerable dependency in a fresh install"
       },
       {
         "version": "0.3.2 (in Paradigm 8.2.0)",
         "date": "2026-11-27",
-        "line": 188,
+        "line": 207,
         "lead": "What Paradigm says about itself in the first hour is now true."
       },
       {
         "version": "0.3.1 (in Paradigm 8.1.3)",
         "date": "2026-11-12",
-        "line": 310,
+        "line": 329,
         "lead": "Agents now know when a project uses Warpline."
       },
       {
         "version": "0.3.0 (in Paradigm 8.1.2)",
         "date": "2026-11-06",
-        "line": 326,
+        "line": 345,
         "lead": "Commits no longer leave your tree dirty."
       }
     ],
     "hub": [
+      "paradigm 8.2.6",
       "paradigm 8.2.5",
-      "paradigm 8.2.4",
-      "paradigm 8.2.3"
+      "paradigm 8.2.4"
     ],
-    "note": "The hub wants the three most recent releases across the products. The three most recent changelog entries are all Paradigm releases, and all three are mostly Gnomon fixes: Gnomon ships inside Paradigm releases. The rows are capped at five, the most the Paradigm page shows. Warpline has no changelog of its own. Gnomon's rows are its own list: 8.2.0 to 8.2.3 are mostly Gnomon releases, so they lead it, and the older 8.1.0 and 8.0.2 rows stay below them."
+    "note": "The hub wants the three most recent releases across the products. The three most recent changelog entries are all Paradigm releases: 8.2.4 and 8.2.5 are mostly Gnomon fixes (Gnomon ships inside Paradigm releases) and 8.2.6 is a paradigm security fix. The rows are capped at five, the most the Paradigm page shows. Warpline has no changelog of its own. Gnomon's rows are its own list: 8.2.0 to 8.2.3 are mostly Gnomon releases, so they lead it, and the older 8.1.0 and 8.0.2 rows stay below them."
   },
   "placeholders": [
     {
