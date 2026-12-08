@@ -1,0 +1,35 @@
+id: TD-2026-11-06-863
+timestamp: '2026-11-06T01:22:19.099Z'
+title: 'Commit history is derived from git; history/index.yaml is untracked (overrides #78''s "history stays committed")'
+decision: >-
+  No Paradigm hook writes a tracked file after a commit. Commit history rows are derived from git (cached per SHA in the
+  machine home); .paradigm/history/index.yaml is generated and git-ignored; log.jsonl stays tracked only for
+  tool-authored rows, with merge=union and collision-free ids (h-<ms36><rand4>). Repos migrate with `paradigm sync` +
+  `paradigm hooks install` (hooks v4). Shipped in PR #94.
+rationale: >-
+  Writing tracked history after the commit left every repo dirty after each commit, so checkouts and pulls conflicted
+  (a-paradigm 2026-11-04, elvanti-unrefined 2026-11-05), and line-count ids collided across branches (h1044). Git itself
+  is the shared, conflict-free ledger; a row is a pure function of SHA, message, changed files and .purpose at that SHA,
+  so deriving keeps the shared history while never touching the tree. Rejected: keeping it tracked with union merges and
+  sealing into the commit (still dirty after the commit, amend duplicates, --no-verify skips, squash dangles);
+  untracking everything into user/machine homes (teammates, clones and CI lose shared fragility and co-change history).
+participants:
+  - id: founder
+    role: human
+    stance: supported
+  - id: architect
+    role: agent
+    stance: proposed
+  - id: reviewer
+    role: agent
+    stance: supported
+symbols_affected:
+  - '#history-git'
+  - '#history-loader'
+  - '#git-history-hooks'
+  - '#session-markers-gitignore'
+status: active
+tags:
+  - history
+  - git-hooks
+  - T-2026-11-06-001

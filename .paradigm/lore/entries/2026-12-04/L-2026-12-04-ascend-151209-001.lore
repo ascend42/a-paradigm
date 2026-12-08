@@ -1,0 +1,28 @@
+id: L-2026-12-04-ascend-151209-001
+type: milestone
+timestamp: '2026-12-04T15:12:09.952Z'
+author: ascend
+agent:
+  provider: anthropic
+  model: claude-opus-4-6
+title: 'Paradigm 8.2.6 released: no bundled vulnerable code (security patch)'
+summary: 'Published portal-core 3.5.2, purpose-core 3.8.0, premise-core 3.13.0, sentinel 3.9.1 and paradigm 8.2.6 (PR #178, merge e275ea6d7). Gnomon stays at 8.2.5 and warpline at 0.3.3. Verified from npm: a fresh install of paradigm@8.2.6 audits at 0; glob 14.0.7 and minimatch 11.0.10 resolve as single deduped copies; no installed @a-company dist outside the recorded MCP bundle contains glob or minimatch code (PathScurry, the globstar symbol) or a bare glob import; the published sentinel 3.9.1 tarball is clean; the CLI reports 8.2.6 and the MCP initialize handshake works. No post-release PR is needed, since Gnomon was not republished.'
+symbols_touched:
+  - '#release'
+  - '#audit-shipped'
+  - '#deps'
+verification:
+  status: pass
+  details:
+    fresh_install_audit: 0
+    bundled_copies: none outside the mcp-bundle record
+    cli: 8.2.6
+    mcp: initialize ok
+tags:
+  - release
+  - security
+  - 8.2.6
+git_context:
+  ref: e275ea6d79044007333ebfdd8fd5440e318531c8
+  branch: main
+  dirty: true

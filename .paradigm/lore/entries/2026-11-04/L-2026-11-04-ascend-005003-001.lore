@@ -1,0 +1,40 @@
+id: L-2026-11-04-ascend-005003-001
+type: agent-session
+timestamp: '2026-11-04T00:50:03.670Z'
+author: ascend
+agent:
+  provider: anthropic
+  model: claude-opus-4-6
+title: 'Harness² review adopted: honest learning outcomes, lesson evidence, always-on budget (#88)'
+summary: 'Reviewed google-research/harness2 (neurons s:web-a6f637d138 plus 3 code sources; 8 neurons in ai/agents/harness-optimization). Arky and Loid''s design pass found two live learning-loop bugs. Certs survived on age alone (T-2026-11-03-001): all 5 project certs were survived with no exercise. One break revised every injected entry (T-2026-11-03-002). Built in worktree feat/learning-loop-evidence by two parallel builders plus one fix builder, reviewed twice by Loid and Judge. It ships the survival gate on exercise evidence, confounded attribution with suspects, derived lesson evidence (none/cited/confounded-only/contradicted/supported), never-pruned ledgers, the doctor always-on-budget (advisory), the DESCRIPTION_NO_TRIGGER lint and baseCommit/dirty in the orchestration log. Execution probes were deferred until the exercise writer exists (T-2026-11-04-002) and a replay corpus accrues.'
+symbols_touched:
+  - '#classroom'
+  - '#field-failures'
+  - '#field-failure-reducer'
+  - '#classroom-decay'
+  - '#lesson-evidence'
+  - '#premise-core'
+  - '#always-on-budget'
+  - '#skill-loader'
+  - '#orchestration'
+  - '#doctor'
+commit: '23794830'
+learnings:
+  - 'A learning loop can look green on fake labels: check that outcomes are measured before adding instruments on top.'
+  - Reviewer claims get verified in code before they become tasks; Aegis's earlier helper-binding claim and Judge's premise-core version-skew claim both failed verification (bundled by tsup noExternal).
+  - 'Briefs must name file locations exactly: one brief pointed at a non-existent packages/paradigm/src/core/skill-loader.ts and fenced off the real one.'
+verification:
+  status: pass
+  details:
+    paradigm-mcp: 1122
+    paradigm: 729
+    premise-core: 135
+linked_tasks:
+  - T-2026-11-03-001
+  - T-2026-11-03-002
+  - T-2026-11-04-001
+  - T-2026-11-04-002
+git_context:
+  ref: fde6ebb2cd9c9d77eaa5244b09ebfd9b92cbfb79
+  branch: fix/gui-custody-card-rows
+  dirty: true

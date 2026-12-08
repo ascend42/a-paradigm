@@ -1,0 +1,34 @@
+id: TD-2026-11-12-064
+timestamp: '2026-11-12T16:58:04.749Z'
+title: >-
+  Agents learn Warpline from a block Warpline writes into AGENTS.md/CLAUDE.md (supersedes notebook seeding,
+  TD-2026-08-11-351)
+decision: >-
+  `warpline init` writes a marked `<!-- warpline:begin/end -->` guidance block into AGENTS.md (and CLAUDE.md if present)
+  by default (`--no-agent-guide` opts out). `paradigm sync` emits the same block when it detects
+  `.warpline/`/`.warpignore`, preserving Warpline's own block, and `paradigm_status` and doctor flag a missing block.
+  New `warpline orient` verb now: a read-only "where am I, what next" summary the block points to. F4
+  (TD-2026-07-21-766) is redefined: a cold agent is one that sees only what `warpline init` ships. a-paradigm keeps the
+  block (no opt-out).
+rationale: >-
+  The `nb-warpline-onboarding-*` notebooks never shipped (they exist only in a-paradigm's project store) and notebooks
+  reach only orchestrated sub-agents, so no agent in another project learned Warpline (elvanti-cms, 2026-11-12). Writing
+  the guidance where every agent of every provider reads it, owned by Warpline, is the F4-honest fix; Paradigm
+  guarantees presence. "Cold = only what init ships" measures the product as people will actually use it.
+participants:
+  - id: founder
+    role: human
+    stance: supported
+  - id: architect
+    role: agent
+    stance: proposed
+symbols_affected:
+  - '#ide-adapters'
+  - '#warpline-cli'
+  - '#fabric-init'
+status: active
+tags:
+  - warpline
+  - f4
+  - agent-onboarding
+  - T-2026-11-12-001

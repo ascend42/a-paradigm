@@ -1,0 +1,68 @@
+id: TD-2026-11-29-496
+timestamp: '2026-11-29T18:41:18.756Z'
+title: >-
+  macOS click approvals (S4): armed by one password per app launch; October's wider click list kept; one batched
+  clientApiId move
+decision: >-
+  The founder decided on 2026-11-29:
+
+  - (1) Until the kernel verifies the wrapper's code identity, click mode is armed by ONE ordinary presence on the
+  wrapper (app-bound) connection per kernel start, about one password per app launch. `gui.open`, the terminal and
+  browser connections never get click authority. Full app-identity verification (audit token plus the Gnomon.app code
+  requirement) follows and removes that password.
+
+  - (2) Keep TD-2026-10-29-894's WIDER click list. On top of Aegis's narrower table, clicks also cover run-mode
+  loosening, cloud fallback, peer shares and declassify. Root class always stays a password: install, uninstall, grants,
+  api-token, peer-pair, loop-trust, presence.mode, repin, mod config, voice enrol. So do repo-edits Always, any CLI
+  decision, and Always on tainted or loop sessions.
+
+  - (3) One batched clientApiId move: 'click' in PRESENCE_VALUES, the presence.mode request, and approval.click.opened /
+  approval.click.revoked, with an inverse test.
+
+
+  Aegis's B1-B5 are required in the same slice:
+
+  - app-bound connection;
+
+  - scopeDigest in field 7 for click Always;
+
+  - registered click keys and the replay rows;
+
+  - the presence.mode clickKindOf mapping;
+
+  - a rule fold that accepts 'click' with clickKeyId.
+rationale: >-
+  The founder wants approvals to be clicks with no friction. Aegis found that any same-user process holding device.key
+  can get a gui connection (B1). Under click mode that would mean approvals with no human act, so app binding is a
+  precondition. One password per launch is the cheap interim.
+
+
+  The founder chose to keep October's wider list over Aegis's narrower default. Aegis's narrower table is recorded in
+  `.paradigm/research/gnomon-approvals/aegis-click-ruling.md` as the alternative.
+participants:
+  - id: founder
+    role: human
+    stance: supported
+  - id: aegis
+    role: agent
+    stance: proposed
+  - id: arky
+    role: agent
+    stance: supported
+alternatives_considered:
+  - option: Build app-identity verification first, no per-launch password
+    rejected_because: it needs a probe and would slip clicks to 8.2.4
+  - option: Aegis's narrower click table
+    rejected_because: the founder kept October's wider list (TD-894)
+symbols_affected:
+  - '#broker'
+  - '#decision-batch'
+  - '#replay'
+  - '#gui-cards'
+status: active
+tags:
+  - gnomon
+  - approvals
+  - click
+  - 8.2.3
+  - security

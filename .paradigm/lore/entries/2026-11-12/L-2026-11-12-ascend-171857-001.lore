@@ -1,0 +1,31 @@
+id: L-2026-11-12-ascend-171857-001
+type: agent-session
+timestamp: '2026-11-12T17:18:57.899Z'
+author: ascend
+agent:
+  provider: anthropic
+  model: claude-opus-4-6
+title: 'In progress: Warpline awareness fix (T-2026-11-12-001), builders mid-flight'
+summary: 'Agents in Paradigm projects didn''t learn Warpline. elvanti-cms (a no-git, native Warpline project, initialized 2026-11-12) said "I don''t know Warpline yet". Root cause: the nb-warpline-onboarding-* notebooks exist only in a-paradigm''s .paradigm/notebooks (never shipped), and generated CLAUDE.md/AGENTS.md never mention Warpline. Arky''s design plus founder decisions (TD-2026-11-12-064): `warpline init` writes a <!-- warpline:begin/end --> block into AGENTS.md (and CLAUDE.md if present) by default (--no-agent-guide opts out); a new read-only `warpline orient` verb added now; `paradigm sync` emits the same block when .warpline/ or .warpignore exists, preserving Warpline''s own block; paradigm_status and doctor flag a missing block; F4 redefined so a cold agent sees only what init ships; a-paradigm keeps the block. Warpline 0.3.1 + a Paradigm release follow. STATE AT CHECKPOINT: worktree /Users/ascend/Documents/GitHub/a-paradigm-learning, branch feat/warpline-awareness (from main 96e234ef), uncommitted. Two builders: Warpline side (packages/warpline: agent-guide.ts, init, orient, 0.3.1) and Paradigm side (warpline-detect.ts, ide-adapters, paradigm_status, doctor, docs, notebook fixes, parity test). Design: .paradigm/research/session-2026-11-12/warpline-awareness-design.md. Next: get the final block text from the Warpline builder and make Paradigm''s constant byte-identical; run both suites; Judge (+ Loid for notebooks) review; PR; release Warpline 0.3.1 + Paradigm 8.1.3 from the MAIN checkout (founder rule); elvanti-cms then upgrades, re-runs `warpline init` and `paradigm sync`. Earlier the same day: 8.1.2 shipped (history from git, Warpline 0.3.0 protected-branch record); a-paradigm stopped dogfooding Warpline (TD-2026-11-09-865, ledger frozen); all worktrees and stashes cleaned.'
+symbols_touched:
+  - '#ide-adapters'
+  - '#warpline-cli'
+  - '#fabric-init'
+  - '#doctor'
+verification:
+  status: untested
+  details:
+    state: builders running, uncommitted in the a-paradigm-learning worktree
+tags:
+  - in-progress
+  - warpline
+  - checkpoint
+linked_tasks:
+  - T-2026-11-12-001
+  - T-2026-11-09-001
+  - T-2026-11-06-003
+  - T-2026-11-06-004
+git_context:
+  ref: 96e234ef6a9af9c90fa7119ef4d8ac8589044ea8
+  branch: main
+  dirty: true

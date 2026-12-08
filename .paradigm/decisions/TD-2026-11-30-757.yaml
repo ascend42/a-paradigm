@@ -1,0 +1,49 @@
+id: TD-2026-11-30-757
+timestamp: '2026-11-30T14:25:53.978Z'
+title: 'Test pipeline: GUI-only Chrome/P12, no nightly, perf checks off, local Chrome opt-in, paradigm CI back on'
+decision: >-
+  The founder decided, 2026-11-30, after Probe's measured report (`.paradigm/research/test-time/probe-report.md`):
+
+  - (1) The Chrome/board job and the P12 probe run only when GUI, board or CSP paths change, and always on pushes to
+  main. There is NO nightly workflow.
+
+  - (2) Split the Chrome job: the board files run as parallel jobs and board-app.test.ts is split. Fix the waste: the
+  duplicate `build:gnomon` and missing caching. Bring macOS jobs down to 5 or fewer so they stop queueing (fold swift
+  into native, path-filter native).
+
+  - (3) Turn off most or all speed checks (`test:perf` and similar) as waste for now. Optimize the tests we have instead
+  of adding tiers.
+
+  - (4) Real-Chrome tests become opt-in locally through a separate `test:browser`, which builders run before GUI PRs.
+
+  - (5) Re-enable ci.yml (paradigm, paradigm-mcp, warpline, sentinel, root typecheck) with path filters.
+
+  - (6) Fix the G-GUI-12 random failure (a control token that starts with `-` is passed to `node -e`) and the mod-host
+  I1 test that silently times out for 61 s. Aegis checks the restart-cap behaviour behind it.
+
+
+  Unchanged: security, attack, sandbox, pin, contract-id, replay and honesty tests stay on every PR touching their area,
+  on all three OSes. Windows and Linux stay on PRs.
+rationale: >-
+  Measured: PR time-to-green is 17-20 min, and the Chrome board job is the critical path at 17.8 min (board-app.test.ts
+  alone takes 11 min). Real-Chrome tests run by default locally and are about 73% of local time: 12.5 min, against 3.3
+  min without them. Each run starts 6 macOS jobs against a free-plan limit of 5, so jobs queue for up to 17.5 min, and
+  #163's native job was cancelled twice. Every test job builds twice. ci.yml has been off since February. Two test bugs
+  caused 3 random reds and 61 s of waste per run. The test count itself is not the cost.
+participants:
+  - id: founder
+    role: human
+    stance: supported
+  - id: probe
+    role: agent
+    stance: proposed
+alternatives_considered:
+  - option: Nightly workflow for the full browser and P12 runs
+    rejected_because: the founder wants no nightly; main pushes cover it
+  - option: P12 once per engine on PRs
+    rejected_because: not chosen; path-filtering already cuts how often it runs
+status: active
+tags:
+  - ci
+  - testing
+  - performance
