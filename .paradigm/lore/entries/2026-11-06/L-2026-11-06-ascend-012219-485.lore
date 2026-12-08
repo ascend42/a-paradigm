@@ -1,0 +1,16 @@
+id: L-2026-11-06-ascend-012219-485
+type: insight
+timestamp: '2026-11-06T01:22:19.102Z'
+author: ascend
+title: Decision TD-2026-11-06-863 recorded
+summary: Companion lore entry for decision record TD-2026-11-06-863. See .paradigm/decisions/TD-2026-11-06-863.yaml.
+symbols_touched:
+  - '#history-git'
+  - '#history-loader'
+  - '#git-history-hooks'
+  - '#session-markers-gitignore'
+references:
+  decision_id: TD-2026-11-06-863
+tags:
+  - companion-lore
+  - decision-reference

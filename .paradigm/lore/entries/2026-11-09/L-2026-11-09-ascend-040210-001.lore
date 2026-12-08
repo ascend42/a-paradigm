@@ -1,0 +1,34 @@
+id: L-2026-11-09-ascend-040210-001
+type: milestone
+timestamp: '2026-11-09T04:02:10.028Z'
+author: ascend
+agent:
+  provider: anthropic
+  model: claude-opus-4-6
+title: '8.1.2 released: commits no longer dirty the tree (history from git; Warpline 0.3.0 on a protected branch)'
+summary: 'Published @a-company/warpline 0.3.0 and @a-company/paradigm 8.1.2 (verified: a fresh npm install audits at 0, both CLIs report their versions, the MCP initialize succeeds). It contains #93 (habits activate guidance), #94/#95 (commit history derived from git, index.yaml untracked, hooks v4, this repo migrated) and #96 (Warpline W2: the ledger record on refs/heads/warpline/fabric, mirror-first, a writer per worktree, verified adoption, append-only audit, a signing pin, a scheduled CI audit). W1 (hidden ref) was built, then blocked by Aegis and Judge (no ruleset coverage, no reflog, clones minting a new genesis, worktree overwrite, unverified pull) and redesigned by Arky; W2 passed three review rounds. This repo''s Warpline migration waits on the founder''s warpline/fabric rulesets. P12''s WKWebView probe now fails most macos-15 runs (T-2026-11-06-003).'
+symbols_touched:
+  - '#history-git'
+  - '#git-history-hooks'
+  - '#fabric-mirror'
+  - '#fabric-adopt'
+  - '#mirror-audit'
+  - '#paradigm-habits'
+  - '#release'
+commit: d4a92798
+learnings:
+  - Staged npm publishes stay invisible until approved, and the registry cache can lag minutes after approval; check registry.npmjs.org with a cache-buster before assuming a publish failed.
+  - A backstop move must preserve the protections the old location inherited (branch rulesets, reflogs, default fetch); the hidden-ref design lost all three.
+verification:
+  status: pass
+  details:
+    npm: paradigm 8.1.2 + warpline 0.3.0 fresh install audit 0, mcp ok
+linked_tasks:
+  - T-2026-11-06-001
+  - T-2026-11-06-002
+  - T-2026-11-06-003
+  - T-2026-11-06-004
+git_context:
+  ref: d77fd9f3c96ed52554a176de5b2ed70f24897d12
+  branch: main
+  dirty: true

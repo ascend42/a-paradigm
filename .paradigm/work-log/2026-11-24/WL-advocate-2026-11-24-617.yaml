@@ -1,0 +1,7 @@
+id: WL-advocate-2026-11-24-617
+timestamp: '2026-11-24T07:56:19.629Z'
+agent: advocate
+task_ref: T-2026-11-06-003
+summary: Settlement of task DAG T-2026-11-06-003 (done)
+outcome: pass
+symbols_touched: []

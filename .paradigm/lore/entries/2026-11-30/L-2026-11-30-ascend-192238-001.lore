@@ -1,0 +1,45 @@
+id: L-2026-11-30-ascend-192238-001
+type: agent-session
+timestamp: '2026-11-30T19:22:38.601Z'
+author: ascend
+agent:
+  provider: anthropic
+  model: claude-opus-4-6
+title: 'Test pipeline merged to main (PR #167): faster CI, macOS cap, auto re-run of dropped jobs, Pages fixed'
+summary: |-
+  Merged to main as 944d998e (contains #164, #168, #169, #170).
+
+  What changed:
+  - Chrome and P12 are path-filtered; board tests run as 2 parallel jobs.
+  - At most 4 macOS jobs per run, with native folded into the macOS test job.
+  - The duplicate build is gone, and perf falsifiers are off in CI.
+  - Local Chrome tests are opt-in (`test:browser`, 3 workers).
+  - Paradigm CI is back on as `paradigm-ci.yml`; the old disabled `ci.yml` entry is removed and its 24 runs deleted.
+  - New workflow `rerun-dropped.yml` re-runs, once, jobs that GitHub cancels with "not acquired by Runner" after about 15 min of macOS arm64 capacity shortage. It never re-runs a real failure.
+  - The Pages release check is green again: facts re-pinned to 8.2.3, and the release step now covers Pages (memory updated).
+
+  Fixed along the way:
+  - G-GUI-12 flake;
+  - mod-host I1 silent 61 s wait;
+  - GNU grep rejecting the compliance pattern, so compliance never ran on Linux. The fix ships to plugin users with the next version bump.
+
+  Measured: GUI PR about 13.5 min of compute; kernel-only PR about 9 min; local default run about 2¼ min (was 12½).
+
+  Not a publish.
+symbols_touched:
+  - '#gnomon-ci'
+  - '#rerun-dropped-workflow'
+  - '#test-browser'
+  - '#paradigm-hooks'
+tags:
+  - ci
+  - testing
+  - performance
+linked_tasks:
+  - T-2026-11-30-003
+  - T-2026-11-30-004
+  - T-2026-11-30-005
+git_context:
+  ref: 944d998e49129a08542ce4fb25ee2d289ebd01ff
+  branch: main
+  dirty: true

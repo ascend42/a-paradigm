@@ -1,0 +1,23 @@
+id: TD-2026-11-09-865
+timestamp: '2026-11-09T04:14:49.011Z'
+title: Stop dogfooding Warpline in a-paradigm; test it on a separate server
+decision: >-
+  The Warpline auto-seal hook is uninstalled in a-paradigm and its ledger frozen (374 strands, committed). Warpline
+  stays in active development, but its real test runs against a separate server that code and changes are pushed to.
+  This repo needs no Warpline migration and no warpline/fabric rulesets.
+rationale: >-
+  Recording every a-paradigm commit served only as dogfooding: nothing in Paradigm needs it, and it dirtied the tree
+  after every commit. A dedicated test server gives a cleaner, more realistic test of Warpline 0.3.0 (the
+  protected-branch record, push and adopt across clones) without adding friction to Paradigm development.
+participants:
+  - id: founder
+    role: human
+    stance: proposed
+symbols_affected:
+  - '#warpline'
+  - '#hook'
+status: active
+tags:
+  - warpline
+  - dogfood
+  - T-2026-11-06-001

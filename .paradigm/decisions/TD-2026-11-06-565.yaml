@@ -1,0 +1,49 @@
+id: TD-2026-11-06-565
+timestamp: '2026-11-06T01:22:26.523Z'
+title: Warpline backstop moves to a protected real branch warpline/fabric (W2), not a hidden ref (W1)
+decision: >-
+  The Warpline ledger record lives on refs/heads/warpline/fabric, written with plumbing before the file changes
+  (mirror-first); .warpline/fabric.jsonl becomes an untracked cache; each worktree has a random writer id and only the
+  canonical writer advances the branch; empty or behind clones adopt verified history and never mint a genesis. Founder
+  rulings: a GitHub ruleset on warpline/fabric blocks force-push and deletion; auto-push on for this repo's canonical
+  writer; missing-binding stays HARD; second clones seal locally as forks (`warpline mirror claim` recovers a lost
+  canonical); no signed mirror commits; an optional CI audit on push to warpline/fabric.
+rationale: >-
+  "Proper fixes only": the C-6 anti-truncation backstop must be at least as strong as tracked fabric.jsonl on protected
+  main. The W1 hidden ref was blocked by Aegis and Judge: GitHub rulesets don't cover refs/warpline/* (M2), hidden refs
+  get no reflog (M1), git clone doesn't fetch them so fresh clones minted a new genesis (B1/H2), linked worktrees
+  overwrote the canonical mirror (B2), and pull adopted unverified strands (H1). A real branch gets rulesets, reflogs
+  and default fetch; mirror-first ordering removes the sealed-but-lagging state.
+participants:
+  - id: founder
+    role: human
+    stance: supported
+  - id: architect
+    role: agent
+    stance: proposed
+  - id: security
+    role: agent
+    stance: supported
+  - id: reviewer
+    role: agent
+    stance: supported
+alternatives_considered:
+  - option: W1 hidden ref refs/warpline/fabric
+    rejected_because: >-
+      no ruleset coverage or reflog, not fetched by clone, worktree collisions, unverified pull (Aegis H1/M1/M2, Judge
+      B1/B2)
+  - option: keep fabric.jsonl tracked and seal into the next commit
+    rejected_because: >-
+      fragile with path commits and lint-staged; per-branch ledger means truncation on checkout; merges still conflict
+      (v2 seq-chained)
+symbols_affected:
+  - '#fabric-mirror'
+  - '#fabric-mirror-sync'
+  - '#fabric-lock'
+  - '#fabric-verify'
+  - '#hook'
+status: active
+tags:
+  - warpline
+  - c-6
+  - T-2026-11-06-001
