@@ -1,8 +1,9 @@
 /**
  * Gnomon slice C2' (#capability-index): Paradigm's real tools/list is the golden input of the kernel's narrowing
- * (packages/gnomon/test/capability-index.test.ts). This test keeps that fixture honest: the fixture's tool names
- * must be the live worst-case list's (every feature detector on), and the paradigm://tool-annotations document
- * (S-P) must be the live one. Regenerate with
+ * (capability-index.test.ts in ascend42/a-gnomon). Since the Gnomon split (PR-A1) each repo keeps its own copy:
+ * this test checks Paradigm's copy in src/tools/__fixtures__/, and Gnomon regenerates its own from the pinned
+ * @a-company/paradigm bundle. The fixture's tool names must be the live worst-case list's (every feature detector
+ * on), and the paradigm://tool-annotations document (S-P) must be the live one. Regenerate Paradigm's copy with
  * `PARADIGM_TOOLS_FIXTURE=write npx vitest run src/tools/tools-list-fixture.test.ts`.
  * TD-2026-10-27-833 (Aegis M2): Gnomon runs Paradigm in the STAGED mode, so the fixture is the staged list (no
  * network/exec family listed or annotated). The env is set before the server module is imported.
@@ -17,8 +18,8 @@ import { registerTools } from './index.js';
 import { invalidateFeatureCache } from '../utils/tool-registry.js';
 import type { ProjectContext } from '../utils/index-loader.js';
 
-const FIXTURE = path.resolve(__dirname, '../../../gnomon/test/fixtures/paradigm-tools-list.json');
-const ANN_FIXTURE = path.resolve(__dirname, '../../../gnomon/test/fixtures/paradigm-tool-annotations.json');
+const FIXTURE = path.resolve(__dirname, '__fixtures__/paradigm-tools-list.json');
+const ANN_FIXTURE = path.resolve(__dirname, '__fixtures__/paradigm-tool-annotations.json');
 
 function worstCaseProject(): string {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'fixture-worst-'));
@@ -53,7 +54,7 @@ async function liveList(): Promise<{ tools: Array<Record<string, unknown>>; anno
   }
 }
 
-describe('gnomon capability-index fixture', () => {
+describe('paradigm tools/list capability-index fixture', () => {
   it('names the same tools as the live worst-case tools/list', async () => {
     const { tools, annotations } = await liveList();
     if (process.env.PARADIGM_TOOLS_FIXTURE === 'write') {

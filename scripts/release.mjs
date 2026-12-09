@@ -7,8 +7,10 @@
  *
  * Why: `changeset publish` publishes every non-private workspace package whose local version is not on npm.
  * @a-company/gnomon is public (paradigm depends on it, exact version) but can only be published from the founder's Mac
- * through `npm run publish:gnomon` (scripts/publish-gnomon.mjs: signed, notarized zips and a release-built dist, gated
- * by scripts/gate-gnomon-publish.mjs). Its platform packages are not workspaces, so changesets never sees them.
+ * through `npm run publish:gnomon` in ascend42/a-gnomon (signed, notarized zips and a release-built dist, gated by
+ * gate-gnomon-publish.mjs). Since the Gnomon split (PR-A1) neither gnomon nor its platform packages are workspaces
+ * here, so changesets never sees them; the preflight below still reads their package.json versions from
+ * packages/gnomon* until those folders are deleted (PR-A2).
  * So the preflight requires every manual-only package, at the version this checkout carries, to ALREADY be on npm:
  *   - then changesets skips gnomon ("already published"), and never runs its prepublishOnly gate on a CI dev dist;
  *   - and paradigm, whose exact dependency on @a-company/gnomon would otherwise not resolve for users, can never be
@@ -164,8 +166,8 @@ export function runRelease({ root = REPO, hasVersion = npmHasVersion, lock, run,
         (lockOnly
           ? 'The lock must name the published platform package before paradigm ships (every npm ci reads it).\n'
           : 'Gnomon and its platform packages are published only from the founder\'s Mac, BEFORE paradigm (paradigm depends on\n' +
-            'the exact @a-company/gnomon version). Run `npm run publish:gnomon` there (it gates, then publishes the platform\n' +
-            'packages, then gnomon), then re-run this release.\n'),
+            'the exact @a-company/gnomon version). Run `npm run publish:gnomon` there, in ascend42/a-gnomon (it gates, then\n' +
+            'publishes the platform packages, then gnomon), then re-run this release.\n'),
     );
     return 1;
   }
