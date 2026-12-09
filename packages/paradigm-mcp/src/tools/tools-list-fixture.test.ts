@@ -55,14 +55,15 @@ async function liveList(): Promise<{ tools: Array<Record<string, unknown>>; anno
 }
 
 describe('paradigm tools/list capability-index fixture', () => {
-  it('names the same tools as the live worst-case tools/list', async () => {
+  it('matches the live worst-case tools/list exactly (names and schemas)', async () => {
     const { tools, annotations } = await liveList();
     if (process.env.PARADIGM_TOOLS_FIXTURE === 'write') {
       fs.writeFileSync(FIXTURE, `${JSON.stringify({ tools }, null, 2)}\n`);
       fs.writeFileSync(ANN_FIXTURE, `${JSON.stringify(annotations, null, 2)}\n`);
     }
     expect(JSON.parse(fs.readFileSync(ANN_FIXTURE, 'utf8'))).toEqual(annotations);
-    const fixture = JSON.parse(fs.readFileSync(FIXTURE, 'utf8')) as { tools: Array<{ name: string }> };
-    expect(fixture.tools.map((t) => t.name).sort()).toEqual(tools.map((t) => String(t.name)).sort());
+    // Full equality, not names only: a schema change must refresh the fixture (PARADIGM_TOOLS_FIXTURE=write).
+    const fixture = JSON.parse(fs.readFileSync(FIXTURE, 'utf8')) as { tools: Array<Record<string, unknown>> };
+    expect(fixture.tools).toEqual(JSON.parse(JSON.stringify(tools)));
   });
 });
