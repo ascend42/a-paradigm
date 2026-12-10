@@ -16,7 +16,8 @@
  *   --gui        (d) the Gnomon GUI bundle (gui-bundle.ts, in @a-company/gnomon) inlines gnomon-gui's devDependencies:
  *                    gnomon-gui's build records them (.bundle-inputs/gui-bundle.packages.json); a FULL `npm audit`
  *                    (dev included) must name no advisory against any of them, and the record must match the pin.
- *   --installed  (b) pack paradigm, gnomon and warpline from the workspace (gnomon-darwin-arm64 too when its
+ *   --installed  (b) pack paradigm and warpline from the workspace (@a-company/gnomon is no longer a workspace:
+ *                    paradigm's exact pin installs it from npm; gnomon-darwin-arm64 is packed when its
  *                    Gnomon.app.zip is present, else from npm at its version; the premise/purpose/portal-core chain
  *                    from npm when that version is published, else packed), install them into an empty temp folder,
  *                    `npm audit --omit=dev` there, and scan every installed @a-company dist as in (c): what a user's
@@ -314,7 +315,9 @@ export function guiProblems(root = REPO) {
 /** (a) */
 export const rootProblems = (root = REPO) => AUDITED_LOCKS.flatMap((d) => npmAudit(path.join(root, d), `${d === '.' ? 'root' : d} package-lock.json`));
 
-export const PACKED_WORKSPACES = Object.freeze(['packages/paradigm', 'packages/gnomon', 'packages/warpline']);
+// Gnomon split PR-A1: packages/gnomon is excluded from the workspaces (built and published from ascend42/a-gnomon),
+// so its folder here is never built; paradigm's exact @a-company/gnomon pin pulls the published package instead.
+export const PACKED_WORKSPACES = Object.freeze(['packages/paradigm', 'packages/warpline']);
 export const PLATFORM_PACKAGE = 'packages/gnomon-darwin-arm64';
 /**
  * The @a-company chain warpline loads from node_modules. Each comes from npm when its workspace version is already
@@ -377,7 +380,7 @@ export function installedProblems(root = REPO, { hasVersion = npmHasVersion } = 
     const r = npm(['install', '--ignore-scripts', '--no-audit', '--no-fund', '--os=darwin', '--cpu=arm64', ...specs], app);
     if (r.status !== 0) return [`fresh install of the packed tarballs failed: ${r.stderr.trim().slice(0, 600)}`];
     return [
-      ...npmAudit(app, `fresh install of ${PACKED_WORKSPACES.map((w) => path.basename(w)).join(', ')}, gnomon-darwin-arm64`),
+      ...npmAudit(app, `fresh install of ${PACKED_WORKSPACES.map((w) => path.basename(w)).join(', ')}, gnomon (npm), gnomon-darwin-arm64`),
       ...installedDistProblems(app),
     ];
   } catch (e) {

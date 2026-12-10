@@ -11,9 +11,11 @@ const shared = {
   banner: {
     js: '#!/usr/bin/env node',
   },
-  // every @a-company package but warpline: noExternal wins over `external`, so a plain /^@a-company\// inlined
-  // warpline (and its ignore + yaml) despite the index entry's external list below (#audit-shipped found it)
-  noExternal: [/^@a-company\/(?!warpline(?:\/|$))/],
+  // every @a-company package but warpline and gnomon: noExternal wins over `external`, so a plain /^@a-company\//
+  // inlined warpline (and its ignore + yaml) despite the index entry's external list below (#audit-shipped found it).
+  // @a-company/gnomon (loops, agent) is the published package since the Gnomon split (PR-A1), installed from npm
+  // through paradigm's exact pin, so it stays external like any other dependency (#audit-shipped).
+  noExternal: [/^@a-company\/(?!(?:warpline|gnomon)(?:\/|$))/],
   // glob/minimatch stay external (#audit-shipped): an inlined copy freezes a version npm audit can't see.
   // portal-core and purpose-core import glob; they are inlined (noExternal above), their glob is not.
   external: [

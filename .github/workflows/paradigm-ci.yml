@@ -4,7 +4,8 @@
 # Re-enabled T-2026-11-30-003 (TD-2026-11-30-757). This file was ci.yml, disabled by hand on 2026-02-04 after every
 # push that week failed (pre-v2 TypeScript debt, cleared 2026-02-06 in d7f807dd9: 171 errors to 0). The suites pass on
 # main today. It is a NEW file name so it runs: the old ci.yml workflow entry stays disabled in the repo settings.
-# Gnomon's suites run in gnomon.yml, never here.
+# Gnomon is built and tested in ascend42/a-gnomon; here @a-company/gnomon is the published package (exact pin), not
+# a workspace (Gnomon split PR-A1).
 #
 # Path filters: a `changes` job decides which suites a PR needs; a suite with nothing changed is SKIPPED (a skipped
 # job or step reports success, so no check is ever left pending). Each list is the package plus its workspace
@@ -66,24 +67,18 @@ jobs:
               - *core
               - 'packages/paradigm-mcp/**'
               - 'packages/sentinel/**'
-              - 'packages/gnomon/src/**'
-              - 'packages/gnomon-contracts/src/**'
             paradigm:
               - *shared
               - *core
               - 'packages/paradigm/**'
               - 'packages/paradigm-mcp/**'
               - 'packages/sentinel/**'
-              - 'packages/gnomon/src/**'
-              - 'packages/gnomon-contracts/src/**'
             typecheck:
               - *shared
               - *core
               - 'packages/paradigm/**'
               - 'packages/paradigm-mcp/**'
               - 'packages/sentinel/**'
-              - 'packages/gnomon/src/**'
-              - 'packages/gnomon-contracts/src/**'
             warpline:
               - *shared
               - 'packages/warpline/**'
@@ -176,7 +171,7 @@ jobs:
         run: npm run test --workspace=@a-company/sentinel
 
       # Root script runs the per-project typechecks (paradigm-mcp, paradigm —
-      # which also checks the paradigm-mcp sources it bundles — sentinel, gnomon).
+      # which also checks the paradigm-mcp sources it bundles — sentinel).
       # T-2026-10-21-032: the old root `tsc --noEmit` had no tsconfig and never
       # checked a file.
       - name: Typecheck

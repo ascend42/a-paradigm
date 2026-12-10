@@ -6,7 +6,7 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import { loopNewCommand, loopValidateCommand, loopListCommand, loopBuiltinCommand, runLoopBuiltin, LOOP_BUILTIN_NAMES } from './index.js';
-import { LOOP_BUILTINS } from '../../../../gnomon/src/loops/schema.js';
+import { LOOP_BUILTINS } from '@a-company/gnomon/loops';
 import { spawnSync } from 'child_process';
 import { LOOP_TEMPLATE_NAMES } from '../../../../paradigm-mcp/src/utils/loop-templates.js';
 
