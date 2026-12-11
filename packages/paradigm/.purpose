@@ -418,55 +418,39 @@ features:
 components:
   gnomon-shim:
     description: >-
-      The `gnomon` bin of @a-company/paradigm (T-2026-10-21-030 M3, T-2026-10-21-031 M4; TD-2026-10-21-758). npm does
-      not link a dependency's bins on a global install, so this shim resolves the exact-version
-      @a-company/gnomon dependency, then that package's @a-company/gnomon-darwin-<arch> optional dependency (same
-      version, else refused), and hands off to #gnomon-app-installer: install or upgrade Gnomon.app, then launch the
-      INSTALLED app. It NEVER runs Gnomon on the user's Node and imports only node: built-ins and its sibling (never
-      the kernel). Off macOS, or when npm skipped the platform package, it prints one plain line ("Gnomon runs
-      on macOS only in 8.0; Windows and Linux are planned") and exits 69; an install or verify refusal exits 77.
-      Gnomon 8.0 ships for Apple silicon Macs only (TD-2026-10-22-310): macArch reads the MAC's arch, not Node's (an
-      x64 Node under Rosetta, sysctl.proc_translated or hw.optional.arm64 = 1, still gets the arm64 app; when npm
-      skipped the arm64 package for that Node it says so), and a genuine Intel Mac gets "Gnomon 8.0 runs on Apple
-      silicon Macs; Intel support is planned." (UNSUPPORTED_INTEL) and exits 69.
-      Aegis M3 medium 3: each resolved package is realpath'd and must sit under allowedRoots (paradigm's own
-      node_modules, the node_modules it is hoisted into, or the monorepo's node_modules / packages in dev) with the
-      expected package.json name, so a package planted higher in the path or reached through NODE_PATH is refused.
-      run(args, o) is the whole command; `o` (resolve, installDir, verifyApp, open) is for tests only and the CLI entry
-      passes none (falsified statically). Plain JS outside tsup; ships via files: bin.
+      The `gnomon` bin of @a-company/paradigm, a trampoline since the Gnomon split (D5, a-gnomon
+      .paradigm/research/gnomon-split/arky-cut-plan-v2.md section 4.2). npm does not link a dependency's bins on a
+      global install, so paradigm keeps this bin; the installer and launcher live in @a-company/gnomon
+      (launcher/launch.js and launcher/gnomon-app.js, developed in ascend42/a-gnomon). node: built-ins only and ONE
+      dynamic import, of the checked launcher path: (1) read paradigm's exact pin on @a-company/gnomon from its own
+      package.json; (2) resolve @a-company/gnomon inside THIS paradigm's install (allowedRoots / resolveOwned: each
+      resolved package.json is realpath'd, must sit under paradigm's own node_modules, the node_modules it is hoisted
+      into, or the workspace in dev, and carry the expected name; Aegis M3 medium 3); (3) its version must equal the
+      pin; (4) launcher/launch.js and launcher/gnomon-app.js must each be a regular file, not a symlink, whose realpath
+      is exactly that path; (5) import launch.js; (6) its LAUNCHER_API must be in ACCEPTED_LAUNCHER_APIS
+      (gnomon-launcher:v1) and it must export launch; (7) process.exitCode = await launch(argv). Steps 2-4 are the
+      trust boundary; the API id is a compatibility check. findLauncher's result is frozen. Missing gnomon: the
+      REINSTALL line, exit 69; any refusal or a launcher that fails to load: one line, exit 69; launch throwing or
+      returning anything but an integer 0..255: one line, exit 70. No stack trace reaches the user. Plain JS outside
+      tsup; ships via files: bin.
     type: bin
     file: bin/gnomon.js
-    related: ["#gnomon-app-installer", "#gnomon-npm-packaging", "#gnomon-darwin-arm64"]
+    related: ["#check-gnomon-published"]
     tests:
-      - tests/gnomon-shim.test.ts
-      - tests/gnomon-shim-install.test.ts
-  gnomon-app-installer:
+      - tests/gnomon-trampoline.test.ts
+  check-gnomon-published:
     description: >-
-      bin/gnomon-app.js (T-2026-10-21-031, TD-2026-10-21-758; 8.0 M4): installs and launches the signed Gnomon.app
-      for #gnomon-shim, node: built-ins only. compiledAppZipPin reads this arch's zip sha256 from
-      @a-company/gnomon's RELEASE build stamp (dist/build-id.json release.appZips; a dev build is refused), never the
-      platform package's .sha256. ensureApp: a present, complete app of this version or newer is used as is (no lock,
-      no copy); else under acquireInstallLock (<installDir>/.Gnomon.app.lock, mkdir-atomic, owner pid + nonce, a dead
-      owner's lock renamed aside and broken) it restores an app a crashed swap left aside, refuses a Gnomon.app that is
-      not ours, checks the zip hash BEFORE unpacking, `ditto -x -k` into a staging dir beside the target (one volume),
-      requires exactly Gnomon.app with the release layout, no top-level symlink and exactly this version, runs
-      verifyApp (codesignVerifyApp: codesign --verify --strict --deep -R=WRAPPER_REQUIREMENT, team SW4BMQ8PNL,
-      identifier gnomon.wrapper), then renames the old app aside, the new one into place, and removes the old; any
-      failure keeps the old app. Target: appInstallDir (/Applications when writable without sudo, else
-      ~/Applications; the kernel's app-bundle.ts rule). No postinstall, no sudo. Aegis M4 review: every path ends in
-      a VERIFIED app (a present app is codesign-verified before every launch; one that fails is never opened, moved
-      aside to .Gnomon.app.rejected-<time>, reported and reinstalled); recovery restores an aside copy only if it
-      verifies; the lock owner is pid + process start time (ps lstart), an ownerless lock is stale after 30 s, a
-      waiter gives up after 5 min naming the lock. launchApp: bare `gnomon` opens the app via /usr/bin/open (a fresh
-      Mac lands on setup, two Touch ID prompts, the desk); with arguments it runs `gnomon-wrapper --cli -- <args>`,
-      so the Rust wrapper is the ONE trust root (hashes, designated requirement, env scrub, then exec of the bundled
-      node). Every child gets scrubbedEnv() (the wrapper's ENV_ALLOWLIST + a fixed PATH), never process.env. ALLOW_UNSIGNED_FOR_TESTS is the tests-only verifier seam. WRAPPER_REQUIREMENT and LAYOUT are kept
-      equal to gnomon-wrapper's build-darwin.mjs and release-darwin.mjs by test.
-    type: module
-    file: bin/gnomon-app.js
-    related: ["#gnomon-shim", "#app-bundle", "#release-darwin", "#gnomon-npm-packaging", "#gnomon-wrapper"]
+      prepublishOnly guard for @a-company/paradigm (scripts/check-gnomon-published.mjs). Paradigm depends on an exact
+      @a-company/gnomon version, and publishing paradigm before that version is on npm breaks every new install
+      (paradigm 8.0.0, 2026-10-22). It requires the pin to be exact and asks `npm view @a-company/gnomon@<pin> version
+      --json` (parsed as JSON, so it holds inside `npm publish --json`); E404 refuses with "Publish Gnomon first from
+      ascend42/a-gnomon", any other npm failure fails closed with npm's own words. PARADIGM_SKIP_GNOMON_CHECK=1 skips
+      it, for a dry run only.
+    type: script
+    file: scripts/check-gnomon-published.mjs
+    related: ["#gnomon-shim"]
     tests:
-      - tests/gnomon-shim-install.test.ts
+      - tests/check-gnomon-published.test.ts
   migration-detector:
     description: Detects project state by reading migrate.yaml, config.yaml, and filesystem to determine pending migrations
     type: detector

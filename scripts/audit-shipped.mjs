@@ -13,19 +13,14 @@
  *                    should be external (BUNDLE_SIGNATURES), nor import a prebuilt-bundle entry (FORBIDDEN_IMPORTS).
  *                    paradigm's dist/mcp-bundle inlines everything by design (the kernel stages it as one file): its
  *                    dist/mcp-bundle.packages.json must name exactly the versions the audited root lock resolves.
- *   --gui        (d) the Gnomon GUI bundle (gui-bundle.ts, in @a-company/gnomon) inlines gnomon-gui's devDependencies:
- *                    gnomon-gui's build records them (.bundle-inputs/gui-bundle.packages.json); a FULL `npm audit`
- *                    (dev included) must name no advisory against any of them, and the record must match the pin.
- *   --installed  (b) pack paradigm and warpline from the workspace (@a-company/gnomon is no longer a workspace:
- *                    paradigm's exact pin installs it from npm; gnomon-darwin-arm64 is packed when its
- *                    Gnomon.app.zip is present, else from npm at its version; the premise/purpose/portal-core chain
- *                    from npm when that version is published, else packed), install them into an empty temp folder,
- *                    `npm audit --omit=dev` there, and scan every installed @a-company dist as in (c): what a user's
- *                    `npm install` really gets.
+ *   --installed  (b) pack paradigm and warpline from the workspace (paradigm's exact pins on packages this repo does
+ *                    not build install from npm, with their darwin-arm64 optional dependencies; the
+ *                    premise/purpose/portal-core chain from npm when that version is published, else packed), install
+ *                    them into an empty temp folder, `npm audit --omit=dev` there, and scan every installed @a-company
+ *                    dist as in (c): what a user's `npm install` really gets.
  *
  * No flag runs --root and --dist (CI, paradigm-ci.yml audit-shipped job). scripts/release.mjs runs --root --dist
- * --installed before `changeset publish`; scripts/gate-gnomon-publish.mjs runs --root --dist --gui; audit-shipped-weekly.yml runs
- * --root --gui on main every week. Node >= 20, node: built-ins only. Pure parts are tested in
+ * --installed before `changeset publish`; audit-shipped-weekly.yml runs --root on main every week. Node >= 20, node: built-ins only. Pure parts are tested in
  * packages/paradigm/tests/audit-shipped.test.ts.
  */
 import { spawnSync } from 'node:child_process';
@@ -255,70 +250,10 @@ function npmAudit(cwd, label) {
   }
 }
 
-export const GUI_PACKAGES_RECORD = 'packages/gnomon-gui/.bundle-inputs/gui-bundle.packages.json';
-export const GUI_BUNDLE_EMBED = 'packages/gnomon/src/kernel/web/gui-bundle.ts';
-
-/**
- * The Gnomon GUI bundle (gui-bundle.ts, shipped in @a-company/gnomon) inlines excalidraw, react and the rest from
- * gnomon-gui's devDependencies, so the lock marks them dev: true and --omit=dev skips them. `record` is
- * gnomon-gui's gui-bundle.packages.json, `embeddedHash` the GUI_BUNDLE_HASH the kernel pins, `audit` a FULL
- * `npm audit --json` (dev included). Fails a stale record, an inlined version the lock does not resolve, and every
- * advisory that names an inlined package at its lock key (a package that only depends on a vulnerable one is
- * reported through that one, if it is inlined too).
- */
-export function guiBundleProblems({ record, embeddedHash, lock, audit }) {
-  const pkgs = record?.packages;
-  if (!Array.isArray(pkgs) || pkgs.length === 0) return [`${GUI_PACKAGES_RECORD}: no packages recorded (run npm run build --workspace=@a-company/gnomon-gui)`];
-  if (typeof embeddedHash !== 'string' || !/^sha256:[0-9a-f]{64}$/.test(embeddedHash)) return [`${GUI_BUNDLE_EMBED}: no GUI_BUNDLE_HASH pin (sha256:<64 hex>) found`];
-  if (record.hash !== embeddedHash) return [`${GUI_PACKAGES_RECORD} is for ${record.hash}, but ${GUI_BUNDLE_EMBED} pins ${embeddedHash}: rebuild (npm run build --workspace=@a-company/gnomon-gui)`];
-  const problems = [];
-  const byKey = new Map(pkgs.map((p) => [p.lockKey, p]));
-  for (const p of pkgs) {
-    const v = lock?.packages?.[p.lockKey]?.version;
-    if (v !== p.version) problems.push(`gui bundle inlines ${p.name}@${p.version} from ${p.lockKey}, but package-lock.json has ${v ?? 'no entry'}: rebuild from npm ci`);
-  }
-  for (const [name, vuln] of Object.entries(audit?.vulnerabilities ?? {})) {
-    const advisories = (vuln.via ?? []).filter((x) => x && typeof x === 'object');
-    if (advisories.length === 0) continue;
-    for (const node of vuln.nodes ?? []) {
-      const p = byKey.get(node);
-      if (!p) continue;
-      problems.push(`gui bundle inlines ${p.name}@${p.version} (${node}): ${vuln.severity}: ${advisories.map((a) => `${a.title ?? a.source} ${a.url ?? ''}`.trim()).join('; ')}`);
-    }
-  }
-  return problems;
-}
-
-const embeddedGuiHash = (src) => /GUI_BUNDLE_HASH = "([^"]+)"/.exec(src)?.[1] ?? null;
-export { embeddedGuiHash };
-
-/** (d) the Gnomon GUI bundle, audited dev or not */
-export function guiProblems(root = REPO) {
-  const recFile = path.join(root, GUI_PACKAGES_RECORD);
-  if (!existsSync(recFile)) return [`${GUI_PACKAGES_RECORD}: missing (run npm run build --workspace=@a-company/gnomon-gui)`];
-  const r = npm(['audit', '--json'], root);
-  let audit;
-  try {
-    audit = JSON.parse(r.stdout);
-    auditCounts(audit);
-  } catch (e) {
-    return [`gui bundle: npm audit failed (exit ${r.status}): ${(r.stderr || e.message).trim().slice(0, 400)}`];
-  }
-  return guiBundleProblems({
-    record: JSON.parse(readFileSync(recFile, 'utf8')),
-    embeddedHash: embeddedGuiHash(readFileSync(path.join(root, GUI_BUNDLE_EMBED), 'utf8')),
-    lock: JSON.parse(readFileSync(path.join(root, 'package-lock.json'), 'utf8')),
-    audit,
-  });
-}
-
 /** (a) */
 export const rootProblems = (root = REPO) => AUDITED_LOCKS.flatMap((d) => npmAudit(path.join(root, d), `${d === '.' ? 'root' : d} package-lock.json`));
 
-// Gnomon split PR-A1: packages/gnomon is excluded from the workspaces (built and published from ascend42/a-gnomon),
-// so its folder here is never built; paradigm's exact @a-company/gnomon pin pulls the published package instead.
 export const PACKED_WORKSPACES = Object.freeze(['packages/paradigm', 'packages/warpline']);
-export const PLATFORM_PACKAGE = 'packages/gnomon-darwin-arm64';
 /**
  * The @a-company chain warpline loads from node_modules. Each comes from npm when its workspace version is already
  * published (npm never republishes a version, so that copy is what users get), else from the workspace (the release
@@ -355,8 +290,8 @@ export function installedProblems(root = REPO, { hasVersion = npmHasVersion } = 
     mkdirSync(tarballs);
     const specs = [];
     const pack = (dir) => {
-      // --ignore-scripts: the audit reads the manifests and the built dist; gnomon's prepack refuses a dev build and
-      // only adds first-party mods. The new file in tarballs/, not --json (pack scripts share its stdout).
+      // --ignore-scripts: the audit reads the manifests and the built dist, as built. The new file in tarballs/, not
+      // --json (pack scripts share its stdout).
       const before = new Set(readdirSync(tarballs));
       const r = npm(['pack', '--ignore-scripts', '--pack-destination', tarballs], path.join(root, dir));
       if (r.status !== 0) throw new Error(`npm pack ${dir} failed: ${r.stderr.trim().slice(0, 400)}`);
@@ -370,17 +305,15 @@ export function installedProblems(root = REPO, { hasVersion = npmHasVersion } = 
       if (hasVersion(name, version)) specs.push(`${name}@${version}`);
       else pack(w);
     }
-    const platform = JSON.parse(readFileSync(path.join(root, PLATFORM_PACKAGE, 'package.json'), 'utf8'));
-    if (existsSync(path.join(root, PLATFORM_PACKAGE, 'Gnomon.app.zip'))) pack(PLATFORM_PACKAGE);
-    else specs.push(`${platform.name}@${platform.version}`);
     const app = path.join(tmp, 'app');
     mkdirSync(app);
     writeFileSync(path.join(app, 'package.json'), `${JSON.stringify({ name: 'audit-shipped-probe', private: true }, null, 2)}\n`);
-    // --os/--cpu: install the darwin-arm64 platform package on any runner, so its tree is audited too
+    // --os/--cpu: install darwin-arm64-only optional dependencies (a pinned dependency's platform package) on any
+    // runner, so their trees are audited too
     const r = npm(['install', '--ignore-scripts', '--no-audit', '--no-fund', '--os=darwin', '--cpu=arm64', ...specs], app);
     if (r.status !== 0) return [`fresh install of the packed tarballs failed: ${r.stderr.trim().slice(0, 600)}`];
     return [
-      ...npmAudit(app, `fresh install of ${PACKED_WORKSPACES.map((w) => path.basename(w)).join(', ')}, gnomon (npm), gnomon-darwin-arm64`),
+      ...npmAudit(app, `fresh install of ${PACKED_WORKSPACES.map((w) => path.basename(w)).join(', ')} and their dependencies`),
       ...installedDistProblems(app),
     ];
   } catch (e) {
@@ -390,18 +323,18 @@ export function installedProblems(root = REPO, { hasVersion = npmHasVersion } = 
   }
 }
 
-/** Every reason the shipped packages are not clean; `modes` is a subset of root, dist, installed, gui. */
+/** Every reason the shipped packages are not clean; `modes` is a subset of root, dist, installed. */
 export function shippedProblems({ root = REPO, modes = ['root', 'dist', 'installed'] } = {}) {
-  const run = { root: rootProblems, dist: distProblems, installed: installedProblems, gui: guiProblems };
+  const run = { root: rootProblems, dist: distProblems, installed: installedProblems };
   return modes.flatMap((m) => run[m](root));
 }
 
 if (process.argv[1] && realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url))) {
   const flags = process.argv.slice(2);
-  const known = { '--root': 'root', '--dist': 'dist', '--gui': 'gui', '--installed': 'installed' };
+  const known = { '--root': 'root', '--dist': 'dist', '--installed': 'installed' };
   const bad = flags.filter((f) => !(f in known));
   if (bad.length) {
-    process.stderr.write(`audit-shipped: unknown argument ${bad.join(' ')} (use --root, --dist, --gui, --installed)\n`);
+    process.stderr.write(`audit-shipped: unknown argument ${bad.join(' ')} (use --root, --dist, --installed)\n`);
     process.exit(2);
   }
   const modes = flags.length ? flags.map((f) => known[f]) : ['root', 'dist'];

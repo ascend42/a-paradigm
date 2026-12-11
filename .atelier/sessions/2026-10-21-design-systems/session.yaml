@@ -96,7 +96,7 @@ boards:
 amendments:                                 # Mika's adjustments while codifying, accepted by the creator
   - { board: gnomon-voice-tag, decided_by: creator, change: "Gate cards read 'say \u201c<prefix> approve <handle>\u201d \u00b7 gate' (no 'reversible'); the two-word challenge is issued only after the handle is spoken (spec \u00a714.7)." }
   - { board: gnomon-notices, decided_by: creator, change: "Toast edge by kind: ink info, amber asks-first, vermilion error (replaces header-5b's amber-for-all, which broke one-meaning-per-hue)." }
-specimen: { path: .atelier/systems/gnomon/specimen.html, confirmed_by: creator, answer: "Yes, this is it" }
+specimen: { path: .atelier/systems/gnomon/specimen.html, moved_to: ascend42/a-gnomon, confirmed_by: creator, answer: "Yes, this is it" }
 unconfirmed: [offer-slip, one-offer-per-reply]   # owned by the open 2026-10-20-gnomon-mod-invitations session
 check_baseline: { product: gnomon, fail: 1, warn: 174, migration_entries: 39, migration_uses: 305 }
 closed: 2026-10-21

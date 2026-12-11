@@ -1,11 +1,12 @@
 #!/usr/bin/env node
 /**
- * @symbol #publish-gnomon
+ * @symbol #check-gnomon-published
  *
  * prepublishOnly guard for @a-company/paradigm. Paradigm 8 depends on an exact @a-company/gnomon version;
  * publishing paradigm before that version is on npm breaks every new install (it happened on 2026-10-22:
- * paradigm 8.0.0 went out first and had to be unpublished, burning the version). A direct `npm publish` in
- * packages/paradigm skips scripts/release.mjs, so the check lives here too. Set PARADIGM_SKIP_GNOMON_CHECK=1
+ * paradigm 8.0.0 went out first and had to be unpublished, burning the version). Gnomon is published from its own
+ * repo, ascend42/a-gnomon. A direct `npm publish` in packages/paradigm skips scripts/release.mjs, so the check lives
+ * here too. Set PARADIGM_SKIP_GNOMON_CHECK=1
  * only for a dry run.
  */
 import { spawnSync } from 'node:child_process';
@@ -48,5 +49,5 @@ if (r.status === 0) {
   if (!/\bE404\b/.test(text)) fail(`cannot confirm @a-company/gnomon@${want} is on npm (npm view exit ${r.status ?? r.signal}): ${text.trim().split('\n').slice(-3).join(' | ')}`);
 }
 if (!published) {
-  fail(`@a-company/gnomon@${want} is not on npm. Publish Gnomon first (npm run publish:gnomon from the repo root), then paradigm.`);
+  fail(`@a-company/gnomon@${want} is not on npm. Publish Gnomon first from ascend42/a-gnomon (npm run publish:gnomon there), then paradigm.`);
 }

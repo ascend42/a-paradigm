@@ -17,7 +17,7 @@ read: "A developer arrives from the GitHub repo, uses Claude Code or something l
 read_from: { session: 2026-11-23-hero-pages, founder_words: "a set of hero pages that explain paradigm, gnomon, and warpline ... 'sexy' and very informative to quantify the value prop ... lets just be clear and upfront about things. we're building it" }
 source_of_truth:
   - "This file, until pages/ exists. After the build, pages/assets/pages.css holds the tokens and this file names their roles."
-  - "Plate tokens are borrowed verbatim: Gnomon's from .atelier/systems/gnomon/design-system.yaml (foundations.color.day / night), Warpline's from .atelier/systems/warpline/design-system.yaml (foundations.color). The five symbol hues come from .atelier/systems/site/design-system.yaml, darkened or lightened where the site's value fails AA as text."
+  - "Plate tokens are borrowed verbatim: Gnomon's from .atelier/systems/gnomon/design-system.yaml in ascend42/a-gnomon (foundations.color.day / night), Warpline's from .atelier/systems/warpline/design-system.yaml (foundations.color). The five symbol hues come from .atelier/systems/site/design-system.yaml, darkened or lightened where the site's value fails AA as text."
 governs: [pages, .atelier/systems/pages]
 
 # ─────────────────────────────────────────────────────────────────────────────────────────────
@@ -79,7 +79,7 @@ foundations:
       display: '"Fraunces", Georgia, serif'
       sans: 'system-ui, -apple-system, "Segoe UI", Roboto, sans-serif'
       mono: '"JetBrains Mono", ui-monospace, Menlo, Consolas, monospace'
-    hosting: "self-hosted woff2 in pages/assets/fonts/, copied from packages/gnomon-gui/static/fonts/ (already in the repo, OFL). No font CDN."
+    hosting: "self-hosted woff2 in pages/assets/fonts/, first copied from the Gnomon GUI's fonts (now in ascend42/a-gnomon), OFL. No font CDN."
     status: proposed
     from: { session: 2026-11-23-hero-pages, board: type, choice: family-faces }
   type:

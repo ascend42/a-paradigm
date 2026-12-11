@@ -1,11 +1,9 @@
-# Paradigm CI: the 7.x/8.x packages outside Gnomon (paradigm CLI, paradigm-mcp, sentinel, warpline) and the root
+# Paradigm CI: the 7.x/8.x packages (paradigm CLI, paradigm-mcp, sentinel, warpline) and the root
 # typecheck, on ubuntu, Node 24 (the floor for every package).
 #
 # Re-enabled T-2026-11-30-003 (TD-2026-11-30-757). This file was ci.yml, disabled by hand on 2026-02-04 after every
 # push that week failed (pre-v2 TypeScript debt, cleared 2026-02-06 in d7f807dd9: 171 errors to 0). The suites pass on
 # main today. It is a NEW file name so it runs: the old ci.yml workflow entry stays disabled in the repo settings.
-# Gnomon is built and tested in ascend42/a-gnomon; here @a-company/gnomon is the published package (exact pin), not
-# a workspace (Gnomon split PR-A1).
 #
 # Path filters: a `changes` job decides which suites a PR needs; a suite with nothing changed is SKIPPED (a skipped
 # job or step reports success, so no check is ever left pending). Each list is the package plus its workspace
@@ -85,26 +83,6 @@ jobs:
               - 'packages/purpose/core/**'
               - 'packages/portal/core/**'
               - 'packages/premise/core/**'
-
-  # 8.2.5: every PR and push, no path filter (any change can carry a lock or version bump). package-lock.json must
-  # name each PUBLISHED platform package (@a-company/gnomon-darwin-*) at its package.json version, never as the
-  # versionless placeholder that crashes npm ci; a version not on npm yet is skipped, a registry error fails.
-  # node: built-ins and `npm view` only, so no install.
-  platform-lock:
-    name: platform lock
-    runs-on: ubuntu-latest
-
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-
-      - name: Setup Node.js 24
-        uses: actions/setup-node@v4
-        with:
-          node-version: 24
-
-      - name: Platform lock check
-        run: node scripts/refresh-platform-lock.mjs --check --if-published
 
   # #audit-shipped: zero known vulnerabilities in what paradigm ships, on every PR (unfiltered: a lock or a tsup change
   # anywhere can move it). --root audits the root lock before installing anything; --dist scans the built paradigm and

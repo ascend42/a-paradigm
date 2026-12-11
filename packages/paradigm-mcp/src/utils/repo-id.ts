@@ -16,14 +16,15 @@
  * NEVER the root commit: template repositories and forks share one, so two
  * unrelated clones would pool their learning.
  *
- * PARITY with gnomon's `repoIdOf` (packages/gnomon/src/kernel/supervisor/
- * local-session.ts): for a plain checkout (not a linked worktree) the two give
+ * PARITY with gnomon's `repoIdOf` (a-gnomon, packages/gnomon/src/kernel/
+ * supervisor/local-session.ts): for a plain checkout (not a linked worktree) the two give
  * the same id, because realpath(main checkout)/prefix is realpath(root).
  * Gnomon does not resolve worktrees yet and plans a root-commit fallback
  * (local-session.ts:536); paradigm deliberately does not follow it (see the
- * S2 PR note for the Gnomon owner). paradigm and paradigm-mcp pin a published
- * @a-company/gnomon that does not export it, so the algorithm is copied and
- * the parity test fails if the plain-checkout behaviour drifts.
+ * S2 PR note for the Gnomon owner). The pinned @a-company/gnomon does not
+ * export the function, so the algorithm is copied; it publishes its contract
+ * in `@a-company/gnomon/seam.json` (pattern, fallback, test vectors), and the
+ * parity test fails if the plain-checkout behaviour drifts from it.
  */
 
 import { createHash } from 'crypto';
@@ -31,7 +32,7 @@ import { execFileSync } from 'child_process';
 import * as fs from 'fs';
 import * as path from 'path';
 
-const GNOMON_REPO_ID = /^repoId:\s*['"]?([A-Za-z0-9._:/-]{1,128})['"]?\s*$/m;
+export const GNOMON_REPO_ID = /^repoId:\s*['"]?([A-Za-z0-9._:/-]{1,128})['"]?\s*$/m;
 
 /** The project a repository's learning is recorded under. Never throws. */
 export function repoIdOf(root: string): string {

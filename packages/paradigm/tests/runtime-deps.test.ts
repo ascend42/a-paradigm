@@ -4,7 +4,7 @@
  * tsup bundles every @a-company package into paradigm's dist (noExternal), so listing a bundled one as a runtime
  * dependency only installs a stale npm copy nobody loads. 8.0.2 did that with "*" and pulled zod 3 back into every
  * user's `npm audit`. A runtime @a-company dependency is allowed only when it is genuinely loaded from node_modules:
- * @a-company/gnomon (the bin/gnomon.js shim) and the packages tsup keeps external (warpline). Those, and the chain
+ * @a-company/gnomon (loaded by the bin/gnomon.js trampoline) and the packages tsup keeps external (warpline). Those, and the chain
  * they load, must use real ranges, never "*", so a stale published version can't satisfy them.
  */
 

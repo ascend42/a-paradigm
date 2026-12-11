@@ -32,7 +32,7 @@ export async function purposeValidateCommand(targetPath: string) {
     let files: ParsedPurposeFile[];
     if (stat!.isDirectory()) {
       // respectGitignore: build/release output (e.g. a gitignored
-      // packages/gnomon/release/Gnomon.app copy) is never a symbol source.
+      // pkg/release/App.app copy) is never a symbol source.
       files = await getAllPurposeFiles(absolutePath, { respectGitignore: true });
     } else {
       // Single file: it must be a .purpose file to validate.
