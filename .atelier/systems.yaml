@@ -1,18 +1,11 @@
 # Products in this repo, each with its own design system (.atelier/systems/<id>/).
 # .atelier/design-system.yaml, if present, is the repo-wide base every product inherits.
+# Gnomon's design system moved to its own repo, ascend42/a-gnomon, in the Gnomon split.
 # Parked 2026-10-21 (founder: "for now we can ignore all of design systems other than gnomon"):
 # warpline, platform and site have drafts in .atelier/systems/<id>/ but are not declared,
 # so nothing checks against them. Re-declare with `atelier system init` to resume.
 version: 1
 products:
-  gnomon:
-    name: Gnomon console
-    paths:
-      - packages/gnomon-gui/src
-      - packages/gnomon-gui/static
-      - packages/gnomon-wrapper/static
-      - packages/gnomon-mods/workshop
-    extends: none
   # Proposed 2026-11-23 (session 2026-11-23-hero-pages), awaiting the founder. Declared so that
   # `atelier check` can hold the hero pages and their specimen to the proposal. pages/ does not
   # exist yet; to park the proposal, delete this block.

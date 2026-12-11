@@ -19,7 +19,7 @@ The pages are a printed technical folio: ink on a quiet ground, rules instead of
 | `docs/warpline/index.html`, `system.html`, `pov.html` (July) | Not served and not linked from the new pages. They load Google Fonts, and their claims ("Git is bulletproof. So is Warpline") are ahead of what has been tested. What is kept from them: the two-thread drawing and the rule that violet means only "git is blind here". |
 | `docs/warpline-overview.html` (October) | The better source. It is self-contained, and its "Roughly how far is left" section is already in the upfront voice. Its git-to-Warpline mapping can come back later as a section when the page grows. |
 | `packages/site` (useparadigm.dev) | Kept as its own product. The pages borrow its one good idea: each of the five symbols owns a hue. They do not borrow its components, which are the pill chips, eyebrow labels and bordered cards the house rule forbids. |
-| `.atelier/systems/gnomon` | Gnomon's papercraft and phosphor are used verbatim, inside the Gnomon plate only. |
+| `.atelier/systems/gnomon` (moved to ascend42/a-gnomon in the Gnomon split) | Gnomon's papercraft and phosphor are used verbatim, inside the Gnomon plate only. |
 | `README.md` | The source of the draft copy. Its structure, determinism, calibration order is already the standing position. |
 
 ## 1. Page set and information architecture

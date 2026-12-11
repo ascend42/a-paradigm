@@ -3,50 +3,104 @@
  * @symbol #release-publish
  *
  * `npm run release` (CI: .github/workflows/release.yml, changesets/action `publish:`). Runs `changeset publish`, but
- * only after a preflight proves that changesets will never try to publish a MANUAL-ONLY package.
+ * only after a preflight proves that every package it publishes will install for users.
  *
- * Why: `changeset publish` publishes every non-private workspace package whose local version is not on npm.
- * @a-company/gnomon is public (paradigm depends on it, exact version) but can only be published from the founder's Mac
- * through `npm run publish:gnomon` in ascend42/a-gnomon (signed, notarized zips and a release-built dist, gated by
- * gate-gnomon-publish.mjs). Since the Gnomon split (PR-A1) neither gnomon nor its platform packages are workspaces
- * here, so changesets never sees them; the preflight below still reads their package.json versions from
- * packages/gnomon* until those folders are deleted (PR-A2).
- * So the preflight requires every manual-only package, at the version this checkout carries, to ALREADY be on npm:
- *   - then changesets skips gnomon ("already published"), and never runs its prepublishOnly gate on a CI dev dist;
- *   - and paradigm, whose exact dependency on @a-company/gnomon would otherwise not resolve for users, can never be
- *     published before gnomon and its platform packages are (the release ORDER).
- * Anything missing, or a registry answer other than found / 404, fails the release before anything is published.
- * Then (8.2.5) package-lock.json must name each published platform package at its package.json version, never as a
- * versionless placeholder (platformLockProblems; `node scripts/refresh-platform-lock.mjs --check --if-published` runs
- * the same check in CI), so paradigm is never published over a lock that crashes npm ci.
+ * Why: a workspace package may depend, at an exact version, on a first-party (@a-company) package this repo does not
+ * build or publish (today @a-company/gnomon, published from ascend42/a-gnomon; `npm run gnomon:bump <v>` moves the
+ * pin). If that version is not on npm, the published package does not resolve. So the preflight reads every workspace
+ * package folder that exists (the root package.json `workspaces`), collects those external first-party pins, and
+ * requires each to be an exact version, the same version wherever it is pinned, and ALREADY on npm (the release
+ * ORDER: the dependency first, then paradigm). Anything missing, or a registry answer other than found / 404, fails
+ * the release before anything is published.
  *
- *   node scripts/release.mjs              preflight, then changeset publish (exit code is changesets')
+ *   node scripts/release.mjs              preflight, then audit-shipped, then changeset publish (exit code is changesets')
  *   node scripts/release.mjs --check      preflight only
  *
  * Node >= 24 (release.yml runs Node 24 on ubuntu); node: built-ins only.
  */
 import { spawnSync } from 'node:child_process';
-import { readFileSync, realpathSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync, realpathSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { shippedProblems } from './audit-shipped.mjs';
 
 export const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-// Apple silicon only in 8.0 (TD-2026-10-22-310); x64 is not published.
-export const ARCHES = Object.freeze(['arm64']);
+/** The first-party npm scope: a dependency in it that is not a workspace here is an external first-party pin. */
+export const FIRST_PARTY_SCOPE = '@a-company/';
+/** The dependency fields that reach a user's install (devDependencies never do). */
+export const SHIPPED_DEP_FIELDS = Object.freeze(['dependencies', 'optionalDependencies', 'peerDependencies']);
+const EXACT_SEMVER = /^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?$/;
 
-const readPkg = (root, dir) => JSON.parse(readFileSync(path.join(root, 'packages', dir, 'package.json'), 'utf8'));
+const readJson = (f) => JSON.parse(readFileSync(f, 'utf8'));
+const posix = (p) => p.split(path.sep).join('/');
 
 /**
- * The packages only the founder publishes, in publish ORDER (platform packages first: gnomon's optionalDependencies
- * name them; then gnomon: paradigm's dependency names it). [{ name, version, dir }]
+ * The workspace package folders that exist under `root` (repo-relative, posix, sorted): each `workspaces` entry is a
+ * folder or `<folder>/<prefix>*` (`<folder>/*` included); `!` entries remove matches. Any other glob form throws (fail
+ * closed: a package the preflight cannot see is a package it cannot check).
  */
-export function manualOnlyPackages(root = REPO) {
-  const dirs = [...ARCHES.map((a) => `gnomon-darwin-${a}`), 'gnomon'];
-  return dirs.map((dir) => {
-    const pj = readPkg(root, dir);
-    return { name: pj.name, version: pj.version, dir: path.join('packages', dir) };
-  });
+export function workspaceDirs(root = REPO) {
+  const patterns = readJson(path.join(root, 'package.json')).workspaces ?? [];
+  const list = Array.isArray(patterns) ? patterns : (patterns.packages ?? []);
+  const expand = (pattern) => {
+    const p = pattern.replace(/\/+$/, '');
+    const slash = p.lastIndexOf('/');
+    const base = slash < 0 ? '.' : p.slice(0, slash);
+    const last = p.slice(slash + 1);
+    const prefix = last.endsWith('*') ? last.slice(0, -1) : null;
+    if (/[*?[\]{}!]/.test(base) || /[*?[\]{}!]/.test(prefix ?? last)) throw new Error(`workspaces entry "${pattern}": only <folder> and <folder>/<prefix>* are supported`);
+    if (prefix === null) return existsSync(path.join(root, p, 'package.json')) ? [p] : [];
+    const abs = path.join(root, base);
+    if (!existsSync(abs)) return [];
+    return readdirSync(abs, { withFileTypes: true })
+      .filter((d) => d.isDirectory() && d.name.startsWith(prefix) && existsSync(path.join(abs, d.name, 'package.json')))
+      .map((d) => (base === '.' ? d.name : `${base}/${d.name}`));
+  };
+  const include = new Set(list.filter((p) => !p.startsWith('!')).flatMap(expand));
+  for (const p of list.filter((x) => x.startsWith('!'))) for (const d of expand(p.slice(1))) include.delete(d);
+  return [...include].map(posix).sort();
+}
+
+/**
+ * The first-party packages the workspace packages pin but this repo does not build, sorted by name:
+ * [{ name, specs: [{ dir, spec }] }]. Private workspaces count too (a private package can be bundled into a public one,
+ * as paradigm-mcp is into paradigm).
+ */
+export function externalPins(root = REPO) {
+  const pkgs = workspaceDirs(root).map((dir) => ({ dir, pj: readJson(path.join(root, dir, 'package.json')) }));
+  const local = new Set(pkgs.map((p) => p.pj.name));
+  const byName = new Map();
+  for (const { dir, pj } of pkgs) {
+    for (const field of SHIPPED_DEP_FIELDS) {
+      for (const [name, spec] of Object.entries(pj[field] ?? {})) {
+        if (!name.startsWith(FIRST_PARTY_SCOPE) || local.has(name)) continue;
+        if (!byName.has(name)) byName.set(name, []);
+        byName.get(name).push({ dir, spec: String(spec) });
+      }
+    }
+  }
+  return [...byName.entries()].sort(([a], [b]) => a.localeCompare(b)).map(([name, specs]) => ({ name, specs }));
+}
+
+/**
+ * The pin problems that need no registry: a range instead of an exact version, or two different versions of one
+ * package. Pure. Returns { problems, pins: [{ name, version, dirs }] } (pins only for packages without a problem).
+ */
+export function pinProblems(external) {
+  const problems = [];
+  const pins = [];
+  for (const { name, specs } of external) {
+    const loose = specs.filter((s) => !EXACT_SEMVER.test(s.spec));
+    for (const s of loose) problems.push(`${s.dir} depends on ${name}@"${s.spec}": a first-party package this repo does not build must be pinned to an exact version`);
+    if (loose.length) continue;
+    const versions = [...new Set(specs.map((s) => s.spec))];
+    if (versions.length > 1) {
+      problems.push(`${name} is pinned at different versions (${specs.map((s) => `${s.dir}: ${s.spec}`).join(', ')}): pin one version everywhere`);
+      continue;
+    }
+    pins.push({ name, version: versions[0], dirs: specs.map((s) => s.dir) });
+  }
+  return { problems, pins };
 }
 
 const npmBin = () => (process.platform === 'win32' ? 'npm.cmd' : 'npm');
@@ -71,64 +125,19 @@ export function npmHasVersion(name, version) {
   throw new Error(`npm view ${name}@${version} failed (exit ${r.status ?? r.signal}): ${text.trim().split('\n').slice(-3).join(' | ')}`);
 }
 
-/** A platform package's lock key at any depth; group 2 is the package name. */
-export const PLATFORM_LOCK_KEY = /(^|\/)node_modules\/(@a-company\/gnomon-darwin-[^/]+)$/;
-
-/** The checkout's package-lock.json, parsed. */
-export const readLock = (root = REPO) => JSON.parse(readFileSync(path.join(root, 'package-lock.json'), 'utf8'));
-
 /**
- * Every way the lock's platform-package entries are wrong for this checkout (empty = fine). A matching lock key is
- * wrong when it is a versionless placeholder (`{ "optional": true }`, which crashes every npm ci once that version is
- * on npm) or its version is not the platform package.json's; a published platform package with no lock entry is
- * wrong too. `platforms` is [{ name, version }] (default: the manual-only platform packages under `root`).
- * With `ifPublished`, a platform package whose version is NOT on npm yet is skipped (between the version bump and the
- * founder's publish the placeholder is legitimate); a registry error is a problem (fail closed). Pure given
- * `hasVersion`; `hasVersion` is asked once per platform package, and never without `ifPublished`.
+ * Every reason the CI release must not run (empty = every external first-party pin is exact, consistent and on npm).
+ * `external` defaults to externalPins(root).
  */
-export function platformLockProblems({ lock, platforms, root = REPO, hasVersion = npmHasVersion, ifPublished = true } = {}) {
-  const expected = platforms ?? manualOnlyPackages(root).filter((p) => p.name.startsWith('@a-company/gnomon-darwin-'));
-  const byName = new Map();
-  for (const [key, entry] of Object.entries(lock?.packages ?? {})) {
-    const m = PLATFORM_LOCK_KEY.exec(key);
-    if (!m) continue;
-    if (!byName.has(m[2])) byName.set(m[2], []);
-    byName.get(m[2]).push([key, entry]);
+export function releasePreflightProblems({ root = REPO, hasVersion = npmHasVersion, external } = {}) {
+  let ext = external;
+  try {
+    ext ??= externalPins(root);
+  } catch (e) {
+    return [`cannot read the workspace packages (${e instanceof Error ? e.message : String(e)})`];
   }
-  const problems = [];
-  for (const name of byName.keys()) {
-    if (!expected.some((p) => p.name === name)) problems.push(`package-lock.json names ${name}, which has no platform package.json in this checkout`);
-  }
-  for (const p of expected) {
-    if (ifPublished) {
-      let published;
-      try {
-        published = hasVersion(p.name, p.version);
-      } catch (e) {
-        problems.push(`${p.name}@${p.version}: cannot confirm whether it is on npm (${e instanceof Error ? e.message : String(e)})`);
-        continue;
-      }
-      if (!published) continue;
-    }
-    const entries = byName.get(p.name) ?? [];
-    if (entries.length === 0) problems.push(`package-lock.json has no entry for ${p.name} (${p.version} is on npm)`);
-    for (const [key, entry] of entries) {
-      const v = entry && typeof entry === 'object' ? entry.version : undefined;
-      if (!v) problems.push(`package-lock.json ${key} is a versionless placeholder; ${p.name}@${p.version} is on npm, so npm ci crashes ("Invalid Version:")`);
-      else if (v !== p.version) problems.push(`package-lock.json ${key} is ${v}, not ${p.version} (the platform package.json)`);
-    }
-  }
-  if (problems.length) problems.push('repair: node scripts/refresh-platform-lock.mjs, then commit package-lock.json to main');
-  return problems;
-}
-
-/**
- * Every reason the CI release must not run (empty = changesets will skip all manual-only packages, and the lock's
- * platform entries match the published platform packages). `lock` defaults to `root`'s package-lock.json.
- */
-export function releasePreflightProblems({ root = REPO, hasVersion = npmHasVersion, lock } = {}) {
-  const problems = [];
-  for (const p of manualOnlyPackages(root)) {
+  const { problems, pins } = pinProblems(ext);
+  for (const p of pins) {
     let found;
     try {
       found = hasVersion(p.name, p.version);
@@ -136,46 +145,31 @@ export function releasePreflightProblems({ root = REPO, hasVersion = npmHasVersi
       problems.push(`${p.name}@${p.version}: cannot confirm it is on npm (${e instanceof Error ? e.message : String(e)})`);
       continue;
     }
-    if (!found) problems.push(`${p.name}@${p.version} is not on npm`);
-  }
-  // Only once the packages are on npm: a missing package is the problem to fix first, and the lock check would just
-  // repeat the registry question for it.
-  if (problems.length === 0) {
-    let parsed = lock;
-    try {
-      parsed ??= readLock(root);
-    } catch (e) {
-      problems.push(`cannot read package-lock.json (${e instanceof Error ? e.message : String(e)})`);
-    }
-    if (parsed) problems.push(...platformLockProblems({ lock: parsed, root, hasVersion }));
+    if (!found) problems.push(`${p.name}@${p.version} (pinned by ${p.dirs.join(', ')}) is not on npm`);
   }
   return problems;
 }
 
 /**
- * The release: preflight, then `changeset publish`. `run(cmd, args)` returns an exit code (injected in tests).
- * Returns the process exit code.
+ * The release: preflight, then audit-shipped, then `changeset publish`. `run(cmd, args)` returns an exit code
+ * (injected in tests). Returns the process exit code.
  */
-export function runRelease({ root = REPO, hasVersion = npmHasVersion, lock, run, checkOnly = false, write = (s) => process.stderr.write(s), auditShipped = () => shippedProblems({ root, modes: ['root', 'dist', 'installed'] }) } = {}) {
-  const problems = releasePreflightProblems({ root, hasVersion, lock });
+export function runRelease({ root = REPO, hasVersion = npmHasVersion, external, run, checkOnly = false, write = (s) => process.stderr.write(s), auditShipped = () => shippedProblems({ root, modes: ['root', 'dist', 'installed'] }) } = {}) {
+  const problems = releasePreflightProblems({ root, hasVersion, external });
   if (problems.length) {
-    const lockOnly = problems.every((p) => /package-lock\.json|^repair:/.test(p));
     write(
       'release: refused, nothing published.\n' +
         problems.map((p) => `  - ${p}\n`).join('') +
-        (lockOnly
-          ? 'The lock must name the published platform package before paradigm ships (every npm ci reads it).\n'
-          : 'Gnomon and its platform packages are published only from the founder\'s Mac, BEFORE paradigm (paradigm depends on\n' +
-            'the exact @a-company/gnomon version). Run `npm run publish:gnomon` there, in ascend42/a-gnomon (it gates, then\n' +
-            'publishes the platform packages, then gnomon), then re-run this release.\n'),
+        'A first-party package this repo does not publish must be on npm, at the one exact version the workspaces pin,\n' +
+        'BEFORE paradigm ships (else a user\'s install does not resolve). Publish it from its own repo, or move the pin\n' +
+        '(`npm run gnomon:bump <version>` for @a-company/gnomon), then re-run this release.\n',
     );
     return 1;
   }
-  write('release: preflight ok (gnomon and its platform packages are on npm, the lock names them; changesets will skip them)\n');
+  write('release: preflight ok (every external first-party pin is exact and on npm)\n');
   if (checkOnly) return 0;
   // #audit-shipped (after the build, so dist is what ships): the root lock audits 0, dist inlines no third-party package
-  // that should be external, and a fresh install of the packed tarballs audits 0 with clean installed dists. The GUI
-  // bundle check (--gui) runs in gate-gnomon-publish.mjs: gnomon, which carries it, is published there, first.
+  // that should be external, and a fresh install of the packed tarballs audits 0 with clean installed dists.
   const shipped = auditShipped();
   if (shipped.length) {
     write(`release: refused, nothing published: what paradigm ships is not clean (scripts/audit-shipped.mjs).\n${shipped.map((p) => `  - ${p}\n`).join('')}`);

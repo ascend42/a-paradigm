@@ -3,7 +3,7 @@ description: >-
   `paradigm purpose` subcommands. validate.ts is #purpose-validate-command: it
   validates one .purpose file, or every .purpose under a directory found with
   purpose-core getAllPurposeFiles({ respectGitignore: true }), so gitignored
-  build and release output (e.g. packages/gnomon/release/Gnomon.app) is never
+  build and release output (e.g. a gitignored pkg/release/App.app) is never
   validated as a symbol source; outside a git work tree release/ is skipped by
   name, and dist/, build/, node_modules/ are always skipped (DEFAULT_PURPOSE_IGNORE).
   remember.ts is #purpose-remember-command (aggregate and print purpose context).

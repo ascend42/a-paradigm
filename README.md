@@ -6,7 +6,7 @@ Paradigm gives AI coding agents structure, deterministic checks and calibrated m
 - **Determinism.** Shell hooks run at fixed points in a Claude Code or Cursor session. The Stop hook can block the session when code changed but its `.purpose` file, gate or lore entry did not. These checks are off by default; you choose a level with `paradigm enforcement set <level>` (see [Turn on the checks](#turn-on-the-checks)). The hooks are scripts, not instructions an agent can ignore.
 - **Calibration.** Agents keep notebooks, lore and decisions. A new learning is proposed, tested against scenarios and signed off by you before it reaches a notebook. `paradigm calibrate` rebuilds the planner's token estimates from the per-agent usage Paradigm has captured in your project; until there is captured usage, it uses fixed defaults.
 
-8.0 adds **Gnomon**, a local console for your Claude Code sessions on Apple silicon Macs.
+Paradigm also installs **Gnomon**, a local console for your Claude Code sessions on Apple silicon Macs. Gnomon lives in its own repository, [ascend42/a-gnomon](https://github.com/ascend42/a-gnomon).
 
 ## Why use it
 
@@ -15,7 +15,7 @@ Paradigm gives AI coding agents structure, deterministic checks and calibrated m
 - **Auth rules are written down.** Protected routes and their gates live in `portal.yaml`, where agents and reviewers can read them. One gap today: the `paradigm_gates_for_route` lookup does not read the `routes` section of `portal.yaml` yet. Its suggestions come from the shape of the route path (an id, `/admin`, `/api`), not from the routes you declared.
 - **Your project remembers why.** Decisions, lore and agent notebooks survive between sessions, so the next agent knows what was tried and why.
 - **A team of specialised agents.** An architect, builder, reviewer, security agent and more, each with its own notebook of what it has learned on your project.
-- **One place to steer many sessions (Gnomon).** Every permission, question and plan from your Claude Code sessions lands on one decision stack. You answer by click or keyboard, confirmed with Touch ID or your password, or by voice if you turn it on.
+- **One place to steer many sessions (Gnomon).** Every permission, question and plan from your Claude Code sessions lands on one decision stack. You answer by click or keyboard, confirmed with Touch ID or your password, or by voice if you turn it on. See [ascend42/a-gnomon](https://github.com/ascend42/a-gnomon).
 
 Good fits: a codebase that has outgrown one person's head, several agents working in parallel, auth-sensitive apps, and long-running projects where context gets lost between sessions.
 
@@ -58,39 +58,15 @@ paradigm enforcement set strict     # most checks block
 
 Rune, the compliance agent, is on the roster `paradigm shift` writes for a new project. Being on the roster does not turn any check on: at level `none` everything stays off. Two aspect checks (the aspect advisory and aspect drift) report only when he is on the roster and the enforcement level enables them. On an older project without him, run `paradigm agent roster add compliance`.
 
-## Gnomon (new in 8.0)
+## Gnomon
 
-Gnomon runs your Claude Code sessions on your Mac and asks you before anything that matters happens.
+Gnomon runs your Claude Code sessions on an Apple silicon Mac and asks you before anything that matters happens. It is developed in its own repository, [ascend42/a-gnomon](https://github.com/ascend42/a-gnomon), which has the guide, requirements and design.
+
+Installing Paradigm also installs Gnomon: `@a-company/paradigm` pins an exact `@a-company/gnomon` version and provides the `gnomon` command, which hands off to that pinned package's launcher.
 
 ```bash
 gnomon
 ```
-
-The first run installs a signed and notarized `Gnomon.app` into `/Applications`, or into `~/Applications` if you can't write to `/Applications`. It then opens setup. Setup asks for Touch ID or your password twice, then opens the desk. After an upgrade, quit and reopen Gnomon.
-
-What you get:
-
-- **The desk.** One window for your sessions. When a session needs a decision (a permission, a question, a plan), it puts a card on the decision stack. You decide it there, and your answer is signed with a Secure Enclave key after Touch ID or your password. The unlock lasts until the screen locks.
-- **Sandboxed sessions.** Claude Code runs headless inside a macOS sandbox profile.
-- **A hash-chained log.** Every session event is chained, so later edits to the log show up.
-- **A budget meter.** It tracks usage and cost across all your sessions. It measures and does not cap: nothing stops or pauses a session that spends more than you expected.
-- **Mods.** Panels that run as separate, sandboxed processes. The first-party set:
-  - **Workshop:** what needs you and what is running.
-  - **Ledger:** tokens, cache share, cost and budget.
-  - **Paradigm Context:** open tasks, decisions and lore for the focused project.
-  - **Neurons and Constellation:** optional, if you run those tools.
-- **Voice.** Speak to a session and hear short replies. Speech is processed on the Mac, and the audio never leaves it.
-
-Requirements:
-
-- An Apple silicon Mac with macOS 15 or later and System Integrity Protection on. Intel Macs, Windows and Linux are not supported in 8.0.
-- Node 24 or later. Gnomon itself runs on its own pinned Node inside the app.
-- Claude Code from the native installer, signed in with your Claude subscription. Gnomon refuses API-key billing.
-- Touch ID or your login password.
-
-Known limitation: the Mac helper doesn't yet check which program is calling it. Another program running as you could start it and ask it to sign, but every signature it makes still needs your Touch ID or password.
-
-Design: [docs/specs/gnomon.md](https://github.com/ascend42/a-paradigm/blob/main/docs/specs/gnomon.md).
 
 ## The CLI and the MCP server
 

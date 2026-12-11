@@ -50,6 +50,7 @@ describe.skipIf(process.platform === 'win32')('check-gnomon-published', () => {
     const r = run(stubNpm({ e404: true }));
     expect(r.status).toBe(1);
     expect(r.stderr).toMatch(/is not on npm/);
+    expect(r.stderr).toMatch(/ascend42\/a-gnomon/);
   });
   it('fails closed with npm\'s own error on anything else', () => {
     const r = run(stubNpm({ broken: true }));

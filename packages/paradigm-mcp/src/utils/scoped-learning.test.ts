@@ -8,6 +8,7 @@ import * as fs from 'fs';
 import * as path from 'path';
 import * as os from 'os';
 import { createHash } from 'crypto';
+import { createRequire } from 'module';
 
 const shared = vi.hoisted(() => {
   /* eslint-disable @typescript-eslint/no-require-imports */
@@ -34,7 +35,7 @@ import {
   resetLearningStoreCaches,
   readLearningRows,
 } from './learning-stores.js';
-import { repoIdOf, repoIdSegment } from './repo-id.js';
+import { GNOMON_REPO_ID, repoIdOf, repoIdSegment } from './repo-id.js';
 import { recordJournalEntry } from './journal-loader.js';
 import { autoPromoteJournalEntries, gatedPromoteJournalEntry, getNominationStats } from './nomination-engine.js';
 import { loadNotebookEntries } from './notebook-loader.js';
@@ -344,8 +345,6 @@ describe('no repo home (F4)', () => {
 });
 
 describe('repoIdOf parity with gnomon', () => {
-  const gnomonSrc = path.resolve(__dirname, '../../../gnomon/src/kernel/supervisor/local-session.ts');
-
   it('uses project.yaml repoId when present', () => {
     fs.mkdirSync(path.join(root, '.gnomon'), { recursive: true });
     fs.writeFileSync(path.join(root, '.gnomon', 'project.yaml'), 'name: x\nrepoId: "gh:acme/widgets"\n', 'utf8');
@@ -375,13 +374,25 @@ describe('repoIdOf parity with gnomon', () => {
     expect(repoIdOf(root)).toBe(expected);
   });
 
-  it('matches the gnomon source algorithm (regex and fallback format)', () => {
-    if (!fs.existsSync(gnomonSrc)) return; // published-package checkouts carry no gnomon source
-    const src = fs.readFileSync(gnomonSrc, 'utf8');
-    const fn = src.slice(src.indexOf('export function repoIdOf('), src.indexOf('export function repoIdOf(') + 900);
-    expect(fn).toContain(String.raw`/^repoId:\s*['"]?([A-Za-z0-9._:/-]{1,128})['"]?\s*$/m`);
-    expect(fn).toContain("path.join(cwd, '.gnomon', 'project.yaml')");
-    expect(fn).toContain("fs.realpathSync(cwd)");
-    expect(fn).toContain(".digest('hex').slice(0, 16)}`");
+  it('matches the contract in @a-company/gnomon/seam.json (pattern, fallback, vectors)', () => {
+    // The pinned gnomon must ship seam.json (8.2.6 and later): no silent skip.
+    const seam = JSON.parse(fs.readFileSync(createRequire(__filename).resolve('@a-company/gnomon/seam.json'), 'utf8'));
+    expect(seam.schema).toBe('gnomon-seam:v1');
+    const spec = seam.repoId;
+    expect(spec.file).toBe('.gnomon/project.yaml');
+    expect(spec.pattern).toBe(GNOMON_REPO_ID.source);
+    expect(spec.flags).toBe(GNOMON_REPO_ID.flags);
+    expect(spec.fallback).toEqual({ prefix: 'path:', digest: 'sha256', of: 'realpath(cwd)', hexChars: 16 });
+    expect(spec.vectors.length).toBeGreaterThan(0);
+    const yaml = path.join(root, '.gnomon', 'project.yaml');
+    const fallback = `path:${createHash('sha256').update(fs.realpathSync(root)).digest('hex').slice(0, 16)}`;
+    for (const v of spec.vectors as { projectYaml: string | null; repoId: string | null }[]) {
+      fs.rmSync(path.join(root, '.gnomon'), { recursive: true, force: true });
+      if (v.projectYaml !== null) {
+        fs.mkdirSync(path.dirname(yaml), { recursive: true });
+        fs.writeFileSync(yaml, v.projectYaml, 'utf8');
+      }
+      expect(repoIdOf(root), JSON.stringify(v.projectYaml)).toBe(v.repoId ?? fallback);
+    }
   });
 });

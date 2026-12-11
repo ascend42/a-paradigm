@@ -26,7 +26,7 @@ audit:
   - "docs/warpline/index.html, system.html, pov.html (July): load Google Fonts; claims run ahead of testing. Not served, not linked."
   - "docs/warpline-overview.html (October): self-contained, already upfront ('Roughly how far is left'). The better source for Warpline."
   - "packages/site + .atelier/systems/site (parked): pill chips, an eyebrow label written 19 times, bordered cards; text.muted fails AA in all four palettes. Its symbol hues are kept."
-  - ".atelier/systems/gnomon: papercraft and phosphor tokens used verbatim inside the Gnomon plate."
+  - ".atelier/systems/gnomon (moved to ascend42/a-gnomon in the Gnomon split): papercraft and phosphor tokens used verbatim inside the Gnomon plate."
   - "README.md: the structure, determinism, calibration order; the source of the draft copy."
   - "GitHub Pages is not enabled on ascend42/a-paradigm (API 404, checked 2026-11-23)."
 

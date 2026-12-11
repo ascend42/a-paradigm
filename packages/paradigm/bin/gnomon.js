@@ -1,51 +1,37 @@
 #!/usr/bin/env node
 // @symbol #gnomon-shim
 //
-// `gnomon` from @a-company/paradigm (T-2026-10-21-030 M3, T-2026-10-21-031 M4; TD-2026-10-21-758). npm does not link a
-// dependency's bins on a global install, so paradigm carries this shim. It NEVER runs Gnomon on the user's Node: it
-// resolves @a-company/gnomon and its @a-company/gnomon-darwin-<arch> platform package, installs (or upgrades) the
-// signed Gnomon.app from that package's zip into /Applications or ~/Applications (gnomon-app.js ensureApp: pinned
-// zip hash, codesign, atomic swap, a lock), then launches the INSTALLED app (gnomon-app.js launchApp). node:
-// built-ins only; nothing of the kernel is ever imported here (Gnomon runs on the app's bundled Node). Off macOS,
-// or when npm skipped the darwin platform package, it prints one plain line and exits non-zero: Gnomon runs on macOS
-// only in 8.0. Gnomon 8.0 ships for Apple silicon Macs only (TD-2026-10-22-310): @a-company/gnomon-darwin-arm64 is the
-// one platform package, and an Intel Mac gets UNSUPPORTED_INTEL. The arch is the MAC's, not Node's: an x64 Node under
-// Rosetta on Apple silicon still gets the arm64 app (macArch).
-// Aegis M3 medium 3: every resolved package is realpath'd and must sit where THIS paradigm's install put it (its own
-// node_modules, the node_modules it was hoisted into, or the monorepo workspace in dev) and carry the expected name;
-// a package planted higher in the path or reached through NODE_PATH is refused.
-import { spawnSync } from 'node:child_process';
-import { existsSync, readFileSync, realpathSync } from 'node:fs';
+// `gnomon` from @a-company/paradigm, a trampoline (D5, gnomon-split cut plan v2 section 4.2). npm does not link a
+// dependency's bins on a global install, so paradigm keeps this bin; the installer and launcher live in
+// @a-company/gnomon (launcher/launch.js and its sibling launcher/gnomon-app.js). node: built-ins only, and a single
+// dynamic module load, of the checked launcher path:
+//   1. read paradigm's exact pin on @a-company/gnomon from its own package.json;
+//   2. resolve @a-company/gnomon inside THIS paradigm's install (allowedRoots / resolveOwned, Aegis M3 medium 3);
+//   3. its version must equal the pin;
+//   4. each of <realpath gnomon>/launcher/launch.js and launcher/gnomon-app.js must be a regular file (not a
+//      symlink) whose realpath is exactly that path, so a launcher/ folder symlinked elsewhere, even to another
+//      folder inside gnomon, is refused;
+//   5. load launch.js; 6. its LAUNCHER_API must be an id this paradigm accepts, and it must export a launch function;
+//   7. exit with launch(argv).
+// The path checks in steps 2-4 are the trust boundary. The LAUNCHER_API check in step 6 is a compatibility check, not
+// a security control: code that passed steps 2-4 can claim any id.
+// findLauncher's result is frozen, so nothing between the checks and the load can repoint found.launcher.
+// Missing gnomon: the REINSTALL line, exit 69. Any refusal, or a launcher that fails to load: one line, exit 69.
+// launch throwing, rejecting, or resolving anything but an integer 0..255: one line, exit 70. No stack trace reaches
+// the user.
+import { existsSync, lstatSync, readFileSync, realpathSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
-import { appInstallDir, compiledAppZipPin, ensureApp, launchApp, ShimRefused } from './gnomon-app.js';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 
-export const UNSUPPORTED = 'Gnomon runs on macOS only in 8.0; Windows and Linux are planned';
-export const UNSUPPORTED_INTEL = 'Gnomon 8.0 runs on Apple silicon Macs; Intel support is planned.';
+export const ACCEPTED_LAUNCHER_APIS = Object.freeze(['gnomon-launcher:v1']);
 export const EXIT_UNSUPPORTED = 69; // EX_UNAVAILABLE
-export const EXIT_REFUSED = 77; // EX_NOPERM: the app could not be installed or verified
-
-const REINSTALL = 'Gnomon is not installed beside paradigm; reinstall with: npm i -g @a-company/paradigm';
-/** One sysctl value, '' when the key does not exist (an Intel Mac has no hw.optional.arm64) or sysctl fails. */
-function sysctl(name) {
-  try {
-    const r = spawnSync('/usr/sbin/sysctl', ['-in', name], { encoding: 'utf8', timeout: 5000 });
-    return r.status === 0 ? String(r.stdout ?? '').trim() : '';
-  } catch {
-    return '';
-  }
-}
-
-/**
- * The Mac's arch, which is not always Node's: an x64 Node running under Rosetta 2 on Apple silicon reports
- * process.arch 'x64', but the Mac is arm64 (sysctl.proc_translated is 1 for a translated process; hw.optional.arm64 is
- * 1 on Apple silicon hardware whatever the process). Only a genuine Intel Mac comes back 'x64'. `read` is for tests.
- */
-export function macArch({ arch = process.arch, read = sysctl } = {}) {
-  if (arch !== 'x64') return arch;
-  return read('sysctl.proc_translated') === '1' || read('hw.optional.arm64') === '1' ? 'arm64' : 'x64';
-}
+export const EXIT_SOFTWARE = 70; // EX_SOFTWARE: the launcher failed while running
+const GNOMON = '@a-company/gnomon';
+const HOW = 'the way you installed it: npm i -g @a-company/paradigm (global) or npm i @a-company/paradigm (in your project)';
+const HINT = `reinstall paradigm ${HOW}`;
+const REINSTALL = `Gnomon is not installed beside paradigm; ${HINT}`;
+const LAUNCHER_FILES = Object.freeze(['launch.js', 'gnomon-app.js']);
 
 const real = (p) => {
   try {
@@ -56,11 +42,7 @@ const real = (p) => {
 };
 const within = (file, root) => file.startsWith(root.endsWith(path.sep) ? root : root + path.sep);
 
-/**
- * The directories this paradigm's own install may hold its dependencies in (all realpath'd): `<paradigm>/node_modules`
- * (nested, as a global install does), the node_modules paradigm itself sits in (hoisted, a local install), and in the
- * monorepo the workspace's node_modules and packages/ (dev).
- */
+/** Where this paradigm's install may hold its dependencies (realpath'd): its node_modules, the one it is hoisted into, the workspace in dev. */
 export function allowedRoots(paradigmRoot) {
   const roots = [path.join(paradigmRoot, 'node_modules')];
   const parent = path.dirname(paradigmRoot);
@@ -93,80 +75,52 @@ function resolveOwned(name, from, roots) {
   } catch {
     return { refused: `${pj} is not readable JSON; refused` };
   }
-  if (pkg.name !== name) return { refused: `${pj} is not ${name}; refused` };
+  if (pkg?.name !== name) return { refused: `${pj} is not ${name}; refused` };
   return { pj, pkg };
 }
 
-/**
- * Where this paradigm's gnomon packages are, or why Gnomon cannot run here. `from` is the file resolution starts at
- * (this shim); its package root (bin/..) bounds where the resolved packages may live.
- * @returns {{ ok: true, gnomonPackage: string, platformPackage: string, version: string } | { ok: false, message: string }}
- */
-export function resolveGnomon({ platform = process.platform, arch = platform === 'darwin' ? macArch() : process.arch, nodeArch = process.arch, from = fileURLToPath(import.meta.url) } = {}) {
-  if (platform !== 'darwin') return { ok: false, message: UNSUPPORTED };
-  if (arch === 'x64') return { ok: false, message: UNSUPPORTED_INTEL }; // Apple silicon only in 8.0 (TD-2026-10-22-310)
-  if (arch !== 'arm64') return { ok: false, message: UNSUPPORTED };
+/** The checked launcher path, or { refused } (steps 1-4), frozen. `from` is this file (tests point it into a fixture tree). */
+export function findLauncher(from = fileURLToPath(import.meta.url)) {
+  return Object.freeze(checkLauncher(from));
+}
+
+function checkLauncher(from) {
   const paradigmRoot = real(path.resolve(path.dirname(from), '..'));
-  const roots = allowedRoots(paradigmRoot);
-  const g = resolveOwned('@a-company/gnomon', from, roots);
-  if (!g) return { ok: false, message: REINSTALL };
-  if (g.refused) return { ok: false, message: g.refused };
-  const pkgJson = g.pj;
-  // resolved FROM the gnomon package: the platform package is its optional dependency, not paradigm's
-  const p = resolveOwned(`@a-company/gnomon-darwin-${arch}`, pkgJson, [...roots, real(path.join(path.dirname(pkgJson), 'node_modules'))]);
-  if (!p) {
-    // npm filters optional dependencies by NODE's arch, so an x64 Node under Rosetta skipped the arm64 package
-    if (nodeArch !== arch) return { ok: false, message: `this Node is ${nodeArch} (Rosetta), so npm skipped @a-company/gnomon-darwin-${arch}; install an ${arch} Node, then reinstall with: npm i -g @a-company/paradigm` };
-    return { ok: false, message: UNSUPPORTED };
-  }
-  if (p.refused) return { ok: false, message: p.refused };
-  const version = g.pkg.version;
-  if (typeof version !== 'string' || p.pkg.version !== version) return { ok: false, message: `@a-company/gnomon ${version} and @a-company/gnomon-darwin-${arch} ${p.pkg.version} do not match; reinstall with: npm i -g @a-company/paradigm` };
-  return { ok: true, gnomonPackage: path.dirname(pkgJson), platformPackage: path.dirname(p.pj), version };
-}
-
-const say = (line) => process.stderr.write(`gnomon: ${line}\n`);
-
-function report(e) {
-  if (e.step === 'installing') say(`installing Gnomon ${e.to} in ${e.dir} ...`);
-  else if (e.step === 'upgrading') say(`updating Gnomon ${e.from} to ${e.to} in ${e.dir} ...`);
-  else if (e.step === 'upgraded') say(`Gnomon ${e.version} is installed. If Gnomon was open, quit it (Cmd-Q) and run gnomon again to use it.`);
-  else if (e.step === 'rejected') say(`${e.app} failed verification (${e.why}); it was NOT opened and was moved to ${e.movedTo}. Reinstalling Gnomon from the verified package.`);
-  else if (e.step === 'discarded') say(`discarded ${e.app}, an interrupted install's copy that failed verification (${e.why})`);
-  else if (e.step === 'reinstalled') say(`Gnomon ${e.version} is reinstalled.`);
-}
-
-/**
- * The whole `gnomon` command: resolve, install or upgrade the app, launch it. Resolves to the exit code. `o` is for
- * tests only (the CLI below passes nothing, so the codesign verifier and the real install dir always apply).
- */
-export async function run(args, o = {}) {
-  const platform = o.platform ?? process.platform;
-  const arch = o.arch ?? (platform === 'darwin' ? macArch() : process.arch);
-  const r = (o.resolve ?? resolveGnomon)({ platform, arch, ...(o.nodeArch ? { nodeArch: o.nodeArch } : {}), ...(o.from ? { from: o.from } : {}) });
-  if (!r.ok) {
-    process.stderr.write(`${r.message}\n`);
-    return EXIT_UNSUPPORTED;
-  }
+  let pin;
   try {
-    const sha256 = compiledAppZipPin(r.gnomonPackage, r.version, arch);
-    const installed = await ensureApp({
-      zip: path.join(r.platformPackage, 'Gnomon.app.zip'),
-      sha256,
-      version: r.version,
-      installDir: o.installDir ?? appInstallDir(),
-      onEvent: report,
-      ...(o.verifyApp ? { verifyApp: o.verifyApp } : {}),
-    });
-    return await launchApp(installed, args, { ...(o.verifyApp ? { verifyApp: o.verifyApp } : {}), ...(o.open ? { open: o.open } : {}) });
-  } catch (e) {
-    if (e instanceof ShimRefused) {
-      say(e.message);
-      return EXIT_REFUSED;
-    }
-    say(e instanceof Error ? e.message : String(e));
-    return 70;
+    pin = JSON.parse(readFileSync(path.join(paradigmRoot, 'package.json'), 'utf8')).dependencies?.[GNOMON];
+  } catch {
+    /* reported below */
   }
+  if (typeof pin !== 'string' || !/^\d+\.\d+\.\d+(-[0-9A-Za-z.-]+)?$/.test(pin)) return { refused: `paradigm's package.json pins no exact ${GNOMON} version; ${HINT}` };
+  const g = resolveOwned(GNOMON, from, allowedRoots(paradigmRoot));
+  if (!g) return { refused: REINSTALL };
+  if (g.refused) return g;
+  if (g.pkg.version !== pin) return { refused: `${GNOMON} is ${g.pkg.version}, but this paradigm needs ${pin}; ${HINT}` };
+  const gnomonRoot = path.dirname(g.pj); // g.pj is realpath'd, so this is <realpath gnomon>
+  for (const file of LAUNCHER_FILES) {
+    const want = path.join(gnomonRoot, 'launcher', file);
+    let st;
+    try {
+      st = lstatSync(want);
+    } catch {
+      return { refused: `${GNOMON} ${pin} has no launcher/${file}; ${HINT}` };
+    }
+    if (!st.isFile() || real(want) !== want) return { refused: `${want} is not a regular file inside ${gnomonRoot}; refused` };
+  }
+  const launcher = path.join(gnomonRoot, 'launcher', 'launch.js');
+  return { launcher };
+}
+
+/** The first line of an error, for a one-line report. */
+function firstLine(e) {
+  let text;
+  try {
+    text = e instanceof Error ? `${e.name}: ${e.message}` : String(e);
+  } catch {
+    text = 'an unprintable error';
+  }
+  return String(text).split('\n')[0].trim() || 'an unknown error';
 }
 
 const isMain = (() => {
@@ -177,8 +131,35 @@ const isMain = (() => {
   }
 })();
 
+const fail = (line, code) => {
+  process.stderr.write(`${line}\n`);
+  process.exitCode = code;
+};
+
 if (isMain) {
-  run(process.argv.slice(2)).then((code) => {
-    process.exitCode = code;
-  });
+  const found = findLauncher();
+  if (found.refused) fail(found.refused, EXIT_UNSUPPORTED);
+  else {
+    let m = null;
+    try {
+      m = await import(pathToFileURL(found.launcher).href);
+    } catch (e) {
+      fail(`${found.launcher} failed to load (${firstLine(e)}); ${HINT}`, EXIT_UNSUPPORTED);
+    }
+    if (m === null) {
+      /* reported above */
+    } else if (!ACCEPTED_LAUNCHER_APIS.includes(m.LAUNCHER_API)) {
+      fail(`${found.launcher} speaks launcher API ${String(m.LAUNCHER_API)}, not one this paradigm accepts (${ACCEPTED_LAUNCHER_APIS.join(', ')}); update paradigm ${HOW}`, EXIT_UNSUPPORTED);
+    } else if (typeof m.launch !== 'function') {
+      fail(`${found.launcher} exports no launch function; ${HINT}`, EXIT_UNSUPPORTED);
+    } else {
+      try {
+        const code = await m.launch(process.argv.slice(2));
+        if (Number.isInteger(code) && code >= 0 && code <= 255) process.exitCode = code;
+        else fail(`gnomon's launcher returned ${typeof code === 'number' ? String(code) : typeof code}, not an exit code from 0 to 255`, EXIT_SOFTWARE);
+      } catch (e) {
+        fail(`gnomon's launcher failed: ${firstLine(e)}`, EXIT_SOFTWARE);
+      }
+    }
+  }
 }

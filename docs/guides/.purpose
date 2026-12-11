@@ -3,7 +3,7 @@ description: >-
   User-facing guides, linked from CLAUDE.md and the README: install and setup
   (quick-start.md, mcp-setup.md), agents and decisions (agents.md,
   decisions.md), upgrades (v6-migration.md, sentinel-upgrade.md), University
-  (university.md), Symphony (symphony-quickstart.md), Gnomon field runs
-  (gnomon-dogfood.md, gnomon-loops-field-run.md) and Warpline runbooks
+  (university.md), Symphony (symphony-quickstart.md) and Warpline runbooks
   (warpline-project-setup.md, warpline-field-test-runbook.md,
-  warpline-multi-instance-demo.md). Markdown only, no code.
+  warpline-multi-instance-demo.md). Gnomon's guides moved to ascend42/a-gnomon. Markdown only, no
+  code.

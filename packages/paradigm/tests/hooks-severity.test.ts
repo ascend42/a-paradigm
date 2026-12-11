@@ -188,7 +188,7 @@ describe('nested generated state is not source', () => {
     'packages/paradigm/.paradigm/events/compliance-history.jsonl',
     'packages/paradigm/.paradigm/events/team-funnel.jsonl',
     'packages/paradigm/.paradigm/events/postflight-liveness.jsonl',
-    'packages/gnomon/.warpline/refs/selvage',
+    'packages/app/.warpline/refs/selvage',
   ];
   function run(files: string[]): string {
     const root = orchProject('none');
@@ -206,7 +206,7 @@ echo "generated=$PARADIGM_GENERATED_ONLY source=$SOURCE_COUNT"; echo "$ADVISORY"
     expect(out).not.toContain('(orchestration)');
   });
   it('real source beside nested state still counts (control)', () => {
-    const out = run([...NESTED, 'packages/gnomon/src/a.ts']);
+    const out = run([...NESTED, 'packages/app/src/a.ts']);
     expect(out).toContain('generated=false source=1');
   });
 });

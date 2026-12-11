@@ -1,6 +1,6 @@
 # Paradigm plugin: the MCP launcher (plugins/paradigm/scripts/paradigm-mcp-launch.cjs) and the shell hooks on
-# Windows and Linux (PR #63). General CI (paradigm-ci.yml) runs on ubuntu only (Gnomon's CI lives in ascend42/a-gnomon),
-# so this is the Windows test bed for the plugin.
+# Windows and Linux (PR #63). General CI (paradigm-ci.yml) runs on ubuntu only, so this is the Windows test bed for
+# the plugin.
 #
 # On Windows the hooks run through Git Bash, as Claude Code runs plugin hooks with bash: the hook suites spawn
 # PARADIGM_TEST_BASH (packages/paradigm/src/test-shell-utils.ts). The launcher suite starts real cmd.exe through

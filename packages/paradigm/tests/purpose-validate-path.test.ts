@@ -135,7 +135,7 @@ describe('paradigm purpose validate — release/build output is skipped', () => 
     if (!hasGit) return;
     spawnSync('git', ['init', '-q'], { cwd: repo });
     // Inside git, .gitignore is the authority (a tracked release/ source dir
-    // would be kept); the gnomon release output is gitignored like this.
+    // would be kept); a package's release output is gitignored like this.
     fs.writeFileSync(path.join(repo, '.gitignore'), 'pkg/release/\nout-*/\n');
     const r = await runValidate(repo);
     expect(r.out).toMatch(/Found 1 purpose file/);

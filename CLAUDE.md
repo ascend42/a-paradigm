@@ -47,14 +47,14 @@ Use these prefixes in documentation and commits:
 
 ## Running tests
 
-- `npm run test:gnomon` is the default Gnomon run. Real-Chrome tests skip in it.
-- Run `npm run test:browser` before a GUI, board or CSP PR. It runs every real-Chrome test (`GNOMON_BROWSER_TESTS=1`).
-- `npm run test:perf` runs the speed falsifiers on demand. They are not in CI.
-- CI path-filters by package: `.github/workflows/gnomon.yml` (the Chrome board jobs and P12 run only for GUI, board or CSP paths, and on every push to `main`) and `.github/workflows/paradigm-ci.yml` (paradigm, paradigm-mcp, sentinel, warpline, root typecheck).
+- `npm test` runs the CLI suite (`@a-company/paradigm`) and Warpline (built first). Run one package with `npm run test:cli`, `npm run test:warpline`, or `npx vitest run <file>` inside the package.
+- `npm run typecheck` checks paradigm-mcp, paradigm and sentinel.
+- CI path-filters by package in `.github/workflows/paradigm-ci.yml`: sentinel, paradigm-mcp, paradigm, warpline and the root typecheck each run only when their paths (or the shared root files) change.
+- Gnomon's tests, browser tests and CI live in its own repo, [ascend42/a-gnomon](https://github.com/ascend42/a-gnomon).
 
 ## UI Design Systems (Atelier)
 
-- **Gnomon console** (`packages/gnomon-gui/{src,static}`, `packages/gnomon-wrapper/static`, `packages/gnomon-mods/workshop`) is governed by `.atelier/systems/gnomon/design-system.yaml`, `.atelier/systems/gnomon/DESIGN.md` and `.atelier/systems/gnomon/specimen.html`. Gnomon is desktop-only for now.
+- Gnomon's design system (the console) now lives in [ascend42/a-gnomon](https://github.com/ascend42/a-gnomon), under `.atelier/systems/gnomon/`.
 - Find a file's system with `atelier system which <file>`. Run `atelier check <files>` on every UI change before calling it done, and have `atelier-mika` review it.
 - New UI uses the existing components and zones. A new pattern is proposed to the system first, never shipped as a one-off.
 - Warpline, Platform and the site have parked drafts in `.atelier/systems/<id>/` and are not enforced yet.

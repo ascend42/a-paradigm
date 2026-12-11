@@ -1,7 +1,6 @@
 # #audit-shipped, weekly: a new advisory against something we froze into a shipped bundle shows up without a PR.
 # Runs on main every Monday (and by hand): `audit-shipped --root` (the root and platform-ui locks, --omit=dev).
-# The `--gui` audit of the Gnomon GUI bundle moved to ascend42/a-gnomon with the Gnomon workspaces (Gnomon split
-# PR-A1). PRs run --root --dist in paradigm-ci.yml's audit-shipped job.
+# PRs run --root --dist in paradigm-ci.yml's audit-shipped job.
 name: Audit shipped (weekly)
 
 on:

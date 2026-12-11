@@ -7,8 +7,8 @@
 <!--
   Specimen for the proposed `pages` design system (.atelier/systems/pages/design-system.yaml).
   Shows: the hub's first screen, and the Paradigm page's first two sections, in light and in dark.
-  Hand-written, static, no network requests. Fonts are read from the Gnomon GUI's self-hosted
-  files (the build copies them into pages/assets/fonts/).
+  Hand-written, static, no network requests. Fonts are read from the pages' self-hosted
+  files in pages/assets/fonts/ (first copied from the Gnomon GUI's fonts).
   Every statement on it is one of three kinds, and says which:
     real          an excerpt or a fact that is in the repo today, with its path
     illustration  a drawn example of a product surface, labelled as drawn
@@ -17,16 +17,16 @@
   .paradigm/research/hero-pages/evidence-dossier.md (measured 2026-11-23) and names its source.
 -->
 <style>
-@font-face { font-family: "Fraunces"; src: url("../../../packages/gnomon-gui/static/fonts/Fraunces-opsz-wght.woff2") format("woff2"); font-weight: 400 700; font-display: swap; }
-@font-face { font-family: "JetBrains Mono"; src: url("../../../packages/gnomon-gui/static/fonts/JetBrainsMono-Regular.woff2") format("woff2"); font-weight: 400; font-display: swap; }
-@font-face { font-family: "JetBrains Mono"; src: url("../../../packages/gnomon-gui/static/fonts/JetBrainsMono-SemiBold.woff2") format("woff2"); font-weight: 600; font-display: swap; }
+@font-face { font-family: "Fraunces"; src: url("../../../pages/assets/fonts/Fraunces-latin.woff2") format("woff2"); font-weight: 400 600; font-display: swap; }
+@font-face { font-family: "JetBrains Mono"; src: url("../../../pages/assets/fonts/JetBrainsMono-Regular.woff2") format("woff2"); font-weight: 400; font-display: swap; }
+@font-face { font-family: "JetBrains Mono"; src: url("../../../pages/assets/fonts/JetBrainsMono-SemiBold.woff2") format("woff2"); font-weight: 600; font-display: swap; }
 
 /* ── tokens: the frame ─────────────────────────────────────────────────── */
 .theme[data-theme="light"] {
   --ground: #F4F4F1; --surface: #FBFBF9; --sunk: #E9E9E4;
   --ink: #17181C; --ink-2: #4B4D56; --edge: #70727B; --rule: #D3D3CC; --on-ink: #FBFBF9;
   --sym-component: #166534; --sym-flow: #6D28D9; --sym-gate: #B91C1C; --sym-signal: #854D0E; --sym-aspect: #4B5563;
-  /* plate: Gnomon by day (papercraft), values from .atelier/systems/gnomon verbatim */
+  /* plate: Gnomon by day (papercraft), values from Gnomon's design system (now in ascend42/a-gnomon, .atelier/systems/gnomon) verbatim */
   --g-ground: #EDE8DC; --g-sheet: #F8F5EE; --g-ink: #16150F; --g-sec: #5A5850; --g-edge: #2A2925; --g-on-ink: #F8F5EE;
   --g-shadow: 4px 4px 0 #2A2925;
 }

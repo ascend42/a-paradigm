@@ -70,7 +70,7 @@ function loadInstructionFiles(rootDir: string): { name: string; content: string;
 /**
  * Recursively find directories that contain at least one source file.
  * Skips common non-source directories, and gitignored ones (build and release
- * output such as packages/gnomon/release/Gnomon.app is never source). Outside
+ * output such as a gitignored pkg/release/App.app is never source). Outside
  * a git work tree, release/ is skipped by name.
  */
 function findSourceDirs(dir: string, extensions: string[], projectFiles: ProjectFileList): Set<string> {

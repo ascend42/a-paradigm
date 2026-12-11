@@ -4,10 +4,9 @@ description: >-
   .purpose with its symbols; this file only maps the folders. Paradigm CLI and
   MCP: paradigm/, paradigm-mcp/, paradigm-vscode/, logger/, runtime/. Symbol and
   file cores: purpose/core, premise/core, portal/, probe/, university-core/ and
-  the university/ content pack. Gnomon (the 8.0 kernel and Mac app): gnomon/,
-  gnomon-contracts/, gnomon-gui/, gnomon-wrapper/, gnomon-helper/,
-  gnomon-local/, gnomon-voice/, gnomon-mod-sdk/, gnomon-mods/ and the
-  gnomon-darwin-arm64/ platform package. Warpline: warpline/ and
+  the university/ content pack. Gnomon's packages moved to their own repo,
+  ascend42/a-gnomon; paradigm/ consumes the published @a-company/gnomon.
+  Warpline: warpline/ and
   warpline-action/. Sentinel: sentinel/, sentinel-rs/, sentinel-web/. Also
   conductor/ and the site/. Build order is in the root package.json
-  (build:core, build:gnomon, build:packages, build:cli).
+  (build:core, build:packages, build:cli).
