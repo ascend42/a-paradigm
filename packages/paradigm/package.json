@@ -35,7 +35,7 @@
     "prepublishOnly": "node scripts/check-gnomon-published.mjs && npm run build"
   },
   "dependencies": {
-    "@a-company/gnomon": "8.2.5",
+    "@a-company/gnomon": "8.2.6",
     "@modelcontextprotocol/sdk": "^1.32.2",
     "chalk": "^5.3.0",
     "commander": "^11.1.0",
