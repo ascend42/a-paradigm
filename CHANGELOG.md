@@ -5,6 +5,17 @@ All notable changes to Paradigm will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [8.2.7] — 2026-12-11
+
+**Gnomon now lives in its own repository, ascend42/a-gnomon** (https://github.com/ascend42/a-gnomon). Installing Paradigm still installs Gnomon, and the `gnomon` command works as before. Paradigm pins `@a-company/gnomon` 8.2.6, the first Gnomon release from a-gnomon; its changes are in a-gnomon's CHANGELOG. A fresh install audits at 0 vulnerabilities. Warpline is unchanged at 0.3.3.
+
+### Changed
+- **`gnomon` hands off to Gnomon's own launcher** (`#gnomon-shim`). Paradigm's `gnomon` command is now a short trampoline: it finds `@a-company/gnomon` inside this Paradigm install, checks it is exactly the pinned version, checks that `launcher/launch.js` is a regular file inside that package, loads it, and runs it. The installer and launcher moved into `@a-company/gnomon`. A missing, mismatched or tampered Gnomon is refused with one line and exit 69, naming how to reinstall (global or in your project).
+- **Gnomon's code, docs, design system, scripts and CI left this repository** (`#gnomon-split`). Every Gnomon package, its docs, its Atelier system and sessions, its release scripts and `gnomon.yml` moved to a-gnomon with their history. `.paradigm/gnomon-split-manifest.json` lists every lore entry, decision and task that moved or was copied. README and CLAUDE.md link to a-gnomon.
+- **`npm run gnomon:bump <version>`** (`#gnomon-bump`, new) sets the Gnomon pin in paradigm and paradigm-mcp and updates the lock. It refuses a version that is not on npm or whose package has no launcher.
+- **The release preflight reads the workspace folders that exist** (`#release-publish`) and requires every external `@a-company` dependency to be an exact pin, the same everywhere, and already on npm. `audit-shipped` no longer has the Gnomon GUI mode (`#audit-shipped`).
+- **The repoId parity check reads Gnomon's published contract** (`#repo-id`). It compares Paradigm's `repoIdOf` with `@a-company/gnomon/seam.json` (pattern, fallback and test vectors) instead of reading Gnomon's source, and no longer passes silently when the source is absent.
+
 ## [8.2.6] — 2026-12-04
 
 **A security fix: Paradigm no longer ships its own frozen copies of glob and minimatch.** Paradigm 8.2.5 and earlier carried vulnerable copies of both inside its built files, where `npm audit` can't see them, so a clean audit said nothing about them. Paradigm now loads glob, minimatch and js-yaml from `node_modules` like any other dependency, and a new check fails CI, the release and the Gnomon publish if anything we ship inlines a third-party package again. Upgrade; a fresh install of 8.2.6 audits at 0. Gnomon is unchanged at 8.2.5, and Warpline at 0.3.3.
