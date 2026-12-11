@@ -1,0 +1,34 @@
+id: L-2026-12-11-ascend-213940-001
+type: milestone
+timestamp: '2026-12-11T21:39:40.119Z'
+author: ascend
+agent:
+  provider: anthropic
+  model: claude-opus-4-6
+title: 'Gnomon split step 10: PR-A2 merged (#181), Gnomon removed from a-paradigm'
+summary: 'PR #181 merged at 35eab2b67. The gnomon bin is the D5 trampoline into @a-company/gnomon 8.2.6''s launcher; every Move path and 269 G lore/decision records were deleted; .paradigm/gnomon-split-manifest.json was written; the repoId parity test checks seam.json; release.mjs reads workspace folders; audit-shipped dropped --gui; new npm run gnomon:bump. 136 G tasks were moved to ~/Backups/gnomon-split/a-paradigm-g-tasks, and about 4.7 GB of local packages/gnomon* leftovers were deleted. Tag gnomon-split-base was pushed at 3cb593bea. CI green; paradigm 1457 and paradigm-mcp 1231 tests pass.'
+symbols_touched:
+  - '#gnomon-shim'
+  - '#gnomon-bump'
+  - '#repo-id'
+  - '#release-publish'
+  - '#audit-shipped'
+  - '#check-gnomon-published'
+symbols_created:
+  - '#gnomon-bump'
+commit: 35eab2b67
+learnings:
+  - npm install after a lock-only pin bump did not reify the new version in node_modules; npm ci did. Run npm ci after gnomon:bump before testing.
+  - Running the trampoline locally (gnomon --version) updates the installed Gnomon.app in /Applications; expected launcher behaviour.
+verification:
+  status: pass
+  details:
+    ci: 'all checks green on #181'
+    local: paradigm 1457, paradigm-mcp 1231, typecheck, build
+tags:
+  - gnomon-split
+  - release-prep
+git_context:
+  ref: 35eab2b67f88a62dbc7edf9d13321282326bddf5
+  branch: main
+  dirty: true
