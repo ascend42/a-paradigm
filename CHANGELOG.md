@@ -5,6 +5,14 @@ All notable changes to Paradigm will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [8.2.8] — 2026-12-13
+
+**`paradigm shift` and `paradigm sync` no longer replace a CLAUDE.md you wrote, and a fresh setup passes its own `paradigm doctor`.** Both showed up setting up two new repos the same day. Paradigm now owns only the text between its markers in the instruction files it writes; everything else in those files is yours.
+
+### Fixed
+- **Your CLAUDE.md is kept** (`#managed-region`). Paradigm writes its section between `<!-- paradigm:begin -->` and `<!-- paradigm:end -->` lines in CLAUDE.md, AGENTS.md, `.windsurfrules` and the Copilot instructions, and replaces only what is between them. Text above or below is never touched. A hand-written CLAUDE.md is kept, with Paradigm's section added after it. A file an older Paradigm wrote becomes the managed section on the next sync; if you had edited it, the old copy is saved to `.paradigm/backups/` first, so move your own text outside the markers. Broken markers stop the sync for that file and say why.
+- **A fresh `paradigm shift` passes `paradigm doctor`** (`#context-audit`, `#adapter-base`, `#config-schema`). The generated instruction files pointed at `.paradigm/docs/commands.md` and `.paradigm/prompts/`, which `init` deliberately does not copy because the MCP server serves them. They now name the MCP resources (`paradigm://docs/commands`, `paradigm://prompts`). Doctor no longer reports Paradigm's own rebuildable index files as dead references, no longer reports `.paradigm/prompts/` as missing, and recognizes the `learning` and `sync` config keys. New projects get a `.paradigm/specs/.index.yaml`.
+
 ## [8.2.7] — 2026-12-11
 
 **Gnomon now lives in its own repository, ascend42/a-gnomon** (https://github.com/ascend42/a-gnomon). Installing Paradigm still installs Gnomon, and the `gnomon` command works as before. Paradigm pins `@a-company/gnomon` 8.2.6, the first Gnomon release from a-gnomon; its changes are in a-gnomon's CHANGELOG. A fresh install audits at 0 vulnerabilities. Warpline is unchanged at 0.3.3.
