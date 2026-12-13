@@ -5,6 +5,11 @@ description: |
   generation methods for its target IDE.
 
 components:
+  managed-region:
+    description: "managed-region.ts mergeManagedRegion(existing, generated) (T-2026-11-24-004 item 1): Paradigm owns only the text between `<!-- paradigm:begin … -->` and `<!-- paradigm:end -->` in single-file instruction outputs (CLAUDE.md, AGENTS.md, .windsurfrules, copilot instructions). Everything outside the markers is the user's and survives sync and shift byte for byte. No file: the region alone. A pre-marker file written by Paradigm (same first line, or a 'Run `paradigm sync…` to regenerate' footer) becomes the region once, and syncAdapter saves an edited one to .paradigm/backups/<file>.<stamp>.bak first. A hand-written file is kept, with the region appended. Broken markers: nothing is written and sync reports why. A Warpline block outside the region wins, so the file never carries two. Stable: re-merging its own output is a no-op."
+    type: utility
+    path: managed-region.ts
+    tags: [sync, claude-md, safety]
   adapter-base:
     description: Shared generation helpers — symbol table, logger spec, navigation, context sections. Names MCP-served content by resource (paradigm://docs/commands, paradigm://prompts) and generated state by its full .paradigm/ path, so a fresh shift passes doctor stale-references (T-2026-12-13-001)
     type: utility

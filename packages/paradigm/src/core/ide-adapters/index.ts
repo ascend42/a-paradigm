@@ -22,7 +22,7 @@ import { agentsAdapter } from './agents.js';
 import * as yaml from 'js-yaml';
 import { parseParadigmConfig, type ParadigmConfig } from '../paradigm-config.js';
 import { detectWarpline } from '../warpline-detect.js';
-import { preserveWarplineBlock } from './base.js';
+import { mergeManagedRegion } from './managed-region.js';
 import { loadEnforcementConfig } from '../enforcement/loader.js';
 import { CursorAdapter } from './cursor.js';
 
@@ -325,15 +325,35 @@ export function syncToIDE(
     // `warpline init`, or edited by hand) is kept byte for byte; one Paradigm no
     // longer generates (Warpline gone or opted out) is dropped.
     const existing = fs.existsSync(outputPath) ? fs.readFileSync(outputPath, 'utf8') : null;
-    const content = preserveWarplineBlock(existing, adapter.generate(files));
-    
+    // #managed-region: Paradigm replaces only the text between its markers;
+    // anything the user wrote outside them is kept (T-2026-11-24-004 item 1).
+    const merged = mergeManagedRegion(existing, adapter.generate(files));
+    if (merged.error !== undefined || merged.content === undefined) {
+      return {
+        success: false,
+        ide: ideName,
+        outputPath,
+        message: `Left ${adapter.outputPath} unchanged: ${merged.error ?? 'nothing to write'}`,
+      };
+    }
+    let backupNote = '';
+    if (merged.backup && existing !== null) {
+      // A file written by an older Paradigm, with edits: save it before it becomes the managed region.
+      const stamp = new Date().toISOString().replace(/[-:]/g, '').replace(/\..*$/, '').replace('T', '-');
+      const backupDir = path.join(rootDir, '.paradigm', 'backups');
+      fs.mkdirSync(backupDir, { recursive: true });
+      const backupPath = path.join(backupDir, `${path.basename(adapter.outputPath)}.${stamp}.bak`);
+      fs.writeFileSync(backupPath, existing, 'utf8');
+      backupNote = ` (previous version saved to ${path.relative(rootDir, backupPath)}; move anything you wrote by hand outside the paradigm markers)`;
+    }
+
     // Write file
-    fs.writeFileSync(outputPath, content, 'utf8');
+    fs.writeFileSync(outputPath, merged.content, 'utf8');
     return {
       success: true,
       ide: ideName,
       outputPath,
-      message: `Generated ${adapter.outputPath}`,
+      message: `Generated ${adapter.outputPath}${backupNote}`,
     };
   } catch (error) {
     return {

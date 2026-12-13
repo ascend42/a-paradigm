@@ -9,7 +9,7 @@ components:
       shift-fresh-doctor.test.ts (T-2026-12-13-001): runs the real CLI from source (tsx) in an empty git folder with an
       isolated HOME, `paradigm shift --no-prompt --quick`, then requires the doctor setup checks to pass: no dead path
       references in generated instruction files, no unrecognized config keys (learning included), an .index.yaml in
-      every docs-class directory, and no "Prompts directory not found".
+      every docs-class directory, and no "Prompts directory not found". Also: a hand-written CLAUDE.md written before shift stays at the top, Paradigm's text sits in its managed region after it, and a second `paradigm sync claude` changes nothing (T-2026-11-24-004 item 1).
     type: test
     tags: [test, doctor, init]
   audit-shipped-tests:
