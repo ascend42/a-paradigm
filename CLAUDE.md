@@ -20,7 +20,7 @@ This top part is hand-written for this repo and kept by `paradigm sync`. Paradig
 
 ## UI Design Systems (Atelier)
 
-- Gnomon's design system (the console) now lives in [ascend42/a-gnomon](https://github.com/ascend42/a-gnomon), under `.atelier/systems/gnomon/`.
+- Gnomon's design system (the console) now lives in [ascend42/a-gnomon](https://github.com/ascend42/a-gnomon), in that repo's Atelier systems folder.
 - Find a file's system with `atelier system which <file>`. Run `atelier check <files>` on every UI change before calling it done, and have `atelier-mika` review it.
 - New UI uses the existing components and zones. A new pattern is proposed to the system first, never shipped as a one-off.
 - Warpline, Platform and the site have parked drafts in `.atelier/systems/<id>/` and are not enforced yet.
@@ -90,7 +90,7 @@ paradigm_propose_block({
   claimant: 'compliance',
   severity: 'guard',
   reason: '#payment-form imports stripe → suggested ~payment-pii aspect',
-  unblock_hint: 'Add ~payment-pii to packages/web/src/components/payment-form/.purpose, OR run `paradigm aspect stub-create rmd-<id>`'
+  unblock_hint: 'Add ~payment-pii to <package>/src/components/payment-form/.purpose, OR run `paradigm aspect stub-create rmd-<id>`'
 })
 ```
 
