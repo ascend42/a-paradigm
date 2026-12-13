@@ -1,0 +1,23 @@
+id: L-2026-12-13-ascend-184445-001
+type: milestone
+timestamp: '2026-12-13T18:44:45.871Z'
+author: ascend
+agent:
+  provider: anthropic
+  model: claude-opus-4-6
+title: 'Gnomon split steps 11-12: Paradigm 8.2.7 published, a-paradigm unfrozen'
+summary: 'Founder published Paradigm 8.2.7 (npm latest 8.2.7, Gnomon 8.2.6). Checked: a clean npm install audits at 0 vulnerabilities; paradigm 8.2.7; gnomon 8.2.6 via the trampoline; MCP initialize; a fresh global install and a global upgrade from 8.2.6 to 8.2.7 in temp prefixes, with gnomon --help running through the launcher. The Gnomon-path freeze is lifted (it was a convention with no enforcement). TD-2026-12-13-048 records the id rule and D5; a-gnomon PR #4 copies it with the same id and bytes. Seven Gnomon-only Claude Code memories were removed from a-paradigm''s project memory; byte-identical copies are in a-gnomon''s. No stale local links to a-paradigm/packages/gnomon remain. Still open: the owner pass on 71 B? tasks, and deleting the backup snapshot after 2027-01-07 (founder approval). Not checked: Intel or Linux machines.'
+symbols_touched:
+  - '#gnomon-shim'
+verification:
+  status: partial
+  details:
+    checked: npm install, global fresh and upgrade on this Mac
+    not_checked: Intel or Linux
+tags:
+  - gnomon-split
+  - release
+git_context:
+  ref: dcc1c7d8b8e83857c61e587f0b5269b7acbf7274
+  branch: main
+  dirty: true
