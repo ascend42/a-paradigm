@@ -1,47 +1,13 @@
-# a-paradigm - Claude Context
+# a-paradigm
 
 > **Paradigm** (symbol schema v2) | For Claude Code, Claude API, and Claude-native interfaces
 >
 > **Author:** Matt Canoy ([@ascend42](https://github.com/ascend42)) | **Repo:** [github.com/ascend42/a-paradigm](https://github.com/ascend42/a-paradigm) | **npm:** [@a-company/paradigm](https://www.npmjs.com/package/@a-company/paradigm) | **Plugin:** `paradigm` via Claude Code marketplace
 
-## Project Overview
+This top part is hand-written for this repo and kept by `paradigm sync`. Paradigm's generated guidance follows, between the `paradigm:begin` and `paradigm:end` markers.
 
-This project uses Paradigm for structured AI-assisted development.
-All context, symbols, and specifications live in the .paradigm/ directory.
+## Repo conventions
 
-
-## Quick Orientation
-
-```
-.paradigm/config.yaml  → Project configuration
-.paradigm/specs/       → Detailed specifications
-.paradigm/docs/        → Commands, patterns, troubleshooting
-.cursor/rules/*.mdc    → IDE instructions (if using Cursor)
-portal.yaml            → Security/auth definitions
-.paradigm/lore/        → Project timeline and history
-```
-
-## Symbol System
-
-Use these prefixes in documentation and commits:
-
-| Symbol | Meaning | Example |
-|--------|---------|---------|
-| `#` | Component | `#checkout` |
-| `$` | Flow | `$checkout-flow` |
-| `^` | Gate | `^authenticated` |
-| `!` | Signal | `!login-success` |
-| `~` | Aspect | `~audit-required` |
-
-## Conventions
-
-- Use kebab-case for all symbol IDs (feature-name, not featureName)
-- Document flows when logic spans 3+ components
-- Reference related items using symbol prefixes (# $ ^ ! ~)
-- Add descriptions to all components and gates
-- Update .purpose files when changing feature behavior
-- Keep gates minimal - one responsibility per gate
-- Use signals for side effects, not direct state mutations
 - **Logging:** Library code (packages/paradigm-mcp, packages/sentinel, etc.) — use Paradigm logger, never console.log
 - **CLI output:** CLI commands (packages/paradigm/src/commands/) — use the `packages/paradigm/src/utils/cli-output.ts` helpers (`out()`, `success()`, `warn()`, `error()`, `dim()`, `header()`, `kv()`, `json()`) for user-facing output. Raw console.log is acceptable but helpers are preferred for consistency
 
@@ -59,46 +25,7 @@ Use these prefixes in documentation and commits:
 - New UI uses the existing components and zones. A new pattern is proposed to the system first, never shipped as a one-off.
 - Warpline, Platform and the site have parked drafts in `.atelier/systems/<id>/` and are not enforced yet.
 
-## Commit Messages
-
-Use v2 symbols in commits for history tracking:
-
-### Format
-```
-type(#primary-symbol): short description
-
-- Detail with #component references
-- Gate changes: ^gate-name
-- Signals emitted: !signal-name
-
-Symbols: #symbol-a, #symbol-b, !signal-c
-```
-
-### Convention
-- **Subject**: `type(#symbol): description` — primary symbol in parens
-- **Body**: Reference affected symbols with prefixes (# $ ^ ! ~)
-- **Trailer**: `Symbols: #a, #b, !c` — machine-readable list of ALL affected symbols
-- The `Symbols:` trailer is parsed by the post-commit hook for automatic history capture
-
-### Examples
-```
-feat(#payment-form): add Apple Pay support
-
-- Add #apple-pay-button component
-- Update $checkout-flow with new payment step
-- Emit !payment-method-added signal
-- Gate: ^authenticated required
-
-Symbols: #payment-form, #apple-pay-button, $checkout-flow, !payment-method-added
-```
-
-## Agent Onboarding
-
-**First session:** Call `paradigm_status` → read `.paradigm/config.yaml` → check `portal.yaml`
-
-**Before each task:** `paradigm_ripple` for impact, `paradigm_gates_for_route` for new endpoints
-
-**Resuming:** Call `paradigm_session` (op `recover`)
+## Agent notes
 
 **Tool names:** Paradigm tools are documented as `paradigm_status`, `paradigm_ripple`, etc. When loaded as a Claude Code plugin, the same tools may appear as `plugin_paradigm_paradigm_status`, `plugin_paradigm_paradigm_ripple`, etc. Both names refer to the same tool — use whichever appears in your available tool list.
 
@@ -106,41 +33,7 @@ Symbols: #payment-form, #apple-pay-button, $checkout-flow, !payment-method-added
 
 **Adoption contracts:** Agent permission scopes declared in `.agent` files are advisory text injected into agent prompts. They represent intent and guide agent behavior — they are not wired to Claude Code's tool permission system. A "denied" scope is a recommendation, not a hard block. If hard enforcement is required, pair adoption contracts with Claude Code tool permission controls.
 
-## Before Implementing
-
-0. Call `paradigm_protocol` (op `search`) — if a protocol matches, follow it
-1. Complex task (3+ files)? → `paradigm_orchestrate_inline` mode="plan"
-2. Affects symbols? → `paradigm_ripple`
-3. Adds endpoints? → `paradigm_gates_for_route`
-
-## Automatic Enforcement (Hooks)
-
-The stop hook **BLOCKS** if source files were modified without .purpose updates.
-
-| Hook | Behavior |
-|------|----------|
-| **Stop** | Blocks on: missing .purpose, missing portal.yaml gates, stale purposes |
-| **Pre-commit** | Auto-rebuilds index — never blocks |
-| **Post-write** | Advisory reminder for .purpose coverage |
-
 **Symbol/aspect enforcement is agent-owned.** When the `compliance` archetype agent (Rune) is on the roster, he owns symbol/aspect enforcement; the framework surfaces metrics via `paradigm doctor` but does not block in his absence. Run `paradigm shift` to add Rune to the roster.
-
-**If blocked:** Update .purpose files → update portal.yaml if needed → `paradigm_reindex` → finish
-
-## Maintaining Paradigm Files
-
-**You MUST update Paradigm files when making code changes:**
-
-- Add feature → create `.purpose` in directory
-- Add protected route → update `portal.yaml` with gates
-- Add signal/event → add to `.purpose`
-- Add multi-step flow → document as `$flow`
-- Rename/delete symbol → update all references
-- Record lore via `paradigm_lore` (op `record`) for sessions modifying 3+ files
-- Use Paradigm logger (`log.component()`, `log.gate()`, etc.) for library code — never raw console.log
-- Use the `packages/paradigm/src/utils/cli-output.ts` helpers for CLI command output
-
-**Auth requires portal.yaml** if your code has JWT, role checks, ownership checks, or protected endpoints.
 
 ## Framework-Bug Protocol
 
@@ -210,26 +103,7 @@ Override events written to `.paradigm/events/overrides.jsonl` for Loid's calibra
 
 **Advanced controls:** JSONLogic predicates for `unblock_hint` (auto-clears when condition met), per-archetype override-cluster auto-coaching, and durable scope opt-out via `paradigm_optout_register` are available. Plain-string hints + manual override remain the baseline.
 
-## On-Demand Guidance
-
-Detailed guidance is available via MCP resources — load only what you need:
-
-| Topic | Resource |
-|-------|----------|
-| Logging rules & directory mapping | `paradigm://guidance/logging` |
-| Portal protocol & gate patterns | `paradigm://guidance/portal` |
-| MCP workflow & token budgets | `paradigm://guidance/mcp-workflow` |
-| Flow-first development | `paradigm://guidance/flows` |
-| Multi-agent orchestration | `paradigm://guidance/orchestration` |
-| Workspaces (multi-project) | `paradigm://guidance/workspaces` |
-| University (multi-tenant content packs + sections) | `paradigm://guidance/university` |
-| Confidence calibration | `paradigm://guidance/calibration` |
-| Session checkpoints | `paradigm://guidance/checkpoints` |
-| Navigation & task recipes | `paradigm://guidance/navigation` |
-| Component types & hierarchy | `paradigm://guidance/component-types` |
-| Troubleshooting | `paradigm://guidance/troubleshooting` |
-
-**User-facing guides** (in `docs/guides/`):
+## User-facing guides
 
 | Guide | When to read |
 |-------|--------------|
@@ -242,12 +116,178 @@ Detailed guidance is available via MCP resources — load only what you need:
 | [`docs/guides/sentinel-upgrade.md`](./docs/guides/sentinel-upgrade.md) | Sentinel incident-tracking upgrade |
 | [`docs/guides/symphony-quickstart.md`](./docs/guides/symphony-quickstart.md) | Symphony multi-agent relay |
 
+<!-- paradigm:begin — generated by `paradigm sync`; edits between these markers are replaced -->
+# a-paradigm - Claude Context
+
+## Quick Orientation
+
+```
+.paradigm/config.yaml  → Project configuration
+.paradigm/specs/       → Detailed specifications
+.paradigm/docs/        → Commands, patterns, troubleshooting
+.cursorrules           → IDE instructions (if using Cursor)
+portal.yaml            → Security/auth definitions
+.paradigm/lore/        → Project timeline and history
+```
+
+## Symbol System
+
+Use these prefixes in documentation and commits:
+
+| Symbol | Meaning | Example |
+|--------|---------|---------|
+| `#` | Component | `#checkout` |
+| `$` | Flow | `$checkout-flow` |
+| `^` | Gate | `^authenticated` |
+| `!` | Signal | `!login-success` |
+| `~` | Aspect | `~audit-required` |
+
+## Conventions
+
+- Use kebab-case for all symbol IDs (feature-name, not featureName)
+- Document flows when logic spans 3+ components
+- Reference related items using symbol prefixes (# $ ^ ! ~)
+- Add descriptions to all components and gates
+- Update .purpose files when changing feature behavior
+- Keep gates minimal - one responsibility per gate
+- Use signals for side effects, not direct state mutations
+- ALWAYS use Paradigm logger, NEVER raw console.log/print
+
+## Commit Messages
+
+Use v2 symbols in commits for history tracking:
+
+### Format
+```
+type(#primary-symbol): short description
+
+- Detail with #component references
+- Gate changes: ^gate-name
+- Signals emitted: !signal-name
+
+Symbols: #symbol-a, #symbol-b, !signal-c
+```
+
+### Convention
+- **Subject**: `type(#symbol): description` — primary symbol in parens
+- **Body**: Reference affected symbols with prefixes (# $ ^ ! ~)
+- **Trailer**: `Symbols: #a, #b, !c` — machine-readable list of ALL affected symbols
+- The `Symbols:` trailer is parsed by the post-commit hook for automatic history capture
+
+### Examples
+```
+feat(#payment-form): add Apple Pay support
+
+- Add #apple-pay-button component
+- Update $checkout-flow with new payment step
+- Emit !payment-method-added signal
+- Gate: ^authenticated required
+
+Symbols: #payment-form, #apple-pay-button, $checkout-flow, !payment-method-added
+```
+
+## Agent Onboarding
+
+**First session:** Call `paradigm_status` → read `.paradigm/config.yaml` → check `portal.yaml`
+
+**Before each task:** `paradigm_ripple` for impact, `paradigm_gates_for_route` for new endpoints
+
+**Resuming:** Call `paradigm_session` (op `recover`)
+
+## Before Implementing
+
+0. Call `paradigm_protocol` (op `search`) — if a protocol matches, follow it
+1. Complex task (3+ files)? → `paradigm_orchestrate_inline` mode="plan"
+2. Affects symbols? → `paradigm_ripple`
+3. Adds endpoints? → `paradigm_gates_for_route`
+
+## Automatic Enforcement (Hooks)
+
+Enforcement level: `balanced` with 1 per-check override. The stop hook **blocks once** for each new set of violations; the same set is advisory after that.
+
+| Hook | Behavior |
+|------|----------|
+| **Stop** | Blocks on: source changed and no Paradigm file updated; unmet blocking habits; large changes made without team orchestration. Warns on: changed source directories no .purpose documents; route code changed in a project with no portal.yaml; aspect anchors naming files that do not exist; .purpose files covering changed source but not updated; 3+ changed source files and no lore entry (projects with .paradigm/lore/); purpose-required directories with no .purpose; drifted aspect anchors (compliance agent on the roster only); gates used in code but not declared in portal.yaml, or the compliance check not running |
+| **Pre-commit** | Auto-rebuilds index — never blocks |
+| **Post-write** | Advisory reminder for .purpose coverage |
+
+**If blocked:** Update .purpose files → update portal.yaml if needed → `paradigm_reindex` → finish
+
+At any level: a `guard` remediation blocks until resolved or overridden (`paradigm override <id>`), and if the `paradigm` CLI cannot be found the hook cannot read this level, so it blocks and runs every check at its built-in default.
+
+## Maintaining Paradigm Files
+
+**You MUST update Paradigm files when making code changes:**
+
+- Add feature → create `.purpose` in directory
+- Add protected route → update `portal.yaml` with gates
+- Add signal/event → add to `.purpose`
+- Add multi-step flow → document as `$flow`
+- Rename/delete symbol → update all references
+- Record lore via `paradigm_lore` (op `record`) for sessions modifying 3+ files
+- Use Paradigm logger (`log.component()`, `log.gate()`, etc.) — never raw console.log
+
+**Auth requires portal.yaml** if your code has JWT, role checks, ownership checks, or protected endpoints.
+
+### Native Memory Hygiene
+
+Do NOT dump durable facts into native memory (`~/.claude/.../MEMORY.md`). Route them to the typed store that owns them:
+
+- **What happened** → lore via `paradigm_lore` (op `record`)
+- **A rule / tip / preference** → the habits system via `paradigm_habits` (op `add`). It is an on-demand tool: if it is not listed, call `paradigm_tool_activate({feature:'habits'})` first
+- **The "why" behind a choice** → `paradigm_decision` (op `record`)
+- **Status / plans / next steps** → tasks
+
+Native memory is for **ephemeral session scratch only**. The Steward (`paradigm memory review` / `paradigm memory sync`) keeps that native memory index lean — dedup, demote stale entries, project durable knowledge back in.
+
+## On-Demand Guidance
+
+Detailed guidance is available via MCP resources — load only what you need:
+
+| Topic | Resource |
+|-------|----------|
+| Logging rules & directory mapping | `paradigm://guidance/logging` |
+| Portal protocol & gate patterns | `paradigm://guidance/portal` |
+| MCP workflow & token budgets | `paradigm://guidance/mcp-workflow` |
+| Flow-first development | `paradigm://guidance/flows` |
+| Multi-agent orchestration | `paradigm://guidance/orchestration` |
+| Workspaces (multi-project) | `paradigm://guidance/workspaces` |
+| University (knowledge base) | `paradigm://guidance/university` |
+| Confidence calibration | `paradigm://guidance/calibration` |
+| Session checkpoints | `paradigm://guidance/checkpoints` |
+| Navigation & task recipes | `paradigm://guidance/navigation` |
+| Component types & hierarchy | `paradigm://guidance/component-types` |
+| Troubleshooting | `paradigm://guidance/troubleshooting` |
+| Docgen & the cache-aligner rule | `paradigm://guidance/docgen` |
+
+<!-- warpline:begin -->
+## Version control: Warpline
+This project uses git plus Warpline, which records the meaning of each change alongside commits. Use git as usual. Start with `warpline orient`; `warpline status` shows what changed by meaning, `warpline mirror status` shows whether the ledger is in step, `warpline health` diagnoses it. Never edit `.warpline/` by hand.
+<!-- warpline:end -->
+
 ## Directory Structure
 
 `.purpose` files exist in:
 - `packages/*`
 - `apps/*`
 
+<!-- paradigm:volatile-trailer -->
+
+## Project Status & Metadata
+
+> **Paradigm** (symbol schema v2) | For Claude Code, Claude API, and Claude-native interfaces
+>
+> **Author:** Matt Canoy ([@ascend42](https://github.com/ascend42)) | **Repo:** [github.com/ascend42/a-paradigm](https://github.com/ascend42/a-paradigm) | **npm:** [@a-company/paradigm](https://www.npmjs.com/package/@a-company/paradigm) | **Plugin:** `paradigm` via Claude Code marketplace
+
+### Project Overview
+
+This project uses Paradigm for structured AI-assisted development.
+All context, symbols, and specifications live in the .paradigm/ directory.
+
+
+- **Symbols indexed:** 1601
+
 ---
 
 *See `.paradigm/specs/` for specifications. Run `paradigm sync` to regenerate.*
+<!-- paradigm:end -->
