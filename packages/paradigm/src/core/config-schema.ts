@@ -133,6 +133,11 @@ const KNOWN_TOP_LEVEL_KEYS = new Set([
   'conventions', 'workspace', 'limits', 'ai-agent',
   'context', 'probe', 'metrics', 'classroom', 'states', 'custom-symbols',
   'docs', 'features', 'enforcement', 'model-resolution', 'integrations',
+  // scoped learning (TD-2026-10-28-820): written by init's setLearningVisibility, read by
+  // paradigm-mcp learning-commit-guard and learning-stores
+  'learning',
+  // task sync (sync.provider, sync.github.repo): read by commands/task
+  'sync',
 ]);
 
 // ============================================================================

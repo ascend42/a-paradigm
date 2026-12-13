@@ -337,11 +337,11 @@ export async function doctorCommand(options: DoctorOptions = {}): Promise<boolea
             message: 'Directory exists',
           });
         } else {
+          // init never copies prompts/: the MCP server serves them (paradigm://prompts)
           results.push({
             name: '.paradigm/prompts/',
-            status: 'missing',
-            message: 'Prompts directory not found',
-            fix: 'paradigm upgrade --all',
+            status: 'ok',
+            message: 'Served by the MCP server (paradigm://prompts)',
           });
         }
 
