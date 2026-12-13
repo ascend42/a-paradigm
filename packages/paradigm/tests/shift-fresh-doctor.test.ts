@@ -4,6 +4,7 @@
  * pointed at files init never copies (docs/commands.md and prompts/, both MCP-served),
  * at generated state before the first reindex (navigator.yaml, probe-index.json),
  * `learning:` was an unrecognized config key, and specs/ had no .index.yaml.
+ * Also: a hand-written CLAUDE.md survives shift (T-2026-11-24-004 item 1).
  * Runs the real CLI from source in an empty folder with an isolated HOME.
  */
 import { spawnSync } from 'node:child_process';
@@ -19,6 +20,7 @@ import { validateConfig } from '../src/core/config-schema.js';
 const CLI = path.resolve(__dirname, '..', 'src', 'index.ts');
 // tsx is a devDependency of this package; resolve it here, not from the temp project.
 const TSX = pathToFileURL(createRequire(__filename).resolve('tsx')).href;
+const HAND_WRITTEN = '# My project\n\nRead the design brief before anything else.\n';
 let root: string;
 let home: string;
 
@@ -37,6 +39,7 @@ beforeAll(() => {
   fs.mkdirSync(root);
   fs.mkdirSync(home);
   spawnSync('git', ['init', '-q'], { cwd: root });
+  fs.writeFileSync(path.join(root, 'CLAUDE.md'), HAND_WRITTEN, 'utf8');
   const r = run(['shift', '--no-prompt', '--quick']);
   expect(r.status, r.stderr).toBe(0);
 }, 180_000);
@@ -65,6 +68,16 @@ describe('a fresh paradigm shift passes its own doctor', () => {
       if (fs.existsSync(p)) expect(fs.existsSync(path.join(p, '.index.yaml')), dir).toBe(true);
     }
   });
+
+  it('keeps a hand-written CLAUDE.md and puts Paradigm in its managed region after it (T-2026-11-24-004 item 1)', () => {
+    const text = fs.readFileSync(path.join(root, 'CLAUDE.md'), 'utf8');
+    expect(text.startsWith(HAND_WRITTEN)).toBe(true);
+    expect(text).toMatch(/<!-- paradigm:begin[^\n]*-->\n# project - Claude Context/);
+    expect(text.trimEnd().endsWith('<!-- paradigm:end -->')).toBe(true);
+    const again = run(['sync', 'claude']);
+    expect(again.status, again.stderr).toBe(0);
+    expect(fs.readFileSync(path.join(root, 'CLAUDE.md'), 'utf8')).toBe(text);
+  }, 120_000);
 
   it('doctor reports none of the setup findings', () => {
     const out = run(['doctor']);
