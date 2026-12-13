@@ -156,7 +156,7 @@ export class ClaudeAdapter implements IDEAdapter {
     sections.push('- **The "why" behind a choice** → `paradigm_decision` (op `record`)');
     sections.push('- **Status / plans / next steps** → tasks');
     sections.push('');
-    sections.push('Native memory is for **ephemeral session scratch only**. The Steward (`paradigm memory review` / `paradigm memory sync`) keeps MEMORY.md lean — dedup, demote stale entries, project durable knowledge back in.');
+    sections.push('Native memory is for **ephemeral session scratch only**. The Steward (`paradigm memory review` / `paradigm memory sync`) keeps that native memory index lean — dedup, demote stale entries, project durable knowledge back in.');
     sections.push('');
 
     // On-Demand Guidance (resource pointers)

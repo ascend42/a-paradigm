@@ -4,6 +4,14 @@ description: |
   as regression protection for the fail-closed portal.yaml auth-bypass class
   (see docs/private/plans/portal-yaml-release-split.md).
 components:
+  shift-fresh-doctor-tests:
+    description: >-
+      shift-fresh-doctor.test.ts (T-2026-12-13-001): runs the real CLI from source (tsx) in an empty git folder with an
+      isolated HOME, `paradigm shift --no-prompt --quick`, then requires the doctor setup checks to pass: no dead path
+      references in generated instruction files, no unrecognized config keys (learning included), an .index.yaml in
+      every docs-class directory, and no "Prompts directory not found".
+    type: test
+    tags: [test, doctor, init]
   audit-shipped-tests:
     description: >-
       #audit-shipped: audit-shipped.test.ts covers the pure parts of scripts/audit-shipped.mjs (the bundled-package

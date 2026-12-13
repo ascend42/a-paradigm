@@ -1,0 +1,51 @@
+# .index.yaml
+# AI navigation index — read this before reading any file in this directory
+version: 1.0.0
+description: Paradigm's reference specifications, copied in by paradigm init (disciplines and context-tracking are served by the MCP server instead)
+updated: 2026-12-13
+
+documents:
+  - id: context
+    file: context.md
+    title: Context & Documentation Index System
+    summary: How .index.yaml files and docs-class directories guide agent reading
+    tags: [context, docs]
+  - id: history
+    file: history.md
+    title: History System Specification
+    summary: The change history log and how it is rebuilt from git
+    tags: [history]
+  - id: logger
+    file: logger.md
+    title: Paradigm Logger Specification (v2)
+    summary: The logger API and when to use each method instead of console.log
+    tags: [logging]
+  - id: navigator
+    file: navigator.md
+    title: Navigator Specification
+    summary: The generated structure map (.paradigm/navigator.yaml) and how agents query it
+    tags: [navigation]
+  - id: probe
+    file: probe.md
+    title: Paradigm Probe Protocol
+    summary: Mapping screenshots and mockups to code with the probe index
+    tags: [probe]
+  - id: purpose
+    file: purpose.md
+    title: Purpose File Schema
+    summary: The .purpose file format for components, flows, gates, signals and aspects
+    tags: [purpose, symbols]
+  - id: symbols
+    file: symbols.md
+    title: Paradigm Symbol System v2
+    summary: The five symbol prefixes and naming rules
+    tags: [symbols]
+  - id: wisdom
+    file: wisdom.md
+    title: Wisdom System Specification
+    summary: Antipatterns, decisions and expertise records
+    tags: [wisdom]
+
+dependencies: []
+
+subdirs: []

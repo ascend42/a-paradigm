@@ -6,7 +6,7 @@ description: |
 
 components:
   adapter-base:
-    description: Shared generation helpers — symbol table, logger spec, navigation, context sections
+    description: Shared generation helpers — symbol table, logger spec, navigation, context sections. Names MCP-served content by resource (paradigm://docs/commands, paradigm://prompts) and generated state by its full .paradigm/ path, so a fresh shift passes doctor stale-references (T-2026-12-13-001)
     type: utility
     path: base.ts
     aspects: ["~ide-adapter-pattern"]
@@ -30,7 +30,7 @@ components:
     aspects: ["~ide-adapter-pattern"]
 
   copilot-adapter:
-    description: Generate .github/copilot-instructions.md for GitHub Copilot
+    description: Generate .github/copilot-instructions.md for GitHub Copilot. MCP-served content is named by its resource (paradigm://prompts), never as a .paradigm/ path init does not copy (T-2026-12-13-001)
     type: service
     path: copilot.ts
     aspects: ["~ide-adapter-pattern"]

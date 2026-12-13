@@ -27,11 +27,24 @@ import { measureAlwaysOn, ALWAYS_ON_CAP_KEY, type AlwaysOnEntry } from '../../co
 import { detectWarpline, scanWarplineBlocks } from '../../core/warpline-detect.js';
 import { listProjectFiles, hasDirSegment, type ProjectFileList } from '../../core/project-files.js';
 import { collectProjectCounts } from '../../core/project-counts.js';
+import { GENERATED_STATE } from '../../core/session-markers-gitignore.js';
 import type { IsolatedSymbol } from '@a-company/premise-core';
 
 // ---------------------------------------------------------------------------
 // Types
 // ---------------------------------------------------------------------------
+
+
+/**
+ * References the stale-references check never flags: Paradigm's own generated
+ * state (GENERATED_STATE, relative to .paradigm/) and the probe index that
+ * `paradigm index` writes. Generated instruction files may point at these
+ * before the first reindex (T-2026-12-13-001).
+ */
+const REGENERABLE_REFS: ReadonlySet<string> = new Set([
+  ...GENERATED_STATE.filter((p) => !p.includes('*')).map((p) => `.paradigm/${p.replace(/\/$/, '')}`),
+  '.paradigm/probe-index.json',
+]);
 
 export interface ContextAuditResult {
   check: string;
@@ -162,6 +175,10 @@ async function checkStaleReferences(rootDir: string): Promise<ContextAuditResult
       if (cleaned.includes('*') || cleaned.includes('{')) continue; // globs
       if (cleaned.startsWith('paradigm://')) continue; // MCP resources
       if (cleaned.startsWith('node_modules/')) continue;
+      // Paradigm's own regenerable artifacts (git-ignored, rebuilt by reindex or
+      // `paradigm index`): a fresh clone or a fresh shift has none yet, so a
+      // reference to one is not stale.
+      if (REGENERABLE_REFS.has(cleaned)) continue;
       if (checked.has(cleaned)) continue;
       checked.add(cleaned);
 

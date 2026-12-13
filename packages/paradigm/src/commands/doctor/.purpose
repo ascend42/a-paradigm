@@ -4,7 +4,7 @@ description: |
   Includes core setup validation and context audit checks for AI instruction file quality.
 features:
   context-audit-checks:
-    description: Context audit with 11 checks — stale-references, convention-contradictions, undocumented-stack, purpose-coverage, orphaned-symbols, stale-portal, instruction-vagueness, config-schema-validation, purpose-file-health, always-on-budget, warpline-guidance
+    description: Context audit with 11 checks (stale-references never flags Paradigm's regenerable artifacts, GENERATED_STATE plus .paradigm/probe-index.json, T-2026-12-13-001) — stale-references, convention-contradictions, undocumented-stack, purpose-coverage, orphaned-symbols, stale-portal, instruction-vagueness, config-schema-validation, purpose-file-health, always-on-budget, warpline-guidance
     components:
       - '#context-audit'
 components:

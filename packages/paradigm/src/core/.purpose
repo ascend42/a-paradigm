@@ -208,7 +208,7 @@ components:
       - claims
       - compliance
   config-schema:
-    description: 'Zod validation for .paradigm/config.yaml (config-schema.ts): validateConfig returns errors for schema violations and warnings for unknown top-level keys (passthrough). classroom.reprobe (T-2026-11-04-002) is an optional enum ask | off, default ask: the class skill asks the human (count and rough token cost) before re-probing pending certs, or skips the step when off. ClassroomConfig mirrors it in paradigm-config.ts.'
+    description: 'Zod validation for .paradigm/config.yaml (config-schema.ts): validateConfig returns errors for schema violations and warnings for unknown top-level keys (passthrough). KNOWN_TOP_LEVEL_KEYS includes learning (scoped learning, TD-2026-10-28-820) and sync (task sync), both written and read by Paradigm (T-2026-12-13-001). classroom.reprobe (T-2026-11-04-002) is an optional enum ask | off, default ask: the class skill asks the human (count and rough token cost) before re-probing pending certs, or skips the step when off. ClassroomConfig mirrors it in paradigm-config.ts.'
     type: utility
     file: config-schema.ts
     tags:
