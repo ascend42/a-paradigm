@@ -435,6 +435,16 @@ components:
       - '#task-loader'
       - '#LoreTools'
       - '#SessionTracker'
+  coverage-measurement:
+    description: >-
+      `npm run test:coverage` (vitest run --coverage, @vitest/coverage-v8 pinned to the installed vitest 5.0.5) measures
+      statement, branch, function and line coverage of src/**/*.ts (test files excluded) and writes text-summary,
+      json-summary, json and html reports to packages/paradigm-mcp/coverage/, which the root .gitignore ignores.
+      reportOnFailure is on, so a timing falsifier that trips under instrumentation still leaves a report. Not in CI
+      and no thresholds yet (cleanup audit, 2026-12-14); configured in vitest.config.ts.
+    type: config
+    file: vitest.config.ts
+    tags: [test, coverage]
 signals:
   context-loaded:
     description: Project context successfully loaded from disk
