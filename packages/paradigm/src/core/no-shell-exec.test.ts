@@ -196,8 +196,8 @@ describe('tutorial command-success checkpoints', () => {
 
   it('maps only the built-in commands to argv', () => {
     expect(checkpointArgv('paradigm status')).toEqual(['status']);
-    expect(checkpointArgv('  paradigm   dream aggregate ')).toEqual(['dream', 'aggregate']);
-    for (const bad of ['paradigm doctor --fix', 'paradigm status; id', 'touch x', 'constructor', 'toString', undefined, 42]) {
+    expect(checkpointArgv('  paradigm   doctor ')).toEqual(['doctor']);
+    for (const bad of ['paradigm doctor --fix', 'paradigm dream aggregate', 'paradigm status; id', 'touch x', 'constructor', 'toString', undefined, 42]) {
       expect(checkpointArgv(bad), String(bad)).toBeNull();
     }
   });

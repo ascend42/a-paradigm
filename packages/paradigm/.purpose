@@ -388,7 +388,7 @@ features:
     components:
       - '#dream-snapshotter'
   tutorial-command:
-    description: "Interactive tutorial with curriculum state tracking. A command-success checkpoint never runs curriculum.yaml text (repo content): the command must be a key in CHECKPOINT_COMMANDS (paradigm status, paradigm dream aggregate), which maps to argv for this same CLI (execFileSync node + entry script, no shell); anything else fails the checkpoint. Step files (curriculum `file`) resolve only inside <root>/.paradigm/tutorial and file-exists checkpoint paths only inside the project, via #path-containment; repo text (step file content, titles, descriptions, ids) is printed through printable(), which strips C0/C1 control characters."
+    description: "Interactive tutorial with curriculum state tracking. A command-success checkpoint never runs curriculum.yaml text (repo content): the command must be a key in CHECKPOINT_COMMANDS (paradigm status, paradigm doctor), which maps to argv for this same CLI (execFileSync node + entry script, no shell); anything else fails the checkpoint. Step files (curriculum `file`) resolve only inside <root>/.paradigm/tutorial and file-exists checkpoint paths only inside the project, via #path-containment; repo text (step file content, titles, descriptions, ids) is printed through printable(), which strips C0/C1 control characters. The default curriculum's last step (step-5-check-health) runs paradigm doctor and points at paradigm graph and paradigm ripple; it replaced the Dreamscape step, whose paradigm dream aggregate and paradigm visualize commands no longer exist."
     type: command
     components:
       - '#tutorial-handler'
