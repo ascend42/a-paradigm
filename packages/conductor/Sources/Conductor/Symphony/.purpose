@@ -17,63 +17,63 @@ context:
 # Components (#)
 # ============================================
 
-#symphony-types:
+"#symphony-types":
   description: Wire-compatible Codable structs matching TypeScript symphony-loader.ts types for The Score protocol
   type: model
   tags: [symphony, types, codable, wire-compat]
   anchors:
     - SymphonyTypes.swift:1
 
-#score-io:
+"#score-io":
   description: JSONL read/write + directory management at ~/.paradigm/score/
   type: utility
   tags: [symphony, io, jsonl, filesystem]
   anchors:
     - ScoreIO.swift:1
 
-#agent-part-manager:
+"#agent-part-manager":
   description: Agent registration/unregistration, scanning, stale cleanup
   type: manager
   tags: [symphony, agent, registration, lifecycle]
   anchors:
     - AgentPartManager.swift:1
 
-#note-relay:
+"#note-relay":
   description: 5-second polling relay routing notes from outboxes to inboxes with dedup
   type: service
   tags: [symphony, relay, polling, routing, dedup]
   anchors:
     - NoteRelay.swift:1
 
-#file-approval-manager:
+"#file-approval-manager":
   description: File request approval/denial with trust config, path safety checks, and SHA-256 hashing
   type: manager
   tags: [symphony, file-transfer, trust, security]
   anchors:
     - FileApprovalManager.swift:1
 
-#auto-link-coordinator:
+"#auto-link-coordinator":
   description: Auto-detect CC sessions via ClaudeCodeDetector, create agent parts, start relay
   type: service
   tags: [symphony, auto-link, detection, coordinator]
   anchors:
     - AutoLinkCoordinator.swift:1
 
-#thread-list-view:
+"#thread-list-view":
   description: Active threads displayed in Conductor overlay sidebar
   type: view
   tags: [symphony, ui, threads, sidebar]
   anchors:
     - ../UI/Views/ThreadListView.swift:1
 
-#file-request-notification:
+"#file-request-notification":
   description: Banner card for pending file requests with approve/deny actions
   type: view
   tags: [symphony, ui, file-transfer, notification, banner]
   anchors:
     - ../UI/Views/FileRequestNotificationView.swift:1
 
-#symphony-settings:
+"#symphony-settings":
   description: Settings tab for Symphony configuration — relay interval, auto-link toggle, trust config
   type: view
   tags: [symphony, ui, settings, configuration]
@@ -161,13 +161,13 @@ signals:
 # Aspects (~)
 # ============================================
 
-~jsonl-compatible:
+"~jsonl-compatible":
   description: Swift Codable output is byte-compatible with TypeScript JSON.stringify — no pretty-print, consistent key ordering
   anchors:
     - SymphonyTypes.swift:1
     - ScoreIO.swift:1
 
-~file-safety:
+"~file-safety":
   description: Path traversal checks + trust deny-lists block dangerous file access (.env, .key, .pem, credentials, secrets)
   anchors:
     - FileApprovalManager.swift:1
