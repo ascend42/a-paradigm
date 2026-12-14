@@ -164,16 +164,6 @@ $filter-symbols:
     - "!filters-changed"
     - "Reorganize visible nodes"
 
-$symphony-conversation:
-  description: End-to-end flow for live Symphony conversation rendering — MCP emits event, Sentinel stores, WebSocket pushes, UI renders
-  tags: [symphony, real-time]
-  steps:
-    - "#ConversationStore"        # Fetch threads/notes from event API
-    - "WebSocket receives event"  # Real-time push from Sentinel server
-    - "#ConversationStore"        # addRealtimeNote updates state
-    - "#ConversationView"         # NoteBubble rendered, auto-scroll
-  successSignal: "!note-received-live"
-
 # ============================================
 # Signals (!)
 # ============================================

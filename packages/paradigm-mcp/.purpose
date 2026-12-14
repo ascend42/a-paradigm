@@ -85,14 +85,6 @@ components:
       - src/tools/purpose-portal.ts:1-1350
     tags:
       - mcp
-  OrchestrationTools:
-    description: Inline multi-agent orchestration tools with three modes (quick/plan/execute). Quick mode runs advocate (Jinx) + reviewer for fast pre-check. Builder prompt includes Fresh Context Principle; reviewer prompt uses two-stage review with minimum 3 findings. Advocate role prompt defines devil's advocate with pre-mortem methodology.
-    type: tool
-    anchors:
-      - src/tools/orchestration.ts:1-2507
-    tags:
-      - mcp
-      - team
   CoreTools:
     description: Core symbol tools (search, ripple, related, status, gates_for_route) with TTL caching for search and status
     type: tool
@@ -360,7 +352,7 @@ components:
     description: Central utility for Paradigm symbol integrity validation — broken references, duplicate symbols, orphaned symbols, missing anchors, anchor out-of-bounds, component anchor validation, and purpose file health scoring
     type: utility
     anchors:
-      - src/utils/integrity-checker.ts:1-585
+      - src/utils/integrity-checker.ts:1-575
     tags:
       - quality
       - validation
@@ -387,17 +379,6 @@ components:
       - sqlite
     components:
       - '#IndexLoader'
-  UniversityTools:
-    description: MCP tool handlers for university content — search, create, update, quiz, submit, onboard, validate, diplomas. Supports category/track filtering, extracurricular content tracks, and the v6.0 pack selector. Search surfaces truncation meta (total/returned); create/update only rebuild the project index when the write target is the project pack; onboard sources the display name from the selected pack's manifest.
-    type: service
-    anchors:
-      - src/tools/university.ts:1-831
-    tags:
-      - feature
-      - university
-      - mcp
-    components:
-      - '#UniversityLoader'
   UniversityLoader:
     description: Reads/writes per-project and pack-scoped university content (notes, policies, quizzes, paths, diplomas). Supports category-based organization, extracurricular track filtering, and onboarding sequence generation. Onboarding is section-aware for packs that DECLARE sections in pack.yaml (packDeclaresSections + loadPackConfig pack-scope the config); otherwise it keeps the category-based core/extracurricular partition byte-identical. Content-base probing (resolveContentBase) prefers the base that contains content. searchContentWithMeta exposes pre-slice totals for truncation reporting. Since the university-core extraction both anchored files are back-compat shims that re-export from @a-company/university-core, where the implementation now lives (packages/university-core/src/loader.ts and src/types/university.ts).
     type: loader

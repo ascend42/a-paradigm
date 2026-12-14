@@ -4,6 +4,7 @@ components:
   AgentCommandRoute:
     description: POST /api/platform/agent-command — receives navigate/highlight/annotate/observe/clear commands, broadcasts via WS
     type: route
+    parent: '#PlatformServer'
     tags: [feature, agent-ui]
   OverviewHandler:
     description: GET /api/platform/overview — aggregates project info, symbol counts, lore stats, calibration, tasks, health metrics, and recent activity (current branch and recent commits via simple-git 4; covered by tests/platform-git-routes.test.ts)

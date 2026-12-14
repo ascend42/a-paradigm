@@ -132,12 +132,6 @@ description: |
   anchors:
     - src/server/loaders/git.ts
 
-#NodesStore:
-  description: Zustand store managing symbol nodes, filters, and layout state
-  tags: [state]
-  anchors:
-    - ui/src/store/nodesStore.ts:1-397
-
 #SchemaRegistry:
   description: Schema-driven event registry — applications register event schemas, Sentinel ingests/stores/queries any structured event data
   tags: [feature, observability]
@@ -281,15 +275,6 @@ $symphony-conversation:
   payload:
     suggestion: object
     incidentCount: number
-
-!note-received-live:
-  description: Emitted when a new Symphony note is received via WebSocket and rendered in the ConversationView
-  tags: [symphony, real-time]
-  payload:
-    threadId: string
-    eventType: string
-    sender: string
-    timestamp: ISO8601
 
 # ============================================
 # Aspects (~)

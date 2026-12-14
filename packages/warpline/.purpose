@@ -4543,7 +4543,7 @@ aspects:
       vitest. Consequence: test/descriptors-frozen.test.ts — the FG-3 freeze
       tripwire — was wired to nothing, and every "green CI extension of PW-4"
       exit criterion was unsatisfiable. Now root `npm test` = `test:cli &&
-      test:warpline`, and ci.yml carries a dedicated BLOCKING `warpline` job
+      test:warpline`, and paradigm-ci.yml carries a dedicated BLOCKING `warpline` job
       (Node 24, NOT continue-on-error) that runs `npm run test:warpline`.
       TWO DELIBERATE PROPERTIES. (1) `test:warpline` BUILDS dist before running:
       four tests (f4-cli-arm, pick-agentid-env, two in stake-denylist-v2) are
@@ -4562,9 +4562,9 @@ aspects:
     severity: high
     tags: [ci, verification, f4, fg-3, panel-b-1, td-2026-07-21-766]
     anchors:
-      - package.json:18
-      - package.json:32-34
-      - .github/workflows/ci.yml:38-89
+      - ../../package.json:18
+      - ../../package.json:34-36
+      - .github/workflows/paradigm-ci.yml:164-214
       - packages/warpline/test/descriptors-frozen.test.ts
       - packages/warpline/test/f4-cli-arm.test.ts:35-48
     applies-to:

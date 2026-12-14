@@ -55,11 +55,6 @@ components:
     type: loader
     tags: [docs, data, build-time]
 
-  DocsSidebar:
-    description: Client component with collapsible sections, active link tracking, and symbol prefix badges
-    type: view
-    tags: [ui, docs, navigation]
-
   DocsSymbolPage:
     description: Auto-generated symbol detail page with metadata, related symbols, and flow steps
     type: view
