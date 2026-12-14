@@ -5,6 +5,22 @@ All notable changes to Paradigm will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [8.4.0] — 2026-12-15
+
+**Every Paradigm reader now parses `.purpose` files the same way and reports a file it cannot read, and `paradigm sync` keeps your own text in more places.** Before this release, a broken `.purpose` file could pass `lint` and `validate` and be silently skipped by `integrity`, reindex and the MCP index. Ships with `@a-company/purpose-core` 3.9.0 and `@a-company/premise-core` 3.14.0.
+
+### Changed
+- **One parse rule for `.purpose` files** (`@a-company/purpose-core`):
+  - `lint`, `validate`, `integrity`, `doctor`, reindex, the MCP tools, the premise aggregator and Sentinel now use the same parser. A file that does not parse is an error with its line number, never a silent skip.
+  - **You may see new errors:** list items written as a bare symbol, such as `- !signal-name` or `- #component`, are now rejected. They were never documented, and strict YAML misreads them: `!` starts a tag, and `#` starts a comment, so `- #x` became an empty item. Quote them (`- "!signal-name"`), or run `paradigm lint --fix`, which quotes them in place. Symbol keys at the start of a line (`#Key:`) still work.
+- **`paradigm sync` with no target** now regenerates the instruction files your project already has. In a new project it writes all five that `paradigm shift` writes. Before, it guessed one editor and usually wrote only the Cursor rules.
+
+### Fixed
+- **Notes above an old generated CLAUDE.md are kept** (`#managed-region`). When a file from an older Paradigm has your own text above its generated header, only the part from the header on becomes Paradigm's section.
+- **No backups for files you never edited.** A backup is made only when the old file contains text that no version of Paradigm generated.
+- **The Copilot instructions file** (`.github/copilot-instructions.md`) now has the same Paradigm markers, so your text outside them is kept.
+- **A fresh `paradigm shift` no longer leaves a placeholder line** at the top of AGENTS.md.
+
 ## [8.3.0] — 2026-12-15
 
 **Old commands and tool names start their exit, every `paradigm triage` command works again, and CI now holds a coverage floor.** Commands that have warned for months are removed, two more warn, and the old flat MCP tool names keep working but warn until 9.0. `paradigm migrate` updates the copies in your own files. Ships with `@a-company/sentinel` 3.9.2.
