@@ -1,6 +1,19 @@
 version: 2.0.0
 description: CLI command implementations for the paradigm binary
 components:
+  lint-command:
+    description: >-
+      paradigm lint (lint.ts): validates .purpose files with purpose-core (YAML, schema, semantic warnings), with
+      --fix, --strict, --json and --auto-populate. --json and --quiet print no logger start line, so --json stdout is
+      one JSON document. A file repaired by --fix is always listed with [fixed]. Tests: tests/lint-command.test.ts.
+    tags: [cli, lint]
+  habits-command:
+    description: >-
+      paradigm habits (habits/index.ts): list, status, init, add, edit, remove, enable/disable and check. Seed ids come
+      from core/habits/seed-habits.json, the list the loader merges, so every seed habit can be overridden. status and
+      check --record open .paradigm/sentinel/sentinel.db and call ensureReady() first. Tests:
+      tests/habits-command.test.ts.
+    tags: [cli, habits]
   compliance-check-timings:
     description: 'paradigm compliance-check --timings (compliance.ts): reports how long each section of the Stop hook''s one compliance pass took. Sections run one after another: habits (with habits.load, habits.git-diff, habits.git-status, habits.evaluate, habits.sentinel-record), drift, portal (with portal.file-list, portal.gate-files, portal.references, portal.nested-declared, reported by checkPortalCompliance through its onTiming option), and learn when --learn is given; plus startupMs (process start to the command body, read from performance.now()) and commandMs. With --json the result gains one key, timings: {startupMs, commandMs, sections: [{section, ms}], fileList?: {source, files, fallbackReason?}}; the human report prints a Timings block through cli-output, ending with a `file list` line (describeFileListSource), so a fallback from git to the directory walk is visible. What the flag has shown so far: in a copy of this repository with its real state no section costs a second, and the old portal check measured 2.5 s on the real tree. That the Stop hook''s recorded 3.3-3.9 s was those walks plus about 0.35 s for the rest is an inference from the two measurements; the command has not been timed inside a real Stop. Without the flag the output is unchanged, so the Stop hooks (which do not pass it) parse the same JSON as before. SectionTimer is exported for tests and records a section even when the timed function throws.'
     type: command

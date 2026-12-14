@@ -455,7 +455,10 @@ export async function lintCommand(targetPath: string | undefined, options: LintO
     console.log(chalk.blue('\n🔍 Paradigm Lint\n'));
   }
   
-  const tracker = log.command('lint').start('Linting purpose files', { fix: !!options.fix });
+  // --json and --quiet keep stdout clean: no logger start line before the output.
+  const tracker = options.json || options.quiet
+    ? null
+    : log.command('lint').start('Linting purpose files', { fix: !!options.fix });
   
   // Find all .purpose files
   spinner.start('Finding .purpose files...');
@@ -542,7 +545,7 @@ export async function lintCommand(targetPath: string | undefined, options: LintO
     
     // Print result for this file (if not quiet/json)
     if (!options.quiet && !options.json) {
-      if (!result.valid || result.errors.length > 0 || result.warnings.length > 0) {
+      if (!result.valid || result.fixed || result.errors.length > 0 || result.warnings.length > 0) {
         const icon = result.errors.length > 0 
           ? chalk.red('✗') 
           : (result.warnings.length > 0 ? chalk.yellow('⚠') : chalk.green('✓'));
@@ -600,9 +603,9 @@ export async function lintCommand(targetPath: string | undefined, options: LintO
     
     if (summary.totalErrors === 0 && summary.totalWarnings === 0) {
       console.log(chalk.green(`\n✓ All ${summary.totalFiles} file${summary.totalFiles > 1 ? 's' : ''} valid\n`));
-      tracker.success('All files valid', { files: summary.totalFiles });
+      tracker?.success('All files valid', { files: summary.totalFiles });
     } else {
-      tracker.error('Files have issues', { 
+      tracker?.error('Files have issues', { 
         errors: summary.totalErrors, 
         warnings: summary.totalWarnings, 
         fixed: summary.fixedFiles 

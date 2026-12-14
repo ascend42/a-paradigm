@@ -4,6 +4,33 @@ description: |
   as regression protection for the fail-closed portal.yaml auth-bypass class
   (see docs/private/plans/portal-yaml-release-split.md).
 components:
+  lint-command-tests:
+    description: >-
+      lint-command.test.ts (T-2026-12-14 coverage pass): drives #lint on temp projects. YAML syntax errors (with line),
+      schema errors and non-kebab-case warnings are reported; --strict fails on warnings; --json prints one parseable
+      document (no logger line before it) and exits 1 on errors; --fix converts a markdown .purpose and quotes symbol
+      refs in flow arrays, leaves an unrepairable file untouched, and a repaired file is listed with [fixed] in text
+      mode; --auto-populate suggests and writes draft .purpose files. Documents the strict-YAML gap: lint accepts
+      `- !signal` list items that js-yaml rejects; the skipped T-2026-12-14-001 case is the target behaviour.
+    type: test
+    tags: [test, lint]
+  habits-command-tests:
+    description: >-
+      habits-command.test.ts: drives #habits-cli init, list, add, edit, remove, enable/disable, status and check in a
+      temp project with an isolated HOME (global habits.yaml). Every seed habit the loader ships can be overridden;
+      status reads compliance from .paradigm/sentinel/sentinel.db; check --record writes one practice event per
+      evaluation; an on-stop blocking skip writes .paradigm/.habits-blocking and sets exit code 1.
+    type: test
+    tags: [test, habits]
+  triage-command-tests:
+    description: >-
+      triage-command.test.ts: drives #triage-cli record, list, show, note, link, resolve (and --wont-fix), patterns
+      add/show/list/test/delete/--from-incident, stats, export/import and backup restore against a temp
+      SENTINEL_DATA_DIR. Skipped cases name two open bugs: T-triage-ensure-ready (getStorage never calls
+      ensureReady, so every `paradigm triage` command throws a TypeError from the CLI) and T-sentinel-seed-path
+      (`triage patterns seed` reads universal-patterns.json from sentinel's dist/, where it is not shipped).
+    type: test
+    tags: [test, sentinel, triage]
   tutorial-commands-tests:
     description: >-
       tutorial-commands.test.ts (cleanup audit, 2026-12-14): drives #tutorial-command start, step, checkpoint, next,
