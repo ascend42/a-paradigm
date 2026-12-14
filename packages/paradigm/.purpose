@@ -125,7 +125,7 @@ features:
     type: command
     components:
       - '#constellation-handler'
-      - '#graph-builder'
+      - '#paradigm-graph-builder'
   graph-command:
     description: >-
       Interactive symbol graph. Bare `paradigm graph` opens the Paradigm Platform on its graph section
@@ -527,7 +527,7 @@ components:
   constellation-handler:
     description: Builds constellation graph
     type: handler
-  graph-builder:
+  paradigm-graph-builder:
     description: Builds symbol relationship graph
     type: utility
   ripple-handler:

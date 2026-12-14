@@ -80,7 +80,7 @@ flows:
         symbol: "#purpose-parser"
         description: Pre-process YAML to handle symbol-prefixed keys (# comments, ! tags)
       - type: action
-        symbol: "#yaml-parser"
+        symbol: "#purpose-yaml-parser"
         description: Parse normalized YAML with js-yaml
       - type: action
         symbol: "#zod-schemas"
