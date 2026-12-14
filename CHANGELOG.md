@@ -5,6 +5,32 @@ All notable changes to Paradigm will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [8.2.9] — 2026-12-14
+
+**A cleanup release: dead code, dead settings and stale symbols are gone, doctor recognizes every setting Paradigm reads, and the orchestration threshold now reaches the Stop hook.** Nothing you use was removed; removals with a deprecation step come in 8.3.0.
+
+### Fixed
+- **`enforcement.orchestration.threshold` now works** (`#enforcement-resolve`). The Stop hook reads the threshold from `paradigm enforcement resolve --json`, which never included it, so the hook always used 3. It now uses your setting.
+- **Doctor and the config schema agree with the code** (`#config-schema`):
+  - `drift`, `ambient`, `mcp`, `rune`, `orchestration`, `scan`, `graph` and `context.tiers` are now known keys, so doctor stops warning about settings Paradigm itself reads.
+  - `features`, which nothing reads, is no longer allowed.
+  - The template's default `discipline: auto` now validates.
+  - `init` no longer writes an unused `stack:` key.
+- **The tutorial ends on a real step** (`#tutorial-command`). Its last step ran `paradigm dream aggregate` and pointed at `paradigm visualize`, which no longer exist. It now runs `paradigm doctor`. The old Dreamscape text is also gone from the default config and from `paradigm setup`.
+- **No more nevr.land hints.** The notebook promote message named a `nevr` command that no longer exists; it now names `paradigm notebook show`.
+
+### Changed
+- **The symbol map is clean** (`.purpose` files, `portal.yaml`, `flows.yaml`):
+  - Two corrupted feature blocks are repaired.
+  - 15 conductor components that were filed as aspects are moved back.
+  - Every anchor resolves.
+  - Duplicate definitions went from 50 to 0, and dangling references in live files from 125 to 25. The remaining 25 are prose that happens to look like a symbol, or commands removed in 8.3.0.
+  - Gnomon references point at ascend42/a-gnomon.
+- **`portal.yaml` drops 11 routes no code serves** (canvas, courses, plsat, reference), after a security review.
+- **13 unused source files removed** (about 2,100 lines).
+- **Docs:** broken links fixed (56 down to 0 real ones). The outdated `docs/commands/{beacon,constellation,index,init}.md` are retired. `DISTRIBUTION.md` describes npm and the plugin marketplace. The Sentinel upgrade runbook moved to `docs/runbooks/`. Environment variables that were undocumented are now documented.
+- **Coverage measurement:** `npm run test:coverage` in paradigm and paradigm-mcp. 43 new tests cover the config schema, the hook threshold, the CLAUDE.md managed region and the tutorial.
+
 ## [8.2.8] — 2026-12-13
 
 **`paradigm shift` and `paradigm sync` no longer replace a CLAUDE.md you wrote, and a fresh setup passes its own `paradigm doctor`.** Both showed up setting up two new repos the same day. Paradigm now owns only the text between its markers in the instruction files it writes; everything else in those files is yours.

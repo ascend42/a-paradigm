@@ -24,23 +24,23 @@
 
 - **$$init-flow**: Project Initialization (trigger: `paradigm init`)
 - **$$sync-flow**: IDE Sync (trigger: `paradigm sync`)
-- **$$probe-flow**: Visual Discovery (trigger: `paradigm probe <screenshot>`)
 - **$$authorization-flow**: Gate Authorization (trigger: `HTTP request to protected route`)
 - **$$orchestration-flow**: Multi-Agent Orchestration (trigger: `paradigm team orchestrate <task>`)
 - **$$purpose-parsing**: Purpose File Parsing (trigger: `File read of *.purpose`)
 - **$$incident-triage**: Incident Triage (trigger: `Error/exception captured by Sentinel transport`)
-- **$$plsat-exam-flow**: PLSAT Certification Exam (trigger: `Student starts PLSAT exam`)
-- **$$handoff-roundtrip**: Session Handoff (trigger: `Agent calls paradigm_handoff_prepare`)
-- **$$wisdom-promotion**: Wisdom Promotion (trigger: `paradigm_wisdom_promote`)
 
 ## Gates
 
 | Gate | Description |
 |------|-------------|
-| `^local-only` | Server binds to localhost only — no external access |
+| `^local-only` | Local-only access. Enforced two ways — the socket binds loopback by default, AND the #local-guard request middleware rejects 403 any state-changing (POST/PUT/PATCH/DELETE) /api request whose Host is non-loopback or whose (present) Origin is non-loopback (CSRF + DNS-rebinding guard). CORS reflects only loopback origins (never wildcard). GET/HEAD reads are not gated. |
 | `^authenticated-session` | Route requires an active Paradigm session (platform server running) |
 | `^read-only` | Route only returns data — no side effects or state mutations |
 | `^write-capable` | Route modifies state — creates, updates, or deletes data |
+| `^brain-default-deny` | Paradigm Brain default-deny. Every Brain read goes through the single #brain-view choke point (openBrainView). Files are private unless a human shares them; sensitive zones (medical, financial, third-party-data, quarantined) are never listed — the owner sees only {folder, gate, count}. Filtering happens BEFORE any matching, so search/health/suggestions never see hidden records. Brain routes additionally require a loopback Host on GET (DNS-rebinding guard for private metadata). |
+| `^brain-owner-write` | Brain owner write credential. POST /api/brain/verdict requires the per-process owner token in the HttpOnly SameSite=Strict `brain_owner` cookie (set by a same-origin GET /api/brain/overview, never in a response body) AND an Origin exactly equal to the Platform's own origin. Other localhost ports get no ACAO and a 403 on every /api/brain request. |
+| `^command-execution-consent` | Operator consent before an agent run through the Anthropic API provider (#claude-provider; paradigm team spawn / orchestrate, background orchestrations) may run shell commands on the operator's machine. run_command stays on by default, but the first call asks the person at the terminal once ("Paradigm agents can run shell commands on your machine with your permissions. Keep this on? [y/N]") and saves the answer as agent-provider.allow-commands in ~/.paradigm/config.yaml (per user, never read from the project's config, so a cloned repo cannot grant itself shell access). Undecided with no terminal (background, orchestrated, MCP, piped) means the tool is not offered; false means not offered; --allow-commands / --no-allow-commands override for one run and are not saved. Separately, read_file, write_file, search_files and the run_command cwd resolve by realpath inside the run's working directory, symlinks that lead out are refused, and every run_command (command cut to 4 KB plus its length, cwd, exit code, timestamp; never env values) is appended to ~/.paradigm/logs/<project-hash>/agent-commands.jsonl (0600, outside the repo). The saved setting is read from os.userInfo().homedir (not $HOME) and ignored when the file resolves inside the run root, is not owned by the user, or is group/world-writable; it is saved atomically with mode 0600. CI being set counts as no terminal. A run whose root is /, the home folder or above it is refused, and run_command is offered only if it was offered at run start (a mid-run flip does not enable it). The question shows the command and folder escaped and cut to 500 characters, reads the answer from /dev/tty, and agent output is held while it is open, so model text cannot draw a fake question or answer it. Commands run with a cleaned env (token/secret/key/cloud-credential names and credential URLs removed; defense in depth, not containment: an allowed command can still read credential files), no stdin, in their own process group, killed on timeout and on CLI exit (process tree via taskkill on Windows; on POSIX a command can escape with setsid). search_files refuses braces and absolute patterns and is depth-limited. write_file also has a deny-list (#write-guard, names folded as case-insensitive filesystems do, invisible characters refused): .git/.hg/.svn at any depth, editor/hook/env configuration at any depth (.claude, .mcp.json, .vscode, .husky, .envrc, .npmrc, .pnpmfile.cjs, ...), CI configuration at the root (.github, .gitlab-ci.yml, ...), bare-repository shapes, all of .paradigm, ~/.paradigm, ~/.claude, the command log, and new or changed package.json install scripts. The deny-list protects the OFF state and the time before consent, because those files run commands the next time a tool touches the repo. It bounds nothing once commands are ON: a command can write any of them itself. |
+| `^gate-check` | Internal gate used by the @a-company/portal SDK for validating gate definitions and checks (see packages/portal/sdk/.purpose). |
 
 ### Protected Routes
 
@@ -64,10 +64,6 @@
 - `GET /api/symbols`: ^local-only, ^read-only
 - `GET /api/graphs`: ^local-only, ^read-only
 - `GET /api/graphs/:slug`: ^local-only, ^read-only
-- `GET /api/canvas/files`: ^local-only, ^read-only
-- `GET /api/canvas/files/*`: ^local-only, ^read-only
-- `PUT /api/canvas/files/*`: ^local-only, ^authenticated-session, ^write-capable
-- `DELETE /api/canvas/files/*`: ^local-only, ^authenticated-session, ^write-capable
 - `GET /api/git/status`: ^local-only, ^read-only
 - `GET /api/git/branches`: ^local-only, ^read-only
 - `GET /api/git/log`: ^local-only, ^read-only
@@ -130,13 +126,52 @@
 - `POST /api/sentinel/incidents/:id/resolve`: ^local-only, ^authenticated-session, ^write-capable
 - `GET /api/sentinel/patterns`: ^local-only, ^read-only
 - `GET /api/sentinel/patterns/:id`: ^local-only, ^read-only
-- `GET /api/courses`: ^local-only, ^read-only
-- `GET /api/courses/:id`: ^local-only, ^read-only
-- `GET /api/courses/:id/lessons/:lessonId`: ^local-only, ^read-only
-- `GET /api/plsat`: ^local-only, ^read-only
-- `GET /api/plsat/:version`: ^local-only, ^read-only
-- `POST /api/plsat/diploma`: ^local-only, ^authenticated-session, ^write-capable
-- `GET /api/reference`: ^local-only, ^read-only
+- `GET /api/tasks`: ^local-only, ^read-only
+- `GET /api/tasks/board`: ^local-only, ^read-only
+- `GET /api/tasks/calibration`: ^local-only, ^read-only
+- `GET /api/tasks/whoami`: ^local-only, ^read-only
+- `GET /api/tasks/inbox`: ^local-only, ^read-only
+- `GET /api/tasks/:id`: ^local-only, ^read-only
+- `POST /api/tasks/:id/claim`: ^local-only, ^write-capable
+- `POST /api/tasks/:id/start`: ^local-only, ^write-capable
+- `POST /api/tasks/:id/done`: ^local-only, ^write-capable
+- `POST /api/tasks/:id/block`: ^local-only, ^write-capable
+- `POST /api/tasks/:id/unblock`: ^local-only, ^write-capable
+- `POST /api/tasks/sync`: ^local-only, ^write-capable
+- `GET /api/academy/packs`: ^local-only, ^read-only
+- `GET /api/academy/packs/:packId/paths`: ^local-only, ^read-only
+- `GET /api/academy/packs/:packId/paths/:id`: ^local-only, ^read-only
+- `GET /api/academy/packs/:packId/notes/:id`: ^local-only, ^read-only
+- `GET /api/academy/packs/:packId/quizzes/:id`: ^local-only, ^read-only
+- `GET /api/academy/packs/:packId/skills`: ^local-only, ^read-only
+- `GET /api/academy/search`: ^local-only, ^read-only
+- `GET /api/memory/review`: ^local-only, ^read-only
+- `GET /api/memory/sync`: ^local-only, ^read-only
+- `POST /api/memory/:id/prune`: ^local-only, ^write-capable
+- `POST /api/memory/:id/route`: ^local-only, ^write-capable
+- `POST /api/memory/merge`: ^local-only, ^write-capable
+- `POST /api/memory/:id/pin`: ^local-only, ^write-capable
+- `POST /api/memory/sync/write`: ^local-only, ^write-capable
+- `GET /api/warpline/ledger`: ^local-only, ^read-only
+- `GET /api/warpline/refs`: ^local-only, ^read-only
+- `POST /api/warpline/forecast`: ^local-only, ^read-only
+- `POST /api/warpline/diff`: ^local-only, ^read-only
+- `GET /api/warpline/absorb/:ref`: ^local-only, ^read-only
+- `POST /api/warpline/oracle`: ^local-only, ^write-capable
+- `GET /api/warpline/fabric/status`: ^local-only, ^read-only
+- `GET /api/warpline/fabric/refs`: ^local-only, ^read-only
+- `GET /api/warpline/fabric/shadow-tail`: ^local-only, ^read-only
+- `GET /api/warpline/fabric/knot/:selector`: ^local-only, ^read-only
+- `GET /api/warpline/fabric/grade-report`: ^local-only, ^read-only
+- `GET /api/classroom/status`: ^local-only, ^read-only
+- `GET /api/classroom/staged`: ^local-only, ^read-only
+- `GET /api/classroom/certifications`: ^local-only, ^read-only
+- `GET /api/classroom/refinements`: ^local-only, ^read-only
+- `GET /api/brain/overview`: ^local-only, ^read-only, ^brain-default-deny
+- `GET /api/brain/health`: ^local-only, ^read-only, ^brain-default-deny
+- `GET /api/brain/suggestions`: ^local-only, ^read-only, ^brain-default-deny
+- `GET /api/brain/find`: ^local-only, ^read-only, ^brain-default-deny
+- `POST /api/brain/verdict`: ^local-only, ^write-capable, ^brain-owner-write, ^brain-default-deny
 - `WS /ws`: ^local-only, ^authenticated-session
 
 ## Conventions

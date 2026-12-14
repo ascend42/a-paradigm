@@ -1,0 +1,36 @@
+id: L-2026-12-13-ascend-221012-001
+type: milestone
+timestamp: '2026-12-13T22:10:12.790Z'
+author: ascend
+agent:
+  provider: anthropic
+  model: claude-opus-4-6
+title: 'Paradigm 8.2.8: managed regions keep hand-written CLAUDE.md; fresh shift passes doctor'
+summary: 'PR #184 merged: a fresh shift passes doctor. Generated files name MCP resources, doctor skips regenerable artifacts and knows learning and sync, and the specs template has an .index.yaml (T-2026-12-13-001). PR #185 (8.2.8) merged: #managed-region, so sync and shift replace only the text between the paradigm:begin and paradigm:end markers (T-2026-11-24-004 item 1). The founder published 8.2.8; npm latest is 8.2.8, a clean install audits at 0, and gnomon 8.2.6 runs through the trampoline. a-covenant and signet were re-synced with doctor clean; their orientation sections were kept by placing the begin marker by hand. PR #186: a-paradigm''s own CLAUDE.md now keeps its hand-written sections above the markers, AGENTS.md was regenerated, and doctor stale-references passes. Follow-ups are in T-2026-12-13-002: user text above a pre-marker header, false backups, the Copilot multi-file adapter, and bare sync only syncing Cursor.'
+symbols_touched:
+  - '#managed-region'
+  - '#context-audit'
+  - '#adapter-base'
+  - '#config-schema'
+  - '#claude-adapter'
+symbols_created:
+  - '#managed-region'
+commit: aa23d8738
+verification:
+  status: pass
+  details:
+    ci: '#184, #185, #186 green'
+    npm: 8.2.8 latest, clean install audits 0
+    repos: a-covenant, signet, a-paradigm doctor stale-references ok
+tags:
+  - release
+  - sync
+  - doctor
+linked_tasks:
+  - T-2026-12-13-001
+  - T-2026-12-13-002
+  - T-2026-11-24-004
+git_context:
+  ref: aa23d87387f1c0ae7c523aa0752087cb39cb6fa4
+  branch: main
+  dirty: true
