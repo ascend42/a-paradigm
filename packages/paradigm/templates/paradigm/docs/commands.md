@@ -348,6 +348,10 @@ paradigm premise snapshot "pre-refactor" -d "Before auth rewrite"
 |----------|-------------|---------|
 | `LOG_LEVEL` | Logger output level | `debug` (dev), `info` (prod) |
 | `PARADIGM_SYMBOLS` | Symbol filter (comma-separated) | all |
+| `PARADIGM_AGENT_PROVIDER` | Agent provider; overrides `agent-provider` in config.yaml (`auto`, `claude`, `claude-code`, `cursor-cli`, `claude-cli`, `manual`) | config value, else `auto` |
+| `PARADIGM_REAPER_STALE_MINUTES` | Minutes before an abandoned `in-progress` task is reaped as crashed | `30` |
+| `PARADIGM_SYNC_POLL` | Set to `off` to stop the platform server's background GitHub task sync | on |
+| `PARADIGM_SYNC_POLL_MS` | Interval of that sync poll in ms (minimum 30000) | `120000` |
 
 ---
 

@@ -27,7 +27,7 @@ components:
       - mcp
       - tool-surface
   tool-surface:
-    description: '7.13 MCP surface (families.ts + buildToolSurface/listSurfaceTools/resolveToolCall in index.ts) — tools/list = 11 anchors + 21 op families; 12 on-demand tools listed only via config.yaml mcp.tools.enable or paradigm_tool_activate (sends notifications/tools/list_changed); mcp.tools.legacy_listing relists the per-op surface. Calls resolve to the CANONICAL LEGACY NAME before dispatch so handlers, breadcrumbs and toolsCalled are unchanged; deprecated alias calls write a tool-deprecated-alias breadcrumb. paradigm_status reports detected on-demand features as hints, in concise mode too (T-2026-11-06-002: an agent told to use habits learns how to list it). paradigm_status adds warpline: {mode, start: ''warpline orient'', synced} only when the project is versioned by Warpline (#warpline-status, T-2026-11-12-001), in concise mode too. Budget test: ≤40 tools, <8000 tokens (full tools/list JSON; no op-annotations _meta). registerTools returns { opAnnotations } — since TD-2026-10-27-833 a CONSTANT buildOpAnnotationsDocument over EVERY family, built once from code (never the project config or the listing) — which src/index.ts hands to registerResources for paradigm://tool-annotations. LOCAL_ONLY_OPS (families.ts) names the reviewed read ops that touch only local state; buildToolSurface stamps openWorldHint false on each (a non-read or unknown op there throws), so Gnomon classes them read. fallback-grep.ts runs rg/grep through execFileSync with an argv and fixed strings (no shell string: a quote, backtick or $(...) in a symbol is never run). tools-list-fixture.test.ts (#capability-index golden input): the live worst-case STAGED tools/list (full tools, names and schemas) and the paradigm://tool-annotations document must equal Paradigm''s own copies in src/tools/__fixtures__/ (paradigm-tools-list.json, paradigm-tool-annotations.json); PARADIGM_TOOLS_FIXTURE=write regenerates them there. Since the Gnomon split (PR-A1) it never reads or writes packages/gnomon: each repo keeps its own copy, and Gnomon regenerates its fixtures from the pinned @a-company/paradigm bundle.'
+    description: '7.13 MCP surface (families.ts + buildToolSurface/listSurfaceTools/resolveToolCall in index.ts) — tools/list = 11 anchors + 21 op families; 12 on-demand tools listed only via config.yaml mcp.tools.enable or paradigm_tool_activate (sends notifications/tools/list_changed); mcp.tools.legacy_listing relists the per-op surface. Calls resolve to the CANONICAL LEGACY NAME before dispatch so handlers, breadcrumbs and toolsCalled are unchanged; deprecated alias calls write a tool-deprecated-alias breadcrumb. paradigm_status reports detected on-demand features as hints, in concise mode too (T-2026-11-06-002: an agent told to use habits learns how to list it). paradigm_status adds warpline: {mode, start: ''warpline orient'', synced} only when the project is versioned by Warpline (#warpline-status, T-2026-11-12-001), in concise mode too. Budget test: ≤40 tools, <8000 tokens (full tools/list JSON; no op-annotations _meta). registerTools returns { opAnnotations } — since TD-2026-10-27-833 a CONSTANT buildOpAnnotationsDocument over EVERY family, built once from code (never the project config or the listing) — which src/index.ts hands to registerResources for paradigm://tool-annotations. LOCAL_ONLY_OPS (families.ts) names the reviewed read ops that touch only local state; buildToolSurface stamps openWorldHint false on each (a non-read or unknown op there throws), so Gnomon classes them read. fallback-grep.ts runs rg/grep through execFileSync with an argv and fixed strings (no shell string: a quote, backtick or $(...) in a symbol is never run). tools-list-fixture.test.ts (golden input for the a-gnomon capability-index, https://github.com/ascend42/a-gnomon): the live worst-case STAGED tools/list (full tools, names and schemas) and the paradigm://tool-annotations document must equal Paradigm''s own copies in src/tools/__fixtures__/ (paradigm-tools-list.json, paradigm-tool-annotations.json); PARADIGM_TOOLS_FIXTURE=write regenerates them there. Since the Gnomon split (PR-A1) it never reads or writes packages/gnomon: each repo keeps its own copy, and Gnomon regenerates its fixtures from the pinned @a-company/paradigm bundle.'
     type: service
     parent: '#ToolHandlers'
     tests:
@@ -50,7 +50,7 @@ components:
       - brain
       - security
   loop-mcp:
-    description: 'paradigm_loop({op: create|update|validate|list|get}) — ON-DEMAND family (key loops/loop, detector loops: .paradigm/loops/ present; families.ts, legacy-tool-map paradigm_loop_*). File ops only over #loop-files: create (yaml text, a definition object, or template flow-health|green|watch|tidy with an id, plus optional flow and dir; example is the older name of template; templates from #loop-templates) refuses an existing id, update refuses a missing one, both validate first and never write an invalid definition; validate (one id or all) writes each compiled <id>.loop.json; list and get read. Kernel ops (LP7, build step 12): run, pause, resume, delete (8.0: a pause plus a founder toast), runs, logs, trust_status (reads scoped to this repo or personal), each a loop.request{op} through @a-company/gnomon/agent (#gnomon-ts-client) as the agent principal, judged by the kernel #loop-agent-ops pre-gate (principal and hsid from the connection); create/update also send loop.request{op, sourceHash} so the kernel attributes the file and raises its one loop-trust card; without a kernel each answers needs Gnomon running (setLoopKernelPort injects a port in tests). Writing never makes a loop run (LL1: one loop-trust card per agent-created or changed loop).'
+    description: 'paradigm_loop({op: create|update|validate|list|get}) — ON-DEMAND family (key loops/loop, detector loops: .paradigm/loops/ present; families.ts, legacy-tool-map paradigm_loop_*). File ops only over #loop-files: create (yaml text, a definition object, or template flow-health|green|watch|tidy with an id, plus optional flow and dir; example is the older name of template; templates from #loop-templates) refuses an existing id, update refuses a missing one, both validate first and never write an invalid definition; validate (one id or all) writes each compiled <id>.loop.json; list and get read. Kernel ops (LP7, build step 12): run, pause, resume, delete (8.0: a pause plus a founder toast), runs, logs, trust_status (reads scoped to this repo or personal), each a loop.request{op} through @a-company/gnomon/agent (the a-gnomon gnomon-ts-client) as the agent principal, judged by the a-gnomon kernel loop-agent-ops pre-gate (principal and hsid from the connection); create/update also send loop.request{op, sourceHash} so the kernel attributes the file and raises its one loop-trust card; without a kernel each answers needs Gnomon running (setLoopKernelPort injects a port in tests). Writing never makes a loop run (LL1: one loop-trust card per agent-created or changed loop).'
     type: tool
     parent: '#ToolHandlers'
     anchors:
@@ -113,7 +113,7 @@ components:
       - feature
       - symphony
       - mcp
-  symphony-send:
+  mcp-symphony-send:
     description: Send a note to other agents or broadcast via The Score
     type: tool
     parent: '#ToolHandlers'
@@ -121,7 +121,7 @@ components:
       - feature
       - symphony
       - mcp
-  symphony-status:
+  mcp-symphony-status:
     description: List agents, threads, peers, and unread count in The Score
     type: tool
     parent: '#ToolHandlers'
@@ -129,7 +129,7 @@ components:
       - feature
       - symphony
       - mcp
-  symphony-thread:
+  mcp-symphony-thread:
     description: Get full thread context with notes and decisions
     type: tool
     parent: '#ToolHandlers'
@@ -216,6 +216,8 @@ components:
   UniversityTools:
     description: 'v7.11: 2 read-only University MCP tools — paradigm_university_search (filters, or `id` → full entry body; absorbs get) and paradigm_university_pack_list (+ per-pack skills [{id,version,trust:external}] via #skill-loader listPackSkills). Removed get/create/update/onboard/validate return {error: moved to CLI: paradigm university add|show|validate} for one release. Pack discovery from @a-company/university-core. platform_navigate section enum gains academy (university = alias). pack_list returns a project-relative `path` (omitted for packs outside the project), never an absolute host path.'
     type: tool-group
+    anchors:
+      - university.ts:1-371
     tags:
       - feature
       - university
@@ -285,15 +287,12 @@ components:
       - captain-board
       - mcp
     signals:
-      - '!cid-brief-produced'
-      - '!cid-debrief-complete'
       - '!coverage-gap-queued'
-      - '!session-insights-ready'
-      - '!cid-claim-written'
-      - '!cid-postflight-self-healed'
   OrchestrationTools:
     description: '2 MCP tools for Maestro team orchestration — paradigm_orchestrate_inline (plan/execute with ambient-enriched agent profiles, attributed responses, Symphony thread recording, documentor as final stage, Cid captain brief injected into every agent) and paradigm_agent_prompt (single agent with full context injection). Role-prompt precedence in buildAgentPromptInternal is hardcoded ROLE_PROMPTS constant → rich .agent profile description → one-line role → generic builder, so all 67 bundled archetypes render their full persona. AGENT_TIERS + DEFAULT_TIER_MODELS cover all 67 archetypes with a deterministic tier-2/sonnet fallback for any unmapped agent. Nora (ftux) is a core tier-1 agent in the roster — runs after Builder on user-visible surfaces, before Documentor. v6.0.3+ adds Scholar (tier-1 core, paired with Sheila/educator via partners primitive — research/curation specialist) and Swift (tier-2 ecosystem, auto-rosters on *.swift detection — Swift/SwiftUI/Apple-platform expertise with global cross-project notebook compounding). v7.1 #calibration — the cost-preview token estimate is now LEARNED-FIRST. loadLearnedTokenTable reads .paradigm/learned/token-estimates.json (best-effort; missing or malformed yields empty) and resolveAgentEstimate prefers the archetype/taskType learned band, falling back to the AGENT_TOKEN_ESTIMATES constant (now the cold-start prior, not the source of truth) for any cell the crew hasn''t learned. Written by `paradigm calibrate` from actuals the CLI orchestrator captures. v7.9.1 (TD-2026-09-26-846) — the dispatch set is resolved by #agent-registry (roster.yaml + .agent profiles authoritative; agents.yaml an optional, deprecated overlay) instead of load-agents.yaml-then-filter-by-roster, so roster agents absent from agents.yaml (forge, cid, compliance, advocate…) are no longer silently dropped. planAgentSequence (now exported) records every skipped override/recommended agent as UndispatchableAgent {name, reason: no-profile|not-on-roster|benched|unknown-override}; plan/execute responses carry plan-level `undispatchable` + `undispatchableNote`, and plan/execute/quick carry roster-level `rosterUndispatchable` (+ `deprecation` when agents.yaml was read); override chains depend on the last planned agent. suggestAgentsForTask matches profile-derived (derived: true) keyword triggers case-insensitively on word boundaries and ignores a lone derived concept hit; explicit agents.yaml triggers keep substring matching. paradigm_agent_prompt returns {warning, reason} for undispatchable roster members. ROLE_PROMPTS moved to utils/role-prompts.ts (shared with #agent-registry, avoids a circular import). v7.10.0 Skills Phase 1 — both buildProfileEnrichment call sites (orchestrate_inline execute + paradigm_agent_prompt) resolve the agent''s declared skills via #skill-loader resolveAgentSkills (non-fatal) and pass them as the 6th param, rendering ''## Your Skills''. tools/index.ts exports listToolDefinitions(rootDir) — inline + all-tier registry tool definitions, deduped — which `paradigm skill check` feeds to checkPins. logOrchestration (exported) records the replay anchor in .paradigm/orchestrations/<id>.yaml: baseCommit (git rev-parse HEAD in rootDir) and dirty (git status --porcelain non-empty), via readRepoState (execFileSync, no shell, 3 s timeout); status runs with --no-optional-locks and GIT_OPTIONAL_LOCKS=0 so it never takes index.lock, and excludes Paradigm state (pathspec . :(exclude).paradigm); rev-parse and status run in separate try blocks so a status failure keeps baseCommit and omits only dirty; outside a git repo, on an unborn HEAD or any git error the missing fields are omitted and nothing throws.'
     type: tool-group
+    anchors:
+      - orchestration.ts:1-3098
     tags:
       - feature
       - orchestration
@@ -394,8 +393,15 @@ components:
     type: tool-group
     tags: [classroom, learning-loop]
   history-tools:
-    description: 'paradigm_history family (tools/history.ts): context, record, validate, fragility. Reads go through #index-loader ensureHistory (reloaded when the #history-loader stamp is stale), so commit history derived from git is current without a reindex; recent rows carry id and source, and context/fragility add shallow: true in a shallow clone. record/validate append an authored row with a collision-free newHistoryId; the old run-reindex note is gone (T-2026-11-06-001).'
+    description: 'paradigm_history family (tools/history.ts): context, record, validate, fragility. Reads go through #IndexLoader ensureHistory (reloaded when the #history-loader stamp is stale), so commit history derived from git is current without a reindex; recent rows carry id and source, and context/fragility add shallow: true in a shallow clone. record/validate append an authored row with a collision-free newHistoryId; the old run-reindex note is gone (T-2026-11-06-001).'
     file: src/tools/history.ts
     type: tool-group
     components: ['#history-loader']
     tags: [history]
+signals:
+  coverage-gap-queued:
+    description: Uncovered directories were queued for the Documentor during a Cid debrief (log channel in tools/captain.ts)
+    emitters: ['#captain']
+  symphony-status-flowback:
+    description: Peer task-status flow-back pass applied, skipped (no-op) or failed for an inbound Symphony note (log channel in tools/symphony.ts applyTaskStatusFlowBack)
+    emitters: ['#symphony-poll']

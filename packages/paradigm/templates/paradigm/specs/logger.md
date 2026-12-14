@@ -120,7 +120,7 @@ function requireAuth(request):
 ```
 
 > **Note:** For authorization flows that need AI validation, use the **Portal Validator** instead.
-> See [Portal Validation Specification](./portal-validation.md) for structured decision logging.
+> See the `paradigm://guidance/portal` MCP resource for gates, and the `paradigm://prompts/validate-portals` prompt for checking gate decisions in console output.
 
 ### Component Operations
 
@@ -289,7 +289,7 @@ Use cases:
 - **`log.gate()`** - General gate-related logging and debugging
 - **`portal.check()`** - Authorization decisions that need validation
 
-See [Portal Validation Specification](./portal-validation.md) for full details.
+For gates, read the `paradigm://guidance/portal` MCP resource. To check gate decisions in console output, use the `paradigm://prompts/validate-portals` prompt.
 
 ---
 

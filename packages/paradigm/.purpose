@@ -1,12 +1,12 @@
 version: 2.0.0
 description: |
-  #paradigm-cli - The unified CLI for the Paradigm framework.
+  paradigm-cli - The unified CLI for the Paradigm framework.
   Entry point for all Paradigm commands including shift, init, scan, sync, team, mcp, and more.
   Requires Node 24 or newer (engines >=24.0.0, 8.0).
 features:
   mcp-bundle:
     description: >-
-      TD-2026-10-27-833 (#paradigm-mcp): scripts/build-mcp-bundle.mjs (npm run build:mcp-bundle, part of build)
+      TD-2026-10-27-833 (#MCPServer): scripts/build-mcp-bundle.mjs (npm run build:mcp-bundle, part of build)
       writes dist/mcp-bundle/{paradigm-mcp.mjs, sql-wasm.wasm, manifest.json}: the Paradigm MCP as ONE ESM file
       (every dependency bundled, node: prefixes kept, a require/__dirname shim), the wasm sql.js loads beside it, and
       a manifest {schema paradigm-mcp-bundle:v1, entry, files [{relativePath, mode, sha256, size}]}. The Gnomon kernel
@@ -41,15 +41,13 @@ features:
   shift-command:
     description: Full project setup in one command (init → team init → scan → sync → doctor)
     type: command
-    flows:
-      - $shift-flow
     components:
       - '#init-handler'
       - '#team-loader'
       - '#manifest-generator'
       - '#model-configurator'
   init-command:
-    description: Initialize Paradigm in a project with smart detection. Generates .paradigm/init-report.md after completion as a first-run orientation artifact.
+    description: "Initialize Paradigm in a project with smart detection. Generates .paradigm/init-report.md after completion as a first-run orientation artifact. applyDisciplineToConfig resolves `discipline: auto` and applies the stack preset to logging.symbol-mapping and purpose-required; it does not write a stack: key (nothing reads it)."
     type: command
     flows:
       - $init-flow
@@ -122,19 +120,20 @@ features:
     type: command
     components:
       - '#beacon-handler'
-      - '#markdown-generator'
   constellation-command:
     description: Generate symbol relationship graph (constellation.json)
     type: command
     components:
       - '#constellation-handler'
-      - '#graph-builder'
+      - '#paradigm-graph-builder'
   graph-command:
-    description: Launch interactive Symbol Graph UI with local Express server
+    description: >-
+      Interactive symbol graph. Bare `paradigm graph` opens the Paradigm Platform on its graph section
+      (`paradigm serve --sections graph`); the standalone graph UI was retired. `graph slice` projects a bounded
+      slice and `graph generate` writes a named graph file to .paradigm/graphs/.
     type: command
     components:
-      - '#graph-server'
-      - '#graph-ui'
+      - '#PlatformServer'
   ripple-command:
     description: Analyze change impact upstream/downstream for a symbol
     type: command
@@ -175,8 +174,6 @@ features:
   watch-command:
     description: Watch for changes and auto-sync configuration
     type: command
-    components:
-      - '#watch-handler'
   lint-command:
     description: Validate .purpose files for schema errors with --fix auto-repair
     type: command
@@ -196,8 +193,6 @@ features:
   summary-command:
     description: Generate project.md with statistics
     type: command
-    components:
-      - '#summary-handler'
   purpose-validate-command:
     description: Validate purpose files against schema
     type: command
@@ -288,13 +283,9 @@ features:
   team-accept-command:
     description: Accept orchestration changes with optional notes
     type: command
-    components:
-      - '#orchestration-acceptor'
   team-diff-command:
     description: Show diff from completed orchestration
     type: command
-    components:
-      - '#orchestration-differ'
   team-cost-command:
     description: View cost summary for orchestrations with filtering
     type: command
@@ -350,7 +341,6 @@ features:
     components:
       - '#hooks-handler'
       - '#claude-code-hooks-installer'
-      - '#cursor-hooks-installer'
   thread-command:
     description: Session continuity management (thread.md) with configurable trail/breadcrumb limits via limits.threadTrailMax in config.yaml
     type: command
@@ -377,21 +367,12 @@ features:
     type: command
     components:
       - '#triage-handler'
-  dream-aggregate-command:
-    description: Aggregate all dream sources (concepts, ideas, aspirations)
-    type: command
-    components:
-      - '#dream-aggregator'
-  dream-snapshot-command:
-    description: Create a timeline snapshot of dream state
-    type: command
-    components:
-      - '#dream-snapshotter'
   tutorial-command:
-    description: "Interactive tutorial with curriculum state tracking. A command-success checkpoint never runs curriculum.yaml text (repo content): the command must be a key in CHECKPOINT_COMMANDS (paradigm status, paradigm dream aggregate), which maps to argv for this same CLI (execFileSync node + entry script, no shell); anything else fails the checkpoint. Step files (curriculum `file`) resolve only inside <root>/.paradigm/tutorial and file-exists checkpoint paths only inside the project, via #path-containment; repo text (step file content, titles, descriptions, ids) is printed through printable(), which strips C0/C1 control characters."
+    description: "Interactive tutorial with curriculum state tracking. A command-success checkpoint never runs curriculum.yaml text (repo content): the command must be a key in CHECKPOINT_COMMANDS (paradigm status, paradigm doctor), which maps to argv for this same CLI (execFileSync node + entry script, no shell); anything else fails the checkpoint. Step files (curriculum `file`) resolve only inside <root>/.paradigm/tutorial and file-exists checkpoint paths only inside the project, via #path-containment; repo text (step file content, titles, descriptions, ids) is printed through printable(), which strips C0/C1 control characters. The default curriculum's last step (step-5-check-health) runs paradigm doctor and points at paradigm graph and paradigm ripple; it replaced the Dreamscape step, whose paradigm dream aggregate and paradigm visualize commands no longer exist."
     type: command
-    components:
-      - '#tutorial-handler'
+    tests:
+      - packages/paradigm/tests/tutorial-curriculum.test.ts
+      - packages/paradigm/tests/tutorial-commands.test.ts
   path-containment:
     description: "resolveInsideRoot(baseDir, p) — the real path (symlinks followed) of an existing file strictly inside baseDir, or null for anything outside, baseDir itself or missing. Used for paths read from repo content by #drift-command and #tutorial-command. resolveContained(baseDir, p, {allowRoot, allowMissing}) does the same for a path that may not exist yet: realpath of the longest existing prefix plus the missing tail; a dangling symlink or NUL byte is null. Used by #claude-provider for model-supplied paths, the run_command cwd and its command log."
     type: utility
@@ -522,29 +503,8 @@ components:
   manifest-generator:
     description: Generates default agents.yaml
     type: config
-  agent-spawner:
-    description: Spawns AI agents via provider abstraction
-    type: service
-  orchestrator:
-    description: Coordinates multi-agent orchestration (solo/faceted modes)
-    type: service
-  context-builder:
-    description: Builds role-specific context for token efficiency
-    type: service
-  provider-registry:
-    description: Manages provider cascade (claude → claude-code → cursor-cli → manual)
-    type: config
-  budget-tracker:
-    description: Tracks token usage and enforces budget limits
-    type: service
-  audit-logger:
-    description: Logs orchestrations to .paradigm/orchestrations/
-    type: service
   model-configurator:
     description: Interactive prompts for configuring agent model assignments
-    type: config
-  model-discovery:
-    description: Discovers available AI models from APIs, remote manifest, and presets
     type: config
   agent-classifier:
     description: Classifies tasks and suggests appropriate agents
@@ -570,7 +530,7 @@ components:
   constellation-handler:
     description: Builds constellation graph
     type: handler
-  graph-builder:
+  paradigm-graph-builder:
     description: Builds symbol relationship graph
     type: utility
   ripple-handler:
@@ -591,9 +551,6 @@ components:
   image-processor:
     description: Processes screenshot input
     type: utility
-  doctor-handler:
-    description: Runs health checks
-    type: handler
   health-checker:
     description: Validates project setup
     type: utility
@@ -649,6 +606,7 @@ components:
   portal-checker:
     description: Checks portal.yaml compliance
     type: service
+    file: src/commands/portal-check.ts
   portal-tester:
     description: Generates and runs gate tests
     type: service
@@ -658,10 +616,6 @@ components:
   global-clean-handler:
     description: Scans and removes old files from ~/.paradigm/ subdirectories with configurable age threshold
     type: service
-  sweep-handler:
-    description: Runs 9 entropy checks across the project and auto-fixes issues
-    type: handler
-    file: src/commands/sweep/index.ts
   entropy-checker:
     description: Individual check functions for each entropy category (orphaned, stale, phantom, dead, broken, lore-rot, tag-orphan, semantic-drift, coverage-decay)
     type: utility
@@ -686,6 +640,16 @@ components:
     description: '`paradigm learn routing --backfill` — runs #routing-backfill and reports areas via cli-output helpers.'
     file: src/commands/learn-routing.ts
     type: command
+  coverage-measurement:
+    description: >-
+      `npm run test:coverage` (vitest run --coverage, @vitest/coverage-v8 pinned to the installed vitest 5.0.5) measures
+      statement, branch, function and line coverage of src/**/*.ts (test files excluded) and writes text-summary,
+      json-summary, json and html reports to packages/paradigm/coverage/, which the root .gitignore ignores.
+      reportOnFailure is on, so a timing falsifier that trips under instrumentation still leaves a report. Not in CI
+      and no thresholds yet (cleanup audit, 2026-12-14); configured in vitest.config.ts.
+    type: config
+    file: vitest.config.ts
+    tags: [test, coverage]
 signals:
   init-success:
     description: Paradigm initialized successfully
@@ -697,16 +661,10 @@ signals:
     description: Lint auto-fixed issues
   mcp-configured:
     description: MCP server configured for client
-  agent-spawned:
-    description: AI agent spawned successfully
   agent-completed:
     description: AI agent completed task
   agent-failed:
     description: AI agent failed task
-  orchestration-started:
-    description: Multi-agent orchestration started
-  orchestration-completed:
-    description: Multi-agent orchestration completed
   sweep-completed:
     description: Entropy sweep completed with results summary
 aspects:
@@ -753,33 +711,3 @@ aspects:
       - '#audit-logger'
       - '#agent-spawner'
       - '#orchestrator'
-flows:
-  ide-sync-flow:
-    description: Sync .paradigm/ configuration to IDE-specific instruction files
-    steps:
-      - component: '#detection-engine'
-        action: Detect target IDE from project files
-      - component: '#sync-handler'
-        action: Load .paradigm/config.yaml and specs/docs
-      - component: '#ide-adapters'
-        action: Call adapter.generate() for detected IDE
-      - component: '#sync-handler'
-        action: Write generated files to appropriate locations
-      - component: '#mcp-setup-handler'
-        action: Write MCP config if applicable
-  agent-orchestration-flow:
-    description: Orchestrate a multi-agent task from classification through execution to result merge
-    signals:
-      - '!orchestration-started'
-      - '!orchestration-completed'
-    steps:
-      - component: '#agent-classifier'
-        action: Classify task complexity and match agent team
-      - component: '#budget-tracker'
-        action: Check token/cost budget availability
-      - component: '#agent-spawner'
-        action: Spawn agents in parallel where possible
-      - component: '#orchestrator'
-        action: Collect results and handle handoffs between agents
-      - component: '#audit-logger'
-        action: Log orchestration execution and costs

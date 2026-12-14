@@ -28,7 +28,7 @@ Cid is the reason the system is both **utilized** (pre-task: agents work from a 
 
 ## Cid's Special Status
 
-Cid is a **protected agent** — the only one in the roster that cannot be benched through the standard `paradigm agent bench` command. Benching Cid requires an explicit engine-level opt-out flag (`PARADIGM_SKIP_CAPTAIN=1`). This is intentional: Cid's value is only realized if he always runs.
+Cid is meant to be a **protected agent**: he should stay on the roster, because his value is only realized if he always runs. There is no engine-level opt-out flag, and `paradigm agent bench` does not yet refuse to bench him.
 
 All other agents are crew. Cid is the captain.
 

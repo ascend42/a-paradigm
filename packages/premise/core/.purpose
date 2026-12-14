@@ -5,9 +5,6 @@ description: |
 features:
   symbol-aggregation:
     description: '@symbol-aggregation: Aggregate symbols from all sources'
-    aspects:
-      - ~yaml-config-loading
-      - ~zod-validated
     flows:
       - $symbol-aggregation
     signals:
@@ -61,7 +58,7 @@ components:
       - index
       - compatibility
   aggregator:
-    description: '#aggregator: Main aggregation logic — anchors: strings go through the shared #symbol-index parseAnchorString (heading/block section anchors since 7.12.0), and resolveReferences stringifies symbol data WITHOUT the anchors field so a section anchor like docs/x.md#setup never registers a reference to #setup — includes duplicate symbol detection (reports symbols defined in 2+ files via AggregationResult.duplicateSymbols). DETERMINISM: the extract* helpers are last-write-wins keyed by symbol name, so the .purpose/portal discovery order decides which DUPLICATE wins. Discovery is sorted by repo-relative path (purpose-core findPurposeFiles depth-then-relpath; portal-core findGateFiles relpath) so resolution + downstream Merkle essences are stable across parses — load-bearing for the Loom Oracle (scan-index nondeterminism, T-2026-06-13-011). INDEX_DISCOVERY ({ respectGitignore: true }, T-2026-10-27-003): the default .purpose loader skips gitignored build/release output, so a packages/gnomon/release/Gnomon.app copy is never indexed and never wins duplicate resolution (test: src/index-discovery-gitignore.test.ts).'
+    description: '#aggregator: Main aggregation logic — anchors: strings go through the shared #symbol-index parseAnchorString (heading/block section anchors since 7.12.0), and resolveReferences stringifies symbol data WITHOUT the anchors field so a section anchor like docs/x.md#setup never registers a reference to #setup — includes duplicate symbol detection (reports symbols defined in 2+ files via AggregationResult.duplicateSymbols). DETERMINISM: the extract* helpers are last-write-wins keyed by symbol name, so the .purpose/portal discovery order decides which DUPLICATE wins. Discovery is sorted by repo-relative path (purpose-core findPurposeFiles depth-then-relpath; portal-core findGateFiles relpath) so resolution + downstream Merkle essences are stable across parses — load-bearing for the Loom Oracle (scan-index nondeterminism, T-2026-06-13-011). INDEX_DISCOVERY ({ respectGitignore: true }, T-2026-10-27-003): the default .purpose loader skips gitignored build/release output, so a gitignored release/*.app bundle copy is never indexed and never wins duplicate resolution (test: src/index-discovery-gitignore.test.ts).'
   source-loader:
     description: '#source-loader: Loads symbols from .purpose and portal.yaml'
   symbol-index:
@@ -159,7 +156,7 @@ components:
       pending excluded). readClassroomCertifications/readFieldFailures read
       .paradigm/events/*.jsonl tolerantly (skip corrupt lines, never throw),
       mirroring graph-slice's .paradigm file access. The cert WRITER stays in
-      paradigm-mcp/utils/field-failures.ts — only the read+rollup is shared.
+      packages/paradigm-mcp/src/utils/field-failures.ts — only the read+rollup is shared.
       Survival floor (TD-2026-07-01-401): K_MIN_EXERCISE=2 and
       MIN_ADVERSARIAL_PROBES=1 live here, with meetsSurvivalFloor(exercise) and
       isEvidencedSurvival(cert), so the paradigm-mcp writer and every reader
@@ -177,6 +174,10 @@ components:
       - classroom
       - metrics
       - learning-loop
+  native-memory-scan:
+    description: 'Memory Steward A0: parse + graph-validity primitive for the Claude Code native memory store (~/.claude/projects/<slug>/memory/); scanNativeMemory and path resolution, used by `paradigm memory`'
+    type: utility
+    file: src/memory-scan.ts
 states:
   index: {}
 signals:

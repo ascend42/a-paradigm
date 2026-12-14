@@ -5,45 +5,27 @@ description: |
 features:
   purpose-parsing:
     description: '@purpose-parsing: Parse .purpose files into structured data'
-    aspects:
-  ~glob-raw-import:
-    description: >-
-      #audit-shipped: import glob from 'glob/raw', never 'glob'. glob's package root is a prebuilt bundle carrying a
-      frozen minimatch (11.0.5 in glob 14.0.7) that npm audit can't see; the raw entry imports minimatch and
-      path-scurry from node_modules. scripts/audit-shipped.mjs fails a built or installed dist importing 'glob'.
-    category: rule
-    severity: high
-    tags: [security, dependencies]
-    anchors:
-      - src/aggregator.ts:7-8
-    applies-to:
-      - "#aggregator"
-
-      - "~yaml-config-loading"
-      - "~zod-validated"
     flows:
       - $purpose-parsing
     signals:
       - '!parse-success'
       - '!parse-error'
     components:
-      - '#yaml-parser'
+      - '#purpose-yaml-parser'
       - '#zod-schemas'
   purpose-validation:
     description: '@purpose-validation: Validate .purpose file content'
     signals:
-      - '!validation-passed'
-      - '!validation-failed'
+      - '!purpose-validation-passed'
+      - '!purpose-validation-failed'
     components:
-      - '#validator'
+      - '#purpose-core-validator'
       - '#schema-rules'
   purpose-aggregation:
     description: '@purpose-aggregation: Aggregate multiple .purpose files'
     components:
-      - '#aggregator'
+      - '#purpose-core-aggregator'
       - '#symbol-extractor'
-    aspects:
-      - "~file-glob-discovery"
 components:
   purpose-parser:
     description: '#purpose-parser: Main orchestrator for parsing .purpose files — YAML pre-processing for symbol-prefixed keys (# is YAML comment, ! is YAML tag), normalization, and Zod validation'
@@ -55,12 +37,12 @@ components:
       - '!parse-error'
     flows:
       - $purpose-parsing
-  yaml-parser:
-    description: '#yaml-parser: Parses YAML content from .purpose files'
+  purpose-yaml-parser:
+    description: '#purpose-yaml-parser: Parses YAML content from .purpose files'
   zod-schemas:
     description: '#zod-schemas: Zod schemas (zod 4) for PurposeFile, PurposeItem, etc. Every z.record declares its string key schema.'
-  validator:
-    description: '#validator: Validates parsed purpose data — includes cross-file validation (validateCrossFile) for parent refs, symbol list refs, and flow step refs across all .purpose files'
+  purpose-core-validator:
+    description: '#purpose-core-validator: Validates parsed purpose data — includes cross-file validation (validateCrossFile) for parent refs, symbol list refs, and flow step refs across all .purpose files'
   schema-rules:
     description: '#schema-rules: Rules for validating symbol references'
   purpose-discovery-dot-dirs:
@@ -105,8 +87,8 @@ components:
     tags:
       - references
       - parser
-  aggregator:
-    description: '#aggregator: Combines multiple .purpose files. Exports DEFAULT_PURPOSE_IGNORE (7.13.0) — the discovery ignore list findPurposeFiles uses. findPurposeFiles/getAllPurposeFiles take an opt-in { respectGitignore } (T-2026-10-27-003): drops .purpose files git check-ignore reports (build and release output such as a gitignored packages/gnomon/release/Gnomon.app copy), falling back to NON_GIT_RELEASE_IGNORE (**/release/**) outside a git work tree. Default off; the premise index (INDEX_DISCOVERY), the MCP purpose validate and symbol rename, and `paradigm purpose validate` opt in. getAllPurposeFilesCached passes the same options through.'
+  purpose-core-aggregator:
+    description: '#purpose-core-aggregator: Combines multiple .purpose files. Exports DEFAULT_PURPOSE_IGNORE (7.13.0) — the discovery ignore list findPurposeFiles uses. findPurposeFiles/getAllPurposeFiles take an opt-in { respectGitignore } (T-2026-10-27-003): drops .purpose files git check-ignore reports (build and release output such as a gitignored release/*.app bundle copy), falling back to NON_GIT_RELEASE_IGNORE (**/release/**) outside a git work tree. Default off; the premise index (INDEX_DISCOVERY), the MCP purpose validate and symbol rename, and `paradigm purpose validate` opt in. getAllPurposeFilesCached passes the same options through.'
   purpose-coverage:
     description: >-
       #purpose-coverage: src/coverage.ts (T-2026-10-27-003). One definition of
@@ -153,15 +135,16 @@ signals:
     description: '!parse-error: Failed to parse .purpose file'
     category: purpose
     severity: error
-  validation-passed:
-    description: '!validation-passed: Validation checks passed'
+  purpose-validation-passed:
+    description: '!purpose-validation-passed: Validation checks passed'
     category: purpose
     severity: info
-  validation-failed:
-    description: '!validation-failed: Validation found issues'
+  purpose-validation-failed:
+    description: '!purpose-validation-failed: Validation found issues'
     category: purpose
     severity: warn
 aspects:
+
   ~purpose-schema-passthrough:
     description: PurposeItemSchema uses Zod passthrough() to allow extra fields (tags, location, uses, used-by, etc.) without validation errors
     category: decision
@@ -180,7 +163,7 @@ aspects:
     anchors:
       - src/aggregator.ts:178-212
     applies-to:
-      - "#aggregator"
+      - "#purpose-core-aggregator"
 
   ~purpose-glob-ignore-patterns:
     description: "findPurposeFiles ignores DEFAULT_PURPOSE_IGNORE: node_modules, dist, .git (historical) plus, since 7.13.0, .claude/**, **/.worktrees/**, .warpline/**, build, .build, coverage, .next, .turbo, Pods, DerivedData — so build artefacts / scratch checkouts carrying stale .purpose copies never win duplicate last-write-wins resolution"
@@ -190,7 +173,7 @@ aspects:
     anchors:
       - src/aggregator.ts:147-176
     applies-to:
-      - "#aggregator"
+      - "#purpose-core-aggregator"
 
 flows:
   purpose-parsing:
@@ -199,11 +182,11 @@ flows:
       - '!parse-success'
       - '!parse-error'
     steps:
-      - component: '#yaml-parser'
+      - component: '#purpose-yaml-parser'
         action: Read YAML file and parse with js-yaml
       - component: '#zod-schemas'
         action: Validate parsed data against PurposeFileSchema
       - component: '#symbol-extractor'
         action: Extract components, gates, signals, flows, aspects from validated data
-      - component: '#validator'
+      - component: '#purpose-core-validator'
         action: Return structured PurposeFile or validation errors

@@ -113,20 +113,6 @@ routes:
   GET /api/graphs/:slug:
     - ^local-only
     - ^read-only
-  GET /api/canvas/files:
-    - ^local-only
-    - ^read-only
-  GET /api/canvas/files/*:
-    - ^local-only
-    - ^read-only
-  PUT /api/canvas/files/*:
-    - ^local-only
-    - ^authenticated-session
-    - ^write-capable
-  DELETE /api/canvas/files/*:
-    - ^local-only
-    - ^authenticated-session
-    - ^write-capable
   GET /api/git/status:
     - ^local-only
     - ^read-only
@@ -351,28 +337,6 @@ routes:
     - ^local-only
     - ^read-only
   GET /api/sentinel/patterns/:id:
-    - ^local-only
-    - ^read-only
-  GET /api/courses:
-    - ^local-only
-    - ^read-only
-  GET /api/courses/:id:
-    - ^local-only
-    - ^read-only
-  GET /api/courses/:id/lessons/:lessonId:
-    - ^local-only
-    - ^read-only
-  GET /api/plsat:
-    - ^local-only
-    - ^read-only
-  GET /api/plsat/:version:
-    - ^local-only
-    - ^read-only
-  POST /api/plsat/diploma:
-    - ^local-only
-    - ^authenticated-session
-    - ^write-capable
-  GET /api/reference:
     - ^local-only
     - ^read-only
   GET /api/tasks:

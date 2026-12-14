@@ -59,26 +59,6 @@ flows:
       - "#fleet-store"
       - "#cockpit-view"
 
-# ============================================
-# Signals (!)
-# ============================================
-
-signals:
-  "!session-needs-you":
-    description: "Reserved v2 signal — a session is blocked awaiting the human. v1 derives awaitingYou heuristically (SessionDerivedStatus); ClaudeStreamSession.noteNeedsHuman() is the reserved no-op hook for the v2 wiring."
-    emitters: ["#claude-stream-session"]
-
-# ============================================
-# Aspects (~)
-# ============================================
-
-aspects:
-  ~session-isolation:
-    description: "Each ClaudeStreamSession is fully self-contained (own Process/Pipes/off-main LineFramer/SessionTranscript/@Published state); the FleetStore composes them and never introduces shared mutable session state. Background (non-active) sessions keep streaming into their own state because ingest is instance-bound."
-    anchors:
-      - ../../../Services/FleetStore.swift:1
-      - ../../../Services/ClaudeStreamSession.swift:1
-
 tags:
   - conductor
   - cockpit

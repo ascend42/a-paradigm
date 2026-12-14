@@ -25,6 +25,6 @@ components:
     file: packages/conductor/Sources/Conductor/UI/Views/Atrium/AtriumGraphView.swift
     type: view
   mermaid-web-view:
-    description: "Sandboxed WKWebView that renders a mermaid diagram OFFLINE from a vendored mermaid.min.js (Resources/, loaded via #conductor-resources to dodge the SwiftTerm Bundle.module collision). nil baseURL, navigation blocked except the in-memory load, ATRIUM dark theme. Degrades to a source dump if the script is missing from the bundle."
+    description: "Sandboxed WKWebView that renders a mermaid diagram OFFLINE from a vendored mermaid.min.js (Resources/, loaded via the conductor resources bundle accessor to dodge the SwiftTerm Bundle.module collision). nil baseURL, navigation blocked except the in-memory load, ATRIUM dark theme. Degrades to a source dump if the script is missing from the bundle."
     file: packages/conductor/Sources/Conductor/UI/Views/Atrium/MermaidWebView.swift
     type: view

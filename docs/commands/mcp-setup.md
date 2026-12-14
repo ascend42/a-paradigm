@@ -168,9 +168,8 @@ Then try asking your AI:
 # 1. Initialize project
 paradigm shift --quick
 
-# 2. Generate AI context
-paradigm beacon
-paradigm constellation
+# 2. Rebuild the symbol index
+paradigm reindex
 
 # 3. Configure MCP
 paradigm mcp setup --client all
@@ -312,7 +311,7 @@ paradigm mcp setup --client cursor
 paradigm shift --quick
 paradigm sync --all
 paradigm mcp setup --client all
-paradigm beacon && paradigm constellation
+paradigm reindex
 
 echo "✓ Paradigm configured"
 echo "Next: Restart your IDE"
@@ -377,5 +376,5 @@ Token-efficient:
 - [MCP Setup Guide](../guides/mcp-setup.md) - Detailed setup walkthrough
 - [MCP Troubleshooting](../guides/mcp-setup.md#troubleshooting) - Common issues
 - [`paradigm mcp status`](./mcp-setup.md#checking-mcp-status) - Check configuration
-- [`paradigm init`](./init.md) - Project initialization
+- [`paradigm shift`](../guides/quick-start.md) - Project setup
 - [Model Context Protocol](https://modelcontextprotocol.io) - MCP specification

@@ -25,7 +25,7 @@ Validates your Paradigm installation, checks for missing files, verifies configu
 
 **Suggests fixes:**
 - `paradigm shift --force` - Regenerate structure
-- `paradigm index` - Update scan index
+- `paradigm reindex` - Update scan index
 - `paradigm sync` - Regenerate IDE files
 - `paradigm migrate` - Update to latest version
 
@@ -50,7 +50,7 @@ Validates your Paradigm installation, checks for missing files, verifies configu
 
 ### ✅ Run after:
 - **`paradigm shift`** - Verify setup succeeded
-- **`paradigm upgrade`** - Confirm upgrade worked
+- **`paradigm migrate`** - Confirm the migration worked
 - **Problems** - First troubleshooting step
 - **Team onboarding** - Validate new setup
 
@@ -87,7 +87,7 @@ Checking Paradigm setup...
   ✓ .paradigm/docs/                Directory exists
   ✓ .paradigm/prompts/             Directory exists
   ○ .paradigm/scan-index.json      Not generated
-    └─ Fix: paradigm index
+    └─ Fix: paradigm reindex
   ✓ .cursor/rules                  Present (cursor)
   ✓ .premise                       Present
   ✓ .purpose                       Present
@@ -129,10 +129,10 @@ Run the suggested commands to fix issues.
 ✓ .paradigm/scan-index.json    Fresh (2 hours old)
   or
 ⚠ .paradigm/scan-index.json    Stale (48 hours old)
-    └─ Fix: paradigm index
+    └─ Fix: paradigm reindex
   or
 ○ .paradigm/scan-index.json    Not generated
-    └─ Fix: paradigm index
+    └─ Fix: paradigm reindex
 ```
 
 ### IDE Files
@@ -178,7 +178,7 @@ paradigm doctor  # Confirm
 paradigm doctor  # Check setup
 
 # Follow fix suggestions
-paradigm index  # If scan-index stale
+paradigm reindex  # If scan-index stale
 paradigm sync   # If IDE files missing
 
 # Verify fix
@@ -200,7 +200,7 @@ paradigm doctor
 # Output shows 3 issues
 
 # Apply fixes
-paradigm index
+paradigm reindex
 paradigm sync
 paradigm migrate
 
@@ -228,7 +228,6 @@ echo "✅ Paradigm healthy"
 # Check before deploying
 paradigm doctor
 paradigm status
-paradigm constellation
 
 # All green? Deploy.
 ```
@@ -244,7 +243,7 @@ paradigm constellation
 
 **Watch out for:**
 - Legacy `.paradigm` file (not directory) - needs migration
-- Stale scan index - regenerate with `paradigm index`
+- Stale scan index - regenerate with `paradigm reindex`
 - Missing specs after upgrade - run `paradigm migrate`
 - IDE files for wrong IDE - run `paradigm sync [ide]`
 
@@ -295,7 +294,7 @@ npm install
 paradigm doctor
 
 # May show: scan-index missing (optional)
-# Action: paradigm index (if needed)
+# Action: paradigm reindex (if needed)
 ```
 
 **Example 3: Fixing stale index**
@@ -303,7 +302,7 @@ paradigm doctor
 paradigm doctor
 # Output: ⚠ scan-index.json Stale (48 hours old)
 
-paradigm index
+paradigm reindex
 paradigm doctor
 # Output: ✓ scan-index.json Fresh (0 hours old)
 ```
@@ -336,7 +335,7 @@ paradigm shift --force
 
 ### "Scan index stale"
 ```bash
-paradigm index
+paradigm reindex
 ```
 
 ### "IDE files missing"
@@ -392,9 +391,9 @@ paradigm migrate
 
 ## See Also
 
-- [`paradigm init`](./init.md) - Initialize Paradigm
+- [`paradigm shift`](../guides/quick-start.md) - Set up Paradigm in a project
 - [`paradigm sync`](./sync.md) - Regenerate IDE files
-- [`paradigm index`](./index.md) - Update scan index
-- [`paradigm upgrade`](./upgrade.md) - Update Paradigm version
-- [`paradigm lint`](./lint.md) - Validate purpose files
+- `paradigm reindex` - Rebuild the scan index
+- `paradigm migrate` - Apply migrations after an upgrade
+- `paradigm lint` - Validate purpose files
 - [`paradigm mcp status`](./mcp-setup.md#checking-mcp-status) - Check MCP config

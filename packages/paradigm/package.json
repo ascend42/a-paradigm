@@ -1,6 +1,6 @@
 {
   "name": "@a-company/paradigm",
-  "version": "8.2.8",
+  "version": "8.2.9",
   "description": "Unified CLI for Paradigm developer tools",
   "type": "module",
   "main": "./dist/index.js",
@@ -27,6 +27,7 @@
     "dev": "tsup src/index.ts --format esm --dts --watch",
     "test": "vitest run",
     "test:watch": "vitest",
+    "test:coverage": "vitest run --coverage",
     "typecheck": "tsc --noEmit",
     "lint": "eslint src/commands/",
     "sync:readme": "node scripts/sync-readme.mjs",
@@ -62,6 +63,7 @@
     "@types/js-yaml": "^4.0.9",
     "@types/node": "^22.10.0",
     "@types/prompts": "^2.4.9",
+    "@vitest/coverage-v8": "5.0.5",
     "eslint": "^9.0.0",
     "tsup": "^9.0.0",
     "tsx": "^4.23.15",

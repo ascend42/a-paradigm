@@ -18,7 +18,7 @@ components:
       poll-driven reconciliations appear live without a user click.
     type: view
     tags: [feature, tasks, platform]
-  ListView:
+  PlatformListView:
     description: Priority-ranked vertical list of TaskCards (high → low) sourced from tasksStore. Handles loading/error/empty states.
     type: view
     tags: [feature, tasks, platform]

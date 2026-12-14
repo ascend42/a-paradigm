@@ -108,7 +108,7 @@ I walked the README top-to-bottom exactly as a first-time reader would.
 - **Friction type:** missing_coverage
 - **Severity:** **critical**
 - **Quote:** *Nothing applicable. The README does not contain a "First Run" or "Hello World" section. The closest is "Minimal Start" at line 172 which terminates with `paradigm beacon` and the vague instruction to "edit .purpose".*
-- **Note:** There is no worked example showing: "Here is a sample `.purpose` file, here is what you put in it, here is what `paradigm beacon` then shows, here is what an AI agent then sees." The user is left at a dead end after installation. The "[Quick Start Guide](./docs/guides/quick-start.md)" link at line 428 might address this, but it is listed at line 428 — after all the surface-area-expanding sections about Sentinel, University, IDE support, plugins, and packages.
+- **Note:** There is no worked example showing: "Here is a sample `.purpose` file, here is what you put in it, here is what `paradigm beacon` then shows, here is what an AI agent then sees." The user is left at a dead end after installation. The "Quick Start Guide" link (`./docs/guides/quick-start.md`) at line 428 might address this, but it is listed at line 428 — after all the surface-area-expanding sections about Sentinel, University, IDE support, plugins, and packages.
 
 ## Friction Summary Table
 

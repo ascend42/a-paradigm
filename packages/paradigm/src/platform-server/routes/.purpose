@@ -4,6 +4,7 @@ components:
   AgentCommandRoute:
     description: POST /api/platform/agent-command — receives navigate/highlight/annotate/observe/clear commands, broadcasts via WS
     type: route
+    parent: '#PlatformServer'
     tags: [feature, agent-ui]
   OverviewHandler:
     description: GET /api/platform/overview — aggregates project info, symbol counts, lore stats, calibration, tasks, health metrics, and recent activity (current branch and recent commits via simple-git 4; covered by tests/platform-git-routes.test.ts)
@@ -63,3 +64,7 @@ components:
     tags: [feature, brain, platform, write, security]
     gates: ["^local-only", "^brain-owner-write", "^brain-default-deny"]
     signals: ["!brain:changed"]
+signals:
+  oracle-record-appended:
+    description: WS broadcast `warpline:oracle-record-appended` when .warpline/oracle.jsonl gains a record (fs.watch in routes/warpline.ts); WarplineSection prepends it
+    emitters: ['#WarplineRouter']

@@ -1,0 +1,6 @@
+version: 2.0.0
+description: >-
+  Internal runbooks for maintainers, not user guides. sentinel-upgrade.md
+  connects specific projects to a Sentinel observability server through the
+  logger transport (TypeScript) or the tracing layer (Rust). Markdown only, no
+  code.

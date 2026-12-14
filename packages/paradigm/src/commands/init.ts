@@ -819,10 +819,10 @@ async function askLearningVisibility(paradigmDir: string): Promise<void> {
 /**
  * Detect the project discipline and stack, then update config.yaml with
  * discipline/stack-specific settings. Replaces `discipline: auto` with the
- * detected value, adds `stack:` if detected, and populates the symbol-mapping
- * and purpose-required sections.
+ * detected value and populates the symbol-mapping and purpose-required
+ * sections from the stack preset (or the discipline defaults).
  */
-function applyDisciplineToConfig(paradigmDir: string, rootDir: string, explicitStack?: string): void {
+export function applyDisciplineToConfig(paradigmDir: string, rootDir: string, explicitStack?: string): void {
   const configPath = path.join(paradigmDir, 'config.yaml');
   if (!fs.existsSync(configPath)) return;
 
@@ -870,13 +870,8 @@ function applyDisciplineToConfig(paradigmDir: string, rootDir: string, explicitS
     }
   }
 
-  // Add stack field after discipline line
-  if (stackId) {
-    content = content.replace(
-      /^(discipline:\s*.+)$/m,
-      `$1\nstack: ${stackId}`
-    );
-  }
+  // The stack preset only shapes the mappings below. It is not written to
+  // config.yaml: nothing reads a `stack:` key, and doctor flags it as unknown.
 
   // Replace the symbol-mapping section with stack/discipline-specific mappings
   const mappingLines = Object.entries(config.symbolMapping)

@@ -15,8 +15,8 @@ features:
     components:
       - '#university-loader'
       - '#content-base-resolver'
-  pack-discovery:
-    description: '@pack-discovery: SLIM reimplemented pack manifest discovery (no portal-core drag)'
+  pack-manifest-discovery:
+    description: '@pack-manifest-discovery: SLIM reimplemented pack manifest discovery (no portal-core drag)'
     aspects:
       - ~classifier-only-errors
     components:

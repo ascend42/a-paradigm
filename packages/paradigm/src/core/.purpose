@@ -10,6 +10,13 @@ components:
     path: enforcement/types.ts
     tests:
       - packages/paradigm/src/commands/enforcement.test.ts
+  enforcement-resolve:
+    description: "enforcement/loader.ts resolveForHooks(config) is what `paradigm enforcement resolve --json` prints: every check severity (resolveAllChecks) plus orchestrationThreshold from enforcement.orchestration.threshold (default 3), the same shape the MCP resolveEffective (paradigm-mcp tools/enforcement.ts) emits. The Stop hook (paradigm-common.sh) reads orchestrationThreshold as ORCH_THRESHOLD; before the cleanup audit (2026-12-14) the CLI left it out, so the hook always used 3 whatever the config said."
+    type: utility
+    path: enforcement/loader.ts
+    tests:
+      - packages/paradigm/src/commands/enforcement.test.ts
+      - packages/paradigm/src/core/enforcement/loader.test.ts
   warpline-detect:
     description: "T-2026-11-12-001 detectWarpline(rootDir) → {mode: native|git} | null. Present when the project has a .warpline/ directory or a .warpignore file; mode git when .git (directory or worktree file) exists in the root or any ancestor folder (hasGitAncestor, no git call; same rule as Warpline agentGuideModeOf, asserted in the parity test). File checks only — never PATH or package deps — so generated output stays byte-stable. readWarplineGuidance honours the opt-out integrations.warpline.guidance: auto|off in .paradigm/config.yaml (registered in config-schema.ts). Consumed by ide-adapters loadParadigmFiles and doctor context-audit check 11. Never throws. scanWarplineBlocks/singleWarplineBlock: a marker counts only as a whole line (whitespace and CR allowed) outside fenced code (``` or ~~~); several blocks or unpaired markers are malformed. Used by preserveWarplineBlock, doctor check 11 and always-on-budget; paradigm-mcp hasSingleWarplineBlock mirrors it (parity test)."
     file: warpline-detect.ts
@@ -123,10 +130,6 @@ components:
     aspects:
       - ~budget-enforced
     path: budget-tracker.ts
-  cost-estimator:
-    description: Estimate token costs for models based on pricing data
-    type: utility
-    path: cost-estimator.ts
   context-builder:
     description: Build AI context from symbols, files, and role-specific includes/excludes
     type: service
@@ -188,8 +191,6 @@ components:
   project-type:
     description: Detects project type from file signatures (saas-web-app, game, backend-api, etc.) and suggests appropriate agent rosters.
     file: packages/paradigm/src/core/project-type.ts
-    flows:
-      - $roster-setup
     type: utility
   authority-yaml-writer:
     description: |
@@ -208,12 +209,15 @@ components:
       - claims
       - compliance
   config-schema:
-    description: 'Zod validation for .paradigm/config.yaml (config-schema.ts): validateConfig returns errors for schema violations and warnings for unknown top-level keys (passthrough). KNOWN_TOP_LEVEL_KEYS includes learning (scoped learning, TD-2026-10-28-820) and sync (task sync), both written and read by Paradigm (T-2026-12-13-001). classroom.reprobe (T-2026-11-04-002) is an optional enum ask | off, default ask: the class skill asks the human (count and rough token cost) before re-probing pending certs, or skips the step when off. ClassroomConfig mirrors it in paradigm-config.ts.'
+    description: 'Zod validation for .paradigm/config.yaml (config-schema.ts): validateConfig returns errors for schema violations and warnings for unknown top-level keys (passthrough). KNOWN_TOP_LEVEL_KEYS includes learning (scoped learning, TD-2026-10-28-820) and sync (task sync), both written and read by Paradigm (T-2026-12-13-001). classroom.reprobe (T-2026-11-04-002) is an optional enum ask | off, default ask: the class skill asks the human (count and rough token cost) before re-probing pending certs, or skips the step when off. ClassroomConfig mirrors it in paradigm-config.ts. Cleanup audit (2026-12-14): KNOWN_TOP_LEVEL_KEYS and the schema also cover the keys Paradigm reads but did not declare — drift (suggest/auto-heal thresholds, MCP aspect drift op), ambient (nomination/debate TTLs), mcp (tools.enable, tools.legacy_listing), rune (promotion state, written by rune-promotion), orchestration (budget, agent_limits; budget-tracker), scan and graph (scan index), context.tiers; disciplineEnum accepts auto (the template value); features was dropped from the allow-list (no reader).'
     type: utility
     file: config-schema.ts
     tags:
       - config
       - classroom
+    tests:
+      - packages/paradigm/src/core/config-schema.test.ts
+      - packages/paradigm/src/core/paradigm-config.test.ts
 signals:
   orchestration-started:
     description: Multi-agent orchestration has begun
@@ -318,15 +322,6 @@ aspects:
       - budget-tracker.ts:89-163
     applies-to:
       - '#budget-tracker'
-  ~cost-estimation-per-million:
-    description: Model pricing is per-million tokens — opus $15/$75, sonnet $3/$15, haiku $0.25/$1.25 (input/output); cost estimation uses complexity multipliers (low 0.6x, medium 1.0x, high 1.5x)
-    tags:
-      - cost
-      - pricing
-    anchors:
-      - cost-estimator.ts:64-79
-    applies-to:
-      - '#cost-estimator'
   ~context-role-specific-includes:
     description: Context builder uses role-specific include/exclude patterns — architect gets specs and .purpose files (excludes src), builder gets src and tests (excludes specs), security gets portal.yaml and auth directories
     tags:

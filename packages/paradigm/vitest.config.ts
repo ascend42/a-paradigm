@@ -23,6 +23,17 @@ const INCLUDE = [
 
 export default defineConfig({
   test: {
+    // Coverage is measured on demand (`npm run test:coverage`); no thresholds yet.
+    // Output goes to ./coverage, which the root .gitignore ignores.
+    coverage: {
+      provider: 'v8',
+      include: ['src/**/*.ts'],
+      exclude: ['src/**/*.test.ts', 'src/**/*.d.ts'],
+      reporter: ['text-summary', 'json-summary', 'json', 'html'],
+      reportsDirectory: './coverage',
+      // Timing falsifiers can trip under instrumentation; still write the report.
+      reportOnFailure: true,
+    },
     // Wall-clock tests (hook pipe budgets) and the real-git history falsifiers
     // run in their own group, one file at a time, AFTER the parallel group, so
     // their time budgets are not starved by the rest of the suite. Projects

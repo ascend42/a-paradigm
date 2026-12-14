@@ -20,8 +20,8 @@ Before starting, ensure:
 
 ## Reference Documentation
 
-- `specs/portal-validation.md` - Console output format
-- `specs/portal-e2e-testing.md` - Testing methodology
+- `paradigm://guidance/portal` (MCP resource) - Gates and portal.yaml structure
+- `paradigm://prompts/validate-portals` - Reading gate decisions in console output
 - `portal.yaml` - Authorization topology
 
 ---

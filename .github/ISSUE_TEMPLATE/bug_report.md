@@ -1,6 +1,6 @@
 ---
 name: Bug report
-about: Report a bug in Horizon
+about: Report a bug in Paradigm
 title: '[Bug] '
 labels: bug
 assignees: ''
@@ -14,7 +14,7 @@ A clear and concise description of what the bug is.
 
 Steps to reproduce the behavior:
 
-1. Run `horizon ...`
+1. Run `paradigm ...`
 2. See error
 
 ## Expected behavior
@@ -24,8 +24,9 @@ A clear and concise description of what you expected to happen.
 ## Environment
 
 - OS: [e.g., macOS 14.0, Windows 11, Ubuntu 22.04]
-- Node version: [e.g., 18.19.0]
-- Horizon version: [e.g., 0.1.0]
+- Node version: [e.g., 24.0.0]
+- Paradigm version (`paradigm --version`): [e.g., 8.2.8]
+- Installed through: [npm, Claude Code plugin, or both]
 
 ## Additional context
 

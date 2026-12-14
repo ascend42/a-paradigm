@@ -262,11 +262,11 @@ After audit, summarize:
 3. Missing ^gate coverage
 4. Recommended fixes (for Builder)`;
 
-// Dynamically import PM prompt to keep this file clean
+// Lazily build the PM prompt
 let PM_PROMPT_CACHED: string | null = null;
 function getPmPrompt(): string {
   if (!PM_PROMPT_CACHED) {
-    // Inline a minimal version; the full prompt lives in pm-agent-prompt.ts
+    // Inline PM prompt (the separate pm-agent-prompt.ts was never imported and is removed)
     PM_PROMPT_CACHED = `You are the PM (Project Manager) agent.
 
 ## Your Role

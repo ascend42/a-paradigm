@@ -360,7 +360,7 @@ components:
       DEFAULTS, always ignored at any depth and NOT un-negatable by a stray `!`:
       `.git`, `.warpline`, `.warpline-judge` (the Judge's witness/sandbox dir) and
       `node_modules` — matched through #reserved-names so `.GIT`/`GIT~1` spellings
-      are covered too. WIRING: #snapshot's worktreeIgnoreMatcher and #lens-walk
+      are covered too. WIRING: #warp-snapshot's worktreeIgnoreMatcher and #lens-walk
       COMPOSE (OR) this native matcher OVER the legacy ignore-rules matcher — never
       replace it — so the worktree filter stays a SUPERSET of the ref-snapshot /
       worktree-semantics projection filter (the invariant recover relies on), and
@@ -733,7 +733,7 @@ components:
       shared helper (hazardAdvisory) that both the git-era and native paths call,
       because two copies of a rule is exactly how #refusal diverged; a
       .warpline/hazards.jsonl sidecar (G5 pattern, suppressed under shadow); an
-      additive capped field on the #shadow row; and a #warpline-health line
+      additive capped field on the #shadow-gate row; and a #warpline-health line
       ADJACENT TO but never folded into `contested`. `mode: 'hold'` is DECLARED
       AND UNIMPLEMENTED — it folds to 'advise' — so it cannot quietly become a
       gate mid-measurement.
@@ -750,7 +750,7 @@ components:
     components:
       - "#admit"
       - "#grade"
-      - "#shadow"
+      - "#shadow-gate"
       - "#cfg-lens"
       - "#essence-hash"
       - "#oracle"
@@ -1632,7 +1632,7 @@ components:
       unprotect is a HUMAN-class act (an agent must never decide what is protected
       FROM agents) — CLI `warpline branch --protect/--unprotect <name>`, guarded by
       the same #agent-shell credential; the daemon exposes NO protect verb
-      (#warplined-protocol PROTECTED_BRANCH_HUMAN_ONLY documents both surfaces).
+      (#warplined PROTECTED_BRANCH_HUMAN_ONLY documents both surfaces).
       Library code: no console output. Pinned by test/protected-branch.test.ts.
     type: module
     components:
@@ -1817,7 +1817,7 @@ components:
       and `scratch` is on NO taught surface (it is not a DaemonVerb, so it is
       absent from VERB_DESCRIPTORS, the MCP tool set and CLI_VERB_MAP). Whether
       an AGENT should be able to reach this gate is therefore an OPEN FOUNDER
-      DECISION — see #warpline-descriptors — and was deliberately not decided
+      DECISION — see #warplined-descriptors — and was deliberately not decided
       here, because adding a verb to the agent surface moves descriptorsId.
       (2) The gate's fail-closed catch used to overwrite EVERY pipeline failure
       with ENGINE/'retry-identical'. That is right for a transient (lock
@@ -2752,7 +2752,7 @@ components:
       explicitly-unavailable / predates-the-field. Collapsing the third is the
       C-9 mistake, and the 43 live rows are ALL in it.
       BOTH WRITERS, NEVER ONE (T-2026-08-11): `contested` sums the shadow rows
-      (#shadow, observe-only) AND the payloads persisted under .warpline/knots/
+      (#shadow-gate, observe-only) AND the payloads persisted under .warpline/knots/
       by the SEAL paths (#admit admit.ts, native.ts) — reported split as
       contestedShadow / contestedRecorded. It previously read shadow rows alone,
       so every KNOT the NATIVE path produced was invisible: a fresh repo driven
@@ -3887,7 +3887,7 @@ components:
       `resolve` being the act the security law FORBIDS, and that law held for an
       agent on the MCP skin and evaporated for an agent with a shell — which
       every coding agent has. THE NAIVE FIX IS INCOHERENT (possession of the
-      shell IS the human credential under the stage-1 model, #daemon-tokens —
+      shell IS the human credential under the stage-1 model, #warplined-tokens —
       there is no CLI principal to gate on), so this uses the product's OWN
       precedent: `$WARPLINE_AGENT_ID` is the established "this shell is an agent
       shell" marker (#pick attributes by it, and #pick's R2 gate already refuses
@@ -3928,7 +3928,7 @@ components:
     tags: [warpline, security, cli, F4]
     components:
       - "#refusal"
-      - "#warplined-protocol"
+      - "#warplined"
       - "#warpline-cli"
 
   warpline-cli:
@@ -3963,7 +3963,7 @@ components:
       lifeline <symbol> [--max N] [--json]` (meaning-aware blame — who changed a
       symbol's meaning, when, why; survives renames). ONBOARDING + NATIVE STATUS
       (T-2026-08-12-002, cold-agent dogfood): `warpline init [dir] [--json]`
-      (#warpline-init) is the discoverable onboarding verb — it seals the genesis
+      is the discoverable onboarding verb — it seals the genesis
       fabric via the native path (proposeNative → admitNative), writes a starter
       `.warpignore` (commented examples so the syntax is visible), keeps
       `.warpline/`+`.warpline-judge/` out of git (.gitignore append-or-create,
@@ -4280,6 +4280,90 @@ components:
       - "#field-oracle"
       - "#warpline-cli"
 
+  native-status:
+    description: >-
+      The working tree's meaning vs the selvage with git absent. nativeStatus backs `warpline status` and `warpline diff` (no args) when no git repo is reachable.
+    type: module
+    file: src/native-status.ts
+    references: ["#warpline-cli"]
+  warp-snapshot:
+    description: >-
+      Snapshot: walk a directory, write every blob and tree to the native object store, and return the root treeId plus the shadow git-sha1 OID.
+    type: module
+    file: src/warp/snapshot.ts
+    references: ["#warp-store", "#warpignore"]
+  field-oracle:
+    description: >-
+      The §4 clean-seal oracle automation: after a seal, checks whether the merge produced a broken tree and records the verdict under .warpline/field/.
+    type: module
+    file: src/field/oracle.ts
+    references: ["#field-harness"]
+  field-blind-class:
+    description: >-
+      The §8 known-blind-class path classifier: decides whether a changed path falls in a class the system cannot judge, and says why.
+    type: module
+    file: src/field/blind-class.ts
+    references: ["#field-harness"]
+  field-cards:
+    description: >-
+      Habit (ii) capture, scan-based: finds every KNOT that still needs a §5 rating card.
+    type: module
+    file: src/field/cards.ts
+    references: ["#field-harness"]
+  field-fallback:
+    description: >-
+      Habit (iii): logs every reach for the git fallback.
+    type: module
+    file: src/field/fallback.ts
+    references: ["#field-harness"]
+  field-interleave:
+    description: >-
+      The §5 card stream: audit-sample selection, interleaving and blinding, pure over recorded artifacts.
+    type: module
+    file: src/field/interleave.ts
+    references: ["#field-harness"]
+  field-judge-run:
+    description: >-
+      The library half of `warpline field judge`: assembles cards and runs the enforced judge path.
+    type: module
+    file: src/field/judge-run.ts
+    references: ["#field-harness", "#judge-runner"]
+  field-join:
+    description: >-
+      The library half of `warpline field join`: attaches Warpline's verdict to a sealed record (write-before-reveal, external witness).
+    type: module
+    file: src/field/join.ts
+    references: ["#field-harness"]
+  field-score:
+    description: >-
+      The library half of `warpline field score`: §7 thresholds and the §9 report, pure over recorded artifacts.
+    type: module
+    file: src/field/score.ts
+    references: ["#field-harness"]
+  judge-ledger:
+    description: >-
+      Tamper-evident custody for the judge run's denominator (hash-chained, fabric-grade).
+    type: module
+    file: src/judge/ledger.ts
+    references: ["#judge"]
+  judge-runner:
+    description: >-
+      The enforcing judge run path: gates on the blocking pre-flight and seals verdicts into the judge ledger.
+    type: module
+    file: src/judge/judge-runner.ts
+    references: ["#judge", "#judge-preflight", "#judge-ledger"]
+  judge-rating-card:
+    description: >-
+      The stripper: reduces a KNOT payload or false-clean audit row to only what the blinded second rater may see.
+    type: module
+    file: src/judge/rating-card.ts
+    references: ["#judge"]
+  judge-preflight:
+    description: >-
+      The blocking safety gate the judge must clear before it rates a real card.
+    type: module
+    file: src/judge/preflight.ts
+    references: ["#judge"]
   fabric-mirror:
     description: >-
       The fabric ledger's RECORD in git (soundness audit C-6, W2 design —
@@ -4370,6 +4454,17 @@ components:
     type: module
     file: src/fabric/git-run.ts
     tags: [warpline, git, windows]
+
+signals:
+  fabric-adopted:
+    description: A git-carried fabric was adopted into the local ledger (emitMirrorSignal in src/fabric/adopt.ts)
+    emitters: ['#fabric-adopt']
+  mirror-chain-truncation:
+    description: Mirror adoption found a fast-forward chain truncation (MirrorSignal in src/fabric/git-mirror.ts)
+    emitters: ['#fabric-mirror']
+  canonical-rewound:
+    description: Mirror adoption found a non-descendant canonical (rewound) history (MirrorSignal in src/fabric/git-mirror.ts)
+    emitters: ['#fabric-mirror']
 
 flows:
   oracle-run:
@@ -4543,7 +4638,7 @@ aspects:
       vitest. Consequence: test/descriptors-frozen.test.ts — the FG-3 freeze
       tripwire — was wired to nothing, and every "green CI extension of PW-4"
       exit criterion was unsatisfiable. Now root `npm test` = `test:cli &&
-      test:warpline`, and ci.yml carries a dedicated BLOCKING `warpline` job
+      test:warpline`, and paradigm-ci.yml carries a dedicated BLOCKING `warpline` job
       (Node 24, NOT continue-on-error) that runs `npm run test:warpline`.
       TWO DELIBERATE PROPERTIES. (1) `test:warpline` BUILDS dist before running:
       four tests (f4-cli-arm, pick-agentid-env, two in stake-denylist-v2) are
@@ -4562,9 +4657,9 @@ aspects:
     severity: high
     tags: [ci, verification, f4, fg-3, panel-b-1, td-2026-07-21-766]
     anchors:
-      - package.json:18
-      - package.json:32-34
-      - .github/workflows/ci.yml:38-89
+      - ../../package.json:18
+      - ../../package.json:34-36
+      - .github/workflows/paradigm-ci.yml:164-214
       - packages/warpline/test/descriptors-frozen.test.ts
       - packages/warpline/test/f4-cli-arm.test.ts:35-48
     applies-to:

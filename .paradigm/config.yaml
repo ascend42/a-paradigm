@@ -113,8 +113,6 @@ workspace: ../.paradigm-workspace
 drift:
   auto-heal-threshold: 0.85
   suggest-threshold: 0.7
-  check-on-stop: true
-  normalize-whitespace: true
 ambient:
   nomination-ttl-days: 7
   debate-ttl-days: 14

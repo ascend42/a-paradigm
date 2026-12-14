@@ -35,6 +35,12 @@ description: |
     - "#TypeFilters"
     - "#ZoomControls"
 
+#ZoomControls:
+  description: Zoom out, zoom level, zoom in and reset buttons, shown only in canvas mode
+  tags: [ui]
+  anchors:
+    - src/components/Toolbar/Toolbar.tsx:235-282
+
 #LayoutToggle:
   description: Buttons to switch between canvas, grid, and list views
   tags: [ui]
@@ -101,6 +107,41 @@ description: |
   signals:
     - !note-received-live
 
+#IntentBadge:
+  description: Colored badge for a Symphony event type, by category
+  type: view
+  tags: [ui, symphony]
+  anchors:
+    - src/views/ConversationView.tsx:26-41
+
+#ParticipantBadge:
+  description: Sender and role badge on a conversation note
+  type: view
+  tags: [ui, symphony]
+  anchors:
+    - src/views/ConversationView.tsx:54-66
+
+#NoteBubble:
+  description: One Symphony note rendered as a message bubble
+  type: view
+  tags: [ui, symphony]
+  anchors:
+    - src/views/ConversationView.tsx:67-139
+
+#ThreadCard:
+  description: Selectable thread summary in the thread list sidebar
+  type: view
+  tags: [ui, symphony]
+  anchors:
+    - src/views/ConversationView.tsx:140-165
+
+#DecisionSummary:
+  description: List of decisions recorded in a thread
+  type: view
+  tags: [ui, symphony]
+  anchors:
+    - src/views/ConversationView.tsx:166-182
+
 # ============================================
 # State Management (#)
 # ============================================
@@ -163,16 +204,6 @@ $filter-symbols:
     - "#NodesStore"           # Update filters
     - "!filters-changed"
     - "Reorganize visible nodes"
-
-$symphony-conversation:
-  description: End-to-end flow for live Symphony conversation rendering — MCP emits event, Sentinel stores, WebSocket pushes, UI renders
-  tags: [symphony, real-time]
-  steps:
-    - "#ConversationStore"        # Fetch threads/notes from event API
-    - "WebSocket receives event"  # Real-time push from Sentinel server
-    - "#ConversationStore"        # addRealtimeNote updates state
-    - "#ConversationView"         # NoteBubble rendered, auto-scroll
-  successSignal: "!note-received-live"
 
 # ============================================
 # Signals (!)

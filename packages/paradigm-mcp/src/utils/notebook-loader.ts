@@ -257,7 +257,8 @@ export function searchNotebooks(
  * - project-specific: contains absolute file paths or Paradigm symbol IDs (#x, $x, ^x, !x, ~x)
  * - generalizable: everything else
  *
- * This is a suggestion — the owner confirms/overrides via `nevr notebook audit`.
+ * This is a suggestion — the owner reviews it with `paradigm notebook show <id>` and
+ * overrides it by editing the entry's scope field.
  */
 export function classifyNotebookScope(entry: {
   context: string;

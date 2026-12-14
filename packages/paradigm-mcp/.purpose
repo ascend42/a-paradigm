@@ -33,8 +33,6 @@ components:
     tags:
       - feature
       - mcp
-    aspects:
-      - ~mcp-tool-handler
     flows:
       - $mcp-request-flow
     components:
@@ -85,14 +83,6 @@ components:
       - src/tools/purpose-portal.ts:1-1350
     tags:
       - mcp
-  OrchestrationTools:
-    description: Inline multi-agent orchestration tools with three modes (quick/plan/execute). Quick mode runs advocate (Jinx) + reviewer for fast pre-check. Builder prompt includes Fresh Context Principle; reviewer prompt uses two-stage review with minimum 3 findings. Advocate role prompt defines devil's advocate with pre-mortem methodology.
-    type: tool
-    anchors:
-      - src/tools/orchestration.ts:1-2507
-    tags:
-      - mcp
-      - team
   CoreTools:
     description: Core symbol tools (search, ripple, related, status, gates_for_route) with TTL caching for search and status
     type: tool
@@ -216,7 +206,6 @@ components:
     components:
       - '#AspectGraph'
       - '#AspectSearch'
-      - '#AspectSuggest'
   ClassroomTools:
     description: 'The Classroom MCP tools (TD-2026-06-19-007) — the curriculum-artifact surface the gated class + study-hall skills drive. paradigm_syllabus_record/list/get (per-agent .syllabus, gate-zero status), paradigm_scenario_record/list (the breaking-test-case bank; record requires authored_by), paradigm_scenario_run (T-2026-11-04-002: records a scenario run via #probe-runs; human-confirmed cross-lens runs in a class term write exercise evidence or a probe-break), status also returns probeBreakRate (all-time), reprobe and pendingCerts; paradigm_classroom_status (per-agent field-failures with confoundedFailures, certifications pending/unproven/survived/overturned + legacyAgedSurvived via certEvidenceState, repeat-failure-rate with requireExercise so aged-only survivals are unproven, not resolved; when the exercises ledger is empty and no probe broke it says plainly survival: no exercise events recorded yet (spec sub-phase 1), no cert can survive, plus repeatFailureRateNote on a null rate, ruling 6), paradigm_classroom_promote (gated promotion; returns evidenceStrength + warnings on confounded-only / contradicted, notes on none / cited). Handlers delegate to the syllabus + scenario loaders and the wave-1 field-failures ledger.'
     type: tool
@@ -270,13 +259,6 @@ components:
     type: utility
     anchors:
       - src/utils/aspect-lore-bridge.ts:1-434
-    tags:
-      - feature
-      - aspect-graph
-  AspectSuggest:
-    description: Heuristic auto-suggestion engine — scans source files for undocumented aspects using 8 regex pattern detectors
-    anchors:
-      - src/utils/aspect-suggest.ts:1-350
     tags:
       - feature
       - aspect-graph
@@ -360,7 +342,7 @@ components:
     description: Central utility for Paradigm symbol integrity validation — broken references, duplicate symbols, orphaned symbols, missing anchors, anchor out-of-bounds, component anchor validation, and purpose file health scoring
     type: utility
     anchors:
-      - src/utils/integrity-checker.ts:1-585
+      - src/utils/integrity-checker.ts:1-575
     tags:
       - quality
       - validation
@@ -387,17 +369,6 @@ components:
       - sqlite
     components:
       - '#IndexLoader'
-  UniversityTools:
-    description: MCP tool handlers for university content — search, create, update, quiz, submit, onboard, validate, diplomas. Supports category/track filtering, extracurricular content tracks, and the v6.0 pack selector. Search surfaces truncation meta (total/returned); create/update only rebuild the project index when the write target is the project pack; onboard sources the display name from the selected pack's manifest.
-    type: service
-    anchors:
-      - src/tools/university.ts:1-831
-    tags:
-      - feature
-      - university
-      - mcp
-    components:
-      - '#UniversityLoader'
   UniversityLoader:
     description: Reads/writes per-project and pack-scoped university content (notes, policies, quizzes, paths, diplomas). Supports category-based organization, extracurricular track filtering, and onboarding sequence generation. Onboarding is section-aware for packs that DECLARE sections in pack.yaml (packDeclaresSections + loadPackConfig pack-scope the config); otherwise it keeps the category-based core/extracurricular partition byte-identical. Content-base probing (resolveContentBase) prefers the base that contains content. searchContentWithMeta exposes pre-slice totals for truncation reporting. Since the university-core extraction both anchored files are back-compat shims that re-export from @a-company/university-core, where the implementation now lives (packages/university-core/src/loader.ts and src/types/university.ts).
     type: loader
@@ -464,6 +435,16 @@ components:
       - '#task-loader'
       - '#LoreTools'
       - '#SessionTracker'
+  coverage-measurement:
+    description: >-
+      `npm run test:coverage` (vitest run --coverage, @vitest/coverage-v8 pinned to the installed vitest 5.0.5) measures
+      statement, branch, function and line coverage of src/**/*.ts (test files excluded) and writes text-summary,
+      json-summary, json and html reports to packages/paradigm-mcp/coverage/, which the root .gitignore ignores.
+      reportOnFailure is on, so a timing falsifier that trips under instrumentation still leaves a report. Not in CI
+      and no thresholds yet (cleanup audit, 2026-12-14); configured in vitest.config.ts.
+    type: config
+    file: vitest.config.ts
+    tags: [test, coverage]
 signals:
   context-loaded:
     description: Project context successfully loaded from disk
@@ -980,37 +961,6 @@ aspects:
       words (the, a, an, is, how, does, etc.), sorts remaining tokens
       alphabetically, and joins with space. This ensures "how does pricing
       work" and "pricing work how does" produce the same normalized form.
-  suggest-skip-test-files:
-    description: Aspect auto-suggestion skips test files entirely (7 path segment patterns + filename patterns)
-    tags:
-      - aspect-graph
-      - suggestions
-    anchors:
-      - src/utils/aspect-suggest.ts:28-56
-      - src/utils/aspect-suggest.ts:538-539
-    applies-to:
-      - '#AspectSuggest'
-    enforcement: |
-      isTestFile() checks for 7 directory segments (test, tests, spec,
-      specs, __tests__, __mocks__, __fixtures__) and filename suffixes
-      (.test.*, .spec.*, _test.*). suggestAspects() returns [] immediately
-      for test files.
-  suggest-8-pattern-detectors:
-    description: Aspect suggestion uses 8 ordered regex pattern detectors with confidence-based priority
-    tags:
-      - aspect-graph
-      - suggestions
-    anchors:
-      - src/utils/aspect-suggest.ts:501-510
-      - src/utils/aspect-suggest.ts:512-517
-    applies-to:
-      - '#AspectSuggest'
-    enforcement: |
-      DETECTORS array has 8 entries in priority order: rateLimits,
-      timeValues, environmentChecks, featureFlags, hardcodedStrings,
-      magicNumbers, regexPatterns, conditionalLogic. When multiple
-      detectors match the same line, the highest confidence wins
-      (high=3, medium=2, low=1). On tie, first detector wins.
   lore-inferred-edge-weight-0.3:
     description: Edges inferred from shared lore entries use weight 0.3 and origin 'learned'
     tags:

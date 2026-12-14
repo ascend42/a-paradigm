@@ -121,11 +121,11 @@ flows:
 
 gates:
   ^symphony-enabled:
-    description: Auto-link enabled in Symphony settings
-    check: "UserDefaults.standard.bool(forKey: 'symphonyAutoLink')"
+    description: Auto-link enabled in Symphony settings (the "Enable Symphony auto-linking" toggle in SymphonySettingsView); AutoLinkCoordinator guards on it
+    check: "@AppStorage('symphonyEnabled') symphonyEnabled == true"
   ^file-request-allowed:
-    description: File path passes trust config deny-lists and auto-approve globs
-    check: "FileApprovalManager.isPathAllowed(path, trustConfig)"
+    description: File path passes the hard-deny and trust-config never-approve patterns (isDenied), and is auto-approved when it matches a trust-config auto-approve glob (isAutoApproved); anything else waits for manual approval
+    check: "FileApprovalManager.isDenied(filePath, config:) == false; auto-approve when FileApprovalManager.isAutoApproved(filePath, config:)"
 
 # ============================================
 # Signals (!)
