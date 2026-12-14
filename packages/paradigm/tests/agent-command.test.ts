@@ -226,8 +226,7 @@ describe('agent sync', () => {
     writeLore('2026-01-01', 'a.yaml', { symbols_touched: ['#x'] });
     await agentSyncCommand('newbie');
     expect(out()).toContain('1 symbols updated');
-    // Current behaviour: the auto-created profile is saved globally (see the skipped test below).
-    const saved = path.join(globalDir, 'newbie.agent');
+    const saved = projectAgent('newbie');
     expect(readAgent(saved).expertise).toEqual([expect.objectContaining({ symbol: '#x', confidence: 0.5, sessions: 1 })]);
 
     const before = fs.readFileSync(saved, 'utf8');
@@ -237,11 +236,10 @@ describe('agent sync', () => {
     expect(fs.readFileSync(saved, 'utf8')).toBe(before);
   });
 
-  // BUG: agentSyncCommand auto-create picks scope 'project' (and mkdirs
-  // .paradigm/agents) when no global file exists, but the save step re-derives
-  // scope from whether the PROJECT file exists, which it never does for a new
-  // agent, so the profile is written to ~/.paradigm/agents instead.
-  it.skip('BUG agent-sync-autocreate-scope: auto-created agent is saved in the project it was created for', async () => {
+  // Regression agent-sync-autocreate-scope: the save step once re-derived scope
+  // from whether the project file existed (never, for a new agent) and wrote
+  // the auto-created profile to ~/.paradigm/agents.
+  it('agent-sync-autocreate-scope: auto-created agent is saved in the project it was created for', async () => {
     writeLore('2026-01-01', 'a.yaml', { symbols_touched: ['#x'] });
     await agentSyncCommand('newbie');
     expect(fs.existsSync(projectAgent('newbie'))).toBe(true);

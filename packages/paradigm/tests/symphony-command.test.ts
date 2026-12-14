@@ -327,18 +327,25 @@ describe('watch', () => {
 });
 
 describe('network commands (error paths only)', () => {
-  // BUG: SymphonyRelay.startServer() (paradigm-mcp/src/utils/symphony-relay.ts)
-  // constructs the WebSocketServer and returns without waiting for 'listening'
-  // or handling 'error', so a port conflict never reaches serve's catch: serve
-  // prints "listening" and then blocks forever. Unskip once startServer rejects.
-  it.skip('BUG symphony-serve-port-in-use: serve reports a port that is already in use', async () => {
+  // Regression symphony-serve-port-in-use: serve once printed "listening" and
+  // hung when the port was taken (a dual-stack '::' bind succeeded beside an
+  // IPv4 holder). startServer now binds IPv4, waits for 'listening' and
+  // rejects on bind errors; serve reports one line and exits non-zero.
+  it('symphony-serve-port-in-use: serve reports a port that is already in use', async () => {
     const blocker = net.createServer();
     await new Promise<void>(r => blocker.listen(0, '0.0.0.0', () => r()));
     const port = (blocker.address() as net.AddressInfo).port;
+    const errSpy = vi.spyOn(process.stderr, 'write').mockImplementation(() => true);
     try {
       await sym.symphonyServeCommand({ port: String(port) });
-      expect(out()).toContain('Failed to start server');
+      const err = errSpy.mock.calls.map(c => String(c[0])).join('');
+      expect(err).toContain('Failed to start server');
+      expect(err).toContain(`port ${port} is already in use`);
+      expect(out()).not.toContain('listening');
+      expect(process.exitCode).toBe(1);
     } finally {
+      process.exitCode = undefined;
+      errSpy.mockRestore();
       await new Promise<void>(r => blocker.close(() => r()));
     }
   });

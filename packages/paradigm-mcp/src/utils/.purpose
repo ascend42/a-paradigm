@@ -109,7 +109,7 @@ components:
       - symphony
       - networking
   symphony-relay:
-    description: WebSocket relay engine for cross-machine Symphony networking — hub/spoke modes, outbox watcher, message routing, dedup, keepalive, auto-reconnect. Unsafe inline Ring 1 filter sites removed; delegates to symphony-loader for content filtering.
+    description: WebSocket relay engine for cross-machine Symphony networking — hub/spoke modes, outbox watcher, message routing, dedup, keepalive, auto-reconnect. Unsafe inline Ring 1 filter sites removed; delegates to symphony-loader for content filtering. startServer binds host (default 0.0.0.0, IPv4 wildcard: a dual-stack :: bind can succeed on macOS beside an IPv4 holder) and resolves only once listening; bind errors reject with an Error naming the port and carrying the errno code (EADDRINUSE etc.) and no handlers or timers are left running.
     type: integration
     anchors:
       - symphony-relay.ts:1-1000

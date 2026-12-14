@@ -5,7 +5,7 @@ description: |
 
 components:
   AgentCommands:
-    description: "CLI: paradigm agent list, show, create, sync — manages .agent identity files with permission scoping (--deny-paths) and permissions display"
+    description: "CLI: paradigm agent list, show, create, sync — manages .agent identity files with permission scoping (--deny-paths) and permissions display. sync auto-creates a missing agent in the PROJECT (.paradigm/agents, since its expertise comes from this project's lore) and saves to the scope it created in; an existing agent is saved back where it was loaded from (project file wins, else global). The `agent create` CLI default (global) is unchanged."
     type: command-group
     tags: [feature, agent-identity, permissions, cli]
   AdoptionCRUD:

@@ -20,6 +20,7 @@ import * as os from 'os';
 import * as crypto from 'crypto';
 import { WebSocketServer, WebSocket } from 'ws';
 import { appendLearningRows } from './learning-stores.js';
+import { log } from './mcp-logger.js';
 
 import {
   listAgents,
@@ -150,6 +151,8 @@ export class SymphonyRelay {
   private events: RelayEvents;
   private myPeerId: string;
   private port: number;
+  /** Server bind address (default '0.0.0.0', the IPv4 wildcard). */
+  private host: string;
   private stopped: boolean = false;
 
   /** IP/address → { count, cooldownUntil } for rate limiting. */
@@ -174,6 +177,8 @@ export class SymphonyRelay {
     mode: 'server' | 'client';
     peerId: string;
     port?: number;
+    /** Server bind address (default '0.0.0.0'). */
+    host?: string;
     events?: RelayEvents;
     /** Project the relay's forwarded nominations are recorded for (default: cwd). */
     rootDir?: string;
@@ -182,6 +187,7 @@ export class SymphonyRelay {
     this.mode = options.mode;
     this.myPeerId = options.peerId;
     this.port = options.port ?? 3939;
+    this.host = options.host ?? '0.0.0.0';
     this.events = options.events ?? {};
   }
 
@@ -193,8 +199,9 @@ export class SymphonyRelay {
    * Start a WebSocket relay server (hub mode).
    *
    * Generates a fresh pairing state, binds to `this.port`, and begins
-   * accepting peer connections.  Returns the pairing state so the caller
-   * can display the code to the user.
+   * accepting peer connections.  Resolves with the pairing state only once
+   * the socket is listening; rejects (with the bind error's `code`, e.g.
+   * EADDRINUSE) if the port cannot be bound.
    */
   async startServer(): Promise<PairingState> {
     if (this.mode !== 'server') {
@@ -203,7 +210,33 @@ export class SymphonyRelay {
 
     this.pairingState = generatePairing();
 
-    this.wss = new WebSocketServer({ port: this.port });
+    // Bind before wiring handlers, and only continue once the socket is
+    // actually listening. The host is the IPv4 wildcard on purpose: peers are
+    // told to connect over IPv4 (see getLocalIpAddress in the CLI), and a
+    // dual-stack '::' bind can succeed on macOS while another process holds
+    // the IPv4 port, which would leave the relay silently unreachable.
+    const wss = new WebSocketServer({ host: this.host, port: this.port });
+    try {
+      await new Promise<void>((resolve, reject) => {
+        const onListening = () => { wss.off('error', onError); resolve(); };
+        const onError = (err: Error) => { wss.off('listening', onListening); reject(err); };
+        wss.once('listening', onListening);
+        wss.once('error', onError);
+      });
+    } catch (err) {
+      wss.close();
+      const code = (err as NodeJS.ErrnoException).code;
+      const reason = code === 'EADDRINUSE'
+        ? `port ${this.port} is already in use`
+        : `cannot listen on port ${this.port}: ${(err as Error).message}`;
+      // No log line here: the rejection is the report, and the caller owns
+      // user-facing output (serve prints exactly one error line).
+      const bindError = new Error(reason) as NodeJS.ErrnoException;
+      bindError.code = code;
+      throw bindError;
+    }
+    this.wss = wss;
+    log.component('#symphony-relay').debug('Relay server listening', { port: this.port, host: this.host });
 
     this.wss.on('connection', (ws, req) => {
       const remoteAddress = req.socket.remoteAddress ?? 'unknown';
@@ -259,12 +292,6 @@ export class SymphonyRelay {
 
     this.wss.on('error', (err) => {
       this.events.onError?.(err);
-    });
-
-    // Wait for the server to be listening
-    await new Promise<void>((resolve, reject) => {
-      this.wss!.on('listening', resolve);
-      this.wss!.on('error', reject);
     });
 
     this.startOutboxWatcher();
