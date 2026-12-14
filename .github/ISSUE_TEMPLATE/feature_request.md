@@ -1,6 +1,6 @@
 ---
 name: Feature request
-about: Suggest an idea for Horizon
+about: Suggest an idea for Paradigm
 title: '[Feature] '
 labels: enhancement
 assignees: ''
@@ -20,14 +20,15 @@ A clear and concise description of any alternative solutions or features you've 
 
 ## Which package(s) would this affect?
 
-- [ ] `@horizon/cli`
-- [ ] `@horizon/purpose-core`
-- [ ] `@horizon/gate-core`
-- [ ] `@horizon/gate-sdk`
-- [ ] `@horizon/gate-manager`
-- [ ] `@horizon/dream-core`
-- [ ] `@horizon/scan-core`
-- [ ] `@horizon/visualizer`
+- [ ] `@a-company/paradigm` (CLI)
+- [ ] MCP server (`paradigm-mcp`)
+- [ ] Claude Code plugin (`plugins/paradigm`)
+- [ ] `@a-company/sentinel`
+- [ ] `@a-company/university`
+- [ ] `@a-company/warpline`
+- [ ] `@a-company/paradigm-logger`
+- [ ] Portal packages (`@a-company/portal-*`)
+- [ ] Other:
 
 ## Additional context
 

@@ -274,6 +274,6 @@ When validating gates as part of a broader test plan:
 
 ## See Also
 
-- [Gate Validation Specification](../specs/portal-validation.md) - Technical spec
+- `paradigm://guidance/portal` (MCP resource) - Gates and portal.yaml structure
 - [Logger Specification](../specs/logger.md) - General Paradigm logging
 - [Symbols Reference](../specs/symbols.md) - Symbol system including `^` gates

@@ -53,7 +53,7 @@ I sampled five high-traffic writer/reader pairs.
 |---|---|---|
 | `paradigm_purpose_add_aspect` ↔ `paradigm_aspect_check` | **MISMATCH (the reported bug)** | Writer normalizes to purpose-dir-relative; reader resolves project-root-relative. |
 | `paradigm_purpose_add_component` ↔ `paradigm_search` / `paradigm_ripple` | Likely consistent | Component anchors store via the same `purpose-portal.ts` path-resolution logic (`resolvePurposeFilePath`); readers via index. Worth a roundtrip test, but no obvious mismatch in current code paths. |
-| `paradigm_portal_add_gate` ↔ `paradigm_gates_for_route` | Likely consistent (different vector) | Gates live in `portal.yaml` at project root; both tools resolve relative to `ctx.rootDir`. No purpose-dir vs root-dir axis. **However:** see [feedback_verify_mcp_writes.md](feedback_verify_mcp_writes.md) — the 2026-04-20 silent-no-op finding was on this same tool. Different bug class (write didn't persist), same trust-erosion signal. |
+| `paradigm_portal_add_gate` ↔ `paradigm_gates_for_route` | Likely consistent (different vector) | Gates live in `portal.yaml` at project root; both tools resolve relative to `ctx.rootDir`. No purpose-dir vs root-dir axis. **However:** see the founder memory note `feedback_verify_mcp_writes.md` (not in this repo) — the 2026-04-20 silent-no-op finding was on this same tool. Different bug class (write didn't persist), same trust-erosion signal. |
 | `paradigm_notebook_add` ↔ `paradigm_notebook_search` | Likely consistent | Notebook paths are content-addressed within `.paradigm/notebooks/<archetype>/`; no project-relative path stored. Cross-refs work in v6.1 Sprint 2 may reintroduce path semantics — flag for review when that lands. |
 | `paradigm_aspect_check` ↔ `paradigm_aspect_drift` | **At-risk** | Aspect drift presumably reads the same anchor strings; if it shares the reader path-resolution logic with `aspect_check`, it inherits the same bug. **Verify during the v6.0.5 fix.** |
 
@@ -152,7 +152,7 @@ Under the agent-owned enforcement model (TD-2026-04-25-417, finalized 2026-04-26
 
 ### Cross-cutting case
 
-When a bug crosses domains (e.g., the path-resolution bug touches both compliance via `aspect_check` AND would touch portal tools if they shared the same helper), the framework-bug task gets co-owned. The first archetype to surface it owns triage; the second is added as reviewer. This piggybacks on the existing partner schema (Scholar+Sheila being canonical per [feedback_specialized_agent_responsibilities.md](feedback_specialized_agent_responsibilities.md)).
+When a bug crosses domains (e.g., the path-resolution bug touches both compliance via `aspect_check` AND would touch portal tools if they shared the same helper), the framework-bug task gets co-owned. The first archetype to surface it owns triage; the second is added as reviewer. This piggybacks on the existing partner schema (Scholar+Sheila being canonical per the founder memory note `feedback_specialized_agent_responsibilities.md` (not in this repo)).
 
 ### Concrete mapping for THIS bug
 

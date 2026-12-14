@@ -171,8 +171,8 @@ scenarios:
 
 ## Related
 
-- [Portal Validation Spec](../../paradigm/templates/paradigm/specs/portal-validation.md)
-- [Portal E2E Testing Spec](../../paradigm/templates/paradigm/specs/portal-e2e-testing.md)
+- [Validate Gates Prompt](../../paradigm/templates/paradigm/prompts/validate-portals.md)
+- `paradigm://guidance/portal` (MCP resource) - Gates and portal.yaml structure
 - [Run E2E Tests Prompt](../../paradigm/templates/paradigm/prompts/run-e2e-tests.md)
 
 ## License
