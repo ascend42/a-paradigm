@@ -94,10 +94,6 @@ At v6.0.3, the `share_notebooks` field is **declarative only** — the schema ac
 
 > **Coming in v6.1:** `share_notebooks` becomes runtime-enforced. `read` will let the partner consult the agent's notebook during their own runs; `read-write` will additionally let the partner write entries into the pair notebook namespace. The default value is also expected to shift at v6.1 (currently tracked as TD-2026-04-25-704). Declarations made today will not need rewriting once enforcement ships. See `agent-owned-enforcement-plan.md`.
 
-## Marketplace primitives (contracts only)
-
-A handful of related types in `packages/paradigm/src/commands/agent/registry-types.ts` model partnership for the planned nevr.land registry: `PartnerBundle` (a unit installable as a pair), `ReciprocalInstallMeta` (metadata that travels with a bundle), and `PartnerCoverage` (which partner declarations are reciprocal at install time). These are **defined but unwired** — the marketplace consumer arrives later. They are mentioned here so you know the partners primitive is designed to extend cleanly into the marketplace, not just to live inside one project.
-
 ## Try this
 
 Run `paradigm agent get scholar`. Look for the **Partners** block — you should see `educator` listed with `relation: research-pair`. Now run `paradigm agent get educator`. The Partners block should list `scholar` symmetrically, and the CLI should mark the pair as reciprocal (a checkmark). If either side is missing or the relation differs, the pair will show as pending — that is the asymmetry signal the primitive exists to surface.

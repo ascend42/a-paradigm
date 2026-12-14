@@ -137,8 +137,6 @@ description: |
   anchors:
     - src/schema/types.ts:1-50
     - src/storage.ts:2545-2620
-  signals:
-    - !schema-registered
 
 #EventsStore:
   description: Generic event storage with scope-aware querying, causality tracking, and batch ingestion
@@ -161,6 +159,30 @@ description: |
     - '#ScopeNavigator'
     - '#CategoryFilters'
     - '#EventTable'
+
+#SchemaSelector:
+  description: Dropdown that picks the active event schema
+  tags: [ui]
+  anchors:
+    - ui/src/views/EventsView.tsx:92-128
+
+#ScopeNavigator:
+  description: Navigates the scope values of the selected schema
+  tags: [ui]
+  anchors:
+    - ui/src/views/EventsView.tsx:129-171
+
+#CategoryFilters:
+  description: Toggles event categories of the selected schema
+  tags: [ui]
+  anchors:
+    - ui/src/views/EventsView.tsx:172-218
+
+#EventTable:
+  description: Resizable event table for the selected schema, with live updates
+  tags: [ui]
+  anchors:
+    - ui/src/views/EventsView.tsx:268-402
 
 #BuiltinParadigmSchema:
   description: Built-in schema declaration for Paradigm's existing log/metric/trace types (informational)
@@ -190,8 +212,6 @@ $incident-triage:
     - "#IncidentEnricher"     # Add symbol context
     - "#IncidentGrouper"      # Group with similar
     - "#PatternSuggester"     # Suggest new patterns
-  on-failure:
-    - "!triage-failed"
 
 $pattern-lifecycle:
   description: Pattern creation through confidence validation
