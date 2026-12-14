@@ -1,8 +1,13 @@
 import { defineConfig } from 'vitest/config';
 
+// Under `--coverage` the suite runs instrumented and slower; wall-clock tests
+// (brain-hardening's ReDoS falsifiers) read PARADIGM_COVERAGE to widen budgets.
+const COVERAGE_RUN = process.argv.some(a => a === '--coverage' || a.startsWith('--coverage.'));
+
 export default defineConfig({
   test: {
-    // Coverage is measured on demand (`npm run test:coverage`); no thresholds yet.
+    // `npm run test:coverage` (CI runs it) fails below these floors. They sit a
+    // little under the measured numbers; raise them as coverage grows.
     // Output goes to ./coverage, which the root .gitignore ignores.
     coverage: {
       provider: 'v8',
@@ -12,7 +17,11 @@ export default defineConfig({
       reportsDirectory: './coverage',
       // Timing falsifiers can trip under instrumentation; still write the report.
       reportOnFailure: true,
+      thresholds: { statements: 53, branches: 45, functions: 56, lines: 54 },
     },
+    env: COVERAGE_RUN ? { PARADIGM_COVERAGE: '1' } : {},
+    // Instrumented runs get longer default test/hook timeouts.
+    ...(COVERAGE_RUN ? { testTimeout: 15_000, hookTimeout: 30_000 } : {}),
     globals: true,
     include: ['src/**/*.test.ts', 'tests/**/*.test.ts'],
     // Brain HOME isolation: PARADIGM_BRAIN_HOME → empty temp dir per test file.
