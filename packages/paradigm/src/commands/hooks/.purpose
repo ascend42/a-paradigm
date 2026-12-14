@@ -30,7 +30,6 @@ components:
       - '#orchestration-marker'
     signals:
       - '!delegation-recorded'
-      - '!team-funnel'
     tags:
       - hooks
       - orchestration
@@ -51,9 +50,6 @@ components:
   paradigm-hooks:
     description: CLI hook installer and enforcement scripts for Claude Code, Cursor, and git. Stop hook validates 13 compliance checks including .purpose freshness, portal.yaml coverage, aspect anchors, and lore recording. Supports PARADIGM_AUTO_FIX=1 for auto-fixing trivial violations (missing lore entries); uncovered directories are filed as a purpose-coverage task (#purpose-coverage-queue) and still named in the block message, and no .purpose stub is ever written. Includes plugin version compatibility checking against semver ranges from hooks.json compatibleVersions field.
     type: command
-    signals:
-      - '!compliance-violation'
-      - '!hook-installed'
   hook-monitor:
     description: |
       S2: the ring (hook-timings.jsonl) and stop-timing.jsonl live in the
@@ -241,8 +237,8 @@ components:
       tests/hooks-stop-loop-guard.test.ts.
     type: utility
     file: scripts/claude-code-stop.sh
-    signals:
-      - '!team-funnel'
+    components:
+      - '#team-funnel'
     tags:
       - hooks
       - stop-hook
@@ -307,8 +303,6 @@ components:
     type: utility
     components:
       - '#team-funnel'
-    signals:
-      - '!team-funnel'
     tags:
       - hooks
       - orchestration
@@ -326,8 +320,6 @@ components:
       VIOLATION_COUNT propagation.
     type: utility
     file: scripts/paradigm-common.sh
-    signals:
-      - '!override-event'
     tags:
       - hooks
       - remediation
@@ -366,6 +358,11 @@ components:
       - hooks
       - git
       - history
+
+signals:
+  delegation-recorded:
+    description: A roster-agent delegation (PostToolUse Agent|Task) was credited by the delegation hook (scripts/claude-code-delegation.sh)
+    emitters: ['#delegation-hook']
 
 aspects:
   ~stop-hook-8-compliance-checks:

@@ -4,12 +4,15 @@ components:
   PlatformWebSocket:
     description: WebSocket server with per-client channel subscriptions — broadcast() is channel-routed (channel = the segment before ':' in a message type; a client sends {type:'subscribe',channels:[...]} to narrow, default = all channels for backward compat), plus client tracking and reconnect handling
     type: service
+    parent: '#PlatformServer'
     tags: [feature, agent-ui, server]
   AgentPresenceManager:
     description: Tracks connected agents by ID, auto-prunes after 2min idle, deterministic color assignment
     type: service
+    parent: '#PlatformWebSocket'
     tags: [feature, agent-ui]
   UserStateTracker:
     description: Accumulates user section/symbol/theme state and highlight/annotation state for observe tool
     type: service
+    parent: '#PlatformWebSocket'
     tags: [feature, agent-ui]

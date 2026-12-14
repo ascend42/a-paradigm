@@ -18,6 +18,7 @@ context:
   tags: [conductor, atrium, claude, stream-json, session]
   anchors:
     - ClaudeStreamSession.swift:1
+    - LineFramer.swift:1
 
 #session-transcript:
   description: Append-only JSONL writer persisting a session's full stream I/O (meta/in/out lines) to ~/.paradigm/conductor/atrium/ + a discovery index, on a private serial queue, best-effort and non-blocking, so an external inspector can Read it and diagnose runtime behavior
@@ -42,6 +43,8 @@ context:
   anchors:
     - ClaudeStreamSession.swift:31
     - ../Models/BackgroundShell.swift:1
+    - ../UI/Views/Atrium/AtriumShellsPanel.swift:1
+    - ../UI/Views/Atrium/AtriumThreadView.swift:1
 
 #fleet-store:
   description: "THE BRIDGE session fleet (#cockpit-view) — @MainActor ObservableObject owning N insertion-ordered, fully isolated ClaudeStreamSessions + the active session id. spawn(projectPath:initialPrompt:) constructs+starts+appends+activates ($fleet-spawn); setActive(id|index)/moveActive(by:) switch which session the cockpit renders while every other keeps streaming in the background ($fleet-switch); close(id) shuts one down with active fallback; shutdownAll() tears the fleet down on window-close/app-terminate. Soft cap 6 (warn past 4). Composition over shared state — never introduces shared mutable session state (~session-isolation)."
@@ -58,14 +61,14 @@ context:
     - ../Models/SessionDerivedStatus.swift:1
 
 #agent-process-manager:
-  description: Spawns and manages non-stream agent processes (mirrors the stream session's spawn/path-resolution mechanics)
+  description: Spawns and manages headless claude child processes (non-stream) with stdin/stdout piping and lifecycle control; mirrors the stream session's spawn/path-resolution mechanics
   type: service
   tags: [conductor, agent, process]
   anchors:
     - AgentProcessManager.swift:1
 
 #agent-health-monitor:
-  description: Monitors agent process health and liveness
+  description: Computes per-agent health metrics (success rate, avg time, recent outcomes) from TaskStore task records
   type: service
   tags: [conductor, agent, health]
   anchors:
@@ -79,7 +82,7 @@ context:
     - LineFramer.swift:1
 
 #checkpoint-reader:
-  description: Reads Paradigm session checkpoints for Conductor display
+  description: Reads .paradigm/session-checkpoint.json and pending handoff files — wire-compatible with paradigm-mcp SessionCheckpoint
   type: utility
   tags: [conductor, checkpoint]
   anchors:
@@ -105,25 +108,19 @@ context:
 
 flows:
   $claude-turn-exchange:
-    description: "User turn → stdin NDJSON → claude → stdout NDJSON events → LineFramer → apply() projects to conversation + transcript"
+    description: "ATRIUM round-trip — compose reply → encode user turn to stdin NDJSON → claude streams NDJSON → LineFramer frames lines off-main → decode StreamEvent → @MainActor apply() projects into the conversation model + transcript → render text + tool chips + cost"
     steps:
+      - "#atrium-thread"
       - "#claude-stream-session"
       - "#line-framer"
+      - "#stream-event"
+      - "#conversation-model"
       - "#session-transcript"
   $session-transcript-write:
     description: "Boundary call (start/turn/interrupt/kill/decoded event/stderr/shutdown) → SessionTranscript.log* → serial queue → append JSONL line to ~/.paradigm/conductor/atrium/<file>.jsonl (+ index row)"
     steps:
       - "#claude-stream-session"
       - "#session-transcript"
-  $fleet-spawn:
-    description: "THE BRIDGE spawn — FleetStore.spawn(projectPath:initialPrompt:) constructs + starts a ClaudeStreamSession, appends it insertion-ordered, sets it active"
-    steps:
-      - "#fleet-store"
-      - "#claude-stream-session"
-  $fleet-switch:
-    description: "THE BRIDGE switch — FleetStore.setActive changes only which session the cockpit renders; every other session keeps streaming untouched (instance-bound ingest, ~session-isolation)"
-    steps:
-      - "#fleet-store"
   $decision-exchange:
     description: "Agent offers a branching CHOICE → emits a ```conductor-decision fenced block in assistant TEXT (per #session-prompt) → host parses it (#fenced-block-parser) after text accumulation → renders an AtriumDecisionCard (pending = amber, !session-needs-you fires) → human picks → answerDecision composes a human-readable user turn and sends it via $claude-turn-exchange → re-parse PRESERVES the settled answer (card settles teal). Visuals follow the same parse path → ▸ launcher chip → LIGHTBOX (#atrium-visual-canvas)."
     steps:

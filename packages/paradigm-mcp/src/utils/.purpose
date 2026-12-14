@@ -55,7 +55,7 @@ components:
       install vs marketplace content hash). Output is inert data: PluginUpdateNotice
       {kind:'plugin-update', plugin, marketplace, repo, from, to, reason, command}, plus a
       descriptive, host-aware summary that never addresses the agent. detectPluginHost reads
-      GNOMON_HSID (set by Gnomon's #session-runner on every session): a Gnomon session's summary
+      GNOMON_HSID (set by the a-gnomon session-runner on every session): a Gnomon session's summary
       names only the terminal command `claude plugin marketplace update <mkt> && claude plugin
       update <plugin>@<mkt>`; interactive Claude Code may also name /plugin. Reported only by
       paradigm_status check:'plugins' (legacy paradigm_plugin_check); never prepended to the
@@ -92,13 +92,6 @@ components:
     tags:
       - feature
       - symphony
-  university-loader:
-    description: 'Per-project university loader — CRUD for notes/policies/quizzes/paths/diplomas, index rebuild, validation, symbol linking for ripple. v6.0 sub-phase 1: accepts optional packRoot on all CRUD fns, walks discipline sub-packs via discoverDisciplineSubPacks, preserves v5 behavior via loadOrFabricatePackManifest (implicit pack when pack.yaml absent), stamps pack_id on writes. Pack-selector fix: resolveContentBase probes content/ + src/content/ (shared with countPackEntries); scanPackEntries is the single frontmatter→entry mapper used by both rebuildUniversityIndex (project, writes index) and loadPackIndex (selected pack, in-memory scan, no write); searchContent/getOnboardingSequence/validateUniversityContent take optional trailing packRoot — when present they read the selected pack, when omitted they keep the byte-identical project path. Deep-validate symbol/staleness/coverage checks stay rootDir-relative (project owns symbol authority).'
-    type: loader
-    tags:
-      - feature
-      - university
-      - v6.0
   platform-bridge:
     description: HTTP bridge for MCP → Platform server communication. Resolves port from config.yaml, resolves agent identity, sends POST to /api/platform/agent-command.
     type: loader
@@ -179,9 +172,9 @@ components:
       - learning-loop
   loop-files:
     description: >-
-      #loop-files (Gnomon loops LP1, docs/specs/gnomon-loops.md §2/§5): repo loop definition files.
+      #loop-files (Gnomon loops LP1, a-gnomon docs/specs/gnomon-loops.md §2/§5): repo loop definition files.
       .paradigm/loops/<id>.yaml is parsed with js-yaml (CORE schema), validated and compiled by
-      #loop-schema (@a-company/gnomon/loops) with the other repo loops (call cycles, depth, unknown
+      the a-gnomon loop-schema (@a-company/gnomon/loops) with the other repo loops (call cycles, depth, unknown
       callees) and the flow index (.paradigm/flow-index.json; a flow resolves to its defining
       .purpose dir plus each step symbol's .purpose dir from scan-index.json), and the id must match
       the file name. On success <id>.loop.json (canonical key order, indented) is written beside the
@@ -201,7 +194,7 @@ components:
     tags: [feature, gnomon, loops]
   loop-templates:
     description: >-
-      #loop-templates (Gnomon loops LP9, build plan step 14; docs/specs/gnomon-loops.md §2 Examples
+      #loop-templates (Gnomon loops LP9, build plan step 14; a-gnomon docs/specs/gnomon-loops.md §2 Examples
       A-D): the loop:v2 starting points behind `paradigm loop new <id> --template <name>` and
       paradigm_loop create {template}. flow-health (Example A: read-only flow, .purpose and drift
       checks, a local summary toast), green (Example B on a local model: tsc -p <dir>/tsconfig.json,
@@ -343,10 +336,6 @@ components:
   agent-state:
     description: Per-project + global state tracking for agent continuity. Tracks last session summary, pending work, decisions, patterns, and career stats across sessions.
     type: service
-    flows:
-      - $agent-learning-loop
-    signals:
-      - '!agent-state-recorded'
     file: packages/paradigm-mcp/src/utils/agent-state.ts
   gap-narrator:
     description: Human-readable narration engine for enforcement check gaps. Produces explanations and fix instructions for 13 check types (missing-purpose, missing-gates, aspect-drift, stale-purpose, unregistered-symbol, unregistered-event, missing-flow, uncovered-endpoint, uncovered-gate, uncovered-flow, undocumented-aspect, missing-tests, missing-lore). Used by doctor --explain and postflight report generation.
@@ -568,7 +557,7 @@ components:
     tests:
       - src/utils/history-git.test.ts
   history-loader:
-    description: 'History loader (utils/history-loader.ts). loadMergedHistory(root) = log.jsonl rows (authored, plus legacy rows without a source written by the pre-v4 post-commit hook) ∪ #history-git rows, deduped by commit (a log row wins, so a legacy id still resolves), oldest first; legacy ids minted twice by the old wc -l + 1 rule become <id>@<sha7> and resolveHistoryId accepts exact ids or an unambiguous bare one. newHistoryId() = h-<base36 ms><4 random base36>: time-sortable, collision-free across branches, never equal to a derived h-<sha12>. ensureHistoryIndex(root) reads .paradigm/history/index.yaml when its stamp {v, head, logSize, logMtimeMs, cacheCount (cache byte size)} matches, else rebuilds (buildHistoryIndex over the merged set) and writes it only when git ignores it (canWriteHistoryIndex: check-ignore, or no git), so a read never dirties an unmigrated tree; a fresh clone gets an index (fragility no longer says no index). loadHistoryContext uses it whenever .paradigm/ exists and reports shallow; #index-loader ensureHistory reloads when isHistoryContextFresh is false. recordHistoryEntry writes source authored with a newHistoryId. checkFragility warns on a shallow clone.'
+    description: 'History loader (utils/history-loader.ts). loadMergedHistory(root) = log.jsonl rows (authored, plus legacy rows without a source written by the pre-v4 post-commit hook) ∪ #history-git rows, deduped by commit (a log row wins, so a legacy id still resolves), oldest first; legacy ids minted twice by the old wc -l + 1 rule become <id>@<sha7> and resolveHistoryId accepts exact ids or an unambiguous bare one. newHistoryId() = h-<base36 ms><4 random base36>: time-sortable, collision-free across branches, never equal to a derived h-<sha12>. ensureHistoryIndex(root) reads .paradigm/history/index.yaml when its stamp {v, head, logSize, logMtimeMs, cacheCount (cache byte size)} matches, else rebuilds (buildHistoryIndex over the merged set) and writes it only when git ignores it (canWriteHistoryIndex: check-ignore, or no git), so a read never dirties an unmigrated tree; a fresh clone gets an index (fragility no longer says no index). loadHistoryContext uses it whenever .paradigm/ exists and reports shallow; #IndexLoader ensureHistory reloads when isHistoryContextFresh is false. recordHistoryEntry writes source authored with a newHistoryId. checkFragility warns on a shallow clone.'
     type: loader
     file: history-loader.ts
     components:
@@ -576,6 +565,11 @@ components:
     tags: [history]
     tests:
       - src/utils/history-git.test.ts
+signals:
+  skill-used:
+    description: A skill use was appended to .paradigm/events/skill-usage.jsonl (log channel in utils/skill-usage.ts; fed by the skill-used PostToolUse hook and `paradigm skill`)
+    emitters: ['#skill-usage']
+
 flows:
   history-derivation:
     description: 'Read path for history (T-2026-11-06-001). No hook is involved: commits leave the tree clean.'

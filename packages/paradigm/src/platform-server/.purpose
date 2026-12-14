@@ -5,26 +5,6 @@ components:
     description: Creates and starts the unified Express app with all route handlers and WebSocket
     type: service
     tags: [feature, server]
-  PlatformWebSocket:
-    description: WebSocket server attached to HTTP server — broadcasts agent commands to browsers, receives user activity
-    type: service
-    parent: '#PlatformServer'
-    tags: [feature, server, agent-ui]
-  AgentPresenceManager:
-    description: Tracks connected agents, auto-prunes stale agents after 2min idle
-    type: service
-    parent: '#PlatformWebSocket'
-    tags: [feature, agent-ui]
-  UserStateTracker:
-    description: Accumulates user activity (section, symbol, theme) for agent observe tool
-    type: service
-    parent: '#PlatformWebSocket'
-    tags: [feature, agent-ui]
-  AgentCommandRoute:
-    description: POST /api/platform/agent-command — receives MCP commands, broadcasts via WS
-    type: route
-    parent: '#PlatformServer'
-    tags: [feature, agent-ui]
   local-guard:
     description: >-
       Request-time ^local-only enforcement — rejects 403 any state-changing (POST/PUT/PATCH/DELETE) /api request whose Host is non-loopback or whose (present) Origin is non-loopback; CSRF + DNS-rebinding guard. Also tightens CORS to reflect only loopback origins (no wildcard). Reads (GET/HEAD) pass untouched. On /api/brain/* ACAO is set only for the Platform's own exact origin (ownOrigin/isOwnOrigin: loopback Host whose port equals the socket port).

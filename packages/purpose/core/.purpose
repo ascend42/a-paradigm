@@ -5,22 +5,6 @@ description: |
 features:
   purpose-parsing:
     description: '@purpose-parsing: Parse .purpose files into structured data'
-    aspects:
-  ~glob-raw-import:
-    description: >-
-      #audit-shipped: import glob from 'glob/raw', never 'glob'. glob's package root is a prebuilt bundle carrying a
-      frozen minimatch (11.0.5 in glob 14.0.7) that npm audit can't see; the raw entry imports minimatch and
-      path-scurry from node_modules. scripts/audit-shipped.mjs fails a built or installed dist importing 'glob'.
-    category: rule
-    severity: high
-    tags: [security, dependencies]
-    anchors:
-      - src/aggregator.ts:7-8
-    applies-to:
-      - "#aggregator"
-
-      - "~yaml-config-loading"
-      - "~zod-validated"
     flows:
       - $purpose-parsing
     signals:
@@ -42,8 +26,6 @@ features:
     components:
       - '#aggregator'
       - '#symbol-extractor'
-    aspects:
-      - "~file-glob-discovery"
 components:
   purpose-parser:
     description: '#purpose-parser: Main orchestrator for parsing .purpose files — YAML pre-processing for symbol-prefixed keys (# is YAML comment, ! is YAML tag), normalization, and Zod validation'
@@ -106,7 +88,7 @@ components:
       - references
       - parser
   aggregator:
-    description: '#aggregator: Combines multiple .purpose files. Exports DEFAULT_PURPOSE_IGNORE (7.13.0) — the discovery ignore list findPurposeFiles uses. findPurposeFiles/getAllPurposeFiles take an opt-in { respectGitignore } (T-2026-10-27-003): drops .purpose files git check-ignore reports (build and release output such as a gitignored packages/gnomon/release/Gnomon.app copy), falling back to NON_GIT_RELEASE_IGNORE (**/release/**) outside a git work tree. Default off; the premise index (INDEX_DISCOVERY), the MCP purpose validate and symbol rename, and `paradigm purpose validate` opt in. getAllPurposeFilesCached passes the same options through.'
+    description: '#aggregator: Combines multiple .purpose files. Exports DEFAULT_PURPOSE_IGNORE (7.13.0) — the discovery ignore list findPurposeFiles uses. findPurposeFiles/getAllPurposeFiles take an opt-in { respectGitignore } (T-2026-10-27-003): drops .purpose files git check-ignore reports (build and release output such as a gitignored release/*.app bundle copy), falling back to NON_GIT_RELEASE_IGNORE (**/release/**) outside a git work tree. Default off; the premise index (INDEX_DISCOVERY), the MCP purpose validate and symbol rename, and `paradigm purpose validate` opt in. getAllPurposeFilesCached passes the same options through.'
   purpose-coverage:
     description: >-
       #purpose-coverage: src/coverage.ts (T-2026-10-27-003). One definition of
@@ -162,6 +144,7 @@ signals:
     category: purpose
     severity: warn
 aspects:
+
   ~purpose-schema-passthrough:
     description: PurposeItemSchema uses Zod passthrough() to allow extra fields (tags, location, uses, used-by, etc.) without validation errors
     category: decision
