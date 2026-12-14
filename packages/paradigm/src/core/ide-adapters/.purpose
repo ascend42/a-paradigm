@@ -10,6 +10,9 @@ components:
     type: utility
     path: managed-region.ts
     tags: [sync, claude-md, safety]
+    tests:
+      - packages/paradigm/src/core/ide-adapters/managed-region.test.ts
+      - packages/paradigm/src/core/ide-adapters/sync-managed-region.test.ts
   adapter-base:
     description: Shared generation helpers — symbol table, logger spec, navigation, context sections. Names MCP-served content by resource (paradigm://docs/commands, paradigm://prompts) and generated state by its full .paradigm/ path, so a fresh shift passes doctor stale-references (T-2026-12-13-001)
     type: utility
