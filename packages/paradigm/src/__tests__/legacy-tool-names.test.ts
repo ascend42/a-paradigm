@@ -27,6 +27,8 @@ const renamed = rewritableEntries(map);
 const ALLOWLIST: Record<string, string> = {
   'packages/paradigm/src/core/habits/seed-habits.json':
     'habit `tools`/`contextTools` are matched against toolsCalled, which records CANONICAL LEGACY names',
+  'packages/paradigm/src/core/ide-adapters/legacy-generated-lines.ts':
+    'a record of lines older generators wrote, matched to tell generated text from hand-written text (#managed-region); it must keep their legacy names verbatim',
 };
 
 describe('legacy tool-name grep guard', () => {
