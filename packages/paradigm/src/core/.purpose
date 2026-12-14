@@ -123,10 +123,6 @@ components:
     aspects:
       - ~budget-enforced
     path: budget-tracker.ts
-  cost-estimator:
-    description: Estimate token costs for models based on pricing data
-    type: utility
-    path: cost-estimator.ts
   context-builder:
     description: Build AI context from symbols, files, and role-specific includes/excludes
     type: service
@@ -318,15 +314,6 @@ aspects:
       - budget-tracker.ts:89-163
     applies-to:
       - '#budget-tracker'
-  ~cost-estimation-per-million:
-    description: Model pricing is per-million tokens — opus $15/$75, sonnet $3/$15, haiku $0.25/$1.25 (input/output); cost estimation uses complexity multipliers (low 0.6x, medium 1.0x, high 1.5x)
-    tags:
-      - cost
-      - pricing
-    anchors:
-      - cost-estimator.ts:64-79
-    applies-to:
-      - '#cost-estimator'
   ~context-role-specific-includes:
     description: Context builder uses role-specific include/exclude patterns — architect gets specs and .purpose files (excludes src), builder gets src and tests (excludes specs), security gets portal.yaml and auth directories
     tags:

@@ -28,10 +28,6 @@ components:
     description: "Pure-helper module for the v6.0.3 partners primitive. Exports validateReciprocity, findMissingPartners, pairLabel (alphabetically canonical), pairNotebookPath (returns _pairs/{a-b}/), getPartnerStatus returning 'reciprocal'|'pending'|'not-installed'. No I/O — agents passed in by caller."
     type: module
     tags: [feature, agent-partners, partners-primitive]
-  RegistryTypes:
-    description: "v6.0.3 marketplace SKU primitives — typed-only contracts, no live consumer. Exports PartnerBundle (groups partnered agents into single SKU), ReciprocalInstallMeta (typed install-prompt metadata), PartnerCoverage (registry-index indicator). nevr.land support was removed in 8.0.2; these types stay for the partners model."
-    type: module
-    tags: [feature, agent-partners, marketplace-primitive, contracts-only]
   SyncGlobalCommand:
     description: "CLI: paradigm agent sync-global — copies the ~67 bundled canonical .agent profiles from <packageRoot>/templates/agents/ into ~/.paradigm/agents/. Default skip-if-exists preserves user customizations; --force overwrites; --dry-run previews. Fixes the frozen-roster problem so npm update + sync-global gets the full team."
     type: command
