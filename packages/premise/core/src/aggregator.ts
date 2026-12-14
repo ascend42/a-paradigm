@@ -16,6 +16,7 @@ import {
   extractAspects,
   extractSymbolReferences,
   type ParsedPurposeFile,
+  type PurposeParseFailure,
 } from '@a-company/purpose-core';
 import { parseGateConfig, findGateFiles, type ParsedGateConfig, type Gate, type Flow } from '@a-company/portal-core';
 import type {
@@ -38,8 +39,11 @@ import { findDuplicateDeclarations } from './integrity.js';
  * re-reading unchanged files. Loaders must preserve discovery order.
  */
 export interface AggregateOptions {
-  /** Replaces getAllPurposeFiles(sourcePath). */
-  loadPurposeFiles?: (sourcePath: string) => Promise<ParsedPurposeFile[]>;
+  /**
+   * Replaces getAllPurposeFiles(sourcePath). Must push every file that did not
+   * parse into `failures`; each becomes an AggregationError (T-2026-12-14-001).
+   */
+  loadPurposeFiles?: (sourcePath: string, failures: PurposeParseFailure[]) => Promise<ParsedPurposeFile[]>;
   /** Replaces findGateFiles(sourcePath) for directory portal sources. */
   findPortalFiles?: (sourcePath: string) => Promise<string[]>;
 }
@@ -52,6 +56,17 @@ export interface AggregateOptions {
 export const INDEX_DISCOVERY = Object.freeze({ respectGitignore: true });
 
 /**
+ * The .purpose files an aggregation could not parse (T-2026-12-14-001): each
+ * contributed no symbols, so every integrity count is incomplete until it is
+ * fixed. Readers report these as errors.
+ */
+export function findPurposeParseFailures(result: Pick<AggregationResult, 'errors'>): Array<{ file: string; message: string }> {
+  return result.errors
+    .filter((e) => e.source === 'purpose' && e.kind === 'parse')
+    .map((e) => ({ file: e.filePath, message: e.message }));
+}
+
+/**
  * Aggregate all symbols from a premise configuration
  */
 export async function aggregateFromPremise(
@@ -60,7 +75,8 @@ export async function aggregateFromPremise(
   options: AggregateOptions = {},
 ): Promise<AggregationResult> {
   const loadPurposeFiles =
-    options.loadPurposeFiles ?? ((sourcePath: string) => getAllPurposeFiles(sourcePath, INDEX_DISCOVERY));
+    options.loadPurposeFiles ??
+    ((sourcePath: string, failures: PurposeParseFailure[]) => getAllPurposeFiles(sourcePath, { ...INDEX_DISCOVERY, failures }));
   const findPortalFiles = options.findPortalFiles ?? findGateFiles;
   const symbols: SymbolEntry[] = [];
   const errors: AggregationError[] = [];
@@ -78,8 +94,18 @@ export async function aggregateFromPremise(
     for (const source of premiseFile.sources.purpose) {
       const sourcePath = path.resolve(rootDir, source.path);
       try {
-        const parsed = await loadPurposeFiles(sourcePath);
+        const failures: PurposeParseFailure[] = [];
+        const parsed = await loadPurposeFiles(sourcePath, failures);
         purposeFiles.push(...parsed.map((p) => p.filePath));
+        // A .purpose that did not parse is an error, never a silent skip.
+        for (const failure of failures) {
+          errors.push({
+            source: 'purpose',
+            filePath: failure.filePath,
+            message: `Purpose file did not parse: ${failure.errors[0] ?? 'unknown error'}`,
+            kind: 'parse',
+          });
+        }
 
         // Extract features (v2: now #components with [feature] tag)
         const features = extractFeatures(parsed, shadowCollector(shadowed, 'purpose-feature-', '#'));

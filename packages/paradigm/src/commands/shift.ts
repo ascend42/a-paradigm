@@ -9,6 +9,7 @@
  *   paradigm shift --quick      # Skip slow operations
  */
 
+import { DEFAULT_SYNC_TARGETS } from '../core/ide-adapters/index.js';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
@@ -743,7 +744,7 @@ export async function shiftCommand(options: ShiftOptions = {}) {
   // Always generate both CLAUDE.md and .cursor/rules/ since users often have multiple AI tools
   spinner.start('Step 4/6: Syncing IDE configurations...');
   try {
-    const ideTargets = options.ide ? [options.ide] : ['claude', 'cursor', 'copilot', 'windsurf', 'agents'];
+    const ideTargets = options.ide ? [options.ide] : [...DEFAULT_SYNC_TARGETS];
     const syncResults: string[] = [];
 
     for (const ide of ideTargets) {

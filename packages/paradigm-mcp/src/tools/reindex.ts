@@ -8,7 +8,7 @@
 import * as fs from 'fs';
 import * as path from 'path';
 import * as yaml from 'js-yaml';
-import { aggregateFromDirectory, invalidateLiveIndex, type AggregationResult, type FlowIndex, type TestableFlow, type FlowStep } from '@a-company/premise-core';
+import { aggregateFromDirectory, findPurposeParseFailures, invalidateLiveIndex, type AggregationResult, type FlowIndex, type TestableFlow, type FlowStep } from '@a-company/premise-core';
 import { generateScanIndex, serializeScanIndex } from '@a-company/probe-core';
 import { refreshContextSafely, resetFreshnessDebounce, type ProjectContext, type ReloadContextFn } from '../utils/index-loader.js';
 import { trackToolCall } from './context.js';
@@ -108,7 +108,9 @@ export function summarizeRebuild(result: RebuildResult): Record<string, unknown>
   // Undeclared references are warnings: reported as danglingCount, not issues.
   const brokenRefs = result.integrityReport?.brokenReferences ?? [];
   const danglingCount = brokenRefs.filter((b) => b.refType === 'undeclared').length;
+  const parseFailures = result.purposeParseFailures ?? [];
   const issues = (brokenRefs.length - danglingCount)
+    + parseFailures.length
     + (result.integrityReport?.duplicateSymbols?.length || 0)
     + (result.componentAnchorIssues || 0)
     + (result.crossFileIssues || 0);
@@ -127,6 +129,7 @@ export function summarizeRebuild(result: RebuildResult): Record<string, unknown>
     } : {}),
     ...(result.scenarioHealth ? { scenarios: result.scenarioHealth.total } : {}),
     ...(issues > 0 ? { issues } : {}),
+    ...(parseFailures.length > 0 ? { purposeParseFailures: parseFailures } : {}),
     ...(danglingCount > 0 ? { danglingCount } : {}),
   };
 
@@ -226,6 +229,8 @@ export interface RebuildResult {
   componentTypeBreakdown?: Record<string, number>;
   universityStats?: { totalContent: number; diplomaCount: number };
   integrityReport?: IntegrityReport;
+  /** .purpose files that did not parse; each is logged and counted as an issue. */
+  purposeParseFailures?: Array<{ file: string; message: string }>;
   componentAnchorIssues?: number;
   purposeHealth?: PurposeHealthReport;
   crossFileIssues?: number;
@@ -253,6 +258,15 @@ export async function rebuildStaticFiles(
   }
 
   const projectName = ctx?.projectName || path.basename(rootDir);
+
+  // A .purpose that did not parse is reported, never skipped (T-2026-12-14-001).
+  const purposeParseFailures = findPurposeParseFailures(aggregation).map((f) => ({
+    file: path.relative(rootDir, f.file) || f.file,
+    message: f.message,
+  }));
+  for (const failure of purposeParseFailures) {
+    log.component('#reindex').warn('.purpose file did not parse; its symbols are not indexed', failure);
+  }
 
   // Ensure .paradigm directory exists
   const paradigmDir = path.join(rootDir, '.paradigm');
@@ -499,6 +513,7 @@ export async function rebuildStaticFiles(
     ...(componentAnchorIssues !== undefined ? { componentAnchorIssues } : {}),
     ...(purposeHealth ? { purposeHealth } : {}),
     ...(crossFileIssues !== undefined ? { crossFileIssues } : {}),
+    ...(purposeParseFailures.length > 0 ? { purposeParseFailures } : {}),
   };
 }
 

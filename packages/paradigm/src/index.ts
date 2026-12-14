@@ -313,7 +313,7 @@ premiseCmd
 // paradigm sync
 program
   .command('sync [ide]')
-  .description('Generate IDE instruction files from .paradigm/ config')
+  .description('Generate IDE instruction files from .paradigm/ config (no [ide]: the targets already in the project, or all shift targets when none)')
   .option('--all', 'Sync all supported IDEs')
   .option('-f, --force', 'Overwrite existing files')
   .option('--mcp', 'Generate MCP configuration (default: true)')

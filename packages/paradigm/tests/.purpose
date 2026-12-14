@@ -6,14 +6,23 @@ description: |
 components:
   lint-command-tests:
     description: >-
-      lint-command.test.ts (T-2026-12-14 coverage pass): drives #lint on temp projects. YAML syntax errors (with line),
+      lint-command.test.ts (T-2026-12-14 coverage pass): drives #lint-command on temp projects. YAML syntax errors (with line),
       schema errors and non-kebab-case warnings are reported; --strict fails on warnings; --json prints one parseable
       document (no logger line before it) and exits 1 on errors; --fix converts a markdown .purpose and quotes symbol
       refs in flow arrays, leaves an unrepairable file untouched, and a repaired file is listed with [fixed] in text
-      mode; --auto-populate suggests and writes draft .purpose files. Documents the strict-YAML gap: lint accepts
-      `- !signal` list items that js-yaml rejects; the skipped T-2026-12-14-001 case is the target behaviour.
+      mode; --auto-populate suggests and writes draft .purpose files. T-2026-12-14-001: a bare signal list item that
+      js-yaml rejects is a lint error with its line, --fix quotes it in place, and the column-0 symbol-key sugar is
+      still accepted.
     type: test
     tags: [test, lint]
+  purpose-one-parse-rule-tests:
+    description: >-
+      purpose-one-parse-rule.test.ts (T-2026-12-14-001): the same malformed .purpose files (a bare signal list item,
+      an unquoted colon inside a plain description) are rejected by js-yaml and reported by every CLI reader: lint
+      (error, exit 1), purpose validate (directory and single file, exit 1), integrity (parseFailureCount and
+      details.parseFailures, exit code 1, never a silent skip) and doctor (Purpose files parse error naming the file).
+    type: test
+    tags: [test, lint, integrity]
   habits-command-tests:
     description: >-
       habits-command.test.ts: drives #habits-cli init, list, add, edit, remove, enable/disable, status and check in a

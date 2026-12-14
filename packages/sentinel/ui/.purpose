@@ -13,7 +13,7 @@ description: |
 # Components (#)
 # ============================================
 
-#App:
+"#App":
   description: Root application component managing layout modes and theme
   tags: [feature, ui]
   anchors:
@@ -25,7 +25,7 @@ description: |
     - "#ListView"
     - "#PropertiesPanel"
 
-#Toolbar:
+"#Toolbar":
   description: Top navigation with layout controls, filters, and theme toggle
   tags: [ui]
   anchors:
@@ -35,64 +35,64 @@ description: |
     - "#TypeFilters"
     - "#ZoomControls"
 
-#ZoomControls:
+"#ZoomControls":
   description: Zoom out, zoom level, zoom in and reset buttons, shown only in canvas mode
   tags: [ui]
   anchors:
     - src/components/Toolbar/Toolbar.tsx:235-282
 
-#LayoutToggle:
+"#LayoutToggle":
   description: Buttons to switch between canvas, grid, and list views
   tags: [ui]
   anchors:
     - src/components/Toolbar/Toolbar.tsx:180-205
 
-#TypeFilters:
+"#TypeFilters":
   description: Toggle visibility of symbol types (#, $, ^, !, ~)
   tags: [ui]
   anchors:
     - src/components/Toolbar/Toolbar.tsx:88-175
 
-#Canvas:
+"#Canvas":
   description: Infinite pan/zoom canvas for draggable symbol nodes
   tags: [ui]
   anchors:
     - src/components/Canvas/Canvas.tsx:1-117
   signals:
-    - !node-moved
-    - !node-selected
+    - "!node-moved"
+    - "!node-selected"
 
-#NodeRenderer:
+"#NodeRenderer":
   description: Renders individual symbol nodes with type-specific styling
   tags: [ui]
   anchors:
     - src/components/Nodes/NodeRenderer.tsx:1-90
 
-#ConnectionRenderer:
+"#ConnectionRenderer":
   description: Renders reference arrows between connected nodes
   tags: [ui]
   anchors:
     - src/components/Nodes/NodeRenderer.tsx:1-80
 
-#GridCard:
+"#GridCard":
   description: Card component for grid view symbol display
   tags: [ui]
   anchors:
     - src/components/Views/GridView.tsx:28-58
 
-#ListRow:
+"#ListRow":
   description: Table row component for list view symbol display
   tags: [ui]
   anchors:
     - src/components/Views/ListView.tsx:25-68
 
-#Autocomplete:
+"#Autocomplete":
   description: Dropdown for symbol search and selection
   tags: [ui]
   anchors:
     - src/components/Input/Autocomplete.tsx:1-47
 
-#ConversationView:
+"#ConversationView":
   description: Interactive tree view of Symphony agent conversations — ThreadList sidebar with ConversationPanel showing NoteBubbles, intent badges, and real-time WebSocket updates
   type: view
   tags: [ui, symphony]
@@ -105,37 +105,37 @@ description: |
     - "#ThreadCard"
     - "#DecisionSummary"
   signals:
-    - !note-received-live
+    - "!note-received-live"
 
-#IntentBadge:
+"#IntentBadge":
   description: Colored badge for a Symphony event type, by category
   type: view
   tags: [ui, symphony]
   anchors:
     - src/views/ConversationView.tsx:26-41
 
-#ParticipantBadge:
+"#ParticipantBadge":
   description: Sender and role badge on a conversation note
   type: view
   tags: [ui, symphony]
   anchors:
     - src/views/ConversationView.tsx:54-66
 
-#NoteBubble:
+"#NoteBubble":
   description: One Symphony note rendered as a message bubble
   type: view
   tags: [ui, symphony]
   anchors:
     - src/views/ConversationView.tsx:67-139
 
-#ThreadCard:
+"#ThreadCard":
   description: Selectable thread summary in the thread list sidebar
   type: view
   tags: [ui, symphony]
   anchors:
     - src/views/ConversationView.tsx:140-165
 
-#DecisionSummary:
+"#DecisionSummary":
   description: List of decisions recorded in a thread
   type: view
   tags: [ui, symphony]
@@ -146,41 +146,41 @@ description: |
 # State Management (#)
 # ============================================
 
-#NodesStore:
+"#NodesStore":
   description: Zustand store for symbol nodes, selection, and filters
   tags: [state]
   anchors:
     - src/store/nodesStore.ts:1-397
   signals:
-    - !node-selected
-    - !filters-changed
+    - "!node-selected"
+    - "!filters-changed"
 
-#CanvasStore:
+"#CanvasStore":
   description: Zustand store for canvas viewport (pan, zoom)
   tags: [state]
   anchors:
     - src/store/canvasStore.ts:1-80
 
-#ThemeStore:
+"#ThemeStore":
   description: Zustand store for UI theme (spectrum, focus, deep)
   tags: [state]
   anchors:
     - src/store/themeStore.ts:1-40
 
-#ConversationStore:
+"#ConversationStore":
   description: Zustand store for Symphony conversation threads and notes — fetches from event API, supports real-time WebSocket updates, extracts decisions
   type: state
   tags: [state, symphony]
   anchors:
     - src/store/conversationStore.ts:1-179
   signals:
-    - !note-received-live
+    - "!note-received-live"
 
 # ============================================
 # Flows ($)
 # ============================================
 
-$load-symbols:
+"$load-symbols":
   description: Fetch symbols from API and populate canvas
   steps:
     - "Fetch /api/symbols"
@@ -188,7 +188,7 @@ $load-symbols:
     - "Calculate grid positions"
     - "#Canvas"               # Render nodes
 
-$edit-symbol:
+"$edit-symbol":
   description: Edit symbol properties via Properties Panel
   steps:
     - "Select node"
@@ -197,7 +197,7 @@ $edit-symbol:
     - "PUT /api/symbols/:id"  # Persist changes
     - "!symbol-updated"
 
-$filter-symbols:
+"$filter-symbols":
   description: Filter visible symbols by type or tag
   steps:
     - "#TypeFilters"          # Toggle types
@@ -209,31 +209,31 @@ $filter-symbols:
 # Signals (!)
 # ============================================
 
-!node-selected:
+"!node-selected":
   description: User clicked on a symbol node
   payload:
     nodeId: string
     symbol: string
 
-!node-moved:
+"!node-moved":
   description: User dragged a node to new position
   payload:
     nodeId: string
     position: { x: number, y: number }
 
-!filters-changed:
+"!filters-changed":
   description: User toggled type or tag filters
   payload:
     visibleTypes: string[]
     filterTags: string[]
 
-!symbol-updated:
+"!symbol-updated":
   description: Symbol properties were edited and saved
   payload:
     symbolId: string
     updates: object
 
-!note-received-live:
+"!note-received-live":
   description: New Symphony note received via WebSocket and rendered in ConversationView
   tags: [symphony, real-time]
   payload:
@@ -246,7 +246,7 @@ $filter-symbols:
 # Aspects (~)
 # ============================================
 
-~v2-symbols-only:
+"~v2-symbols-only":
   description: UI only renders v2 symbol types (#, $, ^, !, ~)
   tags: [compliance]
   anchors:
@@ -260,7 +260,7 @@ $filter-symbols:
     Legacy types (feature, state, idea, portal) are not rendered.
     Use tags for classification instead.
 
-~responsive-layout:
+"~responsive-layout":
   description: UI adapts to viewport size for all layout modes
   tags: [ux]
   anchors:

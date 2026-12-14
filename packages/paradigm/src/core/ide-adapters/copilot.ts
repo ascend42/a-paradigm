@@ -84,6 +84,7 @@ export class CopilotAdapter implements IDEAdapter {
     generatedFiles.push({
       path: '../copilot-instructions.md', // Goes to .github/copilot-instructions.md
       content: this.generateCoreInstructions(projectName, config, generateWarplineSection(files)),
+      managed: true, // people edit this one: #managed-region
     });
 
     // 2. Symbol system (TypeScript/JavaScript)

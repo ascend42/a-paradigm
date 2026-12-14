@@ -17,6 +17,7 @@ import {
   findDuplicateDeclarations,
   findDanglingReferences,
   findIsolatedSymbols,
+  findPurposeParseFailures,
   type SymbolEntry,
   type CodeAnchor,
 } from '@a-company/premise-core';
@@ -24,13 +25,24 @@ import chalk from 'chalk';
 
 interface IntegrityOptions {
   json?: boolean;
+  /** Project root; defaults to process.cwd(). Test seam. */
+  rootDir?: string;
 }
 
 export async function integrityCommand(options: IntegrityOptions = {}): Promise<void> {
-  const cwd = process.cwd();
+  const cwd = options.rootDir ?? process.cwd();
 
   const aggregation = await aggregateFromDirectory(cwd);
   const symbols = aggregation.symbols;
+
+  // A .purpose that did not parse contributed no symbols: an error, never a
+  // silent skip, since every count below is incomplete (T-2026-12-14-001).
+  const parseFailures = findPurposeParseFailures(aggregation).map((f) => ({
+    file: path.relative(cwd, f.file) || f.file,
+    message: f.message,
+  }));
+  const parseFailureCount = parseFailures.length;
+  if (parseFailureCount > 0) process.exitCode = 1;
 
   // Run all checks
   const brokenRefs = findBrokenReferences(symbols);
@@ -49,6 +61,7 @@ export async function integrityCommand(options: IntegrityOptions = {}): Promise<
 
   if (options.json) {
     const result = {
+      parseFailureCount,
       brokenCount,
       duplicateCount,
       undeclaredCount,
@@ -56,6 +69,7 @@ export async function integrityCommand(options: IntegrityOptions = {}): Promise<
       missingAnchors: missingAnchorCount,
       outOfBoundsAnchors: outOfBoundsCount,
       details: {
+        parseFailures,
         brokenReferences: brokenRefs,
         duplicateSymbols: duplicates,
         undeclaredReferences: undeclared,
@@ -69,6 +83,16 @@ export async function integrityCommand(options: IntegrityOptions = {}): Promise<
   }
 
   console.log(chalk.blue('\n🔍 Paradigm Integrity Check\n'));
+
+  // Parse failures first: they make every other count incomplete.
+  if (parseFailureCount > 0) {
+    console.log(chalk.red(`  ✗ ${parseFailureCount} .purpose file${parseFailureCount > 1 ? 's' : ''} did not parse (their symbols are missing from every check below)`));
+    for (const f of parseFailures) {
+      console.log(chalk.gray(`    │ ${f.file}: ${f.message}`));
+    }
+  } else {
+    console.log(chalk.green('  ✓ All .purpose files parse'));
+  }
 
   // Broken references
   if (brokenCount > 0) {
@@ -140,7 +164,7 @@ export async function integrityCommand(options: IntegrityOptions = {}): Promise<
   }
 
   // Summary
-  const totalIssues = brokenCount + duplicateCount + missingAnchorCount + outOfBoundsCount;
+  const totalIssues = parseFailureCount + brokenCount + duplicateCount + missingAnchorCount + outOfBoundsCount;
   console.log('');
   if (totalIssues === 0) {
     console.log(chalk.green('✨ All integrity checks passed!\n'));

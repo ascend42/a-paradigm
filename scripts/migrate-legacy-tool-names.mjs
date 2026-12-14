@@ -69,6 +69,8 @@ export const SWEEP_TARGETS = [
 ];
 
 export const SWEEP_EXCLUDE = [
+  // a verbatim record of older generator output (#managed-region); rewriting it would break the match
+  /^packages\/paradigm\/src\/core\/ide-adapters\/legacy-generated-lines\.ts$/,
   /(^|\/)CHANGELOG[^/]*$/i,
   /(^|\/)\.paradigm\/(lore|history|events|decisions|reviews)\//,
   /^reviews\//,

@@ -25,7 +25,7 @@
 import * as fs from 'fs';
 import * as path from 'path';
 import { spawnSync } from 'child_process';
-import yaml from 'js-yaml';
+import { parseRawPurposeFileContent } from './parser.js';
 
 /** Content shorter than this (trimmed) is never real documentation. */
 export const MIN_PURPOSE_CONTENT_CHARS = 50;
@@ -49,16 +49,10 @@ function toPosix(p: string): string {
 }
 
 function loadYaml(content: string): Record<string, unknown> | null {
-  try {
-    // Same pre-processing as parsePurposeContent: quote symbol-prefixed keys.
-    const processed = content
-      .replace(/^([#~!$^][\w-]+):/gm, '"$1":')
-      .replace(/^(\s*-\s+)([!#][\w-]+)$/gm, '$1"$2"');
-    const data = yaml.load(processed);
-    return data && typeof data === 'object' && !Array.isArray(data) ? (data as Record<string, unknown>) : null;
-  } catch {
-    return null;
-  }
+  // The one shared .purpose parse (T-2026-12-14-001); a file that does not
+  // parse has no readable descriptions here.
+  const { data } = parseRawPurposeFileContent(content);
+  return data && typeof data === 'object' && !Array.isArray(data) ? (data as Record<string, unknown>) : null;
 }
 
 function itemsOf(collection: unknown): Array<Record<string, unknown>> {

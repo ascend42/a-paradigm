@@ -28,10 +28,10 @@ features:
       - '#symbol-extractor'
 components:
   purpose-parser:
-    description: '#purpose-parser: Main orchestrator for parsing .purpose files — YAML pre-processing for symbol-prefixed keys (# is YAML comment, ! is YAML tag), normalization, and Zod validation'
+    description: '#purpose-parser: Main orchestrator for parsing .purpose files — column-0 symbol-key sugar, strict js-yaml load, normalization, and Zod validation. THE ONE .purpose PARSE RULE (T-2026-12-14-001): strict YAML plus one documented sugar, a column-0 key that starts with a symbol prefix character, quoted before js-yaml and moved into its section by normalizeSymbolKeys. A bare list item made only of a prefixed name (bang or hash, unquoted) is undocumented and strict YAML reads it as a tag or a comment, so it is a yaml-type parse error with its line and a quoting hint; quoteBareSymbolItems is the lint --fix repair. parseRawPurposeFileContent is the single pipeline behind parsePurposeFile(Detailed), parsePurposeContent, the parse cache and coverage.ts. A file that does not parse is reported, never skipped: getAllPurposeFiles({ failures }) and parsePurposeFilesCached(files, cache, failures) hand PurposeParseFailure records to the caller (reportPurposeParseFailure; stderr warning when no collector), and collectPurposeChain warns. Tests: src/one-parse-rule.test.ts (rule, loaders, the five converted repo files parse with unchanged symbol counts).'
     tags: [core, parser]
     anchors:
-      - src/parser.ts:1-350
+      - src/parser.ts:1-460
     signals:
       - '!parse-success'
       - '!parse-error'

@@ -75,7 +75,7 @@ components:
       debounces checks (FRESHNESS_DEBOUNCE_MS = 500). Hand edits and git checkouts become visible
       without paradigm_reindex. tool-cache.ts bindIndex clears the result cache when the index
       changes, with a generation counter so late computes are not cached. Removed the dead
-      ensureFreshIndex/isContextStale TTL path. integrity-checker.ts counts only declared symbols
+      ensureFreshIndex/isContextStale TTL path. integrity-checker.ts reports .purpose files that did not parse as IntegrityReport.purposeParseFailures (T-2026-12-14-001; test: purpose-parse-failure.test.ts) and counts only declared symbols
       as defined and reports undeclared references (refType 'undeclared', warning, danglingCount
       in the reindex summary).
     type: loader
@@ -109,7 +109,7 @@ components:
       - symphony
       - networking
   symphony-relay:
-    description: WebSocket relay engine for cross-machine Symphony networking — hub/spoke modes, outbox watcher, message routing, dedup, keepalive, auto-reconnect. Unsafe inline Ring 1 filter sites removed; delegates to symphony-loader for content filtering. startServer binds host (default 0.0.0.0, IPv4 wildcard: a dual-stack :: bind can succeed on macOS beside an IPv4 holder) and resolves only once listening; bind errors reject with an Error naming the port and carrying the errno code (EADDRINUSE etc.) and no handlers or timers are left running.
+    description: WebSocket relay engine for cross-machine Symphony networking — hub/spoke modes, outbox watcher, message routing, dedup, keepalive, auto-reconnect. Unsafe inline Ring 1 filter sites removed; delegates to symphony-loader for content filtering. startServer binds host (default 0.0.0.0, the IPv4 wildcard; a dual-stack "::" bind can succeed on macOS beside an IPv4 holder) and resolves only once listening; bind errors reject with an Error naming the port and carrying the errno code (EADDRINUSE etc.) and no handlers or timers are left running.
     type: integration
     anchors:
       - symphony-relay.ts:1-1000

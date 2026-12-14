@@ -6,6 +6,8 @@ description: >-
   build and release output (e.g. a gitignored pkg/release/App.app) is never
   validated as a symbol source; outside a git work tree release/ is skipped by
   name, and dist/, build/, node_modules/ are always skipped (DEFAULT_PURPOSE_IGNORE).
+  A file that does not parse (getAllPurposeFiles failures collector) is listed
+  with its errors and fails validation (T-2026-12-14-001).
   remember.ts is #purpose-remember-command (aggregate and print purpose context).
   Both symbols are declared in packages/paradigm/.purpose.
 components:

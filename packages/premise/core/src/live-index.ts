@@ -183,10 +183,11 @@ async function refresh(absRoot: string, state: RootState): Promise<LiveIndex> {
   // Re-aggregate the FULL set in discovery order. Only the root source is
   // pre-globbed; any other source path falls back to a cached walk of its own.
   const result = await aggregateFromDirectory(absRoot, {
-    loadPurposeFiles: async (sourcePath) =>
+    loadPurposeFiles: async (sourcePath, failures) =>
       parsePurposeFilesCached(
         path.resolve(sourcePath) === absRoot ? purposeFiles : await findPurposeFiles(sourcePath, INDEX_DISCOVERY),
         cache,
+        failures,
       ),
     findPortalFiles: async (sourcePath) =>
       path.resolve(sourcePath) === absRoot ? portalFiles : findGateFiles(sourcePath),

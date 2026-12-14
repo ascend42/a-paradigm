@@ -71,7 +71,7 @@ features:
       - '#migration-runner'
       - '#migration-registry'
   doctor-command:
-    description: Health check and diagnostics for Paradigm setup. Includes clarification marker scanning, context audit (9 checks including config schema validation and purpose file health), and AI instruction file quality.
+    description: Health check and diagnostics for Paradigm setup. Includes a Purpose files parse check (error result naming each .purpose that does not parse under the shared purpose-core rule, T-2026-12-14-001), clarification marker scanning, context audit (9 checks including config schema validation and purpose file health), and AI instruction file quality.
     type: command
     components:
       - '#doctor-handler'
@@ -79,7 +79,7 @@ features:
       - '#context-audit'
       - '#config-schema-validator'
   integrity-command:
-    description: Symbol integrity check — validates broken references, duplicate symbols, orphaned symbols, and missing anchor files across .purpose files. Available as CLI (paradigm integrity --json) and integrated into reindex and stop hook (advisory Check 12).
+    description: Symbol integrity check — reports .purpose files that did not parse first (parseFailureCount + details.parseFailures, exit code 1; T-2026-12-14-001), then validates broken references, duplicate symbols, orphaned symbols, and missing anchor files across .purpose files. Available as CLI (paradigm integrity --json) and integrated into reindex and stop hook (advisory Check 12).
     type: command
     components:
       - '#integrity-checker'
@@ -148,7 +148,7 @@ features:
       - '#probe-handler'
       - '#image-processor'
   sync-command:
-    description: 'Generate IDE instruction files from .paradigm/ config (CLAUDE.md, .cursorrules, etc.). After a successful claude / cursor / agents sync (single or --all), prints one warn() line per regenerated always-on surface over the #always-on-budget cap (context.always-on-max-chars), keyed by the resolved adapter name (lowercased), so a mixed-case target still warns; measures only, never changes what is generated or its section order (#cache-aligner head stays byte-stable).'
+    description: 'Generate IDE instruction files from .paradigm/ config (CLAUDE.md, .cursorrules, etc.). After a successful claude / cursor / agents sync (single or --all), prints one warn() line per regenerated always-on surface over the #always-on-budget cap (context.always-on-max-chars), keyed by the resolved adapter name (lowercased), so a mixed-case target still warns; measures only, never changes what is generated or its section order (#cache-aligner head stays byte-stable). With no [ide] and no --all it syncs resolveSyncTargets (the targets already in the project, or every shift target when none), writes their MCP configs, and fails like a single-target sync when one target fails (T-2026-12-13-002; sync-targets.test.ts).'
     type: command
     flows:
       - $sync-flow
@@ -164,16 +164,6 @@ features:
   watch-command:
     description: Watch for changes and auto-sync configuration
     type: command
-  lint-command:
-    description: Validate .purpose files for schema errors with --fix auto-repair
-    type: command
-    signals:
-      - '!lint-error'
-      - '!lint-fixed'
-    components:
-      - '#lint-handler'
-      - '#yaml-fixer'
-      - '#schema-validator'
   cost-command:
     description: Analyze token costs - static vs MCP dynamic loading
     type: command

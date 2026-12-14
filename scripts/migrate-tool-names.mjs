@@ -190,6 +190,8 @@ export const TARGETS = [
  * LEGACY names — rewriting them would break habit evaluation).
  */
 export const EXCLUDE = [
+  // a verbatim record of older generator output (#managed-region); rewriting it would break the match
+  /^packages\/paradigm\/src\/core\/ide-adapters\/legacy-generated-lines\.ts$/,
   /(^|\/)CHANGELOG[^/]*$/i,
   /(^|\/)(lore|history|events|reviews)\//,
   /^docs\/(private|specs)\//,
