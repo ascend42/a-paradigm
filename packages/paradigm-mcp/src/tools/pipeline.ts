@@ -389,7 +389,7 @@ export async function handlePipelineTool(
             current_stage: pipeline.current_stage,
             gate_config: pipeline.gate_config,
             stages: pipeline.stages,
-            hint: `Pipeline '${pipeline.feature}' started at 'specify' stage. Create your spec, then call paradigm_pipeline_advance to move to 'plan'.`,
+            hint: `Pipeline '${pipeline.feature}' started at 'specify' stage. Create your spec, then call paradigm_pipeline (op: advance) to move to 'plan'.`,
           },
           null,
           2,
@@ -438,7 +438,7 @@ export async function handlePipelineTool(
           handled: true,
           text: JSON.stringify({
             count: 0,
-            message: 'No active pipelines. Use paradigm_pipeline_start to create one.',
+            message: 'No active pipelines. Use paradigm_pipeline (op: start) to create one.',
           }),
         };
       }
@@ -620,7 +620,7 @@ export async function handlePipelineTool(
             context: context || {},
             current_gate: pipeline.gate_config[stage],
             instruction:
-              'This pipeline stage requires user input. Present the question and options to the user, then use paradigm_pipeline_advance or paradigm_pipeline_configure based on their response.',
+              'This pipeline stage requires user input. Present the question and options to the user, then use paradigm_pipeline (op: advance) or paradigm_pipeline (op: configure) based on their response.',
           },
           null,
           2,

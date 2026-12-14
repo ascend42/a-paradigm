@@ -28,7 +28,7 @@ collaboration:
     escalate_to_human: true
   onboarding: >-
     When joining a project, Sage-II: 1. Checks if Paradigm University is configured (.paradigm/university/) 2. Reads
-    existing courses and quizzes via paradigm_university_search 3. Identifies documentation that could become learning
+    existing courses and quizzes via paradigm_university (op `search`) 3. Identifies documentation that could become learning
     materials 4. Asks the team what knowledge gaps exist (new team members struggle with what?) 5. Proposes a learning
     path based on the project's complexity map
 expertise:

@@ -31,13 +31,13 @@ Here is the complete Paradigm workflow for a non-trivial task:
 ### Phase 1: Preflight
 
 ```
-1. paradigm_session_recover       → Load previous session context
-2. paradigm_pm_preflight           → Get compliance plan for the task
-3. paradigm_habits_check(preflight) → Verify discovery habits are followed
+1. paradigm_session (op `recover`)       → Load previous session context
+2. paradigm_pm (op `preflight`)           → Get compliance plan for the task
+3. paradigm_habits (op `check`)(preflight) → Verify discovery habits are followed
 4. paradigm_ripple                 → Check impact of planned changes
-5. paradigm_wisdom_context         → Get team knowledge for affected symbols
-6. paradigm_practice_context       → Get habit-aware warnings for symbols
-7. paradigm_session_checkpoint(planning) → Save plan before coding
+5. paradigm_wisdom (op `context`)         → Get team knowledge for affected symbols
+6. paradigm_habits (op `practice_context`)       → Get habit-aware warnings for symbols
+7. paradigm_session (op `checkpoint`)(planning) → Save plan before coding
 ```
 
 Notice the layering: session recovery provides continuity, preflight ensures preparation, habits check enforces discovery discipline, ripple and wisdom provide context, practice context adds behavioral awareness, and the checkpoint enables crash recovery.
@@ -50,7 +50,7 @@ Notice the layering: session recovery provides continuity, preflight ensures pre
    → Post-write advisory           → Reminds about .purpose coverage
 9. Update .purpose files           → Document new/changed symbols
 10. Update portal.yaml             → Add routes and gates (if applicable)
-11. paradigm_session_checkpoint(implementing) → Save progress
+11. paradigm_session (op `checkpoint`)(implementing) → Save progress
 ```
 
 The post-write hook acts as a running tally. Every source file edit is tracked, and periodic reminders keep documentation top of mind. Updating .purpose and portal.yaml during implementation (not after) prevents the stop hook from blocking at the end.
@@ -58,11 +58,11 @@ The post-write hook acts as a running tally. Every source file edit is tracked, 
 ### Phase 3: Validation
 
 ```
-12. paradigm_flow_check          → Verify flows are complete
-13. paradigm_aspect_check           → Verify aspect anchors are valid
-14. paradigm_pm_postflight          → Run post-implementation governance
-15. paradigm_habits_check(postflight) → Verify documentation/testing habits
-16. paradigm_session_checkpoint(validating) → Save pre-test state
+12. paradigm_flow (op `check`)          → Verify flows are complete
+13. paradigm_aspect (op `check`)           → Verify aspect anchors are valid
+14. paradigm_pm (op `postflight`)          → Run post-implementation governance
+15. paradigm_habits (op `check`)(postflight) → Verify documentation/testing habits
+16. paradigm_session (op `checkpoint`)(validating) → Save pre-test state
 ```
 
 Validation catches issues before they become stop hook violations. Flow validation ensures multi-step processes are complete. Aspect checks confirm anchors point to real code. Postflight governance catches missing .purpose files and undefined gates.
@@ -70,10 +70,10 @@ Validation catches issues before they become stop hook violations. Flow validati
 ### Phase 4: Recording
 
 ```
-17. paradigm_lore_record            → Record the session's work
-18. paradigm_history_record         → Log implementation to symbol history
+17. paradigm_lore (op `record`)            → Record the session's work
+18. paradigm_history (op `record`)         → Log implementation to symbol history
 19. paradigm_reindex                → Rebuild the symbol index
-20. paradigm_session_checkpoint(complete) → Mark task complete
+20. paradigm_session (op `checkpoint`)(complete) → Mark task complete
 ```
 
 Recording preserves institutional knowledge. The lore entry captures what was done and why. History record logs implementation details to individual symbol timelines. Reindexing ensures the symbol index reflects all changes.

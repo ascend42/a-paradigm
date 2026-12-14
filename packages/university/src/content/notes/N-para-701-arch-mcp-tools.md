@@ -25,12 +25,12 @@ source: courses/para-701.json
 Paradigm exposes two MCP tools for architectural map queries. Both are read-only and operate on `.paradigm/arch.yaml`. They are available whenever the `arch.yaml` file exists — the tool registry auto-detects the file and activates the arch tool module.
 
 The two tools are:
-- `paradigm_arch_status` — tier summary + drift report
-- `paradigm_arch_diagram` — Mermaid diagram string
+- `paradigm_graph` (op `arch_status`) — tier summary + drift report
+- `paradigm_graph` (op `arch_diagram`) — Mermaid diagram string
 
 There is also a CLI interface with the same functionality: `paradigm arch status` and `paradigm arch diagram`.
 
-## paradigm_arch_status
+## paradigm_graph (op `arch_status`)
 
 **Purpose:** Get a complete summary of the architectural map, including tier details and drift report.
 
@@ -79,7 +79,7 @@ There is also a CLI interface with the same functionality: `paradigm arch status
 - When a stakeholder asks for an architecture overview
 - As part of a Context Brief when the task involves cross-tier work
 
-## paradigm_arch_diagram
+## paradigm_graph (op `arch_diagram`)
 
 **Purpose:** Render the architectural map as a Mermaid diagram string.
 
@@ -112,13 +112,13 @@ There is also a CLI interface with the same functionality: `paradigm arch status
 
 | Goal | Tool to Use |
 |---|---|
-| "How many tiers do we have, and what are they?" | `paradigm_arch_status` |
-| "Which new components are not yet in a tier?" | `paradigm_arch_status` → check `drift.unassigned` |
-| "Which components in arch.yaml no longer exist?" | `paradigm_arch_status` → check `drift.missing_purpose` |
-| "Generate a diagram I can paste into Confluence" | `paradigm_arch_diagram` |
-| "Is the architecture clean (no drift)?" | `paradigm_arch_status` → check `drift.clean` |
+| "How many tiers do we have, and what are they?" | `paradigm_graph` (op `arch_status`) |
+| "Which new components are not yet in a tier?" | `paradigm_graph` (op `arch_status`) → check `drift.unassigned` |
+| "Which components in arch.yaml no longer exist?" | `paradigm_graph` (op `arch_status`) → check `drift.missing_purpose` |
+| "Generate a diagram I can paste into Confluence" | `paradigm_graph` (op `arch_diagram`) |
+| "Is the architecture clean (no drift)?" | `paradigm_graph` (op `arch_status`) → check `drift.clean` |
 
-Call `paradigm_arch_status` first in any architectural session. Call `paradigm_arch_diagram` when you need a visual. There is no need to call both unless you want both the summary data and the diagram string.
+Call `paradigm_graph` (op `arch_status`) first in any architectural session. Call `paradigm_graph` (op `arch_diagram`) when you need a visual. There is no need to call both unless you want both the summary data and the diagram string.
 
 ## The CLI Interface
 

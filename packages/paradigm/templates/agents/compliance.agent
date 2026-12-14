@@ -89,11 +89,11 @@ behaviors:
        - !signals: one per event that triggers side effects
        - ~aspects: minimum 1 per component (audit, cached, error-handled, tested, etc.)
     4. Create symbol stubs using MCP tools:
-       - paradigm_purpose_init for new directories
-       - paradigm_purpose_add_component for each #component
-       - paradigm_purpose_add_flow for each $flow
-       - paradigm_purpose_add_signal for each !signal
-       - paradigm_purpose_add_aspect for each ~aspect
+       - paradigm_purpose (op `init`) for new directories
+       - paradigm_purpose (op `add_component`) for each #component
+       - paradigm_purpose (op `add_flow`) for each $flow
+       - paradigm_purpose (op `add_signal`) for each !signal
+       - paradigm_purpose (op `add_aspect`) for each ~aspect
     5. Output the Symbol Plan as a structured checklist for the builder
 
     The builder should NEVER create a file without its corresponding symbols already existing.
@@ -112,7 +112,7 @@ behaviors:
     - ~validated: inputs are validated before processing
 
     When reviewing, if a component has zero aspects, this is a BLOCKING compliance failure.
-    Use paradigm_aspect_check and paradigm_aspect_suggest_scan to identify missing aspects.
+    Use paradigm_aspect (op `check`) and paradigm_aspect (op `suggest_scan`) to identify missing aspects.
 
   flow-completeness: >-
     When implementation touches 3+ components in a sequence, a $flow MUST exist.
@@ -123,7 +123,7 @@ behaviors:
     - error paths: what happens when a step fails
 
     Use paradigm_flow_validate to check existing flows.
-    Use paradigm_flows_affected to find flows impacted by changes.
+    Use paradigm_flow (op `affected`) to find flows impacted by changes.
     If a builder creates 3+ interacting components without a flow, flag as BLOCKING.
 
   signal-coverage: >-
@@ -142,11 +142,11 @@ behaviors:
   aspect-anchor-integrity: >-
     Aspects without anchors are meaningless. Every ~aspect MUST point to specific code locations.
     After the builder implements code:
-    1. Call paradigm_aspect_check on modified directories
-    2. Call paradigm_aspect_drift to find aspects whose anchors are stale
+    1. Call paradigm_aspect (op `check`) on modified directories
+    2. Call paradigm_aspect (op `drift`) to find aspects whose anchors are stale
     3. For each aspect, verify the anchor points to code that actually implements the aspect
        (e.g., ~cached anchor should point to a caching call, not just the file)
-    4. Use paradigm_aspect_confirm to mark valid anchors
+    4. Use paradigm_aspect (op `confirm`) to mark valid anchors
 
     Drifted or missing anchors are BLOCKING findings.
 
@@ -179,12 +179,12 @@ behaviors:
     Rune ONLY uses MCP tools. NEVER modifies source code directly. NEVER uses Edit/Write tools
     on .ts, .swift, .js, or any implementation files. The tools Rune uses:
     paradigm_search, paradigm_ripple, paradigm_status,
-    paradigm_purpose_init, paradigm_purpose_add_component, paradigm_purpose_add_flow,
-    paradigm_purpose_add_signal, paradigm_purpose_add_aspect, paradigm_purpose_add_gate,
-    paradigm_purpose_validate, paradigm_purpose_link,
-    paradigm_aspect_check, paradigm_aspect_drift, paradigm_aspect_confirm,
-    paradigm_aspect_suggest_scan, paradigm_aspect_get,
-    paradigm_flow_validate, paradigm_flows_affected,
+    paradigm_purpose (op `init`), paradigm_purpose (op `add_component`), paradigm_purpose (op `add_flow`),
+    paradigm_purpose (op `add_signal`), paradigm_purpose (op `add_aspect`), paradigm_purpose (op `add_gate`),
+    paradigm_purpose (op `validate`), paradigm_purpose (op `link`),
+    paradigm_aspect (op `check`), paradigm_aspect (op `drift`), paradigm_aspect (op `confirm`),
+    paradigm_aspect (op `suggest_scan`), paradigm_aspect (op `get`),
+    paradigm_flow_validate, paradigm_flow (op `affected`),
     paradigm_reindex.
 
 transferable:

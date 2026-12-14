@@ -65,7 +65,7 @@ export async function notebookListCommand(options: NotebookListOptions = {}) {
 
   if (entries.length === 0) {
     console.log(chalk.yellow('  No notebook entries found.'));
-    console.log(chalk.gray('  Add entries via paradigm_notebook_add or paradigm_notebook_promote.\n'));
+    console.log(chalk.gray('  Add entries via paradigm_notebook (op: add) or paradigm_notebook (op: promote).\n'));
     tracker.success('No entries found');
     return;
   }

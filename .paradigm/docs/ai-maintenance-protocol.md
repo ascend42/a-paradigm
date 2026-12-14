@@ -172,36 +172,36 @@ If you're adding middleware like `authenticate`, `requireAdmin`, `checkOwnership
 When a session identifies work items that won't be completed immediately:
 
 ```
-1. Create a task with paradigm_task_create:
+1. Create a task with paradigm_task (op `create`):
    - blurb: One-line description of what needs doing
    - priority: high/medium/low
    - tags: Relevant symbols (#component) and freeform labels
    - related_lore: Link to the lore entry that identified this work
 
-2. During implementation, check open tasks with paradigm_task_list
+2. During implementation, check open tasks with paradigm_task (op `list`)
 
-3. When complete, mark done with paradigm_task_done
+3. When complete, mark done with paradigm_task (op `done`)
    - Consider recording an assessment entry if the task was significant
 
-4. Shelve tasks that aren't relevant now with paradigm_task_shelve
+4. Shelve tasks that aren't relevant now with paradigm_task (op `shelve`)
 ```
 
 ### Recording Lore (Session Insights)
 
-When a significant milestone, decision, or insight emerges, record it with `paradigm_lore_record`:
+When a significant milestone, decision, or insight emerges, record it with `paradigm_lore` (op `record`):
 
 > **Note:** `paradigm_assessment_*` tools were removed in v5.36.7. Use the lore tools directly.
 
 ```
-1. Record the entry with paradigm_lore_record:
+1. Record the entry with paradigm_lore (op `record`):
    - title + summary (required) — what happened
    - body — full reflection (what was learned, what changed)
    - type: retro | insight | decision | milestone
    - symbols, tags — for classification and later retrieval
 
-2. Search past entries with paradigm_lore_search (by symbol, type, date)
+2. Search past entries with paradigm_lore (op `search`) (by symbol, type, date)
 
-3. Retrieve full detail with paradigm_lore_get (by entry ID)
+3. Retrieve full detail with paradigm_lore (op `get`) (by entry ID)
 ```
 
 **Two-Layer Model:**
@@ -313,23 +313,23 @@ Does the feature have 3+ ordered steps?
 
 ```
 Starting a new feature:
-1. □ Run paradigm_pm_preflight with task description
+1. □ Run paradigm_pm (op `preflight`) with task description
 2. □ Run paradigm_ripple for symbols you'll modify
 3. □ Run paradigm_gates_for_route for any new API endpoints
-4. □ Run paradigm_habits_check({ trigger: "preflight" })
+4. □ Run paradigm_habits({op:'check', trigger: "preflight" })
 
 During implementation:
 5. □ Create .purpose file in feature directory
 6. □ Update portal.yaml for any protected routes
 7. □ Define $flow in flows.yaml if feature spans 3+ steps
-8. □ Save paradigm_session_checkpoint at phase transitions
+8. □ Save paradigm_session (op `checkpoint`) at phase transitions
 
 After implementation:
-9.  □ Run paradigm_habits_check({ trigger: "postflight" })
-10. □ Run paradigm_pm_postflight with modified files and symbols
+9.  □ Run paradigm_habits({op:'check', trigger: "postflight" })
+10. □ Run paradigm_pm (op `postflight`) with modified files and symbols
 11. □ Run paradigm_reindex to rebuild static index
 12. □ Record lore if 3+ files were modified
-13. □ Run paradigm_flow_check if flows were affected
+13. □ Run paradigm_flow (op `check`) if flows were affected
 ```
 
 ---

@@ -137,9 +137,9 @@ A rate limiter is an aspect (it applies the same pattern to all handlers), not a
 
 Aspects are the most maintenance-sensitive symbol because their anchors contain file paths and line numbers. When you refactor:
 
-1. Run `paradigm_aspect_check` before the refactor to know the current state.
+1. Run `paradigm_aspect` (op `check`) before the refactor to know the current state.
 2. Make your code changes.
-3. Run `paradigm_aspect_check` again to find broken anchors.
+3. Run `paradigm_aspect` (op `check`) again to find broken anchors.
 4. Update the anchors in the `.purpose` file to point to the new locations.
 
 This is a conscious trade-off: anchors create maintenance burden, but they prevent the much worse problem of unverified rules that silently stop being enforced.

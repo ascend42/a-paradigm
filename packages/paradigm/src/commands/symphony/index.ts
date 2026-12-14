@@ -83,7 +83,7 @@ export async function symphonyJoinCommand(options: SymphonyJoinOptions): Promise
     console.log(chalk.gray('\n  No other sessions found. Open another terminal and run "paradigm symphony join".'));
   }
 
-  console.log(chalk.gray(`\n  Tip: Set up polling with: /loop 10s paradigm_symphony_poll`));
+  console.log(chalk.gray(`\n  Tip: Set up polling with: /loop 10s paradigm_symphony (op: poll)`));
 }
 
 /**

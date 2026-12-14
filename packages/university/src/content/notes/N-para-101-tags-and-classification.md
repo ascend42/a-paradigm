@@ -62,7 +62,7 @@ suggested:     # AI-proposed tags awaiting human approval
   webhook-handler: { description: "Processes incoming webhooks" }
 ```
 
-The **core** section contains tags that apply to any project. The **project** section contains tags your team has defined for this specific codebase. The **suggested** section is where AI agents can propose new tags using the `paradigm_tags_suggest` tool — a human reviews and promotes them to the project section.
+The **core** section contains tags that apply to any project. The **project** section contains tags your team has defined for this specific codebase. The **suggested** section is where AI agents can propose new tags using the `paradigm_tags` (op `suggest`) tool — a human reviews and promotes them to the project section.
 
 ## How Tags Work in Practice
 
@@ -86,7 +86,7 @@ Tags are most powerful when they are **consistent and searchable**. Follow these
 - **Keep tags lowercase and kebab-case.** `webhook-handler`, not `WebhookHandler` or `WEBHOOK_HANDLER`.
 - **Use 2-4 tags per symbol.** One tag is too vague; ten tags is noise.
 - **Tag for discoverability.** Ask: "What would I search for to find this component?" Those search terms are your tags.
-- **Let AI propose tags.** If you notice a pattern (e.g., five components all handle webhooks), use `paradigm_tags_suggest` to propose a `webhook-handler` tag.
+- **Let AI propose tags.** If you notice a pattern (e.g., five components all handle webhooks), use `paradigm_tags` (op `suggest`) to propose a `webhook-handler` tag.
 
 ## Querying by Tags
 

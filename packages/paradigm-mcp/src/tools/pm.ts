@@ -434,7 +434,7 @@ export function runPostflightCheck(
         ? `Aspect "${issue.aspectSymbol}" has no code anchors`
         : `Aspect "${issue.aspectSymbol}" anchor "${issue.anchorRaw}" points to missing file`,
       suggestion: issue.kind === 'no-anchors'
-        ? `Add anchors to ${issue.aspectSymbol} in .purpose file. Run paradigm_aspect_check for details.`
+        ? `Add anchors to ${issue.aspectSymbol} in .purpose file. Run paradigm_aspect (op: check) for details.`
         : `Update anchors for ${issue.aspectSymbol} in .purpose file.`,
     });
   }
@@ -469,7 +469,7 @@ export function runPostflightCheck(
       type: 'uncaptured-wisdom',
       severity: 'warning',
       message: `Large change (${filesModified.length} files, ${symbolsTouched.length} symbols) — consider recording decisions`,
-      suggestion: 'Use paradigm_wisdom_record to capture architectural decisions or antipatterns.',
+      suggestion: 'Use paradigm_wisdom (op: record) to capture architectural decisions or antipatterns.',
     });
   }
 

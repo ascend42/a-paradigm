@@ -45,7 +45,7 @@ questions:
     correct: B
     explanation: paradigm doctor should be run after major changes (adding features, refactoring, renaming symbols) and before committing. Many teams also integrate it into pre-commit hooks or CI pipelines to catch metadata drift early.
   - id: q4
-    question: What does paradigm_flow_check check when checkImplementation is set to true?
+    question: What does paradigm_flow (op `check`) check when checkImplementation is set to true?
     choices:
       A: Only YAML syntax of the flow definition
       B: That flow steps reference existing gates, actions are implemented in code, and signals are defined
@@ -53,9 +53,9 @@ questions:
       D: That the flow has been tested in production
       E: Only that gate names match portal.yaml
     correct: B
-    explanation: 'With checkImplementation enabled, paradigm_flow_check performs a deep check: verifying that gates exist in portal.yaml, that actions described in flow steps have corresponding implementations in the codebase, and that emitted signals are properly defined.'
+    explanation: 'With checkImplementation enabled, paradigm_flow (op `check`) performs a deep check: verifying that gates exist in portal.yaml, that actions described in flow steps have corresponding implementations in the codebase, and that emitted signals are properly defined.'
   - id: q5
-    question: 'A .purpose file contains: `description: "Handles order processing [NEEDS CLARIFICATION: should cancelled orders trigger refunds?]"`. How do `paradigm doctor` and `paradigm_purpose_validate` treat this marker?'
+    question: 'A .purpose file contains: `description: "Handles order processing [NEEDS CLARIFICATION: should cancelled orders trigger refunds?]"`. How do `paradigm doctor` and `paradigm_purpose` (op `validate`) treat this marker?'
     choices:
       A: As an error that blocks validation and must be fixed immediately
       B: As a warning that surfaces during checks but does not block validation
@@ -63,4 +63,4 @@ questions:
       D: As an info message that only appears in verbose mode
       E: As a fatal error that prevents the .purpose file from being parsed
     correct: B
-    explanation: 'Clarification markers (`[NEEDS CLARIFICATION: ...]`) are treated as warnings, not errors. Both `paradigm doctor` and `paradigm_purpose_validate` scan description fields for this exact pattern and report matches as warnings. They surface during health checks to remind the team of unresolved design questions, but they do not block validation or break builds. Resolve them before shipping.'
+    explanation: 'Clarification markers (`[NEEDS CLARIFICATION: ...]`) are treated as warnings, not errors. Both `paradigm doctor` and `paradigm_purpose` (op `validate`) scan description fields for this exact pattern and report matches as warnings. They surface during health checks to remind the team of unresolved design questions, but they do not block validation or break builds. Resolve them before shipping.'

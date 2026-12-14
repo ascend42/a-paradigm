@@ -37,10 +37,10 @@ questions:
   - id: q3
     question: 'You want to see all open incidents affecting #payment-service in production. Which tool and parameters do you use?'
     choices:
-      A: paradigm_sentinel_show with incidentId
-      B: paradigm_sentinel_triage with symbol=#payment-service, status=open, environment=production
-      C: paradigm_sentinel_stats with symbol=#payment-service
-      D: paradigm_sentinel_patterns with symbol=#payment-service
+      A: paradigm_sentinel (op `show`) with incidentId
+      B: paradigm_sentinel (op `triage`) with symbol=#payment-service, status=open, environment=production
+      C: paradigm_sentinel (op `stats`) with symbol=#payment-service
+      D: paradigm_sentinel (op `patterns`) with symbol=#payment-service
       E: paradigm_search with query='payment errors'
     correct: B
-    explanation: 'paradigm_sentinel_triage is the filtering tool for viewing incidents. You can combine symbol, status, and environment filters to get exactly the incidents you need -- in this case, open incidents for #payment-service in production.'
+    explanation: 'paradigm_sentinel (op `triage`) is the filtering tool for viewing incidents. You can combine symbol, status, and environment filters to get exactly the incidents you need -- in this case, open incidents for #payment-service in production.'

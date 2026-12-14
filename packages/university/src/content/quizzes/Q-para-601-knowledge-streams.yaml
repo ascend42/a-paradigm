@@ -57,10 +57,10 @@ questions:
   - id: q5
     question: You want to find all work done by the builder agent this sprint that resulted in a `blocked` outcome. Which tool and parameters do you use?
     choices:
-      A: '`paradigm_lore_search` with `author: ''builder''` and `type: ''agent-session''`'
-      B: '`paradigm_work_log_search` with `agent: ''builder''`, `outcome: ''blocked''`, and `dateFrom` set to sprint start'
-      C: '`paradigm_journal_search` with `agent: ''builder''` and `trigger: ''failure_analysis''`'
-      D: '`paradigm_decision_search` with `participant: ''builder''`'
-      E: '`paradigm_work_log_search` with `summary: true` only'
+      A: '`paradigm_lore` (op `search`) with `author: ''builder''` and `type: ''agent-session''`'
+      B: '`paradigm_journal` (op `work_log_search`) with `agent: ''builder''`, `outcome: ''blocked''`, and `dateFrom` set to sprint start'
+      C: '`paradigm_journal` (op `search`) with `agent: ''builder''` and `trigger: ''failure_analysis''`'
+      D: '`paradigm_decision` (op `search`) with `participant: ''builder''`'
+      E: '`paradigm_journal` (op `work_log_search`) with `summary: true` only'
     correct: B
-    explanation: '`paradigm_work_log_search` is purpose-built for answering "what got done" questions. Passing `agent: ''builder''`, `outcome: ''blocked''`, and `dateFrom` set to the sprint start date filters to exactly the entries needed. The journal would show what the agent learned, not what work was blocked. The lore search would work but returns the old unified format rather than the structured work log fields like `outcome`, `blockers`, and `next_steps`.'
+    explanation: '`paradigm_journal` (op `work_log_search`) is purpose-built for answering "what got done" questions. Passing `agent: ''builder''`, `outcome: ''blocked''`, and `dateFrom` set to the sprint start date filters to exactly the entries needed. The journal would show what the agent learned, not what work was blocked. The lore search would work but returns the old unified format rather than the structured work log fields like `outcome`, `blockers`, and `next_steps`.'

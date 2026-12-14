@@ -47,13 +47,13 @@ questions:
   - id: q4
     question: 'You want to find which agent is best qualified to modify #payment-service. Which MCP tool do you call?'
     choices:
-      A: paradigm_agent_list and manually compare expertise arrays
-      B: paradigm_agent_get with the symbol name
-      C: 'paradigm_agent_expertise with symbol: "#payment-service"'
+      A: paradigm_agent (op `list`) and manually compare expertise arrays
+      B: paradigm_agent (op `get`) with the symbol name
+      C: 'paradigm_agent (op `expertise`) with symbol: "#payment-service"'
       D: 'paradigm_search with query: "payment-service agents"'
       E: paradigm_orchestrate_inline with the task description
     correct: C
-    explanation: paradigm_agent_expertise takes a symbol and returns all agents with expertise on that symbol, ranked by confidence score. This is the purpose-built tool for symbol-to-agent routing, costing only ~100 tokens.
+    explanation: paradigm_agent (op `expertise`) takes a symbol and returns all agents with expertise on that symbol, ranked by confidence score. This is the purpose-built tool for symbol-to-agent routing, costing only ~100 tokens.
   - id: q5
     question: A project has agents.yaml with 5 agents but no .agent files. What happens during orchestration?
     choices:

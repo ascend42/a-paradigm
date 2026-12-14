@@ -117,7 +117,7 @@ export async function personaListCommand(options: {
   let personas = loadAllPersonas(cwd);
 
   if (personas.length === 0) {
-    console.log(chalk.yellow('\n  No personas found. Create one with paradigm_persona_create.\n'));
+    console.log(chalk.yellow('\n  No personas found. Create one with paradigm_persona (op: create).\n'));
     return;
   }
 

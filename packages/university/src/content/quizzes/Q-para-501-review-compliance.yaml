@@ -51,11 +51,11 @@ questions:
     correct: B
     explanation: paradigm_tool_activate enables advanced-tier modules for the current session. The tools become available immediately.
   - id: Q-501-RC-005
-    question: What's the relationship between paradigm review Stage 1 and paradigm_pm_postflight?
+    question: What's the relationship between paradigm review Stage 1 and paradigm_pm (op `postflight`)?
     choices:
       A: They are completely independent with different checks
-      B: paradigm review calls paradigm_pm_postflight internally
+      B: paradigm review calls paradigm_pm (op `postflight`) internally
       C: They share the same compliance logic extracted into compliance-checker.ts
-      D: paradigm_pm_postflight is deprecated in favor of paradigm review
+      D: paradigm_pm (op `postflight`) is deprecated in favor of paradigm review
     correct: C
     explanation: Both use compliance-checker.ts for shared compliance logic — purpose coverage, portal gates, aspect anchors, and broken refs.

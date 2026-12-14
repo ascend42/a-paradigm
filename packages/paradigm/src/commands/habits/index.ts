@@ -286,7 +286,7 @@ export async function habitsStatusCommand(options: {
     }
   } else {
     console.log(chalk.gray('  No practice events recorded yet.'));
-    console.log(chalk.gray('  Call paradigm_habits_check via MCP to start recording.\n'));
+    console.log(chalk.gray('  Call paradigm_habits (op: check) via MCP to start recording.\n'));
   }
 
   console.log();
@@ -342,7 +342,7 @@ ${yaml.dump(defaultConfig, { lineWidth: 80, noRefs: true })}
 #     check:
 #       type: tool-called
 #       params:
-#         tools: [paradigm_pm_postflight]
+#         tools: [paradigm_pm (op: postflight)]
 #     enabled: true
 #
 # Override seed habits:

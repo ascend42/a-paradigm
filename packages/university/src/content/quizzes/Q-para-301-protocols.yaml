@@ -25,7 +25,7 @@ questions:
     correct: B
     explanation: Protocols are repeatable implementation patterns with exact file references. Their primary value is saving AI agents from spending thousands of tokens exploring a codebase to reverse-engineer patterns that are the same every time. They do not enforce linting (A), track history (C), generate code (D), or replace .purpose files (E).
   - id: q2
-    question: When should an agent call paradigm_protocol_search?
+    question: When should an agent call paradigm_protocol (op `search`)?
     choices:
       A: After completing a task to verify the work matches a known pattern
       B: Before implementing a task, to check if a repeatable pattern already exists
@@ -33,7 +33,7 @@ questions:
       D: During reindex to validate protocol references
       E: When recording lore to check for protocol suggestions
     correct: B
-    explanation: paradigm_protocol_search is the agent's first stop before exploring the codebase. When receiving a task like 'add a Settings page,' the agent searches for a matching protocol BEFORE spending tokens on exploration. If a match exists, the steps and exemplar provide everything needed. After completion (A) is when you record or refresh, not search.
+    explanation: paradigm_protocol (op `search`) is the agent's first stop before exploring the codebase. When receiving a task like 'add a Settings page,' the agent searches for a matching protocol BEFORE spending tokens on exploration. If a match exists, the steps and exemplar provide everything needed. After completion (A) is when you record or refresh, not search.
   - id: q3
     question: When are protocols recorded?
     choices:
@@ -43,7 +43,7 @@ questions:
       D: During reindex, by analyzing git history
       E: Only by project maintainers, never by AI agents
     correct: C
-    explanation: 'Protocols are captured AFTER completing work, not before. This ensures the steps reflect what actually works, not what was planned. Two paths lead to recording: agent-initiated (calling paradigm_protocol_record with the steps followed) and lore-prompted (the lore_record response includes a protocol_suggestion hint when it detects repeatable patterns).'
+    explanation: 'Protocols are captured AFTER completing work, not before. This ensures the steps reflect what actually works, not what was planned. Two paths lead to recording: agent-initiated (calling paradigm_protocol (op `record`) with the steps followed) and lore-prompted (the lore_record response includes a protocol_suggestion hint when it detects repeatable patterns).'
   - id: q4
     question: A protocol's status is 'stale'. What does this mean?
     choices:

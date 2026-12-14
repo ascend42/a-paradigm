@@ -35,7 +35,7 @@ questions:
     correct: C
     explanation: Flows are defined in the .purpose file of the initiating component's directory. Since the checkout flow starts in the cart module, it belongs in src/cart/.purpose. The flow will reference components from other directories.
   - id: q3
-    question: 'What does `paradigm_flow_check` with `checkImplementation: true` verify?'
+    question: 'What does `paradigm_flow` (op `check`) with `checkImplementation: true` verify?'
     choices:
       A: That the flow executes correctly at runtime
       B: That referenced components exist in .purpose files, actions are implemented, and signals are emitted
@@ -55,7 +55,7 @@ questions:
     correct: C
     explanation: Flows are documentation, not orchestration. They describe the sequence of operations for humans and AI agents to understand. Your code still handles the actual service calls, error handling, and state management however you choose to implement it.
   - id: q5
-    question: '`$checkout-flow` lists `relatedFlows: [$payment-flow]` and `$payment-flow` lists `relatedFlows: [$checkout-flow]`. What does `paradigm_flow_check` report?'
+    question: '`$checkout-flow` lists `relatedFlows: [$payment-flow]` and `$payment-flow` lists `relatedFlows: [$checkout-flow]`. What does `paradigm_flow` (op `check`) report?'
     choices:
       A: No issues — bidirectional references are valid
       B: 'A circular dependency: $checkout-flow → $payment-flow → $checkout-flow'

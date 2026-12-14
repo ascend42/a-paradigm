@@ -136,7 +136,7 @@ export function getHabitsToolsList() {
     {
       name: 'paradigm_practice_context',
       description:
-        'Get proactive practice warnings before modifying symbols. Shows recent compliance gaps and team-aware suggestions. Call this alongside paradigm_wisdom_context for full context. Returns relevant habits, compliance gaps, and behavioral suggestions. ~200 tokens.',
+        'Get proactive practice warnings before modifying symbols. Shows recent compliance gaps and team-aware suggestions. Call this alongside paradigm_wisdom (op: context) for full context. Returns relevant habits, compliance gaps, and behavioral suggestions. ~200 tokens.',
       inputSchema: {
         type: 'object',
         properties: {
@@ -536,16 +536,16 @@ function buildRecommendations(evaluation: EvaluationResult): string[] {
           recs.push(`Call paradigm_ripple or paradigm_navigate before modifying symbols.`);
           break;
         case 'check-fragility':
-          recs.push(`Call paradigm_history_fragility to check for fragile symbols.`);
+          recs.push(`Call paradigm_history (op: fragility) to check for fragile symbols.`);
           break;
         case 'wisdom-before-implement':
-          recs.push(`Call paradigm_wisdom_context to check team preferences and antipatterns.`);
+          recs.push(`Call paradigm_wisdom (op: context) to check team preferences and antipatterns.`);
           break;
         case 'verify-before-done':
-          recs.push(`Call paradigm_pm_postflight to verify compliance before finishing.`);
+          recs.push(`Call paradigm_pm (op: postflight) to verify compliance before finishing.`);
           break;
         case 'record-lore-for-significant':
-          recs.push(`Call paradigm_lore_record to document this session.`);
+          recs.push(`Call paradigm_lore (op: record) to document this session.`);
           break;
         case 'gates-for-routes':
           recs.push(`Call paradigm_gates_for_route and update portal.yaml for new routes.`);
@@ -593,7 +593,7 @@ function handleHabitsAdd(
   if (existing) {
     return JSON.stringify({
       error: true,
-      message: `Habit "${id}" already exists. Use paradigm_habits_edit to update it, or choose a different ID.`,
+      message: `Habit "${id}" already exists. Use paradigm_habits (op: edit) to update it, or choose a different ID.`,
     }, null, 2);
   }
 

@@ -76,9 +76,9 @@ Trust configuration lives in `~/.paradigm/score/trust.yaml`. You can define auto
 
 ## /loop: The Agent Heartbeat
 
-The glue that makes The Score work is `/loop`. Each Claude Code session runs `/loop 10s paradigm_symphony_poll`, which polls the inbox every 10 seconds for new messages. The `paradigm_symphony_poll` MCP tool reads `inbox.jsonl`, formats messages as structured prompts the agent can reason about, and suggests actions.
+The glue that makes The Score work is `/loop`. Each Claude Code session runs `/loop 10s paradigm_symphony (op `poll`)`, which polls the inbox every 10 seconds for new messages. The `paradigm_symphony` (op `poll`) MCP tool reads `inbox.jsonl`, formats messages as structured prompts the agent can reason about, and suggests actions.
 
-Without `/loop`, messages would accumulate in the inbox with nobody reading them. The loop is the heartbeat — it keeps agents responsive. When an agent processes a message and replies via `paradigm_symphony_send`, the reply goes to `outbox.jsonl`. A mail router (or Conductor, in later phases) picks up outbox messages and delivers them to the appropriate inbox files.
+Without `/loop`, messages would accumulate in the inbox with nobody reading them. The loop is the heartbeat — it keeps agents responsive. When an agent processes a message and replies via `paradigm_symphony` (op `send`), the reply goes to `outbox.jsonl`. A mail router (or Conductor, in later phases) picks up outbox messages and delivers them to the appropriate inbox files.
 
 The convenience command `paradigm symphony join` combines registration and loop setup in one step — it registers the session's identity and starts the polling loop automatically.
 
@@ -110,11 +110,11 @@ For the file pipeline: `paradigm symphony request`, `paradigm symphony requests`
 
 Six MCP tools power agent-side Symphony participation:
 
-- **`paradigm_symphony_poll`** — The heartbeat. Reads inbox, returns formatted messages and thread summaries. Called by `/loop`.
-- **`paradigm_symphony_send`** — Send a message with intent, text, optional symbols, diff, or decision. Writes to outbox.
-- **`paradigm_symphony_status`** — Overview of the local network: agents, threads, Sentinel endpoint.
-- **`paradigm_symphony_thread`** — Get full context of a conversation thread with messages, participants, and extracted decisions.
-- **`paradigm_symphony_request_file`** — Request a file from another agent. Returns immediately with `pending` status; delivery arrives via future poll.
-- **`paradigm_symphony_approve_file`** — Approve or deny a pending file request after human confirmation.
+- **`paradigm_symphony` (op `poll`)** — The heartbeat. Reads inbox, returns formatted messages and thread summaries. Called by `/loop`.
+- **`paradigm_symphony` (op `send`)** — Send a message with intent, text, optional symbols, diff, or decision. Writes to outbox.
+- **`paradigm_symphony` (op `status`)** — Overview of the local network: agents, threads, Sentinel endpoint.
+- **`paradigm_symphony` (op `thread`)** — Get full context of a conversation thread with messages, participants, and extracted decisions.
+- **`paradigm_symphony` (op `request_file`)** — Request a file from another agent. Returns immediately with `pending` status; delivery arrives via future poll.
+- **`paradigm_symphony` (op `approve_file`)** — Approve or deny a pending file request after human confirmation.
 
 These tools compose naturally with existing Paradigm workflows. An agent can poll for messages, discover a question about `#payment-serializer`, call `paradigm_ripple` to check impact, and respond with full context — all within a single `/loop` cycle.

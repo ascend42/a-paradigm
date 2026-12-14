@@ -73,10 +73,10 @@ This bidirectional referencing lets `paradigm_ripple` calculate the full impact 
 
 ## Flow Validation
 
-Paradigm provides `paradigm_flow_check` to check that your flow definitions are consistent:
+Paradigm provides `paradigm_flow` (op `check`) to check that your flow definitions are consistent:
 
 ```
-paradigm_flow_check({ flowId: "$checkout-flow", checkImplementation: true })
+paradigm_flow({op:'check', flowId: "$checkout-flow", checkImplementation: true })
 ```
 
 With `checkImplementation: true`, the validator goes beyond schema checks — it verifies that the referenced components exist in `.purpose` files, that the actions are implemented in the codebase, and that any signals listed are actually emitted. This catches drift between documentation and code.
@@ -96,7 +96,7 @@ $payment-flow:
   relatedFlows: [$checkout-flow]  # Creates a cycle!
 ```
 
-When you run `paradigm_flow_check({})` (validate all flows), the output includes a `circularDependencies` section:
+When you run `paradigm_flow({op:'check'})` (validate all flows), the output includes a `circularDependencies` section:
 
 ```
 ⚠ Circular Dependencies (1)

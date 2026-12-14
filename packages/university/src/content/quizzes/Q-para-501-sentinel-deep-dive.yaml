@@ -37,13 +37,13 @@ questions:
   - id: q3
     question: You receive a 2 AM production alert. What is the correct Sentinel-powered response sequence?
     choices:
-      A: '`paradigm_sentinel_triage` → `paradigm_sentinel_record` → fix → `paradigm_sentinel_resolve`'
-      B: '`paradigm_sentinel_record` → `paradigm_sentinel_patterns` → `paradigm_wisdom_context` → fix → `paradigm_sentinel_resolve`'
-      C: '`paradigm_status` → read all files → find bug → `paradigm_sentinel_record`'
-      D: '`paradigm_sentinel_stats` → identify hotspot → fix → `paradigm_sentinel_resolve`'
-      E: '`paradigm_sentinel_record` → `paradigm_orchestrate_inline` → deploy agents → wait'
+      A: '`paradigm_sentinel` (op `triage`) → `paradigm_sentinel` (op `record`) → fix → `paradigm_sentinel` (op `resolve`)'
+      B: '`paradigm_sentinel` (op `record`) → `paradigm_sentinel` (op `patterns`) → `paradigm_wisdom` (op `context`) → fix → `paradigm_sentinel` (op `resolve`)'
+      C: '`paradigm_status` → read all files → find bug → `paradigm_sentinel` (op `record`)'
+      D: '`paradigm_sentinel` (op `stats`) → identify hotspot → fix → `paradigm_sentinel` (op `resolve`)'
+      E: '`paradigm_sentinel` (op `record`) → `paradigm_orchestrate_inline` → deploy agents → wait'
     correct: B
-    explanation: First, record the incident with `paradigm_sentinel_record` to start the clock and capture the error. Then check `paradigm_sentinel_patterns` for known fixes — this could save hours if the failure matches an existing pattern. Then check `paradigm_wisdom_context` for antipatterns on the failing component. Fix with full context, then resolve. Recording first is critical — you can't triage what you haven't recorded.
+    explanation: First, record the incident with `paradigm_sentinel` (op `record`) to start the clock and capture the error. Then check `paradigm_sentinel` (op `patterns`) for known fixes — this could save hours if the failure matches an existing pattern. Then check `paradigm_wisdom` (op `context`) for antipatterns on the failing component. Fix with full context, then resolve. Recording first is critical — you can't triage what you haven't recorded.
   - id: q4
     question: Sentinel ships with 26 seed patterns. Which pattern source would a team-created pattern from a post-mortem use?
     choices:

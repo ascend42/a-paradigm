@@ -48,9 +48,9 @@ questions:
     question: After a large refactor that moved files, what is the correct procedure for maintaining aspects?
     choices:
       A: Delete all aspects and recreate them from scratch
-      B: Run paradigm_aspect_check to find broken anchors, then update the anchor paths in .purpose files
+      B: Run paradigm_aspect (op `check`) to find broken anchors, then update the anchor paths in .purpose files
       C: Aspects automatically update their anchors when files move
       D: Ignore broken anchors — they will fix themselves on the next paradigm scan
       E: Convert all aspects to gates since gates do not have anchors
     correct: B
-    explanation: After refactoring, run paradigm_aspect_check to identify which anchors now point to moved or renamed files. Then update the anchors in the .purpose files to reflect the new file paths and line numbers. This maintenance is the trade-off for having verifiable enforcement code.
+    explanation: After refactoring, run paradigm_aspect (op `check`) to identify which anchors now point to moved or renamed files. Then update the anchors in the .purpose files to reflect the new file paths and line numbers. This maintenance is the trade-off for having verifiable enforcement code.

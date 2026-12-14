@@ -79,8 +79,8 @@ Habits verify compliance through twelve check types:
 | `git-clean` | Git working tree is clean — all changes committed |
 | `commit-message-format` | Commit messages match regex patterns (default: conventional commit prefix + Symbols: trailer) |
 | `flow-coverage` | Changes spanning 3+ components have a documented $flow |
-| `context-checked` | Session context/recovery tools (paradigm_session_health, paradigm_session_recover) were called |
-| `aspect-anchored` | Touched aspects (~) have valid code anchors verified via paradigm_aspect_check |
+| `context-checked` | Session context/recovery tools (paradigm_session (op `health`), paradigm_session (op `recover`)) were called |
+| `aspect-anchored` | Touched aspects (~) have valid code anchors verified via paradigm_aspect (op `check`) |
 
 ## The 14 Seed Habits
 
@@ -88,9 +88,9 @@ Paradigm ships with 14 built-in habits that establish baseline discipline:
 
 1. **explore-before-implement** (preflight/advisory/discovery) — Called paradigm_ripple, paradigm_navigate, paradigm_search, or paradigm_related before coding
 2. **ripple-before-modify** (preflight/advisory/discovery) — Called paradigm_ripple specifically before modifying symbols
-3. **check-fragility** (preflight/advisory/discovery) — Called paradigm_history_fragility before touching symbols
-4. **wisdom-before-implement** (preflight/advisory/collaboration) — Checked paradigm_wisdom_context or paradigm_wisdom_expert
-5. **verify-before-done** (on-stop/warn/verification) — Called paradigm_pm_postflight before finishing
+3. **check-fragility** (preflight/advisory/discovery) — Called paradigm_history (op `fragility`) before touching symbols
+4. **wisdom-before-implement** (preflight/advisory/collaboration) — Checked paradigm_wisdom (op `context`) or paradigm_wisdom (op `expert`)
+5. **verify-before-done** (on-stop/warn/verification) — Called paradigm_pm (op `postflight`) before finishing
 6. **postflight-compliance** (on-stop/advisory/verification) — Ran postflight and reindex
 7. **test-new-components** (postflight/advisory/testing) — Test files exist for new components
 8. **purpose-coverage** (postflight/warn/documentation) — .purpose files cover modified directories
@@ -134,17 +134,17 @@ custom:
 
 Every habit evaluation is recorded as a practice event with a result: `followed`, `skipped`, or `partial`. These events accumulate into practice profiles that show compliance rates over time.
 
-`paradigm_habits_status` returns a practice profile with: overall compliance rate, strongest and weakest categories, per-category breakdowns, trend analysis (improving/declining/stable), and incident correlations — habits whose skipped evaluations correlate with higher incident rates.
+`paradigm_habits` (op `status`) returns a practice profile with: overall compliance rate, strongest and weakest categories, per-category breakdowns, trend analysis (improving/declining/stable), and incident correlations — habits whose skipped evaluations correlate with higher incident rates.
 
 The incident correlation is powerful: if skipping `ripple-before-modify` correlates with a 3x higher incident rate for the modified symbols, that is concrete evidence for upgrading the habit's severity.
 
 ## MCP Tools
 
-**`paradigm_habits_check`** — Evaluate habits for a trigger point. Pass the trigger (`preflight`, `postflight`, `on-stop`), optionally with `filesModified` and `symbolsTouched` for context. Returns evaluations with follow/skip/partial results and whether any blocking violations exist.
+**`paradigm_habits` (op `check`)** — Evaluate habits for a trigger point. Pass the trigger (`preflight`, `postflight`, `on-stop`), optionally with `filesModified` and `symbolsTouched` for context. Returns evaluations with follow/skip/partial results and whether any blocking violations exist.
 
-**`paradigm_habits_status`** — Get the practice profile for an engineer over a time period (7d, 30d, 90d, or all). Shows compliance rates, category breakdowns, trends, and incident correlations.
+**`paradigm_habits` (op `status`)** — Get the practice profile for an engineer over a time period (7d, 30d, 90d, or all). Shows compliance rates, category breakdowns, trends, and incident correlations.
 
-**`paradigm_practice_context`** — Before modifying symbols, get habit-aware warnings. Pass the symbols you are about to touch, and it returns relevant habits, recent compliance rates, and suggestions based on your weak areas.
+**`paradigm_habits` (op `practice_context`)** — Before modifying symbols, get habit-aware warnings. Pass the symbols you are about to touch, and it returns relevant habits, recent compliance rates, and suggestions based on your weak areas.
 
 ## CLI Commands
 

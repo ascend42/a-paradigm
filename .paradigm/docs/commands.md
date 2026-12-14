@@ -904,13 +904,13 @@ See `.paradigm/specs/navigator.md` for full specification.
 
 **Session-aware context monitoring for handoff recommendations.**
 
-### MCP Tool: paradigm_session_health
+### MCP Tool: paradigm_session (op `health`)
 
 Check if context handoff is recommended:
 
 ```bash
 # Via MCP tool call
-paradigm_session_health({ contextWindowSize: 200000 })
+paradigm_session({op:'health', contextWindowSize: 200000 })
 ```
 
 **Returns:**
@@ -918,32 +918,32 @@ paradigm_session_health({ contextWindowSize: 200000 })
 - `usagePercent`: Estimated context usage percentage
 - `action`: Suggested next action
 
-### MCP Tool: paradigm_handoff_prepare
+### MCP Tool: paradigm_session (op `handoff_prepare`)
 
 Prepare a handoff summary:
 
 ```bash
-paradigm_handoff_prepare({
+paradigm_session({op:'handoff_prepare',
   summary: "Completed auth refactor",
   nextSteps: ["Add tests", "Update docs"],
   agent: "builder"
 })
 ```
 
-### MCP Tool: paradigm_session_stats
+### MCP Tool: paradigm_session (op `stats`)
 
 Get current session statistics:
 
 ```bash
-paradigm_session_stats({})
+paradigm_session({op:'stats'})
 ```
 
-### MCP Tool: paradigm_session_recover
+### MCP Tool: paradigm_session (op `recover`)
 
 Load previous session breadcrumbs at the start of a new session:
 
 ```bash
-paradigm_session_recover({})
+paradigm_session({op:'recover'})
 ```
 
 Returns recent tool call breadcrumbs, symbols modified, and files explored from the previous session. Useful for picking up where you left off.
@@ -965,12 +965,12 @@ See `.paradigm/specs/context-tracking.md` for full specification.
 
 **Persistent work items that survive context windows.** Tasks are stored in `.paradigm/tasks/entries/{YYYY-MM-DD}/T-*.yaml` and surfaced automatically on session recovery.
 
-### MCP Tool: paradigm_task_create
+### MCP Tool: paradigm_task (op `create`)
 
 Create a new task:
 
 ```bash
-paradigm_task_create({
+paradigm_task({op:'create',
   blurb: "Add rate limiting to /api/projects",
   priority: "high",
   tags: ["#api-routes", "security"],
@@ -986,12 +986,12 @@ paradigm_task_create({
 
 **Returns:** Created task ID (e.g., `T-2026-02-26-001`) and full task object.
 
-### MCP Tool: paradigm_task_list
+### MCP Tool: paradigm_task (op `list`)
 
 List/filter tasks:
 
 ```bash
-paradigm_task_list({ status: "open", priority: "high", tag: "#api-routes" })
+paradigm_task({op:'list', status: "open", priority: "high", tag: "#api-routes" })
 ```
 
 **Parameters:**
@@ -1002,12 +1002,12 @@ paradigm_task_list({ status: "open", priority: "high", tag: "#api-routes" })
 
 **Returns:** Task list sorted by priority then date.
 
-### MCP Tool: paradigm_task_update
+### MCP Tool: paradigm_task (op `update`)
 
 Update any task fields:
 
 ```bash
-paradigm_task_update({
+paradigm_task({op:'update',
   id: "T-2026-02-26-001",
   priority: "medium",
   tags: ["#api-routes", "security", "done-review"]
@@ -1018,34 +1018,34 @@ paradigm_task_update({
 - `id` (required) — Task ID
 - `blurb`, `priority`, `status`, `tags`, `related_lore`, `related_assessments` — Fields to update
 
-### MCP Tool: paradigm_task_done
+### MCP Tool: paradigm_task (op `done`)
 
 Mark a task as done (shorthand):
 
 ```bash
-paradigm_task_done({ id: "T-2026-02-26-001" })
+paradigm_task({op:'done', id: "T-2026-02-26-001" })
 ```
 
-### MCP Tool: paradigm_task_shelve
+### MCP Tool: paradigm_task (op `shelve`)
 
 Shelve a task for later (shorthand):
 
 ```bash
-paradigm_task_shelve({ id: "T-2026-02-26-001" })
+paradigm_task({op:'shelve', id: "T-2026-02-26-001" })
 ```
 
 ---
 
 ## Lore (MCP) — Session Insights and History
 
-> **Note:** Assessment tools (`paradigm_assessment_*`) were removed in v5.36.7. Use `paradigm_lore_record`, `paradigm_lore_search`, and `paradigm_lore_get` directly for recording and retrieving session insights, decisions, and milestones.
+> **Note:** Assessment tools (`paradigm_assessment_*`) were removed in v5.36.7. Use `paradigm_lore` (op `record`), `paradigm_lore` (op `search`), and `paradigm_lore` (op `get`) directly for recording and retrieving session insights, decisions, and milestones.
 
-### MCP Tool: paradigm_lore_record
+### MCP Tool: paradigm_lore (op `record`)
 
 Record a lore entry (session insight, decision, or milestone):
 
 ```bash
-paradigm_lore_record({
+paradigm_lore({op:'record',
   title: "JWT refresh token rotation complete",
   summary: "Implemented RS256 token rotation with httpOnly cookies",
   body: "Full reflection text...",
@@ -1054,12 +1054,12 @@ paradigm_lore_record({
 })
 ```
 
-### MCP Tool: paradigm_lore_search
+### MCP Tool: paradigm_lore (op `search`)
 
 Search lore entries by symbol, type, author, or date range:
 
 ```bash
-paradigm_lore_search({
+paradigm_lore({op:'search',
   symbol: "#auth-middleware",
   type: "decision",
   dateFrom: "2026-02-01",
@@ -1067,12 +1067,12 @@ paradigm_lore_search({
 })
 ```
 
-### MCP Tool: paradigm_lore_get
+### MCP Tool: paradigm_lore (op `get`)
 
 Get full detail for a lore entry by ID:
 
 ```bash
-paradigm_lore_get({ id: "L-2026-02-26-001" })
+paradigm_lore({op:'get', id: "L-2026-02-26-001" })
 ```
 
 ---

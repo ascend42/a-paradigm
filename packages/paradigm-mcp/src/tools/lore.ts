@@ -529,7 +529,7 @@ export async function handleLoreTool(
       // `decision` is no longer a LoreType, so check the raw caller input.
       if (args.type === 'decision') {
         log.component('#lore').warn(
-          "rejected paradigm_lore_record({type:'decision'}) — removed in v6.0",
+          "rejected paradigm_lore({op:'record', type:'decision'}) — removed in v6.0",
           {
             removed_in: DECISION_REMOVED_ENVELOPE.removed_in,
             successor_tool: DECISION_REMOVED_ENVELOPE.successor_tool,

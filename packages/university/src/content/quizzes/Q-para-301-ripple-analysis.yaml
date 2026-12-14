@@ -27,10 +27,10 @@ questions:
   - id: q2
     question: 'You are planning to refactor #auth-middleware. What should you call FIRST?'
     choices:
-      A: paradigm_history_record to log the planned change
+      A: paradigm_history (op `record`) to log the planned change
       B: 'paradigm_ripple to see what depends on #auth-middleware'
-      C: paradigm_decision_record to capture the decision
-      D: paradigm_purpose_validate to check file integrity
+      C: paradigm_decision (op `record`) to capture the decision
+      D: paradigm_purpose (op `validate`) to check file integrity
       E: paradigm_search to find the symbol
     correct: B
     explanation: 'Before modifying any symbol, the first step is paradigm_ripple to understand the full dependency tree. This tells you everything that depends on #auth-middleware, so you know the blast radius of your refactor.'

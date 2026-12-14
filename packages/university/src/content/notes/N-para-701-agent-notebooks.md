@@ -111,7 +111,7 @@ function buildProfileEnrichment(
 
 Notice the `slice(0, 5)` — only the top 5 entries are injected. This is a deliberate budget constraint. Notebook entries consume prompt tokens. Injecting 50 entries would blow the context budget. The top 5 are selected by relevance (concept match) and sorted by `appliedCount` (most-used first).
 
-Snippets longer than 300 characters are truncated with `...`. This prevents a single large entry from consuming the entire notebook budget. If an entry's full snippet is needed, the agent can use `paradigm_notebook_search` to retrieve it.
+Snippets longer than 300 characters are truncated with `...`. This prevents a single large entry from consuming the entire notebook budget. If an entry's full snippet is needed, the agent can use `paradigm_notebook` (op `search`) to retrieve it.
 
 ## 10 High-Signal Entries > 100 Low-Signal Ones
 
@@ -125,7 +125,7 @@ Sensei's role as curator is critical: reviewing entries, pruning low-value ones,
 
 ## MCP Tools for Notebooks
 
-- `paradigm_notebook_add` — Add a new entry. Requires `agentId`, `context`, `snippet`, `concepts`, and `scope` (global or project).
-- `paradigm_notebook_search` — Search entries by query string across context, snippet, and concepts.
+- `paradigm_notebook` (op `add`) — Add a new entry. Requires `agentId`, `context`, `snippet`, `concepts`, and `scope` (global or project).
+- `paradigm_notebook` (op `search`) — Search entries by query string across context, snippet, and concepts.
 - `paradigm_notebook_list` — List all entries for an agent, optionally filtered by concepts or tags.
-- `paradigm_notebook_promote` — Promote a lore entry into a notebook entry via `promoteFromLore()`.
+- `paradigm_notebook` (op `promote`) — Promote a lore entry into a notebook entry via `promoteFromLore()`.

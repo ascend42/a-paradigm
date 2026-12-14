@@ -17,13 +17,13 @@ questions:
   - id: q1
     question: You just finished a 40-minute session where you added caching to the API, modifying 5 files and creating 2 new ones. You also decided to use Redis over in-memory caching. Which lore entry type is most appropriate?
     choices:
-      A: '`paradigm_decision_record` for the Redis choice and skip the lore entry — the implementation rides along'
+      A: '`paradigm_decision` (op `record`) for the Redis choice and skip the lore entry — the implementation rides along'
       B: '`agent-session` — because this captures the full work session including the decision'
       C: '`milestone` — because adding caching is a significant achievement'
       D: '`review` — because you reviewed caching options before choosing'
       E: '`human-note` — because you want to record the Redis rationale'
     correct: B
-    explanation: 'When you have both implementation work AND an architectural choice, record an `agent-session` lore entry whose `decisions` field captures the Redis-vs-in-memory rationale; for a *standalone* decision without implementation, use `paradigm_decision_record` (the v6.0 dedicated decision store — the `decision` lore type was removed). Choice A would be correct for a standalone decision, but here you also have 5 modified files and 2 created — that''s session work that needs an `agent-session` entry.'
+    explanation: 'When you have both implementation work AND an architectural choice, record an `agent-session` lore entry whose `decisions` field captures the Redis-vs-in-memory rationale; for a *standalone* decision without implementation, use `paradigm_decision` (op `record`) (the v6.0 dedicated decision store — the `decision` lore type was removed). Choice A would be correct for a standalone decision, but here you also have 5 modified files and 2 created — that''s session work that needs an `agent-session` entry.'
   - id: q2
     question: Where does a lore entry created on February 21, 2026 (the third entry that day) get stored?
     choices:
@@ -37,13 +37,13 @@ questions:
   - id: q3
     question: You want to find all lore entries related to the payment system from the last month. Which MCP tool and approach is correct?
     choices:
-      A: '`paradigm_lore_timeline` with a symbol filter'
-      B: '`paradigm_lore_search` with `symbol: ''#payment-service''` and `dateFrom` set to 30 days ago'
+      A: '`paradigm_lore` (op `timeline`) with a symbol filter'
+      B: '`paradigm_lore` (op `search`) with `symbol: ''#payment-service''` and `dateFrom` set to 30 days ago'
       C: '`paradigm_search` with `query: ''payment''` and `type: ''lore''`'
       D: Read all files in `.paradigm/lore/entries/` and grep for 'payment'
-      E: '`paradigm_lore_record` with a search query parameter'
+      E: '`paradigm_lore` (op `record`) with a search query parameter'
     correct: B
-    explanation: '`paradigm_lore_search` accepts filters including `symbol` (to match entries that touched a specific symbol) and `dateFrom`/`dateTo` for time ranges. `paradigm_lore_timeline` gives a high-level overview but doesn''t support detailed filtering. `paradigm_search` searches the symbol index, not lore entries.'
+    explanation: '`paradigm_lore` (op `search`) accepts filters including `symbol` (to match entries that touched a specific symbol) and `dateFrom`/`dateTo` for time ranges. `paradigm_lore` (op `timeline`) gives a high-level overview but doesn''t support detailed filtering. `paradigm_search` searches the symbol index, not lore entries.'
   - id: q4
     question: An agent modified 2 source files and did not record a lore entry. What happens at session end?
     choices:

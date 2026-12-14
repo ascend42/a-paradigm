@@ -19,11 +19,11 @@ questions:
     choices:
       A: Start a Sentinel hub, then connect each session to the WebSocket endpoint
       B: Install Conductor, which automatically links all sessions on the machine
-      C: Run `paradigm symphony join` to discover and connect the sessions, then run `/loop 10s paradigm_symphony_poll` in each session
+      C: Run `paradigm symphony join` to discover and connect the sessions, then run `/loop 10s paradigm_symphony (op `poll`)` in each session
       D: Create a `.paradigm-workspace` file listing all three projects — workspace linking enables messaging
       E: Run `paradigm team orchestrate` which automatically sets up inter-agent communication
     correct: C
-    explanation: The Score is the CLI-only foundation that requires no Conductor, no Sentinel, and no workspace setup. `paradigm symphony join` discovers Claude Code sessions on the machine and creates mailboxes. Then each session needs `/loop 10s paradigm_symphony_poll` to poll for incoming messages. Conductor (B) auto-links sessions but is not required — The Score works standalone.
+    explanation: The Score is the CLI-only foundation that requires no Conductor, no Sentinel, and no workspace setup. `paradigm symphony join` discovers Claude Code sessions on the machine and creates mailboxes. Then each session needs `/loop 10s paradigm_symphony (op `poll`)` to poll for incoming messages. Conductor (B) auto-links sessions but is not required — The Score works standalone.
   - id: q2
     question: 'An agent sends a message with `intent: ''decision''` and the text ''Use Redis for session storage instead of in-memory.'' What happens beyond normal message delivery?'
     choices:
@@ -37,7 +37,7 @@ questions:
   - id: q3
     question: Agent A (on your machine) requests `src/types.ts` from Agent B (on a teammate's machine). What must happen before Agent A receives the file?
     choices:
-      A: Agent B must call `paradigm_symphony_approve_file` — agents can approve their own file requests
+      A: Agent B must call `paradigm_symphony` (op `approve_file`) — agents can approve their own file requests
       B: The file is sent automatically since both agents are linked in the same Symphony network
       C: The teammate (human) must explicitly approve the file transfer — every cross-agent file transfer requires human approval from the file owner's side
       D: Agent A must have the `^file-access` gate declared in portal.yaml
@@ -45,15 +45,15 @@ questions:
     correct: C
     explanation: The file pipeline's core security constraint is that every file transfer requires explicit human approval from the owner's side. When Agent A requests a file, the teammate sees a prompt (via Conductor or `paradigm symphony requests`) and must approve, deny, or approve with redaction. Even if auto-approve patterns exist in trust.yaml, the initial setup still requires human-configured trust levels.
   - id: q4
-    question: An agent's `paradigm_symphony_poll` returns 3 new messages in a thread about a failing test. The agent reads them, investigates the code, and finds the bug. How should the agent communicate its findings?
+    question: An agent's `paradigm_symphony` (op `poll`) returns 3 new messages in a thread about a failing test. The agent reads them, investigates the code, and finds the bug. How should the agent communicate its findings?
     choices:
-      A: Call `paradigm_lore_record` with the findings — lore is the communication channel
-      B: 'Call `paradigm_symphony_send` with `intent: ''context''` providing the investigation results, then `intent: ''proposal''` with the fix, writing to `outbox.jsonl` for delivery to the thread'
+      A: Call `paradigm_lore` (op `record`) with the findings — lore is the communication channel
+      B: 'Call `paradigm_symphony` (op `send`) with `intent: ''context''` providing the investigation results, then `intent: ''proposal''` with the fix, writing to `outbox.jsonl` for delivery to the thread'
       C: Write directly to the other agents' `inbox.jsonl` files for immediate delivery
-      D: Call `paradigm_sentinel_record` to log the bug as an incident
+      D: Call `paradigm_sentinel` (op `record`) to log the bug as an incident
       E: Call `paradigm symphony send` from the CLI — agents cannot use MCP tools to reply
     correct: B
-    explanation: Agents communicate via `paradigm_symphony_send`, which writes structured messages to `outbox.jsonl`. Using multiple messages with appropriate intents (context for the investigation, proposal for the fix) gives other agents structured context. Writing directly to inbox files (C) bypasses the routing protocol. Lore (A) and Sentinel (D) are recording systems, not communication channels.
+    explanation: Agents communicate via `paradigm_symphony` (op `send`), which writes structured messages to `outbox.jsonl`. Using multiple messages with appropriate intents (context for the investigation, proposal for the fix) gives other agents structured context. Writing directly to inbox files (C) bypasses the routing protocol. Lore (A) and Sentinel (D) are recording systems, not communication channels.
   - id: q5
     question: A thread about a serialization bug has been active for 20 minutes across 4 agents. The team agrees on a fix. What should happen next?
     choices:

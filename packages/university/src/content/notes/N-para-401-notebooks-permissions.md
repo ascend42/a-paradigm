@@ -38,9 +38,9 @@ Each entry contains:
 
 ### MCP Tools
 
-- `paradigm_notebook_search` — find entries by concept, tag, or keyword
-- `paradigm_notebook_add` — create a new curated entry
-- `paradigm_notebook_promote` — extract from lore entry with provenance linking
+- `paradigm_notebook` (op `search`) — find entries by concept, tag, or keyword
+- `paradigm_notebook` (op `add`) — create a new curated entry
+- `paradigm_notebook` (op `promote`) — extract from lore entry with provenance linking
 
 ### Orchestration Integration
 

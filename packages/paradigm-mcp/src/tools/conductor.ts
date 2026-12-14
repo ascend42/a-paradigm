@@ -176,7 +176,7 @@ export async function handleConductorTool(
 
       if (sessions.length === 0) {
         return {
-          text: 'No sessions registered with Conductor.\nUse paradigm_conductor_register or /conduct to register.',
+          text: 'No sessions registered with Conductor.\nUse paradigm_conductor (op: register) or /conduct to register.',
           handled: true,
         };
       }

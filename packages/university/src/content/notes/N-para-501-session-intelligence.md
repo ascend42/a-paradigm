@@ -35,10 +35,10 @@ Checkpoints are deliberate snapshots saved at phase transitions. There are four 
 | `validating` | After implementation, before tests | All modified files, test plan |
 | `complete` | Task finished | Summary, final file list |
 
-Create a checkpoint with `paradigm_session_checkpoint`:
+Create a checkpoint with `paradigm_session` (op `checkpoint`):
 
 ```
-paradigm_session_checkpoint({
+paradigm_session({op:'checkpoint',
   phase: "implementing",
   context: "Adding JWT auth middleware — RS256 signing, httpOnly refresh tokens",
   modifiedFiles: ["src/middleware/auth.ts", "src/handlers/refresh.ts"],
@@ -59,7 +59,7 @@ Breadcrumbs capture the narrative of a session: "searched for payment symbols �
 
 ## Session Recovery
 
-Recovery is the payoff. Call `paradigm_session_recover` (or let it happen automatically — recovery data is surfaced on your first Paradigm tool call in a new session) to get:
+Recovery is the payoff. Call `paradigm_session` (op `recover`) (or let it happen automatically — recovery data is surfaced on your first Paradigm tool call in a new session) to get:
 
 - **breadcrumbs** — The last session's tool call trail
 - **lastCheckpoint** — The most recent checkpoint with phase, context, and details
@@ -85,13 +85,13 @@ The distinction between project scope and global scope is important:
 
 ## Wisdom Promotion
 
-When a project-local wisdom entry proves universally valuable, promote it to global scope with `paradigm_wisdom_promote`. This copies the entry from `.paradigm/wisdom/` to `~/.paradigm/wisdom/`, making it available in every project.
+When a project-local wisdom entry proves universally valuable, promote it to global scope with `paradigm_wisdom` (op `promote`). This copies the entry from `.paradigm/wisdom/` to `~/.paradigm/wisdom/`, making it available in every project.
 
 For example, if a team discovers that "always wrap Express v5 async middleware in try-catch" prevents errors across multiple projects, promoting this wisdom means every future project session gets this advice automatically when touching Express middleware.
 
 ## Handoff Persistence
 
-When context usage exceeds 80-85%, `paradigm_session_health` recommends a handoff. `paradigm_handoff_prepare` creates a structured handoff document with: summary of work done, modified files, symbols touched, next steps, and open questions. This document is stored alongside session data so the receiving session can `paradigm_session_recover` and pick up exactly where the previous session left off.
+When context usage exceeds 80-85%, `paradigm_session` (op `health`) recommends a handoff. `paradigm_session` (op `handoff_prepare`) creates a structured handoff document with: summary of work done, modified files, symbols touched, next steps, and open questions. This document is stored alongside session data so the receiving session can `paradigm_session` (op `recover`) and pick up exactly where the previous session left off.
 
 The handoff is not just a note — it is a contract between sessions. The outgoing session declares what was done and what remains. The incoming session validates against the actual file state and continues.
 

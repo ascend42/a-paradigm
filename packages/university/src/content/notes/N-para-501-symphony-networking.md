@@ -109,7 +109,7 @@ Remote agents appear throughout the Symphony CLI and MCP tools:
 
 - `paradigm symphony list` shows remote agents with a `(remote: peer-name)` tag
 - `paradigm symphony status` includes peer count and remote agent totals
-- `paradigm_symphony_status` MCP tool returns a `peers` array in its response
+- `paradigm_symphony` (op `status`) MCP tool returns a `peers` array in its response
 - Platform UI `GET /api/symphony/peers` endpoint returns connected peer data
 
 Local MCP tools (`peek`, `poll`, `send`) work unchanged — they just read/write local files. The relay handles the network transport transparently.

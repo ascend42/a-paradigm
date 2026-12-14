@@ -99,7 +99,7 @@ export function getHistoryToolsList() {
         properties: {
           implementation_id: {
             type: 'string',
-            description: 'ID of the implementation being validated (from paradigm_history_record)',
+            description: 'ID of the implementation being validated (from paradigm_history (op: record))',
           },
           result: {
             type: 'string',

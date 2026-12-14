@@ -28,24 +28,24 @@ questions:
     question: You just spent an hour debugging an issue caused by calling the Stripe API directly from a component. What should you do?
     choices:
       A: Fix the bug and move on
-      B: Record a wisdom antipattern with paradigm_wisdom_record documenting the mistake and the correct approach
+      B: Record a wisdom antipattern with paradigm_wisdom (op `record`) documenting the mistake and the correct approach
       C: Add a comment in the code
       D: Send an email to the team
-      E: Record a preference using paradigm_history_record
+      E: Record a preference using paradigm_history (op `record`)
     correct: B
-    explanation: When you discover a recurring mistake pattern, you should record it as an antipattern using paradigm_wisdom_record. This captures the description of what went wrong, why it is problematic, and the correct alternative -- making it available to all future sessions and team members.
+    explanation: When you discover a recurring mistake pattern, you should record it as an antipattern using paradigm_wisdom (op `record`). This captures the description of what went wrong, why it is problematic, and the correct alternative -- making it available to all future sessions and team members.
   - id: q3
     question: Which tool tells you who on the team is the expert for a specific symbol?
     choices:
-      A: paradigm_wisdom_context
-      B: paradigm_history_context
-      C: paradigm_wisdom_expert
+      A: paradigm_wisdom (op `context`)
+      B: paradigm_history (op `context`)
+      C: paradigm_wisdom (op `expert`)
       D: paradigm_search
       E: paradigm_navigate
     correct: C
-    explanation: paradigm_wisdom_expert finds the human experts who have the most knowledge about specific symbols or areas. It uses contribution history and ownership data to identify who to consult.
+    explanation: paradigm_wisdom (op `expert`) finds the human experts who have the most knowledge about specific symbols or areas. It uses contribution history and ownership data to identify who to consult.
   - id: q4
-    question: What is the correct timing for calling paradigm_wisdom_context?
+    question: What is the correct timing for calling paradigm_wisdom (op `context`)?
     choices:
       A: After deploying to production
       B: Only when you encounter a bug
@@ -53,4 +53,4 @@ questions:
       D: Only during code review
       E: Once per week during sprint planning
     correct: C
-    explanation: paradigm_wisdom_context should be called before making changes to symbols. It retrieves preferences, antipatterns, and decisions relevant to the symbols you are about to modify, helping you avoid known mistakes and follow established patterns.
+    explanation: paradigm_wisdom (op `context`) should be called before making changes to symbols. It retrieves preferences, antipatterns, and decisions relevant to the symbols you are about to modify, helping you avoid known mistakes and follow established patterns.

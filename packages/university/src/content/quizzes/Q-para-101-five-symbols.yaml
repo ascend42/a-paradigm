@@ -33,7 +33,7 @@ questions:
       D: '! Signal — signal emitters moved to different files'
       E: ~ Aspect — aspects are the only symbol with code anchors, and the refactor moved the anchored lines
     correct: E
-    explanation: Aspects (~) are the only symbol type that requires code anchors — specific file:line references pointing to where the rule is enforced. When code is refactored and lines move, those anchors break. paradigm doctor detects this via SHA-256 hash comparison, and paradigm_aspect_drift can show exactly which anchors drifted.
+    explanation: Aspects (~) are the only symbol type that requires code anchors — specific file:line references pointing to where the rule is enforced. When code is refactored and lines move, those anchors break. paradigm doctor detects this via SHA-256 hash comparison, and paradigm_aspect (op `drift`) can show exactly which anchors drifted.
   - id: q3
     question: A payment processing module contains a Stripe API wrapper, a billing calculator, and an in-memory cart. How should these be classified?
     choices:

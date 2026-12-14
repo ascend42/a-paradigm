@@ -105,7 +105,7 @@ Infrastructure components provide **foundational services** that other component
   tags: [infrastructure, database, postgres]
 ```
 
-Infrastructure components rarely have flows or gates, but they are often the most fragile — many other components depend on them. Check `paradigm_history_fragility` before making changes.
+Infrastructure components rarely have flows or gates, but they are often the most fragile — many other components depend on them. Check `paradigm_history` (op `fragility`) before making changes.
 
 ## When to Split vs Combine
 

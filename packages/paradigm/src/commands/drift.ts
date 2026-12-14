@@ -166,7 +166,7 @@ export async function driftCheckCommand(options: {
     if (options.json) {
       console.log(JSON.stringify({ driftedCount: 0, healedCount: 0, cleanCount: 0, missingCount: 0, details: [] }));
     } else {
-      console.log(chalk.gray('No aspect-graph.db found. Run paradigm_aspect_check to initialize.'));
+      console.log(chalk.gray('No aspect-graph.db found. Run paradigm_aspect (op: check) to initialize.'));
     }
     return;
   }
@@ -349,7 +349,7 @@ export async function driftCheckCommand(options: {
       if (summary.driftedCount === 0 && summary.missingCount === 0) {
         console.log(chalk.green('\n  All anchors are clean.\n'));
       } else {
-        console.log(chalk.gray('\n  Run paradigm_aspect_check to review and fix.\n'));
+        console.log(chalk.gray('\n  Run paradigm_aspect (op: check) to review and fix.\n'));
       }
     }
   } catch (err) {

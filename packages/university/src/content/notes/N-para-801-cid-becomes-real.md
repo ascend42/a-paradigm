@@ -24,9 +24,9 @@ Cid is the Captain archetype — responsible for navigation and coverage. But th
 
 The Spine (Lessons 1-3) gives Cid the thing he was missing: a durable, owned, writable artifact. v7 makes the Captain *real*.
 
-## `paradigm_captain_board` — Cid's Owned Surface
+## `paradigm_captain` (op `board`) — Cid's Owned Surface
 
-A new MCP tool, `paradigm_captain_board`, gives Cid a read+write artifact with three actions (`read | claim | advance`):
+A new MCP tool, `paradigm_captain` (op `board`), gives Cid a read+write artifact with three actions (`read | claim | advance`):
 
 - **`read`** assembles the **live run-DAG** — epic tasks with their stage children ordered by `dependsOn` — plus a ripple-ranked list of `unclaimed` tasks and a summary. This is exactly what the Conductor task-dashboard renders.
 - **`claim`** and **`advance`** are **Cid's and only Cid's** write path for `claimant`, live status transitions, and run-record `runStatus`.

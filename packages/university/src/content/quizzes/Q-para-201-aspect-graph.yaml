@@ -17,13 +17,13 @@ questions:
   - id: q1
     question: Your team's rate limiter was recently changed from 100 req/min to 500 req/min, but no one updated the aspect definition. Which tool would catch this?
     choices:
-      A: paradigm_aspect_search — it would find the stale value in search results
-      B: paradigm_aspect_drift — it compares code hashes at anchor line ranges and detects the change
-      C: paradigm_aspect_heatmap — it shows the aspect is no longer being accessed
-      D: paradigm_aspect_graph — it reveals the broken edge to the rate limiter component
+      A: paradigm_aspect (op `search`) — it would find the stale value in search results
+      B: paradigm_aspect (op `drift`) — it compares code hashes at anchor line ranges and detects the change
+      C: paradigm_aspect (op `heatmap`) — it shows the aspect is no longer being accessed
+      D: paradigm_aspect (op `graph`) — it reveals the broken edge to the rate limiter component
       E: paradigm_reindex — it automatically updates the aspect value during reindexing
     correct: B
-    explanation: paradigm_aspect_drift compares SHA-256 hashes of code at anchored line ranges against the hashes from the last scan. When the rate limiter code changed, the hash changed, flagging the anchor as drifted. The other tools don't detect code changes — reindex rebuilds the graph from YAML, which still has the old value.
+    explanation: paradigm_aspect (op `drift`) compares SHA-256 hashes of code at anchored line ranges against the hashes from the last scan. When the rate limiter code changed, the hash changed, flagging the anchor as drifted. The other tools don't detect code changes — reindex rebuilds the graph from YAML, which still has the old value.
   - id: q2
     question: Which aspect category best fits "JWT access tokens expire after 24 hours"?
     choices:

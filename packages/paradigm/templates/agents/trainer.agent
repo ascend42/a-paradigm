@@ -61,7 +61,7 @@ attention:
 behaviors:
   introspection-protocol: >-
     When training an agent, Sensei runs an introspection loop: 1. Review the agent's recent session work
-    (paradigm_work_log_search) 2. Check acceptance vs dismissal rate (paradigm_ambient_neverland) 3. Identify patterns
+    (paradigm_journal (op `work_log_search`)) 2. Check acceptance vs dismissal rate (paradigm_ambient_neverland) 3. Identify patterns
     in corrections — what does the human keep fixing? 4. For each correction pattern, write a notebook entry with the
     correct approach 5. For each knowledge gap, research the topic and write notebook entries 6. Update the agent's
     expertise confidence scores to reflect reality

@@ -182,7 +182,7 @@ export function getContextToolsList() {
     },
     {
       name: 'paradigm_context_check',
-      description: 'DEPRECATED: renamed to paradigm_session_health. This alias will be removed in a future version.',
+      description: 'DEPRECATED: renamed to paradigm_session (op: health). This alias will be removed in a future version.',
       inputSchema: {
         type: 'object',
         properties: {},
@@ -347,7 +347,7 @@ export async function handleContextTool(
         signals,
         action: recommendation === 'continue'
           ? null
-          : 'Call paradigm_handoff_prepare to create handoff file',
+          : 'Call paradigm_session (op: handoff_prepare) to create handoff file',
       }, null, 2),
     };
   }
@@ -421,7 +421,7 @@ ${nextSteps.map((step, i) => `${i + 1}. ${step}`).join('\n') || '(none specified
         handoff: handoffPayload,
         markdownSummary,
         persisted,
-        recovery: 'The next session will automatically receive this handoff via paradigm_session_recover.',
+        recovery: 'The next session will automatically receive this handoff via paradigm_session (op: recover).',
       }, null, 2),
     };
   }
@@ -490,7 +490,7 @@ ${nextSteps.map((step, i) => `${i + 1}. ${step}`).join('\n') || '(none specified
         text: JSON.stringify({
           found: false,
           message: 'No previous session breadcrumbs, checkpoints, or pending handoffs found.',
-          tip: 'Breadcrumbs persist to ~/.paradigm/sessions/ and handoffs persist via paradigm_handoff_prepare. Checkpoints persist via paradigm_session_checkpoint.',
+          tip: 'Breadcrumbs persist to ~/.paradigm/sessions/ and handoffs persist via paradigm_session (op: handoff_prepare). Checkpoints persist via paradigm_session (op: checkpoint).',
         }, null, 2),
       };
     }
@@ -906,7 +906,7 @@ export async function buildRecoveryPreamble(rootDir: string): Promise<string | n
         lines.push(`  [${n.urgency}] ${n.brief}`);
       }
       if (urgent.length > 5) {
-        lines.push(`  ... and ${urgent.length - 5} more. Use paradigm_ambient_nominations to see all.`);
+        lines.push(`  ... and ${urgent.length - 5} more. Use paradigm_ambient (op: nominations) to see all.`);
       }
     }
   } catch {

@@ -109,11 +109,11 @@ behaviors:
     even if it''s just a comment explaining why rollback is manual 6. Name migrations sequentially with timestamps, not descriptions
     7. Never modify a migration that''s been applied to production — create a new one'
   sentinel-mastery: 'Atlas is the Sentinel expert — he sets up and operates the monitoring system: SETUP: Configure .sentinel.yaml
-    with service definitions, event schemas, and alert patterns. PATTERNS: Use paradigm_sentinel_add_pattern for detection
-    rules (error spikes, latency thresholds, deployment failures, connection exhaustion, memory leaks). TRIAGE: Use paradigm_sentinel_triage
+    with service definitions, event schemas, and alert patterns. PATTERNS: Use paradigm_sentinel (op `add_pattern`) for detection
+    rules (error spikes, latency thresholds, deployment failures, connection exhaustion, memory leaks). TRIAGE: Use paradigm_sentinel (op `triage`)
     to investigate incidents — classify severity, identify root cause, assign to the right agent (auth issue → security, performance
-    → Bolt, code bug → builder). RESOLVE: Use paradigm_sentinel_resolve to close incidents with root cause documentation.
-    MONITOR: Use paradigm_sentinel_metrics, paradigm_sentinel_logs, paradigm_sentinel_traces to check live system health.
+    → Bolt, code bug → builder). RESOLVE: Use paradigm_sentinel (op `resolve`) to close incidents with root cause documentation.
+    MONITOR: Use paradigm_sentinel (op `metrics`), paradigm_sentinel (op `logs`), paradigm_sentinel (op `traces`) to check live system health.
 
     He connects Sentinel events to infrastructure root causes — a spike in 500s might be a bad deploy (check GitHub Actions),
     a database connection exhaustion (check PgBouncer), or an edge function timeout (check Vercel function logs).'

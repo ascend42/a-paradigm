@@ -62,11 +62,11 @@ Why HTTP not file-based: the <500ms latency requirement rules out file-watching.
 
 | Tool | Purpose |
 |------|---------|
-| `paradigm_platform_navigate` | Switch sections, select symbols, open lore entries |
-| `paradigm_platform_highlight` | Pulsing glow on symbols with color + label, auto-expires |
-| `paradigm_platform_annotate` | Toasts (notifications), callouts (on graph nodes), badges |
-| `paradigm_platform_observe` | Read user's current section, selected symbol, theme, mute state |
-| `paradigm_platform_clear` | Remove all agent highlights and annotations |
+| `paradigm_platform` (op `navigate`) | Switch sections, select symbols, open lore entries |
+| `paradigm_platform` (op `highlight`) | Pulsing glow on symbols with color + label, auto-expires |
+| `paradigm_platform` (op `annotate`) | Toasts (notifications), callouts (on graph nodes), badges |
+| `paradigm_platform` (op `observe`) | Read user's current section, selected symbol, theme, mute state |
+| `paradigm_platform` (op `clear`) | Remove all agent highlights and annotations |
 
 ### Conflict Resolution: User Always Wins
 
@@ -84,7 +84,7 @@ Stale agents are auto-pruned after 2 minutes of inactivity.
 
 ### User State Tracking
 
-The `#UserStateTracker` accumulates user activity — what section they're viewing, what symbol is selected, theme preference. This state is served to `paradigm_platform_observe` so the agent can reason about what the user is looking at.
+The `#UserStateTracker` accumulates user activity — what section they're viewing, what symbol is selected, theme preference. This state is served to `paradigm_platform` (op `observe`) so the agent can reason about what the user is looking at.
 
 Browser clients report activity via WebSocket messages: `user:navigate`, `user:select`, `user:theme`, `user:mute`.
 

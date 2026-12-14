@@ -514,7 +514,7 @@ export async function doctorCommand(options: DoctorOptions = {}): Promise<boolea
               name: 'Purpose-required',
               status: 'warn',
               message: `${missingDirs.length} director${missingDirs.length === 1 ? 'y' : 'ies'} missing .purpose: ${missingDirs.join(', ')}`,
-              fix: 'Create .purpose files with paradigm_purpose_init + paradigm_purpose_add_component',
+              fix: 'Create .purpose files with paradigm_purpose (op: init) + paradigm_purpose (op: add_component)',
             });
           } else {
             results.push({
@@ -1165,7 +1165,7 @@ export async function doctorCommand(options: DoctorOptions = {}): Promise<boolea
       const s = summarizeLearningLiveness(readLearningLivenessRecords(cwd));
       const ratio = `${s.journalsWritten} journals / ${s.completions} completions`;
       const src = `(postflight ${s.postflightRows}, settlement ${s.settlementRows} rows)`;
-      const fix = 'Inspect .paradigm/events/{postflight,settlement}-liveness.jsonl. Check verdicts are recorded (paradigm_ambient_engage) and that postflight journals on completion.';
+      const fix = 'Inspect .paradigm/events/{postflight,settlement}-liveness.jsonl. Check verdicts are recorded (paradigm_ambient (op: engage)) and that postflight journals on completion.';
       let live: { status: CheckResult['status']; message: string; fix?: string };
       switch (s.level) {
         case 'nodata':
