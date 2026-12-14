@@ -14,7 +14,7 @@ import {
   isValidLevel,
   getPreset,
 } from '../core/enforcement/index.js';
-import { enforcementSetCommand, ENFORCEMENT_SYNC_NOTE } from './enforcement.js';
+import { enforcementSetCommand, enforcementResolveCommand, ENFORCEMENT_SYNC_NOTE } from './enforcement.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 
@@ -97,5 +97,48 @@ describe('enforcementSetCommand', () => {
   it('the note names both facts: the file is stale, and sync overwrites hand edits', () => {
     expect(ENFORCEMENT_SYNC_NOTE.join(' ')).toMatch(/still states the old level/);
     expect(ENFORCEMENT_SYNC_NOTE.join(' ')).toMatch(/hand edits to that file are overwritten/);
+  });
+});
+
+describe('paradigm enforcement resolve --json', () => {
+  async function resolveJson(configYaml: string | null): Promise<Record<string, unknown>> {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'paradigm-enf-resolve-'));
+    try {
+      if (configYaml !== null) {
+        fs.mkdirSync(path.join(root, '.paradigm'));
+        fs.writeFileSync(path.join(root, '.paradigm', 'config.yaml'), configYaml);
+      }
+      vi.spyOn(process, 'cwd').mockReturnValue(root);
+      const chunks: string[] = [];
+      vi.spyOn(process.stdout, 'write').mockImplementation((chunk: unknown) => {
+        chunks.push(String(chunk));
+        return true;
+      });
+      await enforcementResolveCommand({ json: true });
+      vi.restoreAllMocks();
+      return JSON.parse(chunks.join('')) as Record<string, unknown>;
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+  }
+
+  it('emits orchestrationThreshold from enforcement.orchestration.threshold (5 in, 5 out)', async () => {
+    const out = await resolveJson('version: "1.0"\nproject: t\nenforcement:\n  level: balanced\n  orchestration:\n    threshold: 5\n');
+    expect(out.orchestrationThreshold).toBe(5);
+    // The check severities are still there for the hooks' _check_severity lookups.
+    expect(out['purpose-exists']).toBeDefined();
+  });
+
+  it('defaults orchestrationThreshold to 3 when the config sets none', async () => {
+    expect((await resolveJson('version: "1.0"\nproject: t\n')).orchestrationThreshold).toBe(3);
+    expect((await resolveJson(null)).orchestrationThreshold).toBe(3);
+  });
+
+  it('the Stop hook reads it: the hook strips whitespace and greps "orchestrationThreshold":N', async () => {
+    const out = await resolveJson('version: "1.0"\nproject: t\nenforcement:\n  orchestration:\n    threshold: 5\n');
+    const compact = JSON.stringify(out, null, 2).replace(/[ \t\r\n]/g, '');
+    expect(compact.match(/"orchestrationThreshold":[0-9]*/)?.[0]).toBe('"orchestrationThreshold":5');
+    const hook = fs.readFileSync(path.join(here, 'hooks', 'scripts', 'paradigm-common.sh'), 'utf8');
+    expect(hook).toContain(`grep -o '"orchestrationThreshold":[0-9]*'`);
   });
 });

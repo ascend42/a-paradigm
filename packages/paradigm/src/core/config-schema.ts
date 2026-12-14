@@ -12,8 +12,10 @@ import * as yaml from 'js-yaml';
 // Schema Definition
 // ============================================================================
 
+// `auto` is a real value: the template ships it, detectDiscipline() can return
+// it, and scan/auto.ts and discipline.ts fall back to the generic mapping for it.
 const disciplineEnum = z.enum([
-  'web', 'backend', 'fullstack', 'api', 'cli', 'ml',
+  'auto', 'web', 'backend', 'fullstack', 'api', 'cli', 'ml',
   'mobile', 'game', 'embedded', 'devops', 'data',
   'library', 'monorepo', 'custom',
 ]);
@@ -67,6 +69,11 @@ const contextSchema = z.object({
   // #always-on-budget cap (chars) for Paradigm-generated always-on text per
   // surface. Default 12000 — a starting estimate to calibrate.
   'always-on-max-chars': z.number().positive().optional(),
+  // Symbol tier thresholds, read by commands/scan/index.ts classifyTiers.
+  tiers: z.object({
+    'hot-threshold': z.number().optional(),
+    'warm-threshold': z.number().optional(),
+  }).passthrough().optional(),
 }).passthrough();
 
 const probeSchema = z.object({
@@ -98,6 +105,61 @@ const integrationsSchema = z.object({
   }).passthrough().optional(),
 }).passthrough();
 
+// Aspect anchor drift thresholds, read by the MCP paradigm_aspect op `drift`
+// (paradigm-mcp tools/aspect-graph.ts). The CLI `paradigm drift` does not read them.
+const driftSchema = z.object({
+  'suggest-threshold': z.number().optional(),
+  'auto-heal-threshold': z.number().optional(),
+}).passthrough();
+
+// Ambient nomination/debate pruning, read by paradigm-mcp utils/nomination-engine.ts.
+const ambientSchema = z.object({
+  'nomination-ttl-days': z.number().optional(),
+  'debate-ttl-days': z.number().optional(),
+}).passthrough();
+
+// MCP tool listing (7.13), read by paradigm-mcp utils/tool-registry.ts readMcpToolsConfig.
+const mcpSchema = z.object({
+  tools: z.object({
+    enable: z.array(z.string()).optional(),
+    legacy_listing: z.boolean().optional(),
+  }).passthrough().optional(),
+}).passthrough();
+
+// Rune promotion state, written and read by paradigm-mcp utils/rune-promotion.ts.
+const runeSchema = z.object({
+  promotion: z.object({
+    state: z.string().optional(),
+    snoozed_until: z.unknown().optional(), // a date string; js-yaml may parse an unquoted one as a Date
+    snooze_count: z.number().optional(),
+    opted_in_level: z.string().nullable().optional(),
+  }).passthrough().optional(),
+}).passthrough();
+
+// Orchestration budget, read by core/budget-tracker.ts (team spawn).
+const orchestrationSchema = z.object({
+  budget: z.object({
+    max_tokens: z.number().optional(),
+    max_cost_usd: z.number().optional(),
+    warn_at_percent: z.number().optional(),
+  }).passthrough().optional(),
+  agent_limits: z.record(z.string(), z.object({
+    maxTokens: z.number().optional(),
+    maxCostUsd: z.number().optional(),
+  }).passthrough()).optional(),
+}).passthrough();
+
+// Scan index settings, read by commands/scan/index.ts (init, shift, workspace).
+// `scan` is the legacy name of `probe`; its visualTagMappings/screens are still read.
+const scanSchema = z.object({
+  visualTagMappings: z.record(z.string(), z.array(z.string())).optional(),
+  screens: z.record(z.string(), z.unknown()).optional(),
+}).passthrough();
+
+const graphSchema = z.object({
+  'auto-generate': z.boolean().optional(),
+}).passthrough();
+
 export const paradigmConfigSchema = z.object({
   version: z.string(),
   project: z.string(),
@@ -120,6 +182,13 @@ export const paradigmConfigSchema = z.object({
   integrations: integrationsSchema.optional(),
   states: z.record(z.string(), z.unknown()).optional(),
   'custom-symbols': z.record(z.string(), symbolDefinitionSchema).optional(),
+  drift: driftSchema.optional(),
+  ambient: ambientSchema.optional(),
+  mcp: mcpSchema.optional(),
+  rune: runeSchema.optional(),
+  orchestration: orchestrationSchema.optional(),
+  scan: scanSchema.optional(),
+  graph: graphSchema.optional(),
 }).passthrough(); // Allow unknown top-level keys (warn, don't error)
 
 // ============================================================================
@@ -132,12 +201,19 @@ const KNOWN_TOP_LEVEL_KEYS = new Set([
   'component_types', 'logging', 'purpose-required',
   'conventions', 'workspace', 'limits', 'ai-agent',
   'context', 'probe', 'metrics', 'classroom', 'states', 'custom-symbols',
-  'docs', 'features', 'enforcement', 'model-resolution', 'integrations',
+  'docs', 'enforcement', 'model-resolution', 'integrations',
   // scoped learning (TD-2026-10-28-820): written by init's setLearningVisibility, read by
   // paradigm-mcp learning-commit-guard and learning-stores
   'learning',
   // task sync (sync.provider, sync.github.repo): read by commands/task
   'sync',
+  // read by paradigm-mcp: drift (aspect-graph drift op), ambient (nomination-engine),
+  // mcp (tool-registry), rune (rune-promotion, which also writes it)
+  'drift', 'ambient', 'mcp', 'rune',
+  // read by core/budget-tracker.ts
+  'orchestration',
+  // read by commands/scan/index.ts (`scan` is the legacy name of `probe`)
+  'scan', 'graph',
 ]);
 
 // ============================================================================

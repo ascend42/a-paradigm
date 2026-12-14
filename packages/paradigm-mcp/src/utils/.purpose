@@ -70,7 +70,7 @@ components:
       #context-freshness (7.15.0, TD-2026-10-13-661 Phase 1): the MCP server's ProjectContext is
       backed by premise-core #live-index. index-loader.ts loadProjectContext uses getLiveIndex;
       ensureFreshContext (called at every getContext() choke point: tools/index.ts CallTool,
-      resources/index.ts, resources/symbols.ts) swaps index/aggregation/gateConfig atomically
+      resources/index.ts) swaps index/aggregation/gateConfig atomically
       in place when files changed on disk, shares one in-flight refresh per context and
       debounces checks (FRESHNESS_DEBOUNCE_MS = 500). Hand edits and git checkouts become visible
       without paradigm_reindex. tool-cache.ts bindIndex clears the result cache when the index

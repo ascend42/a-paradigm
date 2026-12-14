@@ -278,7 +278,7 @@ export async function handleNotebookTool(
           concepts: result.entry.concepts,
           confidence: result.entry.confidence,
           note: result.entry.scope !== 'generalizable'
-            ? `scope auto-classified as "${result.entry.scope}" — confirm or override with "nevr notebook audit"`
+            ? `scope auto-classified as "${result.entry.scope}" — review it with "paradigm notebook show ${result.entry.id}" and edit the scope field in ${result.filePath} to override`
             : undefined,
         }, null, 2),
       };

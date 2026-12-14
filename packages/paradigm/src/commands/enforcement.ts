@@ -16,6 +16,7 @@ import {
   ENFORCEMENT_LEVELS,
   loadEnforcementConfig,
   resolveAllChecks,
+  resolveForHooks,
   setEnforcementLevel,
   setCheckOverride,
   resetCheckOverride,
@@ -184,12 +185,14 @@ export async function enforcementResetCommand(checkId: string | undefined) {
 export async function enforcementResolveCommand(options: { json?: boolean }) {
   const cwd = process.cwd();
   const config = loadEnforcementConfig(cwd);
-  const resolved = resolveAllChecks(config);
 
   if (options.json) {
-    jsonOut(resolved);
+    // The Stop hook reads orchestrationThreshold from this output.
+    jsonOut(resolveForHooks(config));
     return;
   }
+
+  const resolved = resolveAllChecks(config);
 
   // Human-readable output
   header('Resolved Enforcement Checks');
@@ -197,6 +200,8 @@ export async function enforcementResolveCommand(options: { json?: boolean }) {
   for (const [id, severity] of Object.entries(resolved)) {
     out('  ' + id.padEnd(30) + colorSeverity(severity as CheckSeverity));
   }
+  out('');
+  out('  ' + 'orchestration threshold'.padEnd(30) + String(config.orchestration.threshold));
   out('');
 }
 

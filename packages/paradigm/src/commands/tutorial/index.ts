@@ -16,7 +16,7 @@ import { resolveInsideRoot } from '../../utils/path-containment.js';
  */
 export const CHECKPOINT_COMMANDS: Readonly<Record<string, readonly string[]>> = Object.freeze({
   'paradigm status': ['status'],
-  'paradigm dream aggregate': ['dream', 'aggregate'],
+  'paradigm doctor': ['doctor'],
 });
 
 /** argv for a checkpoint command, or null when it is not a built-in one. */
@@ -171,14 +171,14 @@ function generateDefaultCurriculum(rootDir: string): void {
         ]
       },
       {
-        id: 'step-5-visualize',
-        title: 'Visualize in Dreamscape',
-        description: 'See your project knowledge visualized in the Dreamscape',
-        file: 'step-5-visualize.md',
+        id: 'step-5-check-health',
+        title: 'Check Project Health',
+        description: 'Validate your Paradigm setup and explore the symbol graph',
+        file: 'step-5-check-health.md',
         checkpoints: [
           {
             type: 'command-success',
-            command: 'paradigm dream aggregate'
+            command: 'paradigm doctor'
           }
         ]
       }
@@ -378,7 +378,6 @@ Paradigm uses a symbol system to create a shared language between code, develope
    
    **Why use compound ideas?**
    - **Categorization**: Makes it clear what type of symbol the idea relates to
-   - **Discoverability**: In the Dreamscape visualizer, compound ideas connect to their target symbol type
    - **Planning**: Helps organize ideas by what they would become if implemented
    
    **Simple vs Compound:**
@@ -395,7 +394,7 @@ Paradigm uses a symbol system to create a shared language between code, develope
 5. **Explore with paradigm commands**
    \`\`\`bash
    paradigm purpose validate
-   paradigm gate validate
+   paradigm portal validate
    \`\`\`
    - Validate your Purpose files
    - Validate your gate configuration
@@ -404,7 +403,6 @@ Paradigm uses a symbol system to create a shared language between code, develope
 
 - Symbols create a traceable web of relationships
 - Compound ideas (\`?@\`, \`?#\`, etc.) categorize ideas by their target symbol type
-- In the Dreamscape visualizer, compound ideas visually connect to their symbol type
 - AI agents can follow these relationships
 - Symbols make project knowledge discoverable
 
@@ -417,51 +415,45 @@ paradigm tutorial checkpoint
 `
     },
     {
-      file: 'step-5-visualize.md',
-      content: `# Step 5: Visualize in Dreamscape
+      file: 'step-5-check-health.md',
+      content: `# Step 5: Check Project Health
 
-The Dreamscape is Paradigm's infinite canvas where all project knowledge flows together.
+Paradigm can check its own setup and show how your symbols connect.
 
 ## What You'll Learn
 
-- How to aggregate all symbols into the Dreamscape
-- How to visualize your project knowledge
-- How to explore relationships visually
+- How to validate your Paradigm setup
+- How to explore symbol relationships
+- How to see the impact of a change before you make it
 
 ## Tasks
 
-1. **Aggregate symbols**
+1. **Run the health check**
    \`\`\`bash
-   paradigm dream aggregate
+   paradigm doctor
    \`\`\`
-   - This combines all Purpose and Gate files
-   - Creates a unified symbol index
-   - Prepares data for visualization
+   - Checks config.yaml, Purpose files, portal.yaml and hooks
+   - Lists anything missing or stale, with a fix for each
 
-2. **Open the Dreamscape**
+2. **Explore the symbol graph**
    \`\`\`bash
-   paradigm visualize
+   paradigm graph
    \`\`\`
-   - This opens the visualizer in your browser
-   - You'll see all your symbols as nodes
-   - Connections show relationships
+   - Opens an interactive graph of your symbols in the browser
+   - Connections show how components, gates and flows relate
 
-3. **Explore visually**
-   - Click on features to see their connections
-   - See how gates protect features
-   - Understand the flow of information
-   - Notice how everything connects
-
-4. **Understand the big picture**
-   - See how ShopFlow is structured
-   - Understand feature dependencies
-   - Visualize authorization topology
+3. **See the impact of a change**
+   \`\`\`bash
+   paradigm ripple '#checkout'
+   \`\`\`
+   - Shows which symbols depend on the one you name
+   - Use it before you change a component
 
 ## Key Concepts
 
-- The Dreamscape shows everything at once
-- Visual exploration helps understand relationships
-- Symbols become nodes, references become connections
+- \`paradigm doctor\` keeps the setup healthy
+- The symbol graph shows everything at once
+- Ripple analysis shows what a change touches
 
 ## Checkpoint
 
@@ -477,7 +469,7 @@ Congratulations! You've completed the tutorial. You now understand:
 - How Purpose files define features and components
 - How Gates define authorization
 - How symbols create relationships
-- How to visualize everything in the Dreamscape
+- How to check project health and explore the symbol graph
 
 Continue exploring ShopFlow, or start using Paradigm in your own projects!
 `

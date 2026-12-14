@@ -65,7 +65,6 @@ function worstCaseProject(): string {
     '.paradigm/agents.yaml': 'agents: {}\n',
     '.paradigm/aspect-graph.db': '',
     '.paradigm/scan-index.json': '{}',
-    'nevr.yaml': 'name: x\n',
     'a.persona': 'id: a\n',
   };
   for (const [rel, body] of Object.entries(files)) fs.writeFileSync(path.join(root, rel), body);
