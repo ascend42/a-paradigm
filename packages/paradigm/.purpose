@@ -164,16 +164,6 @@ features:
   watch-command:
     description: Watch for changes and auto-sync configuration
     type: command
-  lint-command:
-    description: Validate .purpose files for schema errors with --fix auto-repair
-    type: command
-    signals:
-      - '!lint-error'
-      - '!lint-fixed'
-    components:
-      - '#lint-handler'
-      - '#yaml-fixer'
-      - '#schema-validator'
   cost-command:
     description: Analyze token costs - static vs MCP dynamic loading
     type: command

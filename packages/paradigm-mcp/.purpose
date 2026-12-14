@@ -435,7 +435,7 @@ components:
       - '#task-loader'
       - '#LoreTools'
       - '#SessionTracker'
-  coverage-measurement:
+  mcp-coverage-measurement:
     description: >-
       `npm run test:coverage` (vitest run --coverage, @vitest/coverage-v8 pinned to the installed vitest 5.0.5) measures
       statement, branch, function and line coverage of src/**/*.ts (test files excluded) and writes text-summary,
