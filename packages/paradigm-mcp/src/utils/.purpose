@@ -85,10 +85,10 @@ components:
       - integrity-checker.ts
     tags: [live-index, freshness, integrity]
   symphony-loader:
-    description: 'The Score: file-based agent messaging — agent identity, JSONL parts, threads, file pipeline, trust config. ensureMailDirs renamed to ensureScoreDirs (deprecated alias retained). Ring 1 content filtering seam: isRing1Content, recordRing1Interception (audit trail), readOutboxRaw (unfiltered, relay-internal), readOutbox (filtered). SymphonyMessage.contentType field added.'
+    description: 'The Score: file-based agent messaging — agent identity, JSONL parts, threads, file pipeline, trust config. ensureMailDirs renamed to ensureScoreDirs (deprecated alias retained). Ring 1 content filtering seam: isRing1Content, recordRing1Interception (audit trail), readOutboxRaw (unfiltered, relay-internal), readOutbox (filtered). SymphonyMessage.contentType field added. approveFileRequest checks containment with isInsideDir: the path relation on the resolved path, then on real paths, so a sibling folder or an outward symlink is refused (8.3.0).'
     type: loader
     anchors:
-      - symphony-loader.ts:1-1205
+      - symphony-loader.ts:1-1215
     tags:
       - feature
       - symphony
