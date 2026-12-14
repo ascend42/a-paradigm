@@ -33,8 +33,6 @@ components:
     tags:
       - feature
       - mcp
-    aspects:
-      - ~mcp-tool-handler
     flows:
       - $mcp-request-flow
     components:

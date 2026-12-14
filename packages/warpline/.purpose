@@ -4371,6 +4371,17 @@ components:
     file: src/fabric/git-run.ts
     tags: [warpline, git, windows]
 
+signals:
+  fabric-adopted:
+    description: A git-carried fabric was adopted into the local ledger (emitMirrorSignal in src/fabric/adopt.ts)
+    emitters: ['#fabric-adopt']
+  mirror-chain-truncation:
+    description: Mirror adoption found a fast-forward chain truncation (MirrorSignal in src/fabric/git-mirror.ts)
+    emitters: ['#fabric-mirror']
+  canonical-rewound:
+    description: Mirror adoption found a non-descendant canonical (rewound) history (MirrorSignal in src/fabric/git-mirror.ts)
+    emitters: ['#fabric-mirror']
+
 flows:
   oracle-run:
     description: >-

@@ -5,9 +5,6 @@ description: |
 features:
   purpose-parsing:
     description: '@purpose-parsing: Parse .purpose files into structured data'
-    aspects:
-      - "~yaml-config-loading"
-      - "~zod-validated"
     flows:
       - $purpose-parsing
     signals:
@@ -29,8 +26,6 @@ features:
     components:
       - '#aggregator'
       - '#symbol-extractor'
-    aspects:
-      - "~file-glob-discovery"
 components:
   purpose-parser:
     description: '#purpose-parser: Main orchestrator for parsing .purpose files — YAML pre-processing for symbol-prefixed keys (# is YAML comment, ! is YAML tag), normalization, and Zod validation'

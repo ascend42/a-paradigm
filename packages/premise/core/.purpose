@@ -5,9 +5,6 @@ description: |
 features:
   symbol-aggregation:
     description: '@symbol-aggregation: Aggregate symbols from all sources'
-    aspects:
-      - ~yaml-config-loading
-      - ~zod-validated
     flows:
       - $symbol-aggregation
     signals:
@@ -177,6 +174,10 @@ components:
       - classroom
       - metrics
       - learning-loop
+  native-memory-scan:
+    description: 'Memory Steward A0: parse + graph-validity primitive for the Claude Code native memory store (~/.claude/projects/<slug>/memory/); scanNativeMemory and path resolution, used by `paradigm memory`'
+    type: utility
+    file: src/memory-scan.ts
 states:
   index: {}
 signals:

@@ -64,3 +64,7 @@ components:
     tags: [feature, brain, platform, write, security]
     gates: ["^local-only", "^brain-owner-write", "^brain-default-deny"]
     signals: ["!brain:changed"]
+signals:
+  oracle-record-appended:
+    description: WS broadcast `warpline:oracle-record-appended` when .warpline/oracle.jsonl gains a record (fs.watch in routes/warpline.ts); WarplineSection prepends it
+    emitters: ['#WarplineRouter']
