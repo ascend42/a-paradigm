@@ -1,5 +1,5 @@
 /**
- * paradigm sync-llms - Generate llms.txt file for LLM consumption
+ * paradigm util sync-llms - Generate llms.txt file for LLM consumption
  *
  * Generates a plain-text llms.txt file at the project root that summarizes
  * the project following the llms.txt standard.

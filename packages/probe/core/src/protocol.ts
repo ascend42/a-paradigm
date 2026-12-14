@@ -132,7 +132,7 @@ export function getScanProtocol(options: ScanProtocolOptions = {}): string {
   lines.push('');
   lines.push('If the scan index is outdated, run:');
   lines.push('```bash');
-  lines.push('paradigm index');
+  lines.push('paradigm reindex');
   lines.push('```');
 
   return lines.join('\n');

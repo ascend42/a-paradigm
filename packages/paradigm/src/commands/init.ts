@@ -508,7 +508,7 @@ function displaySummary(targetIDE: string, detection: DetectionResult): void {
   console.log(chalk.gray('  ─────────────────────────────────────────────────'));
   console.log(chalk.white('  1. ') + chalk.gray('Review ') + chalk.cyan('.paradigm/config.yaml'));
   console.log(chalk.white('  2. ') + chalk.gray('Edit ') + chalk.cyan('.purpose') + chalk.gray(' to define your features'));
-  console.log(chalk.white('  3. ') + chalk.gray('Run ') + chalk.cyan('paradigm beacon') + chalk.gray(' to generate AI context'));
+  console.log(chalk.white('  3. ') + chalk.gray('Run ') + chalk.cyan('paradigm util beacon') + chalk.gray(' to generate AI context'));
   console.log(chalk.white('  4. ') + chalk.gray('Run ') + chalk.cyan('paradigm doctor') + chalk.gray(' to verify setup'));
   console.log(chalk.white('  5. ') + chalk.gray('Run ') + chalk.cyan('paradigm visualize') + chalk.gray(' to see your project'));
   console.log('');
@@ -579,7 +579,7 @@ What you get: agents with accurate context, ripple analysis, and drift detection
 
 1. Edit \`.purpose\` — add your first component
 2. Run \`paradigm scan\` — build the symbol index
-3. Run \`paradigm beacon\` — generate AI orientation context
+3. Run \`paradigm util beacon\` — generate AI orientation context
 4. Run \`paradigm doctor\` — verify setup
 5. Start a Claude Code session — the MCP tools and hooks are ready
 
@@ -670,7 +670,7 @@ export async function initCommand(options: InitOptions) {
     if (stat.isFile()) {
       if (!options.force) {
         console.log(chalk.yellow('  ⚠ Legacy .paradigm file found.'));
-        console.log(chalk.gray('    Run `paradigm upgrade --all` to migrate.\n'));
+        console.log(chalk.gray('    Run `paradigm migrate` to migrate.\n'));
         return;
       }
       fs.unlinkSync(paradigmDir);
@@ -774,7 +774,7 @@ export async function initCommand(options: InitOptions) {
     } catch (error) {
       // Graceful failure - warn but don't block init
       spinner.warn(chalk.yellow('Could not create scan index: ' + (error as Error).message));
-      console.log(chalk.gray('    Run `paradigm index` manually after adding .purpose files'));
+      console.log(chalk.gray('    Run `paradigm reindex` manually after adding .purpose files'));
     }
   }
 

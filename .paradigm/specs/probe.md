@@ -83,7 +83,7 @@ The probe index at `.paradigm/probe-index.json` contains:
 
 Generate or update with:
 ```bash
-paradigm index
+paradigm reindex
 ```
 
 ---
@@ -176,7 +176,7 @@ Once results are returned, users can:
 
 ```bash
 # Regenerate probe index
-paradigm index
+paradigm reindex
 
 # Watch for changes and auto-update
 paradigm watch

@@ -63,4 +63,4 @@ This project provides an `llms.txt` file at the repository root — a plain-text
 of the project optimized for LLM consumption. It includes symbols, key files, flows,
 gates, and conventions.
 
-Regenerate with: `paradigm sync-llms`
+Regenerate with: `paradigm util sync-llms`

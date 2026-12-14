@@ -51,7 +51,7 @@ export const SESSION_MARKERS: readonly string[] = Object.freeze([
 
 /**
  * Generated state (paths relative to `.paradigm/`): rebuilt from sources by
- * `paradigm index`, the MCP server (paradigm_reindex, the live index) or the
+ * `paradigm reindex`, the MCP server (paradigm_reindex, the live index) or the
  * hooks, plus the machine-churn event logs. Authored content and learning
  * records stay committed: config.yaml, decisions/, lore/entries/, specs/,
  * docs/ (including the hand-written docs .index.yaml files), roster, habits,
@@ -103,7 +103,7 @@ export function sessionMarkersBlock(): string {
   return [
     BEGIN,
     ...SESSION_MARKERS.map((m) => `/${m}`),
-    '# generated state: rebuilt by `paradigm index` / the MCP server, never committed.',
+    '# generated state: rebuilt by `paradigm reindex` / the MCP server, never committed.',
     '# machine telemetry below now goes to the machine home; legacy repo learning logs',
     '# (verdicts, nominations, ...) are frozen, still read, and not listed: new rows go to the user home',
     ...GENERATED_STATE.map((m) => `/${m}`),

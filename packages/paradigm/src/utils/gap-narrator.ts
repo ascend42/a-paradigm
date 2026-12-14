@@ -182,7 +182,7 @@ const TEMPLATES: Record<CheckType, (result: CheckResult) => string> = {
     return (
       `${target}${ageText} is stale. The scan index drives context injection, navigator, and ripple analysis. ` +
       `When the index is out of date, agents work from stale symbol maps and may miss recently added ` +
-      `components or references. Fix: run paradigm_reindex (or "paradigm index") to regenerate the index.`
+      `components or references. Fix: run paradigm_reindex (or "paradigm reindex") to regenerate the index.`
     );
   },
 };

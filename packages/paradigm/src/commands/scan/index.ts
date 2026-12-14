@@ -1,5 +1,7 @@
 /**
- * paradigm index - Generate scan index for visual discovery
+ * Internal scan-index builder used by init, shift and workspace (not a CLI
+ * command since 8.3.0: `paradigm reindex` is the command, and `paradigm reindex`
+ * is its deprecated alias). Also exports the flow-index helpers.
  */
 
 import * as fs from 'fs';
@@ -13,7 +15,6 @@ import {
   serializeScanIndex,
   type ScanIndex
 } from '@a-company/probe-core';
-import { parseHorizonConfig } from '../../core/legacy-config.js';
 import { generateNavigator } from './navigator.js';
 import { cliBuildGraphState } from '../graph.js';
 
@@ -67,7 +68,7 @@ export async function indexCommand(targetPath: string | undefined, options: Inde
     if (fs.existsSync(configPath) && fs.statSync(configPath).isFile()) {
       try {
         const content = fs.readFileSync(configPath, 'utf8');
-        const config = parseHorizonConfig(content);
+        const config = yaml.load(content);
         const typedConfig = config as unknown as Record<string, unknown>;
         // Extract scan config if present
         scanConfig = typedConfig.scan as typeof scanConfig;

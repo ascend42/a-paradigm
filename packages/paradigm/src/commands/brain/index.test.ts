@@ -247,7 +247,7 @@ describe('paradigm brain CLI', () => {
     stdout = '';
     await scanCommand({});
     expect(stdout).toContain("1 link to code couldn't be checked");
-    expect(stdout).toContain('paradigm index');
+    expect(stdout).toContain('paradigm reindex');
   });
 
   it('auto-paused suggestions: status and suggest say "paused (too many dismissed)"', async () => {

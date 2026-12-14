@@ -321,10 +321,10 @@ Instead of reading large context files, query Paradigm CLI on-demand for fresh, 
 | Before doing this... | Run this command |
 |---------------------|------------------|
 | Modifying a symbol | \`paradigm ripple #symbol --json\` |
-| Debugging an error | \`paradigm echo ERROR_CODE --json\` |
-| Starting a session | \`paradigm thread --json\` |
-| Understanding relationships | \`paradigm constellation\` |
-| Getting oriented | \`paradigm beacon --json\` |
+| Debugging an error | \`paradigm util echo ERROR_CODE --json\` |
+| Starting a session | \`paradigm util thread --json\` |
+| Understanding relationships | \`paradigm util constellation\` |
+| Getting oriented | \`paradigm util beacon --json\` |
 
 ## Query Patterns
 
@@ -341,7 +341,7 @@ paradigm ripple #checkout --json
 
 \`\`\`bash
 # Look up error context
-paradigm echo AUTH_REQUIRED --json
+paradigm util echo AUTH_REQUIRED --json
 
 # Then check ripple effects of the related symbol
 paradigm ripple ^authenticated --json
@@ -351,10 +351,10 @@ paradigm ripple ^authenticated --json
 
 \`\`\`bash
 # Check previous session context
-paradigm thread --json
+paradigm util thread --json
 
 # Quick orientation
-paradigm beacon --json
+paradigm util beacon --json
 \`\`\`
 
 ### Querying Constellation

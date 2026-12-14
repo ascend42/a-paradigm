@@ -360,7 +360,7 @@ After completing a task, run:
 ```bash
 paradigm doctor          # Check for issues
 paradigm scan            # Rebuild index
-paradigm beacon          # See updated symbols
+paradigm util beacon          # See updated symbols
 ```
 
 ---

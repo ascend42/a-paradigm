@@ -1,5 +1,5 @@
 /**
- * paradigm echo - Error-to-symbol mapping
+ * paradigm util echo - Error-to-symbol mapping
  * 
  * Looks up error codes in .paradigm/echoes.yaml to find the
  * related symbols and resolution hints.
@@ -34,7 +34,7 @@ interface EchoesData {
 
 const ECHOES_TEMPLATE = `# Echoes - Error to Symbol Mapping
 # When errors occur, they echo back to their source symbol.
-# Run \`paradigm echo ERROR_CODE\` to look up context.
+# Run \`paradigm util echo ERROR_CODE\` to look up context.
 
 version: "1.0"
 
@@ -176,7 +176,7 @@ export async function echoCommand(errorCode: string, targetPath?: string, option
     }
     log.command('echo').warn('No echoes.yaml found');
     console.log(chalk.yellow('\n📢 No echoes.yaml found.\n'));
-    console.log(chalk.gray('  Run `paradigm echo --init` to create one.\n'));
+    console.log(chalk.gray('  Run `paradigm util echo init` to create one.\n'));
     return;
   }
 
@@ -289,7 +289,7 @@ export async function echoInitCommand(targetPath?: string, options: EchoOptions 
   if (!options.quiet) {
     console.log(chalk.green('\n✓ Created .paradigm/echoes.yaml\n'));
     console.log(chalk.gray('  Edit this file to add error-to-symbol mappings.'));
-    console.log(chalk.gray('  Then use `paradigm echo ERROR_CODE` to look them up.\n'));
+    console.log(chalk.gray('  Then use `paradigm util echo ERROR_CODE` to look them up.\n'));
   }
 }
 
@@ -303,7 +303,7 @@ export async function echoListCommand(targetPath?: string, _options: EchoOptions
 
   if (!fs.existsSync(echoesPath)) {
     console.log(chalk.yellow('\n📢 No echoes.yaml found.\n'));
-    console.log(chalk.gray('  Run `paradigm echo --init` to create one.\n'));
+    console.log(chalk.gray('  Run `paradigm util echo init` to create one.\n'));
     return;
   }
 

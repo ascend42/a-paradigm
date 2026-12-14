@@ -186,12 +186,12 @@ export function registerUtilCommands(program: Command): void {
 
   utilProbeCmd
     .command('index [path]')
-    .description('Generate probe index (alias for `paradigm index`)')
-    .option('-o, --output <path>', 'Output path for probe-index.json')
+    .description('Rebuild the probe (scan) index — same as `paradigm reindex`')
+    .option('--json', 'Output the rebuild summary as JSON')
     .option('-q, --quiet', 'Suppress output')
     .action(async (path, options) => {
       tracker.debug('util probe index invoked', { path });
-      const { indexCommand } = await import('../probe/index.js');
-      await indexCommand(path, options);
+      const { reindexCommand } = await import('../reindex/index.js');
+      await reindexCommand(path, options);
     });
 }

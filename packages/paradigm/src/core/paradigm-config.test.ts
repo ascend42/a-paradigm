@@ -124,7 +124,7 @@ describe('getDefaultParadigmConfig', () => {
     //   1. missing `project` (schema error)
     //   2. unrecognized top-level `scan` key (schema warning)
     // Both should now be absent. The default factory is the source of truth
-    // for `paradigm cursorrules --init`, so its output must be schema-clean.
+    // for the old `paradigm cursorrules --init` (removed in 8.3.0), so its output must be schema-clean.
     const config = getDefaultParadigmConfig('regression-project');
     const yamlContent = serializeParadigmConfig(config);
     const result = validateConfig(yamlContent);

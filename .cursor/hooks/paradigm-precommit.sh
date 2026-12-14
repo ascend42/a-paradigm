@@ -27,11 +27,11 @@ if [ ! -d ".paradigm" ]; then
   exit 0
 fi
 
-# Run paradigm index --quiet (the existing CLI command)
+# Run paradigm reindex --quiet (the existing CLI command)
 if command -v paradigm >/dev/null 2>&1; then
-  paradigm index --quiet 2>/dev/null || true
+  paradigm reindex --quiet 2>/dev/null || true
 elif command -v npx >/dev/null 2>&1; then
-  npx paradigm index --quiet 2>/dev/null || true
+  npx paradigm reindex --quiet 2>/dev/null || true
 fi
 
 # Stage the rebuilt files if they exist

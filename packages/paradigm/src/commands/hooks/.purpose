@@ -94,7 +94,7 @@ components:
       the project-level `paradigm hooks install --claude-code` (.claude/settings.json).
       Fresh-clone rebuild (T-2026-10-28-002): when .paradigm/scan-index.json or
       navigator.yaml is missing (generated state is gitignored by
-      #session-markers-gitignore) it starts `paradigm index --quiet` through
+      #session-markers-gitignore) it starts `paradigm reindex --quiet` through
       #paradigm-resolve, fully detached; cursor-session-start.sh does the same.
     type: hook
     file: scripts/claude-code-session-start.sh

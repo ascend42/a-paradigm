@@ -31,7 +31,7 @@ export interface ThreadData {
 
 const THREAD_TEMPLATE = `# Thread - Session Continuity
 
-> Pass context between AI agent sessions. Updated by \`paradigm thread save\`.
+> Pass context between AI agent sessions. Updated by \`paradigm util thread save\`.
 
 ## Last Session: {timestamp}
 
@@ -45,8 +45,8 @@ const THREAD_TEMPLATE = `# Thread - Session Continuity
 {breadcrumbs}
 
 ---
-*Run \`paradigm thread save "message"\` to update*
-*Run \`paradigm thread clear\` to reset*
+*Run \`paradigm util thread save "message"\` to update*
+*Run \`paradigm util thread clear\` to reset*
 `;
 
 /** Get configurable thread trail limit from config, default 10 */
@@ -181,7 +181,7 @@ export async function threadShowCommand(targetPath?: string, options: ThreadOpti
       return;
     }
     console.log(chalk.yellow('\n📜 No thread found.\n'));
-    console.log(chalk.gray('  Run `paradigm thread save "message"` to start a thread.\n'));
+    console.log(chalk.gray('  Run `paradigm util thread save "message"` to start a thread.\n'));
     return;
   }
 
@@ -307,7 +307,7 @@ export async function threadTodoCommand(task: string, targetPath?: string, optio
   // session-handoff narrative only.
   if (!options.quiet) {
     console.log(chalk.yellow(
-      '\n⚠ `paradigm thread todo` is deprecated. Use `paradigm task add` instead —\n' +
+      '\n⚠ `paradigm util thread todo` is deprecated. Use `paradigm task add` instead —\n' +
       '  thread is now session-handoff narrative only. (Import existing loose ends\n' +
       '  with `paradigm task add --from-thread`.)\n',
     ));

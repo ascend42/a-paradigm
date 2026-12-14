@@ -59,7 +59,7 @@ features:
       - '#template-copier'
       - '#detection-engine'
   setup-command:
-    description: Interactive setup wizard for new projects
+    description: (Deprecated since 8.3.0) Legacy setup wizard that writes the v1 .paradigm file layout. Prints a warn() deprecation pointing at paradigm shift, then still runs. No longer writes .cursorrules (paradigm sync cursor owns Cursor rules).
     type: command
     components:
       - '#setup-wizard'
@@ -70,11 +70,6 @@ features:
       - '#migration-detector'
       - '#migration-runner'
       - '#migration-registry'
-  upgrade-command:
-    description: (Deprecated) Patch existing projects with new features — use migrate-command instead
-    type: command
-    components:
-      - '#upgrade-handler'
   doctor-command:
     description: Health check and diagnostics for Paradigm setup. Includes clarification marker scanning, context audit (9 checks including config schema validation and purpose file health), and AI instruction file quality.
     type: command
@@ -166,11 +161,6 @@ features:
     type: command
     components:
       - '#sync-llms-handler'
-  cursorrules-command:
-    description: Generate .cursorrules from .paradigm config
-    type: command
-    components:
-      - '#cursorrules-handler'
   watch-command:
     description: Watch for changes and auto-sync configuration
     type: command

@@ -303,7 +303,7 @@ This project provides an `llms.txt` file at the repository root — a plain-text
 of the project optimized for LLM consumption. It includes symbols, key files, flows,
 gates, and conventions.
 
-Regenerate with: `paradigm sync-llms`
+Regenerate with: `paradigm util sync-llms`
 
 ## When to Update Paradigm Files
 
@@ -318,7 +318,7 @@ Regenerate with: `paradigm sync-llms`
 |---------|-------------|
 | `paradigm init` | Initialize Paradigm in a project |
 | `paradigm sync` | Regenerate IDE instruction files |
-| `paradigm index` | Generate scan index |
+| `paradigm reindex` | Generate scan index |
 | `paradigm doctor` | Health check |
 | `paradigm status` | Show project status |
 | `paradigm watch` | Auto-sync on changes |
