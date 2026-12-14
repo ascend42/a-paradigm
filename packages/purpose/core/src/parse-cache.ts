@@ -26,8 +26,8 @@ import * as fs from 'fs';
 import * as path from 'path';
 import { createHash } from 'crypto';
 import type { PurposeFile } from './types.js';
-import { parseRawPurposeFileContent } from './parser.js';
-import { findPurposeFiles, type ParsedPurposeFile, type FindPurposeFilesOptions } from './aggregator.js';
+import { parseRawPurposeFileContent, type PurposeParseFailure } from './parser.js';
+import { findPurposeFiles, reportPurposeParseFailure, type ParsedPurposeFile, type GetAllPurposeFilesOptions } from './aggregator.js';
 
 /**
  * Files modified this recently are never trusted on (mtime, size) alone: two
@@ -142,12 +142,14 @@ export class PurposeParseCache {
 /**
  * Parse an already-discovered, already-ORDERED list of .purpose files through
  * the cache. Output order === input order. Mirrors getAllPurposeFiles: files
- * whose parse yields `data === null` are skipped; schema warnings are reported
+ * whose parse yields `data === null` are left out and reported (to `failures`,
+ * else stderr); schema warnings are reported
  * once, when the file is actually (re)parsed.
  */
 export function parsePurposeFilesCached(
   files: readonly string[],
   cache: PurposeParseCache,
+  failures?: PurposeParseFailure[],
 ): ParsedPurposeFile[] {
   const parsed: ParsedPurposeFile[] = [];
   for (const filePath of files) {
@@ -157,6 +159,9 @@ export function parsePurposeFilesCached(
       if (fresh && errors.length > 0) {
         console.warn(`Warnings parsing ${filePath}:`, errors);
       }
+    } else {
+      // Reported on every call, cached or fresh: a broken file stays visible.
+      reportPurposeParseFailure({ filePath, errors }, failures);
     }
   }
   return parsed;
@@ -171,8 +176,9 @@ export function parsePurposeFilesCached(
 export async function getAllPurposeFilesCached(
   rootDir: string,
   cache: PurposeParseCache,
-  options: FindPurposeFilesOptions = {},
+  options: GetAllPurposeFilesOptions = {},
 ): Promise<ParsedPurposeFile[]> {
-  const files = await findPurposeFiles(rootDir, options);
-  return parsePurposeFilesCached(files, cache);
+  const { failures, ...findOptions } = options;
+  const files = await findPurposeFiles(rootDir, findOptions);
+  return parsePurposeFilesCached(files, cache, failures);
 }

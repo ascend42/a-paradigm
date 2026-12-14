@@ -5,7 +5,9 @@ components:
     description: >-
       paradigm lint (lint.ts): validates .purpose files with purpose-core (YAML, schema, semantic warnings), with
       --fix, --strict, --json and --auto-populate. --json and --quiet print no logger start line, so --json stdout is
-      one JSON document. A file repaired by --fix is always listed with [fixed]. Tests: tests/lint-command.test.ts.
+      one JSON document. A file repaired by --fix is always listed with [fixed]. An unquoted list item made only of a prefixed
+      symbol name is a parse error from the shared purpose-core rule (T-2026-12-14-001); --fix quotes it in place
+      (quoteBareSymbolItems) without re-serializing. Tests: tests/lint-command.test.ts.
     tags: [cli, lint]
   habits-command:
     description: >-

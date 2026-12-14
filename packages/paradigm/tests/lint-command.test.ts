@@ -276,25 +276,34 @@ describe('paradigm lint --auto-populate', () => {
   });
 });
 
-describe('paradigm lint: strict-YAML gap (T-2026-12-14-001)', () => {
+describe('paradigm lint: one parse rule (T-2026-12-14-001)', () => {
   // A block-list item `- !order-placed` is a YAML tag to a strict parser. The
-  // purpose-core pre-processor quotes it before parsing, so lint accepts it.
+  // shared purpose-core parse now rejects that undocumented form with a
+  // quoting hint, so lint agrees with js-yaml instead of accepting the file.
   const LENIENT = 'description: x\ncomponents:\n  checkout:\n    description: y\n    signals:\n      - !order-placed\n';
 
-  it('current behaviour: lint accepts a file that js-yaml rejects', async () => {
+  it('T-2026-12-14-001: lint reports a .purpose file that strict YAML rejects', async () => {
     write('src/.purpose', LENIENT);
     expect(() => yaml.load(LENIENT)).toThrow();
     await runLint(root, { json: true });
     const res = jsonOut();
-    expect(res.files[0].errors).toEqual([]);
-    expect(res.files[0].valid).toBe(true);
-    expect(exitCode).toBe(0);
+    expect(res.files[0].valid).toBe(false);
+    expect(res.files[0].errors[0].message).toContain('Unquoted symbol list item "- !order-placed"');
+    expect(res.files[0].errors[0].line).toBe(6);
+    expect(exitCode).toBe(1);
   });
 
-  it.skip('T-2026-12-14-001: lint reports a .purpose file that strict YAML rejects', async () => {
-    write('src/.purpose', LENIENT);
+  it('--fix quotes the bare item in place and the file then parses strictly', async () => {
+    const file = write('src/.purpose', LENIENT);
+    await runLint(root, { fix: true });
+    const fixed = fs.readFileSync(file, 'utf8');
+    expect(fixed).toBe(LENIENT.replace('- !order-placed', '- "!order-placed"'));
+    expect(() => yaml.load(fixed)).not.toThrow();
+  });
+
+  it('still accepts the documented column-0 symbol-key sugar', async () => {
+    write('src/.purpose', 'description: x\n#checkout:\n  description: y\n  signals: ["!order-placed"]\n');
     await runLint(root, { json: true });
-    expect(jsonOut().files[0].valid).toBe(false);
-    expect(exitCode).toBe(1);
+    expect(jsonOut().files[0].errors).toEqual([]);
   });
 });

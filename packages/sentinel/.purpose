@@ -14,25 +14,25 @@ description: |
 # are declared dependencies, so the installed copies are the ones npm audit sees. Each config records its inlined
 # inputs in .bundle-inputs/ (scripts/record-bundle-inputs.mjs) for audit-shipped --dist.
 
-#IncidentStorage:
+"#IncidentStorage":
   description: SQLite-based storage for incidents, patterns, and resolutions. Ids from node:crypto randomUUID (no uuid dependency). Callers await ensureReady() before the first query. A stored pattern read back always has pattern.symbols (defaulted to {}), since seeds and imports may match on error text alone.
   tags: [feature, persistence]
   anchors:
     - src/storage.ts:1-500
   signals:
-    - !incident-recorded
-    - !incident-resolved
+    - "!incident-recorded"
+    - "!incident-resolved"
 
-#PatternMatcher:
+"#PatternMatcher":
   description: Matches incoming incidents to known failure patterns using symbolic criteria
   tags: [feature, ml]
   anchors:
     - src/matcher.ts:1-200
   signals:
-    - !pattern-matched
-    - !pattern-confidence-updated
+    - "!pattern-matched"
+    - "!pattern-confidence-updated"
 
-#SeedPatternLoader:
+"#SeedPatternLoader":
   description: >-
     Built-in failure patterns (src/seeds/universal-patterns.json, paradigm-patterns.json). loader.ts imports the JSON,
     so tsup inlines it into sentinel's dist and into paradigm's bundle; nothing reads the files from disk at runtime
@@ -42,39 +42,39 @@ description: |
   anchors:
     - src/seeds/loader.ts
 
-#IncidentEnricher:
+"#IncidentEnricher":
   description: Enriches incidents with symbol descriptions and context from the project index
   tags: [feature]
   anchors:
     - src/enricher.ts:1-150
 
-#IncidentGrouper:
+"#IncidentGrouper":
   description: Groups similar incidents by common symbols and error patterns
   tags: [feature]
   anchors:
     - src/grouper.ts:1-250
 
-#StatisticsEngine:
+"#StatisticsEngine":
   description: Calculates incident statistics, pattern effectiveness, and symbol health metrics
   tags: [feature, analytics]
   anchors:
     - src/stats.ts:1-300
 
-#PatternSuggester:
+"#PatternSuggester":
   description: Suggests new patterns from clustered incidents for human review
   tags: [feature, ml]
   anchors:
     - src/suggester.ts:1-350
   signals:
-    - !pattern-suggested
+    - "!pattern-suggested"
 
-#TimelineBuilder:
+"#TimelineBuilder":
   description: Builds flow timelines showing gate/signal sequence leading to failure
   tags: [feature]
   anchors:
     - src/timeline.ts:1-150
 
-#SentinelServer:
+"#SentinelServer":
   description: Express server exposing REST API for incident and pattern management
   tags: [feature, api]
   anchors:
@@ -82,48 +82,48 @@ description: |
   gates:
     - ^api-authenticated
 
-#SentinelUI:
+"#SentinelUI":
   description: React application for visualizing incidents, patterns, and codebase symbols
   tags: [feature, ui]
   anchors:
     - ui/src/App.tsx:1-150
   components:
-    - #CanvasView
-    - #GridView
-    - #ListView
-    - #PropertiesPanel
+    - "#CanvasView"
+    - "#GridView"
+    - "#ListView"
+    - "#PropertiesPanel"
 
-#CanvasView:
+"#CanvasView":
   description: Interactive canvas for dragging and connecting symbol nodes
   tags: [ui]
   anchors:
     - ui/src/components/Canvas/Canvas.tsx:1-100
 
-#GridView:
+"#GridView":
   description: Column-based view grouping symbols by type
   tags: [ui]
   anchors:
     - ui/src/components/Views/GridView.tsx:1-127
 
-#ListView:
+"#ListView":
   description: Sortable table view of all symbols
   tags: [ui]
   anchors:
     - ui/src/components/Views/ListView.tsx:1-129
 
-#PropertiesPanel:
+"#PropertiesPanel":
   description: Side panel for editing symbol properties, tags, and viewing references
   tags: [ui]
   anchors:
     - ui/src/components/Panel/PropertiesPanel.tsx:1-348
 
-#sentinel-sdk:
+"#sentinel-sdk":
   description: Unified Sentinel SDK — TypeScript client for sending structured logs, metrics, and traces to Sentinel with batching, ring buffer, auto-retry, and graceful degradation. See also #SentinelRustClient in sentinel-rs for the Rust variant.
   tags: [feature, sdk]
   components:
     - '#SentinelClient'
 
-#SentinelClient:
+"#SentinelClient":
   description: Lightweight JS/TS client SDK for sending structured logs, metrics, and traces to the Sentinel server with batching, ring buffer, auto-retry, and graceful degradation. Session, trace and span ids come from globalThis.crypto.randomUUID (Web Crypto, so it works in Node and browsers; no uuid dependency).
   tags: [sdk, client]
   anchors:
@@ -135,20 +135,20 @@ description: |
     - POST /api/services
     - POST /api/state
 
-#GitHistoryLoader:
+"#GitHistoryLoader":
   description: Loads commit history (limit, since), changed files and inferred symbols per commit, and the .purpose symbols at a commit, via simple-git 4. Tested against a real temp repo in src/server/loaders/git.test.ts.
   tags: [feature, git]
   anchors:
     - src/server/loaders/git.ts
 
-#SchemaRegistry:
+"#SchemaRegistry":
   description: Schema-driven event registry — applications register event schemas, Sentinel ingests/stores/queries any structured event data
   tags: [feature, observability]
   anchors:
     - src/schema/types.ts:1-50
     - src/storage.ts:2545-2620
 
-#EventsStore:
+"#EventsStore":
   description: Generic event storage with scope-aware querying, causality tracking, and batch ingestion
   tags: [feature, persistence]
   anchors:
@@ -159,7 +159,7 @@ description: |
     - GET /api/events/scopes
     - GET /api/events/scope/:value
 
-#EventsView:
+"#EventsView":
   description: Schema-adaptive event viewer with scope navigation, category filters, and real-time WebSocket updates
   tags: [feature, ui]
   anchors:
@@ -170,50 +170,50 @@ description: |
     - '#CategoryFilters'
     - '#EventTable'
 
-#SchemaSelector:
+"#SchemaSelector":
   description: Dropdown that picks the active event schema
   tags: [ui]
   anchors:
     - ui/src/views/EventsView.tsx:92-128
 
-#ScopeNavigator:
+"#ScopeNavigator":
   description: Navigates the scope values of the selected schema
   tags: [ui]
   anchors:
     - ui/src/views/EventsView.tsx:129-171
 
-#CategoryFilters:
+"#CategoryFilters":
   description: Toggles event categories of the selected schema
   tags: [ui]
   anchors:
     - ui/src/views/EventsView.tsx:172-218
 
-#EventTable:
+"#EventTable":
   description: Resizable event table for the selected schema, with live updates
   tags: [ui]
   anchors:
     - ui/src/views/EventsView.tsx:268-402
 
-#BuiltinParadigmSchema:
+"#BuiltinParadigmSchema":
   description: Built-in schema declaration for Paradigm's existing log/metric/trace types (informational)
   tags: [feature, builtin]
   anchors:
     - src/schema/builtin-paradigm.ts:1-150
 
-#SymphonySchema:
+"#SymphonySchema":
   description: Built-in schema declaration for Symphony agent-to-agent messaging events — 19 event types across 6 categories (dialogue, action, outcome, system, lifecycle, transfer) scoped by threadId
   type: schema
   tags: [feature, builtin, symphony]
   anchors:
     - src/schema/builtin-symphony.ts:1-315
   signals:
-    - !note-received-live
+    - "!note-received-live"
 
 # ============================================
 # Flows ($)
 # ============================================
 
-$incident-triage:
+"$incident-triage":
   description: Complete flow from incident recording to resolution suggestion
   tags: [critical]
   steps:
@@ -223,7 +223,7 @@ $incident-triage:
     - "#IncidentGrouper"      # Group with similar
     - "#PatternSuggester"     # Suggest new patterns
 
-$pattern-lifecycle:
+"$pattern-lifecycle":
   description: Pattern creation through confidence validation
   steps:
     - "Create pattern from suggestion or manual input"
@@ -232,7 +232,7 @@ $pattern-lifecycle:
     - "#StatisticsEngine"     # Calculate confidence
     - "!pattern-confidence-updated"
 
-$resolution-flow:
+"$resolution-flow":
   description: Incident investigation and resolution tracking
   steps:
     - "Investigate incident"
@@ -241,7 +241,7 @@ $resolution-flow:
     - "!incident-resolved"
     - "Track for recurrence"
 
-$symphony-conversation:
+"$symphony-conversation":
   description: End-to-end flow for live Symphony conversation rendering — MCP emits event, Sentinel stores, WebSocket pushes, UI renders
   tags: [symphony, real-time]
   steps:
@@ -256,7 +256,7 @@ $symphony-conversation:
 # Gates (^)
 # ============================================
 
-^api-authenticated:
+"^api-authenticated":
   description: API requests require authentication when auth is configured
   tags: [security]
   anchors:
@@ -269,7 +269,7 @@ $symphony-conversation:
 # Signals (!)
 # ============================================
 
-!incident-recorded:
+"!incident-recorded":
   description: Emitted when a new incident is recorded in storage
   tags: [audit]
   payload:
@@ -277,14 +277,14 @@ $symphony-conversation:
     timestamp: ISO8601
     symbols: object
 
-!pattern-matched:
+"!pattern-matched":
   description: Emitted when an incident matches a known failure pattern
   payload:
     incidentId: string
     patternId: string
     confidence: number
 
-!incident-resolved:
+"!incident-resolved":
   description: Emitted when an incident is marked as resolved
   tags: [audit]
   payload:
@@ -292,14 +292,14 @@ $symphony-conversation:
     patternId: string?
     commitHash: string?
 
-!pattern-confidence-updated:
+"!pattern-confidence-updated":
   description: Emitted when pattern confidence score is recalculated
   payload:
     patternId: string
     oldScore: number
     newScore: number
 
-!pattern-suggested:
+"!pattern-suggested":
   description: Emitted when AI suggests a new pattern from incident clusters
   payload:
     suggestion: object
@@ -309,7 +309,7 @@ $symphony-conversation:
 # Aspects (~)
 # ============================================
 
-~symbolic-context-required:
+"~symbolic-context-required":
   description: All incidents MUST include at least one Paradigm symbol for triage to work
   tags: [compliance]
   anchors:
@@ -322,7 +322,7 @@ $symphony-conversation:
     cannot be effectively triaged. The SymbolicContext interface requires at
     least one symbol to be present.
 
-~confidence-tracking:
+"~confidence-tracking":
   description: All pattern matches must update pattern confidence metrics
   tags: [compliance]
   anchors:
@@ -339,7 +339,7 @@ $symphony-conversation:
 
 # ── Storage Aspects ──────────────────────────────────────────────
 
-~schema-version-5:
+"~schema-version-5":
   description: SQLite schema is versioned at v5 with sequential migration support (v1->v2->v3->v4->v5). v5 adds schemas and events tables for schema-driven observability.
   category: invariant
   severity: critical
@@ -350,7 +350,7 @@ $symphony-conversation:
   applies-to:
     - "#IncidentStorage"
 
-~incident-id-format-inc-nnn:
+"~incident-id-format-inc-nnn":
   description: Incident IDs use sequential format INC-NNN (zero-padded to 3 digits), derived from an in-memory counter
   category: invariant
   severity: high
@@ -360,7 +360,7 @@ $symphony-conversation:
   applies-to:
     - "#IncidentStorage"
 
-~default-pattern-confidence-50:
+"~default-pattern-confidence-50":
   description: New patterns start with a default confidence score of 50, 0 matches, 0 resolved, 0 recurred
   category: configuration
   severity: medium
@@ -371,7 +371,7 @@ $symphony-conversation:
     - "#IncidentStorage"
     - "#PatternMatcher"
 
-~confidence-score-adjustment-rules:
+"~confidence-score-adjustment-rules":
   description: Confidence score adjusts +2 on resolution (max 100), -5 on recurrence (min 10)
   category: rule
   severity: high
@@ -382,7 +382,7 @@ $symphony-conversation:
     - "#IncidentStorage"
     - "#PatternMatcher"
 
-~sqlite-write-after-mutation:
+"~sqlite-write-after-mutation":
   description: Every mutation (insert, update, delete) calls save() to persist the in-memory SQLite database to disk
   category: invariant
   severity: critical
@@ -393,7 +393,7 @@ $symphony-conversation:
   applies-to:
     - "#IncidentStorage"
 
-~db-path-env-resolution:
+"~db-path-env-resolution":
   description: Database path resolved via SENTINEL_DATA_DIR, then PARADIGM_DATA_DIR, then .paradigm/sentinel/sentinel.db
   category: configuration
   severity: medium
@@ -403,7 +403,7 @@ $symphony-conversation:
   applies-to:
     - "#IncidentStorage"
 
-~log-pruning-oldest-first:
+"~log-pruning-oldest-first":
   description: Log pruning deletes oldest entries first (ORDER BY timestamp ASC) when count exceeds maxLogs
   category: rule
   severity: medium
@@ -413,7 +413,7 @@ $symphony-conversation:
   applies-to:
     - "#IncidentStorage"
 
-~app-state-latest-wins:
+"~app-state-latest-wins":
   description: App state uses UPSERT (latest-wins) per service+session composite key
   category: decision
   severity: medium
@@ -424,7 +424,7 @@ $symphony-conversation:
   applies-to:
     - "#IncidentStorage"
 
-~bidirectional-incident-linking:
+"~bidirectional-incident-linking":
   description: Linking incidents creates references in both directions automatically
   category: rule
   severity: low
@@ -436,7 +436,7 @@ $symphony-conversation:
 
 # ── Matcher Aspects ──────────────────────────────────────────────
 
-~match-score-cap-100:
+"~match-score-cap-100":
   description: Pattern match scores are capped at 100 with weighted categories — symbols max 50, error text max 25, missing signals max 25
   category: constraint
   severity: high
@@ -446,7 +446,7 @@ $symphony-conversation:
   applies-to:
     - "#PatternMatcher"
 
-~min-match-score-30:
+"~min-match-score-30":
   description: Default minimum match score threshold is 30; matches below this are discarded
   category: configuration
   severity: medium
@@ -456,7 +456,7 @@ $symphony-conversation:
   applies-to:
     - "#PatternMatcher"
 
-~max-match-results-5:
+"~max-match-results-5":
   description: Pattern matcher returns at most 5 results by default, sorted by confidence descending
   category: configuration
   severity: low
@@ -467,7 +467,7 @@ $symphony-conversation:
   applies-to:
     - "#PatternMatcher"
 
-~confidence-boost-formula:
+"~confidence-boost-formula":
   description: When boostConfidence is enabled, final confidence = score * (0.5 + 0.5 * patternConfidence/100)
   category: rule
   severity: medium
@@ -477,7 +477,7 @@ $symphony-conversation:
   applies-to:
     - "#PatternMatcher"
 
-~wildcard-symbol-matching:
+"~wildcard-symbol-matching":
   description: Symbol matching supports wildcards — prefix (foo*), suffix (*bar), interior (foo*bar), and universal (*)
   category: rule
   severity: medium
@@ -487,7 +487,7 @@ $symphony-conversation:
   applies-to:
     - "#PatternMatcher"
 
-~symbol-score-exact-10-wildcard-5-array-7:
+"~symbol-score-exact-10-wildcard-5-array-7":
   description: Symbol matching scoring — exact match = 10pts, wildcard match = 5pts, array-any match = 7pts
   category: rule
   severity: medium
@@ -497,7 +497,7 @@ $symphony-conversation:
   applies-to:
     - "#PatternMatcher"
 
-~environment-filter-precheck:
+"~environment-filter-precheck":
   description: Patterns with environment filters are skipped before scoring if incident environment does not match
   category: rule
   severity: medium
@@ -510,7 +510,7 @@ $symphony-conversation:
 
 # ── Grouper Aspects ──────────────────────────────────────────────
 
-~similarity-threshold-0-6:
+"~similarity-threshold-0-6":
   description: Default similarity threshold for incident grouping is 0.6 (60%)
   category: configuration
   severity: medium
@@ -520,7 +520,7 @@ $symphony-conversation:
   applies-to:
     - "#IncidentGrouper"
 
-~time-decay-half-life-14d:
+"~time-decay-half-life-14d":
   description: Time-decay half-life for similarity scoring is 14 days — older incidents contribute exponentially less
   category: configuration
   severity: medium
@@ -531,7 +531,7 @@ $symphony-conversation:
   applies-to:
     - "#IncidentGrouper"
 
-~similarity-weights-with-stack:
+"~similarity-weights-with-stack":
   description: Similarity weights vary by stack availability — with stacks (symbol 0.45, error 0.25, env 0.1, stack 0.2), without stacks (symbol 0.6, error 0.3, env 0.1)
   category: rule
   severity: medium
@@ -541,7 +541,7 @@ $symphony-conversation:
   applies-to:
     - "#IncidentGrouper"
 
-~stack-fingerprint-top-10-frames:
+"~stack-fingerprint-top-10-frames":
   description: Stack trace fingerprinting normalizes and compares only the top 10 frames, stripping line numbers, column numbers, and absolute paths
   category: rule
   severity: low
@@ -551,7 +551,7 @@ $symphony-conversation:
   applies-to:
     - "#IncidentGrouper"
 
-~group-join-threshold-50pct:
+"~group-join-threshold-50pct":
   description: An incident joins an existing group if it matches >= 50% of common symbols OR any common error pattern
   category: rule
   severity: medium
@@ -561,7 +561,7 @@ $symphony-conversation:
   applies-to:
     - "#IncidentGrouper"
 
-~common-error-pattern-60pct-majority:
+"~common-error-pattern-60pct-majority":
   description: Error words appearing in >= 60% of grouped incidents are extracted as common patterns (max 5 words)
   category: rule
   severity: low
@@ -571,7 +571,7 @@ $symphony-conversation:
   applies-to:
     - "#IncidentGrouper"
 
-~auto-group-min-size-3:
+"~auto-group-min-size-3":
   description: Automatic grouping (analyzeAndGroup) requires a minimum cluster size of 3 incidents by default
   category: configuration
   severity: low
@@ -583,7 +583,7 @@ $symphony-conversation:
 
 # ── Suggester Aspects ────────────────────────────────────────────
 
-~pattern-candidate-min-occurrences-3:
+"~pattern-candidate-min-occurrences-3":
   description: Pattern candidate discovery requires at least 3 resolved incidents with the same symbol signature
   category: configuration
   severity: low
@@ -593,7 +593,7 @@ $symphony-conversation:
   applies-to:
     - "#PatternSuggester"
 
-~priority-from-count-thresholds:
+"~priority-from-count-thresholds":
   description: Auto-suggested pattern priority is derived from occurrence count — >=20 critical, >=10 high, >=5 medium, else low
   category: rule
   severity: low
@@ -603,7 +603,7 @@ $symphony-conversation:
   applies-to:
     - "#PatternSuggester"
 
-~strategy-inference-keyword-heuristics:
+"~strategy-inference-keyword-heuristics":
   description: Resolution strategy is inferred from error message keywords using ordered heuristic rules (rollback, config-change, scale-up, retry, fallback, fix-data, escalate, investigate, fix-code)
   category: decision
   severity: medium
@@ -613,7 +613,7 @@ $symphony-conversation:
   applies-to:
     - "#PatternSuggester"
 
-~duplicate-pattern-guard-2-symbol-match:
+"~duplicate-pattern-guard-2-symbol-match":
   description: Pattern suggestion is skipped if an existing pattern already matches >= 2 symbols of the candidate incident
   category: rule
   severity: medium
@@ -625,7 +625,7 @@ $symphony-conversation:
 
 # ── Server Aspects ───────────────────────────────────────────────
 
-~server-default-port-3838:
+"~server-default-port-3838":
   description: Sentinel server defaults to port 3838
   category: configuration
   severity: low
@@ -635,7 +635,7 @@ $symphony-conversation:
   applies-to:
     - "#SentinelServer"
 
-~json-body-limit-5mb:
+"~json-body-limit-5mb":
   description: Express JSON body parser is configured with a 5MB limit
   category: configuration
   severity: medium
@@ -645,7 +645,7 @@ $symphony-conversation:
   applies-to:
     - "#SentinelServer"
 
-~cors-configurable-default-wildcard:
+"~cors-configurable-default-wildcard":
   description: CORS origin is configurable via serverConfig.cors, defaulting to '*' (allow all)
   category: configuration
   severity: medium
@@ -655,7 +655,7 @@ $symphony-conversation:
   applies-to:
     - "#SentinelServer"
 
-~ws-max-subscribers-256:
+"~ws-max-subscribers-256":
   description: WebSocket server enforces a maximum of 256 concurrent subscribers (configurable), rejecting excess with close code 1013
   category: constraint
   severity: high
@@ -666,7 +666,7 @@ $symphony-conversation:
   applies-to:
     - "#SentinelServer"
 
-~ws-jsonrpc-protocol:
+"~ws-jsonrpc-protocol":
   description: WebSocket messages follow JSON-RPC 2.0 style with methods ping, subscribe, query_logs
   category: decision
   severity: medium
@@ -676,7 +676,7 @@ $symphony-conversation:
   applies-to:
     - "#SentinelServer"
 
-~error-log-auto-promote-to-incident:
+"~error-log-auto-promote-to-incident":
   description: Log entries with level 'error' are automatically promoted to incidents in the incident storage
   category: rule
   severity: high
@@ -688,7 +688,7 @@ $symphony-conversation:
     - "#SentinelServer"
     - "#IncidentStorage"
 
-~log-prune-interval-100-inserts:
+"~log-prune-interval-100-inserts":
   description: Log pruning runs every 100 inserts (configurable via pruneIntervalInserts) when maxLogs > 0
   category: configuration
   severity: medium
@@ -699,7 +699,7 @@ $symphony-conversation:
   applies-to:
     - "#SentinelServer"
 
-~max-batch-size-500:
+"~max-batch-size-500":
   description: Server rejects batches exceeding maxBatchSize (default 500 entries) with HTTP 413
   category: constraint
   severity: high
@@ -710,7 +710,7 @@ $symphony-conversation:
   applies-to:
     - "#SentinelServer"
 
-~max-logs-default-10000:
+"~max-logs-default-10000":
   description: Maximum stored log entries defaults to 10000; oldest entries pruned first when exceeded
   category: configuration
   severity: medium
@@ -723,7 +723,7 @@ $symphony-conversation:
 
 # ── Auth Aspects ─────────────────────────────────────────────────
 
-~auth-permission-hierarchy:
+"~auth-permission-hierarchy":
   description: Auth permissions follow a numeric hierarchy — read=1, write=2, admin=3; a token with higher permission satisfies lower requirements
   category: rule
   severity: high
@@ -733,7 +733,7 @@ $symphony-conversation:
   applies-to:
     - "#SentinelServer"
 
-~auth-disabled-passthrough:
+"~auth-disabled-passthrough":
   description: When auth.enabled is false, all requests pass through without authentication checks
   category: rule
   severity: high
@@ -743,7 +743,7 @@ $symphony-conversation:
   applies-to:
     - "#SentinelServer"
 
-~auth-token-expiry-check:
+"~auth-token-expiry-check":
   description: Auth tokens are checked for expiry; expired tokens receive HTTP 401
   category: rule
   severity: high
@@ -755,7 +755,7 @@ $symphony-conversation:
 
 # ── Rate Limiting Aspects ────────────────────────────────────────
 
-~rate-limit-sliding-window-60s:
+"~rate-limit-sliding-window-60s":
   description: Rate limiting uses in-memory sliding window counters with a 60-second window
   category: decision
   severity: medium
@@ -766,7 +766,7 @@ $symphony-conversation:
   applies-to:
     - "#SentinelServer"
 
-~rate-limit-global-600rpm:
+"~rate-limit-global-600rpm":
   description: Global rate limit defaults to 600 requests per minute
   category: configuration
   severity: medium
@@ -776,7 +776,7 @@ $symphony-conversation:
   applies-to:
     - "#SentinelServer"
 
-~rate-limit-sampling-drop:
+"~rate-limit-sampling-drop":
   description: When samplingRate < 1.0, requests are randomly dropped (HTTP 200 with sampled=true) before rate counting
   category: rule
   severity: medium
@@ -788,7 +788,7 @@ $symphony-conversation:
 
 # ── Client SDK Aspects ───────────────────────────────────────────
 
-~client-default-url-localhost-3838:
+"~client-default-url-localhost-3838":
   description: Client SDK defaults to http://localhost:3838 as the Sentinel server URL
   category: configuration
   severity: low
@@ -798,7 +798,7 @@ $symphony-conversation:
   applies-to:
     - "#SentinelClient"
 
-~client-batch-size-50:
+"~client-batch-size-50":
   description: Client auto-flushes when log or metric buffer reaches 50 entries (configurable)
   category: configuration
   severity: medium
@@ -809,7 +809,7 @@ $symphony-conversation:
   applies-to:
     - "#SentinelClient"
 
-~client-flush-interval-5s:
+"~client-flush-interval-5s":
   description: Client runs periodic flush every 5000ms (configurable), timer is unref'd to not block Node.js shutdown
   category: configuration
   severity: medium
@@ -820,7 +820,7 @@ $symphony-conversation:
   applies-to:
     - "#SentinelClient"
 
-~client-ring-buffer-max-1000:
+"~client-ring-buffer-max-1000":
   description: Client ring buffer holds max 1000 entries (configurable); overflow drops oldest 10% and calls onDrop callback
   category: constraint
   severity: high
@@ -831,7 +831,7 @@ $symphony-conversation:
   applies-to:
     - "#SentinelClient"
 
-~client-retry-exponential-backoff-3:
+"~client-retry-exponential-backoff-3":
   description: Client retries network errors and 5xx responses up to 3 times with exponential backoff (base 1000ms) plus 0-25% jitter; 4xx errors are never retried
   category: rule
   severity: high
@@ -843,7 +843,7 @@ $symphony-conversation:
   applies-to:
     - "#SentinelClient"
 
-~client-graceful-degradation:
+"~client-graceful-degradation":
   description: Client degrades gracefully — if fetch is unavailable, returns undefined; registration is fire-and-forget; close swallows errors
   category: decision
   severity: high
@@ -855,7 +855,7 @@ $symphony-conversation:
   applies-to:
     - "#SentinelClient"
 
-~client-browser-beforeunload-flush:
+"~client-browser-beforeunload-flush":
   description: Client registers a beforeunload handler in browser environments to flush buffered entries using sendBeacon before page unload
   category: rule
   severity: medium
@@ -866,7 +866,7 @@ $symphony-conversation:
   applies-to:
     - "#SentinelClient"
 
-~client-failed-send-restore-to-buffer:
+"~client-failed-send-restore-to-buffer":
   description: On send failure, unsent log/metric entries are restored to the front of the buffer (up to maxBufferSize), excess entries trigger onDrop
   category: rule
   severity: high
@@ -879,7 +879,7 @@ $symphony-conversation:
 
 # ── Config Aspects ───────────────────────────────────────────────
 
-~config-resolution-order:
+"~config-resolution-order":
   description: Server config resolution order — env vars override local .sentinel.yaml which overrides global ~/.paradigm/sentinel.yaml which overrides defaults
   category: decision
   severity: medium
@@ -891,7 +891,7 @@ $symphony-conversation:
 
 # ── Symbol Validation Aspects ────────────────────────────────────
 
-~symbol-prefix-type-inference:
+"~symbol-prefix-type-inference":
   description: Symbol type is inferred from prefix — # component, ^ gate, ! signal, $ flow, ~ aspect, otherwise raw
   category: rule
   severity: medium
@@ -903,7 +903,7 @@ $symphony-conversation:
     - "#SentinelServer"
     - "#IncidentStorage"
 
-~symbol-validation-fuzzy-suggestion:
+"~symbol-validation-fuzzy-suggestion":
   description: Unknown symbols receive fuzzy match suggestions using shared prefix length scoring with a > 0.5 threshold
   category: rule
   severity: low
@@ -915,7 +915,7 @@ $symphony-conversation:
 
 # ── Trace Aspects ────────────────────────────────────────────────
 
-~trace-query-limit-max-20:
+"~trace-query-limit-max-20":
   description: Trace queries are hard-capped at 20 results regardless of requested limit
   category: constraint
   severity: low
@@ -927,7 +927,7 @@ $symphony-conversation:
 
 # ── Type System Aspects ──────────────────────────────────────────
 
-~v1-symbol-fields-deprecated:
+"~v1-symbol-fields-deprecated":
   description: SymbolicContext fields feature, state, and integration are deprecated in v2; component with tags should be used instead
   category: decision
   severity: medium
@@ -939,7 +939,7 @@ $symphony-conversation:
     - "#PatternMatcher"
     - "#IncidentGrouper"
 
-~resolution-strategy-10-options:
+"~resolution-strategy-10-options":
   description: ResolutionStrategy is a closed union of 10 values — retry, fallback, fix-data, fix-code, rollback, config-change, scale-up, investigate, ignore, escalate
   category: constraint
   severity: medium

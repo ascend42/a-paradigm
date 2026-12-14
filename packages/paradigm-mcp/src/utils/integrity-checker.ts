@@ -18,6 +18,7 @@ import {
   findDuplicateDeclarations,
   findDanglingReferences,
   findIsolatedSymbols,
+  findPurposeParseFailures,
   type AggregationResult,
   type SymbolEntry,
   type CodeAnchor,
@@ -28,6 +29,11 @@ import {
 // ============================================================================
 
 export interface IntegrityReport {
+  /**
+   * .purpose files that did not parse (T-2026-12-14-001). Their symbols are
+   * missing from every other check, so these are errors, never skipped.
+   */
+  purposeParseFailures: Array<{ file: string; message: string }>;
   brokenReferences: Array<{
     from: string;
     to: string;
@@ -97,6 +103,10 @@ export function checkIntegrity(
   const symbols = aggregation.symbols;
 
   return {
+    purposeParseFailures: findPurposeParseFailures(aggregation).map((f) => ({
+      file: path.relative(rootDir, f.file) || f.file,
+      message: f.message,
+    })),
     brokenReferences: findBrokenReferences(symbols),
     duplicateSymbols: findDuplicateSymbols(symbols),
     orphanedSymbols: findOrphanedSymbols(symbols),

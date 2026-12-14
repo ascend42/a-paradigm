@@ -299,23 +299,68 @@ export function parsePurposeFileDetailed(filePath: string): ParseResult {
   return parseRawPurposeFileContent(rawContent);
 }
 
+// ============================================
+// The one .purpose parse rule (T-2026-12-14-001)
+// ============================================
+//
+// A .purpose file is strict YAML plus ONE documented piece of sugar: a
+// column-0 key that carries a symbol prefix (`#checkout:`, `!order-placed:`,
+// `^authenticated:`, `$checkout-flow:`, `~audited:`) is quoted before the YAML
+// load, then normalizeSymbolKeys moves it into its section. The University
+// notes and docs/aspect-ripple-audit-guide.md teach that form, and a column-0
+// key can never sit inside a block scalar, so quoting it is unambiguous.
+//
+// The old parser also quoted a bare `- !signal` / `- #component` list item.
+// That form is not documented, and strict YAML reads it differently (`!` is a
+// tag, `#` starts a comment, so `- #x` is a null item), so every other YAML
+// tool disagreed with us about the file. It is now a parse error with a
+// quoting hint; `paradigm lint --fix` quotes it (quoteBareSymbolItems).
+
+/** Column-0 symbol-prefixed key: the documented sugar. */
+const TOP_LEVEL_SYMBOL_KEY_RE = /^([#~!$^][\w-]+):/gm;
+/** A list item that is only a bare `!signal` or `#component` (undocumented, rejected). */
+const BARE_SYMBOL_ITEM_RE = /^(\s*-\s+)([!#][\w-]+)[ \t]*$/;
+
 /**
- * Parse the raw text of a .purpose file exactly as parsePurposeFileDetailed does
- * after reading it from disk (pre-processing, YAML load, symbol-key normalization,
- * Zod validation). Shared with #purpose-parse-cache so a cached parse is
- * byte-for-byte the same pipeline as a cold one. Internal — not re-exported.
+ * Quote every bare `- !signal` / `- #component` list item. The repair
+ * `paradigm lint --fix` applies for the rejected legacy form; meaning is the
+ * one the old tolerant parser gave those lines.
+ */
+export function quoteBareSymbolItems(content: string): string {
+  return content
+    .split('\n')
+    .map((line) => line.replace(BARE_SYMBOL_ITEM_RE, '$1"$2"'))
+    .join('\n');
+}
+
+/**
+ * Parse the raw text of a .purpose file: THE shared parse every reader uses
+ * (validate, lint, integrity, reindex, doctor, the MCP purpose tools, the
+ * premise aggregator and the parse cache). Steps: reject bare symbol list
+ * items, quote column-0 symbol keys, strict js-yaml load, symbol-key
+ * normalization, Zod validation. `isYamlValid: false` with `data: null` means
+ * the file did not parse; callers must report that, never skip it silently.
  */
 export function parseRawPurposeFileContent(rawContent: string): ParseResult {
   const errors: string[] = [];
   const detailedErrors: ParseError[] = [];
 
-  // Pre-process: quote Paradigm symbol prefixes that conflict with YAML syntax.
-  // 1. Keys: #Foo: → "#Foo": and ~foo: → "~foo": (# = comment, ! = tag)
-  // 2. Array values: - !signal → - "!signal" (! = YAML tag prefix)
-  // 3. Inline refs: - #component → - "#component" (# after whitespace = comment)
-  const processedContent = rawContent
-    .replace(/^([#~!$^][\w-]+):/gm, '"$1":')
-    .replace(/^(\s*-\s+)([!#][\w-]+)$/gm, '$1"$2"');
+  // Reject the undocumented bare-item form, every occurrence, with its line.
+  const lines = rawContent.split('\n');
+  for (let i = 0; i < lines.length; i++) {
+    const m = BARE_SYMBOL_ITEM_RE.exec(lines[i]);
+    if (!m) continue;
+    const message =
+      `Unquoted symbol list item "- ${m[2]}": strict YAML reads "${m[2][0]}" as ` +
+      `${m[2][0] === '!' ? 'a tag' : 'a comment'}. Quote it: - "${m[2]}" (or run paradigm lint --fix)`;
+    errors.push(`YAML syntax error: ${message} (line ${i + 1})`);
+    detailedErrors.push({ message, line: i + 1, type: 'yaml' });
+  }
+  if (detailedErrors.length > 0) {
+    return { data: null, errors, detailedErrors, rawContent, isYamlValid: false };
+  }
+
+  const processedContent = rawContent.replace(TOP_LEVEL_SYMBOL_KEY_RE, '"$1":');
 
   // Parse YAML
   let data: unknown = null;
@@ -323,7 +368,7 @@ export function parseRawPurposeFileContent(rawContent: string): ParseResult {
     data = yaml.load(processedContent);
   } catch (e: unknown) {
     const yamlError = e as yaml.YAMLException;
-    const line = yamlError.mark?.line ? yamlError.mark.line + 1 : undefined;
+    const line = yamlError.mark?.line !== undefined ? yamlError.mark.line + 1 : undefined;
     const message = `YAML syntax error: ${yamlError.reason || (e as Error).message}`;
     errors.push(`${message}${line ? ` (line ${line})` : ''}`);
     detailedErrors.push({
@@ -371,66 +416,25 @@ export function parseRawPurposeFileContent(rawContent: string): ParseResult {
 }
 
 /**
- * Parse purpose file content from a string
+ * Parse purpose file content from a string. Same pipeline as a file read
+ * (parseRawPurposeFileContent).
  */
 export function parsePurposeContent(content: string): ParseResult {
-  const errors: string[] = [];
-  const detailedErrors: ParseError[] = [];
+  return parseRawPurposeFileContent(content);
+}
 
-  // Pre-process: quote Paradigm symbol prefixes that conflict with YAML syntax
-  const processedContent = content
-    .replace(/^([#~!$^][\w-]+):/gm, '"$1":')
-    .replace(/^(\s*-\s+)([!#][\w-]+)$/gm, '$1"$2"');
+/**
+ * A .purpose file that did not parse (YAML error, rejected form, unreadable).
+ * Bulk loaders hand these to their caller instead of dropping the file.
+ */
+export interface PurposeParseFailure {
+  filePath: string;
+  errors: string[];
+}
 
-  // Parse YAML
-  let data: unknown = null;
-  try {
-    data = yaml.load(processedContent);
-  } catch (e: unknown) {
-    const yamlError = e as yaml.YAMLException;
-    const line = yamlError.mark?.line ? yamlError.mark.line + 1 : undefined;
-    const message = `YAML syntax error: ${yamlError.reason || (e as Error).message}`;
-    errors.push(`${message}${line ? ` (line ${line})` : ''}`);
-    detailedErrors.push({
-      message,
-      line,
-      type: 'yaml',
-    });
-    return { data: null, errors, detailedErrors, rawContent: content, isYamlValid: false };
-  }
-
-  // Handle empty content
-  if (data === null || data === undefined) {
-    return {
-      data: {},
-      errors: [],
-      detailedErrors: [],
-      rawContent: content,
-      isYamlValid: true,
-    };
-  }
-
-  // Same key normalization as parseRawPurposeFileContent
-  const warnings = normalizeSymbolKeys(data);
-
-  // Validate against schema
-  const parseResult = PurposeFileSchema.safeParse(data);
-
-  if (!parseResult.success) {
-    for (const issue of parseResult.error.issues) {
-      const path = issue.path.join('.');
-      const message = issue.message;
-      errors.push(`Schema error at ${path || '/'}: ${message}`);
-      detailedErrors.push({
-        message,
-        path: path || '/',
-        type: 'schema',
-      });
-    }
-    return { data: data as PurposeFile, errors, detailedErrors, warnings, rawContent: content, isYamlValid: true };
-  }
-
-  return { data: parseResult.data as PurposeFile, errors: [], detailedErrors: [], warnings, rawContent: content, isYamlValid: true };
+/** One-line description of a parse failure, for logs and reports. */
+export function describePurposeParseFailure(failure: PurposeParseFailure): string {
+  return `${failure.filePath}: ${failure.errors[0] ?? 'did not parse'}`;
 }
 
 /**

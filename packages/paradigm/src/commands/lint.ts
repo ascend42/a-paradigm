@@ -13,6 +13,8 @@ import { log } from '../utils/logger.js';
 import {
   findPurposeFiles,
   parsePurposeFileDetailed,
+  parsePurposeContent,
+  quoteBareSymbolItems,
   validatePurposeFile,
   serializePurposeFile,
   type ParseError,
@@ -178,6 +180,16 @@ function attemptFix(filePath: string, errors: LintIssue[]): string | null {
       modified = true;
     }
     
+    // Fix 1b: quote bare `- !signal` / `- #component` list items, the legacy
+    // form the shared parser rejects (T-2026-12-14-001). When that alone makes
+    // the file parse, keep the author's layout: no re-serialization.
+    if (!modified && errors.some((e) => e.message.startsWith('Unquoted symbol list item'))) {
+      const quoted = quoteBareSymbolItems(content);
+      if (quoted !== content && parsePurposeContent(quoted).isYamlValid) {
+        return quoted;
+      }
+    }
+
     // Fix 2: Auto-quote special characters in arrays
     const hasUnquotedSymbols = errors.some(e => 
       e.message.includes('tag suffix') || 

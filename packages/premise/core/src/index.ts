@@ -48,6 +48,7 @@ export {
 export {
   aggregateFromPremise,
   aggregateFromDirectory,
+  findPurposeParseFailures,
 } from './aggregator.js';
 export type { AggregateOptions } from './aggregator.js';
 

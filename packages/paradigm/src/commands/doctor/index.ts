@@ -10,6 +10,7 @@ import * as path from 'path';
 import * as yaml from 'js-yaml';
 import chalk from 'chalk';
 import { log } from '../../utils/logger.js';
+import { parsePurposeFileDetailed } from '@a-company/purpose-core';
 import { GIT_HOOK_VERSION, outdatedGitHooks } from '../hooks/git-hook-state.js';
 import { parseParadigmConfig } from '../../core/paradigm-config.js';
 import { detectIDE, getAdapter } from '../../core/ide-adapters/index.js';
@@ -564,6 +565,31 @@ export async function doctorCommand(options: DoctorOptions = {}): Promise<boolea
       } catch {
         // Skip files we can't read
       }
+    }
+
+    // Every .purpose must parse under the one shared rule (T-2026-12-14-001):
+    // a file that does not contributes no symbols to any index or check.
+    const unparsedPurposeFiles: string[] = [];
+    for (const pf of purposeFiles) {
+      if (!fs.existsSync(pf)) continue;
+      const parsed = parsePurposeFileDetailed(pf);
+      if (!parsed.isYamlValid) {
+        unparsedPurposeFiles.push(`${path.relative(cwd, pf)}: ${parsed.errors[0] ?? 'did not parse'}`);
+      }
+    }
+    if (unparsedPurposeFiles.length > 0) {
+      results.push({
+        name: 'Purpose files parse',
+        status: 'error',
+        message: `${unparsedPurposeFiles.length} .purpose file${unparsedPurposeFiles.length > 1 ? 's do' : ' does'} not parse; their symbols are missing from the index: ${unparsedPurposeFiles.join('; ')}`,
+        fix: 'Fix the YAML at the reported line (quote values that contain ": " and bare "- !signal" items), or run paradigm lint --fix',
+      });
+    } else if (purposeFiles.length > 0) {
+      results.push({
+        name: 'Purpose files parse',
+        status: 'ok',
+        message: `All ${purposeFiles.length} .purpose files parse`,
+      });
     }
 
     if (clarificationCount > 0) {

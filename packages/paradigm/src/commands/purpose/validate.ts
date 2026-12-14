@@ -6,7 +6,7 @@ import * as path from 'path';
 import * as fs from 'fs';
 import chalk from 'chalk';
 import ora from 'ora';
-import { getAllPurposeFiles, parsePurposeFile, validatePurposeFile, formatValidationResult, type ParsedPurposeFile } from '@a-company/purpose-core';
+import { getAllPurposeFiles, parsePurposeFile, validatePurposeFile, formatValidationResult, type ParsedPurposeFile, type PurposeParseFailure } from '@a-company/purpose-core';
 
 export async function purposeValidateCommand(targetPath: string) {
   const cwd = process.cwd();
@@ -30,10 +30,12 @@ export async function purposeValidateCommand(targetPath: string) {
     }
 
     let files: ParsedPurposeFile[];
+    // Files that did not parse: each is a validation error (T-2026-12-14-001).
+    const parseFailures: PurposeParseFailure[] = [];
     if (stat!.isDirectory()) {
       // respectGitignore: build/release output (e.g. a gitignored
       // pkg/release/App.app copy) is never a symbol source.
-      files = await getAllPurposeFiles(absolutePath, { respectGitignore: true });
+      files = await getAllPurposeFiles(absolutePath, { respectGitignore: true, failures: parseFailures });
     } else {
       // Single file: it must be a .purpose file to validate.
       if (path.basename(absolutePath) !== '.purpose') {
@@ -41,14 +43,23 @@ export async function purposeValidateCommand(targetPath: string) {
         console.log(chalk.red(`Error: not a .purpose file: ${path.relative(cwd, absolutePath) || absolutePath}\n`));
         process.exit(1);
       }
-      const { data } = parsePurposeFile(absolutePath);
+      const { data, errors } = parsePurposeFile(absolutePath);
       files = data ? [{ filePath: absolutePath, data }] : [];
+      if (!data) parseFailures.push({ filePath: absolutePath, errors });
     }
-    spinner.succeed(`Found ${files.length} purpose file(s)`);
+    spinner.succeed(`Found ${files.length + parseFailures.length} purpose file(s)`);
 
-    let hasErrors = false;
+    let hasErrors = parseFailures.length > 0;
     let totalWarnings = 0;
     let totalErrors = 0;
+
+    for (const failure of parseFailures) {
+      totalErrors += Math.max(1, failure.errors.length);
+      console.log(chalk.white(`\n${path.relative(cwd, failure.filePath)}`));
+      for (const message of failure.errors) {
+        console.log(chalk.red(`  ✗ ${message}`));
+      }
+    }
 
     for (const { filePath, data } of files) {
       const relativePath = path.relative(cwd, filePath);
