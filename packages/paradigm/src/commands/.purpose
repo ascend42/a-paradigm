@@ -11,7 +11,9 @@ components:
     description: >-
       paradigm habits (habits/index.ts): list, status, init, add, edit, remove, enable/disable and check. Seed ids come
       from core/habits/seed-habits.json, the list the loader merges, so every seed habit can be overridden. status and
-      check --record open .paradigm/sentinel/sentinel.db and call ensureReady() first. Tests:
+      check --record open .paradigm/sentinel/sentinel.db and call ensureReady() first. add and edit accept the check
+      types in HABIT_CHECK_TYPES (paradigm-mcp utils/habits-loader.ts), the same list the evaluator switches on and the
+      built-in habits use, so the CLI cannot reject a type a seed habit has. Tests:
       tests/habits-command.test.ts.
     tags: [cli, habits]
   compliance-check-timings:

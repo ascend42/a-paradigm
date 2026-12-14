@@ -17,7 +17,7 @@ import {
   habitsToggleCommand,
   habitsCheckCommand,
 } from '../src/commands/habits/index.js';
-import { clearHabitsCache } from '../src/core/habits/index.js';
+import { clearHabitsCache, HABIT_CHECK_TYPES } from '../src/core/habits/index.js';
 import seedHabits from '../src/core/habits/seed-habits.json' with { type: 'json' };
 
 let root: string;
@@ -152,6 +152,27 @@ describe('paradigm habits add', () => {
     expect(t).toContain('Invalid severity: fatal');
     expect(t).toContain('Invalid check-type: astrology');
     expect(fs.readFileSync(habitsFile(), 'utf8')).toBe(before);
+  });
+
+  it('accepts every check type a built-in habit uses (one list shared with the evaluator)', async () => {
+    const seedTypes = [...new Set(seedHabits.map((h) => h.check.type))];
+    for (const t of seedTypes) expect(HABIT_CHECK_TYPES).toContain(t);
+    for (const t of ['commit-message-format', 'flow-coverage', 'context-checked', 'aspect-anchored']) {
+      expect(HABIT_CHECK_TYPES).toContain(t);
+    }
+
+    await habitsInitCommand({});
+    out = [];
+    for (const [i, checkType] of HABIT_CHECK_TYPES.entries()) {
+      await habitsAddCommand({ ...CUSTOM, id: `custom-check-${i}`, checkType });
+    }
+    expect(text()).not.toContain('Invalid check-type');
+    expect(readConfig().habits.map((h: any) => h.check.type)).toEqual([...HABIT_CHECK_TYPES]);
+
+    out = [];
+    await habitsEditCommand('custom-check-0', { checkType: 'aspect-anchored' });
+    expect(text()).not.toContain('Invalid check-type');
+    expect(readConfig().habits[0].check.type).toBe('aspect-anchored');
   });
 
   it('adds a tool-called habit with trimmed tools and loads it back', async () => {
