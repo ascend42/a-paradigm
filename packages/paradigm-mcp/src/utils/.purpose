@@ -99,7 +99,7 @@ components:
       - feature
       - platform
       - agent-ui
-  symphony-peers:
+  mcp-symphony-peers:
     description: Peer trust records for Symphony cross-machine networking — peers.json CRUD, pairing code generation/verification, HMAC authentication.
     type: loader
     anchors:
@@ -268,7 +268,7 @@ components:
       - feature
       - drift-detection
       - fingerprint
-  event-stream:
+  mcp-event-stream:
     description: Ambient event stream — emit, store (JSONL), query, and attention-score events for ambient coordination. Append-only with automatic pruning.
     type: engine
     anchors:

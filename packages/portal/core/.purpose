@@ -8,8 +8,8 @@ features:
     flows:
       - $portal-validation-flow
     signals:
-      - '!parse-success'
-      - '!parse-error'
+      - '!portal-parse-success'
+      - '!portal-parse-error'
     components:
       - '#yaml-parser'
       - '#gate-schemas'
@@ -43,12 +43,12 @@ components:
       - redacted
       - portal
 signals:
-  parse-success:
-    description: '!parse-success: portal.yaml parsed successfully'
+  portal-parse-success:
+    description: '!portal-parse-success: portal.yaml parsed successfully'
     category: portal
     severity: info
-  parse-error:
-    description: '!parse-error: Failed to parse portal.yaml'
+  portal-parse-error:
+    description: '!portal-parse-error: Failed to parse portal.yaml'
     category: portal
     severity: error
   validation-passed:
@@ -74,7 +74,7 @@ aspects:
       - packages/purpose/core/src/aggregator.ts:7-8
     applies-to:
       - "#yaml-parser"
-      - "#aggregator"
+      - "#purpose-core-aggregator"
 
   ~portal-yaml-version-required:
     description: Gate config must have a "version" field; parsing throws if missing

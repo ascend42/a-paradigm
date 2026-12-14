@@ -47,7 +47,7 @@ features:
       - '#manifest-generator'
       - '#model-configurator'
   init-command:
-    description: Initialize Paradigm in a project with smart detection. Generates .paradigm/init-report.md after completion as a first-run orientation artifact. applyDisciplineToConfig resolves discipline: auto and applies the stack preset to logging.symbol-mapping and purpose-required; it does not write a stack: key (nothing reads it).
+    description: "Initialize Paradigm in a project with smart detection. Generates .paradigm/init-report.md after completion as a first-run orientation artifact. applyDisciplineToConfig resolves `discipline: auto` and applies the stack preset to logging.symbol-mapping and purpose-required; it does not write a stack: key (nothing reads it)."
     type: command
     flows:
       - $init-flow
@@ -125,7 +125,7 @@ features:
     type: command
     components:
       - '#constellation-handler'
-      - '#graph-builder'
+      - '#paradigm-graph-builder'
   graph-command:
     description: >-
       Interactive symbol graph. Bare `paradigm graph` opens the Paradigm Platform on its graph section
@@ -527,7 +527,7 @@ components:
   constellation-handler:
     description: Builds constellation graph
     type: handler
-  graph-builder:
+  paradigm-graph-builder:
     description: Builds symbol relationship graph
     type: utility
   ripple-handler:
@@ -603,6 +603,7 @@ components:
   portal-checker:
     description: Checks portal.yaml compliance
     type: service
+    file: src/commands/portal-check.ts
   portal-tester:
     description: Generates and runs gate tests
     type: service

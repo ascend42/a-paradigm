@@ -219,7 +219,7 @@ export function listLearningStores(rootDir: string, opts: LearningStoreOptions =
       count: () => (fs.existsSync(p('wisdom', 'preferences.yaml')) ? 1 : 0) },
 
     // ── pipeline ──
-    { id: 'event-stream', class: 'pipeline', path: ev('stream.jsonl'), scope: 'project', owner: '#event-stream',
+    { id: 'event-stream', class: 'pipeline', path: ev('stream.jsonl'), scope: 'project', owner: '#mcp-event-stream',
       count: () => countJsonl(ev('stream.jsonl')) },
     { id: 'nominations', class: 'pipeline', path: ev('nominations.jsonl'), scope: 'project', owner: '#nomination-engine',
       count: () => countJsonl(ev('nominations.jsonl')) },

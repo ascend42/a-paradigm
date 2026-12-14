@@ -113,7 +113,7 @@ components:
       - feature
       - symphony
       - mcp
-  symphony-send:
+  mcp-symphony-send:
     description: Send a note to other agents or broadcast via The Score
     type: tool
     parent: '#ToolHandlers'
@@ -121,7 +121,7 @@ components:
       - feature
       - symphony
       - mcp
-  symphony-status:
+  mcp-symphony-status:
     description: List agents, threads, peers, and unread count in The Score
     type: tool
     parent: '#ToolHandlers'
@@ -129,7 +129,7 @@ components:
       - feature
       - symphony
       - mcp
-  symphony-thread:
+  mcp-symphony-thread:
     description: Get full thread context with notes and decisions
     type: tool
     parent: '#ToolHandlers'

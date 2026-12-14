@@ -190,8 +190,6 @@ components:
   project-type:
     description: Detects project type from file signatures (saas-web-app, game, backend-api, etc.) and suggests appropriate agent rosters.
     file: packages/paradigm/src/core/project-type.ts
-    flows:
-      - $roster-setup
     type: utility
   authority-yaml-writer:
     description: |
