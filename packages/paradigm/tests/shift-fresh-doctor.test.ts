@@ -87,4 +87,20 @@ describe('a fresh paradigm shift passes its own doctor', () => {
     expect(text).not.toMatch(/Prompts directory not found/);
     expect(text).not.toMatch(/missing \.index\.yaml/);
   }, 120_000);
+
+  it('a bare sync after shift regenerates what shift wrote, with no backups and copilot-instructions in a region (T-2026-12-13-002)', () => {
+    const before = fs.readFileSync(path.join(root, 'CLAUDE.md'), 'utf8');
+    const r = run(['sync', '--no-mcp']);
+    expect(r.status, r.stderr).toBe(0);
+    for (const rel of ['CLAUDE.md', 'AGENTS.md', '.windsurfrules', '.cursor/rules', '.github/copilot-instructions.md']) {
+      expect(fs.existsSync(path.join(root, rel)), rel).toBe(true);
+    }
+    expect(fs.readFileSync(path.join(root, 'CLAUDE.md'), 'utf8')).toBe(before);
+    expect(fs.readFileSync(path.join(root, '.github', 'copilot-instructions.md'), 'utf8')).toMatch(/^<!-- paradigm:begin/);
+    // shift's AGENTS.md placeholder is replaced, not kept above the region
+    expect(fs.readFileSync(path.join(root, 'AGENTS.md'), 'utf8')).toMatch(/^<!-- paradigm:begin/);
+    const backups = path.join(root, '.paradigm', 'backups');
+    expect(fs.existsSync(backups) ? fs.readdirSync(backups) : []).toEqual([]);
+  }, 120_000);
 });
+

@@ -309,51 +309,16 @@ export function syncToIDE(
       return syncMultiFileAdapter(rootDir, adapter, files, force);
     }
     
-    // Single file adapter
-    // Check if output exists and not forcing
-    if (!force && fs.existsSync(outputPath)) {
-      // Could check if content is different, for now just note it exists
+    // Single file adapter (force is accepted for compatibility: the managed region decides what is replaced)
+    const written = writeManagedFile(rootDir, adapter.outputPath, adapter.generate(files), files, adapter.name);
+    if ('error' in written) {
+      return { success: false, ide: ideName, outputPath, message: written.error };
     }
-    
-    // Ensure parent directory exists (for copilot)
-    const parentDir = path.dirname(outputPath);
-    if (!fs.existsSync(parentDir)) {
-      fs.mkdirSync(parentDir, { recursive: true });
-    }
-    
-    // Generate content. A Warpline block already in the file (written by
-    // `warpline init`, or edited by hand) is kept byte for byte; one Paradigm no
-    // longer generates (Warpline gone or opted out) is dropped.
-    const existing = fs.existsSync(outputPath) ? fs.readFileSync(outputPath, 'utf8') : null;
-    // #managed-region: Paradigm replaces only the text between its markers;
-    // anything the user wrote outside them is kept (T-2026-11-24-004 item 1).
-    const merged = mergeManagedRegion(existing, adapter.generate(files));
-    if (merged.error !== undefined || merged.content === undefined) {
-      return {
-        success: false,
-        ide: ideName,
-        outputPath,
-        message: `Left ${adapter.outputPath} unchanged: ${merged.error ?? 'nothing to write'}`,
-      };
-    }
-    let backupNote = '';
-    if (merged.backup && existing !== null) {
-      // A file written by an older Paradigm, with edits: save it before it becomes the managed region.
-      const stamp = new Date().toISOString().replace(/[-:]/g, '').replace(/\..*$/, '').replace('T', '-');
-      const backupDir = path.join(rootDir, '.paradigm', 'backups');
-      fs.mkdirSync(backupDir, { recursive: true });
-      const backupPath = path.join(backupDir, `${path.basename(adapter.outputPath)}.${stamp}.bak`);
-      fs.writeFileSync(backupPath, existing, 'utf8');
-      backupNote = ` (previous version saved to ${path.relative(rootDir, backupPath)}; move anything you wrote by hand outside the paradigm markers)`;
-    }
-
-    // Write file
-    fs.writeFileSync(outputPath, merged.content, 'utf8');
     return {
       success: true,
       ide: ideName,
       outputPath,
-      message: `Generated ${adapter.outputPath}${backupNote}`,
+      message: `Generated ${adapter.outputPath}${written.backupNote}`,
     };
   } catch (error) {
     return {
@@ -363,6 +328,65 @@ export function syncToIDE(
       message: `Failed to write ${adapter.outputPath}: ${(error as Error).message}`,
     };
   }
+}
+
+/**
+ * Every adapter's current output for files a person may edit, except `self`:
+ * their lines count as generated when deciding whether an old file needs a
+ * backup (an AGENTS.md section heading may live on only in CLAUDE.md).
+ */
+function otherGeneratedTexts(files: ParadigmFiles, self: string): string[] {
+  const out: string[] = [];
+  for (const [name, a] of adapters) {
+    if (name === self) continue;
+    try {
+      if (a.multiFile && a.generateFiles) {
+        for (const f of a.generateFiles(files)) if (f.managed) out.push(f.content);
+      } else {
+        out.push(a.generate(files));
+      }
+    } catch {
+      // a generator that cannot run here only costs a needless backup
+    }
+  }
+  return out;
+}
+
+/**
+ * #managed-region: write `generated` into the file at `relPath` (relative to
+ * rootDir). Paradigm replaces only the text between its markers; anything the
+ * user wrote outside them is kept (T-2026-11-24-004 item 1). A Warpline block
+ * already in the file is kept byte for byte. A pre-marker file holding lines a
+ * person probably wrote is saved to .paradigm/backups/ first. Broken markers:
+ * nothing is written and `error` says why.
+ */
+function writeManagedFile(
+  rootDir: string,
+  relPath: string,
+  generated: string,
+  files: ParadigmFiles,
+  self: string,
+): { backupNote: string } | { error: string } {
+  const outputPath = path.join(rootDir, relPath);
+  const display = path.relative(rootDir, outputPath).split(path.sep).join('/');
+  fs.mkdirSync(path.dirname(outputPath), { recursive: true });
+  const existing = fs.existsSync(outputPath) ? fs.readFileSync(outputPath, 'utf8') : null;
+  const merged = mergeManagedRegion(existing, generated, { alsoGenerated: () => otherGeneratedTexts(files, self) });
+  if (merged.error !== undefined || merged.content === undefined) {
+    return { error: `Left ${display} unchanged: ${merged.error ?? 'nothing to write'}` };
+  }
+  let backupNote = '';
+  if (merged.backup && existing !== null) {
+    // A file written by an older Paradigm, with hand edits: save it before it becomes the managed region.
+    const stamp = new Date().toISOString().replace(/[-:]/g, '').replace(/\..*$/, '').replace('T', '-');
+    const backupDir = path.join(rootDir, '.paradigm', 'backups');
+    fs.mkdirSync(backupDir, { recursive: true });
+    const backupPath = path.join(backupDir, `${path.basename(outputPath)}.${stamp}.bak`);
+    fs.writeFileSync(backupPath, existing, 'utf8');
+    backupNote = ` (previous version saved to ${path.relative(rootDir, backupPath)}; move anything you wrote by hand outside the paradigm markers)`;
+  }
+  if (merged.content !== existing) fs.writeFileSync(outputPath, merged.content, 'utf8');
+  return { backupNote };
 }
 
 /** Delete .cursor/rules/paradigm-warpline.mdc when Warpline is not detected (T-2026-11-12-001). */
@@ -379,7 +403,7 @@ function syncMultiFileAdapter(
   rootDir: string,
   adapter: IDEAdapter,
   files: ParadigmFiles,
-  force: boolean
+  _force: boolean
 ): SyncResult {
   const outputDir = path.join(rootDir, adapter.outputPath);
   
@@ -393,6 +417,8 @@ function syncMultiFileAdapter(
   
   // Write each file
   const writtenFiles: string[] = [];
+  const refused: string[] = [];
+  const backupNotes: string[] = [];
   for (const file of generatedFiles) {
     // Handle relative paths (e.g., ../copilot-instructions.md for Copilot)
     let filePath: string;
@@ -408,12 +434,17 @@ function syncMultiFileAdapter(
       fs.mkdirSync(parentDir, { recursive: true });
     }
     
-    // Check if file exists and not forcing
-    if (!force && fs.existsSync(filePath)) {
-      // Could check if content is different
+    if (file.managed) {
+      // A file a person may edit (.github/copilot-instructions.md): same merge rules as single-file adapters.
+      const written = writeManagedFile(rootDir, path.relative(rootDir, filePath), file.content, files, adapter.name);
+      if ('error' in written) {
+        refused.push(written.error);
+        continue;
+      }
+      backupNotes.push(written.backupNote);
+    } else {
+      fs.writeFileSync(filePath, file.content, 'utf8');
     }
-    
-    fs.writeFileSync(filePath, file.content, 'utf8');
     writtenFiles.push(file.path);
   }
   
@@ -438,12 +469,45 @@ function syncMultiFileAdapter(
     message += ` + ${extraFiles.length} additional file(s)`;
   }
   
+  message += backupNotes.join('');
+  if (refused.length > 0) {
+    return { success: false, ide: adapter.name, outputPath: outputDir, message: `${refused.join('; ')} (${message})` };
+  }
   return {
     success: true,
     ide: adapter.name,
     outputPath: outputDir,
     message,
   };
+}
+
+/**
+ * What `paradigm shift` writes, and what a bare `paradigm sync` writes in a
+ * project that has none of these files yet (T-2026-12-13-002 item 4).
+ */
+export const DEFAULT_SYNC_TARGETS: readonly string[] = ['claude', 'cursor', 'copilot', 'windsurf', 'agents'];
+
+/** Files whose presence means a target is already in use (its output, current or legacy). */
+const TARGET_OUTPUTS: Record<string, string[]> = {
+  claude: ['CLAUDE.md'],
+  cursor: ['.cursor/rules', '.cursorrules'],
+  copilot: ['.github/copilot-instructions.md', '.github/instructions'],
+  windsurf: ['.windsurfrules'],
+  agents: ['AGENTS.md'],
+};
+
+/**
+ * Targets a bare `paradigm sync` regenerates: every target whose instruction
+ * file already exists in the project, in DEFAULT_SYNC_TARGETS order; when none
+ * exists, all of DEFAULT_SYNC_TARGETS (what shift writes). It never adds a
+ * target the project dropped, and it no longer picks one IDE by detection
+ * (detectIDE chose Cursor first, and never claude or agents).
+ */
+export function resolveSyncTargets(rootDir: string): string[] {
+  const present = DEFAULT_SYNC_TARGETS.filter((name) =>
+    (TARGET_OUTPUTS[name] ?? []).some((rel) => fs.existsSync(path.join(rootDir, rel))),
+  );
+  return present.length > 0 ? present : [...DEFAULT_SYNC_TARGETS];
 }
 
 /**
