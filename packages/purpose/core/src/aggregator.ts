@@ -35,7 +35,7 @@ function normalizeItemsToEntries(
     return Object.entries(items);
   }
 }
-import { parsePurposeFile } from './parser.js';
+import { parsePurposeFile, describePurposeParseFailure, type PurposeParseFailure } from './parser.js';
 import { filterGitIgnored } from './coverage.js';
 
 /**
@@ -308,6 +308,9 @@ export async function collectPurposeChain(targetPath: string): Promise<ParsedPur
       const { data, errors } = parsePurposeFile(purposePath);
       if (data && errors.length === 0) {
         chain.unshift({ filePath: purposePath, data });
+      } else if (!data) {
+        // Never a silent skip (T-2026-12-14-001).
+        console.warn(`Purpose file did not parse, left out of the chain: ${describePurposeParseFailure({ filePath: purposePath, errors })}`);
       }
     }
     currentDir = path.dirname(currentDir);
@@ -327,11 +330,30 @@ export async function aggregateForPath(targetPath: string): Promise<AggregatedPu
 /**
  * Get all parsed purpose files from a root directory
  */
+export interface GetAllPurposeFilesOptions extends FindPurposeFilesOptions {
+  /**
+   * Receives every file that did not parse (T-2026-12-14-001). Without it the
+   * failure is written to stderr: a file that fails to parse is never dropped
+   * silently.
+   */
+  failures?: PurposeParseFailure[];
+}
+
+/**
+ * Record a .purpose file that did not parse: into the caller's collector when
+ * one is given, otherwise as a stderr warning. Shared by every bulk loader.
+ */
+export function reportPurposeParseFailure(failure: PurposeParseFailure, failures?: PurposeParseFailure[]): void {
+  if (failures) failures.push(failure);
+  else console.warn(`Purpose file did not parse: ${describePurposeParseFailure(failure)}`);
+}
+
 export async function getAllPurposeFiles(
   rootDir: string,
-  options: FindPurposeFilesOptions = {},
+  options: GetAllPurposeFilesOptions = {},
 ): Promise<ParsedPurposeFile[]> {
-  const files = await findPurposeFiles(rootDir, options);
+  const { failures, ...findOptions } = options;
+  const files = await findPurposeFiles(rootDir, findOptions);
   const parsed: ParsedPurposeFile[] = [];
 
   for (const filePath of files) {
@@ -341,6 +363,8 @@ export async function getAllPurposeFiles(
       if (errors.length > 0) {
         console.warn(`Warnings parsing ${filePath}:`, errors);
       }
+    } else {
+      reportPurposeParseFailure({ filePath, errors }, failures);
     }
   }
 

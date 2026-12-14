@@ -34,19 +34,23 @@ export {
   parsePurposeFile,
   parsePurposeFileDetailed,
   parsePurposeContent,
+  quoteBareSymbolItems,
+  describePurposeParseFailure,
   normalizeSymbolKeys,
   serializePurposeFile,
   getDefaultPurposeContent,
 } from './parser.js';
+export type { PurposeParseFailure } from './parser.js';
 
 // Aggregator
-export type { ParsedPurposeFile, ExtractedFlow, ExtractedSymbolRef, ShadowCallback, FindPurposeFilesOptions } from './aggregator.js';
+export type { ParsedPurposeFile, ExtractedFlow, ExtractedSymbolRef, ShadowCallback, FindPurposeFilesOptions, GetAllPurposeFilesOptions } from './aggregator.js';
 export {
   aggregatePurposes,
   findPurposeFiles,
   collectPurposeChain,
   aggregateForPath,
   getAllPurposeFiles,
+  reportPurposeParseFailure,
   DEFAULT_PURPOSE_IGNORE,
   PURPOSE_IGNORE_DIR_NAMES,
   PURPOSE_IGNORE_ROOT_DIRS,

@@ -421,6 +421,8 @@ export interface AggregationError {
   source: SourceType;
   filePath: string;
   message: string;
+  /** 'parse' = the source file did not parse and contributed no symbols. */
+  kind?: 'parse';
 }
 
 // ============================================

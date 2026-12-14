@@ -4,7 +4,7 @@ description: |
   Each tool file exports getXToolsList() + handleXTool() functions.
 components:
   reindex-summary:
-    description: 'tools/reindex.ts summarizeRebuild(result): the compact summary of a rebuildStaticFiles run (symbolCount, breakdown, flowCount, filesWritten count, optional aspects/protocols/syllabi/scenarios, issues, danglingCount, consistency). One function for both callers: handleReindexTool returns it as the paradigm_reindex result, and the CLI `paradigm reindex --json` (#reindex-command) prints it. rebuildStaticFiles(rootDir) with no context re-aggregates from disk, which is how the CLI calls it. utils/aspect-graph.ts reads git HEAD with stderr ignored, so a rebuild outside a git repository prints no "fatal: not a git repository".'
+    description: 'T-2026-12-14-001: rebuildStaticFiles logs a warning for each .purpose that did not parse (findPurposeParseFailures) and returns purposeParseFailures; the summary names them and counts each as an issue (test: utils/purpose-parse-failure.test.ts). tools/reindex.ts summarizeRebuild(result): the compact summary of a rebuildStaticFiles run (symbolCount, breakdown, flowCount, filesWritten count, optional aspects/protocols/syllabi/scenarios, issues, danglingCount, consistency). One function for both callers: handleReindexTool returns it as the paradigm_reindex result, and the CLI `paradigm reindex --json` (#reindex-command) prints it. rebuildStaticFiles(rootDir) with no context re-aggregates from disk, which is how the CLI calls it. utils/aspect-graph.ts reads git HEAD with stderr ignored, so a rebuild outside a git repository prints no "fatal: not a git repository".'
     type: utility
     file: packages/paradigm-mcp/src/tools/reindex.ts
     tags: [index, reindex]

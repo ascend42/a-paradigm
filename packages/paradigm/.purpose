@@ -71,7 +71,7 @@ features:
       - '#migration-runner'
       - '#migration-registry'
   doctor-command:
-    description: Health check and diagnostics for Paradigm setup. Includes clarification marker scanning, context audit (9 checks including config schema validation and purpose file health), and AI instruction file quality.
+    description: Health check and diagnostics for Paradigm setup. Includes a Purpose files parse check (error result naming each .purpose that does not parse under the shared purpose-core rule, T-2026-12-14-001), clarification marker scanning, context audit (9 checks including config schema validation and purpose file health), and AI instruction file quality.
     type: command
     components:
       - '#doctor-handler'
@@ -79,7 +79,7 @@ features:
       - '#context-audit'
       - '#config-schema-validator'
   integrity-command:
-    description: Symbol integrity check — validates broken references, duplicate symbols, orphaned symbols, and missing anchor files across .purpose files. Available as CLI (paradigm integrity --json) and integrated into reindex and stop hook (advisory Check 12).
+    description: Symbol integrity check — reports .purpose files that did not parse first (parseFailureCount + details.parseFailures, exit code 1; T-2026-12-14-001), then validates broken references, duplicate symbols, orphaned symbols, and missing anchor files across .purpose files. Available as CLI (paradigm integrity --json) and integrated into reindex and stop hook (advisory Check 12).
     type: command
     components:
       - '#integrity-checker'
