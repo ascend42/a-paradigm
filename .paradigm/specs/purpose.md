@@ -250,7 +250,7 @@ paradigm purpose remember
 paradigm lint --fix
 
 # Generate scan index from purpose files
-paradigm index
+paradigm reindex
 ```
 
 ---

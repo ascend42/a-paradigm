@@ -361,7 +361,7 @@ afterEach:
 
 ## Drift Detection and Auto-Heal
 
-Drift detection ensures that `~aspect` code anchors (file:line references in `.purpose` files) remain accurate as code evolves. It runs automatically in the stop hook and is available via `paradigm_aspect_drift` (MCP) or `paradigm drift` (CLI).
+Drift detection ensures that `~aspect` code anchors (file:line references in `.purpose` files) remain accurate as code evolves. It runs automatically in the stop hook and is available via `paradigm_aspect` (op `drift`) (MCP) or `paradigm drift` (CLI).
 
 ### What Drift Detection Checks
 
@@ -406,7 +406,7 @@ Cross-file relocations (content found in a different file) are never auto-applie
 
 ### Resolving Drift Violations
 
-1. Run `paradigm_aspect_drift` to see current drift status
+1. Run `paradigm_aspect` (op `drift`) to see current drift status
 2. For each **modified** anchor, read the current code and update the anchor in `.purpose`
 3. For each **missing** anchor, remove the aspect or point it at the new location
 4. Run `paradigm scan` to re-materialize the aspect graph with updated hashes

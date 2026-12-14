@@ -62,10 +62,10 @@ paradigm_orchestrate_inline({
 // Returns full prompts ready to pass to each agent
 ```
 
-For individual agent prompts with custom context, use `paradigm_agent_prompt`. This is useful when you want to spawn a single agent for a focused task rather than running full orchestration.
+For individual agent prompts with custom context, use `paradigm_agent` (op `prompt`). This is useful when you want to spawn a single agent for a focused task rather than running full orchestration.
 
 ```
-paradigm_agent_prompt({
+paradigm_agent({op:'prompt',
   agent: "security",
   task: "Audit the new payment webhook endpoint for CSRF and replay attacks"
 })

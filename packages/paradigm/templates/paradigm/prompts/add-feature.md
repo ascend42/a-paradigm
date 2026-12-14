@@ -112,7 +112,7 @@ Allow users to reset their password via email verification.
 
 5. **Update the constellation:**
    ```bash
-   paradigm constellation
+   paradigm util constellation
    ```
 
 6. **Verify:**
@@ -138,12 +138,12 @@ Allow users to reset their password via email verification.
 
 1. **Update the thread:**
    ```bash
-   paradigm thread save "Added #[feature-name] feature"
+   paradigm util thread save "Added #[feature-name] feature"
    ```
 
 2. **Refresh the beacon:**
    ```bash
-   paradigm beacon --refresh
+   paradigm util beacon --refresh
    ```
 
 3. **Check ripple effects:**

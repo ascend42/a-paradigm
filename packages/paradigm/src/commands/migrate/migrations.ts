@@ -592,6 +592,37 @@ const loreLegacyEntries: MigrationStep = {
   },
 };
 
+// ─── 8.3.0 legacy tool names ───────────────────────────────────────
+// Pre-7.13 `paradigm_<family>_<op>` names copied into user files (habits,
+// skills, commands, protocols, agents, CLAUDE.md/AGENTS.md outside the managed
+// region, settings permissions). They dispatch with a deprecation notice until
+// 9.0. Evergreen: files copied later are caught on the next run.
+
+const legacyToolNames: MigrationStep = {
+  id: 'legacy-tool-names',
+  introducedIn: 'evergreen',
+  description: 'Rewrite pre-7.13 paradigm_<family>_<op> tool names to paradigm_<family>({op}) (removed in 9.0)',
+  category: 'format',
+  auto: true,
+  async check(rootDir) {
+    const { scanLegacyToolNameFiles, legacyPermissionEntries } = await import('./legacy-tool-names.js');
+    const changes = scanLegacyToolNameFiles(rootDir);
+    // Settings permissions are never rewritten (a family entry grants every op); listed for the user to decide.
+    const perms = legacyPermissionEntries(rootDir).map(p => `${p.file} ${p.list} (not rewritten): ${p.note}`);
+    return changes.length > 0
+      ? { needed: true, reason: `${changes.length} file(s) name legacy tools`, details: [...changes.map(c => `${c.file} (${c.count})`), ...perms] }
+      : { needed: false, reason: 'No legacy tool names in project files', ...(perms.length ? { details: perms } : {}) };
+  },
+  async apply(rootDir, opts) {
+    const { migrateLegacyToolNames } = await import('./legacy-tool-names.js');
+    const res = migrateLegacyToolNames(rootDir, { dryRun: opts.dryRun });
+    const files = res.changes.map(c => c.file);
+    if (opts.dryRun) return { status: 'skipped', message: `Would rewrite ${files.length} file(s): ${files.join(', ')}` };
+    if (files.length === 0) return { status: 'skipped', message: 'No legacy tool names found' };
+    return { status: 'applied', message: `Rewrote legacy tool names in ${files.length} file(s) (backup: ${res.backupDir})`, filesModified: files };
+  },
+};
+
 // ─── Migration registry (ordered) ──────────────────────────────────
 
 export const migrations: MigrationStep[] = [
@@ -627,6 +658,7 @@ export const migrations: MigrationStep[] = [
   loreLegacyEntries,
 
   // Evergreen
+  legacyToolNames,
   syncTemplates,
   refreshHooks,
 ];

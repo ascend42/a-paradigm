@@ -6,6 +6,7 @@
  */
 
 import chalk from 'chalk';
+import { error as cliError } from '../../utils/cli-output.js';
 import * as path from 'path';
 import * as fs from 'fs';
 import * as os from 'os';
@@ -83,7 +84,7 @@ export async function symphonyJoinCommand(options: SymphonyJoinOptions): Promise
     console.log(chalk.gray('\n  No other sessions found. Open another terminal and run "paradigm symphony join".'));
   }
 
-  console.log(chalk.gray(`\n  Tip: Set up polling with: /loop 10s paradigm_symphony_poll`));
+  console.log(chalk.gray(`\n  Tip: Set up polling with: /loop 10s paradigm_symphony (op: poll)`));
 }
 
 /**
@@ -671,8 +672,11 @@ export async function symphonyServeCommand(options: SymphonyServeOptions): Promi
     // Keep alive
     await new Promise(() => {});
   } catch (err) {
-    console.log(chalk.red(`  Failed to start server: ${(err as Error).message}`));
+    // startServer rejects on bind errors (EADDRINUSE etc.) before anything is
+    // printed; its message names the port. Report one line and exit non-zero.
     relay.stop();
+    cliError(`Failed to start server: ${(err as Error).message}`);
+    process.exitCode = 1;
   }
 }
 

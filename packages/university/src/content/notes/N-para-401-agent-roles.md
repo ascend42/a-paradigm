@@ -53,7 +53,7 @@ Compliance (historically nicknamed Rune) is one of Paradigm's core-tier agents, 
 
 **Before implementation**, compliance creates a **Symbol Plan**:
 - Enumerates all `#components`, `$flows`, `!signals`, `~aspects` the task needs
-- Creates symbol stubs via MCP tools (`paradigm_purpose_add_component`, etc.)
+- Creates symbol stubs via MCP tools (`paradigm_purpose` (op `add_component`), etc.)
 - Enforces a **1:1 component-to-aspect ratio** — every component must have at least one aspect
 
 **After implementation**, compliance produces a **Compliance Report**:
@@ -94,7 +94,7 @@ Agents run in sequence, each receiving the previous agent's output via `handoffC
 compliance (symbol plan) → architect (design) → security (review) → builder (implement) → reviewer (check) → compliance (report) → documentor (.purpose files)
 ```
 
-The `paradigm_agent_prompt` tool accepts `previousAgent` and `handoffContext` parameters to thread this chain.
+The `paradigm_agent` (op `prompt`) tool accepts `previousAgent` and `handoffContext` parameters to thread this chain.
 
 ### Reviewer Protocol
 

@@ -68,9 +68,9 @@ questions:
     question: You want to spawn a single security agent to audit an existing endpoint, not a full multi-agent orchestration. Which tool do you use?
     choices:
       A: paradigm_orchestrate_inline with mode='execute' and agents=['security']
-      B: paradigm_agent_prompt with agent='security' and the specific task
-      C: paradigm_wisdom_expert to find a human security expert
-      D: paradigm_sentinel_triage to find security incidents
+      B: paradigm_agent (op `prompt`) with agent='security' and the specific task
+      C: paradigm_wisdom (op `expert`) to find a human security expert
+      D: paradigm_sentinel (op `triage`) to find security incidents
       E: paradigm_navigate with intent='find' and target='security'
     correct: B
-    explanation: paradigm_agent_prompt generates a full prompt for a single agent with the specified task. This is the right tool when you need one focused agent rather than a full orchestration pipeline. You could also use orchestrate_inline with an agents override, but agent_prompt is more direct for single-agent scenarios.
+    explanation: paradigm_agent (op `prompt`) generates a full prompt for a single agent with the specified task. This is the right tool when you need one focused agent rather than a full orchestration pipeline. You could also use orchestrate_inline with an agents override, but agent_prompt is more direct for single-agent scenarios.

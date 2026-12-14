@@ -34,7 +34,7 @@ The aspect graph database at `.paradigm/aspect-graph.db` uses six core tables th
 
 **`search_weights`** — The learning system's memory. Columns: `query` (the search string), `aspect_id` (the result), and `weight` (accumulated confidence). This table powers Tier 1 of the three-tier search — when a query matches a stored mapping with sufficient weight, the result is returned immediately without FTS5 or fuzzy matching.
 
-**`heatmap`** — Tracks aspect access patterns. Columns: `aspect_id`, `access_type` (search, ripple, navigate, direct), `count`, and `last_accessed`. This data drives the `paradigm_aspect_heatmap` tool, revealing which aspects are most frequently referenced and how they are typically discovered.
+**`heatmap`** — Tracks aspect access patterns. Columns: `aspect_id`, `access_type` (search, ripple, navigate, direct), `count`, and `last_accessed`. This data drives the `paradigm_aspect` (op `heatmap`) tool, revealing which aspects are most frequently referenced and how they are typically discovered.
 
 ## Recursive Ripple
 
@@ -50,12 +50,12 @@ The multiplicative decay is the key mechanism. An explicit edge with weight 1.0 
 
 Every time an aspect is accessed through any MCP tool, the heatmap table records the access. Four access types are tracked:
 
-- **search** — The aspect was found via `paradigm_aspect_search`
+- **search** — The aspect was found via `paradigm_aspect` (op `search`)
 - **ripple** — The aspect was encountered during `paradigm_ripple` traversal
 - **navigate** — The aspect was discovered via `paradigm_navigate`
-- **direct** — The aspect was accessed by ID via `paradigm_aspect_get`
+- **direct** — The aspect was accessed by ID via `paradigm_aspect` (op `get`)
 
-The heatmap serves two purposes. First, it powers the `paradigm_aspect_heatmap` tool, which ranks aspects by access frequency and reveals usage patterns. Second, it provides data for project health analysis — aspects that are never accessed may be stale or poorly named, while aspects accessed frequently across multiple types are clearly central to the project.
+The heatmap serves two purposes. First, it powers the `paradigm_aspect` (op `heatmap`) tool, which ranks aspects by access frequency and reveals usage patterns. Second, it provides data for project health analysis — aspects that are never accessed may be stale or poorly named, while aspects accessed frequently across multiple types are clearly central to the project.
 
 ## Materialization Pipeline
 
@@ -89,7 +89,7 @@ Inference is a fallback — explicit `category` and `severity` fields in YAML al
 
 ## Weight Decay in Search Learning
 
-The search learning system uses a reinforcement model. When `paradigm_aspect_confirm` is called with a query and aspect ID:
+The search learning system uses a reinforcement model. When `paradigm_aspect` (op `confirm`) is called with a query and aspect ID:
 
 1. The selected result's weight for that query gets **+1.0** added to its current weight in the `search_weights` table. If no entry exists, one is created with weight 1.0.
 2. All other aspects that were previously returned for the same query get their weights multiplied by **0.95** (a 5% decay). This applies only to aspects that have existing `search_weights` entries for this query — it does not penalize aspects that were never returned for this query.

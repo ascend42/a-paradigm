@@ -136,13 +136,15 @@ jobs:
       - name: Build all packages
         run: npm run build
 
-      - name: Test (@a-company/paradigm)
+      # The test steps run WITH coverage (one run, not a second pass), so the
+      # floors in each package's vitest.config.ts thresholds are enforced here.
+      - name: Test + coverage floors (@a-company/paradigm)
         if: needs.changes.outputs.paradigm == 'true'
-        run: npm run test:cli
+        run: npm run test:coverage --workspace=@a-company/paradigm
 
-      - name: Test (@a-company/paradigm-mcp)
+      - name: Test + coverage floors (@a-company/paradigm-mcp)
         if: needs.changes.outputs.mcp == 'true'
-        run: npm run test --workspace=@a-company/paradigm-mcp
+        run: npm run test:coverage --workspace=@a-company/paradigm-mcp
 
       - name: Test (@a-company/sentinel)
         if: needs.changes.outputs.sentinel == 'true'

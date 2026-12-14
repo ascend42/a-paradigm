@@ -384,16 +384,17 @@ export async function agentSyncCommand(id: string, options: AgentSyncOptions = {
 
   // Load or create profile
   let profile = loadProfile(cwd, id);
+  // Scope chosen at auto-create time; the save step must honour it rather than
+  // re-deriving scope from files that do not exist yet for a new agent.
+  let createdScope: 'global' | 'project' | undefined;
   if (!profile) {
     if (options.dryRun) {
       console.log(chalk.yellow(`\n  Agent "${id}" not found. Would create with --no-dry-run.\n`));
       tracker.success('Dry run — would create');
       return;
     }
-    // Auto-create
-    const scope = fs.existsSync(path.join(GLOBAL_AGENTS_DIR, `${id}${AGENT_EXT}`)) ? 'global' : 'project';
-    const dir = scope === 'global' ? GLOBAL_AGENTS_DIR : path.join(cwd, PROJECT_AGENTS_DIR);
-    if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true });
+    // Auto-create in the project: the expertise comes from this project's lore.
+    createdScope = 'project';
 
     const now = new Date().toISOString();
     const personality = DEFAULT_PERSONALITIES[id] || { style: 'deliberate', risk: 'balanced', verbosity: 'concise' };
@@ -462,7 +463,7 @@ export async function agentSyncCommand(id: string, options: AgentSyncOptions = {
     profile.updated = new Date().toISOString();
     const projectPath = path.join(cwd, PROJECT_AGENTS_DIR, `${id}${AGENT_EXT}`);
     const globalPath = path.join(GLOBAL_AGENTS_DIR, `${id}${AGENT_EXT}`);
-    const scope = fs.existsSync(projectPath) ? 'project' : 'global';
+    const scope = createdScope ?? (fs.existsSync(projectPath) ? 'project' : 'global');
     const dir = scope === 'global' ? GLOBAL_AGENTS_DIR : path.join(cwd, PROJECT_AGENTS_DIR);
     if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true });
     const filePath = scope === 'global' ? globalPath : projectPath;

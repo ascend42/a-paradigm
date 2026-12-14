@@ -19,30 +19,23 @@ import {
   invalidateHabitsCache,
   evaluateHabits,
   buildEvaluationContext,
+  HABIT_CHECK_TYPES,
   type HabitDefinition,
   type HabitsConfig,
   type HabitTrigger,
 } from '../../core/habits/index.js';
+import seedHabitsData from '../../core/habits/seed-habits.json' with { type: 'json' };
 
 const HABITS_FILE = '.paradigm/habits.yaml';
 
-const SEED_HABIT_IDS = new Set([
-  'explore-before-implement',
-  'ripple-before-modify',
-  'check-fragility',
-  'wisdom-before-implement',
-  'verify-before-done',
-  'postflight-compliance',
-  'test-new-components',
-  'purpose-coverage',
-  'record-lore-for-significant',
-  'gates-for-routes',
-]);
+// The same seed list the loader merges, so every built-in habit can be edited.
+const SEED_HABIT_IDS = new Set((seedHabitsData as Array<{ id: string }>).map((h) => h.id));
 
 const VALID_CATEGORIES = ['discovery', 'verification', 'testing', 'documentation', 'collaboration', 'security'] as const;
 const VALID_TRIGGERS = ['preflight', 'postflight', 'on-stop', 'on-commit'] as const;
 const VALID_SEVERITIES = ['advisory', 'warn', 'block'] as const;
-const VALID_CHECK_TYPES = ['tool-called', 'file-exists', 'file-modified', 'lore-recorded', 'symbols-registered', 'gates-declared', 'tests-exist', 'git-clean'] as const;
+// Derived from the evaluator's own list, so add/edit accept every type a built-in habit uses.
+const VALID_CHECK_TYPES = HABIT_CHECK_TYPES;
 
 // ════════════════════════════════════════════════════════════════════
 // Helper: Resolve habit location
@@ -212,7 +205,8 @@ export async function habitsStatusCommand(options: {
     const { SentinelStorage } = await import('@a-company/sentinel');
     const sentinelDir = path.join(rootDir, '.paradigm', 'sentinel');
     if (fs.existsSync(sentinelDir)) {
-      const storage = new SentinelStorage(sentinelDir);
+      const storage = new SentinelStorage(path.join(sentinelDir, 'sentinel.db'));
+      await storage.ensureReady();
       const period = options.period || '30d';
       const days = parseInt(period.replace('d', ''), 10) || 30;
       const dateFrom = period === 'all'
@@ -294,7 +288,7 @@ export async function habitsStatusCommand(options: {
     }
   } else {
     console.log(chalk.gray('  No practice events recorded yet.'));
-    console.log(chalk.gray('  Call paradigm_habits_check via MCP to start recording.\n'));
+    console.log(chalk.gray('  Call paradigm_habits (op: check) via MCP to start recording.\n'));
   }
 
   console.log();
@@ -350,7 +344,7 @@ ${yaml.dump(defaultConfig, { lineWidth: 80, noRefs: true })}
 #     check:
 #       type: tool-called
 #       params:
-#         tools: [paradigm_pm_postflight]
+#         tools: [paradigm_pm (op: postflight)]
 #     enabled: true
 #
 # Override seed habits:
@@ -365,7 +359,7 @@ ${yaml.dump(defaultConfig, { lineWidth: 80, noRefs: true })}
   invalidateHabitsCache(rootDir);
 
   console.log(chalk.green(`Created ${HABITS_FILE}`));
-  console.log(chalk.gray('  10 seed habits are active by default.'));
+  console.log(chalk.gray(`  ${SEED_HABIT_IDS.size} seed habits are active by default.`));
   console.log(chalk.gray('  Use overrides section to tune severity or disable habits.'));
   console.log(chalk.gray('  Run `paradigm habits list` to see all habits.\n'));
 }
@@ -738,7 +732,8 @@ export async function habitsCheckCommand(options: {
       const sentinelDir = path.join(rootDir, '.paradigm', 'sentinel');
       if (fs.existsSync(sentinelDir)) {
         const { SentinelStorage } = await import('@a-company/sentinel');
-        const storage = new SentinelStorage(sentinelDir);
+        const storage = new SentinelStorage(path.join(sentinelDir, 'sentinel.db'));
+        await storage.ensureReady();
 
         for (const e of evaluation.evaluations) {
           storage.recordPracticeEvent({

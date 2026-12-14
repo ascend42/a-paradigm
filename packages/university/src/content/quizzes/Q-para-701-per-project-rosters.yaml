@@ -61,6 +61,6 @@ questions:
       B: Yes — roster changes only affect the active list in roster.yaml. The agent's project state (.paradigm/agent-state/designer.yaml), notebooks, and expertise are untouched by deactivation.
       C: Partially — state is preserved but expertise resets
       D: Only if the deactivation was less than 24 hours ago
-      E: The developer must run paradigm_session_recover to restore state
+      E: The developer must run paradigm_session (op `recover`) to restore state
     correct: B
     explanation: Roster deactivation removes the agent from the `active` list in roster.yaml — that is all it does. The agent's project state at `.paradigm/agent-state/designer.yaml` remains on disk. Its notebooks at `.paradigm/notebooks/designer/` remain. Its expertise in the `.agent` file remains. When reactivated, `buildProfileEnrichment()` loads the existing project state and the agent sees its last session summary, pending work, and learned patterns. Rosters are a visibility filter, not a state manager.

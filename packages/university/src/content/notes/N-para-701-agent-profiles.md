@@ -155,8 +155,8 @@ behaviors:
     3. Gates need prizes: [] (v2 requirement)
   sentinel-security-monitoring: >-
     Security uses Sentinel for threat detection:
-    - paradigm_sentinel_events to find auth failures
-    - paradigm_sentinel_patterns for security patterns
+    - paradigm_sentinel (op `events`) to find auth failures
+    - paradigm_sentinel (op `patterns`) for security patterns
   security-review-checklist: >-
     Before approving auth-related code:
     1. Check portal.yaml coverage

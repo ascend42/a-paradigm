@@ -243,7 +243,7 @@ export async function doctorCommand(options: DoctorOptions = {}): Promise<boolea
           name: '.paradigm',
           status: 'warn',
           message: 'Legacy file format (should be directory)',
-          fix: 'paradigm upgrade --all',
+          fix: 'paradigm migrate',
         });
       } else {
         results.push({
@@ -298,7 +298,7 @@ export async function doctorCommand(options: DoctorOptions = {}): Promise<boolea
                 name: `.paradigm/specs/${spec}`,
                 status: 'missing',
                 message: 'Spec file not found',
-                fix: 'paradigm upgrade --all',
+                fix: 'paradigm migrate',
               });
             }
           }
@@ -307,7 +307,7 @@ export async function doctorCommand(options: DoctorOptions = {}): Promise<boolea
             name: '.paradigm/specs/',
             status: 'missing',
             message: 'Specs directory not found',
-            fix: 'paradigm upgrade --all',
+            fix: 'paradigm migrate',
           });
         }
 
@@ -324,7 +324,7 @@ export async function doctorCommand(options: DoctorOptions = {}): Promise<boolea
             name: '.paradigm/docs/',
             status: 'missing',
             message: 'Docs directory not found',
-            fix: 'paradigm upgrade --all',
+            fix: 'paradigm migrate',
           });
         }
 
@@ -514,7 +514,7 @@ export async function doctorCommand(options: DoctorOptions = {}): Promise<boolea
               name: 'Purpose-required',
               status: 'warn',
               message: `${missingDirs.length} director${missingDirs.length === 1 ? 'y' : 'ies'} missing .purpose: ${missingDirs.join(', ')}`,
-              fix: 'Create .purpose files with paradigm_purpose_init + paradigm_purpose_add_component',
+              fix: 'Create .purpose files with paradigm_purpose (op: init) + paradigm_purpose (op: add_component)',
             });
           } else {
             results.push({
@@ -1059,19 +1059,21 @@ export async function doctorCommand(options: DoctorOptions = {}): Promise<boolea
       // Advisory — never fail doctor on it.
     }
 
-    // Legacy MCP tool names (7.13.0 surface cut — aliases removed in 7.15)
+    // Legacy MCP tool names (7.13.0 surface cut — aliases deprecated in 8.3.0, removed in 9.0)
     try {
       const { auditLegacyToolNames } = await import('./legacy-names-audit.js');
       const legacy = auditLegacyToolNames(cwd);
       const permHits = legacy.hits.filter(h => h.permission);
       const textHits = legacy.hits.filter(h => !h.permission);
-      if (permHits.length > 0) {
-        const detail = permHits.slice(0, 5).map(h => `${h.legacy} → ${h.replacement}`).join('; ');
+      // 8.3.0: never auto-rewritten — a family entry would grant every op of the family.
+      const { legacyPermissionEntries } = await import('../migrate/legacy-tool-names.js');
+      const permEntries = legacyPermissionEntries(cwd);
+      if (permHits.length > 0 || permEntries.length > 0) {
         results.push({
           name: 'Legacy tool names (permissions)',
           status: 'warn',
-          message: `${permHits.length} legacy name(s) in .claude permission allowlists no longer match a listed tool: ${detail}${permHits.length > 5 ? '; …' : ''}`,
-          fix: 'Replace `mcp__paradigm__paradigm_<family>_<op>` entries with the family tool, e.g. `mcp__paradigm__paradigm_lore`',
+          message: `${permEntries.length || permHits.length} legacy name(s) in .claude permission lists no longer match a listed tool (removed in Paradigm 9.0; not rewritten by migrate): ${permEntries.map(p => `${p.file} ${p.list}: ${p.note}`).join(' | ')}`,
+          fix: 'Decide per entry: a family-level entry (e.g. `mcp__paradigm__paradigm_lore`) grants every op of that family, so add it only if you want all of them',
         });
       }
       if (textHits.length > 0) {
@@ -1080,11 +1082,22 @@ export async function doctorCommand(options: DoctorOptions = {}): Promise<boolea
         results.push({
           name: 'Legacy tool names',
           status: 'warn',
-          message: `${textHits.reduce((n, h) => n + h.count, 0)} pre-7.13 tool reference(s) in ${files.join(', ')} (hidden aliases until 7.15): ${sample}`,
-          fix: '`paradigm sync` to regenerate managed sections; hand-edit the rest to `paradigm_<family>({op:\'<op>\'})`',
+          message: `${textHits.reduce((n, h) => n + h.count, 0)} pre-7.13 tool reference(s) in ${files.join(', ')} (deprecated aliases, removed in Paradigm 9.0): ${sample}`,
+          fix: '`paradigm sync` regenerates managed sections; `paradigm migrate --only legacy-tool-names` rewrites the rest (preview with --dry-run)',
         });
       }
-      if (legacy.hits.length === 0 && legacy.filesScanned > 0) {
+      // 8.3.0: the legacy-tool-names migration covers more surfaces (habits, skills, commands, protocols, agents)
+      const { scanLegacyToolNameFiles } = await import('../migrate/legacy-tool-names.js');
+      const fileHits = scanLegacyToolNameFiles(cwd);
+      if (fileHits.length > 0) {
+        results.push({
+          name: 'Legacy tool names (project files)',
+          status: 'warn',
+          message: `${fileHits.length} project file(s) call tools by names removed in Paradigm 9.0: ${fileHits.slice(0, 5).map(h => h.file).join(', ')}${fileHits.length > 5 ? ', …' : ''}`,
+          fix: '`paradigm migrate --only legacy-tool-names` (backs up each file to .paradigm/backups/; preview with --dry-run)',
+        });
+      }
+      if (legacy.hits.length === 0 && fileHits.length === 0 && legacy.filesScanned > 0) {
         results.push({ name: 'Legacy tool names', status: 'ok', message: 'No pre-7.13 tool names in agent instructions or permissions' });
       }
     } catch {
@@ -1152,7 +1165,7 @@ export async function doctorCommand(options: DoctorOptions = {}): Promise<boolea
       const s = summarizeLearningLiveness(readLearningLivenessRecords(cwd));
       const ratio = `${s.journalsWritten} journals / ${s.completions} completions`;
       const src = `(postflight ${s.postflightRows}, settlement ${s.settlementRows} rows)`;
-      const fix = 'Inspect .paradigm/events/{postflight,settlement}-liveness.jsonl. Check verdicts are recorded (paradigm_ambient_engage) and that postflight journals on completion.';
+      const fix = 'Inspect .paradigm/events/{postflight,settlement}-liveness.jsonl. Check verdicts are recorded (paradigm_ambient (op: engage)) and that postflight journals on completion.';
       let live: { status: CheckResult['status']; message: string; fix?: string };
       switch (s.level) {
         case 'nodata':

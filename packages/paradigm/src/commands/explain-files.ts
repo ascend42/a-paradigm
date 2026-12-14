@@ -50,8 +50,8 @@ export async function explainFilesCommand() {
         { path: '.paradigm/team-state.yaml', description: 'Orchestration state — managed by Maestro' },
         { path: '.paradigm/history/', description: 'Implementation history — recorded by hooks', isDirectory: true },
         { path: '.paradigm/events/', description: 'Event stream — written by hooks and tools', isDirectory: true },
-        { path: '.paradigm/lore/', description: 'Session history — recorded via paradigm_lore_record', isDirectory: true },
-        { path: '.paradigm/notebooks/', description: 'Agent knowledge — managed via paradigm_notebook_add', isDirectory: true },
+        { path: '.paradigm/lore/', description: 'Session history — recorded via paradigm_lore (op: record)', isDirectory: true },
+        { path: '.paradigm/notebooks/', description: 'Agent knowledge — managed via paradigm_notebook (op: add)', isDirectory: true },
       ],
     },
     {

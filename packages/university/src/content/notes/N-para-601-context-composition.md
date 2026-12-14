@@ -86,9 +86,9 @@ context:
 
 Contributions with `content_ref` instead of inline `content` are resolved lazily — the MCP resource is fetched only when the contribution is actually included in the composed context.
 
-## paradigm_context_compose
+## paradigm_ambient (op `compose`)
 
-The `paradigm_context_compose` tool assembles the full context for a session. It takes:
+The `paradigm_ambient` (op `compose`) tool assembles the full context for a session. It takes:
 
 - The active agent(s) and their profiles
 - The current task or focus area
@@ -113,7 +113,7 @@ Here is where everything connects. Consider this sequence:
 
 2. **Between sessions**: The journal entry is stored at `~/.paradigm/agents/builder/journal/`. The pattern is extracted as a transferable pattern.
 
-3. **Session B**: A different agent (or the same builder on a different project) starts work on an authentication module. `paradigm_context_compose` runs, loading the builder's profile. The `buildProfileEnrichment` function includes the transferable pattern and the journal insight in the "Transferable Insights" section of the composed context.
+3. **Session B**: A different agent (or the same builder on a different project) starts work on an authentication module. `paradigm_ambient` (op `compose`) runs, loading the builder's profile. The `buildProfileEnrichment` function includes the transferable pattern and the journal insight in the "Transferable Insights" section of the composed context.
 
 4. **Result**: The agent in Session B sees the JWT ordering insight before writing any code, preventing the same mistake.
 

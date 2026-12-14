@@ -44,4 +44,5 @@ export {
 export {
   evaluateHabits,
   buildEvaluationContext,
+  HABIT_CHECK_TYPES,
 } from './evaluator.js';

@@ -59,10 +59,10 @@ Structure the lore entry with:
 
 ## Step 4: Record the Entry
 
-Call `paradigm_lore_record` with the composed entry:
+Call `paradigm_lore` (op `record`) with the composed entry:
 
 ```
-paradigm_lore_record({
+paradigm_lore({op:'record',
   type: "agent-session",
   title: "Add payment form validation",
   summary: "Implemented client-side validation for the payment form including card number, expiry, and CVV fields. Added error messages and real-time feedback. Updated the checkout flow to block submission on invalid input.",

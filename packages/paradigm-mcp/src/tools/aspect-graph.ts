@@ -50,7 +50,7 @@ export function getAspectGraphToolsList() {
     {
       name: 'paradigm_aspect_search',
       description:
-        'Search aspects using three-tier learning search (learned mappings > FTS5 > fuzzy). Returns ranked results. Call paradigm_aspect_confirm after selecting a result to improve future searches. ~200 tokens.',
+        'Search aspects using three-tier learning search (learned mappings > FTS5 > fuzzy). Returns ranked results. Call paradigm_aspect (op: confirm) after selecting a result to improve future searches. ~200 tokens.',
       inputSchema: {
         type: 'object',
         properties: {
@@ -179,7 +179,7 @@ export function getAspectGraphToolsList() {
     {
       name: 'paradigm_aspect_confirm',
       description:
-        'Confirm a search result to improve future search accuracy. Call this after the user selects or uses a result from paradigm_aspect_search. Reinforces the query-to-aspect mapping. ~50 tokens.',
+        'Confirm a search result to improve future search accuracy. Call this after the user selects or uses a result from paradigm_aspect (op: search). Reinforces the query-to-aspect mapping. ~50 tokens.',
       inputSchema: {
         type: 'object',
         properties: {
@@ -288,7 +288,7 @@ async function handleAspectSearch(
         anchorCount: r.anchorCount,
       })),
       tip: results.length > 0
-        ? 'Call paradigm_aspect_confirm with the query and selected aspectId to improve future searches.'
+        ? 'Call paradigm_aspect (op: confirm) with the query and selected aspectId to improve future searches.'
         : 'No results found. Try broader terms or check that aspects are defined in .purpose files.',
     };
 
@@ -340,7 +340,7 @@ async function handleAspectGet(
       const text = JSON.stringify({
         error: 'Aspect not found',
         aspectId: normalizedId,
-        suggestion: 'Use paradigm_aspect_search to find aspects by keyword.',
+        suggestion: 'Use paradigm_aspect (op: search) to find aspects by keyword.',
       }, null, 2);
       trackToolCall(text.length, 'paradigm_aspect_get');
       return { handled: true, text };

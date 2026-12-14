@@ -93,7 +93,7 @@ Also update the `paradigm_status` tool description to remove "available features
 
 ### Fix
 
-**quick-start.md:** Replace all occurrences of `paradigm init --quick` with `paradigm shift --quick`. Replace standalone `paradigm init` with `paradigm shift`. Update the compound command at lines 28 and 141 — the `paradigm init --quick && paradigm sync --all && paradigm mcp setup --client all && paradigm constellation && paradigm beacon && paradigm doctor` chain. `paradigm shift` subsumes init, sync-all, and doctor, but `constellation` and `beacon` are **not** called by shift (confirmed: no reference in `shift.ts` or `shift-files.ts`). Replace the chain with `paradigm shift && paradigm constellation && paradigm beacon`.
+**quick-start.md:** Replace all occurrences of `paradigm init --quick` with `paradigm shift --quick`. Replace standalone `paradigm init` with `paradigm shift`. Update the compound command at lines 28 and 141 — the `paradigm init --quick && paradigm sync --all && paradigm mcp setup --client all && paradigm util constellation && paradigm util beacon && paradigm doctor` chain. `paradigm shift` subsumes init, sync-all, and doctor, but `constellation` and `beacon` are **not** called by shift (confirmed: no reference in `shift.ts` or `shift-files.ts`). Replace the chain with `paradigm shift && paradigm util constellation && paradigm util beacon`.
 
 Verify the `--force` variant at line 243 (`paradigm init --quick --force`) maps to `paradigm shift --quick --force` — both flags exist on shift, so this is a direct replacement.
 

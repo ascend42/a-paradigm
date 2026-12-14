@@ -45,8 +45,8 @@ permissions:
       - 'portal.yaml'
   tools:
     allow:
-      - paradigm_graph (op: arch_status)
-      - paradigm_graph (op: arch_diagram)
+      - paradigm_graph.arch_status
+      - paradigm_graph.arch_diagram
       - paradigm_status
       - paradigm_search
       - paradigm_navigate

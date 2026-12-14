@@ -22,8 +22,8 @@ steps:
     notes: |
       Trigger conditions — file a framework-bug task when ANY of the following hold:
       - An MCP write tool reported success but the corresponding read tool reports the
-        data as missing or wrong on the next call (canonical case: paradigm_purpose_add_aspect
-        ↔ paradigm_aspect_check, the v6.0.4 path-resolution bug).
+        data as missing or wrong on the next call (canonical case: paradigm_purpose (op `add_aspect`)
+        ↔ paradigm_aspect (op `check`), the v6.0.4 path-resolution bug).
       - An MCP tool's behavior contradicts its documented contract (.paradigm/specs or
         the tool description in packages/paradigm-mcp/src/tools/*).
       - You can name TWO code locations — a writer file:line and a reader file:line —
@@ -44,7 +44,7 @@ steps:
       every archetype already knows the semantics of its own tools well enough to
       spot a framework defect; the protocol just gives them a place to file it.
 
-        Compliance tools (paradigm_aspect_check, paradigm_drift_*)        → Rune
+        Compliance tools (paradigm_aspect (op `check`), paradigm_drift_*)        → Rune
         Security tools (paradigm_portal_*, gate verification)             → Aegis
         Learning tools (paradigm_notebook_*, nomination)                  → Scholar + Loid
         Navigation tools (paradigm_status, paradigm_navigate)             → Cid
@@ -53,10 +53,10 @@ steps:
       When the tool's domain crosses archetypes, the first archetype to surface owns
       triage and adds the second as reviewer (same partner pattern as Scholar+Sheila).
   - action: file-task
-    target: paradigm_task_create
+    target: paradigm_task (op `create`)
     notes: |
       Option α (current, v6.0.5+):
-        paradigm_task_create({
+        paradigm_task({op:'create',
           blurb: "FRAMEWORK BUG: <one-line summary>. Writer at <file:line>; reader at <file:line>; symptom: <what user/agent sees>",
           priority: "high",
           tags: ["framework-bug", "<#affected-tool>", "<archetype-domain>"]
@@ -65,7 +65,7 @@ steps:
       Notes:
       - The blurb's "Writer at … reader at …" phrasing satisfies the calibration gate
         in machine-readable form — triagers can grep for it.
-      - Tag the affected tool symbol (e.g., `paradigm_aspect_check`) so the task
+      - Tag the affected tool symbol (e.g., `paradigm_aspect` (op `check`)) so the task
         threads onto Rune's coverage view.
       - Tag the archetype domain (`compliance`, `security`, `learning`, `navigation`)
         so the right triage owner is paged.

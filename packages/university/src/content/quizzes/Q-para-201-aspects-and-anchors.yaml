@@ -38,12 +38,12 @@ questions:
     question: 'You define `~cached` with `applies-to: ["#*-query"]`. You then create `#user-query` without applying the cache aspect. What should happen?'
     choices:
       A: Nothing — applies-to is just a suggestion
-      B: 'paradigm_aspect_check reports a coverage gap: #user-query matches the pattern but is not covered'
+      B: 'paradigm_aspect (op `check`) reports a coverage gap: #user-query matches the pattern but is not covered'
       C: The build fails because the aspect is not applied
       D: The component is automatically cached by Paradigm
       E: '#user-query is renamed to #user-query-cached'
     correct: B
-    explanation: 'The applies-to field is declarative — it says ''this aspect should cover all components matching this pattern.'' When paradigm_aspect_check runs, it identifies #user-query as matching #*-query but not having the caching aspect applied, reporting a coverage gap.'
+    explanation: 'The applies-to field is declarative — it says ''this aspect should cover all components matching this pattern.'' When paradigm_aspect (op `check`) runs, it identifies #user-query as matching #*-query but not having the caching aspect applied, reporting a coverage gap.'
   - id: q4
     question: After a major refactor, several source files were renamed and moved. What is the risk to aspects?
     choices:
@@ -53,4 +53,4 @@ questions:
       D: Aspects are deleted when their files move
       E: The refactor cannot proceed if aspects exist
     correct: B
-    explanation: Anchors contain file paths and line numbers (e.g., src/middleware/audit.ts:15-35). When files are renamed, moved, or heavily edited, these references break. Running paradigm_aspect_check after refactoring catches this drift.
+    explanation: Anchors contain file paths and line numbers (e.g., src/middleware/audit.ts:15-35). When files are renamed, moved, or heavily edited, these references break. Running paradigm_aspect (op `check`) after refactoring catches this drift.

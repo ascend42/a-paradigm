@@ -31,7 +31,7 @@ Before any implementation begins, the PM runs pre-flight checks to set up the ta
 1. **Symbol identification** -- What symbols will this task create or modify? The PM uses `paradigm_search` and `paradigm_navigate` to identify all affected symbols.
 2. **Ripple analysis** -- For each affected symbol, run `paradigm_ripple` to map the blast radius. Flag any fragile dependents.
 3. **Portal requirements** -- If the task adds endpoints, run `paradigm_gates_for_route` to determine required gates. Flag if portal.yaml is missing or needs updates.
-4. **Wisdom check** -- Pull relevant wisdom with `paradigm_wisdom_context` to surface antipatterns and decisions that agents should know about.
+4. **Wisdom check** -- Pull relevant wisdom with `paradigm_wisdom` (op `context`) to surface antipatterns and decisions that agents should know about.
 5. **Orchestration recommendation** -- Based on task complexity, recommend whether to use single-agent or multi-agent orchestration.
 
 ```
@@ -54,7 +54,7 @@ After implementation completes, the PM verifies compliance:
 2. **Portal compliance** -- Are all new endpoints listed in portal.yaml with appropriate gates? Are there unprotected routes that should be protected?
 3. **Aspect anchors** -- If aspects were modified, do their anchors still point to valid code?
 4. **Wisdom capture** -- Were any decisions made during implementation that should be recorded? Did any antipatterns surface?
-5. **History recording** -- Was the implementation logged with `paradigm_history_record`?
+5. **History recording** -- Was the implementation logged with `paradigm_history` (op `record`)?
 
 The PM reports issues in categories: **errors** (must fix before proceeding), **warnings** (should fix), and **suggestions** (good practice). A clean post-flight means full compliance.
 

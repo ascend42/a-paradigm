@@ -722,7 +722,7 @@ export async function autoScanCommand(targetPath: string | undefined, options: A
   console.log(chalk.gray('\nNext steps:'));
   console.log(chalk.gray('  1. Review generated files and adjust descriptions'));
   console.log(chalk.gray('  2. Run `paradigm lint` to validate'));
-  console.log(chalk.gray('  3. Run `paradigm index` to build scan index\n'));
+  console.log(chalk.gray('  3. Run `paradigm reindex` to build scan index\n'));
 }
 
 /**

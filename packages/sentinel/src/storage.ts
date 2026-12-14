@@ -10,6 +10,7 @@ import { randomUUID } from 'node:crypto';
 import * as path from 'path';
 import * as fs from 'fs';
 import type {
+  PatternCriteria,
   SymbolicIncidentRecord,
   CreateIncidentInput,
   IncidentNote,
@@ -65,6 +66,11 @@ const DEFAULT_CONFIDENCE: PatternConfidence = {
 };
 
 let SQL: Awaited<ReturnType<typeof initSqlJs>> | null = null;
+
+/** A stored pattern's criteria, with symbols defaulted to {} when the pattern matches on error text only. */
+function withSymbols(criteria: Partial<PatternCriteria>): PatternCriteria {
+  return { ...criteria, symbols: criteria.symbols ?? {} } as PatternCriteria;
+}
 
 export class SentinelStorage {
   private db: SqlJsDatabase | null = null;
@@ -1563,7 +1569,9 @@ export class SentinelStorage {
       id: obj.id as string,
       name: obj.name as string,
       description: (obj.description as string) || '',
-      pattern: JSON.parse(obj.pattern as string),
+      // Symbol criteria are optional in practice: built-in seeds and imported
+      // files match on error text alone. Normalize so readers can rely on it.
+      pattern: withSymbols(JSON.parse(obj.pattern as string)),
       resolution: JSON.parse(obj.resolution as string),
       confidence: JSON.parse(obj.confidence as string),
       source: obj.source as FailurePattern['source'],

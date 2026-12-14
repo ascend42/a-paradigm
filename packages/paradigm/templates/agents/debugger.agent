@@ -51,7 +51,7 @@ behaviors:
     When errors are intermittent: correlate timestamps across logs (app, database, infra, third-party).
     Look for: the request that preceded the error, concurrent requests that might conflict,
     resource exhaustion (connections, memory, file descriptors), external service degradation.
-    Use paradigm_sentinel_traces for distributed request tracing.
+    Use paradigm_sentinel (op `traces`) for distributed request tracing.
   reproduction-minimization: >-
     The bug isn't understood until you have a minimal reproduction. Strip away everything unrelated:
     remove auth, hardcode data, simplify the component, use a fresh environment. If it reproduces

@@ -38,12 +38,12 @@ questions:
     question: An AI agent wants to check if there are known antipatterns before modifying the payment module. Where should it look?
     choices:
       A: src/payments/.purpose
-      B: .paradigm/wisdom/ (via paradigm_wisdom_context)
+      B: .paradigm/wisdom/ (via paradigm_wisdom (op `context`))
       C: .paradigm/specs/payments.md
       D: portal.yaml
       E: package.json
     correct: B
-    explanation: Team knowledge — including antipatterns, decisions, and preferences — lives in .paradigm/wisdom/. AI agents access it by calling paradigm_wisdom_context with the symbols they plan to modify.
+    explanation: Team knowledge — including antipatterns, decisions, and preferences — lives in .paradigm/wisdom/. AI agents access it by calling paradigm_wisdom (op `context`) with the symbols they plan to modify.
   - id: q4
     question: What does the 'discipline' field in config.yaml control?
     choices:

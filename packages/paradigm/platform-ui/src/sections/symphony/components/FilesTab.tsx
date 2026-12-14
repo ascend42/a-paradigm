@@ -137,7 +137,7 @@ export function FilesTab() {
           <div className="files-empty">
             <p>No file requests.</p>
             <p style={{ marginTop: 8, fontSize: 13 }}>
-              Agents request files via <code>paradigm_symphony_request_file</code>
+              Agents request files via <code>paradigm_symphony (op: request_file)</code>
             </p>
           </div>
         ) : (

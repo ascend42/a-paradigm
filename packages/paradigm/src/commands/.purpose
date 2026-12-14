@@ -1,6 +1,21 @@
 version: 2.0.0
 description: CLI command implementations for the paradigm binary
 components:
+  lint-command:
+    description: >-
+      paradigm lint (lint.ts): validates .purpose files with purpose-core (YAML, schema, semantic warnings), with
+      --fix, --strict, --json and --auto-populate. --json and --quiet print no logger start line, so --json stdout is
+      one JSON document. A file repaired by --fix is always listed with [fixed]. Tests: tests/lint-command.test.ts.
+    tags: [cli, lint]
+  habits-command:
+    description: >-
+      paradigm habits (habits/index.ts): list, status, init, add, edit, remove, enable/disable and check. Seed ids come
+      from core/habits/seed-habits.json, the list the loader merges, so every seed habit can be overridden. status and
+      check --record open .paradigm/sentinel/sentinel.db and call ensureReady() first. add and edit accept the check
+      types in HABIT_CHECK_TYPES (paradigm-mcp utils/habits-loader.ts), the same list the evaluator switches on and the
+      built-in habits use, so the CLI cannot reject a type a seed habit has. Tests:
+      tests/habits-command.test.ts.
+    tags: [cli, habits]
   compliance-check-timings:
     description: 'paradigm compliance-check --timings (compliance.ts): reports how long each section of the Stop hook''s one compliance pass took. Sections run one after another: habits (with habits.load, habits.git-diff, habits.git-status, habits.evaluate, habits.sentinel-record), drift, portal (with portal.file-list, portal.gate-files, portal.references, portal.nested-declared, reported by checkPortalCompliance through its onTiming option), and learn when --learn is given; plus startupMs (process start to the command body, read from performance.now()) and commandMs. With --json the result gains one key, timings: {startupMs, commandMs, sections: [{section, ms}], fileList?: {source, files, fallbackReason?}}; the human report prints a Timings block through cli-output, ending with a `file list` line (describeFileListSource), so a fallback from git to the directory walk is visible. What the flag has shown so far: in a copy of this repository with its real state no section costs a second, and the old portal check measured 2.5 s on the real tree. That the Stop hook''s recorded 3.3-3.9 s was those walks plus about 0.35 s for the rest is an inference from the two measurements; the command has not been timed inside a real Stop. Without the flag the output is unchanged, so the Stop hooks (which do not pass it) parse the same JSON as before. SectionTimer is exported for tests and records a section even when the timed function throws.'
     type: command
@@ -11,7 +26,7 @@ components:
     tests:
       - packages/paradigm/src/commands/compliance.test.ts
   reindex-command:
-    description: 'paradigm reindex [path] [--json] [-q] (reindex/index.ts): the CLI form of the MCP tool paradigm_reindex. Calls the same rebuildStaticFiles and prints the same compact summary (summarizeRebuild), both imported from packages/paradigm-mcp/src/tools/reindex.ts, so no rebuild logic lives in the CLI. Writes .paradigm/scan-index.json, navigator.yaml, the flow index and the other generated indexes. Refuses (exit 1, "paradigm shift") when there is no .paradigm/ directory, so it never scaffolds one. --json and --quiet skip the operation tracker so stdout is only the JSON (or nothing). Doctor names this command for a missing or stale scan-index.json (#doctor-fix-commands). Bare `paradigm scan` still only prints usage, and `paradigm index` (commands/probe/index.ts) still writes scan-index.json through the older probe-core path without navigator.yaml or the aspect graph.'
+    description: 'paradigm reindex [path] [--json] [-q] (reindex/index.ts): the CLI form of the MCP tool paradigm_reindex. Calls the same rebuildStaticFiles and prints the same compact summary (summarizeRebuild), both imported from packages/paradigm-mcp/src/tools/reindex.ts, so no rebuild logic lives in the CLI. Writes .paradigm/scan-index.json (the probe index), navigator.yaml, the flow index, the lore timeline and the other generated indexes. Refuses (exit 1, "paradigm shift") when there is no .paradigm/ directory, so it never scaffolds one. --json and --quiet skip the operation tracker so stdout is only the JSON (or nothing). Doctor names this command for a missing or stale scan-index.json (#doctor-fix-commands). Bare `paradigm scan` still only prints usage, and `paradigm reindex` (commands/probe/index.ts) still writes scan-index.json through the older probe-core path without navigator.yaml or the aspect graph.'
     type: command
     file: packages/paradigm/src/commands/reindex/index.ts
     tags: [index, cli, onboarding]
@@ -36,7 +51,8 @@ components:
     description: paradigm init — initialize Paradigm in a project
     type: command
   IndexCommand:
-    description: paradigm index (commands/probe/index.ts) — writes scan-index.json, navigator.yaml and flow-index.json, then rebuildGeneratedIndexes rebuilds the gitignored generated YAML indexes (lore/timeline.yaml, protocols, personas, curriculum, scenarios, university index.yaml), each only when its source directory exists and each non-fatal. SessionStart runs it detached on a fresh clone.
+    description: 'paradigm index (deprecated since 8.3.0) — an alias of reindex-command. indexAliasCommand (reindex/index.ts) prints a one-line warn() deprecation (left out of --json output), then runs reindexCommand. The separate commands/probe/index.ts path is deleted; paradigm util probe index also runs reindexCommand. scan/index.ts keeps the internal indexCommand used by init, shift and workspace.'
+    file: packages/paradigm/src/commands/reindex/index.ts
     type: command
   ScanCommand:
     description: paradigm scan — rebuild symbol index. navigator.ts buildSymbolMap (exported) maps premise-core aggregator `filePath` to the project-relative containing directory (v7.9.1 fix — navigator.yaml had 0 symbol mappings because only path/directory were read)
@@ -48,8 +64,15 @@ components:
     description: paradigm graph — interactive symbol graph (standalone)
     type: command
   MigrateCommand:
-    description: paradigm migrate — version-aware project migration
+    description: paradigm migrate — version-aware project migration. --dry-run lists each pending migration's check details.
     type: command
+  legacy-tool-names-migration:
+    description: '8.3.0 evergreen auto migration legacy-tool-names (migrate/legacy-tool-names.ts, registered in migrate/migrations.ts) — rewrites pre-7.13 paradigm_<family>_<op> names via #legacy-tool-rewrite in .paradigm/habits*, .paradigm/protocols/**, .paradigm/agents/**, .claude/skills/**, .claude/commands/**, and CLAUDE.md/AGENTS.md outside the paradigm:begin/end region. NEVER rewrites .claude/settings{,.local}.json: a permission cannot target an op, so a family entry would widen a one-op grant to every op (delete included); legacyPermissionEntries() lists each legacy entry with the ops the family entry would also allow, shown in check details (migrate --dry-run) and by doctor. YAML files stay parseable (call form, then double quotes, then dotted form). Backs up each changed file to .paradigm/backups/legacy-tool-names-<ts>/ before writing; idempotent; --dry-run writes nothing. Runs on `paradigm migrate`; `paradigm doctor` warns "Legacy tool names (project files)" and suggests `paradigm migrate --only legacy-tool-names`.'
+    type: command
+    file: packages/paradigm/src/commands/migrate/legacy-tool-names.ts
+    tests:
+      - packages/paradigm/src/commands/migrate/legacy-tool-names.test.ts
+      - packages/paradigm/tests/doctor-legacy-permissions.test.ts
   MigrateDecisionsCommand:
     description: 'paradigm migrate decisions — v6.0 decision-store consolidation: wisdom/decisions + lore(type=decision) → .paradigm/decisions/TD-*'
     type: command
@@ -117,7 +140,7 @@ components:
     type: command
     file: packages/paradigm/src/commands/conductor.ts
   UtilNamespace:
-    description: paradigm util — utility command namespace grouping beacon, constellation, echo, sync-llms, thread, and probe under a single namespace. Top-level registrations of those commands emit a deprecation notice to stderr.
+    description: paradigm util — utility command namespace grouping beacon, constellation, echo, sync-llms, thread, and probe under a single namespace. The top-level shims (sync-llms, probe, constellation/const, beacon, echo, thread) were removed in 8.3.0 after warning since 5.36.3; util is now the only form. util probe index runs reindexCommand.
     type: command-group
     tags:
       - feature

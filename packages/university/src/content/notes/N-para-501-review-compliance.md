@@ -69,4 +69,4 @@ Tools are organized in three tiers:
 
 ## compliance-checker.ts
 
-Shared logic extracted from pm.ts postflight. Both `paradigm_pm_postflight` and `paradigm review` use the same compliance checks.
+Shared logic extracted from pm.ts postflight. Both `paradigm_pm` (op `postflight`) and `paradigm review` use the same compliance checks.

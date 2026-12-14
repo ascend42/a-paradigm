@@ -154,7 +154,7 @@ export function getLoopsToolsList(): ToolDefinition[] {
     {
       name: 'paradigm_loop_logs',
       description: 'One run\'s node visits, verdicts and edges (never evidence). Needs Gnomon running. ~400 tokens.',
-      inputSchema: { type: 'object', properties: { runId: { type: 'string', description: 'Run id (lr-…, from paradigm_loop_runs)' }, personal: loopTarget.personal }, required: ['runId'] },
+      inputSchema: { type: 'object', properties: { runId: { type: 'string', description: 'Run id (lr-…, from paradigm_loop (op: runs))' }, personal: loopTarget.personal }, required: ['runId'] },
       annotations: { readOnlyHint: true, destructiveHint: false },
     },
     {
@@ -177,7 +177,7 @@ export async function runLoopKernelOp(rootDir: string, op: string, args: Record<
   // reads are scoped to a repo the agent names (this repo, or personal loops); the kernel never lists all repos
   const where = args.personal === true ? { scope: 'personal' } : { scope: 'repo', repo: rootDir };
   if (op === 'logs') {
-    if (typeof args.runId !== 'string' || !/^lr-[0-9a-z-]{1,60}$/.test(args.runId)) return { error: 'runId is required (lr-…, from paradigm_loop_runs)' };
+    if (typeof args.runId !== 'string' || !/^lr-[0-9a-z-]{1,60}$/.test(args.runId)) return { error: 'runId is required (lr-…, from paradigm_loop (op: runs))' };
     return kernel({ op: 'logs', runId: args.runId, ...where });
   }
   if (op === 'trust_status') {

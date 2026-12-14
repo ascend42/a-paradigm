@@ -19,9 +19,33 @@ components:
       - ripple
       - security
   legacy-tool-map:
-    description: '7.13 single source of truth — every pre-7.13 paradigm_* tool name (184) mapped to its family op ({tool, op}) or anchor ({tool}, optional fixed args for folded tools like plugin_check → status check:plugins). No runtime imports; feeds hidden-alias dispatch, breadcrumb canonicalization, the reference codemod and the doctor legacy-name check. Aliases removed in 7.15.'
+    description: '7.13 single source of truth — every pre-7.13 paradigm_* tool name (184) mapped to its family op ({tool, op}) or anchor ({tool}, optional fixed args for folded tools like plugin_check → status check:plugins). No runtime imports; feeds hidden-alias dispatch, breadcrumb canonicalization, the reference codemod, the doctor legacy-name check and #legacy-tool-rewrite. 8.3.0: aliases still dispatch but return a deprecation notice; removed in Paradigm 9.0.'
+    tests:
+      - legacy-deprecation.test.ts
     type: config
     parent: '#ToolHandlers'
+    tags:
+      - feature
+      - mcp
+      - tool-surface
+  legacy-tool-rewrite:
+    description: '8.3.0 pure text transform (legacy-tool-rewrite.ts; imports only #legacy-tool-map) — rewriteLegacyToolNames(text, {form, quote}) turns pre-7.13 paradigm_<family>_<op> names into paradigm_<family>({op:''x''}) (call sites keep their args: name({ a }) → family({op:''x'', a })), mcp__<server>__ permission names into the family tool name, folded anchors into their fixed args (plugin_check → paradigm_status({check:''plugins''})); form dotted writes family.op (YAML-safe, accepted by canonicalizeToolRef). Idempotent (output holds no renamed legacy name). hasLegacyToolNames, renamedLegacyTools. Backs the CLI legacy-tool-names migration; reusable by repo codemod scripts.'
+    type: utility
+    parent: '#ToolHandlers'
+    anchors:
+      - legacy-tool-rewrite.ts
+    tests:
+      - legacy-deprecation.test.ts
+    tags:
+      - feature
+      - mcp
+      - tool-surface
+  legacy-deprecation-notice:
+    description: '8.3.0 deprecationNotices(requested, canonical) in index.ts — a call through a legacy alias (paradigm_lore_record) still runs and its result gains one extra text content item: "paradigm_lore_record is deprecated; call paradigm_lore with op "record". Old names are removed in Paradigm 9.0." Any paradigm_assessment op adds "paradigm_assessment op "<op>" is deprecated; … call paradigm_lore …". Each notice at most once per name per server process (resetDeprecationNotices for tests); logged via log.component(''#tool-family'').warn. LEGACY_REMOVAL_VERSION = 9.0 (also in the tool-deprecated-alias breadcrumb).'
+    type: service
+    parent: '#ToolHandlers'
+    tests:
+      - legacy-deprecation.test.ts
     tags:
       - feature
       - mcp
@@ -188,7 +212,7 @@ components:
       - lore
       - mcp
   assessment-record:
-    description: '[DEPRECATED] paradigm_assessment_record: thin wrapper around lore. v6.0 also hard-rejects type:''decision'' here (back-door closure) using the same shared rejection envelope as paradigm_lore_record.'
+    description: '[DEPRECATED] paradigm_assessment_record: thin wrapper around lore. 8.3.0: the assessment registry module is advanced tier (no .paradigm/lore co-load detector) — active and listed only after paradigm_tool_activate({feature:''assessment''}) or mcp.tools.enable; every op returns a deprecation notice once per process; removed in 9.0. v6.0 also hard-rejects type:''decision'' here (back-door closure) using the same shared rejection envelope as paradigm_lore_record.'
     type: tool
     parent: '#LoreTools'
     tags:

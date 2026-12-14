@@ -148,7 +148,7 @@ eventCmd
 // paradigm setup
 program
   .command('setup [path]')
-  .description('Interactive setup wizard for Paradigm')
+  .description('(Deprecated) Legacy setup wizard — use `paradigm shift`')
   .option('-y, --yes', 'Accept all defaults (non-interactive)')
   .option('-f, --force', 'Overwrite existing .paradigm config')
   .action(async (path, options) => {
@@ -324,41 +324,15 @@ program
     await syncCommand(ide, options);
   });
 
-// paradigm sync-llms
-program
-  .command('sync-llms')
-  .description('Generate llms.txt — LLM-readable project summary')
-  .option('-o, --output <path>', 'Output path (default: ./llms.txt)')
-  .action(async (options) => {
-    process.stderr.write('⚠ `paradigm sync-llms` has moved. Use `paradigm util sync-llms` instead.\n');
-    const { syncLlmsCommand } = await import('./commands/sync-llms.js');
-    await syncLlmsCommand(options);
-  });
-
-// paradigm cursorrules (deprecated, alias for sync cursor)
-program
-  .command('cursorrules [path]')
-  .description('[DEPRECATED] Use `paradigm sync cursor` instead')
-  .option('-a, --append', 'Append to existing .cursorrules')
-  .option('-f, --force', 'Overwrite existing .cursorrules')
-  .option('-p, --preview', 'Preview output without writing')
-  .option('--init', 'Create default .paradigm config if missing')
-  .option('--with-scan', 'Include probe protocol section')
-  .action(async (path, options) => {
-    console.log('\x1b[33m⚠️  `paradigm cursorrules` is deprecated. Use `paradigm sync cursor` instead.\x1b[0m\n');
-    const { cursorrrulesCommand } = await import('./commands/cursorrules.js');
-    await cursorrrulesCommand(path, options);
-  });
-
-// paradigm index
+// paradigm index — deprecated alias of `paradigm reindex` (8.3.0)
 program
   .command('index [path]')
-  .description('Generate probe index for visual discovery')
-  .option('-o, --output <path>', 'Output path for probe-index.json')
+  .description('(Deprecated) Alias of `paradigm reindex`')
+  .option('--json', 'Output the rebuild summary as JSON')
   .option('-q, --quiet', 'Suppress output')
   .action(async (path, options) => {
-    const { indexCommand } = await import('./commands/probe/index.js');
-    await indexCommand(path, options);
+    const { indexAliasCommand } = await import('./commands/reindex/index.js');
+    await indexAliasCommand(path, options);
   });
 
 // paradigm reindex — the CLI form of the MCP tool paradigm_reindex
@@ -370,22 +344,6 @@ program
   .action(async (path, options) => {
     const { reindexCommand } = await import('./commands/reindex/index.js');
     await reindexCommand(path, options);
-  });
-
-// paradigm probe <subcommand>
-const probeCmd = program
-  .command('probe')
-  .description('Probe-related commands');
-
-probeCmd
-  .command('index [path]')
-  .description('Generate probe index (alias for `paradigm index`)')
-  .option('-o, --output <path>', 'Output path for probe-index.json')
-  .option('-q, --quiet', 'Suppress output')
-  .action(async (path, options) => {
-    process.stderr.write('⚠ `paradigm probe` has moved. Use `paradigm util probe` instead.\n');
-    const { indexCommand } = await import('./commands/probe/index.js');
-    await indexCommand(path, options);
   });
 
 // paradigm migrate
@@ -433,20 +391,6 @@ migrateCmd
     }
     const { migrateLearningStoresCommand } = await import('./commands/migrate-learning-stores.js');
     await migrateLearningStoresCommand(options);
-  });
-
-// paradigm upgrade (deprecated — use `paradigm migrate`)
-program
-  .command('upgrade [path]')
-  .description('(Deprecated) Upgrade project with new Paradigm features — use `paradigm migrate`')
-  .option('--features <features...>', 'Features to upgrade (probe, logger)')
-  .option('--all', 'Apply all available upgrades')
-  .option('--from-horizon', 'Migrate from Horizon to Paradigm')
-  .option('--dry-run', 'Show what would be upgraded without making changes')
-  .option('-f, --force', 'Force re-upgrade even if already configured')
-  .action(async (path, options) => {
-    const { upgradeCommand } = await import('./commands/upgrade.js');
-    await upgradeCommand(path, options);
   });
 
 // paradigm lint
@@ -1225,34 +1169,6 @@ program
     await summaryCommand();
   });
 
-// paradigm constellation
-program
-  .command('constellation [path]')
-  .alias('const')
-  .description('Generate .paradigm/constellation.json - symbol relationship graph for AI agents')
-  .option('-f, --format <format>', 'Output format: json or yaml', 'json')
-  .option('-o, --output <path>', 'Custom output path')
-  .option('-q, --quiet', 'Suppress output')
-  .action(async (path, options) => {
-    process.stderr.write('⚠ `paradigm constellation` has moved. Use `paradigm util constellation` instead.\n');
-    const { constellationCommand } = await import('./commands/constellation.js');
-    await constellationCommand(path, options);
-  });
-
-// paradigm beacon
-program
-  .command('beacon [path]')
-  .description('Generate .paradigm/beacon.md - quick-start orientation for AI agents')
-  .option('-r, --refresh', 'Regenerate even if beacon exists')
-  .option('-o, --output <path>', 'Custom output path')
-  .option('--json', 'Output as JSON (for AI agent queries)')
-  .option('-q, --quiet', 'Suppress output')
-  .action(async (path, options) => {
-    process.stderr.write('⚠ `paradigm beacon` has moved. Use `paradigm util beacon` instead.\n');
-    const { beaconCommand } = await import('./commands/beacon.js');
-    await beaconCommand(path, options);
-  });
-
 // paradigm ripple
 program
   .command('ripple <symbol> [path]')
@@ -1263,122 +1179,6 @@ program
   .action(async (symbol, path, options) => {
     const { rippleCommand } = await import('./commands/ripple.js');
     await rippleCommand(symbol, path, options);
-  });
-
-// paradigm thread <command>
-const threadCmd = program
-  .command('thread')
-  .description('Session continuity - pass context between AI agent sessions');
-
-threadCmd
-  .command('show [path]')
-  .alias('s')
-  .description('Show current thread')
-  .option('--json', 'Output as JSON (for AI agent queries)')
-  .action(async (path, options) => {
-    process.stderr.write('⚠ `paradigm thread` is being consolidated. Use `paradigm util thread` instead.\n');
-    const { threadShowCommand } = await import('./commands/thread.js');
-    await threadShowCommand(path, options);
-  });
-
-threadCmd
-  .command('save <message> [path]')
-  .description('Save activity to the thread trail')
-  .option('-q, --quiet', 'Suppress output')
-  .action(async (message, path, options) => {
-    process.stderr.write('⚠ `paradigm thread` is being consolidated. Use `paradigm util thread` instead.\n');
-    const { threadSaveCommand } = await import('./commands/thread.js');
-    await threadSaveCommand(message, path, options);
-  });
-
-threadCmd
-  .command('todo <task> [path]')
-  .description('Add a loose end (unfinished task)')
-  .option('-q, --quiet', 'Suppress output')
-  .action(async (task, path, options) => {
-    process.stderr.write('⚠ `paradigm thread` is being consolidated. Use `paradigm util thread` instead.\n');
-    const { threadTodoCommand } = await import('./commands/thread.js');
-    await threadTodoCommand(task, path, options);
-  });
-
-threadCmd
-  .command('note <note> [path]')
-  .description('Add a breadcrumb (note for next agent)')
-  .option('-q, --quiet', 'Suppress output')
-  .action(async (note, path, options) => {
-    process.stderr.write('⚠ `paradigm thread` is being consolidated. Use `paradigm util thread` instead.\n');
-    const { threadNoteCommand } = await import('./commands/thread.js');
-    await threadNoteCommand(note, path, options);
-  });
-
-threadCmd
-  .command('clear [path]')
-  .description('Clear the thread')
-  .option('-q, --quiet', 'Suppress output')
-  .action(async (path, options) => {
-    process.stderr.write('⚠ `paradigm thread` is being consolidated. Use `paradigm util thread` instead.\n');
-    const { threadClearCommand } = await import('./commands/thread.js');
-    await threadClearCommand(path, options);
-  });
-
-// Default thread action (show)
-threadCmd
-  .option('--json', 'Output as JSON (for AI agent queries)')
-  .action(async (options) => {
-    process.stderr.write('⚠ `paradigm thread` is being consolidated. Use `paradigm util thread` instead.\n');
-    const { threadShowCommand } = await import('./commands/thread.js');
-    await threadShowCommand(undefined, options);
-  });
-
-// paradigm echo <command>
-const echoCmd = program
-  .command('echo')
-  .description('Error-to-symbol mapping - find related symbols for error codes');
-
-echoCmd
-  .command('lookup <errorCode> [path]')
-  .alias('l')
-  .description('Look up an error code')
-  .option('--json', 'Output as JSON (for AI agent queries)')
-  .action(async (errorCode, path, options) => {
-    process.stderr.write('⚠ `paradigm echo` has moved. Use `paradigm util echo` instead.\n');
-    const { echoCommand } = await import('./commands/echo.js');
-    await echoCommand(errorCode, path, options);
-  });
-
-echoCmd
-  .command('init [path]')
-  .description('Create .paradigm/echoes.yaml template')
-  .option('-q, --quiet', 'Suppress output')
-  .action(async (path, options) => {
-    process.stderr.write('⚠ `paradigm echo` has moved. Use `paradigm util echo` instead.\n');
-    const { echoInitCommand } = await import('./commands/echo.js');
-    await echoInitCommand(path, options);
-  });
-
-echoCmd
-  .command('list [path]')
-  .alias('ls')
-  .description('List all error mappings')
-  .action(async (path) => {
-    process.stderr.write('⚠ `paradigm echo` has moved. Use `paradigm util echo` instead.\n');
-    const { echoListCommand } = await import('./commands/echo.js');
-    await echoListCommand(path);
-  });
-
-// Default echo action (with error code argument)
-echoCmd
-  .argument('[errorCode]', 'Error code to look up')
-  .option('--json', 'Output as JSON (for AI agent queries)')
-  .action(async (errorCode, options) => {
-    process.stderr.write('⚠ `paradigm echo` has moved. Use `paradigm util echo` instead.\n');
-    if (errorCode) {
-      const { echoCommand } = await import('./commands/echo.js');
-      await echoCommand(errorCode, undefined, options);
-    } else {
-      const { echoListCommand } = await import('./commands/echo.js');
-      await echoListCommand();
-    }
   });
 
 // paradigm tutorial <command>
@@ -2256,7 +2056,7 @@ habitsCmd
   .requiredOption('--trigger <trigger>', 'Trigger: preflight, postflight, on-stop, on-commit')
   .option('--severity <severity>', 'Severity: advisory, warn, block', 'advisory')
   .option('--tools <tools>', 'Comma-separated tools to check (for tool-called check type)')
-  .option('--check-type <type>', 'Check type: tool-called, file-exists, file-modified, lore-recorded, symbols-registered, gates-declared, tests-exist, git-clean', 'tool-called')
+  .option('--check-type <type>', 'Check type (an unknown type lists every valid one)', 'tool-called')
   .option('--patterns <patterns>', 'Comma-separated patterns (for file-exists, file-modified, tests-exist check types)')
   .action(async (options) => {
     const { habitsAddCommand } = await import('./commands/habits/index.js');

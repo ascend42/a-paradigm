@@ -16,7 +16,7 @@
  *                   .purpose is newer than scan-index.json) / not exported
  *                   — never claim stale without proof.
  *
- * Index shape: `paradigm index` and paradigm_reindex both write probe-core's
+ * Index shape: `paradigm reindex` and paradigm_reindex both write probe-core's
  * generateScanIndex output — top-level category maps (components, flows,
  * gates, signals, aspects, …) keyed by id, each item carrying `symbol` — which
  * is exactly what buildIndexFromScanData reads.

@@ -137,8 +137,8 @@ This is the list `paradigm shift` prints when it finishes. It also writes Copilo
 |---------|--------------|
 | `paradigm status` | Show symbol counts and project health |
 | `paradigm ripple #symbol` | Impact analysis before modifying a symbol |
-| `paradigm thread save "message"` | Record session progress |
-| `paradigm echo lookup ERROR_CODE` | Find symbols related to an error |
+| `paradigm util thread save "message"` | Record session progress |
+| `paradigm util echo lookup ERROR_CODE` | Find symbols related to an error |
 
 Symbol search has no CLI command. Ask your agent, which uses the `paradigm_search` MCP tool.
 

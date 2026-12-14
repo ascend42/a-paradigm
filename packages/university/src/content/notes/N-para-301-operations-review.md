@@ -28,19 +28,19 @@ This lesson brings together everything from PARA 301 into a cohesive daily workf
 
 Every development session follows a predictable pattern:
 
-**1. Orient** -- Start by calling `paradigm_status` to see the project overview: how many symbols are defined, recent changes, any outstanding issues. If this is a continuation session, call `paradigm_session_recover` to load context from the previous session.
+**1. Orient** -- Start by calling `paradigm_status` to see the project overview: how many symbols are defined, recent changes, any outstanding issues. If this is a continuation session, call `paradigm_session` (op `recover`) to load context from the previous session.
 
-**2. Discover** -- Before touching code, check for existing protocols: call `paradigm_protocol_search` with your task description. If a match exists, follow its steps and skip exploration. Otherwise, call `paradigm_wisdom_context` with the symbols you plan to modify to learn team conventions and avoid known pitfalls. Use `paradigm_navigate` with the "context" intent to find all relevant files for your task.
+**2. Discover** -- Before touching code, check for existing protocols: call `paradigm_protocol` (op `search`) with your task description. If a match exists, follow its steps and skip exploration. Otherwise, call `paradigm_wisdom` (op `context`) with the symbols you plan to modify to learn team conventions and avoid known pitfalls. Use `paradigm_navigate` with the "context" intent to find all relevant files for your task.
 
-**3. Assess Risk** -- Run `paradigm_ripple` on every symbol you plan to modify to understand the blast radius. Check `paradigm_history_fragility` on anything flagged as a dependency. If the task is complex (3+ files, security + implementation), call `paradigm_orchestrate_inline` with mode="plan" to get the right agent team.
+**3. Assess Risk** -- Run `paradigm_ripple` on every symbol you plan to modify to understand the blast radius. Check `paradigm_history` (op `fragility`) on anything flagged as a dependency. If the task is complex (3+ files, security + implementation), call `paradigm_orchestrate_inline` with mode="plan" to get the right agent team.
 
 **4. Implement** -- Write code, updating `.purpose` files as you go. If you add routes, update `portal.yaml`. If you add signals, register them. Do not defer metadata updates to "later" -- later never comes.
 
-**5. Validate** -- Run `paradigm doctor` or `paradigm_purpose_validate` to catch any drift. Use `paradigm_flow_check` if you modified flows. Record the implementation with `paradigm_history_record`.
+**5. Validate** -- Run `paradigm doctor` or `paradigm_purpose` (op `validate`) to catch any drift. Use `paradigm_flow` (op `check`) if you modified flows. Record the implementation with `paradigm_history` (op `record`).
 
-**6. Capture Knowledge** -- Did you discover an antipattern? Record it with `paradigm_wisdom_record`. Did you make an architectural decision? Record it with `paradigm_decision_record` (which auto-writes a companion lore `insight` for timeline coverage). Did the implementation follow a repeatable pattern? Record a protocol with `paradigm_protocol_record`. Did the implementation reveal a fragile area? Note it for the team.
+**6. Capture Knowledge** -- Did you discover an antipattern? Record it with `paradigm_wisdom` (op `record`). Did you make an architectural decision? Record it with `paradigm_decision` (op `record`) (which auto-writes a companion lore `insight` for timeline coverage). Did the implementation follow a repeatable pattern? Record a protocol with `paradigm_protocol` (op `record`). Did the implementation reveal a fragile area? Note it for the team.
 
-**7. Monitor Context** -- Check `paradigm_session_health` periodically. If approaching limits, prepare a handoff.
+**7. Monitor Context** -- Check `paradigm_session` (op `health`) periodically. If approaching limits, prepare a handoff.
 
 ### Common Pitfalls
 

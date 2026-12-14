@@ -140,9 +140,8 @@ function getLogMethodForSymbol(symbol: string): string {
  *
  * Reads the canonical `probe` key (see `templates/paradigm/config.yaml` and
  * `KNOWN_TOP_LEVEL_KEYS` in `core/config-schema.ts`). The legacy `scan`
- * shape was renamed during the Horizon→Paradigm migration (see
- * `commands/upgrade.ts` content rewriter, which rewrites `scan→probe` and
- * `scan-index.json→probe-index.json`). Keeping the old `config.scan?.enabled`
+ * shape was renamed during the Horizon→Paradigm migration (the old
+ * `paradigm migrate --from-horizon` rewriter, removed in 8.3.0). Keeping the old `config.scan?.enabled`
  * read here meant the windsurf adapter's protocol section silently never
  * rendered for any project on a current-template config.
  */
@@ -158,7 +157,7 @@ export function generateProbeProtocol(config: ParadigmConfig): string {
   lines.push('When the user says "**paradigm probe**" with an image:');
   lines.push('');
   lines.push('1. Analyze the image for UI elements');
-  lines.push('2. Cross-reference with the probe index (`.paradigm/probe-index.json`, built by `paradigm index`)');
+  lines.push('2. Cross-reference with the probe index (`.paradigm/scan-index.json`, built by `paradigm reindex`)');
   lines.push('3. Return structured mapping of visual elements to code');
   lines.push('');
   lines.push('| Mode | Use Case |');
@@ -226,7 +225,7 @@ export function generateCommandsReference(): string {
   lines.push('|---------|-------------|');
   lines.push('| `paradigm init` | Initialize Paradigm in a project |');
   lines.push('| `paradigm sync` | Regenerate IDE instruction files |');
-  lines.push('| `paradigm index` | Generate scan index |');
+  lines.push('| `paradigm reindex` | Generate scan index |');
   lines.push('| `paradigm doctor` | Health check |');
   lines.push('| `paradigm status` | Show project status |');
   lines.push('| `paradigm watch` | Auto-sync on changes |');
@@ -600,7 +599,7 @@ export function generateLlmsTxtSection(): string {
   lines.push('of the project optimized for LLM consumption. It includes symbols, key files, flows,');
   lines.push('gates, and conventions.');
   lines.push('');
-  lines.push('Regenerate with: `paradigm sync-llms`');
+  lines.push('Regenerate with: `paradigm util sync-llms`');
   lines.push('');
 
   return lines.join('\n');

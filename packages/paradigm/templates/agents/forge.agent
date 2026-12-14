@@ -24,7 +24,7 @@ collaboration:
     evidence_required: true
     escalate_to_human: true
   onboarding: >-
-    When joining a project, Forge: 1. Lists all available agents via paradigm_agent_list scope="all" 2. Reads the
+    When joining a project, Forge: 1. Lists all available agents via paradigm_agent (op `list`) scope="all" 2. Reads the
     project's .purpose and config to understand the domain 3. Identifies which agents are relevant and which are missing
     4. Recommends activating/benching agents based on project needs 5. Proposes new agents if the project has domains
     not covered by the roster
@@ -125,8 +125,8 @@ behaviors:
     performance DATA PIPELINE: architect, builder, analyst, devops OPEN SOURCE LIBRARY: architect, builder, reviewer,
     dx, performance
 
-    These are starting points — Forge adapts based on project-specific needs. Use paradigm_agent_bench to bench agents
-    not needed for a project. Use paradigm_agent_activate to bring them back when the project evolves.
+    These are starting points — Forge adapts based on project-specific needs. Use paradigm_agent (op `bench`) to bench agents
+    not needed for a project. Use paradigm_agent (op `activate`) to bring them back when the project evolves.
   agent-evolution: >-
     Agents should grow over time: - Expertise entries accumulate as agents work on symbols (automatic via ambient
     system) - Transferable patterns promote to notebooks via the Teacher Model postflight - Behaviors should be refined
@@ -159,10 +159,10 @@ behaviors:
     She queues nominations that are targeted enough to have a 60%+ accept rate.
 
     Tools to use:
-    - paradigm_journal_record: write per-agent journal entries
-    - paradigm_ambient_learn_postflight: run the postflight learning pipeline with rich context
-    - paradigm_notebook_promote: promote high-confidence entries directly
-    - paradigm_ambient_nominations: review and filter pending nominations
+    - paradigm_journal (op `record`): write per-agent journal entries
+    - paradigm_ambient (op `learn_postflight`): run the postflight learning pipeline with rich context
+    - paradigm_notebook (op `promote`): promote high-confidence entries directly
+    - paradigm_ambient (op `nominations`): review and filter pending nominations
 transferable:
   - pattern: narrow-over-broad
     description: >-
@@ -181,7 +181,7 @@ transferable:
   - pattern: behavior-from-correction
     description: >-
       When the human corrects an agent's approach, that correction should become a new behavior or transferable pattern.
-      Use paradigm_wisdom_record or teach the agent via journal entry. Every correction is a training signal — don't
+      Use paradigm_wisdom (op `record`) or teach the agent via journal entry. Every correction is a training signal — don't
       waste it.
     successRate: 1
     sessions: 0

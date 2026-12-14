@@ -60,7 +60,7 @@ agent-guidelines:
   how-to-use:
     - Check .paradigm/specs/ for patterns and conventions
     - Use symbol prefixes: @feature #component ^gate !signal %state $flow
-    - Run `paradigm beacon` for quick context
+    - Run `paradigm util beacon` for quick context
     - Run `paradigm ripple @symbol` before modifying symbols
 
 symbol-system:
@@ -360,7 +360,7 @@ paradigm doctor
 paradigm scan
 
 # Check symbol coverage
-paradigm beacon
+paradigm util beacon
 
 # Sync IDE files
 paradigm sync
@@ -374,7 +374,7 @@ paradigm sync
 - [ ] Root `.purpose` defines main features
 - [ ] Key directories have `.purpose` files
 - [ ] `paradigm doctor` passes
-- [ ] `paradigm beacon` shows expected symbols
+- [ ] `paradigm util beacon` shows expected symbols
 - [ ] IDE instructions (CLAUDE.md or .cursorrules) are generated
 
 ### 5.3 Test MCP Integration

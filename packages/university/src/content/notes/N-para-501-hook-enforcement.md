@@ -95,7 +95,7 @@ When the stop hook blocks you:
 2. **Update .purpose files** — For modified directories without coverage, create or update the nearest .purpose file
 3. **Update portal.yaml** — If routes were added, add the route and gate definitions
 4. **Fix stale anchors** — If aspect anchors point to deleted/moved files, update the anchor paths
-5. **Record lore** — If 3+ files were modified, call `paradigm_lore_record` with the session summary
+5. **Record lore** — If 3+ files were modified, call `paradigm_lore` (op `record`) with the session summary
 6. **Run `paradigm_reindex`** — Rebuild the index to reflect your updates
 7. **Complete the session** — The stop hook runs again and should pass
 

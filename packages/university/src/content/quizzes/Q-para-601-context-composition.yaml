@@ -15,7 +15,7 @@ origin: imported
 source: courses/para-601.json
 questions:
   - id: q1
-    question: An agent is working on test coverage and calls `paradigm_context_compose`. Which guidance resources are most likely loaded into the composed context?
+    question: An agent is working on test coverage and calls `paradigm_ambient` (op `compose`). Which guidance resources are most likely loaded into the composed context?
     choices:
       A: All 12 guidance resources — the compose tool always includes everything
       B: None — guidance resources are never included in composed context
@@ -23,7 +23,7 @@ questions:
       D: Only `paradigm://guidance/troubleshooting` — it is always included
       E: Whichever resources the agent loaded in the previous session
     correct: C
-    explanation: '`paradigm_context_compose` selects guidance resources based on the current task and focus area. An agent working on test coverage would benefit from testing-related guidance but not portal conventions or multi-agent orchestration details. The on-demand model means only relevant guidance consumes context window tokens. The agent can always request additional guidance mid-session via the MCP resource URIs if needed.'
+    explanation: '`paradigm_ambient` (op `compose`) selects guidance resources based on the current task and focus area. An agent working on test coverage would benefit from testing-related guidance but not portal conventions or multi-agent orchestration details. The on-demand model means only relevant guidance consumes context window tokens. The agent can always request additional guidance mid-session via the MCP resource URIs if needed.'
   - id: q2
     question: 'A security agent has a high-priority context contribution with inline content and a medium-priority contribution with `content_ref: ''paradigm://guidance/portal''`. Token budget is tight. What gets included?'
     choices:
@@ -43,7 +43,7 @@ questions:
       D: The pattern is automatically added to CLAUDE.md in the new project
       E: Cross-project transfer is not supported — insights stay in the originating project
     correct: B
-    explanation: The journal entry is stored at `~/.paradigm/agents/builder/journal/` — a user-scoped location (trust ring 2) that persists across projects. When `paradigm_context_compose` runs in Session B, it loads the builder's profile and calls `buildProfileEnrichment`. This function includes transferable journal insights and patterns in the "Transferable Insights" section of the composed context. The builder in Session B sees the insight before writing any code. No manual copying or network sharing is needed — the user-scoped storage location is the mechanism.
+    explanation: The journal entry is stored at `~/.paradigm/agents/builder/journal/` — a user-scoped location (trust ring 2) that persists across projects. When `paradigm_ambient` (op `compose`) runs in Session B, it loads the builder's profile and calls `buildProfileEnrichment`. This function includes transferable journal insights and patterns in the "Transferable Insights" section of the composed context. The builder in Session B sees the insight before writing any code. No manual copying or network sharing is needed — the user-scoped storage location is the mechanism.
   - id: q4
     question: What does `emitAndProcess` do differently from calling `emitEvent` and `scoreEventForAgent` separately?
     choices:

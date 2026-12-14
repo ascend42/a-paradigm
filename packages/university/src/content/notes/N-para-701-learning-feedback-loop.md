@@ -156,7 +156,7 @@ AttentionScore { score, shouldNominate, breakdown }
   ↓
 If shouldNominate → Create nomination
   ↓
-Nomination surfaced in orchestration or paradigm_ambient_nominations
+Nomination surfaced in orchestration or paradigm_ambient (op `nominations`)
 ```
 
 The nomination engine is the adaptive component: as an agent's attention patterns evolve (new concepts, adjusted thresholds), its nominations change. As its expertise confidence adjusts, its contributions become more or less influential. The system adapts based on empirical performance, not fixed rules.

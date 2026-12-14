@@ -15,7 +15,7 @@ origin: imported
 source: courses/para-501.json
 questions:
   - id: q1
-    question: In the complete workflow, why does `paradigm_habits_check(preflight)` run BEFORE `paradigm_ripple` and `paradigm_wisdom_context`?
+    question: In the complete workflow, why does `paradigm_habits (op `check`)(preflight)` run BEFORE `paradigm_ripple` and `paradigm_wisdom` (op `context`)?
     choices:
       A: To block the session if discovery habits were violated in the previous session
       B: To verify that the agent intends to call discovery tools — the habit check reminds and tracks, while the actual tools provide the context
@@ -33,7 +33,7 @@ questions:
       D: The post-write hook retroactively creates a lore entry from tracked files
       E: The commit succeeds — lore is enforced by habits, not hooks
     correct: B
-    explanation: The stop hook checks for lore entries when 3+ source files were modified. With 5 files and no lore entry, it blocks. The agent must then call `paradigm_lore_record` with the session summary, and re-attempt the commit. The pre-commit hook only rebuilds the index — it doesn't check compliance. Lore enforcement lives in the stop hook.
+    explanation: The stop hook checks for lore entries when 3+ source files were modified. With 5 files and no lore entry, it blocks. The agent must then call `paradigm_lore` (op `record`) with the session summary, and re-attempt the commit. The pre-commit hook only rebuilds the index — it doesn't check compliance. Lore enforcement lives in the stop hook.
   - id: q3
     question: How does Sentinel benefit from the Habits system?
     choices:
@@ -59,8 +59,8 @@ questions:
     choices:
       A: Habits — add more habits targeting the payment service
       B: Hooks — the stop hook might not be running for payment-related changes
-      C: Sentinel — check `paradigm_sentinel_patterns` and `paradigm_sentinel_stats` for the symbol to identify recurring failure patterns and resolution gaps
+      C: Sentinel — check `paradigm_sentinel` (op `patterns`) and `paradigm_sentinel` (op `stats`) for the symbol to identify recurring failure patterns and resolution gaps
       D: Lore — the payment service lore entries might be inaccurate
       E: Session Intelligence — breadcrumbs might be losing payment context
     correct: C
-    explanation: High habit compliance means the behavioral discipline is fine — agents are doing the right things. If incidents persist despite good practices, the issue is likely in the code or architecture, not the process. Sentinel's pattern analysis (`paradigm_sentinel_patterns`) can reveal if the same failure keeps recurring despite resolutions, and `paradigm_sentinel_stats` can show the symbol's incident rate and resolution effectiveness. The answer lives in the incident data, not the compliance data.
+    explanation: High habit compliance means the behavioral discipline is fine — agents are doing the right things. If incidents persist despite good practices, the issue is likely in the code or architecture, not the process. Sentinel's pattern analysis (`paradigm_sentinel` (op `patterns`)) can reveal if the same failure keeps recurring despite resolutions, and `paradigm_sentinel` (op `stats`) can show the symbol's incident rate and resolution effectiveness. The answer lives in the incident data, not the compliance data.

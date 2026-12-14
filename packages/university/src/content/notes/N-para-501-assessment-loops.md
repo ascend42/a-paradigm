@@ -83,9 +83,9 @@ These links create traceability. A retrospective entry can point to the three se
 
 ## Working with Lore
 
-**Recording:** Use `paradigm_lore_record` with `type`, `title`, `summary`, and `symbols_touched`. Add `body` for long-form content, `tags` with `arc:*` prefixes for arc grouping, and `linked_lore`/`linked_commits` for cross-references.
+**Recording:** Use `paradigm_lore` (op `record`) with `type`, `title`, `summary`, and `symbols_touched`. Add `body` for long-form content, `tags` with `arc:*` prefixes for arc grouping, and `linked_lore`/`linked_commits` for cross-references.
 
-**Searching:** Use `paradigm_lore_search` with filters:
+**Searching:** Use `paradigm_lore` (op `search`) with filters:
 - `tag: "arc:auth-hardening"` — Find all entries in an arc
 - `type: "retro"` — Find all retrospectives
 - `hasBody: true` — Find entries with detailed content
@@ -100,7 +100,7 @@ Lore supports a natural reflection cycle:
 3. **Arc grouping** — Related reflections tagged with `arc:*` for thematic organization
 4. **Cross-referencing** — Reflection entries link back to the sessions that produced them
 
-When a task is marked complete via `paradigm_task_done`, the system suggests recording a lore entry as a natural reflection point.
+When a task is marked complete via `paradigm_task` (op `done`), the system suggests recording a lore entry as a natural reflection point.
 
 ## When to Record Reflective Entries
 

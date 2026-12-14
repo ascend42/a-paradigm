@@ -1011,6 +1011,12 @@ export function listFileRequests(status?: FileRequestRecord['status']): FileRequ
   return requests.sort((a, b) => b.createdAt.localeCompare(a.createdAt));
 }
 
+/** True when `target` is `dir` itself or inside it (path relation, not a string prefix). */
+export function isInsideDir(target: string, dir: string): boolean {
+  const rel = path.relative(path.resolve(dir), path.resolve(target));
+  return rel === '' || (!rel.startsWith('..') && !path.isAbsolute(rel));
+}
+
 export function approveFileRequest(
   requestId: string,
   projectDir: string,
@@ -1022,13 +1028,18 @@ export function approveFileRequest(
 
   const absolutePath = path.resolve(projectDir, record.request.filePath);
 
-  // Security: ensure file is within project directory
-  if (!absolutePath.startsWith(path.resolve(projectDir))) {
+  // Security: the file must be inside the project directory. A plain prefix check
+  // let a sibling through (/tmp/proj-evil starts with /tmp/proj), and a symlink
+  // inside the project could point anywhere, so compare real paths by relation.
+  if (!isInsideDir(absolutePath, projectDir)) {
     return { success: false, error: 'File path escapes project directory' };
   }
 
   if (!fs.existsSync(absolutePath)) {
     return { success: false, error: `File not found: ${record.request.filePath}` };
+  }
+  if (!isInsideDir(fs.realpathSync(absolutePath), fs.realpathSync(projectDir))) {
+    return { success: false, error: 'File path escapes project directory' };
   }
 
   try {

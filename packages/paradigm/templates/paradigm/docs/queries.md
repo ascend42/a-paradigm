@@ -9,7 +9,7 @@ Query the symbol graph with jq for precise, on-demand data retrieval.
 Make sure constellation exists:
 
 ```bash
-paradigm constellation
+paradigm util constellation
 ```
 
 This creates `.paradigm/constellation.json`.

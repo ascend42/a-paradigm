@@ -24,7 +24,7 @@ Study hall and class are different rooms with different jobs. Study hall is wher
 
 ## Study Hall Stages — It Never Certifies
 
-The `/study-hall` skill lets each active agent follow its approved curriculum, drill against the scenario bank, and **stage** candidate learnings — written as journal entries via `paradigm_journal_record`. That is the whole of its authority. It never writes a notebook, never promotes, never certifies. Because it cannot mint trust, it is safe to run unattended on a schedule: the worst a runaway study-hall can do is fill a journal with candidates that still have to face the gate.
+The `/study-hall` skill lets each active agent follow its approved curriculum, drill against the scenario bank, and **stage** candidate learnings — written as journal entries via `paradigm_journal` (op `record`). That is the whole of its authority. It never writes a notebook, never promotes, never certifies. Because it cannot mint trust, it is safe to run unattended on a schedule: the worst a runaway study-hall can do is fill a journal with candidates that still have to face the gate.
 
 ## The Structural Guard (the Context-Firewall, enforced by structure)
 

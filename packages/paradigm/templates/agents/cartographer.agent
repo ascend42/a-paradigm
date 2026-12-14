@@ -85,10 +85,14 @@ scopes:
     - "**/.purpose"
   write: []
   tools:
+    # op-level entries (family.op): paradigm_graph's other ops are not granted
     allow:
-      - "paradigm_arch_status"
-      - "paradigm_arch_diagram"
+      - "paradigm_graph.arch_status"
+      - "paradigm_graph.arch_diagram"
+    # paradigm_purpose holds every purpose and portal write since 7.13; the
+    # legacy wildcards stay until the old names are removed in 9.0
     deny:
+      - "paradigm_purpose"
       - "paradigm_purpose_*"
       - "paradigm_portal_*"
 

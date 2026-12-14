@@ -14,7 +14,7 @@ export function ThreadView() {
       <div className="empty-state">
         <h2>No lore entries yet</h2>
         <p>
-          Record your first entry with <code>paradigm lore record</code> or via the MCP tool <code>paradigm_lore_record</code>.
+          Record your first entry with <code>paradigm lore record</code> or via the MCP tool <code>paradigm_lore (op: record)</code>.
         </p>
       </div>
     );

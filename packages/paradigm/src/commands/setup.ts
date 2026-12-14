@@ -1,5 +1,7 @@
 /**
- * paradigm setup - Interactive setup wizard
+ * paradigm setup - Interactive setup wizard (deprecated since 8.3.0; use
+ * `paradigm shift`). It no longer writes .cursorrules: `paradigm sync cursor`
+ * (run by shift) owns the Cursor rules.
  */
 
 import * as fs from 'fs';
@@ -12,7 +14,7 @@ import {
   DEFAULT_SYMBOL_SYSTEM,
   DEFAULT_CONVENTIONS
 } from '../core/paradigm-config.js';
-import { writeCursorrules, cursorrrulesExists, CursorRulesMode } from '../core/cursorrules.js';
+import { warn } from '../utils/cli-output.js';
 import { getDefaultPurposeContent } from '@a-company/purpose-core';
 import { getDefaultPremiseContent } from '@a-company/premise-core';
 
@@ -23,7 +25,6 @@ interface SetupAnswers {
   hasSubscription?: string;
   hasGates?: string;
   customStates?: string;
-  cursorMode?: string;
 }
 
 /**
@@ -130,7 +131,7 @@ function generateConfigFromAnswers(answers: SetupAnswers, projectName: string): 
         'When adding a feature, create/update the nearest .purpose file',
         'When adding authorization, update portal.yaml',
         'When exploring ideas, use [idea] tag on any symbol',
-        'Run `paradigm cursorrules` after updating .paradigm'
+        'Run `paradigm sync` after updating .paradigm'
       ]
     },
     'symbol-system': DEFAULT_SYMBOL_SYSTEM,
@@ -278,25 +279,6 @@ async function runInteractiveSetup(rootDir: string): Promise<SetupAnswers> {
     chalk.white('> ')
   );
   
-  // Cursor integration
-  console.log(chalk.gray('\n─'.repeat(55)));
-  console.log(chalk.white('\n🤖 Cursor Integration\n'));
-  
-  const hasCursorrules = cursorrrulesExists(rootDir);
-  
-  if (hasCursorrules) {
-    answers.cursorMode = await askSelect(rl, 'A .cursorrules file exists. How should we handle it?', [
-      { name: 'Append Paradigm section to existing file', value: 'append' },
-      { name: 'Replace with new .cursorrules', value: 'create' },
-      { name: 'Skip - do not modify .cursorrules', value: 'skip' },
-    ]);
-  } else {
-    answers.cursorMode = await askSelect(rl, 'Generate a .cursorrules file for Cursor AI?', [
-      { name: 'Yes - create .cursorrules with Paradigm context', value: 'create' },
-      { name: 'No - skip Cursor integration', value: 'skip' },
-    ]);
-  }
-  
   rl.close();
   return answers;
 }
@@ -309,7 +291,8 @@ interface SetupOptions {
 export async function setupCommand(targetPath: string | undefined, options: SetupOptions) {
   const rootDir = targetPath ? path.resolve(targetPath) : process.cwd();
   const projectName = path.basename(rootDir);
-  
+  warn('`paradigm setup` is deprecated and writes a legacy layout. Use `paradigm shift` instead.');
+
   // Check if already initialized
   const paradigmPath = path.join(rootDir, '.paradigm');
   if (fs.existsSync(paradigmPath) && !options.force) {
@@ -329,7 +312,6 @@ export async function setupCommand(targetPath: string | undefined, options: Setu
       hasAuth: 'session',
       hasSubscription: 'none',
       hasGates: 'yes',
-      cursorMode: 'create'
     };
     console.log(chalk.blue('\n🌅 Using default configuration...\n'));
   } else {
@@ -366,15 +348,6 @@ export async function setupCommand(targetPath: string | undefined, options: Setu
     console.log(chalk.green('✅ Created portal.yaml'));
   }
   
-  // Generate .cursorrules
-  const cursorMode = (answers.cursorMode || 'skip') as CursorRulesMode;
-  if (cursorMode !== 'skip') {
-    const result = writeCursorrules(rootDir, config, cursorMode, projectName);
-    if (result.success && result.path) {
-      console.log(chalk.green(`✅ ${result.message}`));
-    }
-  }
-  
   // Summary
   console.log(chalk.gray('\n─'.repeat(55)));
   console.log(chalk.blue('\n🎉 Paradigm setup complete!\n'));
@@ -385,13 +358,10 @@ export async function setupCommand(targetPath: string | undefined, options: Setu
   if (answers.hasGates === 'yes') {
     console.log(chalk.gray('  • portal.yaml     ') + chalk.white('Authorization topology'));
   }
-  if (cursorMode !== 'skip') {
-    console.log(chalk.gray('  • .cursorrules  ') + chalk.white('Cursor AI integration'));
-  }
   
   console.log(chalk.white('\nNext steps:'));
   console.log(chalk.gray('  1. ') + 'Review and customize ' + chalk.cyan('.paradigm'));
   console.log(chalk.gray('  2. ') + 'Edit ' + chalk.cyan('.purpose') + ' to define your project context');
   console.log(chalk.gray('  3. ') + 'Run ' + chalk.cyan('paradigm status') + ' to see the project symbol index');
-  console.log(chalk.gray('  4. ') + 'Run ' + chalk.cyan('paradigm cursorrules') + ' after changes to regenerate\n');
+  console.log(chalk.gray('  4. ') + 'Run ' + chalk.cyan('paradigm sync') + ' to generate IDE instruction files\n');
 }

@@ -4,6 +4,51 @@ description: |
   as regression protection for the fail-closed portal.yaml auth-bypass class
   (see docs/private/plans/portal-yaml-release-split.md).
 components:
+  lint-command-tests:
+    description: >-
+      lint-command.test.ts (T-2026-12-14 coverage pass): drives #lint on temp projects. YAML syntax errors (with line),
+      schema errors and non-kebab-case warnings are reported; --strict fails on warnings; --json prints one parseable
+      document (no logger line before it) and exits 1 on errors; --fix converts a markdown .purpose and quotes symbol
+      refs in flow arrays, leaves an unrepairable file untouched, and a repaired file is listed with [fixed] in text
+      mode; --auto-populate suggests and writes draft .purpose files. Documents the strict-YAML gap: lint accepts
+      `- !signal` list items that js-yaml rejects; the skipped T-2026-12-14-001 case is the target behaviour.
+    type: test
+    tags: [test, lint]
+  habits-command-tests:
+    description: >-
+      habits-command.test.ts: drives #habits-cli init, list, add, edit, remove, enable/disable, status and check in a
+      temp project with an isolated HOME (global habits.yaml). Every seed habit the loader ships can be overridden;
+      status reads compliance from .paradigm/sentinel/sentinel.db; check --record writes one practice event per
+      evaluation; an on-stop blocking skip writes .paradigm/.habits-blocking and sets exit code 1.
+    type: test
+    tags: [test, habits]
+  triage-command-tests:
+    description: >-
+      triage-command.test.ts: drives #triage-cli record, list, show, note, link, resolve (and --wont-fix), patterns
+      add/show/list/test/delete/--from-incident, stats, export/import and backup restore against a temp
+      SENTINEL_DATA_DIR. The commands start the store themselves; the test does not preload sql.js.
+      T-triage-ensure-ready runs `paradigm triage patterns` in a fresh process and expects exit 0 with no TypeError;
+      T-sentinel-seed-path seeds the built-in patterns and checks a second seed skips them all.
+    type: test
+    tags: [test, sentinel, triage]
+  command-coverage-tests:
+    description: >-
+      Coverage arc (8.3.0): agent-command.test.ts, team-command.test.ts and symphony-command.test.ts drive
+      #AgentCommands (create, list, show, sync, roster, bench, activate), the team commands (#team-init-command;
+      status incl. --running and --id, handoff, accept, check, history, reset) and symphony (#symphony-join, leave, whoami, list, send, read,
+      threads, thread, resolve, status, request(s), approve, deny, watch on a fake interval) against temp projects
+      with an isolated HOME. Network paths (symphony serve, join --remote) are tested on error paths only. Two
+      skipped tests name known bugs: agent-sync-autocreate-scope and symphony-serve-port-in-use.
+    type: test
+    anchors:
+      - agent-command.test.ts
+      - team-command.test.ts
+      - symphony-command.test.ts
+    components:
+      - '#AgentCommands'
+      - '#team-init-command'
+      - '#symphony-join'
+    tags: [test, coverage, agent, team, symphony]
   tutorial-commands-tests:
     description: >-
       tutorial-commands.test.ts (cleanup audit, 2026-12-14): drives #tutorial-command start, step, checkpoint, next,

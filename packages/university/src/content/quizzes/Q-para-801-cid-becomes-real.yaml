@@ -13,7 +13,7 @@ passThreshold: 0.7
 category: paradigm-core
 questions:
   - id: q1
-    question: What durable artifact does paradigm_captain_board give Cid, and what are its actions?
+    question: What durable artifact does paradigm_captain (op `board`) give Cid, and what are its actions?
     choices:
       A: A read-only console log; no actions
       B: The live run-DAG (epic tasks with stage children ordered by dependsOn, plus ripple-ranked unclaimed) with actions read | claim | advance — Cid's and only Cid's write path for claimant, live status, and runStatus
@@ -21,7 +21,7 @@ questions:
       D: 'A notebook of past learnings; action: promote'
       E: A SQLite dashboard with no write path
     correct: B
-    explanation: 'paradigm_captain_board gives Cid an owned read+write artifact. `read` assembles the live run-DAG — epics with stage children ordered by dependsOn, plus ripple-ranked unclaimed — exactly what the Conductor task-dashboard renders. `claim` and `advance` are Cid''s and only Cid''s write path for claimant, live status transitions, and run-record runStatus. The audit''s "the Captain owns nothing" finding is resolved by giving him a board to write.'
+    explanation: 'paradigm_captain (op `board`) gives Cid an owned read+write artifact. `read` assembles the live run-DAG — epics with stage children ordered by dependsOn, plus ripple-ranked unclaimed — exactly what the Conductor task-dashboard renders. `claim` and `advance` are Cid''s and only Cid''s write path for claimant, live status transitions, and run-record runStatus. The audit''s "the Captain owns nothing" finding is resolved by giving him a board to write.'
   - id: q2
     question: At session-open, what does Cid now do that constitutes a real per-session mutation (replacing the old anonymous task dump)?
     choices:

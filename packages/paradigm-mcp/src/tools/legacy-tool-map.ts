@@ -8,8 +8,10 @@
  *
  * Consumers: hidden-alias dispatch (tools/index.ts), breadcrumb/toolsCalled
  * canonicalization, B2's reference codemod (scripts/migrate-tool-names.mjs) and
- * the `paradigm doctor` legacy-name check. Legacy names stay callable as hidden
- * aliases through 7.14 and are removed in 7.15.
+ * the `paradigm doctor` legacy-name check and the `legacy-tool-names` migration
+ * (legacy-tool-rewrite.ts). Legacy names stay callable as hidden aliases through
+ * 8.x; since 8.3.0 each call returns a deprecation notice (once per name per
+ * server process). They are removed in Paradigm 9.0.
  *
  * NO runtime imports — keep this file parseable/importable standalone.
  * Generated once from the registered tool list (184 names), then committed.

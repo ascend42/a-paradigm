@@ -45,7 +45,7 @@ components:
     type: command
     tags: [feature, symphony]
   symphony-serve:
-    description: Start WebSocket relay server for cross-machine Symphony networking — pairing codes, message relay, auto-reconnect
+    description: Start WebSocket relay server for cross-machine Symphony networking — pairing codes, message relay, auto-reconnect. Prints "listening" only after #symphony-relay startServer resolves; on a bind error (e.g. port in use) prints one cli-output error line naming the port and sets exit code 1
     type: command
     tags: [feature, symphony, networking]
   symphony-peers:

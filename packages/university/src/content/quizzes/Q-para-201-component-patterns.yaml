@@ -35,7 +35,7 @@ questions:
     correct: B
     explanation: Payment processing and email sending are distinct responsibilities that could change independently (e.g., switching email providers without touching payment logic). The module is also large (500 lines). Splitting into two focused components follows the 'split when responsibilities are distinct' guideline.
   - id: q3
-    question: Why should you check paradigm_history_fragility before modifying infrastructure components?
+    question: Why should you check paradigm_history (op `fragility`) before modifying infrastructure components?
     choices:
       A: Because infrastructure components have more lines of code
       B: Because many other components depend on them, making changes high-risk

@@ -81,7 +81,7 @@ This information is embedded directly in the tool description string, so agents 
 When agents are spawned in isolation (via `paradigm_orchestrate_inline` or IDE task tools), they start with a blank context window. They must orient themselves before working. Paradigm's interop files solve this:
 
 1. **Agent reads AGENTS.md** — learns the symbol system, tools, and workflow
-2. **Agent calls `paradigm_session_recover`** — gets previous session breadcrumbs
+2. **Agent calls `paradigm_session` (op `recover`)** — gets previous session breadcrumbs
 3. **Agent calls `paradigm_navigate` with context intent** — finds relevant code
 
 This three-step orientation costs ~500 tokens total and gives the agent full context. Without these files, the agent would need to read dozens of source files to achieve the same understanding.

@@ -5,6 +5,35 @@ All notable changes to Paradigm will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [8.3.0] — 2026-12-15
+
+**Old commands and tool names start their exit, every `paradigm triage` command works again, and CI now holds a coverage floor.** Commands that have warned for months are removed, two more warn, and the old flat MCP tool names keep working but warn until 9.0. `paradigm migrate` updates the copies in your own files. Ships with `@a-company/sentinel` 3.9.2.
+
+### Removed
+- **`paradigm cursorrules`, `paradigm upgrade`** (including `--from-horizon`), and the top-level shortcuts `sync-llms`, `probe`, `constellation`/`const`, `beacon`, `echo` and `thread`. Each has printed a deprecation warning for months. Use `paradigm sync cursor`, `paradigm migrate`, and `paradigm util <command>` instead. `paradigm --help` lists 67 commands, down from 75.
+
+### Deprecated
+- **`paradigm index`** now runs `paradigm reindex` and says so. Use `reindex`.
+- **`paradigm setup`** still runs, but points you to `paradigm shift`. It no longer writes a `.cursorrules` file naming commands that do not exist.
+- **Old MCP tool names** (`paradigm_lore_record` and the other `paradigm_<family>_<op>` names; `#tool-family`) still work. Each one adds a one-time notice naming the new form, `paradigm_lore` with op `record`. They are removed in Paradigm 9.0.
+  - `paradigm migrate --only legacy-tool-names` rewrites them in your habits, protocols, agents, Claude skills and commands, and in CLAUDE.md and AGENTS.md outside the Paradigm markers. Use `--dry-run` to preview. It backs up each changed file to `.paradigm/backups/` first.
+  - It never edits `.claude/settings.json`. The new names cover a whole tool family, so rewriting a single-op permission would silently grant more. `paradigm doctor` lists those permission entries and says what the new name would also allow.
+- **`paradigm_assessment`** (every op already deprecated) no longer loads automatically. Activate it with `paradigm_tool_activate` if you still need it.
+
+### Fixed
+- **`paradigm triage` works from the command line** (`#triage-command`). Every triage command crashed with a TypeError because its store was never started.
+- **`triage patterns seed` loads its 25 patterns.** The seed files were missing from the published package, and patterns without symbols crashed matching.
+- **Symphony file requests stay inside the project** (`#symphony-loader`). The containment check compared paths as text, so a sibling folder such as `proj-evil` next to `proj`, or a symlink pointing out of the project, could be read. It now compares real paths.
+- **`paradigm symphony serve` reports a busy port and exits.** On macOS it printed "listening" and hung when the port was taken.
+- **`paradigm agent sync` saves an auto-created agent where it said it would**, in the project's `.paradigm/agents`, not in `~/.paradigm/agents`.
+- **`paradigm habits`:** `edit`, `enable`, `disable` and `remove` now find all 14 built-in habits (4 answered "not found"). Practice data is recorded and shown. `habits add` and `habits edit` accept every check type the built-in habits use, from one shared list.
+- **`paradigm lint --json`** prints only JSON, with no log line before it.
+
+### Changed
+- **Shipped files use the new tool names.** This covers templates, skills, the plugin, docs, the site course and the generated instructions. A guard test keeps them that way.
+- **Builder and tester agents get 200 turns** (`#plugin-agents`). They ran out at 100 while still building and testing. Architect, reviewer and security stay at 100.
+- **Coverage floor in CI.** The paradigm and paradigm-mcp checks now run with coverage and fail below paradigm 29% and paradigm-mcp 53% statements. New tests for `agent`, `team`, `symphony`, `habits`, `triage` and `lint` take each from 0% to between 78% and 95%. Paradigm overall is about 35%.
+
 ## [8.2.9] — 2026-12-14
 
 **A cleanup release: dead code, dead settings and stale symbols are gone, doctor recognizes every setting Paradigm reads, and the orchestration threshold now reaches the Stop hook.** Nothing you use was removed; removals with a deprecation step come in 8.3.0.

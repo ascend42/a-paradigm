@@ -8,4 +8,5 @@
 export {
   evaluateHabits,
   buildEvaluationContext,
+  HABIT_CHECK_TYPES,
 } from '../../../../paradigm-mcp/src/utils/habits-loader.js';

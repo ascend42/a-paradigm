@@ -75,7 +75,7 @@ Need to understand where the flow might be getting stuck.
 ### 1. Check the Constellation
 
 ```bash
-paradigm constellation
+paradigm util constellation
 ```
 
 Look in `.paradigm/constellation.json`:
@@ -189,7 +189,7 @@ If flow involves external services:
 
 1. **Update the thread:**
    ```bash
-   paradigm thread save "Traced $checkout-flow - found issue at payment step"
+   paradigm util thread save "Traced $checkout-flow - found issue at payment step"
    ```
 
 2. **Add echoes for errors found:**
@@ -198,5 +198,5 @@ If flow involves external services:
 
 3. **Document findings:**
    ```bash
-   paradigm thread note "Payment webhook not triggering order completion"
+   paradigm util thread note "Payment webhook not triggering order completion"
    ```

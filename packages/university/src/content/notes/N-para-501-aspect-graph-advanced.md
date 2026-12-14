@@ -26,7 +26,7 @@ PARA 201 introduced the Aspect Graph's internals — the SQLite schema, material
 
 ## Building Custom Aspect Detection Patterns
 
-Paradigm ships with 8 built-in detectors that `paradigm_aspect_suggest_scan` uses to find undocumented aspects in source code:
+Paradigm ships with 8 built-in detectors that `paradigm_aspect` (op `suggest_scan`) uses to find undocumented aspects in source code:
 
 1. **Magic numbers** — Numeric literals that aren't 0 or 1 (e.g., `timeout: 30000`, `maxRetries: 3`)
 2. **Hardcoded strings** — String literals used in conditionals or assignments that smell like configuration (e.g., `'production'`, `'us-east-1'`)
@@ -63,7 +63,7 @@ detectors:
     suggestedSeverity: medium
 ```
 
-Custom detectors are loaded alongside the built-in 8 during `paradigm_aspect_suggest_scan`. They follow the same interface: match source code patterns, suggest a category and severity, and let the user decide whether to formalize the finding as a `~aspect`.
+Custom detectors are loaded alongside the built-in 8 during `paradigm_aspect` (op `suggest_scan`). They follow the same interface: match source code patterns, suggest a category and severity, and let the user decide whether to formalize the finding as a `~aspect`.
 
 ## Graph Querying Strategies
 
@@ -71,7 +71,7 @@ The aspect graph supports three primary querying patterns, each suited to differ
 
 ### BFS Traversal (Neighborhood Analysis)
 
-`paradigm_aspect_graph` uses breadth-first search to explore the neighborhood of a symbol. The `hops` parameter controls how far to traverse:
+`paradigm_aspect` (op `graph`) uses breadth-first search to explore the neighborhood of a symbol. The `hops` parameter controls how far to traverse:
 
 - **1 hop** — Direct connections only. Use this when you need to know what a single aspect directly relates to. Fast, focused, minimal noise.
 - **2 hops** — Friends-of-friends. Reveals indirect relationships: "this aspect relates to that aspect, which relates to that component." The sweet spot for most queries.
@@ -81,7 +81,7 @@ The multiplicative weight decay means that each hop reduces confidence. An expli
 
 ### Heatmap-Driven Exploration
 
-`paradigm_aspect_heatmap` ranks aspects by access frequency. This is not about what aspects ARE important — it is about what aspects are USED most. The distinction matters:
+`paradigm_aspect` (op `heatmap`) ranks aspects by access frequency. This is not about what aspects ARE important — it is about what aspects are USED most. The distinction matters:
 
 - An aspect accessed 50 times via search but never via ripple might have a discoverability problem — people search for it because it is hard to find through the graph.
 - An aspect accessed primarily via ripple has good graph connectivity — it naturally surfaces during impact analysis.
@@ -91,7 +91,7 @@ Heatmap data is the starting point for governance reviews. Aspects that nobody a
 
 ### Edge-Filtered Queries
 
-When calling `paradigm_aspect_graph`, you can filter by edge relation to narrow results:
+When calling `paradigm_aspect` (op `graph`), you can filter by edge relation to narrow results:
 
 - `enforced-by` — Find all aspects that enforce a given component. Useful when changing a component to know what rules apply.
 - `depends-on` — Find dependency chains. If `~token-expiry-24h` depends-on `~jwt-signing-rs256`, changing JWT signing affects token expiry.
@@ -101,9 +101,9 @@ When calling `paradigm_aspect_graph`, you can filter by edge relation to narrow 
 
 ## Drift Detection in CI/CD
 
-Aspect drift occurs when the code at an anchor location changes without updating the aspect definition. The `paradigm_aspect_drift` tool detects this using SHA-256 content hashes.
+Aspect drift occurs when the code at an anchor location changes without updating the aspect definition. The `paradigm_aspect` (op `drift`) tool detects this using SHA-256 content hashes.
 
-During materialization, the pipeline computes a SHA-256 hash of the code at each anchor's line range and stores it in the `anchors.content_hash` column. When `paradigm_aspect_drift` runs later, it re-reads the code at those line ranges, computes a new hash, and compares. A mismatch means the code changed — the anchor is drifted.
+During materialization, the pipeline computes a SHA-256 hash of the code at each anchor's line range and stores it in the `anchors.content_hash` column. When `paradigm_aspect` (op `drift`) runs later, it re-reads the code at those line ranges, computes a new hash, and compares. A mismatch means the code changed — the anchor is drifted.
 
 For CI/CD integration, add drift detection as a pipeline step:
 
@@ -125,7 +125,7 @@ The `--strict` flag treats drifted anchors as errors rather than warnings. In a 
 Drift detection is also available per-aspect via the MCP tool:
 
 ```
-paradigm_aspect_drift({ aspectId: 'token-expiry-24h' })
+paradigm_aspect({op:'drift', aspectId: 'token-expiry-24h' })
 ```
 
 This returns: the aspect ID, each anchor with its stored hash vs current hash, whether each anchor has drifted, and the specific lines that changed. Use this during code review to verify that refactors updated their aspect anchors.
@@ -145,7 +145,7 @@ The three-tier search system improves over time through the confirm-and-decay me
 A new project's search starts cold — no learned mappings exist. Every search falls through to Tier 2 or 3. To warm the system:
 
 1. Run common queries for your project's domain (e.g., search for 'expiry', 'rate limit', 'auth')
-2. Confirm the best result with `paradigm_aspect_confirm` for each query
+2. Confirm the best result with `paradigm_aspect` (op `confirm`) for each query
 3. After 3-5 confirmations per query, the learned weight exceeds the Tier 1 threshold
 
 The decay mechanism (confirmed +1.0, others *0.95) means that a single confirmation is enough to create a Tier 1 entry. But multiple confirmations build a stronger mapping that resists displacement.
@@ -157,7 +157,7 @@ When search returns unexpected results:
 - Check `search_weights` table entries for the query — are stale mappings dominating?
 - Verify aspect descriptions contain the keywords you are searching for (FTS5 searches descriptions)
 - Check for typos in the query that might prevent Tier 2 matches but trigger Tier 3 fuzzy results
-- Use `paradigm_aspect_heatmap` to see if the expected aspect is ever accessed — a zero-access aspect might have a discovery problem
+- Use `paradigm_aspect` (op `heatmap`) to see if the expected aspect is ever accessed — a zero-access aspect might have a discovery problem
 
 ## Aspect Governance at Scale
 
@@ -167,7 +167,7 @@ When a project exceeds 100 aspects, governance becomes critical. Without it, asp
 
 Run quarterly aspect reviews using this process:
 
-1. **Heatmap analysis** — `paradigm_aspect_heatmap({ limit: 0 })` returns ALL aspects ranked by access. The bottom 20% are candidates for removal or consolidation.
+1. **Heatmap analysis** — `paradigm_aspect({op:'heatmap', limit: 0 })` returns ALL aspects ranked by access. The bottom 20% are candidates for removal or consolidation.
 2. **Drift audit** — `paradigm doctor --strict` catches all drifted anchors. Drifted aspects either need anchor updates or should be marked stale.
 3. **Category distribution** — Check that aspect categories are balanced. A project with 80 rules and 2 decisions might be over-documenting constraints while missing strategic choices.
 4. **Edge health** — Check for orphaned aspects (no edges to any other symbol). An aspect with zero edges is either standalone (legitimate but rare) or poorly connected.

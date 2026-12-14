@@ -43,4 +43,4 @@ questions:
       D: It sends a notification to the agent team
       E: It automatically creates a changelog entry
     correct: B
-    explanation: 'The post-commit hook parses the Symbols: trailer and records the commit in Paradigm''s history system. This creates a traceable link: commit → symbols affected. Later, when someone asks "what changed about #health-check?" or runs paradigm_history_context, the answer includes this commit. The pre-commit hook handles index rebuilding; the post-commit hook handles history capture.'
+    explanation: 'The post-commit hook parses the Symbols: trailer and records the commit in Paradigm''s history system. This creates a traceable link: commit → symbols affected. Later, when someone asks "what changed about #health-check?" or runs paradigm_history (op `context`), the answer includes this commit. The pre-commit hook handles index rebuilding; the post-commit hook handles history capture.'

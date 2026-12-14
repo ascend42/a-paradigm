@@ -53,7 +53,7 @@ Add to your Claude Desktop configuration:
 | `paradigm_ripple` | Analyze impact of changing a symbol |
 | `paradigm_related` | Get symbols connected to a symbol |
 | `paradigm_orchestrate_inline` | Plan and coordinate multi-agent tasks |
-| `paradigm_agent_prompt` | Get full prompt for a specific agent |
+| `paradigm_agent` (op `prompt`) | Get full prompt for a specific agent |
 
 ### Orchestration Tools
 

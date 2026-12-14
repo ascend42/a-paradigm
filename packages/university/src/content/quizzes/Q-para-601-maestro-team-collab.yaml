@@ -29,11 +29,11 @@ questions:
     choices:
       A: The agent is automatically deleted
       B: The agent is moved to a different project
-      C: paradigm_ambient_learn raises the agent's attention threshold, making it nominate less
+      C: paradigm_ambient (op `learn`) raises the agent's attention threshold, making it nominate less
       D: The agent's expertise scores are reset to zero
       E: Nothing changes — threshold adjustment is manual
     correct: C
-    explanation: The learning loop is automatic. When dismissal rate exceeds 60%, paradigm_ambient_learn raises the agent's attention threshold by 0.05, meaning it requires higher relevance scores before nominating. This self-tunes the agent to speak less when it is being noisy. Conversely, >80% acceptance lowers the threshold, encouraging the agent to contribute more.
+    explanation: The learning loop is automatic. When dismissal rate exceeds 60%, paradigm_ambient (op `learn`) raises the agent's attention threshold by 0.05, meaning it requires higher relevance scores before nominating. This self-tunes the agent to speak less when it is being noisy. Conversely, >80% acceptance lowers the threshold, encouraging the agent to contribute more.
   - id: q3
     question: What ambient context is injected into agent profiles before Maestro spawns them?
     choices:

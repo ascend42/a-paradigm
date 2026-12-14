@@ -47,20 +47,20 @@ questions:
   - id: q4
     question: Which tool should you use to add a new ^admin-only gate to portal.yaml?
     choices:
-      A: paradigm_purpose_add_gate
-      B: paradigm_portal_add_gate
-      C: paradigm_purpose_add_component
+      A: paradigm_purpose (op `add_gate`)
+      B: paradigm_purpose (op `portal_add_gate`)
+      C: paradigm_purpose (op `add_component`)
       D: paradigm_gates_for_route
       E: paradigm_ripple
     correct: B
-    explanation: paradigm_portal_add_gate adds gates to portal.yaml, the project-level gate definition file. paradigm_purpose_add_gate adds gates to a specific .purpose file's gates section, which is different. paradigm_gates_for_route suggests which gates a route should have but does not create them.
+    explanation: paradigm_purpose (op `portal_add_gate`) adds gates to portal.yaml, the project-level gate definition file. paradigm_purpose (op `add_gate`) adds gates to a specific .purpose file's gates section, which is different. paradigm_gates_for_route suggests which gates a route should have but does not create them.
   - id: q5
     question: You want to verify that ~audit-required still has valid code anchors after a refactor. Which tool do you use?
     choices:
-      A: paradigm_purpose_validate
-      B: paradigm_flow_check
-      C: paradigm_aspect_check
+      A: paradigm_purpose (op `validate`)
+      B: paradigm_flow (op `check`)
+      C: paradigm_aspect (op `check`)
       D: paradigm_ripple
       E: paradigm_search
     correct: C
-    explanation: paradigm_aspect_check is specifically designed to verify that an aspect has valid code anchors. While paradigm_purpose_validate checks .purpose file integrity broadly, paradigm_aspect_check focuses on the anchor requirement that is unique to aspects (~).
+    explanation: paradigm_aspect (op `check`) is specifically designed to verify that an aspect has valid code anchors. While paradigm_purpose (op `validate`) checks .purpose file integrity broadly, paradigm_aspect (op `check`) focuses on the anchor requirement that is unique to aspects (~).

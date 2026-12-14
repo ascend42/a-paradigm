@@ -30,8 +30,8 @@ In v6.0 the decision (D3 in the locked v6 synthesis) was to give decisions a sin
 
 The decision store is reached through two MCP tools (CLI: `paradigm decision record` / `paradigm decision search`):
 
-- **`paradigm_decision_record`** — Records a new decision. Required: `title`, `decision`, `rationale`, `participants`. Optional: `alternatives_considered`, `symbols_affected`, `status`, `tags`, `context`, `consequences`, `superseded_by`, `supersedes`. Returns the canonical `TD-*` id and the companion lore id.
-- **`paradigm_decision_search`** — Filters the store by `status`, `participant`, `symbol`, `tag`, `dateFrom`, `dateTo`. Pass `summary: true` for an aggregate view.
+- **`paradigm_decision` (op `record`)** — Records a new decision. Required: `title`, `decision`, `rationale`, `participants`. Optional: `alternatives_considered`, `symbols_affected`, `status`, `tags`, `context`, `consequences`, `superseded_by`, `supersedes`. Returns the canonical `TD-*` id and the companion lore id.
+- **`paradigm_decision` (op `search`)** — Filters the store by `status`, `participant`, `symbol`, `tag`, `dateFrom`, `dateTo`. Pass `summary: true` for an aggregate view.
 
 A recorded decision looks like:
 
@@ -56,7 +56,7 @@ tags: [security, auth]
 
 ## The Companion-Lore Pattern
 
-Every successful `paradigm_decision_record` call writes two artifacts:
+Every successful `paradigm_decision` (op `record`) call writes two artifacts:
 
 1. The canonical decision in `.paradigm/decisions/TD-*.yaml`.
 2. A companion lore entry of `type: 'insight'` in `.paradigm/lore/entries/{date}/L-*.yaml`, with `references.decision_id` pointing back at the TD- id, and the `companion-lore` + `decision-reference` tags applied.
@@ -65,11 +65,11 @@ This split solves the problem the v5.x dual-store approach created. The decision
 
 The companion write is best-effort. If it fails (filesystem error, permission issue), the decision still records — the timeline coverage is a nice-to-have, not a correctness requirement. The decision record is the source of truth.
 
-## How It Differs from `paradigm_wisdom_record({type:'decision'})`
+## How It Differs from `paradigm_wisdom({op:'record', type:'decision'})`
 
 The v5.x path is soft-deprecated and increasingly hard-removed:
 
-| Concern | `wisdom_record({type:'decision'})` (v5) | `paradigm_decision_record` (v6) |
+| Concern | `wisdom_record({type:'decision'})` (v5) | `paradigm_decision` (op `record`) (v6) |
 |---|---|---|
 | Storage | `.paradigm/wisdom/decisions.yaml` (single file) | `.paradigm/decisions/TD-*.yaml` (one file per decision) |
 | ID shape | `dec-001`, freeform | `TD-{date}-{seq}`, structured |
@@ -78,22 +78,22 @@ The v5.x path is soft-deprecated and increasingly hard-removed:
 | Status lifecycle | None | `active` / `proposed` / `superseded` / `deprecated` / `rejected` |
 | Bidirectional supersede | One-way (`superseded_by`) | Two-way (`superseded_by` + `supersedes`) |
 | Companion timeline coverage | Manual | Automatic |
-| v6.0 acceptance | `paradigm_wisdom_record` rejects `type:'decision'` | First-class |
+| v6.0 acceptance | `paradigm_wisdom` (op `record`) rejects `type:'decision'` | First-class |
 
-If you call `paradigm_wisdom_record({type:'decision'})` against a v6 install, you get a structured rejection envelope (`code: 'wisdom_decision_removed'`) pointing you at `paradigm_decision_record`. Same shape as the lore-record rejection envelope, so a calling agent can auto-retry without human intervention.
+If you call `paradigm_wisdom({op:'record', type:'decision'})` against a v6 install, you get a structured rejection envelope (`code: 'wisdom_decision_removed'`) pointing you at `paradigm_decision` (op `record`). Same shape as the lore-record rejection envelope, so a calling agent can auto-retry without human intervention.
 
 ## Migrating v1/v2 Lore Decisions
 
-Projects that recorded `type: decision` lore entries through v5 are not stranded. On read, the storage layer remaps `type: decision` to `type: insight` and applies the `v6-migrated:from-decision` tag for forensic recovery. Search for the old type still works via the tag (`paradigm_lore_search({ tag: 'v6-migrated:from-decision' })`).
+Projects that recorded `type: decision` lore entries through v5 are not stranded. On read, the storage layer remaps `type: decision` to `type: insight` and applies the `v6-migrated:from-decision` tag for forensic recovery. Search for the old type still works via the tag (`paradigm_lore({op:'search', tag: 'v6-migrated:from-decision' })`).
 
-If you want the old entries promoted to canonical decisions in the new store, do it deliberately — read each migrated entry, decide whether it still represents an active decision, and call `paradigm_decision_record` with the structured shape. There is no automatic backfill because the v1/v2 entries lack the structured participant/alternative data the new shape requires.
+If you want the old entries promoted to canonical decisions in the new store, do it deliberately — read each migrated entry, decide whether it still represents an active decision, and call `paradigm_decision` (op `record`) with the structured shape. There is no automatic backfill because the v1/v2 entries lack the structured participant/alternative data the new shape requires.
 
 ## When to Use Which Tool
 
-- **Standalone architectural decision** (no implementation code): `paradigm_decision_record`. The companion lore covers the timeline.
-- **Decision made *during* a work session** (alongside implementation): record an `agent-session` lore entry and put the decision in the entry's `decisions` field. If the choice deserves canonical status (search by symbol, supersede tracking, status lifecycle), *also* call `paradigm_decision_record` — the two are not mutually exclusive.
-- **Team convention or coding standard**: `paradigm_wisdom_record({type:'preference', ...})`.
-- **"Don't do X, do Y instead"**: `paradigm_wisdom_record({type:'antipattern', ...})`.
-- **Tracking what changed and when**: `paradigm_history_record` (implementation events).
+- **Standalone architectural decision** (no implementation code): `paradigm_decision` (op `record`). The companion lore covers the timeline.
+- **Decision made *during* a work session** (alongside implementation): record an `agent-session` lore entry and put the decision in the entry's `decisions` field. If the choice deserves canonical status (search by symbol, supersede tracking, status lifecycle), *also* call `paradigm_decision` (op `record`) — the two are not mutually exclusive.
+- **Team convention or coding standard**: `paradigm_wisdom({op:'record', type:'preference', ...})`.
+- **"Don't do X, do Y instead"**: `paradigm_wisdom({op:'record', type:'antipattern', ...})`.
+- **Tracking what changed and when**: `paradigm_history` (op `record`) (implementation events).
 
 > **Going deeper:** PARA 501 covers the lore system in detail (including the v6 entry types and the decisions-have-their-own-store callout). PARA 601 covers the three knowledge streams (work-log, journal, decisions) and how the companion-lore pattern fits into the broader stream architecture.

@@ -154,7 +154,7 @@ questions:
       D: Tags that are deprecated and will be removed in the next version
       E: Tags that the framework suggests but are optional to implement
     correct: B
-    explanation: 'The `suggested` section in `tags.yaml` holds tags proposed by AI agents (via `paradigm_tags_suggest`) that haven''t been approved by a human yet. This is part of Paradigm''s governance model: AI can propose new classifications, but a human must promote them to `project` or `core` before they become official. This prevents tag sprawl and keeps the taxonomy intentional. The `core` tags ship with Paradigm, `project` tags are team-defined, and `suggested` are AI proposals awaiting review.'
+    explanation: 'The `suggested` section in `tags.yaml` holds tags proposed by AI agents (via `paradigm_tags` (op `suggest`)) that haven''t been approved by a human yet. This is part of Paradigm''s governance model: AI can propose new classifications, but a human must promote them to `project` or `core` before they become official. This prevents tag sprawl and keeps the taxonomy intentional. The `core` tags ship with Paradigm, `project` tags are team-defined, and `suggested` are AI proposals awaiting review.'
     slot: slot-008
     section: para-101
   - id: plsat-009
@@ -188,7 +188,7 @@ questions:
       D: As a `~checkout-required` aspect applied to all five components
       E: As five `^` gates that must be passed sequentially
     correct: B
-    explanation: 'A multi-step process spanning 3+ components is the textbook definition of a Flow (`$`). You''d define `$checkout-flow` with ordered steps, each referencing the responsible component and action: `#cart-validator` validates, `#inventory-checker` checks stock, `#stripe-service` processes payment, `#order-service` creates the record, `#email-sender` confirms. Flows document the sequence and make it visible to `paradigm_flows_affected` for impact analysis. Signals (`!`) may be emitted during the flow, but they don''t define the sequence.'
+    explanation: 'A multi-step process spanning 3+ components is the textbook definition of a Flow (`$`). You''d define `$checkout-flow` with ordered steps, each referencing the responsible component and action: `#cart-validator` validates, `#inventory-checker` checks stock, `#stripe-service` processes payment, `#order-service` creates the record, `#email-sender` confirms. Flows document the sequence and make it visible to `paradigm_flow` (op `affected`) for impact analysis. Signals (`!`) may be emitted during the flow, but they don''t define the sequence.'
     slot: slot-011
     section: para-201
     variants:
@@ -202,7 +202,7 @@ questions:
           D: '`~registration-required` — it''s a cross-cutting concern'
           E: '`^registration-valid` — it''s a validation gate'
         correct: B
-        explanation: A multi-step process spanning 3+ components is a Flow (`$`). You'd define `$user-registration` with ordered steps referencing each responsible component. Flows make the sequence visible for impact analysis via `paradigm_flows_affected`. While `!user-registered` might be emitted at the END of the flow, the process itself is the flow.
+        explanation: A multi-step process spanning 3+ components is a Flow (`$`). You'd define `$user-registration` with ordered steps referencing each responsible component. Flows make the sequence visible for impact analysis via `paradigm_flow` (op `affected`). While `!user-registered` might be emitted at the END of the flow, the process itself is the flow.
   - id: plsat-pg1-q1a
     scenario: ''
     question: A new endpoint `DELETE /api/projects/:id` needs to be added. Only project admins should be able to delete projects. What is the correct route entry in portal.yaml?
@@ -659,12 +659,12 @@ questions:
     question: What happens if the anchors are not updated?
     choices:
       A: Nothing — anchors are just documentation hints and aren't validated
-      B: '`paradigm doctor` will report stale anchors, and `paradigm_aspect_check` will flag the mismatch'
+      B: '`paradigm doctor` will report stale anchors, and `paradigm_aspect` (op `check`) will flag the mismatch'
       C: The application will crash because the aspect can't find its enforcement code
       D: The audit middleware will stop working because Paradigm controls execution
       E: The CI pipeline will block the merge due to anchor validation
     correct: B
-    explanation: Paradigm is a documentation/intelligence layer, not a runtime. Stale anchors won't crash your app or stop middleware from working. However, `paradigm doctor` (the validation command) and `paradigm_aspect_check` (the MCP tool) will detect that the anchored lines no longer match the expected code. This is important because anchors are the mechanism that keeps aspects grounded in real code rather than becoming aspirational documentation. The developer should update anchors to `src/middleware/audit.ts:50-70` as part of the refactor.
+    explanation: Paradigm is a documentation/intelligence layer, not a runtime. Stale anchors won't crash your app or stop middleware from working. However, `paradigm doctor` (the validation command) and `paradigm_aspect` (op `check`) (the MCP tool) will detect that the anchored lines no longer match the expected code. This is important because anchors are the mechanism that keeps aspects grounded in real code rather than becoming aspirational documentation. The developer should update anchors to `src/middleware/audit.ts:50-70` as part of the refactor.
     slot: slot-024
     section: para-201
   - id: plsat-025
@@ -685,12 +685,12 @@ questions:
     question: What should you do before starting the refactor?
     choices:
       A: Just continue — context management is handled automatically
-      B: Call `paradigm_session_health` to see if a handoff is recommended
+      B: Call `paradigm_session` (op `health`) to see if a handoff is recommended
       C: Start a new Claude session immediately to get fresh context
       D: Save all files and run `paradigm scan` to rebuild the index
-      E: Call `paradigm_session_stats` and if over 100 tool calls, panic
+      E: Call `paradigm_session` (op `stats`) and if over 100 tool calls, panic
     correct: B
-    explanation: The protocol says to call `paradigm_session_health` periodically (every 10-15 tool calls) during long sessions. At 47 tool calls, you're well overdue for a check. This tool analyzes your context window usage and recommends whether to continue, prepare a handoff, or urgently wrap up. If usage is over 85%, you should prioritize completing your current task and prepare a handoff with `paradigm_handoff_prepare`. Don't just start a new session (C) without preparing a handoff — you'd lose all context about what was done.
+    explanation: The protocol says to call `paradigm_session` (op `health`) periodically (every 10-15 tool calls) during long sessions. At 47 tool calls, you're well overdue for a check. This tool analyzes your context window usage and recommends whether to continue, prepare a handoff, or urgently wrap up. If usage is over 85%, you should prioritize completing your current task and prepare a handoff with `paradigm_session` (op `handoff_prepare`). Don't just start a new session (C) without preparing a handoff — you'd lose all context about what was done.
     slot: slot-026
     section: para-301
   - id: plsat-027
@@ -710,7 +710,7 @@ questions:
       D: The component needs 85% more test coverage — write tests first
       E: The score is informational only — ignore it and proceed normally
     correct: C
-    explanation: 'A fragility score of 0.85 (out of 1.0) means the component is highly unstable. It''s been changed 7 times in 2 weeks with 3 rollbacks — a clear pattern of churn. Before modifying it: (1) Call `paradigm_wisdom_context` to check for antipatterns and `paradigm_decision_search` for prior decisions about it, (2) Call `paradigm_history_context` to understand the recent changes, (3) Consider whether a refactor is needed before adding more changes. The score doesn''t mean ''has bugs 85%'' or ''needs 85% coverage'' — it''s a stability metric based on change frequency and rollback rate.'
+    explanation: 'A fragility score of 0.85 (out of 1.0) means the component is highly unstable. It''s been changed 7 times in 2 weeks with 3 rollbacks — a clear pattern of churn. Before modifying it: (1) Call `paradigm_wisdom` (op `context`) to check for antipatterns and `paradigm_decision` (op `search`) for prior decisions about it, (2) Call `paradigm_history` (op `context`) to understand the recent changes, (3) Consider whether a refactor is needed before adding more changes. The score doesn''t mean ''has bugs 85%'' or ''needs 85% coverage'' — it''s a stability metric based on change frequency and rollback rate.'
     slot: slot-027
     section: para-301
   - id: plsat-028
@@ -723,7 +723,7 @@ questions:
       D: Add `#payment-processor` to a 'do not touch' list in `.paradigm/config.yaml`
       E: Record the incident in Sentinel AND record an antipattern in wisdom
     correct: E
-    explanation: 'The most complete response uses both Sentinel and Wisdom. (1) Record the incident with `paradigm_sentinel_record` so it appears in incident tracking with symbolic context (the `#payment-processor` symbol, error details, timeline). (2) Record an antipattern with `paradigm_wisdom_record` so future AI agents and developers are warned before modifying `#payment-processor`. The antipattern would say: ''Never remove deduplication logic'' with alternative: ''If refactoring payment processing, always preserve the deduplication middleware and add tests for it.'' A code comment (A) is easily missed. A gate (C) is for condition checks on routes, not business logic.'
+    explanation: 'The most complete response uses both Sentinel and Wisdom. (1) Record the incident with `paradigm_sentinel` (op `record`) so it appears in incident tracking with symbolic context (the `#payment-processor` symbol, error details, timeline). (2) Record an antipattern with `paradigm_wisdom` (op `record`) so future AI agents and developers are warned before modifying `#payment-processor`. The antipattern would say: ''Never remove deduplication logic'' with alternative: ''If refactoring payment processing, always preserve the deduplication middleware and add tests for it.'' A code comment (A) is easily missed. A gate (C) is for condition checks on routes, not business logic.'
     slot: slot-028
     section: para-301
   - id: plsat-029
@@ -734,7 +734,7 @@ questions:
       B: '`paradigm_related({ symbol: ''^authenticated'' })` — show direct relations'
       C: '`paradigm_ripple({ symbol: ''^authenticated'', depth: 3 })` — show direct AND indirect dependencies up to 3 levels'
       D: '`paradigm_navigate({ intent: ''find'', target: ''^authenticated'' })` — locate the gate'
-      E: '`paradigm_flows_affected({ symbol: ''^authenticated'' })` — show affected flows'
+      E: '`paradigm_flow({op:"affected", symbol: ''^authenticated'' })` — show affected flows'
     correct: C
     explanation: '`paradigm_ripple` with a depth parameter gives you the cascading dependency analysis. For a widely-used gate like `^authenticated`, you need to see not just what directly references it, but what depends on things that depend on it (transitive dependencies). At depth 3, you''d see: Level 1 — all gates with `requires: [^authenticated]`, all routes using it. Level 2 — all components behind those routes. Level 3 — flows involving those components. `paradigm_related` (B) only shows direct connections. `paradigm_search` (A) finds textual references but doesn''t analyze the dependency graph.'
     slot: slot-029
@@ -744,25 +744,25 @@ questions:
     question: What is the FIRST thing you should do?
     choices:
       A: Run `git log` to see recent commits
-      B: Call `paradigm_session_recover` to load breadcrumbs from the previous session
+      B: Call `paradigm_session` (op `recover`) to load breadcrumbs from the previous session
       C: Call `paradigm_status` for a general project overview
       D: Read the `.paradigm/config.yaml` to understand the project
       E: Start fresh — don't worry about what the previous session did
     correct: B
-    explanation: '`paradigm_session_recover` is designed exactly for this scenario. It loads breadcrumbs from previous sessions, showing you what was done, what files were modified, what symbols were touched, and what the next steps were. This is more useful than `paradigm_status` (C) because status gives you general project info, not session-specific context. After recovering the session, THEN you''d call `paradigm_status` and check the relevant files. Starting fresh (E) risks duplicating work or missing important context.'
+    explanation: '`paradigm_session` (op `recover`) is designed exactly for this scenario. It loads breadcrumbs from previous sessions, showing you what was done, what files were modified, what symbols were touched, and what the next steps were. This is more useful than `paradigm_status` (C) because status gives you general project info, not session-specific context. After recovering the session, THEN you''d call `paradigm_status` and check the relevant files. Starting fresh (E) risks duplicating work or missing important context.'
     slot: slot-030
     section: para-301
   - id: plsat-031
     scenario: Your application is experiencing intermittent 500 errors on the checkout flow. You suspect it's related to the Stripe integration. You want to check if there's a known pattern for this type of failure.
     question: Which sequence of Sentinel tools should you use?
     choices:
-      A: '`paradigm_sentinel_triage` to see open incidents, then `paradigm_sentinel_patterns` to find matching failure patterns'
-      B: '`paradigm_sentinel_stats` to see overall health, then guess at the root cause'
-      C: '`paradigm_sentinel_record` to create a new incident immediately'
-      D: '`paradigm_sentinel_suggest_pattern` without any incident context'
-      E: '`paradigm_sentinel_resolve` to close any open incidents and hope it goes away'
+      A: '`paradigm_sentinel` (op `triage`) to see open incidents, then `paradigm_sentinel` (op `patterns`) to find matching failure patterns'
+      B: '`paradigm_sentinel` (op `stats`) to see overall health, then guess at the root cause'
+      C: '`paradigm_sentinel` (op `record`) to create a new incident immediately'
+      D: '`paradigm_sentinel` (op `suggest_pattern`) without any incident context'
+      E: '`paradigm_sentinel` (op `resolve`) to close any open incidents and hope it goes away'
     correct: A
-    explanation: 'The diagnostic workflow is: (1) `paradigm_sentinel_triage` with a filter like `search: ''500''` or `symbol: ''#stripe-service''` to see if there are existing open incidents matching your symptoms. (2) `paradigm_sentinel_patterns` to find known failure patterns (with confidence scores) that match the error. If a pattern matches, it includes resolution steps and code hints. You''d only record a NEW incident (C) if triage shows this is a novel failure. Resolving without investigating (E) is never the right answer. Stats (B) give you health metrics but not diagnostic details.'
+    explanation: 'The diagnostic workflow is: (1) `paradigm_sentinel` (op `triage`) with a filter like `search: ''500''` or `symbol: ''#stripe-service''` to see if there are existing open incidents matching your symptoms. (2) `paradigm_sentinel` (op `patterns`) to find known failure patterns (with confidence scores) that match the error. If a pattern matches, it includes resolution steps and code hints. You''d only record a NEW incident (C) if triage shows this is a novel failure. Resolving without investigating (E) is never the right answer. Stats (B) give you health metrics but not diagnostic details.'
     slot: slot-031
     section: para-301
   - id: plsat-032
@@ -770,12 +770,12 @@ questions:
     question: Which Paradigm tool helps you find the right person?
     choices:
       A: '`paradigm_search({ query: ''payments'' })` and look at file authors in git blame'
-      B: '`paradigm_wisdom_expert({ area: ''payments'' })` to find recognized experts'
-      C: '`paradigm_history_context({ symbols: [''#payment-service''] })` and infer from commit history'
+      B: '`paradigm_wisdom({op:"expert", area: ''payments'' })` to find recognized experts'
+      C: '`paradigm_history({op:"context", symbols: [''#payment-service''] })` and infer from commit history'
       D: '`paradigm_navigate({ intent: ''explore'', target: ''payments'' })` and read the code to figure out who wrote it'
       E: Ask in Deus / Slack / Teams
     correct: B
-    explanation: '`paradigm_wisdom_expert` is purpose-built for finding human experts by area or symbol. It returns people who are recognized as knowledgeable about the payment system, based on recorded wisdom and history. While `paradigm_history_context` (C) can show who recently worked on the code, that doesn''t mean they''re the expert — they might have just fixed a typo. `paradigm_wisdom_expert` tracks deliberate expertise attribution, not just commit frequency.'
+    explanation: '`paradigm_wisdom` (op `expert`) is purpose-built for finding human experts by area or symbol. It returns people who are recognized as knowledgeable about the payment system, based on recorded wisdom and history. While `paradigm_history` (op `context`) (C) can show who recently worked on the code, that doesn''t mean they''re the expert — they might have just fixed a typo. `paradigm_wisdom` (op `expert`) tracks deliberate expertise attribution, not just commit frequency.'
     slot: slot-032
     section: para-301
   - id: plsat-033
@@ -783,25 +783,25 @@ questions:
     question: What is the correct way to record this in Paradigm's history system?
     choices:
       A: Write a detailed comment in the `.purpose` file
-      B: Call `paradigm_history_record` with type 'refactor', affected symbols, and description
+      B: Call `paradigm_history` (op `record`) with type 'refactor', affected symbols, and description
       C: Update `.paradigm/docs/changelog.md` with the changes
       D: Just commit with a good message — git history is sufficient
-      E: Call `paradigm_decision_record` with title, rationale, and participants explaining the refactor rationale
+      E: Call `paradigm_decision` (op `record`) with title, rationale, and participants explaining the refactor rationale
     correct: B
-    explanation: '`paradigm_history_record` is the right tool for recording implementation events. You''d call it with `type: ''refactor''`, `symbols: [''^authenticated'', ''#auth-middleware'', ...]`, and a description of what was changed. This feeds into the history system that powers `paradigm_history_context` and `paradigm_history_fragility`. A good commit message (D) is important but separate — Paradigm''s history provides symbolic context that git alone doesn''t. If the refactor involved an architectural DECISION, you''d ALSO record it via `paradigm_decision_record` (E), but that''s supplementary, not a replacement — the implementation event itself belongs in the history system. (Note: `paradigm_wisdom_record` no longer accepts `type: ''decision''` in v6.0; decisions live in the dedicated decision store.)'
+    explanation: '`paradigm_history` (op `record`) is the right tool for recording implementation events. You''d call it with `type: ''refactor''`, `symbols: [''^authenticated'', ''#auth-middleware'', ...]`, and a description of what was changed. This feeds into the history system that powers `paradigm_history` (op `context`) and `paradigm_history` (op `fragility`). A good commit message (D) is important but separate — Paradigm''s history provides symbolic context that git alone doesn''t. If the refactor involved an architectural DECISION, you''d ALSO record it via `paradigm_decision` (op `record`) (E), but that''s supplementary, not a replacement — the implementation event itself belongs in the history system. (Note: `paradigm_wisdom` (op `record`) no longer accepts `type: ''decision''` in v6.0; decisions live in the dedicated decision store.)'
     slot: slot-033
     section: para-301
   - id: plsat-034
-    scenario: You've run tests after implementing a new feature. 15 tests passed, 2 failed, and 1 was skipped. You previously recorded the implementation with `paradigm_history_record` and got back an implementation ID.
+    scenario: You've run tests after implementing a new feature. 15 tests passed, 2 failed, and 1 was skipped. You previously recorded the implementation with `paradigm_history` (op `record`) and got back an implementation ID.
     question: How should you record the test results?
     choices:
-      A: Update the implementation record by calling `paradigm_history_record` again
-      B: Call `paradigm_history_validate` with result 'partial' and the test counts
-      C: Call `paradigm_history_validate` with result 'fail' because not all tests passed
+      A: Update the implementation record by calling `paradigm_history` (op `record`) again
+      B: Call `paradigm_history` (op `validate`) with result 'partial' and the test counts
+      C: Call `paradigm_history` (op `validate`) with result 'fail' because not all tests passed
       D: Don't record it — fix the failing tests first, then record a 'pass'
-      E: Call `paradigm_sentinel_record` to log the test failures as incidents
+      E: Call `paradigm_sentinel` (op `record`) to log the test failures as incidents
     correct: B
-    explanation: '`paradigm_history_validate` is the validation companion to `paradigm_history_record`. With 15 passed, 2 failed, and 1 skipped, the result is ''partial'' (not full pass, not complete failure). You''d call it with `result: ''partial''` and `tests: { passed: 15, failed: 2, skipped: 1 }`. This creates a validation record linked to the implementation. Recording it as ''fail'' (C) is too harsh — partial acknowledges progress. Waiting to record (D) loses valuable history about the initial state. Test failures aren''t production incidents (E) unless they indicate a production problem.'
+    explanation: '`paradigm_history` (op `validate`) is the validation companion to `paradigm_history` (op `record`). With 15 passed, 2 failed, and 1 skipped, the result is ''partial'' (not full pass, not complete failure). You''d call it with `result: ''partial''` and `tests: { passed: 15, failed: 2, skipped: 1 }`. This creates a validation record linked to the implementation. Recording it as ''fail'' (C) is too harsh — partial acknowledges progress. Waiting to record (D) loses valuable history about the initial state. Test failures aren''t production incidents (E) unless they indicate a production problem.'
     slot: slot-034
     section: para-301
   - id: plsat-035
@@ -818,12 +818,12 @@ questions:
     question: What is the correct course of action?
     choices:
       A: Ignore the warning and finish the feature — 82% means you still have 18% left
-      B: Stop immediately and call `paradigm_handoff_prepare` with what you've done so far
-      C: Finish the current task as quickly as possible, then call `paradigm_handoff_prepare` with a summary, modified files, and next steps
-      D: Delete some earlier context by running `paradigm_session_recover` to free up space
+      B: Stop immediately and call `paradigm_session` (op `handoff_prepare`) with what you've done so far
+      C: Finish the current task as quickly as possible, then call `paradigm_session` (op `handoff_prepare`) with a summary, modified files, and next steps
+      D: Delete some earlier context by running `paradigm_session` (op `recover`) to free up space
       E: Switch to a different, smaller task that can be completed in the remaining context
     correct: C
-    explanation: 'At 82% with a ''prepare-handoff'' recommendation, you should complete your current task (not start new ones) and then hand off. The protocol says: when context usage is high but not critical (>85%), prioritize completing the current task, then prepare a handoff. `paradigm_handoff_prepare` takes your summary, modified files, symbols touched, and next steps — giving the next session everything it needs to pick up where you left off. Ignoring it (A) risks running out of context mid-task. Stopping immediately (B) wastes the 70% progress. You can''t delete context (D).'
+    explanation: 'At 82% with a ''prepare-handoff'' recommendation, you should complete your current task (not start new ones) and then hand off. The protocol says: when context usage is high but not critical (>85%), prioritize completing the current task, then prepare a handoff. `paradigm_session` (op `handoff_prepare`) takes your summary, modified files, symbols touched, and next steps — giving the next session everything it needs to pick up where you left off. Ignoring it (A) risks running out of context mid-task. Stopping immediately (B) wastes the 70% progress. You can''t delete context (D).'
     slot: slot-035
     section: para-301
   - id: plsat-036
@@ -843,13 +843,13 @@ questions:
     scenario: You're debugging an issue where the `$order-fulfillment` flow is failing at the 'ship order' step. The flow has 6 steps spanning 4 components. You suspect the gate `^warehouse-authorized` is rejecting valid requests.
     question: Which combination of tools gives you the MOST diagnostic information?
     choices:
-      A: '`paradigm_flow_check({ flowId: ''$order-fulfillment'' })` + `paradigm_sentinel_triage({ symbol: ''^warehouse-authorized'' })`'
+      A: '`paradigm_flow({op:"check", flowId: ''$order-fulfillment'' })` + `paradigm_sentinel({op:"triage", symbol: ''^warehouse-authorized'' })`'
       B: '`paradigm_search({ query: ''warehouse'' })` + read all matching files'
       C: '`paradigm_ripple({ symbol: ''$order-fulfillment'' })` only'
-      D: '`paradigm_history_context({ symbols: [''$order-fulfillment''] })` only'
+      D: '`paradigm_history({op:"context", symbols: [''$order-fulfillment''] })` only'
       E: '`paradigm_navigate({ intent: ''find'', target: ''^warehouse-authorized'' })` + read the gate code'
     correct: A
-    explanation: 'The best combination is: (1) `paradigm_flow_check` checks the flow definition against the codebase — are all steps implemented, do the gates exist, are signals emitted? This could reveal if the flow definition is out of sync with the code. (2) `paradigm_sentinel_triage` filtered by `^warehouse-authorized` shows if there are incidents or known patterns for this gate failing. Together, these give you structural validation AND operational history. Ripple (C) shows dependencies but not failures. History (D) shows changes but not current errors.'
+    explanation: 'The best combination is: (1) `paradigm_flow` (op `check`) checks the flow definition against the codebase — are all steps implemented, do the gates exist, are signals emitted? This could reveal if the flow definition is out of sync with the code. (2) `paradigm_sentinel` (op `triage`) filtered by `^warehouse-authorized` shows if there are incidents or known patterns for this gate failing. Together, these give you structural validation AND operational history. Ripple (C) shows dependencies but not failures. History (D) shows changes but not current errors.'
     slot: slot-037
     section: para-301
   - id: plsat-038
@@ -857,12 +857,12 @@ questions:
     question: What is the correct answer?
     choices:
       A: Trust the Paradigm files — they're always accurate because they're machine-generated
-      B: Run `paradigm doctor` to validate consistency between Paradigm files and the codebase, and check `paradigm_aspect_check` for aspect anchor drift
+      B: Run `paradigm doctor` to validate consistency between Paradigm files and the codebase, and check `paradigm_aspect` (op `check`) for aspect anchor drift
       C: Paradigm files are aspirational — they describe what the code SHOULD be, not what it IS
       D: Run `paradigm scan` to regenerate all Paradigm files from scratch
       E: Check the git blame on `.purpose` files to see when they were last updated
     correct: B
-    explanation: '`paradigm doctor` is the validation tool that checks for inconsistencies between Paradigm files and the codebase. It flags missing anchors, undefined symbols referenced in flows, gates referenced in portal.yaml that don''t have implementations, and more. `paradigm_aspect_check` specifically validates that aspect anchors still point to valid code. `paradigm_purpose_validate` checks `.purpose` file structural validity. These tools are how you verify accuracy. Paradigm files are NOT auto-generated (A) or aspirational (C) — they''re maintained documentation that has validation tools.'
+    explanation: '`paradigm doctor` is the validation tool that checks for inconsistencies between Paradigm files and the codebase. It flags missing anchors, undefined symbols referenced in flows, gates referenced in portal.yaml that don''t have implementations, and more. `paradigm_aspect` (op `check`) specifically validates that aspect anchors still point to valid code. `paradigm_purpose` (op `validate`) checks `.purpose` file structural validity. These tools are how you verify accuracy. Paradigm files are NOT auto-generated (A) or aspirational (C) — they''re maintained documentation that has validation tools.'
     slot: slot-038
     section: para-301
     variants:
@@ -876,7 +876,7 @@ questions:
               description: "Routes notifications to users [NEEDS CLARIFICATION: email, push, or both?]"
           ```
 
-          You then run `paradigm doctor` and `paradigm_purpose_validate`.
+          You then run `paradigm doctor` and `paradigm_purpose` (op `validate`).
         question: 'How do these tools treat the `[NEEDS CLARIFICATION: ...]` marker?'
         choices:
           A: As an error — the `.purpose` file fails validation until the marker is removed
@@ -885,7 +885,7 @@ questions:
           D: As a fatal parse error — the square brackets break YAML syntax
           E: As an info-level message only visible with `--verbose` flag
         correct: B
-        explanation: 'Clarification markers (`[NEEDS CLARIFICATION: ...]`) are treated as warnings by both `paradigm doctor` and `paradigm_purpose_validate`. They scan all description fields for this exact pattern and report matches as warnings. This means the marker surfaces during health checks to remind the team of open design questions, but it does not fail validation or block builds. The intent is to make ambiguity visible and trackable rather than silent. Resolve markers before shipping by replacing them with the clarified text.'
+        explanation: 'Clarification markers (`[NEEDS CLARIFICATION: ...]`) are treated as warnings by both `paradigm doctor` and `paradigm_purpose` (op `validate`). They scan all description fields for this exact pattern and report matches as warnings. This means the marker surfaces during health checks to remind the team of open design questions, but it does not fail validation or block builds. The intent is to make ambiguity visible and trackable rather than silent. Resolve markers before shipping by replacing them with the clarified text.'
   - id: plsat-039
     scenario: 'You need to build a complete user profile feature: a UI component, API endpoint, database service, validation logic, and tests. This will touch at least 6 files across 3 directories.'
     question: Before writing ANY code, what should you do FIRST?
@@ -995,12 +995,12 @@ questions:
     question: How should this decision be recorded in Paradigm?
     choices:
       A: Add a comment in every API route file
-      B: Call `paradigm_decision_record` with title, rationale, participants, and alternatives_considered — the decision lives in `.paradigm/decisions/` and writes a companion lore `insight` automatically
+      B: Call `paradigm_decision` (op `record`) with title, rationale, participants, and alternatives_considered — the decision lives in `.paradigm/decisions/` and writes a companion lore `insight` automatically
       C: Create a `~request-id-required` aspect and add it to every component
       D: Update `.paradigm/config.yaml` with a new convention
       E: Both B and C — record the decision AND create an aspect with code anchors
     correct: E
-    explanation: 'The most complete answer is both. (1) Record the architectural decision with `paradigm_decision_record` including title, decision text, rationale (tracing, debugging, support requirements), participants with stances, and alternatives_considered (response body field rejected_because clients prefer headers). The decision is stored in `.paradigm/decisions/` and a companion lore `insight` is auto-written so the timeline shows the moment the choice was made. (2) Create `~request-id-required` aspect with anchors pointing to the middleware that adds the header. The decision documents the WHY, the aspect enforces the WHAT with verifiable code anchors. Just the decision (B) lacks enforcement. Just the aspect (C) lacks rationale.'
+    explanation: 'The most complete answer is both. (1) Record the architectural decision with `paradigm_decision` (op `record`) including title, decision text, rationale (tracing, debugging, support requirements), participants with stances, and alternatives_considered (response body field rejected_because clients prefer headers). The decision is stored in `.paradigm/decisions/` and a companion lore `insight` is auto-written so the timeline shows the moment the choice was made. (2) Create `~request-id-required` aspect with anchors pointing to the middleware that adds the header. The decision documents the WHY, the aspect enforces the WHAT with verifiable code anchors. Just the decision (B) lacks enforcement. Just the aspect (C) lacks rationale.'
     slot: slot-044
     section: para-401
   - id: plsat-045
@@ -1055,11 +1055,11 @@ questions:
     choices:
       A: Add it directly to the `core` section of `tags.yaml`
       B: Add it directly to the `project` section of `tags.yaml`
-      C: Call `paradigm_tags_suggest` with the tag name, description, reason, and example symbols — it goes to `suggested` for human approval
+      C: Call `paradigm_tags` (op `suggest`) with the tag name, description, reason, and example symbols — it goes to `suggested` for human approval
       D: 'Just start using `tags: [webhook-handler]` on components — tags are freeform'
       E: Create a new aspect `~webhook-handler` instead — tags aren't for this
     correct: C
-    explanation: 'The proper process is `paradigm_tags_suggest`, which adds the tag to the `suggested` section of `tags.yaml` for human review. This is Paradigm''s governance model: AI can propose tags, but humans must approve them before they become official. Once approved, a human promotes it to `project` (team-specific) or `core` (if it should ship with Paradigm). Adding directly to `core` (A) is only for Paradigm framework maintainers. Freeform usage (D) leads to tag sprawl. An aspect (E) is wrong because webhook handling isn''t a cross-cutting rule requiring code anchors.'
+    explanation: 'The proper process is `paradigm_tags` (op `suggest`), which adds the tag to the `suggested` section of `tags.yaml` for human review. This is Paradigm''s governance model: AI can propose tags, but humans must approve them before they become official. Once approved, a human promotes it to `project` (team-specific) or `core` (if it should ship with Paradigm). Adding directly to `core` (A) is only for Paradigm framework maintainers. Freeform usage (D) leads to tag sprawl. An aspect (E) is wrong because webhook handling isn''t a cross-cutting rule requiring code anchors.'
     slot: slot-046
     section: para-401
   - id: plsat-047
@@ -1085,7 +1085,7 @@ questions:
     section: para-401
   - id: plsat-048
     scenario: You're preparing a handoff because your context window is at 87%. You've been working on a migration from REST to GraphQL for the user module. You've completed the schema and resolvers but haven't written tests yet.
-    question: What information should you include in `paradigm_handoff_prepare`?
+    question: What information should you include in `paradigm_session` (op `handoff_prepare`)?
     choices:
       A: Just the summary — the next session can figure out the rest
       B: Summary, list of modified files, symbols touched, next steps (write tests), and the open question about whether to keep the REST endpoints during migration
@@ -1093,20 +1093,20 @@ questions:
       D: Only the list of modified files — the next session can read them
       E: Summary and next steps only — modified files are in git
     correct: B
-    explanation: '`paradigm_handoff_prepare` accepts: summary (what was done), modifiedFiles (what changed), symbolsTouched (which symbols were affected), nextSteps (what to do next), and openQuestions (unresolved decisions). The MOST useful handoff includes ALL of these. The next session needs to know: (1) what was accomplished (summary), (2) which files to look at (modifiedFiles), (3) which symbols are in play (symbolsTouched), (4) exactly what to do next (write tests), and (5) any decisions that still need to be made (keep REST endpoints?). A transcript (C) is too much. Just files (D) lacks context.'
+    explanation: '`paradigm_session` (op `handoff_prepare`) accepts: summary (what was done), modifiedFiles (what changed), symbolsTouched (which symbols were affected), nextSteps (what to do next), and openQuestions (unresolved decisions). The MOST useful handoff includes ALL of these. The next session needs to know: (1) what was accomplished (summary), (2) which files to look at (modifiedFiles), (3) which symbols are in play (symbolsTouched), (4) exactly what to do next (write tests), and (5) any decisions that still need to be made (keep REST endpoints?). A transcript (C) is too much. Just files (D) lacks context.'
     slot: slot-048
     section: para-401
   - id: plsat-049
     scenario: You want to validate that a specific flow `$checkout-flow` is correctly implemented. The flow has 5 steps, involves 3 gates, and emits 2 signals. You want to verify that all steps have implementations, gates exist in portal.yaml, and signals are actually emitted in the code.
     question: Which MCP tool call gives you this deep implementation check?
     choices:
-      A: '`paradigm_flow_check({ flowId: ''$checkout-flow'' })` — validates flow definition only'
-      B: '`paradigm_flow_check({ flowId: ''$checkout-flow'', checkImplementation: true })` — deep check against codebase'
-      C: '`paradigm_purpose_validate()` — validates all purpose files including flows'
+      A: '`paradigm_flow({op:"check", flowId: ''$checkout-flow'' })` — validates flow definition only'
+      B: '`paradigm_flow({op:"check", flowId: ''$checkout-flow'', checkImplementation: true })` — deep check against codebase'
+      C: '`paradigm_purpose({op:"validate"})` — validates all purpose files including flows'
       D: '`paradigm_ripple({ symbol: ''$checkout-flow'' })` — shows flow dependencies'
       E: '`paradigm_related({ symbol: ''$checkout-flow'' })` — shows what''s connected to the flow'
     correct: B
-    explanation: '`paradigm_flow_check` with `checkImplementation: true` performs a deep validation: it checks that gates exist in portal.yaml, actions are implemented in the codebase, and signals are emitted. Without `checkImplementation`, it only validates the YAML structure (A). `paradigm_purpose_validate` (C) checks structural validity of purpose files but doesn''t do the deep codebase cross-reference. `paradigm_ripple` (D) shows what depends on the flow, not whether it''s correctly implemented. The `checkImplementation` flag is the key to going from structural validation to implementation verification.'
+    explanation: '`paradigm_flow` (op `check`) with `checkImplementation: true` performs a deep validation: it checks that gates exist in portal.yaml, actions are implemented in the codebase, and signals are emitted. Without `checkImplementation`, it only validates the YAML structure (A). `paradigm_purpose` (op `validate`) (C) checks structural validity of purpose files but doesn''t do the deep codebase cross-reference. `paradigm_ripple` (D) shows what depends on the flow, not whether it''s correctly implemented. The `checkImplementation` flag is the key to going from structural validation to implementation verification.'
     slot: slot-049
     section: para-401
   - id: plsat-050
@@ -1123,25 +1123,25 @@ questions:
     question: What is the optimal 2 AM sequence of actions using Paradigm?
     choices:
       A: Read the source files, find the bug, fix it, deploy
-      B: '`paradigm_sentinel_record` the incident → `paradigm_sentinel_patterns` for known fixes → `paradigm_wisdom_context` for `#payment-processor` antipatterns → Fix → `paradigm_sentinel_resolve`'
+      B: '`paradigm_sentinel` (op `record`) the incident → `paradigm_sentinel` (op `patterns`) for known fixes → `paradigm_wisdom` (op `context`) for `#payment-processor` antipatterns → Fix → `paradigm_sentinel` (op `resolve`)'
       C: '`paradigm_orchestrate_inline` to spin up an architect and security agent'
       D: '`paradigm_status` → `paradigm_navigate` → Read every file in payments/ → Eventually find the bug'
       E: '`paradigm_ripple` on `#payment-processor` → Fix everything that depends on it'
     correct: B
-    explanation: 'At 2 AM with production down, you want the fastest path to resolution with full traceability: (1) `paradigm_sentinel_record` the incident with the error and stack trace — this starts the clock and provides symbolic context. (2) `paradigm_sentinel_patterns` to check if this is a KNOWN failure pattern with an existing resolution — this could save you hours. (3) `paradigm_wisdom_context` for `#payment-processor` to check if there are recorded antipatterns (e.g., ''null check required before accessing refund.id''). (4) Fix the issue with full context. (5) `paradigm_sentinel_resolve` to close the incident with the fix commit. Orchestration (C) is overkill for an emergency fix. Reading everything (D) burns time you don''t have.'
+    explanation: 'At 2 AM with production down, you want the fastest path to resolution with full traceability: (1) `paradigm_sentinel` (op `record`) the incident with the error and stack trace — this starts the clock and provides symbolic context. (2) `paradigm_sentinel` (op `patterns`) to check if this is a KNOWN failure pattern with an existing resolution — this could save you hours. (3) `paradigm_wisdom` (op `context`) for `#payment-processor` to check if there are recorded antipatterns (e.g., ''null check required before accessing refund.id''). (4) Fix the issue with full context. (5) `paradigm_sentinel` (op `resolve`) to close the incident with the fix commit. Orchestration (C) is overkill for an emergency fix. Reading everything (D) burns time you don''t have.'
     slot: slot-050
     section: para-401
   - id: plsat-051
     scenario: Your team just held a meeting where the lead architect chose to switch from PostgreSQL to CockroachDB for the user service. No code was written yet — this is purely a strategic decision with rationale, alternatives considered, and dissent recorded in meeting notes.
     question: How should this be recorded in v6.0?
     choices:
-      A: '`paradigm_lore_record({ type: ''decision'', ... })` — the lore system handles architectural decisions'
-      B: '`paradigm_lore_record({ type: ''milestone'', ... })` — switching databases is a major event'
-      C: '`paradigm_decision_record({ title, decision, rationale, participants, alternatives_considered })` — decisions live in the dedicated decision store at `.paradigm/decisions/`, with a companion lore `insight` auto-written for timeline coverage'
-      D: '`paradigm_wisdom_record({ type: ''decision'', ... })` — wisdom captures team decisions'
-      E: '`paradigm_lore_record({ type: ''human-note'', ... })` — a human made the decision'
+      A: '`paradigm_lore({op:"record", type: ''decision'', ... })` — the lore system handles architectural decisions'
+      B: '`paradigm_lore({op:"record", type: ''milestone'', ... })` — switching databases is a major event'
+      C: '`paradigm_decision({op:"record", title, decision, rationale, participants, alternatives_considered })` — decisions live in the dedicated decision store at `.paradigm/decisions/`, with a companion lore `insight` auto-written for timeline coverage'
+      D: '`paradigm_wisdom({op:"record", type: ''decision'', ... })` — wisdom captures team decisions'
+      E: '`paradigm_lore({op:"record", type: ''human-note'', ... })` — a human made the decision'
     correct: C
-    explanation: 'In v6.0 architectural decisions moved out of both the lore system (the `decision` lore type was removed) and the wisdom system (`paradigm_wisdom_record` no longer accepts `type: ''decision''`). They live in `.paradigm/decisions/` as `TD-*` entries recorded via `paradigm_decision_record`, which carries the full ADR shape: title, decision, rationale, participants with stances (proposed, supported, dissented, abstained), alternatives_considered (with rejected_because), symbols_affected, and a status lifecycle (active, superseded, deprecated). A companion lore entry of type `insight` is auto-written so the project timeline still surfaces when the decision was made. A and D both reference removed APIs — the storage layer rejects type:''decision'' lore entries with an error pointing at `paradigm_decision_record`.'
+    explanation: 'In v6.0 architectural decisions moved out of both the lore system (the `decision` lore type was removed) and the wisdom system (`paradigm_wisdom` (op `record`) no longer accepts `type: ''decision''`). They live in `.paradigm/decisions/` as `TD-*` entries recorded via `paradigm_decision` (op `record`), which carries the full ADR shape: title, decision, rationale, participants with stances (proposed, supported, dissented, abstained), alternatives_considered (with rejected_because), symbols_affected, and a status lifecycle (active, superseded, deprecated). A companion lore entry of type `insight` is auto-written so the project timeline still surfaces when the decision was made. A and D both reference removed APIs — the storage layer rejects type:''decision'' lore entries with an error pointing at `paradigm_decision` (op `record`).'
     slot: slot-051
     section: para-501
   - id: plsat-052
@@ -1197,7 +1197,7 @@ questions:
     slot: slot-055
     section: para-501
   - id: plsat-056
-    scenario: 'A project overrides the seed habit `verify-before-done` (originally `severity: warn`) to `severity: block` in `.paradigm/habits.yaml`. An agent finishes implementing a feature but does not call `paradigm_pm_postflight`. The stop hook runs.'
+    scenario: 'A project overrides the seed habit `verify-before-done` (originally `severity: warn`) to `severity: block` in `.paradigm/habits.yaml`. An agent finishes implementing a feature but does not call `paradigm_pm` (op `postflight`). The stop hook runs.'
     question: What happens?
     choices:
       A: A warning is logged but the session completes — `warn` is the seed severity
@@ -1206,7 +1206,7 @@ questions:
       D: The override is ignored because seed habits cannot be overridden
       E: The session completes but the next session receives a mandatory reminder
     correct: B
-    explanation: 'Project overrides in `.paradigm/habits.yaml` take precedence over seed defaults. The three-layer merge (seed → global → project) means the project''s `severity: block` override replaces the seed''s `severity: warn`. When the stop hook evaluates on-stop habits, it finds a blocking violation because `verify-before-done` was not followed and its severity is now `block`. The session cannot complete until the agent runs `paradigm_pm_postflight`.'
+    explanation: 'Project overrides in `.paradigm/habits.yaml` take precedence over seed defaults. The three-layer merge (seed → global → project) means the project''s `severity: block` override replaces the seed''s `severity: warn`. When the stop hook evaluates on-stop habits, it finds a blocking violation because `verify-before-done` was not followed and its severity is now `block`. The session cannot complete until the agent runs `paradigm_pm` (op `postflight`).'
     slot: slot-056
     section: para-501
   - id: plsat-057
@@ -1232,12 +1232,12 @@ questions:
     question: What is the correct remediation sequence?
     choices:
       A: Run `paradigm_reindex` to fix both violations automatically
-      B: Create a .purpose file in `src/services/refund/`, record a lore entry with `paradigm_lore_record`, then run `paradigm_reindex`
+      B: Create a .purpose file in `src/services/refund/`, record a lore entry with `paradigm_lore` (op `record`), then run `paradigm_reindex`
       C: Delete the `.paradigm/.pending-review` file to clear the tracking
       D: Add `src/services/refund/` to the `.paradigm/config.yaml` skip list
-      E: Call `paradigm_pm_postflight` which handles all violations
+      E: Call `paradigm_pm` (op `postflight`) which handles all violations
     correct: B
-    explanation: 'Each violation requires a specific fix: (1) Create or update a .purpose file in or above `src/services/refund/` to provide coverage for the new directory. (2) Call `paradigm_lore_record` with a summary of the session since 4 files exceeds the 3-file threshold. (3) Run `paradigm_reindex` to rebuild the index with the new .purpose file. Deleting `.pending-review` (C) just hides the tracking — the stop hook would still detect uncovered directories. `paradigm_pm_postflight` (E) reports violations but doesn''t fix them.'
+    explanation: 'Each violation requires a specific fix: (1) Create or update a .purpose file in or above `src/services/refund/` to provide coverage for the new directory. (2) Call `paradigm_lore` (op `record`) with a summary of the session since 4 files exceeds the 3-file threshold. (3) Run `paradigm_reindex` to rebuild the index with the new .purpose file. Deleting `.pending-review` (C) just hides the tracking — the stop hook would still detect uncovered directories. `paradigm_pm` (op `postflight`) (E) reports violations but doesn''t fix them.'
     slot: slot-058
     section: para-501
   - id: plsat-059
@@ -1270,7 +1270,7 @@ questions:
           - `$payment-flow` → `[$receipt-flow]`
           - `$receipt-flow` → `[$checkout-flow]`
 
-          You run `paradigm_flow_check({})` to validate all flows.
+          You run `paradigm_flow({op:'check'})` to validate all flows.
         question: What will the circular dependency detection report?
         choices:
           A: No issues — each flow only references one other flow
@@ -1432,16 +1432,16 @@ questions:
         scenario: |-
           A project enables `context-session-awareness` (preflight/advisory) and `aspect-anchors-valid` (postflight/advisory).
 
-          An agent starts a session, immediately begins modifying `~rate-limited` aspect without calling any context or session recovery tools. After modifying the aspect's anchor locations, the agent calls `paradigm_aspect_check` to verify the anchors are valid.
+          An agent starts a session, immediately begins modifying `~rate-limited` aspect without calling any context or session recovery tools. After modifying the aspect's anchor locations, the agent calls `paradigm_aspect` (op `check`) to verify the anchors are valid.
         question: What do the habit evaluations show?
         choices:
           A: Both followed — the agent did check the aspect
-          B: 'context-session-awareness: skipped (no context tools called); aspect-anchors-valid: followed (paradigm_aspect_check was called)'
+          B: 'context-session-awareness: skipped (no context tools called); aspect-anchors-valid: followed (paradigm_aspect (op `check`) was called)'
           C: Both skipped — advisory habits are always skipped
           D: 'context-session-awareness: followed (aspect_check counts as context); aspect-anchors-valid: skipped (anchors were modified)'
           E: Both partial — the agent did some work for each
         correct: B
-        explanation: context-session-awareness checks if paradigm_session_health, paradigm_session_recover, or paradigm_session_checkpoint was called — paradigm_aspect_check does not count. aspect-anchors-valid checks if paradigm_aspect_check was called for touched aspects, which it was. So the first is skipped and the second is followed.
+        explanation: context-session-awareness checks if paradigm_session (op `health`), paradigm_session (op `recover`), or paradigm_session (op `checkpoint`) was called — paradigm_aspect (op `check`) does not count. aspect-anchors-valid checks if paradigm_aspect (op `check`) was called for touched aspects, which it was. So the first is skipped and the second is followed.
   - id: plsat-061
     scenario: |-
       Sentinel groups 8 incidents affecting `#payment-service` with these error messages:
@@ -1531,12 +1531,12 @@ questions:
         question: What is the most token-efficient orientation sequence?
         choices:
           A: Read all .purpose files, then read portal.yaml
-          B: Read AGENTS.md → paradigm_session_recover → paradigm_navigate with context intent (~500 tokens total)
+          B: Read AGENTS.md → paradigm_session (op `recover`) → paradigm_navigate with context intent (~500 tokens total)
           C: paradigm_search for every symbol type → read matching files
           D: Read every file in .paradigm/ for full context
           E: Call paradigm_status repeatedly until context is sufficient
         correct: B
-        explanation: 'The Fresh Context Principle: AGENTS.md provides instructions and conventions, paradigm_session_recover provides previous session context, and paradigm_navigate with context intent provides task-relevant files. Total cost: ~500 tokens — compared to thousands of tokens for file-reading approaches.'
+        explanation: 'The Fresh Context Principle: AGENTS.md provides instructions and conventions, paradigm_session (op `recover`) provides previous session context, and paradigm_navigate with context intent provides task-relevant files. Total cost: ~500 tokens — compared to thousands of tokens for file-reading approaches.'
   - id: plsat-065
     scenario: |-
       You have a `$checkout-flow` with these steps:
@@ -1588,7 +1588,7 @@ questions:
     choices:
       A: Auto-lore drafts after every file modification regardless of count
       B: Auto-lore drafts when 3+ files are modified, generating a partial LoreEntry from session breadcrumbs
-      C: Auto-lore drafts only when the agent explicitly calls paradigm_lore_record
+      C: Auto-lore drafts only when the agent explicitly calls paradigm_lore (op `record`)
       D: Auto-lore drafts at a fixed time interval (every 30 minutes)
       E: Auto-lore drafts only during the on-stop habit check
     correct: B
@@ -1862,7 +1862,7 @@ questions:
     section: para-501
   - id: plsat-080
     scenario: |-
-      You run `paradigm_aspect_search({ query: 'jwt expiry' })` and get three results:
+      You run `paradigm_aspect({op:'search', query: 'jwt expiry' })` and get three results:
       - Tier 1 (learned): `~token-expiry-24h` (weight: 3.0)
       - Tier 2 (FTS5): `~session-timeout-30m` (BM25: 0.7)
       - Tier 3 (fuzzy): `~jwt-refresh-rotation` (distance: 2)
@@ -1871,12 +1871,12 @@ questions:
     question: What should you do to reinforce this search mapping?
     choices:
       A: Nothing — Tier 1 results are already reinforced by being in the search_weights table
-      B: 'Call `paradigm_aspect_confirm({ query: ''jwt expiry'', aspectId: ''token-expiry-24h'' })` to add +1.0 weight and decay the others'
+      B: 'Call `paradigm_aspect({op:"confirm", query: ''jwt expiry'', aspectId: ''token-expiry-24h'' })` to add +1.0 weight and decay the others'
       C: Manually update the search_weights SQLite table to increase the weight
-      D: 'Call `paradigm_aspect_get({ aspectId: ''token-expiry-24h'' })` to register a direct access'
+      D: 'Call `paradigm_aspect({op:"get", aspectId: ''token-expiry-24h'' })` to register a direct access'
       E: Call `paradigm_reindex` to rebuild the learned mappings
     correct: B
-    explanation: paradigm_aspect_confirm is the feedback mechanism for the learning system. Calling it with the query and selected aspect ID adds +1.0 to the confirmed result's weight (3.0 → 4.0) and decays all other results for that query by *0.95. This reinforces the correct mapping. Reindex rebuilds the graph but does not affect search_weights — those persist across reindexes. Direct access via aspect_get records a heatmap entry but does not affect search learning.
+    explanation: paradigm_aspect (op `confirm`) is the feedback mechanism for the learning system. Calling it with the query and selected aspect ID adds +1.0 to the confirmed result's weight (3.0 → 4.0) and decays all other results for that query by *0.95. This reinforces the correct mapping. Reindex rebuilds the graph but does not affect search_weights — those persist across reindexes. Direct access via aspect_get records a heatmap entry but does not affect search learning.
     slot: slot-080
     section: para-501
   - id: plsat-081
@@ -1919,7 +1919,7 @@ questions:
     scenario: |-
       An aspect `~session-timeout-30m` was created 3 months ago with an anchor at `src/middleware/session.ts:15-25`. Since then, a developer refactored the file and the session timeout logic is now at lines 40-55. The aspect definition was not updated.
 
-      You run `paradigm_aspect_drift({ aspectId: 'session-timeout-30m' })`.
+      You run `paradigm_aspect({op:'drift', aspectId: 'session-timeout-30m' })`.
     question: What will the drift detection report?
     choices:
       A: No drift — the file still exists, so the anchor is valid
@@ -1933,7 +1933,7 @@ questions:
     section: para-501
   - id: plsat-084
     scenario: |-
-      You run `paradigm_aspect_suggest_scan({ filePath: 'src/auth/jwt.ts' })` on a file containing:
+      You run `paradigm_aspect({op:'suggest_scan', filePath: 'src/auth/jwt.ts' })` on a file containing:
 
       ```typescript
       const TOKEN_EXPIRY = 86400; // 24 hours in seconds
@@ -1999,20 +1999,20 @@ questions:
       D: The `search_weights` table with a `hit_count` column
       E: The `anchors` table with a `reference_count` column
     correct: C
-    explanation: 'The `heatmap` table tracks aspect access patterns with four columns: `aspect_id` (which aspect), `access_type` (how it was discovered: search, ripple, navigate, or direct), `count` (frequency), and `last_accessed` (timestamp). This table powers `paradigm_aspect_heatmap` and reveals whether aspects are typically found via search, encountered during ripple analysis, discovered through navigation, or accessed by direct ID lookup.'
+    explanation: 'The `heatmap` table tracks aspect access patterns with four columns: `aspect_id` (which aspect), `access_type` (how it was discovered: search, ripple, navigate, or direct), `count` (frequency), and `last_accessed` (timestamp). This table powers `paradigm_aspect` (op `heatmap`) and reveals whether aspects are typically found via search, encountered during ripple analysis, discovered through navigation, or accessed by direct ID lookup.'
     slot: slot-087
     section: para-501
   - id: plsat-088
-    scenario: You want to extend `paradigm_aspect_suggest_scan` to detect SOC2 compliance annotations specific to your project. The built-in 8 detectors do not cover this pattern.
+    scenario: You want to extend `paradigm_aspect` (op `suggest_scan`) to detect SOC2 compliance annotations specific to your project. The built-in 8 detectors do not cover this pattern.
     question: How do you add a custom detector?
     choices:
       A: Edit the Paradigm source code to add a 9th built-in detector
       B: Define a custom detector in `.paradigm/aspect-detectors.yaml` with regex patterns, language filters, and suggested category/severity
       C: Create a `.paradigm/plugins/soc2-detector.js` plugin file
       D: Add a `detectors` section to `.paradigm/config.yaml`
-      E: Custom detectors are not supported — use paradigm_aspect_search instead
+      E: Custom detectors are not supported — use paradigm_aspect (op `search`) instead
     correct: B
-    explanation: Custom detectors are defined in `.paradigm/aspect-detectors.yaml`. Each detector specifies an id, name, description, regex patterns with language filters, and suggestions for category, severity, and tags. Custom detectors are loaded alongside the built-in 8 during `paradigm_aspect_suggest_scan`, extending the detection system without modifying Paradigm's source code.
+    explanation: Custom detectors are defined in `.paradigm/aspect-detectors.yaml`. Each detector specifies an id, name, description, regex patterns with language filters, and suggestions for category, severity, and tags. Custom detectors are loaded alongside the built-in 8 during `paradigm_aspect` (op `suggest_scan`), extending the detection system without modifying Paradigm's source code.
     slot: slot-088
     section: para-501
   - id: plsat-089
@@ -2029,20 +2029,20 @@ questions:
     slot: slot-089
     section: para-501
   - id: plsat-090
-    scenario: 'Your team uses Paradigm task management to track work across context windows. An agent creates three tasks on 2026-03-10: a high-priority auth bug, a medium-priority docs update, and a low-priority refactor. Later that day, a fourth task is created. The next morning (2026-03-11), a new agent session starts and calls `paradigm_session_recover`.'
+    scenario: 'Your team uses Paradigm task management to track work across context windows. An agent creates three tasks on 2026-03-10: a high-priority auth bug, a medium-priority docs update, and a low-priority refactor. Later that day, a fourth task is created. The next morning (2026-03-11), a new agent session starts and calls `paradigm_session` (op `recover`).'
     question: What task ID is assigned to the fourth task on 2026-03-10, and how are tasks surfaced in the new session?
     choices:
       A: T-2026-03-10-004. All four tasks are fully displayed in the recovery payload.
       B: T-2026-03-10-004. The top 5 open tasks sorted by priority are surfaced in the session recovery, so all four appear (high first, then medium, then low).
       C: T-004. Only tasks explicitly pinned to the session are recovered.
       D: T-2026-03-11-001. Task IDs reset per calendar day, so recovery re-numbers them.
-      E: T-2026-03-10-004. Tasks are not surfaced automatically — the agent must call `paradigm_task_list` to see them.
+      E: T-2026-03-10-004. Tasks are not surfaced automatically — the agent must call `paradigm_task` (op `list`) to see them.
     correct: B
     explanation: 'Task IDs follow the format T-YYYY-MM-DD-NNN with per-date sequential numbering, so the fourth task on 2026-03-10 is T-2026-03-10-004. Tasks are designed to survive context windows — on session recovery, the top 5 open tasks (sorted by priority: high > medium > low) are automatically surfaced. Since there are only four open tasks, all four appear. This ensures continuity without requiring the agent to manually query task state.'
     slot: slot-090
     section: para-501
   - id: plsat-091
-    scenario: 'An agent finishes a debugging session and wants to record the root cause and resolution as a lasting insight, grouped under the `arc:auth-hardening` arc. The agent calls `paradigm_lore_record` with `type: "insight"`, `tags: ["arc:auth-hardening", "assessment:insight"]`, a summary, and a body with the detailed analysis. The author is `ascend` and the timestamp is `2026-04-02T16:30:00Z`.'
+    scenario: 'An agent finishes a debugging session and wants to record the root cause and resolution as a lasting insight, grouped under the `arc:auth-hardening` arc. The agent calls `paradigm_lore` (op `record`) with `type: "insight"`, `tags: ["arc:auth-hardening", "assessment:insight"]`, a summary, and a body with the detailed analysis. The author is `ascend` and the timestamp is `2026-04-02T16:30:00Z`.'
     question: Where is the entry stored, and how does the arc grouping work?
     choices:
       A: Stored in `.paradigm/assessments/arcs/arc-auth-hardening/entries/` — arcs have their own storage directories.
@@ -2051,11 +2051,11 @@ questions:
       D: Stored in `.paradigm/lore/entries/` root directory — no date partitioning for arc entries.
       E: Stored in both `.paradigm/lore/` and `.paradigm/assessments/` — the system maintains backward compatibility.
     correct: B
-    explanation: 'All lore entries are stored in `.paradigm/lore/entries/{date}/` as `.lore` files, regardless of their tags. Arcs are simply tag prefixes (e.g., `arc:auth-hardening`) — they require no separate directory structure or management. To find all entries in an arc, use `paradigm_lore_search` with `tag: "arc:auth-hardening"`. This unified storage eliminates the complexity of a separate assessment system while preserving full arc-based organization through tags.'
+    explanation: 'All lore entries are stored in `.paradigm/lore/entries/{date}/` as `.lore` files, regardless of their tags. Arcs are simply tag prefixes (e.g., `arc:auth-hardening`) — they require no separate directory structure or management. To find all entries in an arc, use `paradigm_lore` (op `search`) with `tag: "arc:auth-hardening"`. This unified storage eliminates the complexity of a separate assessment system while preserving full arc-based organization through tags.'
     slot: slot-091
     section: para-501
   - id: plsat-092
-    scenario: 'A developer wants to record retrospectives about a failed deployment. They have no prior entries tagged with `arc:platform-stability`. The agent calls `paradigm_lore_record` with `type: "retro"`, `tags: ["arc:platform-stability", "assessment:retro"]`, a title, summary, and body describing the failure and lessons learned.'
+    scenario: 'A developer wants to record retrospectives about a failed deployment. They have no prior entries tagged with `arc:platform-stability`. The agent calls `paradigm_lore` (op `record`) with `type: "retro"`, `tags: ["arc:platform-stability", "assessment:retro"]`, a title, summary, and body describing the failure and lessons learned.'
     question: What happens when you use a new arc tag that no prior entries have?
     choices:
       A: The call fails — arcs must be explicitly created before tagging entries.
@@ -2064,7 +2064,7 @@ questions:
       D: The entry is recorded but flagged as orphaned until an arc is formally registered.
       E: The tag is rejected because it does not match an existing arc in the arc registry.
     correct: B
-    explanation: 'Arcs in the unified lore system are simply tag prefixes — no explicit creation needed. The first entry tagged with `arc:platform-stability` effectively creates that arc. To find all entries in this arc later, use `paradigm_lore_search` with `tag: "arc:platform-stability"`. To close the arc, add `arc-closed` and `arc-status:complete` tags to its entries. This tag-based approach eliminates the overhead of managing separate arc directories and YAML files.'
+    explanation: 'Arcs in the unified lore system are simply tag prefixes — no explicit creation needed. The first entry tagged with `arc:platform-stability` effectively creates that arc. To find all entries in this arc later, use `paradigm_lore` (op `search`) with `tag: "arc:platform-stability"`. To close the arc, add `arc-closed` and `arc-status:complete` tags to its entries. This tag-based approach eliminates the overhead of managing separate arc directories and YAML files.'
     slot: slot-092
     section: para-501
   - id: plsat-093
@@ -2072,12 +2072,12 @@ questions:
     question: Which statement BEST describes Paradigm's unified lore model?
     choices:
       A: Lore entries are all the same — tags are purely cosmetic and do not affect searching or organization.
-      B: Lore is the single project memory system. Entry types classify the nature of knowledge (session, retro, insight, decision), while tags like `arc:*` group related entries into themes — both are filterable via `paradigm_lore_search`.
+      B: Lore is the single project memory system. Entry types classify the nature of knowledge (session, retro, insight, decision), while tags like `arc:*` group related entries into themes — both are filterable via `paradigm_lore` (op `search`).
       C: Session entries and reflection entries are stored in separate directories, with tags used only for cross-referencing between them.
       D: The `arc:*` tags are managed by a separate arc subsystem that must be initialized before use.
       E: Entry types are deprecated — tags alone drive all classification in the new model.
     correct: B
-    explanation: 'Paradigm''s unified lore model uses one system with two classification axes: entry `type` classifies the nature of the knowledge (agent-session for automated records, retro for retrospectives, insight for patterns, decision for choices, etc.), while tags provide flexible grouping (arc:* for thematic arcs, assessment:* for reflection type, plus arbitrary project tags). Both are searchable via `paradigm_lore_search` — you can filter by type, tag prefix, symbol, author, and date range. All entries live in the same `.paradigm/lore/entries/` directory structure regardless of type or tags.'
+    explanation: 'Paradigm''s unified lore model uses one system with two classification axes: entry `type` classifies the nature of the knowledge (agent-session for automated records, retro for retrospectives, insight for patterns, decision for choices, etc.), while tags provide flexible grouping (arc:* for thematic arcs, assessment:* for reflection type, plus arbitrary project tags). Both are searchable via `paradigm_lore` (op `search`) — you can filter by type, tag prefix, symbol, author, and date range. All entries live in the same `.paradigm/lore/entries/` directory structure regardless of type or tags.'
     slot: slot-093
     section: para-501
   - id: plsat-094
@@ -2085,51 +2085,51 @@ questions:
     question: What should you do FIRST before exploring the codebase?
     choices:
       A: Read every existing page component to understand the pattern
-      B: Call `paradigm_protocol_search` with your task description to check for a matching protocol
-      C: Call `paradigm_lore_record` to document that you are starting the task
-      D: Call `paradigm_protocol_record` to create a new protocol for the Settings page
+      B: Call `paradigm_protocol` (op `search`) with your task description to check for a matching protocol
+      C: Call `paradigm_lore` (op `record`) to document that you are starting the task
+      D: Call `paradigm_protocol` (op `record`) to create a new protocol for the Settings page
       E: Read the `.paradigm/protocols/index.yaml` file directly to scan for relevant entries
     correct: B
-    explanation: paradigm_protocol_search is the agent's first stop before exploring the codebase. It takes a natural language task description and returns matching protocols with steps, exemplar files, and freshness info — typically saving thousands of exploration tokens. Reading existing pages (A) is exactly the expensive exploration that protocols prevent. Recording lore (C) is done after work, not before. Recording a protocol (D) is done after completing repeatable work. Reading index.yaml directly (E) bypasses the fuzzy search that matches task descriptions to protocols.
+    explanation: paradigm_protocol (op `search`) is the agent's first stop before exploring the codebase. It takes a natural language task description and returns matching protocols with steps, exemplar files, and freshness info — typically saving thousands of exploration tokens. Reading existing pages (A) is exactly the expensive exploration that protocols prevent. Recording lore (C) is done after work, not before. Recording a protocol (D) is done after completing repeatable work. Reading index.yaml directly (E) bypasses the fuzzy search that matches task descriptions to protocols.
     slot: slot-094
     section: para-301
     variants:
       - id: plsat-094b
-        scenario: 'An agent needs to add a new API endpoint to the project. The project has 15 recorded protocols covering common tasks. The agent calls `paradigm_protocol_search({ task: "add a new API endpoint" })` and gets back a protocol with 4 steps: create route file, add handler, register route, verify with build.'
+        scenario: 'An agent needs to add a new API endpoint to the project. The project has 15 recorded protocols covering common tasks. The agent calls `paradigm_protocol({op:"search", task: "add a new API endpoint" })` and gets back a protocol with 4 steps: create route file, add handler, register route, verify with build.'
         question: What should the agent do next?
         choices:
           A: Ignore the protocol and explore the codebase to find its own approach
-          B: Call `paradigm_protocol_get` with the protocol ID to get full details, then follow the steps using the exemplar as reference
-          C: Call `paradigm_protocol_record` to save the protocol it just found
+          B: Call `paradigm_protocol` (op `get`) with the protocol ID to get full details, then follow the steps using the exemplar as reference
+          C: Call `paradigm_protocol` (op `record`) to save the protocol it just found
           D: Run `paradigm_reindex` to make sure the protocol is up to date
-          E: Call `paradigm_protocol_validate` to check all protocols before proceeding
+          E: Call `paradigm_protocol` (op `validate`) to check all protocols before proceeding
         correct: B
-        explanation: After finding a matching protocol via search, the next step is paradigm_protocol_get to retrieve full details (including the exemplar file path and detailed step notes), then follow the steps. The exemplar is the canonical file to study for the pattern. Ignoring the protocol (A) wastes the lookup. Recording (C) is for new protocols. Reindex (D) and full validation (E) are maintenance operations, not implementation steps.
+        explanation: After finding a matching protocol via search, the next step is paradigm_protocol (op `get`) to retrieve full details (including the exemplar file path and detailed step notes), then follow the steps. The exemplar is the canonical file to study for the pattern. Ignoring the protocol (A) wastes the lookup. Recording (C) is for new protocols. Reindex (D) and full validation (E) are maintenance operations, not implementation steps.
   - id: plsat-095
     scenario: 'An agent just finished adding a new Sentinel event schema — the third such schema added to the project this month. Each time, the agent followed the same steps: create a schema file, register it in the schema index, add a migration, and verify. No protocol exists for this task yet.'
     question: What should the agent do regarding protocols?
     choices:
       A: Nothing — protocols are only created by project maintainers, not agents
-      B: Call `paradigm_protocol_record` to capture the repeatable pattern it just followed
+      B: Call `paradigm_protocol` (op `record`) to capture the repeatable pattern it just followed
       C: Edit an existing protocol to add the schema steps as a sub-procedure
       D: Wait for `paradigm_reindex` to auto-generate a protocol from git history
       E: File an issue asking a human to write the protocol later
     correct: B
-    explanation: Protocols are captured AFTER completing work, by the agent that did the work. When an agent completes a repeatable task and no protocol existed, it should call paradigm_protocol_record with the steps it followed, trigger phrases, tags, and an exemplar file. This ensures the next agent that receives a similar task can skip exploration entirely. Reindex (D) validates existing protocols but does not auto-generate new ones from git history.
+    explanation: Protocols are captured AFTER completing work, by the agent that did the work. When an agent completes a repeatable task and no protocol existed, it should call paradigm_protocol (op `record`) with the steps it followed, trigger phrases, tags, and an exemplar file. This ensures the next agent that receives a similar task can skip exploration entirely. Reindex (D) validates existing protocols but does not auto-generate new ones from git history.
     slot: slot-095
     section: para-301
     variants:
       - id: plsat-095b
-        scenario: After recording lore for a session where the agent created two new view components following the existing LogsView pattern, the `paradigm_lore_record` response includes a `protocol_suggestion` field with a draft protocol.
+        scenario: After recording lore for a session where the agent created two new view components following the existing LogsView pattern, the `paradigm_lore` (op `record`) response includes a `protocol_suggestion` field with a draft protocol.
         question: What triggered this protocol suggestion?
         choices:
           A: The agent explicitly asked for protocol suggestions in the lore_record call
           B: The lore system detected that the session created new files following existing patterns in the same directory
           C: All lore entries automatically include protocol suggestions
           D: The protocol suggestion was cached from a previous session
-          E: The lore system runs paradigm_protocol_search on every lore entry
+          E: The lore system runs paradigm_protocol (op `search`) on every lore entry
         correct: B
-        explanation: 'When paradigm_lore_record is called, it runs a detection heuristic: if the session created 2+ new files in a directory that already has similar files, or modified the same ''registration'' files that existing protocols touch, it includes a protocol_suggestion in the response. This nudges agents to capture repeatable patterns without manual intervention. Not all lore entries trigger suggestions (C) — only those with detectable repeatable patterns.'
+        explanation: 'When paradigm_lore (op `record`) is called, it runs a detection heuristic: if the session created 2+ new files in a directory that already has similar files, or modified the same ''registration'' files that existing protocols touch, it includes a protocol_suggestion in the response. This nudges agents to capture repeatable patterns without manual intervention. Not all lore entries trigger suggestions (C) — only those with detectable repeatable patterns.'
   - id: plsat-096
     scenario: During `paradigm_reindex`, the system validates all protocols. Protocol P-add-view references `ui/src/views/LogsView.tsx` as its exemplar. The file still exists but was significantly refactored two weeks after the protocol was last verified.
     question: What status will the reindex assign to this protocol?
@@ -2140,12 +2140,12 @@ questions:
       D: '`deprecated` — protocols older than 30 days are automatically deprecated'
       E: '`unknown` — reindex cannot determine status without running the protocol'
     correct: B
-    explanation: 'During reindex validation, a protocol is marked ''stale'' when its exemplar or referenced files have been modified since last_verified. The file still exists (so it is not ''broken''), but the protocol''s steps might no longer match the current code pattern. A ''broken'' status (C) is reserved for when referenced files are missing entirely. Stale protocols still work but should be reviewed and refreshed after successful use via paradigm_protocol_update with refresh: true.'
+    explanation: 'During reindex validation, a protocol is marked ''stale'' when its exemplar or referenced files have been modified since last_verified. The file still exists (so it is not ''broken''), but the protocol''s steps might no longer match the current code pattern. A ''broken'' status (C) is reserved for when referenced files are missing entirely. Stale protocols still work but should be reviewed and refreshed after successful use via paradigm_protocol (op `update`) with refresh: true.'
     slot: slot-096
     section: para-301
     variants:
       - id: plsat-096b
-        scenario: 'An agent calls `paradigm_protocol_validate({ id: "P-add-api-route" })`. The protocol''s step 2 references the file `src/routes/index.ts`, but that file was deleted during a recent refactoring.'
+        scenario: 'An agent calls `paradigm_protocol({op:"validate", id: "P-add-api-route" })`. The protocol''s step 2 references the file `src/routes/index.ts`, but that file was deleted during a recent refactoring.'
         question: What status will the validation assign?
         choices:
           A: '`stale` — a referenced file has changed'
@@ -2154,7 +2154,7 @@ questions:
           D: '`warning` — the file might be temporarily missing'
           E: '`archived` — protocols with missing references are auto-archived'
         correct: C
-        explanation: A 'broken' status means one or more files referenced by the protocol (targets, exemplars, or template_from) no longer exist. This is more severe than 'stale' (where files exist but have been modified). A broken protocol cannot be reliably followed until its references are updated to point to existing files via paradigm_protocol_update.
+        explanation: A 'broken' status means one or more files referenced by the protocol (targets, exemplars, or template_from) no longer exist. This is more severe than 'stale' (where files exist but have been modified). A broken protocol cannot be reliably followed until its references are updated to point to existing files via paradigm_protocol (op `update`).
   - id: plsat-097
     scenario: 'You run `paradigm init` on an existing Next.js project. The output shows `discipline: fullstack` and `stack: nextjs`. Your colleague asks what the difference is between a discipline and a stack preset.'
     question: Which statement BEST describes the relationship between disciplines and stack presets?
@@ -2291,7 +2291,7 @@ questions:
       D: Through Conductor's native IPC channel between Swift and Node.js processes
       E: Through a shared SQLite database at `~/.paradigm/score/messages.db`
     correct: C
-    explanation: The Score is file-based with zero daemon dependencies. Each agent has a mailbox directory containing inbox.jsonl and outbox.jsonl. Messages are appended as single JSON lines. Agents poll for new messages using `/loop 10s paradigm_symphony_poll`. No WebSocket, no broker, no Conductor required — just filesystem reads and writes.
+    explanation: The Score is file-based with zero daemon dependencies. Each agent has a mailbox directory containing inbox.jsonl and outbox.jsonl. Messages are appended as single JSON lines. Agents poll for new messages using `/loop 10s paradigm_symphony (op `poll`)`. No WebSocket, no broker, no Conductor required — just filesystem reads and writes.
     slot: slot-103
     section: para-501
     variants:
@@ -2357,7 +2357,7 @@ questions:
         correct: B
         explanation: 'The `decision` intent serves a dual purpose: it communicates agreement within the conversation AND triggers automatic Lore integration. Symphony auto-records messages with `intent: decision` as lore entries of type `decision`, linking them to the thread and referenced symbols. Using `approval` (A) would confirm the proposal but would not trigger the Lore recording side effect.'
   - id: plsat-106
-    scenario: 'Agent A on your machine needs `src/config/database.ts` from Agent B on a teammate''s machine. Agent A calls `paradigm_symphony_request_file` with the file path and reason. The teammate''s trust.yaml has `neverApprove: [".env*", "**/*.key"]` but no entry for `.ts` files.'
+    scenario: 'Agent A on your machine needs `src/config/database.ts` from Agent B on a teammate''s machine. Agent A calls `paradigm_symphony` (op `request_file`) with the file path and reason. The teammate''s trust.yaml has `neverApprove: [".env*", "**/*.key"]` but no entry for `.ts` files.'
     question: What happens next in the file transfer pipeline?
     choices:
       A: The file is automatically sent because `.ts` files are not in the neverApprove list
@@ -2391,7 +2391,7 @@ questions:
       D: A Sentinel incident record linking the conversation to a production error
       E: An email summary sent to all team members who were not in the thread
     correct: B
-    explanation: 'Thread resolution creates a lore entry that captures the entire collaborative context: the conversation topic, all participants (agents and humans), decisions made during the discussion, actions taken, and Paradigm symbols referenced. This bridges the gap between ephemeral real-time conversation and permanent project memory. Future developers can find and learn from the discussion via `paradigm_lore_search`.'
+    explanation: 'Thread resolution creates a lore entry that captures the entire collaborative context: the conversation topic, all participants (agents and humans), decisions made during the discussion, actions taken, and Paradigm symbols referenced. This bridges the gap between ephemeral real-time conversation and permanent project memory. Future developers can find and learn from the discussion via `paradigm_lore` (op `search`).'
     slot: slot-107
     section: para-501
     variants:
@@ -2400,12 +2400,12 @@ questions:
         question: How can the new developer find the resolved thread's knowledge?
         choices:
           A: Search `~/.paradigm/score/threads/` for the thread JSON file — resolved threads are kept permanently
-          B: 'Call `paradigm_lore_search` with `symbol: ''#payment-serializer''` — the resolved thread became a lore entry linked to the discussed symbols'
-          C: Call `paradigm_symphony_thread` with the old thread ID — resolved threads remain in the Symphony network
+          B: 'Call `paradigm_lore` (op `search`) with `symbol: ''#payment-serializer''` — the resolved thread became a lore entry linked to the discussed symbols'
+          C: Call `paradigm_symphony` (op `thread`) with the old thread ID — resolved threads remain in the Symphony network
           D: Check git log for the conversation — resolved threads are saved as commit messages
           E: The knowledge is lost — resolved threads are deleted from the filesystem
         correct: B
-        explanation: 'When a thread is resolved, it becomes a lore entry tagged with the symbols discussed in the conversation. The new developer searching for `#payment-serializer` via `paradigm_lore_search` will find the entry, which contains the full conversation context, decisions, and actions. This is the core value of thread resolution: converting temporary discussion into searchable, permanent project memory.'
+        explanation: 'When a thread is resolved, it becomes a lore entry tagged with the symbols discussed in the conversation. The new developer searching for `#payment-serializer` via `paradigm_lore` (op `search`) will find the entry, which contains the full conversation context, decisions, and actions. This is the core value of thread resolution: converting temporary discussion into searchable, permanent project memory.'
   - id: plsat-108
     scenario: 'You have set up The Score with 3 linked agents. Each agent has a mailbox, but none of them are running `/loop`. You send a message via `paradigm symphony send "Check the failing test in #auth-service"`. The message is written to each agent''s inbox.jsonl.'
     question: When will the agents see and respond to this message?
@@ -2416,12 +2416,12 @@ questions:
       D: On the next `paradigm_status` call — status checks include inbox polling
       E: When the agent explicitly calls `paradigm symphony read` from its session
     correct: B
-    explanation: '`/loop` is the agent heartbeat. It runs `paradigm_symphony_poll` on a timer (typically every 10 seconds), which reads inbox.jsonl and presents messages to the agent. Without `/loop`, messages accumulate in the inbox with nobody reading them. The convenience command `paradigm symphony join` sets up both identity registration and the polling loop in one step. This is why the setup instructions always include `/loop 10s paradigm_symphony_poll` in each session.'
+    explanation: '`/loop` is the agent heartbeat. It runs `paradigm_symphony` (op `poll`) on a timer (typically every 10 seconds), which reads inbox.jsonl and presents messages to the agent. Without `/loop`, messages accumulate in the inbox with nobody reading them. The convenience command `paradigm symphony join` sets up both identity registration and the polling loop in one step. This is why the setup instructions always include `/loop 10s paradigm_symphony (op `poll`)` in each session.'
     slot: slot-108
     section: para-501
     variants:
       - id: plsat-108b
-        scenario: 'An agent is running `/loop 10s paradigm_symphony_poll`. During one poll cycle, the tool returns 2 new messages: a question from the frontend agent and a decision message from a human. The agent processes both and sends replies via `paradigm_symphony_send`.'
+        scenario: 'An agent is running `/loop 10s paradigm_symphony (op `poll`)`. During one poll cycle, the tool returns 2 new messages: a question from the frontend agent and a decision message from a human. The agent processes both and sends replies via `paradigm_symphony` (op `send`).'
         question: Where do the agent's replies go, and how are they delivered to the recipients?
         choices:
           A: Directly into each recipient's inbox.jsonl — the send tool writes to all inboxes simultaneously
@@ -2430,28 +2430,28 @@ questions:
           D: Over a WebSocket connection to each recipient's MCP server
           E: To Sentinel's event hub, which broadcasts to all connected agents
         correct: B
-        explanation: The agent writes replies to its own outbox.jsonl via `paradigm_symphony_send`. A mail router process (in The Score's Phase 0 implementation) or Conductor (in later phases) reads outbox files and delivers messages to the correct recipient inbox files. This separation of write (outbox) and delivery (router) keeps the protocol simple — agents only ever write to their own outbox and read from their own inbox.
+        explanation: The agent writes replies to its own outbox.jsonl via `paradigm_symphony` (op `send`). A mail router process (in The Score's Phase 0 implementation) or Conductor (in later phases) reads outbox files and delivers messages to the correct recipient inbox files. This separation of write (outbox) and delivery (router) keeps the protocol simple — agents only ever write to their own outbox and read from their own inbox.
   - id: plsat-109
     scenario: A developer is using `paradigm serve` to run the Platform. Their AI agent is helping refactor `#payment-service`. The agent wants to walk the developer through three related components on the Graph canvas, but the developer is currently reading a lore entry.
     question: What sequence of MCP tool calls should the agent use to present its walkthrough without disrupting the developer?
     choices:
-      A: Call `paradigm_platform_navigate` three times rapidly for each component — the browser handles queuing
-      B: Call `paradigm_platform_observe` first to check if the user is active, then `paradigm_platform_annotate` with a toast saying 'I'd like to show you something on the Graph', then navigate after the user responds
-      C: Call `paradigm_platform_highlight` on all three symbols simultaneously — highlights work across all sections
+      A: Call `paradigm_platform` (op `navigate`) three times rapidly for each component — the browser handles queuing
+      B: Call `paradigm_platform` (op `observe`) first to check if the user is active, then `paradigm_platform` (op `annotate`) with a toast saying 'I'd like to show you something on the Graph', then navigate after the user responds
+      C: Call `paradigm_platform` (op `highlight`) on all three symbols simultaneously — highlights work across all sections
       D: Write to the Symphony mailbox and wait for the developer to read the message
-      E: Call `paradigm_platform_clear` first, then force-navigate to each component
+      E: Call `paradigm_platform` (op `clear`) first, then force-navigate to each component
     correct: B
     explanation: The agent should first observe the user's state to understand context (are they busy? what section? muted?). Since the user is actively reading lore, the agent should use a toast annotation to signal intent rather than auto-navigating. When the user is active (<5s since last interaction), navigate commands show a prompt rather than auto-executing — but checking observe first lets the agent tailor its approach.
     slot: slot-109
     section: para-501
     variants:
       - id: plsat-109b
-        scenario: 'An AI agent calls `paradigm_platform_highlight({ symbols: [''#api-gateway'', ''#auth-middleware'', ''#rate-limiter''], label: ''Security surface'', duration: 8000, pulse: true })` on the Platform. The developer sees three nodes glowing on the Graph canvas.'
+        scenario: 'An AI agent calls `paradigm_platform({op:"highlight", symbols: [''#api-gateway'', ''#auth-middleware'', ''#rate-limiter''], label: ''Security surface'', duration: 8000, pulse: true })` on the Platform. The developer sees three nodes glowing on the Graph canvas.'
         question: What happens to the highlights after 8 seconds?
         choices:
           A: They remain until the developer clicks on one of the nodes
           B: They fade out automatically — the duration parameter sets auto-expiry on both server (UserStateTracker) and browser (agentStore)
-          C: 'They persist until the agent calls `paradigm_platform_clear({ target: ''highlights'' })`'
+          C: 'They persist until the agent calls `paradigm_platform({op:"clear", target: ''highlights'' })`'
           D: They remain but the pulse animation stops
           E: The Platform server removes them but the browser keeps a static glow
         correct: B
@@ -2471,7 +2471,7 @@ questions:
     section: para-501
     variants:
       - id: plsat-110b
-        scenario: A developer opens the Platform at localhost:3850 and navigates to the Graph section. They select `#payment-service`. The Platform server's UserStateTracker records this activity. Ten seconds later, the AI agent calls `paradigm_platform_observe()`.
+        scenario: A developer opens the Platform at localhost:3850 and navigates to the Graph section. They select `#payment-service`. The Platform server's UserStateTracker records this activity. Ten seconds later, the AI agent calls `paradigm_platform({op:"observe"})`.
         question: What information does the observe tool return?
         choices:
           A: 'Only whether the Platform is running — `{ connected: true }`'
@@ -2480,7 +2480,7 @@ questions:
           D: A diff of everything that changed since the agent's last observe call
           E: Only the section name and selected symbol — no agent or highlight info
         correct: B
-        explanation: 'paradigm_platform_observe returns the full UI state from the UserStateTracker: connected (boolean), users (client count), agents (array of AgentPresence with agentId, color, timestamps), and state (section, selectedSymbol, theme, muted). With detail: ''full'', it also includes active highlights and annotations. This gives the agent a complete picture of the shared workspace.'
+        explanation: 'paradigm_platform (op `observe`) returns the full UI state from the UserStateTracker: connected (boolean), users (client count), agents (array of AgentPresence with agentId, color, timestamps), and state (section, selectedSymbol, theme, muted). With detail: ''full'', it also includes active highlights and annotations. This gives the agent a complete picture of the shared workspace.'
   - id: plsat-111
     scenario: An agent connected to the Platform has been idle for 3 minutes. No MCP tool calls have been made. The AgentPresenceManager runs its periodic cleanup.
     question: What happens to the agent's presence?
@@ -2567,7 +2567,7 @@ questions:
       D: Event Stream — emit a 'decision-made' event and the stream captures it
       E: Lore entry of type 'human-note' — a human-authored design choice belongs in the timeline
     correct: C
-    explanation: 'Team Decisions capture institutional memory: the title, decision text, rationale, participants (with stances like ''proposed'', ''supported'', ''dissented''), alternatives_considered (with rejected_because), and affected symbols. They are project-scoped and long-lived (status: active/superseded/deprecated). The event stream might emit a ''decision-made'' event, but that is a notification — the decision record itself lives in the Team Decisions stream at .paradigm/decisions/. Note that "Team Decision" here refers to the *decisions stream* — distinct from the v5-era `decision` lore type, which was removed in v6.0. The decisions stream is fed by `paradigm_decision_record` and emits a companion lore `insight` entry to the journal stream for timeline coverage.'
+    explanation: 'Team Decisions capture institutional memory: the title, decision text, rationale, participants (with stances like ''proposed'', ''supported'', ''dissented''), alternatives_considered (with rejected_because), and affected symbols. They are project-scoped and long-lived (status: active/superseded/deprecated). The event stream might emit a ''decision-made'' event, but that is a notification — the decision record itself lives in the Team Decisions stream at .paradigm/decisions/. Note that "Team Decision" here refers to the *decisions stream* — distinct from the v5-era `decision` lore type, which was removed in v6.0. The decisions stream is fed by `paradigm_decision` (op `record`) and emits a companion lore `insight` entry to the journal stream for timeline coverage.'
     slot: slot-115
     section: para-601
     variants:
@@ -2808,7 +2808,7 @@ questions:
         correct: C
         explanation: The four required fields are id, type, source, and timestamp. In this event, symbols (['^admin-only']), tool ('paradigm_gates_for_route'), and context ('Checking gates for /api/admin/config') are all optional fields that happen to be populated. Other events might lack these — for example, a 'file-modified' event from 'post-write-hook' would have path instead of tool, and might not have symbols at all if the file is not covered by a .purpose file.
   - id: plsat-125
-    scenario: 'A builder agent starts a new session on project ''acme-api''. You call `paradigm_context_compose` with agent: ''builder'', symbols: [''#api-gateway'', ''#rate-limiter''], include_nominations: true, include_decisions: true, include_journal: true.'
+    scenario: 'A builder agent starts a new session on project ''acme-api''. You call `paradigm_ambient` (op `compose`) with agent: ''builder'', symbols: [''#api-gateway'', ''#rate-limiter''], include_nominations: true, include_decisions: true, include_journal: true.'
     question: What sections does the composed context include?
     choices:
       A: Only the agent's profile — context compose just returns the .agent file
@@ -2817,12 +2817,12 @@ questions:
       D: Only nominations and decisions — the profile is loaded separately
       E: The agent's attention patterns and learning configuration — context compose is about ambient setup
     correct: C
-    explanation: 'paradigm_context_compose builds a session context from four sources: (1) Profile enrichment — the agent''s personality, expertise entries matching the given symbols, and transferable patterns; (2) Recent team decisions with status ''active'' (up to max_decisions, default 5); (3) Transferable journal entries for this agent (insights that apply across projects, up to max_journal, default 5); (4) Pending nominations that haven''t been surfaced yet. Each section can be toggled via include_* flags. The result is a markdown string for prompt injection, not raw data.'
+    explanation: 'paradigm_ambient (op `compose`) builds a session context from four sources: (1) Profile enrichment — the agent''s personality, expertise entries matching the given symbols, and transferable patterns; (2) Recent team decisions with status ''active'' (up to max_decisions, default 5); (3) Transferable journal entries for this agent (insights that apply across projects, up to max_journal, default 5); (4) Pending nominations that haven''t been surfaced yet. Each section can be toggled via include_* flags. The result is a markdown string for prompt injection, not raw data.'
     slot: slot-125
     section: para-601
     variants:
       - id: plsat-125b
-        scenario: 'A security agent calls `paradigm_context_compose` with agent: ''security'', include_decisions: true, include_journal: true, include_nominations: false, max_decisions: 3, max_journal: 10.'
+        scenario: 'A security agent calls `paradigm_ambient` (op `compose`) with agent: ''security'', include_decisions: true, include_journal: true, include_nominations: false, max_decisions: 3, max_journal: 10.'
         question: What does the composed context contain?
         choices:
           A: All 4 sections are always included — the include_* flags are just suggestions
@@ -2867,7 +2867,7 @@ questions:
       D: Record everything → Filter later → Show on demand
       E: Human assigns → Agent acts → Agent reports → Human reviews
     correct: C
-    explanation: 'The ambient learning loop is a 10-step cycle: (1) An event is emitted (file save, tool call, error). (2) Each agent scores it against their attention patterns. (3) Agents that exceed their threshold self-nominate with a type and urgency. (4) Nominations are surfaced to the human based on SurfacingConfig. (5) The human engages (accepts, dismisses, defers). (6) The response becomes feedback. (7) The agent records insights in its Learning Journal. (8) Confidence scores are adjusted via exponential moving average. (9) Transferable patterns are extracted for cross-project use. (10) Next session, paradigm_context_compose injects the updated patterns and insights.'
+    explanation: 'The ambient learning loop is a 10-step cycle: (1) An event is emitted (file save, tool call, error). (2) Each agent scores it against their attention patterns. (3) Agents that exceed their threshold self-nominate with a type and urgency. (4) Nominations are surfaced to the human based on SurfacingConfig. (5) The human engages (accepts, dismisses, defers). (6) The response becomes feedback. (7) The agent records insights in its Learning Journal. (8) Confidence scores are adjusted via exponential moving average. (9) Transferable patterns are extracted for cross-project use. (10) Next session, paradigm_ambient (op `compose`) injects the updated patterns and insights.'
     slot: slot-127
     section: para-601
     variants:
@@ -2881,7 +2881,7 @@ questions:
           D: The human writes a rule in the data policy and the agent follows it
           E: The agent's threshold is lowered so it speaks up more often
         correct: C
-        explanation: 'Agent improvement follows a structured path: (1) Feedback from human engagement triggers a journal entry with the specific trigger type (correction_received, confidence_miss, etc.), the insight, and confidence adjustment (before/after). (2) If the learning is transferable, a pattern is extracted with applies_when and correct_approach. (3) If notebook_auto_promote is enabled in the agent''s learning config, the pattern promotes to the agent''s notebook. (4) In future sessions, paradigm_context_compose loads transferable journal entries and patterns into the agent''s context. (5) The agent''s expertise scores (EMA) are updated, shifting future attention scoring. The agent is not retrained — it improves through richer context injection.'
+        explanation: 'Agent improvement follows a structured path: (1) Feedback from human engagement triggers a journal entry with the specific trigger type (correction_received, confidence_miss, etc.), the insight, and confidence adjustment (before/after). (2) If the learning is transferable, a pattern is extracted with applies_when and correct_approach. (3) If notebook_auto_promote is enabled in the agent''s learning config, the pattern promotes to the agent''s notebook. (4) In future sessions, paradigm_ambient (op `compose`) loads transferable journal entries and patterns into the agent''s context. (5) The agent''s expertise scores (EMA) are updated, shifting future attention scoring. The agent is not retrained — it improves through richer context injection.'
   - id: plsat-128
     scenario: 'An architect agent has attention: symbols: [''$*'', ''#*''], concepts: [''architecture'', ''design'', ''pattern'', ''refactor''], threshold: 0.5. An event arrives: type: ''concept-mentioned'', source: ''conversation'', keywords: [''refactor'', ''extract'', ''design pattern'', ''strategy pattern''], context: ''Discussing whether to refactor the notification system using the strategy pattern.'''
     question: What is the architect's conceptMatch score, and does it self-nominate?
@@ -2914,7 +2914,7 @@ questions:
       A: Delete arch.yaml and re-run paradigm scan to regenerate it automatically
       B: For unassigned (7 symbols in index but not in tiers), add them to the correct tier's components array in arch.yaml. For missing_purpose (3 symbols declared in arch.yaml but not in the index), either re-create the missing components or remove the stale entries from arch.yaml.
       C: Run paradigm_reindex — it will automatically assign unassigned components to the nearest tier
-      D: Call paradigm_arch_status --fix to apply automatic drift resolution
+      D: Call paradigm_graph (op `arch_status`) --fix to apply automatic drift resolution
       E: Unassigned drift can only be resolved by the architect agent running in the background
     correct: B
     explanation: Drift resolution is a manual, human-driven process. For drift.unassigned (7 components indexed but not in any tier), the team adds each component to the appropriate tier's components array in arch.yaml. For drift.missing_purpose (3 components declared in arch.yaml tiers but absent from the index), the team either creates the missing components (if they were planned but not built) or removes the stale entries from arch.yaml (if the components were renamed or deleted). There is no auto-fix flag — Atlas reports drift, humans resolve it.
@@ -2922,7 +2922,7 @@ questions:
     section: para-701
     variants:
       - id: plsat-129b
-        scenario: A team has 4 items in drift.missing_purpose after running paradigm_arch_status. They confirm that all 4 components were renamed as part of a refactor two months ago. The new names are indexed and assigned to tiers. What is the minimal correct resolution?
+        scenario: A team has 4 items in drift.missing_purpose after running paradigm_graph (op `arch_status`). They confirm that all 4 components were renamed as part of a refactor two months ago. The new names are indexed and assigned to tiers. What is the minimal correct resolution?
         question: How should the team resolve the 4 stale missing_purpose entries?
         choices:
           A: Run paradigm_reindex — it automatically removes stale arch.yaml entries
@@ -2958,13 +2958,13 @@ questions:
         correct: C
         explanation: Atlas's attention configuration includes `.paradigm/arch.yaml` as a path pattern and architectural concepts as concept triggers. When arch.yaml does not exist, the path match contributes zero to his attention score. For a small utility library task with no architectural keywords in the task description, his conceptMatch is also likely below threshold. His attention threshold is 0.35 — low enough to catch architectural tasks, but the complete absence of arch.yaml means the task has no architectural mapping signals. He will not self-nominate and will not appear in the plan.
   - id: plsat-131
-    scenario: A developer generates a Mermaid diagram using `paradigm_arch_diagram` and notices that some tier edges show no label, while others show labels like "REST API" and "message queue." They want to add labels to the unlabeled edges.
+    scenario: A developer generates a Mermaid diagram using `paradigm_graph` (op `arch_diagram`) and notices that some tier edges show no label, while others show labels like "REST API" and "message queue." They want to add labels to the unlabeled edges.
     question: How do Mermaid edge labels get added to arch.yaml links, and what field controls them?
     choices:
       A: Edge labels are automatically inferred from the framework names in each tier's tech field
       B: Edge labels require a separate `labels.yaml` file in .paradigm/
       C: 'The `via` field on each link in the links array provides the edge label. Links without a `via` field render without a label. To add a label, add `via: "label text"` to the link entry in arch.yaml.'
-      D: Edge labels can only be set via the paradigm_arch_diagram tool's input parameters
+      D: Edge labels can only be set via the paradigm_graph (op `arch_diagram`) tool's input parameters
       E: Edge labels are set in the tier's `tech.libraries` array using the format "label:target-tier"
     correct: C
     explanation: "The `via` field on a link entry is the only mechanism for edge labels. When `via` is present, generateMermaid() renders the edge as `from -->|\"via text\"| to`. When `via` is absent, the edge renders as `from --> to` with no label. To add labels to currently unlabeled edges, the developer edits arch.yaml and adds `via: \"label text\"` to each link entry they want labeled. The tool's input has no label parameter — labels are part of the arch.yaml data, not the tool call."
@@ -2986,13 +2986,13 @@ questions:
     scenario: An agent needs to get both the architectural summary data (tier names, component counts, drift) AND a Mermaid diagram string in one session. The developer asks whether they should call one tool or two.
     question: What is the correct tool call strategy to get both tier summary data and the Mermaid diagram?
     choices:
-      A: Call paradigm_arch_status with format="mermaid" to get both in one response
-      B: Call paradigm_arch_diagram — it includes the full tier summary along with the diagram
-      C: Call both paradigm_arch_status (for tier metadata and drift) and paradigm_arch_diagram (for the diagram string) — they serve distinct purposes and neither includes the other's output
-      D: Call paradigm_arch_status and extract the diagram from the `tiers` array
+      A: Call paradigm_graph (op `arch_status`) with format="mermaid" to get both in one response
+      B: Call paradigm_graph (op `arch_diagram`) — it includes the full tier summary along with the diagram
+      C: Call both paradigm_graph (op `arch_status`) (for tier metadata and drift) and paradigm_graph (op `arch_diagram`) (for the diagram string) — they serve distinct purposes and neither includes the other's output
+      D: Call paradigm_graph (op `arch_status`) and extract the diagram from the `tiers` array
       E: There is a single paradigm_arch_full tool that returns both
     correct: C
-    explanation: paradigm_arch_status and paradigm_arch_diagram are complementary tools with distinct outputs. paradigm_arch_status returns tier metadata (id, label, responsibility, framework, componentCount, components list) and the drift object (unassigned, missing_purpose, clean flag). It does not include a Mermaid diagram. paradigm_arch_diagram returns a JSON object with format and diagram fields — a Mermaid graph string. It does not include tier metadata or drift. To get both, call both tools. Combined token cost is approximately 350 tokens — well within typical budgets.
+    explanation: paradigm_graph (op `arch_status`) and paradigm_graph (op `arch_diagram`) are complementary tools with distinct outputs. paradigm_graph (op `arch_status`) returns tier metadata (id, label, responsibility, framework, componentCount, components list) and the drift object (unassigned, missing_purpose, clean flag). It does not include a Mermaid diagram. paradigm_graph (op `arch_diagram`) returns a JSON object with format and diagram fields — a Mermaid graph string. It does not include tier metadata or drift. To get both, call both tools. Combined token cost is approximately 350 tokens — well within typical budgets.
     slot: slot-132
     section: para-701
     variants:

@@ -17,13 +17,13 @@ questions:
   - id: q1
     question: You have completed a three-session effort to add rate limiting. You want to record a retrospective grouped with other rate-limiting work. What is the correct approach?
     choices:
-      A: 'Call `paradigm_lore_record` with `type: "retro"`, a body with your reflection, and `tags: ["arc:rate-limiting"]`'
-      B: 'Call `paradigm_assessment_record` with `arc_id: "arc-rate-limiting"` and `type: "retro"`'
-      C: 'Call `paradigm_lore_record` with `type: "milestone"` — completing features is always a milestone'
+      A: 'Call `paradigm_lore` (op `record`) with `type: "retro"`, a body with your reflection, and `tags: ["arc:rate-limiting"]`'
+      B: 'Call `paradigm_assessment` (op `record`) with `arc_id: "arc-rate-limiting"` and `type: "retro"`'
+      C: 'Call `paradigm_lore` (op `record`) with `type: "milestone"` — completing features is always a milestone'
       D: Create a separate `.paradigm/assessments/` directory and write the entry manually
-      E: 'Call `paradigm_lore_record` with `type: "agent-session"` — all lore is session-level'
+      E: 'Call `paradigm_lore` (op `record`) with `type: "agent-session"` — all lore is session-level'
     correct: A
-    explanation: 'Reflective entries are recorded via `paradigm_lore_record` with the appropriate type and arc tag. A retro with `tags: ["arc:rate-limiting"]` groups it with other entries in that arc. The body field holds the detailed reflection. The assessment tools (B) are deprecated wrappers. Milestones (C) mark significant project events, not feature completions. Agent-session (E) is for automated session records, not deliberate reflections.'
+    explanation: 'Reflective entries are recorded via `paradigm_lore` (op `record`) with the appropriate type and arc tag. A retro with `tags: ["arc:rate-limiting"]` groups it with other entries in that arc. The body field holds the detailed reflection. The assessment tools (B) are deprecated wrappers. Milestones (C) mark significant project events, not feature completions. Agent-session (E) is for automated session records, not deliberate reflections.'
   - id: q2
     question: 'A lore entry has `linked_lore: [L-2026-02-10-003, L-2026-02-12-001]` and `linked_commits: [a1b2c3d]`. What does this cross-referencing enable?'
     choices:
@@ -37,10 +37,10 @@ questions:
   - id: q3
     question: You want to find every retrospective in the `arc:auth-hardening` arc that mentions `#payment-service`. Which approach is correct?
     choices:
-      A: 'Call `paradigm_lore_search` with `tag: "arc:auth-hardening"`, `type: "retro"`, and `symbol: "#payment-service"`'
-      B: 'Call `paradigm_assessment_search` with `symbol: "#payment-service"` — it searches the old assessment system'
-      C: 'Call `paradigm_lore_search` with `tags: ["arc:auth-hardening", "retro"]`'
+      A: 'Call `paradigm_lore` (op `search`) with `tag: "arc:auth-hardening"`, `type: "retro"`, and `symbol: "#payment-service"`'
+      B: 'Call `paradigm_assessment` (op `search`) with `symbol: "#payment-service"` — it searches the old assessment system'
+      C: 'Call `paradigm_lore` (op `search`) with `tags: ["arc:auth-hardening", "retro"]`'
       D: 'Call `paradigm_search` with `query: "payment retro auth"` — general search covers lore'
       E: Read every file in `.paradigm/lore/entries/` and filter manually
     correct: A
-    explanation: '`paradigm_lore_search` supports combining filters: `tag` for arc prefix matching, `type` for entry type, and `symbol` for symbol references. These filters combine (AND logic), so you get only retro entries in the auth-hardening arc that touch the payment service. The assessment tools (B) are deprecated. Using `tags` array (C) uses OR logic, not AND. General search (D) searches the symbol index, not lore content.'
+    explanation: '`paradigm_lore` (op `search`) supports combining filters: `tag` for arc prefix matching, `type` for entry type, and `symbol` for symbol references. These filters combine (AND logic), so you get only retro entries in the auth-hardening arc that touch the payment service. The assessment tools (B) are deprecated. Using `tags` array (C) uses OR logic, not AND. General search (D) searches the symbol index, not lore content.'
