@@ -14,10 +14,6 @@ flows:
       - type: action
         symbol: "#sync-handler"
         description: Run initial sync to generate IDE instruction files
-      - type: signal
-        symbol: "!command-success"
-        description: Emit init success
-    successSignal: "!command-success"
 
   $sync-flow:
     name: IDE Sync
@@ -36,10 +32,6 @@ flows:
       - type: action
         symbol: "#mcp-setup-handler"
         description: Write MCP config if applicable
-      - type: signal
-        symbol: "!command-success"
-        description: Emit sync success
-    successSignal: "!command-success"
 
   $probe-flow:
     name: Visual Discovery
@@ -141,28 +133,6 @@ flows:
         symbol: "!incident-recorded"
         description: Emit recorded incident for triage
     successSignal: "!incident-recorded"
-
-  $plsat-exam-flow:
-    name: PLSAT Certification Exam
-    description: University PLSAT exam flow — load questions, Fisher-Yates shuffle, present exam, grade with 80% threshold
-    trigger: "Student starts PLSAT exam"
-    steps:
-      - type: action
-        symbol: "#plsat-router"
-        description: Load exam questions from PLSAT bank
-      - type: action
-        symbol: "#plsat-store"
-        description: Shuffle questions via Fisher-Yates and manage exam state
-      - type: action
-        symbol: "#progress-store"
-        description: Track answer submissions and timing
-      - type: gate
-        symbol: "^authenticated"
-        description: Student must be logged in
-      - type: signal
-        symbol: "!plsat-completed"
-        description: Emit exam completion with pass/fail result
-    successSignal: "!plsat-completed"
 
   $handoff-roundtrip:
     name: Session Handoff
