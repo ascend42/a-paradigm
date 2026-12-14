@@ -3,7 +3,7 @@
  *
  * Scans a project's agent-facing instruction surfaces for pre-7.13
  * `paradigm_<family>_<op>` tool names. Those names remain hidden server-side
- * aliases through 7.14 (removed 7.15), but agents only call LISTED tools and
+ * aliases that return a deprecation notice since 8.3.0 (removed in 9.0), but agents only call LISTED tools and
  * permission allowlists naming them (`mcp__paradigm__paradigm_lore_record`)
  * no longer match anything — the host re-prompts.
  *

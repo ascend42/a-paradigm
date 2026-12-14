@@ -221,7 +221,7 @@ components:
       - mcp
       - tool-surface
   tool-registry:
-    description: 'Tiered tool registration system — core/feature/advanced tiers with auto-detection. getAllTools() lists every module regardless of tier (backs listToolDefinitions for skill pin checks). v7.11: university detection is pack-based (detectUniversityPacks — a discovered pack with entries or skillDirs, or an implicit v5 project pack with content; requires .paradigm; fail-closed false) — an empty scaffold no longer activates the tools. v7.13: listed definitions strip `aliases`; dispatch falls through to inactive modules (hidden aliases); readMcpToolsConfig reads mcp.tools.enable / legacy_listing.'
+    description: 'Tiered tool registration system — core/feature/advanced tiers with auto-detection. getAllTools() lists every module regardless of tier (backs listToolDefinitions for skill pin checks). v7.11: university detection is pack-based (detectUniversityPacks — a discovered pack with entries or skillDirs, or an implicit v5 project pack with content; requires .paradigm; fail-closed false) — an empty scaffold no longer activates the tools. v7.13: listed definitions strip `aliases`; dispatch falls through to inactive modules (hidden aliases); readMcpToolsConfig reads mcp.tools.enable / legacy_listing. 8.3.0: assessment has no FEATURE_DETECTORS entry (it is advanced tier; registerTools activates advanced modules named in mcp.tools.enable).'
     type: loader
     tags:
       - feature

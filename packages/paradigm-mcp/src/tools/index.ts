@@ -86,6 +86,7 @@ import { searchWorkspace } from '../utils/workspace-loader.js';
 import { loadProtocolIndex } from '../utils/protocol-loader.js';
 import { emitAndProcess } from '../utils/nomination-engine.js';
 import { portalRoutes, type PortalRoute } from '../utils/portal-routes.js';
+import { log } from '../utils/mcp-logger.js';
 
 // ────────────────────────────────────────────────────────
 // Tool Registry Setup
@@ -344,8 +345,11 @@ export function buildRegistry(rootDir: string, reloadContext?: ReloadContextFn):
     {
       // 7.13: was never registered (dead since its introduction); now reachable
       // as the on-demand paradigm_assessment family / hidden aliases.
+      // 8.3.0: every op is [DEPRECATED] (forwards to lore). Advanced tier, so it
+      // is active only after paradigm_tool_activate({feature:'assessment'}) and
+      // never auto-loads from `.paradigm/lore` (the old co-load detector).
       key: 'assessment',
-      tier: 'feature',
+      tier: 'advanced',
       getToolsList: getAssessmentToolsList as () => ToolDefinition[],
       handleTool: wrap(handleAssessmentTool),
     },
@@ -722,6 +726,48 @@ function modernForm(legacy: string): string {
   return parts.length ? `${t.tool}({${parts.join(', ')}})` : t.tool;
 }
 
+/** Paradigm major version that removes the legacy per-op tool names. */
+export const LEGACY_REMOVAL_VERSION = '9.0';
+
+/** Legacy / deprecated names already warned about in this server process. */
+const deprecationWarned = new Set<string>();
+
+/** Test hook: forget which names were warned about. */
+export function resetDeprecationNotices(): void {
+  deprecationWarned.clear();
+}
+
+/**
+ * Deprecation lines for one call (8.3.0), each at most once per name per process:
+ *  - a legacy alias (`paradigm_lore_record`) → the family/op form, removed in 9.0;
+ *  - any paradigm_assessment op (all [DEPRECATED], forward to lore).
+ * `requested` is the name the client called; `canonical` the resolved legacy name.
+ */
+export function deprecationNotices(requested: string, canonical: string): string[] {
+  const out: string[] = [];
+  if (isDeprecatedAlias(requested) && !deprecationWarned.has(requested)) {
+    deprecationWarned.add(requested);
+    const t = LEGACY_TOOL_MAP[requested];
+    const how = [
+      ...(t.op ? [`op "${t.op}"`] : []),
+      ...Object.entries(t.args ?? {}).map(([k, v]) => `${k} "${v}"`),
+    ].join(' and ');
+    const line = `${requested} is deprecated; call ${t.tool}${how ? ` with ${how}` : ''}. Old names are removed in Paradigm ${LEGACY_REMOVAL_VERSION}.`;
+    log.component('#tool-family').warn('Deprecated legacy tool name called', { tool: requested, replacement: modernForm(requested) });
+    out.push(line);
+  }
+  if (LEGACY_TOOL_MAP[canonical]?.tool === 'paradigm_assessment') {
+    const key = `assessment:${canonical}`;
+    if (!deprecationWarned.has(key)) {
+      deprecationWarned.add(key);
+      const op = LEGACY_TOOL_MAP[canonical].op;
+      log.component('#tool-family').warn('Deprecated assessment op called', { tool: canonical, op });
+      out.push(`paradigm_assessment op "${op}" is deprecated; assessments are lore entries, so call paradigm_lore (arcs are arc:* tags). paradigm_assessment is removed in Paradigm ${LEGACY_REMOVAL_VERSION}.`);
+    }
+  }
+  return out;
+}
+
 /**
  * Register all MCP tools
  */
@@ -757,6 +803,11 @@ export function registerTools(server: Server, getContext: () => ProjectContext, 
   const ctx0 = getContext();
   const registry = buildRegistry(ctx0.rootDir, reloadContext);
   const surface = buildToolSurface(registry);
+  // Config-enabled on-demand features (mcp.tools.enable) also activate their advanced-tier
+  // registry module, so an advanced module (e.g. assessment) is active only when asked for.
+  for (const k of readMcpToolsConfig(ctx0.rootDir).enable) {
+    for (const key of findOnDemand(k)?.keys ?? []) registry.activateAdvanced(key);
+  }
   /** On-demand tools activated this session via paradigm_tool_activate */
   const activatedOnDemand = new Set<string>();
 
@@ -789,7 +840,7 @@ export function registerTools(server: Server, getContext: () => ProjectContext, 
       if (!('error' in resolved) && resolved.deprecatedAlias) {
         getSessionTracker().addBreadcrumb(
           'tool-deprecated-alias',
-          `Deprecated alias ${requestedName} → ${modernForm(requestedName)} (removed in 7.15)`,
+          `Deprecated alias ${requestedName} → ${modernForm(requestedName)} (removed in ${LEGACY_REMOVAL_VERSION})`,
           { tool: name },
         );
       }
@@ -1529,6 +1580,13 @@ export function registerTools(server: Server, getContext: () => ProjectContext, 
       }
 
       })(); // end IIFE for tool dispatch
+
+      // 8.3.0: a call through a legacy alias, or to a deprecated family, still runs and carries a
+      // deprecation notice as an extra text item (once per name per server process).
+      const notices = deprecationNotices(requestedName, name);
+      if (notices.length > 0) {
+        toolResult.content = [...(toolResult.content ?? []), ...notices.map((text) => ({ type: 'text', text }))];
+      }
 
       // Prepend the recovery preamble to the first tool response
       if (recoveryPreamble) {

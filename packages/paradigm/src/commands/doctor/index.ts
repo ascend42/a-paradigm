@@ -1059,19 +1059,21 @@ export async function doctorCommand(options: DoctorOptions = {}): Promise<boolea
       // Advisory — never fail doctor on it.
     }
 
-    // Legacy MCP tool names (7.13.0 surface cut — aliases removed in 7.15)
+    // Legacy MCP tool names (7.13.0 surface cut — aliases deprecated in 8.3.0, removed in 9.0)
     try {
       const { auditLegacyToolNames } = await import('./legacy-names-audit.js');
       const legacy = auditLegacyToolNames(cwd);
       const permHits = legacy.hits.filter(h => h.permission);
       const textHits = legacy.hits.filter(h => !h.permission);
-      if (permHits.length > 0) {
-        const detail = permHits.slice(0, 5).map(h => `${h.legacy} → ${h.replacement}`).join('; ');
+      // 8.3.0: never auto-rewritten — a family entry would grant every op of the family.
+      const { legacyPermissionEntries } = await import('../migrate/legacy-tool-names.js');
+      const permEntries = legacyPermissionEntries(cwd);
+      if (permHits.length > 0 || permEntries.length > 0) {
         results.push({
           name: 'Legacy tool names (permissions)',
           status: 'warn',
-          message: `${permHits.length} legacy name(s) in .claude permission allowlists no longer match a listed tool: ${detail}${permHits.length > 5 ? '; …' : ''}`,
-          fix: 'Replace `mcp__paradigm__paradigm_<family>_<op>` entries with the family tool, e.g. `mcp__paradigm__paradigm_lore`',
+          message: `${permEntries.length || permHits.length} legacy name(s) in .claude permission lists no longer match a listed tool (removed in Paradigm 9.0; not rewritten by migrate): ${permEntries.map(p => `${p.file} ${p.list}: ${p.note}`).join(' | ')}`,
+          fix: 'Decide per entry: a family-level entry (e.g. `mcp__paradigm__paradigm_lore`) grants every op of that family, so add it only if you want all of them',
         });
       }
       if (textHits.length > 0) {
@@ -1080,11 +1082,22 @@ export async function doctorCommand(options: DoctorOptions = {}): Promise<boolea
         results.push({
           name: 'Legacy tool names',
           status: 'warn',
-          message: `${textHits.reduce((n, h) => n + h.count, 0)} pre-7.13 tool reference(s) in ${files.join(', ')} (hidden aliases until 7.15): ${sample}`,
-          fix: '`paradigm sync` to regenerate managed sections; hand-edit the rest to `paradigm_<family>({op:\'<op>\'})`',
+          message: `${textHits.reduce((n, h) => n + h.count, 0)} pre-7.13 tool reference(s) in ${files.join(', ')} (deprecated aliases, removed in Paradigm 9.0): ${sample}`,
+          fix: '`paradigm sync` regenerates managed sections; `paradigm migrate --only legacy-tool-names` rewrites the rest (preview with --dry-run)',
         });
       }
-      if (legacy.hits.length === 0 && legacy.filesScanned > 0) {
+      // 8.3.0: the legacy-tool-names migration covers more surfaces (habits, skills, commands, protocols, agents)
+      const { scanLegacyToolNameFiles } = await import('../migrate/legacy-tool-names.js');
+      const fileHits = scanLegacyToolNameFiles(cwd);
+      if (fileHits.length > 0) {
+        results.push({
+          name: 'Legacy tool names (project files)',
+          status: 'warn',
+          message: `${fileHits.length} project file(s) call tools by names removed in Paradigm 9.0: ${fileHits.slice(0, 5).map(h => h.file).join(', ')}${fileHits.length > 5 ? ', …' : ''}`,
+          fix: '`paradigm migrate --only legacy-tool-names` (backs up each file to .paradigm/backups/; preview with --dry-run)',
+        });
+      }
+      if (legacy.hits.length === 0 && fileHits.length === 0 && legacy.filesScanned > 0) {
         results.push({ name: 'Legacy tool names', status: 'ok', message: 'No pre-7.13 tool names in agent instructions or permissions' });
       }
     } catch {
