@@ -147,7 +147,7 @@ export async function migrateCommand(options: MigrateOptions = {}): Promise<void
     for (const m of autoMigrations) {
       const idPad = m.id.padEnd(30);
       console.log(chalk.green('  ✓ ') + chalk.white(idPad) + chalk.gray(m.description));
-      if (options.verbose) {
+      if (options.verbose || options.dryRun) {
         const checkResult = await m.check(cwd);
         if (checkResult.details) {
           for (const d of checkResult.details) {

@@ -48,8 +48,14 @@ components:
     description: paradigm graph — interactive symbol graph (standalone)
     type: command
   MigrateCommand:
-    description: paradigm migrate — version-aware project migration
+    description: paradigm migrate — version-aware project migration. --dry-run lists each pending migration's check details.
     type: command
+  legacy-tool-names-migration:
+    description: '8.3.0 evergreen auto migration legacy-tool-names (migrate/legacy-tool-names.ts, registered in migrate/migrations.ts) — rewrites pre-7.13 paradigm_<family>_<op> names via #legacy-tool-rewrite in .paradigm/habits*, .paradigm/protocols/**, .paradigm/agents/**, .claude/skills/**, .claude/commands/**, CLAUDE.md/AGENTS.md outside the paradigm:begin/end region, and .claude/settings{,.local}.json permission lists (deduped). YAML files stay parseable (call form, then double quotes, then dotted form). Backs up each changed file to .paradigm/backups/legacy-tool-names-<ts>/ before writing; idempotent; --dry-run writes nothing. Runs on `paradigm migrate`; `paradigm doctor` warns "Legacy tool names (project files)" and suggests `paradigm migrate --only legacy-tool-names`.'
+    type: command
+    file: packages/paradigm/src/commands/migrate/legacy-tool-names.ts
+    tests:
+      - packages/paradigm/src/commands/migrate/legacy-tool-names.test.ts
   MigrateDecisionsCommand:
     description: 'paradigm migrate decisions — v6.0 decision-store consolidation: wisdom/decisions + lore(type=decision) → .paradigm/decisions/TD-*'
     type: command

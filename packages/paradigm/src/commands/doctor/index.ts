@@ -1059,7 +1059,7 @@ export async function doctorCommand(options: DoctorOptions = {}): Promise<boolea
       // Advisory — never fail doctor on it.
     }
 
-    // Legacy MCP tool names (7.13.0 surface cut — aliases removed in 7.15)
+    // Legacy MCP tool names (7.13.0 surface cut — aliases deprecated in 8.3.0, removed in 9.0)
     try {
       const { auditLegacyToolNames } = await import('./legacy-names-audit.js');
       const legacy = auditLegacyToolNames(cwd);
@@ -1080,11 +1080,22 @@ export async function doctorCommand(options: DoctorOptions = {}): Promise<boolea
         results.push({
           name: 'Legacy tool names',
           status: 'warn',
-          message: `${textHits.reduce((n, h) => n + h.count, 0)} pre-7.13 tool reference(s) in ${files.join(', ')} (hidden aliases until 7.15): ${sample}`,
-          fix: '`paradigm sync` to regenerate managed sections; hand-edit the rest to `paradigm_<family>({op:\'<op>\'})`',
+          message: `${textHits.reduce((n, h) => n + h.count, 0)} pre-7.13 tool reference(s) in ${files.join(', ')} (deprecated aliases, removed in Paradigm 9.0): ${sample}`,
+          fix: '`paradigm sync` regenerates managed sections; `paradigm migrate --only legacy-tool-names` rewrites the rest (preview with --dry-run)',
         });
       }
-      if (legacy.hits.length === 0 && legacy.filesScanned > 0) {
+      // 8.3.0: the legacy-tool-names migration covers more surfaces (habits, skills, commands, protocols, agents)
+      const { scanLegacyToolNameFiles } = await import('../migrate/legacy-tool-names.js');
+      const fileHits = scanLegacyToolNameFiles(cwd);
+      if (fileHits.length > 0) {
+        results.push({
+          name: 'Legacy tool names (project files)',
+          status: 'warn',
+          message: `${fileHits.length} project file(s) call tools by names removed in Paradigm 9.0: ${fileHits.slice(0, 5).map(h => h.file).join(', ')}${fileHits.length > 5 ? ', …' : ''}`,
+          fix: '`paradigm migrate --only legacy-tool-names` (backs up each file to .paradigm/backups/; preview with --dry-run)',
+        });
+      }
+      if (legacy.hits.length === 0 && fileHits.length === 0 && legacy.filesScanned > 0) {
         results.push({ name: 'Legacy tool names', status: 'ok', message: 'No pre-7.13 tool names in agent instructions or permissions' });
       }
     } catch {

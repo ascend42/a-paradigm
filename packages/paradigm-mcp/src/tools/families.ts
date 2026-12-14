@@ -82,7 +82,7 @@ export const FAMILY_META: FamilyMeta[] = [
   { name: 'paradigm_habits', tier: 'on-demand', keys: ['habits'], detector: 'habits', description: 'Habits: list, check, add, edit, remove, status, practice context.' },
   { name: 'paradigm_persona', tier: 'on-demand', keys: ['persona', 'personas'], detector: 'personas', description: 'Personas: create, get, list, update, delete, steps, run, coverage, validate.' },
   { name: 'paradigm_university', tier: 'on-demand', keys: ['university'], detector: 'university', description: 'University packs: list packs, search content.' },
-  { name: 'paradigm_assessment', tier: 'on-demand', keys: ['assessment'], description: 'Assessments and arcs: record, get, list, search, arc create/close.' },
+  { name: 'paradigm_assessment', tier: 'on-demand', keys: ['assessment'], description: '[DEPRECATED, removed in 9.0] Assessments are lore entries; use paradigm_lore. record, get, list, search, arc create/close.' },
   { name: 'paradigm_conductor', tier: 'on-demand', keys: ['conductor'], description: 'Conductor registration: list, register, unregister.' },
   { name: 'paradigm_platform', tier: 'on-demand', keys: ['platform'], description: 'Platform UI bridge: navigate, highlight, annotate, clear, observe.' },
   { name: 'paradigm_pipeline', tier: 'on-demand', keys: ['pipeline'], description: 'Pipelines: configure, start, status, advance, escalate, abort, list.' },

@@ -137,7 +137,7 @@ export const FEATURE_DETECTORS: Record<string, (rootDir: string) => boolean> = {
   fixtures: (rootDir) => fileExists(rootDir, '.paradigm/fixtures.yaml'),
   orchestration: (rootDir) => fileExists(rootDir, '.paradigm/agents.yaml'),
   tasks: (rootDir) => dirExists(rootDir, '.paradigm/tasks'),
-  assessment: (rootDir) => dirExists(rootDir, '.paradigm/lore'), // co-loaded with lore
+  // assessment: no detector. 8.3.0 — the deprecated family loads only when activated (advanced tier).
   personas: (rootDir) => hasFilesWithExtension(rootDir, '.persona'),
   protocols: (rootDir) => dirExists(rootDir, '.paradigm/protocols'),
   symphony: () => {
