@@ -4,6 +4,24 @@ description: |
   as regression protection for the fail-closed portal.yaml auth-bypass class
   (see docs/private/plans/portal-yaml-release-split.md).
 components:
+  command-coverage-tests:
+    description: >-
+      Coverage arc (8.3.0): agent-command.test.ts, team-command.test.ts and symphony-command.test.ts drive
+      #AgentCommands (create, list, show, sync, roster, bench, activate), the team commands (#team-init-command;
+      status incl. --running and --id, handoff, accept, check, history, reset) and symphony (#symphony-join, leave, whoami, list, send, read,
+      threads, thread, resolve, status, request(s), approve, deny, watch on a fake interval) against temp projects
+      with an isolated HOME. Network paths (symphony serve, join --remote) are tested on error paths only. Two
+      skipped tests name known bugs: agent-sync-autocreate-scope and symphony-serve-port-in-use.
+    type: test
+    anchors:
+      - agent-command.test.ts
+      - team-command.test.ts
+      - symphony-command.test.ts
+    components:
+      - '#AgentCommands'
+      - '#team-init-command'
+      - '#symphony-join'
+    tags: [test, coverage, agent, team, symphony]
   tutorial-commands-tests:
     description: >-
       tutorial-commands.test.ts (cleanup audit, 2026-12-14): drives #tutorial-command start, step, checkpoint, next,

@@ -32,12 +32,16 @@ afterAll(() => sb.cleanup());
 describe('detectors are linear (red team)', () => {
   const TWO_MB = 2 * 1024 * 1024;
   const time = (fn: () => unknown) => { const t = performance.now(); fn(); return performance.now() - t; };
+  // Coverage instrumentation plus a parallel run of the other package slows
+  // these scans several-fold. A ReDoS regression on 2MB is quadratic (minutes),
+  // so a 4x budget under `--coverage` still fails it.
+  const SCALE = process.env.PARADIGM_COVERAGE === '1' ? 4 : 1;
 
-  it('a 2MB `key_key_…` line scans in under 500ms', () => {
+  it('a 2MB `key_key_…` line scans in under 500ms (x4 under coverage)', () => {
     const line = 'key_'.repeat(TWO_MB / 4);
     const ms = time(() => detectSecrets(line));
-    expect(ms).toBeLessThan(500);
-  });
+    expect(ms).toBeLessThan(500 * SCALE);
+  }, 10_000 * SCALE);
 
   it('other adversarial 2MB shapes stay fast', () => {
     const shapes = [
@@ -52,9 +56,11 @@ describe('detectors are linear (red team)', () => {
     ];
     for (const s of shapes) {
       const ms = time(() => detect('x.json', s));
-      expect(ms, s.slice(0, 20)).toBeLessThan(1500);
+      expect(ms, s.slice(0, 20)).toBeLessThan(1500 * SCALE);
     }
-  });
+    // The per-shape budget is the assertion; the test timeout only has to
+    // allow every shape its budget (the 5s default did not: 8 x 1500ms).
+  }, 8 * 1500 * SCALE + 5_000);
 
   it('the budget is pre-emptive: an exhausted budget throws DetectorTimeoutError', () => {
     const text = 'harmless line of notes\n'.repeat(200_000);

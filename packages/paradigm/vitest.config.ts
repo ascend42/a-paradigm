@@ -2,8 +2,22 @@ import { configDefaults, defineConfig } from 'vitest/config';
 
 const SERIAL = ['tests/hooks-timing.test.ts', 'src/commands/history/history-from-git.test.ts'];
 
+// Under `--coverage` the suite runs instrumented and slower. Wall-clock tests
+// read PARADIGM_COVERAGE to widen their budgets (a pipe that hangs still blows
+// the widened budget); an explicit PARADIGM_HOOK_BUDGET_MS still wins.
+const COVERAGE_RUN = process.argv.some(a => a === '--coverage' || a.startsWith('--coverage.'));
+const COVERAGE_ENV: Record<string, string> = COVERAGE_RUN
+  ? { PARADIGM_COVERAGE: '1', PARADIGM_HOOK_BUDGET_MS: process.env.PARADIGM_HOOK_BUDGET_MS || '6000' }
+  : {};
+
+// Instrumented runs also get longer default test/hook timeouts (setup such as
+// the warpline fixture fabric takes ~5s instrumented against a 10s hook default).
+const COVERAGE_TIMEOUTS = COVERAGE_RUN ? { testTimeout: 15_000, hookTimeout: 30_000 } : {};
+
 const SHARED = {
   globals: true,
+  env: COVERAGE_ENV,
+  ...COVERAGE_TIMEOUTS,
   // Scoped learning: PARADIGM_LEARNING_HOME → empty temp dir per test file.
   setupFiles: ['./vitest.setup.ts'],
 };
@@ -23,7 +37,8 @@ const INCLUDE = [
 
 export default defineConfig({
   test: {
-    // Coverage is measured on demand (`npm run test:coverage`); no thresholds yet.
+    // `npm run test:coverage` (CI runs it) fails below these floors. They sit a
+    // little under the measured numbers; raise them as coverage grows.
     // Output goes to ./coverage, which the root .gitignore ignores.
     coverage: {
       provider: 'v8',
@@ -33,6 +48,7 @@ export default defineConfig({
       reportsDirectory: './coverage',
       // Timing falsifiers can trip under instrumentation; still write the report.
       reportOnFailure: true,
+      thresholds: { statements: 29, branches: 26, functions: 33, lines: 28 },
     },
     // Wall-clock tests (hook pipe budgets) and the real-git history falsifiers
     // run in their own group, one file at a time, AFTER the parallel group, so
