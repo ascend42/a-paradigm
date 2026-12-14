@@ -30,19 +30,28 @@ export type HabitCategory =
 
 export type HabitTrigger = 'preflight' | 'postflight' | 'on-commit' | 'on-stop';
 export type HabitSeverity = 'advisory' | 'warn' | 'block';
-export type HabitCheckType =
-  | 'tool-called'
-  | 'file-exists'
-  | 'file-modified'
-  | 'lore-recorded'
-  | 'symbols-registered'
-  | 'gates-declared'
-  | 'tests-exist'
-  | 'git-clean'
-  | 'commit-message-format'
-  | 'flow-coverage'
-  | 'context-checked'
-  | 'aspect-anchored';
+/**
+ * Every check type the evaluator knows, in one place. HabitCheckType, the
+ * definition validator, evaluateHabit's switch (exhaustive at compile time)
+ * and the CLI's `habits add` / `habits edit` all derive from this list, so
+ * they cannot drift apart.
+ */
+export const HABIT_CHECK_TYPES = [
+  'tool-called',
+  'file-exists',
+  'file-modified',
+  'lore-recorded',
+  'symbols-registered',
+  'gates-declared',
+  'tests-exist',
+  'git-clean',
+  'commit-message-format',
+  'flow-coverage',
+  'context-checked',
+  'aspect-anchored',
+] as const;
+
+export type HabitCheckType = (typeof HABIT_CHECK_TYPES)[number];
 
 export interface HabitCheck {
   type: HabitCheckType;
@@ -428,11 +437,7 @@ const VALID_TRIGGERS: HabitTrigger[] = [
 
 const VALID_SEVERITIES: HabitSeverity[] = ['advisory', 'warn', 'block'];
 
-const VALID_CHECK_TYPES: HabitCheckType[] = [
-  'tool-called', 'file-exists', 'file-modified', 'lore-recorded',
-  'symbols-registered', 'gates-declared', 'tests-exist', 'git-clean',
-  'commit-message-format', 'flow-coverage', 'context-checked', 'aspect-anchored',
-];
+const VALID_CHECK_TYPES: readonly HabitCheckType[] = HABIT_CHECK_TYPES;
 
 const KEBAB_CASE_RE = /^[a-z0-9]+(-[a-z0-9]+)*$/;
 
@@ -643,7 +648,11 @@ function evaluateHabit(habit: HabitDefinition, ctx: EvaluationContext): HabitEva
     case 'flow-coverage': return evalFlowCoverage(habit, ctx);
     case 'context-checked': return evalContextChecked(habit, ctx);
     case 'aspect-anchored': return evalAspectAnchored(habit, ctx);
-    default: return { habit, result: 'partial', reason: `Unknown check: ${habit.check.type}` };
+    default: {
+      // Compile-time guard: a type added to HABIT_CHECK_TYPES needs a case here.
+      const unhandled: never = habit.check.type;
+      return { habit, result: 'partial', reason: `Unknown check: ${String(unhandled)}` };
+    }
   }
 }
 

@@ -45,7 +45,6 @@
   },
   "files": [
     "dist",
-    "src/seeds",
     "ui/dist"
   ],
   "scripts": {

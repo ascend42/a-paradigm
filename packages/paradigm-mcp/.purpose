@@ -187,7 +187,7 @@ components:
       - lore
       - migration
   HabitsTools:
-    description: Habits CRUD MCP tools (list, check, status, add, edit, remove) and habits loader with 5-step merge, individual .habit file support, and validation
+    description: Habits CRUD MCP tools (list, check, status, add, edit, remove) and habits loader with 5-step merge, individual .habit file support, and validation. HABIT_CHECK_TYPES in habits-loader.ts is the one list of check types; HabitCheckType, validateHabitDefinition, the evaluator's exhaustive switch and the CLI `habits add` / `habits edit` all derive from it.
     type: tool
     anchors:
       - src/tools/habits.ts:1-500

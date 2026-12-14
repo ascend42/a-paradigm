@@ -25,19 +25,10 @@ export type HabitTrigger =
 
 export type HabitSeverity = 'advisory' | 'warn' | 'block';
 
-export type HabitCheckType =
-  | 'tool-called'
-  | 'file-exists'
-  | 'file-modified'
-  | 'lore-recorded'
-  | 'symbols-registered'
-  | 'gates-declared'
-  | 'tests-exist'
-  | 'git-clean'
-  | 'commit-message-format'
-  | 'flow-coverage'
-  | 'context-checked'
-  | 'aspect-anchored';
+// One source of truth for check types: the MCP habits-loader, which the
+// evaluator and the `habits add` / `habits edit` validation also use.
+export type { HabitCheckType } from '../../../../paradigm-mcp/src/utils/habits-loader.js';
+import type { HabitCheckType } from '../../../../paradigm-mcp/src/utils/habits-loader.js';
 
 export interface HabitCheckParams {
   /** For tool-called: list of tool names (any one suffices) */

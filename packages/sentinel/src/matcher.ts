@@ -124,7 +124,7 @@ export class PatternMatcher {
 
     // Symbol matching (max 50 points)
     const symbolScore = this.matchSymbols(
-      pattern.pattern.symbols,
+      pattern.pattern.symbols ?? {},
       incident.symbols,
       matchedCriteria.symbols
     );

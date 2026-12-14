@@ -3,9 +3,8 @@
  * and restore against a temp sentinel store (SENTINEL_DATA_DIR).
  *
  * The commands share one module-level SentinelStorage, so the cases run in
- * order against one store. sql.js is loaded once up front with ensureReady():
- * the commands themselves never call it (see the skipped T-triage-ensure-ready
- * case at the end).
+ * order against one store. The commands start the store themselves
+ * (T-triage-ensure-ready); nothing here loads sql.js for them.
  */
 import { describe, it, expect, beforeAll, afterAll, beforeEach, afterEach, vi } from 'vitest';
 import { spawnSync } from 'child_process';
@@ -14,7 +13,6 @@ import { pathToFileURL } from 'url';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
-import { SentinelStorage } from '@a-company/sentinel';
 import {
   triageListCommand,
   triageShowCommand,
@@ -59,8 +57,6 @@ async function record(error: string, extra: Record<string, string> = {}): Promis
 beforeAll(async () => {
   dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'paradigm-triage-'));
   process.env.SENTINEL_DATA_DIR = dataDir;
-  // Load sql.js for the process (module-level in @a-company/sentinel).
-  await new SentinelStorage(path.join(dataDir, 'warmup.db')).ensureReady();
 });
 
 afterAll(() => {
@@ -279,20 +275,9 @@ describe('paradigm triage patterns', () => {
     expect(text()).toContain('not found');
   });
 
-  // BUG (found 2026-12-14): @a-company/sentinel's seed loader reads
-  // universal-patterns.json from __dirname, which is dist/ once bundled, but the
-  // JSON only ships in src/seeds/. `paradigm triage patterns seed` always fails.
-  it('seed currently fails to find the bundled seed file and changes nothing', async () => {
-    await triagePatternsListCommand({ json: true });
-    const before = jsonOut().length;
-    await triagePatternsSeedCommand();
-    expect(err).toContain('Failed to load seed patterns');
-    out = [];
-    await triagePatternsListCommand({ json: true });
-    expect(jsonOut()).toHaveLength(before);
-  });
-
-  it.skip('T-sentinel-seed-path: seed loads the built-in patterns and skips them the second time', async () => {
+  // T-sentinel-seed-path: the seed JSON is inlined at build time, so seed works
+  // from the bundled CLI too, not only from source.
+  it('T-sentinel-seed-path: seed loads the built-in patterns and skips them the second time', async () => {
     await triagePatternsSeedCommand();
     out = [];
     await triagePatternsListCommand({ json: true });
@@ -359,12 +344,8 @@ describe('paradigm triage export / import / restore', () => {
 });
 
 describe('paradigm triage in a fresh process', () => {
-  // BUG (found 2026-12-14): getStorage() builds a SentinelStorage but never
-  // calls ensureReady(), so sql.js is not loaded and the first query throws
-  // "Cannot read properties of null (reading 'exec')". Every `paradigm triage`
-  // command crashes from the CLI. Fix: await storage.ensureReady() in getStorage
-  // (async) at each call site.
-  it.skip('T-triage-ensure-ready: `paradigm triage patterns` runs without a TypeError', () => {
+  // T-triage-ensure-ready: getStorage() awaits ensureReady() before the first query.
+  it('T-triage-ensure-ready: `paradigm triage patterns` runs without a TypeError', () => {
     const cwd = fs.mkdtempSync(path.join(os.tmpdir(), 'paradigm-triage-cli-'));
     try {
       const cli = path.resolve(__dirname, '..', 'src', 'index.ts');

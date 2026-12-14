@@ -15,7 +15,7 @@ description: |
 # inputs in .bundle-inputs/ (scripts/record-bundle-inputs.mjs) for audit-shipped --dist.
 
 #IncidentStorage:
-  description: SQLite-based storage for incidents, patterns, and resolutions. Ids from node:crypto randomUUID (no uuid dependency).
+  description: SQLite-based storage for incidents, patterns, and resolutions. Ids from node:crypto randomUUID (no uuid dependency). Callers await ensureReady() before the first query. A stored pattern read back always has pattern.symbols (defaulted to {}), since seeds and imports may match on error text alone.
   tags: [feature, persistence]
   anchors:
     - src/storage.ts:1-500
@@ -31,6 +31,16 @@ description: |
   signals:
     - !pattern-matched
     - !pattern-confidence-updated
+
+#SeedPatternLoader:
+  description: >-
+    Built-in failure patterns (src/seeds/universal-patterns.json, paradigm-patterns.json). loader.ts imports the JSON,
+    so tsup inlines it into sentinel's dist and into paradigm's bundle; nothing reads the files from disk at runtime
+    and src/seeds is not in the package files (T-sentinel-seed-path). Each load returns a fresh copy. Tests:
+    src/seeds/loader.test.ts.
+  tags: [feature, patterns]
+  anchors:
+    - src/seeds/loader.ts
 
 #IncidentEnricher:
   description: Enriches incidents with symbol descriptions and context from the project index

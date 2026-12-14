@@ -2056,7 +2056,7 @@ habitsCmd
   .requiredOption('--trigger <trigger>', 'Trigger: preflight, postflight, on-stop, on-commit')
   .option('--severity <severity>', 'Severity: advisory, warn, block', 'advisory')
   .option('--tools <tools>', 'Comma-separated tools to check (for tool-called check type)')
-  .option('--check-type <type>', 'Check type: tool-called, file-exists, file-modified, lore-recorded, symbols-registered, gates-declared, tests-exist, git-clean', 'tool-called')
+  .option('--check-type <type>', 'Check type (an unknown type lists every valid one)', 'tool-called')
   .option('--patterns <patterns>', 'Comma-separated patterns (for file-exists, file-modified, tests-exist check types)')
   .action(async (options) => {
     const { habitsAddCommand } = await import('./commands/habits/index.js');

@@ -19,6 +19,7 @@ import {
   invalidateHabitsCache,
   evaluateHabits,
   buildEvaluationContext,
+  HABIT_CHECK_TYPES,
   type HabitDefinition,
   type HabitsConfig,
   type HabitTrigger,
@@ -33,7 +34,8 @@ const SEED_HABIT_IDS = new Set((seedHabitsData as Array<{ id: string }>).map((h)
 const VALID_CATEGORIES = ['discovery', 'verification', 'testing', 'documentation', 'collaboration', 'security'] as const;
 const VALID_TRIGGERS = ['preflight', 'postflight', 'on-stop', 'on-commit'] as const;
 const VALID_SEVERITIES = ['advisory', 'warn', 'block'] as const;
-const VALID_CHECK_TYPES = ['tool-called', 'file-exists', 'file-modified', 'lore-recorded', 'symbols-registered', 'gates-declared', 'tests-exist', 'git-clean'] as const;
+// Derived from the evaluator's own list, so add/edit accept every type a built-in habit uses.
+const VALID_CHECK_TYPES = HABIT_CHECK_TYPES;
 
 // ════════════════════════════════════════════════════════════════════
 // Helper: Resolve habit location

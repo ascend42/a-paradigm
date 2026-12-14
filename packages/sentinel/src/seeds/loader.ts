@@ -1,33 +1,34 @@
 /**
  * Paradigm Sentinel - Seed Pattern Loader
  *
- * Loads built-in patterns from JSON files.
+ * Built-in patterns live in JSON files next to this loader. They are imported
+ * (not read from disk at runtime) so the bundler inlines them into every build
+ * that uses the loader: sentinel's own dist, and paradigm's bundle, which
+ * inlines sentinel. A runtime path lookup broke once bundled, because the
+ * JSON only exists under src/seeds/ (T-sentinel-seed-path).
  */
 
-import * as path from 'path';
-import * as fs from 'fs';
-import { fileURLToPath } from 'url';
 import type { PatternExport } from '../types.js';
+import universalPatterns from './universal-patterns.json' with { type: 'json' };
+import paradigmPatterns from './paradigm-patterns.json' with { type: 'json' };
 
-const __filename = fileURLToPath(import.meta.url);
-const __dirname = path.dirname(__filename);
+/** Fresh copy, so callers can mutate the result without touching the inlined data. */
+function copy(data: unknown): PatternExport {
+  return structuredClone(data) as PatternExport;
+}
 
 /**
  * Load universal patterns that apply to most projects
  */
 export function loadUniversalPatterns(): PatternExport {
-  const filePath = path.join(__dirname, 'universal-patterns.json');
-  const content = fs.readFileSync(filePath, 'utf-8');
-  return JSON.parse(content);
+  return copy(universalPatterns);
 }
 
 /**
  * Load Paradigm-specific patterns
  */
 export function loadParadigmPatterns(): PatternExport {
-  const filePath = path.join(__dirname, 'paradigm-patterns.json');
-  const content = fs.readFileSync(filePath, 'utf-8');
-  return JSON.parse(content);
+  return copy(paradigmPatterns);
 }
 
 /**
