@@ -118,6 +118,11 @@ export interface GeneratedFile {
   path: string;
   /** File content */
   content: string;
+  /**
+   * A file a person may edit (.github/copilot-instructions.md): written through
+   * #managed-region (markers, text outside kept, backup rules) instead of whole.
+   */
+  managed?: boolean;
 }
 
 /**

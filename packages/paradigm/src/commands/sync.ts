@@ -10,12 +10,11 @@ import { warn } from '../utils/cli-output.js';
 import { measureAlwaysOn, overCapLine, surfaceForAdapter, type AlwaysOnSurface } from '../core/always-on-budget.js';
 import { ensureHistoryGitattributes, ensureSessionMarkersGitignore, untrackGeneratedState } from '../core/session-markers-gitignore.js';
 import {
-  detectIDE,
   getAdapter,
   getAdapterNames,
   loadParadigmFiles,
+  resolveSyncTargets,
   syncToIDE,
-  syncToAllIDEs,
   writeMcpConfig,
   writeNestedContexts,
 } from '../core/ide-adapters/index.js';
@@ -102,68 +101,75 @@ export async function syncCommand(ide: string | undefined, options: SyncOptions)
   }
   log.command('sync').debug('Configuration loaded', { projectName: files.projectName });
 
-  // Sync to all IDEs if --all flag
-  if (options.all) {
-    console.log(chalk.gray('\nSyncing to all IDEs...\n'));
-    
-    const tracker = log.operation('sync-all').start('Syncing to all IDEs');
-    const results = syncToAllIDEs(rootDir, files, options.force);
-    
+  // --all: every adapter. Bare `paradigm sync`: the targets already in the
+  // project, or shift's targets when there are none (#ide-adapters
+  // resolveSyncTargets; it used to pick one IDE by detection, Cursor first).
+  if (options.all || !targetIde) {
+    const names = options.all ? getAdapterNames() : resolveSyncTargets(rootDir);
+    const label = options.all ? 'all IDEs' : names.join(', ');
+    if (!quiet) console.log(chalk.gray(`\nSyncing ${label}...\n`));
+
+    const tracker = log.operation('sync-all').start('Syncing IDE files', { targets: names });
+    const results = names.map((name) => syncToIDE(rootDir, name, files, options.force));
+
     for (const result of results) {
       if (result.success) {
-        console.log(chalk.green(`  ✓ ${result.ide}`), chalk.gray(`→ ${result.outputPath}`));
+        if (!quiet) console.log(chalk.green(`  ✓ ${result.ide}`), chalk.gray(`→ ${result.message}`));
         log.operation(`sync-${result.ide}`).success('IDE files generated', { path: result.outputPath });
       } else {
-        console.log(chalk.red(`  ✗ ${result.ide}`), chalk.gray(`→ ${result.message}`));
+        if (!quiet) console.log(chalk.red(`  ✗ ${result.ide}`), chalk.gray(`→ ${result.message}`));
         log.operation(`sync-${result.ide}`).error('Sync failed', { message: result.message });
       }
     }
-    
+
     const successCount = results.filter(r => r.success).length;
-    console.log(chalk.gray(`\n${successCount}/${results.length} IDE files generated.`));
+    if (!quiet) console.log(chalk.gray(`\n${successCount}/${results.length} IDE files generated.`));
     warnAlwaysOnOverCap(rootDir, results.filter(r => r.success).map(r => r.ide), quiet);
-    
+
     if (successCount === results.length) {
       tracker.success('All IDE files generated', { count: results.length });
     } else {
       tracker.error('Some IDE syncs failed', { success: successCount, total: results.length });
     }
 
-    // Generate MCP configs for IDEs that support it (unless --no-mcp)
+    // Generate MCP configs for the synced IDEs that support it (unless --no-mcp)
     if (options.mcp !== false) {
-      console.log('');
-      const ideNames = getAdapterNames();
-      for (const name of ideNames) {
+      if (!quiet) console.log('');
+      for (const name of names) {
         const adapter = getAdapter(name);
         if (adapter?.generateMcpConfig) {
           const mcpResult = writeMcpConfig(rootDir, name);
           if (mcpResult.success) {
-            console.log(chalk.green(`  ✓ MCP config for ${name}`), chalk.gray(`→ ${path.relative(rootDir, mcpResult.path)}`));
+            if (!quiet) console.log(chalk.green(`  ✓ MCP config for ${name}`), chalk.gray(`→ ${path.relative(rootDir, mcpResult.path)}`));
             log.component('mcp-config').success('MCP config generated', { ide: name, path: mcpResult.path });
           }
         }
       }
     }
 
-    console.log('');
+    if (options.nested) {
+      for (const name of names) {
+        const adapter = getAdapter(name);
+        if (!adapter?.generateNestedContexts) continue;
+        const nestedResult = writeNestedContexts(rootDir, name, files);
+        if (nestedResult.success && nestedResult.count > 0) {
+          if (!quiet) console.log(chalk.green(`  ✓ ${nestedResult.message}`));
+          log.component('nested-contexts').success('Nested contexts generated', { ide: name, count: nestedResult.count });
+        }
+      }
+    }
+
+    if (!quiet) console.log('');
+    // --all keeps its old exit status; a bare sync fails like a single-target sync did.
+    if (!options.all && successCount < results.length) {
+      const failed = results.filter(r => !r.success).map(r => r.message).join('; ');
+      if (!quiet) process.exit(1);
+      throw new Error(failed);
+    }
     return;
   }
 
-  // Determine target IDE (use targetIde from options.target or ide parameter)
-  let finalTargetIde = targetIde;
-
-  if (!finalTargetIde) {
-    if (!quiet) spinner.start('Auto-detecting IDE...');
-    const detection = detectIDE(rootDir);
-
-    if (detection.detected) {
-      finalTargetIde = detection.detected;
-      if (!quiet) spinner.succeed(`Detected ${chalk.cyan(finalTargetIde)} (${detection.reason})`);
-    } else {
-      if (!quiet) spinner.warn('Could not auto-detect IDE, defaulting to Cursor');
-      finalTargetIde = 'cursor';
-    }
-  }
+  const finalTargetIde = targetIde;
 
   // Validate IDE
   const adapter = getAdapter(finalTargetIde);

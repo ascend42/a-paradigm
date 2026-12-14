@@ -148,7 +148,7 @@ features:
       - '#probe-handler'
       - '#image-processor'
   sync-command:
-    description: 'Generate IDE instruction files from .paradigm/ config (CLAUDE.md, .cursorrules, etc.). After a successful claude / cursor / agents sync (single or --all), prints one warn() line per regenerated always-on surface over the #always-on-budget cap (context.always-on-max-chars), keyed by the resolved adapter name (lowercased), so a mixed-case target still warns; measures only, never changes what is generated or its section order (#cache-aligner head stays byte-stable).'
+    description: 'Generate IDE instruction files from .paradigm/ config (CLAUDE.md, .cursorrules, etc.). After a successful claude / cursor / agents sync (single or --all), prints one warn() line per regenerated always-on surface over the #always-on-budget cap (context.always-on-max-chars), keyed by the resolved adapter name (lowercased), so a mixed-case target still warns; measures only, never changes what is generated or its section order (#cache-aligner head stays byte-stable). With no [ide] and no --all it syncs resolveSyncTargets (the targets already in the project, or every shift target when none), writes their MCP configs, and fails like a single-target sync when one target fails (T-2026-12-13-002; sync-targets.test.ts).'
     type: command
     flows:
       - $sync-flow
