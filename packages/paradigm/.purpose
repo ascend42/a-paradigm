@@ -363,7 +363,11 @@ features:
     components:
       - '#university-launcher'
   triage-command:
-    description: Sentinel CLI for incident triage, pattern management, and statistics
+    description: >-
+      Sentinel CLI for incident triage, pattern management, and statistics (commands/triage/index.ts). Every
+      subcommand gets the one shared SentinelStorage through async getStorage(), which awaits ensureReady() (loads
+      sql.js, opens the db) before the first query (T-triage-ensure-ready). `triage patterns seed` loads the
+      built-in patterns from sentinel's seed loader, which the bundle inlines (T-sentinel-seed-path).
     type: command
     components:
       - '#triage-handler'

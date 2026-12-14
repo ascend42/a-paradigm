@@ -31,9 +31,16 @@ import {
 
 let storage: SentinelStorage | null = null;
 
-function getStorage(): SentinelStorage {
+/**
+ * The one shared store for every triage command. ensureReady() loads sql.js
+ * and opens the database before the first query; without it every command
+ * threw a TypeError from the CLI (T-triage-ensure-ready).
+ */
+async function getStorage(): Promise<SentinelStorage> {
   if (!storage) {
-    storage = new SentinelStorage();
+    const store = new SentinelStorage();
+    await store.ensureReady();
+    storage = store;
   }
   return storage;
 }
@@ -54,7 +61,7 @@ export interface TriageListOptions {
 }
 
 export async function triageListCommand(options: TriageListOptions): Promise<void> {
-  const store = getStorage();
+  const store = await getStorage();
   const matcher = new PatternMatcher(store);
 
   const limit = parseInt(options.limit || '10', 10);
@@ -124,7 +131,7 @@ export async function triageShowCommand(
   incidentId: string,
   options: TriageShowOptions
 ): Promise<void> {
-  const store = getStorage();
+  const store = await getStorage();
   const matcher = new PatternMatcher(store);
 
   const incident = store.getIncident(incidentId);
@@ -203,7 +210,7 @@ export async function triageResolveCommand(
   incidentId: string,
   options: TriageResolveOptions
 ): Promise<void> {
-  const store = getStorage();
+  const store = await getStorage();
 
   const incident = store.getIncident(incidentId);
   if (!incident) {
@@ -257,7 +264,7 @@ export async function triageNoteCommand(
   incidentId: string,
   note: string
 ): Promise<void> {
-  const store = getStorage();
+  const store = await getStorage();
 
   const incident = store.getIncident(incidentId);
   if (!incident) {
@@ -281,7 +288,7 @@ export async function triageLinkCommand(
   incidentId1: string,
   incidentId2: string
 ): Promise<void> {
-  const store = getStorage();
+  const store = await getStorage();
 
   const inc1 = store.getIncident(incidentId1);
   const inc2 = store.getIncident(incidentId2);
@@ -312,7 +319,7 @@ export interface TriagePatternsOptions {
 export async function triagePatternsListCommand(
   options: TriagePatternsOptions
 ): Promise<void> {
-  const store = getStorage();
+  const store = await getStorage();
 
   const patterns = store.getAllPatterns({
     source: options.source as PatternSource | undefined,
@@ -345,7 +352,7 @@ export async function triagePatternsShowCommand(
   patternId: string,
   options: { json?: boolean }
 ): Promise<void> {
-  const store = getStorage();
+  const store = await getStorage();
 
   const pattern = store.getPattern(patternId);
   if (!pattern) {
@@ -376,7 +383,7 @@ export async function triagePatternsAddCommand(
     fromIncident?: string;
   }
 ): Promise<void> {
-  const store = getStorage();
+  const store = await getStorage();
 
   // If generating from incident
   if (options.fromIncident) {
@@ -436,7 +443,7 @@ export async function triagePatternsAddCommand(
 }
 
 export async function triagePatternsDeleteCommand(patternId: string): Promise<void> {
-  const store = getStorage();
+  const store = await getStorage();
 
   const pattern = store.getPattern(patternId);
   if (!pattern) {
@@ -452,7 +459,7 @@ export async function triagePatternsTestCommand(
   patternId: string,
   options: { limit?: string; json?: boolean }
 ): Promise<void> {
-  const store = getStorage();
+  const store = await getStorage();
   const matcher = new PatternMatcher(store);
 
   const pattern = store.getPattern(patternId);
@@ -484,7 +491,7 @@ export async function triagePatternsTestCommand(
 }
 
 export async function triagePatternsSeedCommand(): Promise<void> {
-  const store = getStorage();
+  const store = await getStorage();
   const spinner = ora('Loading seed patterns...').start();
 
   try {
@@ -509,7 +516,7 @@ export async function triageExportCommand(
   type: 'patterns' | 'backup',
   options: { output?: string; includePrivate?: boolean }
 ): Promise<void> {
-  const store = getStorage();
+  const store = await getStorage();
 
   let data: unknown;
   let defaultFilename: string;
@@ -534,7 +541,7 @@ export async function triageImportCommand(
   filePath: string,
   options: { overwrite?: boolean }
 ): Promise<void> {
-  const store = getStorage();
+  const store = await getStorage();
   const importer = new PatternImporter();
 
   const spinner = ora(`Importing from ${filePath}...`).start();
@@ -554,7 +561,7 @@ export async function triageImportCommand(
 }
 
 export async function triageRestoreCommand(filePath: string): Promise<void> {
-  const store = getStorage();
+  const store = await getStorage();
 
   const spinner = ora(`Restoring from ${filePath}...`).start();
 
@@ -578,7 +585,7 @@ export async function triageStatsCommand(options: {
   symbol?: string;
   json?: boolean;
 }): Promise<void> {
-  const store = getStorage();
+  const store = await getStorage();
   const calculator = new StatsCalculator(store);
 
   // Parse period
@@ -637,7 +644,7 @@ export async function triageRecordCommand(options: {
   stack?: string;
   json?: boolean;
 }): Promise<void> {
-  const store = getStorage();
+  const store = await getStorage();
   const matcher = new PatternMatcher(store);
 
   const incidentId = store.recordIncident({
