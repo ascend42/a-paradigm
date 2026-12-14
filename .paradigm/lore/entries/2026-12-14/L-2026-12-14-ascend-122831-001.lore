@@ -1,0 +1,36 @@
+id: L-2026-12-14-ascend-122831-001
+type: milestone
+timestamp: '2026-12-14T12:28:31.407Z'
+author: ascend
+agent:
+  provider: anthropic
+  model: claude-opus-4-6
+title: 'Paradigm 8.2.9: cleanup audit (config, symbols, code, docs, coverage)'
+summary: 'Three read-only audits (config, symbols, code and docs), then four builders working in isolated worktrees and a tester; PR #187 was merged at c9738e3de. Fixes: the enforcement orchestration threshold now reaches the Stop hook; the config schema matches what Paradigm reads (discipline auto validates; dead features and stack removed); the tutorial ends on doctor; the nevr hint is gone. Symbol map: lint errors went from 2 to 0, duplicates from 50 to 0, and dangling references from 125 to 25 (prose look-alikes plus two kept until the 8.3.0 removals). Aegis approved removing 11 unserved portal routes, and noted that the scratchpad''s "read-only DELETE" claim was wrong. 13 orphan files (2,118 lines) were deleted. Broken doc links went from 56 to 4 false positives. Coverage measurement was added with @vitest/coverage-v8 pinned at 5.0.5 (paradigm 31%, paradigm-mcp 55% statements) plus 43 tests. Both builders hit their 100-turn limits (scope too wide for one agent) and were resumed. Follow-ups: T-2026-12-14-001 (.purpose parser gap) and T-2026-12-13-002.'
+symbols_touched:
+  - '#enforcement-resolve'
+  - '#config-schema'
+  - '#tutorial-command'
+  - '#managed-region'
+  - '#context-audit'
+commit: c9738e3de
+learnings:
+  - Builder briefs covering 7 areas or about 115 per-entry fixes overrun 100 turns. Split them by area and tell builders to batch edits with one script per category from the start.
+  - Parallel suites on one machine cause 5s timeouts that look like failures. Rerun alone before you trust a red count.
+verification:
+  status: pass
+  details:
+    ci: '#187 green'
+    tests: paradigm 1526, mcp 1232
+    audit: 0 vulnerabilities
+tags:
+  - release
+  - cleanup
+  - coverage
+linked_tasks:
+  - T-2026-12-14-001
+  - T-2026-12-13-002
+git_context:
+  ref: c9738e3de07eca47e573435d9af89f13d18a3bfd
+  branch: main
+  dirty: true
