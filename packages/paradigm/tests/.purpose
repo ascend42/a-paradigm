@@ -4,6 +4,16 @@ description: |
   as regression protection for the fail-closed portal.yaml auth-bypass class
   (see docs/private/plans/portal-yaml-release-split.md).
 components:
+  tutorial-commands-tests:
+    description: >-
+      tutorial-commands.test.ts (cleanup audit, 2026-12-14): drives #tutorial-command start, step, checkpoint, next,
+      status and reset on temp projects. Every `paradigm <cmd>` line in the generated step files is a registered
+      top-level command (doctor, graph and ripple included); a step file path outside .paradigm/tutorial and a
+      file-exists checkpoint outside the project are refused; a non-built-in command-success checkpoint (paradigm
+      dream aggregate) is refused and never run; next advances only after the checkpoint passes and clears
+      currentStep after the last step. tutorial-curriculum.test.ts covers the generated curriculum's checkpoints.
+    type: test
+    tags: [test, tutorial]
   shift-fresh-doctor-tests:
     description: >-
       shift-fresh-doctor.test.ts (T-2026-12-13-001): runs the real CLI from source (tsx) in an empty git folder with an

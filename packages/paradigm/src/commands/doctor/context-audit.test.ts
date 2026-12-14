@@ -723,3 +723,60 @@ describe('warpline-guidance', () => {
     expect(wl(await runContextAudit(rootDir, { quiet: true }))).toHaveLength(0);
   });
 });
+
+// ---------------------------------------------------------------------------
+// stale-references: REGENERABLE_REFS (cleanup audit)
+// ---------------------------------------------------------------------------
+
+describe('stale-references: regenerable Paradigm artifacts', () => {
+  it('a missing generated artifact (scan-index, flow-index, navigator, probe-index) is not stale', async () => {
+    suppressOutput();
+    const { rootDir, cleanup: c } = createTempProject();
+    cleanup = c;
+    fs.writeFileSync(
+      path.join(rootDir, 'CLAUDE.md'),
+      [
+        'Index: `.paradigm/scan-index.json`',
+        'Flows: `.paradigm/flow-index.json`',
+        'Nav: `.paradigm/navigator.yaml`',
+        'Probe: `.paradigm/probe-index.json`',
+        'Timeline: `.paradigm/lore/timeline.yaml`',
+      ].join('\n'),
+      'utf8',
+    );
+    const check = findCheck(await runContextAudit(rootDir, { quiet: true }), 'stale-references');
+    expect(check?.status, JSON.stringify(check?.details)).toBe('ok');
+  });
+
+  it('a missing non-generated .paradigm path is still reported', async () => {
+    suppressOutput();
+    const { rootDir, cleanup: c } = createTempProject();
+    cleanup = c;
+    fs.writeFileSync(
+      path.join(rootDir, 'CLAUDE.md'),
+      'Index: `.paradigm/scan-index.json`\nSpec: `.paradigm/specs/gone.md`\n',
+      'utf8',
+    );
+    const check = findCheck(await runContextAudit(rootDir, { quiet: true }), 'stale-references');
+    expect(check?.status).toBe('error');
+    expect(check?.details).toEqual(['CLAUDE.md: .paradigm/specs/gone.md']);
+  });
+
+  it('URLs, MCP resources, globs and node_modules paths are never treated as files', async () => {
+    suppressOutput();
+    const { rootDir, cleanup: c } = createTempProject();
+    cleanup = c;
+    fs.writeFileSync(
+      path.join(rootDir, 'CLAUDE.md'),
+      [
+        'See https://example.com/docs/guide.md',
+        'Load `paradigm://guidance/logging`',
+        'Files: `src/**/*.ts` and `src/{a,b}/x.ts`',
+        'Dep: `node_modules/foo/index.js`',
+      ].join('\n'),
+      'utf8',
+    );
+    const check = findCheck(await runContextAudit(rootDir, { quiet: true }), 'stale-references');
+    expect(check?.status, JSON.stringify(check?.details)).toBe('ok');
+  });
+});

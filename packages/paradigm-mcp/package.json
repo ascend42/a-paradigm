@@ -13,7 +13,8 @@
     "build": "tsup",
     "dev": "tsup --watch",
     "test": "vitest run",
-    "test:watch": "vitest"
+    "test:watch": "vitest",
+    "test:coverage": "vitest run --coverage"
   },
   "keywords": [
     "paradigm",
@@ -39,6 +40,7 @@
   },
   "devDependencies": {
     "@types/js-yaml": "^4.0.9",
+    "@vitest/coverage-v8": "5.0.5",
     "tsup": "^9.0.0",
     "typescript": "^5.0.0",
     "vitest": "^5.0.5"
