@@ -11,11 +11,11 @@ tags:
   - migration
   - upgrade
 symbols: []
-exemplar: docs/guides/sentinel-upgrade.md
+exemplar: docs/guides/v6-migration.md
 steps:
   - action: create
     target: docs/guides/{feature}-upgrade.md
-    template_from: docs/guides/sentinel-upgrade.md
+    template_from: docs/guides/v6-migration.md
     notes: 'Include: version range (from → to), breaking changes list, step-by-step migration, before/after code examples, verification steps'
   - action: verify
     notes: Ensure all breaking changes are documented with concrete migration paths

@@ -108,7 +108,7 @@ paradigm sync --all --force
 # Update everything
 paradigm migrate
 paradigm sync --all
-paradigm beacon && paradigm constellation
+paradigm reindex
 ```
 
 ## Common Workflows
@@ -285,8 +285,7 @@ Safe to run frequently.
 
 ## See Also
 
-- [`paradigm init`](./init.md) - Initial setup
+- [`paradigm shift`](../guides/quick-start.md) - Initial setup
 - [`paradigm mcp setup`](./mcp-setup.md) - Configure MCP separately
-- [`paradigm upgrade`](./upgrade.md) - Update Paradigm version
+- `paradigm migrate` - Apply migrations after an upgrade
 - [`paradigm doctor`](./doctor.md) - Verify sync worked
-- [IDE Adapters spec](../specs/ide-adapters.md) - Technical details

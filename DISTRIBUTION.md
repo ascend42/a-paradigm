@@ -1,209 +1,39 @@
-# Paradigm Distribution Strategy
+# Paradigm Distribution
 
-## Current Status (Post-npm issues)
+Paradigm ships through two channels. Each release publishes both at the same version.
 
-### Primary Distribution: GitHub Direct
+## npm
 
-```bash
-# Install globally
-npm install -g github:ascend42/a-paradigm
-bun add -g github:ascend42/a-paradigm
-
-# Run without installing
-npx github:ascend42/a-paradigm <command>
-bunx github:ascend42/a-paradigm <command>
-```
-
-**Pros:**
-- Zero registry auth needed
-- Works immediately after git push
-- Users always get latest from main (or can pin to tags)
-
-**Cons:**
-- Longer install command
-- No npm version badges
-- Builds from source (slightly slower first install)
-
----
-
-## Future: JSR (jsr.io) Migration
-
-When ready for a polished registry experience:
-
-### 1. Setup JSR Account
-- Go to https://jsr.io
-- Sign in with GitHub
-- Create `@paradigm` scope
-
-### 2. Add JSR Config
-Create `jsr.json` in each publishable package:
-
-```json
-{
-  "name": "@paradigm/cli",
-  "version": "2.0.0",
-  "exports": "./dist/index.js"
-}
-```
-
-### 3. Publish
-```bash
-npx jsr publish
-```
-
-### 4. Users Install
-```bash
-npx jsr add @paradigm/cli
-bunx jsr add @paradigm/cli
-deno add @paradigm/cli
-```
-
----
-
-## Website Strategy
-
-### Recommended: Separate Repo
-
-Create `paradigm-website` repo for:
-- Marketing site (paradigm.dev or similar)
-- Documentation
-- Interactive demos
-
-**Stack suggestion:**
-- **Astro** or **Next.js** for static + dynamic
-- **Starlight** (Astro) for docs - great DX, built-in search
-- **Vercel** or **Cloudflare Pages** for hosting
-
-### Website Structure
-
-```
-paradigm-website/
-├── src/
-│   ├── pages/
-│   │   ├── index.astro          # Landing page
-│   │   ├── docs/                # Documentation
-│   │   │   ├── getting-started.md
-│   │   │   ├── commands/
-│   │   │   ├── concepts/
-│   │   │   └── mcp/
-│   │   ├── playground/          # Interactive demos
-│   │   └── blog/                # Updates, tutorials
-│   └── components/
-├── public/
-│   └── og-images/
-└── astro.config.mjs
-```
-
-### Key Pages
-
-1. **Landing Page**
-   - Hero: "Structure for AI-Native Development"
-   - Problem/Solution (3 pillars)
-   - Quick install command
-   - Live terminal demo (asciinema or similar)
-   - Testimonials/use cases
-
-2. **Docs**
-   - Getting Started (5 min quickstart)
-   - Commands Reference
-   - Symbol System Guide
-   - MCP Integration
-   - Multi-Agent Orchestration
-   - Migrating from X
-
-3. **Playground** (stretch goal)
-   - Try Paradigm in browser
-   - Sample project explorer
-   - Symbol graph visualization
-
-### Domain Options
-- `paradigm.dev` (if available)
-- `useparadigm.dev`
-- `getparadigm.dev`
-- `paradigm-tools.dev`
-
----
-
-## Release Workflow
-
-### Current (GitHub-only)
-
-1. Make changes
-2. `git add -A && git commit`
-3. `git push origin main`
-4. Users get latest with `npm i -g github:ascend42/a-paradigm`
-
-### With Tags (Versioning)
+The CLI is published to npm as `@a-company/paradigm`.
 
 ```bash
-# Tag a release
-git tag v2.0.0
-git push origin v2.0.0
-
-# Users can pin version
-npm install -g github:ascend42/a-paradigm#v2.0.0
+npm install -g @a-company/paradigm
+cd your-project
+paradigm shift
 ```
 
-### GitHub Releases
+- It needs Node 24 or later.
+- It bundles the MCP server (the `paradigm-mcp` command) and Sentinel (`sentinel`, `sentinel-mcp`). The `@a-company/paradigm-mcp` workspace package is private and is not published on its own.
+- It pins an exact `@a-company/gnomon` version and provides the `gnomon` command. Gnomon is developed in [ascend42/a-gnomon](https://github.com/ascend42/a-gnomon).
+- Some other packages, such as `@a-company/sentinel` and `@a-company/university`, are versioned on their own and published only when they change.
 
-Create releases for:
-- Changelog visibility
-- Pre-built binaries (optional)
-- Release notes
+Check the published version with `npm view @a-company/paradigm version`.
 
-```bash
-# Create release via CLI
-gh release create v2.0.0 --notes "See CHANGELOG.md for details"
+## Claude Code plugin marketplace
+
+This repo is also a Claude Code plugin marketplace (`.claude-plugin/marketplace.json`). The `paradigm` plugin in `plugins/paradigm/` adds the hooks, skills, agents and MCP server to every project.
+
+```
+/plugin marketplace add ascend42/a-paradigm
+/plugin install paradigm@a-paradigm
 ```
 
----
+The plugin version in `plugins/paradigm/.claude-plugin/plugin.json` matches the npm version.
 
-## Marketing Launch Checklist
+## Other clients
 
-### Pre-Launch
-- [ ] Website live with docs
-- [ ] GitHub README polished
-- [ ] Example project complete (shopflow)
-- [ ] Video walkthrough (optional)
-- [ ] Twitter/X thread drafted
+For Cursor, Claude Desktop, Continue or Cline, install the npm package and run `paradigm mcp setup --client <client>`. See [docs/guides/mcp-setup.md](./docs/guides/mcp-setup.md).
 
-### Launch Day
-- [ ] Announce on Twitter/X
-- [ ] Post on Hacker News
-- [ ] Post on Reddit (r/programming, r/webdev, r/cursor)
-- [ ] Dev.to article
-- [ ] Discord communities
+## Releasing
 
-### Post-Launch
-- [ ] Gather feedback
-- [ ] Address issues quickly
-- [ ] Plan v2.1.0 based on feedback
-
----
-
-## Immediate Next Steps
-
-1. **Push current changes** (README update)
-2. **Tag v2.0.0** for stable reference
-3. **Create GitHub Release** with changelog
-4. **Test installation** from GitHub
-5. **Create paradigm-website repo** (when ready)
-
----
-
-## Installation Testing
-
-After pushing, verify these work:
-
-```bash
-# Fresh install test
-npm install -g github:ascend42/a-paradigm
-paradigm --version
-paradigm --help
-
-# Direct execution test
-npx github:ascend42/a-paradigm init --dry-run
-
-# Bun test
-bun add -g github:ascend42/a-paradigm
-```
+Pre-publish checks and version bump rules are in [.paradigm/docs/publishing.md](./.paradigm/docs/publishing.md). Release notes go in [CHANGELOG.md](./CHANGELOG.md).

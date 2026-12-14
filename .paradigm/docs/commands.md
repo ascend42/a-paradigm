@@ -7,18 +7,13 @@ Complete reference for all Paradigm commands with examples and usage guidance.
 For comprehensive documentation with usage patterns, tips, and troubleshooting:
 
 **Setup & Configuration:**
-- [`paradigm init`](./commands/init.md) - Initialize Paradigm in your project
-- [`paradigm sync`](./commands/sync.md) - Regenerate IDE instruction files
-- [`paradigm mcp setup`](./commands/mcp-setup.md) - Configure MCP for AI clients
-
-**AI Context Generation:**
-- [`paradigm beacon`](./commands/beacon.md) - Generate quick-start orientation for AI
-- [`paradigm constellation`](./commands/constellation.md) - Build complete symbol relationship graph
-- [`paradigm index`](./commands/index.md) - Generate visual discovery index
+- [`paradigm shift`](../../docs/guides/quick-start.md) - Set up Paradigm in your project
+- [`paradigm sync`](../../docs/commands/sync.md) - Regenerate IDE instruction files
+- [`paradigm mcp setup`](../../docs/commands/mcp-setup.md) - Configure MCP for AI clients
 
 **Analysis & Safety:**
-- [`paradigm ripple`](./commands/ripple.md) - Analyze symbol impact before changes
-- [`paradigm doctor`](./commands/doctor.md) - Run health checks on Paradigm setup
+- [`paradigm ripple`](../../docs/commands/ripple.md) - Analyze symbol impact before changes
+- [`paradigm doctor`](../../docs/commands/doctor.md) - Run health checks on Paradigm setup
 
 ---
 

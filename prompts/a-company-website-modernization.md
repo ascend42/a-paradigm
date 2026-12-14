@@ -14,7 +14,7 @@ Before making changes, read these files from the a-paradigm repository:
 - `docs/website-outline.md` — Full website vision, structure, and content strategy
 - `README.md` — Paradigm overview and features
 - `CHANGELOG.md` — Latest features
-- `DISTRIBUTION.md` — Installation methods (GitHub-direct, no npm)
+- `DISTRIBUTION.md` — Installation channels (npm and the Claude Code plugin marketplace)
 - `.paradigm/specs/navigator.md` — Navigator system specification
 - `.paradigm/specs/wisdom.md` — Wisdom system specification
 - `.paradigm/specs/history.md` — History system specification

@@ -64,7 +64,7 @@ description: "Engineering onboarding for Acme."
 
 Required fields: `id`, `name`, `version`, `schema_version`, `tenant_kind`. Use kebab-case for the id. Everything else — branding, theme, sections, disciplines, dependencies, content_types — is optional.
 
-For the full field reference (including the v6.5 `sections:` block), see [`docs/guides/university.md`](../../../../docs/guides/university.md) §4.5 and §7.
+For the full field reference (including the v6.5 `sections:` block), see [`docs/guides/university.md`](../../../../../docs/guides/university.md) §4.5 and §7.
 
 ## The four content types
 
@@ -214,8 +214,8 @@ Paradigm's pack loader scans **direct dependencies only** for the `paradigm.univ
 
 ## Where to go next
 
-- [`docs/guides/university.md`](../../../../docs/guides/university.md) §4.5 for the canonical sections reference.
-- [`docs/guides/university.md`](../../../../docs/guides/university.md) §7 for the full `pack.yaml` field list.
+- [`docs/guides/university.md`](../../../../../docs/guides/university.md) §4.5 for the canonical sections reference.
+- [`docs/guides/university.md`](../../../../../docs/guides/university.md) §7 for the full `pack.yaml` field list.
 - `paradigm university add` for scaffolding individual entries (`note`, `policy`, `quiz`, `path`).
 - `paradigm university validate` whenever you've moved entries between sections or renamed an id.
 

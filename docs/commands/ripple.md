@@ -15,7 +15,7 @@ Shows what would be affected if you modify a symbol, what it depends on, and whi
 - **Direct relationships** - What it references and what references it
 - **Impact level** - Low, Medium, High, or Critical
 
-**Uses constellation data** - Reads `.paradigm/constellation.json` for relationship graph
+**Reads the project directly** - Builds the relationship graph from `.purpose` files on each run
 
 ## Why You Need It
 
@@ -150,9 +150,6 @@ paradigm ripple #feature
 
 # 3. Verify affected symbols
 paradigm ripple #affected-feature
-
-# 4. Update constellation
-paradigm constellation
 ```
 
 **With MCP tools:**
@@ -206,12 +203,11 @@ done | sort -t: -k2 -nr
 **Pro tips:**
 - **Call before every modification** - Make it a habit
 - **JSON output for scripts** - Automate impact checks
-- **Use with constellation** - Ripple reads from it
 - **Check both ways** - Ripple symbol AND its dependents
 - **Depth=1 is usually enough** - Deep analysis rarely needed
 
 **Watch out for:**
-- Ripple reads constellation.json - keep it fresh
+- Ripple reads `.purpose` files - keep them current
 - Symbol must exist - check spelling
 - No transitive dependencies shown (depth=1)
 - Impact level is a guide, not absolute
@@ -290,7 +286,7 @@ done
 ### Find Isolated Symbols
 ```bash
 # Find symbols with no dependents (safe to remove)
-paradigm constellation --quiet
+paradigm util constellation --quiet
 jq '.stars | to_entries[] | select(.value.referencedBy | length == 0) | .key' .paradigm/constellation.json | while read symbol; do
   paradigm ripple "$symbol" --json
 done
@@ -318,22 +314,20 @@ Always fast enough for interactive use.
 
 **Problem: "Symbol not found"**
 - Solution: Check symbol name, run `paradigm status` to see all symbols
-- Ensure constellation.json exists: `paradigm constellation`
+- Check that a `.purpose` file declares the symbol
 
 **Problem: "Empty ripple analysis"**
 - Solution: Symbol exists but has no relationships
 - Check `.purpose` files for references
 
 **Problem: "Outdated dependencies shown"**
-- Solution: Regenerate constellation: `paradigm constellation`
+- Solution: Check the `.purpose` files that declare its relationships
 
 **Problem: "Wrong impact level"**
 - Solution: Impact levels are estimates, review actual dependents
 
 ## See Also
 
-- [`paradigm constellation`](./constellation.md) - Full dependency graph
-- [`paradigm status`](./status.md) - List all symbols
-- [`paradigm related`](./related.md) - Similar analysis tool
-- [Symbols spec](../specs/symbols.md) - Symbol system reference
-- [Refactoring guide](../guides/refactoring.md) - Safe refactoring workflows
+- `paradigm status` - List all symbols
+- `paradigm graph` - Symbol relationship graph
+- [Symbol system](../../CLAUDE.md#symbol-system) - Symbol prefixes and conventions
