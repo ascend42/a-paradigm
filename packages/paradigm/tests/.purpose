@@ -26,9 +26,9 @@ components:
     description: >-
       triage-command.test.ts: drives #triage-cli record, list, show, note, link, resolve (and --wont-fix), patterns
       add/show/list/test/delete/--from-incident, stats, export/import and backup restore against a temp
-      SENTINEL_DATA_DIR. Skipped cases name two open bugs: T-triage-ensure-ready (getStorage never calls
-      ensureReady, so every `paradigm triage` command throws a TypeError from the CLI) and T-sentinel-seed-path
-      (`triage patterns seed` reads universal-patterns.json from sentinel's dist/, where it is not shipped).
+      SENTINEL_DATA_DIR. The commands start the store themselves; the test does not preload sql.js.
+      T-triage-ensure-ready runs `paradigm triage patterns` in a fresh process and expects exit 0 with no TypeError;
+      T-sentinel-seed-path seeds the built-in patterns and checks a second seed skips them all.
     type: test
     tags: [test, sentinel, triage]
   tutorial-commands-tests:
