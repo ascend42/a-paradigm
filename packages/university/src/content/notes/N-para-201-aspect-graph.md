@@ -59,21 +59,21 @@ Seven MCP tools let you interact with the aspect graph:
 
 | Tool | Purpose |
 |------|---------|
-| `paradigm_aspect_search` | Find aspects by keyword — uses a three-tier search (learned mappings, full-text, fuzzy) |
-| `paradigm_aspect_get` | Deep-dive: full definition, code snippets at anchors, edges, linked lore |
-| `paradigm_aspect_graph` | Explore the neighborhood around a symbol (N hops out) |
-| `paradigm_aspect_heatmap` | See which aspects are accessed most (search, ripple, navigate, direct) |
-| `paradigm_aspect_suggest_scan` | Scan a source file for undocumented aspects (magic numbers, hardcoded strings, rate limits, etc.) |
-| `paradigm_aspect_drift` | Check if code at anchored lines changed since last scan (SHA-256 hash comparison) |
-| `paradigm_aspect_confirm` | Confirm a search result to improve future search accuracy (learning loop) |
+| `paradigm_aspect` (op `search`) | Find aspects by keyword — uses a three-tier search (learned mappings, full-text, fuzzy) |
+| `paradigm_aspect` (op `get`) | Deep-dive: full definition, code snippets at anchors, edges, linked lore |
+| `paradigm_aspect` (op `graph`) | Explore the neighborhood around a symbol (N hops out) |
+| `paradigm_aspect` (op `heatmap`) | See which aspects are accessed most (search, ripple, navigate, direct) |
+| `paradigm_aspect` (op `suggest_scan`) | Scan a source file for undocumented aspects (magic numbers, hardcoded strings, rate limits, etc.) |
+| `paradigm_aspect` (op `drift`) | Check if code at anchored lines changed since last scan (SHA-256 hash comparison) |
+| `paradigm_aspect` (op `confirm`) | Confirm a search result to improve future search accuracy (learning loop) |
 
 The graph is stored as a SQLite database at `.paradigm/aspect-graph.db` — a derived artifact rebuilt by `paradigm_reindex`. The YAML `.purpose` files remain the source of truth.
 
 ## When to Use the Aspect Graph
 
-- **Before modifying enforcement code** — call `paradigm_aspect_drift` to check for stale anchors
-- **Exploring unfamiliar rules** — call `paradigm_aspect_search` then `paradigm_aspect_get` for full context
-- **Understanding impact** — call `paradigm_aspect_graph` to see what a change affects
-- **Finding undocumented rules** — call `paradigm_aspect_suggest_scan` on source files
+- **Before modifying enforcement code** — call `paradigm_aspect` (op `drift`) to check for stale anchors
+- **Exploring unfamiliar rules** — call `paradigm_aspect` (op `search`) then `paradigm_aspect` (op `get`) for full context
+- **Understanding impact** — call `paradigm_aspect` (op `graph`) to see what a change affects
+- **Finding undocumented rules** — call `paradigm_aspect` (op `suggest_scan`) on source files
 
 > **Deep dive:** PARA 501 covers the SQLite schema, three-tier search internals, the learning loop, edge origins (explicit vs inferred vs learned), and the materialization pipeline in detail.

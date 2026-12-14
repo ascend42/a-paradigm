@@ -513,9 +513,9 @@ export async function handleSentinelTool(
           text: JSON.stringify({
             count: 0,
             incidents: [],
-            tip: 'No incidents recorded yet. Incidents are created when errors occur in production or via paradigm_sentinel_record.',
+            tip: 'No incidents recorded yet. Incidents are created when errors occur in production or via paradigm_sentinel (op: record).',
             howToRecord: {
-              description: 'Record incidents manually with paradigm_sentinel_record',
+              description: 'Record incidents manually with paradigm_sentinel (op: record)',
               example: {
                 error: { message: 'Connection timeout', code: 'ETIMEDOUT' },
                 symbols: { feature: '@checkout', integration: '&stripe' },

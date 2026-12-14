@@ -86,8 +86,7 @@ scopes:
   write: []
   tools:
     allow:
-      - "paradigm_arch_status"
-      - "paradigm_arch_diagram"
+      - "paradigm_graph"
     deny:
       - "paradigm_purpose_*"
       - "paradigm_portal_*"

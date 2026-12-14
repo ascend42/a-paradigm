@@ -95,5 +95,5 @@ Component types integrate with MCP tools:
 
 - `paradigm_search` with `componentType: "service"` finds all services
 - `paradigm_status` shows a component type breakdown
-- `paradigm_purpose_add_component` accepts `type` and `parent` parameters
+- `paradigm_purpose` (op `add_component`) accepts `type` and `parent` parameters
 - `paradigm_reindex` aggregates type counts into `$meta.componentTypes`

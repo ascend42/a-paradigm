@@ -37,29 +37,29 @@ These tools help agents understand the codebase without reading files directly.
 ### Knowledge Tools
 These tools access the project's institutional memory.
 
-- **`paradigm_wisdom_context`** -- Retrieves preferences and antipatterns for specified symbols. (For decisions affecting those symbols, call `paradigm_decision_search` — see PARA 501.)
-- **`paradigm_wisdom_record`** -- Captures new preferences or antipatterns. (For architectural decisions, use `paradigm_decision_record` — see PARA 501.)
-- **`paradigm_wisdom_expert`** -- Identifies human experts for symbols or areas.
-- **`paradigm_decision_record`** -- Records an architectural decision with rationale, participants, and alternatives. Stored in `.paradigm/decisions/`, auto-emits a companion lore `insight` entry.
-- **`paradigm_decision_search`** -- Searches the decision store by status, participant, symbol, tag, or date range.
-- **`paradigm_history_context`** -- Retrieves implementation history for symbols.
-- **`paradigm_history_record`** -- Logs implementation events.
-- **`paradigm_history_fragility`** -- Checks stability scores.
+- **`paradigm_wisdom` (op `context`)** -- Retrieves preferences and antipatterns for specified symbols. (For decisions affecting those symbols, call `paradigm_decision` (op `search`) — see PARA 501.)
+- **`paradigm_wisdom` (op `record`)** -- Captures new preferences or antipatterns. (For architectural decisions, use `paradigm_decision` (op `record`) — see PARA 501.)
+- **`paradigm_wisdom` (op `expert`)** -- Identifies human experts for symbols or areas.
+- **`paradigm_decision` (op `record`)** -- Records an architectural decision with rationale, participants, and alternatives. Stored in `.paradigm/decisions/`, auto-emits a companion lore `insight` entry.
+- **`paradigm_decision` (op `search`)** -- Searches the decision store by status, participant, symbol, tag, or date range.
+- **`paradigm_history` (op `context`)** -- Retrieves implementation history for symbols.
+- **`paradigm_history` (op `record`)** -- Logs implementation events.
+- **`paradigm_history` (op `fragility`)** -- Checks stability scores.
 
 ### Validation Tools
 These tools verify metadata integrity.
 
-- **`paradigm_purpose_validate`** -- Validates `.purpose` files and optionally `portal.yaml`.
-- **`paradigm_flow_check`** -- Validates flow definitions against the codebase.
-- **`paradigm_aspect_check`** -- Verifies that aspects have valid code anchors.
+- **`paradigm_purpose` (op `validate`)** -- Validates `.purpose` files and optionally `portal.yaml`.
+- **`paradigm_flow` (op `check`)** -- Validates flow definitions against the codebase.
+- **`paradigm_aspect` (op `check`)** -- Verifies that aspects have valid code anchors.
 
 ### Management Tools
 These tools modify Paradigm metadata.
 
-- **`paradigm_purpose_add_component`**, **`paradigm_purpose_add_signal`**, **`paradigm_purpose_add_flow`**, etc. -- Add symbols to `.purpose` files.
-- **`paradigm_portal_add_gate`**, **`paradigm_portal_add_route`** -- Manage `portal.yaml` gates and routes.
-- **`paradigm_purpose_rename`** -- Rename symbols across all `.purpose` files.
-- **`paradigm_tags`**, **`paradigm_tags_suggest`** -- Manage the tag bank.
+- **`paradigm_purpose` (op `add_component`)**, **`paradigm_purpose` (op `add_signal`)**, **`paradigm_purpose` (op `add_flow`)**, etc. -- Add symbols to `.purpose` files.
+- **`paradigm_purpose` (op `portal_add_gate`)**, **`paradigm_purpose` (op `portal_add_route`)** -- Manage `portal.yaml` gates and routes.
+- **`paradigm_purpose` (op `rename`)** -- Rename symbols across all `.purpose` files.
+- **`paradigm_tags`**, **`paradigm_tags` (op `suggest`)** -- Manage the tag bank.
 
 ### Token Economics
 
@@ -81,22 +81,22 @@ The rule of thumb: **use MCP tools for discovery and knowledge retrieval; use fi
 These tools manage behavioral discipline and project memory.
 
 **Habits Tools:**
-- **`paradigm_habits_list`** -- List habit definitions with filters (category, trigger, severity, enabled status).
-- **`paradigm_habits_check`** -- Evaluate and record practice compliance. Triggers: `preflight`, `postflight`, `on-stop`, `on-commit`.
-- **`paradigm_habits_status`** -- Practice profile with compliance rates, category breakdowns, trends, and incident correlations.
-- **`paradigm_practice_context`** -- Proactive habit warnings before modifying symbols. Returns relevant habits and recent compliance rates.
+- **`paradigm_habits` (op `list`)** -- List habit definitions with filters (category, trigger, severity, enabled status).
+- **`paradigm_habits` (op `check`)** -- Evaluate and record practice compliance. Triggers: `preflight`, `postflight`, `on-stop`, `on-commit`.
+- **`paradigm_habits` (op `status`)** -- Practice profile with compliance rates, category breakdowns, trends, and incident correlations.
+- **`paradigm_habits` (op `practice_context`)** -- Proactive habit warnings before modifying symbols. Returns relevant habits and recent compliance rates.
 
 **Lore Tools:**
-- **`paradigm_lore_search`** -- Search lore entries by symbol, author, date range, tags, type, and review status.
-- **`paradigm_lore_record`** -- Record new entries (agent sessions, milestones, incidents, reviews, retros, insights, human-notes). Calling with `type: 'decision'` returns a structured rejection envelope pointing at `paradigm_decision_record` (v6.0 hard-removal).
-- **`paradigm_lore_get`** -- Fetch a single entry by ID with full detail.
-- **`paradigm_lore_update`** -- Update an existing entry's fields (title, summary, type, symbols, tags, learnings).
-- **`paradigm_lore_delete`** -- Delete an entry by ID. Requires `confirm: true` to prevent accidental deletion.
-- **`paradigm_lore_timeline`** -- Timeline overview with recent entries, hot symbols, and active authors.
-- **`paradigm_lore_assess`** -- Score an entry's quality and completeness (1-5 each), with optional notes; feeds the calibration and review filters.
-- **`paradigm_lore_calibration`** -- Surface entries where recorded confidence diverges from observed reality.
+- **`paradigm_lore` (op `search`)** -- Search lore entries by symbol, author, date range, tags, type, and review status.
+- **`paradigm_lore` (op `record`)** -- Record new entries (agent sessions, milestones, incidents, reviews, retros, insights, human-notes). Calling with `type: 'decision'` returns a structured rejection envelope pointing at `paradigm_decision` (op `record`) (v6.0 hard-removal).
+- **`paradigm_lore` (op `get`)** -- Fetch a single entry by ID with full detail.
+- **`paradigm_lore` (op `update`)** -- Update an existing entry's fields (title, summary, type, symbols, tags, learnings).
+- **`paradigm_lore` (op `delete`)** -- Delete an entry by ID. Requires `confirm: true` to prevent accidental deletion.
+- **`paradigm_lore` (op `timeline`)** -- Timeline overview with recent entries, hot symbols, and active authors.
+- **`paradigm_lore` (op `assess`)** -- Score an entry's quality and completeness (1-5 each), with optional notes; feeds the calibration and review filters.
+- **`paradigm_lore` (op `calibration`)** -- Surface entries where recorded confidence diverges from observed reality.
 
 **Knowledge Stream Tools (v5.x — Work Log, Journal, Decisions):**
-- **`paradigm_work_log_record`** / **`paradigm_work_log_search`** -- Project-scoped, ephemeral record of "what got done" — for standups and sprint summaries. Stored in `.paradigm/work-log/{date}/`.
-- **`paradigm_journal_record`** / **`paradigm_journal_search`** -- Agent-private, durable record of "what I learned." Stored in `~/.paradigm/agents/{id}/journal/`. Travels across projects.
-- **`paradigm_decision_record`** / **`paradigm_decision_search`** -- Project-scoped, institutional record of "what we decided." Stored in `.paradigm/decisions/`. Each record auto-writes a companion lore `insight` entry for timeline coverage.
+- **`paradigm_journal` (op `work_log_record`)** / **`paradigm_journal` (op `work_log_search`)** -- Project-scoped, ephemeral record of "what got done" — for standups and sprint summaries. Stored in `.paradigm/work-log/{date}/`.
+- **`paradigm_journal` (op `record`)** / **`paradigm_journal` (op `search`)** -- Agent-private, durable record of "what I learned." Stored in `~/.paradigm/agents/{id}/journal/`. Travels across projects.
+- **`paradigm_decision` (op `record`)** / **`paradigm_decision` (op `search`)** -- Project-scoped, institutional record of "what we decided." Stored in `.paradigm/decisions/`. Each record auto-writes a companion lore `insight` entry for timeline coverage.

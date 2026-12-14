@@ -42,13 +42,13 @@ Day-to-day development follows the operational loop from PARA 301: orient, disco
 
 | Step | Tools |
 |---|---|
-| Orient | `paradigm_status`, `paradigm_session_recover` |
-| Discover | `paradigm_wisdom_context`, `paradigm_navigate` |
-| Assess | `paradigm_ripple`, `paradigm_history_fragility` |
+| Orient | `paradigm_status`, `paradigm_session` (op `recover`) |
+| Discover | `paradigm_wisdom` (op `context`), `paradigm_navigate` |
+| Assess | `paradigm_ripple`, `paradigm_history` (op `fragility`) |
 | Implement | File edits + `.purpose` updates + `portal.yaml` updates |
-| Validate | `paradigm doctor`, `paradigm_purpose_validate`, `paradigm_flow_check` |
-| Capture | `paradigm_wisdom_record`, `paradigm_decision_record`, `paradigm_history_record` |
-| Monitor | `paradigm_session_health`, `paradigm_session_stats` |
+| Validate | `paradigm doctor`, `paradigm_purpose` (op `validate`), `paradigm_flow` (op `check`) |
+| Capture | `paradigm_wisdom` (op `record`), `paradigm_decision` (op `record`), `paradigm_history` (op `record`) |
+| Monitor | `paradigm_session` (op `health`), `paradigm_session` (op `stats`) |
 
 **Phase 4: Orchestrated Complexity**
 
@@ -62,7 +62,7 @@ A **practitioner** follows the operational loop consistently. They update metada
 
 A **master** has internalized the framework to the point where it is invisible. They instinctively reach for `paradigm_ripple` before any modification. They write commit messages with `Symbols:` trailers without thinking. They call `paradigm_orchestrate_inline` when a task smells complex. They capture wisdom reflexively. Their `.purpose` files are always accurate because they update them in the same motion as writing code.
 
-The difference is not knowledge -- it is habit. Every tool in Paradigm exists to answer a specific question: "What depends on this?" (`paradigm_ripple`), "What do I need to know?" (`paradigm_wisdom_context`), "Is this area stable?" (`paradigm_history_fragility`), "What should I work on?" (`paradigm_navigate`). A master does not think about which tool to use -- the question triggers the tool automatically.
+The difference is not knowledge -- it is habit. Every tool in Paradigm exists to answer a specific question: "What depends on this?" (`paradigm_ripple`), "What do I need to know?" (`paradigm_wisdom` (op `context`)), "Is this area stable?" (`paradigm_history` (op `fragility`)), "What should I work on?" (`paradigm_navigate`). A master does not think about which tool to use -- the question triggers the tool automatically.
 
 ### The Self-Reinforcing System
 

@@ -835,7 +835,7 @@ function evalAspectAnchored(habit: HabitDefinition, ctx: EvaluationContext): Hab
     return { habit, result: 'followed', reason: 'Aspect anchors validated and valid' };
   }
   if (ctx.toolsCalled.includes('paradigm_aspect_check')) {
-    return { habit, result: 'followed', reason: 'paradigm_aspect_check was called to validate anchors' };
+    return { habit, result: 'followed', reason: 'paradigm_aspect (op: check) was called to validate anchors' };
   }
   return { habit, result: 'skipped', reason: `${aspects.length} aspect(s) touched without anchor validation`, evidence: aspects.slice(0, 5) };
 }

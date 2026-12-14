@@ -10,6 +10,8 @@ import * as fs from 'fs';
 import * as path from 'path';
 // @ts-ignore — plain ESM script, no type declarations
 import * as codemod from '../../../../scripts/migrate-tool-names.mjs';
+// @ts-ignore — plain ESM script, no type declarations
+import * as sweep from '../../../../scripts/migrate-legacy-tool-names.mjs';
 
 const {
   REPO_ROOT, loadLegacyMap, rewritableEntries, legacyTokenRegex, rewriteText, listTargetFiles, EXCLUDE,
@@ -117,5 +119,61 @@ describe('migrate-tool-names codemod', () => {
       const text = fs.readFileSync(path.join(REPO_ROOT, f), 'utf8');
       expect(rewriteText(text, path.extname(f), map).count, f).toBe(0);
     }
+  });
+});
+
+describe('migrate-legacy-tool-names sweep (8.3.0)', () => {
+  const { rewriteFile, listSweepFiles } = sweep as any;
+
+  it('shipped and user-facing surfaces teach no legacy name (the sweep is a no-op)', () => {
+    const offenders: string[] = [];
+    for (const f of listSweepFiles(REPO_ROOT) as string[]) {
+      const text = fs.readFileSync(path.join(REPO_ROOT, f), 'utf8');
+      if (rewriteFile(text, f, map).count) offenders.push(f);
+    }
+    expect(offenders).toEqual([]);
+  }, 120_000); // parses every TS file under the sweep targets
+
+  it('TS: rewrites prose inside literals only; exact-name literals, keys and comments stay', () => {
+    const src = [
+      `// paradigm_lore_record in a comment`,
+      `const t = { paradigm_lore_record: 1 };`,
+      `switch (n) { case 'paradigm_lore_record': break; }`,
+      `const a = 'Call paradigm_lore_record({ x }) next';`,
+      `const b = "Use paradigm_session_recover first";`,
+      'const c = `Run \\`paradigm_task_create\\` for ${n}, then paradigm_workspace_reindex()`;',
+    ].join('\n');
+    const { text } = rewriteFile(src, 'x.ts', map);
+    expect(text).toContain('// paradigm_lore_record in a comment');
+    expect(text).toContain('{ paradigm_lore_record: 1 }');
+    expect(text).toContain(`case 'paradigm_lore_record'`);
+    expect(text).toContain(`'Call paradigm_lore({op:"record", x }) next'`);
+    expect(text).toContain('"Use paradigm_session (op: recover) first"');
+    expect(text).toContain('\\`paradigm_task\\` (op \\`create\\`)');
+    expect(text).toContain(`paradigm_reindex({scope:'workspace'})`);
+  });
+
+  it('JSON: prose values are rewritten and stay valid; exact values stay only in seed-habits.json', () => {
+    const src = JSON.stringify({ tools: ['paradigm_pm_postflight', 'paradigm_plugin_check'], body: 'Call paradigm_lore_record({ a }) then `paradigm_task_list`.' });
+    const habits = JSON.parse(rewriteFile(src, 'packages/paradigm/src/core/habits/seed-habits.json', map).text);
+    expect(habits.tools).toEqual(['paradigm_pm_postflight', 'paradigm_plugin_check']);
+    expect(habits.body).toBe("Call paradigm_lore({op:'record', a }) then `paradigm_task` (op `list`).");
+    const ref = JSON.parse(rewriteFile(src, 'x.json', map).text);
+    expect(ref.tools).toEqual(["paradigm_pm({op:'postflight'})", "paradigm_status({check:'plugins'})"]);
+    expect(ref.body).toBe(habits.body);
+  });
+
+  it('YAML: call quotes avoid the enclosing scalar quote and never add `: ` to plain scalars', () => {
+    const src = [
+      `a: 'Run paradigm_lore_record({ x }) now'`,
+      `b: "Run paradigm_lore_record({ x }) now"`,
+      `c: Call paradigm_wisdom_context to check`,
+      `d: 'paradigm_pm_postflight'`,
+    ].join('\n');
+    const { text } = rewriteFile(src, 'x.yaml', map);
+    expect(text).toContain(`a: 'Run paradigm_lore({op:"record", x }) now'`);
+    expect(text).toContain(`b: "Run paradigm_lore({op:'record', x }) now"`);
+    expect(text).toContain('c: Call paradigm_wisdom (op `context`) to check');
+    expect(text).toContain(`d: 'paradigm_pm_postflight'`);
   });
 });

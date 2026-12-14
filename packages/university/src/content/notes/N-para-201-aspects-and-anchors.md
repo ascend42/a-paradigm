@@ -24,7 +24,7 @@ source: courses/para-201.json
 
 Aspects (`~`) are unique among Paradigm's five symbols because they are the only ones that **require code anchors**. An anchor is a pointer to the exact lines of code where the aspect is enforced. This requirement exists for a practical reason: an aspect without an anchor is just a wish.
 
-Consider `~audit-required`. If you define it without anchors, you are saying "financial operations should be audited" — but there is no proof that they actually are. With anchors pointing to `src/middleware/audit.ts:15-35`, you are saying "financial operations are audited, and here is the enforcement code." AI agents can verify the anchor, developers can review it, and `paradigm_aspect_check` can validate that the code still exists.
+Consider `~audit-required`. If you define it without anchors, you are saying "financial operations should be audited" — but there is no proof that they actually are. With anchors pointing to `src/middleware/audit.ts:15-35`, you are saying "financial operations are audited, and here is the enforcement code." AI agents can verify the anchor, developers can review it, and `paradigm_aspect` (op `check`) can validate that the code still exists.
 
 ## Anchor Format
 
@@ -44,7 +44,7 @@ Anchors support three formats:
 - **Range** (`file:42-78`) — Points to a block of code. Use when the enforcement spans multiple lines (a middleware function, a class method).
 - **Multiple lines** (`file:10,15,22`) — Points to several non-contiguous lines. Use when the enforcement is scattered across a file (multiple decorators, multiple conditional checks).
 
-Anchors must point to *real files with real code*. If the file does not exist or the lines are outside the file's range, `paradigm_aspect_check` will report an error.
+Anchors must point to *real files with real code*. If the file does not exist or the lines are outside the file's range, `paradigm_aspect` (op `check`) will report an error.
 
 ## The applies-to Pattern
 
@@ -89,10 +89,10 @@ The `enforcement` field is optional metadata that describes *how* the aspect is 
 
 ## Validating Aspects
 
-Use `paradigm_aspect_check` to verify that an aspect's anchors are valid:
+Use `paradigm_aspect` (op `check`) to verify that an aspect's anchors are valid:
 
 ```
-paradigm_aspect_check({ aspect: "~audit-required" })
+paradigm_aspect({op:'check', aspect: "~audit-required" })
 ```
 
 This tool checks:

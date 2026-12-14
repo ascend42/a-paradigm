@@ -136,7 +136,7 @@ export const MIGRATION_NOTICES: readonly MigrationNotice[] = Object.freeze([
       '',
       'If you upgraded to v6.0.4 with aspect anchors that crossed directories',
       '(e.g., `../proxy-fetch.ts`), they may have appeared as "missing" when',
-      'checked via paradigm_aspect_check or paradigm_aspect_drift. v6.0.5+',
+      'checked via paradigm_aspect (op: check) or paradigm_aspect (op: drift). v6.0.5+',
       'fixes the reader to resolve under both project-root and .purpose-dir',
       'bases. No data migration required.',
     ],

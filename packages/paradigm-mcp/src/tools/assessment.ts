@@ -57,7 +57,7 @@ export function getAssessmentToolsList() {
   return [
     {
       name: 'paradigm_assessment_record',
-      description: '[DEPRECATED — use paradigm_lore_record with arc:* tags] Add a reflection entry. Forwards to lore with arc:{arc_id} and assessment:{type} tags. ~150 tokens.',
+      description: '[DEPRECATED — use paradigm_lore (op: record) with arc:* tags] Add a reflection entry. Forwards to lore with arc:{arc_id} and assessment:{type} tags. ~150 tokens.',
       inputSchema: {
         type: 'object',
         properties: {
@@ -80,7 +80,7 @@ export function getAssessmentToolsList() {
     },
     {
       name: 'paradigm_assessment_list',
-      description: '[DEPRECATED — use paradigm_lore_search with tag:"arc:{id}"] List assessment arcs or entries within a specific arc. ~200 tokens.',
+      description: '[DEPRECATED — use paradigm_lore (op: search) with tag:"arc:{id}"] List assessment arcs or entries within a specific arc. ~200 tokens.',
       inputSchema: {
         type: 'object',
         properties: {
@@ -93,7 +93,7 @@ export function getAssessmentToolsList() {
     },
     {
       name: 'paradigm_assessment_get',
-      description: '[DEPRECATED — use paradigm_lore_get] Get a specific assessment entry or arc detail. ~200 tokens.',
+      description: '[DEPRECATED — use paradigm_lore (op: get)] Get a specific assessment entry or arc detail. ~200 tokens.',
       inputSchema: {
         type: 'object',
         properties: {
@@ -105,13 +105,13 @@ export function getAssessmentToolsList() {
     },
     {
       name: 'paradigm_assessment_search',
-      description: '[DEPRECATED — use paradigm_lore_search with tag/type filters] Search across assessment entries by symbol, tag, type, or date. ~200 tokens.',
+      description: '[DEPRECATED — use paradigm_lore (op: search) with tag/type filters] Search across assessment entries by symbol, tag, type, or date. ~200 tokens.',
       inputSchema: {
         type: 'object',
         properties: {
           symbol: { type: 'string', description: 'Filter by symbol' },
           tag: { type: 'string', description: 'Filter by tag' },
-          type: { type: 'string', enum: ['retro', 'insight', 'milestone'], description: "Filter by type. Note: 'decision' was removed in v6.0 — search .paradigm/decisions/ via paradigm_decision_search." },
+          type: { type: 'string', enum: ['retro', 'insight', 'milestone'], description: "Filter by type. Note: 'decision' was removed in v6.0 — search .paradigm/decisions/ via paradigm_decision (op: search)." },
           dateFrom: { type: 'string', description: 'ISO date string (inclusive)' },
           dateTo: { type: 'string', description: 'ISO date string (inclusive)' },
           limit: { type: 'number', description: 'Max results (default: 20)' },
@@ -136,7 +136,7 @@ export function getAssessmentToolsList() {
     },
     {
       name: 'paradigm_assessment_arc_close',
-      description: '[DEPRECATED — use paradigm_lore_search + paradigm_lore_update] Adds arc-closed tag to all entries in the arc. ~100 tokens.',
+      description: '[DEPRECATED — use paradigm_lore (op: search) + paradigm_lore (op: update)] Adds arc-closed tag to all entries in the arc. ~100 tokens.',
       inputSchema: {
         type: 'object',
         properties: {
@@ -170,7 +170,7 @@ export async function handleAssessmentTool(
       // paradigm_decision_record without branching on which tool they called.
       if (entryType === 'decision') {
         log.component('#lore').warn(
-          "rejected paradigm_assessment_record({type:'decision'}) — removed in v6.0",
+          "rejected paradigm_assessment({op:'record', type:'decision'}) — removed in v6.0",
           {
             removed_in: DECISION_REMOVED_ENVELOPE.removed_in,
             successor_tool: DECISION_REMOVED_ENVELOPE.successor_tool,
@@ -209,7 +209,7 @@ export async function handleAssessmentTool(
           text: JSON.stringify({
             recorded: id,
             arc_id: arcId,
-            deprecated: 'Use paradigm_lore_record with tags: ["arc:' + arcId + '"] instead',
+            deprecated: 'Use paradigm_lore (op: record) with tags: ["arc:' + arcId + '"] instead',
           }, null, 2),
         };
       } catch (err) {
@@ -234,7 +234,7 @@ export async function handleAssessmentTool(
         for (const e of entries) {
           lines.push(`  [${e.type || 'unknown'}] ${e.id}: ${e.title} (${e.timestamp.slice(0, 10)})`);
         }
-        lines.push('', 'Deprecated: Use paradigm_lore_search with tag: "arc:' + arcId + '"');
+        lines.push('', 'Deprecated: Use paradigm_lore (op: search) with tag: "arc:' + arcId + '"');
 
         return { handled: true, text: lines.join('\n') };
       }
@@ -250,7 +250,7 @@ export async function handleAssessmentTool(
           const symbols = a.symbols.length > 0 ? ` [${a.symbols.slice(0, 3).join(', ')}]` : '';
           lines.push(`  ${a.id}: ${a.name} (${a.entry_count} entries)${symbols}`);
         }
-        lines.push('', 'Deprecated: Run "paradigm lore migrate-assessments" then use paradigm_lore_search');
+        lines.push('', 'Deprecated: Run "paradigm lore migrate-assessments" then use paradigm_lore (op: search)');
 
         return { handled: true, text: lines.join('\n') };
       } catch {
@@ -269,7 +269,7 @@ export async function handleAssessmentTool(
             handled: true,
             text: JSON.stringify({
               entry,
-              deprecated: 'Use paradigm_lore_get instead',
+              deprecated: 'Use paradigm_lore (op: get) instead',
             }, null, 2),
           };
         }
@@ -288,7 +288,7 @@ export async function handleAssessmentTool(
             text: JSON.stringify({
               arc,
               entries: entries.map(e => ({ id: e.id, type: e.type, title: e.title, date: e.date.slice(0, 10), summary: e.summary })),
-              deprecated: 'Run "paradigm lore migrate-assessments" then use paradigm_lore_search with tag: "arc:' + id + '"',
+              deprecated: 'Run "paradigm lore migrate-assessments" then use paradigm_lore (op: search) with tag: "arc:' + id + '"',
             }, null, 2),
           };
         } catch {
@@ -307,7 +307,7 @@ export async function handleAssessmentTool(
           text: JSON.stringify({
             entry: result.entry,
             arc: { id: result.arc.id, name: result.arc.name, status: result.arc.status },
-            deprecated: 'Run "paradigm lore migrate-assessments" then use paradigm_lore_get',
+            deprecated: 'Run "paradigm lore migrate-assessments" then use paradigm_lore (op: get)',
           }, null, 2),
         };
       } catch {
@@ -337,7 +337,7 @@ export async function handleAssessmentTool(
           const symbols = (e.symbols_touched || []).slice(0, 3).join(', ');
           lines.push(`  [${e.type || 'unknown'}] ${e.id} (${arcTag}): ${e.title} — ${symbols}`);
         }
-        lines.push('', 'Deprecated: Use paradigm_lore_search with tag filter');
+        lines.push('', 'Deprecated: Use paradigm_lore (op: search) with tag filter');
         return { handled: true, text: lines.join('\n') };
       }
 
@@ -357,7 +357,7 @@ export async function handleAssessmentTool(
           const symbols = (e.symbols || []).slice(0, 3).join(', ');
           lines.push(`  [${e.type}] ${e.id} (${e.arc_id}): ${e.title} — ${symbols}`);
         }
-        lines.push('', 'Deprecated: Run "paradigm lore migrate-assessments" then use paradigm_lore_search');
+        lines.push('', 'Deprecated: Run "paradigm lore migrate-assessments" then use paradigm_lore (op: search)');
         return { handled: true, text: lines.join('\n') };
       } catch {
         return { handled: true, text: '0 matching entries.' };
@@ -370,7 +370,7 @@ export async function handleAssessmentTool(
         handled: true,
         text: JSON.stringify({
           message: 'Arcs are now tag prefixes on lore entries. No explicit creation needed.',
-          guidance: `To create entries in this arc, use paradigm_lore_record with tags: ["arc:${args.id}"]`,
+          guidance: `To create entries in this arc, use paradigm_lore (op: record) with tags: ["arc:${args.id}"]`,
           deprecated: true,
         }, null, 2),
       };
@@ -407,7 +407,7 @@ export async function handleAssessmentTool(
           closed: arcId,
           status,
           lore_entries_tagged: updated,
-          deprecated: 'Use paradigm_lore_search + paradigm_lore_update to manage arc lifecycle via tags',
+          deprecated: 'Use paradigm_lore (op: search) + paradigm_lore (op: update) to manage arc lifecycle via tags',
         }, null, 2),
       };
     }

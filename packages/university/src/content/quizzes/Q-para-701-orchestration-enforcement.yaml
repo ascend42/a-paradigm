@@ -18,12 +18,12 @@ questions:
     question: A developer implements a 5-file feature without calling paradigm_orchestrate_inline. What happens?
     choices:
       A: The session is blocked and the developer must orchestrate before proceeding
-      B: At preflight, the `orchestration-required` habit emits a warning suggesting orchestration. At postflight, `agent-coverage-validated` advises reviewing paradigm_ambient_nominations for any self-nominated contributions.
+      B: At preflight, the `orchestration-required` habit emits a warning suggesting orchestration. At postflight, `agent-coverage-validated` advises reviewing paradigm_ambient (op `nominations`) for any self-nominated contributions.
       C: Nothing — orchestration is entirely optional with no enforcement
       D: The commit is rejected by the pre-commit hook
       E: All modified files are automatically reverted
     correct: B
-    explanation: Orchestration enforcement uses `warn` and `advisory` severities, not `block`. The developer receives a warning at preflight ("Consider calling paradigm_orchestrate_inline") and an advisory at postflight ("Check paradigm_ambient_nominations for pending contributions"). The work is not blocked because the severity is `warn`, not `block`. However, the developer is informed that agents may have had relevant contributions, and the security agent may have self-nominated a gate review that was never seen.
+    explanation: Orchestration enforcement uses `warn` and `advisory` severities, not `block`. The developer receives a warning at preflight ("Consider calling paradigm_orchestrate_inline") and an advisory at postflight ("Check paradigm_ambient (op `nominations`) for pending contributions"). The work is not blocked because the severity is `warn`, not `block`. However, the developer is informed that agents may have had relevant contributions, and the security agent may have self-nominated a gate review that was never seen.
   - id: q2
     question: Why is orchestration enforcement implemented as habits rather than hardcoded into the orchestrator?
     choices:
@@ -68,8 +68,8 @@ questions:
     question: The `agent-coverage-validated` habit checks for which tools in its evaluation?
     choices:
       A: paradigm_orchestrate_inline only
-      B: paradigm_ambient_nominations and paradigm_agent_list — it verifies that agent contributions were reviewed, not just that orchestration was invoked
-      C: paradigm_reindex and paradigm_purpose_validate
+      B: paradigm_ambient (op `nominations`) and paradigm_agent (op `list`) — it verifies that agent contributions were reviewed, not just that orchestration was invoked
+      C: paradigm_reindex and paradigm_purpose (op `validate`)
       D: paradigm_ripple and paradigm_search
       E: All MCP tools — it checks that at least one was called
     correct: B

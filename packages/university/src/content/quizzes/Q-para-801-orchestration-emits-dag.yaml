@@ -36,12 +36,12 @@ questions:
     question: In v7.0, how does a stage task's status flow back as the agent works, and what is the scope caveat?
     choices:
       A: A background daemon polls the filesystem; all execution paths are covered equally
-      B: Each spawned agent's prompt carries its taskId with instructions to flip in-progress/done via paradigm_task_update; v7.0 scopes loop-closure to the MCP path, with Symphony and CLI flow-back as fast-follows
+      B: Each spawned agent's prompt carries its taskId with instructions to flip in-progress/done via paradigm_task (op `update`); v7.0 scopes loop-closure to the MCP path, with Symphony and CLI flow-back as fast-follows
       C: The orchestrator marks everything done at the end regardless of agent output
       D: Status never flows back; the DAG is write-once
       E: Status flows back only through Git hooks
     correct: B
-    explanation: 'v7 threads each agent''s taskId into its prompt with instructions to flip in-progress on start and done on finish via paradigm_task_update. v7.0 honestly scopes loop-closure to the dominant MCP (Claude-Code-agent) path; the Symphony/Cursor watcher and the standalone CLI orchestrate binary''s task-bridge are stated as fast-follows rather than claimed as covered.'
+    explanation: 'v7 threads each agent''s taskId into its prompt with instructions to flip in-progress on start and done on finish via paradigm_task (op `update`). v7.0 honestly scopes loop-closure to the dominant MCP (Claude-Code-agent) path; the Symphony/Cursor watcher and the standalone CLI orchestrate binary''s task-bridge are stated as fast-follows rather than claimed as covered.'
   - id: q4
     question: What did the typed `AgentRelay` contract replace, and what was deleted as a result?
     choices:

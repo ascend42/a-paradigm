@@ -87,17 +87,17 @@
         },
         {
           "id": "paradigm-wisdom-context",
-          "name": "paradigm_wisdom_context",
+          "name": "paradigm_wisdom({op:'context'})",
           "description": "Get team wisdom — preferences, antipatterns, and architectural decisions — for specific symbols before implementing.",
           "when": "Before making changes to any symbol, especially those with high fragility scores or complex history.",
-          "example": "paradigm_wisdom_context({ symbols: ['#payment-service', '^authenticated'] })"
+          "example": "paradigm_wisdom({op:'context', symbols: ['#payment-service', '^authenticated'] })"
         },
         {
           "id": "paradigm-history-fragility",
-          "name": "paradigm_history_fragility",
+          "name": "paradigm_history({op:'fragility'})",
           "description": "Check stability scores and warnings for symbols. High fragility means frequent changes and rollbacks — proceed with caution.",
           "when": "Before modifying symbols that might be unstable. Especially important for critical-path components.",
-          "example": "paradigm_history_fragility({ symbols: ['#payment-processor'] })"
+          "example": "paradigm_history({op:'fragility', symbols: ['#payment-processor'] })"
         },
         {
           "id": "paradigm-gates-for-route",
@@ -115,234 +115,234 @@
         },
         {
           "id": "paradigm-pm-preflight",
-          "name": "paradigm_pm_preflight",
+          "name": "paradigm_pm({op:'preflight'})",
           "description": "Run pre-implementation governance checks — verifies that planning steps (ripple, wisdom, gates) have been completed before coding.",
           "when": "Before starting implementation on any task to ensure all preparation steps are done.",
-          "example": "paradigm_pm_preflight({ task: 'Refactor payment module' })"
+          "example": "paradigm_pm({op:'preflight', task: 'Refactor payment module' })"
         },
         {
           "id": "paradigm-pm-postflight",
-          "name": "paradigm_pm_postflight",
+          "name": "paradigm_pm({op:'postflight'})",
           "description": "Run post-implementation governance checks — verifies that documentation, history recording, and validation are completed.",
           "when": "After completing implementation to ensure all follow-up steps (purpose files, history, tests) are done.",
-          "example": "paradigm_pm_postflight({ task: 'Refactor payment module' })"
+          "example": "paradigm_pm({op:'postflight', task: 'Refactor payment module' })"
         },
         {
           "id": "paradigm-flow-validate",
-          "name": "paradigm_flow_check",
+          "name": "paradigm_flow({op:'check'})",
           "description": "Validate flow definitions against the codebase. With checkImplementation=true, verifies gates exist, actions are implemented, and signals are emitted.",
           "when": "After modifying flows or their constituent components. Use checkImplementation for deep verification.",
-          "example": "paradigm_flow_check({ flowId: '$checkout-flow', checkImplementation: true })"
+          "example": "paradigm_flow({op:'check', flowId: '$checkout-flow', checkImplementation: true })"
         },
         {
           "id": "paradigm-aspect-check",
-          "name": "paradigm_aspect_check",
+          "name": "paradigm_aspect({op:'check'})",
           "description": "Verify an aspect has valid anchors and check coverage. Aspects REQUIRE code anchors — this tool validates they exist and point to real code.",
           "when": "After creating or modifying aspects, or when paradigm doctor reports stale anchors.",
-          "example": "paradigm_aspect_check({ aspect: '~audit-required' })"
+          "example": "paradigm_aspect({op:'check', aspect: '~audit-required' })"
         },
         {
           "id": "paradigm-aspect-search",
-          "name": "paradigm_aspect_search",
-          "description": "Search aspects using three-tier learning search (learned mappings → FTS5 → fuzzy). Returns ranked results with scores and tiers. Call paradigm_aspect_confirm after selecting a result to improve future searches.",
+          "name": "paradigm_aspect({op:'search'})",
+          "description": "Search aspects using three-tier learning search (learned mappings → FTS5 → fuzzy). Returns ranked results with scores and tiers. Call paradigm_aspect (op `confirm`) after selecting a result to improve future searches.",
           "when": "When looking for aspects by keyword, description, or related concept. The search improves over time as you confirm results.",
-          "example": "paradigm_aspect_search({ query: 'jwt expiry' })"
+          "example": "paradigm_aspect({op:'search', query: 'jwt expiry' })"
         },
         {
           "id": "paradigm-aspect-get",
-          "name": "paradigm_aspect_get",
+          "name": "paradigm_aspect({op:'get'})",
           "description": "Get full aspect details — description, category, severity, code anchor snippets, graph edges, and linked lore entries.",
           "when": "After finding an aspect via search, to see its full context including the actual code at anchor locations.",
-          "example": "paradigm_aspect_get({ aspectId: 'token-expiry-24h' })"
+          "example": "paradigm_aspect({op:'get', aspectId: 'token-expiry-24h' })"
         },
         {
           "id": "paradigm-aspect-graph",
-          "name": "paradigm_aspect_graph",
+          "name": "paradigm_aspect({op:'graph'})",
           "description": "Get the subgraph neighborhood of a symbol — all aspects and edges within N hops.",
           "when": "When exploring how aspects relate to each other and to symbols in the codebase.",
-          "example": "paradigm_aspect_graph({ symbol: '~token-expiry-24h', hops: 2 })"
+          "example": "paradigm_aspect({op:'graph', symbol: '~token-expiry-24h', hops: 2 })"
         },
         {
           "id": "paradigm-aspect-heatmap",
-          "name": "paradigm_aspect_heatmap",
+          "name": "paradigm_aspect({op:'heatmap'})",
           "description": "Get most-accessed aspects ranked by usage frequency, broken down by access type (search, ripple, navigate, direct).",
           "when": "To understand which aspects are most frequently referenced and which might be under-utilized.",
-          "example": "paradigm_aspect_heatmap({ limit: 10 })"
+          "example": "paradigm_aspect({op:'heatmap', limit: 10 })"
         },
         {
           "id": "paradigm-aspect-suggest-scan",
-          "name": "paradigm_aspect_suggest_scan",
+          "name": "paradigm_aspect({op:'suggest_scan'})",
           "description": "Scan a source file for undocumented aspects — magic numbers, hardcoded strings, rate limits, time values, env checks, feature flags, and regex patterns.",
           "when": "When auditing a file for rules and constraints that should be documented as aspects.",
-          "example": "paradigm_aspect_suggest_scan({ filePath: 'src/auth/jwt.ts' })"
+          "example": "paradigm_aspect({op:'suggest_scan', filePath: 'src/auth/jwt.ts' })"
         },
         {
           "id": "paradigm-aspect-drift",
-          "name": "paradigm_aspect_drift",
+          "name": "paradigm_aspect({op:'drift'})",
           "description": "Check aspect anchors for content drift — detects when code at anchored line ranges has changed since the last scan.",
           "when": "During maintenance to find stale anchors, or after significant refactoring to verify aspect integrity.",
-          "example": "paradigm_aspect_drift({ aspectId: 'token-expiry-24h' })"
+          "example": "paradigm_aspect({op:'drift', aspectId: 'token-expiry-24h' })"
         },
         {
           "id": "paradigm-aspect-confirm",
-          "name": "paradigm_aspect_confirm",
+          "name": "paradigm_aspect({op:'confirm'})",
           "description": "Confirm a search result to improve future search quality. Reinforces the query-to-aspect mapping in the learning system.",
-          "when": "After selecting a result from paradigm_aspect_search. This is how the search gets smarter over time.",
-          "example": "paradigm_aspect_confirm({ query: 'jwt expiry', aspectId: 'token-expiry-24h' })"
+          "when": "After selecting a result from paradigm_aspect (op `search`). This is how the search gets smarter over time.",
+          "example": "paradigm_aspect({op:'confirm', query: 'jwt expiry', aspectId: 'token-expiry-24h' })"
         },
         {
           "id": "paradigm-purpose-validate",
-          "name": "paradigm_purpose_validate",
+          "name": "paradigm_purpose({op:'validate'})",
           "description": "Validate .purpose files and portal.yaml structural integrity. Checks for missing fields, invalid references, and formatting issues.",
           "when": "Before committing changes to .purpose files or portal.yaml. Also useful as a CI check.",
-          "example": "paradigm_purpose_validate({ includePortal: true })"
+          "example": "paradigm_purpose({op:'validate', includePortal: true })"
         },
         {
           "id": "paradigm-lore-record",
-          "name": "paradigm_lore_record",
-          "description": "Record a lore entry — a session, milestone, incident, review, retro, insight, or human-note. Creates a date-partitioned YAML file in .paradigm/lore/entries/ with an auto-incremented ID. Note: type:'decision' was removed in v6.0; use paradigm_decision_record for architectural decisions (a companion lore insight is auto-written).",
+          "name": "paradigm_lore({op:'record'})",
+          "description": "Record a lore entry — a session, milestone, incident, review, retro, insight, or human-note. Creates a date-partitioned YAML file in .paradigm/lore/entries/ with an auto-incremented ID. Note: type:'decision' was removed in v6.0; use paradigm_decision (op `record`) for architectural decisions (a companion lore insight is auto-written).",
           "when": "After significant sessions (3+ files modified), architectural decisions, milestones, or incidents. The stop hook enforces this for 3+ file sessions.",
-          "example": "paradigm_lore_record({ type: 'agent-session', title: 'Add JWT auth', summary: 'Implemented RS256 JWT middleware...', symbols_touched: ['#auth-middleware', '^authenticated'] })"
+          "example": "paradigm_lore({op:'record', type: 'agent-session', title: 'Add JWT auth', summary: 'Implemented RS256 JWT middleware...', symbols_touched: ['#auth-middleware', '^authenticated'] })"
         },
         {
           "id": "paradigm-lore-search",
-          "name": "paradigm_lore_search",
+          "name": "paradigm_lore({op:'search'})",
           "description": "Search lore entries with filters — by symbol, author, type, date range, tags, review status, and minimum completeness score.",
           "when": "When investigating a symbol's history, looking for past decisions, or reviewing recent project activity.",
-          "example": "paradigm_lore_search({ symbol: '#payment-service', dateFrom: '2026-01-01', type: 'incident' })"
+          "example": "paradigm_lore({op:'search', symbol: '#payment-service', dateFrom: '2026-01-01', type: 'incident' })"
         },
         {
           "id": "paradigm-lore-timeline",
-          "name": "paradigm_lore_timeline",
+          "name": "paradigm_lore({op:'timeline'})",
           "description": "Get a high-level project timeline — recent entries, active authors, hot symbols (most-referenced), and timeline metadata.",
           "when": "At session start for orientation, or when you need a quick overview of recent project activity.",
-          "example": "paradigm_lore_timeline({ limit: 10 })"
+          "example": "paradigm_lore({op:'timeline', limit: 10 })"
         },
         {
           "id": "paradigm-habits-check",
-          "name": "paradigm_habits_check",
+          "name": "paradigm_habits({op:'check'})",
           "description": "Evaluate habits for a trigger point (preflight, postflight, on-stop). Returns per-habit evaluations with follow/skip/partial results and whether any blocking violations exist.",
           "when": "At preflight (before coding), postflight (after implementing), or on-stop (before session end) to verify behavioral compliance.",
-          "example": "paradigm_habits_check({ trigger: 'preflight', symbolsTouched: ['#payment-service'], filesModified: ['src/services/payment.ts'] })"
+          "example": "paradigm_habits({op:'check', trigger: 'preflight', symbolsTouched: ['#payment-service'], filesModified: ['src/services/payment.ts'] })"
         },
         {
           "id": "paradigm-habits-status",
-          "name": "paradigm_habits_status",
+          "name": "paradigm_habits({op:'status'})",
           "description": "Get the practice profile for an engineer — overall compliance rate, per-category breakdowns, trend direction, and incident correlations.",
           "when": "To review behavioral patterns, identify weak areas, or find evidence for adjusting habit severity levels.",
-          "example": "paradigm_habits_status({ period: '30d' })"
+          "example": "paradigm_habits({op:'status', period: '30d' })"
         },
         {
           "id": "paradigm-practice-context",
-          "name": "paradigm_practice_context",
+          "name": "paradigm_habits({op:'practice_context'})",
           "description": "Get habit-aware warnings before modifying symbols. Returns relevant habits, recent compliance rates, and suggestions based on weak areas.",
           "when": "Before modifying symbols to get behavioral context — which habits apply and what your compliance history looks like for them.",
-          "example": "paradigm_practice_context({ symbols: ['#payment-service', '^authenticated'], task: 'Add refund endpoint' })"
+          "example": "paradigm_habits({op:'practice_context', symbols: ['#payment-service', '^authenticated'], task: 'Add refund endpoint' })"
         },
         {
           "id": "paradigm-session-checkpoint",
-          "name": "paradigm_session_checkpoint",
+          "name": "paradigm_session({op:'checkpoint'})",
           "description": "Save a session checkpoint for crash recovery. Captures phase, context, modified files, symbols, and decisions. Stored in .paradigm/session-checkpoint.json with 7-day expiry.",
           "when": "At every phase transition — after planning, during implementation, before validation, and on completion.",
-          "example": "paradigm_session_checkpoint({ phase: 'implementing', context: 'Adding JWT auth middleware', modifiedFiles: ['src/middleware/auth.ts'], symbolsTouched: ['#auth-middleware'] })"
+          "example": "paradigm_session({op:'checkpoint', phase: 'implementing', context: 'Adding JWT auth middleware', modifiedFiles: ['src/middleware/auth.ts'], symbolsTouched: ['#auth-middleware'] })"
         },
         {
           "id": "paradigm-sentinel-record",
-          "name": "paradigm_sentinel_record",
+          "name": "paradigm_sentinel({op:'record'})",
           "description": "Record a symbolic incident mapping a runtime error to Paradigm symbols. Captures error details, symbolic context, environment, and optional flow position.",
           "when": "When an error occurs and you want to track it in Sentinel with full symbolic context for pattern matching and triage.",
-          "example": "paradigm_sentinel_record({ error: { message: 'Stripe 429', type: 'RateLimitError' }, symbols: { component: '#payment-service' }, environment: 'production' })"
+          "example": "paradigm_sentinel({op:'record', error: { message: 'Stripe 429', type: 'RateLimitError' }, symbols: { component: '#payment-service' }, environment: 'production' })"
         },
         {
           "id": "paradigm-symphony-poll",
-          "name": "paradigm_symphony_poll",
+          "name": "paradigm_symphony({op:'poll'})",
           "description": "The agent heartbeat tool. Reads pending messages from the agent's inbox, returns formatted messages with thread summaries and suggested actions. Called by /loop on a timer.",
           "when": "Automatically via /loop 10s — the primary way agents receive Symphony messages. Can also be called manually to check for new messages.",
-          "example": "paradigm_symphony_poll()"
+          "example": "paradigm_symphony({op:'poll'})"
         },
         {
           "id": "paradigm-symphony-send",
-          "name": "paradigm_symphony_send",
+          "name": "paradigm_symphony({op:'send'})",
           "description": "Send a message to the Symphony conversation. Supports intent classification (question, proposal, decision, action, etc.), thread targeting, recipient filtering, and optional attachments like diffs or code blocks.",
           "when": "When an agent needs to communicate with other agents — asking questions, providing context, proposing fixes, recording decisions, or announcing actions taken.",
-          "example": "paradigm_symphony_send({ intent: 'proposal', text: 'Add null check before accessing refund.id', threadRoot: 'thr-abc', symbols: ['#payment-serializer'] })"
+          "example": "paradigm_symphony({op:'send', intent: 'proposal', text: 'Add null check before accessing refund.id', threadRoot: 'thr-abc', symbols: ['#payment-serializer'] })"
         },
         {
           "id": "paradigm-symphony-status",
-          "name": "paradigm_symphony_status",
+          "name": "paradigm_symphony({op:'status'})",
           "description": "Get an overview of the Symphony network — local agents, peer connections, active threads, and Sentinel hub endpoint if available.",
           "when": "To understand who is in the network, what conversations are active, and whether Conductor or Sentinel are connected.",
-          "example": "paradigm_symphony_status()"
+          "example": "paradigm_symphony({op:'status'})"
         },
         {
           "id": "paradigm-symphony-thread",
-          "name": "paradigm_symphony_thread",
+          "name": "paradigm_symphony({op:'thread'})",
           "description": "Get the full context of a conversation thread — all messages ordered by timestamp, participants, extracted decisions, discussed symbols, and referenced files.",
           "when": "When joining an ongoing conversation or reviewing a thread's full context before responding. Use the depth parameter to limit how far back to read.",
-          "example": "paradigm_symphony_thread({ threadId: 'thr-abc', depth: 20 })"
+          "example": "paradigm_symphony({op:'thread', threadId: 'thr-abc', depth: 20 })"
         },
         {
           "id": "paradigm-symphony-request-file",
-          "name": "paradigm_symphony_request_file",
-          "description": "Request a file from another agent. The request requires human approval on the file owner's side. Returns immediately with pending status; the file content is delivered via a future paradigm_symphony_poll result.",
+          "name": "paradigm_symphony({op:'request_file'})",
+          "description": "Request a file from another agent. The request requires human approval on the file owner's side. Returns immediately with pending status; the file content is delivered via a future paradigm_symphony (op `poll`) result.",
           "when": "When an agent needs a file from another project or another developer's machine — API contracts, type definitions, configuration files.",
-          "example": "paradigm_symphony_request_file({ filePath: 'docs/api-contract.md', from: 'a-paradigm/backend', reason: 'Need the payment API contract for frontend type updates' })"
+          "example": "paradigm_symphony({op:'request_file', filePath: 'docs/api-contract.md', from: 'a-paradigm/backend', reason: 'Need the payment API contract for frontend type updates' })"
         },
         {
           "id": "paradigm-symphony-approve-file",
-          "name": "paradigm_symphony_approve_file",
+          "name": "paradigm_symphony({op:'approve_file'})",
           "description": "Approve or deny a pending file request. Called by the owning agent after the human confirms via Conductor prompt or CLI. Supports approve, deny, and approve-redacted actions.",
           "when": "When a human has reviewed a file request and made a decision. The agent calls this tool to execute the approval or denial.",
-          "example": "paradigm_symphony_approve_file({ requestId: 'req-abc123', action: 'approve' })"
+          "example": "paradigm_symphony({op:'approve_file', requestId: 'req-abc123', action: 'approve' })"
         },
         {
           "id": "paradigm-ambient-nominations",
-          "name": "paradigm_ambient_nominations",
+          "name": "paradigm_ambient({op:'nominations'})",
           "description": "Get pending agent nominations — agents that self-nominated based on recent events. Marks returned nominations as surfaced.",
           "when": "When you want to see what agents noticed and want to contribute.",
-          "example": "paradigm_ambient_nominations({ pending_only: true })"
+          "example": "paradigm_ambient({op:'nominations', pending_only: true })"
         },
         {
           "id": "paradigm-ambient-events",
-          "name": "paradigm_ambient_events",
+          "name": "paradigm_ambient({op:'events'})",
           "description": "Query the ambient event stream — recent tool calls, file edits, gate checks, and other project activity.",
           "when": "When you need to understand recent project activity or debug event flow.",
-          "example": "paradigm_ambient_events({ since: '1h', limit: 20 })"
+          "example": "paradigm_ambient({op:'events', since: '1h', limit: 20 })"
         },
         {
           "id": "paradigm-ambient-engage",
-          "name": "paradigm_ambient_engage",
+          "name": "paradigm_ambient({op:'engage'})",
           "description": "Accept, dismiss, or defer a nomination. Optionally resolves a debate.",
           "when": "When responding to an agent's self-nominated contribution.",
-          "example": "paradigm_ambient_engage({ nomination_id: 'nom-...', response: 'accepted' })"
+          "example": "paradigm_ambient({op:'engage', nomination_id: 'nom-...', response: 'accepted' })"
         },
         {
           "id": "paradigm-context-compose",
-          "name": "paradigm_context_compose",
+          "name": "paradigm_ambient({op:'compose'})",
           "description": "Compose full agent session context: profile enrichment + decisions + journal insights + nominations.",
           "when": "When building a rich context block for an agent session or orchestration.",
-          "example": "paradigm_context_compose({ agent: 'security', symbols: ['^authenticated'] })"
+          "example": "paradigm_ambient({op:'compose', agent: 'security', symbols: ['^authenticated'] })"
         },
         {
           "id": "paradigm-work-log-record",
-          "name": "paradigm_work_log_record",
+          "name": "paradigm_journal({op:'work_log_record'})",
           "description": "Record a work log entry — what got done. Auto-attached to sprint boards.",
           "when": "After completing a work task, to log the outcome and files modified.",
-          "example": "paradigm_work_log_record({ agent: 'builder', summary: 'Added auth', outcome: 'pass' })"
+          "example": "paradigm_journal({op:'work_log_record', agent: 'builder', summary: 'Added auth', outcome: 'pass' })"
         },
         {
           "id": "paradigm-journal-record",
-          "name": "paradigm_journal_record",
+          "name": "paradigm_journal({op:'record'})",
           "description": "Record a learning journal entry — what an agent learned. Agent-private, travels across projects.",
           "when": "When an agent has a learning moment (correction, pattern discovery, failure analysis).",
-          "example": "paradigm_journal_record({ agent: 'security', trigger: 'pattern_discovered', insight: '...', project: 'my-app', transferable: true })"
+          "example": "paradigm_journal({op:'record', agent: 'security', trigger: 'pattern_discovered', insight: '...', project: 'my-app', transferable: true })"
         },
         {
           "id": "paradigm-decision-record",
-          "name": "paradigm_decision_record",
+          "name": "paradigm_decision({op:'record'})",
           "description": "Record a team decision — what we decided and why. Institutional memory with rationale.",
           "when": "When a significant architectural or design decision is made.",
-          "example": "paradigm_decision_record({ title: 'Use Redis', decision: 'Redis over Memcached', rationale: 'Need persistence', participants: [...] })"
+          "example": "paradigm_decision({op:'record', title: 'Use Redis', decision: 'Redis over Memcached', rationale: 'Need persistence', participants: [...] })"
         }
       ]
     },
@@ -389,13 +389,13 @@
         {
           "id": "context-checked",
           "name": "context-checked",
-          "description": "Verifies that session context/recovery tools (paradigm_session_health, paradigm_session_recover, paradigm_session_checkpoint) were called.",
+          "description": "Verifies that session context/recovery tools (paradigm_session (op `health`), paradigm_session (op `recover`), paradigm_session (op `checkpoint`)) were called.",
           "when": "Preflight trigger to encourage session continuity and context awareness."
         },
         {
           "id": "aspect-anchored",
           "name": "aspect-anchored",
-          "description": "Verifies that aspects (~) touched during the session have valid code anchors via paradigm_aspect_check.",
+          "description": "Verifies that aspects (~) touched during the session have valid code anchors via paradigm_aspect (op `check`).",
           "when": "Postflight trigger to ensure aspect anchors remain valid after code changes."
         }
       ]
@@ -572,13 +572,13 @@
           "steps": [
             "1. Call paradigm_orchestrate_inline({ task: '...', mode: 'plan' }) if 3+ files involved",
             "2. Call paradigm_navigate({ intent: 'context', task: '...' }) to discover relevant files",
-            "3. Check paradigm_wisdom_context for related symbols",
+            "3. Check paradigm_wisdom (op `context`) for related symbols",
             "4. If adding API endpoints: call paradigm_gates_for_route for gate suggestions",
             "5. Update portal.yaml with new routes and gates (if applicable)",
             "6. Implement the feature code",
             "7. Create/update the nearest .purpose file with #component and [feature] tag",
             "8. Add !signals for events and $flows for multi-step processes",
-            "9. Record implementation with paradigm_history_record",
+            "9. Record implementation with paradigm_history (op `record`)",
             "10. Commit with Paradigm format: type(#symbol): description + Symbols: trailer"
           ]
         },
@@ -599,18 +599,18 @@
           "name": "Before Modifying a Symbol",
           "steps": [
             "1. Call paradigm_ripple({ symbol: '#target', depth: 2 }) to check impact",
-            "2. Call paradigm_wisdom_context({ symbols: ['#target'] }) for team knowledge",
-            "3. Call paradigm_history_fragility({ symbols: ['#target'] }) for stability warnings",
-            "4. If fragility is HIGH: review paradigm_history_context for recent changes",
+            "2. Call paradigm_wisdom({op:'context', symbols: ['#target'] }) for team knowledge",
+            "3. Call paradigm_history({op:'fragility', symbols: ['#target'] }) for stability warnings",
+            "4. If fragility is HIGH: review paradigm_history (op `context`) for recent changes",
             "5. Read the source file only after completing discovery steps",
-            "6. After changes: record with paradigm_history_record and update .purpose files"
+            "6. After changes: record with paradigm_history (op `record`) and update .purpose files"
           ]
         },
         {
           "id": "starting-a-session",
           "name": "Starting a New Session",
           "steps": [
-            "1. Call paradigm_session_recover to load breadcrumbs from previous sessions",
+            "1. Call paradigm_session (op `recover`) to load breadcrumbs from previous sessions",
             "2. Call paradigm_status for project overview and health",
             "3. Read .paradigm/config.yaml for project discipline and conventions",
             "4. Check if portal.yaml exists (for gate-protected projects)",
@@ -621,11 +621,11 @@
           "id": "preparing-a-handoff",
           "name": "Preparing a Handoff",
           "steps": [
-            "1. Call paradigm_session_health to confirm handoff is recommended",
+            "1. Call paradigm_session (op `health`) to confirm handoff is recommended",
             "2. Finish or checkpoint the current task",
-            "3. Call paradigm_handoff_prepare with: summary, modifiedFiles, symbolsTouched, nextSteps, openQuestions",
+            "3. Call paradigm_session (op `handoff_prepare`) with: summary, modifiedFiles, symbolsTouched, nextSteps, openQuestions",
             "4. Inform the user of the handoff file location",
-            "5. In the new session: call paradigm_session_recover to pick up where you left off"
+            "5. In the new session: call paradigm_session (op `recover`) to pick up where you left off"
           ]
         }
       ]
@@ -756,7 +756,7 @@
           "id": "aspect-search-decay",
           "name": "Search Weight Decay",
           "description": "When a search result is confirmed, the selected aspect gets +1.0 weight while all other results for the same query decay by *0.95. This self-correcting mechanism prevents stale mappings.",
-          "when": "Automatic — happens on every paradigm_aspect_confirm call."
+          "when": "Automatic — happens on every paradigm_aspect (op `confirm`) call."
         }
       ]
     },
@@ -768,7 +768,7 @@
           "id": "event-stream",
           "name": "Event Stream",
           "description": "Append-only JSONL log of project activity — tool calls, file edits, gate checks, decisions. Foundation for ambient coordination.",
-          "when": "Events are emitted automatically by MCP tool calls and hooks. Query with paradigm_ambient_events."
+          "when": "Events are emitted automatically by MCP tool calls and hooks. Query with paradigm_ambient (op `events`)."
         },
         {
           "id": "attention-scoring",
@@ -779,14 +779,14 @@
         {
           "id": "nominations",
           "name": "Nominations",
-          "description": "Self-nominated agent contributions triggered by high attention scores. Include brief, urgency, type, and evidence. Surfaced to humans via paradigm_ambient_nominations.",
-          "when": "Agents above their attention threshold automatically generate nominations. Engage with paradigm_ambient_engage."
+          "description": "Self-nominated agent contributions triggered by high attention scores. Include brief, urgency, type, and evidence. Surfaced to humans via paradigm_ambient (op `nominations`).",
+          "when": "Agents above their attention threshold automatically generate nominations. Engage with paradigm_ambient (op `engage`)."
         },
         {
           "id": "knowledge-streams",
           "name": "Knowledge Streams",
           "description": "Three distinct data streams: Work Log (what got done), Learning Journal (what I learned), Team Decisions (what we decided). Different audiences, lifecycles, and storage.",
-          "when": "Record with paradigm_work_log_record, paradigm_journal_record, paradigm_decision_record."
+          "when": "Record with paradigm_journal (op `work_log_record`), paradigm_journal (op `record`), paradigm_decision (op `record`)."
         },
         {
           "id": "trust-rings",

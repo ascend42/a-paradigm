@@ -38,26 +38,26 @@ questions:
     question: A team discovers that 'always validate JWT expiry before refresh' prevents bugs across 4 different projects. What should they do?
     choices:
       A: Add the wisdom to each project's `.paradigm/wisdom/` individually
-      B: Use `paradigm_wisdom_promote` to move it to `~/.paradigm/wisdom/` for global scope
+      B: Use `paradigm_wisdom` (op `promote`) to move it to `~/.paradigm/wisdom/` for global scope
       C: Create a new seed habit for JWT validation
       D: Add it to the CLAUDE.md file in each project
       E: Record it as a lore entry in the most recent project
     correct: B
-    explanation: When wisdom proves valuable across multiple projects, `paradigm_wisdom_promote` copies it from project scope (`.paradigm/wisdom/`) to global scope (`~/.paradigm/wisdom/`). This makes it available automatically in every future session across all projects. Adding it individually (A) or to CLAUDE.md (D) works but doesn't leverage the Global Brain.
+    explanation: When wisdom proves valuable across multiple projects, `paradigm_wisdom` (op `promote`) copies it from project scope (`.paradigm/wisdom/`) to global scope (`~/.paradigm/wisdom/`). This makes it available automatically in every future session across all projects. Adding it individually (A) or to CLAUDE.md (D) works but doesn't leverage the Global Brain.
   - id: q4
     question: Your session is at 82% context usage. What should you do?
     choices:
       A: Continue working — 82% is still plenty of room
-      B: Immediately stop and call `paradigm_handoff_prepare` with summary and next steps
-      C: Call `paradigm_session_health` to confirm, then proactively prepare a handoff while finishing current work
+      B: Immediately stop and call `paradigm_session` (op `handoff_prepare`) with summary and next steps
+      C: Call `paradigm_session` (op `health`) to confirm, then proactively prepare a handoff while finishing current work
       D: Delete old messages to free up context space
       E: Save a checkpoint and keep working until 95%
     correct: C
-    explanation: At 80-85%, the recommendation is proactive handoff preparation. Call `paradigm_session_health` to confirm the recommendation, then prepare the handoff with `paradigm_handoff_prepare` while completing your current task. Waiting until 95% (E) risks running out of context mid-task. The sweet spot is preparing the handoff while you still have room to finish current work cleanly.
+    explanation: At 80-85%, the recommendation is proactive handoff preparation. Call `paradigm_session` (op `health`) to confirm the recommendation, then prepare the handoff with `paradigm_session` (op `handoff_prepare`) while completing your current task. Waiting until 95% (E) risks running out of context mid-task. The sweet spot is preparing the handoff while you still have room to finish current work cleanly.
   - id: q5
     question: A new session starts and the agent calls `paradigm_status`. What happens with session recovery?
     choices:
-      A: The agent must explicitly call `paradigm_session_recover` — recovery is never automatic
+      A: The agent must explicitly call `paradigm_session` (op `recover`) — recovery is never automatic
       B: Recovery data is automatically surfaced on the first Paradigm tool call
       C: Recovery only works if the previous session saved a checkpoint
       D: The agent must read `.paradigm/session-checkpoint.json` manually

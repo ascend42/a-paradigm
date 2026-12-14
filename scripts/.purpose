@@ -17,13 +17,21 @@ components:
       - build
       - security
   migrate-tool-names:
-    description: 'v7.13.0 (T-2026-09-26-005) reference codemod for the MCP surface cut. Parses LEGACY_TOOL_MAP out of packages/paradigm-mcp/src/tools/legacy-tool-map.ts (#legacy-tool-map, never duplicated) and rewrites renamed legacy names in agent-facing surfaces (TARGETS; EXCLUDE = CHANGELOG, lore/history/events/reviews, docs/private+specs, *.test.*, seed-habits.json). Forms: call `x_op({` → `x({op:''op'', `; wrapped `` `x_op` `` → `` `x` (op `op`) ``; bare → `x (op `op`)` (md) / `x (op: op)` (code/shell); `mcp__…__x_op` and allowed-tools/tools lines → family name (deduped). Idempotent. Dry run by default; `--write` applies. Guarded by packages/paradigm/src/__tests__/legacy-tool-names.test.ts.'
+    description: 'v7.13.0 (T-2026-09-26-005) reference codemod for the MCP surface cut. Parses LEGACY_TOOL_MAP out of packages/paradigm-mcp/src/tools/legacy-tool-map.ts (#legacy-tool-map, never duplicated) and rewrites renamed legacy names in agent-facing surfaces (TARGETS; EXCLUDE = CHANGELOG, lore/history/events/reviews, docs/private+specs, *.test.*, seed-habits.json). Forms: call `x_op({` → `x({op:''op'', `; wrapped `` `x_op` `` → `` `x` (op `op`) ``; bare → `x (op `op`)` (md) / `x (op: op)` (code/shell); `mcp__…__x_op` and allowed-tools/tools lines → family name (deduped). Idempotent. Dry run by default; `--write` applies. rewriteText takes optional opts (skip, quote) used by #migrate-legacy-tool-names. Guarded by packages/paradigm/src/__tests__/legacy-tool-names.test.ts.'
     type: utility
     file: migrate-tool-names.mjs
     tags:
       - codemod
       - mcp-surface
       - v7.13.0
+  migrate-legacy-tool-names:
+    description: '8.3.0 sweep (#migrate-legacy-tool-names): moves shipped and user-facing surfaces (SWEEP_TARGETS: README/CLAUDE/AGENTS, .cursor, .paradigm/{protocols,agents,docs}, docs, plugins, packages/paradigm/{templates,src,platform-ui/src,README.md}, packages/paradigm-mcp/{src,README.md}, packages/site/src/content, packages/university/src/content) from legacy `paradigm_<family>_<op>` names to the grouped `paradigm_<family>({op})` form. Reuses #migrate-tool-names (loadLegacyMap from #legacy-tool-map, rewriteText with its skip/quote options; fixed args merged). Format-aware: TS/TSX rewrites only string-literal, template and JSX-text content via the TypeScript AST, and skips a literal that is exactly one legacy name (dispatch cases, toolsCalled, breadcrumbs); JSON keeps exact values only in seed-habits.json (habit `tools` match canonical LEGACY names) and turns other exact values into the call form; YAML/.agent/.protocol use markdown phrasing and call quotes that avoid the enclosing scalar quote. SWEEP_EXCLUDE: CHANGELOG, .paradigm/{lore,history,events,decisions,reviews}, reviews/, docs/specs+private, tests, .purpose, legacy-tool-map.ts, doctor legacy-names-audit.ts, dist, node_modules. Idempotent; dry run by default, `--write` applies, `--check` exits 1 when anything would change. Guarded by packages/paradigm/src/__tests__/legacy-tool-names.test.ts (the sweep must be a no-op on the repo).'
+    type: utility
+    file: migrate-legacy-tool-names.mjs
+    tags:
+      - codemod
+      - mcp-surface
+      - v8.3.0
   release-publish:
     description: '`npm run release` (CI release.yml via changesets/action). Preflight first (releasePreflightProblems): workspaceDirs reads the workspace package folders that exist from the root package.json `workspaces` (<folder>, <folder>/<prefix>*, ! exclusions; any other glob fails closed), externalPins collects their first-party (@a-company) dependencies, optionalDependencies and peerDependencies that are not workspaces here (today @a-company/gnomon, pinned by paradigm and paradigm-mcp), and each must be an exact version, the same in every package that pins it (pinProblems), and already on npm (npm view; registry errors fail closed), else it refuses before building or publishing and names `npm run gnomon:bump`. So paradigm never ships before the dependency it pins resolves. `--check` runs the preflight only. Without --check (after `npm run build`), #audit-shipped runs before `changeset publish` (runRelease auditShipped, injected in tests): root lock, dist scan and the fresh install of the packed tarballs must all be clean, else refused. Node >= 24, node: built-ins only. Guarded by packages/paradigm/tests/release-preflight.test.ts.'
     type: utility

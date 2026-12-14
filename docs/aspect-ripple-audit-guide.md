@@ -28,9 +28,9 @@ Now when an agent runs `paradigm_ripple` on `#checkout-endpoint`, it sees that `
 | Capability | Without Aspects | With 200+ Anchored Aspects |
 |------------|----------------|----------------------------|
 | **Ripple analysis** | "These 3 symbols depend on it" | "These 3 symbols depend on it, and `~audit-required` cascades through the flow" |
-| **Drift detection** | Manual code review | `paradigm_aspect_drift` tells you which anchors moved or changed |
-| **Onboarding** | Read 50 files to understand constraints | `paradigm_aspect_search "rate limit"` → exact file, exact lines |
-| **Auto-suggestion** | Hope someone documents the magic number | `paradigm_aspect_suggest_scan` detects hardcoded values, env checks, feature flags |
+| **Drift detection** | Manual code review | `paradigm_aspect` (op `drift`) tells you which anchors moved or changed |
+| **Onboarding** | Read 50 files to understand constraints | `paradigm_aspect (op `search`) "rate limit"` → exact file, exact lines |
+| **Auto-suggestion** | Hope someone documents the magic number | `paradigm_aspect` (op `suggest_scan`) detects hardcoded values, env checks, feature flags |
 | **Compliance** | "Did we check everything?" | Stop hook blocks you if aspects are unanchored |
 | **Search** | Grep and pray | Three-tier fuzzy search with learning — gets smarter over time |
 
@@ -111,13 +111,13 @@ Now when an agent runs `paradigm_ripple` on `#checkout-endpoint`, it sees that `
 
 | Tool | Use |
 |------|-----|
-| `paradigm_aspect_search` | Fuzzy search across all aspects |
-| `paradigm_aspect_get` | Full detail: anchors, edges, enforcement |
-| `paradigm_aspect_graph` | BFS subgraph traversal (N hops) |
-| `paradigm_aspect_check` | Validate anchor coverage and compliance |
-| `paradigm_aspect_drift` | Detect stale anchors via content hashing |
-| `paradigm_aspect_suggest_scan` | Auto-detect undocumented aspects from code patterns |
-| `paradigm_aspect_confirm` | Reinforce search learning |
+| `paradigm_aspect` (op `search`) | Fuzzy search across all aspects |
+| `paradigm_aspect` (op `get`) | Full detail: anchors, edges, enforcement |
+| `paradigm_aspect` (op `graph`) | BFS subgraph traversal (N hops) |
+| `paradigm_aspect` (op `check`) | Validate anchor coverage and compliance |
+| `paradigm_aspect` (op `drift`) | Detect stale anchors via content hashing |
+| `paradigm_aspect` (op `suggest_scan`) | Auto-detect undocumented aspects from code patterns |
+| `paradigm_aspect` (op `confirm`) | Reinforce search learning |
 
 ---
 
@@ -127,7 +127,7 @@ For every `.purpose` file in the project:
 
 1. **Find all `~` aspects** — do they have `anchors`? If not, add them with line-level references to the actual enforcement code.
 
-2. **Check anchor validity** — do the referenced files and line ranges still exist and contain the relevant code? Run `paradigm_aspect_drift` to detect stale anchors.
+2. **Check anchor validity** — do the referenced files and line ranges still exist and contain the relevant code? Run `paradigm_aspect` (op `drift`) to detect stale anchors.
 
 3. **Add `applies-to`** where applicable — if the aspect is a cross-cutting rule (rate limiting, audit logging, auth checks), declare which symbols it applies to using glob patterns.
 
@@ -139,7 +139,7 @@ For every `.purpose` file in the project:
 
 6. **Run validation:**
    ```
-   paradigm_aspect_check({ aspect: "~your-aspect" })
+   paradigm_aspect({op:'check', aspect: "~your-aspect" })
    paradigm doctor
    ```
 

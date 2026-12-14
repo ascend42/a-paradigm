@@ -110,12 +110,12 @@ They are NOT placed in the `.paradigm/` directory. The `.paradigm/` directory ho
 You can create and update purpose files using the Paradigm MCP tools:
 
 ```
-paradigm_purpose_init     → Create/update file-level metadata
-paradigm_purpose_add_component → Add a #component
-paradigm_purpose_add_flow     → Add a $flow
-paradigm_purpose_add_gate     → Add a ^gate
-paradigm_purpose_add_signal   → Add a !signal
-paradigm_purpose_add_aspect   → Add a ~aspect (with required anchors)
+paradigm_purpose (op `init`)     → Create/update file-level metadata
+paradigm_purpose (op `add_component`) → Add a #component
+paradigm_purpose (op `add_flow`)     → Add a $flow
+paradigm_purpose (op `add_gate`)     → Add a ^gate
+paradigm_purpose (op `add_signal`)   → Add a !signal
+paradigm_purpose (op `add_aspect`)   → Add a ~aspect (with required anchors)
 ```
 
 These tools handle YAML formatting and symbol quoting automatically. For example, YAML treats `!` as a tag indicator, so signal IDs need special quoting — the tools handle this for you.

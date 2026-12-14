@@ -78,14 +78,14 @@ enforcement:
   check: {
     type: 'tool-called',
     params: {
-      tools: ['paradigm_ambient_nominations', 'paradigm_agent_list']
+      tools: ['paradigm_ambient', 'paradigm_agent']
     }
   },
   enabled: true,
 }
 ```
 
-This habit fires at **postflight** (before session end). It checks whether agent nominations were reviewed. If `paradigm_ambient_nominations` was not called, it advises: "There may be agent nominations you haven't reviewed. Run paradigm_ambient_nominations to check if any agents have relevant contributions."
+This habit fires at **postflight** (before session end). It checks whether agent nominations were reviewed. If `paradigm_ambient` (op `nominations`) was not called, it advises: "There may be agent nominations you haven't reviewed. Run paradigm_ambient (op `nominations`) to check if any agents have relevant contributions."
 
 This catches the scenario where the orchestrator was bypassed but agents still self-nominated. The security agent may have noticed a new route without a gate, but if nobody checked nominations, the contribution is lost.
 
@@ -116,14 +116,14 @@ Nominations surface in two places:
 
 1. **During orchestration plan/execute** — The orchestrator includes pending nominations in the plan. If the security agent nominated a gate-coverage review, it appears in the orchestration plan's agent list with the nomination brief.
 
-2. **Via paradigm_ambient_nominations** — This MCP tool returns all pending nominations with their urgency, agent, and brief description. The `agent-coverage-validated` habit points agents here when orchestration was skipped.
+2. **Via paradigm_ambient (op `nominations`)** — This MCP tool returns all pending nominations with their urgency, agent, and brief description. The `agent-coverage-validated` habit points agents here when orchestration was skipped.
 
 The nomination flow:
 
 ```
 Event emitted → Each agent scores it → Score >= threshold → 
 Agent self-nominates → Nomination stored → 
-Surfaced in orchestration OR paradigm_ambient_nominations
+Surfaced in orchestration OR paradigm_ambient (op `nominations`)
 ```
 
 ## The Post-Write Hook Connection
@@ -160,7 +160,7 @@ interface EvaluationContext {
 }
 ```
 
-The `orchestration-required` habit checks `toolsCalled` for `paradigm_orchestrate_inline`. The `agent-coverage-validated` habit checks for `paradigm_ambient_nominations` or `paradigm_agent_list`. The `hot-mode-incident` habit checks `loreRecorded`.
+The `orchestration-required` habit checks `toolsCalled` for `paradigm_orchestrate_inline`. The `agent-coverage-validated` habit checks for `paradigm_ambient` (op `nominations`) or `paradigm_agent` (op `list`). The `hot-mode-incident` habit checks `loreRecorded`.
 
 The evaluation produces a `HabitEvaluation` with three possible results: `followed` (the habit was satisfied), `skipped` (the habit was not satisfied), or `partial` (some conditions met, others not). Skipped habits with `warn` severity produce warnings; skipped habits with `block` severity prevent the session from completing.
 
@@ -175,4 +175,4 @@ Here is how orchestration enforcement plays out in a typical session:
 5. Work is done. **Postflight** — `agent-coverage-validated` fires: evaluates whether nominations were reviewed. Since orchestration was used, this passes.
 6. Session ends. **On-stop** — standard hooks check .purpose coverage, portal.yaml gates, etc.
 
-If step 3 was skipped (developer implemented solo), the postflight habit would advise reviewing `paradigm_ambient_nominations` to check for security or documentation contributions that were self-nominated by agents watching the event stream.
+If step 3 was skipped (developer implemented solo), the postflight habit would advise reviewing `paradigm_ambient` (op `nominations`) to check for security or documentation contributions that were self-nominated by agents watching the event stream.

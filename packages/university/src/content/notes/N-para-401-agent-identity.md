@@ -47,7 +47,7 @@ Each `.agent` file contains:
 
 ### Expertise Auto-Population
 
-When lore is recorded with `paradigm_lore_record`, the relevant agent's expertise scores update automatically via exponential moving average:
+When lore is recorded with `paradigm_lore` (op `record`), the relevant agent's expertise scores update automatically via exponential moving average:
 
 ```
 For each symbol in symbols_touched:
@@ -58,14 +58,14 @@ For each symbol in symbols_touched:
     create entry with confidence = lore_confidence (or 0.5 default)
 ```
 
-Assessment verdicts from `paradigm_lore_assess` also feed into expertise. A verdict of `correct` nudges confidence up, `incorrect` nudges it down.
+Assessment verdicts from `paradigm_lore` (op `assess`) also feed into expertise. A verdict of `correct` nudges confidence up, `incorrect` nudges it down.
 
 ### Querying Expertise
 
-`paradigm_agent_expertise` takes a symbol and returns agents ranked by confidence:
+`paradigm_agent` (op `expertise`) takes a symbol and returns agents ranked by confidence:
 
 ```
-paradigm_agent_expertise({ symbol: "#payment-service" })
+paradigm_agent({op:'expertise', symbol: "#payment-service" })
 // Returns: [{ agentId: "architect", confidence: 0.92, sessions: 14 }, ...]
 ```
 

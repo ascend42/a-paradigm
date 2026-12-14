@@ -88,7 +88,7 @@ function ThreadListSidebar() {
             No threads yet.
             <br />
             <br />
-            Agents create threads via <code>paradigm_symphony_send</code>
+            Agents create threads via <code>paradigm_symphony (op: send)</code>
           </div>
         ) : (
           threads.map(t => (

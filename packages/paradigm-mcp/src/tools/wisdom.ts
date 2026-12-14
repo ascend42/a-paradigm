@@ -413,7 +413,7 @@ export async function handleWisdomTool(
         if (!wisdomDecisionDeprecationEmitted) {
           wisdomDecisionDeprecationEmitted = true;
           log.component('#wisdom').warn(
-            'paradigm_wisdom_record({type:"decision"}) is deprecated. Use paradigm_decision_record instead.',
+            'paradigm_wisdom({op:"record", type:"decision"}) is deprecated. Use paradigm_decision (op: record) instead.',
             {
               deprecation: 'v6.0',
               canonical_tool: 'paradigm_decision_record',
@@ -444,7 +444,7 @@ export async function handleWisdomTool(
               id,
               scope: 'global',
               deprecation:
-                'paradigm_wisdom_record({type:"decision"}) is deprecated; use paradigm_decision_record for project-scoped decisions.',
+                'paradigm_wisdom({op:"record", type:"decision"}) is deprecated; use paradigm_decision (op: record) for project-scoped decisions.',
               message: 'Decision recorded to global scope',
             }),
           };
@@ -477,7 +477,7 @@ export async function handleWisdomTool(
             legacy_id: id,
             scope: 'project',
             deprecation:
-              'paradigm_wisdom_record({type:"decision"}) is deprecated; use paradigm_decision_record going forward.',
+              'paradigm_wisdom({op:"record", type:"decision"}) is deprecated; use paradigm_decision (op: record) going forward.',
             message: `Decision recorded (routed to decisions stream as ${td.id})`,
             ...(companionLoreId ? { companion_lore_id: companionLoreId } : {}),
           }),

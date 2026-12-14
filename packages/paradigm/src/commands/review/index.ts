@@ -175,7 +175,7 @@ export async function reviewCommand(options: ReviewOptions = {}) {
         type: 'blocking',
         category: 'purpose-coverage',
         message: `Symbol "${symbol}" is not registered in any .purpose file`,
-        suggestion: 'Add to nearest .purpose file using paradigm_purpose_add_component.',
+        suggestion: 'Add to nearest .purpose file using paradigm_purpose (op: add_component).',
       });
     }
   }

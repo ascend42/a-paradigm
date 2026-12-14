@@ -18,12 +18,12 @@ questions:
     question: What is the purpose of the 'Symbols:' trailer in a Paradigm commit message?
     choices:
       A: It is purely decorative for human readers
-      B: It is parsed by the post-commit hook to automatically create paradigm_history_record entries
+      B: It is parsed by the post-commit hook to automatically create paradigm_history (op `record`) entries
       C: It triggers a deployment pipeline
       D: It notifies symbol owners via email
       E: It is required by git but has no Paradigm-specific purpose
     correct: B
-    explanation: 'The Symbols: trailer is machine-readable. The post-commit hook parses it to automatically call paradigm_history_record with the commit hash, affected symbols, and description. This bridges git history with Paradigm''s history system.'
+    explanation: 'The Symbols: trailer is machine-readable. The post-commit hook parses it to automatically call paradigm_history (op `record`) with the commit hash, affected symbols, and description. This bridges git history with Paradigm''s history system.'
   - id: q2
     question: 'A commit has type ''fix'' and a Symbols: trailer listing #payment-service. What history record is created?'
     choices:
@@ -53,4 +53,4 @@ questions:
       D: The post-commit hook will fail with an error
       E: paradigm doctor will retroactively add the trailer
     correct: C
-    explanation: 'Without the Symbols: trailer, the post-commit hook has nothing to parse, so no automatic paradigm_history_record entry is created. The commit is valid in git but invisible to Paradigm''s history, fragility, and wisdom systems. The body references are for human readers only.'
+    explanation: 'Without the Symbols: trailer, the post-commit hook has nothing to parse, so no automatic paradigm_history (op `record`) entry is created. The commit is valid in git but invisible to Paradigm''s history, fragility, and wisdom systems. The body references are for human readers only.'

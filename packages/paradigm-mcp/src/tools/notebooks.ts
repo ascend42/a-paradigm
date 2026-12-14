@@ -259,7 +259,7 @@ export async function handleNotebookTool(
           handled: true,
           text: JSON.stringify({
             error: `Lore entry "${loreEntryId}" not found`,
-            suggestion: 'Check the lore entry ID with paradigm_lore_search',
+            suggestion: 'Check the lore entry ID with paradigm_lore (op: search)',
           }, null, 2),
         };
       }

@@ -454,7 +454,7 @@ export async function complianceCheckCommand(options: {
 
   // Collect violations from drift
   if (driftResult && driftResult.driftedCount > 0) {
-    const msg = `${driftResult.driftedCount} aspect anchor(s) have drifted (content genuinely changed). Run paradigm_aspect_check to review.`;
+    const msg = `${driftResult.driftedCount} aspect anchor(s) have drifted (content genuinely changed). Run paradigm_aspect (op: check) to review.`;
     violations.push(msg);
     // Add per-file violations for each drifted anchor
     for (const d of driftResult.details.filter((dd) => dd.status === 'drifted')) {

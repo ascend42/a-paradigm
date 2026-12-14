@@ -519,7 +519,7 @@ export async function handleTagsTool(
           const mismatch = detectAnchorBaseMismatch(anchor.path, purposeDir, ctx.rootDir);
           if (mismatch.mismatch) {
             resolution_hint =
-              'Anchor resolves under .purpose-dir base but not project-root base (or vice versa). This indicates a framework path-resolution bug; do NOT hand-edit. Run `paradigm_aspect_drift` for full audit, or file framework-bug task per protocol.';
+              'Anchor resolves under .purpose-dir base but not project-root base (or vice versa). This indicates a framework path-resolution bug; do NOT hand-edit. Run `paradigm_aspect` (op `drift`) for full audit, or file framework-bug task per protocol.';
           }
         }
 

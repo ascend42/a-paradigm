@@ -60,7 +60,7 @@ questions:
       A: Delete the aspect from the .purpose file — aspects with stale anchors are invalid
       B: Create an empty file at `src/old/audit.ts` to satisfy the anchor check
       C: Update the anchor path in the .purpose file to point to the new location of the audit code
-      D: Run `paradigm_aspect_check` — it auto-fixes stale anchors
+      D: Run `paradigm_aspect` (op `check`) — it auto-fixes stale anchors
       E: Ignore it — stale anchors are advisory only
     correct: C
-    explanation: Aspects require valid code anchors. If the file was moved or renamed, update the anchor path in the .purpose file to point to the new location. If the code was deleted entirely, you may need to remove the aspect or create new enforcement code. Creating an empty file (B) is a hack that defeats the purpose. `paradigm_aspect_check` validates but doesn't auto-fix.
+    explanation: Aspects require valid code anchors. If the file was moved or renamed, update the anchor path in the .purpose file to point to the new location. If the code was deleted entirely, you may need to remove the aspect or create new enforcement code. Creating an empty file (B) is a hack that defeats the purpose. `paradigm_aspect` (op `check`) validates but doesn't auto-fix.

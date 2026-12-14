@@ -69,9 +69,12 @@ function argPairs(t) {
 
 /**
  * Rewrite one file's text. `ext` selects markdown vs code phrasing.
+ * `opts` (used by scripts/migrate-legacy-tool-names.mjs):
+ *   skip(text, start, end) → true leaves that occurrence untouched;
+ *   quote(text, start)     → the quote character for call-form op values.
  * Returns { text, count }.
  */
-export function rewriteText(text, ext, map) {
+export function rewriteText(text, ext, map, opts = {}) {
   const entries = rewritableEntries(map);
   const re = legacyTokenRegex(Object.keys(entries));
   const isMd = MD_EXT.has(ext);
@@ -92,6 +95,7 @@ export function rewriteText(text, ext, map) {
     const before = text.slice(lineStart, start);
     const after = text.slice(end);
     let rep;
+    if (opts.skip && opts.skip(text, start, end)) continue;
 
     const isPerm = before.endsWith('__') || /^\s*(allowed-tools|tools)\s*:/.test(line);
     const call = after.match(/^\(\s*\{\s*\}\s*\)|^\(\s*\)|^\(\{[ \t]*(\r?\n)?/);
@@ -100,7 +104,9 @@ export function rewriteText(text, ext, map) {
     } else if (call) {
       // Quote: markdown always '; code uses " when the match sits inside a '…' string.
       let q = "'";
-      if (!isMd) {
+      if (opts.quote) {
+        q = opts.quote(text, start);
+      } else if (!isMd) {
         const singles = (before.match(/(?<!\\)'/g) || []).length;
         if (singles % 2 === 1) q = '"';
       }

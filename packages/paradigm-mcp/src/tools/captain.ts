@@ -700,7 +700,7 @@ async function handleCaptainDebrief(
             claimant: 'navigation',
             severity: 'advise', // NEVER guard — learning-loop gap must not deadlock the human.
             reason: `Postflight learning did not run and Cid's self-heal failed: ${postflight.selfHealError}`,
-            unblock_hint: 'Run `paradigm_ambient_learn_postflight` manually, or inspect .paradigm/events/settlement-liveness.jsonl for the severed stage.',
+            unblock_hint: 'Run `paradigm_ambient` (op `learn_postflight`) manually, or inspect .paradigm/events/settlement-liveness.jsonl for the severed stage.',
           },
           ctx,
         );
@@ -856,7 +856,7 @@ async function handleCaptainDebrief(
     '━━━ LEARNING HANDOFF (→ Loid) ━━━━━━━━━━━━━━━━━━━━━',
     '',
     "Cid has prepared session insights for Loid's learning pass.",
-    'Call paradigm_ambient_learn_postflight with the sessionInsights',
+    'Call paradigm_ambient (op: learn_postflight) with the sessionInsights',
     'from this debrief to complete the session.',
     '',
     'sessionInsights available in: debrief.sessionInsights',

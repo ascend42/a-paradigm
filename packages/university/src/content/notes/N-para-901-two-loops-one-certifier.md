@@ -30,7 +30,7 @@ This path still runs today. Learnings minted this way now carry the **LEGACY** b
 
 ## The Gated Loop: /class
 
-The real certifier is the gated `/class` term, implemented by `gatedPromoteJournalEntry` and the `paradigm_classroom_promote` tool. It stamps `certifiedBy: 'peer'` (a single human sign-off) or `'quorum'` (two or more assessors who each brought a breaking scenario). The decisive difference is what it does *not* have:
+The real certifier is the gated `/class` term, implemented by `gatedPromoteJournalEntry` and the `paradigm_classroom` (op `promote`) tool. It stamps `certifiedBy: 'peer'` (a single human sign-off) or `'quorum'` (two or more assessors who each brought a breaking scenario). The decisive difference is what it does *not* have:
 
 > On the gated path there is no confidence floor. The human ruling is the gate — a number never stands in for a verdict.
 

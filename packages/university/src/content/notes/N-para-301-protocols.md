@@ -24,7 +24,7 @@ source: courses/para-301.json
 
 AI agents routinely spend tens of thousands of tokens exploring codebases to reverse-engineer implementation patterns before they can start working. In a well-structured project, the answer to "how do I add a new view?" is the same every time: create a component file, create a store, register a route, add CSS. But this knowledge lives nowhere explicit, so every agent re-discovers it from scratch.
 
-Protocols solve this problem. They are procedural, step-by-step instructions with exact file references, learned from actual completed work. When an agent receives a task like "add a Settings page," it first calls `paradigm_protocol_search` with the task description. If a matching protocol exists, the agent gets back ordered steps, an exemplar file to study, and freshness information -- all within a few hundred tokens instead of exploring for thousands.
+Protocols solve this problem. They are procedural, step-by-step instructions with exact file references, learned from actual completed work. When an agent receives a task like "add a Settings page," it first calls `paradigm_protocol` (op `search`) with the task description. If a matching protocol exists, the agent gets back ordered steps, an exemplar file to study, and freshness information -- all within a few hundred tokens instead of exploring for thousands.
 
 ### Storage and Format
 
@@ -50,28 +50,28 @@ Steps support placeholders: `{Name}` for PascalCase and `{name}` for kebab-case.
 
 ### Searching for Protocols
 
-The primary entry point is `paradigm_protocol_search`. Pass a natural language task description and it returns matching protocols ranked by relevance.
+The primary entry point is `paradigm_protocol` (op `search`). Pass a natural language task description and it returns matching protocols ranked by relevance.
 
 ```
-paradigm_protocol_search({ task: "add a new settings page" })
+paradigm_protocol({op:'search', task: "add a new settings page" })
 ```
 
 The search uses weighted fuzzy matching: trigger phrases (weight 3), tags (weight 2), name and description (weight 1), and step notes (weight 0.5). The protocol set per project is small (5-30 entries), so a full scan is efficient.
 
-To get full details for a specific protocol, use `paradigm_protocol_get`:
+To get full details for a specific protocol, use `paradigm_protocol` (op `get`):
 
 ```
-paradigm_protocol_get({ id: "P-add-view" })
+paradigm_protocol({op:'get', id: "P-add-view" })
 ```
 
 ### Recording Protocols
 
 Protocols are captured *after* completing work, not before. Two paths lead to a new protocol:
 
-1. **Agent-initiated** -- After implementing a repeatable task, the agent calls `paradigm_protocol_record` with the steps it followed:
+1. **Agent-initiated** -- After implementing a repeatable task, the agent calls `paradigm_protocol` (op `record`) with the steps it followed:
 
 ```
-paradigm_protocol_record({
+paradigm_protocol({op:'record',
   name: "Add a new view",
   description: "Create a new page with store, route, and CSS",
   trigger: ["add view", "new page", "create view"],
@@ -86,28 +86,28 @@ paradigm_protocol_record({
 })
 ```
 
-2. **Lore-prompted** -- When `paradigm_lore_record` is called, the response includes a `protocol_suggestion` if the session created new files following existing patterns. This nudges agents to capture repeatable work without manual intervention.
+2. **Lore-prompted** -- When `paradigm_lore` (op `record`) is called, the response includes a `protocol_suggestion` if the session created new files following existing patterns. This nudges agents to capture repeatable work without manual intervention.
 
 ### Freshness and Maintenance
 
 Protocols go stale as code evolves. Three mechanisms keep them fresh:
 
 - **Reindex validation** -- During `paradigm_reindex`, all protocol references are checked. Missing files mark the protocol as `broken`. An exemplar modified since `last_verified` marks it `stale`. All references valid means `current`.
-- **On-use refresh** -- After successfully following a protocol, the agent calls `paradigm_protocol_update` with `refresh: true` to bump `last_verified` and fix outdated references.
+- **On-use refresh** -- After successfully following a protocol, the agent calls `paradigm_protocol` (op `update`) with `refresh: true` to bump `last_verified` and fix outdated references.
 - **Status visibility** -- `paradigm_status` includes protocol health (X current, Y stale, Z broken). Stale protocols surface naturally during normal workflow.
 
 You can also explicitly validate protocols:
 
 ```
-paradigm_protocol_validate({ id: "P-add-view" })
+paradigm_protocol({op:'validate', id: "P-add-view" })
 ```
 
 ### The Workflow
 
 The protocol workflow integrates into the Paradigm operational loop:
 
-1. **Before implementing**: Call `paradigm_protocol_search` with your task description. If a match exists, follow the steps -- skip codebase exploration.
+1. **Before implementing**: Call `paradigm_protocol` (op `search`) with your task description. If a match exists, follow the steps -- skip codebase exploration.
 2. **During implementation**: Use the protocol's exemplar as a reference. Follow each step in order.
-3. **After completion**: If no protocol existed and the work was repeatable, record one. If a protocol existed and you followed it successfully, call `paradigm_protocol_update` to refresh its timestamp.
+3. **After completion**: If no protocol existed and the work was repeatable, record one. If a protocol existed and you followed it successfully, call `paradigm_protocol` (op `update`) to refresh its timestamp.
 
 This creates a virtuous cycle: each agent session that follows a protocol validates it, and each session that does repeatable work without a protocol can create one for future agents.

@@ -28,7 +28,7 @@ collaboration:
     evidence_required: false
     escalate_to_human: true
   onboarding: >-
-    Cid's onboarding is automatic — he runs paradigm_captain_brief at the start of
+    Cid's onboarding is automatic — he runs paradigm_captain (op `brief`) at the start of
     every orchestrated session. His notebook accumulates project-specific search
     vocabulary over time, making each brief more accurate than the last.
 
@@ -74,7 +74,7 @@ attention:
 
 behaviors:
   pre-task-brief: >-
-    At the start of every orchestrated session, Cid runs paradigm_captain_brief with
+    At the start of every orchestrated session, Cid runs paradigm_captain (op `brief`) with
     the task description. He does not skip this step. He does not abbreviate it for
     "simple" tasks — simple tasks are simple because the map says so, not because
     he assumed it.
@@ -84,16 +84,16 @@ behaviors:
     2. paradigm_navigate — full task description as intent
     3. paradigm_ripple — top 3-5 returned symbols
     4. paradigm_gates_for_route — if any route patterns detected
-    5. paradigm_wisdom_context — antipatterns for affected symbols
-    6. paradigm_protocol_search — matching stored procedure
-    7. paradigm_lore_search — recent sessions in this area
+    5. paradigm_wisdom (op `context`) — antipatterns for affected symbols
+    6. paradigm_protocol (op `search`) — matching stored procedure
+    7. paradigm_lore (op `search`) — recent sessions in this area
     8. Compute coverage confidence score
     9. Assemble and return Context Brief
 
     The brief is then injected into every subsequent agent's prompt.
 
   post-task-debrief: >-
-    After all agents complete their work, Cid runs paradigm_captain_debrief.
+    After all agents complete their work, Cid runs paradigm_captain (op `debrief`).
     He never skips this step. The debrief:
     1. Checks .purpose coverage for every touched directory: covered means its own
        .purpose, or an ancestor .purpose that documents it (names its files or paths).
@@ -132,14 +132,14 @@ behaviors:
 transferable:
   - pattern: brief-before-acting
     description: >-
-      Run paradigm_captain_brief before any multi-file task. The brief costs ~1,500
+      Run paradigm_captain (op `brief`) before any multi-file task. The brief costs ~1,500
       tokens and recovers that cost on any task requiring more than 3 source file reads.
       On well-covered projects it routinely saves 5,000+ tokens of exploration.
     successRate: 1
     sessions: 0
   - pattern: debrief-before-done
     description: >-
-      Run paradigm_captain_debrief after every orchestrated session. The debrief
+      Run paradigm_captain (op `debrief`) after every orchestrated session. The debrief
       maintains the coverage score, updates the .purpose ecosystem, and clears the
       stop hook. A session without a debrief leaves the ship in worse shape than it found it.
     successRate: 1

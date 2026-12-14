@@ -298,7 +298,7 @@ export function runPostflight(
         type: 'unregistered-symbol',
         severity: 'error',
         message: `Symbol "${symbol}" was touched but is not registered in any .purpose file`,
-        suggestion: `Add "${symbol}" to the nearest .purpose file. Use paradigm_purpose_add_component or paradigm_purpose_add_signal.`,
+        suggestion: `Add "${symbol}" to the nearest .purpose file. Use paradigm_purpose (op: add_component) or paradigm_purpose (op: add_signal).`,
       });
     }
   }
@@ -324,7 +324,7 @@ export function runPostflight(
       type: 'uncaptured-wisdom',
       severity: 'warning',
       message: `Large change (${filesModified.length} files, ${symbolsTouched.length} symbols) — consider recording architectural decisions`,
-      suggestion: `Use paradigm_wisdom_record to capture any decisions or antipatterns discovered during this task.`,
+      suggestion: `Use paradigm_wisdom (op: record) to capture any decisions or antipatterns discovered during this task.`,
     });
   }
 

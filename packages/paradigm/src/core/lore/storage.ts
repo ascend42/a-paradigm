@@ -180,7 +180,7 @@ export async function recordLore(
   // rejection in lore-rejection.ts; documented in CHANGELOG [6.0.0].
   if ((entry.type as string) === 'decision') {
     throw new Error(
-      "lore type 'decision' was removed in v6.0. Use `paradigm decision record` (CLI) or `paradigm_decision_record` (MCP) instead. The decision will be stored in .paradigm/decisions/ and a companion lore insight entry will be written automatically.",
+      "lore type 'decision' was removed in v6.0. Use `paradigm decision record` (CLI) or `paradigm_decision` (op `record`) (MCP) instead. The decision will be stored in .paradigm/decisions/ and a companion lore insight entry will be written automatically.",
     );
   }
 

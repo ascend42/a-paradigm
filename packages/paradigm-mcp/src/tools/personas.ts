@@ -290,7 +290,7 @@ export function getPersonaToolsList() {
           },
           fixtures: { type: 'object' },
           tags: { type: 'array', items: { type: 'string' } },
-          journey: { type: 'array', description: 'Replace entire journey. Use paradigm_persona_add_step for surgical edits.' },
+          journey: { type: 'array', description: 'Replace entire journey. Use paradigm_persona (op: add_step) for surgical edits.' },
         },
         required: ['id'],
       },

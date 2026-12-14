@@ -35,7 +35,7 @@ Maestro is not a separate system — it is a behavior pattern for the active Cla
 3. **Spawns subagents** — Each agent receives its full profile: personality, expertise history, transferable patterns, notebook entries, and the ambient context.
 4. **Presents attributed responses** — Each agent's response appears with a `[role]` or `[nickname (role)]` prefix. You see exactly who said what.
 5. **Records to Symphony** — Each contribution is written as a Symphony message, creating a persistent team thread visible in Conductor and the Platform dashboard.
-6. **Learns from feedback** — At session end, `paradigm_ambient_learn` adjusts each agent's attention threshold based on acceptance/dismissal rates.
+6. **Learns from feedback** — At session end, `paradigm_ambient` (op `learn`) adjusts each agent's attention threshold based on acceptance/dismissal rates.
 
 ## Agent Profiles and Nicknames
 
@@ -82,14 +82,14 @@ Measurable targets:
 - By session 10, Maestro routes to the right agent >80% of the time
 - Agent acceptance rate improves from ~50% (cold start) to >70%
 
-Track progress with `paradigm_ambient_health` — returns per-agent stats and overall health status (cold-start → accumulating → calibrating → mature).
+Track progress with `paradigm_ambient` (op `health`) — returns per-agent stats and overall health status (cold-start → accumulating → calibrating → mature).
 
 ## Postflight Learning Loop
 
 The postflight skill closes the feedback loop after every task:
 
-1. **Step 8b** runs `paradigm_ambient_learn` for each contributing agent — adjusts attention thresholds based on accept/dismiss rates
-2. Runs `paradigm_ambient_promote` — auto-promotes high-confidence journal patterns to the agent's notebook
+1. **Step 8b** runs `paradigm_ambient` (op `learn`) for each contributing agent — adjusts attention thresholds based on accept/dismiss rates
+2. Runs `paradigm_ambient` (op `promote`) — auto-promotes high-confidence journal patterns to the agent's notebook
 3. Records contributions via Symphony if not already done during execution
 
 This ensures every session makes agents incrementally smarter. The handoff skill captures agent performance summaries so the next session inherits this knowledge.

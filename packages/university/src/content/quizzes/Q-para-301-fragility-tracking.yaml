@@ -25,7 +25,7 @@ questions:
     correct: B
     explanation: 'Fragility analysis considers multiple factors: how frequently the symbol changes, how many rollbacks occurred, the ratio of fixes to features (high fix ratio suggests instability), and how recently changes were made.'
   - id: q2
-    question: 'You are about to modify #billing-engine, which paradigm_history_fragility reports as fragile. What should you do FIRST?'
+    question: 'You are about to modify #billing-engine, which paradigm_history (op `fragility`) reports as fragile. What should you do FIRST?'
     choices:
       A: Skip the change entirely
       B: Refactor the symbol to improve stability
@@ -33,7 +33,7 @@ questions:
       D: Delete the symbol and start fresh
       E: Increase the stability score manually
     correct: C
-    explanation: Before modifying a fragile symbol, you should first understand why it is fragile by reading its history (paradigm_history_context) and checking team wisdom (paradigm_wisdom_context). This context helps you avoid repeating past mistakes.
+    explanation: Before modifying a fragile symbol, you should first understand why it is fragile by reading its history (paradigm_history (op `context`)) and checking team wisdom (paradigm_wisdom (op `context`)). This context helps you avoid repeating past mistakes.
   - id: q3
     question: A symbol has a high count of 'refactor' type events in its history. What might this indicate?
     choices:

@@ -90,21 +90,21 @@ Patterns come from four sources: `manual` (team-created), `suggested` (Sentinel 
 
 Sentinel follows a defined lifecycle for incidents:
 
-1. **Record** — `paradigm_sentinel_record` creates the incident with error details, symbolic context, and optional flow position. The incident starts as `open`.
+1. **Record** — `paradigm_sentinel` (op `record`) creates the incident with error details, symbolic context, and optional flow position. The incident starts as `open`.
 
-2. **Triage** — `paradigm_sentinel_triage` lists incidents filtered by status, symbol, environment, or error text. The matcher automatically suggests patterns that fit each incident.
+2. **Triage** — `paradigm_sentinel` (op `triage`) lists incidents filtered by status, symbol, environment, or error text. The matcher automatically suggests patterns that fit each incident.
 
-3. **Investigate** — `paradigm_sentinel_show` with `includeTimeline: true` shows the full flow timeline — every gate passed, signal emitted, and state change leading up to the failure. With `includeSimilar: true`, it surfaces related incidents that may share a root cause.
+3. **Investigate** — `paradigm_sentinel` (op `show`) with `includeTimeline: true` shows the full flow timeline — every gate passed, signal emitted, and state change leading up to the failure. With `includeSimilar: true`, it surfaces related incidents that may share a root cause.
 
-4. **Resolve** — `paradigm_sentinel_resolve` closes the incident with a resolution: which pattern applied (if any), the fix commit hash, PR URL, and notes. Resolved incidents feed back into pattern confidence scores.
+4. **Resolve** — `paradigm_sentinel` (op `resolve`) closes the incident with a resolution: which pattern applied (if any), the fix commit hash, PR URL, and notes. Resolved incidents feed back into pattern confidence scores.
 
-5. **Pattern** — `paradigm_sentinel_add_pattern` creates new patterns from resolved incidents. When you fix a novel failure, capture the fix as a pattern so the next occurrence resolves faster.
+5. **Pattern** — `paradigm_sentinel` (op `add_pattern`) creates new patterns from resolved incidents. When you fix a novel failure, capture the fix as a pattern so the next occurrence resolves faster.
 
 The sequence is: **record → triage → show → resolve → add pattern**. This cycle builds institutional knowledge with every incident.
 
 ## Stats and Health Metrics
 
-`paradigm_sentinel_stats` provides operational intelligence for a given time period: total incidents, open vs resolved counts, incidents by environment and day, pattern effectiveness (which patterns resolve most incidents vs which recur), symbol hotspots (components with the highest incident rates), and resolution metrics (average time to resolve, pattern vs manual resolution rates).
+`paradigm_sentinel` (op `stats`) provides operational intelligence for a given time period: total incidents, open vs resolved counts, incidents by environment and day, pattern effectiveness (which patterns resolve most incidents vs which recur), symbol hotspots (components with the highest incident rates), and resolution metrics (average time to resolve, pattern vs manual resolution rates).
 
 The `symbolHealth` view shows per-symbol incident history — use it to identify which components need hardening or refactoring.
 

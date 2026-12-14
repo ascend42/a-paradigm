@@ -109,7 +109,7 @@ Captures the team's learned preferences, architectural decisions, and antipatter
   antipatterns.yaml   ← What NOT to do, and why
 ```
 
-AI agents check wisdom before implementing changes by calling `paradigm_wisdom_context`.
+AI agents check wisdom before implementing changes by calling `paradigm_wisdom` (op `context`).
 
 ### history/ — Implementation Timeline
 

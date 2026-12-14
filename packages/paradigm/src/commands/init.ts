@@ -567,7 +567,7 @@ ${existingNote}
 | \`paradigm_navigate\` | Orients agents to your project structure |
 | \`paradigm_ripple\` | Shows what breaks when you change a symbol |
 | \`paradigm_status\` | Health check for context coverage |
-| \`paradigm_aspect_check\` | Detects undocumented side effects |
+| \`paradigm_aspect\` (op \`check\`) | Detects undocumented side effects |
 | 30+ more | Full list: \`paradigm docs\` |
 
 ## Maintenance Contract

@@ -1052,9 +1052,9 @@ async function handleOrchestrateInline(
       agent.prompt +=
         `\n\n## Task tracking (v7 DAG)\n` +
         `Your DAG task-id is \`${taskId}\`. On start, call ` +
-        `\`paradigm_task_update({ id: "${taskId}", status: "in-progress" })\`; ` +
-        `when finished, call \`paradigm_task_done({ id: "${taskId}" })\` ` +
-        `(or \`paradigm_task_update\` → done) so the orchestration loop can settle.`;
+        `\`paradigm_task({op:'update', id: "${taskId}", status: "in-progress" })\`; ` +
+        `when finished, call \`paradigm_task({op:'done', id: "${taskId}" })\` ` +
+        `(or \`paradigm_task\` (op \`update\`) → done) so the orchestration loop can settle.`;
     }
   }
 
@@ -1201,7 +1201,7 @@ async function handleOrchestrateInline(
       steps: [
         {
           order: 1,
-          action: 'Call paradigm_captain_debrief',
+          action: 'Call paradigm_captain (op: debrief)',
           args: {
             orchestrationId: `${orchestrationId} (use the orchestrationId from this response)`,
             sessionSummary: '(summarize what was accomplished)',
@@ -1211,7 +1211,7 @@ async function handleOrchestrateInline(
         },
         {
           order: 2,
-          action: 'Take the sessionInsights from the debrief result and call paradigm_ambient_learn_postflight',
+          action: 'Take the sessionInsights from the debrief result and call paradigm_ambient (op: learn_postflight)',
           args: {
             sessionId: `${orchestrationId} (use the orchestrationId from this response)`,
             context: '(pass the sessionInsights object from the debrief result here)',
@@ -1264,12 +1264,12 @@ async function handleOrchestrateInline(
       enabled: true,
       orchestrationThread,
       instructions: [
-        'After each agent completes, call paradigm_symphony_send to report progress. This makes the work visible in Conductor.',
+        'After each agent completes, call paradigm_symphony (op: send) to report progress. This makes the work visible in Conductor.',
         'Use intent "context" for analysis, "proposal" for recommendations, "decision" for decisions made',
         `Set threadRoot to "${orchestrationThread}" so all contributions are in one thread`,
         'Include the symbols array from the agent relay output',
       ],
-      perAgentInstruction: `When each agent finishes, run: paradigm_symphony_send threadId="${orchestrationThread}" intent="task-complete" text="[agentName] Summary of completed work" symbols=[touched symbols]`,
+      perAgentInstruction: `When each agent finishes, run: paradigm_symphony (op: send) threadId="${orchestrationThread}" intent="task-complete" text="[agentName] Summary of completed work" symbols=[touched symbols]`,
       exampleCall: {
         intent: 'context',
         text: '[architect] Rate limiter should be placed before ^authenticated gate to prevent unauthenticated flood',
@@ -1517,7 +1517,7 @@ async function handleAgentPrompt(
   if (rosterForPrompt && !rosterForPrompt.includes(agentName)) {
     const text = JSON.stringify({
       warning: `Agent "${agentName}" is not on this project's roster`,
-      suggestion: `Run paradigm_agent_activate id="${agentName}" to add it, or check .paradigm/roster.yaml`,
+      suggestion: `Run paradigm_agent (op: activate) id="${agentName}" to add it, or check .paradigm/roster.yaml`,
       activeRoster: rosterForPrompt,
     }, null, 2);
     trackToolCall(text.length, 'paradigm_agent_prompt');

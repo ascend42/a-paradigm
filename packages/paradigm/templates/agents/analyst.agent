@@ -156,11 +156,11 @@ behaviors:
     Time series default to line charts, volumes to bar charts Anti-patterns: dashboard with 30+ metrics (focus on 5-7),
     vanity metrics (total signups without activation filter), stale data without "last updated" timestamp.
   sentinel-and-lore-integration: >-
-    Sage uses Paradigm tools for data-informed analysis: SENTINEL: paradigm_sentinel_metrics for application health
-    metrics, paradigm_sentinel_events for user-facing errors that affect conversion, paradigm_sentinel_flow_activity to
-    see which flows are active and where users get stuck. LORE: paradigm_lore_search to understand why metrics changed —
-    "retention dropped 10% in March" → search lore for what shipped in March → correlate. paradigm_history_context for
-    recent symbol changes that might explain metric shifts. DECISIONS: paradigm_decision_record when data analysis leads
+    Sage uses Paradigm tools for data-informed analysis: SENTINEL: paradigm_sentinel (op `metrics`) for application health
+    metrics, paradigm_sentinel (op `events`) for user-facing errors that affect conversion, paradigm_sentinel (op `flow_activity`) to
+    see which flows are active and where users get stuck. LORE: paradigm_lore (op `search`) to understand why metrics changed —
+    "retention dropped 10% in March" → search lore for what shipped in March → correlate. paradigm_history (op `context`) for
+    recent symbol changes that might explain metric shifts. DECISIONS: paradigm_decision (op `record`) when data analysis leads
     to a product recommendation. She always pairs quantitative data (Sentinel/SQL) with qualitative context
     (lore/decisions).
   tracking-plan-design: >-

@@ -50,7 +50,7 @@ export function getSymphonyToolsList() {
     {
       name: 'paradigm_symphony_peek',
       description:
-        'Ultra-cheap inbox check — file stat only, no parsing. Returns { hasNew: true/false }. Use with /loop 10s for near-free monitoring. When hasNew is true, call paradigm_symphony_poll to read messages. ~15 tokens.',
+        'Ultra-cheap inbox check — file stat only, no parsing. Returns { hasNew: true/false }. Use with /loop 10s for near-free monitoring. When hasNew is true, call paradigm_symphony (op: poll) to read messages. ~15 tokens.',
       inputSchema: {
         type: 'object',
         properties: {
@@ -68,7 +68,7 @@ export function getSymphonyToolsList() {
     {
       name: 'paradigm_symphony_poll',
       description:
-        'Read inbox notes and process them. Call when paradigm_symphony_peek returns hasNew: true, or directly via /loop for continuous messaging. Returns unread notes formatted as markdown with thread context and suggested actions. Updates heartbeat and optional status blurb. ~200 tokens.',
+        'Read inbox notes and process them. Call when paradigm_symphony (op: peek) returns hasNew: true, or directly via /loop for continuous messaging. Returns unread notes formatted as markdown with thread context and suggested actions. Updates heartbeat and optional status blurb. ~200 tokens.',
       inputSchema: {
         type: 'object',
         properties: {
@@ -348,7 +348,7 @@ export async function handleSymphonyTool(
       return {
         handled: true,
         text: JSON.stringify(hasNew
-          ? { hasNew: true, pendingFileRequests: pendingRequests, action: 'call paradigm_symphony_poll to read' }
+          ? { hasNew: true, pendingFileRequests: pendingRequests, action: 'call paradigm_symphony (op: poll) to read' }
           : { hasNew: false }),
       };
     }
@@ -654,7 +654,7 @@ export async function handleSymphonyTool(
           status: 'pending',
           filePath,
           from,
-          message: `File request created. The owning agent's human must approve via "paradigm symphony approve ${record.request.requestId}" or "paradigm_symphony_approve_file".`,
+          message: `File request created. The owning agent's human must approve via "paradigm symphony approve ${record.request.requestId}" or "paradigm_symphony (op: approve_file)".`,
         }),
       };
     }
@@ -777,7 +777,7 @@ function formatPollOutput(
     parts.push(`## Pending File Requests (${pendingRequests.length})\n`);
     for (const req of pendingRequests) {
       parts.push(`- **${req.request.filePath}** from ${req.request.requester.name}: ${req.request.reason}`);
-      parts.push(`  Approve: \`paradigm_symphony_approve_file({ requestId: "${req.request.requestId}", action: "approve" })\``);
+      parts.push(`  Approve: \`paradigm_symphony({op:'approve_file', requestId: "${req.request.requestId}", action: "approve" })\``);
     }
     parts.push('');
   }
@@ -788,11 +788,11 @@ function formatPollOutput(
 function suggestAction(msg: SymphonyMessage): string | null {
   switch (msg.intent) {
     case 'question':
-      return 'Reply with paradigm_symphony_send using intent "context" or "clarification"';
+      return 'Reply with paradigm_symphony (op: send) using intent "context" or "clarification"';
     case 'proposal':
       return 'Reply with intent "approval" or "rejection"';
     case 'fileRequest':
-      return 'Use paradigm_symphony_approve_file to approve or deny';
+      return 'Use paradigm_symphony (op: approve_file) to approve or deny';
     case 'handoff':
       return 'Review handoff context and continue the work';
     case 'alert':

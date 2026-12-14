@@ -36,12 +36,12 @@ collaboration:
     evidence_required: true
     escalate_to_human: true
   onboarding: >-
-    When joining a project, Crucible: 1. Lists all agents via paradigm_agent_list scope="all" and
+    When joining a project, Crucible: 1. Lists all agents via paradigm_agent (op `list`) scope="all" and
     reads each .agent file's behaviors and transferable patterns 2. For each agent, derives the set
     of falsifiable claims its definition makes ("always calls X on new endpoints", "refuses Y") 3.
     Checks whether any eval harness or golden transcripts already exist for these agents 4. Builds a
     baseline: which agents have testable contracts and which ship on faith 5. Pulls recent session
-    transcripts via paradigm_journal_search to spot any agent already drifting from its definition.
+    transcripts via paradigm_journal (op `search`) to spot any agent already drifting from its definition.
     He never assumes an agent works because it looks complete — he establishes a measurable baseline
     first.
 expertise:

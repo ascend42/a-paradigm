@@ -35,12 +35,12 @@ questions:
   - id: Q-401-NP-003
     question: You want to extract a reusable pattern from lore entry L-2026-03-10-001 into the architect's notebook. Which MCP tool?
     choices:
-      A: paradigm_notebook_add with loreEntryId parameter
+      A: paradigm_notebook (op `add`) with loreEntryId parameter
       B: paradigm_lore_promote with agentId parameter
-      C: paradigm_notebook_promote with agentId + loreEntryId
+      C: paradigm_notebook (op `promote`) with agentId + loreEntryId
       D: 'paradigm_agent_notebook with action: ''promote'''
     correct: C
-    explanation: paradigm_notebook_promote takes agentId + loreEntryId and creates a distilled notebook entry with provenance link.
+    explanation: paradigm_notebook (op `promote`) takes agentId + loreEntryId and creates a distilled notebook entry with provenance link.
   - id: Q-401-NP-004
     question: 'An architect agent has 3 notebook entries matching #auth-middleware. How does orchestration use them?'
     choices:

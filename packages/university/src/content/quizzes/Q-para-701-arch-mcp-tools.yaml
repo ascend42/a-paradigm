@@ -17,15 +17,15 @@ questions:
   - id: q1
     question: A developer wants to know which newly-added components are not yet assigned to any architectural tier. Which tool should they call, and which field in the response answers the question?
     choices:
-      A: paradigm_arch_diagram — the diagram visually shows unassigned nodes
-      B: paradigm_arch_status — check drift.unassigned for component symbols that exist in the index but are not in any tier
+      A: paradigm_graph (op `arch_diagram`) — the diagram visually shows unassigned nodes
+      B: paradigm_graph (op `arch_status`) — check drift.unassigned for component symbols that exist in the index but are not in any tier
       C: paradigm_status — it includes drift information in the main status response
-      D: paradigm_arch_status — check drift.missing_purpose for components not in any tier
+      D: paradigm_graph (op `arch_status`) — check drift.missing_purpose for components not in any tier
       E: paradigm_search — search for components with type "unassigned"
     correct: B
-    explanation: "paradigm_arch_status returns a drift object with two arrays. drift.unassigned contains component symbols that are indexed (documented) but not listed in any tier's components array — these are the newly-added components with no tier assignment. drift.missing_purpose is the inverse: components declared in arch.yaml that do not appear in the index. paradigm_arch_diagram renders the declared tiers but does not show drift; paradigm_status does not include arch.yaml drift."
+    explanation: "paradigm_graph (op `arch_status`) returns a drift object with two arrays. drift.unassigned contains component symbols that are indexed (documented) but not listed in any tier's components array — these are the newly-added components with no tier assignment. drift.missing_purpose is the inverse: components declared in arch.yaml that do not appear in the index. paradigm_graph (op `arch_diagram`) renders the declared tiers but does not show drift; paradigm_status does not include arch.yaml drift."
   - id: q2
-    question: A project does not have a `.paradigm/arch.yaml` file. A developer calls `paradigm_arch_status`. What happens?
+    question: A project does not have a `.paradigm/arch.yaml` file. A developer calls `paradigm_graph` (op `arch_status`). What happens?
     choices:
       A: The tool throws an error and the MCP session crashes
       B: The tool returns a JSON object with exists=false and a message explaining that arch.yaml was not found, with guidance on how to create it
@@ -37,15 +37,15 @@ questions:
   - id: q3
     question: An engineer wants to generate a Mermaid diagram to paste into a pull request description. Which of the following is the correct approach?
     choices:
-      A: Call paradigm_arch_status and extract the diagram field from the response
-      B: Call paradigm_arch_diagram — it returns a JSON object with a `diagram` field containing the Mermaid graph string, or use `paradigm arch diagram` from the CLI
-      C: Call paradigm_arch_status with format="mermaid" to get the diagram
+      A: Call paradigm_graph (op `arch_status`) and extract the diagram field from the response
+      B: Call paradigm_graph (op `arch_diagram`) — it returns a JSON object with a `diagram` field containing the Mermaid graph string, or use `paradigm arch diagram` from the CLI
+      C: Call paradigm_graph (op `arch_status`) with format="mermaid" to get the diagram
       D: Manually write the Mermaid diagram by reading arch.yaml — the tools do not generate diagrams
-      E: Call paradigm_arch_diagram with output="clipboard" to copy it automatically
+      E: Call paradigm_graph (op `arch_diagram`) with output="clipboard" to copy it automatically
     correct: B
-    explanation: "paradigm_arch_diagram is the dedicated diagram tool. It returns {\"format\": \"mermaid\", \"diagram\": \"graph TD\\n  ...\"} where the diagram field is the Mermaid string ready for copy-paste. The CLI equivalent is `paradigm arch diagram` — on macOS, piping to `pbcopy` copies it to the clipboard. paradigm_arch_status does not include a diagram field; it focuses on tier metadata and drift. There is no `format` parameter on paradigm_arch_status."
+    explanation: "paradigm_graph (op `arch_diagram`) is the dedicated diagram tool. It returns {\"format\": \"mermaid\", \"diagram\": \"graph TD\\n  ...\"} where the diagram field is the Mermaid string ready for copy-paste. The CLI equivalent is `paradigm arch diagram` — on macOS, piping to `pbcopy` copies it to the clipboard. paradigm_graph (op `arch_status`) does not include a diagram field; it focuses on tier metadata and drift. There is no `format` parameter on paradigm_graph (op `arch_status`)."
   - id: q4
-    question: "A project has `.paradigm/arch.yaml`. An agent calls `paradigm_arch_status` and receives `drift.clean: false` with `drift.unassigned` containing 5 symbols and `drift.missing_purpose` containing 2 symbols. What is the correct interpretation?"
+    question: "A project has `.paradigm/arch.yaml`. An agent calls `paradigm_graph` (op `arch_status`) and receives `drift.clean: false` with `drift.unassigned` containing 5 symbols and `drift.missing_purpose` containing 2 symbols. What is the correct interpretation?"
     choices:
       A: The build is blocked — drift.clean must be true before deployment
       B: 5 components are in the index but not assigned to any tier; 2 components are declared in arch.yaml tiers but do not appear in the index. Neither condition blocks anything — this is advisory information.

@@ -165,9 +165,9 @@ signals:
 
 Before writing any implementation code, validate the Paradigm definitions:
 
-1. `paradigm_purpose_validate` — Checks the .purpose file for schema errors.
-2. `paradigm_flow_check` — Verifies the flow references valid components.
-3. `paradigm_aspect_check` — Confirms aspect anchors are valid for applied aspects.
+1. `paradigm_purpose` (op `validate`) — Checks the .purpose file for schema errors.
+2. `paradigm_flow` (op `check`) — Verifies the flow references valid components.
+3. `paradigm_aspect` (op `check`) — Confirms aspect anchors are valid for applied aspects.
 4. `paradigm_ripple` — Shows what existing code is affected by the new components.
 
 ## The Pattern
