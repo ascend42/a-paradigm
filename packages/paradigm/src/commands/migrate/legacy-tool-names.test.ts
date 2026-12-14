@@ -3,7 +3,7 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import * as yaml from 'js-yaml';
-import { migrateLegacyToolNames, scanLegacyToolNameFiles } from './legacy-tool-names.js';
+import { legacyPermissionEntries, migrateLegacyToolNames, scanLegacyToolNameFiles } from './legacy-tool-names.js';
 import { migrations } from './migrations.js';
 
 // detector.ts reads ../package.json, which resolves only from dist/ (bundled).
@@ -26,6 +26,8 @@ const CLAUDE = [
   '',
 ].join('\n');
 
+const SETTINGS = JSON.stringify({ permissions: { allow: ['mcp__paradigm__paradigm_lore_record', 'mcp__paradigm__paradigm_lore_search', 'Bash(ls)'], deny: ['mcp__plugin_paradigm_paradigm__paradigm_plugin_check'] } }, null, 2);
+
 beforeEach(() => {
   root = fs.mkdtempSync(path.join(os.tmpdir(), 'legacy-tool-names-'));
   w('.paradigm/config.yaml', 'version: "2.0"\n');
@@ -35,7 +37,7 @@ beforeEach(() => {
   w('.paradigm/protocols/p.yaml', 'steps:\n  - tool: paradigm_lore_record\n');
   w('.paradigm/agents/a.agent', 'prompt: |\n  Call paradigm_wisdom_context first.\n');
   w('CLAUDE.md', CLAUDE);
-  w('.claude/settings.json', JSON.stringify({ permissions: { allow: ['mcp__paradigm__paradigm_lore_record', 'mcp__paradigm__paradigm_lore_search', 'Bash(ls)'] } }, null, 2));
+  w('.claude/settings.json', SETTINGS);
   w('docs/other.md', 'paradigm_lore_record in an unrelated doc\n');
 });
 afterEach(() => fs.rmSync(root, { recursive: true, force: true }));
@@ -45,7 +47,7 @@ describe('legacy-tool-names migration', () => {
     const before = r('.paradigm/habits.yaml');
     const res = migrateLegacyToolNames(root, { dryRun: true });
     expect(res.changes.map(c => c.file).sort()).toEqual([
-      '.claude/commands/c.md', '.claude/settings.json', '.claude/skills/s/SKILL.md',
+      '.claude/commands/c.md', '.claude/skills/s/SKILL.md',
       '.paradigm/agents/a.agent', '.paradigm/habits.yaml', '.paradigm/protocols/p.yaml', 'CLAUDE.md',
     ]);
     expect(res.backupDir).toBeNull();
@@ -63,7 +65,8 @@ describe('legacy-tool-names migration', () => {
     expect(habits.habits[0].tools[0]).toBe('paradigm_lore.record');
     expect(habits.habits[0].note).toBe('call paradigm_lore.record');
     expect(yaml.load(r('.paradigm/protocols/p.yaml'))).toEqual({ steps: [{ tool: "paradigm_lore({op:'record'})" }] });
-    expect(JSON.parse(r('.claude/settings.json')).permissions.allow).toEqual(['mcp__paradigm__paradigm_lore', 'Bash(ls)']);
+    // settings permissions are never rewritten (a family entry would widen the grant)
+    expect(r('.claude/settings.json')).toBe(SETTINGS);
     expect(r('docs/other.md')).toContain('paradigm_lore_record');
     // backups hold the originals
     expect(res.backupDir).toMatch(/^\.paradigm\/backups\/legacy-tool-names-/);
@@ -92,5 +95,33 @@ describe('legacy-tool-names migration', () => {
     expect(r('.claude/commands/c.md')).toBe('Run paradigm_task_create.\n');
     expect((await step.apply(root, {})).status).toBe('applied');
     expect((await step.check(root)).needed).toBe(false);
+  });
+
+  it('leaves settings files untouched even when they are the only hits, and reports them with the widening note', async () => {
+    for (const f of ['.paradigm/habits.yaml', '.claude/skills/s/SKILL.md', '.claude/commands/c.md', '.paradigm/protocols/p.yaml', '.paradigm/agents/a.agent', 'CLAUDE.md']) fs.rmSync(path.join(root, f));
+    w('.claude/settings.local.json', SETTINGS);
+    expect(scanLegacyToolNameFiles(root)).toEqual([]);
+    const res = migrateLegacyToolNames(root);
+    expect(res.changes).toEqual([]);
+    expect(r('.claude/settings.json')).toBe(SETTINGS);
+    expect(r('.claude/settings.local.json')).toBe(SETTINGS);
+    const perms = legacyPermissionEntries(root);
+    expect(perms.map(p => `${p.file}:${p.list}:${p.entry}`)).toEqual([
+      '.claude/settings.json:allow:mcp__paradigm__paradigm_lore_record',
+      '.claude/settings.json:allow:mcp__paradigm__paradigm_lore_search',
+      '.claude/settings.json:deny:mcp__plugin_paradigm_paradigm__paradigm_plugin_check',
+      '.claude/settings.local.json:allow:mcp__paradigm__paradigm_lore_record',
+      '.claude/settings.local.json:allow:mcp__paradigm__paradigm_lore_search',
+      '.claude/settings.local.json:deny:mcp__plugin_paradigm_paradigm__paradigm_plugin_check',
+    ]);
+    const rec = perms[0];
+    expect(rec.familyEntry).toBe('mcp__paradigm__paradigm_lore');
+    expect(rec.alsoAllows).toContain('search');
+    expect(rec.alsoAllows).not.toContain('record');
+    expect(rec.note).toMatch(/^mcp__paradigm__paradigm_lore_record → the new name is mcp__paradigm__paradigm_lore, which also allows ops: .*search.*; add it yourself if you want that$/);
+    const step = migrations.find(m => m.id === 'legacy-tool-names')!;
+    const check = await step.check(root);
+    expect(check.needed).toBe(false);
+    expect(check.details?.join('\n')).toContain('(not rewritten): mcp__paradigm__paradigm_lore_record → the new name is mcp__paradigm__paradigm_lore');
   });
 });

@@ -605,11 +605,13 @@ const legacyToolNames: MigrationStep = {
   category: 'format',
   auto: true,
   async check(rootDir) {
-    const { scanLegacyToolNameFiles } = await import('./legacy-tool-names.js');
+    const { scanLegacyToolNameFiles, legacyPermissionEntries } = await import('./legacy-tool-names.js');
     const changes = scanLegacyToolNameFiles(rootDir);
+    // Settings permissions are never rewritten (a family entry grants every op); listed for the user to decide.
+    const perms = legacyPermissionEntries(rootDir).map(p => `${p.file} ${p.list} (not rewritten): ${p.note}`);
     return changes.length > 0
-      ? { needed: true, reason: `${changes.length} file(s) name legacy tools`, details: changes.map(c => `${c.file} (${c.count})`) }
-      : { needed: false, reason: 'No legacy tool names in project files' };
+      ? { needed: true, reason: `${changes.length} file(s) name legacy tools`, details: [...changes.map(c => `${c.file} (${c.count})`), ...perms] }
+      : { needed: false, reason: 'No legacy tool names in project files', ...(perms.length ? { details: perms } : {}) };
   },
   async apply(rootDir, opts) {
     const { migrateLegacyToolNames } = await import('./legacy-tool-names.js');

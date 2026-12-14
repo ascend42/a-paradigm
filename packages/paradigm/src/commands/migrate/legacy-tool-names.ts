@@ -6,7 +6,13 @@
  * Surfaces: .paradigm/habits* (file or dir), .paradigm/protocols/**,
  * .paradigm/agents/**, .claude/skills/**, .claude/commands/**, CLAUDE.md and
  * AGENTS.md (outside the `paradigm:begin/end` managed region, which
- * `paradigm sync` owns), and .claude/settings{,.local}.json permission lists.
+ * `paradigm sync` owns).
+ *
+ * NEVER rewritten: .claude/settings{,.local}.json. Claude Code permissions
+ * cannot target an op, so `mcp__paradigm__paradigm_lore_record` →
+ * `mcp__paradigm__paradigm_lore` would silently widen a one-op grant to the
+ * whole family (delete included). legacyPermissionEntries() reports them
+ * with the widening note instead; the user decides.
  *
  * Safe: each changed file is copied to .paradigm/backups/legacy-tool-names-<ts>/
  * before it is written. Idempotent: a second run finds nothing to change.
@@ -16,7 +22,8 @@ import * as fs from 'fs';
 import * as path from 'path';
 import * as yaml from 'js-yaml';
 // Relative-path import into bundled paradigm-mcp source (same pattern as legacy-names-audit).
-import { rewriteLegacyToolNames, type LegacyRewriteOptions } from '../../../../paradigm-mcp/src/tools/legacy-tool-rewrite.js';
+import { rewriteLegacyToolNames, renamedLegacyTools, type LegacyRewriteOptions } from '../../../../paradigm-mcp/src/tools/legacy-tool-rewrite.js';
+import { LEGACY_TOOL_MAP } from '../../../../paradigm-mcp/src/tools/legacy-tool-map.js';
 
 export interface LegacyFileChange {
   /** Project-relative path */
@@ -102,31 +109,9 @@ function rewriteOutsideRegion(text: string): { text: string; count: number } {
   return { text: out.join('\n'), count };
 }
 
-/** settings.json: rewrite permission entries only, dedupe, keep the rest. */
-function rewriteSettings(text: string): { text: string; count: number } {
-  let json: Record<string, unknown>;
-  try { json = JSON.parse(text); } catch { return { text, count: 0 }; }
-  const perms = json.permissions as Record<string, unknown> | undefined;
-  if (!perms || typeof perms !== 'object') return { text, count: 0 };
-  let count = 0;
-  for (const key of ['allow', 'deny', 'ask']) {
-    const list = perms[key];
-    if (!Array.isArray(list)) continue;
-    const next = list.map((s) => {
-      if (typeof s !== 'string') return s;
-      const r = rewriteLegacyToolNames(s);
-      count += Object.values(r.replaced).reduce((a, b) => a + b, 0);
-      return r.text;
-    });
-    perms[key] = [...new Set(next)];
-  }
-  return count === 0 ? { text, count } : { text: JSON.stringify(json, null, 2) + '\n', count };
-}
-
 function rewriteFile(abs: string, rel: string): { text: string; count: number } | null {
   let text: string;
   try { text = fs.readFileSync(abs, 'utf8'); } catch { return null; }
-  if (/^\.claude\/settings(\.local)?\.json$/.test(rel)) return rewriteSettings(text);
   if (rel === 'CLAUDE.md' || rel === 'AGENTS.md') return rewriteOutsideRegion(text);
   if (/\.json$/i.test(rel)) return null; // other JSON: leave alone
   if (YAML_EXT.test(rel)) return rewriteYaml(text);
@@ -140,8 +125,6 @@ export function scanLegacyToolNameFiles(rootDir: string): LegacyFileChange[] {
     ...treeFiles(rootDir),
     path.join(rootDir, 'CLAUDE.md'),
     path.join(rootDir, 'AGENTS.md'),
-    path.join(rootDir, '.claude', 'settings.json'),
-    path.join(rootDir, '.claude', 'settings.local.json'),
   ];
   const seen = new Set<string>();
   const out: LegacyFileChange[] = [];
@@ -169,4 +152,55 @@ export function migrateLegacyToolNames(rootDir: string, opts: { dryRun?: boolean
   }
   for (const c of changes) fs.writeFileSync(path.join(rootDir, c.file), c.next, 'utf8');
   return { changes, backupDir: path.relative(rootDir, backupDir).split(path.sep).join('/'), dryRun: false };
+}
+
+export interface LegacyPermissionEntry {
+  /** Project-relative settings file */
+  file: string;
+  /** The allow/deny/ask list it sits in */
+  list: 'allow' | 'deny' | 'ask';
+  /** The entry as written, e.g. mcp__paradigm__paradigm_lore_record */
+  entry: string;
+  /** Family-level entry it would become, e.g. mcp__paradigm__paradigm_lore */
+  familyEntry: string;
+  /** The op this entry grants (absent for folded anchors) */
+  op?: string;
+  /** Other ops the family-level entry would ALSO allow */
+  alsoAllows: string[];
+  /** Human line with the widening note */
+  note: string;
+}
+
+/**
+ * Legacy names in .claude/settings{,.local}.json permission lists. Read-only:
+ * these are reported, never rewritten (a family entry grants every op).
+ */
+export function legacyPermissionEntries(rootDir: string): LegacyPermissionEntry[] {
+  const renamed = renamedLegacyTools();
+  const out: LegacyPermissionEntry[] = [];
+  for (const name of ['settings.json', 'settings.local.json']) {
+    const abs = path.join(rootDir, '.claude', name);
+    let perms: Record<string, unknown> | undefined;
+    try { perms = JSON.parse(fs.readFileSync(abs, 'utf8'))?.permissions; } catch { continue; }
+    if (!perms || typeof perms !== 'object') continue;
+    for (const list of ['allow', 'deny', 'ask'] as const) {
+      const entries = perms[list];
+      if (!Array.isArray(entries)) continue;
+      for (const entry of entries) {
+        if (typeof entry !== 'string') continue;
+        const m = entry.match(/^(mcp__\S*?__)?(paradigm_[a-z0-9_]+)$/);
+        const t = m ? renamed[m[2]] : undefined;
+        if (!m || !t) continue;
+        const familyEntry = `${m[1] ?? ''}${t.tool}`;
+        const familyOps = Object.values(LEGACY_TOOL_MAP).filter(x => x.tool === t.tool && x.op).map(x => x.op!);
+        const alsoAllows = familyOps.filter(op => op !== t.op);
+        const scope = alsoAllows.length > 0 ? `which also allows ops: ${alsoAllows.join(', ')}` : `which allows the whole ${t.tool} tool`;
+        out.push({
+          file: `.claude/${name}`, list, entry, familyEntry, op: t.op, alsoAllows,
+          note: `${entry} → the new name is ${familyEntry}, ${scope}; add it yourself if you want that`,
+        });
+      }
+    }
+  }
+  return out;
 }
