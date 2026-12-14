@@ -205,8 +205,8 @@ export const DEFAULT_SYMBOL_SYSTEM: SymbolSystem = {
 export const DEFAULT_CONVENTIONS: string[] = [
   'Use kebab-case for all symbol IDs (feature-name, not featureName)',
   'Document flows when logic spans 3+ components',
-  'Reference related items using symbol prefixes (@ # $ % ~ ^ ! ?)',
-  'Add descriptions to all features and gates',
+  'Reference related items using symbol prefixes (# $ ^ ! ~)',
+  'Add descriptions to all components and gates',
   'Update .purpose files when changing feature behavior',
   'Keep gates minimal - one responsibility per gate',
   'Use signals for side effects, not direct state mutations'
@@ -237,14 +237,13 @@ export function getDefaultParadigmConfig(projectName: string): ParadigmConfig {
       'how-to-use': [
         'Check .purpose files in directories for context before making changes',
         'Run `paradigm status` to see the project symbol index',
-        'Run `paradigm visualize` to explore the Dreamscape',
-        'Reference symbols using prefixes: @feature #component ^gate',
-        'Attach an image and say "paradigm scan" to map UI to code'
+        'Reference symbols using prefixes: #component ^gate !signal $flow ~aspect',
+        'Run `paradigm probe` with screenshots to map UI to code'
       ],
       'update-rules': [
         'When adding a feature, create/update the nearest .purpose file',
         'When adding authorization, update portal.yaml',
-        'When exploring ideas, add to .premise or use ?symbol prefix',
+        'When exploring ideas, use [idea] tag on any symbol',
         'Always update references when renaming symbols'
       ]
     },

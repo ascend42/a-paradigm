@@ -124,13 +124,12 @@ function generateConfigFromAnswers(answers: SetupAnswers, projectName: string): 
       'how-to-use': [
         'Check .purpose files in directories before making changes',
         'Run `paradigm status` to see all symbols in the project',
-        'Run `paradigm visualize` to explore the Dreamscape',
-        'Reference symbols using @ # $ % ~ ^ ! ? prefixes'
+        'Reference symbols using # $ ^ ! ~ prefixes'
       ],
       'update-rules': [
         'When adding a feature, create/update the nearest .purpose file',
         'When adding authorization, update portal.yaml',
-        'When exploring ideas, add to .premise with ? prefix',
+        'When exploring ideas, use [idea] tag on any symbol',
         'Run `paradigm cursorrules` after updating .paradigm'
       ]
     },
@@ -393,6 +392,6 @@ export async function setupCommand(targetPath: string | undefined, options: Setu
   console.log(chalk.white('\nNext steps:'));
   console.log(chalk.gray('  1. ') + 'Review and customize ' + chalk.cyan('.paradigm'));
   console.log(chalk.gray('  2. ') + 'Edit ' + chalk.cyan('.purpose') + ' to define your project context');
-  console.log(chalk.gray('  3. ') + 'Run ' + chalk.cyan('paradigm visualize') + ' to open the Dreamscape');
+  console.log(chalk.gray('  3. ') + 'Run ' + chalk.cyan('paradigm status') + ' to see the project symbol index');
   console.log(chalk.gray('  4. ') + 'Run ' + chalk.cyan('paradigm cursorrules') + ' after changes to regenerate\n');
 }

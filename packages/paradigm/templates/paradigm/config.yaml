@@ -5,11 +5,12 @@ version: "1.0"
 project: "{{PROJECT_NAME}}"
 
 # Discipline - helps AI understand your domain and applies discipline-specific defaults
-# Options: web, backend, fullstack, api, cli, ml, mobile, game, embedded, devops, data, library, monorepo, custom
-# Set to 'auto' for auto-detection from project structure (resolved at init time)
+# Options: auto, web, backend, fullstack, api, cli, ml, mobile, game, embedded, devops, data, library, monorepo, custom
+# Set to 'auto' for auto-detection from project structure (resolved at init time;
+# it stays 'auto' when nothing is detected). The stack preset (`--stack`, or
+# auto-detected) shapes logging.symbol-mapping and purpose-required at init.
 # See specs/disciplines.md for symbol interpretations per discipline
 discipline: auto  # auto-detect from project structure
-# stack: auto     # framework preset (e.g., nextjs, fastapi, swift-ios) — auto-detected
 
 # Guidelines for AI agents working in this codebase
 agent-guidelines:

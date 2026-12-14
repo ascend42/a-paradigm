@@ -1,4 +1,6 @@
 import { describe, it, expect } from 'vitest';
+import * as fs from 'fs';
+import * as path from 'path';
 import {
   parseParadigmConfig,
   serializeParadigmConfig,
@@ -262,5 +264,81 @@ project: warpline-test
     const result = validateConfig(`${base}integrations:\n  warpline:\n    guidance: always\n`);
     expect(result.valid).toBe(false);
     expect(result.errors.some(e => e.includes('integrations.warpline.guidance'))).toBe(true);
+  });
+});
+
+describe('config-schema keys Paradigm reads (cleanup audit)', () => {
+  const base = `
+version: "1.0"
+project: read-keys-test
+`;
+  it('accepts drift, ambient, mcp, rune, orchestration, scan, graph and context.tiers without warnings', () => {
+    const content = `${base}drift:
+  auto-heal-threshold: 0.85
+  suggest-threshold: 0.7
+ambient:
+  nomination-ttl-days: 7
+  debate-ttl-days: 14
+mcp:
+  tools:
+    enable: [paradigm_lore]
+    legacy_listing: false
+rune:
+  promotion:
+    state: snoozed
+    snoozed_until: 2026-12-21
+    snooze_count: 1
+    opted_in_level: null
+orchestration:
+  budget:
+    max_tokens: 500000
+    max_cost_usd: 5
+    warn_at_percent: 80
+  agent_limits:
+    builder:
+      maxTokens: 100000
+scan:
+  visualTagMappings:
+    button: ['#button']
+graph:
+  auto-generate: false
+context:
+  tiers:
+    hot-threshold: 10
+    warm-threshold: 3
+`;
+    const result = validateConfig(content);
+    expect(result.errors).toEqual([]);
+    expect(result.warnings).toEqual([]);
+  });
+
+  it('rejects a non-numeric drift threshold', () => {
+    const result = validateConfig(`${base}drift:\n  suggest-threshold: high\n`);
+    expect(result.valid).toBe(false);
+    expect(result.errors.some(e => e.includes('drift.suggest-threshold'))).toBe(true);
+  });
+
+  it('accepts discipline: auto, the value the shipped template uses', () => {
+    const result = validateConfig(`${base}discipline: auto\n`);
+    expect(result.errors).toEqual([]);
+  });
+
+  it('the shipped config template validates with no errors', () => {
+    const tpl = fs.readFileSync(path.join(__dirname, '..', '..', 'templates', 'paradigm', 'config.yaml'), 'utf8')
+      .replace('{{PROJECT_NAME}}', 'tpl');
+    const result = validateConfig(tpl);
+    expect(result.errors).toEqual([]);
+  });
+
+  it('warns on `features`, which nothing reads', () => {
+    const result = validateConfig(`${base}features:\n  x: true\n`);
+    expect(result.warnings).toContain('Unrecognized config key: "features"');
+  });
+
+  it('the default config carries no removed-feature guidance', () => {
+    const text = JSON.stringify(getDefaultParadigmConfig('demo'));
+    for (const stale of ['visualize', 'Dreamscape', '@feature', '?symbol', 'paradigm scan', '.premise']) {
+      expect(text).not.toContain(stale);
+    }
   });
 });
