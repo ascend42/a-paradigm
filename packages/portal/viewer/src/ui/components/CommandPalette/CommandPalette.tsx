@@ -55,17 +55,17 @@ export function CommandPalette() {
     // General commands
     cmds.push({
       label: 'Get full constellation',
-      cmd: 'paradigm constellation --format json',
+      cmd: 'paradigm util constellation --format json',
       description: 'Regenerate symbol graph',
     });
     cmds.push({
       label: 'Show beacon (quick overview)',
-      cmd: 'paradigm beacon --json',
+      cmd: 'paradigm util beacon --json',
       description: 'Get project orientation',
     });
     cmds.push({
       label: 'Show thread (session context)',
-      cmd: 'paradigm thread --json',
+      cmd: 'paradigm util thread --json',
       description: 'See previous session activity',
     });
     cmds.push({

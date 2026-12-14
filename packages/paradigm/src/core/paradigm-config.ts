@@ -38,7 +38,7 @@ export interface ParadigmConfig {
   /**
    * Visual-discovery configuration (canonical key in v2+ templates and the
    * Zod schema). The Horizon→Paradigm migration renamed `scan` → `probe`
-   * (see `commands/upgrade.ts` content rewriter). New code MUST read `probe`;
+   * (the old `paradigm migrate --from-horizon` rewriter, removed in 8.3.0). New code MUST read `probe`;
    * `scan?` is retained below only for legacy in-memory configs that have
    * not yet been re-serialized.
    */

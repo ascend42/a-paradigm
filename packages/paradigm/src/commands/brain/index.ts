@@ -273,7 +273,7 @@ export async function scanCommand(options: BrainCliOptions = {}): Promise<void> 
     kv('Links to code', `${links.length} (${stale.length} out of date)`);
     for (const l of stale) dim(`    ${l.relpath} → ${l.target} no longer exists`);
     if (unknown.length) {
-      dim(`    ${unknown.length === 1 ? '1 link' : `${unknown.length} links`} to code couldn't be checked — the code index is missing or out of date. Run \`paradigm index\` in that project.`);
+      dim(`    ${unknown.length === 1 ? '1 link' : `${unknown.length} links`} to code couldn't be checked — the code index is missing or out of date. Run \`paradigm reindex\` in that project.`);
     }
   }
 }

@@ -7,7 +7,7 @@
 # stdout is added to the agent's context. Rate-limited to once per session
 # (.paradigm/.hook-health-warned). Also trims the ring to its cap, and on a
 # fresh clone (no generated scan-index.json / navigator.yaml) starts a detached
-# `paradigm index` rebuild.
+# `paradigm reindex` rebuild.
 #
 # Hook type: SessionStart. Contract: always exit 0; fail open.
 
@@ -32,12 +32,12 @@ fi
 # Fresh clone: the generated indexes are gitignored (#session-markers-gitignore),
 # so readers that load them from disk (loop-files, workspace-loader, protocol
 # health, the lore timeline) find nothing until something rebuilds them. When
-# scan-index.json or navigator.yaml is missing, run `paradigm index` (the
+# scan-index.json or navigator.yaml is missing, run `paradigm reindex` (the
 # project's own CLI, then PATH; paradigm-resolve.sh) FULLY detached: a
 # background child holding this hook's pipes would stall the session start.
 if [ ! -f "$ROOT/.paradigm/scan-index.json" ] || [ ! -f "$ROOT/.paradigm/navigator.yaml" ]; then
   if command -v _pm_resolve_paradigm >/dev/null 2>&1 && _pm_resolve_paradigm "$ROOT"; then
-    ( cd "$ROOT" && $PARADIGM_BIN index --quiet ) </dev/null >/dev/null 2>&1 &
+    ( cd "$ROOT" && $PARADIGM_BIN reindex --quiet ) </dev/null >/dev/null 2>&1 &
   fi
 fi
 

@@ -38,7 +38,7 @@ import type { IsolatedSymbol } from '@a-company/premise-core';
 /**
  * References the stale-references check never flags: Paradigm's own generated
  * state (GENERATED_STATE, relative to .paradigm/) and the probe index that
- * `paradigm index` writes. Generated instruction files may point at these
+ * `paradigm reindex` writes. Generated instruction files may point at these
  * before the first reindex (T-2026-12-13-001).
  */
 const REGENERABLE_REFS: ReadonlySet<string> = new Set([
@@ -176,7 +176,7 @@ async function checkStaleReferences(rootDir: string): Promise<ContextAuditResult
       if (cleaned.startsWith('paradigm://')) continue; // MCP resources
       if (cleaned.startsWith('node_modules/')) continue;
       // Paradigm's own regenerable artifacts (git-ignored, rebuilt by reindex or
-      // `paradigm index`): a fresh clone or a fresh shift has none yet, so a
+      // `paradigm reindex`): a fresh clone or a fresh shift has none yet, so a
       // reference to one is not stale.
       if (REGENERABLE_REFS.has(cleaned)) continue;
       if (checked.has(cleaned)) continue;

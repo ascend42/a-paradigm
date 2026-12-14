@@ -11,7 +11,7 @@ components:
     tests:
       - packages/paradigm/src/commands/compliance.test.ts
   reindex-command:
-    description: 'paradigm reindex [path] [--json] [-q] (reindex/index.ts): the CLI form of the MCP tool paradigm_reindex. Calls the same rebuildStaticFiles and prints the same compact summary (summarizeRebuild), both imported from packages/paradigm-mcp/src/tools/reindex.ts, so no rebuild logic lives in the CLI. Writes .paradigm/scan-index.json, navigator.yaml, the flow index and the other generated indexes. Refuses (exit 1, "paradigm shift") when there is no .paradigm/ directory, so it never scaffolds one. --json and --quiet skip the operation tracker so stdout is only the JSON (or nothing). Doctor names this command for a missing or stale scan-index.json (#doctor-fix-commands). Bare `paradigm scan` still only prints usage, and `paradigm index` (commands/probe/index.ts) still writes scan-index.json through the older probe-core path without navigator.yaml or the aspect graph.'
+    description: 'paradigm reindex [path] [--json] [-q] (reindex/index.ts): the CLI form of the MCP tool paradigm_reindex. Calls the same rebuildStaticFiles and prints the same compact summary (summarizeRebuild), both imported from packages/paradigm-mcp/src/tools/reindex.ts, so no rebuild logic lives in the CLI. Writes .paradigm/scan-index.json (the probe index), navigator.yaml, the flow index, the lore timeline and the other generated indexes. Refuses (exit 1, "paradigm shift") when there is no .paradigm/ directory, so it never scaffolds one. --json and --quiet skip the operation tracker so stdout is only the JSON (or nothing). Doctor names this command for a missing or stale scan-index.json (#doctor-fix-commands). Bare `paradigm scan` still only prints usage, and `paradigm reindex` (commands/probe/index.ts) still writes scan-index.json through the older probe-core path without navigator.yaml or the aspect graph.'
     type: command
     file: packages/paradigm/src/commands/reindex/index.ts
     tags: [index, cli, onboarding]
@@ -36,7 +36,8 @@ components:
     description: paradigm init — initialize Paradigm in a project
     type: command
   IndexCommand:
-    description: paradigm index (commands/probe/index.ts) — writes scan-index.json, navigator.yaml and flow-index.json, then rebuildGeneratedIndexes rebuilds the gitignored generated YAML indexes (lore/timeline.yaml, protocols, personas, curriculum, scenarios, university index.yaml), each only when its source directory exists and each non-fatal. SessionStart runs it detached on a fresh clone.
+    description: 'paradigm index (deprecated since 8.3.0) — an alias of reindex-command. indexAliasCommand (reindex/index.ts) prints a one-line warn() deprecation (left out of --json output), then runs reindexCommand. The separate commands/probe/index.ts path is deleted; paradigm util probe index also runs reindexCommand. scan/index.ts keeps the internal indexCommand used by init, shift and workspace.'
+    file: packages/paradigm/src/commands/reindex/index.ts
     type: command
   ScanCommand:
     description: paradigm scan — rebuild symbol index. navigator.ts buildSymbolMap (exported) maps premise-core aggregator `filePath` to the project-relative containing directory (v7.9.1 fix — navigator.yaml had 0 symbol mappings because only path/directory were read)
@@ -117,7 +118,7 @@ components:
     type: command
     file: packages/paradigm/src/commands/conductor.ts
   UtilNamespace:
-    description: paradigm util — utility command namespace grouping beacon, constellation, echo, sync-llms, thread, and probe under a single namespace. Top-level registrations of those commands emit a deprecation notice to stderr.
+    description: paradigm util — utility command namespace grouping beacon, constellation, echo, sync-llms, thread, and probe under a single namespace. The top-level shims (sync-llms, probe, constellation/const, beacon, echo, thread) were removed in 8.3.0 after warning since 5.36.3; util is now the only form. util probe index runs reindexCommand.
     type: command-group
     tags:
       - feature

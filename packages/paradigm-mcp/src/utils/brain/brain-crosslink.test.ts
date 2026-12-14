@@ -136,7 +136,7 @@ describe('brain → code cross-links', () => {
       await rebuildStaticFiles(code);
     }, 60_000);
 
-    it('the scan-index shape `paradigm index` writes is the shape buildIndexFromScanData reads', async () => {
+    it('the scan-index shape `paradigm reindex` writes is the shape buildIndexFromScanData reads', async () => {
       await rebuildStaticFiles(code);
       const data = JSON.parse(fs.readFileSync(idx(), 'utf8'));
       expect(data.components && typeof data.components).toBe('object');

@@ -1,5 +1,5 @@
 /**
- * paradigm beacon - Generate quick-start orientation for AI agents
+ * paradigm util beacon - Generate quick-start orientation for AI agents
  * 
  * Creates .paradigm/beacon.md - a compact, agent-optimized summary
  * that provides immediate context without reading everything.
@@ -205,7 +205,7 @@ function generateBeacon(
   // Footer
   lines.push('---');
   lines.push(`*Generated: ${new Date().toISOString().split('T')[0]}*`);
-  lines.push(`*Run \`paradigm beacon --refresh\` to update*`);
+  lines.push(`*Run \`paradigm util beacon --refresh\` to update*`);
   
   return lines.join('\n');
 }

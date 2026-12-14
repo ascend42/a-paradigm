@@ -5,8 +5,9 @@
  * `rebuildStaticFiles` (paradigm-mcp tools/reindex.ts) and prints the same
  * compact summary (`summarizeRebuild`). Nothing is reimplemented here.
  *
- * Writes `.paradigm/scan-index.json`, `navigator.yaml`, the flow index and the
- * other generated indexes. Refuses to run outside a Paradigm project, so it
+ * Writes `.paradigm/scan-index.json` (the probe index), `navigator.yaml`, the
+ * flow index, the other generated indexes and the lore timeline.
+ * `paradigm index` is a deprecated alias (indexAliasCommand) since 8.3.0. Refuses to run outside a Paradigm project, so it
  * never scaffolds a `.paradigm/` directory by accident.
  */
 
@@ -48,6 +49,7 @@ export async function reindexCommand(targetPath: string | undefined, options: Re
 
   try {
     const result = await rebuildStaticFiles(rootDir);
+    await rebuildLoreTimeline(rootDir);
     const summary = summarizeRebuild(result);
 
     if (options.json) {
@@ -84,4 +86,29 @@ export async function reindexCommand(targetPath: string | undefined, options: Re
     tracker?.error('Reindex failed', { error: message });
     return false;
   }
+}
+
+/**
+ * The lore timeline is gitignored generated state (#session-markers-gitignore)
+ * that rebuildStaticFiles does not write. The old `paradigm index` rebuilt it,
+ * so reindex does too. Non-fatal.
+ */
+async function rebuildLoreTimeline(rootDir: string): Promise<void> {
+  if (!fs.existsSync(path.join(rootDir, '.paradigm', 'lore'))) return;
+  try {
+    const { rebuildTimeline } = await import('../../core/lore/storage.js');
+    await rebuildTimeline(rootDir);
+  } catch (e) {
+    log.command('reindex').debug('Lore timeline rebuild skipped', { error: (e as Error)?.message ?? String(e) });
+  }
+}
+
+/**
+ * `paradigm index` — deprecated alias of `paradigm reindex` (8.3.0). Prints a
+ * one-line warning, then runs the reindex code path. The warning is left out
+ * of --json output so the JSON stays parseable on its own.
+ */
+export async function indexAliasCommand(targetPath: string | undefined, options: ReindexOptions = {}): Promise<boolean> {
+  if (!options.json) warn('`paradigm index` is deprecated. Use `paradigm reindex` instead.');
+  return reindexCommand(targetPath, options);
 }

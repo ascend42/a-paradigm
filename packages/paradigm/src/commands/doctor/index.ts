@@ -243,7 +243,7 @@ export async function doctorCommand(options: DoctorOptions = {}): Promise<boolea
           name: '.paradigm',
           status: 'warn',
           message: 'Legacy file format (should be directory)',
-          fix: 'paradigm upgrade --all',
+          fix: 'paradigm migrate',
         });
       } else {
         results.push({
@@ -298,7 +298,7 @@ export async function doctorCommand(options: DoctorOptions = {}): Promise<boolea
                 name: `.paradigm/specs/${spec}`,
                 status: 'missing',
                 message: 'Spec file not found',
-                fix: 'paradigm upgrade --all',
+                fix: 'paradigm migrate',
               });
             }
           }
@@ -307,7 +307,7 @@ export async function doctorCommand(options: DoctorOptions = {}): Promise<boolea
             name: '.paradigm/specs/',
             status: 'missing',
             message: 'Specs directory not found',
-            fix: 'paradigm upgrade --all',
+            fix: 'paradigm migrate',
           });
         }
 
@@ -324,7 +324,7 @@ export async function doctorCommand(options: DoctorOptions = {}): Promise<boolea
             name: '.paradigm/docs/',
             status: 'missing',
             message: 'Docs directory not found',
-            fix: 'paradigm upgrade --all',
+            fix: 'paradigm migrate',
           });
         }
 

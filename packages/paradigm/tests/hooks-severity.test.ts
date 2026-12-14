@@ -316,7 +316,7 @@ describe('session attribution and the project root', () => {
 case "$1" in
   compliance-check) echo '{"driftedCount":0,"healedCount":0,"usedButUndeclaredCount":0}' ;;
   internal) echo '[{"id":"rmd-0","severity":"guard","claimant":"compliance","reason":"guard violation"}]' ;;
-  index) { pwd -W 2>/dev/null || pwd; } > "$PM_INDEX_MARK" ;;
+  reindex) { pwd -W 2>/dev/null || pwd; } > "$PM_INDEX_MARK" ;;
 esac
 exit 0
 `,

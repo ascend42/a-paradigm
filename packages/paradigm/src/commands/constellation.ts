@@ -1,5 +1,5 @@
 /**
- * paradigm constellation - Generate symbol relationship graph
+ * paradigm util constellation - Generate symbol relationship graph
  * 
  * Creates .paradigm/constellation.json - a machine-readable symbol graph
  * that AI agents can query to understand relationships and impact.

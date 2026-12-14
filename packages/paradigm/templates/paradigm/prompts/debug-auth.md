@@ -10,7 +10,7 @@ Before debugging, gather context:
 
 1. **Check the echo for error codes:**
    - File: `.paradigm/echoes.yaml`
-   - Run: `paradigm echo AUTH_REQUIRED` (or relevant error code)
+   - Run: `paradigm util echo AUTH_REQUIRED` (or relevant error code)
 
 2. **Review gate definitions:**
    - File: `portal.yaml`
@@ -138,7 +138,7 @@ This shows:
 ### 4. Check the Constellation
 
 ```bash
-paradigm constellation
+paradigm util constellation
 ```
 
 Then look in `.paradigm/constellation.json` for:
@@ -165,10 +165,10 @@ Then look in `.paradigm/constellation.json` for:
    
 2. **Document the fix:**
    ```bash
-   paradigm thread save "Fixed ^authenticated session expiry issue"
+   paradigm util thread save "Fixed ^authenticated session expiry issue"
    ```
 
 3. **Add breadcrumb for future:**
    ```bash
-   paradigm thread note "JWT expiry must match cookie maxAge"
+   paradigm util thread note "JWT expiry must match cookie maxAge"
    ```

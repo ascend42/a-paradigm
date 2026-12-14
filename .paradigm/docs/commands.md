@@ -68,7 +68,7 @@ paradigm init --force
 - After modifying `.paradigm/config.yaml`
 - After updating specs in `.paradigm/specs/`
 - When switching IDEs or onboarding team members
-- After running `paradigm upgrade`
+- After running `paradigm migrate`
 
 **Options:**
 ```
@@ -108,74 +108,29 @@ When syncing to Cursor, Paradigm generates `paradigm-orchestration.mdc` which in
 
 ---
 
-## paradigm index
+## paradigm reindex
 
-**What it does:** Generate the probe index for visual discovery.
+**What it does:** Rebuild the symbol index from `.purpose` files and `portal.yaml`: `.paradigm/scan-index.json` (the probe index), `navigator.yaml`, `flow-index.json` and the other generated indexes. It is the CLI form of the MCP tool `paradigm_reindex`. `paradigm reindex` is a deprecated alias.
 
 **When to use:**
 - After adding or modifying `.purpose` files
 - After updating `portal.yaml`
 - Before using `paradigm probe` with images
-- Periodically to keep index fresh
 
 **Options:**
 ```
-[path]              Target directory (defaults to current)
--o, --output <path> Custom output path for probe-index.json
--q, --quiet         Suppress output
+[path]       Target directory (defaults to current)
+--json       Output the rebuild summary as JSON
+-q, --quiet  Suppress output
 ```
 
 **Examples:**
 ```bash
-# Generate index for current project
-paradigm index
+# Rebuild the index for the current project
+paradigm reindex
 
-# Generate for specific directory
-paradigm index ./src
-
-# Custom output location
-paradigm index -o ./custom/probe-index.json
-```
-
----
-
-## paradigm upgrade
-
-**What it does:** Add new features/specs to an existing `.paradigm/` setup.
-
-**When to use:**
-- When Paradigm releases new features
-- To add missing specs to an older setup
-- To migrate from legacy `.paradigm` file to `.paradigm/` directory
-- To migrate from Horizon to Paradigm
-
-**Options:**
-```
-[path]                  Target directory
---features <features>   Features to add: logger, probe, all
---all                   Apply all available upgrades
---from-horizon          Migrate from Horizon to Paradigm
---dry-run               Show what would change without making changes
--f, --force             Force re-upgrade even if already configured
-```
-
-**Examples:**
-```bash
-# See available upgrades
-paradigm upgrade
-
-# Add specific feature
-paradigm upgrade --features logger
-paradigm upgrade --features probe
-
-# Apply all upgrades
-paradigm upgrade --all
-
-# Preview without changing
-paradigm upgrade --all --dry-run
-
-# Migrate from Horizon
-paradigm upgrade --from-horizon
+# Rebuild for a specific project directory
+paradigm reindex ../other-project
 ```
 
 ---
@@ -487,7 +442,7 @@ paradigm premise snapshot "pre-refactor" -d "Before auth rewrite"
 1. **Start with `paradigm doctor`** when troubleshooting
 2. **Run `paradigm sync` after any config change**
 3. **Use `paradigm watch` during development**
-4. **Keep probe index fresh** with regular `paradigm index` runs
+4. **Keep probe index fresh** with regular `paradigm reindex` runs
 5. **Check `.paradigm/specs/`** before asking "how do I..."
 6. **Read `.index.yaml` first** when navigating documentation
 7. **Use `paradigm team handoff`** when approaching context limits

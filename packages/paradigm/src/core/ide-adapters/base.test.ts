@@ -234,7 +234,7 @@ describe('generateLlmsTxtSection', () => {
     const result = generateLlmsTxtSection();
     expect(result).toContain('## llms.txt');
     expect(result).toContain('llms.txt');
-    expect(result).toContain('paradigm sync-llms');
+    expect(result).toContain('paradigm util sync-llms');
   });
 });
 
@@ -253,7 +253,7 @@ describe('generateProbeProtocol', () => {
     const result = generateProbeProtocol(withProbe);
     expect(result).toContain('## Paradigm Probe');
     expect(result).toContain('paradigm probe');
-    expect(result).toContain('probe-index.json');
+    expect(result).toContain('scan-index.json');
     expect(result).toContain('specs/probe.md');
   });
 

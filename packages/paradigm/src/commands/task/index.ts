@@ -296,7 +296,7 @@ async function addFromThread(rootDir: string, options: AddOptions): Promise<void
   for (const c of created) {
     success(`${c.id}  ${c.blurb}`);
   }
-  dim('Thread.md was NOT cleared. Run `paradigm thread clear` once you have verified these.');
+  dim('Thread.md was NOT cleared. Run `paradigm util thread clear` once you have verified these.');
 }
 
 // ── task ls ───────────────────────────────────────────────

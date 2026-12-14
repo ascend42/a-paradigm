@@ -1,6 +1,6 @@
 # Echoes - Error to Symbol Mapping
 # When errors occur, they echo back to their source symbol.
-# Run `paradigm echo ERROR_CODE` to look up context.
+# Run `paradigm util echo ERROR_CODE` to look up context.
 
 version: "1.0"
 

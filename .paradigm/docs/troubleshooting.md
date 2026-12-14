@@ -46,7 +46,7 @@ Common issues and their solutions.
 
 1. **Regenerate probe index:**
    ```bash
-   paradigm index
+   paradigm reindex
    ```
 
 2. **Check if .purpose files exist:**
@@ -150,9 +150,9 @@ Common issues and their solutions.
 
 ### Solutions
 
-1. **Run upgrade to migrate:**
+1. **Run migrate to migrate:**
    ```bash
-   paradigm upgrade --all
+   paradigm migrate
    ```
 
 2. **Manual migration:**
@@ -224,9 +224,9 @@ Common issues and their solutions.
 
 ### Solutions
 
-1. **Run upgrade to add missing files:**
+1. **Run migrate to add missing files:**
    ```bash
-   paradigm upgrade --all
+   paradigm migrate
    ```
 
 2. **Reinitialize (keeps config):**
@@ -329,31 +329,6 @@ Common issues and their solutions.
 
 ---
 
-## Migrating from Horizon
-
-### Symptoms
-- Have old Horizon project
-- Want to use new Paradigm naming
-
-### Solutions
-
-1. **Run automatic migration:**
-   ```bash
-   paradigm upgrade --from-horizon
-   ```
-
-2. **Preview changes first:**
-   ```bash
-   paradigm upgrade --from-horizon --dry-run
-   ```
-
-This will:
-- Rename `.paradigm/` to `.paradigm/`
-- Rename `gate.yaml` to `portal.yaml`
-- Rename `.dream` files to `.premise`
-- Update IDE instruction files
-
----
 
 ## Context Bloat / Token Costs
 
