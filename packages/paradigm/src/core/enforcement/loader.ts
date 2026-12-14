@@ -139,3 +139,15 @@ export function resolveAllChecks(config: EnforcementConfig): Record<CheckId, Che
 
   return preset;
 }
+
+/**
+ * What `paradigm enforcement resolve --json` prints for the hooks: every check
+ * severity plus `orchestrationThreshold` from `enforcement.orchestration.threshold`
+ * (default 3). The Stop hook (paradigm-common.sh) reads that key as ORCH_THRESHOLD;
+ * the MCP copy (paradigm-mcp tools/enforcement.ts resolveEffective) emits the same.
+ */
+export function resolveForHooks(
+  config: EnforcementConfig,
+): Record<CheckId, CheckSeverity> & { orchestrationThreshold: number } {
+  return { ...resolveAllChecks(config), orchestrationThreshold: config.orchestration.threshold };
+}

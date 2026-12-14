@@ -30,6 +30,7 @@ export {
   loadEnforcementConfig,
   getCheckSeverity,
   resolveAllChecks,
+  resolveForHooks,
 } from './loader.js';
 
 export {
