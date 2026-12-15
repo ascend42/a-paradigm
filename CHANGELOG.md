@@ -5,6 +5,10 @@ All notable changes to Paradigm will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [8.4.1] — 2026-12-15
+
+**Paradigm now installs Gnomon 8.2.7.** Gnomon 8.2.7 has one command, `gnomon`; `gnomond` and `gnomon-web` are no longer installed as commands. In a project-local install, `node_modules/.bin/gnomon` now starts Gnomon's launcher instead of the kernel command line. Paradigm never called the removed commands, and its `gnomon` trampoline is unchanged. Gnomon's own changes are in the a-gnomon CHANGELOG.
+
 ## [8.4.0] — 2026-12-15
 
 **Every Paradigm reader now parses `.purpose` files the same way and reports a file it cannot read, and `paradigm sync` keeps your own text in more places.** Before this release, a broken `.purpose` file could pass `lint` and `validate` and be silently skipped by `integrity`, reindex and the MCP index. Ships with `@a-company/purpose-core` 3.9.0 and `@a-company/premise-core` 3.14.0.
