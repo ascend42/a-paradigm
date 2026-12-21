@@ -1,0 +1,8 @@
+---
+description: Version control: Warpline - start with warpline orient
+alwaysApply: true
+---
+<!-- warpline:begin -->
+## Version control: Warpline
+This project uses git plus Warpline, which records the meaning of each change alongside commits. Use git as usual. Start with `warpline orient`; `warpline status` shows what changed by meaning, `warpline mirror status` shows whether the ledger is in step, `warpline health` diagnoses it. Never edit `.warpline/` by hand.
+<!-- warpline:end -->

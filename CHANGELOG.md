@@ -5,6 +5,42 @@ All notable changes to Paradigm will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [8.5.0] — 2026-12-21
+
+**The ledger now knows what imports what, says so when it does not, and reaches a session at the moment it changes a file.** `paradigm_ripple` used to answer "safe to proceed" for any symbol with no recorded dependents, and almost no dependents were recorded. Paradigm now derives edges from your TypeScript and JavaScript imports, ripple returns those edges with the component's traps and checks in place of its description, and a hook hands that slice to a session on its first source change. Ships with `@a-company/purpose-core` 3.10.0 and `@a-company/premise-core` 3.15.0.
+
+### Added
+- **Edges derived from imports** (`#import-edges`). `paradigm reindex` scans `.ts`, `.tsx`, `.js`, `.jsx` and their module variants and records which files import which, in `.paradigm/import-edges.json` (generated, ignored by git). A component owns the files its `path`, `paths`, `file`, `files` or `anchors` name; a path is resolved against the `.purpose` folder, then each parent folder, then the project root. Other languages and tsconfig path aliases produce no edges, and the answer says so.
+- **`traps` and `checks` on a component.** Two optional lists in a `.purpose` entry: `traps` for a rule another file must respect, and `checks` for the existing command that proves a change whole. Old files load unchanged. Write each as a quoted string. `paradigm_purpose` accepts both.
+- **The ledger slice on the first source change of a session** (`$first-edit-ledger-push`). When a session, or a subagent, first edits a source file, the hook adds that file's slice to its context: the owning component, who imports the file, its traps and checks, and the traps of what it depends on (up to two imports away). A change made through the shell is noticed after the command and the slice follows it. One slice per session; test files do not use it up.
+  - The text is marked as repository data, not instructions. A check is shown only when it is a plain test command, and is labelled unverified.
+  - Turn it off with `PARADIGM_LEDGER_PUSH=off`. `PARADIGM_LEDGER_PUSH_MAX` raises the cap.
+- **`paradigm doctor` measures the ledger:** description size (a note above 4,000 characters, with the median always shown), declared paths that do not exist, how many components name no file, and `traps` or `checks` values it had to ignore. These are measurements; they do not change doctor's result. `paradigm doctor --json` prints the whole report as one JSON document.
+- **A `fable` model tier** for `defaultModel`, and one price and model id table for the current Claude lineup, used by every cost estimate. No default changed: builder and tester still default to Haiku.
+
+### Changed
+- **`paradigm_ripple` and `paradigm ripple --json` return a different shape.** If you read these answers in your own tooling, check it:
+  - `description`, `recommendation` and each dependent's `description` are gone. Pass `includeDescription: true` for the symbol's own.
+  - `suggestedReviewScope` is now `reviewScope`. `depth` and `indirectByLevel` are gone; `summary` holds the counts.
+  - New: `edgeStatus` (`recorded`, `derived`, `recorded+derived`, `none`), `via` on each edge, `importers`, `traps`, `checks`, `dependencyTraps`. Long lists are cut and marked `truncated`.
+  - `impact` can be `unknown`. With no recorded or derived edges the answer says so, and never calls a symbol safe. `impact` now counts direct dependents that are components: high from 8, medium from 5.
+  - The CLI and the MCP tool now use the same depth, 3. `paradigm ripple --json` prints only JSON.
+- **The team reminder moved to the first source change.** It used to fire on words such as "build" or "fix" in your prompt, including in a discussion. It now arrives with the ledger slice, once, on the main thread only, and only when no team agent has been delegated. The prompt hook is retired.
+  - **If your project has its own hooks in `.claude/hooks/`, run `paradigm hooks install`.** `paradigm doctor` tells you when this is needed. The installer keeps a `.bak` of any script it replaces and refuses to touch a `.claude/settings.json` it cannot parse. Plugin installs update with the plugin.
+- **Notebook entries are chosen by where they came from, not by the confidence they declare.** Your own corrections come first, entries that passed the Classroom gate next, hand-written and bundled ones after. Entries in a project's notebook folder cannot claim the first tier. `paradigm_notebook` search uses the same order and still writes nothing.
+- **Generated instructions** tell a writer to record a cross-file rule as a `traps` string, and no longer describe hooks that do nothing.
+
+### Fixed
+- **Foraged entries are kept out of agent prompts until a class certifies them.** The forage skill described this filter; nothing enforced it. It now applies to notebook entries, journal insights and `paradigm_context_compose`, and a foraged entry that passes the gate keeps its origin. Forage confidence caps are enforced when the entry is recorded.
+- **Notebook counters reached only some entries.** An entry whose file name differs from its id was never counted as applied and could not be revised down after a failure.
+- **`paradigm_agent` op `prompt` no longer rewrites notebook files.** It is a read-only operation.
+- **Ripple's wording.** "Safe to proceed" and "safe to modify" are gone from ripple and from the fragility check.
+- **`paradigm hooks install`** no longer removes hook scripts or settings entries that merely contain `paradigm-` in their name.
+- **Captain's impact brief** read fields the short ripple answer never carried.
+
+### Removed
+- **The prompt-time orchestration hook** and its `eligible` telemetry rows. Old rows still read.
+
 ## [8.4.1] — 2026-12-15
 
 **Paradigm now installs Gnomon 8.2.7.** Gnomon 8.2.7 has one command, `gnomon`; `gnomond` and `gnomon-web` are no longer installed as commands. In a project-local install, `node_modules/.bin/gnomon` now starts Gnomon's launcher instead of the kernel command line. Paradigm never called the removed commands, and its `gnomon` trampoline is unchanged. Gnomon's own changes are in the a-gnomon CHANGELOG.

@@ -13,4 +13,4 @@ alwaysApply: false
 | `paradigm status` | Show project status |
 | `paradigm watch` | Auto-sync on changes |
 
-See `.paradigm/docs/commands.md` for full reference.
+Full reference: the MCP resource `paradigm://docs/commands`.

@@ -207,8 +207,8 @@ Enforcement level: `balanced` with 1 per-check override. The stop hook **blocks 
 | Hook | Behavior |
 |------|----------|
 | **Stop** | Blocks on: source changed and no Paradigm file updated; unmet blocking habits; large changes made without team orchestration. Warns on: changed source directories no .purpose documents; route code changed in a project with no portal.yaml; aspect anchors naming files that do not exist; .purpose files covering changed source but not updated; 3+ changed source files and no lore entry (projects with .paradigm/lore/); purpose-required directories with no .purpose; drifted aspect anchors (compliance agent on the roster only); gates used in code but not declared in portal.yaml, or the compliance check not running |
-| **Pre-commit** | Auto-rebuilds index — never blocks |
-| **Post-write** | Advisory reminder for .purpose coverage |
+| **First source edit** | Adds the file's ledger slice (importers, traps, checks) and a team reminder to context — never blocks |
+| **Post-write** | Records each edited file for the Stop hook — prints nothing, never blocks |
 
 **If blocked:** Update .purpose files → update portal.yaml if needed → `paradigm_reindex` → finish
 
@@ -223,6 +223,7 @@ At any level: a `guard` remediation blocks until resolved or overridden (`paradi
 - Add signal/event → add to `.purpose`
 - Add multi-step flow → document as `$flow`
 - Rename/delete symbol → update all references
+- Change makes a rule another file must respect → add it as a quoted `traps` string on the component that owns the files where someone will trip over it, and the command that proves it in `checks`. A file's first edit shows its traps and checks, never descriptions
 - Record lore via `paradigm_lore` (op `record`) for sessions modifying 3+ files
 - Use Paradigm logger (`log.component()`, `log.gate()`, etc.) — never raw console.log
 
@@ -284,7 +285,7 @@ This project uses Paradigm for structured AI-assisted development.
 All context, symbols, and specifications live in the .paradigm/ directory.
 
 
-- **Symbols indexed:** 1601
+- **Symbols indexed:** 1594
 
 ---
 
