@@ -105,7 +105,7 @@
     },
     {
       "name": "paradigm_ripple",
-      "description": "IMPORTANT: Call BEFORE modifying any symbol to understand impact. Returns its direct and indirect dependents (recorded in .purpose files and derived from TS/JS imports), the files that import it, and its traps and checks. edgeStatus says where the edges came from; impact \"unknown\" means none were recorded or derived, which is not evidence that nothing depends on it. Lists are capped and summary h…",
+      "description": "IMPORTANT: Call BEFORE modifying any symbol. Returns its dependents (recorded in .purpose files and derived from TS/JS imports), importing files, traps and checks. impact \"unknown\" means no edge was recorded or derived, which is not evidence that nothing depends on it. Lists are capped; summary has full counts. Changes no source; may save the generated import scan (.paradigm/import-edges.json).",
       "inputSchema": {
         "type": "object",
         "properties": {

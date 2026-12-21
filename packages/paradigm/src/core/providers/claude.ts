@@ -22,6 +22,7 @@ import {
   MODEL_PRICING, AGENT_MODELS, ModelPrice,
 } from '../agent-provider.js';
 import { AgentDefinition } from '../../commands/team/types.js';
+import { TIER_MODEL_IDS } from '../../../../paradigm-mcp/src/utils/model-pricing.js';
 import * as path from 'path';
 import { CommandGate, CommandGateDeps, userConfigPath, userHomeDir } from './command-consent.js';
 import { ToolContext, commandLogPathFor, executeTool, toolDefinitions } from './claude-tools.js';
@@ -79,12 +80,8 @@ interface StreamEvent {
 // Model Mapping
 // ============================================================================
 
-const MODEL_IDS: Record<AgentModel, string> = {
-  fable: 'claude-fable-5-2',
-  opus: 'claude-opus-5-5',
-  sonnet: 'claude-sonnet-5-5',
-  haiku: 'claude-haiku-5-5',
-};
+/** API id by tier: #model-pricing (paradigm-mcp utils/model-pricing.ts), the one table. */
+const MODEL_IDS: Readonly<Record<AgentModel, string>> = TIER_MODEL_IDS;
 
 // ============================================================================
 // Run root check

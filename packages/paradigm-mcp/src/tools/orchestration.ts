@@ -21,6 +21,7 @@ import { log } from '../utils/mcp-logger.js';
 import { labelProvenance, provenancePromptTag } from '../utils/provenance.js';
 import type { AgentRelay } from '../utils/agent-relay.js';
 import { learnedTablePath } from '../utils/calibration-aggregate.js';
+import { TIER_PRICING } from '../utils/model-pricing.js';
 import { appendLearningRows, homeOf, readLearningHomeConfig, type CalibrationPopulation } from '../utils/learning-stores.js';
 
 // Import task classification and cost estimation (via dynamic import to avoid circular deps)
@@ -2535,13 +2536,8 @@ function isReadOnlyFamily(type: string): boolean {
 // Cost Preview (Local Implementation)
 // ============================================================================
 
-/** Model pricing per 1M tokens (USD), Claude platform docs read 2026-12-21. Same figures as the CLI's core/agent-provider.ts. */
-const MODEL_PRICING: Record<string, { input: number; output: number }> = {
-  fable: { input: 8.00, output: 40.00 },   // Claude Fable 5.2
-  opus: { input: 4.00, output: 20.00 },    // Claude Opus 5.5
-  sonnet: { input: 2.00, output: 10.00 },  // Claude Sonnet 5.5
-  haiku: { input: 0.10, output: 0.50 },    // Claude Haiku 5.5 (base price)
-};
+/** Model pricing per 1M tokens (USD) by tier name: #model-pricing (utils/model-pricing.ts), the one table. */
+const MODEL_PRICING: Readonly<Record<string, { input: number; output: number }>> = TIER_PRICING;
 
 /** Base token estimates per agent */
 const AGENT_BASE_TOKENS: Record<string, { input: number; output: number }> = {

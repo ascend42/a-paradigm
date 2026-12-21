@@ -36,17 +36,22 @@ components:
       buildFileOwnership maps a file to the component whose path, paths, file, files or anchors
       names it (longest match; the path is tried against the .purpose directory, each ancestor,
       then the root), or to scope:<dir> for the nearest .purpose. buildImportGraph gives importers
-      and owner-level edges in memory.
+      and owner-level edges in memory; isOwnerEdge is the one rule for when an import between two
+      owners is an edge.
     path: src/import-edges.ts
     tags:
       - index
       - ledger
     traps:
-      - Derived edges are never added to SymbolEntry.references or referencedBy and never written to a .purpose; the live index feeds Warpline's deterministic ordering and must not change.
-      - Resolution is a lookup in the caller's file list, never the file system; a path that leaves the root is dropped and a symbolic link is never read. Keep it that way (the out-of-root bound).
-      - Text that looks like an import inside a template string is read as one; there is no parser.
+      - 'Derived edges are never added to SymbolEntry.references or referencedBy and never written to a .purpose; the live index feeds Warpline''s deterministic ordering and must not change.'
+      - 'Resolution is a lookup in the caller''s file list, never the file system; a path that leaves the root is dropped and a symbolic link is never read. Keep it that way (the out-of-root bound).'
+      - 'Text that looks like an import inside a template string is read as one; there is no parser. Whole-line comments and block comments that open a line are skipped; a block comment that opens after code on the same line is still read.'
+      - 'Every pattern and scan must stay linear in the file: the import-from span is capped at 2,000 characters, config JSON over 256 KB is not read, and unresolved is capped at 50 entries of 200 characters per file. import-edges.test.ts times four hostile 2 MB inputs.'
+      - 'Only the root and the directories the root workspaces globs (or pnpm-workspace.yaml) match are workspace packages. Another package.json in the tree, such as a fixture named like an external dependency, must not turn an external import into an edge.'
+      - 'isOwnerEdge gives no edge between two owners that both own both files (two components declared on one directory). The slice and the doctor report call the same function.'
+      - 'A persisted scan is shape-checked on read (isImportEdgeFile) and a bad one is treated as absent. The root and the .purpose paths may name one directory two ways (a symlinked root), so ownership compares by real path before it drops a path as outside.'
     checks:
-      - cd packages/premise/core && npx vitest run src/import-edges.test.ts
+      - 'cd packages/premise/core && npx vitest run src/import-edges.test.ts'
   symbol-counts:
     description: >-
       getSymbolCounts in src/symbol-index.ts counts DECLARED symbols only. A reference stub

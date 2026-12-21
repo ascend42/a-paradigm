@@ -127,7 +127,10 @@ export function loadNotebookEntries(
 ): NotebookEntry[] {
   const { entries } = loadEntriesWithPaths(agentId, rootDir);
   const result = applyEntryFilter(Array.from(entries.values()), filter);
-  return result.sort((a, b) => b.appliedCount - a.appliedCount);
+  // A hand-written or foraged entry can lack the counter; a missing one sorts as 0, never NaN.
+  const applied = (e: NotebookEntry): number =>
+    typeof e.appliedCount === 'number' && Number.isFinite(e.appliedCount) ? e.appliedCount : 0;
+  return result.sort((x, y) => applied(y) - applied(x));
 }
 
 /**

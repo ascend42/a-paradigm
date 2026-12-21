@@ -13,7 +13,14 @@
 
 import type { ProjectContext } from '../utils/index-loader.js';
 import { getSymbolsByType } from '@a-company/premise-core';
-import { buildLedgerSlice, formatLedgerJson, type LedgerImpact } from '../utils/ledger-slice.js';
+import {
+  buildLedgerSlice,
+  formatLedgerJson,
+  LEDGER_DEFAULT_DEPTH,
+  type LedgerImpact,
+  type LedgerSliceOptions,
+} from '../utils/ledger-slice.js';
+import { gnomonStaged } from '../utils/gnomon-staged.js';
 import { grepForReferences } from './fallback-grep.js';
 import { loadFlowIndex, getFlowImpactSummary } from '../utils/flow-loader.js';
 import { getAffectedPersonas } from '../utils/personas-loader.js';
@@ -31,7 +38,8 @@ export function getRippleToolsList(): ToolDefinition[] {
     {
       name: 'paradigm_ripple',
       description:
-        'IMPORTANT: Call BEFORE modifying any symbol to understand impact. Returns its direct and indirect dependents (recorded in .purpose files and derived from TS/JS imports), the files that import it, and its traps and checks. edgeStatus says where the edges came from; impact "unknown" means none were recorded or derived, which is not evidence that nothing depends on it. Lists are capped and summary has the full counts. No description unless includeDescription is true. Usually 250 to 1,000 tokens.',
+        // tools/list cuts a description at ANCHOR_DESC_MAX (400): keep this under it.
+        'IMPORTANT: Call BEFORE modifying any symbol. Returns its dependents (recorded in .purpose files and derived from TS/JS imports), importing files, traps and checks. impact "unknown" means no edge was recorded or derived, which is not evidence that nothing depends on it. Lists are capped; summary has full counts. Changes no source; may save the generated import scan (.paradigm/import-edges.json).',
       inputSchema: {
         type: 'object',
         properties: {
@@ -41,7 +49,7 @@ export function getRippleToolsList(): ToolDefinition[] {
           },
           depth: {
             type: 'number',
-            description: 'How many hops to traverse (default: 3, max: 5)',
+            description: `How many hops to traverse (default: ${LEDGER_DEFAULT_DEPTH}, max: 5)`,
           },
           includeDescription: {
             type: 'boolean',
@@ -75,6 +83,14 @@ export async function handleRippleTool(
   name: string,
   args: Record<string, unknown>,
   ctx: ProjectContext,
+  /**
+   * `buildEdges` for callers that must write nothing (`paradigm loop` passes
+   * `'memory'`). Default: the server saves a missing import scan, as its
+   * background static rebuild saves the other generated index files, except
+   * when it runs staged for a Gnomon local session, where a tool call never
+   * writes generated files.
+   */
+  opts: Pick<LedgerSliceOptions, 'buildEdges'> = {},
 ): Promise<{ handled: boolean; text: string }> {
   if (name !== 'paradigm_ripple') {
     return { handled: false, text: '' };
@@ -82,7 +98,7 @@ export async function handleRippleTool(
 
   const {
     symbol,
-    depth = 3,
+    depth = LEDGER_DEFAULT_DEPTH,
     includeWorkspace = false,
     includeDescription = false,
     response_format: responseFormat,
@@ -94,7 +110,15 @@ export async function handleRippleTool(
     response_format?: 'concise' | 'detailed';
   };
 
-  const built = buildLedgerSlice(ctx, { symbol }, { depth, includeDescription: includeDescription === true });
+  const built = buildLedgerSlice(
+    ctx,
+    { symbol },
+    {
+      depth,
+      includeDescription: includeDescription === true,
+      buildEdges: opts.buildEdges ?? (gnomonStaged() ? 'memory' : true),
+    },
+  );
 
   // ── Ambiguous bare/case-folded name: make the caller pick ────────
   if (!built.ok && built.reason === 'ambiguous') {
@@ -180,15 +204,13 @@ export async function handleRippleTool(
     response.affectedGates = affectedGates;
   }
 
-  response.reviewScope = buildReviewScope(sliceScope, impact, affectedGates.length, flowImpact?.totalFlows ?? 0);
-
   // ── Affected personas (non-fatal) ───────────────────
   try {
     const personasAffected = await getAffectedPersonas(ctx.rootDir, canonical);
     if (personasAffected.length > 0) {
       response.personas_affected = personasAffected;
       if (personasAffected.length > 2 && impact === 'low') {
-        response.impact = 'medium';
+        impact = 'medium';
       }
     }
   } catch {
@@ -225,13 +247,17 @@ export async function handleRippleTool(
       };
       const totalWsRefs = wsRipple.reduce((sum, r) => sum + r.references.length, 0);
       if (totalWsRefs > 0 && impact === 'low') {
-        response.impact = 'medium';
+        impact = 'medium';
       }
       if (totalWsRefs > 5) {
-        response.impact = 'high';
+        impact = 'high';
       }
     }
   }
+
+  // Built last, so the test advice matches the impact the answer reports.
+  response.impact = impact;
+  response.reviewScope = buildReviewScope(sliceScope, impact, affectedGates.length, flowImpact?.totalFlows ?? 0);
 
   // ── Format output ───────────────────────────────────
   const output =

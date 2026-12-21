@@ -215,6 +215,18 @@ describe('loadNotebookEntries', () => {
     ]);
   });
 
+  it('sorts an entry with no appliedCount as 0, never NaN', () => {
+    const bare = makeEntry({ id: 'nb-bare-001' });
+    delete (bare as Partial<NotebookEntry>).appliedCount;
+    writeProjectNotebook(bare);
+    writeProjectNotebook(makeEntry({ id: 'nb-high-001', appliedCount: 10 }));
+    writeProjectNotebook(makeEntry({ id: 'nb-zero-001', appliedCount: 0 }));
+
+    const result = loadNotebookEntries('test-agent', projectDir);
+    expect(result[0].id).toBe('nb-high-001');
+    expect(result.map(e => e.id).sort()).toEqual(['nb-bare-001', 'nb-high-001', 'nb-zero-001']);
+  });
+
   it('ignores files that do not match the nb- prefix', () => {
     const agentDir = path.join(projectDir, '.paradigm', 'notebooks', 'test-agent');
     fs.mkdirSync(agentDir, { recursive: true });
@@ -1064,6 +1076,19 @@ describe('rankNotebookEntries', () => {
       makeEntry({ id: 'nb-two', concepts: ['#auth', 'jwt'], created: '2025-01-01T00:00:00.000Z', confidence: 0.5 }),
     ], { concepts: ['auth', 'jwt'], limit: 2 });
     expect(ranked.map(e => e.id)).toEqual(['nb-two', 'nb-new']);
+  });
+});
+
+describe('rankNotebookEntries created clamp', () => {
+  it('reads a created date in the future as now, so it cannot hold first place for good', () => {
+    const future = new Date(Date.now() + 10 * 365 * 24 * 3600 * 1000).toISOString();
+    const ranked = rankNotebookEntries([
+      makeEntry({ id: 'nb-b-future', created: future }),
+      makeEntry({ id: 'nb-a-further', created: new Date(Date.now() + 20 * 365 * 24 * 3600 * 1000).toISOString() }),
+      makeEntry({ id: 'nb-c-past', created: '2026-01-01T00:00:00.000Z' }),
+    ]);
+    // Both future dates read as the same instant, so id decides between them; the past entry is last.
+    expect(ranked.map(e => e.id)).toEqual(['nb-a-further', 'nb-b-future', 'nb-c-past']);
   });
 });
 

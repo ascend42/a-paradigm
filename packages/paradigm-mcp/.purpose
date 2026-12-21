@@ -663,19 +663,22 @@ aspects:
       estimateTokens() uses Math.ceil(len / 3.5). This is an approximation
       that slightly overestimates to provide conservative cost tracking.
   model-pricing-table:
-    description: Four Claude models with fixed per-1M-token pricing for cost estimation
+    description: Four Claude models with fixed per-1M-token pricing for cost estimation, held in one table
     tags:
       - pricing
     anchors:
-      - src/utils/session-tracker.ts:22-27
+      - src/utils/model-pricing.ts:16-21
     applies-to:
       - '#SessionTracker'
+      - '#OrchestrationTools'
     enforcement: |
-      MODEL_PRICING defines four models: claude-fable-5-2 ($8/$40),
-      claude-opus-5-5 ($4/$20), claude-sonnet-5-5 ($2/$10),
-      claude-haiku-5-5 ($0.10/$0.50).
-      All costs are per 1M tokens (input/output). Updating these
-      values requires a code change.
+      MODEL_TABLE in utils/model-pricing.ts defines four models:
+      claude-fable-5-2 ($8/$40), claude-opus-5-5 ($4/$20),
+      claude-sonnet-5-5 ($2/$10), claude-haiku-5-5 ($0.10/$0.50).
+      All costs are per 1M tokens (input/output). session-tracker.ts,
+      tools/orchestration.ts and the CLI's agent-provider.ts alias it;
+      none holds a figure of its own. Updating a value is a code change
+      in that one file.
   handoff-threshold-levels:
     description: Four handoff recommendation thresholds at 50%, 70%, 85%, and below 50%
     tags:
@@ -1060,18 +1063,19 @@ aspects:
       security 3K-15K, reviewer 2K-10K, builder 10K-50K, tester 5K-20K.
       Used by plan mode to estimate total orchestration cost.
   orchestration-cost-pricing:
-    description: Orchestration cost preview uses its own pricing table (fable $8/$40, opus $4/$20, sonnet $2/$10, haiku $0.10/$0.50)
+    description: Orchestration cost preview prices tiers from the shared model table (fable $8/$40, opus $4/$20, sonnet $2/$10, haiku $0.10/$0.50)
     tags:
       - orchestration
       - pricing
     anchors:
-      - src/tools/orchestration.ts:2552-2557
+      - src/tools/orchestration.ts:2539-2540
     applies-to:
       - '#OrchestrationTools'
     enforcement: |
-      MODEL_PRICING in orchestration.ts defines per-1M-token costs:
-      fable (8/40), opus (4/20), sonnet (2/10), haiku (0.10/0.50). The
-      figures match session-tracker.ts and the CLI's agent-provider.ts.
+      MODEL_PRICING in orchestration.ts is TIER_PRICING from
+      utils/model-pricing.ts (per-1M-token costs by tier name). It holds
+      no figure of its own, so it cannot disagree with session-tracker.ts
+      or the CLI's agent-provider.ts.
   builder-fresh-context-principle:
     description: Builder agents must never carry assumptions from previous tasks — each runs in a clean context
     tags:
@@ -1182,12 +1186,13 @@ aspects:
       - search
       - safety
     anchors:
-      - src/utils/ledger-slice.ts:182-182
+      - src/utils/ledger-slice.ts:214-214
     applies-to:
       - '#CoreTools'
     enforcement: |
       buildLedgerSlice (the builder behind paradigm_ripple) computes maxDepth as
-      Math.min(Math.max(Math.trunc(depth || 3), 1), 5). Default is 3. This prevents
+      Math.min(Math.max(Math.trunc(Number(depth) || LEDGER_DEFAULT_DEPTH), 1), 5).
+      The default is 3 for the MCP tool and the CLI alike. This prevents
       unbounded traversal (>5 levels) and ensures at least 1 level of analysis.
   reindex-11-stage-pipeline:
     description: Reindex rebuilds artifacts in 12 steps — scan-index.json, navigator.yaml, flow-index.json, import-edges.json, aspect-graph.db, lore links, persona index, protocol index, integrity check, component anchors, purpose health, cross-file validation

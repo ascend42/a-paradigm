@@ -97,8 +97,8 @@ describe('team-funnel', () => {
     fs.mkdirSync(path.dirname(filePath), { recursive: true });
     fs.writeFileSync(filePath, [
       // exactly what the 8.5 hooks emit
-      `{"timestamp":"${now}","type":"edit-advisory","source":"team-gate","file":"a.ts","session":"s1","slice":"full","owner":"explicit","edges":"recorded+derived","traps":1,"checks":2,"chars":640,"reminded":true}`,
-      `{"timestamp":"${now}","type":"edit-advisory","source":"team-gate","file":"b.ts","session":"s1","agent_type":"paradigm:builder","slice":"none","owner":"folder","edges":"none","traps":0,"checks":0,"chars":120,"reminded":false}`,
+      `{"timestamp":"${now}","type":"edit-advisory","source":"team-gate","file":"a.ts","session":"s1","slice":"full","owner":"explicit","edges":"recorded+derived","traps":1,"checks":2,"dropped":3,"chars":640,"reminded":true}`,
+      `{"timestamp":"${now}","type":"edit-advisory","source":"team-gate","file":"b.ts","session":"s1","agent_type":"paradigm:builder","slice":"none","owner":"folder","edges":"none","traps":0,"checks":0,"dropped":0,"edge_reason":"import-edges-not-built","chars":120,"reminded":false}`,
       `{"timestamp":"${now}","type":"edit-advisory","source":"team-gate","file":"c.ts","session":"s2","slice":"unavailable","reminded":false}`,
       `{"timestamp":"${now}","type":"edit-advisory","source":"team-gate","file":"d.ts","session":"s2","chars":330,"reminded":true}`, // reminder after the first edit: not a second first edit
       `{"timestamp":"${now}","type":"edit-advisory","source":"team-gate","file":"e.ts","session":"s3","slice":"full","reminded":true}`,
@@ -114,6 +114,8 @@ describe('team-funnel', () => {
     const events = readTeamFunnelEvents(dir);
     expect(events).toHaveLength(12);
     expect(events[0].owner).toBe('explicit');
+    expect(events[0].dropped).toBe(3);
+    expect(events[1].edge_reason).toBe('import-edges-not-built');
     expect(events[1].agent_type).toBe('paradigm:builder');
     expect(events[10].session).toBe('s2');
 

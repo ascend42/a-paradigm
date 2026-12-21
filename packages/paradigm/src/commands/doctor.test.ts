@@ -390,6 +390,13 @@ describe('doctorCommand 8.5 rows: founder-tier count, pre-8.5 hooks, team funnel
     expect(row!.message).toContain('retired prompt gate');
     expect(row!.message).toContain('predates 8.5');
     expect(row!.message).toContain('MultiEdit');
+    expect((await report(rootDir)).checks.find((c) => c.name === 'Claude Code team gate')).toBeUndefined();
+    // a file under the team gate's name that Paradigm did not write: reported, since the installer leaves it
+    fs.writeFileSync(path.join(rootDir, '.claude', 'hooks', 'paradigm-team-gate.sh'), '#!/bin/sh\n# mine\nexit 0\n', 'utf8');
+    const foreign = (await report(rootDir)).checks.find((c) => c.name === 'Claude Code team gate');
+    expect(foreign).toMatchObject({ status: 'warn' });
+    expect(foreign!.message).toContain('not a Paradigm script');
+    expect(foreign!.fix).toContain('--force');
   });
 
   it('team funnel line: first edits, reminders, delegations and the per-session rate; `eligible` only while the window holds some', async () => {

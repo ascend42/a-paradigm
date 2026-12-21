@@ -1206,7 +1206,8 @@ if [ "$_SEV" != "off" ]; then
       if [ "$_BYPASS_SEEN" != "true" ]; then
         _BYPASS_TS=$(date -u +"%Y-%m-%dT%H:%M:%SZ")
         _BYPASS_REASONS=$(printf '%s' "$MAGNITUDE_REASONS" | tr -cd 'a-zA-Z0-9,. ' | head -c 120)
-        _pm_learn_append team-funnel "{\\"timestamp\\":\\"$_BYPASS_TS\\",\\"type\\":\\"bypass\\",\\"source\\":\\"stop-hook\\",\\"magnitude\\":$MAGNITUDE,\\"reasons\\":\\"$_BYPASS_REASONS\\",\\"severity\\":\\"$_SEV\\"$_BYPASS_SESSION}" "$PWD" 2>/dev/null || true
+        _BYPASS_SEV=$(printf '%s' "$_SEV" | tr -cd 'a-z' | head -c 20)
+        _pm_learn_append team-funnel "{\\"timestamp\\":\\"$_BYPASS_TS\\",\\"type\\":\\"bypass\\",\\"source\\":\\"stop-hook\\",\\"magnitude\\":$MAGNITUDE,\\"reasons\\":\\"$_BYPASS_REASONS\\",\\"severity\\":\\"$_BYPASS_SEV\\"$_BYPASS_SESSION}" "$PWD" 2>/dev/null || true
         mkdir -p "\${_BYPASS_MARK%/*}" 2>/dev/null
         touch "$_BYPASS_MARK" 2>/dev/null
       fi
@@ -1557,12 +1558,17 @@ _pm_rel() {
   _pm_wr=$(CDPATH= cd -- "$PM_ROOT" 2>/dev/null && pwd -W 2>/dev/null)
   _pm_fd=$(CDPATH= cd -- "\${_pm_f%/*}" 2>/dev/null && pwd -P)
   _pm_pf=\${_pm_fd:+$_pm_fd/\${_pm_f##*/}}
-  for _pm_cand in "$_pm_f|$PM_ROOT" "$_pm_f|$_pm_pr" "$_pm_pf|$_pm_pr" "$_pm_f|$_pm_wr"; do
-    _pm_cf=\${_pm_cand%%|*}
-    _pm_cr=\${_pm_cand#*|}
-    [ -n "$_pm_cf" ] && [ -n "$_pm_cr" ] || continue
-    case "$_pm_cf" in "$_pm_cr"/*) printf '%s' "\${_pm_cf#"$_pm_cr"/}"; return 0 ;; esac
-  done
+  # (file, root) pairs, each tried in turn; no separator character, so a
+  # path may contain any.
+  _pm_rel_try "$_pm_f" "$PM_ROOT" && return 0
+  _pm_rel_try "$_pm_f" "$_pm_pr" && return 0
+  _pm_rel_try "$_pm_pf" "$_pm_pr" && return 0
+  _pm_rel_try "$_pm_f" "$_pm_wr" && return 0
+  return 1
+}
+_pm_rel_try() { # <file> <root> — prints <file> below <root>; 1 when it is not
+  [ -n "$1" ] && [ -n "$2" ] || return 1
+  case "$1" in "$2"/*) printf '%s' "\${1#"$2"/}"; return 0 ;; esac
   return 1
 }
 
@@ -1613,16 +1619,20 @@ _pm_gate_resolved() {
 }
 
 # _pm_once <kind> — status 0 the first time per session (per TTL window when
-# the input has no session id) and records it; 1 afterwards.
+# the input has no session id) and records it; 1 afterwards. The claim is
+# atomic (noclobber): of two hooks running side by side, a project install
+# and the plugin, exactly one gets 0. When the marker cannot be written at all
+# (a read-only checkout) the status is 0 every time: said twice, never lost.
 _pm_once() {
   if _pm_sf=$(_pm_session_file "$1"); then
-    [ -f "$_pm_sf" ] && return 1
     mkdir -p "\${_pm_sf%/*}" 2>/dev/null
-    : > "$_pm_sf" 2>/dev/null
-    return 0
+  else
+    _pm_sf="$PM_ROOT/.paradigm/.$1"
+    _pm_marker_fresh "$_pm_sf" && return 1
+    rm -f "$_pm_sf" 2>/dev/null
   fi
-  _pm_marker_fresh "$PM_ROOT/.paradigm/.$1" && return 1
-  touch "$PM_ROOT/.paradigm/.$1" 2>/dev/null
+  ( set -C; : > "$_pm_sf" ) 2>/dev/null && return 0
+  [ -f "$_pm_sf" ] && return 1
   return 0
 }
 
@@ -2174,8 +2184,11 @@ export const CLAUDE_CODE_TEAM_GATE_HOOK = `#!/bin/sh
 # It carries no permissionDecision, so the edit's permission flow is untouched.
 # Nothing is written to stderr: the model never sees stderr of a hook that
 # exits 0. The CLI builds the whole JSON, so this script never quotes repo
-# text; when the CLI is missing, old or fails, the reminder alone is printed
-# from the fixed text below.
+# text. Its line is printed only when it has exactly that shape; when the CLI
+# is missing, old, fails or is not done within SLICE_WAIT_MS (it is stopped),
+# the reminder alone is printed from the fixed text below and the funnel row
+# says slice "unavailable". A slow CLI therefore never costs the session its
+# reminder: the wait ends well inside the hook's 5 s timeout.
 #
 # Once-markers (.paradigm/.sessions/, swept after 7 days):
 #   <session>.team-reminded                 the reminder, once per session
@@ -2205,20 +2218,15 @@ fi
 TEAM_REMINDER='Team: this session has not delegated to a team agent. If this change will touch 3 or more source files, delegate the rest with the Agent tool. Run \`paradigm solo <trivial|hotfix|user-directed|exploratory> "<why>"\` only if that reason is true. A large change finished with neither is recorded as a bypass.'
 
 # Extract cwd from input
-if command -v jq >/dev/null 2>&1; then
-  CWD=$(echo "$INPUT" | jq -r '.cwd // empty' 2>/dev/null)
-else
-  CWD=$(echo "$INPUT" | grep -o '"cwd"[[:space:]]*:[[:space:]]*"[^"]*"' | sed 's/.*"cwd"[[:space:]]*:[[:space:]]*"//' | sed 's/"$//')
-fi
-
-if [ -z "$CWD" ]; then
-  CWD="$(pwd)"
-fi
-
 # Project root + session (paradigm-resolve.sh): markers live at the root, so a
 # delegation credited from a worktree counts here too. Not a paradigm project — pass.
 [ -f "$_PM_DIR/paradigm-resolve.sh" ] && . "$_PM_DIR/paradigm-resolve.sh"
 command -v _pm_project_root >/dev/null 2>&1 || exit 0
+
+# cwd from the input (printf inside _pm_json_field, never echo: an sh whose
+# echo expands backslashes would break the JSON on the \\n of an edit's content)
+CWD=$(_pm_slashes "$(_pm_json_field "$INPUT" cwd)")
+[ -n "$CWD" ] || CWD="$(pwd)"
 _pm_project_root "$CWD" || exit 0
 CWD=$PM_ROOT
 _pm_session_id "$INPUT"
@@ -2296,25 +2304,68 @@ if [ "$PUSH" != "true" ] && [ "$REMIND" != "true" ]; then
 fi
 
 # --- Build the context. The CLI prints the complete hook JSON on line 1 and,
-# with --meta, counts on line 2 (fixed words and integers). It is used only
-# when it exits 0 and line 1 starts with "{".
+# with --meta, counts on line 2 (fixed words and integers). 1,200 characters
+# is the budget of the ledger part; the CLI adds the reminder on top of it.
+# The line is used only when the CLI exits 0 in time and the line is exactly
+# one hook object: the fixed prefix, then the text, then \`"}}\`. A truncated
+# line or a stray log line is never printed as hook output.
+#
+# The CLI runs in the background with its output in a file, and this script
+# waits at most SLICE_WAIT_MS for it, then stops it. The once-markers above
+# are claimed before the call (the claim is what makes two hooks running side
+# by side push once), so the fallback below is what guarantees the reminder
+# and the funnel row when the CLI hangs, crashes or answers something else.
+SLICE_WAIT_MS=3000
 HOOK_JSON=""
 META=""
 if [ "$PUSH" = "true" ] && _pm_resolve_paradigm "$PM_ROOT"; then
-  set -- internal ledger-slice --root "$PM_ROOT" --file "$REL" --format hook-json --max-chars 1200 --meta
+  set -- internal ledger-slice --root "$PM_ROOT" --file="$REL" --format hook-json --max-chars 1200 --meta
   [ "$NTH" = "1" ] && set -- "$@" --first
   [ "$REMIND" = "true" ] && set -- "$@" --team-reminder
-  if SLICE_OUT=$($PARADIGM_BIN "$@" 2>/dev/null); then
-    HOOK_JSON=$(printf '%s\\n' "$SLICE_OUT" | sed -n 1p | tr -d '\\r')
-    META=$(printf '%s\\n' "$SLICE_OUT" | sed -n 2p | tr -cd 'a-z0-9=+ -')
-    case "$HOOK_JSON" in '{'*) ;; *) HOOK_JSON="" ;; esac
+  SLICE_TMP="$PM_ROOT/.paradigm/.sessions/.slice-out.$$"
+  mkdir -p "\${SLICE_TMP%/*}" 2>/dev/null
+  # node itself is the background job for the project copy, so stopping the
+  # job stops the CLI and not just a subshell around it.
+  if [ "$PARADIGM_BIN" = "_pm_paradigm_local" ]; then
+    node "$_PM_LOCAL_PARADIGM" "$@" </dev/null >"$SLICE_TMP" 2>/dev/null &
+  else
+    $PARADIGM_BIN "$@" </dev/null >"$SLICE_TMP" 2>/dev/null &
+  fi
+  SLICE_PID=$!
+  _slice_now() { # milliseconds (the hook monitor's clock; whole seconds without it)
+    if command -v _pm_now >/dev/null 2>&1; then _pm_now; else _pm_t=$(( $(date +%s 2>/dev/null) * 1000 )); fi
+  }
+  _slice_now
+  SLICE_END=$(( _pm_t + SLICE_WAIT_MS ))
+  SLICE_RC=124
+  while :; do
+    if ! kill -0 "$SLICE_PID" 2>/dev/null; then
+      wait "$SLICE_PID" 2>/dev/null
+      SLICE_RC=$?
+      break
+    fi
+    _slice_now
+    [ "$_pm_t" -lt "$SLICE_END" ] || break
+    sleep 0.1 2>/dev/null || sleep 1
+  done
+  if [ "$SLICE_RC" = "124" ]; then
+    kill "$SLICE_PID" 2>/dev/null
+    wait "$SLICE_PID" 2>/dev/null
+  elif [ "$SLICE_RC" = "0" ]; then
+    HOOK_JSON=$(sed -n 1p "$SLICE_TMP" 2>/dev/null | tr -d '\\r')
+    META=$(sed -n 2p "$SLICE_TMP" 2>/dev/null | tr -cd 'a-z0-9=+ -')
+    case "$HOOK_JSON" in
+      '{"hookSpecificOutput":{"hookEventName":"PreToolUse","additionalContext":"'*'"}}') ;;
+      *) HOOK_JSON="" ;;
+    esac
     case "$META" in 'ledger-slice-meta '*) ;; *) META="" ;; esac
   fi
+  rm -f "$SLICE_TMP" 2>/dev/null
 fi
 
 # _meta <key> — one value of the meta line, reduced to a safe set.
 _meta() {
-  printf '%s\\n' "$META" | tr ' ' '\\n' | sed -n "s/^$1=//p" | head -n 1 | tr -cd 'a-z0-9+-' | head -c 24
+  printf '%s\\n' "$META" | tr ' ' '\\n' | sed -n "s/^$1=//p" | head -n 1 | tr -cd 'a-z0-9+-' | head -c 40
 }
 
 SLICE=""
@@ -2335,7 +2386,10 @@ fi
 # --- Telemetry (machine home: _pm_learn_append). \`file\` is a sanitised
 # basename, never the path. A row means "first source edit": it is written for
 # resolved sessions and subagents too, with \`reminded\` saying whether the
-# reminder went out. A row without \`slice\` is a reminder with no push.
+# reminder went out. A row without \`slice\` is a reminder with no push;
+# \`slice: "unavailable"\` is a push the CLI did not answer. \`dropped\` counts the
+# traps and checks the CLI left out as unsafe to show, \`edge_reason\` says why
+# no import edge was derived (\`reason\` is the solo-declared row's field).
 FILE_BASE=$(basename -- "$FILE_PATH" | tr -cd 'a-zA-Z0-9._-' | head -c 60)
 TS=$(date -u +"%Y-%m-%dT%H:%M:%SZ")
 ROW="{\\"timestamp\\":\\"$TS\\",\\"type\\":\\"edit-advisory\\",\\"source\\":\\"team-gate\\",\\"file\\":\\"$FILE_BASE\\""
@@ -2347,6 +2401,8 @@ if [ -n "$HOOK_JSON" ]; then
   _V=$(_meta edges); [ -n "$_V" ] && ROW="$ROW,\\"edges\\":\\"$_V\\""
   _V=$(_meta traps | tr -cd '0-9'); [ -n "$_V" ] && ROW="$ROW,\\"traps\\":$_V"
   _V=$(_meta checks | tr -cd '0-9'); [ -n "$_V" ] && ROW="$ROW,\\"checks\\":$_V"
+  _V=$(_meta dropped | tr -cd '0-9'); [ -n "$_V" ] && ROW="$ROW,\\"dropped\\":$_V"
+  _V=$(_meta reason | tr -cd 'a-z-'); [ -n "$_V" ] && ROW="$ROW,\\"edge_reason\\":\\"$_V\\""
 fi
 CHARS=$(printf '%s' "$CHARS" | tr -cd '0-9')
 [ -n "$CHARS" ] && ROW="$ROW,\\"chars\\":$CHARS"
@@ -2536,10 +2592,13 @@ fi
 # Fresh clone: the generated indexes are gitignored (#session-markers-gitignore),
 # so readers that load them from disk (loop-files, workspace-loader, protocol
 # health, the lore timeline) find nothing until something rebuilds them. When
-# scan-index.json or navigator.yaml is missing, run \`paradigm reindex\` (the
-# project's own CLI, then PATH; paradigm-resolve.sh) FULLY detached: a
-# background child holding this hook's pipes would stall the session start.
-if [ ! -f "$ROOT/.paradigm/scan-index.json" ] || [ ! -f "$ROOT/.paradigm/navigator.yaml" ]; then
+# scan-index.json, navigator.yaml or import-edges.json is missing, run
+# \`paradigm reindex\` (the project's own CLI, then PATH; paradigm-resolve.sh)
+# FULLY detached: a background child holding this hook's pipes would stall the
+# session start. import-edges.json (8.5.0) is the import scan the first-edit
+# hook reads and never builds, so a project upgraded from an older version
+# gets it here, once.
+if [ ! -f "$ROOT/.paradigm/scan-index.json" ] || [ ! -f "$ROOT/.paradigm/navigator.yaml" ] || [ ! -f "$ROOT/.paradigm/import-edges.json" ]; then
   if command -v _pm_resolve_paradigm >/dev/null 2>&1 && _pm_resolve_paradigm "$ROOT"; then
     ( cd "$ROOT" && $PARADIGM_BIN reindex --quiet ) </dev/null >/dev/null 2>&1 &
   fi

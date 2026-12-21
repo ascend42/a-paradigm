@@ -9,6 +9,7 @@
 
 import type { ProjectContext } from '../utils/index-loader.js';
 import { labelProvenance } from '../utils/provenance.js';
+import { sanitizeForPrompt } from '../utils/agent-loader.js';
 import {
   deliverNotebookEntries,
   loadExternalNotebookEntries,
@@ -16,6 +17,9 @@ import {
   promoteFromLore,
 } from '../utils/notebook-loader.js';
 import type { NotebookEntry } from '../types/notebooks.js';
+
+/** The longest `context` an `include_external` result carries. */
+const EXTERNAL_CONTEXT_MAX_CHARS = 200;
 
 /**
  * Get list of notebook tools
@@ -175,7 +179,8 @@ export async function handleNotebookTool(
         ? {
           external: loadExternalNotebookEntries(agentId, ctx.rootDir).map(e => labelProvenance({
             id: e.id,
-            context: e.context,
+            // Unvetted text from outside the project: marker lines removed, one short excerpt.
+            context: sanitizeForPrompt(String(e.context ?? '').slice(0, 2000), { maxLength: EXTERNAL_CONTEXT_MAX_CHARS }),
             concepts: e.concepts,
             trust: 'external',
             note: 'Un-promoted study-hall candidate. Not vetted; never placed in agent prompts.',

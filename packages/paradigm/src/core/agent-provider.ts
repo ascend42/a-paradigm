@@ -7,6 +7,7 @@
 
 import { AgentDefinition } from '../commands/team/types.js';
 import type { CommandPolicy } from './providers/command-consent.js';
+import { TIER_PRICING, type ModelPrice } from '../../../paradigm-mcp/src/utils/model-pricing.js';
 
 // ============================================================================
 // Core Types
@@ -200,22 +201,15 @@ export interface AgentProvider {
 // Model Pricing (for local billing estimation)
 // ============================================================================
 
-export interface ModelPrice {
-  input: number;
-  output: number;
-}
+export type { ModelPrice };
 
 /**
- * USD per 1M tokens (input / output), from the Claude platform docs read on
- * 2026-12-21. Every tier has a price: the Record type makes a new tier without
- * one a compile error.
+ * USD per 1M tokens (input / output) by tier. The figures live in
+ * #model-pricing (paradigm-mcp utils/model-pricing.ts), the one table the MCP
+ * server's cost preview and session tracker also read. Every tier has a price:
+ * the Record type makes an AgentModel the table lacks a compile error.
  */
-export const MODEL_PRICING: Record<AgentModel, ModelPrice> = {
-  fable: { input: 8.00, output: 40.00 },   // Claude Fable 5.2
-  opus: { input: 4.00, output: 20.00 },    // Claude Opus 5.5
-  sonnet: { input: 2.00, output: 10.00 },  // Claude Sonnet 5.5
-  haiku: { input: 0.10, output: 0.50 },    // Claude Haiku 5.5 (base price; the docs list it as "from")
-};
+export const MODEL_PRICING: Readonly<Record<AgentModel, ModelPrice>> = TIER_PRICING;
 
 /**
  * Calculate cost from token usage

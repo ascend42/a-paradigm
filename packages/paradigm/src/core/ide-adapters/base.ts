@@ -783,8 +783,8 @@ export function generateEnforcementSection(files: ParadigmFiles): string {
   lines.push('| Hook | Behavior |');
   lines.push('|------|----------|');
   lines.push(`| **Stop** | ${stopRow} |`);
-  lines.push('| **First source edit** | Adds the file\'s ledger slice (importers, traps, checks) to context, plus a team reminder if no team agent was delegated — never blocks |');
-  lines.push('| **Post-write** | Advisory reminder for .purpose coverage |');
+  lines.push('| **First source edit** | Adds the file\'s ledger slice (importers, traps, checks) and a team reminder to context — never blocks |');
+  lines.push('| **Post-write** | Records each edited file for the Stop hook — prints nothing, never blocks |');
   lines.push('');
   if (blocking.length > 0) {
     lines.push('**If blocked:** Update .purpose files → update portal.yaml if needed → `paradigm_reindex` → finish');

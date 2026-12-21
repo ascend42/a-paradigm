@@ -15,18 +15,15 @@ import { execSync } from 'child_process';
 import { getSessionDir, writeProjectMeta } from './global-store.js';
 import { log } from './mcp-logger.js';
 import { breadcrumbBase } from './gnomon-staged.js';
+import { MODEL_ID_PRICING, type ModelId as PricedModelId } from './model-pricing.js';
 
 /**
- * Supported Claude models with pricing per 1M tokens (USD, Claude platform docs read 2026-12-21; haiku is its base price)
+ * Supported Claude models with pricing per 1M tokens, by API id. The figures
+ * live in #model-pricing (utils/model-pricing.ts), the one table.
  */
-export const MODEL_PRICING = {
-  'claude-fable-5-2': { input: 8.00, output: 40.00, name: 'Claude Fable 5.2' },
-  'claude-opus-5-5': { input: 4.00, output: 20.00, name: 'Claude Opus 5.5' },
-  'claude-sonnet-5-5': { input: 2.00, output: 10.00, name: 'Claude Sonnet 5.5' },
-  'claude-haiku-5-5': { input: 0.10, output: 0.50, name: 'Claude Haiku 5.5' },
-} as const;
+export const MODEL_PRICING = MODEL_ID_PRICING;
 
-export type ModelId = keyof typeof MODEL_PRICING;
+export type ModelId = PricedModelId;
 
 /**
  * Resource read record

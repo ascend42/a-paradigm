@@ -63,6 +63,10 @@ export interface TeamFunnelEvent {
   /** edit-advisory: traps and checks placed in the injected text */
   traps?: number;
   checks?: number;
+  /** edit-advisory: traps and checks left out of the text as unsafe to show (the sanitiser, the length cap, the check shape rule) */
+  dropped?: number;
+  /** edit-advisory: why no import edge was derived (`import-edges-not-built`, ...); absent when one was */
+  edge_reason?: string;
   /** edit-advisory: length of the injected text */
   chars?: number;
   /** edit-advisory: the team reminder went out. Absent on a pre-8.5 row, which was always a reminder. */

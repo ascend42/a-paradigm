@@ -228,7 +228,8 @@ describe('read-only command policy', () => {
         const child = execFile(process.execPath, [...RUNNER, 'internal', 'ledger-slice', ...argv], { cwd: proj, env: childEnv(path.join(base, 'home')) },
           (_e, so) => resolve({ code: child.exitCode, stdout: String(so) }));
       });
-      const ok = await run('--file', 'src/a.ts', '--format', 'hook-json', '--max-chars', '1200', '--team-reminder', '--first', '--meta');
+      // the arguments as the team gate passes them (--file=<rel>, so a name starting with "-" is a value)
+      const ok = await run('--file=src/a.ts', '--format', 'hook-json', '--max-chars', '1200', '--team-reminder', '--first', '--meta');
       expect(ok.code).toBe(0);
       const [jsonLine, metaLine, rest] = ok.stdout.split('\n');
       expect(rest).toBe('');
@@ -236,12 +237,14 @@ describe('read-only command policy', () => {
       expect(Object.keys(out.hookSpecificOutput).sort()).toEqual(['additionalContext', 'hookEventName']);
       expect(out.hookSpecificOutput.hookEventName).toBe('PreToolUse');
       const text = out.hookSpecificOutput.additionalContext as string;
-      // src/a.ts: no component names it, nothing imports it; the root .purpose is its folder ledger
-      expect(text.split('\n')[0]).toBe('[paradigm] No ledger entry covers src/a.ts, and no edges are recorded or derived. Search for usages before changing its exports.');
+      // src/a.ts: no component names it; the root .purpose is its folder ledger. The verb never scans
+      // the repository itself, and this project has no import-edges.json yet, so it says so.
+      expect(text.split('\n')[0]).toBe('[paradigm] No ledger entry covers src/a.ts, and no edges are recorded; importers not derived (import-edges-not-built: run `paradigm reindex`). Search for usages before changing its exports.');
+      expect(fs.existsSync(path.join(proj, '.paradigm', 'import-edges.json'))).toBe(false);
       expect(text.split('\n')[1]).toMatch(/^Team: this session has not delegated to a team agent\./);
       expect(text).not.toContain('A thing'); // a description is never included
-      expect(text.length).toBeLessThanOrEqual(1200);
-      expect(metaLine).toBe(`ledger-slice-meta slice=none edges=derived owner=folder traps=0 checks=0 chars=${text.length}`);
+      expect(text.split('\n')[0].length).toBeLessThanOrEqual(1200); // the budget is the ledger part's; the reminder is on top
+      expect(metaLine).toBe(`ledger-slice-meta slice=none edges=none owner=folder traps=0 checks=0 dropped=0 chars=${text.length} reason=import-edges-not-built`);
       // no --meta: the JSON line alone
       const plain = await run('--file', 'src/a.ts');
       expect(plain.stdout.trim().split('\n')).toHaveLength(1);

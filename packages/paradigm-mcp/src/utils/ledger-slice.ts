@@ -23,6 +23,8 @@ import {
   getSymbol,
   buildFileOwnership,
   buildImportGraph,
+  isOwnerEdge,
+  IMPORT_EDGE_EXTENSIONS,
   type SymbolEntry,
   type SymbolIndex,
   type FileOwnership,
@@ -39,7 +41,7 @@ export type LedgerSliceContext = Pick<ProjectContext, 'rootDir' | 'index' | 'agg
 export type LedgerSliceTarget = { symbol: string } | { file: string };
 
 export interface LedgerSliceOptions {
-  /** Hops to follow for indirect dependents (default 3, 1 to 5). */
+  /** Hops to follow for indirect dependents (default LEDGER_DEFAULT_DEPTH, 1 to 5). */
   depth?: number;
   /** Return the symbol's own description. Off by default. */
   includeDescription?: boolean;
@@ -53,8 +55,24 @@ export interface LedgerSliceOptions {
 
 export type EdgeStatus = 'recorded' | 'derived' | 'recorded+derived' | 'none';
 export type EdgeVia = 'recorded' | 'import' | 'both';
-/** Why no edge could be derived for the target. */
-export type EdgeReason = 'no-owned-files' | 'language-not-scanned' | 'import-edges-not-built';
+/**
+ * Why no edge could be derived for the target:
+ *   - `no-owned-files`: the component declares no path that names a listed file;
+ *   - `language-not-scanned`: its files are not TypeScript or JavaScript;
+ *   - `not-in-scan`: a TS/JS file the import scan does not list (created or
+ *     added since the last `paradigm reindex`);
+ *   - `import-edges-not-built`: `.paradigm/import-edges.json` is absent and
+ *     the caller asked for no build (`buildEdges: false`), or a build failed.
+ */
+export type EdgeReason = 'no-owned-files' | 'language-not-scanned' | 'not-in-scan' | 'import-edges-not-built';
+
+/** One line per reason, for callers that print the code (the first-edit hook, the CLI). */
+export const EDGE_REASON_HINTS: Readonly<Record<EdgeReason, string>> = Object.freeze({
+  'no-owned-files': 'no path in its .purpose names a project file',
+  'language-not-scanned': 'only TypeScript and JavaScript imports are scanned',
+  'not-in-scan': 'the file is newer than the import scan; run `paradigm reindex`',
+  'import-edges-not-built': 'the import scan has not been built; run `paradigm reindex`',
+});
 export type LedgerImpact = 'low' | 'medium' | 'high' | 'unknown';
 
 export interface LedgerEdge {
@@ -83,8 +101,12 @@ export interface LedgerSlice {
     directlyAffected: LedgerEdge[];
     indirectlyAffected: string[];
     dependsOn: LedgerEdge[];
-    /** Files outside the target that import it. `files` holds at most 10. */
-    importers: { count: number; files: string[] };
+    /**
+     * Files outside the target that import it. `count` is the full number;
+     * `files` holds at most LEDGER_IMPORTER_CAP of them and `truncated` is set
+     * when it is not the whole list.
+     */
+    importers: { count: number; files: string[]; truncated?: true };
   };
   traps: string[];
   checks: string[];
@@ -105,6 +127,11 @@ export type LedgerSliceResult =
   | { ok: true; slice: LedgerSlice; entry: SymbolEntry | null }
   | { ok: false; reason: 'not-found' | 'ambiguous'; candidates: string[] };
 
+/**
+ * Hops followed when the caller gives no depth. One default for the MCP tool
+ * and the CLI, so both give the same `summary` for the same symbol.
+ */
+export const LEDGER_DEFAULT_DEPTH = 3;
 export const LEDGER_IMPORTER_CAP = 10;
 export const LEDGER_TRAP_CAP = 5;
 export const LEDGER_CHECK_CAP = 5;
@@ -157,6 +184,11 @@ function toRootRelative(rootDir: string, file: string): string | null {
   return !rel || rel.startsWith('..') || path.isAbsolute(rel) ? null : rel;
 }
 
+function isScannableFile(file: string): boolean {
+  const dot = file.lastIndexOf('.');
+  return dot > file.lastIndexOf('/') && IMPORT_EDGE_EXTENSIONS.includes(file.slice(dot));
+}
+
 function isTestFile(file: string): boolean {
   return /(?:^|\/)(?:tests?|__tests__)\/|\.(?:test|spec)\.[cm]?[jt]sx?$/.test(file);
 }
@@ -179,7 +211,7 @@ export function buildLedgerSlice(
   target: LedgerSliceTarget,
   opts: LedgerSliceOptions = {},
 ): LedgerSliceResult {
-  const maxDepth = Math.min(Math.max(Math.trunc(opts.depth || 3), 1), 5);
+  const maxDepth = Math.min(Math.max(Math.trunc(Number(opts.depth) || LEDGER_DEFAULT_DEPTH), 1), 5);
   const derived = derive(ctx, opts);
   const { ownership, graph } = derived;
 
@@ -189,6 +221,8 @@ export function buildLedgerSlice(
   let file: string | undefined;
   let owners: string[] | undefined;
   let focus: string[];
+  // Every entry whose traps and checks apply: the symbol, or each component that names the file.
+  let ownerEntries: SymbolEntry[] = [];
 
   if ('symbol' in target) {
     const resolved = resolveSymbol(ctx.index, target.symbol);
@@ -202,6 +236,7 @@ export function buildLedgerSlice(
     entry = resolved.entry;
     label = entry.symbol;
     focus = ownership.filesOf(label);
+    ownerEntries = [entry];
   } else {
     const rel = toRootRelative(ctx.rootDir, target.file);
     if (!rel) return { ok: false, reason: 'not-found', candidates: [] };
@@ -212,6 +247,10 @@ export function buildLedgerSlice(
       entry = getSymbol(ctx.index, named[0]) ?? null;
       label = named[0];
       if (named.length > 1) owners = named;
+      for (const name of named) {
+        const e = getSymbol(ctx.index, name);
+        if (e) ownerEntries.push(e);
+      }
     } else {
       label = ownership.scopeOf(rel) ?? 'scope:.';
     }
@@ -234,20 +273,39 @@ export function buildLedgerSlice(
   } else {
     const scanned = focus.filter((f) => graph.scanned(f));
     if (scanned.length === 0) {
-      edgeReason = 'language-not-scanned';
+      // A TS/JS file the scan does not list is new since the scan, not an unscanned language.
+      edgeReason = focus.some(isScannableFile) ? 'not-in-scan' : 'language-not-scanned';
     } else {
-      const inside = new Set(file ? focus : ownership.filesOf(label));
+      const inside = new Set(focus);
       const seen = new Set<string>();
       for (const f of focus) {
         for (const importer of graph.importersOf(f)) {
-          if (inside.has(importer) || seen.has(importer)) continue;
-          seen.add(importer);
-          for (const owner of ownership.ownerLabels(importer)) if (owner !== label) derivedDirect.add(owner);
+          if (!inside.has(importer)) seen.add(importer);
         }
-        for (const imported of graph.importsOf(f)) {
-          if (inside.has(imported)) continue;
-          for (const owner of ownership.ownerLabels(imported)) if (owner !== label) derivedDepends.add(owner);
+      }
+      if (file) {
+        // One file: its importers' owners and its imports' owners, by the
+        // graph's own rule (isOwnerEdge), so co-owners of the file and its
+        // importer are not each other's dependents.
+        const fileOwners = ownership.ownerLabels(file);
+        for (const importer of seen) {
+          const importerOwners = ownership.ownerLabels(importer);
+          for (const owner of importerOwners) {
+            if (isOwnerEdge(owner, label, importerOwners, fileOwners)) derivedDirect.add(owner);
+          }
         }
+        for (const imported of graph.importsOf(file)) {
+          if (imported === file) continue;
+          const importedOwners = ownership.ownerLabels(imported);
+          for (const owner of importedOwners) {
+            if (isOwnerEdge(label, owner, fileOwners, importedOwners)) derivedDepends.add(owner);
+          }
+        }
+      } else {
+        // A symbol: the graph's owner-level edges, the same ones the indirect
+        // walk below and the doctor report read.
+        for (const owner of graph.dependentsOf(label)) derivedDirect.add(owner);
+        for (const owner of graph.dependenciesOf(label)) derivedDepends.add(owner);
       }
       // Source before tests: the capped list should show what breaks, not what checks it.
       importerFiles = [...seen].sort((a, b) => Number(isTestFile(a)) - Number(isTestFile(b)) || (a < b ? -1 : a > b ? 1 : 0));
@@ -308,24 +366,39 @@ export function buildLedgerSlice(
   else if (totalAffected > 3) impact = 'medium';
 
   // ── Traps and checks ──
-  const read = readTrapsAndChecks(entry?.data);
-  let checks = read.checks;
-  let checksFrom: 'tests' | undefined;
-  if (checks.length === 0 && entry?.data && typeof entry.data === 'object') {
-    const tests = (entry.data as Record<string, unknown>).tests;
-    const list = typeof tests === 'string' ? [tests] : Array.isArray(tests) ? tests : [];
-    const usable = list.filter((t): t is string => typeof t === 'string' && t.trim().length > 0);
-    if (usable.length > 0) {
-      checks = usable;
-      checksFrom = 'tests';
+  // A file several components name takes each owner's, in owner order, without repeats.
+  const traps: string[] = [];
+  let checks: string[] = [];
+  const tests: string[] = [];
+  const addTo = (list: string[], values: readonly unknown[]): void => {
+    for (const v of values) {
+      if (typeof v === 'string' && v.trim().length > 0 && !list.includes(v)) list.push(v);
     }
+  };
+  for (const owner of ownerEntries) {
+    const read = readTrapsAndChecks(owner.data);
+    addTo(traps, read.traps);
+    addTo(checks, read.checks);
+    if (owner.data && typeof owner.data === 'object') {
+      const declared = (owner.data as Record<string, unknown>).tests;
+      addTo(tests, typeof declared === 'string' ? [declared] : Array.isArray(declared) ? declared : []);
+    }
+  }
+  let checksFrom: 'tests' | undefined;
+  if (checks.length === 0 && tests.length > 0) {
+    checks = tests;
+    checksFrom = 'tests';
   }
 
   // ── Review scope: facts and next steps, in the tool's own words ──
   const reviewScope: string[] = [];
+  const reindexHint =
+    edgeReason === 'not-in-scan' || edgeReason === 'import-edges-not-built'
+      ? ' Run `paradigm reindex` to refresh the import scan.'
+      : '';
   if (edgeStatus === 'none') {
     reviewScope.push(
-      `No edges recorded for this symbol and none derived (\`${edgeReason}\`). This is not evidence that nothing depends on it. Search for usages before changing its interface.`,
+      `No edges recorded for this symbol and none derived (\`${edgeReason}\`). This is not evidence that nothing depends on it. Search for usages before changing its interface.${reindexHint}`,
     );
   } else {
     if (directlyAffected.length > 0) {
@@ -348,7 +421,7 @@ export function buildLedgerSlice(
     }
     if (!derivedCovered) {
       reviewScope.push(
-        `Recorded edges only: none could be derived from imports (\`${edgeReason}\`). Search for usages before changing its interface.`,
+        `Recorded edges only: none could be derived from imports (\`${edgeReason}\`). Search for usages before changing its interface.${reindexHint}`,
       );
     }
   }
@@ -367,9 +440,13 @@ export function buildLedgerSlice(
       directlyAffected: directlyAffected.slice(0, LEDGER_EDGE_CAP),
       indirectlyAffected: indirect.slice(0, LEDGER_INDIRECT_CAP),
       dependsOn: dependsOn.slice(0, LEDGER_EDGE_CAP),
-      importers: { count: importerFiles.length, files: importerFiles.slice(0, LEDGER_IMPORTER_CAP) },
+      importers: {
+        count: importerFiles.length,
+        files: importerFiles.slice(0, LEDGER_IMPORTER_CAP),
+        ...(importerFiles.length > LEDGER_IMPORTER_CAP ? { truncated: true as const } : {}),
+      },
     },
-    traps: read.traps.slice(0, LEDGER_TRAP_CAP),
+    traps: traps.slice(0, LEDGER_TRAP_CAP),
     checks: checks.slice(0, LEDGER_CHECK_CAP),
     ...(checksFrom ? { checksFrom } : {}),
     ...(opts.includeDescription && entry?.description ? { description: entry.description } : {}),

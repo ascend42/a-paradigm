@@ -8,7 +8,9 @@
  *   - extractSpecifiers reads import / export-from / import() / require()
  *     specifiers with regular expressions. There is no TypeScript compiler
  *     here, so text that looks like an import inside a template string is read
- *     as one.
+ *     as one. Comments are skipped when they are whole lines or a block that
+ *     opens at the start of a line; a block comment that opens after code on
+ *     the same line is still read.
  *   - scanImportEdges resolves them against the project's file list (never the
  *     file system) and keeps the result in the ImportEdgeFile shape. A warm run
  *     stats each file and re-reads only the ones whose size or mtime changed.
@@ -24,10 +26,16 @@
  * Bound: a specifier is resolved by path arithmetic on root-relative paths and
  * looked up in the caller's file list. A path that leaves the root is dropped,
  * a symbolic link is never read, and nothing outside the root is opened.
+ *
+ * Cost: every pattern and scan here is linear in the file (the `import … from`
+ * span is capped at IMPORT_STATEMENT_MAX_CHARS), a config file over
+ * CONFIG_JSON_MAX_BYTES is not read, and a persisted scan is shape-checked
+ * before use, so a hostile file can slow a scan but not stall it.
  */
 
 import * as fs from 'fs';
 import * as path from 'path';
+import * as yaml from 'js-yaml';
 import { PURPOSE_PATH_KEYS } from '@a-company/purpose-core';
 import type { SymbolEntry } from './types.js';
 
@@ -41,6 +49,13 @@ export const IMPORT_EDGES_FILE = '.paradigm/import-edges.json';
 
 /** A file larger than this is not read (bundles, generated tables). */
 export const IMPORT_EDGE_MAX_FILE_BYTES = 2 * 1024 * 1024;
+
+/** A `package.json` / `tsconfig*.json` larger than this is not read. */
+export const CONFIG_JSON_MAX_BYTES = 256 * 1024;
+
+/** Unresolved specifiers kept per file, and the length each is cut to. */
+export const UNRESOLVED_MAX_ENTRIES = 50;
+export const UNRESOLVED_MAX_CHARS = 200;
 
 export interface ImportEdgeFileEntry {
   /** Root-relative files this file imports. Sorted, no duplicates. */
@@ -68,21 +83,48 @@ export interface ImportEdgeFile {
 
 // `import … from 'x'` and `export … from 'x'`, across lines. Between the keyword
 // and `from` only names, braces, commas and `*` may appear, so the match cannot
-// run through a quote, a `;`, a `(` or a `=` into an unrelated statement.
-const FROM_RE = /^[ \t]*(?:import|export)\b[^'"`;()=]*?\bfrom\s*(['"])([^'"\n]+)\1/gm;
+// run through a quote, a `;`, a `(` or a `=` into an unrelated statement. The
+// span is bounded: an unbounded one is quadratic on a file of `import a` lines
+// that never reach a `from`.
+const FROM_RE = /^[ \t]*(?:import|export)\b[^'"`;()=]{0,2000}?\bfrom\s*(['"])([^'"\n]+)\1/gm;
 // `import 'x'`
 const SIDE_EFFECT_RE = /^[ \t]*import\s*(['"])([^'"\n]+)\1/gm;
 // `import('x')` and `require('x')` with a string literal
 const CALL_RE = /\b(?:import|require)\s*\(\s*(['"])([^'"\n]+)\1\s*[),]/g;
 // A line that is only a comment
 const COMMENT_LINE_RE = /^[ \t]*(?:\/\/|\/\*|\*).*$/gm;
+// A block comment that opens at the start of a line
+const BLOCK_OPEN_RE = /^[ \t]*\/\*/gm;
+
+/**
+ * Remove block comments that open at the start of a line, in one pass. One
+ * that opens after code is left alone: telling it from `/*` inside a string
+ * (a glob such as 'src/**' + '/*.ts') needs a tokenizer. An unterminated
+ * comment is left as it is.
+ */
+function stripLeadingBlockComments(content: string): string {
+  if (!content.includes('/*')) return content;
+  let out = '';
+  let from = 0;
+  BLOCK_OPEN_RE.lastIndex = 0;
+  let m: RegExpExecArray | null;
+  while ((m = BLOCK_OPEN_RE.exec(content)) !== null) {
+    const end = content.indexOf('*/', m.index + m[0].length);
+    if (end === -1) break;
+    out += content.slice(from, m.index);
+    from = end + 2;
+    BLOCK_OPEN_RE.lastIndex = from;
+  }
+  return from === 0 ? content : out + content.slice(from);
+}
 
 /**
  * The module specifiers a TS/JS source names, in first-seen order without
- * duplicates. Whole-line comments are skipped; nothing else is parsed.
+ * duplicates. Whole-line comments and block comments that open a line are
+ * skipped; nothing else is parsed.
  */
 export function extractSpecifiers(content: string): string[] {
-  const text = content.replace(COMMENT_LINE_RE, '');
+  const text = stripLeadingBlockComments(content).replace(COMMENT_LINE_RE, '');
   const seen = new Set<string>();
   for (const re of [FROM_RE, SIDE_EFFECT_RE, CALL_RE]) {
     re.lastIndex = 0;
@@ -132,16 +174,43 @@ function joinInsideRoot(dir: string, rel: string): string | null {
   return joined === '.' ? '' : joined.replace(/\/+$/, '');
 }
 
-function stripJsonComments(text: string): string {
-  return text
-    .replace(/\/\*[\s\S]*?\*\//g, '')
-    .replace(/^\s*\/\/.*$/gm, '')
-    .replace(/,(\s*[}\]])/g, '$1');
+/**
+ * JSON with comments and trailing commas (tsconfig) to plain JSON. One pass
+ * that knows strings, so `"@app/*"` is not read as a comment opener and an
+ * unterminated `/*` costs nothing extra (the rest of the text is dropped).
+ */
+export function stripJsonComments(text: string): string {
+  let out = '';
+  let i = 0;
+  const n = text.length;
+  while (i < n) {
+    const ch = text[i];
+    if (ch === '"') {
+      let j = i + 1;
+      while (j < n && text[j] !== '"' && text[j] !== '\n') j += text[j] === '\\' ? 2 : 1;
+      out += text.slice(i, Math.min(j + 1, n));
+      i = j + 1;
+    } else if (ch === '/' && text[i + 1] === '/') {
+      const nl = text.indexOf('\n', i);
+      i = nl === -1 ? n : nl;
+    } else if (ch === '/' && text[i + 1] === '*') {
+      const end = text.indexOf('*/', i + 2);
+      i = end === -1 ? n : end + 2;
+    } else {
+      // Copy the run up to the next character that can open a string or a comment.
+      let j = i + 1;
+      while (j < n && text[j] !== '"' && text[j] !== '/') j++;
+      out += text.slice(i, j);
+      i = j;
+    }
+  }
+  return out.replace(/,(\s*[}\]])/g, '$1');
 }
 
 function readJson(abs: string): Record<string, unknown> | null {
   try {
-    if (fs.lstatSync(abs).isSymbolicLink()) return null;
+    const st = fs.lstatSync(abs);
+    if (st.isSymbolicLink() || !st.isFile() || st.size > CONFIG_JSON_MAX_BYTES) return null;
     const parsed: unknown = JSON.parse(stripJsonComments(fs.readFileSync(abs, 'utf8')));
     return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? (parsed as Record<string, unknown>) : null;
   } catch {
@@ -149,10 +218,73 @@ function readJson(abs: string): Record<string, unknown> | null {
   }
 }
 
+/** One workspace glob (`packages/*`, `apps/**`) as a test on a root-relative directory. */
+function workspaceGlob(pattern: string): RegExp | null {
+  const p = pattern.trim().replace(/\\/g, '/').replace(/^\.\//, '').replace(/\/+$/, '');
+  if (!p || p.length > 300 || p.startsWith('/') || p.split('/').includes('..')) return null;
+  let re = '';
+  for (let i = 0; i < p.length; i++) {
+    const ch = p[i];
+    if (ch === '*' && p[i + 1] === '*') {
+      // `**/` spans any number of directories, none included
+      if (p[i + 2] === '/') {
+        re += '(?:[^/]+/)*';
+        i += 2;
+      } else {
+        re += '.*';
+        i += 1;
+      }
+    } else if (ch === '*') re += '[^/]*';
+    else if (ch === '?') re += '[^/]';
+    else re += ch.replace(/[.+^${}()|[\]\\]/g, '\\$&');
+  }
+  return new RegExp(`^${re}$`);
+}
+
 /**
- * Build the resolver for one file list. Reads every listed `package.json` (for
- * workspace names) and `tsconfig*.json` / `jsconfig.json` (for path-alias
- * prefixes); everything else is a lookup in `files`.
+ * The directories that are workspace packages, as a test: the root, plus what
+ * the root `package.json` `workspaces` (an array, or `{ packages }`) or a
+ * `pnpm-workspace.yaml` names. A `!pattern` takes directories out. Any other
+ * `package.json` in the tree (a fixture, a template, a vendored copy) is not a
+ * package the project can import by name.
+ */
+function workspaceDirTest(rootDir: string, files: ReadonlySet<string>): (dir: string) => boolean {
+  const patterns: string[] = [];
+  const take = (v: unknown): void => {
+    if (Array.isArray(v)) for (const x of v) if (typeof x === 'string') patterns.push(x);
+  };
+  if (files.has('package.json')) {
+    const ws = readJson(path.join(rootDir, 'package.json'))?.workspaces;
+    take(ws);
+    if (ws && typeof ws === 'object' && !Array.isArray(ws)) take((ws as Record<string, unknown>).packages);
+  }
+  if (files.has('pnpm-workspace.yaml')) {
+    try {
+      const abs = path.join(rootDir, 'pnpm-workspace.yaml');
+      const st = fs.lstatSync(abs);
+      if (st.isFile() && st.size <= CONFIG_JSON_MAX_BYTES) {
+        const doc = yaml.load(fs.readFileSync(abs, 'utf8'));
+        if (doc && typeof doc === 'object') take((doc as Record<string, unknown>).packages);
+      }
+    } catch {
+      // unreadable: the package.json list stands
+    }
+  }
+  const include: RegExp[] = [];
+  const exclude: RegExp[] = [];
+  for (const raw of patterns.slice(0, 200)) {
+    const negated = raw.startsWith('!');
+    const re = workspaceGlob(negated ? raw.slice(1) : raw);
+    if (re) (negated ? exclude : include).push(re);
+  }
+  return (dir) => dir === '' || (include.some((re) => re.test(dir)) && !exclude.some((re) => re.test(dir)));
+}
+
+/**
+ * Build the resolver for one file list. Reads the `package.json` of each
+ * workspace package (the root, and the directories its `workspaces` globs
+ * match) for names, and every listed `tsconfig*.json` / `jsconfig.json` for
+ * path-alias prefixes; everything else is a lookup in `files`.
  */
 export function createImportResolver(rootDir: string, files: readonly string[]): ImportResolver {
   const all = new Set(files);
@@ -161,12 +293,14 @@ export function createImportResolver(rootDir: string, files: readonly string[]):
   const packages: Record<string, string> = {};
   const aliasExact = new Set<string>();
   const aliasPrefixes: string[] = [];
+  const isWorkspaceDir = workspaceDirTest(rootDir, all);
   for (const rel of files) {
     const base = rel.slice(rel.lastIndexOf('/') + 1);
     if (base === 'package.json') {
-      const name = readJson(path.join(rootDir, rel))?.name;
       const dir = rel === base ? '' : rel.slice(0, -base.length - 1);
-      // The shallowest package wins a duplicated name (fixtures often repeat one).
+      if (!isWorkspaceDir(dir)) continue;
+      const name = readJson(path.join(rootDir, rel))?.name;
+      // The shallowest package wins a duplicated name.
       if (typeof name === 'string' && name && (packages[name] === undefined || dir.length < packages[name].length)) {
         packages[name] = dir;
       }
@@ -290,8 +424,9 @@ export function scanImportEdges(
       const r = resolver.resolve(rel, spec);
       if (r.kind === 'resolved') {
         if (r.path !== rel) imports.add(r.path);
-      } else if (r.kind === 'unresolved') unresolved.push(spec);
-      else if (r.kind === 'external') entry.external = (entry.external ?? 0) + 1;
+      } else if (r.kind === 'unresolved') {
+        if (unresolved.length < UNRESOLVED_MAX_ENTRIES) unresolved.push(spec.slice(0, UNRESOLVED_MAX_CHARS));
+      } else if (r.kind === 'external') entry.external = (entry.external ?? 0) + 1;
     }
     entry.imports = [...imports].sort();
     if (unresolved.length > 0) entry.unresolved = unresolved;
@@ -350,11 +485,46 @@ export function scanImportEdges(
   };
 }
 
-/** Read a persisted scan. Null when it is absent, unreadable or another version. */
+function isStringArray(v: unknown): v is string[] {
+  return Array.isArray(v) && v.every((x) => typeof x === 'string');
+}
+
+/**
+ * True when `parsed` has the ImportEdgeFile shape the readers rely on: every
+ * entry's `imports` is a string array, sizes and counts are numbers. The file
+ * is generated and gitignored, but a checked-in or hand-edited copy must not
+ * throw in buildImportGraph or put arbitrary values in an answer.
+ */
+export function isImportEdgeFile(parsed: unknown): parsed is ImportEdgeFile {
+  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return false;
+  const p = parsed as Record<string, unknown>;
+  if (p.version !== 1) return false;
+  const stats = p.stats as Record<string, unknown> | null | undefined;
+  if (!stats || typeof stats !== 'object') return false;
+  for (const key of ['files', 'imports', 'resolved', 'unresolved', 'external']) {
+    if (typeof stats[key] !== 'number' || !Number.isFinite(stats[key])) return false;
+  }
+  if (p.packages !== undefined) {
+    if (!p.packages || typeof p.packages !== 'object' || Array.isArray(p.packages)) return false;
+    if (!Object.values(p.packages).every((v) => typeof v === 'string')) return false;
+  }
+  if (!p.files || typeof p.files !== 'object' || Array.isArray(p.files)) return false;
+  for (const entry of Object.values(p.files as Record<string, unknown>)) {
+    if (!entry || typeof entry !== 'object') return false;
+    const e = entry as Record<string, unknown>;
+    if (!isStringArray(e.imports)) return false;
+    if (typeof e.mtimeMs !== 'number' || typeof e.size !== 'number') return false;
+    if (e.unresolved !== undefined && !isStringArray(e.unresolved)) return false;
+    if (e.external !== undefined && typeof e.external !== 'number') return false;
+  }
+  return true;
+}
+
+/** Read a persisted scan. Null when it is absent, unreadable, another version or not the expected shape. */
 export function readImportEdgeFile(rootDir: string, file: string = path.join(rootDir, IMPORT_EDGES_FILE)): ImportEdgeFile | null {
   try {
-    const parsed = JSON.parse(fs.readFileSync(file, 'utf8')) as ImportEdgeFile;
-    return parsed && parsed.version === 1 && parsed.files && typeof parsed.files === 'object' ? parsed : null;
+    const parsed: unknown = JSON.parse(fs.readFileSync(file, 'utf8'));
+    return isImportEdgeFile(parsed) ? parsed : null;
   } catch {
     return null;
   }
@@ -457,6 +627,31 @@ function toPosix(p: string): string {
 }
 
 /**
+ * `dir` relative to `root` (posix, '' for the root itself), or null when it is
+ * outside. The caller's root and the aggregation's paths can name the same
+ * directory two ways (a symlinked root, `/tmp` and `/private/tmp`), so a path
+ * that reads as outside is compared again by real path before it is dropped.
+ */
+function makeInsideRoot(root: string): (dir: string) => string | null {
+  let realRoot: string | null | undefined;
+  const inside = (base: string, dir: string): string | null => {
+    const rel = path.relative(base, dir);
+    return rel === '..' || rel.startsWith(`..${path.sep}`) || rel.startsWith('../') || path.isAbsolute(rel) ? null : toPosix(rel);
+  };
+  return (dir) => {
+    const direct = inside(root, dir);
+    if (direct !== null) return direct;
+    try {
+      if (realRoot === undefined) realRoot = fs.realpathSync(root);
+      return realRoot === null ? null : inside(realRoot, fs.realpathSync(dir));
+    } catch {
+      if (realRoot === undefined) realRoot = null;
+      return null;
+    }
+  };
+}
+
+/**
  * Map files to owners. `symbols` is the aggregation's symbol list and
  * `purposeFiles` its .purpose paths (absolute); `files` is the project file
  * list. Only declared components own files. A file no component names belongs
@@ -470,6 +665,7 @@ export function buildFileOwnership(
   files: readonly string[],
 ): FileOwnership {
   const root = path.resolve(rootDir);
+  const insideRoot = makeInsideRoot(root);
   const fileSet = new Set(files);
   const dirSet = new Set<string>();
   for (const f of files) {
@@ -494,8 +690,8 @@ export function buildFileOwnership(
   for (const entry of symbols) {
     if (entry.type !== 'component' || entry.source !== 'purpose' || entry.declared === false) continue;
     // The canonical entry carries the item that won (last declaration wins).
-    const rel = toPosix(path.relative(root, path.dirname(entry.filePath)));
-    if (rel.startsWith('..')) continue;
+    const rel = insideRoot(path.dirname(entry.filePath));
+    if (rel === null) continue;
     for (const raw of declaredPathsOf(entry.data)) {
       for (const candidate of declaredPathCandidates(rel, raw)) {
         const isFile = fileSet.has(candidate);
@@ -512,8 +708,8 @@ export function buildFileOwnership(
 
   const purposeDirs = new Set<string>();
   for (const p of purposeFiles) {
-    const rel = toPosix(path.relative(root, path.dirname(p)));
-    if (!rel.startsWith('..')) purposeDirs.add(rel);
+    const rel = insideRoot(path.dirname(p));
+    if (rel !== null) purposeDirs.add(rel);
   }
 
   const ownerCache = new Map<string, string[]>();
@@ -593,8 +789,20 @@ export interface ImportGraph {
 }
 
 /**
+ * Whether an import from a file owned by `fromOwners` to a file owned by
+ * `toOwners` is an edge from owner `a` to owner `b`. Not when they are the
+ * same owner, and not when both own both files (two components declared on
+ * one directory would otherwise each depend on the other through every import
+ * inside it). The one rule for the graph, the slice and the doctor report.
+ */
+export function isOwnerEdge(a: string, b: string, fromOwners: readonly string[], toOwners: readonly string[]): boolean {
+  if (a === b) return false;
+  return !(fromOwners.includes(b) && toOwners.includes(a));
+}
+
+/**
  * Importers and owner-level edges, computed in memory. An edge A to B exists
- * when a file owned by A imports a file owned by B and A is not B.
+ * when a file owned by A imports a file owned by B and isOwnerEdge holds.
  */
 export function buildImportGraph(data: ImportEdgeFile, ownership: FileOwnership): ImportGraph {
   const reverse = new Map<string, string[]>();
@@ -621,9 +829,10 @@ export function buildImportGraph(data: ImportEdgeFile, ownership: FileOwnership)
       const fromOwners = ownership.ownerLabels(from);
       if (fromOwners.length === 0) continue;
       for (const to of data.files[from].imports) {
-        for (const b of ownership.ownerLabels(to)) {
+        const toOwners = ownership.ownerLabels(to);
+        for (const b of toOwners) {
           for (const a of fromOwners) {
-            if (a === b) continue;
+            if (!isOwnerEdge(a, b, fromOwners, toOwners)) continue;
             add(down, b, a);
             add(up, a, b);
           }

@@ -58,7 +58,7 @@ paradigm ripple #Button
 paradigm ripple ^authenticated
 paradigm ripple !login-success
 
-# Custom depth (default 1)
+# Custom depth for indirect dependents (default 3, the same as paradigm_ripple; 1 to 5)
 paradigm ripple #feature --depth 2
 
 # JSON output (for tooling)
@@ -204,12 +204,12 @@ done | sort -t: -k2 -nr
 - **Call before every modification** - Make it a habit
 - **JSON output for scripts** - Automate impact checks
 - **Check both ways** - Ripple symbol AND its dependents
-- **Depth=1 is usually enough** - Deep analysis rarely needed
+- **The default depth is 3** - `--depth 1` shows direct dependents only
 
 **Watch out for:**
 - Ripple reads `.purpose` files - keep them current
 - Symbol must exist - check spelling
-- No transitive dependencies shown (depth=1)
+- A missing edge is not evidence: `impact: unknown` means nothing was recorded or derived
 - Impact level is a guide, not absolute
 
 ## JSON Output Format
@@ -240,7 +240,7 @@ done | sort -t: -k2 -nr
   ],
   
   "testPath": "src/features/checkout/**/*.test.{ts,tsx}",
-  "testCommand": "npm test -- --testPathPattern=\"src/features/checkout\""
+  "testCommand": "npx vitest run \"src/features/checkout\""
 }
 ```
 

@@ -32,10 +32,13 @@ fi
 # Fresh clone: the generated indexes are gitignored (#session-markers-gitignore),
 # so readers that load them from disk (loop-files, workspace-loader, protocol
 # health, the lore timeline) find nothing until something rebuilds them. When
-# scan-index.json or navigator.yaml is missing, run `paradigm reindex` (the
-# project's own CLI, then PATH; paradigm-resolve.sh) FULLY detached: a
-# background child holding this hook's pipes would stall the session start.
-if [ ! -f "$ROOT/.paradigm/scan-index.json" ] || [ ! -f "$ROOT/.paradigm/navigator.yaml" ]; then
+# scan-index.json, navigator.yaml or import-edges.json is missing, run
+# `paradigm reindex` (the project's own CLI, then PATH; paradigm-resolve.sh)
+# FULLY detached: a background child holding this hook's pipes would stall the
+# session start. import-edges.json (8.5.0) is the import scan the first-edit
+# hook reads and never builds, so a project upgraded from an older version
+# gets it here, once.
+if [ ! -f "$ROOT/.paradigm/scan-index.json" ] || [ ! -f "$ROOT/.paradigm/navigator.yaml" ] || [ ! -f "$ROOT/.paradigm/import-edges.json" ]; then
   if command -v _pm_resolve_paradigm >/dev/null 2>&1 && _pm_resolve_paradigm "$ROOT"; then
     ( cd "$ROOT" && $PARADIGM_BIN reindex --quiet ) </dev/null >/dev/null 2>&1 &
   fi

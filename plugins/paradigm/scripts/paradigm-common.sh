@@ -1200,7 +1200,8 @@ if [ "$_SEV" != "off" ]; then
       if [ "$_BYPASS_SEEN" != "true" ]; then
         _BYPASS_TS=$(date -u +"%Y-%m-%dT%H:%M:%SZ")
         _BYPASS_REASONS=$(printf '%s' "$MAGNITUDE_REASONS" | tr -cd 'a-zA-Z0-9,. ' | head -c 120)
-        _pm_learn_append team-funnel "{\"timestamp\":\"$_BYPASS_TS\",\"type\":\"bypass\",\"source\":\"stop-hook\",\"magnitude\":$MAGNITUDE,\"reasons\":\"$_BYPASS_REASONS\",\"severity\":\"$_SEV\"$_BYPASS_SESSION}" "$PWD" 2>/dev/null || true
+        _BYPASS_SEV=$(printf '%s' "$_SEV" | tr -cd 'a-z' | head -c 20)
+        _pm_learn_append team-funnel "{\"timestamp\":\"$_BYPASS_TS\",\"type\":\"bypass\",\"source\":\"stop-hook\",\"magnitude\":$MAGNITUDE,\"reasons\":\"$_BYPASS_REASONS\",\"severity\":\"$_BYPASS_SEV\"$_BYPASS_SESSION}" "$PWD" 2>/dev/null || true
         mkdir -p "${_BYPASS_MARK%/*}" 2>/dev/null
         touch "$_BYPASS_MARK" 2>/dev/null
       fi

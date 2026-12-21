@@ -159,12 +159,17 @@ _pm_rel() {
   _pm_wr=$(CDPATH= cd -- "$PM_ROOT" 2>/dev/null && pwd -W 2>/dev/null)
   _pm_fd=$(CDPATH= cd -- "${_pm_f%/*}" 2>/dev/null && pwd -P)
   _pm_pf=${_pm_fd:+$_pm_fd/${_pm_f##*/}}
-  for _pm_cand in "$_pm_f|$PM_ROOT" "$_pm_f|$_pm_pr" "$_pm_pf|$_pm_pr" "$_pm_f|$_pm_wr"; do
-    _pm_cf=${_pm_cand%%|*}
-    _pm_cr=${_pm_cand#*|}
-    [ -n "$_pm_cf" ] && [ -n "$_pm_cr" ] || continue
-    case "$_pm_cf" in "$_pm_cr"/*) printf '%s' "${_pm_cf#"$_pm_cr"/}"; return 0 ;; esac
-  done
+  # (file, root) pairs, each tried in turn; no separator character, so a
+  # path may contain any.
+  _pm_rel_try "$_pm_f" "$PM_ROOT" && return 0
+  _pm_rel_try "$_pm_f" "$_pm_pr" && return 0
+  _pm_rel_try "$_pm_pf" "$_pm_pr" && return 0
+  _pm_rel_try "$_pm_f" "$_pm_wr" && return 0
+  return 1
+}
+_pm_rel_try() { # <file> <root> — prints <file> below <root>; 1 when it is not
+  [ -n "$1" ] && [ -n "$2" ] || return 1
+  case "$1" in "$2"/*) printf '%s' "${1#"$2"/}"; return 0 ;; esac
   return 1
 }
 
@@ -215,16 +220,20 @@ _pm_gate_resolved() {
 }
 
 # _pm_once <kind> — status 0 the first time per session (per TTL window when
-# the input has no session id) and records it; 1 afterwards.
+# the input has no session id) and records it; 1 afterwards. The claim is
+# atomic (noclobber): of two hooks running side by side, a project install
+# and the plugin, exactly one gets 0. When the marker cannot be written at all
+# (a read-only checkout) the status is 0 every time: said twice, never lost.
 _pm_once() {
   if _pm_sf=$(_pm_session_file "$1"); then
-    [ -f "$_pm_sf" ] && return 1
     mkdir -p "${_pm_sf%/*}" 2>/dev/null
-    : > "$_pm_sf" 2>/dev/null
-    return 0
+  else
+    _pm_sf="$PM_ROOT/.paradigm/.$1"
+    _pm_marker_fresh "$_pm_sf" && return 1
+    rm -f "$_pm_sf" 2>/dev/null
   fi
-  _pm_marker_fresh "$PM_ROOT/.paradigm/.$1" && return 1
-  touch "$PM_ROOT/.paradigm/.$1" 2>/dev/null
+  ( set -C; : > "$_pm_sf" ) 2>/dev/null && return 0
+  [ -f "$_pm_sf" ] && return 1
   return 0
 }
 

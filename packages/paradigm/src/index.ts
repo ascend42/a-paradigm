@@ -1174,7 +1174,7 @@ program
 program
   .command('ripple <symbol> [path]')
   .description('Show change impact analysis for a symbol')
-  .option('-d, --depth <depth>', 'Analysis depth (default: 1)', '1')
+  .option('-d, --depth <depth>', 'Hops to follow for indirect dependents, 1 to 5 (default: 3, the same as paradigm_ripple)', '3')
   .option('--json', 'Output as JSON')
   .option('-q, --quiet', 'Suppress output')
   .action(async (symbol, path, options) => {

@@ -967,6 +967,14 @@ export async function doctorCommand(options: DoctorOptions = {}): Promise<boolea
         ...(stale.teamGateOutdated ? ['.claude/hooks/paradigm-team-gate.sh predates 8.5 (no ledger slice; its reminder never reaches the model)'] : []),
         ...(stale.teamGateMatcherOutdated ? ['the team gate matcher misses MultiEdit and NotebookEdit'] : []),
       ];
+      if (stale.teamGateForeign) {
+        results.push({
+          name: 'Claude Code team gate',
+          status: 'warn',
+          message: '.claude/hooks/paradigm-team-gate.sh is not a Paradigm script (no Paradigm header), so `paradigm hooks install` leaves it and the first-edit ledger push does not run',
+          fix: 'paradigm hooks install --claude-code --force   (the current file is kept as paradigm-team-gate.sh.bak)',
+        });
+      }
       if (problems.length > 0) {
         results.push({
           name: 'Claude Code hooks (8.5)',

@@ -188,7 +188,7 @@ Traps:
 Checks:
 - npx vitest run src/tools/symbol-resolution.test.ts
 More: paradigm_ripple({symbol:"#ripple-tool"})
-Team: no team agent has been delegated to this session. Delegate with the Agent tool, or run: paradigm solo <trivial|hotfix|user-directed|exploratory>
+Team: this session has not delegated to a team agent. If this change will touch 3 or more source files, delegate the rest with the Agent tool. Run `paradigm solo <trivial|hotfix|user-directed|exploratory> "<why>"` only if that reason is true. A large change finished with neither is recorded as a bypass.
 ```
 
 With nothing to say:
@@ -201,12 +201,12 @@ With nothing to say:
 
 - `plugins/paradigm/hooks/hooks.json`: the UserPromptSubmit block (`:57-67`) is removed.
 - `claude-code-prompt-gate.sh` becomes a no-op that drains stdin and exits 0, and stays shipped. Precedent: the retired pre-commit hooks (`hooks/.purpose:38`).
-- `eligible` rows are no longer written. The type stays in `TeamFunnelEvent` (`team-funnel.ts:34`) for old rows and old scripts. `summarizeTeamFunnel` keeps `eligible` and gains `editAdvisories`; the doctor line (`doctor/index.ts:1138-1146`) shows both.
+- `eligible` rows are no longer written. The type stays in `TeamFunnelEvent` (`team-funnel.ts:34`) for old rows and old scripts. `summarizeTeamFunnel` keeps `eligible` for old rows, counts credited delegations, and splits `firstEdits` (main-thread rows) from `reminders`, with subagent rows counted apart and a per-session rate beside the old event-count rate. Doctor stops printing `eligible` once the window holds none.
 - `edit-advisory` rows gain fields, all optional for old rows:
 
 ```ts
 { type: 'edit-advisory', source: 'team-gate', file: string,
-  session?: string, subagent?: boolean,
+  session?: string, agent_type?: string, owner?: 'explicit' | 'folder' | 'none', dropped?: number,
   slice?: 'full' | 'none' | 'unavailable',
   edges?: 'recorded' | 'derived' | 'recorded+derived' | 'none',
   traps?: number, checks?: number, chars?: number, reminded?: boolean }
@@ -231,7 +231,7 @@ With nothing to say:
 - `packages/paradigm/tests/hooks-severity.test.ts:242-275` and `:412-413`: team gate now asserts stdout JSON with `additionalContext`; resolved gate still yields the slice without the reminder; subagent input gets no reminder; prompt gate asserts empty output.
 - `packages/paradigm/tests/hooks-timing.test.ts:119-120`: the stub `paradigm` answers `internal ledger-slice`; budget assertion unchanged.
 - `packages/paradigm/src/commands/hooks/index.test.ts`: installer removes the UserPromptSubmit entry and upgrades the two scripts and the matcher.
-- `packages/paradigm/src/core/team-funnel.test.ts`: `editAdvisories` count; old rows still parse.
+- `packages/paradigm/src/core/team-funnel.test.ts`: `firstEdits` and `reminders` counts; old rows still parse.
 - CI already runs `generate-hooks.mjs --check`.
 
 ---
@@ -318,34 +318,25 @@ Loid is consulted before this slice is built: tier mapping, counter meaning, and
 - Agents started directly with the Agent tool receive no notebook entries: no plugin agent file mentions them.
 - The type says an `external` entry "must be hard-excluded from prompt context" (`types/notebooks.ts:172-174`). I found no such filter at `orchestration.ts:894-906` or in `loadNotebookEntries`. Unverified whether it is enforced elsewhere; Loid and security confirm.
 
-### The change
+### The change (as built; Loid's and Aegis's reviews govern)
 
-One function owns selection and one owns delivery, so every path ranks and counts the same way.
+One function owns ranking (`rankNotebookEntries` in `packages/paradigm-mcp/src/utils/notebook-rank.ts`) and one owns delivery (`deliverNotebookEntries` in `notebook-loader.ts`), so every path ranks the same way.
 
-```ts
-// packages/paradigm-mcp/src/utils/notebook-rank.ts
-export type ProvenanceTier = 2 | 1 | 0;            // founder | earned | seeded
-export function provenanceTier(e: NotebookEntry): ProvenanceTier;
-export function rankNotebookEntries(entries: NotebookEntry[], limit?: number): NotebookEntry[];
-
-// packages/paradigm-mcp/src/utils/notebook-loader.ts
-export function deliverNotebookEntries(agentId: string, rootDir: string,
-  opts: { concepts?: string[]; limit?: number; via: 'orchestration' | 'tool' }): NotebookEntry[];
-```
-
-- Tier 2, founder: `source` is `founder` or starts with `creator`.
-- Tier 1, earned: `journal-auto-promote`, `lore`, `transfer`, or `trust: 'certified'`.
-- Tier 0, seeded: `manual`, `bundled-canonical`, and any unknown string.
-- Order: tier, then confidence, then `lastAppliedAt` or `updated`.
-- `NotebookProvenance.source` is widened to accept any string.
-- `deliverNotebookEntries` loads, ranks, records the reference and increments. Callers: `orchestration.ts:892-927`, `:1584-1608`, `:1425` (advocate), and `paradigm_notebook` list or search when a concept or query filter is given. The CLI's listing never counts.
-- `appliedCount` now means "delivered to an agent by any path". Optional `appliedVia?: { orchestration?: number; tool?: number }` records which.
+- **Excluded, not ranked:** an entry whose `source` or `trust` is `external` (compared trimmed and lower-cased; a non-string `trust` counts as external). Journal insights and `paradigm_context_compose` apply the same drop, and auto-promotion refuses an external journal entry.
+- **Founder tier:** `source` is `founder` or starts with `creator`, and the entry was read from the user home. An entry read from a project's notebook folder cannot claim the founder tier or `trust: certified`; it ranks seeded.
+- **Earned tier:** `lore` whose `loreEntryId` starts with `LJ-`, `transfer`, or `trust: 'certified'`.
+- **Seeded tier:** `manual`, `bundled-canonical`, `journal-auto-promote`, other `lore`, and any unknown string. An entry of foraged origin (`provenance.origin: 'external'` or the `source:external` tag) is seeded and sorts last in the tier until its certification reads `survived`. Promotion now keeps that origin mark.
+- **Ordering:** tier; then, for earned only, confidence; then matched task concepts; then `created` (clamped to now), newest first; then `id`. A missing confidence reads as 0.5. Any entry under 0.5 sorts after every entry at or above it. Neither `lastAppliedAt` nor `updated` is a sort key.
+- **Counting:** `appliedCount` and `lastAppliedAt` change only when a snippet is placed in an agent prompt under an `orchestrationId`, once per entry per orchestration, on both orchestration paths and the advocate path. Counter and revise-down writes go to the file the entry was loaded from (T-2026-12-21-003).
+- **The tool path writes nothing.** `paradigm_notebook` search goes through the same drop and ranking and stays read-only (coordinator ruling: a lookup must not become a write that asks for approval). There is no `appliedVia` field.
+- **Forage confidence caps** are enforced where a journal entry is recorded: `tier:A` 0.6, `tier:B` 0.45, otherwise 0.3.
 
 ### Backward compatibility
 
-- Entry files need no migration.
+- Entry files need no migration. `NotebookProvenance.source` accepts any string.
 - The five entries an agent receives can change; that is the intent.
-- The decay pass treats an entry with `appliedCount` at or under 2 as barely applied (`packages/paradigm-mcp/src/utils/decay.ts:59-62`); more counting means fewer entries decay.
+- The Academy rap sheet counts only receipt rows that carry an `orchestrationId`, so receipts written before that key existed no longer count there.
+- Open, tracked in T-2026-12-21-004: `paradigm_agent` op `prompt` is classed read-only but writes a receipt row and the entry counter.
 
 ### Checks
 
@@ -438,11 +429,24 @@ Amendments:
 The full review is `.paradigm/research/loid-review-ledger-slices-6-7-2026-12-21.md`. Where it differs from items 2 and 5 above, the review governs. In short:
 
 - **Tier map.** `journal-auto-promote` is seeded (a legacy rule that measured nothing). `lore` is earned only when its `loreEntryId` starts with `LJ-`. Missing confidence reads as 0.5; any entry under 0.5 sorts after all others. Confidence orders the earned tier only; founder and seeded order by matched task concepts, then `created`. Neither `lastAppliedAt` nor `updated` is a sort key, since delivery stamps both and would feed itself.
-- **`appliedCount` is not widened.** It rises only when a snippet is placed in an agent prompt under an `orchestrationId`, once per entry per orchestration, on both orchestration paths and the advocate path. The tool path writes a receipt row and never the entry file. `appliedVia` is dropped. This replaces "counts every delivery path": tool-path counting would exempt entries from silence decay and could never be attributed a break.
+- **`appliedCount` is not widened.** It rises only when a snippet is placed in an agent prompt under an `orchestrationId`, once per entry per orchestration, on both orchestration paths and the advocate path. Loid asked for the tool path to write a receipt row; the coordinator later ruled that the tool path writes nothing, so `paradigm_notebook` search stays read-only. `appliedVia` is dropped. This replaces "counts every delivery path": tool-path counting would exempt entries from silence decay and could never be attributed a break.
 - **`external` entries are excluded** before ranking on every path; nothing enforces this today. The same drop applies to injected journal insights, and auto-promotion refuses an external journal entry.
 - **Counter writes miss 158 of 418 entries** whose filename differs from their id (`notebook-loader.ts:521`, `:592` against the loader at `:176`). Writers must use the path the entry was loaded from.
 - **Hook reminder text and funnel fields** as the review gives them: the reworded reminder, `agent_type` in place of `subagent`, `owner`, `session` on delegation and bypass rows, per-session bypass de-duplication, and the funnel summary counting credited delegations.
 - **A limit on what 8.5 can show.** Notebook entries reach agents only through `paradigm_orchestrate_inline`, which has barely run in three months on the founder's machine (375 delegations against 2 orchestrations in 30 days). Slice 7 fixes the ranking; delivering notebooks on the Agent-tool path is not in this version. The push is judged by the handoff test, not by invocation rate.
+
+## Reviews after the build (2026-12-21)
+
+Three reviews of the built arc are in `.paradigm/research/`: `aegis-review-ledger-slice-7-2026-12-21.md`, `aegis-review-ledger-slice-6-2026-12-21.md` and `judge-review-ledger-arc-2026-12-21.md`. Their must-fix and should-fix items were applied in one fix pass. What they changed in the design:
+
+- **The pushed text is framed as repository data, not instructions.** A check is shown only when it has a plain test-command shape and is labelled unverified; invisible unicode is stripped; unusual names are counted, not shown.
+- **The 1,200-character budget covers the ledger part only.** The team reminder is added on top and never cut.
+- **The hook never scans the repository itself.** With no scan file it reports `import-edges-not-built`; SessionStart builds the scan once. A slow or failed CLI still yields the reminder.
+- **The installer refuses an unparseable `.claude/settings.json`** and keeps a backup of a script it rewrites.
+- **Ripple's tool description carries no token figure** until slice 8 measures one.
+- **`$first-edit-ledger-push`** is defined in `packages/paradigm/src/commands/hooks/.purpose`.
+
+Measured after slices 3 to 5, before the fix pass, on the baseline samples: a-gnomon's ripple answer went from a median of 8,919 characters to 2,184 (90th percentile 33,594 to 3,804); a-paradigm's 90th percentile from 4,210 to 2,346. The provisional 1,600 / 3,200 target is missed on a-gnomon; what remains is the slice itself, not prose.
 
 ## File plan
 

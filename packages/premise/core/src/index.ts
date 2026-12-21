@@ -73,6 +73,8 @@ export {
   declaredPathsOf,
   buildFileOwnership,
   buildImportGraph,
+  isOwnerEdge,
+  isImportEdgeFile,
 } from './import-edges.js';
 export type {
   ImportEdgeFile,

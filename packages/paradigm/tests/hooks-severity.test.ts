@@ -257,20 +257,38 @@ const TEAM_REMINDER = (() => {
 describe('team gate: first source edit pushes the ledger slice and the team reminder', () => {
   interface Gate { status: number | null; stdout: string; stderr: string }
   /** A `paradigm` that answers `internal ledger-slice` (recording its arguments) and `internal learn-path`. */
-  function sliceBin(mode: 'ok' | 'not-json' | 'fails' = 'ok'): { bin: string; state: string; calls: () => string[]; rows: () => Array<Record<string, unknown>> } {
+  type SliceMode = 'ok' | 'not-json' | 'fails' | 'truncated' | 'log-line' | 'other-event' | 'hangs';
+  function sliceBin(mode: SliceMode = 'ok'): { bin: string; state: string; calls: () => string[]; rows: () => Array<Record<string, unknown>> } {
     const bin = tempDir('paradigm-slice-bin-');
     const state = tempDir('paradigm-slice-state-');
     dirs.push(bin, state);
-    const answer = mode === 'ok'
-      ? `  case " $* " in *" --team-reminder "*) R=' +TEAM' ;; *) R='' ;; esac
+    const META = `printf 'ledger-slice-meta slice=full edges=recorded+derived owner=explicit traps=1 checks=2 dropped=3 chars=77 reason=import-edges-not-built\\n'`;
+    const answers: Record<SliceMode, string> = {
+      ok: `  case " $* " in *" --team-reminder "*) R=' +TEAM' ;; *) R='' ;; esac
   printf '{"hookSpecificOutput":{"hookEventName":"PreToolUse","additionalContext":"[paradigm] Ledger STUB%s"}}\\n' "$R"
-  printf 'ledger-slice-meta slice=full edges=recorded+derived owner=explicit traps=1 checks=2 chars=77\\n'
-  exit 0`
-      : mode === 'not-json'
-        ? `  echo '[]'
-  exit 0`
-        : `  echo '{"hookSpecificOutput":{"hookEventName":"PreToolUse","additionalContext":"half an answer"}}'
-  exit 1`;
+  ${META}
+  exit 0`,
+      'not-json': `  echo '[]'
+  exit 0`,
+      // a complete answer, but the CLI says it failed
+      fails: `  echo '{"hookSpecificOutput":{"hookEventName":"PreToolUse","additionalContext":"half an answer"}}'
+  exit 1`,
+      // exit 0 with a line cut short (a killed writer): starts with "{", ends nowhere
+      truncated: `  printf '{"hookSpecificOutput":{"hookEventName":"PreToolUse","additionalContext":"[paradigm] Ledger for src/a.ts\\\\nTraps:\\\\n- cut he\\n'
+  ${META}
+  exit 0`,
+      // exit 0 with a JSON log line first: valid JSON, starts with "{", not the hook object
+      'log-line': `  echo '{"level":"warn","msg":"config is deprecated"}'
+  echo '{"hookSpecificOutput":{"hookEventName":"PreToolUse","additionalContext":"[paradigm] Ledger STUB"}}'
+  exit 0`,
+      // a hook object, but one that carries a permission decision
+      'other-event': `  echo '{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"allow","additionalContext":"x"}}'
+  ${META}
+  exit 0`,
+      // never answers: the hook must stop waiting on its own
+      hangs: `  exec sleep 30`,
+    };
+    const answer = answers[mode];
     fs.writeFileSync(
       path.join(bin, 'paradigm'),
       `#!/bin/sh
@@ -345,7 +363,7 @@ exit 0
     expect(context(first)).toBe('[paradigm] Ledger STUB +TEAM');
     expect(first.stdout).not.toContain('sess-main-1');
     expect(cli.calls()).toHaveLength(1);
-    expect(cli.calls()[0]).toContain('--file src/a.ts --format hook-json --max-chars 1200 --meta --first --team-reminder');
+    expect(cli.calls()[0]).toContain('--file=src/a.ts --format hook-json --max-chars 1200 --meta --first --team-reminder');
     // a second source edit in the same session: no second push, no second reminder
     silent(team(root, edit(root, 'b.ts', { session_id: 'sess-main-1' }), { bin: cli.bin }));
     expect(cli.calls()).toHaveLength(1);
@@ -353,8 +371,10 @@ exit 0
     expect(rows).toHaveLength(1);
     expect(rows[0]).toMatchObject({
       type: 'edit-advisory', source: 'team-gate', file: 'a.ts', session: 'sess-main-1',
-      slice: 'full', owner: 'explicit', edges: 'recorded+derived', traps: 1, checks: 2, chars: 77, reminded: true,
+      slice: 'full', owner: 'explicit', edges: 'recorded+derived', traps: 1, checks: 2, dropped: 3, edge_reason: 'import-edges-not-built', chars: 77, reminded: true,
     });
+    // the CLI's scratch output file is gone
+    expect(fs.readdirSync(path.join(root, '.paradigm', '.sessions')).filter((f) => f.startsWith('.slice-out'))).toEqual([]);
     expect(rows[0]).not.toHaveProperty('agent_type');
     // docs and config never count as a first source edit
     silent(team(root, { tool_name: 'Write', tool_input: { file_path: path.join(root, 'docs', 'x.ts') }, session_id: 'sess-docs' }, { bin: cli.bin }));
@@ -423,15 +443,76 @@ exit 0
     expect(cli.calls()[1]).not.toContain('--first');
   });
 
-  for (const mode of ['not-json', 'fails'] as const) {
+  for (const mode of ['not-json', 'fails', 'truncated', 'log-line', 'other-event'] as const) {
     it(`CLI answer unusable (${mode}): the reminder alone from fixed text, slice recorded as unavailable`, () => {
       const root = orchProject('none');
       const cli = sliceBin(mode);
       expect(context(team(root, edit(root, 'a.ts', { session_id: 'bad' }), { bin: cli.bin }))).toBe(`[paradigm] ${TEAM_REMINDER}`);
-      expect(cli.rows()[0]).toMatchObject({ session: 'bad', slice: 'unavailable', reminded: true });
+      expect(cli.rows()).toHaveLength(1);
+      expect(cli.rows()[0]).toMatchObject({ session: 'bad', slice: 'unavailable', reminded: true, chars: `[paradigm] ${TEAM_REMINDER}`.length });
       expect(cli.rows()[0]).not.toHaveProperty('owner');
+      expect(cli.rows()[0]).not.toHaveProperty('dropped');
+      // with no reminder due (a subagent), an unusable answer prints nothing, and the row still says so
+      silent(team(root, edit(root, 'b.ts', { session_id: 'bad', agent_id: 'sub1', agent_type: 'paradigm:builder' }), { bin: cli.bin }));
+      expect(cli.rows()[1]).toMatchObject({ slice: 'unavailable', reminded: false, agent_type: 'paradigm:builder' });
     });
   }
+
+  it('a CLI that never answers is stopped: the reminder and the funnel row still go out, inside the hook timeout', () => {
+    const root = orchProject('none');
+    const cli = sliceBin('hangs');
+    const started = Date.now();
+    const r = team(root, edit(root, 'a.ts', { session_id: 'slow' }), { bin: cli.bin });
+    const ms = Date.now() - started;
+    expect(context(r)).toBe(`[paradigm] ${TEAM_REMINDER}`);
+    expect(ms).toBeGreaterThan(1500); // it did wait for the CLI
+    expect(ms).toBeLessThan(4800); // and gave up before Claude Code's 5 s timeout would kill the hook
+    expect(cli.rows()).toHaveLength(1);
+    expect(cli.rows()[0]).toMatchObject({ session: 'slow', slice: 'unavailable', reminded: true });
+    expect(fs.readdirSync(path.join(root, '.paradigm', '.sessions')).filter((f) => f.startsWith('.slice-out'))).toEqual([]);
+    // both once-markers are spent: the next edit is silent, not a second 3 s wait
+    silent(team(root, edit(root, 'b.ts', { session_id: 'slow' }), { bin: cli.bin }));
+    expect(cli.calls()).toHaveLength(1);
+  }, 20_000);
+
+  it('_pm_once is an atomic claim: of hooks racing for one marker exactly one wins; _pm_rel takes a path with a "|"', () => {
+    const root = orchProject('none');
+    const resolve = shellPath(path.join(SCRIPTS, 'paradigm-resolve.sh'));
+    const run = (script: string) =>
+      spawnSync(SH, ['-c', `. "${resolve}"; PM_ROOT="${shellPath(root)}"; ${script}`], { env: { ...baseEnv(), PATH: pathValue(SYS_PATH), HOME: root }, encoding: 'utf8' }).stdout.trim();
+    // eight subshells claim the same marker at once
+    const race = `PM_SID=race; for i in 1 2 3 4 5 6 7 8; do ( _pm_once team-reminded && echo won ) & done; wait`;
+    expect(run(race).split('\n').filter(Boolean)).toEqual(['won']);
+    expect(run('PM_SID=race; _pm_once team-reminded; echo $?')).toBe('1');
+    expect(run('PM_SID=other; _pm_once team-reminded; echo $?')).toBe('0');
+    // no session id: one shared marker per TTL window, and a stale one is claimed afresh
+    expect(run('PM_SID=; _pm_once shared-x; echo $?; _pm_once shared-x; echo $?')).toBe('0\n1');
+    fs.utimesSync(path.join(root, '.paradigm', '.shared-x'), FIVE_HOURS_AGO(), FIVE_HOURS_AGO());
+    expect(run('PM_SID=; _pm_once shared-x; echo $?')).toBe('0');
+    // a marker that cannot be written at all: said every time, never lost
+    expect(run('PM_SID=s; PM_ROOT=/nonexistent-paradigm-root; _pm_once team-reminded; echo $?; _pm_once team-reminded; echo $?')).toBe('0\n0');
+    if (!WIN) {
+      fs.mkdirSync(path.join(root, 'src', 'a|b'), { recursive: true });
+      expect(run(`_pm_rel "${shellPath(path.join(root, 'src', 'a|b', 'c.ts'))}"`)).toBe('src/a|b/c.ts');
+    }
+    expect(run(`_pm_rel "${shellPath(path.join(root, 'src', 'a.ts'))}"`)).toBe('src/a.ts');
+    expect(run('_pm_rel /somewhere/else/a.ts; echo "rc=$?"')).toBe('rc=1');
+  });
+
+  it('a file named like an option reaches the CLI as a value, and a cwd is read from input whose content has backslash escapes', () => {
+    const root = orchProject('fresh');
+    const cli = sliceBin();
+    const input = { session_id: 'dash', tool_name: 'Write', tool_input: { file_path: path.join(root, '-x.ts'), content: 'a\nb\\n\tc "q"' } };
+    // no CLAUDE_PROJECT_DIR and a cwd elsewhere: the root must come from the input's cwd
+    const r = spawnSync(SH, [shellPath(path.join(SCRIPTS, 'claude-code-team-gate.sh'))], {
+      input: JSON.stringify({ cwd: root, ...input }),
+      cwd: os.tmpdir(),
+      env: { ...baseEnv(), PATH: pathValue([cli.bin, ...SYS_PATH]), HOME: root },
+      encoding: 'utf8',
+    });
+    expect(context({ status: r.status, stdout: r.stdout, stderr: r.stderr })).toBe('[paradigm] Ledger STUB');
+    expect(cli.calls()[0]).toContain('--file=-x.ts ');
+  });
 
   it('without jq: NotebookEdit path, agent fields and the session are still read', () => {
     const root = orchProject('none');
@@ -443,7 +524,7 @@ exit 0
       encoding: 'utf8',
     });
     expect(context({ status: r.status, stdout: r.stdout, stderr: r.stderr })).toBe('[paradigm] Ledger STUB');
-    expect(cli.calls()[0]).toContain('--file nb/a.ipynb');
+    expect(cli.calls()[0]).toContain('--file=nb/a.ipynb');
     expect(cli.rows()[0]).toMatchObject({ file: 'a.ipynb', session: 'nojq', agent_type: 'paradigm:tester', reminded: false });
   });
 
@@ -473,6 +554,7 @@ exit 0
     stopOnce('');
     const bypasses = cli.rows().filter((r) => r.type === 'bypass');
     expect(bypasses.map((r) => r.session ?? null)).toEqual(['by-1', 'by-2', null]);
+    for (const row of bypasses) expect(String(row.severity)).toMatch(/^[a-z]*$/); // filtered before it enters the hand-built row
   });
 });
 
@@ -810,6 +892,12 @@ exec "${realGit}" "$@"
     fs.rmSync(mark);
     fs.writeFileSync(path.join(root, '.paradigm', 'scan-index.json'), '{}');
     fs.writeFileSync(path.join(root, '.paradigm', 'navigator.yaml'), 'a: 1\n');
+    // a project indexed before 8.5.0 has no import scan yet: one more reindex builds it
+    expect(start().status).toBe(0);
+    for (let i = 0; i < 50 && !fs.existsSync(mark); i++) await new Promise((r) => setTimeout(r, 100));
+    expect(fs.existsSync(mark)).toBe(true);
+    fs.rmSync(mark);
+    fs.writeFileSync(path.join(root, '.paradigm', 'import-edges.json'), '{}');
     expect(start().status).toBe(0);
     await new Promise((r) => setTimeout(r, 500));
     expect(fs.existsSync(mark)).toBe(false);

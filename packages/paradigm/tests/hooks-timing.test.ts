@@ -92,7 +92,7 @@ case "$1 $2" in
   "internal ledger-slice")
     echo "$*" >> "$0.ledger-slice-calls"
     echo '{"hookSpecificOutput":{"hookEventName":"PreToolUse","additionalContext":"[paradigm] Ledger for packages/p0/src/a.ts"}}'
-    echo 'ledger-slice-meta slice=full edges=derived owner=folder traps=0 checks=0 chars=44'
+    echo 'ledger-slice-meta slice=full edges=derived owner=folder traps=0 checks=0 dropped=0 chars=44'
     exit 0 ;;
 esac
 case "$1" in
@@ -141,7 +141,7 @@ describe('plugin hooks close their pipes within budget', () => {
   it('the team gate asked the CLI for the ledger slice inside that budget', () => {
     const calls = fs.readFileSync(path.join(binDir, 'paradigm.ledger-slice-calls'), 'utf8');
     expect(calls).toContain('internal ledger-slice');
-    expect(calls).toContain('--file packages/p0/src/a.ts');
+    expect(calls).toContain('--file=packages/p0/src/a.ts');
   });
 
   it('no plugin hook backgrounds a command without detaching all three fds', () => {
@@ -150,7 +150,8 @@ describe('plugin hooks close their pipes within budget', () => {
       for (const line of lines) {
         const code = line.replace(/^\s*#.*$/, '');
         if (/[^&]&\s*$/.test(code)) {
-          expect(code, `${f}: ${line.trim()}`).toMatch(/<\s*\/dev\/null\s*>\s*\/dev\/null\s+2>&1\s*&\s*$/);
+          // stdin from /dev/null, and stdout to /dev/null or to a file the hook reads back (never the hook's own pipe)
+          expect(code, `${f}: ${line.trim()}`).toMatch(/<\s*\/dev\/null\s*>\s*(\/dev\/null\s+2>&1|"\$[A-Z_]+"\s+2>\s*\/dev\/null)\s*&\s*$/);
         }
       }
     }

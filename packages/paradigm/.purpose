@@ -130,11 +130,15 @@ features:
     components:
       - '#PlatformServer'
   ripple-command:
-    description: 'paradigm ripple <symbol>: change impact for a symbol. The impact part is the ledger slice paradigm_ripple returns (paradigm-mcp utils/ledger-slice.ts: edge status, recorded and import-derived dependents, importers, traps, checks, review scope); --json prints those fields plus path, requires and requiredBy, flow membership and a test suggestion, with no description. Read-only: an absent import scan is taken in memory and never written.'
+    description: 'paradigm ripple <symbol>: change impact for a symbol. The impact part is the ledger slice paradigm_ripple returns (paradigm-mcp utils/ledger-slice.ts); --json prints those fields plus path, requires and requiredBy, flow membership and a test suggestion, with no description. Read-only: an absent import scan is taken in memory and never written.'
     type: command
     path: src/commands/ripple.ts
+    traps:
+      - 'With --json, stdout is the JSON document and nothing else: no logger line, no spinner, and errors are JSON objects too. A consumer pipes it into a parser.'
+      - 'testCommand is derived from the nearest package.json (vitest or jest) and is absent when none names a known runner. Do not print a fixed flag such as --testPathPattern.'
+      - '--depth defaults to 3, the MCP tool''s default (LEDGER_DEFAULT_DEPTH), so both give the same summary for a symbol.'
     checks:
-      - cd packages/paradigm && npx vitest run src/commands/ripple.test.ts src/__tests__/readonly-commands.test.ts
+      - 'cd packages/paradigm && npx vitest run src/commands/ripple.test.ts src/__tests__/readonly-commands.test.ts'
     components:
       - '#ripple-handler'
       - '#impact-analyzer'

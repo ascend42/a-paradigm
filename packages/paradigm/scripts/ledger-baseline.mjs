@@ -7,14 +7,33 @@
  *     k-th). Each is asked of the real `paradigm_ripple` MCP tool, detailed
  *     format, and the answer text is measured.
  * M2  Past-commit recall. For each recent commit with 2+ changed source files,
- *     and each such file as the seed: does the ledger (owner, recorded edges,
- *     the files those name) name the commit's other changed source files?
+ *     and each such file as the seed: does the ledger name the commit's other
+ *     changed source files? Two arms over the same seeds: recorded only
+ *     (owner, recorded edges, the files those name), and recorded plus derived
+ *     (also the files that import the seed or that it imports, and the files
+ *     of components one import edge from its owner). The derived arm needs a
+ *     premise-core with the import scan (8.5.0 on); it is null before that.
  *
  * Usage:
  *   node packages/paradigm/scripts/ledger-baseline.mjs [root] [options]
  *
+ * Re-measuring 8.5 against the 8.4.1 baseline (build first: `npm run build`),
+ * from the repository root, asking M1 about the same symbols:
+ *   node packages/paradigm/scripts/ledger-baseline.mjs \
+ *     --cli-pkg packages/paradigm \
+ *     --sample-from .paradigm/research/ledger-baseline-8.4.1.json \
+ *     --label 8.5.0-pre
+ * Without --cli-pkg the `paradigm` on PATH is measured, which is the installed
+ * release, not this working tree.
+ *
  *   root              project to measure (default: cwd)
- *   --out <file>      result file (default: <root>/.paradigm/research/ledger-baseline-<version>.json)
+ *   --label <name>    names the result: ledger-baseline-<name>.json (default:
+ *                     the measured CLI's version). Give one whenever the
+ *                     working tree is ahead of its version number, so the run
+ *                     cannot land on an earlier release's file.
+ *   --out <file>      result file (default: <root>/.paradigm/research/ledger-baseline-<label>.json)
+ *   --force           overwrite an existing default-named result (a run with
+ *                     neither --label nor --out refuses to)
  *   --cli-pkg <dir>   the @a-company/paradigm package whose dist/mcp.js and
  *                     premise-core are measured (default: the `paradigm` on PATH,
  *                     else this workspace's packages/paradigm)
@@ -23,18 +42,24 @@
  *                     before/after pair measures the same symbols (a new
  *                     component shifts the every-k-th sample)
  *   --commits <n>     M2 window of non-merge commits (default 300)
- *   --path-bases <m>  how M2 resolves a path a .purpose declares: "spec" (the
- *                     .purpose directory, then the root; the default and the
- *                     spec's rule) or "ancestors" (also every directory between
- *                     the two, which finds package-relative paths)
+ *   --path-bases <m>  how M2 resolves a path a .purpose declares: "ancestors"
+ *                     (the .purpose directory, every directory between it and
+ *                     the root, then the root: the rule the product uses, and
+ *                     the default) or "spec" (the .purpose directory, then the
+ *                     root: the rule the 8.4.1 baseline was taken with)
  *   --quiet           no progress lines
  *
  * Nothing is written inside <root> except the result file (and not even that
- * with --out elsewhere). The MCP server writes session files into the project
- * it serves, so M1 runs it against a throwaway copy of the ledger files
- * (.purpose, portal.yaml, .premise, the small parts of .paradigm) with HOME
- * pointed at a throwaway directory. Each M1 answer is cross-checked against an
- * in-process aggregate of the real root.
+ * with --out elsewhere). The MCP server writes session files and the import
+ * scan into the project it serves, so M1 runs it against a throwaway copy:
+ * the ledger files (.purpose, portal.yaml, .premise, the small parts of
+ * .paradigm), plus the TS/JS sources and the package.json / tsconfig files the
+ * import scan reads, so derived edges exist there as they do in the real
+ * root. HOME points at a throwaway directory, the root's own
+ * .paradigm/import-edges.json is never copied, and PARADIGM_IMPORT_EDGES_FILE
+ * points the server's scan at the throwaway. M2's scan is taken in memory.
+ * Each M1 answer's recorded edges are cross-checked against an in-process
+ * aggregate of the real root.
  */
 
 import { spawn, execFileSync } from 'node:child_process';
@@ -48,10 +73,12 @@ const SCRIPT_DIR = path.dirname(fileURLToPath(import.meta.url));
 // ── Arguments ────────────────────────────────────────────────────────────────
 
 function parseArgs(argv) {
-  const opts = { root: null, out: null, cliPkg: null, sample: 50, sampleFrom: null, commits: 300, pathBases: 'spec', quiet: false };
+  const opts = { root: null, out: null, label: null, force: false, cliPkg: null, sample: 50, sampleFrom: null, commits: 300, pathBases: 'ancestors', quiet: false };
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
     if (a === '--out') opts.out = argv[++i];
+    else if (a === '--label') opts.label = argv[++i];
+    else if (a === '--force') opts.force = true;
     else if (a === '--cli-pkg') opts.cliPkg = argv[++i];
     else if (a === '--sample') opts.sample = Number(argv[++i]);
     else if (a === '--sample-from') opts.sampleFrom = argv[++i];
@@ -62,6 +89,8 @@ function parseArgs(argv) {
     else if (!a.startsWith('--') && !opts.root) opts.root = a;
     else throw new Error(`Unknown argument: ${a}`);
   }
+  if (opts.pathBases !== 'ancestors' && opts.pathBases !== 'spec') throw new Error(`--path-bases must be "ancestors" or "spec", not ${opts.pathBases}`);
+  if (opts.label !== null && !/^[A-Za-z0-9][A-Za-z0-9._-]{0,60}$/.test(opts.label ?? '')) throw new Error('--label must be letters, digits, dots, dashes or underscores');
   return opts;
 }
 
@@ -111,6 +140,16 @@ if (!CORE_DIR) throw new Error(`@a-company/premise-core not found from ${CLI_PKG
 const corePkg = JSON.parse(fs.readFileSync(path.join(CORE_DIR, 'package.json'), 'utf8'));
 const core = await import(pathToFileURL(path.join(CORE_DIR, corePkg.main ?? 'dist/index.js')).href);
 
+// The result file is settled before any work, so a run that would land on an
+// earlier baseline stops here and not after ten minutes of measuring.
+const LABEL = opts.label ?? CLI_VERSION;
+const OUT_FILE = path.resolve(opts.out ?? path.join(ROOT, '.paradigm', 'research', `ledger-baseline-${LABEL}.json`));
+if (!opts.out && !opts.label && !opts.force && fs.existsSync(OUT_FILE)) {
+  throw new Error(
+    `${OUT_FILE} exists and this run has no --label. A working tree ahead of its version number would overwrite the ${CLI_VERSION} baseline. Pass --label <name> (for example ${CLI_VERSION}-rerun), --out <file>, or --force.`,
+  );
+}
+
 // ── Small helpers ────────────────────────────────────────────────────────────
 
 const posix = (p) => p.split(path.sep).join('/');
@@ -126,6 +165,11 @@ function quantile(values, q) {
   return sorted[lo] + (sorted[hi] - sorted[lo]) * (pos - lo);
 }
 const median = (values) => quantile(values, 0.5);
+const countBy = (values) => {
+  const out = {};
+  for (const v of values) out[v] = (out[v] ?? 0) + 1;
+  return out;
+};
 const share = (count, total) => (total === 0 ? null : round(count / total));
 
 function git(args, cwd = ROOT) {
@@ -167,7 +211,7 @@ const components = core
   .sort((a, b) => (a.symbol < b.symbol ? -1 : a.symbol > b.symbol ? 1 : 0));
 
 say(`[ledger-baseline] root ${ROOT}`);
-say(`[ledger-baseline] paradigm ${CLI_VERSION} at ${CLI_PKG}`);
+say(`[ledger-baseline] paradigm ${CLI_VERSION} at ${CLI_PKG}, label ${LABEL}`);
 say(`[ledger-baseline] ${allSymbols.length} symbols, ${components.length} declared components, aggregate ${aggregateMs} ms`);
 
 // ── M1: ripple answer size ───────────────────────────────────────────────────
@@ -181,7 +225,43 @@ function fixedSample(sorted, n) {
   return { step, picked };
 }
 
-/** Copy the ledger's files, and nothing heavy, so the server can write freely. */
+/** The extensions the import scan reads (premise-core's list when it has one). */
+const SCAN_EXTENSIONS = core.IMPORT_EDGE_EXTENSIONS ?? ['.ts', '.tsx', '.mts', '.cts', '.js', '.jsx', '.mjs', '.cjs'];
+const WALK_PRUNE = new Set(['node_modules', '.git', '.warpline', '.build', '.loom']);
+
+/** Root-relative files by directory walk, for a root git cannot list. Links are not followed. */
+function walkFiles(root) {
+  const out = [];
+  const walk = (dir, relDir) => {
+    let entries;
+    try {
+      entries = fs.readdirSync(dir, { withFileTypes: true });
+    } catch {
+      return;
+    }
+    for (const e of entries) {
+      const r = relDir ? `${relDir}/${e.name}` : e.name;
+      if (e.isDirectory()) {
+        if (!WALK_PRUNE.has(e.name)) walk(path.join(dir, e.name), r);
+      } else if (e.isFile()) out.push(r);
+    }
+  };
+  walk(root, '');
+  return out.sort();
+}
+
+/** The project's files as the product lists them: tracked plus untracked-not-ignored, else a walk. */
+function projectFiles() {
+  try {
+    const listed = git(['ls-files', '-co', '--exclude-standard', '-z']).split('\0').filter(Boolean).map(posix);
+    if (listed.length > 0) return listed.filter((f) => fs.existsSync(path.join(ROOT, f))).sort();
+  } catch {
+    // not a git repository
+  }
+  return walkFiles(ROOT);
+}
+
+/** Copy the ledger's files and the scanned sources, and nothing heavy, so the server can write freely. */
 function makeMirror() {
   const mirror = fs.mkdtempSync(path.join(os.tmpdir(), 'ledger-baseline-'));
   const project = path.join(mirror, 'project');
@@ -195,23 +275,48 @@ function makeMirror() {
   } catch {
     listed = [];
   }
+  if (listed.length === 0) listed = walkFiles(ROOT);
   const ledgerFile = (f) => {
     const base = path.posix.basename(f);
     return base === '.purpose' || base.endsWith('.purpose') || base === 'portal.yaml' || base === '.premise';
   };
+  // What the import scan reads: TS/JS sources, and the config files that name
+  // workspace packages and path aliases. Without them every component reads
+  // `no-owned-files` and M1 measures a recorded-only answer.
+  const scanFile = (f) => {
+    const base = path.posix.basename(f);
+    return (
+      SCAN_EXTENSIONS.includes(path.posix.extname(base)) ||
+      base === 'package.json' ||
+      base === 'pnpm-workspace.yaml' ||
+      /^(?:tsconfig(?:\.[\w-]+)?|jsconfig)\.json$/.test(base)
+    );
+  };
+  const inParadigmDir = (f) => f === '.paradigm' || f.startsWith('.paradigm/');
   // Every .purpose the aggregate read is copied even when git ignores it.
-  const wanted = new Set(listed.filter(ledgerFile));
+  const wanted = new Set(listed.filter((f) => !inParadigmDir(f) && (ledgerFile(f) || scanFile(f))));
   for (const abs of [...(aggregation.purposeFiles ?? []), ...(aggregation.portalFiles ?? [])]) {
     if (typeof abs === 'string') wanted.add(path.isAbsolute(abs) ? rel(abs) : posix(abs));
   }
   let copied = 0;
+  let copiedSource = 0;
   for (const f of wanted) {
     const src = path.join(ROOT, f);
-    if (!fs.existsSync(src) || !fs.statSync(src).isFile()) continue;
+    let st;
+    try {
+      st = fs.lstatSync(src);
+    } catch {
+      continue;
+    }
+    // A link is not followed: it may point outside the root.
+    if (!st.isFile()) continue;
     const dest = path.join(project, f);
     fs.mkdirSync(path.dirname(dest), { recursive: true });
     fs.copyFileSync(src, dest);
-    copied++;
+    // The scan's warm path compares mtimes; keep them, so a mirror reads like the root.
+    fs.utimesSync(dest, st.atime, st.mtime);
+    if (ledgerFile(f)) copied++;
+    else copiedSource++;
   }
 
   // .paradigm: config, flows, personas, university. Skip the bulk and the logs.
@@ -219,6 +324,8 @@ function makeMirror() {
     'film', 'research', 'lore', 'work-log', 'events', 'history', 'tasks', 'backups', 'cache',
     '.sessions', 'orchestrations', 'decisions', 'notebooks', 'handoffs', 'sentinel', 'graphs',
     'session-breadcrumbs.json', 'session-breadcrumbs.prev.json', 'session-checkpoint.json',
+    // Generated from the real root's file list; the mirror builds its own.
+    'import-edges.json',
   ]);
   const paradigmDir = path.join(ROOT, '.paradigm');
   if (fs.existsSync(paradigmDir)) {
@@ -230,11 +337,13 @@ function makeMirror() {
       },
     });
   }
-  return { mirror, project, home, copied };
+  // The server writes its import scan only into a Paradigm project.
+  fs.mkdirSync(path.join(project, '.paradigm'), { recursive: true });
+  return { mirror, project, home, copied, copiedSource, importEdgesFile: path.join(mirror, 'import-edges.json') };
 }
 
 /** A line-delimited JSON-RPC client for the stdio MCP server. */
-function startMcp(projectDir, homeDir) {
+function startMcp(projectDir, homeDir, importEdgesFile) {
   const child = spawn(process.execPath, [MCP_BIN, projectDir], {
     cwd: projectDir,
     env: {
@@ -243,6 +352,8 @@ function startMcp(projectDir, homeDir) {
       USERPROFILE: homeDir,
       PARADIGM_PROJECT_DIR: projectDir,
       CLAUDE_PROJECT_DIR: projectDir,
+      // The scan is built in the throwaway, whatever the server's root holds.
+      PARADIGM_IMPORT_EDGES_FILE: importEdgesFile,
     },
     stdio: ['pipe', 'pipe', 'pipe'],
   });
@@ -321,6 +432,52 @@ function descriptionChars(value) {
 
 const SAFE_RE = /\bsafe\b/i;
 
+/**
+ * The strings the tool wrote itself, as opposed to text it relays from a
+ * .purpose (descriptions, traps, checks) or from the file system (paths,
+ * symbol names). 8.5: reviewScope. 8.4.1: recommendation and
+ * suggestedReviewScope. Both: the flow advice and the fallback's notes.
+ */
+function toolWording(parsed) {
+  if (!parsed || typeof parsed !== 'object') return [];
+  const out = [];
+  const take = (v) => {
+    if (typeof v === 'string') out.push(v);
+    else if (Array.isArray(v)) v.forEach(take);
+  };
+  take(parsed.reviewScope);
+  take(parsed.recommendation);
+  take(parsed.suggestedReviewScope);
+  take(parsed.note);
+  take(parsed.suggestion);
+  take(parsed.error);
+  const flows = parsed.affectedFlows;
+  if (flows && typeof flows === 'object') {
+    take(flows.validationSuggestion);
+    if (Array.isArray(flows.affectedFlows)) for (const f of flows.affectedFlows) take(f?.reason);
+  }
+  return out;
+}
+
+/**
+ * Whether the answer's recorded edges are the real root's. An 8.5 answer
+ * marks each dependent recorded, import or both and caps the list, so the
+ * recorded ones shown must all be real and, when the list was not cut, be all
+ * of them. An 8.4.1 answer has recorded edges only: the count must match.
+ * Derived edges and the description (off by default in 8.5) are not compared.
+ */
+function recordedEdgesMatch(parsed, live) {
+  if (!parsed?.summary || !live) return false;
+  const expected = new Set(live.referencedBy ?? []);
+  const direct = Array.isArray(parsed.analysis?.directlyAffected) ? parsed.analysis.directlyAffected : [];
+  const marked = direct.some((d) => d && typeof d === 'object' && typeof d.via === 'string');
+  if (!marked && parsed.edgeStatus === undefined) return parsed.summary.directCount === expected.size;
+  const shown = direct.filter((d) => d?.via === 'recorded' || d?.via === 'both').map((d) => d.symbol);
+  if (!shown.every((sym) => expected.has(sym))) return false;
+  const cut = direct.length < (parsed.summary.directCount ?? direct.length);
+  return cut ? shown.length <= expected.size : shown.length === expected.size;
+}
+
 async function measureRipple() {
   let { step, picked } = fixedSample(components, opts.sample);
   let sampleFrom = null;
@@ -330,9 +487,12 @@ async function measureRipple() {
     step = null;
     sampleFrom = { file: path.resolve(opts.sampleFrom), symbols: earlier.length, stillPresent: picked.length };
   }
-  const { mirror, project, home, copied } = makeMirror();
-  say(`[ledger-baseline] M1: ${picked.length} of ${components.length} components (${step ? `every ${step}` : 'from an earlier result'}), ${copied} ledger files mirrored`);
-  const mcp = startMcp(project, home);
+  const { mirror, project, home, copied, copiedSource, importEdgesFile } = makeMirror();
+  say(
+    `[ledger-baseline] M1: ${picked.length} of ${components.length} components (${step ? `every ${step}` : 'from an earlier result'}), ` +
+      `${copied} ledger files and ${copiedSource} scanned source and config files mirrored`,
+  );
+  const mcp = startMcp(project, home, importEdgesFile);
   const rows = [];
   let serverInfo = null;
   try {
@@ -356,11 +516,7 @@ async function measureRipple() {
         // measured as text only
       }
       const descChars = parsed ? descriptionChars(parsed) : 0;
-      const boilerplate = parsed
-        ? [parsed.recommendation, ...(Array.isArray(parsed.suggestedReviewScope) ? parsed.suggestedReviewScope : [])]
-            .filter((s) => typeof s === 'string')
-            .join('\n')
-        : '';
+      const wording = toolWording(parsed);
       const live = index.bySymbol.get(entry.symbol);
       rows.push({
         symbol: entry.symbol,
@@ -373,13 +529,19 @@ async function measureRipple() {
         indirectCount: parsed?.summary?.indirectCount ?? null,
         dependentsZero: parsed?.summary ? parsed.summary.totalAffected === 0 : null,
         impact: parsed?.impact ?? null,
+        // 8.5 fields; null on an answer that predates them.
+        edgeStatus: parsed?.edgeStatus ?? null,
+        edgeReason: parsed?.edgeReason ?? null,
+        importers: parsed?.analysis?.importers?.count ?? null,
+        traps: Array.isArray(parsed?.traps) ? parsed.traps.length : null,
+        checks: Array.isArray(parsed?.checks) ? parsed.checks.length : null,
         safe: SAFE_RE.test(text),
-        safeInToolWording: SAFE_RE.test(boilerplate),
+        // Tested on the tool's own strings only; `toolWordingStrings` 0 means there was nothing to test.
+        toolWordingStrings: wording.length,
+        safeInToolWording: wording.some((w) => SAFE_RE.test(w)),
         notIndexed: parsed?.status === 'not-indexed' || Boolean(parsed?.error),
-        // The mirror must give the answer the real root would.
-        matchesRealRoot:
-          parsed?.summary?.directCount === (live?.referencedBy?.length ?? -1) &&
-          (parsed?.description ?? '') === (live?.description ?? ''),
+        // The mirror must give the recorded edges the real root would.
+        matchesRealRoot: recordedEdgesMatch(parsed, live),
       });
     }
   } finally {
@@ -390,7 +552,8 @@ async function measureRipple() {
   const chars = rows.map((r) => r.chars);
   return {
     method:
-      'paradigm_ripple (detailed, default depth) over stdio from the measured package\'s dist/mcp.js, served from a throwaway copy of the ledger files',
+      'paradigm_ripple (detailed, default depth) over stdio from the measured package\'s dist/mcp.js, served from a throwaway copy of the ledger files and the TS/JS sources',
+    mirror: { ledgerFiles: copied, sourceAndConfigFiles: copiedSource },
     population: components.length,
     sampleSize: rows.length,
     step,
@@ -405,7 +568,14 @@ async function measureRipple() {
     },
     dependentsZero: { count: rows.filter((r) => r.dependentsZero).length, share: share(rows.filter((r) => r.dependentsZero).length, rows.length) },
     safe: { count: rows.filter((r) => r.safe).length, share: share(rows.filter((r) => r.safe).length, rows.length) },
-    safeInToolWording: { count: rows.filter((r) => r.safeInToolWording).length },
+    safeInToolWording: {
+      count: rows.filter((r) => r.safeInToolWording).length,
+      answersWithToolWording: rows.filter((r) => r.toolWordingStrings > 0).length,
+    },
+    edgeStatus: countBy(rows.map((r) => r.edgeStatus ?? 'not-reported')),
+    edgeReason: countBy(rows.filter((r) => r.edgeReason).map((r) => r.edgeReason)),
+    impact: countBy(rows.map((r) => r.impact ?? 'not-reported')),
+    importers: { median: median(rows.filter((r) => r.importers !== null).map((r) => r.importers)) },
     safeAndDependentsZero: { count: rows.filter((r) => r.safe && r.dependentsZero).length },
     notIndexed: rows.filter((r) => r.notIndexed).length,
     mirrorMismatches: rows.filter((r) => !r.matchesRealRoot).map((r) => r.symbol),
@@ -560,6 +730,50 @@ function measureRecall() {
     namedCache.set(key, named);
     return named;
   };
+  // ── The derived arm: import edges, through the product's own functions ──
+  // Scanned in memory from the real root's file list; nothing is written.
+  let derived = null;
+  if (typeof core.scanImportEdges === 'function' && typeof core.buildFileOwnership === 'function' && typeof core.buildImportGraph === 'function') {
+    const files = projectFiles();
+    const scan = core.scanImportEdges(ROOT, files, null).data;
+    const ownership = core.buildFileOwnership(ROOT, aggregation.symbols, aggregation.purposeFiles ?? [], files);
+    derived = { scan, graph: core.buildImportGraph(scan, ownership) };
+  }
+  const sourceSet = new Set(currentSource);
+  /** Source files a set of owners names once import edges count: the recorded set, plus the files of components one import edge away. */
+  const derivedOwnerCache = new Map();
+  const derivedNamedFor = (owners) => {
+    const key = owners.join('|');
+    if (derivedOwnerCache.has(key)) return derivedOwnerCache.get(key);
+    const recorded = owners.length ? namedFor(owners) : { paths: [] };
+    const neighbours = new Set();
+    for (const o of owners) {
+      for (const s of [...derived.graph.dependentsOf(o), ...derived.graph.dependenciesOf(o)]) {
+        // A scope is a folder, not a unit of change: the product's walk stops at one too.
+        if (!s.startsWith('scope:') && !owners.includes(s)) neighbours.add(s);
+      }
+    }
+    const paths = new Map(recorded.paths.map((d) => [d.path, d]));
+    for (const s of neighbours) for (const d of declaredBySymbol.get(s) ?? []) paths.set(d.path, d);
+    const list = [...paths.values()];
+    const named = { paths: list, files: new Set(currentSource.filter((f) => list.some((d) => covers(d, f)))) };
+    derivedOwnerCache.set(key, named);
+    return named;
+  };
+  /** What the ledger names for one seed with import edges: the owner-level set, its importers and its imports. */
+  const derivedFor = (seed, owners, others) => {
+    const byOwner = derivedNamedFor(owners);
+    const fileLevel = new Set([...derived.graph.importersOf(seed), ...derived.graph.importsOf(seed)]);
+    const namedFiles = new Set(byOwner.files);
+    for (const f of fileLevel) if (sourceSet.has(f)) namedFiles.add(f);
+    namedFiles.delete(seed);
+    return {
+      hit: others.filter((f) => fileLevel.has(f) || byOwner.paths.some((d) => covers(d, f))).length,
+      size: namedFiles.size,
+      importEdges: fileLevel.size,
+    };
+  };
+
   const scopeSizeCache = new Map();
   const scopeSize = (scope) => {
     if (!scopeSizeCache.has(scope)) scopeSizeCache.set(scope, currentSource.filter((f) => scopeOf(f) === scope).length);
@@ -608,9 +822,13 @@ function measureRecall() {
       const hit = others.filter((f) => named.paths.some((d) => covers(d, f))).length;
       // Variant: a file with no explicit owner falls back to its scope's files.
       const scopeHit = owners.length ? hit : scope === null ? 0 : others.filter((f) => scopeOf(f) === scope).length;
+      const withImports = derived ? derivedFor(seed, owners, others) : null;
       const row = {
         owned: owners.length > 0,
         scoped: scope !== null,
+        recallDerived: withImports ? withImports.hit / others.length : null,
+        namedSizeDerived: withImports ? withImports.size : null,
+        importEdges: withImports ? withImports.importEdges : null,
         recall: hit / others.length,
         recallWithScope: scopeHit / others.length,
         // The seed itself is not counted in the named set.
@@ -650,6 +868,14 @@ function measureRecall() {
   return {
     window: { commitsRead: commits.length, commitsWithTwoOrMoreSourceFiles: eligible, seeds: seeds.length, distinctSeedFiles: distinctRows.length },
     recorded: summarize('recall', 'namedSize'),
+    // Recorded edges plus import edges, over the same seeds. Null when the measured premise-core has no import scan.
+    recordedPlusDerived: derived
+      ? {
+          ...summarize('recallDerived', 'namedSizeDerived'),
+          seedsWithAnImportEdge: share(seeds.filter((s) => s.importEdges > 0).length, seeds.length),
+          seedsNamedOnlyByImports: share(seeds.filter((s) => s.recall === 0 && s.recallDerived > 0).length, seeds.length),
+        }
+      : null,
     recordedWithScopeFallback: summarize('recallWithScope', 'namedSizeWithScope'),
     noOwner: {
       seedsWithNoExplicitOwner: share(seeds.filter((s) => !s.owned).length, seeds.length),
@@ -675,7 +901,16 @@ function measureRecall() {
 
   return {
     method:
-      'Today\'s ledger against past commits. Owner = component whose path/paths/file/files/anchors names the file or a directory containing it (longest match). Named set = files named by the owner and by symbols one recorded edge away (references and referencedBy).',
+      'Today\'s ledger against past commits. Owner = component whose path/paths/file/files/anchors names the file or a directory containing it (longest match). Recorded named set = files named by the owner and by symbols one recorded edge away (references and referencedBy). Recorded plus derived adds the files that import the seed, the files it imports, and the files named by components one import edge from its owner (premise-core scanImportEdges, buildFileOwnership, buildImportGraph); folders (scope:<dir>) are not expanded.',
+    derived: derived
+      ? {
+          available: true,
+          scannedFiles: derived.scan.stats.files,
+          resolvedImports: derived.scan.stats.resolved,
+          unresolvedImports: derived.scan.stats.unresolved,
+          scanMs: derived.scan.stats.ms,
+        }
+      : { available: false, reason: 'the measured premise-core has no import scan (before 8.5.0)' },
     scope: 'Primary figures count only changed source files still tracked at HEAD; allChangedFiles repeats the run with files that have since left the repository.',
     sourceFilesTrackedNow: currentSource.length,
     changedSourceFilesInWindow: changedSourceFiles,
@@ -704,7 +939,8 @@ function measureRecall() {
     limits: [
       'Today\'s ledger is read against past commits, which flatters the recorded figure.',
       'Deleted files are not counted as changed; renames count as an add.',
-      'Derived (import) edges are not part of this run; 8.5.0 adds them.',
+      'The import scan is also today\'s: an import added since a commit counts for that commit.',
+      'The derived arm names owners by this script\'s path rule (--path-bases) and takes owner-level import edges from the product\'s ownership map; with "spec" the two can differ.',
     ],
     commits: commitRows,
   };
@@ -716,7 +952,8 @@ const m1 = await measureRipple();
 say(
   `[ledger-baseline] M1 chars median ${m1.chars.median} p90 ${m1.chars.p90} (tokens ${m1.tokens.median} / ${m1.tokens.p90}); ` +
     `description share median ${m1.descriptionShare.median}; dependents 0: ${m1.dependentsZero.count}/${m1.sampleSize}; ` +
-    `"safe": ${m1.safe.count}/${m1.sampleSize}; mirror mismatches ${m1.mirrorMismatches.length}`,
+    `"safe": ${m1.safe.count}/${m1.sampleSize} (in the tool's own wording: ${m1.safeInToolWording.count} of ${m1.safeInToolWording.answersWithToolWording} answers that have any); ` +
+    `edges ${JSON.stringify(m1.edgeStatus)}; impact ${JSON.stringify(m1.impact)}; mirror mismatches ${m1.mirrorMismatches.length}`,
 );
 
 let m2;
@@ -727,6 +964,11 @@ try {
       `median recall ${m2.recorded.medianRecall} (mean ${m2.recorded.meanRecall}); recall 0: ${m2.recorded.seedsWithRecallZero}; ` +
       `no explicit owner: ${m2.noOwner.seedsWithNoExplicitOwner}; median named set ${m2.recorded.medianNamedSetSize}; ` +
       `with scope fallback: median recall ${m2.recordedWithScopeFallback.medianRecall}, median set ${m2.recordedWithScopeFallback.medianNamedSetSize}`,
+  );
+  const arm = (name, a) => `${name}: mean recall ${a.meanRecall}, recall 0 ${a.seedsWithRecallZero}, median named set ${a.medianNamedSetSize}`;
+  say(
+    `[ledger-baseline] M2 arms. ${arm('recorded', m2.recorded)}. ` +
+      (m2.recordedPlusDerived ? `${arm('recorded+derived', m2.recordedPlusDerived)}.` : 'recorded+derived: not available on this premise-core.'),
   );
 } catch (err) {
   m2 = { error: `M2 not run: ${err.message}` };
@@ -747,6 +989,7 @@ try {
 
 const result = {
   script: 'packages/paradigm/scripts/ledger-baseline.mjs',
+  label: LABEL,
   generatedAt: new Date().toISOString(),
   root: ROOT,
   project: path.basename(ROOT),
@@ -757,7 +1000,6 @@ const result = {
   m2,
 };
 
-const outFile = path.resolve(opts.out ?? path.join(ROOT, '.paradigm', 'research', `ledger-baseline-${CLI_VERSION}.json`));
-fs.mkdirSync(path.dirname(outFile), { recursive: true });
-fs.writeFileSync(outFile, `${JSON.stringify(result, null, 2)}\n`);
-say(`[ledger-baseline] wrote ${outFile}`);
+fs.mkdirSync(path.dirname(OUT_FILE), { recursive: true });
+fs.writeFileSync(OUT_FILE, `${JSON.stringify(result, null, 2)}\n`);
+say(`[ledger-baseline] wrote ${OUT_FILE}`);

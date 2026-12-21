@@ -9,6 +9,7 @@ import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import { handleRippleTool } from './ripple.js';
+import { handleCaptainTool } from './captain.js';
 import { buildLedgerSlice } from '../utils/ledger-slice.js';
 import { loadProjectContext, flushStaticRebuilds } from '../utils/index-loader.js';
 
@@ -144,5 +145,96 @@ describe('paradigm_ripple ledger slice', () => {
     expect(unowned.ok && unowned.slice.analysis.dependsOn).toEqual([{ symbol: '#store', type: 'component', via: 'import' }]);
 
     expect(buildLedgerSlice(ctx, { file: '../outside.ts' }).ok).toBe(false);
+  });
+
+  it('calls a TS/JS file the scan does not list not-in-scan, and derives nothing when told not to build', async () => {
+    const ctx = await loadProjectContext(root);
+    // buildEdges false with no scan on disk: the hook's mode.
+    const cold = buildLedgerSlice(ctx, { file: 'src/store.ts' }, { buildEdges: false });
+    expect(cold.ok && cold.slice.edgeReason).toBe('import-edges-not-built');
+    expect(cold.ok && cold.slice.reviewScope.join(' ')).toContain('paradigm reindex');
+    expect(fs.existsSync(path.join(root, '.paradigm/import-edges.json'))).toBe(false);
+
+    buildLedgerSlice(ctx, { symbol: '#store' }); // saves the scan
+    write('src/fresh.ts', "import { store } from './store.js';\nexport const fresh = store;\n");
+    const fresh = buildLedgerSlice(ctx, { file: 'src/fresh.ts' }, { buildEdges: false });
+    expect(fresh.ok && fresh.slice.edgeReason).toBe('not-in-scan');
+    expect(fresh.ok && fresh.slice.reviewScope.join(' ')).toContain('paradigm reindex');
+    // A file in a language the scan does not read keeps its own reason.
+    const shell = buildLedgerSlice(ctx, { file: 'scripts/run.sh' }, { buildEdges: false });
+    expect(shell.ok && shell.slice.edgeReason).toBe('language-not-scanned');
+  });
+
+  it('merges traps and checks across the owners of one file, and marks a cut importer list', async () => {
+    write('src/shared/core.ts', 'export const core = 1;\n');
+    for (let i = 0; i < 12; i++) write(`src/users/u${i}.ts`, "import { core } from '../shared/core.js';\n");
+    write(
+      'src/shared/.purpose',
+      [
+        'version: "2.0"',
+        'components:',
+        '  core-a:',
+        '    description: A.',
+        '    path: core.ts',
+        '    traps: ["Trap from A.", "Shared trap."]',
+        '    checks: ["npx vitest run a"]',
+        '  core-b:',
+        '    description: B.',
+        '    path: core.ts',
+        '    traps: ["Shared trap.", "Trap from B."]',
+        '    checks: ["npx vitest run b"]',
+        '',
+      ].join('\n'),
+    );
+    const ctx = await loadProjectContext(root);
+    const built = buildLedgerSlice(ctx, { file: 'src/shared/core.ts' }, { buildEdges: 'memory' });
+    expect(built.ok).toBe(true);
+    if (!built.ok) return;
+    expect(built.slice.owners).toEqual(['#core-a', '#core-b']);
+    expect(built.slice.traps).toEqual(['Trap from A.', 'Shared trap.', 'Trap from B.']);
+    expect(built.slice.checks).toEqual(['npx vitest run a', 'npx vitest run b']);
+    expect(built.slice.analysis.importers.count).toBe(12);
+    expect(built.slice.analysis.importers.files).toHaveLength(10);
+    expect(built.slice.analysis.importers.truncated).toBe(true);
+    // Co-owners of the file are not each other's dependents.
+    expect(built.slice.analysis.directlyAffected.map((d) => d.symbol)).toEqual(['scope:src']);
+
+    const bySymbol = buildLedgerSlice(ctx, { symbol: '#core-a' }, { buildEdges: 'memory' });
+    expect(bySymbol.ok && bySymbol.slice.analysis.directlyAffected.map((d) => d.symbol)).toEqual(['scope:src']);
+    expect(bySymbol.ok && bySymbol.slice.traps).toEqual(['Trap from A.', 'Shared trap.']);
+    // The uncut list carries no marker.
+    const small = buildLedgerSlice(ctx, { symbol: '#store' }, { buildEdges: 'memory' });
+    expect(small.ok && small.slice.analysis.importers).toEqual({ count: 2, files: ['src/helper.ts', 'src/view.ts'] });
+  });
+
+  it('writes no scan when the caller asks for the in-memory mode (paradigm loop)', async () => {
+    const ctx = await loadProjectContext(root);
+    const { text } = await handleRippleTool('paradigm_ripple', { symbol: '#store' }, ctx, { buildEdges: 'memory' });
+    expect(JSON.parse(text).edgeStatus).toBe('derived');
+    expect(fs.existsSync(path.join(root, '.paradigm/import-edges.json'))).toBe(false);
+  });
+
+  it('gives the test advice for the impact it reports', async () => {
+    for (let i = 0; i < 12; i++) {
+      write(`src/many/m${i}.ts`, "import { store } from '../store.js';\n");
+    }
+    write(
+      'src/many/.purpose',
+      ['version: "2.0"', 'components:', ...Array.from({ length: 12 }, (_, i) => `  m${i}: { description: M, path: m${i}.ts }`), ''].join('\n'),
+    );
+    const { json } = await ripple({ symbol: '#store' });
+    expect(json.impact).toBe('high');
+    expect(json.reviewScope).toContain('Consider running full test suite before merging');
+    expect(json.summary.directCount).toBe(14);
+    expect(Object.keys(json).at(-1)).toBe('reviewScope');
+  });
+
+  it("keeps folder labels out of the captain brief's affected symbols", async () => {
+    const ctx = await loadProjectContext(root);
+    // #store has two direct dependents: #view, and helper.ts, which only its folder (scope:src) names.
+    const { text } = await handleCaptainTool('paradigm_captain_brief', { taskDescription: 'change the store component', symbols: ['#store'] }, ctx);
+    const brief = JSON.parse(text);
+    expect(brief.blastRadius.affectedSymbols).toContain('#view');
+    expect(brief.blastRadius.affectedSymbols.filter((s: string) => s.startsWith('scope:'))).toEqual([]);
   });
 });

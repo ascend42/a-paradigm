@@ -79,7 +79,7 @@ components:
     checks:
       - cd packages/paradigm && npx vitest run src/commands/doctor.test.ts src/core/team-funnel.test.ts
   doctor-claude-hooks-migration:
-    description: 'paradigm doctor''s "Claude Code hooks (8.5)" warning, from hooks/index.ts claudeHookMigrationState: .claude/settings.json still runs the retired prompt gate, the installed paradigm-team-gate.sh predates 8.5 (its reminder went to stderr, which the model never sees), or its matcher misses MultiEdit and NotebookEdit. Fix: paradigm hooks install. Silent when nothing is pending.'
+    description: 'paradigm doctor''s "Claude Code hooks (8.5)" warning, from hooks/index.ts claudeHookMigrationState: .claude/settings.json still runs the retired prompt gate, the installed paradigm-team-gate.sh predates 8.5 (its reminder went to stderr, which the model never sees), or its matcher misses MultiEdit and NotebookEdit. Fix: paradigm hooks install. A separate "Claude Code team gate" warning reports a .claude/hooks/paradigm-team-gate.sh that Paradigm did not write (teamGateForeign): the installer leaves it, so the ledger push does not run until it is replaced with --force. Silent when nothing is pending.'
     type: utility
     path: index.ts
     tags: [doctor, hooks]
@@ -89,7 +89,7 @@ components:
     path: index.ts
     tags: [doctor, notebooks]
     traps:
-      - provenanceTier needs readFrom; pass the located entry's scope, or a project file claiming `source: founder` is counted as founder tier.
+      - "provenanceTier needs readFrom; pass the located entry's scope, or a project file claiming `source: founder` is counted as founder tier."
   doctor-learning-guard:
     description: 'Scoped learning S2 doctor lines (hook-health.ts): learningGuardChecks reports learning guard installed / not installed / foreign pre-commit hook; learnPathSkipChecks counts hook writes skipped because learn-path could not resolve (.paradigm/.sessions/learn-path-skips, written by _pm_learn_skip), per artifact, so lost data is told apart from no data.'
     type: handler

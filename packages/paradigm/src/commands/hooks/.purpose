@@ -81,6 +81,8 @@ components:
       - hooks
       - observability
   hook-health-warning:
+    traps:
+      - "The same script starts a detached `paradigm reindex` when scan-index.json, navigator.yaml or import-edges.json is missing. import-edges.json is in that list because the first-edit hook reads the import scan and never builds it; drop it and an upgraded project never derives importers."
     description: |
       7.15.2 SessionStart hook (scripts/claude-code-session-start.sh, plugin
       paradigm-session-start.sh, hooks.json SessionStart, timeout 10 s). One
@@ -137,6 +139,9 @@ components:
       - hooks
       - git
   paradigm-resolve:
+    traps:
+      - "_pm_once claims its marker with noclobber (set -C), so of two hooks running side by side exactly one gets status 0. When the marker cannot be written at all it returns 0 every time: a reminder said twice, never lost."
+      - "_pm_rel tries (file, root) pairs through _pm_rel_try with two arguments. Do not join them with a separator character; a path may contain any."
     description: |
       S2: _pm_learn_path <artifact> [<root>] prints where a hook appends a
       learning row (`paradigm internal learn-path`), cached in
@@ -282,27 +287,7 @@ components:
       - roster
       - v6.0.4
   team-invocation-gates:
-    description: |
-      scripts/claude-code-team-gate.sh (plugin: paradigm-team-gate.sh), PreToolUse
-      on Write|Edit|MultiEdit|NotebookEdit. On a session's first edit of a source
-      file (docs, config, .purpose and .paradigm/ are skipped) it prints one JSON
-      object on stdout, hookSpecificOutput.additionalContext with no
-      permissionDecision: the file's ledger slice from `paradigm internal
-      ledger-slice` (#ledger-slice-command), plus the team reminder when the
-      input has no agent_id and the gate is unresolved (no team-agent delegation
-      this session, no fresh .orchestrated / .solo-declared). A subagent gets its
-      own slice and never the reminder. Once-markers in .paradigm/.sessions:
-      <session>.team-reminded, and <session>[.<agent_id>].ledger-pushed listing
-      the files pushed, capped by PARADIGM_LEDGER_PUSH_MAX (default 1). The CLI
-      answer is used only when it exits 0 and starts with "{"; otherwise the
-      reminder alone is printed from the script's fixed text, or nothing. Kill
-      switches PARADIGM_TEAM_GATE=off (reminder) and PARADIGM_LEDGER_PUSH=off
-      (slice). Each emission appends an edit-advisory row to the machine-home
-      team-funnel (#team-funnel). scripts/claude-code-prompt-gate.sh
-      (UserPromptSubmit) is retired: a no-op that drains stdin, shipped because
-      older settings entries still call it; the plugin hooks.json no longer
-      registers it. Check 13 in paradigm-common.sh records one bypass row per
-      session (per TTL window without a session id), with the session on it.
+    description: 'scripts/claude-code-team-gate.sh (plugin: paradigm-team-gate.sh), PreToolUse on Write|Edit|MultiEdit|NotebookEdit: on a session''s first edit of a source file it prints one hook JSON object on stdout whose additionalContext is the file''s ledger slice from `paradigm internal ledger-slice`, plus the team reminder on a main thread that has neither delegated nor declared solo ($first-edit-ledger-push). It never blocks; scripts/claude-code-prompt-gate.sh (UserPromptSubmit) is retired and ships as a no-op.'
     type: utility
     components:
       - '#team-funnel'
@@ -320,11 +305,16 @@ components:
       - A subagent's input carries the parent's session_id, so ledger-pushed must stay keyed on session plus agent_id, and team-reminded on the session alone.
       - The session id goes into the machine-home team-funnel row and marker file names only, never into the injected text.
       - Edit the script here and run `node scripts/generate-hooks.mjs`; generated-hooks.ts and plugins/*/scripts are copies.
+      - "The once-markers are claimed before the CLI is called (the noclobber claim is what makes a project hook and the plugin hook push once between them), so the fallback is the guarantee: the CLI runs in the background, is stopped after SLICE_WAIT_MS (3 s, inside the 5 s hook timeout), and any failure still prints the fixed reminder and writes a funnel row with slice unavailable."
+      - "The CLI line is printed only when it is exactly the hook object: the fixed prefix up to additionalContext, then the closing quote and braces. Do not loosen this to a leading brace; a truncated line or a stray log line would become hook output."
+      - "The 1,200 passed as --max-chars is the budget of the ledger part only. The CLI adds the reminder after it and never cuts it."
+      - "Kill switches are PARADIGM_TEAM_GATE=off (reminder) and PARADIGM_LEDGER_PUSH=off (slice); PARADIGM_LEDGER_PUSH_MAX (default 1) caps the files pushed per session or subagent."
+      - "Docs, config, .purpose and .paradigm/ edits are skipped, and a file outside the project root gets no slice."
     checks:
       - cd packages/paradigm && npx vitest run tests/hooks-severity.test.ts tests/hooks-timing.test.ts src/commands/hooks/index.test.ts
       - node packages/paradigm/scripts/generate-hooks.mjs --check
   claude-hook-migration:
-    description: 'index.ts, project-level Claude Code installs moving to 8.5.0. `paradigm hooks install` rewrites paradigm-team-gate.sh, paradigm-delegation.sh and an existing paradigm-prompt-gate.sh in place, without --force, when the file opens with the Paradigm header and differs from the shipped text; the prompt gate is not installed afresh. It removes the UserPromptSubmit command that runs paradigm-prompt-gate.sh (withoutHookCommand keeps every other hook, including one sharing the entry) and sets the team gate entry''s matcher to TEAM_GATE_MATCHER in place. claudeHookMigrationState(rootDir) reports what is still pending (prompt gate in settings.json, a team gate without the `team-gate v2` line, an old matcher); doctor reads it.'
+    description: 'index.ts, project-level Claude Code installs moving to 8.5.0: `paradigm hooks install` upgrades the Paradigm-written team gate, delegation hook and prompt gate in place (the previous file kept as <name>.bak), removes the retired prompt gate from .claude/settings.json and widens the team gate matcher. claudeHookMigrationState(rootDir) reports what is still pending, including a paradigm-team-gate.sh Paradigm did not write; doctor reads it.'
     type: utility
     file: index.ts
     tags:
@@ -333,6 +323,10 @@ components:
     traps:
       - Every other existing hook script is still kept unless --force. A script under one of these three names that Paradigm did not write is never touched.
       - Only .claude/settings.json is edited and reported; settings.local.json is the user's.
+      - "A .claude/settings.json that exists and does not parse to an object stops the install before any file is written (exit code 1). Never start from an empty object there: the rewrite would drop the user's permissions and env."
+      - "Any file rewritten in .claude/hooks/ that differed is first copied to <name>.bak (one backup per name, overwritten on the next rewrite)."
+      - "With the plugin active, cleanup deletes only the names in CLAUDE_HOOK_SCRIPT_NAMES and only a file with a Paradigm header, and drops only the settings commands that run those files (namesHookScript matches the file name at a path boundary, so my-paradigm-stop.sh is not ours). A kept file keeps its settings entry."
+      - "withoutHookCommand removes one command from an entry and keeps the others; an entry is dropped only when no command is left."
     checks:
       - cd packages/paradigm && npx vitest run src/commands/hooks/index.test.ts
   check-14-remediation-gate:
@@ -384,6 +378,20 @@ components:
       - hooks
       - git
       - history
+
+flows:
+  $first-edit-ledger-push:
+    description: "A session's first edit of a source file puts that file's ledger slice in the model's context: PreToolUse fires -> once-markers claimed -> CLI verb builds the text -> one hook JSON object on stdout -> one edit-advisory funnel row. Every failure after the claim ends in the fixed team reminder (when one is due) and a row with slice unavailable."
+    steps:
+      - component: '#team-invocation-gates'
+        action: "Claim the once-markers in .paradigm/.sessions (noclobber, atomic): <session>.team-reminded on an unresolved main thread, <session>[.<agent_id>].ledger-pushed for the file, up to PARADIGM_LEDGER_PUSH_MAX. Nothing claimed: exit silently."
+      - component: '#ledger-slice-command'
+        action: "`paradigm internal ledger-slice --file=<rel> --format hook-json --max-chars 1200 --meta [--first] [--team-reminder]`, run in the background and stopped after 3 s. It builds the slice (#ledger-slice) from the .purpose index and the persisted import scan (#import-edges; never built here), then frames and filters the text."
+      - component: '#team-invocation-gates'
+        action: "Print the CLI's line 1 on stdout when it is exactly {hookSpecificOutput:{hookEventName:PreToolUse,additionalContext}}; otherwise print the fixed reminder as the same object, or nothing when no reminder is due."
+      - component: '#team-funnel'
+        action: "Append one edit-advisory row to the machine-home team-funnel.jsonl: session, agent_type, slice (full, none or unavailable), owner, edges, traps, checks, dropped, edge_reason, chars, reminded."
+    tags: [hooks, ledger, team-funnel]
 
 signals:
   delegation-recorded:

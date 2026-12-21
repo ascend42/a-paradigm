@@ -151,7 +151,9 @@ export interface RankNotebookOptions {
 function createdMs(entry: NotebookEntry): number {
   // js-yaml turns an unquoted ISO timestamp into a Date, so accept both.
   const t = new Date(entry.created as unknown as string | Date).getTime();
-  return Number.isFinite(t) ? t : 0;
+  // Clamped to now: `created` orders the seeded tier, and a date in the future
+  // would otherwise put an entry first for good.
+  return Number.isFinite(t) ? Math.min(t, Date.now()) : 0;
 }
 
 /**
