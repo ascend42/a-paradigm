@@ -1575,8 +1575,9 @@ async function handleAgentPrompt(
         .map(n => ({ urgency: n.urgency, brief: n.brief }));
 
       // Notebook entries for the task's symbols: external dropped, ranked by
-      // provenance tier, top 5, receipt written and each entry counted once
-      // under this orchestrationId (deliverNotebookEntries).
+      // provenance tier, top 5, receipt written under this orchestrationId.
+      // `paradigm_agent` op `prompt` is classed read-only (LOCAL_ONLY_OPS), so
+      // it never counts: `count: false` keeps every entry file untouched.
       let notebookEntries: Array<{ context: string; snippet: string; concepts: string[]; provenance_label?: string }> | undefined;
       try {
         const symbolConcepts = symbols.map(s => s.replace(/^[#$^!~@&%?]/, '').toLowerCase());
@@ -1585,6 +1586,7 @@ async function handleAgentPrompt(
           limit: 5,
           via: 'orchestration',
           orchestrationId,
+          count: false,
         });
         if (delivered.length > 0) {
           notebookEntries = delivered.map(e => labelProvenance({

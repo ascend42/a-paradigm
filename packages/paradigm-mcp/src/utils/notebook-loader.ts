@@ -34,7 +34,15 @@ export { DEFAULT_PRIOR, normalizeConcept };
 // Constants
 // ────────────────────────────────────────────────────────
 
-const GLOBAL_NOTEBOOKS_DIR = path.join(os.homedir(), '.paradigm', 'notebooks');
+/**
+ * The user-home notebook directory, resolved on every call. It must not be a
+ * module constant: a test (or a staged host) that points HOME at a sandbox
+ * after this module is imported would otherwise read and count the real
+ * `~/.paradigm/notebooks`.
+ */
+function globalNotebooksDir(): string {
+  return path.join(os.homedir(), '.paradigm', 'notebooks');
+}
 const PROJECT_NOTEBOOKS_DIR = '.paradigm/notebooks';
 const NOTEBOOK_PREFIX = 'nb-';
 const NOTEBOOK_EXT = '.yaml';
@@ -150,7 +158,7 @@ function loadEntriesWithPaths(
   }
 
   // Load global entries first
-  const globalDir = path.join(GLOBAL_NOTEBOOKS_DIR, agentId);
+  const globalDir = path.join(globalNotebooksDir(), agentId);
   loadEntriesFromDir(globalDir, entries, 'user', 'global', paths);
 
   // Load project entries (override global with same id)
@@ -300,6 +308,13 @@ export interface DeliverNotebookOptions {
   via: 'orchestration' | 'tool';
   /** The attribution join key. Counting happens only under one. */
   orchestrationId?: string;
+  /**
+   * Whether a fresh delivery also rewrites each entry's file (`appliedCount`,
+   * `lastAppliedAt`, `updated`). Default true. Pass false from a caller classed
+   * read-only (`paradigm_agent` op `prompt`): the receipt row is still written,
+   * and no entry file is touched.
+   */
+  count?: boolean;
 }
 
 /**
@@ -311,6 +326,8 @@ export interface DeliverNotebookOptions {
  *   carrying the id, and `appliedCount` + `lastAppliedAt` on each entry's file.
  *   Once per entry per orchestrationId: a second delivery of the same entry to
  *   the same agent under the same id writes nothing.
+ * - the same with `count: false`: the receipt row only. No entry file is opened
+ *   for writing, so the caller stays read-only in effect on notebook entries.
  * - via 'tool': nothing. A notebook search is read-only: no receipt row and no
  *   entry file write, so the tool stays a lookup that needs no approval.
  * - via 'orchestration' without an `orchestrationId`: nothing.
@@ -351,9 +368,11 @@ export function deliverNotebookEntries(
     const fresh = delivered.filter(e => !already.has(e.id));
     if (fresh.length > 0) {
       recordNotebookReference(rootDir, agentId, fresh.map(e => ({ id: e.id, home: e.home })), opts.orchestrationId);
-      for (const e of fresh) {
-        const filePath = paths.get(e.id);
-        if (filePath) markApplied(filePath);
+      if (opts.count !== false) {
+        for (const e of fresh) {
+          const filePath = paths.get(e.id);
+          if (filePath) markApplied(filePath);
+        }
       }
     }
   } catch (err) {
@@ -455,7 +474,7 @@ export interface LearningConflict {
  */
 export function findLearningConflicts(rootDir: string): LearningConflict[] {
   const repoBase = path.join(rootDir, PROJECT_NOTEBOOKS_DIR);
-  if (!hasRepoHome(rootDir) || path.resolve(repoBase) === path.resolve(GLOBAL_NOTEBOOKS_DIR)) return [];
+  if (!hasRepoHome(rootDir) || path.resolve(repoBase) === path.resolve(globalNotebooksDir())) return [];
   const agentsIn = (dir: string): string[] => {
     try {
       return fs.readdirSync(dir, { withFileTypes: true }).filter(e => e.isDirectory()).map(e => e.name);
@@ -466,12 +485,12 @@ export function findLearningConflicts(rootDir: string): LearningConflict[] {
   const keyOf = (e: NotebookEntry): string =>
     pickSlugConcept(e.concepts || []) || normalizeConcept((e.context || '').split(' ').slice(0, 4).join(' '));
   const out: LearningConflict[] = [];
-  const userAgents = new Set(agentsIn(GLOBAL_NOTEBOOKS_DIR));
+  const userAgents = new Set(agentsIn(globalNotebooksDir()));
   for (const agent of agentsIn(repoBase).filter(a => userAgents.has(a)).sort()) {
     const repo = new Map<string, NotebookEntry>();
     const user = new Map<string, NotebookEntry>();
     loadEntriesFromDir(path.join(repoBase, agent), repo, 'repo', 'project');
-    loadEntriesFromDir(path.join(GLOBAL_NOTEBOOKS_DIR, agent), user, 'user', 'global');
+    loadEntriesFromDir(path.join(globalNotebooksDir(), agent), user, 'user', 'global');
     const userByKey = new Map<string, NotebookEntry[]>();
     for (const u of user.values()) {
       const k = keyOf(u);
@@ -529,7 +548,7 @@ export function addNotebookEntry(
   );
   let dir: string;
   if (home === 'user') {
-    dir = path.join(GLOBAL_NOTEBOOKS_DIR, agentId);
+    dir = path.join(globalNotebooksDir(), agentId);
     if (rootDir && hasRepoHome(rootDir)) assertHomePlacement('user', dir, rootDir);
   } else {
     dir = path.join(pathFor('notebooks', home, root), agentId);
@@ -843,7 +862,7 @@ export function listAllAgentNotebookEntries(rootDir: string): LocatedNotebookEnt
     }
   };
 
-  scan(GLOBAL_NOTEBOOKS_DIR, 'global');
+  scan(globalNotebooksDir(), 'global');
   scan(path.join(rootDir, PROJECT_NOTEBOOKS_DIR), 'project');
   return located;
 }

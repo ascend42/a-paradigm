@@ -17,7 +17,7 @@ Measured by the item 7 script, before and after. Targets are provisional until t
 
 | Measure | 8.4.1 | 8.5.0 target |
 |---|---|---|
-| Ripple answer size, median / p90 (chars; tokens estimated as chars / 4) | baseline | median at or under 1,600, p90 at or under 3,200 |
+| Ripple answer size, median / p90 (chars; tokens estimated as chars / 4), judged on a-gnomon | 8,919 / 33,594 | median at or under 2,400, p90 at or under 4,000 (restated by the founder; first set at 1,600 / 3,200) |
 | Ripple answers containing "safe" | baseline | 0 |
 | Past-commit recall: share of a commit's other changed source files the ledger names | baseline | at least double the recorded-only figure |
 | First source edits that received a slice (new `edit-advisory` fields) | not measurable | reported |
@@ -501,6 +501,14 @@ Each ships on its own. Slices 1, 2, 3 and 7 can run in parallel after slice 0.
 - Question 5: refresh the whole price and model id table to the current lineup (done; see amendment 6).
 - Slices 0 to 7 are approved. Questions 3, 4 and 7 are not yet answered.
 - One pull request for the whole arc, opened when it is all ready, with the version update on it.
+
+### Founder answers after the build (2026-12-21)
+
+- Next: slice 8 (baseline re-run and the handoff test), then release preparation and the single pull request.
+- `paradigm_agent` op `prompt` stops rewriting notebook entry files; it stays read-only in effect. Its counts wait for the later change that derives them from receipts.
+- The "call `paradigm_ripple` before each task" lines stay in generated instructions for 8.5. Removing them is for the next version, after the handoff test.
+- Ripple size target restated: 2,400 characters median and 4,000 at the 90th percentile, judged on a-gnomon. The measured result after slices 3 to 5 was 2,184 and 3,804.
+- Question 3 (the "safe to proceed" wording in `history.ts`) was applied in the fix pass. Questions 4 and 7 remain: the navigate reminder stays for the next version; the handoff test's task pair is chosen in slice 8.
 
 ## Not in this version
 

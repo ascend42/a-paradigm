@@ -336,6 +336,7 @@ components:
     type: tool-group
     traps:
       - 'Notebook entries reach a prompt only through deliverNotebookEntries (execute mode, paradigm_agent_prompt and the quick check''s advocate insights). Do not sort or slice entries here; ranking, the external drop and counting live in that one function.'
+      - 'paradigm_agent op prompt is classed read-only (LOCAL_ONLY_OPS), so handleAgentPrompt must pass count: false to deliverNotebookEntries: it writes the notebook-refs receipt and never an entry file. Only execute mode and the quick check count.'
       - 'Journal insights drop external entries (isExternalEntry) before the five-entry cut. A new path that puts journal or notebook text in a prompt needs the same drop.'
       - 'A quick check mints its own orchestrationId for the advocate''s notebook receipt and returns it only when insights were delivered.'
     checks:

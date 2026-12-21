@@ -73,9 +73,11 @@ export interface NotebookEntry {
   /** Where this entry came from */
   provenance: NotebookProvenance;
   /**
-   * Number of times this entry's snippet was placed in an agent prompt under
-   * an orchestrationId, counted once per orchestration. A `paradigm_notebook`
-   * search is a lookup: it writes nothing.
+   * Number of times this entry's snippet was placed in an agent prompt by
+   * `paradigm_orchestrate_inline` (execute mode, or a quick check's advocate
+   * insights), counted once per orchestrationId. `paradigm_agent` op `prompt`
+   * writes a notebook-refs receipt and does not count; a `paradigm_notebook`
+   * search writes nothing.
    */
   appliedCount: number;
   /**

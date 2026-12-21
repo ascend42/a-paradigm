@@ -24,7 +24,8 @@ export default defineConfig({
     ...(COVERAGE_RUN ? { testTimeout: 15_000, hookTimeout: 30_000 } : {}),
     globals: true,
     include: ['src/**/*.test.ts', 'tests/**/*.test.ts'],
-    // Brain HOME isolation: PARADIGM_BRAIN_HOME → empty temp dir per test file.
+    // Per test file, before any import: HOME/USERPROFILE, PARADIGM_BRAIN_HOME and
+    // PARADIGM_LEARNING_HOME → empty temp dirs. No test reaches the real ~/.paradigm.
     setupFiles: ['./vitest.setup.ts'],
   },
 });

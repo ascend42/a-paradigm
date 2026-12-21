@@ -19,6 +19,8 @@ import { familyOpsFromMap } from '../utils/tool-family.js';
 import { invalidateFeatureCache } from '../utils/tool-registry.js';
 import { loadProjectContext } from '../utils/index-loader.js';
 import { getSessionTracker } from '../utils/session-tracker.js';
+import { createAgentProfile } from '../utils/agent-loader.js';
+import { addNotebookEntry } from '../utils/notebook-loader.js';
 
 const base = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'staged-ops-')));
 const repo = path.join(base, 'repo');
@@ -55,6 +57,22 @@ function argsFor(schema: Record<string, unknown> | undefined): Record<string, un
   return out;
 }
 
+/**
+ * `paradigm_agent.prompt` only reaches notebook delivery for a dispatchable agent whose notebook has an entry matching
+ * the task, so the generated args (`agent: '#x'`) never exercised it. The fixture carries such an agent and entry.
+ */
+const NB_AGENT = 'staged-reader';
+const NB_SNIPPET = 'staged notebook snippet';
+const ARGS: Readonly<Record<string, Record<string, unknown>>> = {
+  'paradigm_agent.prompt': { agent: NB_AGENT, task: 'work on #staged-concept' },
+};
+/**
+ * The one repo write a listed op is known to make: `paradigm_agent.prompt` appends a notebook-refs receipt row when it
+ * delivers an entry (it predates the op's read-only classing and is kept by ruling). It rewrites no entry file.
+ */
+const RECEIPT = path.join('.paradigm', 'events', 'notebook-refs.jsonl');
+let nbEntryFile = '';
+
 let call: (name: string, args: Record<string, unknown>) => Promise<unknown>;
 let list: () => Promise<Array<{ name: string }>>;
 let annotations: () => { tools: Record<string, unknown> };
@@ -68,6 +86,13 @@ beforeAll(async () => {
   fs.writeFileSync(path.join(repo, 'portal.yaml'), 'version: "1.0"\ngates: {}\n');
   fs.writeFileSync(path.join(repo, 'a.ts'), '// #x\nexport const a = 1;\n');
   spawnSync('git', ['init', '-q'], { cwd: repo });
+  // HOME is the sandbox from here on, so nothing below can read or write the real global dir.
+  process.env.HOME = home;
+  createAgentProfile(NB_AGENT, { role: 'Staged reader', scope: 'project', rootDir: repo });
+  nbEntryFile = addNotebookEntry(NB_AGENT, {
+    context: 'staged fixture', snippet: NB_SNIPPET, concepts: ['staged-concept'], tags: [],
+    confidence: 0.9, provenance: { source: 'manual' },
+  } as never, 'project', repo).filePath;
   spawnSync('git', ['-c', 'user.email=t@t', '-c', 'user.name=t', 'add', '-A'], { cwd: repo });
   spawnSync('git', ['-c', 'user.email=t@t', '-c', 'user.name=t', 'commit', '-qm', 'init'], { cwd: repo });
   fs.cpSync(repo, path.join(base, 'repo.tpl'), { recursive: true });
@@ -100,7 +125,7 @@ describe('LOCAL_ONLY_OPS write nothing (staged mode)', () => {
     for (const op of list) {
       it(`${fam}.${op}`, async () => {
         const legacy = ops.get(fam)![op]!;
-        const args = { op, ...argsFor(surface.legacyDefs.get(legacy)?.inputSchema as Record<string, unknown>) };
+        const args = { op, ...argsFor(surface.legacyDefs.get(legacy)?.inputSchema as Record<string, unknown>), ...ARGS[`${fam}.${op}`] };
         // a pristine fixture per op: a cache one op creates must not hide the next op's write
         for (const [d, t] of [[repo, 'repo.tpl'], [home, 'home.tpl']] as const) {
           for (const n of fs.readdirSync(d)) fs.rmSync(path.join(d, n), { recursive: true, force: true });
@@ -109,9 +134,23 @@ describe('LOCAL_ONLY_OPS write nothing (staged mode)', () => {
         invalidateFeatureCache();
         const repoBefore = treeHash(repo);
         const homeBefore = treeHash(home, TRAIL);
-        await call(fam, args).catch(() => undefined);
+        const result = await call(fam, args).catch(() => undefined);
         await new Promise((r) => setTimeout(r, 300)); // a background write the op started must land inside its window
-        expect(treeHash(repo), `${fam}.${op} changed the repo`).toEqual(repoBefore);
+        const repoAfter = treeHash(repo);
+        if (`${fam}.${op}` === 'paradigm_agent.prompt') {
+          // The delivery really happened: the snippet is in the prompt and the receipt row names the entry...
+          expect(JSON.stringify(result)).toContain(NB_SNIPPET);
+          const rows = fs.readFileSync(path.join(repo, RECEIPT), 'utf8').trim().split('\n').map((l) => JSON.parse(l) as { agentId: string; notebookEntryIds: string[] });
+          expect(rows).toHaveLength(1);
+          expect(rows[0]!.agentId).toBe(NB_AGENT);
+          // ...and the entry file (like everything else in the repo) is byte-identical: the receipt is the only write.
+          const entryRel = path.relative(repo, nbEntryFile);
+          expect(entryRel.startsWith('..')).toBe(false);
+          expect(repoAfter[entryRel]).toBe(repoBefore[entryRel]);
+          delete repoAfter[RECEIPT];
+          delete repoAfter[`${path.dirname(RECEIPT)}/`];
+        }
+        expect(repoAfter, `${fam}.${op} changed the repo`).toEqual(repoBefore);
         expect(treeHash(home, TRAIL), `${fam}.${op} changed HOME`).toEqual(homeBefore);
       });
     }

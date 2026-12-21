@@ -1120,6 +1120,25 @@ describe('deliverNotebookEntries', () => {
     ]);
   });
 
+  it('count: false writes the receipt row once and leaves every entry file byte-identical', () => {
+    const file = writeProjectNotebook(makeEntry({ id: 'nb-n-1', concepts: ['auth'] }));
+    const external = writeProjectNotebook(makeEntry({
+      id: 'nb-n-ext', concepts: ['auth'], provenance: { source: 'manual', trust: 'external' },
+    }));
+    const bytes = () => [file, external].map(f => fs.readFileSync(f).toString('base64'));
+    const before = bytes();
+    const deliver = () => deliverNotebookEntries('test-agent', projectDir, {
+      concepts: ['auth'], limit: 5, via: 'orchestration', orchestrationId: 'orch-n', count: false,
+    });
+
+    expect(deliver().map(e => e.id)).toEqual(['nb-n-1']);
+    expect(deliver().map(e => e.id)).toEqual(['nb-n-1']);
+    expect(bytes()).toEqual(before);
+    expect(getNotebookReferences(projectDir).map(r => [r.orchestrationId, r.notebookEntryIds])).toEqual([
+      ['orch-n', ['nb-n-1']],
+    ]);
+  });
+
   it('a tool call ranks and drops external but writes nothing: no receipt and no entry file change', () => {
     const file = writeProjectNotebook(makeEntry({ id: 'nb-t-1', concepts: ['auth'] }));
     writeProjectNotebook(makeEntry({ id: 'nb-t-ext', concepts: ['auth'], provenance: { source: 'external' } }));
