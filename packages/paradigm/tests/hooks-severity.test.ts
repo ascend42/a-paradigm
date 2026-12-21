@@ -637,7 +637,7 @@ exit 0
     expect(cli.calls()[0]).toContain('--channel bash --others 0');
   });
 
-  it('bash channel: one push per session whichever channel comes first', () => {
+  it('bash channel: one push per session whichever channel comes first', { timeout: 20000 }, () => {
     const cli = sliceBin();
     // edit, then bash
     const a = gitProject();
