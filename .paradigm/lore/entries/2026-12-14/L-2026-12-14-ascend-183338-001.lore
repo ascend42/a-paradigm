@@ -1,0 +1,46 @@
+id: L-2026-12-14-ascend-183338-001
+type: milestone
+timestamp: '2026-12-14T18:33:38.767Z'
+author: ascend
+agent:
+  provider: anthropic
+  model: claude-opus-4-6
+title: 'Paradigm 8.4.0: one .purpose parse rule, managed-region follow-ups'
+summary: |-
+  PR #189 was merged at 2f3f5476c (paradigm 8.4.0, purpose-core 3.9.0, premise-core 3.14.0). It closes T-2026-12-14-001 and T-2026-12-13-002.
+  - Every .purpose reader now uses purpose-core parseRawPurposeFileContent. A parse failure is a loud error everywhere.
+  - Bare `- !signal` / `- #component` items are rejected; lint --fix quotes them.
+  - The 5 old-format files were converted. All 95 .purpose files are strict YAML.
+  - Two duplicates that the old silent skip had hidden were resolved.
+  - Managed region:
+    - notes above an old header are kept;
+    - backups happen only for hand-written text (a 382-line record of older generator output);
+    - copilot-instructions.md is managed;
+    - bare sync writes the existing targets, or all five;
+    - the shift placeholder stub is fixed.
+  - The version is 8.4.0, not 8.3.1, because the stricter parse can raise new lint errors on upgrade.
+  - CI caught a real guard-test failure (the older-generator record contains legacy names by design). I had dismissed it locally as load.
+symbols_touched:
+  - '#managed-region'
+  - '#lint-command'
+  - '#mcp-coverage-measurement'
+commit: 2f3f5476c
+learnings:
+  - Read every local test failure before calling it a timing flake. The same 3 failures CI reported were in my first local run, and I dismissed them as load.
+  - 'On this Mac the full paradigm suite can starve spawned shell tests: per-user process limit 2666, about 700 processes already running from other sessions. Run failing files alone, and treat CI as the authority.'
+verification:
+  status: pass
+  details:
+    ci: '#189 green'
+    pack: fresh install verified
+tags:
+  - release
+  - purpose
+  - sync
+linked_tasks:
+  - T-2026-12-14-001
+  - T-2026-12-13-002
+git_context:
+  ref: 2f3f5476cf84dc0d9e1f5f64c11e89102dbc5504
+  branch: main
+  dirty: true

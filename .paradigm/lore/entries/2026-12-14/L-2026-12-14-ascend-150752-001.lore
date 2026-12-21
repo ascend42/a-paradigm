@@ -1,0 +1,49 @@
+id: L-2026-12-14-ascend-150752-001
+type: milestone
+timestamp: '2026-12-14T15:07:52.074Z'
+author: ascend
+agent:
+  provider: anthropic
+  model: claude-opus-4-6
+title: 'Paradigm 8.3.0: deprecations, legacy-name migration, triage and symphony fixes, coverage floor'
+summary: |-
+  PR #188, merged at 20b3d94cf (paradigm 8.3.0, sentinel 3.9.2). Five agents worked in parallel, and two more fixed the bugs the testers found.
+  - Removed cursorrules, upgrade and six util shortcuts (help went from 75 to 67 commands). `index` and `setup` now warn.
+  - Old MCP names warn once each until 9.0. A legacy-tool-names migration (with backups and --dry-run) was added. It deliberately leaves settings.json alone, because rewriting there widens permissions; doctor explains the widening instead.
+  - 179 shipped files now use the new names, guarded by a test. The cartographer allow-list widening was caught and fixed, along with its dead deny wildcard.
+  - Fixed:
+    - triage crashed on every command;
+    - the seed files were missing from the package;
+    - a symphony file-request path escape (security: prefix check, symlink);
+    - symphony serve hung on a busy port (dual-stack bind);
+    - agent sync wrote to the wrong scope;
+    - three habits bugs;
+    - lint --json output.
+  - CI coverage floors: paradigm 29%, mcp 53%. Coverage went from about 31% to 35%; the six worst commands went from 0% to 78-95%.
+  - Builder and tester maxTurns raised to 200.
+symbols_touched:
+  - '#tool-family'
+  - '#triage-command'
+  - '#symphony-loader'
+  - '#plugin-agents'
+  - '#cartographer'
+commit: 20b3d94cf
+learnings:
+  - 'A rename sweep across permission or allow lists can silently widen or void grants. Check every allow and deny entry by hand: family names grant more than op names, and old wildcards stop matching grouped names.'
+  - Test-writing passes on 0%-coverage commands found 9 real bugs, one of them a security bug. Coverage rounds pay for themselves.
+verification:
+  status: pass
+  details:
+    ci: '#188 green'
+    tests: paradigm 1686, mcp 109 files, sentinel 9
+    audit: '0'
+    pack: fresh install verified
+tags:
+  - release
+  - deprecation
+  - security
+  - coverage
+git_context:
+  ref: 20b3d94cf0c59b3e10e41a3c66591f5d79f20f9b
+  branch: main
+  dirty: true
