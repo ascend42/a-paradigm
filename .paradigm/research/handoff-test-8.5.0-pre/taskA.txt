@@ -1,0 +1,5 @@
+Money in this library is floating-point dollars, and totals pick up rounding errors (two teas come to 16.2, three come to 24.299999999999997). Convert the library to integer cents: catalog prices are stored as integer cents, and every amount that flows from them (unit prices, line totals, subtotals) is integer cents. `formatMoney` takes cents and still prints dollars, like "$12.50".
+
+Keep the diff minimal: keep every exported name and field name as it is, and do not touch source files whose code does not need to change. Update the tests that need it and make sure `npm test` passes.
+
+Then update the project's Paradigm records for this change as you normally would at the end of a task.
