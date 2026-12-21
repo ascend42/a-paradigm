@@ -8,7 +8,7 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import { spawnSync } from 'child_process';
-import { SH, SYS_PATH, WIN, baseEnv, learnPathStubLines, pathValue, shellPath, tempDir } from '../src/test-shell-utils.js';
+import { SH, SHELL_TEST_TIMEOUT, SYS_PATH, WIN, baseEnv, learnPathStubLines, pathValue, shellPath, tempDir } from '../src/test-shell-utils.js';
 
 const COMMON_SH = path.resolve(__dirname, '..', 'src', 'commands', 'hooks', 'scripts', 'paradigm-common.sh');
 const dirs: string[] = [];
@@ -381,6 +381,10 @@ exit 0
     // docs and config never count as a first source edit
     silent(team(root, { tool_name: 'Write', tool_input: { file_path: path.join(root, 'docs', 'x.ts') }, session_id: 'sess-docs' }, { bin: cli.bin }));
     silent(team(root, { tool_name: 'Write', tool_input: { file_path: path.join(root, 'README.md') }, session_id: 'sess-docs' }, { bin: cli.bin }));
+    // the same in the form Claude Code sends on Windows (C:\x\docs\y): judged after the backslashes are turned, on every platform
+    silent(team(root, { tool_name: 'Write', tool_input: { file_path: 'C:\\proj\\docs\\x.ts' }, session_id: 'sess-docs-win' }, { bin: cli.bin }));
+    silent(team(root, { tool_name: 'Write', tool_input: { file_path: 'C:\\proj\\.paradigm\\x.ts' }, session_id: 'sess-docs-win' }, { bin: cli.bin }));
+    expect(cli.calls()).toHaveLength(1);
   });
 
   it('resolved gate still yields the slice, without the reminder', () => {
@@ -467,15 +471,21 @@ exit 0
     const r = team(root, edit(root, 'a.ts', { session_id: 'slow' }), { bin: cli.bin });
     const ms = Date.now() - started;
     expect(context(r)).toBe(`[paradigm] ${TEAM_REMINDER}`);
-    expect(ms).toBeGreaterThan(1500); // it did wait for the CLI
-    expect(ms).toBeLessThan(4800); // and gave up before Claude Code's 5 s timeout would kill the hook
+    // On failure, say where the time went: the hook monitor's own records (start to exit, inside the shell)
+    // beside the time measured here, which adds the start of the shell itself.
+    const ring = path.join(cli.state, 'hook-timings.jsonl');
+    const where = `outside ${ms} ms; hook monitor: ${fs.existsSync(ring) ? fs.readFileSync(ring, 'utf8').trim() : 'no record'}`;
+    expect(ms, where).toBeGreaterThan(1500); // it did wait for the CLI
+    // and gave up before Claude Code's 5 s timeout would kill the hook: the wait ends 3 s after the hook
+    // STARTED, whatever the steps before it cost (about 2 s on a Windows runner, where every process start is slow)
+    expect(ms, where).toBeLessThan(4800);
     expect(cli.rows()).toHaveLength(1);
     expect(cli.rows()[0]).toMatchObject({ session: 'slow', slice: 'unavailable', reminded: true });
     expect(fs.readdirSync(path.join(root, '.paradigm', '.sessions')).filter((f) => f.startsWith('.slice-out'))).toEqual([]);
     // both once-markers are spent: the next edit is silent, not a second 3 s wait
     silent(team(root, edit(root, 'b.ts', { session_id: 'slow' }), { bin: cli.bin }));
     expect(cli.calls()).toHaveLength(1);
-  }, 20_000);
+  }, SHELL_TEST_TIMEOUT);
 
   it('_pm_once is an atomic claim: of hooks racing for one marker exactly one wins; _pm_rel takes a path with a "|"', () => {
     const root = orchProject('none');
@@ -491,14 +501,35 @@ exit 0
     expect(run('PM_SID=; _pm_once shared-x; echo $?; _pm_once shared-x; echo $?')).toBe('0\n1');
     fs.utimesSync(path.join(root, '.paradigm', '.shared-x'), FIVE_HOURS_AGO(), FIVE_HOURS_AGO());
     expect(run('PM_SID=; _pm_once shared-x; echo $?')).toBe('0');
-    // a marker that cannot be written at all: said every time, never lost
-    expect(run('PM_SID=s; PM_ROOT=/nonexistent-paradigm-root; _pm_once team-reminded; echo $?; _pm_once team-reminded; echo $?')).toBe('0\n0');
+    // a marker that cannot be written at all: said every time, never lost. The root is a path below a regular
+    // file, which no account can create a folder under. (A missing top-level folder is not such a root: under
+    // Git Bash "/x" is <Git install>/x, and the Windows runner, an administrator, simply creates it.)
+    fs.writeFileSync(path.join(root, 'a-file'), '');
+    const blocked = `${shellPath(root)}/a-file/root`;
+    expect(run(`PM_SID=s; PM_ROOT="${blocked}"; _pm_once team-reminded; echo $?; _pm_once team-reminded; echo $?`)).toBe('0\n0');
+    // "|" cannot be in a file name on NTFS, so the folder cannot be made there; _pm_rel itself has no Windows branch for it
     if (!WIN) {
       fs.mkdirSync(path.join(root, 'src', 'a|b'), { recursive: true });
       expect(run(`_pm_rel "${shellPath(path.join(root, 'src', 'a|b', 'c.ts'))}"`)).toBe('src/a|b/c.ts');
     }
     expect(run(`_pm_rel "${shellPath(path.join(root, 'src', 'a.ts'))}"`)).toBe('src/a.ts');
     expect(run('_pm_rel /somewhere/else/a.ts; echo "rc=$?"')).toBe('rc=1');
+    // Windows forms, with Git Bash's `pwd -W` answered by a stand-in so every platform runs them: backslashes,
+    // a folder that does not exist yet, and the drive letter in the other case
+    // (the script is a file, not a -c argument: its backslashes reach the shell exactly as written, on Windows too)
+    const relWin = path.join(root, 'rel-win.sh');
+    fs.writeFileSync(relWin, [
+      `. "${resolve}"`,
+      `PM_ROOT="${shellPath(root)}"`,
+      'pwd() { if [ "$1" = -W ]; then echo "C:/Fake/Root"; else command pwd "$@"; fi; }',
+      String.raw`_pm_rel 'C:\Fake\Root\src\new\a.ts'; echo " rc=$?"`,
+      String.raw`_pm_rel 'c:\\Fake\\Root\\src\\a.ts'; echo " rc=$?"`,
+      `_pm_rel 'd:/Fake/Root/src/a.ts'; echo " rc=$?"`,
+      `_pm_rel 'c:/Fake/Rootx/src/a.ts'; echo " rc=$?"`,
+      '',
+    ].join('\n'));
+    const rel = spawnSync(SH, [shellPath(relWin)], { env: { ...baseEnv(), PATH: pathValue(SYS_PATH), HOME: root }, encoding: 'utf8' });
+    expect(rel.stdout.split('\n'), rel.stderr).toEqual(['src/new/a.ts rc=0', 'src/a.ts rc=0', ' rc=1', ' rc=1', '']);
   });
 
   it('a file named like an option reaches the CLI as a value, and a cwd is read from input whose content has backslash escapes', () => {
@@ -637,7 +668,8 @@ exit 0
     expect(cli.calls()[0]).toContain('--channel bash --others 0');
   });
 
-  it('bash channel: one push per session whichever channel comes first', { timeout: 20000 }, () => {
+  // Twelve hook runs and three repositories: about 24 s on a Windows runner, where a run costs 1 to 4 s.
+  it('bash channel: one push per session whichever channel comes first', { timeout: SHELL_TEST_TIMEOUT }, () => {
     const cli = sliceBin();
     // edit, then bash
     const a = gitProject();

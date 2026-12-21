@@ -16,6 +16,7 @@ let cleanup: (() => void) | undefined;
 let rootDir: string;
 let homeDir: string;
 let originalHome: string | undefined;
+let originalUserProfile: string | undefined;
 
 beforeEach(() => {
   const project = createTempProject({ withGit: true });
@@ -24,12 +25,17 @@ beforeEach(() => {
   vi.spyOn(process, 'cwd').mockReturnValue(rootDir);
   // Isolate from the developer's real ~/.claude — otherwise installClaudeCodeHooks
   // detects an active paradigm plugin and skips project-level installation.
-  // os.homedir() honors $HOME on macOS/Linux, so re-pointing it gives a clean
-  // home for the duration of each test. (vi.spyOn on os.homedir does not work
-  // under ESM because the namespace is non-configurable.)
+  // os.homedir() honors $HOME on macOS/Linux and %USERPROFILE% on Windows, so
+  // re-pointing both gives a clean home for the duration of each test. (With
+  // HOME alone, a Windows run read the real profile: the plugin the cleanup
+  // test plants in the test home was never seen, and a plain install ran.)
+  // (vi.spyOn on os.homedir does not work under ESM because the namespace is
+  // non-configurable.)
   homeDir = fs.mkdtempSync(path.join(os.tmpdir(), 'paradigm-test-home-'));
   originalHome = process.env.HOME;
+  originalUserProfile = process.env.USERPROFILE;
   process.env.HOME = homeDir;
+  process.env.USERPROFILE = homeDir;
   // Suppress console output
   vi.spyOn(console, 'log').mockImplementation(() => {});
 });
@@ -44,6 +50,11 @@ afterEach(() => {
     delete process.env.HOME;
   } else {
     process.env.HOME = originalHome;
+  }
+  if (originalUserProfile === undefined) {
+    delete process.env.USERPROFILE;
+  } else {
+    process.env.USERPROFILE = originalUserProfile;
   }
   vi.restoreAllMocks();
 });
@@ -267,6 +278,9 @@ describe('hooksInstallCommand - Claude Code 8.5 migration', () => {
     fs.writeFileSync(path.join(hooksDir, 'paradigm-common.sh'), COMMON_HOOK);
     fs.writeFileSync(path.join(hooksDir, 'paradigm-resolve.sh'), RESOLVE_HOOK);
     fs.writeFileSync(path.join(hooksDir, 'paradigm-hook-monitor.sh'), HOOK_MONITOR);
+    // a checkout that turned line endings into CRLF (git on Windows without the .gitattributes pin): still ours, by the header
+    fs.writeFileSync(path.join(hooksDir, 'paradigm-resolve.sh'), RESOLVE_HOOK.replace(/\n/g, '\r\n'));
+    fs.writeFileSync(path.join(hooksDir, 'paradigm-skill-used.sh'), '#!/bin/sh\r\n# Paradigm Claude Code PostToolUse (Skill)\r\nexit 0\r\n');
     // the user's own: one under a Paradigm name, two whose names merely contain "paradigm-"
     fs.writeFileSync(path.join(hooksDir, 'paradigm-postwrite.sh'), '#!/bin/sh\n# my own postwrite\nexit 0\n');
     fs.writeFileSync(path.join(hooksDir, 'my-paradigm-lint.sh'), '#!/bin/sh\nexit 0\n');
@@ -278,6 +292,8 @@ describe('hooksInstallCommand - Claude Code 8.5 migration', () => {
       { matcher: 'Write', hooks: [hookCmd('my-paradigm-lint.sh')] },
       { matcher: 'Edit', hooks: [{ type: 'command', command: 'bash .claude/hooks/my-paradigm-stop.sh' }] }, // ends with a Paradigm name
       { matcher: 'Agent|Task', hooks: [hookCmd('paradigm-delegation.sh'), hookCmd('paradigm-notes.sh')] }, // shared entry
+      // a command written the Windows way: backslashes and %VAR%
+      { matcher: 'Skill', hooks: [{ type: 'command', command: 'bash "%CLAUDE_PROJECT_DIR%\\.claude\\hooks\\paradigm-skill-used.sh"' }] },
     ];
     settings.hooks.Stop = [{ hooks: [hookCmd('paradigm-stop.sh', 10)] }];
     fs.writeFileSync(settingsPath, JSON.stringify(settings, null, 2));
@@ -306,10 +322,14 @@ describe('hooksInstallCommand - Claude Code 8.5 migration', () => {
 
   it('namesHookScript matches the script at a path boundary, not a longer name that ends with it', async () => {
     const { namesHookScript } = await importHooks();
-    for (const cmd of ['bash "$CLAUDE_PROJECT_DIR/.claude/hooks/paradigm-stop.sh"', 'paradigm-stop.sh', 'sh .claude\\hooks\\paradigm-stop.sh --x', JSON.stringify({ command: 'bash "/p/paradigm-stop.sh"' })]) {
+    for (const cmd of [
+      'bash "$CLAUDE_PROJECT_DIR/.claude/hooks/paradigm-stop.sh"', 'paradigm-stop.sh', 'sh .claude\\hooks\\paradigm-stop.sh --x', JSON.stringify({ command: 'bash "/p/paradigm-stop.sh"' }),
+      // Windows forms: %VAR% and backslashes, plain and as JSON text (each backslash doubled)
+      'bash "%CLAUDE_PROJECT_DIR%\\.claude\\hooks\\paradigm-stop.sh"', JSON.stringify({ command: 'bash C:\\p\\.claude\\hooks\\paradigm-stop.sh' }), 'bash C:/p/.claude/hooks/paradigm-stop.sh\r',
+    ]) {
       expect(namesHookScript(cmd, 'paradigm-stop.sh'), cmd).toBe(true);
     }
-    for (const cmd of ['bash .claude/hooks/my-paradigm-stop.sh', 'bash paradigm-stop.sh.bak', 'bash paradigm-stop-sh', 'bash x/paradigm-stopXsh', 'bash paradigm-stop.shell']) {
+    for (const cmd of ['bash .claude/hooks/my-paradigm-stop.sh', 'bash paradigm-stop.sh.bak', 'bash paradigm-stop-sh', 'bash x/paradigm-stopXsh', 'bash paradigm-stop.shell', 'bash C:\\p\\my-paradigm-stop.sh', JSON.stringify({ command: 'bash C:\\p\\my-paradigm-stop.sh' })]) {
       expect(namesHookScript(cmd, 'paradigm-stop.sh'), cmd).toBe(false);
     }
   });

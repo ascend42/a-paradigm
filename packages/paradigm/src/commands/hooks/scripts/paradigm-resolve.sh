@@ -79,9 +79,25 @@ _pm_resolve_paradigm() {
 # --- Project root and session state (shared by the Claude Code hooks) ---
 #
 # _pm_slashes <path> — backslashes to forward slashes (Windows paths from
-# Claude Code: C:\x\y, or C:\\x\\y when read from JSON without jq).
+# Claude Code: C:\x\y, or C:\\x\\y when read from JSON without jq: a doubled
+# backslash is one slash). Builtins only: the hooks call this many times, and
+# under Git Bash each `sed` was a slow process start.
 _pm_slashes() {
-  printf '%s' "$1" | sed 's#\\\\#/#g; s#\\#/#g'
+  case "$1" in *\\*) ;; *) printf '%s' "$1"; return 0 ;; esac
+  _pm_si=$1
+  _pm_so=""
+  while :; do
+    case "$_pm_si" in
+      *\\*)
+        _pm_sh=${_pm_si%%\\*}
+        _pm_si=${_pm_si#*\\}
+        case "$_pm_si" in \\*) _pm_si=${_pm_si#\\} ;; esac
+        _pm_so="$_pm_so$_pm_sh/"
+        ;;
+      *) break ;;
+    esac
+  done
+  printf '%s' "$_pm_so$_pm_si"
 }
 
 # _pm_project_root [<cwd>]   # 0 = found, 1 = not a Paradigm project
@@ -152,7 +168,8 @@ _pm_project_root() {
 # _pm_rel <file> — prints <file> relative to $PM_ROOT (the form
 # `git diff --name-only --relative` prints), trying the logical root, the
 # physical one (macOS /var -> /private/var, symlinked checkouts) and the
-# Windows form (Git Bash `pwd -W`: C:/x for /c/x). Status 1 outside the root.
+# Windows form (Git Bash `pwd -W`: C:/x for /c/x, the drive letter in either
+# case). Status 1 outside the root.
 _pm_rel() {
   _pm_f=$(_pm_slashes "$1")
   _pm_pr=$(CDPATH= cd -- "$PM_ROOT" 2>/dev/null && pwd -P)
@@ -165,6 +182,19 @@ _pm_rel() {
   _pm_rel_try "$_pm_f" "$_pm_pr" && return 0
   _pm_rel_try "$_pm_pf" "$_pm_pr" && return 0
   _pm_rel_try "$_pm_f" "$_pm_wr" && return 0
+  # Windows: the drive letter comes in either case (c:/x from one caller, C:/x
+  # from pwd -W). Same letter: compare what follows it.
+  case "$_pm_f" in
+    [A-Za-z]:/*)
+      case "$_pm_wr" in
+        [A-Za-z]:/*)
+          if [ "$(printf '%s' "${_pm_f%%:*}" | tr 'A-Z' 'a-z')" = "$(printf '%s' "${_pm_wr%%:*}" | tr 'A-Z' 'a-z')" ]; then
+            _pm_rel_try "${_pm_f#?}" "${_pm_wr#?}" && return 0
+          fi
+          ;;
+      esac
+      ;;
+  esac
   return 1
 }
 _pm_rel_try() { # <file> <root> — prints <file> below <root>; 1 when it is not

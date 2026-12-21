@@ -1478,9 +1478,25 @@ _pm_resolve_paradigm() {
 # --- Project root and session state (shared by the Claude Code hooks) ---
 #
 # _pm_slashes <path> — backslashes to forward slashes (Windows paths from
-# Claude Code: C:\\x\\y, or C:\\\\x\\\\y when read from JSON without jq).
+# Claude Code: C:\\x\\y, or C:\\\\x\\\\y when read from JSON without jq: a doubled
+# backslash is one slash). Builtins only: the hooks call this many times, and
+# under Git Bash each \`sed\` was a slow process start.
 _pm_slashes() {
-  printf '%s' "$1" | sed 's#\\\\\\\\#/#g; s#\\\\#/#g'
+  case "$1" in *\\\\*) ;; *) printf '%s' "$1"; return 0 ;; esac
+  _pm_si=$1
+  _pm_so=""
+  while :; do
+    case "$_pm_si" in
+      *\\\\*)
+        _pm_sh=\${_pm_si%%\\\\*}
+        _pm_si=\${_pm_si#*\\\\}
+        case "$_pm_si" in \\\\*) _pm_si=\${_pm_si#\\\\} ;; esac
+        _pm_so="$_pm_so$_pm_sh/"
+        ;;
+      *) break ;;
+    esac
+  done
+  printf '%s' "$_pm_so$_pm_si"
 }
 
 # _pm_project_root [<cwd>]   # 0 = found, 1 = not a Paradigm project
@@ -1551,7 +1567,8 @@ _pm_project_root() {
 # _pm_rel <file> — prints <file> relative to $PM_ROOT (the form
 # \`git diff --name-only --relative\` prints), trying the logical root, the
 # physical one (macOS /var -> /private/var, symlinked checkouts) and the
-# Windows form (Git Bash \`pwd -W\`: C:/x for /c/x). Status 1 outside the root.
+# Windows form (Git Bash \`pwd -W\`: C:/x for /c/x, the drive letter in either
+# case). Status 1 outside the root.
 _pm_rel() {
   _pm_f=$(_pm_slashes "$1")
   _pm_pr=$(CDPATH= cd -- "$PM_ROOT" 2>/dev/null && pwd -P)
@@ -1564,6 +1581,19 @@ _pm_rel() {
   _pm_rel_try "$_pm_f" "$_pm_pr" && return 0
   _pm_rel_try "$_pm_pf" "$_pm_pr" && return 0
   _pm_rel_try "$_pm_f" "$_pm_wr" && return 0
+  # Windows: the drive letter comes in either case (c:/x from one caller, C:/x
+  # from pwd -W). Same letter: compare what follows it.
+  case "$_pm_f" in
+    [A-Za-z]:/*)
+      case "$_pm_wr" in
+        [A-Za-z]:/*)
+          if [ "$(printf '%s' "\${_pm_f%%:*}" | tr 'A-Z' 'a-z')" = "$(printf '%s' "\${_pm_wr%%:*}" | tr 'A-Z' 'a-z')" ]; then
+            _pm_rel_try "\${_pm_f#?}" "\${_pm_wr#?}" && return 0
+          fi
+          ;;
+      esac
+      ;;
+  esac
   return 1
 }
 _pm_rel_try() { # <file> <root> — prints <file> below <root>; 1 when it is not
@@ -2564,10 +2594,13 @@ export const CLAUDE_CODE_TEAM_GATE_HOOK = `#!/bin/sh
 # Nothing is written to stderr: the model never sees stderr of a hook that
 # exits 0. The CLI builds the whole JSON, so this script never quotes repo
 # text. Its line is printed only when it has exactly that shape; when the CLI
-# is missing, old, fails or is not done within SLICE_WAIT_MS (it is stopped),
-# the reminder alone is printed from the fixed text below and the funnel row
-# says slice "unavailable". A slow CLI therefore never costs the session its
-# reminder: the wait ends well inside the hook's 5 s timeout.
+# is missing, old, fails or is not done by SLICE_BUDGET_MS after this script
+# started (it is stopped), the reminder alone is printed from the fixed text
+# below and the funnel row says slice "unavailable". A slow CLI therefore never
+# costs the session its reminder: the wait ends well inside the hook's 5 s
+# timeout, however long the steps before it took (process start is slow under
+# Git Bash on Windows; the budget counts from the start of the hook, not from
+# the start of the CLI).
 #
 # Once-markers (.paradigm/.sessions/, swept after 7 days):
 #   <session>.team-reminded                 the reminder, once per session
@@ -2589,6 +2622,26 @@ export const CLAUDE_CODE_TEAM_GATE_HOOK = `#!/bin/sh
 # nowhere else: never into the injected text, the repo or the user home.
 
 case "$0" in */*) _PM_DIR=\${0%/*} ;; *) _PM_DIR=. ;; esac
+
+# _gate_now — sets _pm_t to the time in milliseconds. Bash 5 (Git Bash on
+# Windows among them) has EPOCHREALTIME, read without starting a process; any
+# other shell asks the hook monitor's clock or \`date\`.
+_gate_now() {
+  _gt_e=\${EPOCHREALTIME:-}
+  case "$_gt_e" in
+    *[!0-9.,]*) ;;
+    [0-9]*[.,][0-9][0-9][0-9][0-9][0-9][0-9])
+      _gt_u=\${_gt_e##*[.,]}
+      _pm_t=$(( \${_gt_e%%[.,]*} * 1000 + 1\${_gt_u%???} - 1000 ))
+      return 0
+      ;;
+  esac
+  if command -v _pm_now >/dev/null 2>&1; then _pm_now; else _pm_t=$(( $(date +%s 2>/dev/null) * 1000 )); fi
+}
+# When this hook started, for the CLI wait below. Taken only when it costs no
+# process: this script runs on every Bash call until the push is spent.
+GATE_T0=""
+[ -n "\${EPOCHREALTIME:-}" ] && _gate_now && GATE_T0=$_pm_t
 
 # Read JSON from stdin (hook input)
 INPUT=$(cat)
@@ -2628,6 +2681,9 @@ if [ "$CHANNEL" = "bash" ]; then
   fi
   [ -f "$_PM_DIR/paradigm-hook-monitor.sh" ] && . "$_PM_DIR/paradigm-hook-monitor.sh" && _pm_begin PostToolUse-Bash 5000 2000
 else
+  # The ids are read with builtins here too when the input allows: every
+  # process started before the CLI call comes out of the CLI's time.
+  _pm_quick_ids "$INPUT" && QUICK=true
   [ -f "$_PM_DIR/paradigm-hook-monitor.sh" ] && . "$_PM_DIR/paradigm-hook-monitor.sh" && _pm_begin PreToolUse-Write 5000 2000
 fi
 
@@ -2639,8 +2695,9 @@ TEAM_REMINDER='Team: this session has not delegated to a team agent. If this cha
 # cwd from the input (printf inside _pm_json_field, never echo: an sh whose
 # echo expands backslashes would break the JSON on the \\n of an edit's content).
 # Not a paradigm project — pass.
-# On the bash channel, which runs on every command until the push, the ids
-# and the cwd are read with builtins when the input allows (QUICK).
+# The ids and the cwd are read with builtins when the input allows (QUICK):
+# the bash channel runs on every command until the push, and on the edit
+# channel the time spent here is taken from the CLI's.
 if [ "$QUICK" = "true" ] && _pm_quick_field "$INPUT" cwd; then IN_CWD=$PM_QV; else IN_CWD=$(_pm_slashes "$(_pm_json_field "$INPUT" cwd)"); fi
 [ -n "$IN_CWD" ] || IN_CWD="$(pwd)"
 _pm_project_root "$IN_CWD" || exit 0
@@ -2657,7 +2714,9 @@ else
 fi
 _pm_session_started
 _agent_type() {
-  AGENT_TYPE=$(_pm_json_field "$INPUT" agent_type | tr -cd 'a-zA-Z0-9:._-' | head -c 80)
+  AGENT_TYPE=""
+  # the main thread's input does not hold the key at all: nothing to parse
+  case "$INPUT" in *'"agent_type"'*) AGENT_TYPE=$(_pm_json_field "$INPUT" agent_type | tr -cd 'a-zA-Z0-9:._-' | head -c 80) ;; esac
   [ -n "$AGENT_ID" ] && [ -z "$AGENT_TYPE" ] && AGENT_TYPE=unknown
   return 0
 }
@@ -2691,14 +2750,17 @@ else
     exit 0
   fi
 
-  # Only fire for source files — docs/config/purpose edits are not team-eligible
-  case "$FILE_PATH" in
+  # Only fire for source files — docs/config/purpose edits are not team-eligible.
+  # Judged on the forward-slash form: Claude Code on Windows sends C:\\x\\docs\\y,
+  # which no */docs/* pattern matches.
+  FILE_ABS=$(_pm_slashes "$FILE_PATH")
+  FILE_PATH=$FILE_ABS
+  case "$FILE_ABS" in
     *.md|*.markdown|*.yaml|*.yml|*.json|*.txt|*.purpose) exit 0 ;;
     */docs/*|*/.paradigm/*) exit 0 ;;
   esac
 
   # A file outside the project has no slice.
-  FILE_ABS=$(_pm_slashes "$FILE_PATH")
   case "$FILE_ABS" in /*|[A-Za-z]:*) ;; *) FILE_ABS="$PM_ROOT/$FILE_ABS" ;; esac
   REL=$(_pm_rel "$FILE_ABS") || REL=""
   # A test file: the reminder as for any source edit, but no slice, and the
@@ -2756,11 +2818,21 @@ fi
 # line or a stray log line is never printed as hook output.
 #
 # The CLI runs in the background with its output in a file, and this script
-# waits at most SLICE_WAIT_MS for it, then stops it. The once-markers above
-# are claimed before the call (the claim is what makes two hooks running side
-# by side push once), so the fallback below is what guarantees the reminder
-# and the funnel row when the CLI hangs, crashes or answers something else.
-SLICE_WAIT_MS=3000
+# waits for it until SLICE_BUDGET_MS after the HOOK started, then stops it. The
+# once-markers above are claimed before the call (the claim is what makes two
+# hooks running side by side push once), so the fallback below is what
+# guarantees the reminder and the funnel row when the CLI hangs, crashes or
+# answers something else.
+#
+# The budget counts from the start of the hook because Claude Code's 5 s
+# timeout does: under Git Bash every process start costs tens of milliseconds,
+# and on a slow Windows machine the steps above alone took about 2 s, so a
+# wait of 3 s counted from here ended after the hook had been killed. Where the
+# shell has no clock of its own (no EPOCHREALTIME, so not Git Bash) the time
+# already spent is the larger of bash's SECONDS (whole seconds, rounded down)
+# and the time since the hook monitor's start record; with neither it is 0.
+# When the wait gives up, no process is started before the reminder is printed.
+SLICE_BUDGET_MS=3000
 HOOK_JSON=""
 META=""
 if [ "$PUSH" = "true" ] && _pm_resolve_paradigm "$PM_ROOT"; then
@@ -2780,11 +2852,21 @@ if [ "$PUSH" = "true" ] && _pm_resolve_paradigm "$PM_ROOT"; then
     $PARADIGM_BIN "$@" </dev/null >"$SLICE_TMP" 2>/dev/null &
   fi
   SLICE_PID=$!
-  _slice_now() { # milliseconds (the hook monitor's clock; whole seconds without it)
-    if command -v _pm_now >/dev/null 2>&1; then _pm_now; else _pm_t=$(( $(date +%s 2>/dev/null) * 1000 )); fi
-  }
-  _slice_now
-  SLICE_END=$(( _pm_t + SLICE_WAIT_MS ))
+  if [ -n "$GATE_T0" ]; then
+    SLICE_END=$(( GATE_T0 + SLICE_BUDGET_MS ))
+  else
+    # SECONDS turns 1 at the first clock second, however soon: one less is
+    # what has certainly passed
+    _gt_s=\${SECONDS:-0}
+    case "$_gt_s" in ''|*[!0-9]*) _gt_s=0 ;; esac
+    [ "$_gt_s" -gt 0 ] && _gt_s=$(( _gt_s - 1 ))
+    _gate_now
+    SLICE_END=$(( _pm_t + SLICE_BUDGET_MS - _gt_s * 1000 ))
+    # the hook monitor's start record (the clock _gate_now reads here), when earlier
+    if [ -n "\${_PM_RING:-}" ] && [ -n "\${_PM_T0:-}" ] && [ $(( _PM_T0 + SLICE_BUDGET_MS )) -lt "$SLICE_END" ]; then
+      SLICE_END=$(( _PM_T0 + SLICE_BUDGET_MS ))
+    fi
+  fi
   SLICE_RC=124
   while :; do
     if ! kill -0 "$SLICE_PID" 2>/dev/null; then
@@ -2792,8 +2874,9 @@ if [ "$PUSH" = "true" ] && _pm_resolve_paradigm "$PM_ROOT"; then
       SLICE_RC=$?
       break
     fi
-    _slice_now
-    [ "$_pm_t" -lt "$SLICE_END" ] || break
+    _gate_now
+    # no sleep that would end after the budget
+    [ $(( _pm_t + 100 )) -lt "$SLICE_END" ] || break
     sleep 0.1 2>/dev/null || sleep 1
   done
   if [ "$SLICE_RC" = "124" ]; then
@@ -2808,28 +2891,55 @@ if [ "$PUSH" = "true" ] && _pm_resolve_paradigm "$PM_ROOT"; then
     esac
     case "$META" in 'ledger-slice-meta '*) ;; *) META="" ;; esac
   fi
-  rm -f "$SLICE_TMP" 2>/dev/null
 fi
 
-# _meta <key> — one value of the meta line, reduced to a safe set.
+# _meta <key> — sets _PM_MV to one value of the meta line, reduced to a safe
+# set ([a-z0-9+-], 40 characters). Builtins only: META holds nothing but
+# [a-z0-9=+ -], so splitting it into words cannot expand a pattern.
 _meta() {
-  printf '%s\\n' "$META" | tr ' ' '\\n' | sed -n "s/^$1=//p" | head -n 1 | tr -cd 'a-z0-9+-' | head -c 40
+  _PM_MV=""
+  for _gt_w in $META; do
+    case "$_gt_w" in
+      "$1="*)
+        _PM_MV=\${_gt_w#"$1="}
+        while :; do case "$_PM_MV" in *=*) _PM_MV=\${_PM_MV%%=*}\${_PM_MV#*=} ;; *) break ;; esac; done
+        [ "\${#_PM_MV}" -gt 40 ] && _PM_MV=\${_PM_MV%"\${_PM_MV#????????????????????????????????????????}"}
+        break
+        ;;
+    esac
+  done
+}
+# _meta_num <key> — the same, digits only.
+_meta_num() {
+  _meta "$1"
+  case "$_PM_MV" in *[!0-9]*) _PM_MV=$(printf '%s' "$_PM_MV" | tr -cd '0-9') ;; esac
 }
 
 SLICE=""
 CHARS=""
 if [ -n "$HOOK_JSON" ]; then
   printf '%s\\n' "$HOOK_JSON"
-  SLICE=$(_meta slice)
-  CHARS=$(_meta chars)
+  _meta slice; SLICE=$_PM_MV
+  _meta_num chars; CHARS=$_PM_MV
 else
   [ "$PUSH" = "true" ] && SLICE=unavailable
   if [ "$REMIND" = "true" ]; then
     FALLBACK="[paradigm] $TEAM_REMINDER"
-    printf '{"hookSpecificOutput":{"hookEventName":"%s","additionalContext":"%s"}}\\n' "$EVENT" "$(printf '%s' "$FALLBACK" | sed 's/"/\\\\"/g')"
+    # JSON-quote the fixed text with builtins (its only special character is ")
+    _gt_q='"'
+    _gt_in=$FALLBACK
+    _gt_out=""
+    while :; do
+      case "$_gt_in" in
+        *"$_gt_q"*) _gt_h=\${_gt_in%%"$_gt_q"*}; _gt_out="$_gt_out$_gt_h\\\\$_gt_q"; _gt_in=\${_gt_in#*"$_gt_q"} ;;
+        *) break ;;
+      esac
+    done
+    printf '{"hookSpecificOutput":{"hookEventName":"%s","additionalContext":"%s"}}\\n' "$EVENT" "$_gt_out$_gt_in"
     CHARS=\${#FALLBACK}
   fi
 fi
+[ -n "\${SLICE_TMP:-}" ] && rm -f "$SLICE_TMP" 2>/dev/null
 
 # --- Telemetry (machine home: _pm_learn_append). \`file\` is a sanitised
 # basename, never the path. A row means "first source edit" (\`channel\` says
@@ -2839,22 +2949,24 @@ fi
 # \`slice: "unavailable"\` is a push the CLI did not answer. \`dropped\` counts the
 # traps and checks the CLI left out as unsafe to show, \`edge_reason\` says why
 # no import edge was derived (\`reason\` is the solo-declared row's field).
-FILE_BASE=$(basename -- "$FILE_PATH" | tr -cd 'a-zA-Z0-9._-' | head -c 60)
+FILE_BASE=$(printf '%s' "\${FILE_PATH##*/}" | tr -cd 'a-zA-Z0-9._-' | head -c 60)
 TS=$(date -u +"%Y-%m-%dT%H:%M:%SZ")
 ROW="{\\"timestamp\\":\\"$TS\\",\\"type\\":\\"edit-advisory\\",\\"source\\":\\"team-gate\\",\\"channel\\":\\"$CHANNEL\\",\\"file\\":\\"$FILE_BASE\\""
 [ -n "$PM_SID" ] && ROW="$ROW,\\"session\\":\\"$PM_SID\\""
 [ -n "$AGENT_TYPE" ] && ROW="$ROW,\\"agent_type\\":\\"$AGENT_TYPE\\""
 [ -n "$SLICE" ] && ROW="$ROW,\\"slice\\":\\"$SLICE\\""
 if [ -n "$HOOK_JSON" ]; then
-  _V=$(_meta owner); [ -n "$_V" ] && ROW="$ROW,\\"owner\\":\\"$_V\\""
-  _V=$(_meta edges); [ -n "$_V" ] && ROW="$ROW,\\"edges\\":\\"$_V\\""
-  _V=$(_meta traps | tr -cd '0-9'); [ -n "$_V" ] && ROW="$ROW,\\"traps\\":$_V"
-  _V=$(_meta deptraps | tr -cd '0-9'); [ -n "$_V" ] && ROW="$ROW,\\"dep_traps\\":$_V"
-  _V=$(_meta checks | tr -cd '0-9'); [ -n "$_V" ] && ROW="$ROW,\\"checks\\":$_V"
-  _V=$(_meta dropped | tr -cd '0-9'); [ -n "$_V" ] && ROW="$ROW,\\"dropped\\":$_V"
-  _V=$(_meta reason | tr -cd 'a-z-'); [ -n "$_V" ] && ROW="$ROW,\\"edge_reason\\":\\"$_V\\""
+  _meta owner; [ -n "$_PM_MV" ] && ROW="$ROW,\\"owner\\":\\"$_PM_MV\\""
+  _meta edges; [ -n "$_PM_MV" ] && ROW="$ROW,\\"edges\\":\\"$_PM_MV\\""
+  _meta_num traps; [ -n "$_PM_MV" ] && ROW="$ROW,\\"traps\\":$_PM_MV"
+  _meta_num deptraps; [ -n "$_PM_MV" ] && ROW="$ROW,\\"dep_traps\\":$_PM_MV"
+  _meta_num checks; [ -n "$_PM_MV" ] && ROW="$ROW,\\"checks\\":$_PM_MV"
+  _meta_num dropped; [ -n "$_PM_MV" ] && ROW="$ROW,\\"dropped\\":$_PM_MV"
+  _meta reason
+  case "$_PM_MV" in *[!a-z-]*) _PM_MV=$(printf '%s' "$_PM_MV" | tr -cd 'a-z-') ;; esac
+  [ -n "$_PM_MV" ] && ROW="$ROW,\\"edge_reason\\":\\"$_PM_MV\\""
 fi
-CHARS=$(printf '%s' "$CHARS" | tr -cd '0-9')
+case "$CHARS" in *[!0-9]*) CHARS=$(printf '%s' "$CHARS" | tr -cd '0-9') ;; esac
 [ -n "$CHARS" ] && ROW="$ROW,\\"chars\\":$CHARS"
 ROW="$ROW,\\"reminded\\":$REMIND}"
 _pm_learn_append team-funnel "$ROW" 2>/dev/null || true
