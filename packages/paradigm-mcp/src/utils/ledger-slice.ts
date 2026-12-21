@@ -11,7 +11,8 @@
  *   - the entry's `traps` and `checks` (purpose-core readTrapsAndChecks);
  *   - `dependencyTraps`: the traps of what the target directly depends on, so
  *     a rule recorded where it is made reaches whoever edits a file that
- *     imports it. Never a dependency's checks.
+ *     imports it; when those leave a slot free, the traps of what they depend
+ *     on (two hops, never further). Never a dependency's checks.
  *
  * It never returns a description unless asked, and it never reads a missing
  * edge as evidence: when nothing is recorded and nothing could be derived,
@@ -154,13 +155,16 @@ export interface LedgerSlice {
   /** Set when `checks` was absent and the entry's `tests` list was used. */
   checksFrom?: 'tests';
   /**
-   * Traps of the symbols the target directly depends on (one level, recorded
-   * or derived edges, never a folder scope). For a file, what the file itself
-   * imports comes before what only its owning component depends on. At most
-   * LEDGER_DEPENDENCY_CAP entries of LEDGER_DEPENDENCY_TRAP_CAP traps each;
-   * none repeats one of `traps` or an earlier entry's. Absent when empty.
+   * Traps of the symbols the target depends on (recorded or derived edges,
+   * never a folder scope). Direct dependencies first (`hops: 1`): for a file,
+   * what the file itself imports comes before what only its owning component
+   * depends on. When they fill fewer than LEDGER_DEPENDENCY_CAP entries, the
+   * dependencies of those dependencies follow (`hops: 2`, with `via` naming
+   * the direct dependency that leads there). Never a third hop. At most
+   * LEDGER_DEPENDENCY_CAP entries of LEDGER_DEPENDENCY_TRAP_CAP traps each in
+   * all; none repeats one of `traps` or an earlier entry's. Absent when empty.
    */
-  dependencyTraps?: Array<{ symbol: string; traps: string[] }>;
+  dependencyTraps?: LedgerDependencyTraps[];
   description?: string;
   summary: {
     directCount: number;
@@ -176,6 +180,15 @@ export interface LedgerSlice {
     levelsAnalyzed: number;
   };
   reviewScope: string[];
+}
+
+export interface LedgerDependencyTraps {
+  symbol: string;
+  traps: string[];
+  /** 1: the target depends on it directly. 2: a direct dependency does. Absent on a slice built before 8.5. */
+  hops?: 1 | 2;
+  /** For `hops: 2`, the direct dependency it was reached through. */
+  via?: string;
 }
 
 export type LedgerSliceResult =
@@ -194,6 +207,8 @@ export const LEDGER_CHECK_CAP = 5;
 export const LEDGER_DEPENDENCY_CAP = 3;
 /** and at most this many traps for each. */
 export const LEDGER_DEPENDENCY_TRAP_CAP = 2;
+/** The second hop reads the entries of at most this many candidates, then stops. */
+export const LEDGER_SECOND_HOP_CANDIDATES = 30;
 /** directlyAffected and dependsOn hold at most this many; `summary` carries the full counts. */
 export const LEDGER_EDGE_CAP = 20;
 /** indirectlyAffected holds at most this many names; `summary.indirectCount` is the full count. */
@@ -485,7 +500,7 @@ export function buildLedgerSlice(
     checksFrom = 'tests';
   }
 
-  // ── Traps of direct dependencies ──
+  // ── Traps of dependencies ──
   // Nearest first. A file: what it imports itself (a component naming the
   // imported file, then one naming its folder), then what only its owning
   // components depend on. A symbol: what its files import, then what is only
@@ -503,13 +518,14 @@ export function buildLedgerSlice(
   const own = new Set(ownerEntries.map((e) => e.symbol));
   const shown = new Set(traps);
   const tried = new Set<string>();
-  const dependencyTraps: Array<{ symbol: string; traps: string[] }> = [];
-  for (const symbol of dependencyOrder) {
-    if (dependencyTraps.length >= LEDGER_DEPENDENCY_CAP) break;
-    if (tried.has(symbol) || own.has(symbol) || symbol === label || symbol.startsWith('scope:')) continue;
+  const dependencyTraps: LedgerDependencyTraps[] = [];
+  const full = (): boolean => dependencyTraps.length >= LEDGER_DEPENDENCY_CAP;
+  /** Reads one candidate's traps into a slot. False when it is not a candidate (seen, the target, a co-owner, a folder). */
+  const take = (symbol: string, hops: 1 | 2, via?: string): boolean => {
+    if (tried.has(symbol) || own.has(symbol) || symbol === label || symbol.startsWith('scope:')) return false;
     tried.add(symbol);
     const data = getSymbol(ctx.index, symbol)?.data;
-    if (!data) continue;
+    if (!data) return true;
     const fresh: string[] = [];
     for (const trap of readTrapsAndChecks(data).traps) {
       if (fresh.length >= LEDGER_DEPENDENCY_TRAP_CAP) break;
@@ -517,7 +533,29 @@ export function buildLedgerSlice(
       shown.add(trap);
       fresh.push(trap);
     }
-    if (fresh.length > 0) dependencyTraps.push({ symbol, traps: fresh });
+    if (fresh.length > 0) dependencyTraps.push({ symbol, traps: fresh, hops, ...(via ? { via } : {}) });
+    return true;
+  };
+  for (const symbol of dependencyOrder) {
+    if (full()) break;
+    take(symbol, 1);
+  }
+  // Second hop, only into the slots the direct dependencies left free: what
+  // each direct dependency depends on (its imports, then what it records), in
+  // the same order. It stops at a full list or LEDGER_SECOND_HOP_CANDIDATES
+  // entries read, and never goes on to a third hop.
+  if (!full()) {
+    let examined = 0;
+    secondHop: for (const near of [...tried]) {
+      const next = [
+        ...(graph ? graph.dependenciesOf(near) : []),
+        ...getReferencesFrom(ctx.index, near).map((r) => r.symbol),
+      ];
+      for (const symbol of next) {
+        if (full() || examined >= LEDGER_SECOND_HOP_CANDIDATES) break secondHop;
+        if (take(symbol, 2, near)) examined++;
+      }
+    }
   }
 
   // ── Review scope: facts and next steps, in the tool's own words ──

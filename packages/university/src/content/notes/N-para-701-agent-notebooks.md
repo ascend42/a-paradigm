@@ -58,7 +58,7 @@ The `snippet` field contains the actual knowledge — code, configuration, a pro
 
 The `provenance` field tracks where the entry came from: `lore` (promoted from a lore entry), `manual` (written directly by a human or agent), or `transfer` (copied from another agent's notebook). This matters for trust: a lore-promoted entry with a link to the original session has higher credibility than a manually created one.
 
-The `appliedCount` tracks how often this entry has been used in orchestration. Entries are sorted by `appliedCount` descending — frequently-applied entries surface first.
+The `appliedCount` tracks how often this entry has been used in orchestration. It is a record of use, not a ranking key: entries are ranked by where they came from (see below).
 
 ## Storage: Global vs Project
 
@@ -109,7 +109,7 @@ function buildProfileEnrichment(
 }
 ```
 
-Notice the `slice(0, 5)` — only the top 5 entries are injected. This is a deliberate budget constraint. Notebook entries consume prompt tokens. Injecting 50 entries would blow the context budget. The top 5 are selected by relevance (concept match) and sorted by `appliedCount` (most-used first).
+Notice the `slice(0, 5)` — only the top 5 entries are injected. This is a deliberate budget constraint. Notebook entries consume prompt tokens. Injecting 50 entries would blow the context budget. The top 5 are selected by relevance (concept match) and ranked by provenance: the creator's own corrections first, entries that passed the Classroom gate next, hand-written and bundled entries after. Entries marked external are never injected.
 
 Snippets longer than 300 characters are truncated with `...`. This prevents a single large entry from consuming the entire notebook budget. If an entry's full snippet is needed, the agent can use `paradigm_notebook` (op `search`) to retrieve it.
 
@@ -119,7 +119,7 @@ The quality bar for notebook entries matters enormously. Consider the token econ
 
 If those entries are low-signal (vague, generic, rarely applied), they waste 500-1,500 tokens on noise that might actually mislead the agent. Worse, low-quality entries can actively degrade performance by injecting irrelevant patterns that the LLM tries to apply inappropriately.
 
-The `appliedCount` sorting is the primary quality signal. An entry that has been applied 15 times across 8 sessions is empirically useful. An entry that was created once and never applied is speculative. The `confidence` score provides a secondary signal, especially for new entries that have not yet accumulated an applied count.
+Provenance is the primary quality signal. A correction the creator gave, or an entry that survived the Classroom gate, has evidence behind it; an entry written by hand or shipped in a bundle declares its own `confidence`, which carries little information. `confidence` therefore orders only the gated tier. `appliedCount` records how often an entry was placed in an orchestrated prompt; it feeds decay, not ranking.
 
 Sensei's role as curator is critical: reviewing entries, pruning low-value ones, merging duplicates, and updating stale patterns. A well-maintained notebook with 10 entries is vastly more valuable than an unmaintained one with 100.
 

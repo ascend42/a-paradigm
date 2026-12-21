@@ -69,7 +69,8 @@ const MIN_CHARS = 200;
 const MAX_CHARS = 10_000;
 const IMPORTER_FILES_SHOWN = 3;
 const NAMES_SHOWN = 6;
-const TRAP_CHARS = 300;
+/** The cut for one trap, own or a dependency's. 400 since 8.5: the handoff test's real trap was 357. */
+const TRAP_CHARS = 400;
 const CHECK_CHARS = 200;
 
 export type SliceOwner = 'explicit' | 'folder' | 'none';
@@ -218,14 +219,16 @@ export function renderLedgerPush(slice: LedgerSlice, opts: RenderOptions): { tex
   const traps = slice.traps.map((t) => cleanItem(t, TRAP_CHARS)).filter(Boolean);
   // Traps recorded on what this file depends on: the same cleaning as its own,
   // each under a plain symbol name. One that fails either rule is counted.
+  // A second-hop entry names the direct dependency it was reached through.
   const depTraps: string[] = [];
   let depTrapsRaw = 0;
   for (const dep of Array.isArray(slice.dependencyTraps) ? slice.dependencyTraps : []) {
     const name = safeName(dep?.symbol);
+    const via = dep?.hops === 2 ? safeName(dep.via) : '';
     for (const raw of Array.isArray(dep?.traps) ? dep.traps : []) {
       depTrapsRaw++;
       const item = name ? cleanItem(raw, TRAP_CHARS) : '';
-      if (item) depTraps.push(`${name}: ${item}`);
+      if (item) depTraps.push(`${name}${via ? ` (via ${via})` : ''}: ${item}`);
     }
   }
   // Checks from `tests` are paths (the name rule); recorded checks are commands (the shape rule).

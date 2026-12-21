@@ -471,7 +471,22 @@ Every target is met on a-gnomon; the p90 size by 164 characters. No precision fi
 
 **`impact` recalibrated.** With real edges, 42 of 50 sampled a-gnomon symbols read `high`. Impact now counts direct dependents that are components (no folder scopes, no test files): high from 8, medium from 5, at least medium when a flow or gate is among them; indirect counts carry no weight. The a-gnomon sample becomes 9 high, 12 medium, 24 low, 5 unknown.
 
-A second handoff run on a harder subject follows; its result is recorded beside the first.
+**Handoff test, second run** (`.paradigm/research/handoff-test-8.5.0-pre-run2-2026-12-21.md`; a 21-file subject where the rule is three reads from task B's file, a neutral commit message, normal tool permissions):
+
+| Arm | Held-out pass | Slice delivered | Pushed text carried the rule |
+|---|---|---|---|
+| N: no ledger update | 2 of 6 | 6 of 6 | 0 |
+| U-nat: what Fable wrote | 4 of 5 | 5 of 5 | 0 |
+| U-fix: the trap one import away | 6 of 6 | 6 of 6 | 6 |
+
+- **Delivery works:** 17 of 17 runs received a slice, 7 through the edit channel and 10 through the shell channel.
+- **The push decided 1 run of 17.** In both channels it arrives after the first write is composed, so it can only prompt a correction; it did so the one time a rule-carrying push followed a wrong first write. What predicted a pass was whether the session had read the neighbouring file that shows the pattern before writing.
+- **Writers now record traps unprompted,** in the place they made the change. That was two imports from the file that needed it, and dependency traps travelled one.
+- **Not a ceiling and not a floor,** but two or three runs per cell: the direction is suggestive, nothing more.
+
+Founder rulings on it (2026-12-21): ship 8.5.0; dependency traps reach a second hop when the first leaves room, within the same caps (3 components, 2 traps each), and a trap is cut at 400 characters, not 300. With that, the U-nat case delivers Fable's own trap to task B's file.
+
+**For 8.6, in this order:** deliver the slice before the write is composed (on the first read of a source file that has traps), not after; decide whether descriptions, which sessions read by pull, belong in the push; a precision figure for the baseline; notebook delivery on the Agent-tool path; then the items in "Not in this version".
 
 ## File plan
 

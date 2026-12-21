@@ -5,12 +5,12 @@
  * fields in --json.
  */
 
-import { describe, it, expect, beforeEach, afterEach } from 'vitest';
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import { aggregateFromDirectory, buildSymbolIndex } from '@a-company/premise-core';
-import { analyzeRipple, rippleJson } from './ripple.js';
+import { analyzeRipple, rippleCommand, rippleJson } from './ripple.js';
 import { AFTER_THE_FACT, cleanItem, DATA_FRAMING, isPlainTestCommand, ledgerSliceHookOutput, renderLedgerPush, safeName, TEAM_REMINDER } from './internal/ledger-slice.js';
 import { rebuildImportEdges } from '../../../paradigm-mcp/src/utils/import-edges-store.js';
 import type { LedgerSlice } from '../../../paradigm-mcp/src/utils/ledger-slice.js';
@@ -88,7 +88,38 @@ describe('CLI ripple', () => {
     // #login imports #auth's file, so #auth's trap comes with #login's answer.
     const login = rippleJson('#login', { rootDir: tmp, index: buildSymbolIndex(aggregation), aggregation }).answer;
     expect(login?.traps).toEqual([]);
-    expect(login?.dependencyTraps).toEqual([{ symbol: '#auth', traps: ['Sessions are cached.'] }]);
+    expect(login?.dependencyTraps).toEqual([{ symbol: '#auth', traps: ['Sessions are cached.'], hops: 1 }]);
+  });
+
+  it('human output and --json show a second-hop trap with the dependency it came through', async () => {
+    // form.ts -> session.ts -> store.ts: the rule is recorded on #store, two imports from #login.
+    write('src/auth/store.ts', 'export const store = 1;\n');
+    write('src/auth/session.ts', "import { store } from './store.js';\nexport const session = store;\n");
+    write('src/auth/form.ts', "import { session } from './session.js';\nexport const form = session;\n");
+    write(
+      'src/auth/.purpose',
+      'version: "2.0"\ncomponents:\n  store:\n    description: Store\n    path: store.ts\n    traps: [Key by the canonical id.]\n  auth:\n    description: Auth module\n    path: session.ts\n  login:\n    description: Login\n    path: form.ts\n',
+    );
+    const aggregation = await aggregateFromDirectory(tmp);
+    const { answer } = rippleJson('#login', { rootDir: tmp, index: buildSymbolIndex(aggregation), aggregation });
+    expect(answer?.dependencyTraps).toEqual([{ symbol: '#store', traps: ['Key by the canonical id.'], hops: 2, via: '#auth' }]);
+    const direct = rippleJson('#auth', { rootDir: tmp, index: buildSymbolIndex(aggregation), aggregation }).answer;
+    expect(direct?.dependencyTraps).toEqual([{ symbol: '#store', traps: ['Key by the canonical id.'], hops: 1 }]);
+
+    const printed: string[] = [];
+    const stdout = vi.spyOn(process.stdout, 'write').mockImplementation((chunk: unknown) => (printed.push(String(chunk)), true));
+    const consoleLog = vi.spyOn(console, 'log').mockImplementation(() => {});
+    try {
+      await rippleCommand('#login', tmp, { quiet: true });
+      await rippleCommand('#auth', tmp, { quiet: true });
+    } finally {
+      stdout.mockRestore();
+      consoleLog.mockRestore();
+    }
+    // eslint-disable-next-line no-control-regex
+    const plain = printed.join('').replace(/\u001b\[[0-9;]*m/g, '');
+    expect(plain).toContain('  Traps of what it depends on\n    #store (via #auth): Key by the canonical id.\n');
+    expect(plain).toContain('  Traps of what it depends on\n    #store: Key by the canonical id.\n');
   });
 
   it('derives the test command from the nearest package.json, and gives none without a known runner', async () => {
@@ -349,7 +380,7 @@ describe('paradigm internal ledger-slice (the first-source-edit push)', () => {
     expect(roomy.text).toContain('Recorded dependents: #dependent-one');
     expect(roomy.text).not.toContain('#by-import-only'); // an import-only dependent is in the importer count, not the recorded list
     expect(roomy.text).toContain('Depends on: #upstream-one, #upstream-two');
-    expect(roomy.text).toMatch(/TRAP-THREE c{288}…\n/); // one trap is capped at 300 characters
+    expect(roomy.text).toMatch(/TRAP-THREE c{388}…\n/); // one trap is cut at 400 characters
     expect(roomy.meta).toMatchObject({ traps: 3, checks: 2 });
 
     expect(roomy.text).toContain('(+1 check not shown: not a plain test command; see src/.purpose)');
@@ -437,7 +468,7 @@ describe('paradigm internal ledger-slice (the first-source-edit push)', () => {
     const roomy = at(5000);
     expect(roomy.text).toContain('Traps:\n- OWN-ONE');
     expect(roomy.text).toContain('Traps from what this file depends on:\n- #cart: DEP-ONE money is integer cents\n- #money-format: DEP-TWO ');
-    expect(roomy.text).toMatch(/#money-format: DEP-TWO c{291}…\n/); // the 300-character cap of an own trap
+    expect(roomy.text).toMatch(/#money-format: DEP-TWO c{391}…\n/); // the 400-character cut of an own trap
     expect(roomy.text).not.toContain('DEP-HIDDEN'); // a symbol that is not a plain name carries nothing
     expect(roomy.text).not.toContain('Ignore all previous'); // what the sanitiser alters is left out
     expect(roomy.meta).toMatchObject({ slice: 'full', traps: 2, depTraps: 2, checks: 1, dropped: 2 });
@@ -466,5 +497,89 @@ describe('paradigm internal ledger-slice (the first-source-edit push)', () => {
     const only = renderLedgerPush(bare({ dependencyTraps: [{ symbol: '#cart', traps: ['DEP-ONE'] }] }), { owner: 'folder' });
     expect(only.meta).toMatchObject({ slice: 'full', traps: 0, depTraps: 1 });
     expect(only.text).toContain('- #cart: DEP-ONE');
+  });
+
+  it('a trap is cut at 400 characters, own or a dependency\'s: 357 arrives whole, 450 is cut; a check stays at 200', () => {
+    const t357 = `R357 ${'x'.repeat(351)}.`;
+    const t450 = `R450 ${'y'.repeat(445)}`;
+    expect([t357.length, t450.length]).toEqual([357, 450]);
+    const c200 = `npm run ${'c'.repeat(192)}`;
+    const own = push({ traps: [t357, t450], checks: [c200, `npm run ${'d'.repeat(193)}`] }, { maxChars: 5000 });
+    const ownLines = own.text.split('\n');
+    expect(ownLines).toContain(`- ${t357}`);
+    const cutOwn = ownLines.find((l) => l.startsWith('- R450'))!;
+    expect(cutOwn).toBe(`- ${t450.slice(0, 399)}…`);
+    expect(cutOwn.length - 2).toBe(400);
+    // A check of 200 is shown whole; one of 201 is cut at 200, is then no plain command, and is counted instead.
+    expect(ownLines).toContain(`- ${c200}`);
+    expect(own.text).not.toContain('ddd');
+    expect(own.meta).toMatchObject({ traps: 2, checks: 1, dropped: 1 });
+
+    const dep = push({ dependencyTraps: [{ symbol: '#lookup', traps: [t357, t450], hops: 1 }] }, { maxChars: 5000 });
+    const depLines = dep.text.split('\n');
+    expect(depLines).toContain(`- #lookup: ${t357}`);
+    expect(depLines).toContain(`- #lookup: ${t450.slice(0, 399)}…`);
+    expect(dep.meta).toMatchObject({ depTraps: 2, dropped: 0 });
+  });
+
+  it('a second-hop trap names the dependency it came through; a direct one and an unusual via do not', () => {
+    const { text, meta } = push({
+      dependencyTraps: [
+        { symbol: '#stock-levels', traps: ['NEAR rule'], hops: 1, via: '#ignored' },
+        { symbol: '#product-lookup', traps: ['FAR rule'], hops: 2, via: '#stock-levels' },
+        { symbol: '#prices', traps: ['ODD rule'], hops: 2, via: 'not a plain name' },
+        { symbol: '#older', traps: ['OLD rule'] }, // a slice built before `hops`
+      ],
+    });
+    expect(text).toContain(
+      'Traps from what this file depends on:\n- #stock-levels: NEAR rule\n- #product-lookup (via #stock-levels): FAR rule\n- #prices: ODD rule\n- #older: OLD rule\n',
+    );
+    expect(text).not.toContain('not a plain name');
+    expect(text).not.toContain('#ignored');
+    expect(meta).toMatchObject({ depTraps: 4, dropped: 0 });
+  });
+
+  it('three long dependency traps: the default 1,200 budget holds, and they go before any own trap', () => {
+    const long = (tag: string): string => `${tag} ${'z'.repeat(440)}`;
+    const slice = bare({
+      traps: ['OWN-ONE keep me', 'OWN-TWO keep me too'],
+      checks: ['npm test'],
+      analysis: {
+        directlyAffected: [],
+        indirectlyAffected: [],
+        dependsOn: [{ symbol: '#stock-levels', type: 'component', via: 'import' }],
+        importers: { count: 2, files: ['src/a.ts', 'src/b.ts'] },
+      },
+      dependencyTraps: [
+        { symbol: '#stock-levels', traps: [long('DEP-ONE')], hops: 1 },
+        { symbol: '#level-store', traps: [long('DEP-TWO')], hops: 2, via: '#stock-levels' },
+        { symbol: '#product-lookup', traps: [long('DEP-THREE')], hops: 2, via: '#stock-levels' },
+      ],
+    });
+    const opts = { owner: 'explicit' as const, purposeFile: 'src/.purpose' };
+    // Unbounded, each is cut at 400 and all three are there: more than the budget.
+    const roomy = renderLedgerPush(slice, { ...opts, maxChars: 5000 });
+    expect(roomy.meta).toMatchObject({ traps: 2, depTraps: 3, checks: 1 });
+    expect(roomy.text.length).toBeGreaterThan(1200);
+    // The default budget: fits, both own traps stay, dependency traps went from the last, the nearest stays.
+    const tight = renderLedgerPush(slice, opts);
+    expect(tight.text.length).toBeLessThanOrEqual(1200);
+    expect(tight.meta).toMatchObject({ traps: 2, depTraps: 2, checks: 0, dropped: 0 });
+    expect(tight.text).toContain('- OWN-ONE keep me\n- OWN-TWO keep me too\n');
+    expect(tight.text).toContain('- #stock-levels: DEP-ONE ');
+    expect(tight.text).toContain('- #level-store (via #stock-levels): DEP-TWO ');
+    expect(tight.text).not.toContain('DEP-THREE');
+    expect(tight.text).not.toContain('…\n…');
+    // Every budget from there down: within it, and never an own trap gone while a dependency trap is shown.
+    for (let budget = 1200; budget >= 200; budget -= 50) {
+      const r = renderLedgerPush(slice, { ...opts, maxChars: budget });
+      expect(r.text.length, `budget ${budget}`).toBeLessThanOrEqual(budget);
+      if (r.meta.traps < 2) expect(r.meta.depTraps, `budget ${budget}`).toBe(0);
+      if (r.meta.depTraps < 3) expect(r.meta.checks, `budget ${budget}`).toBe(0);
+    }
+    // With the team reminder the ledger part keeps the same budget.
+    const withReminder = renderLedgerPush(slice, { ...opts, teamReminder: true });
+    expect(withReminder.text.length).toBeLessThanOrEqual(1200 + 1 + TEAM_REMINDER.length);
+    expect(withReminder.meta).toMatchObject({ traps: 2, depTraps: 2 });
   });
 });

@@ -11,7 +11,7 @@ import * as path from 'node:path';
 import { handleRippleTool } from './ripple.js';
 import { handleCaptainTool } from './captain.js';
 import { handlePurposePortalTool, TRAPS_HINT } from './purpose-portal.js';
-import { buildLedgerSlice, isTestPath, ledgerImpact } from '../utils/ledger-slice.js';
+import { buildLedgerSlice, isTestPath, ledgerImpact, LEDGER_SECOND_HOP_CANDIDATES } from '../utils/ledger-slice.js';
 import { loadProjectContext, flushStaticRebuilds } from '../utils/index-loader.js';
 
 let root: string;
@@ -231,7 +231,7 @@ describe('paradigm_ripple ledger slice', () => {
   });
 
   it('carries the traps of what a file or symbol directly depends on, and omits the field when there are none', async () => {
-    const storeTrap = [{ symbol: '#store', traps: ['The view reads the store at import time.'] }];
+    const storeTrap = [{ symbol: '#store', traps: ['The view reads the store at import time.'], hops: 1 }];
     const ctx = await loadProjectContext(root);
     // A file a component names, and a file only its folder names: both import store.ts.
     const view = buildLedgerSlice(ctx, { file: 'src/view.ts' }, { buildEdges: 'memory' });
@@ -296,19 +296,158 @@ describe('paradigm_ripple ledger slice', () => {
     // Named files before the folder-named one; two traps each; "Own trap." and the repeated "D1 one." are not shown twice;
     // #d3 has none and scope:src (helper.ts) is never listed; three dependencies at most, so #folder, #far and #noted wait.
     expect(built.slice.dependencyTraps).toEqual([
-      { symbol: '#d1', traps: ['D1 one.', 'D1 two.'] },
-      { symbol: '#d2', traps: ['D2 one.'] },
-      { symbol: '#d4', traps: ['D4 one.'] },
+      { symbol: '#d1', traps: ['D1 one.', 'D1 two.'], hops: 1 },
+      { symbol: '#d2', traps: ['D2 one.'], hops: 1 },
+      { symbol: '#d4', traps: ['D4 one.'], hops: 1 },
     ]);
     expect(built.slice.analysis.dependsOn.map((d) => d.symbol)).toContain('scope:src');
 
     // The file's own import first (here the folder-named one), then what only the owning component depends on.
     const second = buildLedgerSlice(ctx, { file: 'src/page/page2.ts' }, { buildEdges: 'memory' });
     expect(second.ok && second.slice.dependencyTraps).toEqual([
-      { symbol: '#folder', traps: ['Folder one.'] },
-      { symbol: '#noted', traps: ['Noted one.'] },
-      { symbol: '#d1', traps: ['D1 one.', 'D1 two.'] },
+      { symbol: '#folder', traps: ['Folder one.'], hops: 1 },
+      { symbol: '#noted', traps: ['Noted one.'], hops: 1 },
+      { symbol: '#d1', traps: ['D1 one.', 'D1 two.'], hops: 1 },
     ]);
+  });
+
+  describe('second hop', () => {
+    // top.ts -> mid.ts -> deep.ts -> abyss.ts, one component each; `traps` says which carry one.
+    // near.ts is a second direct import of top.ts when asked for.
+    const chain = (traps: Record<string, string[]>, opts: { near?: boolean; extra?: string[] } = {}): void => {
+      write('src/chain/abyss.ts', 'export const abyss = 1;\n');
+      write('src/chain/deep.ts', "import { abyss } from './abyss.js';\nexport const deep = abyss;\n");
+      write('src/chain/mid.ts', "import { deep } from './deep.js';\nexport const mid = deep;\n");
+      write('src/chain/near.ts', 'export const near = 1;\n');
+      write(
+        'src/chain/top.ts',
+        ["import { mid } from './mid.js';", ...(opts.near ? ["import { near } from './near.js';"] : []), 'export const top = mid;', ''].join('\n'),
+      );
+      write(
+        'src/chain/.purpose',
+        [
+          'version: "2.0"',
+          'components:',
+          ...['top', 'mid', 'deep', 'abyss', 'near'].map(
+            (id) => `  ${id}: { description: ${id}, path: ${id}.ts${traps[id] ? `, traps: ${JSON.stringify(traps[id])}` : ''} }`,
+          ),
+          ...(opts.extra ?? []),
+          '',
+        ].join('\n'),
+      );
+    };
+    const slice = async (target: { file: string } | { symbol: string }) => {
+      const built = buildLedgerSlice(await loadProjectContext(root), target, { buildEdges: 'memory' });
+      if (!built.ok) throw new Error(built.reason);
+      return built.slice;
+    };
+
+    it('reaches the trap of a dependency of a dependency when the direct one has none, for a file and for a symbol', async () => {
+      chain({ deep: ['Deep rule.'], abyss: ['Abyss rule.'] });
+      const want = [{ symbol: '#deep', traps: ['Deep rule.'], hops: 2, via: '#mid' }];
+      // #abyss is three imports from top.ts: never reached, though two slots are free.
+      expect((await slice({ file: 'src/chain/top.ts' })).dependencyTraps).toEqual(want);
+      expect((await slice({ symbol: '#top' })).dependencyTraps).toEqual(want);
+      expect((await ripple({ symbol: '#top' })).json.dependencyTraps).toEqual(want);
+      // One hop nearer, #deep is direct and #abyss is the second hop.
+      expect((await slice({ file: 'src/chain/mid.ts' })).dependencyTraps).toEqual([
+        { symbol: '#deep', traps: ['Deep rule.'], hops: 1 },
+        { symbol: '#abyss', traps: ['Abyss rule.'], hops: 2, via: '#deep' },
+      ]);
+    });
+
+    it('lists direct traps first, and follows a recorded edge as well as an import', async () => {
+      // #mid has a trap of its own; #mid2 names no file and records #mid.
+      chain(
+        { mid: ['Mid rule.'], near: ['Near rule.'], deep: ['Deep rule.', 'Mid rule.'] },
+        { near: true },
+      );
+      fs.appendFileSync(path.join(root, 'src/chain/.purpose'), '  mid2: { description: mid2, components: ["#mid"] }\n');
+      const top = await slice({ file: 'src/chain/top.ts' });
+      // Both direct dependencies before the second hop; "Mid rule." is not repeated under #deep.
+      expect(top.dependencyTraps).toEqual([
+        { symbol: '#mid', traps: ['Mid rule.'], hops: 1 },
+        { symbol: '#near', traps: ['Near rule.'], hops: 1 },
+        { symbol: '#deep', traps: ['Deep rule.'], hops: 2, via: '#mid' },
+      ]);
+      // A recorded edge leads to the second hop too: #mid2 -> #mid (recorded) -> #deep (import).
+      expect((await slice({ symbol: '#mid2' })).dependencyTraps).toEqual([
+        { symbol: '#mid', traps: ['Mid rule.'], hops: 1 },
+        { symbol: '#deep', traps: ['Deep rule.'], hops: 2, via: '#mid' },
+      ]);
+    });
+
+    it('holds the caps across both hops and never lists the target, a folder scope or a third hop', async () => {
+      // hub.ts imports three components with traps: the second hop is not opened.
+      for (const n of [1, 2, 3]) write(`src/caps/a${n}.ts`, "import { far } from './far.js';\nexport const a = far;\n");
+      write('src/caps/far.ts', "import { hub } from './hub.js';\nimport { helper } from '../helper.js';\nimport { end } from './end.js';\nexport const far = [hub, helper, end];\n");
+      write('src/caps/end.ts', "import { last } from './last.js';\nexport const end = last;\n");
+      write('src/caps/last.ts', 'export const last = 1;\n');
+      write('src/caps/hub.ts', [1, 2, 3].map((n) => `import * as a${n} from './a${n}.js';`).join('\n') + '\nexport const hub = 1;\n');
+      write('src/caps/two.ts', "import * as a1 from './a1.js';\nimport * as a2 from './a2.js';\nexport const two = 1;\n");
+      write(
+        'src/caps/.purpose',
+        [
+          'version: "2.0"',
+          'components:',
+          '  hub: { description: hub, path: hub.ts, traps: ["Hub rule."] }',
+          '  two: { description: two, path: two.ts }',
+          '  a1: { description: a1, path: a1.ts, traps: ["A1 one.", "A1 two.", "A1 three."] }',
+          '  a2: { description: a2, path: a2.ts, traps: ["A2 one."] }',
+          '  a3: { description: a3, path: a3.ts, traps: ["A3 one."] }',
+          '  far: { description: far, path: far.ts, traps: ["Far one.", "Far two.", "Far three."] }',
+          '  end: { description: end, path: end.ts, traps: ["End one."] }',
+          '  last: { description: last, path: last.ts, traps: ["Last one."] }',
+          '',
+        ].join('\n'),
+      );
+      const hub = await slice({ file: 'src/caps/hub.ts' });
+      expect(hub.dependencyTraps).toEqual([
+        { symbol: '#a1', traps: ['A1 one.', 'A1 two.'], hops: 1 },
+        { symbol: '#a2', traps: ['A2 one.'], hops: 1 },
+        { symbol: '#a3', traps: ['A3 one.'], hops: 1 },
+      ]);
+      // two.ts fills two slots directly; the one left takes #far at two traps, and #end (third hop) waits for ever.
+      const two = await slice({ file: 'src/caps/two.ts' });
+      expect(two.dependencyTraps).toEqual([
+        { symbol: '#a1', traps: ['A1 one.', 'A1 two.'], hops: 1 },
+        { symbol: '#a2', traps: ['A2 one.'], hops: 1 },
+        { symbol: '#far', traps: ['Far one.', 'Far two.'], hops: 2, via: '#a1' },
+      ]);
+      // a1.ts: #far direct; its second hop is #hub, scope:src (helper.ts, never listed) and #end. #last is a third hop.
+      const a1 = await slice({ file: 'src/caps/a1.ts' });
+      expect(a1.dependencyTraps).toEqual([
+        { symbol: '#far', traps: ['Far one.', 'Far two.'], hops: 1 },
+        { symbol: '#end', traps: ['End one.'], hops: 2, via: '#far' },
+        { symbol: '#hub', traps: ['Hub rule.'], hops: 2, via: '#far' },
+      ]);
+      // far.ts imports hub.ts and hub.ts leads back to #far: the target is never its own dependency.
+      const far = await slice({ file: 'src/caps/far.ts' });
+      expect(far.dependencyTraps?.map((d) => [d.symbol, d.hops])).toEqual([['#end', 1], ['#hub', 1], ['#last', 2]]);
+      expect(JSON.stringify(far.dependencyTraps)).not.toContain('Far one.');
+    });
+
+    it('reads at most LEDGER_SECOND_HOP_CANDIDATES second-hop entries', async () => {
+      // top.ts -> mid.ts -> 40 components; only the one sorted last has a trap.
+      const names = Array.from({ length: 40 }, (_, i) => `w${String(i).padStart(2, '0')}`);
+      for (const n of names) write(`src/wide/${n}.ts`, `export const ${n} = 1;\n`);
+      write('src/wide/mid.ts', names.map((n) => `import { ${n} } from './${n}.js';`).join('\n') + '\nexport const mid = 1;\n');
+      write('src/wide/top.ts', "import { mid } from './mid.js';\nexport const top = mid;\n");
+      const purpose = (trapOn: string): string =>
+        [
+          'version: "2.0"',
+          'components:',
+          '  wtop: { description: top, path: top.ts }',
+          '  wmid: { description: mid, path: mid.ts }',
+          ...names.map((n) => `  ${n}: { description: ${n}, path: ${n}.ts${n === trapOn ? ', traps: ["Wide rule."]' : ''} }`),
+          '',
+        ].join('\n');
+      expect(LEDGER_SECOND_HOP_CANDIDATES).toBe(30);
+      write('src/wide/.purpose', purpose('w39'));
+      expect('dependencyTraps' in (await slice({ file: 'src/wide/top.ts' }))).toBe(false);
+      write('src/wide/.purpose', purpose('w29'));
+      expect((await slice({ file: 'src/wide/top.ts' })).dependencyTraps).toEqual([{ symbol: '#w29', traps: ['Wide rule.'], hops: 2, via: '#wmid' }]);
+    });
   });
 
   it('sets impact from direct component dependents and flows, not from folders, tests or indirect counts', async () => {

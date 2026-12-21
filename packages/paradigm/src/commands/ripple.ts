@@ -443,7 +443,8 @@ export async function rippleCommand(symbolArg: string, targetPath?: string, opti
         out('');
         out(chalk.white('  Traps of what it depends on'));
         for (const dep of answer.dependencyTraps) {
-          for (const trap of dep.traps) out(`    ${dep.symbol}: ${trap}`);
+          const via = dep.hops === 2 && dep.via ? ` (via ${dep.via})` : '';
+          for (const trap of dep.traps) out(`    ${dep.symbol}${via}: ${trap}`);
         }
       }
       if (answer.checks.length > 0) {
