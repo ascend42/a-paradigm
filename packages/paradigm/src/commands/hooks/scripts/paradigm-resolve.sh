@@ -187,7 +187,9 @@ _pm_session_id() {
 # (gitignored): .touched (the Write/Edit ledger), .started (session start
 # time, by mtime), .orchestrated (a team agent
 # was delegated to this session), .stop-fp (the last blocked violation set),
-# .team-prompted / .team-reminded (once-per-session reminders). A session file
+# .team-reminded (the once-per-session team reminder), .ledger-pushed (files
+# whose ledger slice was pushed; a subagent's is <session_id>.<agent_id>.ledger-pushed),
+# .bypass-recorded (the Stop hook's one bypass row per session). A session file
 # lasts for the session. The shared .paradigm/.orchestrated and .solo-declared
 # (written by the MCP server and `paradigm solo`, which have no session id)
 # still expire by age: PARADIGM_GATE_TTL_HOURS, default 4h.

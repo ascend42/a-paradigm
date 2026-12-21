@@ -8,7 +8,7 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import { spawnSync } from 'child_process';
-import { SH, SYS_PATH, WIN, baseEnv, pathValue, shellPath, tempDir } from '../src/test-shell-utils.js';
+import { SH, SYS_PATH, WIN, baseEnv, learnPathStubLines, pathValue, shellPath, tempDir } from '../src/test-shell-utils.js';
 
 const COMMON_SH = path.resolve(__dirname, '..', 'src', 'commands', 'hooks', 'scripts', 'paradigm-common.sh');
 const dirs: string[] = [];
@@ -239,38 +239,240 @@ describe('a passing Stop leaves .orchestrated in place', () => {
   }
 });
 
-describe('team-gate and prompt-gate honour .orchestrated by TTL', () => {
-  function runGate(script: string, root: string, input: object): { status: number | null; stdout: string; stderr: string } {
+// ---------------------------------------------------------------------------
+// 8.5.0: the team gate is the first-source-edit hook. It prints ONE JSON object
+// on stdout (hookSpecificOutput.additionalContext: the ledger slice from
+// `paradigm internal ledger-slice`, plus the team reminder on an unresolved
+// main thread) and nothing on stderr. The prompt gate is a no-op.
+// ---------------------------------------------------------------------------
+
+/** TEAM_REMINDER as the CLI verb defines it (read from source: importing the verb would load the MCP graph). */
+const TEAM_REMINDER = (() => {
+  const src = fs.readFileSync(path.resolve(__dirname, '..', 'src', 'commands', 'internal', 'ledger-slice.ts'), 'utf8');
+  const m = src.match(/export const TEAM_REMINDER =\s*\n\s*'([^'\n]+)';/);
+  if (!m) throw new Error('TEAM_REMINDER not found in ledger-slice.ts');
+  return m[1];
+})();
+
+describe('team gate: first source edit pushes the ledger slice and the team reminder', () => {
+  interface Gate { status: number | null; stdout: string; stderr: string }
+  /** A `paradigm` that answers `internal ledger-slice` (recording its arguments) and `internal learn-path`. */
+  function sliceBin(mode: 'ok' | 'not-json' | 'fails' = 'ok'): { bin: string; state: string; calls: () => string[]; rows: () => Array<Record<string, unknown>> } {
+    const bin = tempDir('paradigm-slice-bin-');
+    const state = tempDir('paradigm-slice-state-');
+    dirs.push(bin, state);
+    const answer = mode === 'ok'
+      ? `  case " $* " in *" --team-reminder "*) R=' +TEAM' ;; *) R='' ;; esac
+  printf '{"hookSpecificOutput":{"hookEventName":"PreToolUse","additionalContext":"[paradigm] Ledger STUB%s"}}\\n' "$R"
+  printf 'ledger-slice-meta slice=full edges=recorded+derived owner=explicit traps=1 checks=2 chars=77\\n'
+  exit 0`
+      : mode === 'not-json'
+        ? `  echo '[]'
+  exit 0`
+        : `  echo '{"hookSpecificOutput":{"hookEventName":"PreToolUse","additionalContext":"half an answer"}}'
+  exit 1`;
+    fs.writeFileSync(
+      path.join(bin, 'paradigm'),
+      `#!/bin/sh
+${learnPathStubLines(state)}if [ "$1" = internal ] && [ "$2" = ledger-slice ]; then
+  shift 2
+  printf '%s\\n' "$*" >> "${shellPath(path.join(bin, 'calls'))}"
+${answer}
+fi
+exit 0
+`,
+    );
+    fs.chmodSync(path.join(bin, 'paradigm'), 0o755);
+    return {
+      bin,
+      state,
+      calls: () => (fs.existsSync(path.join(bin, 'calls')) ? fs.readFileSync(path.join(bin, 'calls'), 'utf8').trim().split('\n') : []),
+      rows: () => {
+        const f = path.join(state, 'team-funnel.jsonl');
+        return fs.existsSync(f) ? fs.readFileSync(f, 'utf8').trim().split('\n').map((l) => JSON.parse(l)) : [];
+      },
+    };
+  }
+  function runGate(script: string, root: string, input: object, opts: { bin?: string; env?: Record<string, string> } = {}): Gate {
     const r = spawnSync(SH, [shellPath(path.join(SCRIPTS, script))], {
       input: JSON.stringify({ cwd: root, ...input }),
       cwd: root, // the hook monitor writes its ring under $PWD/.paradigm
-      env: { ...baseEnv(), PATH: pathValue(SYS_PATH), HOME: root },
+      env: { ...baseEnv(), PATH: pathValue([...(opts.bin ? [opts.bin] : []), ...SYS_PATH]), HOME: root, ...opts.env },
       encoding: 'utf8',
     });
     return { status: r.status, stdout: r.stdout, stderr: r.stderr };
   }
-  const team = (root: string) => runGate('claude-code-team-gate.sh', root, { tool_name: 'Write', tool_input: { file_path: path.join(root, 'src', 'a.ts') } });
-  const prompt = (root: string) => runGate('claude-code-prompt-gate.sh', root, { prompt: 'please implement the export feature for reports' });
-
-  it('team-gate: fresh marker → silent', () => {
-    const r = team(orchProject('fresh'));
-    expect(r.status).toBe(0);
-    expect(r.stderr).not.toContain('without team orchestration');
-  });
-  it('team-gate: stale marker → advisory', () => {
-    const r = team(orchProject('stale'));
-    expect(r.status).toBe(0);
-    expect(r.stderr).toContain('Source edit without team orchestration');
-  });
-  it('prompt-gate: fresh marker → no directive', () => {
-    const r = prompt(orchProject('fresh'));
-    expect(r.status).toBe(0);
+  const edit = (root: string, file: string, extra: object = {}) => ({ tool_name: 'Edit', tool_input: { file_path: path.join(root, 'src', file) }, ...extra });
+  const team = (root: string, input: object, opts?: { bin?: string; env?: Record<string, string> }) => runGate('claude-code-team-gate.sh', root, input, opts);
+  /** The one JSON object on stdout, checked for shape; returns its additionalContext. */
+  const context = (r: Gate): string => {
+    expect(r.status, r.stderr).toBe(0);
+    expect(r.stderr).toBe('');
+    expect(r.stdout.trim().split('\n')).toHaveLength(1);
+    const out = JSON.parse(r.stdout);
+    expect(Object.keys(out)).toEqual(['hookSpecificOutput']);
+    expect(Object.keys(out.hookSpecificOutput).sort()).toEqual(['additionalContext', 'hookEventName']); // no permissionDecision
+    expect(out.hookSpecificOutput.hookEventName).toBe('PreToolUse');
+    return out.hookSpecificOutput.additionalContext as string;
+  };
+  const silent = (r: Gate): void => {
+    expect(r.status, r.stderr).toBe(0);
     expect(r.stdout).toBe('');
+    expect(r.stderr).toBe('');
+  };
+
+  it('the script carries the reminder word for word as the CLI verb defines it', () => {
+    const script = fs.readFileSync(path.join(SCRIPTS, 'claude-code-team-gate.sh'), 'utf8');
+    expect(script).toContain(`TEAM_REMINDER='${TEAM_REMINDER}'`);
+    expect(TEAM_REMINDER).toContain('If this change will touch 3 or more source files');
+    expect(TEAM_REMINDER).not.toContain("'"); // it sits in a single-quoted shell string
   });
-  it('prompt-gate: stale marker → directive injected', () => {
-    const r = prompt(orchProject('stale'));
-    expect(r.status).toBe(0);
-    expect(r.stdout).toContain('orchestration-eligible');
+
+  it('no CLI, unresolved gate: the reminder alone, as valid hook JSON on stdout', () => {
+    const root = orchProject('stale');
+    expect(context(team(root, edit(root, 'a.ts')))).toBe(`[paradigm] ${TEAM_REMINDER}`);
+  });
+
+  it('no CLI, resolved gate: nothing at all', () => {
+    const root = orchProject('fresh');
+    silent(team(root, edit(root, 'a.ts')));
+  });
+
+  it('unresolved main thread: slice plus reminder once, then silence; one funnel row, session only in the machine home', () => {
+    const root = orchProject('none');
+    const cli = sliceBin();
+    const first = team(root, edit(root, 'a.ts', { session_id: 'sess-main-1' }), { bin: cli.bin });
+    expect(context(first)).toBe('[paradigm] Ledger STUB +TEAM');
+    expect(first.stdout).not.toContain('sess-main-1');
+    expect(cli.calls()).toHaveLength(1);
+    expect(cli.calls()[0]).toContain('--file src/a.ts --format hook-json --max-chars 1200 --meta --first --team-reminder');
+    // a second source edit in the same session: no second push, no second reminder
+    silent(team(root, edit(root, 'b.ts', { session_id: 'sess-main-1' }), { bin: cli.bin }));
+    expect(cli.calls()).toHaveLength(1);
+    const rows = cli.rows().filter((r) => r.type === 'edit-advisory');
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({
+      type: 'edit-advisory', source: 'team-gate', file: 'a.ts', session: 'sess-main-1',
+      slice: 'full', owner: 'explicit', edges: 'recorded+derived', traps: 1, checks: 2, chars: 77, reminded: true,
+    });
+    expect(rows[0]).not.toHaveProperty('agent_type');
+    // docs and config never count as a first source edit
+    silent(team(root, { tool_name: 'Write', tool_input: { file_path: path.join(root, 'docs', 'x.ts') }, session_id: 'sess-docs' }, { bin: cli.bin }));
+    silent(team(root, { tool_name: 'Write', tool_input: { file_path: path.join(root, 'README.md') }, session_id: 'sess-docs' }, { bin: cli.bin }));
+  });
+
+  it('resolved gate still yields the slice, without the reminder', () => {
+    const root = orchProject('fresh');
+    const cli = sliceBin();
+    expect(context(team(root, edit(root, 'a.ts', { session_id: 'sess-resolved' }), { bin: cli.bin }))).toBe('[paradigm] Ledger STUB');
+    expect(cli.calls()[0]).not.toContain('--team-reminder');
+    expect(cli.rows()[0]).toMatchObject({ type: 'edit-advisory', session: 'sess-resolved', slice: 'full', reminded: false });
+    expect(fs.existsSync(path.join(root, '.paradigm', '.sessions', 'sess-resolved.team-reminded'))).toBe(false);
+  });
+
+  it('a subagent (agent_id) gets its own push and never the reminder; the parent still gets both', () => {
+    const root = orchProject('none');
+    const cli = sliceBin();
+    const sub = { session_id: 'sess-parent', agent_id: 'agent-7f/../x', agent_type: 'paradigm:builder' };
+    expect(context(team(root, edit(root, 'a.ts', sub), { bin: cli.bin }))).toBe('[paradigm] Ledger STUB');
+    expect(cli.calls()[0]).toContain('--first');
+    expect(cli.calls()[0]).not.toContain('--team-reminder');
+    // the marker is keyed on session + sanitised agent id, and the session's reminder is untouched
+    const sessions = path.join(root, '.paradigm', '.sessions');
+    expect(fs.existsSync(path.join(sessions, 'sess-parent.agent-7fx.ledger-pushed'))).toBe(true);
+    expect(fs.existsSync(path.join(sessions, 'sess-parent.team-reminded'))).toBe(false);
+    silent(team(root, edit(root, 'b.ts', sub), { bin: cli.bin }));
+    // the parent's first edit of the same file: its own push, with the reminder
+    expect(context(team(root, edit(root, 'a.ts', { session_id: 'sess-parent' }), { bin: cli.bin }))).toBe('[paradigm] Ledger STUB +TEAM');
+    // a second subagent of the same session: its own push
+    expect(context(team(root, edit(root, 'a.ts', { ...sub, agent_id: 'agent-2' }), { bin: cli.bin }))).toBe('[paradigm] Ledger STUB');
+    const rows = cli.rows();
+    expect(rows.map((r) => [r.agent_type ?? 'main', r.reminded])).toEqual([['paradigm:builder', false], ['main', true], ['paradigm:builder', false]]);
+    expect(rows.every((r) => r.session === 'sess-parent')).toBe(true);
+  });
+
+  it('a subagent is not reminded even without a CLI', () => {
+    const root = orchProject('none');
+    silent(team(root, edit(root, 'a.ts', { session_id: 's', agent_id: 'a1', agent_type: 'general-purpose' })));
+  });
+
+  it('kill switches: PARADIGM_LEDGER_PUSH=off leaves the reminder, PARADIGM_TEAM_GATE=off leaves the slice', () => {
+    const cli = sliceBin();
+    const a = orchProject('none');
+    expect(context(team(a, edit(a, 'a.ts', { session_id: 'k1' }), { bin: cli.bin, env: { PARADIGM_LEDGER_PUSH: 'off' } }))).toBe(`[paradigm] ${TEAM_REMINDER}`);
+    expect(cli.calls()).toHaveLength(0);
+    expect(cli.rows()[0]).toMatchObject({ session: 'k1', reminded: true, chars: `[paradigm] ${TEAM_REMINDER}`.length });
+    expect(cli.rows()[0]).not.toHaveProperty('slice');
+    const b = orchProject('none');
+    expect(context(team(b, edit(b, 'a.ts', { session_id: 'k2' }), { bin: cli.bin, env: { PARADIGM_TEAM_GATE: 'off' } }))).toBe('[paradigm] Ledger STUB');
+    const c = orchProject('none');
+    silent(team(c, edit(c, 'a.ts', { session_id: 'k3' }), { bin: cli.bin, env: { PARADIGM_TEAM_GATE: 'off', PARADIGM_LEDGER_PUSH: 'off' } }));
+    expect(cli.calls()).toHaveLength(1);
+  });
+
+  it('PARADIGM_LEDGER_PUSH_MAX raises the cap: one push per distinct file, up to the cap', () => {
+    const root = orchProject('fresh');
+    const cli = sliceBin();
+    const go = (file: string) => team(root, edit(root, file, { session_id: 'cap' }), { bin: cli.bin, env: { PARADIGM_LEDGER_PUSH_MAX: '2' } });
+    context(go('a.ts'));
+    silent(go('a.ts')); // same file: already pushed
+    context(go('b.ts'));
+    silent(go('c.ts')); // cap reached
+    expect(cli.calls()).toHaveLength(2);
+    expect(cli.calls()[0]).toContain('--first');
+    expect(cli.calls()[1]).not.toContain('--first');
+  });
+
+  for (const mode of ['not-json', 'fails'] as const) {
+    it(`CLI answer unusable (${mode}): the reminder alone from fixed text, slice recorded as unavailable`, () => {
+      const root = orchProject('none');
+      const cli = sliceBin(mode);
+      expect(context(team(root, edit(root, 'a.ts', { session_id: 'bad' }), { bin: cli.bin }))).toBe(`[paradigm] ${TEAM_REMINDER}`);
+      expect(cli.rows()[0]).toMatchObject({ session: 'bad', slice: 'unavailable', reminded: true });
+      expect(cli.rows()[0]).not.toHaveProperty('owner');
+    });
+  }
+
+  it('without jq: NotebookEdit path, agent fields and the session are still read', () => {
+    const root = orchProject('none');
+    const cli = sliceBin();
+    const r = spawnSync(SH, [shellPath(path.join(SCRIPTS, 'claude-code-team-gate.sh'))], {
+      input: JSON.stringify({ cwd: root, session_id: 'nojq', agent_id: 'ag1', agent_type: 'paradigm:tester', tool_name: 'NotebookEdit', tool_input: { notebook_path: path.join(root, 'nb', 'a.ipynb') } }),
+      cwd: root,
+      env: { ...baseEnv(), PATH: pathValue([cli.bin, noJqPath()]), HOME: root },
+      encoding: 'utf8',
+    });
+    expect(context({ status: r.status, stdout: r.stdout, stderr: r.stderr })).toBe('[paradigm] Ledger STUB');
+    expect(cli.calls()[0]).toContain('--file nb/a.ipynb');
+    expect(cli.rows()[0]).toMatchObject({ file: 'a.ipynb', session: 'nojq', agent_type: 'paradigm:tester', reminded: false });
+  });
+
+  it('prompt gate is retired: no output, whatever the prompt and the gate state', () => {
+    for (const marker of ['fresh', 'stale', 'none'] as const) {
+      const root = orchProject(marker);
+      silent(runGate('claude-code-prompt-gate.sh', root, { prompt: 'please implement the export feature for reports' }));
+      expect(fs.existsSync(path.join(root, '.paradigm', '.team-prompted'))).toBe(false);
+    }
+  });
+
+  it('Check 13 records one bypass per session, with the session on the row', () => {
+    const cli = sliceBin();
+    const root = orchProject('none');
+    const files = ['src/a.ts', 'src/b.ts', 'src/c.ts', 'src/d.ts'];
+    fs.mkdirSync(path.join(root, 'src'), { recursive: true });
+    for (const f of files) fs.writeFileSync(path.join(root, f), 'export const x = 1;\n');
+    fs.writeFileSync(path.join(root, 'src', '.purpose'), 'version: 2.0.0\ncomponents:\n  x:\n    description: x\n');
+    const stopOnce = (sid: string): void => {
+      const script = `SCRIPT_DIR="${shellPath(path.dirname(COMMON_SH))}"; cd "${shellPath(root)}"; PM_SID="${sid}"; MODIFIED="${[...files, 'src/.purpose'].join('\n')}"; . "${shellPath(COMMON_SH)}" >/dev/null 2>&1`;
+      spawnSync(SH, ['-c', script], { env: { ...baseEnv(), PATH: pathValue([cli.bin, ...SYS_PATH]), HOME: root }, encoding: 'utf8' });
+    };
+    stopOnce('by-1');
+    stopOnce('by-1'); // the next turn of the same session: no second row
+    stopOnce('by-2'); // another session inside the same 4h window: its own row
+    stopOnce('');     // no session id: the shared TTL marker
+    stopOnce('');
+    const bypasses = cli.rows().filter((r) => r.type === 'bypass');
+    expect(bypasses.map((r) => r.session ?? null)).toEqual(['by-1', 'by-2', null]);
   });
 });
 
@@ -400,31 +602,31 @@ exit 0
     expect(stop(bin, root, { session_id: 's5', stop_hook_active: false }).status).toBe(2);
   });
 
-  it('a marker written at the root is honoured from a worktree (team gate + prompt gate)', () => {
+  it('a marker written at the root is honoured from a worktree (team gate)', () => {
     const { root, worktree } = repo();
-    const gate = (script: string, input: object) =>
-      spawnSync(SH, [shellPath(path.join(SCRIPTS, script))], {
-        input: JSON.stringify({ session_id: 's6', cwd: worktree, ...input }),
+    const team = () =>
+      spawnSync(SH, [shellPath(path.join(SCRIPTS, 'claude-code-team-gate.sh'))], {
+        input: JSON.stringify({ session_id: 's6', cwd: worktree, tool_name: 'Write', tool_input: { file_path: path.join(worktree, 'src', 'a.ts') } }),
         cwd: worktree,
         env: { ...baseEnv(), PATH: pathValue(SYS_PATH), HOME: worktree },
         encoding: 'utf8',
       });
-    const team = () => gate('claude-code-team-gate.sh', { tool_name: 'Write', tool_input: { file_path: path.join(worktree, 'src', 'a.ts') } });
-    const prompt = () => gate('claude-code-prompt-gate.sh', { prompt: 'please implement the export feature for reports' });
     fs.mkdirSync(path.join(root, '.paradigm', '.sessions'), { recursive: true });
     fs.writeFileSync(path.join(root, '.paradigm', '.sessions', 's6.orchestrated'), '{}');
-    expect(team().stderr).not.toContain('without team orchestration');
-    expect(prompt().stdout).toBe('');
-    // control: without the root marker the gates speak, once per session, recommending a team agent
+    expect(team().stdout).toBe('');
+    // control: without the root marker the gate speaks on stdout, once per session, recommending the Agent tool
     fs.rmSync(path.join(root, '.paradigm', '.sessions', 's6.orchestrated'));
+    fs.rmSync(path.join(root, '.paradigm', '.sessions', 's6.ledger-pushed'));
     const t = team();
-    expect(t.stderr).toContain('delegate to a team agent');
-    expect(t.stderr).not.toContain('orchestrate_inline');
-    expect(team().stderr).toBe('');
-    const p = prompt();
-    expect(p.stdout).toContain('Delegate to a team agent');
-    expect(p.stdout).not.toContain('orchestrate_inline');
+    expect(t.stderr).toBe('');
+    const text = JSON.parse(t.stdout).hookSpecificOutput.additionalContext as string;
+    expect(text).toContain('delegate the rest with the Agent tool');
+    expect(text).not.toContain('orchestrate_inline');
+    expect(team().stdout).toBe('');
+    // both markers live at the project root, not in the worktree
     expect(fs.existsSync(path.join(root, '.paradigm', '.sessions', 's6.team-reminded'))).toBe(true);
+    expect(fs.existsSync(path.join(root, '.paradigm', '.sessions', 's6.ledger-pushed'))).toBe(true);
+    expect(fs.existsSync(path.join(worktree, '.paradigm', '.sessions'))).toBe(false);
   });
 
   it('no .paradigm file is staged after a commit', () => {

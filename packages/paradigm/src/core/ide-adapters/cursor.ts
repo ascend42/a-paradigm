@@ -623,7 +623,7 @@ Not every task needs the full ceremony. Match your effort to the scope:
 | Tool | When | Cost |
 |------|------|------|
 | \`paradigm_session\` (op \`recover\`) | Session start | ~100 tokens |
-| \`paradigm_ripple\` | Before modifying any symbol | ~300 tokens |
+| \`paradigm_ripple\` | Before modifying any symbol | 250 to 1,000 tokens |
 | \`paradigm_navigate\` | Finding code locations | ~200 tokens |
 | \`paradigm_pm\` (op \`preflight\`) | Before starting a feature (3+ files) | ~200 tokens |
 | \`paradigm_pm\` (op \`postflight\`) | After finishing any task | ~200 tokens |

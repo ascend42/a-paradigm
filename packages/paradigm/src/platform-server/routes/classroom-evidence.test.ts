@@ -74,4 +74,16 @@ describe('classroom routes: evidenced survival only (F4)', () => {
     const body = (await (await fetch(`${base}/rapsheet`)).json()) as Array<{ entryId: string; evidenceState: string }>;
     expect(Object.fromEntries(body.map(r => [r.entryId, r.evidenceState]))).toEqual(expected);
   });
+
+  it('/rapsheet counts an application only from a receipt that carries an orchestrationId', async () => {
+    const refs = [
+      { type: 'notebook-reference', timestamp: ago(3), agentId: 'kit', notebookEntryIds: ['nb-young'], orchestrationId: 'orch-1' },
+      { type: 'notebook-reference', timestamp: ago(2), agentId: 'kit', notebookEntryIds: ['nb-young'] },
+    ];
+    fs.writeFileSync(path.join(root, '.paradigm', 'events', 'notebook-refs.jsonl'), refs.map(r => JSON.stringify(r)).join('\n') + '\n', 'utf8');
+    const body = (await (await fetch(`${base}/rapsheet`)).json()) as Array<{ entryId: string; appliedCount: number; lastAppliedAt?: string }>;
+    const young = body.find(r => r.entryId === 'nb-young');
+    expect(young?.appliedCount).toBe(1);
+    expect(young?.lastAppliedAt).toBe(refs[0].timestamp);
+  });
 });

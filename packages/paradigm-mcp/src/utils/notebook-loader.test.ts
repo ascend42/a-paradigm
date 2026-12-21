@@ -42,7 +42,12 @@ import {
   incrementApplied,
   promoteFromLore,
   normalizeConcept,
+  deliverNotebookEntries,
+  reviseDown,
 } from './notebook-loader.js';
+import { isExternalEntry, provenanceTier, rankNotebookEntries } from './notebook-rank.js';
+import { appendClassroomCertification } from './field-failures.js';
+import { getNotebookReferences } from './session-work-log.js';
 
 import type { NotebookEntry } from '../types/notebooks.js';
 
@@ -1001,5 +1006,218 @@ describe('notebook concept round-trip (T-001 integration)', () => {
 
     expect(result).toHaveLength(1);
     expect(result[0].context).toBe('Bare stored concept');
+  });
+});
+
+// ────────────────────────────────────────────────────────
+// Ranking and delivery (8.5.0, item 5)
+// ────────────────────────────────────────────────────────
+
+describe('rankNotebookEntries', () => {
+  const src = (source: string, extra: Record<string, unknown> = {}) =>
+    ({ source, ...extra }) as NotebookEntry['provenance'];
+
+  it('maps provenance to tiers', () => {
+    const tier = (provenance: unknown) => provenanceTier({ provenance } as never);
+    expect(tier(src('founder'))).toBe(2);
+    expect(tier(src('creator-confirmed'))).toBe(2);
+    expect(tier(src('lore', { loreEntryId: 'LJ-2026-06-25-1' }))).toBe(1);
+    expect(tier(src('lore', { loreEntryId: 'L-2026-06-25-1' }))).toBe(0);
+    expect(tier(src('transfer'))).toBe(1);
+    expect(tier(src('journal-auto-promote'))).toBe(0);
+    expect(tier(src('bundled-canonical'))).toBe(0);
+    expect(tier(src('something-new'))).toBe(0);
+    expect(tier(undefined)).toBe(0);
+    expect(tier(src('external'))).toBe('excluded');
+    expect(tier(src('manual', { trust: 'external' }))).toBe('excluded');
+  });
+
+  it('ranks a founder entry at 0.6 above a bundled one at 0.85, and an unknown source as seeded', () => {
+    const ranked = rankNotebookEntries([
+      makeEntry({ id: 'nb-bundled', confidence: 0.85, provenance: src('bundled-canonical') }),
+      makeEntry({ id: 'nb-unknown', confidence: 0.99, provenance: src('something-new') }),
+      makeEntry({ id: 'nb-earned', confidence: 0.7, provenance: src('lore', { loreEntryId: 'LJ-1' }) }),
+      makeEntry({ id: 'nb-founder', confidence: 0.6, provenance: src('founder') }),
+    ]);
+    // Seeded entries tie on tier, concepts and created, so id decides; confidence does not.
+    expect(ranked.map(e => e.id)).toEqual(['nb-founder', 'nb-earned', 'nb-bundled', 'nb-unknown']);
+  });
+
+  it('reads a missing confidence as 0.5, sorts anything under 0.5 last, and never returns an external entry', () => {
+    const noConfidence = makeEntry({ id: 'nb-none', provenance: src('lore', { loreEntryId: 'LJ-2' }) });
+    delete (noConfidence as Partial<NotebookEntry>).confidence;
+    const ranked = rankNotebookEntries([
+      makeEntry({ id: 'nb-low-founder', confidence: 0.45, provenance: src('founder') }),
+      makeEntry({ id: 'nb-external', confidence: 0.99, provenance: src('external') }),
+      noConfidence,
+      makeEntry({ id: 'nb-earned-high', confidence: 0.8, provenance: src('lore', { loreEntryId: 'LJ-3' }) }),
+      makeEntry({ id: 'nb-earned-text', confidence: 'high' as never, provenance: src('lore', { loreEntryId: 'LJ-4' }) }),
+      makeEntry({ id: 'nb-seeded', confidence: 0.9, provenance: src('manual') }),
+    ]);
+    expect(ranked.map(e => e.id)).toEqual(['nb-earned-high', 'nb-earned-text', 'nb-none', 'nb-seeded', 'nb-low-founder']);
+  });
+
+  it('orders a seeded tier by matched task concepts, then newest created; applied and updated stamps do not count', () => {
+    const ranked = rankNotebookEntries([
+      makeEntry({ id: 'nb-old-used', concepts: ['auth'], created: '2026-01-01T00:00:00.000Z', updated: '2026-12-01T00:00:00.000Z', appliedCount: 58, confidence: 0.99 }),
+      makeEntry({ id: 'nb-new', concepts: ['auth'], created: '2026-03-01T00:00:00.000Z' }),
+      makeEntry({ id: 'nb-two', concepts: ['#auth', 'jwt'], created: '2025-01-01T00:00:00.000Z', confidence: 0.5 }),
+    ], { concepts: ['auth', 'jwt'], limit: 2 });
+    expect(ranked.map(e => e.id)).toEqual(['nb-two', 'nb-new']);
+  });
+});
+
+describe('deliverNotebookEntries', () => {
+  const readYaml = (file: string) => yaml.load(fs.readFileSync(file, 'utf-8')) as NotebookEntry;
+
+  it('counts once per entry per orchestrationId and never delivers an external entry', () => {
+    const file = writeProjectNotebook(makeEntry({ id: 'nb-d-1', concepts: ['auth'] }));
+    const external = writeProjectNotebook(makeEntry({
+      id: 'nb-d-ext', concepts: ['auth'], confidence: 0.99, provenance: { source: 'manual', trust: 'external' },
+    }));
+    const deliver = (orchestrationId: string) => deliverNotebookEntries('test-agent', projectDir, {
+      concepts: ['auth'], limit: 5, via: 'orchestration', orchestrationId,
+    });
+
+    expect(deliver('orch-a').map(e => e.id)).toEqual(['nb-d-1']);
+    expect(deliver('orch-a').map(e => e.id)).toEqual(['nb-d-1']);
+    expect(readYaml(file).appliedCount).toBe(1);
+    expect(readYaml(file).lastAppliedAt).toBeTruthy();
+
+    deliver('orch-b');
+    expect(readYaml(file).appliedCount).toBe(2);
+    expect(readYaml(external).appliedCount).toBe(0);
+
+    const refs = getNotebookReferences(projectDir);
+    expect(refs.map(r => [r.orchestrationId, r.notebookEntryIds])).toEqual([
+      ['orch-a', ['nb-d-1']],
+      ['orch-b', ['nb-d-1']],
+    ]);
+  });
+
+  it('a tool call ranks and drops external but writes nothing: no receipt and no entry file change', () => {
+    const file = writeProjectNotebook(makeEntry({ id: 'nb-t-1', concepts: ['auth'] }));
+    writeProjectNotebook(makeEntry({ id: 'nb-t-ext', concepts: ['auth'], provenance: { source: 'external' } }));
+    const before = fs.readFileSync(file, 'utf-8');
+
+    expect(deliverNotebookEntries('test-agent', projectDir, { via: 'tool' }).map(e => e.id)).toEqual(['nb-t-1']);
+    expect(deliverNotebookEntries('test-agent', projectDir, { concepts: ['auth'], via: 'tool' }).map(e => e.id)).toEqual(['nb-t-1']);
+    expect(deliverNotebookEntries('test-agent', projectDir, { query: 'snippet', via: 'tool' }).map(e => e.id)).toEqual(['nb-t-1']);
+    expect(getNotebookReferences(projectDir)).toEqual([]);
+    expect(fs.readFileSync(file, 'utf-8')).toBe(before);
+  });
+
+  it('counts and revises an entry whose filename differs from its id (T-2026-12-21-003)', () => {
+    const dir = path.join(globalNotebooksBase, 'test-agent');
+    fs.mkdirSync(dir, { recursive: true });
+    const file = path.join(dir, 'nb-pre-mortem.yaml');
+    fs.writeFileSync(file, yaml.dump(makeEntry({ id: 'nb-pre-mortem-001', confidence: 0.8 })));
+
+    deliverNotebookEntries('test-agent', projectDir, { limit: 5, via: 'orchestration', orchestrationId: 'orch-f' });
+    expect(readYaml(file).appliedCount).toBe(1);
+    expect(incrementApplied('test-agent', 'nb-pre-mortem-001', projectDir)).toBe(true);
+    expect(readYaml(file).appliedCount).toBe(2);
+    // The filename is not an id: nothing is written through it.
+    expect(incrementApplied('test-agent', 'nb-pre-mortem', projectDir)).toBe(false);
+
+    expect(reviseDown('test-agent', 'nb-pre-mortem-001', { failureId: 'ff-1', signal: 'dismissed', detail: 'broke' }, projectDir)).toBe(true);
+    const revised = readYaml(file);
+    expect(revised.appliedAndBrokeCount).toBe(1);
+    expect(revised.confidence).toBeCloseTo(0.65);
+    expect(fs.existsSync(path.join(dir, 'nb-pre-mortem-001.yaml'))).toBe(false);
+  });
+});
+
+describe('external firewall and tier hardening (Aegis review, slice 7)', () => {
+  const tier = (provenance: unknown, extra: Record<string, unknown> = {}) =>
+    provenanceTier({ provenance, ...extra } as never);
+
+  it('reads External, "external " and [external] as external, and a non-string trust fails closed', () => {
+    for (const v of ['External', 'external ', ['external'], ' EXTERNAL']) {
+      expect(isExternalEntry({ provenance: { source: v } }), `source ${JSON.stringify(v)}`).toBe(true);
+      expect(isExternalEntry({ provenance: { source: 'manual', trust: v } }), `trust ${JSON.stringify(v)}`).toBe(true);
+    }
+    expect(isExternalEntry({ provenance: { source: 'manual', trust: { level: 'certified' } } })).toBe(true);
+    expect(isExternalEntry({ provenance: { source: 'manual', trust: 7 } })).toBe(true);
+    expect(isExternalEntry({ provenance: { source: 'manual', trust: 'provisional' } })).toBe(false);
+    expect(isExternalEntry({ provenance: { source: 'manual' } })).toBe(false);
+    expect(isExternalEntry({})).toBe(false);
+    expect(tier({ source: 'founder', trust: 'External' })).toBe('excluded');
+  });
+
+  it('a project-directory entry cannot claim the founder tier or trust certified', () => {
+    // projectDir is not a git repo, so the loader tags these `home: user`: the rule keys on the directory.
+    writeProjectNotebook(makeEntry({ id: 'nb-pr-founder', provenance: { source: 'founder' }, created: '2026-06-01T00:00:00.000Z' }));
+    writeProjectNotebook(makeEntry({ id: 'nb-pr-certified', provenance: { source: 'manual', trust: 'certified' }, created: '2026-05-01T00:00:00.000Z' }));
+    writeGlobalNotebook(makeEntry({ id: 'nb-own-founder', provenance: { source: 'creator-confirmed' }, created: '2025-01-01T00:00:00.000Z' }));
+    writeGlobalNotebook(makeEntry({ id: 'nb-own-certified', provenance: { source: 'manual', trust: 'certified' }, created: '2025-01-01T00:00:00.000Z' }));
+
+    const delivered = deliverNotebookEntries('test-agent', projectDir, { via: 'tool' });
+    expect(delivered.map(e => [e.id, e.readFrom, provenanceTier(e)])).toEqual([
+      ['nb-own-founder', 'global', 2],
+      ['nb-own-certified', 'global', 1],
+      ['nb-pr-founder', 'project', 0],
+      ['nb-pr-certified', 'project', 0],
+    ]);
+    // A file cannot claim the other directory for itself.
+    writeProjectNotebook({ ...makeEntry({ id: 'nb-pr-liar', provenance: { source: 'founder' } }), readFrom: 'global' });
+    expect(loadNotebookEntries('test-agent', projectDir).find(e => e.id === 'nb-pr-liar')?.readFrom).toBe('project');
+  });
+
+  it('a foraged-origin entry ranks seeded until its certification reads survived', () => {
+    const gated = { source: 'lore', loreEntryId: 'LJ-2026-06-25-1' };
+    expect(tier({ ...gated, origin: 'external' })).toBe(0);
+    expect(tier(gated, { tags: ['Source:External'] })).toBe(0);
+    expect(tier(gated, { concepts: ['source:external'] })).toBe(0);
+    expect(provenanceTier({ provenance: { ...gated, origin: 'external' } } as never, { survived: true })).toBe(1);
+
+    writeGlobalNotebook(makeEntry({
+      id: 'nb-foraged', confidence: 0.9, tags: ['source:external'], provenance: gated as never, created: '2025-01-01T00:00:00.000Z',
+    }));
+    writeGlobalNotebook(makeEntry({ id: 'nb-homegrown', created: '2026-01-01T00:00:00.000Z' }));
+    const order = () => deliverNotebookEntries('test-agent', projectDir, { via: 'tool' }).map(e => e.id);
+    expect(order()).toEqual(['nb-homegrown', 'nb-foraged']);
+
+    const cert = {
+      ts: '2026-01-01T00:00:00.000Z', agent: 'test-agent', entryId: 'nb-foraged', concepts: [], confidenceAtCert: 0.9,
+      certifiedBy: 'peer' as const,
+    };
+    appendClassroomCertification(projectDir, { ...cert, outcome: 'pending' });
+    expect(order()).toEqual(['nb-homegrown', 'nb-foraged']);
+    appendClassroomCertification(projectDir, {
+      ...cert, outcome: 'survived', exercise: { timesExercised: 2, adversarialProbes: 1, breakAttempts: 0 },
+    } as never);
+    expect(order()).toEqual(['nb-foraged', 'nb-homegrown']);
+  });
+
+  it('a held foraged entry sorts after every other seeded entry, ahead of the under-0.5 band', () => {
+    const gated = { source: 'lore', loreEntryId: 'LJ-2026-06-25-1' } as never;
+    const ranked = rankNotebookEntries([
+      // Newest, best concept match and highest confidence: none of it lifts a held entry.
+      makeEntry({ id: 'nb-held', tags: ['source:external'], provenance: gated, concepts: ['auth', 'jwt'], confidence: 0.95, created: '2026-12-01T00:00:00.000Z' }),
+      makeEntry({ id: 'nb-low', confidence: 0.4, concepts: ['auth'], created: '2026-11-01T00:00:00.000Z' }),
+      makeEntry({ id: 'nb-old-seeded', concepts: ['other'], created: '2024-01-01T00:00:00.000Z' }),
+      makeEntry({ id: 'nb-seeded', concepts: ['auth'], created: '2025-01-01T00:00:00.000Z' }),
+    ], { concepts: ['auth', 'jwt'] });
+    expect(ranked.map(e => e.id)).toEqual(['nb-seeded', 'nb-old-seeded', 'nb-held', 'nb-low']);
+  });
+
+  it('skips a symlinked file, refuses an unsafe agent id, and survives malformed fields', () => {
+    const outside = path.join(projectDir, 'outside.yaml');
+    fs.writeFileSync(outside, yaml.dump(makeEntry({ id: 'nb-linked' })));
+    const dir = path.join(globalNotebooksBase, 'test-agent');
+    fs.mkdirSync(dir, { recursive: true });
+    fs.symlinkSync(outside, path.join(dir, 'nb-linked.yaml'));
+    fs.writeFileSync(path.join(dir, 'nb-odd.yaml'), 'id: nb-odd\ncontext: 42\nconcepts:\n  - 123\ntags: nope\nprovenance:\n  source: manual\n');
+
+    expect(loadNotebookEntries('test-agent', projectDir).map(e => e.id)).toEqual(['nb-odd']);
+    expect(incrementApplied('test-agent', 'nb-linked', projectDir)).toBe(false);
+    expect(deliverNotebookEntries('test-agent', projectDir, { concepts: ['123'], via: 'tool' }).map(e => e.id)).toEqual(['nb-odd']);
+    expect(deliverNotebookEntries('test-agent', projectDir, { query: '42', via: 'tool' }).map(e => e.id)).toEqual(['nb-odd']);
+
+    expect(loadNotebookEntries('../test-agent', projectDir)).toEqual([]);
+    expect(() => addNotebookEntry('../escape', {
+      context: 'x', snippet: 'y', provenance: { source: 'manual' }, confidence: 0.5, concepts: ['x'], tags: [],
+    }, 'project', projectDir)).toThrow(/Invalid agent id/);
   });
 });

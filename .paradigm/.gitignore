@@ -25,6 +25,8 @@
 # (verdicts, nominations, ...) are frozen, still read, and not listed: new rows go to the user home
 /scan-index.json
 /flow-index.json
+/import-edges.json
+/import-edges.json.*.tmp
 /navigator.yaml
 /manifest.consistency.json
 /session-breadcrumbs.prev.json

@@ -88,6 +88,13 @@ beforeAll(() => {
 case "$1 $2" in
   "ambient postflight"|"event emit") sleep 10; exit 0 ;;
 esac
+case "$1 $2" in
+  "internal ledger-slice")
+    echo "$*" >> "$0.ledger-slice-calls"
+    echo '{"hookSpecificOutput":{"hookEventName":"PreToolUse","additionalContext":"[paradigm] Ledger for packages/p0/src/a.ts"}}'
+    echo 'ledger-slice-meta slice=full edges=derived owner=folder traps=0 checks=0 chars=44'
+    exit 0 ;;
+esac
 case "$1" in
   compliance-check) echo '{"driftedCount":0,"healedCount":0,"usedButUndeclaredCount":0}' ;;
   internal) echo '[]' ;;
@@ -116,7 +123,8 @@ describe('plugin hooks close their pipes within budget', () => {
     ['SessionStart', 'paradigm-session-start.sh', { hook_event_name: 'SessionStart', source: 'startup' }],
     ['PreToolUse Bash', 'paradigm-precommit.sh', { hook_event_name: 'PreToolUse', tool_name: 'Bash', tool_input: { command: 'ls' } }],
     ['PreToolUse Glob', 'paradigm-navigate-remind.sh', { hook_event_name: 'PreToolUse', tool_name: 'Glob', tool_input: { pattern: '*' } }],
-    ['PreToolUse Write', 'paradigm-team-gate.sh', { hook_event_name: 'PreToolUse', tool_name: 'Write', tool_input: { file_path: '/x/src/a.ts' } }],
+    // a first source edit inside the project: the gate calls `paradigm internal ledger-slice` (asserted below)
+    ['PreToolUse Write', 'paradigm-team-gate.sh', { hook_event_name: 'PreToolUse', tool_name: 'Write', tool_input: { file_path: 'packages/p0/src/a.ts' } }],
     ['UserPromptSubmit', 'paradigm-prompt-gate.sh', { hook_event_name: 'UserPromptSubmit', prompt: 'implement a feature' }],
     ['PostToolUse Write', 'paradigm-postwrite.sh', { hook_event_name: 'PostToolUse', tool_name: 'Write' }],
     ['PostToolUse Skill', 'paradigm-skill-used.sh', { hook_event_name: 'PostToolUse', tool_name: 'Skill', tool_input: { skill: 'pdg-x' } }],
@@ -129,6 +137,12 @@ describe('plugin hooks close their pipes within budget', () => {
       expect(r.ms).toBeLessThan(BUDGET_MS);
     }, 30_000);
   }
+
+  it('the team gate asked the CLI for the ledger slice inside that budget', () => {
+    const calls = fs.readFileSync(path.join(binDir, 'paradigm.ledger-slice-calls'), 'utf8');
+    expect(calls).toContain('internal ledger-slice');
+    expect(calls).toContain('--file packages/p0/src/a.ts');
+  });
 
   it('no plugin hook backgrounds a command without detaching all three fds', () => {
     for (const f of fs.readdirSync(PLUGIN_SCRIPTS).filter((x) => x.endsWith('.sh'))) {

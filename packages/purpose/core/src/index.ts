@@ -91,6 +91,7 @@ export {
   filterGitIgnored,
   PURPOSE_PLACEHOLDER_MARKERS,
   MIN_PURPOSE_CONTENT_CHARS,
+  PATH_KEYS as PURPOSE_PATH_KEYS,
 } from './coverage.js';
 
 // Validator

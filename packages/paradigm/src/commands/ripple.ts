@@ -1,14 +1,25 @@
 /**
  * paradigm ripple - Show change impact analysis for a symbol
- * 
- * Analyzes what would be affected if you modify a given symbol,
- * helping AI agents understand the blast radius of changes.
+ *
+ * Analyzes what would be affected if you modify a given symbol. The impact
+ * part (edge status, dependents, importers, traps, checks, review scope) is
+ * the ledger slice the MCP tool `paradigm_ripple` returns
+ * (paradigm-mcp utils/ledger-slice.ts); `--json` prints those fields plus the
+ * CLI's own (path, flow membership, test suggestion). No description is
+ * returned, and a symbol with no known edges is reported as unknown.
  */
 
 import * as path from 'path';
 import chalk from 'chalk';
 import ora from 'ora';
 import { log } from '../utils/logger.js';
+import { out, dim, kv } from '../utils/cli-output.js';
+import {
+  buildLedgerSlice,
+  formatLedgerJson,
+  type LedgerSlice,
+  type LedgerSliceContext,
+} from '../../../paradigm-mcp/src/utils/ledger-slice.js';
 import {
   aggregateFromDirectory,
   buildSymbolIndex,
@@ -23,7 +34,8 @@ import {
 } from '@a-company/premise-core';
 
 export interface RippleOptions {
-  depth?: number;
+  /** Hops for indirect dependents. Commander passes the flag's string. */
+  depth?: number | string;
   json?: boolean;
   quiet?: boolean;
 }
@@ -32,8 +44,7 @@ interface RippleResult {
   symbol: string;
   type: string;
   path: string;
-  description?: string;
-  
+
   // Direct relationships
   requires: string[];      // Symbols this requires (references)
   requiredBy: string[];    // Symbols that require this (referencedBy)
@@ -159,8 +170,7 @@ export function analyzeRipple(
     symbol: entry.symbol,
     type: entry.type,
     path: entry.filePath,
-    description: entry.description,
-    
+
     requires: entry.references,
     requiredBy: entry.referencedBy,
     
@@ -180,6 +190,31 @@ export function analyzeRipple(
     testCommand,
   };
   return { ripple, candidates: [entry.symbol] };
+}
+
+/** What `paradigm ripple --json` prints: the ledger slice plus the CLI's own fields. */
+export type RippleJson = LedgerSlice & Omit<RippleResult, 'symbol' | 'type'>;
+
+/**
+ * The `--json` answer for a user-typed symbol: the same slice fields as the
+ * MCP tool (edgeStatus, impact, analysis, traps, checks, summary,
+ * reviewScope), then path, requires / requiredBy, flow membership and the
+ * test suggestion. `candidates` instead when the name is ambiguous or unknown.
+ */
+export function rippleJson(
+  symbol: string,
+  ctx: LedgerSliceContext,
+  options: { depth?: number } = {},
+): { answer?: RippleJson; candidates: string[] } {
+  const { ripple, candidates } = analyzeRipple(symbol, ctx.index);
+  if (!ripple) return { candidates };
+  // `paradigm ripple` is a read-only command (#command-policy): when the import
+  // scan has not been written yet it is taken in memory, never saved.
+  const built = buildLedgerSlice(ctx, { symbol: ripple.symbol }, { depth: options.depth, buildEdges: 'memory' });
+  if (!built.ok) return { candidates: built.candidates };
+  const { symbol: _symbol, type: _type, ...cli } = ripple;
+  const { reviewScope, ...slice } = built.slice;
+  return { answer: { ...slice, ...cli, reviewScope }, candidates };
 }
 
 export async function rippleCommand(symbolArg: string, targetPath?: string, options: RippleOptions = {}) {
@@ -247,10 +282,17 @@ export async function rippleCommand(symbolArg: string, targetPath?: string, opti
       requiredBy: ripple.requiredBy.length 
     });
 
+    const depth = Number(options.depth);
+    const { answer } = rippleJson(
+      ripple.symbol,
+      { rootDir: absolutePath, index, aggregation: result },
+      { depth: Number.isFinite(depth) && depth > 0 ? depth : 1 },
+    );
+
     // Output as JSON if requested
     if (options.json) {
-      console.log(JSON.stringify(ripple, null, 2));
-      return ripple;
+      out(formatLedgerJson(answer ?? ripple));
+      return answer ?? ripple;
     }
 
     // Pretty print the ripple analysis
@@ -258,9 +300,6 @@ export async function rippleCommand(symbolArg: string, targetPath?: string, opti
     console.log(chalk.gray('─'.repeat(50)));
     console.log(`  Type:        ${chalk.cyan(ripple.type)}`);
     console.log(`  Path:        ${chalk.gray(ripple.path)}`);
-    if (ripple.description) {
-      console.log(`  Description: ${ripple.description}`);
-    }
     console.log('');
 
     // Upstream (what this requires)
@@ -327,20 +366,31 @@ export async function rippleCommand(symbolArg: string, targetPath?: string, opti
       console.log('');
     }
 
-    // Impact summary
-    const totalImpact = ripple.requiredBy.length;
-    const impactLevel = totalImpact === 0 ? 'Low' : totalImpact <= 3 ? 'Medium' : 'High';
-    const impactColor = totalImpact === 0 ? chalk.green : totalImpact <= 3 ? chalk.yellow : chalk.red;
-    
+    // Impact summary: the ledger slice, in its own words
     console.log(chalk.white('📊 Impact Summary'));
     console.log(chalk.gray('─'.repeat(50)));
-    console.log(`  Direct dependents: ${chalk.cyan(totalImpact.toString())}`);
-    console.log(`  Impact level:      ${impactColor(impactLevel)}`);
-    
-    if (totalImpact > 0) {
-      console.log(chalk.gray('\n  ⚠️  Changes to this symbol may affect the above dependents.'));
+    if (answer) {
+      const impactColor =
+        answer.impact === 'high' ? chalk.red : answer.impact === 'medium' ? chalk.yellow : answer.impact === 'unknown' ? chalk.magenta : chalk.green;
+      kv('Edges', answer.edgeStatus + (answer.edgeReason ? ` (${answer.edgeReason})` : ''));
+      kv('Impact', impactColor(answer.impact));
+      kv('Dependents', `${answer.summary.directCount} direct, ${answer.summary.indirectCount} indirect`);
+      kv('Importers', String(answer.analysis.importers.count));
+      for (const file of answer.analysis.importers.files) dim(`    ${file}`);
+      if (answer.traps.length > 0) {
+        out('');
+        out(chalk.white('  Traps'));
+        for (const trap of answer.traps) out(`    ${trap}`);
+      }
+      if (answer.checks.length > 0) {
+        out('');
+        out(chalk.white(answer.checksFrom === 'tests' ? '  Checks (from tests)' : '  Checks'));
+        for (const check of answer.checks) out(`    ${check}`);
+      }
+      out('');
+      for (const line of answer.reviewScope) dim(`  ${line}`);
     } else {
-      console.log(chalk.gray('\n  ✓  This symbol has no direct dependents (safe to modify).'));
+      kv('Direct dependents', String(ripple.requiredBy.length));
     }
     console.log('');
 

@@ -130,8 +130,11 @@ features:
     components:
       - '#PlatformServer'
   ripple-command:
-    description: Analyze change impact upstream/downstream for a symbol
+    description: 'paradigm ripple <symbol>: change impact for a symbol. The impact part is the ledger slice paradigm_ripple returns (paradigm-mcp utils/ledger-slice.ts: edge status, recorded and import-derived dependents, importers, traps, checks, review scope); --json prints those fields plus path, requires and requiredBy, flow membership and a test suggestion, with no description. Read-only: an absent import scan is taken in memory and never written.'
     type: command
+    path: src/commands/ripple.ts
+    checks:
+      - cd packages/paradigm && npx vitest run src/commands/ripple.test.ts src/__tests__/readonly-commands.test.ts
     components:
       - '#ripple-handler'
       - '#impact-analyzer'

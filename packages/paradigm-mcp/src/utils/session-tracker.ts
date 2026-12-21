@@ -17,12 +17,13 @@ import { log } from './mcp-logger.js';
 import { breadcrumbBase } from './gnomon-staged.js';
 
 /**
- * Supported Claude models with pricing per 1M tokens
+ * Supported Claude models with pricing per 1M tokens (USD, Claude platform docs read 2026-12-21; haiku is its base price)
  */
 export const MODEL_PRICING = {
-  'claude-opus-4': { input: 15.00, output: 75.00, name: 'Claude Opus 4' },
-  'claude-sonnet-4': { input: 3.00, output: 15.00, name: 'Claude Sonnet 4' },
-  'claude-haiku-3.5': { input: 0.80, output: 4.00, name: 'Claude Haiku 3.5' },
+  'claude-fable-5-2': { input: 8.00, output: 40.00, name: 'Claude Fable 5.2' },
+  'claude-opus-5-5': { input: 4.00, output: 20.00, name: 'Claude Opus 5.5' },
+  'claude-sonnet-5-5': { input: 2.00, output: 10.00, name: 'Claude Sonnet 5.5' },
+  'claude-haiku-5-5': { input: 0.10, output: 0.50, name: 'Claude Haiku 5.5' },
 } as const;
 
 export type ModelId = keyof typeof MODEL_PRICING;
@@ -223,7 +224,7 @@ export class SessionTracker {
       sessionId: `s${Date.now().toString(36)}`,
       startTime: Date.now(),
       lastActivity: Date.now(),
-      model: 'claude-sonnet-4',
+      model: 'claude-sonnet-5-5',
       resourceReads: [],
       toolCalls: [],
       breadcrumbs: [],

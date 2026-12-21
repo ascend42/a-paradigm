@@ -81,9 +81,9 @@ interface StreamEvent {
 
 const MODEL_IDS: Record<AgentModel, string> = {
   fable: 'claude-fable-5-2',
-  opus: 'claude-opus-4-5-20251101',
-  sonnet: 'claude-sonnet-4-20250514',
-  haiku: 'claude-haiku-4-20250514',
+  opus: 'claude-opus-5-5',
+  sonnet: 'claude-sonnet-5-5',
+  haiku: 'claude-haiku-5-5',
 };
 
 // ============================================================================
@@ -159,7 +159,7 @@ export class ClaudeAgentProvider implements AgentProvider {
     return true;
   }
 
-  getTokenCost(model: AgentModel): ModelPrice | null {
+  getTokenCost(model: AgentModel): ModelPrice {
     return MODEL_PRICING[model];
   }
 

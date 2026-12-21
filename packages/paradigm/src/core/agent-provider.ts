@@ -186,10 +186,9 @@ export interface AgentProvider {
   supportsMcp(): boolean;
 
   /**
-   * Get cost per token for a model (for local billing estimation).
-   * `null` when no price is recorded for the tier.
+   * Get cost per token for a model (for local billing estimation)
    */
-  getTokenCost(model: AgentModel): ModelPrice | null;
+  getTokenCost(model: AgentModel): ModelPrice;
 
   /**
    * Check if provider is available (e.g., API key configured)
@@ -206,28 +205,23 @@ export interface ModelPrice {
   output: number;
 }
 
-/** USD per 1M tokens. `null` means no price is recorded here: the tier is unpriced. */
-export const MODEL_PRICING: Record<AgentModel, ModelPrice | null> = {
-  // No fable price is recorded. Cost estimates count its tokens as $0 (see calculateCost).
-  fable: null,
-  // Prices per 1M tokens (as of 2025)
-  opus: { input: 15.00, output: 75.00 },
-  sonnet: { input: 3.00, output: 15.00 },
-  haiku: { input: 0.25, output: 1.25 },
+/**
+ * USD per 1M tokens (input / output), from the Claude platform docs read on
+ * 2026-12-21. Every tier has a price: the Record type makes a new tier without
+ * one a compile error.
+ */
+export const MODEL_PRICING: Record<AgentModel, ModelPrice> = {
+  fable: { input: 8.00, output: 40.00 },   // Claude Fable 5.2
+  opus: { input: 4.00, output: 20.00 },    // Claude Opus 5.5
+  sonnet: { input: 2.00, output: 10.00 },  // Claude Sonnet 5.5
+  haiku: { input: 0.10, output: 0.50 },    // Claude Haiku 5.5 (base price; the docs list it as "from")
 };
 
-/** Whether a price is recorded for the tier. */
-export function isModelPriced(model: AgentModel): boolean {
-  return MODEL_PRICING[model] !== null;
-}
-
 /**
- * Calculate cost from token usage. An unpriced tier (isModelPriced false)
- * returns 0: its tokens count toward token limits, never toward cost.
+ * Calculate cost from token usage
  */
 export function calculateCost(usage: TokenUsage, model: AgentModel): number {
   const pricing = MODEL_PRICING[model];
-  if (!pricing) return 0;
   const inputCost = (usage.input / 1_000_000) * pricing.input;
   const outputCost = (usage.output / 1_000_000) * pricing.output;
   return inputCost + outputCost;

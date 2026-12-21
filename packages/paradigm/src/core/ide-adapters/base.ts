@@ -783,7 +783,7 @@ export function generateEnforcementSection(files: ParadigmFiles): string {
   lines.push('| Hook | Behavior |');
   lines.push('|------|----------|');
   lines.push(`| **Stop** | ${stopRow} |`);
-  lines.push('| **Pre-commit** | Auto-rebuilds index — never blocks |');
+  lines.push('| **First source edit** | Adds the file\'s ledger slice (importers, traps, checks) to context, plus a team reminder if no team agent was delegated — never blocks |');
   lines.push('| **Post-write** | Advisory reminder for .purpose coverage |');
   lines.push('');
   if (blocking.length > 0) {

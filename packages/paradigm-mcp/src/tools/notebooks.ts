@@ -10,8 +10,8 @@
 import type { ProjectContext } from '../utils/index-loader.js';
 import { labelProvenance } from '../utils/provenance.js';
 import {
-  loadNotebookEntries,
-  searchNotebooks,
+  deliverNotebookEntries,
+  loadExternalNotebookEntries,
   addNotebookEntry,
   promoteFromLore,
 } from '../utils/notebook-loader.js';
@@ -25,7 +25,7 @@ export function getNotebookToolsList() {
     {
       name: 'paradigm_notebook_search',
       description:
-        'Search agent notebook entries by concept, tag, or keyword. Notebooks are curated snippet libraries distilled from lore for reuse in orchestration. ~150 tokens.',
+        'Search agent notebook entries by concept, tag, or keyword. Notebooks are curated snippet libraries distilled from lore for reuse in orchestration. Results are ranked by provenance (founder, earned, seeded); external study-hall candidates are left out unless include_external is true. ~150 tokens.',
       inputSchema: {
         type: 'object',
         properties: {
@@ -51,6 +51,10 @@ export function getNotebookToolsList() {
             type: 'string',
             enum: ['concise', 'detailed'],
             description: 'Response detail level (default: "detailed")',
+          },
+          include_external: {
+            type: 'boolean',
+            description: 'Also list external (un-promoted study-hall) entries, apart from the results and labelled. They are not vetted knowledge. Default: false',
           },
         },
         required: ['agentId'],
@@ -162,14 +166,24 @@ export async function handleNotebookTool(
       const tags = args.tags as string[] | undefined;
       const responseFormat = args.response_format as string | undefined;
 
-      let entries;
-      if (query) {
-        entries = searchNotebooks(agentId, query, ctx.rootDir);
-      } else {
-        entries = loadNotebookEntries(agentId, ctx.rootDir, { concepts, tags });
-      }
+      const concise = responseFormat === 'concise';
+      // External dropped, ranked by provenance tier. A lookup: nothing is written.
+      const entries = deliverNotebookEntries(agentId, ctx.rootDir, { query, concepts, tags, via: 'tool' });
 
-      if (responseFormat === 'concise') {
+      // External entries only on an explicit request, apart from the results and labelled.
+      const externalField = args.include_external === true
+        ? {
+          external: loadExternalNotebookEntries(agentId, ctx.rootDir).map(e => labelProvenance({
+            id: e.id,
+            context: e.context,
+            concepts: e.concepts,
+            trust: 'external',
+            note: 'Un-promoted study-hall candidate. Not vetted; never placed in agent prompts.',
+          }, e)),
+        }
+        : {};
+
+      if (concise) {
         return {
           handled: true,
           text: JSON.stringify({
@@ -180,6 +194,7 @@ export async function handleNotebookTool(
               context: e.context,
               concepts: e.concepts,
             }, e)),
+            ...externalField,
           }, null, 2),
         };
       }
@@ -192,13 +207,14 @@ export async function handleNotebookTool(
           entries: entries.map(e => labelProvenance({
             id: e.id,
             context: e.context,
-            snippet: e.snippet.length > 500 ? e.snippet.slice(0, 500) + '...' : e.snippet,
+            snippet: String(e.snippet ?? '').length > 500 ? String(e.snippet).slice(0, 500) + '...' : String(e.snippet ?? ''),
             concepts: e.concepts,
             tags: e.tags,
             appliedCount: e.appliedCount,
             confidence: e.confidence,
             provenance: e.provenance,
           }, e)),
+          ...externalField,
         }, null, 2),
       };
     }

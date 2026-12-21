@@ -13,7 +13,7 @@ import * as path from 'path';
 import * as yaml from 'js-yaml';
 import type { ProjectContext } from '../utils/index-loader.js';
 import { trackToolCall } from './context.js';
-import { loadProjectRoster, isAgentActive } from '../utils/agent-loader.js';
+import { loadProjectRoster, isAgentActive, sanitizeForPrompt } from '../utils/agent-loader.js';
 import { ROLE_PROMPTS } from '../utils/role-prompts.js';
 import { resolveDispatchableAgents, formatUndispatchableNote } from '../utils/agent-registry.js';
 import { handleCaptainTool } from './captain.js';
@@ -769,7 +769,11 @@ async function handleOrchestrateInline(
     // Gather notebook entry counts per agent (non-fatal)
     let notebookKnowledge: Record<string, { totalEntries: number; relevantEntries: number }> | undefined;
     try {
-      const { loadNotebookEntries } = await import('../utils/notebook-loader.js');
+      const { loadNotebookEntries: loadAllNotebookEntries } = await import('../utils/notebook-loader.js');
+      const { isExternalEntry } = await import('../utils/notebook-rank.js');
+      // External entries are never delivered, so they are not counted as knowledge.
+      const loadNotebookEntries: typeof loadAllNotebookEntries = (...a) =>
+        loadAllNotebookEntries(...a).filter(e => !isExternalEntry(e));
       const symbolConcepts = symbols.map(s => s.replace(/^[#$^!~@&%?]/, '').toLowerCase());
       const counts: Record<string, { totalEntries: number; relevantEntries: number }> = {};
       const seenAgents = new Set<string>();
@@ -860,7 +864,8 @@ async function handleOrchestrateInline(
     const { loadJournalEntries } = await import('../utils/journal-loader.js');
     const { loadNominations } = await import('../utils/nomination-engine.js');
     const { loadAgentState: loadState } = await import('../utils/agent-state.js');
-    const { loadNotebookEntries } = await import('../utils/notebook-loader.js');
+    const { deliverNotebookEntries } = await import('../utils/notebook-loader.js');
+    const { isExternalEntry } = await import('../utils/notebook-rank.js');
 
     // Load ambient context once (shared across all agents)
     const recentDecisions = loadDecisions(ctx.rootDir, { status: 'active', limit: 5 })
@@ -880,51 +885,32 @@ async function handleOrchestrateInline(
             if (!isAgentActive(agentStep.name, ctx.rootDir)) continue;
 
             // Load per-agent journal insights
-            const journalInsights = loadJournalEntries(agentStep.name, {
-              transferable: true,
-              limit: 5,
-            }).map(j => labelProvenance({ trigger: j.trigger, insight: j.insight.slice(0, 150) }, j));
+            // External firewall: an un-promoted study-hall journal entry never reaches a prompt.
+            const journalInsights = loadJournalEntries(agentStep.name, { transferable: true })
+              .filter(j => !isExternalEntry(j))
+              .slice(0, 5)
+              .map(j => labelProvenance({ trigger: j.trigger, insight: j.insight.slice(0, 150) }, j));
 
             // Load agent's project state for continuity
             const agentProjectState = loadState(agentStep.name, ctx.rootDir);
 
-            // Load notebook entries filtered by task symbols, sorted by confidence then recency
+            // Notebook entries for the task's symbols: external dropped, ranked by
+            // provenance tier, top 5. Delivery writes the receipt and counts each
+            // entry once under this orchestrationId (deliverNotebookEntries).
             let notebookEntries: Array<{ context: string; snippet: string; concepts: string[]; provenance_label?: string }> | undefined;
             try {
-              const rawEntries = loadNotebookEntries(agentStep.name, ctx.rootDir,
-                symbolConcepts.length > 0 ? { concepts: symbolConcepts } : undefined
-              );
-              if (rawEntries.length > 0) {
-                // Sort by confidence (desc), then recency (desc), take top 5
-                const sorted = rawEntries
-                  .sort((a, b) => b.confidence - a.confidence || new Date(b.updated).getTime() - new Date(a.updated).getTime())
-                  .slice(0, 5);
-                notebookEntries = sorted.map(e => labelProvenance({
+              const delivered = deliverNotebookEntries(agentStep.name, ctx.rootDir, {
+                concepts: symbolConcepts,
+                limit: 5,
+                via: 'orchestration',
+                orchestrationId,
+              });
+              if (delivered.length > 0) {
+                notebookEntries = delivered.map(e => labelProvenance({
                   context: e.context,
                   snippet: e.snippet,
                   concepts: e.concepts,
                 }, e));
-
-                // Record which notebook entries were injected (non-blocking, pure data collection)
-                try {
-                  const { recordNotebookReference } = await import('../utils/session-work-log.js');
-                  recordNotebookReference(
-                    ctx.rootDir,
-                    agentStep.name,
-                    sorted.map(e => e.id),
-                    // The Classroom: stamp the join key so a later field break can
-                    // be attributed to exactly these entries (orchestration.ts mint).
-                    orchestrationId
-                  );
-                } catch { /* non-fatal */ }
-
-                // Increment appliedCount for each injected entry (drives popularity scoring)
-                try {
-                  const { incrementApplied } = await import('../utils/notebook-loader.js');
-                  for (const e of sorted) {
-                    incrementApplied(agentStep.name, e.id, ctx.rootDir);
-                  }
-                } catch { /* non-fatal */ }
               }
             } catch { /* notebook loading is non-fatal */ }
 
@@ -1417,20 +1403,22 @@ async function handleQuickCheck(
     reviewerCheck.concerns.push(`Higher-than-average complexity (${classification.costMultiplier.min}x-${classification.costMultiplier.max}x baseline) — consider breaking into smaller tasks`);
   }
 
-  // Load notebook insights for advocate if available
+  // Load notebook insights for advocate if available. A quick check has no
+  // orchestration of its own, so it mints the join key its receipt carries and
+  // returns it (as `orchestrationId`) when insights were delivered.
+  const quickCheckId = `orch-${Date.now().toString(36)}-${Math.random().toString(36).substring(2, 6)}`;
   let advocateInsights: string[] = [];
   try {
-    const { loadNotebookEntries } = await import('../utils/notebook-loader.js');
+    const { deliverNotebookEntries } = await import('../utils/notebook-loader.js');
     const symbolConcepts = symbols.map(s => s.replace(/^[#$^!~@&%?]/, '').toLowerCase());
-    const entries = loadNotebookEntries('advocate', ctx.rootDir,
-      symbolConcepts.length > 0 ? { concepts: symbolConcepts } : undefined
-    );
-    if (entries.length > 0) {
-      advocateInsights = entries
-        .sort((a, b) => b.confidence - a.confidence)
-        .slice(0, 3)
-        .map(e => `${provenancePromptTag(e)}${e.snippet}`);
-    }
+    // Same delivery rule as the agent prompts: external dropped, ranked, counted
+    // once under this quick check's orchestrationId.
+    advocateInsights = deliverNotebookEntries('advocate', ctx.rootDir, {
+      concepts: symbolConcepts,
+      limit: 3,
+      via: 'orchestration',
+      orchestrationId: quickCheckId,
+    }).map(e => `${provenancePromptTag(e)}${sanitizeForPrompt(String(e.snippet ?? ''), { maxLength: 300 })}`);
   } catch { /* non-fatal */ }
 
   // Determine verdict
@@ -1442,6 +1430,7 @@ async function handleQuickCheck(
     mode: 'quick',
     task,
     verdict,
+    ...(advocateInsights.length > 0 ? { orchestrationId: quickCheckId } : {}),
     classification: {
       type: classification.type,
       confidence: classification.confidence,
@@ -1564,7 +1553,8 @@ async function handleAgentPrompt(
     const { loadDecisions } = await import('../utils/decision-loader.js');
     const { loadJournalEntries } = await import('../utils/journal-loader.js');
     const { loadNominations } = await import('../utils/nomination-engine.js');
-    const { loadNotebookEntries } = await import('../utils/notebook-loader.js');
+    const { deliverNotebookEntries } = await import('../utils/notebook-loader.js');
+    const { isExternalEntry } = await import('../utils/notebook-rank.js');
 
     const profile = loadAgentProfile(ctx.rootDir, agentName);
     if (profile) {
@@ -1575,35 +1565,32 @@ async function handleAgentPrompt(
       // Load ambient context
       const recentDecisions = loadDecisions(ctx.rootDir, { status: 'active', limit: 5 })
         .map(d => labelProvenance({ title: d.title, decision: d.decision.slice(0, 150) }, d));
-      const journalInsights = loadJournalEntries(agentName, { transferable: true, limit: 5 })
+      // External firewall: an un-promoted study-hall journal entry never reaches a prompt.
+      const journalInsights = loadJournalEntries(agentName, { transferable: true })
+        .filter(j => !isExternalEntry(j))
+        .slice(0, 5)
         .map(j => labelProvenance({ trigger: j.trigger, insight: j.insight.slice(0, 150) }, j));
       const pendingNominations = loadNominations(ctx.rootDir, { pending_only: true, limit: 10 })
         .map(n => ({ urgency: n.urgency, brief: n.brief }));
 
-      // Load notebook entries filtered by task symbols, sorted by confidence then recency
+      // Notebook entries for the task's symbols: external dropped, ranked by
+      // provenance tier, top 5, receipt written and each entry counted once
+      // under this orchestrationId (deliverNotebookEntries).
       let notebookEntries: Array<{ context: string; snippet: string; concepts: string[]; provenance_label?: string }> | undefined;
       try {
         const symbolConcepts = symbols.map(s => s.replace(/^[#$^!~@&%?]/, '').toLowerCase());
-        const rawEntries = loadNotebookEntries(agentName, ctx.rootDir,
-          symbolConcepts.length > 0 ? { concepts: symbolConcepts } : undefined
-        );
-        if (rawEntries.length > 0) {
-          const sorted = rawEntries
-            .sort((a, b) => b.confidence - a.confidence || new Date(b.updated).getTime() - new Date(a.updated).getTime())
-            .slice(0, 5);
-          notebookEntries = sorted.map(e => labelProvenance({
+        const delivered = deliverNotebookEntries(agentName, ctx.rootDir, {
+          concepts: symbolConcepts,
+          limit: 5,
+          via: 'orchestration',
+          orchestrationId,
+        });
+        if (delivered.length > 0) {
+          notebookEntries = delivered.map(e => labelProvenance({
             context: e.context,
             snippet: e.snippet,
             concepts: e.concepts,
           }, e));
-
-          // Record which notebook entries were injected (non-blocking, pure data collection)
-          try {
-            const { recordNotebookReference } = await import('../utils/session-work-log.js');
-            // The Classroom: carry the join key (previously omitted here).
-            // Scoped learning: each receipt lands in the home of the entry it measures.
-            recordNotebookReference(ctx.rootDir, agentName, sorted.map(e => ({ id: e.id, home: e.home })), orchestrationId);
-          } catch { /* non-fatal */ }
         }
       } catch { /* notebook loading is non-fatal */ }
 
@@ -2548,11 +2535,12 @@ function isReadOnlyFamily(type: string): boolean {
 // Cost Preview (Local Implementation)
 // ============================================================================
 
-/** Model pricing per 1M tokens */
+/** Model pricing per 1M tokens (USD), Claude platform docs read 2026-12-21. Same figures as the CLI's core/agent-provider.ts. */
 const MODEL_PRICING: Record<string, { input: number; output: number }> = {
-  opus: { input: 15.00, output: 75.00 },
-  sonnet: { input: 3.00, output: 15.00 },
-  haiku: { input: 0.25, output: 1.25 },
+  fable: { input: 8.00, output: 40.00 },   // Claude Fable 5.2
+  opus: { input: 4.00, output: 20.00 },    // Claude Opus 5.5
+  sonnet: { input: 2.00, output: 10.00 },  // Claude Sonnet 5.5
+  haiku: { input: 0.10, output: 0.50 },    // Claude Haiku 5.5 (base price)
 };
 
 /** Base token estimates per agent */

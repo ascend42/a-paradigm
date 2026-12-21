@@ -638,16 +638,16 @@ aspects:
       is older than 30 days. This prevents stale recovery data from
       confusing new sessions.
   default-model-sonnet:
-    description: Session tracker defaults to claude-sonnet-4 for cost calculations
+    description: Session tracker defaults to claude-sonnet-5-5 for cost calculations
     tags:
       - pricing
       - session
     anchors:
-      - src/utils/session-tracker.ts:170-170
+      - src/utils/session-tracker.ts:227-227
     applies-to:
       - '#SessionTracker'
     enforcement: |
-      createNewSession() sets model to 'claude-sonnet-4' by default.
+      createNewSession() sets model to 'claude-sonnet-5-5' by default.
       The model can be changed via setModel() which triggers cost
       recalculation.
   token-estimation-3.5-chars:
@@ -663,16 +663,17 @@ aspects:
       estimateTokens() uses Math.ceil(len / 3.5). This is an approximation
       that slightly overestimates to provide conservative cost tracking.
   model-pricing-table:
-    description: Three Claude models with fixed per-1M-token pricing for cost estimation
+    description: Four Claude models with fixed per-1M-token pricing for cost estimation
     tags:
       - pricing
     anchors:
-      - src/utils/session-tracker.ts:19-23
+      - src/utils/session-tracker.ts:22-27
     applies-to:
       - '#SessionTracker'
     enforcement: |
-      MODEL_PRICING defines three models: claude-opus-4 ($15/$75),
-      claude-sonnet-4 ($3/$15), claude-haiku-3.5 ($0.80/$4.00).
+      MODEL_PRICING defines four models: claude-fable-5-2 ($8/$40),
+      claude-opus-5-5 ($4/$20), claude-sonnet-5-5 ($2/$10),
+      claude-haiku-5-5 ($0.10/$0.50).
       All costs are per 1M tokens (input/output). Updating these
       values requires a code change.
   handoff-threshold-levels:
@@ -1059,19 +1060,18 @@ aspects:
       security 3K-15K, reviewer 2K-10K, builder 10K-50K, tester 5K-20K.
       Used by plan mode to estimate total orchestration cost.
   orchestration-cost-pricing:
-    description: Orchestration cost preview uses its own pricing table (opus $15/$75, sonnet $3/$15, haiku $0.25/$1.25)
+    description: Orchestration cost preview uses its own pricing table (fable $8/$40, opus $4/$20, sonnet $2/$10, haiku $0.10/$0.50)
     tags:
       - orchestration
       - pricing
     anchors:
-      - src/tools/orchestration.ts:1073-1077
+      - src/tools/orchestration.ts:2552-2557
     applies-to:
       - '#OrchestrationTools'
     enforcement: |
       MODEL_PRICING in orchestration.ts defines per-1M-token costs:
-      opus (15/75), sonnet (3/15), haiku (0.25/1.25). Note that haiku
-      pricing differs from session-tracker.ts (0.80/4.00) because
-      orchestration uses the cheaper haiku tier for cost estimates.
+      fable (8/40), opus (4/20), sonnet (2/10), haiku (0.10/0.50). The
+      figures match session-tracker.ts and the CLI's agent-provider.ts.
   builder-fresh-context-principle:
     description: Builder agents must never carry assumptions from previous tasks — each runs in a clean context
     tags:
@@ -1182,20 +1182,20 @@ aspects:
       - search
       - safety
     anchors:
-      - src/tools/index.ts:425-425
+      - src/utils/ledger-slice.ts:182-182
     applies-to:
       - '#CoreTools'
     enforcement: |
-      paradigm_ripple computes maxDepth as Math.min(Math.max(depth || 2, 1), 5).
-      Default is 2. This prevents unbounded traversal (>5 levels) and
-      ensures at least 1 level of analysis.
+      buildLedgerSlice (the builder behind paradigm_ripple) computes maxDepth as
+      Math.min(Math.max(Math.trunc(depth || 3), 1), 5). Default is 3. This prevents
+      unbounded traversal (>5 levels) and ensures at least 1 level of analysis.
   reindex-11-stage-pipeline:
-    description: Reindex rebuilds artifacts in 11 steps — scan-index.json, navigator.yaml, flow-index.json, aspect-graph.db, lore links, persona index, protocol index, integrity check, component anchors, purpose health, cross-file validation
+    description: Reindex rebuilds artifacts in 12 steps — scan-index.json, navigator.yaml, flow-index.json, import-edges.json, aspect-graph.db, lore links, persona index, protocol index, integrity check, component anchors, purpose health, cross-file validation
     tags:
       - reindex
       - pipeline
     anchors:
-      - src/tools/reindex.ts:229-492
+      - src/tools/reindex.ts:256-543
     applies-to:
       - '#ReindexTools'
     enforcement: |

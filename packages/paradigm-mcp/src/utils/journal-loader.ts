@@ -12,6 +12,60 @@ import * as yaml from 'js-yaml';
 import type { JournalEntry, JournalFilter, JournalTrigger } from '../types/knowledge-streams.js';
 import { writeUniqueRecord } from './unique-record.js';
 import { stampProvenance } from './provenance.js';
+import { isExternalEntry } from './notebook-rank.js';
+
+type JournalProvenanceInput = NonNullable<JournalEntry['provenance']>;
+
+/**
+ * Validate the provenance envelope a caller hands to `paradigm_journal record`.
+ * The schema's enum is text only, so this is the check: `source` must be a
+ * string, `trust` one of certified | provisional | external, `sourceSet` a list
+ * of strings. Any spelling of external (`External`, `"external "`, a one-item
+ * list) is stored as the exact string, so every reader sees the same mark.
+ * Unknown keys are dropped. Returns an error for an envelope that cannot be read.
+ */
+export function normalizeJournalProvenance(
+  raw: unknown,
+): { provenance?: JournalProvenanceInput; error?: string } {
+  if (raw === undefined || raw === null) return {};
+  if (typeof raw !== 'object' || Array.isArray(raw)) return { error: 'provenance must be an object' };
+  const r = raw as { source?: unknown; trust?: unknown; sourceSet?: unknown };
+  const external = (v: unknown) => isExternalEntry({ provenance: { source: v } });
+  const out: JournalProvenanceInput = {};
+  if (r.source !== undefined && r.source !== null) {
+    if (external(r.source)) out.source = 'external';
+    else if (typeof r.source === 'string' && r.source.trim()) out.source = r.source.trim();
+    else return { error: 'provenance.source must be a non-empty string' };
+  }
+  if (r.trust !== undefined && r.trust !== null) {
+    const t = typeof r.trust === 'string' ? r.trust.trim().toLowerCase() : '';
+    if (external(r.trust)) out.trust = 'external';
+    else if (t === 'certified' || t === 'provisional') out.trust = t;
+    else return { error: 'provenance.trust must be one of certified, provisional, external' };
+  }
+  if (r.sourceSet !== undefined && r.sourceSet !== null) {
+    if (!Array.isArray(r.sourceSet) || r.sourceSet.some(s => typeof s !== 'string')) {
+      return { error: 'provenance.sourceSet must be a list of strings' };
+    }
+    out.sourceSet = r.sourceSet as string[];
+  }
+  return Object.keys(out).length > 0 ? { provenance: out } : {};
+}
+
+/**
+ * Confidence ceiling for an external (foraged) journal candidate, by the
+ * source tier its tags declare: `tier:A` 0.6, `tier:B` 0.45, anything else
+ * (tier C, or no tier tag) 0.3. Mixed tier tags take the lowest ceiling.
+ * Source prestige sets the ceiling, never the trust tier.
+ */
+export function externalConfidenceCap(tags: unknown): number {
+  const tiers = new Set(
+    (Array.isArray(tags) ? tags : []).map(t => String(t).trim().toLowerCase()).filter(t => t.startsWith('tier:')),
+  );
+  if (tiers.size === 1 && tiers.has('tier:a')) return 0.6;
+  if (tiers.size > 0 && [...tiers].every(t => t === 'tier:a' || t === 'tier:b')) return 0.45;
+  return 0.3;
+}
 
 // ────────────────────────────────────────────────────────
 // Helpers

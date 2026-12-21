@@ -1,24 +1,19 @@
 /**
- * Ripple MCP Tool — Standalone impact analysis for Paradigm symbols
+ * Ripple MCP Tool: impact analysis for a Paradigm symbol.
  *
- * Extracted from the inline handler in tools/index.ts and enhanced with:
- * - Configurable BFS depth (default 3, max 5)
- * - Affected flows ($) and gates (^) surfacing
- * - Impact severity classification
- * - Suggested review scope
- * - Aspect graph integration (when available)
- * - Workspace cross-project impact
+ * The answer is the ledger slice (utils/ledger-slice.ts: recorded edges,
+ * edges derived from imports, importers, traps and checks) plus what only
+ * this tool adds: affected flows ($) and gates (^), personas, university
+ * content and workspace impact. It carries no description unless asked
+ * (includeDescription), and it never reads a missing edge as evidence: with
+ * no edges recorded or derived, impact is "unknown".
  *
  * Registered as a core-tier tool (always available).
  */
 
 import type { ProjectContext } from '../utils/index-loader.js';
-import {
-  resolveSymbol,
-  getReferencesTo,
-  getReferencesFrom,
-  getSymbolsByType,
-} from '@a-company/premise-core';
+import { getSymbolsByType } from '@a-company/premise-core';
+import { buildLedgerSlice, formatLedgerJson, type LedgerImpact } from '../utils/ledger-slice.js';
 import { grepForReferences } from './fallback-grep.js';
 import { loadFlowIndex, getFlowImpactSummary } from '../utils/flow-loader.js';
 import { getAffectedPersonas } from '../utils/personas-loader.js';
@@ -36,7 +31,7 @@ export function getRippleToolsList(): ToolDefinition[] {
     {
       name: 'paradigm_ripple',
       description:
-        'IMPORTANT: Call BEFORE modifying any symbol to understand impact. Shows what depends on it directly and indirectly, helping you avoid breaking changes. Returns direct and indirect dependents with file paths and dependency depth. ~300 tokens.',
+        'IMPORTANT: Call BEFORE modifying any symbol to understand impact. Returns its direct and indirect dependents (recorded in .purpose files and derived from TS/JS imports), the files that import it, and its traps and checks. edgeStatus says where the edges came from; impact "unknown" means none were recorded or derived, which is not evidence that nothing depends on it. Lists are capped and summary has the full counts. No description unless includeDescription is true. Usually 250 to 1,000 tokens.',
       inputSchema: {
         type: 'object',
         properties: {
@@ -47,6 +42,10 @@ export function getRippleToolsList(): ToolDefinition[] {
           depth: {
             type: 'number',
             description: 'How many hops to traverse (default: 3, max: 5)',
+          },
+          includeDescription: {
+            type: 'boolean',
+            description: "Also return the symbol's own description (default: false). Descriptions can be long.",
           },
           includeWorkspace: {
             type: 'boolean',
@@ -85,29 +84,27 @@ export async function handleRippleTool(
     symbol,
     depth = 3,
     includeWorkspace = false,
+    includeDescription = false,
     response_format: responseFormat,
   } = args as {
     symbol: string;
     depth?: number;
     includeWorkspace?: boolean;
+    includeDescription?: boolean;
     response_format?: 'concise' | 'detailed';
   };
 
-  const { entry, candidates } = resolveSymbol(ctx.index, symbol);
+  const built = buildLedgerSlice(ctx, { symbol }, { depth, includeDescription: includeDescription === true });
 
   // ── Ambiguous bare/case-folded name: make the caller pick ────────
-  if (!entry && candidates.length > 1) {
-    const text = JSON.stringify(
-      { error: 'Ambiguous symbol', symbol, candidates: candidates.map((c) => c.symbol) },
-      null,
-      2,
-    );
+  if (!built.ok && built.reason === 'ambiguous') {
+    const text = JSON.stringify({ error: 'Ambiguous symbol', symbol, candidates: built.candidates }, null, 2);
     trackToolCall(text.length, name);
     return { handled: true, text };
   }
 
   // ── Fallback: grep when symbol is not indexed ────────
-  if (!entry) {
+  if (!built.ok) {
     const text = buildGrepFallback(ctx.rootDir, symbol);
     trackToolCall(text.length, name);
     return { handled: true, text };
@@ -115,60 +112,10 @@ export async function handleRippleTool(
 
   // Everything below keys on the canonical symbol string, so "Foo" / "foo"
   // inputs traverse the same graph as "#foo".
-  const canonical = entry.symbol;
-
-  // ── BFS traversal with depth limit ──────────────────
-  const maxDepth = Math.min(Math.max(depth || 3, 1), 5);
-
-  const directDeps = getReferencesTo(ctx.index, canonical);
-
-  const visited = new Set<string>([canonical]);
-  const indirectByLevel: Map<number, string[]> = new Map();
-
-  function collectIndirect(symbols: string[], currentDepth: number) {
-    if (currentDepth >= maxDepth) return;
-
-    const nextLevel: string[] = [];
-    for (const sym of symbols) {
-      if (visited.has(sym)) continue;
-      visited.add(sym);
-
-      const refs = getReferencesTo(ctx.index, sym);
-      for (const ref of refs) {
-        if (!visited.has(ref.symbol)) {
-          nextLevel.push(ref.symbol);
-        }
-      }
-    }
-
-    if (nextLevel.length > 0) {
-      indirectByLevel.set(currentDepth + 1, nextLevel);
-      collectIndirect(nextLevel, currentDepth + 1);
-    }
-  }
-
-  collectIndirect(
-    directDeps.map((d) => d.symbol),
-    1,
-  );
-
-  // Flatten all indirect deps (excluding direct and self)
-  const allIndirectDeps = new Set<string>();
-  for (const [, syms] of indirectByLevel) {
-    for (const s of syms) {
-      if (s !== canonical && !directDeps.find((d) => d.symbol === s)) {
-        allIndirectDeps.add(s);
-      }
-    }
-  }
-
-  // What this symbol depends on
-  const dependsOn = getReferencesFrom(ctx.index, canonical);
-
-  const totalAffected = directDeps.length + allIndirectDeps.size;
-  let impact: 'low' | 'medium' | 'high' = 'low';
-  if (totalAffected > 10) impact = 'high';
-  else if (totalAffected > 3) impact = 'medium';
+  const slice = built.slice;
+  const canonical = slice.symbol;
+  let impact: LedgerImpact = slice.impact;
+  const directSymbols = slice.analysis.directlyAffected.map((d) => d.symbol);
 
   // ── Affected flows ($) ──────────────────────────────
   const flowIndex = await loadFlowIndex(ctx.rootDir);
@@ -185,9 +132,10 @@ export async function handleRippleTool(
   if (flowIndex) {
     const flowSummary = getFlowImpactSummary(flowIndex, canonical);
     if (flowSummary.totalFlows > 0) {
+      // "unknown" stays unknown: a flow naming the symbol does not say what imports it.
       if (flowSummary.impactLevel === 'high' && impact === 'low') {
         impact = 'medium';
-      } else if (flowSummary.impactLevel === 'high') {
+      } else if (flowSummary.impactLevel === 'high' && impact !== 'unknown') {
         impact = 'high';
       }
 
@@ -207,81 +155,32 @@ export async function handleRippleTool(
   }
 
   // ── Affected gates (^) ──────────────────────────────
-  const allAffectedSymbols = new Set<string>([
-    canonical,
-    ...directDeps.map((d) => d.symbol),
-    ...allIndirectDeps,
-  ]);
+  const allAffectedSymbols = new Set<string>([canonical, ...directSymbols, ...slice.analysis.indirectlyAffected]);
 
-  const affectedGates: Array<{ gate: string; description?: string }> = [];
+  const affectedGates: Array<{ gate: string }> = [];
   try {
-    const gateSymbols = getSymbolsByType(ctx.index, 'gate');
-    for (const gs of gateSymbols) {
-      if (allAffectedSymbols.has(gs.symbol)) {
-        affectedGates.push({
-          gate: gs.symbol,
-          description: gs.description,
-        });
-      }
-    }
-    // Also check if any direct/indirect dep references a gate
-    for (const dep of directDeps) {
-      if (dep.type === 'gate' && !affectedGates.find((g) => g.gate === dep.symbol)) {
-        affectedGates.push({ gate: dep.symbol, description: dep.description });
-      }
+    for (const gs of getSymbolsByType(ctx.index, 'gate')) {
+      if (allAffectedSymbols.has(gs.symbol)) affectedGates.push({ gate: gs.symbol });
     }
   } catch {
     // Gate check is non-fatal
   }
 
   // ── Build response ──────────────────────────────────
-  const response: Record<string, unknown> = {
-    symbol: entry.symbol,
-    type: entry.type,
-    description: entry.description,
-    depth: maxDepth,
-    impact,
-    analysis: {
-      directlyAffected: directDeps.map((d) => ({
-        symbol: d.symbol,
-        type: d.type,
-        description: d.description,
-      })),
-      indirectlyAffected: Array.from(allIndirectDeps),
-      indirectByLevel: Object.fromEntries(indirectByLevel),
-      dependsOn: dependsOn.map((d) => ({
-        symbol: d.symbol,
-        type: d.type,
-      })),
-    },
-    summary: {
-      directCount: directDeps.length,
-      indirectCount: allIndirectDeps.size,
-      totalAffected,
-      dependsOnCount: dependsOn.length,
-      levelsAnalyzed: maxDepth,
-    },
-    recommendation: buildRecommendation(impact),
-  };
+  // The ledger slice (utils/ledger-slice.ts) is the answer; flows, gates,
+  // personas, university content and workspace impact are added to it here.
+  const { reviewScope: sliceScope, ...rest } = slice;
+  const response: Record<string, unknown> = { ...rest, impact };
 
-  // Add flow impact if present
   if (flowImpact) {
     response.affectedFlows = flowImpact;
   }
 
-  // Add affected gates if present
   if (affectedGates.length > 0) {
     response.affectedGates = affectedGates;
   }
 
-  // Suggested review scope
-  response.suggestedReviewScope = buildReviewScope(
-    impact,
-    directDeps.length,
-    allIndirectDeps.size,
-    affectedGates.length,
-    flowImpact?.totalFlows ?? 0,
-  );
+  response.reviewScope = buildReviewScope(sliceScope, impact, affectedGates.length, flowImpact?.totalFlows ?? 0);
 
   // ── Affected personas (non-fatal) ───────────────────
   try {
@@ -321,7 +220,6 @@ export async function handleRippleTool(
           references: r.references.map((ref) => ({
             symbol: ref.symbol,
             type: ref.type,
-            description: ref.description,
           })),
         })),
       };
@@ -340,12 +238,13 @@ export async function handleRippleTool(
     responseFormat === 'concise'
       ? {
           symbol: response.symbol,
+          edgeStatus: response.edgeStatus,
           impact: response.impact,
           summary: response.summary,
         }
       : response;
 
-  const text = JSON.stringify(output, null, 2);
+  const text = formatLedgerJson(output);
   trackToolCall(text.length, name);
   return { handled: true, text };
 }
@@ -410,33 +309,12 @@ function buildGrepFallback(rootDir: string, symbol: string): string {
   );
 }
 
-function buildRecommendation(impact: 'low' | 'medium' | 'high'): string {
-  switch (impact) {
-    case 'high':
-      return 'High impact change - review all affected symbols carefully before modifying';
-    case 'medium':
-      return 'Moderate impact - check direct dependencies for breaking changes';
-    case 'low':
-      return 'Low impact - safe to modify with standard review';
-  }
-}
-
-function buildReviewScope(
-  impact: 'low' | 'medium' | 'high',
-  directCount: number,
-  indirectCount: number,
-  gateCount: number,
-  flowCount: number,
-): string[] {
-  const scope: string[] = [];
-
-  if (directCount > 0) {
-    scope.push(`Review ${directCount} direct dependent(s) for breaking changes`);
-  }
-
-  if (indirectCount > 0) {
-    scope.push(`Scan ${indirectCount} indirect dependent(s) for cascading effects`);
-  }
+/**
+ * The slice's own lines (dependents, importer counts, the "unknown" notice)
+ * plus what this tool adds: gates, flows and the test advice for the impact.
+ */
+function buildReviewScope(sliceScope: readonly string[], impact: LedgerImpact, gateCount: number, flowCount: number): string[] {
+  const scope = [...sliceScope];
 
   if (gateCount > 0) {
     scope.push(`Verify ${gateCount} affected gate(s) still enforce correct auth/access`);
@@ -450,10 +328,6 @@ function buildReviewScope(
     scope.push('Consider running full test suite before merging');
   } else if (impact === 'medium') {
     scope.push('Run targeted tests for affected components');
-  }
-
-  if (scope.length === 0) {
-    scope.push('No downstream dependents detected - safe to proceed');
   }
 
   return scope;

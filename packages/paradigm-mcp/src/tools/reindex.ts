@@ -27,6 +27,7 @@ import {
 } from '../utils/consistency-tracker.js';
 import { isStrictMode } from '../utils/strict-mode.js';
 import { log } from '../utils/mcp-logger.js';
+import { rebuildImportEdges } from '../utils/import-edges-store.js';
 import {
   checkIntegrity,
   checkComponentAnchors,
@@ -128,6 +129,14 @@ export function summarizeRebuild(result: RebuildResult): Record<string, unknown>
       syllabiNeedingRatification: result.syllabusHealth.stale + result.syllabusHealth.broken + result.syllabusHealth.expired,
     } : {}),
     ...(result.scenarioHealth ? { scenarios: result.scenarioHealth.total } : {}),
+    ...(result.importEdgeStats ? {
+      importEdges: {
+        files: result.importEdgeStats.files,
+        resolved: result.importEdgeStats.resolved,
+        unresolved: result.importEdgeStats.unresolved,
+        ms: result.importEdgeStats.ms,
+      },
+    } : {}),
     ...(issues > 0 ? { issues } : {}),
     ...(parseFailures.length > 0 ? { purposeParseFailures: parseFailures } : {}),
     ...(danglingCount > 0 ? { danglingCount } : {}),
@@ -200,6 +209,8 @@ export interface RebuildResult {
   flowCount: number;
   /** Personas indexed into .paradigm/personas/index.yaml */
   personaCount?: number;
+  /** #import-edges scan written to .paradigm/import-edges.json; `reread` is the files read this run. */
+  importEdgeStats?: { files: number; imports: number; resolved: number; unresolved: number; external: number; ms: number; reread: number };
   aspectGraphStats?: {
     aspects: number;
     anchors: number;
@@ -310,6 +321,19 @@ export async function rebuildStaticFiles(
     fs.writeFileSync(flowIndexPath, JSON.stringify(flowIndex, null, 2), 'utf8');
     filesWritten.push('.paradigm/flow-index.json');
     flowCount = Object.keys(flowIndex.flows).length;
+  }
+
+  // 4b. Import edges (#import-edges): the TS/JS import scan the ledger slice
+  //     derives edges from. Warm after the first run. Non-fatal.
+  let importEdgeStats: RebuildResult['importEdgeStats'];
+  try {
+    const build = rebuildImportEdges(rootDir);
+    importEdgeStats = { ...build.data.stats, reread: build.reread };
+    filesWritten.push('.paradigm/import-edges.json');
+  } catch (e) {
+    log.component('#reindex').warn('Import edge scan failed; derived edges are unavailable', {
+      error: (e as Error)?.message ?? String(e),
+    });
   }
 
   // 5. Build aspect-graph.db (SQLite graph of aspects, anchors, edges, lore)
@@ -514,6 +538,7 @@ export async function rebuildStaticFiles(
     ...(purposeHealth ? { purposeHealth } : {}),
     ...(crossFileIssues !== undefined ? { crossFileIssues } : {}),
     ...(purposeParseFailures.length > 0 ? { purposeParseFailures } : {}),
+    ...(importEdgeStats ? { importEdgeStats } : {}),
   };
 }
 

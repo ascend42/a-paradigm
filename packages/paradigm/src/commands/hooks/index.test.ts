@@ -136,6 +136,115 @@ describe('hooksInstallCommand - Claude Code', () => {
   });
 });
 
+describe('hooksInstallCommand - Claude Code 8.5 migration', () => {
+  const OLD_TEAM_GATE = '#!/bin/sh\n# Paradigm Claude Code PreToolUse — Team Edit Gate (advisory tier)\necho "[paradigm] Source edit without team orchestration this session." >&2\nexit 0\n';
+  const OLD_PROMPT_GATE = '#!/bin/sh\n# Paradigm Claude Code UserPromptSubmit — Team Invocation Gate (advisory tier)\necho "[paradigm] This task looks orchestration-eligible"\nexit 0\n';
+  const OLD_DELEGATION = '#!/bin/sh\n# Paradigm Claude Code PostToolUse — Agent delegation credit (!delegation-recorded)\nexit 0\n';
+  const hookCmd = (name: string, timeout = 5) => ({ type: 'command', command: `bash "$CLAUDE_PROJECT_DIR/.claude/hooks/${name}"`, timeout });
+
+  /** A project as 8.4 left it: old scripts, a Write|Edit team gate, the prompt gate beside the user's own hooks. */
+  function install84(): { hooksDir: string; settingsPath: string } {
+    const hooksDir = path.join(rootDir, '.claude', 'hooks');
+    fs.mkdirSync(hooksDir, { recursive: true });
+    fs.writeFileSync(path.join(hooksDir, 'paradigm-team-gate.sh'), OLD_TEAM_GATE);
+    fs.writeFileSync(path.join(hooksDir, 'paradigm-prompt-gate.sh'), OLD_PROMPT_GATE);
+    fs.writeFileSync(path.join(hooksDir, 'paradigm-delegation.sh'), OLD_DELEGATION);
+    fs.writeFileSync(path.join(hooksDir, 'paradigm-stop.sh'), '#!/bin/sh\n# Paradigm Claude Code Stop Hook\n# old\nexit 0\n');
+    const settingsPath = path.join(rootDir, '.claude', 'settings.json');
+    fs.writeFileSync(settingsPath, JSON.stringify({
+      hooks: {
+        PreToolUse: [
+          { matcher: 'Write|Edit', hooks: [hookCmd('paradigm-team-gate.sh')] },
+          { matcher: 'Write|Edit', hooks: [{ type: 'command', command: 'my-own-lint.sh' }] },
+        ],
+        UserPromptSubmit: [
+          { hooks: [hookCmd('paradigm-prompt-gate.sh')] },
+          { hooks: [{ type: 'command', command: 'my-own-prompt-hook.sh' }] },
+          { hooks: [hookCmd('paradigm-prompt-gate.sh'), { type: 'command', command: 'shares-an-entry.sh' }] },
+        ],
+      },
+    }, null, 2));
+    return { hooksDir, settingsPath };
+  }
+
+  it('rewrites the team gate, prompt gate and delegation scripts in place, without --force', async () => {
+    const { hooksDir } = install84();
+    const { hooksInstallCommand } = await importHooks();
+    const { CLAUDE_CODE_TEAM_GATE_HOOK, CLAUDE_CODE_PROMPT_GATE_HOOK, CLAUDE_CODE_DELEGATION_HOOK } = await import('./generated-hooks.js');
+    await hooksInstallCommand({ claudeCode: true });
+
+    expect(fs.readFileSync(path.join(hooksDir, 'paradigm-team-gate.sh'), 'utf8')).toBe(CLAUDE_CODE_TEAM_GATE_HOOK);
+    expect(fs.readFileSync(path.join(hooksDir, 'paradigm-prompt-gate.sh'), 'utf8')).toBe(CLAUDE_CODE_PROMPT_GATE_HOOK);
+    expect(fs.readFileSync(path.join(hooksDir, 'paradigm-delegation.sh'), 'utf8')).toBe(CLAUDE_CODE_DELEGATION_HOOK);
+    expectExecutable(path.join(hooksDir, 'paradigm-team-gate.sh'));
+    // the shipped prompt gate is a no-op: it reads stdin and prints nothing
+    expect(CLAUDE_CODE_PROMPT_GATE_HOOK).not.toMatch(/\becho\b|\bprintf\b|_pm_/);
+    expect(CLAUDE_CODE_TEAM_GATE_HOOK).toContain('internal ledger-slice');
+    expect(CLAUDE_CODE_TEAM_GATE_HOOK).not.toMatch(/>&2/);
+    // any other existing script still needs --force, as before
+    expect(fs.readFileSync(path.join(hooksDir, 'paradigm-stop.sh'), 'utf8')).toContain('# old');
+  });
+
+  it('leaves a same-named script Paradigm did not write, and does not install the retired prompt gate afresh', async () => {
+    const hooksDir = path.join(rootDir, '.claude', 'hooks');
+    fs.mkdirSync(hooksDir, { recursive: true });
+    fs.writeFileSync(path.join(hooksDir, 'paradigm-team-gate.sh'), '#!/bin/sh\n# mine\nexit 0\n');
+    const { hooksInstallCommand } = await importHooks();
+    await hooksInstallCommand({ claudeCode: true });
+    expect(fs.readFileSync(path.join(hooksDir, 'paradigm-team-gate.sh'), 'utf8')).toBe('#!/bin/sh\n# mine\nexit 0\n');
+    expect(fs.existsSync(path.join(hooksDir, 'paradigm-prompt-gate.sh'))).toBe(false);
+    const settings = JSON.parse(fs.readFileSync(path.join(rootDir, '.claude', 'settings.json'), 'utf8'));
+    expect(settings.hooks.UserPromptSubmit).toBeUndefined();
+  });
+
+  it('removes the prompt-gate settings entry, keeps every other one, and upgrades the team-gate matcher in place', async () => {
+    const { settingsPath } = install84();
+    const { hooksInstallCommand, TEAM_GATE_MATCHER } = await importHooks();
+    await hooksInstallCommand({ claudeCode: true });
+    await hooksInstallCommand({ claudeCode: true }); // idempotent
+
+    const settings = JSON.parse(fs.readFileSync(settingsPath, 'utf8'));
+    expect(JSON.stringify(settings.hooks.UserPromptSubmit)).not.toContain('paradigm-prompt-gate.sh');
+    expect(settings.hooks.UserPromptSubmit).toEqual([
+      { hooks: [{ type: 'command', command: 'my-own-prompt-hook.sh' }] },
+      { hooks: [{ type: 'command', command: 'shares-an-entry.sh' }] },
+    ]);
+    const pre = settings.hooks.PreToolUse as Array<{ matcher: string; hooks: Array<{ command: string }> }>;
+    const gates = pre.filter((h) => JSON.stringify(h).includes('paradigm-team-gate.sh'));
+    expect(gates).toHaveLength(1);
+    expect(TEAM_GATE_MATCHER).toBe('Write|Edit|MultiEdit|NotebookEdit');
+    expect(gates[0].matcher).toBe(TEAM_GATE_MATCHER);
+    expect(pre[0]).toBe(gates[0]); // in place: same position
+    expect(pre.find((h) => JSON.stringify(h).includes('my-own-lint.sh'))?.matcher).toBe('Write|Edit');
+  });
+
+  it('a fresh install registers the team gate on all four edit tools and no UserPromptSubmit hook', async () => {
+    const { hooksInstallCommand, TEAM_GATE_MATCHER } = await importHooks();
+    await hooksInstallCommand({ claudeCode: true });
+    const settings = JSON.parse(fs.readFileSync(path.join(rootDir, '.claude', 'settings.json'), 'utf8'));
+    const gate = (settings.hooks.PreToolUse as Array<{ matcher: string }>).find((h) => JSON.stringify(h).includes('paradigm-team-gate.sh'));
+    expect(gate?.matcher).toBe(TEAM_GATE_MATCHER);
+    expect(settings.hooks.UserPromptSubmit).toBeUndefined();
+  });
+
+  it('claudeHookMigrationState names what a pre-8.5 install still needs (shared with doctor), and install clears it', async () => {
+    const { hooksInstallCommand, claudeHookMigrationState } = await importHooks();
+    expect(claudeHookMigrationState(rootDir)).toEqual({ promptGateInSettings: false, teamGateOutdated: false, teamGateMatcherOutdated: false });
+    install84();
+    expect(claudeHookMigrationState(rootDir)).toEqual({ promptGateInSettings: true, teamGateOutdated: true, teamGateMatcherOutdated: true });
+    await hooksInstallCommand({ claudeCode: true });
+    expect(claudeHookMigrationState(rootDir)).toEqual({ promptGateInSettings: false, teamGateOutdated: false, teamGateMatcherOutdated: false });
+  });
+
+  it('the plugin hooks.json has no UserPromptSubmit block and the widened team-gate matcher', () => {
+    const here = path.dirname(fileURLToPath(import.meta.url));
+    const pluginHooks = JSON.parse(fs.readFileSync(path.resolve(here, '..', '..', '..', '..', '..', 'plugins', 'paradigm', 'hooks', 'hooks.json'), 'utf8'));
+    expect(pluginHooks.hooks.UserPromptSubmit).toBeUndefined();
+    const gate = (pluginHooks.hooks.PreToolUse as Array<{ matcher: string }>).find((h) => JSON.stringify(h).includes('paradigm-team-gate.sh'));
+    expect(gate?.matcher).toBe('Write|Edit|MultiEdit|NotebookEdit');
+  });
+});
+
 describe('hooksInstallCommand - Cursor', () => {
   it('creates .cursor/hooks.json', async () => {
     const { hooksInstallCommand } = await importHooks();

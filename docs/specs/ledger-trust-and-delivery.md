@@ -431,7 +431,18 @@ Amendments:
 3. **Once-marker (item 2).** `_pm_once` keys on `session_id` alone (`paradigm-resolve.sh:182-184`), so the `ledger-pushed` marker must include `agent_id`, or a parent and its subagent share one push.
 4. **M2 repo.** a-gnomon is the repo for past-commit recall. 77.9% of the source files in a-paradigm's last 300 commits left with the Gnomon split.
 5. **Re-runs** pass `--sample-from` the baseline file, so a new component does not shift the sample.
-6. **Item 6 as built.** `shift-recommendations.ts:36` is a defaults table, not a type site, and was left alone. A third id-to-tier mapper in `team/loader.ts` was patched. Fable is unpriced in `MODEL_PRICING` pending a ruling on refreshing the whole table.
+6. **Item 6 as built.** `shift-recommendations.ts:36` is a defaults table, not a type site, and was left alone. A third id-to-tier mapper in `team/loader.ts` was patched. The founder then ruled that the whole price and id table be refreshed: all four tiers now carry the documented current prices (Fable 5.2 $8/$40, Opus 5.5 $4/$20, Sonnet 5.5 $2/$10, Haiku 5.5 $0.10/$0.50 per million tokens, read 2026-12-21) and current model ids, and `MODEL_PRICING` is non-null again. Left alone and listed for a later pass: Cursor's model names (`cursor-cli.ts:354-364`), the fallback catalogs and family regexes in `model-discovery.ts`, and old ids used as provenance labels.
+
+## Loid's review of slices 6 and 7 (2026-12-21)
+
+The full review is `.paradigm/research/loid-review-ledger-slices-6-7-2026-12-21.md`. Where it differs from items 2 and 5 above, the review governs. In short:
+
+- **Tier map.** `journal-auto-promote` is seeded (a legacy rule that measured nothing). `lore` is earned only when its `loreEntryId` starts with `LJ-`. Missing confidence reads as 0.5; any entry under 0.5 sorts after all others. Confidence orders the earned tier only; founder and seeded order by matched task concepts, then `created`. Neither `lastAppliedAt` nor `updated` is a sort key, since delivery stamps both and would feed itself.
+- **`appliedCount` is not widened.** It rises only when a snippet is placed in an agent prompt under an `orchestrationId`, once per entry per orchestration, on both orchestration paths and the advocate path. The tool path writes a receipt row and never the entry file. `appliedVia` is dropped. This replaces "counts every delivery path": tool-path counting would exempt entries from silence decay and could never be attributed a break.
+- **`external` entries are excluded** before ranking on every path; nothing enforces this today. The same drop applies to injected journal insights, and auto-promotion refuses an external journal entry.
+- **Counter writes miss 158 of 418 entries** whose filename differs from their id (`notebook-loader.ts:521`, `:592` against the loader at `:176`). Writers must use the path the entry was loaded from.
+- **Hook reminder text and funnel fields** as the review gives them: the reworded reminder, `agent_type` in place of `subagent`, `owner`, `session` on delegation and bypass rows, per-session bypass de-duplication, and the funnel summary counting credited delegations.
+- **A limit on what 8.5 can show.** Notebook entries reach agents only through `paradigm_orchestrate_inline`, which has barely run in three months on the founder's machine (375 delegations against 2 orchestrations in 30 days). Slice 7 fixes the ranking; delivering notebooks on the Agent-tool path is not in this version. The push is judged by the handoff test, not by invocation rate.
 
 ## File plan
 
@@ -483,7 +494,9 @@ Each ships on its own. Slices 1, 2, 3 and 7 can run in parallel after slice 0.
 - Question 1: the slice is pushed on the first source edit only (cap 1), then measured.
 - Question 2: the description warning is at 4,000 characters.
 - Question 6: `manual` entries are seeded, the lowest tier. Loid still reviews the tier map before slice 7.
-- Slices 0, 1 and 2 are approved to start. Questions 3, 4, 5 and 7 are not yet answered.
+- Question 5: refresh the whole price and model id table to the current lineup (done; see amendment 6).
+- Slices 0 to 7 are approved. Questions 3, 4 and 7 are not yet answered.
+- One pull request for the whole arc, opened when it is all ready, with the version update on it.
 
 ## Not in this version
 

@@ -304,9 +304,11 @@ async function handleCaptainBrief(
   if (depth !== 'quick' && symbolsToRipple.length > 0) {
     for (const sym of symbolsToRipple) {
       try {
+        // The detailed answer: the brief needs the dependents' names, the
+        // flows and the gates, and the concise answer carries only counts.
         const rippleResponse = await handleRippleTool(
           'paradigm_ripple',
-          { symbol: sym.id, depth: 2, response_format: 'concise' },
+          { symbol: sym.id, depth: 2 },
           ctx,
         );
         if (rippleResponse.handled) {
@@ -1033,8 +1035,9 @@ async function rippleScoreFor(task: Task, ctx: ProjectContext): Promise<{ score:
       );
       if (rippleResponse.handled) {
         const rd = JSON.parse(rippleResponse.text);
-        const direct = rd.analysis?.directlyAffected?.length ?? 0;
-        const indirect = rd.analysis?.indirectlyAffected?.length ?? 0;
+        // The concise answer is { symbol, edgeStatus, impact, summary }.
+        const direct = rd.summary?.directCount ?? 0;
+        const indirect = rd.summary?.indirectCount ?? 0;
         score += direct * 2 + indirect;
         if (rd.impact === 'high' && !fragile.includes(sym)) fragile.push(sym);
       }

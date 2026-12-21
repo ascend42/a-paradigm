@@ -30,6 +30,7 @@ import { loadDataPolicy, canObservePath } from './data-policy-loader.js';
 import { loadAllAgentProfiles, loadAgentProfile, saveAgentProfile, isAgentActive } from './agent-loader.js';
 import { loadJournalEntries } from './journal-loader.js';
 import { addNotebookEntry, normalizeConcept, notebookPrior } from './notebook-loader.js';
+import { hasExternalOrigin, isExternalEntry } from './notebook-rank.js';
 import { appendClassroomCertification } from './field-failures.js';
 import { deriveLessonEvidence, evidenceStrength, ledgerEvidenceResolver } from './lesson-evidence.js';
 import type { EvidenceStrength, NotebookEntry } from '../types/notebooks.js';
@@ -998,6 +999,30 @@ function detectLocalProject(rootDir: string): string {
   return path.basename(rootDir);
 }
 
+/**
+ * Provenance of a notebook entry promoted from a journal entry. A promoted
+ * entry is `source: 'lore'`; when the journal entry was external (a foraged
+ * candidate) the origin survives promotion as `origin: 'external'` plus its
+ * `sourceSet`. Never `trust: 'external'`, which would exclude the promoted
+ * entry from every prompt. `provenanceTier` holds such an entry in the seeded
+ * tier until its certification reads `survived`.
+ */
+function promotedProvenance(
+  entry: { id: string; tags?: string[]; provenance?: { source?: string; trust?: string; sourceSet?: string[] } },
+  agentId: string,
+): NotebookEntry['provenance'] {
+  const sourceSet = Array.isArray(entry.provenance?.sourceSet)
+    ? entry.provenance.sourceSet.filter((s): s is string => typeof s === 'string')
+    : [];
+  return {
+    source: 'lore',
+    loreEntryId: entry.id,
+    createdBy: agentId,
+    ...(isExternalEntry(entry) || hasExternalOrigin(entry) ? { origin: 'external' as const } : {}),
+    ...(sourceSet.length > 0 ? { sourceSet } : {}),
+  };
+}
+
 // ── Journal-to-Notebook Auto-Promotion ──
 
 /**
@@ -1036,6 +1061,7 @@ export function autoPromoteJournalEntries(
     transferable?: boolean;
     home?: LearningHome;
     home_source?: HomeSource;
+    provenance?: { source?: string; trust?: string; sourceSet?: string[] };
   }>;
 
   const promoted: Array<{ journalId: string; notebookId: string }> = [];
@@ -1044,6 +1070,11 @@ export function autoPromoteJournalEntries(
   for (const entry of journal) {
     // Skip already-promoted entries — no instrument row, no decision to record.
     if (entry.promoted_to_notebook) continue;
+
+    // External firewall: an external (foraged, study-hall) journal entry is
+    // never auto-promoted, whatever its confidence. It reaches a notebook only
+    // through the gated class review.
+    if (isExternalEntry(entry)) continue;
 
     // Derive concepts exactly the way the promotion writer does, so the prior
     // we measure is keyed on the same axis the entry would be stored under.
@@ -1113,11 +1144,7 @@ export function autoPromoteJournalEntries(
           // classifyNotebookScope spreads `tags`, so an undefined here would
           // throw — pass an explicit array (the journal tags, else empty).
           tags: entry.tags ?? [],
-          provenance: {
-            source: 'lore',
-            loreEntryId: entry.id,
-            createdBy: agentId,
-          },
+          provenance: promotedProvenance(entry, agentId),
           home,
           home_source: homeSource,
           ...lessonFields(entry as { cue?: unknown }),
@@ -1304,6 +1331,7 @@ export function gatedPromoteJournalEntry(
     home_source?: HomeSource;
     cue?: string;
     evidence?: unknown;
+    provenance?: { source?: string; trust?: string; sourceSet?: string[] };
   }>;
 
   const entry = journal.find(e => e.id === journalId);
@@ -1340,11 +1368,7 @@ export function gatedPromoteJournalEntry(
       confidence: entry.confidence_after ?? 0.5,
       concepts,
       tags: entry.tags ?? [],
-      provenance: {
-        source: 'lore',
-        loreEntryId: entry.id,
-        createdBy: agentId,
-      },
+      provenance: promotedProvenance(entry, agentId),
       home,
       home_source: homeSource,
       ...lessonFields(entry),

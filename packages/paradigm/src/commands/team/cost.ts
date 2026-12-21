@@ -10,7 +10,7 @@
 import * as path from 'path';
 import chalk from 'chalk';
 import { AuditLogger } from '../../core/audit-logger.js';
-import { formatCost, formatTokens } from '../../core/agent-provider.js';
+import { AGENT_MODELS, MODEL_PRICING, formatCost, formatTokens } from '../../core/agent-provider.js';
 
 // ============================================================================
 // Types
@@ -118,9 +118,11 @@ export async function teamCostCommand(
   // Pricing reference
   if (options.detailed) {
     console.log(chalk.cyan('  Model Pricing Reference:'));
-    console.log(chalk.gray('    opus:   $15.00 / $75.00 per 1M tokens (in/out)'));
-    console.log(chalk.gray('    sonnet: $3.00 / $15.00 per 1M tokens (in/out)'));
-    console.log(chalk.gray('    haiku:  $0.25 / $1.25 per 1M tokens (in/out)'));
+    for (const model of AGENT_MODELS) {
+      const price = MODEL_PRICING[model];
+      const label = `${model}:`.padEnd(7);
+      console.log(chalk.gray(`    ${label} $${price.input.toFixed(2)} / $${price.output.toFixed(2)} per 1M tokens (in/out)`));
+    }
     console.log();
   }
 

@@ -41,7 +41,11 @@ export const PURPOSE_PLACEHOLDER_MARKERS: readonly RegExp[] = Object.freeze([
 ]);
 
 const SYMBOL_COLLECTIONS = ['components', 'features', 'flows', 'gates', 'signals', 'aspects', 'states'] as const;
-const PATH_KEYS = ['path', 'paths', 'file', 'files', 'tests', 'test', 'anchors', 'source'] as const;
+/**
+ * The item keys whose values are paths. Exported as PURPOSE_PATH_KEYS so the
+ * import-edge ownership map (premise-core #import-edges) reads the same list.
+ */
+export const PATH_KEYS = ['path', 'paths', 'file', 'files', 'tests', 'test', 'anchors', 'source'] as const;
 const TODO_RE = /^\s*TODO\b/i;
 
 function toPosix(p: string): string {

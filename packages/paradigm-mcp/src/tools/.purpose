@@ -4,12 +4,22 @@ description: |
   Each tool file exports getXToolsList() + handleXTool() functions.
 components:
   reindex-summary:
-    description: 'T-2026-12-14-001: rebuildStaticFiles logs a warning for each .purpose that did not parse (findPurposeParseFailures) and returns purposeParseFailures; the summary names them and counts each as an issue (test: utils/purpose-parse-failure.test.ts). tools/reindex.ts summarizeRebuild(result): the compact summary of a rebuildStaticFiles run (symbolCount, breakdown, flowCount, filesWritten count, optional aspects/protocols/syllabi/scenarios, issues, danglingCount, consistency). One function for both callers: handleReindexTool returns it as the paradigm_reindex result, and the CLI `paradigm reindex --json` (#reindex-command) prints it. rebuildStaticFiles(rootDir) with no context re-aggregates from disk, which is how the CLI calls it. utils/aspect-graph.ts reads git HEAD with stderr ignored, so a rebuild outside a git repository prints no "fatal: not a git repository".'
+    description: 'T-2026-12-14-001: rebuildStaticFiles logs a warning for each .purpose that did not parse (findPurposeParseFailures) and returns purposeParseFailures; the summary names them and counts each as an issue (test: utils/purpose-parse-failure.test.ts). tools/reindex.ts summarizeRebuild(result): the compact summary of a rebuildStaticFiles run (symbolCount, breakdown, flowCount, filesWritten count, optional aspects/protocols/syllabi/scenarios, issues, danglingCount, consistency). One function for both callers: handleReindexTool returns it as the paradigm_reindex result, and the CLI `paradigm reindex --json` (#reindex-command) prints it. rebuildStaticFiles(rootDir) with no context re-aggregates from disk, which is how the CLI calls it. It also runs the import-edge scan (utils/import-edges-store.ts, non-fatal), writes .paradigm/import-edges.json and reports importEdges {files, resolved, unresolved, ms} in the summary. utils/aspect-graph.ts reads git HEAD with stderr ignored, so a rebuild outside a git repository prints no "fatal: not a git repository".'
     type: utility
     file: packages/paradigm-mcp/src/tools/reindex.ts
     tags: [index, reindex]
     tests:
       - packages/paradigm/src/commands/reindex/index.test.ts
+  ripple-tool:
+    description: 'paradigm_ripple answers with the ledger slice (utils/ledger-slice.ts) and adds affected flows and gates, personas, university content and workspace impact. Detailed keys: symbol, type, files, edgeStatus, edgeReason, impact, analysis (directlyAffected, indirectlyAffected, dependsOn, importers), traps, checks, summary, reviewScope. Concise is { symbol, edgeStatus, impact, summary }. No description unless includeDescription; no recommendation. A symbol that is not indexed falls back to grep.'
+    type: utility
+    path: ripple.ts
+    tags: [ripple, ledger]
+    traps:
+      - captain.ts parses this JSON. The brief reads analysis, affectedFlows and affectedGates from the detailed answer; the board reads summary.directCount and summary.indirectCount from the concise one. Keep those keys.
+      - The tool description and input schema are pinned in __fixtures__/paradigm-tools-list.json; regenerate it with PARADIGM_TOOLS_FIXTURE=write when either changes.
+    checks:
+      - cd packages/paradigm-mcp && npx vitest run src/tools/ripple-slice.test.ts src/tools/symbol-resolution.test.ts src/tools/tools-list-fixture.test.ts
   fallback-grep:
     description: 'grepForReferences(rootDir, symbol) — paradigm_ripple fallback when a symbol is not indexed. The symbol is model input: rg, then grep, run through execFileSync argv with -F (fixed string), the pattern after -e and the path after --; never a shell string. Output capped at 50 lines.'
     type: utility
@@ -263,7 +273,9 @@ components:
       - permissions
       - mcp
   NotebookTools:
-    description: 3 MCP tools for agent notebooks (paradigm_notebook_search, paradigm_notebook_add, paradigm_notebook_promote) — curated snippet libraries
+    description: '3 MCP tools for agent notebooks (paradigm_notebook_search, paradigm_notebook_add, paradigm_notebook_promote), curated snippet libraries. Search goes through deliverNotebookEntries: results are ranked by provenance tier and external entries are left out unless include_external is true (then listed apart, labelled, without snippets). Search writes nothing.'
+    traps:
+      - Search is read-only (readOnlyHint true) and listed in LOCAL_ONLY_OPS so clients run it without an approval prompt. Do not add a write to it, a receipt row included.
     type: tool-group
     tags:
       - feature
@@ -278,6 +290,8 @@ components:
       - docs
   StreamsTools:
     description: 6 MCP tools for the three knowledge streams — paradigm_work_log_record/search, paradigm_journal_record/search, paradigm_decision_record/search. paradigm_journal_record accepts optional checkable-lesson cue and evidence (validated by normalizeLessonEvidence; invalid rows dropped).
+    traps:
+      - paradigm_journal record validates the provenance envelope (normalizeJournalProvenance) and refuses a malformed one, and clamps confidence_after for an external entry to its tier ceiling (externalConfidenceCap); a missing confidence takes the ceiling.
     type: tool-group
     tags:
       - feature
@@ -288,6 +302,8 @@ components:
       - mcp
   AmbientTools:
     description: 8 MCP tools for ambient coordination — paradigm_ambient_nominations, paradigm_ambient_events, paradigm_ambient_engage (with reason storage), paradigm_ambient_learn, paradigm_ambient_promote, paradigm_ambient_health (validation metrics), paradigm_context_compose, plus surfacing config. The postflight learning pass (runPostflightLearning) also consumes durable iteration-revisions (agent belief-revisions from iteration loops) into self_reflection journal entries, separate from the human-verdict path. Its summary reports fieldFailures.failuresConfounded and decay.certsUnproven (exercise-gated survival).
+    traps:
+      - paradigm_context_compose drops external journal entries before cutting to maxJournal and runs decision, journal and nomination text through sanitizeForPrompt. Any new composed section needs both.
     type: tool-group
     tags:
       - feature
@@ -315,6 +331,12 @@ components:
   OrchestrationTools:
     description: '2 MCP tools for Maestro team orchestration — paradigm_orchestrate_inline (plan/execute with ambient-enriched agent profiles, attributed responses, Symphony thread recording, documentor as final stage, Cid captain brief injected into every agent) and paradigm_agent_prompt (single agent with full context injection). Role-prompt precedence in buildAgentPromptInternal is hardcoded ROLE_PROMPTS constant → rich .agent profile description → one-line role → generic builder, so all 67 bundled archetypes render their full persona. AGENT_TIERS + DEFAULT_TIER_MODELS cover all 67 archetypes with a deterministic tier-2/sonnet fallback for any unmapped agent. Nora (ftux) is a core tier-1 agent in the roster — runs after Builder on user-visible surfaces, before Documentor. v6.0.3+ adds Scholar (tier-1 core, paired with Sheila/educator via partners primitive — research/curation specialist) and Swift (tier-2 ecosystem, auto-rosters on *.swift detection — Swift/SwiftUI/Apple-platform expertise with global cross-project notebook compounding). v7.1 #calibration — the cost-preview token estimate is now LEARNED-FIRST. loadLearnedTokenTable reads .paradigm/learned/token-estimates.json (best-effort; missing or malformed yields empty) and resolveAgentEstimate prefers the archetype/taskType learned band, falling back to the AGENT_TOKEN_ESTIMATES constant (now the cold-start prior, not the source of truth) for any cell the crew hasn''t learned. Written by `paradigm calibrate` from actuals the CLI orchestrator captures. v7.9.1 (TD-2026-09-26-846) — the dispatch set is resolved by #agent-registry (roster.yaml + .agent profiles authoritative; agents.yaml an optional, deprecated overlay) instead of load-agents.yaml-then-filter-by-roster, so roster agents absent from agents.yaml (forge, cid, compliance, advocate…) are no longer silently dropped. planAgentSequence (now exported) records every skipped override/recommended agent as UndispatchableAgent {name, reason: no-profile|not-on-roster|benched|unknown-override}; plan/execute responses carry plan-level `undispatchable` + `undispatchableNote`, and plan/execute/quick carry roster-level `rosterUndispatchable` (+ `deprecation` when agents.yaml was read); override chains depend on the last planned agent. suggestAgentsForTask matches profile-derived (derived: true) keyword triggers case-insensitively on word boundaries and ignores a lone derived concept hit; explicit agents.yaml triggers keep substring matching. paradigm_agent_prompt returns {warning, reason} for undispatchable roster members. ROLE_PROMPTS moved to utils/role-prompts.ts (shared with #agent-registry, avoids a circular import). v7.10.0 Skills Phase 1 — both buildProfileEnrichment call sites (orchestrate_inline execute + paradigm_agent_prompt) resolve the agent''s declared skills via #skill-loader resolveAgentSkills (non-fatal) and pass them as the 6th param, rendering ''## Your Skills''. tools/index.ts exports listToolDefinitions(rootDir) — inline + all-tier registry tool definitions, deduped — which `paradigm skill check` feeds to checkPins. logOrchestration (exported) records the replay anchor in .paradigm/orchestrations/<id>.yaml: baseCommit (git rev-parse HEAD in rootDir) and dirty (git status --porcelain non-empty), via readRepoState (execFileSync, no shell, 3 s timeout); status runs with --no-optional-locks and GIT_OPTIONAL_LOCKS=0 so it never takes index.lock, and excludes Paradigm state (pathspec . :(exclude).paradigm); rev-parse and status run in separate try blocks so a status failure keeps baseCommit and omits only dirty; outside a git repo, on an unborn HEAD or any git error the missing fields are omitted and nothing throws.'
     type: tool-group
+    traps:
+      - Notebook entries reach a prompt only through deliverNotebookEntries (execute mode, paradigm_agent_prompt and the quick check's advocate insights). Do not sort or slice entries here; ranking, the external drop and counting live in that one function.
+      - Journal insights drop external entries (isExternalEntry) before the five-entry cut. A new path that puts journal or notebook text in a prompt needs the same drop.
+      - A quick check mints its own orchestrationId for the advocate's notebook receipt and returns it only when insights were delivered.
+    checks:
+      - cd packages/paradigm-mcp && npx vitest run src/tools/provenance-label.test.ts
     anchors:
       - orchestration.ts:1-3098
     tags:

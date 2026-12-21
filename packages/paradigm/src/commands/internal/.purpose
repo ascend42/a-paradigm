@@ -21,6 +21,22 @@ components:
       - internal
       - hooks
       - scoped-learning
+  ledger-slice-command:
+    description: '`paradigm internal ledger-slice --file <path> --format hook-json [--max-chars 1200] [--team-reminder] [--first] [--meta] [--root]` prints the complete PreToolUse hook JSON for the team gate: additionalContext holds the file''s ledger slice (buildLedgerSlice {file}: owning component and its .purpose, importer count and names, recorded dependents, depends-on, traps, checks, a paradigm_ripple pointer), or one line saying nothing covers the file. --team-reminder appends TEAM_REMINDER; --meta adds a second line of fixed words and integers the hook copies into its team-funnel row. Over the budget, parts go in this order: depends-on, recorded dependents, importer names (the count stays), checks, traps. A description is never included. Any error, an unknown format or a file outside the project prints nothing and exits 1.'
+    type: tool
+    parent: '#internal-commands'
+    file: packages/paradigm/src/commands/internal/ledger-slice.ts
+    tags:
+      - internal
+      - hooks
+      - ledger
+    traps:
+      - It is in READ_ONLY_COMMANDS and runs inside a hook: the import scan is taken in memory (buildEdges 'memory') and nothing may be written.
+      - stdout is read by a shell script. Line 1 must be the whole JSON object on one line, and nothing else may print there.
+      - Traps and checks are repository text pushed into a model's context unasked. Each is one line, length-capped, and left out whole when sanitizeForPrompt alters it; do not relax that without a security review.
+      - TEAM_REMINDER is Loid's reviewed wording and is repeated in scripts/claude-code-team-gate.sh; change both or hooks-severity.test.ts fails.
+    checks:
+      - cd packages/paradigm && npx vitest run src/commands/ripple.test.ts src/__tests__/readonly-commands.test.ts tests/hooks-severity.test.ts
   learning-guard-command:
     description: 'Scoped learning S2. `paradigm internal learning-guard --staged`, run by the git pre-commit hook `paradigm hooks install` writes: reads what the commit adds to learning-store files (#learning-commit-guard) and exits 1 ONLY on a real violation, with the refusal line on stderr; 2 on an internal error. The hook blocks only on exit 1 with that line and fails open on anything else (a crash, a YAML error, an older CLI). PARADIGM_OVERRIDE=learning-guard lets the commit through and logs an override row.'
     type: tool

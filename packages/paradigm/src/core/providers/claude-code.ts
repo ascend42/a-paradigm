@@ -48,7 +48,7 @@ export class ClaudeCodeTaskProvider implements AgentProvider {
     return true;
   }
 
-  getTokenCost(model: AgentModel): ModelPrice | null {
+  getTokenCost(model: AgentModel): ModelPrice {
     return MODEL_PRICING[model];
   }
 

@@ -942,6 +942,7 @@ program
   .description('Health check - validate Paradigm setup')
   .option('--context', 'Run only context audit checks (CLAUDE.md quality)')
   .option('--explain', 'Include human-readable gap narrations explaining each issue and how to fix it')
+  .option('--json', 'Print every check and the full ledger report as JSON')
   .action(async (options) => {
     const { doctorCommand } = await import('./commands/doctor/index.js');
     await doctorCommand(options);
@@ -3164,6 +3165,21 @@ internalCmd
   .action(async (artifact: string, options) => {
     const { learnPathCommand } = await import('./commands/internal/learn-path.js');
     await learnPathCommand(artifact, options);
+  });
+
+internalCmd
+  .command('ledger-slice', { hidden: true })
+  .description('Print the first-source-edit hook JSON for a file: its ledger slice (PreToolUse team gate)')
+  .requiredOption('--file <path>', 'File about to be edited (root-relative or absolute)')
+  .option('--root <dir>', 'Project root (default: cwd)')
+  .option('--format <format>', 'Output format (hook-json only)', 'hook-json')
+  .option('--max-chars <n>', 'Budget for the injected text', '1200')
+  .option('--team-reminder', 'Append the team reminder line')
+  .option('--first', 'Say this is the first source edit of the session')
+  .option('--meta', 'Print a second line of counts for the hook telemetry row')
+  .action(async (options) => {
+    const { ledgerSliceCommand } = await import('./commands/internal/ledger-slice.js');
+    await ledgerSliceCommand(options);
   });
 
 // paradigm override — public CLI to clear active soft-block remediations (v6.1 Wave 3)

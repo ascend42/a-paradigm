@@ -21,6 +21,14 @@ import * as yaml from 'js-yaml';
 import type { NotebookEntry, NotebookProvenance, NotebookScope } from '../types/notebooks.js';
 import { assertHomePlacement, effectiveHome, hasRepoHome, isLearningHome, pathFor, type LearningHome } from './learning-stores.js';
 import { stampProvenance } from './provenance.js';
+import { DEFAULT_PRIOR, hasExternalOrigin, isExternalEntry, normalizeConcept, rankNotebookEntries } from './notebook-rank.js';
+import { certEvidenceState } from '@a-company/premise-core';
+import { readClassroomCertifications } from './field-failures.js';
+import { getNotebookReferences, recordNotebookReference } from './session-work-log.js';
+import { log } from './mcp-logger.js';
+
+// Defined in notebook-rank.ts (a leaf module); re-exported so callers keep importing them from here.
+export { DEFAULT_PRIOR, normalizeConcept };
 
 // ────────────────────────────────────────────────────────
 // Constants
@@ -31,30 +39,24 @@ const PROJECT_NOTEBOOKS_DIR = '.paradigm/notebooks';
 const NOTEBOOK_PREFIX = 'nb-';
 const NOTEBOOK_EXT = '.yaml';
 
+/** An agent id is joined into notebook paths, so it must be a plain slug (no separators, no dots). */
+const AGENT_ID_RE = /^[a-z0-9][a-z0-9_-]*$/;
+export function isSafeNotebookAgentId(agentId: unknown): agentId is string {
+  return typeof agentId === 'string' && AGENT_ID_RE.test(agentId);
+}
+
+/** A notebook file is a regular file. A symlink could point a read, and a counter rewrite, at any YAML on disk. */
+function isRegularFile(filePath: string): boolean {
+  try {
+    return fs.lstatSync(filePath).isFile();
+  } catch {
+    return false;
+  }
+}
+
 // ────────────────────────────────────────────────────────
 // Concept Normalization
 // ────────────────────────────────────────────────────────
-
-/**
- * Normalize a concept key so writes and reads compare on the same axis.
- *
- * Postflight promotion can tag entries with structured concepts like
- * `symbol:payment-form` or `#payment-form`, while query concepts arrive as
- * bare slugs (`payment-form`). Without normalization a promoted entry can
- * never be retrieved by its own query slug (the T-001 bug).
- *
- * Strips a leading `symbol:` prefix, any leading Paradigm sigil (#$^!~@&%?),
- * lowercases, and trims.
- */
-export function normalizeConcept(s: string): string {
-  if (!s) return '';
-  let out = s.trim();
-  // Strip a leading "symbol:" structured-tag prefix (case-insensitive)
-  out = out.replace(/^symbol:/i, '');
-  // Strip a single leading Paradigm sigil
-  out = out.replace(/^[#$^!~@&%?]/, '');
-  return out.trim().toLowerCase();
-}
 
 /**
  * Concepts that GROUP or LABEL an entry rather than NAME its topic — poor id-slug
@@ -123,43 +125,84 @@ export function loadNotebookEntries(
   rootDir: string,
   filter?: { concepts?: string[]; tags?: string[] }
 ): NotebookEntry[] {
+  const { entries } = loadEntriesWithPaths(agentId, rootDir);
+  const result = applyEntryFilter(Array.from(entries.values()), filter);
+  return result.sort((a, b) => b.appliedCount - a.appliedCount);
+}
+
+/**
+ * Every entry an agent has (global, then project overriding the same id), plus
+ * the file each one was read from. Counter and revision writes go to that
+ * file: an entry's filename need not match the `id` inside it.
+ */
+function loadEntriesWithPaths(
+  agentId: string,
+  rootDir: string,
+): { entries: Map<string, NotebookEntry>; paths: Map<string, string> } {
   const entries = new Map<string, NotebookEntry>();
+  const paths = new Map<string, string>();
+  if (!isSafeNotebookAgentId(agentId)) {
+    log.component('#notebook-loader').warn('refused an agent id that is not a plain slug', { agentId: String(agentId).slice(0, 80) });
+    return { entries, paths };
+  }
 
   // Load global entries first
   const globalDir = path.join(GLOBAL_NOTEBOOKS_DIR, agentId);
-  loadEntriesFromDir(globalDir, entries, 'user');
+  loadEntriesFromDir(globalDir, entries, 'user', 'global', paths);
 
   // Load project entries (override global with same id)
   const projectDir = path.join(rootDir, PROJECT_NOTEBOOKS_DIR, agentId);
   // With no repo home (root is the home dir, or not a git repo) a project dir
   // is user data, and may BE the global dir (review F4).
   if (path.resolve(projectDir) !== path.resolve(globalDir)) {
-    loadEntriesFromDir(projectDir, entries, hasRepoHome(rootDir) ? 'repo' : 'user');
+    loadEntriesFromDir(projectDir, entries, hasRepoHome(rootDir) ? 'repo' : 'user', 'project', paths);
   }
+  return { entries, paths };
+}
 
-  let result = Array.from(entries.values());
-
-  // Apply filters
+function applyEntryFilter(
+  entries: NotebookEntry[],
+  filter?: { concepts?: string[]; tags?: string[] },
+): NotebookEntry[] {
+  let result = entries;
   if (filter?.concepts && filter.concepts.length > 0) {
     // Normalize on BOTH sides so structured concepts (`symbol:payment-form`,
     // `#payment-form`) match bare query slugs (`payment-form`). See T-001.
-    const conceptSet = new Set(filter.concepts.map(normalizeConcept));
+    const conceptSet = new Set(filter.concepts.map(c => normalizeConcept(String(c))));
     result = result.filter(e =>
-      e.concepts.some(c => conceptSet.has(normalizeConcept(c)))
+      listOf(e.concepts).some(c => conceptSet.has(normalizeConcept(c)))
     );
   }
 
   if (filter?.tags && filter.tags.length > 0) {
-    const tagSet = new Set(filter.tags.map(t => t.toLowerCase()));
+    const tagSet = new Set(filter.tags.map(t => String(t).toLowerCase()));
     result = result.filter(e =>
-      e.tags.some(t => tagSet.has(t.toLowerCase()))
+      listOf(e.tags).some(t => tagSet.has(t.toLowerCase()))
     );
   }
-
-  return result.sort((a, b) => b.appliedCount - a.appliedCount);
+  return result;
 }
 
-function loadEntriesFromDir(dir: string, entries: Map<string, NotebookEntry>, home: LearningHome): void {
+/** A hand-written entry can hold anything: read a list field as strings, never throw. */
+function listOf(value: unknown): string[] {
+  return Array.isArray(value) ? value.map(v => String(v)) : [];
+}
+
+function matchesQuery(e: NotebookEntry, query: string): boolean {
+  const q = String(query).toLowerCase();
+  return String(e.context ?? '').toLowerCase().includes(q) ||
+    String(e.snippet ?? '').toLowerCase().includes(q) ||
+    listOf(e.concepts).some(c => c.toLowerCase().includes(q)) ||
+    listOf(e.tags).some(t => t.toLowerCase().includes(q));
+}
+
+function loadEntriesFromDir(
+  dir: string,
+  entries: Map<string, NotebookEntry>,
+  home: LearningHome,
+  readFrom: 'project' | 'global',
+  paths?: Map<string, string>,
+): void {
   if (!fs.existsSync(dir)) return;
 
   try {
@@ -169,22 +212,20 @@ function loadEntriesFromDir(dir: string, entries: Map<string, NotebookEntry>, ho
 
     for (const file of files) {
       try {
-        const content = fs.readFileSync(path.join(dir, file), 'utf-8');
+        const filePath = path.join(dir, file);
+        if (!isRegularFile(filePath)) continue;
+        const content = fs.readFileSync(filePath, 'utf-8');
         const entry = yaml.load(content) as NotebookEntry;
         if (entry?.id) {
           // The physical home wins over a stale field: the file is where it is.
-          entries.set(entry.id, { ...entry, home });
+          // readFrom is always set here, so a file cannot claim another directory.
+          entries.set(entry.id, { ...entry, home, readFrom });
+          paths?.set(entry.id, filePath);
         }
       } catch { /* skip invalid */ }
     }
   } catch { /* dir read error */ }
 }
-
-/**
- * Default prior confidence when no matching notebook entry exists for a concept set.
- * Used by {@link notebookPrior} as the "uninformed" baseline.
- */
-export const DEFAULT_PRIOR = 0.5;
 
 /**
  * Derive the prior confidence the notebook already holds for a set of concepts.
@@ -233,15 +274,119 @@ export function searchNotebooks(
   query: string,
   rootDir: string
 ): NotebookEntry[] {
-  const all = loadNotebookEntries(agentId, rootDir);
-  const q = query.toLowerCase();
+  return loadNotebookEntries(agentId, rootDir).filter(e => matchesQuery(e, query));
+}
 
-  return all.filter(e =>
-    e.context.toLowerCase().includes(q) ||
-    e.snippet.toLowerCase().includes(q) ||
-    e.concepts.some(c => c.toLowerCase().includes(q)) ||
-    e.tags.some(t => t.toLowerCase().includes(q))
-  );
+// ────────────────────────────────────────────────────────
+// Delivery (8.5.0): the one path from the notebook to an agent
+// ────────────────────────────────────────────────────────
+
+export interface DeliverNotebookOptions {
+  /** Task concepts: filter to entries matching any of them, and rank by how many match. */
+  concepts?: string[];
+  /** Tag filter (tool path). */
+  tags?: string[];
+  /** Free-text filter (tool path). When given it replaces the concept and tag filters, as `searchNotebooks` does. */
+  query?: string;
+  /** Keep the top N after ranking. Omitted: all. */
+  limit?: number;
+  /**
+   * - 'orchestration': the snippets are placed in an agent prompt. Requires `orchestrationId`.
+   * - 'tool': the entries are returned from `paradigm_notebook`. A lookup; nothing is written.
+   */
+  via: 'orchestration' | 'tool';
+  /** The attribution join key. Counting happens only under one. */
+  orchestrationId?: string;
+}
+
+/**
+ * Load an agent's notebook entries, drop external ones, rank them
+ * (`rankNotebookEntries`), keep `limit`, and record the delivery.
+ *
+ * What is recorded:
+ * - via 'orchestration' with an `orchestrationId`: a receipt row in notebook-refs
+ *   carrying the id, and `appliedCount` + `lastAppliedAt` on each entry's file.
+ *   Once per entry per orchestrationId: a second delivery of the same entry to
+ *   the same agent under the same id writes nothing.
+ * - via 'tool': nothing. A notebook search is read-only: no receipt row and no
+ *   entry file write, so the tool stays a lookup that needs no approval.
+ * - via 'orchestration' without an `orchestrationId`: nothing.
+ *
+ * Recording is best-effort and never throws; the entries are returned either way.
+ */
+export function deliverNotebookEntries(
+  agentId: string,
+  rootDir: string,
+  opts: DeliverNotebookOptions,
+): NotebookEntry[] {
+  const { entries, paths } = loadEntriesWithPaths(agentId, rootDir);
+  const all = Array.from(entries.values());
+  const filtered = opts.query
+    ? all.filter(e => matchesQuery(e, opts.query!))
+    : applyEntryFilter(all, { concepts: opts.concepts, tags: opts.tags });
+  const internal = filtered.filter(e => !isExternalEntry(e));
+  const delivered = rankNotebookEntries(internal, {
+    limit: opts.limit,
+    concepts: opts.concepts,
+    // Read the certification ledger only when a foraged-origin entry is in play.
+    survivedIds: internal.some(hasExternalOrigin) ? survivedEntryIds(agentId, rootDir) : undefined,
+  });
+  if (delivered.length === 0) return delivered;
+
+  if (opts.via !== 'orchestration') return delivered;
+
+  try {
+    if (!opts.orchestrationId) {
+      log.component('#notebook-loader').warn('notebook delivery without an orchestrationId is not counted', { agentId });
+      return delivered;
+    }
+    const already = new Set<string>();
+    for (const ref of getNotebookReferences(rootDir)) {
+      if (ref.orchestrationId !== opts.orchestrationId || ref.agentId !== agentId) continue;
+      for (const id of ref.notebookEntryIds ?? []) already.add(id);
+    }
+    const fresh = delivered.filter(e => !already.has(e.id));
+    if (fresh.length > 0) {
+      recordNotebookReference(rootDir, agentId, fresh.map(e => ({ id: e.id, home: e.home })), opts.orchestrationId);
+      for (const e of fresh) {
+        const filePath = paths.get(e.id);
+        if (filePath) markApplied(filePath);
+      }
+    }
+  } catch (err) {
+    log.component('#notebook-loader').warn('failed to record notebook delivery', { agentId, error: String(err) });
+  }
+  return delivered;
+}
+
+/**
+ * Ids of an agent's entries whose certification reads `survived` (evidenced,
+ * by `certEvidenceState`) and was never overturned. Empty on any read error,
+ * which keeps a foraged-origin entry in the seeded tier.
+ */
+function survivedEntryIds(agentId: string, rootDir: string): Set<string> {
+  const survived = new Set<string>();
+  const overturned = new Set<string>();
+  try {
+    const now = Date.now();
+    for (const cert of readClassroomCertifications(rootDir)) {
+      if (cert.agent !== agentId || typeof cert.entryId !== 'string') continue;
+      const state = certEvidenceState(cert, { now });
+      if (state === 'survived') survived.add(cert.entryId);
+      else if (state === 'overturned') overturned.add(cert.entryId);
+    }
+  } catch {
+    return new Set();
+  }
+  for (const id of overturned) survived.delete(id);
+  return survived;
+}
+
+/** External (un-promoted study-hall) entries an agent holds. Never delivered; listed only on an explicit request. */
+export function loadExternalNotebookEntries(agentId: string, rootDir: string): NotebookEntry[] {
+  return Array.from(loadEntriesWithPaths(agentId, rootDir).entries.values())
+    .filter(isExternalEntry)
+    .sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
 }
 
 // ────────────────────────────────────────────────────────
@@ -322,8 +467,8 @@ export function findLearningConflicts(rootDir: string): LearningConflict[] {
   for (const agent of agentsIn(repoBase).filter(a => userAgents.has(a)).sort()) {
     const repo = new Map<string, NotebookEntry>();
     const user = new Map<string, NotebookEntry>();
-    loadEntriesFromDir(path.join(repoBase, agent), repo, 'repo');
-    loadEntriesFromDir(path.join(GLOBAL_NOTEBOOKS_DIR, agent), user, 'user');
+    loadEntriesFromDir(path.join(repoBase, agent), repo, 'repo', 'project');
+    loadEntriesFromDir(path.join(GLOBAL_NOTEBOOKS_DIR, agent), user, 'user', 'global');
     const userByKey = new Map<string, NotebookEntry[]>();
     for (const u of user.values()) {
       const k = keyOf(u);
@@ -358,6 +503,9 @@ export function addNotebookEntry(
   scope: 'global' | 'project',
   rootDir?: string
 ): { entry: NotebookEntry; filePath: string } {
+  if (!isSafeNotebookAgentId(agentId)) {
+    throw new Error(`Invalid agent id "${String(agentId).slice(0, 80)}": use lowercase letters, digits, "-" and "_"`);
+  }
   const now = new Date().toISOString();
 
   // Generate stable deterministic ID: nb-{agentId}-{slug}
@@ -419,8 +567,10 @@ export function addNotebookEntry(
     new Set((entry.concepts || []).map(normalizeConcept).filter(Boolean))
   );
 
+  // readFrom is a loader tag, never stored (a caller may pass a loaded entry back in).
+  const { readFrom: _readFrom, ...storable } = entry as typeof entry & { readFrom?: unknown };
   const fullEntry: NotebookEntry = {
-    ...entry,
+    ...storable,
     concepts: normalizedConcepts,
     id,
     scope: resolvedScope,
@@ -505,42 +655,41 @@ export async function promoteFromLore(
   );
 }
 
+/** Rewrite one entry file with `appliedCount` + 1 and a fresh `lastAppliedAt`. */
+function markApplied(filePath: string): boolean {
+  try {
+    const entry = yaml.load(fs.readFileSync(filePath, 'utf-8')) as NotebookEntry;
+    if (!entry) return false;
+    entry.appliedCount = (entry.appliedCount || 0) + 1;
+    // The Classroom: stamp the application receipt timestamp so the decay
+    // pass can tell a recently-used entry from a silent one.
+    entry.lastAppliedAt = new Date().toISOString();
+    entry.updated = entry.lastAppliedAt;
+    fs.writeFileSync(filePath, yaml.dump(entry, {
+      lineWidth: 120,
+      noRefs: true,
+      sortKeys: false,
+    }), 'utf-8');
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 /**
- * Increment the applied count for a notebook entry.
+ * Increment the applied count for a notebook entry. The entry is found by the
+ * `id` inside its file, the way the loader reads it, so an entry whose
+ * filename differs from its id is counted too (T-2026-12-21-003). Production
+ * delivery counts through {@link deliverNotebookEntries}, which adds the
+ * once-per-orchestration rule; this is the unconditional primitive.
  */
 export function incrementApplied(
   agentId: string,
   entryId: string,
   rootDir: string
 ): boolean {
-  // Try project first, then global
-  const projectDir = path.join(rootDir, PROJECT_NOTEBOOKS_DIR, agentId);
-  const globalDir = path.join(GLOBAL_NOTEBOOKS_DIR, agentId);
-
-  for (const dir of [projectDir, globalDir]) {
-    const filePath = path.join(dir, `${entryId}${NOTEBOOK_EXT}`);
-    if (fs.existsSync(filePath)) {
-      try {
-        const content = fs.readFileSync(filePath, 'utf-8');
-        const entry = yaml.load(content) as NotebookEntry;
-        if (entry) {
-          entry.appliedCount = (entry.appliedCount || 0) + 1;
-          // The Classroom: stamp the application receipt timestamp so the future
-          // decay pass can tell a recently-used entry from a silent one.
-          entry.lastAppliedAt = new Date().toISOString();
-          entry.updated = new Date().toISOString();
-          fs.writeFileSync(filePath, yaml.dump(entry, {
-            lineWidth: 120,
-            noRefs: true,
-            sortKeys: false,
-          }), 'utf-8');
-          return true;
-        }
-      } catch { /* skip */ }
-    }
-  }
-
-  return false;
+  const filePath = loadEntriesWithPaths(agentId, rootDir).paths.get(entryId);
+  return filePath ? markApplied(filePath) : false;
 }
 
 /**
@@ -572,6 +721,8 @@ export function incrementApplied(
  *     This is defense-in-depth: even if the reducer's durable guard is bypassed,
  *     the exception list never accrues a duplicate for the same break.
  *
+ * The entry is located by the `id` inside its file (the loader's key), not by filename.
+ *
  * @returns true if an entry was found and revised, false otherwise.
  */
 const MVP_PENALTY = 0.15;
@@ -585,12 +736,10 @@ export function reviseDown(
   failure: { failureId: string; signal: string; detail: string; severity?: string },
   rootDir: string
 ): boolean {
-  const projectDir = path.join(rootDir, PROJECT_NOTEBOOKS_DIR, agentName);
-  const globalDir = path.join(GLOBAL_NOTEBOOKS_DIR, agentName);
+  // The file the loader read this id from; its name need not be `${entryId}.yaml` (T-2026-12-21-003).
+  const loadedFrom = loadEntriesWithPaths(agentName, rootDir).paths.get(entryId);
 
-  for (const dir of [projectDir, globalDir]) {
-    const filePath = path.join(dir, `${entryId}${NOTEBOOK_EXT}`);
-    if (!fs.existsSync(filePath)) continue;
+  for (const filePath of loadedFrom ? [loadedFrom] : []) {
     try {
       const content = fs.readFileSync(filePath, 'utf-8');
       const entry = yaml.load(content) as NotebookEntry;
@@ -682,6 +831,7 @@ export function listAllAgentNotebookEntries(rootDir: string): LocatedNotebookEnt
 
       for (const file of files) {
         const filePath = path.join(dir, file);
+        if (!isRegularFile(filePath)) continue;
         try {
           const entry = yaml.load(fs.readFileSync(filePath, 'utf-8')) as NotebookEntry;
           if (entry?.id) located.push({ entry, agentId, filePath, scope });

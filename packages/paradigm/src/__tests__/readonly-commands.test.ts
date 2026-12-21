@@ -45,6 +45,7 @@ const READ_ONLY_CASES: Case[] = [
   { argv: ['doctor'] },
   { argv: ['doctor', '--context'] },
   { argv: ['doctor', '--explain'] },
+  { argv: ['doctor', '--json'] },
   { argv: ['ripple', '#thing'] },
   { argv: ['ripple', '#thing', '--json'] },
   { argv: ['ripple', '^authed', '-d', '2', '-q'] },
@@ -68,6 +69,8 @@ const READ_ONLY_CASES: Case[] = [
   { argv: ['lore', 'show', 'L-2026-02-21-nobody-000000-009'] }, // not found: falls back to a full scan
   { argv: ['notices'] },
   { argv: ['notices', '--json'] },
+  { argv: ['internal', 'ledger-slice', '--file', 'src/a.ts', '--format', 'hook-json', '--max-chars', '1200', '--team-reminder', '--first', '--meta'] },
+  { argv: ['internal', 'ledger-slice', '--file', '../outside.ts'] }, // refused: exit 1, nothing printed
 ];
 
 function w(p: string, content: string): void {
@@ -214,6 +217,45 @@ describe('read-only command policy', () => {
       }
     }, 120_000);
   }
+
+  it.concurrent('internal ledger-slice prints one hook JSON line plus the meta line, and nothing when it refuses', async () => {
+    const base = fs.mkdtempSync(path.join(os.tmpdir(), 'paradigm-ro-slice-'));
+    try {
+      const proj = path.join(base, 'proj');
+      fs.cpSync(path.join(template, 'proj'), proj, { recursive: true });
+      fs.mkdirSync(path.join(base, 'home'));
+      const run = (...argv: string[]) => new Promise<{ code: number | null; stdout: string }>((resolve) => {
+        const child = execFile(process.execPath, [...RUNNER, 'internal', 'ledger-slice', ...argv], { cwd: proj, env: childEnv(path.join(base, 'home')) },
+          (_e, so) => resolve({ code: child.exitCode, stdout: String(so) }));
+      });
+      const ok = await run('--file', 'src/a.ts', '--format', 'hook-json', '--max-chars', '1200', '--team-reminder', '--first', '--meta');
+      expect(ok.code).toBe(0);
+      const [jsonLine, metaLine, rest] = ok.stdout.split('\n');
+      expect(rest).toBe('');
+      const out = JSON.parse(jsonLine);
+      expect(Object.keys(out.hookSpecificOutput).sort()).toEqual(['additionalContext', 'hookEventName']);
+      expect(out.hookSpecificOutput.hookEventName).toBe('PreToolUse');
+      const text = out.hookSpecificOutput.additionalContext as string;
+      // src/a.ts: no component names it, nothing imports it; the root .purpose is its folder ledger
+      expect(text.split('\n')[0]).toBe('[paradigm] No ledger entry covers src/a.ts, and no edges are recorded or derived. Search for usages before changing its exports.');
+      expect(text.split('\n')[1]).toMatch(/^Team: this session has not delegated to a team agent\./);
+      expect(text).not.toContain('A thing'); // a description is never included
+      expect(text.length).toBeLessThanOrEqual(1200);
+      expect(metaLine).toBe(`ledger-slice-meta slice=none edges=derived owner=folder traps=0 checks=0 chars=${text.length}`);
+      // no --meta: the JSON line alone
+      const plain = await run('--file', 'src/a.ts');
+      expect(plain.stdout.trim().split('\n')).toHaveLength(1);
+      expect(JSON.parse(plain.stdout).hookSpecificOutput.additionalContext).not.toContain('Team:');
+      // fail closed: outside the project, or an unknown format
+      for (const argv of [['--file', '../outside.ts'], ['--file', 'src/a.ts', '--format', 'text']]) {
+        const bad = await run(...argv);
+        expect(bad.code).toBe(1);
+        expect(bad.stdout).toBe('');
+      }
+    } finally {
+      fs.rmSync(base, { recursive: true, force: true });
+    }
+  }, 120_000);
 
   it.concurrent('the cohort-C notice still prints on a read-only command (stderr), and says how to silence it', async () => {
     const base = fs.mkdtempSync(path.join(os.tmpdir(), 'paradigm-ro-notice-'));

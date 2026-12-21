@@ -385,9 +385,7 @@ export function estimateTaskCost(
 export function getPricingSummary(): string {
   const lines = ['Model Pricing (per 1M tokens):'];
   for (const [model, pricing] of Object.entries(MODEL_PRICING)) {
-    lines.push(pricing
-      ? `  ${model}: $${pricing.input} input / $${pricing.output} output`
-      : `  ${model}: unpriced (counted as $0 in cost estimates)`);
+    lines.push(`  ${model}: $${pricing.input} input / $${pricing.output} output`);
   }
   return lines.join('\n');
 }

@@ -22,7 +22,7 @@ components:
       - hooks
       - skills
   delegation-hook:
-    description: 'Claude Code PostToolUse hook (matcher: Agent|Task) — scripts/claude-code-delegation.sh, copied to the plugin as paradigm-delegation.sh and installed by `paradigm hooks install --claude-code`. Credits Agent-tool delegation to the orchestration gates (TD-2026-10-28-956): when tool_input.subagent_type is a team agent (`paradigm:*`, a project agent in <root>/.claude/agents, or a user-global agent in ~/.claude/agents such as atelier-mika; matched by <type>.md or `name:` frontmatter) AND tool_response is non-empty, writes only <root>/.paradigm/.sessions/<session_id>.orchestrated (lasts for that session) when the input has a session id, else <root>/.paradigm/.orchestrated with the #orchestration-marker payload shape (source delegation, plus subagent; honoured by age). Frontmatter names are matched as fixed strings. Markers go to the project root (#paradigm-resolve _pm_project_root), never a linked worktree. Always appends a delegation row (credited true|false) to .paradigm/events/team-funnel.jsonl. Subagent string sanitized to [a-zA-Z0-9:._-]. jq with grep fallback; fail open, always exit 0, no output. Hook-monitor label PostToolUse-Agent.'
+    description: 'Claude Code PostToolUse hook (matcher: Agent|Task) — scripts/claude-code-delegation.sh, copied to the plugin as paradigm-delegation.sh and installed by `paradigm hooks install --claude-code`. Credits Agent-tool delegation to the orchestration gates (TD-2026-10-28-956): when tool_input.subagent_type is a team agent (`paradigm:*`, a project agent in <root>/.claude/agents, or a user-global agent in ~/.claude/agents such as atelier-mika; matched by <type>.md or `name:` frontmatter) AND tool_response is non-empty, writes only <root>/.paradigm/.sessions/<session_id>.orchestrated (lasts for that session) when the input has a session id, else <root>/.paradigm/.orchestrated with the #orchestration-marker payload shape (source delegation, plus subagent; honoured by age). Frontmatter names are matched as fixed strings. Markers go to the project root (#paradigm-resolve _pm_project_root), never a linked worktree. Always appends a delegation row (credited true|false, plus `session` when the input has a session id, so the row joins the first-edit row of the team gate) to the machine-home team-funnel.jsonl. Subagent string sanitized to [a-zA-Z0-9:._-]. jq with grep fallback; fail open, always exit 0, no output. Hook-monitor label PostToolUse-Agent.'
     type: hook
     file: scripts/claude-code-delegation.sh
     components:
@@ -176,7 +176,7 @@ components:
       subfolder is found. Backslashes are normalised (_pm_slashes). The Cursor
       stop hook does not use it (workspace_roots[0]). `_pm_session_id` reads session_id (sanitised) into PM_SID.
       Per-session files live in <root>/.paradigm/.sessions/<id>.<kind>
-      (touched ledger, orchestrated, stop-fp, team-prompted, team-reminded);
+      (touched ledger, orchestrated, stop-fp, team-reminded, ledger-pushed, bypass-recorded);
       `_pm_gate_resolved` honours the session's orchestrated file or a fresh
       shared .orchestrated / .solo-declared (TTL); `_pm_once` caps a reminder
       to once per session (per TTL window without a session id).
@@ -283,32 +283,58 @@ components:
       - v6.0.4
   team-invocation-gates:
     description: |
-      Pillar 0 (invocation reliability) advisory tier — two new Claude Code
-      hooks: prompt-gate (UserPromptSubmit; classifies the incoming prompt and
-      injects a decision-time orchestration directive into model context, once
-      per TTL window, telemetry on every match) and team-gate (PreToolUse
-      Write|Edit; one-time stderr advisory before source edits in unresolved
-      sessions). Both read markers at the project root (#paradigm-resolve) and
-      honour a team-agent delegation this session
-      (.paradigm/.sessions/<id>.orchestrated, lasts for the session), fresh
-      shared .orchestrated / .solo-declared markers (by AGE,
-      PARADIGM_GATE_TTL_HOURS, default 4h), and the PARADIGM_TEAM_GATE=off kill
-      switch. Each reminder fires once per session (.sessions/<id>.team-prompted
-      / .team-reminded; per TTL window without a session id). The copy
-      recommends delegating to a team agent with the Agent tool, or `paradigm
-      solo`; paradigm_orchestrate_inline does not satisfy the gate (T-2026-10-27-005).
-      Markers are never stop-cleared, because Stop fires per assistant turn
-      (Check 13 reads the same markers). Check 13 in paradigm-common.sh records deduped
-      bypass events to team-funnel telemetry at both warn and block severity.
+      scripts/claude-code-team-gate.sh (plugin: paradigm-team-gate.sh), PreToolUse
+      on Write|Edit|MultiEdit|NotebookEdit. On a session's first edit of a source
+      file (docs, config, .purpose and .paradigm/ are skipped) it prints one JSON
+      object on stdout, hookSpecificOutput.additionalContext with no
+      permissionDecision: the file's ledger slice from `paradigm internal
+      ledger-slice` (#ledger-slice-command), plus the team reminder when the
+      input has no agent_id and the gate is unresolved (no team-agent delegation
+      this session, no fresh .orchestrated / .solo-declared). A subagent gets its
+      own slice and never the reminder. Once-markers in .paradigm/.sessions:
+      <session>.team-reminded, and <session>[.<agent_id>].ledger-pushed listing
+      the files pushed, capped by PARADIGM_LEDGER_PUSH_MAX (default 1). The CLI
+      answer is used only when it exits 0 and starts with "{"; otherwise the
+      reminder alone is printed from the script's fixed text, or nothing. Kill
+      switches PARADIGM_TEAM_GATE=off (reminder) and PARADIGM_LEDGER_PUSH=off
+      (slice). Each emission appends an edit-advisory row to the machine-home
+      team-funnel (#team-funnel). scripts/claude-code-prompt-gate.sh
+      (UserPromptSubmit) is retired: a no-op that drains stdin, shipped because
+      older settings entries still call it; the plugin hooks.json no longer
+      registers it. Check 13 in paradigm-common.sh records one bypass row per
+      session (per TTL window without a session id), with the session on it.
     type: utility
     components:
       - '#team-funnel'
+      - '#ledger-slice-command'
     tags:
       - hooks
       - orchestration
       - team-funnel
-      - pillar-0
-    file: scripts/claude-code-prompt-gate.sh
+      - ledger
+    file: scripts/claude-code-team-gate.sh
+    traps:
+      - The model never sees stderr of a hook that exits 0. Anything meant for the model goes in the stdout JSON; anything else on stdout breaks the JSON.
+      - The script must not build JSON from repository text or parse it. The CLI prints the whole object; the script copies line 1 and reads only the fixed words and integers on the meta line.
+      - TEAM_REMINDER is written twice, here and in commands/internal/ledger-slice.ts. It is Loid's reviewed wording; hooks-severity.test.ts fails when the two differ.
+      - A subagent's input carries the parent's session_id, so ledger-pushed must stay keyed on session plus agent_id, and team-reminded on the session alone.
+      - The session id goes into the machine-home team-funnel row and marker file names only, never into the injected text.
+      - Edit the script here and run `node scripts/generate-hooks.mjs`; generated-hooks.ts and plugins/*/scripts are copies.
+    checks:
+      - cd packages/paradigm && npx vitest run tests/hooks-severity.test.ts tests/hooks-timing.test.ts src/commands/hooks/index.test.ts
+      - node packages/paradigm/scripts/generate-hooks.mjs --check
+  claude-hook-migration:
+    description: 'index.ts, project-level Claude Code installs moving to 8.5.0. `paradigm hooks install` rewrites paradigm-team-gate.sh, paradigm-delegation.sh and an existing paradigm-prompt-gate.sh in place, without --force, when the file opens with the Paradigm header and differs from the shipped text; the prompt gate is not installed afresh. It removes the UserPromptSubmit command that runs paradigm-prompt-gate.sh (withoutHookCommand keeps every other hook, including one sharing the entry) and sets the team gate entry''s matcher to TEAM_GATE_MATCHER in place. claudeHookMigrationState(rootDir) reports what is still pending (prompt gate in settings.json, a team gate without the `team-gate v2` line, an old matcher); doctor reads it.'
+    type: utility
+    file: index.ts
+    tags:
+      - hooks
+      - migration
+    traps:
+      - Every other existing hook script is still kept unless --force. A script under one of these three names that Paradigm did not write is never touched.
+      - Only .claude/settings.json is edited and reported; settings.local.json is the user's.
+    checks:
+      - cd packages/paradigm && npx vitest run src/commands/hooks/index.test.ts
   check-14-remediation-gate:
     description: |
       v6.1 Sprint 1 Wave 2 — Stop hook Check 14. Iterates the cached

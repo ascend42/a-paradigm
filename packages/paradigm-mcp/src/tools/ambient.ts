@@ -16,7 +16,8 @@ import { loadNominations, loadDebates, engageNomination, resolveDebate, adjustAt
 import { queryEvents } from '../utils/event-stream.js';
 import { runFieldFailureReducer } from '../utils/field-failure-reducer.js';
 import { runDecayPass } from '../utils/decay.js';
-import { buildProfileEnrichment, loadAgentProfile } from '../utils/agent-loader.js';
+import { buildProfileEnrichment, loadAgentProfile, sanitizeForPrompt } from '../utils/agent-loader.js';
+import { isExternalEntry } from '../utils/notebook-rank.js';
 import { loadDecisions } from '../utils/decision-loader.js';
 import { loadJournalEntries, recordJournalEntry } from '../utils/journal-loader.js';
 import {
@@ -379,7 +380,7 @@ export async function handleAmbientTool(
         if (decisions.length > 0) {
           parts.push('## Recent Team Decisions');
           for (const d of decisions) {
-            parts.push(`- ${provenancePromptTag(d)}**${d.title}**: ${d.decision.slice(0, 150)}${d.decision.length > 150 ? '...' : ''}`);
+            parts.push(`- ${provenancePromptTag(d)}**${sanitizeForPrompt(String(d.title ?? ''), { maxLength: 200 })}**: ${sanitizeForPrompt(String(d.decision ?? ''), { maxLength: 150 })}`);
           }
           parts.push('');
         }
@@ -387,14 +388,15 @@ export async function handleAmbientTool(
 
       // 3. Transferable journal entries
       if (includeJournal) {
-        const journalEntries = loadJournalEntries(agentId, {
-          transferable: true,
-          limit: maxJournal,
-        });
+        // External firewall: an un-promoted study-hall entry never reaches composed
+        // context. Filter before the cut (the loader's own limit would under-fill).
+        const journalEntries = loadJournalEntries(agentId, { transferable: true })
+          .filter(j => !isExternalEntry(j))
+          .slice(0, maxJournal);
         if (journalEntries.length > 0) {
           parts.push('## Transferable Insights');
           for (const j of journalEntries) {
-            parts.push(`- ${provenancePromptTag(j)}[${j.trigger}] ${j.insight.slice(0, 150)}${j.insight.length > 150 ? '...' : ''}`);
+            parts.push(`- ${provenancePromptTag(j)}[${j.trigger}] ${sanitizeForPrompt(String(j.insight ?? ''), { maxLength: 150 })}`);
           }
           parts.push('');
         }
@@ -409,7 +411,7 @@ export async function handleAmbientTool(
         if (nominations.length > 0) {
           parts.push('## Pending Nominations');
           for (const n of nominations) {
-            parts.push(`- [${n.urgency}] ${n.brief}`);
+            parts.push(`- [${n.urgency}] ${sanitizeForPrompt(String(n.brief ?? ''))}`);
           }
           parts.push('');
         }

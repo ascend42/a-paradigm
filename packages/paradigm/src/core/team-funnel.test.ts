@@ -91,6 +91,57 @@ describe('team-funnel', () => {
     expect(s.orchestrated).toBe(1);
   });
 
+  it('counts first edits, reminders, subagent rows and credited delegations (8.5 rows)', () => {
+    const now = new Date().toISOString();
+    const filePath = path.join(dir, FUNNEL);
+    fs.mkdirSync(path.dirname(filePath), { recursive: true });
+    fs.writeFileSync(filePath, [
+      // exactly what the 8.5 hooks emit
+      `{"timestamp":"${now}","type":"edit-advisory","source":"team-gate","file":"a.ts","session":"s1","slice":"full","owner":"explicit","edges":"recorded+derived","traps":1,"checks":2,"chars":640,"reminded":true}`,
+      `{"timestamp":"${now}","type":"edit-advisory","source":"team-gate","file":"b.ts","session":"s1","agent_type":"paradigm:builder","slice":"none","owner":"folder","edges":"none","traps":0,"checks":0,"chars":120,"reminded":false}`,
+      `{"timestamp":"${now}","type":"edit-advisory","source":"team-gate","file":"c.ts","session":"s2","slice":"unavailable","reminded":false}`,
+      `{"timestamp":"${now}","type":"edit-advisory","source":"team-gate","file":"d.ts","session":"s2","chars":330,"reminded":true}`, // reminder after the first edit: not a second first edit
+      `{"timestamp":"${now}","type":"edit-advisory","source":"team-gate","file":"e.ts","session":"s3","slice":"full","reminded":true}`,
+      `{"timestamp":"${now}","type":"edit-advisory","source":"team-gate","file":"old.ts"}`, // pre-8.5 row: a reminder, no session
+      `{"timestamp":"${now}","type":"delegation","source":"delegation-hook","subagent":"paradigm:builder","credited":true,"session":"s1"}`,
+      `{"timestamp":"${now}","type":"delegation","source":"delegation-hook","subagent":"paradigm:builder","credited":true,"session":"s1"}`,
+      `{"timestamp":"${now}","type":"delegation","source":"delegation-hook","subagent":"general-purpose","credited":false,"session":"s2"}`,
+      `{"timestamp":"${now}","type":"delegation","source":"delegation-hook","subagent":"paradigm:tester","credited":true}`, // pre-8.5 row: no session
+      `{"timestamp":"${now}","type":"bypass","source":"stop-hook","magnitude":4,"reasons":"4 source files","severity":"warn","session":"s2"}`,
+      `{"timestamp":"${now}","type":"stop-block-unresolved","source":"stop-hook","fingerprint":"1 2","violations":1,"consecutive":2}`,
+    ].join('\n') + '\n');
+
+    const events = readTeamFunnelEvents(dir);
+    expect(events).toHaveLength(12);
+    expect(events[0].owner).toBe('explicit');
+    expect(events[1].agent_type).toBe('paradigm:builder');
+    expect(events[10].session).toBe('s2');
+
+    const s = summarizeTeamFunnel(dir);
+    expect(s.firstEdits).toBe(4); // s1, s2, s3 and the pre-8.5 row
+    expect(s.subagentFirstEdits).toBe(1);
+    expect(s.reminders).toBe(4); // s1, the late s2 reminder, s3, the pre-8.5 row
+    expect(s.delegations).toBe(3); // credited only
+    expect(s.eligible).toBe(0);
+    expect(s.bypasses).toBe(1);
+    // per session: s1 delegated, s2 and s3 did not
+    expect(s.firstEditSessions).toBe(3);
+    expect(s.teamSessions).toBe(1);
+    expect(s.sessionInvocationRate).toBeCloseTo(1 / 3);
+    // the old event-count rate is unchanged by delegations: 0 orchestrated of 1 resolved
+    expect(s.invocationRate).toBe(0);
+    expect(s.legibleRate).toBe(0);
+  });
+
+  it('per-session rate is null until a first-edit row carries a session', () => {
+    appendTeamFunnelEvent(dir, { type: 'edit-advisory', source: 'team-gate', file: 'a.ts' });
+    appendTeamFunnelEvent(dir, { type: 'delegation', subagent: 'paradigm:builder', credited: true });
+    const s = summarizeTeamFunnel(dir);
+    expect(s.firstEdits).toBe(1);
+    expect(s.delegations).toBe(1);
+    expect(s.sessionInvocationRate).toBeNull();
+  });
+
   it('exports the four ratified solo reasons', () => {
     expect(SOLO_REASONS).toEqual(['trivial', 'hotfix', 'user-directed', 'exploratory']);
   });

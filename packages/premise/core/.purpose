@@ -26,6 +26,27 @@ features:
       - '#reference-tracker'
       - '#graph-builder'
 components:
+  import-edges:
+    description: >-
+      Edges derived from TS/JS import statements. extractSpecifiers reads import, export-from,
+      import() and require() specifiers with regular expressions (no compiler). scanImportEdges
+      resolves them against the project file list (relative paths, ./x.js written for x.ts,
+      extension guessing, index files, workspace package names) into the ImportEdgeFile shape kept
+      at .paradigm/import-edges.json; a warm run stats each file and re-reads only changed ones.
+      buildFileOwnership maps a file to the component whose path, paths, file, files or anchors
+      names it (longest match; the path is tried against the .purpose directory, each ancestor,
+      then the root), or to scope:<dir> for the nearest .purpose. buildImportGraph gives importers
+      and owner-level edges in memory.
+    path: src/import-edges.ts
+    tags:
+      - index
+      - ledger
+    traps:
+      - Derived edges are never added to SymbolEntry.references or referencedBy and never written to a .purpose; the live index feeds Warpline's deterministic ordering and must not change.
+      - Resolution is a lookup in the caller's file list, never the file system; a path that leaves the root is dropped and a symbolic link is never read. Keep it that way (the out-of-root bound).
+      - Text that looks like an import inside a template string is read as one; there is no parser.
+    checks:
+      - cd packages/premise/core && npx vitest run src/import-edges.test.ts
   symbol-counts:
     description: >-
       getSymbolCounts in src/symbol-index.ts counts DECLARED symbols only. A reference stub

@@ -105,7 +105,8 @@ components:
       non-comment text mentions a path inside it). isPlaceholderPurposeContent: under
       50 chars, a generated-stub marker (PURPOSE_PLACEHOLDER_MARKERS), or every
       description TODO; placeholders never count and are listed. filterGitIgnored:
-      git check-ignore --stdin, null outside a work tree. Pure, no logging.
+      git check-ignore --stdin, null outside a work tree. Pure, no logging. PATH_KEYS is
+      exported as PURPOSE_PATH_KEYS; premise-core's #import-edges builds its owner keys from it.
     path: src/coverage.ts
     type: module
     tags: [core, coverage]

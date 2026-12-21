@@ -20,6 +20,15 @@ export interface ExplainableFinding {
 
 /** What each check looks at, in a sentence or two. Keyed by the printed name. */
 const WHAT_IT_CHECKS: Record<string, string> = {
+  // Ledger (#ledger-report): measurements, shown as warnings, never counted as issues
+  'Ledger description size':
+    'Measures every component description in the .purpose files and lists the ones over 4,000 characters. A long entry is returned whole to whoever asks about the component. Nothing is enforced.',
+  'Ledger paths':
+    'Checks that each path, paths, file, files, tests and anchors value a component declares names something on disk, tried against the .purpose directory, each directory above it, then the project root.',
+  'Ledger edges':
+    'Counts the components that name no file and the imports the TS/JS scan could not resolve, and says whether .paradigm/import-edges.json exists. A component with no file gets import edges and the first-edit slice only through its folder.',
+  'Ledger traps and checks':
+    'Lists traps and checks values that are not a string or a list of strings. They are skipped, not errors, so the file still loads.',
   // Context audit
   'stale-references':
     'Reads CLAUDE.md, AGENTS.md and .cursorrules for file paths and checks that each one exists. A bare file name is looked up at the project root, so a correct name with no directory is reported too.',

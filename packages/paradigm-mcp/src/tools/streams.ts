@@ -12,7 +12,8 @@
 
 import type { ProjectContext } from '../utils/index-loader.js';
 import { recordWorkLog, loadWorkLogEntries, getWorkLogSummary } from '../utils/work-log-loader.js';
-import { recordJournalEntry, loadJournalEntries, getJournalStats, loadAllJournalEntries } from '../utils/journal-loader.js';
+import { recordJournalEntry, loadJournalEntries, getJournalStats, loadAllJournalEntries, normalizeJournalProvenance, externalConfidenceCap } from '../utils/journal-loader.js';
+import { isExternalEntry } from '../utils/notebook-rank.js';
 import { recordDecision, loadDecisions, getDecisionSummary, writeCompanionLoreEntry } from '../utils/decision-loader.js';
 import { loadDataPolicy, filterContent } from '../utils/data-policy-loader.js';
 import { resolveJournalHome, teachConfirmationLine } from '../utils/teach-home.js';
@@ -294,22 +295,35 @@ export async function handleStreamsTool(
       }
       const journalPolicy = loadDataPolicy(ctx.rootDir);
       const { filtered: filteredInsight } = filterContent(args.insight as string, journalPolicy, 'learning_journal');
+      // The provenance envelope is validated here (the schema enum is text only):
+      // a misspelt `External` is stored as `external`, a malformed one is refused.
+      const envelope = normalizeJournalProvenance(args.provenance);
+      if (envelope.error) {
+        return { text: json({ recorded: false, error: envelope.error }), handled: true };
+      }
+      // An external (foraged) candidate cannot assert its own confidence: it is
+      // capped by the source tier in its tags, and a missing value takes the cap.
+      let confidenceAfter = args.confidence_after as number | undefined;
+      if (isExternalEntry({ provenance: envelope.provenance })) {
+        const cap = externalConfidenceCap(args.tags);
+        confidenceAfter = typeof confidenceAfter === 'number' && Number.isFinite(confidenceAfter)
+          ? Math.min(confidenceAfter, cap)
+          : cap;
+      }
       const entry = recordJournalEntry(args.agent as string, {
         trigger: args.trigger as 'correction_received' | 'confidence_miss' | 'pattern_discovered' | 'debate_loss' | 'failure_analysis' | 'human_feedback' | 'self_reflection',
         insight: filteredInsight,
         project: args.project as string,
         transferable: args.transferable as boolean,
         confidence_before: args.confidence_before as number | undefined,
-        confidence_after: args.confidence_after as number | undefined,
+        confidence_after: confidenceAfter,
         pattern: args.pattern as { id: string; applies_when: string; correct_approach: string } | undefined,
         linked_work_log: args.linked_work_log as string | undefined,
         tags: args.tags as string[] | undefined,
         // Optional external-provenance envelope (e.g., /paradigm:forage staging
         // foraged web candidates at the floor trust tier). Spread only when
         // provided so ordinary entries serialize exactly as before.
-        ...(args.provenance
-          ? { provenance: args.provenance as { source?: string; trust?: 'certified' | 'provisional' | 'external'; sourceSet?: string[] } }
-          : {}),
+        ...(envelope.provenance ? { provenance: envelope.provenance } : {}),
         ...(homeRes.home ? { home: homeRes.home } : {}),
         home_source: homeRes.home_source,
         // Checkable lesson schema (advisory): spread only when valid, so

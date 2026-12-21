@@ -72,7 +72,11 @@ export interface NotebookEntry {
   snippet: string;
   /** Where this entry came from */
   provenance: NotebookProvenance;
-  /** Number of times this entry has been applied in orchestration */
+  /**
+   * Number of times this entry's snippet was placed in an agent prompt under
+   * an orchestrationId, counted once per orchestration. A `paradigm_notebook`
+   * search is a lookup: it writes nothing.
+   */
   appliedCount: number;
   /**
    * The Classroom (TD-2026-06-19-007): number of times this entry was applied
@@ -149,6 +153,14 @@ export interface NotebookEntry {
    * public repository.
    */
   home_source?: HomeSource;
+  /**
+   * Set by the loader on every read, never stored: the physical directory the
+   * file came from ('project' = <root>/.paradigm/notebooks, 'global' =
+   * ~/.paradigm/notebooks). Not the same as `home`, which reads 'user' for a
+   * project directory when the root is not a git repository. A 'project' file
+   * cannot claim the founder tier or the `trust: certified` grant.
+   */
+  readFrom?: 'project' | 'global';
 }
 
 /**
@@ -168,12 +180,30 @@ export function prepareForPublish(entry: NotebookEntry): Omit<NotebookEntry, 'pa
 
 export interface NotebookProvenance {
   /**
-   * Source type.
-   * - 'external': The Classroom — a study-hall candidate staged from drilling the
-   *   curriculum. NOT promoted; must be hard-excluded from prompt context until a
-   *   gated class certifies it.
+   * Source type. Any string is accepted, because entries are also written by
+   * hand and by other tools (Atelier's bundled notebooks, for one). An unknown
+   * string ranks as seeded. Known values and the tier each earns
+   * (`provenanceTier`, utils/notebook-rank.ts):
+   * - 'founder', or any string starting with 'creator' (creator-confirmed,
+   *   creator-approved, creator-feedback): founder tier. Set by file edit only.
+   * - 'lore': promoted from a journal or lore entry. Earned tier when
+   *   `loreEntryId` starts with `LJ-` (it went through the promotion gate),
+   *   seeded otherwise.
+   * - 'transfer': earned tier.
+   * - 'manual' (paradigm_notebook add), 'bundled-canonical' (shipped with a
+   *   template), 'journal-auto-promote' (legacy, v5 only): seeded tier.
+   * - 'external': The Classroom, a study-hall candidate staged from drilling the
+   *   curriculum. NOT promoted; `deliverNotebookEntries` drops it from every
+   *   prompt and tool result until a gated class certifies it.
    */
-  source: 'lore' | 'manual' | 'transfer' | 'external';
+  source: 'lore' | 'manual' | 'transfer' | 'external' | 'founder' | 'bundled-canonical' | 'journal-auto-promote' | (string & {});
+  /**
+   * 'external' when this entry was promoted from a foraged (external) journal
+   * candidate. Written by the promotion writers; it survives promotion, unlike
+   * `trust: 'external'`, which would exclude the entry. Such an entry ranks
+   * seeded until its certification reads `survived`.
+   */
+  origin?: 'external';
   /** Linked lore entry ID if promoted from lore */
   loreEntryId?: string;
   /** Project where first created */
