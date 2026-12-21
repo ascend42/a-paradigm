@@ -279,8 +279,19 @@ export const POSTWRITE_MATCHER = 'Write|Edit|MultiEdit|NotebookEdit';
 /** PreToolUse matcher for the team gate (first source edit): the same tool set as the postwrite hook. */
 export const TEAM_GATE_MATCHER = POSTWRITE_MATCHER;
 
+/**
+ * PostToolUse matcher for the team gate's shell channel: a source file written
+ * by a Bash command gets its ledger slice after the fact. The same script as
+ * the PreToolUse entry; it tells the two apart by the input's tool_name.
+ */
+export const TEAM_GATE_BASH_MATCHER = 'Bash';
+
 /** The line every 8.5+ team gate carries; a Paradigm team gate without it predates the ledger push. */
 const TEAM_GATE_V2_MARK = '# paradigm-hooks: team-gate v2';
+/** The line a team gate with the shell channel carries. */
+const TEAM_GATE_BASH_MARK = '# paradigm-hooks: bash-channel v1';
+/** The line the PreToolUse Bash script carries once it records the shell channel's baseline (before that it was a no-op). */
+const BASH_BASELINE_MARK = '# paradigm-hooks: bash-baseline v1';
 
 /** A script `paradigm hooks install` wrote for Claude Code (all of them open with this header). */
 function isParadigmClaudeHook(content: string): boolean {
@@ -334,14 +345,22 @@ export interface ClaudeHookMigrationState {
   teamGateMatcherOutdated: boolean;
   /** `.claude/hooks/paradigm-team-gate.sh` exists and Paradigm did not write it: the installer leaves it, so the ledger push never runs. */
   teamGateForeign: boolean;
+  /**
+   * A project-level install whose ledger push does not cover source files
+   * written through Bash: settings has the team gate but no PostToolUse `Bash`
+   * entry running it, or the installed team gate or PreToolUse Bash script is
+   * a Paradigm script without the shell channel.
+   */
+  bashChannelMissing: boolean;
 }
 
 /**
  * What a pre-8.5 project-level Claude Code install still needs (shared with
- * doctor). `paradigm hooks install` fixes all three. Read-only.
+ * doctor). `paradigm hooks install` fixes all of them but a foreign team gate
+ * (that one needs --force). Read-only.
  */
 export function claudeHookMigrationState(rootDir: string): ClaudeHookMigrationState {
-  const state: ClaudeHookMigrationState = { promptGateInSettings: false, teamGateOutdated: false, teamGateMatcherOutdated: false, teamGateForeign: false };
+  const state: ClaudeHookMigrationState = { promptGateInSettings: false, teamGateOutdated: false, teamGateMatcherOutdated: false, teamGateForeign: false, bashChannelMissing: false };
   // settings.json only: it is the file the installer writes, so everything
   // reported here is something `paradigm hooks install` can fix.
   try {
@@ -351,6 +370,9 @@ export function claudeHookMigrationState(rootDir: string): ClaudeHookMigrationSt
     const pre = Array.isArray(hooks.PreToolUse) ? (hooks.PreToolUse as SettingsHookEntry[]) : [];
     const gate = pre.find((h) => JSON.stringify(h).includes('paradigm-team-gate.sh'));
     if (gate && gate.matcher !== TEAM_GATE_MATCHER) state.teamGateMatcherOutdated = true;
+    const post = Array.isArray(hooks.PostToolUse) ? (hooks.PostToolUse as SettingsHookEntry[]) : [];
+    const bash = post.find((h) => JSON.stringify(h).includes('paradigm-team-gate.sh'));
+    if (gate && (!bash || bash.matcher !== TEAM_GATE_BASH_MATCHER)) state.bashChannelMissing = true;
   } catch {
     // absent or unreadable: nothing to report
   }
@@ -358,8 +380,18 @@ export function claudeHookMigrationState(rootDir: string): ClaudeHookMigrationSt
     const script = fs.readFileSync(path.join(rootDir, '.claude', 'hooks', 'paradigm-team-gate.sh'), 'utf8');
     if (!isParadigmClaudeHook(script)) state.teamGateForeign = true;
     else if (!script.includes(TEAM_GATE_V2_MARK)) state.teamGateOutdated = true;
+    else if (!script.includes(TEAM_GATE_BASH_MARK)) state.bashChannelMissing = true;
   } catch {
     // not installed at project level
+  }
+  try {
+    // Only when the team gate is installed here: the baseline script alone means nothing.
+    if (fs.existsSync(path.join(rootDir, '.claude', 'hooks', 'paradigm-team-gate.sh'))) {
+      const pre = fs.readFileSync(path.join(rootDir, '.claude', 'hooks', 'paradigm-precommit.sh'), 'utf8');
+      if (isParadigmClaudeHook(pre) && !pre.includes(BASH_BASELINE_MARK)) state.bashChannelMissing = true;
+    }
+  } catch {
+    // no PreToolUse Bash script: the PostToolUse hook takes its own baseline one command late
   }
   return state;
 }
@@ -735,21 +767,22 @@ async function installClaudeCodeHooks(rootDir: string, force?: boolean): Promise
 
   // `upgrade`: 8.5.0 changed what these scripts do (the team gate pushes the
   // ledger slice on stdout, the prompt gate is retired, the delegation row
-  // carries the session the team gate's row is joined on), so an existing copy
+  // carries the session the team gate's row is joined on, the PreToolUse Bash
+  // script records the shell channel's baseline), so an existing copy
   // that Paradigm wrote and that differs is rewritten in place without --force.
   // A file someone else wrote under the same name is left alone.
   // `onlyIfPresent`: the retired prompt gate is not installed afresh; an old
   // copy is replaced by the no-op in case another settings file still runs it.
   const hookScripts: Array<{ name: string; content: string; upgrade?: boolean; onlyIfPresent?: boolean }> = [
     { name: 'paradigm-stop.sh', content: CLAUDE_CODE_STOP_HOOK },
-    { name: 'paradigm-precommit.sh', content: CLAUDE_CODE_PRECOMMIT_HOOK },
+    { name: 'paradigm-precommit.sh', content: CLAUDE_CODE_PRECOMMIT_HOOK, upgrade: true },
     { name: 'paradigm-postwrite.sh', content: CLAUDE_CODE_POSTWRITE_HOOK },
     { name: 'paradigm-navigate-remind.sh', content: CLAUDE_CODE_NAVIGATE_REMIND_HOOK },
     { name: 'paradigm-prompt-gate.sh', content: CLAUDE_CODE_PROMPT_GATE_HOOK, upgrade: true, onlyIfPresent: true },
     { name: 'paradigm-team-gate.sh', content: CLAUDE_CODE_TEAM_GATE_HOOK, upgrade: true },
     { name: 'paradigm-skill-used.sh', content: CLAUDE_CODE_SKILL_USED_HOOK },
     { name: 'paradigm-delegation.sh', content: CLAUDE_CODE_DELEGATION_HOOK, upgrade: true },
-    { name: 'paradigm-session-start.sh', content: CLAUDE_CODE_SESSION_START_HOOK },
+    { name: 'paradigm-session-start.sh', content: CLAUDE_CODE_SESSION_START_HOOK, upgrade: true },
   ];
 
   for (const hook of hookScripts) {
@@ -898,6 +931,24 @@ async function installClaudeCodeHooks(rootDir: string, force?: boolean): Promise
     postToolUseHooks.push(postWriteHookEntry);
   } else if (paradigmPostwrite.matcher !== POSTWRITE_MATCHER) {
     paradigmPostwrite.matcher = POSTWRITE_MATCHER;
+  }
+  // PostToolUse `Bash` — the team gate's shell channel: a source file a
+  // command wrote gets its ledger slice after the fact. The same script as the
+  // PreToolUse entry; an entry with another matcher is corrected in place.
+  const paradigmBashChannel = postToolUseHooks.find(
+    (h) => JSON.stringify(h).includes('paradigm-team-gate.sh'),
+  );
+  if (!paradigmBashChannel) {
+    postToolUseHooks.push({
+      matcher: TEAM_GATE_BASH_MATCHER,
+      hooks: [{
+        type: 'command',
+        command: `bash "$CLAUDE_PROJECT_DIR/.claude/hooks/paradigm-team-gate.sh"`,
+        timeout: 5,
+      }],
+    });
+  } else if (paradigmBashChannel.matcher !== TEAM_GATE_BASH_MATCHER) {
+    paradigmBashChannel.matcher = TEAM_GATE_BASH_MATCHER;
   }
   // PostToolUse `Skill` — !skill-used ledger for Paradigm projections (silent, never blocks)
   if (!postToolUseHooks.some((h) => JSON.stringify(h).includes('paradigm-skill-used.sh'))) {

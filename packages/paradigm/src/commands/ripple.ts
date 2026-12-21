@@ -238,7 +238,7 @@ export type RippleJson = LedgerSlice & Omit<RippleResult, 'symbol' | 'type'>;
 
 /**
  * The `--json` answer for a user-typed symbol: the same slice fields as the
- * MCP tool (edgeStatus, impact, analysis, traps, checks, summary,
+ * MCP tool (edgeStatus, impact, analysis, traps, checks, dependencyTraps, summary,
  * reviewScope), then path, requires / requiredBy, flow membership and the
  * test suggestion. `candidates` instead when the name is ambiguous or unknown.
  */
@@ -428,7 +428,7 @@ export async function rippleCommand(symbolArg: string, targetPath?: string, opti
         answer.impact === 'high' ? chalk.red : answer.impact === 'medium' ? chalk.yellow : answer.impact === 'unknown' ? chalk.magenta : chalk.green;
       kv('Edges', answer.edgeStatus + (answer.edgeReason ? ` (${answer.edgeReason})` : ''));
       kv('Impact', impactColor(answer.impact));
-      kv('Dependents', `${answer.summary.directCount} direct, ${answer.summary.indirectCount} indirect`);
+      kv('Dependents', `${answer.summary.directCount} direct (${answer.summary.componentDependents ?? 0} components), ${answer.summary.indirectCount} indirect`);
       kv('Importers', String(answer.analysis.importers.count));
       for (const file of answer.analysis.importers.files) dim(`    ${file}`);
       if (answer.analysis.importers.truncated) {
@@ -438,6 +438,13 @@ export async function rippleCommand(symbolArg: string, targetPath?: string, opti
         out('');
         out(chalk.white('  Traps'));
         for (const trap of answer.traps) out(`    ${trap}`);
+      }
+      if (answer.dependencyTraps && answer.dependencyTraps.length > 0) {
+        out('');
+        out(chalk.white('  Traps of what it depends on'));
+        for (const dep of answer.dependencyTraps) {
+          for (const trap of dep.traps) out(`    ${dep.symbol}: ${trap}`);
+        }
       }
       if (answer.checks.length > 0) {
         out('');

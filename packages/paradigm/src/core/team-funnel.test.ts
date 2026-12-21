@@ -122,6 +122,8 @@ describe('team-funnel', () => {
     const s = summarizeTeamFunnel(dir);
     expect(s.firstEdits).toBe(4); // s1, s2, s3 and the pre-8.5 row
     expect(s.subagentFirstEdits).toBe(1);
+    // none of these rows carries `channel`: all count as the edit channel
+    expect(s.firstEditsByChannel).toEqual({ edit: 5, bash: 0 });
     expect(s.reminders).toBe(4); // s1, the late s2 reminder, s3, the pre-8.5 row
     expect(s.delegations).toBe(3); // credited only
     expect(s.eligible).toBe(0);
@@ -133,6 +135,21 @@ describe('team-funnel', () => {
     // the old event-count rate is unchanged by delegations: 0 orchestrated of 1 resolved
     expect(s.invocationRate).toBe(0);
     expect(s.legibleRate).toBe(0);
+  });
+
+  it('`channel` splits first edits: seen before an edit, or after a Bash command wrote the file', () => {
+    appendTeamFunnelEvent(dir, { type: 'edit-advisory', source: 'team-gate', channel: 'edit', file: 'a.ts', session: 's1', slice: 'full', reminded: true });
+    appendTeamFunnelEvent(dir, { type: 'edit-advisory', source: 'team-gate', channel: 'bash', file: 'b.ts', session: 's2', slice: 'full', dep_traps: 2, reminded: true });
+    appendTeamFunnelEvent(dir, { type: 'edit-advisory', source: 'team-gate', channel: 'bash', file: 'c.ts', session: 's2', agent_type: 'paradigm:builder', slice: 'none', reminded: false });
+    appendTeamFunnelEvent(dir, { type: 'edit-advisory', source: 'team-gate', channel: 'bash', file: 'd.ts', session: 's3', reminded: true }); // a reminder alone: not a first edit
+    appendTeamFunnelEvent(dir, { type: 'edit-advisory', source: 'team-gate', file: 'e.ts', session: 's4', slice: 'full', reminded: false }); // a row from before the shell channel
+    const events = readTeamFunnelEvents(dir);
+    expect(events[1]).toMatchObject({ channel: 'bash', dep_traps: 2 });
+    const s = summarizeTeamFunnel(dir);
+    expect(s.firstEdits).toBe(3);
+    expect(s.subagentFirstEdits).toBe(1);
+    expect(s.firstEditsByChannel).toEqual({ edit: 2, bash: 2 });
+    expect(s.firstEditSessions).toBe(3); // a bash first edit opens a session in the per-session rate like any other
   });
 
   it('per-session rate is null until a first-edit row carries a session', () => {

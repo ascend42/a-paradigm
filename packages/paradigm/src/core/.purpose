@@ -87,7 +87,7 @@ components:
       - learning-loop
     path: iteration-revision-log.ts
   team-funnel:
-    description: 'Typed reader, summariser and writer for the machine-home team-funnel.jsonl, which the shell hooks append to directly. summarizeTeamFunnel gives first edits (main thread and subagent), reminders, credited delegations and the per-session invocation rate that paradigm doctor prints.'
+    description: 'Typed reader, summariser and writer for the machine-home team-funnel.jsonl, which the shell hooks append to directly. summarizeTeamFunnel gives first edits (main thread and subagent, and firstEditsByChannel: seen before an edit or after a Bash command wrote the file; a row without `channel` counts as edit), reminders, credited delegations and the per-session invocation rate that paradigm doctor prints.'
     type: utility
     tags:
       - orchestration

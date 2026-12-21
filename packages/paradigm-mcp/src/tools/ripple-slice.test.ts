@@ -10,7 +10,8 @@ import * as os from 'node:os';
 import * as path from 'node:path';
 import { handleRippleTool } from './ripple.js';
 import { handleCaptainTool } from './captain.js';
-import { buildLedgerSlice } from '../utils/ledger-slice.js';
+import { handlePurposePortalTool, TRAPS_HINT } from './purpose-portal.js';
+import { buildLedgerSlice, isTestPath, ledgerImpact } from '../utils/ledger-slice.js';
 import { loadProjectContext, flushStaticRebuilds } from '../utils/index-loader.js';
 
 let root: string;
@@ -227,6 +228,194 @@ describe('paradigm_ripple ledger slice', () => {
     expect(json.reviewScope).toContain('Consider running full test suite before merging');
     expect(json.summary.directCount).toBe(14);
     expect(Object.keys(json).at(-1)).toBe('reviewScope');
+  });
+
+  it('carries the traps of what a file or symbol directly depends on, and omits the field when there are none', async () => {
+    const storeTrap = [{ symbol: '#store', traps: ['The view reads the store at import time.'] }];
+    const ctx = await loadProjectContext(root);
+    // A file a component names, and a file only its folder names: both import store.ts.
+    const view = buildLedgerSlice(ctx, { file: 'src/view.ts' }, { buildEdges: 'memory' });
+    expect(view.ok && view.slice.traps).toEqual([]);
+    expect(view.ok && view.slice.dependencyTraps).toEqual(storeTrap);
+    const helper = buildLedgerSlice(ctx, { file: 'src/helper.ts' }, { buildEdges: 'memory' });
+    expect(helper.ok && helper.slice.symbol).toBe('scope:src');
+    expect(helper.ok && helper.slice.dependencyTraps).toEqual(storeTrap);
+
+    // The ripple answer carries it for the symbol, and no dependency's checks come with it.
+    const bySymbol = await ripple({ symbol: '#view' });
+    expect(bySymbol.json.dependencyTraps).toEqual(storeTrap);
+    expect(bySymbol.json.checks).toEqual(['src/view.test.ts']);
+
+    // Nothing to carry: the key is absent, not empty.
+    for (const symbol of ['#store', '#lonely', '#orphan']) {
+      expect('dependencyTraps' in (await ripple({ symbol })).json).toBe(false);
+    }
+    const store = buildLedgerSlice(ctx, { file: 'src/store.ts' }, { buildEdges: 'memory' });
+    expect(store.ok && 'dependencyTraps' in store.slice).toBe(false);
+  });
+
+  it('caps dependency traps, orders them nearest first, and leaves out folder scopes and repeats', async () => {
+    // page.ts imports four named components, one unowned file and a component
+    // named only by its folder. Its owner #page also has page2.ts (imports the
+    // folder-named one only) and part.ts (imports #far), and records #noted.
+    for (const name of ['d1', 'd2', 'd3', 'd4', 'far']) write(`src/deps/${name}.ts`, `export const ${name} = 1;\n`);
+    write('src/deps/dir/inner.ts', 'export const inner = 1;\n');
+    write('src/deps/noted.ts', 'export const noted = 1;\n');
+    write(
+      'src/deps/.purpose',
+      [
+        'version: "2.0"',
+        'components:',
+        '  d1: { description: D1, path: d1.ts, traps: ["Own trap.", "D1 one.", "D1 two.", "D1 three."] }',
+        '  d2: { description: D2, path: d2.ts, traps: ["D1 one.", "D2 one."] }',
+        '  d3: { description: D3, path: d3.ts }',
+        '  d4: { description: D4, path: d4.ts, traps: ["D4 one."] }',
+        '  far: { description: Far, path: far.ts, traps: ["Far one."] }',
+        '  folder: { description: Folder, path: dir, traps: ["Folder one."] }',
+        '  noted: { description: Noted, path: noted.ts, traps: ["Noted one."] }',
+        '',
+      ].join('\n'),
+    );
+    write('src/page/part.ts', "import { far } from '../deps/far.js';\nexport const part = far;\n");
+    write('src/page/page2.ts', "import { inner } from '../deps/dir/inner.js';\nexport const page2 = inner;\n");
+    write(
+      'src/page/.purpose',
+      ['version: "2.0"', 'components:', '  page:', '    description: Page.', '    paths: [page.ts, page2.ts, part.ts]', '    components: ["#noted"]', '    traps: ["Own trap."]', ''].join('\n'),
+    );
+    write(
+      'src/page/page.ts',
+      ['../helper.js', '../deps/dir/inner.js', '../deps/d1.js', '../deps/d2.js', '../deps/d3.js', '../deps/d4.js']
+        .map((from, n) => `import * as m${n} from '${from}';`)
+        .join('\n') + '\nexport const page = 1;\n',
+    );
+    const ctx = await loadProjectContext(root);
+    const built = buildLedgerSlice(ctx, { file: 'src/page/page.ts' }, { buildEdges: 'memory' });
+    expect(built.ok).toBe(true);
+    if (!built.ok) return;
+    expect(built.slice.traps).toEqual(['Own trap.']);
+    // Named files before the folder-named one; two traps each; "Own trap." and the repeated "D1 one." are not shown twice;
+    // #d3 has none and scope:src (helper.ts) is never listed; three dependencies at most, so #folder, #far and #noted wait.
+    expect(built.slice.dependencyTraps).toEqual([
+      { symbol: '#d1', traps: ['D1 one.', 'D1 two.'] },
+      { symbol: '#d2', traps: ['D2 one.'] },
+      { symbol: '#d4', traps: ['D4 one.'] },
+    ]);
+    expect(built.slice.analysis.dependsOn.map((d) => d.symbol)).toContain('scope:src');
+
+    // The file's own import first (here the folder-named one), then what only the owning component depends on.
+    const second = buildLedgerSlice(ctx, { file: 'src/page/page2.ts' }, { buildEdges: 'memory' });
+    expect(second.ok && second.slice.dependencyTraps).toEqual([
+      { symbol: '#folder', traps: ['Folder one.'] },
+      { symbol: '#noted', traps: ['Noted one.'] },
+      { symbol: '#d1', traps: ['D1 one.', 'D1 two.'] },
+    ]);
+  });
+
+  it('sets impact from direct component dependents and flows, not from folders, tests or indirect counts', async () => {
+    // hub.ts: imported by `leaves` components, by 12 files only their folder names, and by 12 test files.
+    const fixture = (leaves: number, flow: boolean): void => {
+      write('src/hub/hub.ts', 'export const hub = 1;\n');
+      for (let i = 0; i < 12; i++) {
+        write(`src/loose/l${i}.ts`, "import { hub } from '../hub/hub.js';\n");
+        write(`src/hub/tests/t${i}.test.ts`, "import { hub } from '../hub.js';\n");
+      }
+      for (let i = 0; i < leaves; i++) write(`src/leaves/leaf${i}.ts`, "import { hub } from '../hub/hub.js';\nexport const leaf = hub;\n");
+      // Each leaf has its own dependent, so the hub's indirect count grows with them.
+      for (let i = 0; i < leaves; i++) write(`src/leaves/user${i}.ts`, `import { leaf } from './leaf${i}.js';\n`);
+      write(
+        'src/leaves/.purpose',
+        [
+          'version: "2.0"',
+          'components:',
+          ...Array.from({ length: leaves }, (_, i) => `  leaf${i}: { description: Leaf, path: leaf${i}.ts }`),
+          ...Array.from({ length: leaves }, (_, i) => `  user${i}: { description: User, path: user${i}.ts }`),
+          ...(leaves === 0 ? ['  none: { description: None }'] : []),
+          '',
+        ].join('\n'),
+      );
+      write(
+        'src/hub/.purpose',
+        [
+          'version: "2.0"',
+          'components:',
+          '  hub: { description: Hub, path: hub.ts }',
+          // Its test folder is a component too: test files are not what breaks.
+          '  hub-tests: { description: Hub tests, path: tests }',
+          ...(flow ? ['flows:', '  hub-flow:', '    description: A flow through the hub.', '    components: ["#hub"]'] : []),
+          '',
+        ].join('\n'),
+      );
+    };
+    const impactOf = async (leaves: number, flow = false): Promise<any> => {
+      fixture(leaves, flow);
+      const { json } = await ripple({ symbol: '#hub' });
+      await flushStaticRebuilds();
+      fs.rmSync(path.join(root, '.paradigm/import-edges.json'), { force: true });
+      fs.rmSync(path.join(root, 'src/leaves'), { recursive: true, force: true });
+      return json;
+    };
+
+    const none = await impactOf(0);
+    expect(none.summary.directCount).toBe(2); // scope:src and #hub-tests
+    expect(none.summary.componentDependents).toBe(0);
+    expect(none.analysis.importers.count).toBe(24);
+    expect(none.impact).toBe('low');
+
+    const four = await impactOf(4);
+    expect(four.summary.componentDependents).toBe(4);
+    expect(four.summary.indirectCount).toBe(4);
+    expect(four.impact).toBe('low');
+    expect((await impactOf(5)).impact).toBe('medium');
+    expect((await impactOf(7)).impact).toBe('medium');
+    const eight = await impactOf(8);
+    expect(eight.impact).toBe('high');
+    expect(eight.reviewScope).toContain('Consider running full test suite before merging');
+
+    // A flow among the dependents: at least medium, and never high on its own.
+    expect((await impactOf(0, true)).impact).toBe('medium');
+    expect((await impactOf(5, true)).impact).toBe('medium');
+
+    // The rule itself: unknown stays unknown, and heavy flow use lifts one level only.
+    expect(ledgerImpact({ edgeStatus: 'none', componentDependents: 40, flowsOrGates: true, heavyFlows: true })).toBe('unknown');
+    expect(ledgerImpact({ edgeStatus: 'derived', componentDependents: 0, flowsOrGates: true, heavyFlows: true })).toBe('medium');
+    expect(ledgerImpact({ edgeStatus: 'recorded', componentDependents: 5, flowsOrGates: true, heavyFlows: true })).toBe('high');
+  });
+
+  it('marks a test file, so the first-edit hook can pass it by', async () => {
+    write('src/store.test.ts', "import { store } from './store.js';\n");
+    const ctx = await loadProjectContext(root);
+    const test = buildLedgerSlice(ctx, { file: 'src/store.test.ts' }, { buildEdges: 'memory' });
+    expect(test.ok && test.slice.testFile).toBe(true);
+    expect(test.ok && test.slice.file).toBe('src/store.test.ts');
+    const source = buildLedgerSlice(ctx, { file: 'src/store.ts' }, { buildEdges: 'memory' });
+    expect(source.ok && 'testFile' in source.slice).toBe(false);
+
+    for (const p of ['tests/summary.test.ts', 'src/__tests__/a.ts', 'src/a.spec.tsx', 'pkg/store_test.go', 'tests/test_store.py', 'app/StoreTests.swift', 'C:\\repo\\test\\a.ts', 'e2e/login.ts']) {
+      expect(isTestPath(p), p).toBe(true);
+    }
+    for (const p of ['src/store.ts', 'src/latest.ts', 'src/contest/entry.ts', 'src/testing.ts', 'docs/specs/plan.md', 'src/Attest.java']) {
+      expect(isTestPath(p), p).toBe(false);
+    }
+  });
+
+  it('paradigm_purpose add_component hints at traps once, only for a component with files and no traps', async () => {
+    const ctx = await loadProjectContext(root);
+    const add = async (args: Record<string, unknown>): Promise<any> => {
+      const { text } = await handlePurposePortalTool('paradigm_purpose_add_component', { purposeFile: 'src/.purpose', ...args }, ctx, async () => {});
+      return { text, json: JSON.parse(text) };
+    };
+    const hinted = await add({ id: 'cart', description: 'Cart totals.', file: 'cart.ts' });
+    expect(hinted.json.hint).toBe(TRAPS_HINT);
+    expect(hinted.text.split(TRAPS_HINT)).toHaveLength(2); // once per call
+    // An update of an entry that already names a path, still without traps.
+    expect((await add({ id: 'view', description: 'The view, reworded.' })).json.hint).toBe(TRAPS_HINT);
+
+    // No hint: traps given now, traps already there, or no file to deliver them for.
+    expect('hint' in (await add({ id: 'cart', description: 'Cart totals.', traps: ['Amounts are integer cents.'] })).json).toBe(false);
+    expect('hint' in (await add({ id: 'store', description: 'The store.' })).json).toBe(false);
+    expect('hint' in (await add({ id: 'orphan', description: 'Names no file.' })).json).toBe(false);
+    // Removing the traps brings it back.
+    expect((await add({ id: 'cart', description: 'Cart totals.', traps: [] })).json.hint).toBe(TRAPS_HINT);
   });
 
   it("keeps folder labels out of the captain brief's affected symbols", async () => {

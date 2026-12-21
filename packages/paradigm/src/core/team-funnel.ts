@@ -12,7 +12,9 @@
  *                       source edit. Since 8.5.0 it is written for resolved
  *                       sessions and subagents too; `reminded` says whether
  *                       the team reminder went out, `slice` what the ledger
- *                       push delivered. Before 8.5.0 it meant "an unresolved
+ *                       push delivered, `channel` whether the hook saw it
+ *                       before an edit (`edit`) or after a Bash command that
+ *                       wrote the file (`bash`). Before 8.5.0 it meant "an unresolved
  *                       session edited source" and carried only `file`.
  *  - `delegation`     — delegation hook: the Agent tool ran; `credited` when
  *                       the subagent is a team agent that answered
@@ -52,6 +54,8 @@ export interface TeamFunnelEvent {
   matched?: string;
   /** edit-advisory: sanitised basename of the file about to be edited, never its path */
   file?: string;
+  /** edit-advisory: how the hook saw the change: `edit` before a Write/Edit tool call, `bash` after a shell command wrote the file. Absent on rows from before the shell channel, which were all `edit`. */
+  channel?: 'edit' | 'bash';
   /** edit-advisory: the subagent's type from the hook input; absent on the main thread */
   agent_type?: string;
   /** edit-advisory: who the ledger says owns the file */
@@ -63,6 +67,8 @@ export interface TeamFunnelEvent {
   /** edit-advisory: traps and checks placed in the injected text */
   traps?: number;
   checks?: number;
+  /** edit-advisory: traps of the file's dependencies placed in the injected text; absent when none */
+  dep_traps?: number;
   /** edit-advisory: traps and checks left out of the text as unsafe to show (the sanitiser, the length cap, the check shape rule) */
   dropped?: number;
   /** edit-advisory: why no import edge was derived (`import-edges-not-built`, ...); absent when one was */
@@ -102,6 +108,8 @@ export interface TeamFunnelSummary {
   firstEdits: number;
   /** Subagent first source edits, counted apart: a subagent is never reminded */
   subagentFirstEdits: number;
+  /** First source edits (main thread and subagents together) by the channel the hook saw them on. A row without `channel` counts as `edit`. */
+  firstEditsByChannel: { edit: number; bash: number };
   /** Rows where the team reminder went out (`reminded: true`, or a pre-8.5 row) */
   reminders: number;
   /** Credited delegations: Agent-tool calls to a team agent that answered */
@@ -183,6 +191,8 @@ export function summarizeTeamFunnel(rootDir: string, windowDays = 30): TeamFunne
   const mainFirstEdits = advisories.filter(e => !isSubagent(e) && isFirstEdit(e));
   const subagentFirstEdits = advisories.filter(e => isSubagent(e) && isFirstEdit(e)).length;
   const reminders = advisories.filter(e => e.reminded === true || e.reminded === undefined).length;
+  const allFirstEdits = advisories.filter(isFirstEdit);
+  const bashFirstEdits = allFirstEdits.filter(e => e.channel === 'bash').length;
 
   const sessionsOf = (rows: TeamFunnelEvent[]): Set<string> =>
     new Set(rows.map(e => e.session).filter((s): s is string => typeof s === 'string' && s.length > 0));
@@ -205,6 +215,7 @@ export function summarizeTeamFunnel(rootDir: string, windowDays = 30): TeamFunne
     eligible,
     firstEdits: mainFirstEdits.length,
     subagentFirstEdits,
+    firstEditsByChannel: { edit: allFirstEdits.length - bashFirstEdits, bash: bashFirstEdits },
     reminders,
     delegations: credited.length,
     orchestrated,

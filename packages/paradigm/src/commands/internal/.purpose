@@ -22,7 +22,7 @@ components:
       - hooks
       - scoped-learning
   ledger-slice-command:
-    description: '`paradigm internal ledger-slice --file <path> --format hook-json [--max-chars 1200] [--team-reminder] [--first] [--meta] [--root]` prints the complete PreToolUse hook JSON for the team gate ($first-edit-ledger-push): additionalContext holds the file''s ledger slice (owner, importers, recorded dependents, traps, checks), framed as repository data and filtered, or one line saying nothing covers the file. Any error, an unknown format or a file outside the project prints nothing and exits 1.'
+    description: '`paradigm internal ledger-slice --file <path> --format hook-json [--max-chars 1200] [--team-reminder] [--first] [--channel edit|bash] [--others <n>] [--meta] [--root]` prints the complete hook JSON for the team gate ($first-edit-ledger-push): additionalContext holds the file''s ledger slice (owner, importers, recorded dependents, its traps, the traps of what it depends on, checks), framed as repository data and filtered, or one line saying nothing covers the file. With --channel bash the object says PostToolUse and the text says the file was already changed through the shell. Any error, an unknown format or channel, or a file outside the project prints nothing and exits 1.'
     type: tool
     parent: '#internal-commands'
     file: packages/paradigm/src/commands/internal/ledger-slice.ts
@@ -37,8 +37,11 @@ components:
       - "A check is shown only when isPlainTestCommand accepts it: ASCII, no shell metacharacter, no URL, first word from the allowlist, and npx only before vitest, jest, tsc, eslint, mocha or playwright. Bare npx <package> must never pass: it fetches and runs registry code. The rest are counted on a not-shown line."
       - "Paths and symbol ids are shown only when safeName accepts them (no spaces, 160 characters); the others are counted as unusual names. Never print a name through cleanLine alone."
       - "--max-chars is the budget of the ledger part. The team reminder is added after it and never cut; meta chars is the whole text."
-      - "Over the budget, parts go in this order: depends-on, recorded dependents, importer names (the count stays), the not-shown count, checks, traps. A description is never included."
-      - "The meta line is fixed words and integers only: slice, edges, owner, traps, checks, dropped, chars, and reason when no import edge was derived. dropped counts items left out by the sanitiser, the length cap or the check shape rule, not by the budget."
+      - "Over the budget, parts go in this order: depends-on, recorded dependents, importer names (the count stays), the not-shown count, checks, the dependencies' traps, the file's own traps. A description is never included."
+      - "The meta line is fixed words and integers only: slice, edges, owner, traps, checks, dropped, chars, then deptraps when above zero, and reason when no import edge was derived. dropped counts items left out by the sanitiser, the length cap or the check shape rule, not by the budget. The hook reads it by key; ripple.test.ts holds the exact line."
+      - "A dependency's trap (slice.dependencyTraps, built by #ledger-slice) is shown as `- <symbol>: <trap>`: the symbol must pass safeName and the trap cleanItem, exactly as an own trap. One that fails either is left out and counted in dropped."
+      - "hookEventName must match the event the hook runs on: PreToolUse by default, PostToolUse with --channel bash. Claude Code ignores additionalContext under the wrong event name, and the team gate rejects the line."
+      - "AFTER_THE_FACT (bash channel, line 2) is Paradigm's own sentence and sits before DATA_FRAMING; everything after the framing line is repository data. Keep it short: it is inside the 1,200-character budget and is never cut."
       - "TEAM_REMINDER is Loid's reviewed wording and is repeated in scripts/claude-code-team-gate.sh; change both or hooks-severity.test.ts fails."
     checks:
       - cd packages/paradigm && npx vitest run src/commands/ripple.test.ts src/__tests__/readonly-commands.test.ts tests/hooks-severity.test.ts

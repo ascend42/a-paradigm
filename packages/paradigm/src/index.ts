@@ -3169,13 +3169,15 @@ internalCmd
 
 internalCmd
   .command('ledger-slice', { hidden: true })
-  .description('Print the first-source-edit hook JSON for a file: its ledger slice (PreToolUse team gate)')
+  .description('Print the first-source-edit hook JSON for a file: its ledger slice (team gate: PreToolUse on an edit, PostToolUse after a Bash write)')
   .requiredOption('--file <path>', 'File about to be edited (root-relative or absolute)')
   .option('--root <dir>', 'Project root (default: cwd)')
   .option('--format <format>', 'Output format (hook-json only)', 'hook-json')
   .option('--max-chars <n>', 'Budget for the injected text', '1200')
   .option('--team-reminder', 'Append the team reminder line')
   .option('--first', 'Say this is the first source edit of the session')
+  .option('--channel <channel>', 'edit (before an edit, PreToolUse) or bash (after a shell command changed the file, PostToolUse)', 'edit')
+  .option('--others <n>', 'Bash channel: how many other source files the same command changed', '0')
   .option('--meta', 'Print a second line of counts for the hook telemetry row')
   .action(async (options) => {
     const { ledgerSliceCommand } = await import('./commands/internal/ledger-slice.js');

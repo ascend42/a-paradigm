@@ -8,11 +8,15 @@
  *     references / referencedBy, read from the index, never changed here);
  *   - derived edges: TS/JS imports (premise-core #import-edges), through the
  *     file-ownership map;
- *   - the entry's `traps` and `checks` (purpose-core readTrapsAndChecks).
+ *   - the entry's `traps` and `checks` (purpose-core readTrapsAndChecks);
+ *   - `dependencyTraps`: the traps of what the target directly depends on, so
+ *     a rule recorded where it is made reaches whoever edits a file that
+ *     imports it. Never a dependency's checks.
  *
  * It never returns a description unless asked, and it never reads a missing
  * edge as evidence: when nothing is recorded and nothing could be derived,
- * `impact` is "unknown" and the answer says why.
+ * `impact` is "unknown" and the answer says why. Otherwise `impact` comes from
+ * ledgerImpact: direct component dependents, and flows or gates.
  */
 
 import * as path from 'path';
@@ -75,6 +79,41 @@ export const EDGE_REASON_HINTS: Readonly<Record<EdgeReason, string>> = Object.fr
 });
 export type LedgerImpact = 'low' | 'medium' | 'high' | 'unknown';
 
+/** What `impact` is computed from. `buildLedgerSlice` returns it, so a caller that knows more (ripple's flow index) can ask again. */
+export interface LedgerImpactBasis {
+  edgeStatus: EdgeStatus;
+  /** Direct dependents that are components: recorded ones, and owners of non-test files that import the target. No folder scopes. */
+  componentDependents: number;
+  /** A flow or a gate is among the direct dependents. */
+  flowsOrGates: boolean;
+  /** Many flows or flow steps run through the target (ripple's flow index). Lifts one level. */
+  heavyFlows?: boolean;
+}
+
+/**
+ * Cut points for `impact`, on the count of direct component dependents.
+ * Chosen 2026-12-21 from every declared component with at least one edge in
+ * a-paradigm (860) and a-gnomon (230): they put 9% and 17% at high and 22%
+ * and 31% at medium. Indirect dependents do not count: three hops reach 60 or
+ * more symbols for 70% of a-gnomon's components, so any weight on them marks
+ * nearly everything high again (209 of 246 before this rule).
+ */
+export const LEDGER_IMPACT_HIGH_AT = 8;
+export const LEDGER_IMPACT_MEDIUM_AT = 5;
+
+/**
+ * `impact` for a target. `unknown` when no edge is recorded or derived. Else
+ * the level of its direct component dependents, where a flow or gate among
+ * the dependents makes it at least medium and heavy flow use lifts it one
+ * level. Never more than one level above what the dependents alone give.
+ */
+export function ledgerImpact(basis: LedgerImpactBasis): LedgerImpact {
+  if (basis.edgeStatus === 'none') return 'unknown';
+  const base = basis.componentDependents >= LEDGER_IMPACT_HIGH_AT ? 2 : basis.componentDependents >= LEDGER_IMPACT_MEDIUM_AT ? 1 : 0;
+  const level = basis.heavyFlows ? Math.min(base + 1, 2) : basis.flowsOrGates ? Math.max(base, 1) : base;
+  return level === 2 ? 'high' : level === 1 ? 'medium' : 'low';
+}
+
 export interface LedgerEdge {
   /** A symbol, or `scope:<dir>` for files no component names. */
   symbol: string;
@@ -88,6 +127,8 @@ export interface LedgerSlice {
   type: string;
   /** Set for a `{ file }` request: the file asked about, root-relative. */
   file?: string;
+  /** Set for a `{ file }` request when the file is a test file (isTestPath). */
+  testFile?: true;
   /** Set for a `{ file }` request with more than one owning component. */
   owners?: string[];
   /** Paths the component declares (a directory ends with `/`), or the file asked about. At most 10. */
@@ -112,9 +153,23 @@ export interface LedgerSlice {
   checks: string[];
   /** Set when `checks` was absent and the entry's `tests` list was used. */
   checksFrom?: 'tests';
+  /**
+   * Traps of the symbols the target directly depends on (one level, recorded
+   * or derived edges, never a folder scope). For a file, what the file itself
+   * imports comes before what only its owning component depends on. At most
+   * LEDGER_DEPENDENCY_CAP entries of LEDGER_DEPENDENCY_TRAP_CAP traps each;
+   * none repeats one of `traps` or an earlier entry's. Absent when empty.
+   */
+  dependencyTraps?: Array<{ symbol: string; traps: string[] }>;
   description?: string;
   summary: {
     directCount: number;
+    /**
+     * The direct dependents `impact` counts: components, through recorded
+     * edges or non-test importing files. buildLedgerSlice always sets it; it
+     * is optional so a slice written by hand before 8.5 still type-checks.
+     */
+    componentDependents?: number;
     indirectCount: number;
     totalAffected: number;
     dependsOnCount: number;
@@ -124,7 +179,7 @@ export interface LedgerSlice {
 }
 
 export type LedgerSliceResult =
-  | { ok: true; slice: LedgerSlice; entry: SymbolEntry | null }
+  | { ok: true; slice: LedgerSlice; entry: SymbolEntry | null; impactBasis: LedgerImpactBasis }
   | { ok: false; reason: 'not-found' | 'ambiguous'; candidates: string[] };
 
 /**
@@ -135,6 +190,10 @@ export const LEDGER_DEFAULT_DEPTH = 3;
 export const LEDGER_IMPORTER_CAP = 10;
 export const LEDGER_TRAP_CAP = 5;
 export const LEDGER_CHECK_CAP = 5;
+/** dependencyTraps names at most this many dependencies, */
+export const LEDGER_DEPENDENCY_CAP = 3;
+/** and at most this many traps for each. */
+export const LEDGER_DEPENDENCY_TRAP_CAP = 2;
 /** directlyAffected and dependsOn hold at most this many; `summary` carries the full counts. */
 export const LEDGER_EDGE_CAP = 20;
 /** indirectlyAffected holds at most this many names; `summary.indirectCount` is the full count. */
@@ -189,8 +248,23 @@ function isScannableFile(file: string): boolean {
   return dot > file.lastIndexOf('/') && IMPORT_EDGE_EXTENSIONS.includes(file.slice(dot));
 }
 
-function isTestFile(file: string): boolean {
-  return /(?:^|\/)(?:tests?|__tests__)\/|\.(?:test|spec)\.[cm]?[jt]sx?$/.test(file);
+const TEST_PATH_RE = new RegExp(
+  [
+    '(?:^|/)(?:tests?|__tests__|__mocks__|e2e)/', // a test folder anywhere in the path
+    '\\.(?:test|spec)\\.[^./]+$', // store.test.ts, view.spec.jsx
+    '_test\\.[^./]+$', // store_test.go, store_test.py
+    '(?:^|/)test_[^/]+\\.py$', // test_store.py
+    '[a-z0-9]Tests?\\.(?:java|kt|kts|swift|cs|scala|groovy)$', // StoreTest.java, StoreTests.swift
+  ].join('|'),
+);
+
+/**
+ * Whether a path (root-relative or absolute, either slash) is a test file.
+ * The one rule for the slice (importer order, the dependents `impact` counts,
+ * `testFile`) and for the first-edit hook, which pushes nothing for one.
+ */
+export function isTestPath(file: string): boolean {
+  return TEST_PATH_RE.test(file.replace(/\\/g, '/'));
 }
 
 function fmt(n: number): string {
@@ -266,6 +340,11 @@ export function buildLedgerSlice(
   let importerFiles: string[] = [];
   const derivedDirect = new Set<string>();
   const derivedDepends = new Set<string>();
+  // Components that own a non-test file importing the target: what `impact` counts.
+  const importingComponents = new Set<string>();
+  // For a file: the components it imports, those that name the imported file before those that name its folder.
+  const importedByName: string[] = [];
+  const importedByFolder: string[] = [];
   if (!graph) {
     edgeReason = 'import-edges-not-built';
   } else if (focus.length === 0) {
@@ -279,8 +358,15 @@ export function buildLedgerSlice(
       const inside = new Set(focus);
       const seen = new Set<string>();
       for (const f of focus) {
+        const fOwners = ownership.ownerLabels(f);
         for (const importer of graph.importersOf(f)) {
-          if (!inside.has(importer)) seen.add(importer);
+          if (inside.has(importer)) continue;
+          seen.add(importer);
+          if (isTestPath(importer)) continue;
+          const importerOwners = ownership.ownersOf(importer);
+          for (const owner of importerOwners) {
+            if (isOwnerEdge(owner, label, importerOwners, fOwners)) importingComponents.add(owner);
+          }
         }
       }
       if (file) {
@@ -298,7 +384,11 @@ export function buildLedgerSlice(
           if (imported === file) continue;
           const importedOwners = ownership.ownerLabels(imported);
           for (const owner of importedOwners) {
-            if (isOwnerEdge(label, owner, fileOwners, importedOwners)) derivedDepends.add(owner);
+            if (!isOwnerEdge(label, owner, fileOwners, importedOwners)) continue;
+            derivedDepends.add(owner);
+            if (owner.startsWith('scope:')) continue;
+            const tier = ownership.declaredOf(owner).includes(imported) ? importedByName : importedByFolder;
+            if (!tier.includes(owner)) tier.push(owner);
           }
         }
       } else {
@@ -308,7 +398,7 @@ export function buildLedgerSlice(
         for (const owner of graph.dependenciesOf(label)) derivedDepends.add(owner);
       }
       // Source before tests: the capped list should show what breaks, not what checks it.
-      importerFiles = [...seen].sort((a, b) => Number(isTestFile(a)) - Number(isTestFile(b)) || (a < b ? -1 : a > b ? 1 : 0));
+      importerFiles = [...seen].sort((a, b) => Number(isTestPath(a)) - Number(isTestPath(b)) || (a < b ? -1 : a > b ? 1 : 0));
     }
   }
   const derivedCovered = edgeReason === undefined;
@@ -360,10 +450,15 @@ export function buildLedgerSlice(
       ? 'derived'
       : 'none';
   const totalAffected = directlyAffected.length + indirect.length;
-  let impact: LedgerImpact = 'low';
-  if (edgeStatus === 'none') impact = 'unknown';
-  else if (totalAffected > 10) impact = 'high';
-  else if (totalAffected > 3) impact = 'medium';
+  for (const r of recordedDirect) {
+    if (r.type === 'component') importingComponents.add(r.symbol);
+  }
+  const impactBasis: LedgerImpactBasis = {
+    edgeStatus,
+    componentDependents: importingComponents.size,
+    flowsOrGates: recordedDirect.some((r) => r.type === 'flow' || r.type === 'gate'),
+  };
+  const impact = ledgerImpact(impactBasis);
 
   // ── Traps and checks ──
   // A file several components name takes each owner's, in owner order, without repeats.
@@ -388,6 +483,41 @@ export function buildLedgerSlice(
   if (checks.length === 0 && tests.length > 0) {
     checks = tests;
     checksFrom = 'tests';
+  }
+
+  // ── Traps of direct dependencies ──
+  // Nearest first. A file: what it imports itself (a component naming the
+  // imported file, then one naming its folder), then what only its owning
+  // components depend on. A symbol: what its files import, then what is only
+  // recorded. A folder scope has no entry and is never followed.
+  const viaOwner: string[] = [];
+  if (file) {
+    for (const owner of ownerEntries) {
+      viaOwner.push(...getReferencesFrom(ctx.index, owner.symbol).map((r) => r.symbol));
+      if (graph) viaOwner.push(...graph.dependenciesOf(owner.symbol));
+    }
+  }
+  const dependencyOrder = file
+    ? [...importedByName, ...importedByFolder, ...viaOwner]
+    : [...[...derivedDepends].sort(), ...recordedDepends.map((r) => r.symbol)];
+  const own = new Set(ownerEntries.map((e) => e.symbol));
+  const shown = new Set(traps);
+  const tried = new Set<string>();
+  const dependencyTraps: Array<{ symbol: string; traps: string[] }> = [];
+  for (const symbol of dependencyOrder) {
+    if (dependencyTraps.length >= LEDGER_DEPENDENCY_CAP) break;
+    if (tried.has(symbol) || own.has(symbol) || symbol === label || symbol.startsWith('scope:')) continue;
+    tried.add(symbol);
+    const data = getSymbol(ctx.index, symbol)?.data;
+    if (!data) continue;
+    const fresh: string[] = [];
+    for (const trap of readTrapsAndChecks(data).traps) {
+      if (fresh.length >= LEDGER_DEPENDENCY_TRAP_CAP) break;
+      if (trap.trim().length === 0 || shown.has(trap)) continue;
+      shown.add(trap);
+      fresh.push(trap);
+    }
+    if (fresh.length > 0) dependencyTraps.push({ symbol, traps: fresh });
   }
 
   // ── Review scope: facts and next steps, in the tool's own words ──
@@ -431,6 +561,7 @@ export function buildLedgerSlice(
     symbol: label,
     type: entry ? entry.type : 'scope',
     ...(file ? { file } : {}),
+    ...(file && isTestPath(file) ? { testFile: true as const } : {}),
     ...(owners ? { owners } : {}),
     files: declared.slice(0, FILES_CAP),
     edgeStatus,
@@ -449,9 +580,11 @@ export function buildLedgerSlice(
     traps: traps.slice(0, LEDGER_TRAP_CAP),
     checks: checks.slice(0, LEDGER_CHECK_CAP),
     ...(checksFrom ? { checksFrom } : {}),
+    ...(dependencyTraps.length > 0 ? { dependencyTraps } : {}),
     ...(opts.includeDescription && entry?.description ? { description: entry.description } : {}),
     summary: {
       directCount: directlyAffected.length,
+      componentDependents: importingComponents.size,
       indirectCount: indirect.length,
       totalAffected,
       dependsOnCount: dependsOn.length,
@@ -459,7 +592,7 @@ export function buildLedgerSlice(
     },
     reviewScope,
   };
-  return { ok: true, slice, entry };
+  return { ok: true, slice, entry, impactBasis };
 }
 
 /**

@@ -91,7 +91,8 @@ esac
 case "$1 $2" in
   "internal ledger-slice")
     echo "$*" >> "$0.ledger-slice-calls"
-    echo '{"hookSpecificOutput":{"hookEventName":"PreToolUse","additionalContext":"[paradigm] Ledger for packages/p0/src/a.ts"}}'
+    case " $* " in *" --channel bash "*) E=PostToolUse ;; *) E=PreToolUse ;; esac
+    echo '{"hookSpecificOutput":{"hookEventName":"'"$E"'","additionalContext":"[paradigm] Ledger for packages/p0/src/a.ts"}}'
     echo 'ledger-slice-meta slice=full edges=derived owner=folder traps=0 checks=0 dropped=0 chars=44'
     exit 0 ;;
 esac
@@ -127,11 +128,20 @@ describe('plugin hooks close their pipes within budget', () => {
     ['PreToolUse Write', 'paradigm-team-gate.sh', { hook_event_name: 'PreToolUse', tool_name: 'Write', tool_input: { file_path: 'packages/p0/src/a.ts' } }],
     ['UserPromptSubmit', 'paradigm-prompt-gate.sh', { hook_event_name: 'UserPromptSubmit', prompt: 'implement a feature' }],
     ['PostToolUse Write', 'paradigm-postwrite.sh', { hook_event_name: 'PostToolUse', tool_name: 'Write' }],
+    // the shell channel of the ledger push, in order: the baseline before a session's first command, ...
+    ['PreToolUse Bash (baseline)', 'paradigm-precommit.sh', { hook_event_name: 'PreToolUse', tool_name: 'Bash', session_id: 'sh-timing', tool_input: { command: 'ls' } }],
+    // ... a command that wrote nothing (one `git status` over 20 .purpose packages and 16 nested worktrees), ...
+    ['PostToolUse Bash (nothing new)', 'paradigm-team-gate.sh', { hook_event_name: 'PostToolUse', tool_name: 'Bash', session_id: 'sh-timing', tool_input: { command: 'ls' }, tool_response: {} }],
+    // ... one that wrote packages/p0/src/shell.ts (written by the test below): status plus the CLI call, ...
+    ['PostToolUse Bash (push)', 'paradigm-team-gate.sh', { hook_event_name: 'PostToolUse', tool_name: 'Bash', session_id: 'sh-timing', tool_input: { command: 'cat > x' }, tool_response: {} }],
+    // ... and every call after the push: one file test
+    ['PostToolUse Bash (push spent)', 'paradigm-team-gate.sh', { hook_event_name: 'PostToolUse', tool_name: 'Bash', session_id: 'sh-timing', tool_input: { command: 'ls' }, tool_response: {} }],
     ['PostToolUse Skill', 'paradigm-skill-used.sh', { hook_event_name: 'PostToolUse', tool_name: 'Skill', tool_input: { skill: 'pdg-x' } }],
     ['PostToolUse Agent', 'paradigm-delegation.sh', { hook_event_name: 'PostToolUse', tool_name: 'Agent', tool_input: { subagent_type: 'paradigm:architect' }, tool_response: 'ok' }],
   ];
   for (const [label, script, input] of cases) {
     it(`${label}: exits and closes the pipe within budget`, async () => {
+      if (label === 'PostToolUse Bash (push)') fs.writeFileSync(path.join(root, 'packages', 'p0', 'src', 'shell.ts'), 'export const s = 1;\n');
       const r = await runHook(script, input);
       expect(r.code).not.toBeNull();
       expect(r.ms).toBeLessThan(BUDGET_MS);
@@ -142,6 +152,13 @@ describe('plugin hooks close their pipes within budget', () => {
     const calls = fs.readFileSync(path.join(binDir, 'paradigm.ledger-slice-calls'), 'utf8');
     expect(calls).toContain('internal ledger-slice');
     expect(calls).toContain('--file=packages/p0/src/a.ts');
+  });
+
+  it('the shell channel asked for the slice of the file the command wrote, once', () => {
+    const calls = fs.readFileSync(path.join(binDir, 'paradigm.ledger-slice-calls'), 'utf8').trim().split('\n').filter((l) => l.includes('--channel bash'));
+    expect(calls).toHaveLength(1);
+    expect(calls[0]).toContain('--file=packages/p0/src/shell.ts');
+    expect(fs.readFileSync(path.join(root, '.paradigm', '.sessions', 'sh-timing.ledger-pushed'), 'utf8')).toBe('packages/p0/src/shell.ts\n');
   });
 
   it('no plugin hook backgrounds a command without detaching all three fds', () => {

@@ -136,6 +136,10 @@ export class ClaudeAdapter implements IDEAdapter {
     sections.push('- Add signal/event \u2192 add to `.purpose`');
     sections.push('- Add multi-step flow \u2192 document as `$flow`');
     sections.push('- Rename/delete symbol \u2192 update all references');
+    // 8.5 handoff test: asked to update Paradigm "as you normally would", the
+    // largest model put a cross-file rule in a description, a decision and
+    // lore, none of which the first-edit push carries. Only traps and checks do.
+    sections.push('- Change makes a rule another file must respect \u2192 add it as a quoted `traps` string on the component that owns the files where someone will trip over it, and the command that proves it in `checks`. A file\'s first edit shows its traps and checks, never descriptions');
     sections.push('- Record lore via `paradigm_lore` (op `record`) for sessions modifying 3+ files');
     sections.push('- Use Paradigm logger (`log.component()`, `log.gate()`, etc.) \u2014 never raw console.log');
     sections.push('');

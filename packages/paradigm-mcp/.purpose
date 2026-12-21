@@ -77,12 +77,17 @@ components:
       - mcp
       - symphony
   PurposePortalTools:
-    description: Purpose file and portal.yaml management tools (init, add, remove, rename, validate). Validation includes clarification marker scanning. add_component also takes optional traps and checks (lists of sentences or commands, read with purpose-core readTrapsAndChecks); they are written only when passed, an empty list removes the key, and a value that is not a non-empty string is refused before anything is written.
+    description: Purpose file and portal.yaml management tools (init, add, remove, rename, validate). Validation includes clarification marker scanning. add_component also takes optional traps and checks (lists of sentences or commands, read with purpose-core readTrapsAndChecks); they are written only when passed, an empty list removes the key, and a value that is not a non-empty string is refused before anything is written. When the component written names a file and has no traps, the answer carries one hint line (TRAPS_HINT) saying what traps are for.
     type: tool
     anchors:
       - src/tools/purpose-portal.ts:1-1350
     tags:
       - mcp
+    traps:
+      - 'tools/list shows no parameter descriptions for a family tool (FAMILY_PROP_DESC_MAX is 0), so the traps and checks parameter text reaches a model only on the legacy listing. What a model sees is the paradigm_purpose family description in tools/families.ts and the hint in the add_component answer.'
+      - 'The traps hint is about the missing field only. Do not try to detect a cross-file rule in a description.'
+    checks:
+      - 'cd packages/paradigm-mcp && npx vitest run src/tools/ripple-slice.test.ts src/tools/tools-list-fixture.test.ts src/tools/tools-list-budget.test.ts'
   CoreTools:
     description: Core symbol tools (search, ripple, related, status, gates_for_route) with TTL caching for search and status
     type: tool

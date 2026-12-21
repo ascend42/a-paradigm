@@ -346,11 +346,80 @@ describe('hooksInstallCommand - Claude Code 8.5 migration', () => {
 
   it('claudeHookMigrationState names what a pre-8.5 install still needs (shared with doctor), and install clears it', async () => {
     const { hooksInstallCommand, claudeHookMigrationState } = await importHooks();
-    expect(claudeHookMigrationState(rootDir)).toEqual({ promptGateInSettings: false, teamGateOutdated: false, teamGateMatcherOutdated: false, teamGateForeign: false });
+    expect(claudeHookMigrationState(rootDir)).toEqual({ promptGateInSettings: false, teamGateOutdated: false, teamGateMatcherOutdated: false, teamGateForeign: false, bashChannelMissing: false });
     install84();
-    expect(claudeHookMigrationState(rootDir)).toEqual({ promptGateInSettings: true, teamGateOutdated: true, teamGateMatcherOutdated: true, teamGateForeign: false });
+    expect(claudeHookMigrationState(rootDir)).toEqual({ promptGateInSettings: true, teamGateOutdated: true, teamGateMatcherOutdated: true, teamGateForeign: false, bashChannelMissing: true });
     await hooksInstallCommand({ claudeCode: true });
-    expect(claudeHookMigrationState(rootDir)).toEqual({ promptGateInSettings: false, teamGateOutdated: false, teamGateMatcherOutdated: false, teamGateForeign: false });
+    expect(claudeHookMigrationState(rootDir)).toEqual({ promptGateInSettings: false, teamGateOutdated: false, teamGateMatcherOutdated: false, teamGateForeign: false, bashChannelMissing: false });
+  });
+
+  it('the shell channel: PostToolUse Bash runs the team gate, an install without it is reported, and install adds it', async () => {
+    const { hooksInstallCommand, claudeHookMigrationState, TEAM_GATE_BASH_MATCHER } = await importHooks();
+    const { CLAUDE_CODE_TEAM_GATE_HOOK, CLAUDE_CODE_PRECOMMIT_HOOK } = await import('./generated-hooks.js');
+    expect(TEAM_GATE_BASH_MATCHER).toBe('Bash');
+    await hooksInstallCommand({ claudeCode: true });
+    const hooksDir = path.join(rootDir, '.claude', 'hooks');
+    const settingsPath = path.join(rootDir, '.claude', 'settings.json');
+    const read = () => JSON.parse(fs.readFileSync(settingsPath, 'utf8')) as { hooks: Record<string, Array<{ matcher?: string; hooks: Array<{ command: string; timeout?: number }> }>> };
+    const bashEntries = () => read().hooks.PostToolUse.filter((h) => JSON.stringify(h).includes('paradigm-team-gate.sh'));
+    // a fresh install: one PostToolUse entry for Bash, the same script as the PreToolUse entry
+    expect(bashEntries()).toEqual([{ matcher: 'Bash', hooks: [{ type: 'command', command: 'bash "$CLAUDE_PROJECT_DIR/.claude/hooks/paradigm-team-gate.sh"', timeout: 5 }] }]);
+    expect(read().hooks.PreToolUse.filter((h) => JSON.stringify(h).includes('paradigm-team-gate.sh'))).toHaveLength(1);
+    expect(read().hooks.PreToolUse.filter((h) => h.matcher === 'Bash' && JSON.stringify(h).includes('paradigm-precommit.sh'))).toHaveLength(1);
+    expect(claudeHookMigrationState(rootDir).bashChannelMissing).toBe(false);
+
+    // an 8.5 install from before the shell channel: no PostToolUse Bash entry, a team gate
+    // without the channel, and the PreToolUse Bash script still the retired no-op
+    const OLD_PRECOMMIT = '#!/bin/sh\n# Paradigm Claude Code Pre-Commit Hook — retired (kept as a no-op).\ncat >/dev/null 2>&1\nexit 0\n';
+    const withoutChannel = CLAUDE_CODE_TEAM_GATE_HOOK.replace('# paradigm-hooks: bash-channel v1 (8.5.0)\n', '');
+    expect(withoutChannel).not.toBe(CLAUDE_CODE_TEAM_GATE_HOOK);
+    const strip = () => {
+      const settings = read();
+      settings.hooks.PostToolUse = settings.hooks.PostToolUse.filter((h) => !JSON.stringify(h).includes('paradigm-team-gate.sh'));
+      fs.writeFileSync(settingsPath, JSON.stringify(settings, null, 2));
+    };
+    // each of the three gaps alone is reported
+    strip();
+    expect(claudeHookMigrationState(rootDir)).toMatchObject({ bashChannelMissing: true, teamGateOutdated: false });
+    await hooksInstallCommand({ claudeCode: true });
+    expect(claudeHookMigrationState(rootDir).bashChannelMissing).toBe(false);
+    fs.writeFileSync(path.join(hooksDir, 'paradigm-team-gate.sh'), withoutChannel);
+    expect(claudeHookMigrationState(rootDir)).toMatchObject({ bashChannelMissing: true, teamGateOutdated: false });
+    await hooksInstallCommand({ claudeCode: true });
+    expect(claudeHookMigrationState(rootDir).bashChannelMissing).toBe(false);
+    fs.writeFileSync(path.join(hooksDir, 'paradigm-precommit.sh'), OLD_PRECOMMIT);
+    expect(claudeHookMigrationState(rootDir).bashChannelMissing).toBe(true);
+
+    // install fixes all three at once, without --force, in place, and twice changes nothing more
+    strip();
+    fs.writeFileSync(path.join(hooksDir, 'paradigm-team-gate.sh'), withoutChannel);
+    await hooksInstallCommand({ claudeCode: true });
+    await hooksInstallCommand({ claudeCode: true });
+    expect(bashEntries()).toHaveLength(1);
+    expect(bashEntries()[0].matcher).toBe('Bash');
+    expect(fs.readFileSync(path.join(hooksDir, 'paradigm-team-gate.sh'), 'utf8')).toBe(CLAUDE_CODE_TEAM_GATE_HOOK);
+    expect(fs.readFileSync(path.join(hooksDir, 'paradigm-precommit.sh'), 'utf8')).toBe(CLAUDE_CODE_PRECOMMIT_HOOK);
+    expect(fs.readFileSync(path.join(hooksDir, 'paradigm-precommit.sh.bak'), 'utf8')).toBe(OLD_PRECOMMIT);
+    expect(claudeHookMigrationState(rootDir)).toEqual({ promptGateInSettings: false, teamGateOutdated: false, teamGateMatcherOutdated: false, teamGateForeign: false, bashChannelMissing: false });
+
+    // an entry someone re-pointed at another tool is corrected in place
+    const settings = read();
+    settings.hooks.PostToolUse.find((h) => JSON.stringify(h).includes('paradigm-team-gate.sh'))!.matcher = 'Bash|Read';
+    fs.writeFileSync(settingsPath, JSON.stringify(settings, null, 2));
+    expect(claudeHookMigrationState(rootDir).bashChannelMissing).toBe(true);
+    await hooksInstallCommand({ claudeCode: true });
+    expect(bashEntries().map((h) => h.matcher)).toEqual(['Bash']);
+  });
+
+  it('the plugin hooks.json runs the team gate after Bash too, once, and still has the baseline hook before Bash', () => {
+    const here = path.dirname(fileURLToPath(import.meta.url));
+    const pluginHooks = JSON.parse(fs.readFileSync(path.resolve(here, '..', '..', '..', '..', '..', 'plugins', 'paradigm', 'hooks', 'hooks.json'), 'utf8'));
+    const post = pluginHooks.hooks.PostToolUse as Array<{ matcher: string; hooks: Array<{ command: string; timeout: number }> }>;
+    const bash = post.filter((h) => h.matcher === 'Bash');
+    expect(bash).toEqual([{ matcher: 'Bash', hooks: [{ type: 'command', command: '${CLAUDE_PLUGIN_ROOT}/scripts/paradigm-team-gate.sh', timeout: 5 }] }]);
+    const pre = (pluginHooks.hooks.PreToolUse as Array<{ matcher: string }>).filter((h) => h.matcher === 'Bash');
+    expect(pre).toHaveLength(1);
+    expect(JSON.stringify(pre[0])).toContain('paradigm-precommit.sh');
   });
 
   it('the plugin hooks.json has no UserPromptSubmit block and the widened team-gate matcher', () => {

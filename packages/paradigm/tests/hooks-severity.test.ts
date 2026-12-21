@@ -264,8 +264,10 @@ describe('team gate: first source edit pushes the ledger slice and the team remi
     dirs.push(bin, state);
     const META = `printf 'ledger-slice-meta slice=full edges=recorded+derived owner=explicit traps=1 checks=2 dropped=3 chars=77 reason=import-edges-not-built\\n'`;
     const answers: Record<SliceMode, string> = {
+      // the bash channel is answered as PostToolUse, as the real verb does
       ok: `  case " $* " in *" --team-reminder "*) R=' +TEAM' ;; *) R='' ;; esac
-  printf '{"hookSpecificOutput":{"hookEventName":"PreToolUse","additionalContext":"[paradigm] Ledger STUB%s"}}\\n' "$R"
+  case " $* " in *" --channel bash "*) E=PostToolUse ;; *) E=PreToolUse ;; esac
+  printf '{"hookSpecificOutput":{"hookEventName":"%s","additionalContext":"[paradigm] Ledger STUB%s"}}\\n' "$E" "$R"
   ${META}
   exit 0`,
       'not-json': `  echo '[]'
@@ -323,14 +325,14 @@ exit 0
   const edit = (root: string, file: string, extra: object = {}) => ({ tool_name: 'Edit', tool_input: { file_path: path.join(root, 'src', file) }, ...extra });
   const team = (root: string, input: object, opts?: { bin?: string; env?: Record<string, string> }) => runGate('claude-code-team-gate.sh', root, input, opts);
   /** The one JSON object on stdout, checked for shape; returns its additionalContext. */
-  const context = (r: Gate): string => {
+  const context = (r: Gate, event: 'PreToolUse' | 'PostToolUse' = 'PreToolUse'): string => {
     expect(r.status, r.stderr).toBe(0);
     expect(r.stderr).toBe('');
     expect(r.stdout.trim().split('\n')).toHaveLength(1);
     const out = JSON.parse(r.stdout);
     expect(Object.keys(out)).toEqual(['hookSpecificOutput']);
     expect(Object.keys(out.hookSpecificOutput).sort()).toEqual(['additionalContext', 'hookEventName']); // no permissionDecision
-    expect(out.hookSpecificOutput.hookEventName).toBe('PreToolUse');
+    expect(out.hookSpecificOutput.hookEventName).toBe(event);
     return out.hookSpecificOutput.additionalContext as string;
   };
   const silent = (r: Gate): void => {
@@ -370,7 +372,7 @@ exit 0
     const rows = cli.rows().filter((r) => r.type === 'edit-advisory');
     expect(rows).toHaveLength(1);
     expect(rows[0]).toMatchObject({
-      type: 'edit-advisory', source: 'team-gate', file: 'a.ts', session: 'sess-main-1',
+      type: 'edit-advisory', source: 'team-gate', channel: 'edit', file: 'a.ts', session: 'sess-main-1',
       slice: 'full', owner: 'explicit', edges: 'recorded+derived', traps: 1, checks: 2, dropped: 3, edge_reason: 'import-edges-not-built', chars: 77, reminded: true,
     });
     // the CLI's scratch output file is gone
@@ -526,6 +528,302 @@ exit 0
     expect(context({ status: r.status, stdout: r.stdout, stderr: r.stderr })).toBe('[paradigm] Ledger STUB');
     expect(cli.calls()[0]).toContain('--file=nb/a.ipynb');
     expect(cli.rows()[0]).toMatchObject({ file: 'a.ipynb', session: 'nojq', agent_type: 'paradigm:tester', reminded: false });
+  });
+
+  // -------------------------------------------------------------------------
+  // The shell channel: a source file written by a Bash command never passes
+  // the Write/Edit hook (12 of 12 runs of the 8.5 handoff test). PreToolUse
+  // Bash (paradigm-precommit.sh) records what is already dirty before the
+  // session's first command; PostToolUse Bash (the team gate again) pushes the
+  // slice of the first new source file, after the fact.
+  // -------------------------------------------------------------------------
+  const gitIn = (cwd: string, ...args: string[]) => spawnSync('git', ['-c', 'user.email=t@t', '-c', 'user.name=t', ...args], { cwd, encoding: 'utf8' });
+  /** orchProject as a git repository: src/a.ts and src/dirty.ts committed, dirty.ts modified before any session. */
+  function gitProject(marker: 'none' | 'fresh' = 'fresh'): string {
+    const root = orchProject(marker);
+    fs.mkdirSync(path.join(root, 'src'), { recursive: true });
+    fs.mkdirSync(path.join(root, 'tests'), { recursive: true });
+    fs.writeFileSync(path.join(root, 'src', 'a.ts'), 'export const a = 1;\n');
+    fs.writeFileSync(path.join(root, 'src', 'dirty.ts'), 'export const d = 1;\n');
+    fs.writeFileSync(path.join(root, 'tests', 'a.test.ts'), 'test\n');
+    gitIn(root, 'init', '-q');
+    gitIn(root, 'add', '-A');
+    gitIn(root, 'commit', '-qm', 'init');
+    fs.appendFileSync(path.join(root, 'src', 'dirty.ts'), '// changed before the session\n');
+    return root;
+  }
+  type Opts = { bin?: string; env?: Record<string, string> };
+  const bashIn = (extra: object = {}) => ({ tool_name: 'Bash', tool_input: { command: 'cat > src/b.ts <<EOF\nexport const b = "x";\nEOF' }, ...extra });
+  /** PreToolUse Bash: the baseline hook. It never prints. */
+  const before = (root: string, extra: object, opts?: Opts): void => silent(runGate('claude-code-precommit.sh', root, { hook_event_name: 'PreToolUse', ...bashIn(extra) }, opts));
+  /** PostToolUse Bash: the team gate's shell channel. */
+  const after = (root: string, extra: object, opts?: Opts): Gate => team(root, { hook_event_name: 'PostToolUse', ...bashIn(extra), tool_response: { stdout: '', stderr: '' } }, opts);
+  const write = (root: string, rel: string, text = 'export const x = 1;\n'): void => {
+    fs.mkdirSync(path.dirname(path.join(root, rel)), { recursive: true });
+    fs.writeFileSync(path.join(root, rel), text);
+  };
+  const marker = (root: string, name: string): string => path.join(root, '.paradigm', '.sessions', name);
+
+  it('bash channel: a source file a command wrote gets one push, after the fact, as PostToolUse; later calls start no process', () => {
+    const root = gitProject('none');
+    const cli = sliceBin();
+    const sid = { session_id: 'sh-1' };
+    before(root, sid, { bin: cli.bin });
+    expect(fs.readFileSync(marker(root, 'sh-1.bash-baseline'), 'utf8')).toContain('\nsrc/dirty.ts\n');
+    silent(after(root, sid, { bin: cli.bin })); // a command that wrote nothing
+    write(root, 'src/c.ts');
+    write(root, 'src/b.ts');
+    const pushed = after(root, sid, { bin: cli.bin });
+    expect(context(pushed, 'PostToolUse')).toBe('[paradigm] Ledger STUB +TEAM');
+    expect(pushed.stdout).not.toContain('sh-1');
+    expect(cli.calls()).toHaveLength(1);
+    // the first new file in git's order is named, the other is counted
+    expect(cli.calls()[0]).toContain('--file=src/b.ts --format hook-json --max-chars 1200 --meta --first --team-reminder --channel bash --others 1');
+    expect(fs.readFileSync(marker(root, 'sh-1.ledger-pushed'), 'utf8')).toBe('src/b.ts\n');
+    const rows = cli.rows().filter((r) => r.type === 'edit-advisory');
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({ type: 'edit-advisory', source: 'team-gate', channel: 'bash', file: 'b.ts', session: 'sh-1', slice: 'full', reminded: true });
+
+    // The push is spent: both Bash hooks now leave on one file test. On a PATH
+    // that holds `cat` and nothing else (no git, no jq, no sed, no CLI) they
+    // still exit 0 in silence, so they start no other process.
+    write(root, 'src/e.ts');
+    const empty = tempDir('paradigm-cat-only-');
+    dirs.push(empty);
+    if (!WIN) fs.symlinkSync('/bin/cat', path.join(empty, 'cat'));
+    const bare = (script: string, event: string) =>
+      spawnSync('/bin/sh', [shellPath(path.join(SCRIPTS, script))], {
+        input: JSON.stringify({ session_id: 'sh-1', cwd: root, hook_event_name: event, ...bashIn() }),
+        cwd: path.join(root, 'src'), // found by walking up from the working directory
+        env: { ...baseEnv(), PATH: empty, HOME: root },
+        encoding: 'utf8',
+      });
+    if (!WIN) {
+      for (const [script, event] of [['claude-code-team-gate.sh', 'PostToolUse'], ['claude-code-precommit.sh', 'PreToolUse']]) {
+        const r = bare(script, event);
+        expect([r.status, r.stdout, r.stderr], script).toEqual([0, '', '']);
+      }
+    }
+    silent(after(root, sid, { bin: cli.bin }));
+    expect(cli.calls()).toHaveLength(1);
+    expect(cli.rows().filter((r) => r.type === 'edit-advisory')).toHaveLength(1);
+    expect(fs.existsSync(marker(root, 'sh-1.bash-seen'))).toBe(true);
+  });
+
+  it('bash channel: a file dirty before the session, a test file, docs, config and dot-files never trigger or use up the push', () => {
+    const root = gitProject();
+    const cli = sliceBin();
+    const sid = { session_id: 'sh-2' };
+    before(root, sid, { bin: cli.bin });
+    fs.appendFileSync(path.join(root, 'src', 'dirty.ts'), '// changed again by a command\n');
+    write(root, 'tests/new.test.ts');
+    write(root, 'src/thing.spec.ts');
+    write(root, 'src/__tests__/x.ts');
+    write(root, 'docs/guide.ts');
+    write(root, 'README.md');
+    write(root, 'package.json', '{}\n');
+    write(root, '.cache/out.ts');
+    write(root, 'node_modules/p/index.js');
+    write(root, 'build.log');
+    write(root, 'Makefile');
+    fs.rmSync(path.join(root, 'src', 'a.ts')); // a deleted file has no slice
+    silent(after(root, sid, { bin: cli.bin }));
+    expect(cli.calls()).toHaveLength(0);
+    expect(fs.existsSync(marker(root, 'sh-2.ledger-pushed'))).toBe(false);
+    // the push is still there for the first real source file
+    write(root, 'src/real.ts');
+    expect(context(after(root, sid, { bin: cli.bin }), 'PostToolUse')).toBe('[paradigm] Ledger STUB');
+    expect(cli.calls()[0]).toContain('--file=src/real.ts ');
+    expect(cli.calls()[0]).toContain('--channel bash --others 0');
+  });
+
+  it('bash channel: one push per session whichever channel comes first', () => {
+    const cli = sliceBin();
+    // edit, then bash
+    const a = gitProject();
+    const sa = { session_id: 'mix-a' };
+    before(a, sa, { bin: cli.bin });
+    expect(context(team(a, edit(a, 'a.ts', sa), { bin: cli.bin }))).toBe('[paradigm] Ledger STUB');
+    fs.appendFileSync(path.join(a, 'src', 'a.ts'), '// edited\n');
+    write(a, 'src/b.ts');
+    silent(after(a, sa, { bin: cli.bin }));
+    // bash, then edit
+    const b = gitProject();
+    const sb = { session_id: 'mix-b' };
+    before(b, sb, { bin: cli.bin });
+    write(b, 'src/b.ts');
+    expect(context(after(b, sb, { bin: cli.bin }), 'PostToolUse')).toBe('[paradigm] Ledger STUB');
+    silent(team(b, edit(b, 'a.ts', sb), { bin: cli.bin }));
+    silent(after(b, sb, { bin: cli.bin }));
+    expect(cli.calls()).toHaveLength(2);
+    expect(cli.rows().map((r) => [r.session, r.channel])).toEqual([['mix-a', 'edit'], ['mix-b', 'bash']]);
+    // a file the session wrote with the Edit tool (the touched-files ledger) is not the shell's
+    const c = gitProject();
+    const sc = { session_id: 'mix-c' };
+    before(c, sc, { bin: cli.bin, env: { PARADIGM_LEDGER_PUSH_MAX: '2' } });
+    write(c, 'src/by-edit-tool.ts');
+    fs.writeFileSync(marker(c, 'mix-c.touched'), 'src/by-edit-tool.ts\n');
+    silent(after(c, sc, { bin: cli.bin, env: { PARADIGM_LEDGER_PUSH_MAX: '2' } }));
+    // a raised cap: a second file through the shell gets the second push, without --first
+    write(c, 'src/one.ts');
+    context(after(c, sc, { bin: cli.bin, env: { PARADIGM_LEDGER_PUSH_MAX: '2' } }), 'PostToolUse');
+    write(c, 'src/two.ts');
+    context(after(c, sc, { bin: cli.bin, env: { PARADIGM_LEDGER_PUSH_MAX: '2' } }), 'PostToolUse');
+    write(c, 'src/three.ts');
+    silent(after(c, sc, { bin: cli.bin, env: { PARADIGM_LEDGER_PUSH_MAX: '2' } }));
+    expect(cli.calls().slice(2).map((l) => [/--file=(\S+)/.exec(l)?.[1], l.includes('--first')])).toEqual([['src/one.ts', true], ['src/two.ts', false]]);
+  });
+
+  it('a test file neither pushes nor claims the marker, on either channel; the reminder is as before', () => {
+    const cli = sliceBin();
+    const root = gitProject('none');
+    const sid = { session_id: 'tst' };
+    const testEdit = { tool_name: 'Edit', tool_input: { file_path: path.join(root, 'tests', 'a.test.ts') }, ...sid };
+    // unresolved main thread: the reminder alone, no CLI call, a row without `slice`
+    expect(context(team(root, testEdit, { bin: cli.bin }))).toBe(`[paradigm] ${TEAM_REMINDER}`);
+    expect(cli.calls()).toHaveLength(0);
+    expect(fs.existsSync(marker(root, 'tst.ledger-pushed'))).toBe(false);
+    expect(cli.rows()[0]).toMatchObject({ channel: 'edit', file: 'a.test.ts', reminded: true });
+    expect(cli.rows()[0]).not.toHaveProperty('slice');
+    for (const file of ['src/x.spec.tsx', 'src/__tests__/y.ts', 'test/z.py']) {
+      silent(team(root, { tool_name: 'Write', tool_input: { file_path: path.join(root, file) }, ...sid }, { bin: cli.bin }));
+    }
+    expect(fs.existsSync(marker(root, 'tst.ledger-pushed'))).toBe(false);
+    // the first file that is not a test still gets the push, as the first one
+    expect(context(team(root, edit(root, 'a.ts', sid), { bin: cli.bin }))).toBe('[paradigm] Ledger STUB');
+    expect(cli.calls()).toHaveLength(1);
+    expect(cli.calls()[0]).toContain('--file=src/a.ts');
+    expect(cli.calls()[0]).toContain('--first');
+    // the rule itself
+    const resolve = shellPath(path.join(SCRIPTS, 'paradigm-resolve.sh'));
+    const isTest = (p: string) => spawnSync(SH, ['-c', `. "${resolve}"; _pm_is_test_path "$1" && echo yes || echo no`, 'sh', p], { env: { ...baseEnv(), PATH: pathValue(SYS_PATH) }, encoding: 'utf8' }).stdout.trim();
+    for (const p of ['tests/a.ts', 'test/a.py', 'src/__tests__/a.ts', 'src/a.test.ts', 'pkg/src/a.spec.jsx', 'a.test.ts']) expect(isTest(p), p).toBe('yes');
+    for (const p of ['src/a.ts', 'src/testing/a.ts', 'src/contest/a.ts', 'src/latest.ts', 'src/spec.ts']) expect(isTest(p), p).toBe('no');
+  });
+
+  it('bash channel: a subagent has its own baseline and push and is never reminded; the parent keeps its own', () => {
+    const root = gitProject('none');
+    const cli = sliceBin();
+    const parent = { session_id: 'sh-p' };
+    const sub = { session_id: 'sh-p', agent_id: 'agent-9', agent_type: 'paradigm:builder' };
+    before(root, parent, { bin: cli.bin });
+    write(root, 'src/p.ts');
+    expect(context(after(root, parent, { bin: cli.bin }), 'PostToolUse')).toBe('[paradigm] Ledger STUB +TEAM');
+    // the subagent starts later: what the parent wrote is in its baseline
+    before(root, sub, { bin: cli.bin });
+    expect(fs.readFileSync(marker(root, 'sh-p.agent-9.bash-baseline'), 'utf8')).toContain('\nsrc/p.ts\n');
+    silent(after(root, sub, { bin: cli.bin }));
+    write(root, 'src/s.ts');
+    expect(context(after(root, sub, { bin: cli.bin }), 'PostToolUse')).toBe('[paradigm] Ledger STUB');
+    expect(cli.calls()[1]).toContain('--file=src/s.ts');
+    expect(cli.calls()[1]).not.toContain('--team-reminder');
+    expect(fs.readFileSync(marker(root, 'sh-p.agent-9.ledger-pushed'), 'utf8')).toBe('src/s.ts\n');
+    expect(fs.readFileSync(marker(root, 'sh-p.ledger-pushed'), 'utf8')).toBe('src/p.ts\n');
+    expect(cli.rows().map((r) => [r.agent_type ?? 'main', r.channel, r.reminded])).toEqual([['main', 'bash', true], ['paradigm:builder', 'bash', false]]);
+  });
+
+  it('bash channel: outside git it does nothing; without the PreToolUse hook the first command is the baseline; a commit in the command is read', () => {
+    const cli = sliceBin();
+    // not a git repository
+    const plain = orchProject('fresh');
+    const sp = { session_id: 'nogit' };
+    before(plain, sp, { bin: cli.bin });
+    write(plain, 'src/b.ts');
+    silent(after(plain, sp, { bin: cli.bin }));
+    write(plain, 'src/c.ts');
+    silent(after(plain, sp, { bin: cli.bin }));
+    expect(fs.existsSync(marker(plain, 'nogit.ledger-pushed'))).toBe(false);
+    // the edit channel is unaffected there
+    expect(context(team(plain, edit(plain, 'a.ts', sp), { bin: cli.bin }))).toBe('[paradigm] Ledger STUB');
+
+    // an install whose PreToolUse Bash script is still the old no-op: the first PostToolUse takes the baseline
+    const late = gitProject();
+    const sl = { session_id: 'late' };
+    write(late, 'src/b.ts');
+    silent(after(late, sl, { bin: cli.bin }));
+    write(late, 'src/c.ts');
+    expect(context(after(late, sl, { bin: cli.bin }), 'PostToolUse')).toBe('[paradigm] Ledger STUB');
+    expect(cli.calls()[1]).toContain('--file=src/c.ts');
+
+    // written and committed by the same command: nothing is dirty afterwards, HEAD moved by one commit
+    const done = gitProject();
+    const sd = { session_id: 'commit' };
+    before(done, sd, { bin: cli.bin });
+    write(done, 'src/committed.ts');
+    gitIn(done, 'add', 'src/committed.ts');
+    gitIn(done, 'commit', '-qm', 'add');
+    expect(context(after(done, sd, { bin: cli.bin }), 'PostToolUse')).toBe('[paradigm] Ledger STUB');
+    expect(cli.calls()[2]).toContain('--file=src/committed.ts');
+    // a checkout is not this session writing source
+    const sw = gitProject();
+    gitIn(sw, 'stash', '-q');
+    gitIn(sw, 'checkout', '-qb', 'other');
+    write(sw, 'src/on-other.ts');
+    gitIn(sw, 'add', '-A');
+    gitIn(sw, 'commit', '-qm', 'other 1');
+    write(sw, 'src/on-other-2.ts');
+    gitIn(sw, 'add', '-A');
+    gitIn(sw, 'commit', '-qm', 'other 2');
+    gitIn(sw, 'checkout', '-q', '-');
+    const ss = { session_id: 'switch' };
+    before(sw, ss, { bin: cli.bin });
+    gitIn(sw, 'checkout', '-q', 'other');
+    silent(after(sw, ss, { bin: cli.bin }));
+    expect(cli.calls()).toHaveLength(3);
+  });
+
+  it('bash channel: kill switches, an unusable CLI, a project in a subfolder of its repository, spaced JSON without jq', () => {
+    const cli = sliceBin();
+    const off = gitProject('none');
+    const so = { session_id: 'off' };
+    for (const env of [{ PARADIGM_LEDGER_PUSH: 'off' }, { PARADIGM_LEDGER_PUSH_MAX: '0' }]) {
+      before(off, so, { bin: cli.bin, env });
+      write(off, 'src/b.ts');
+      silent(after(off, so, { bin: cli.bin, env }));
+    }
+    expect(fs.existsSync(marker(off, 'off.bash-baseline'))).toBe(false);
+    expect(cli.calls()).toHaveLength(0);
+
+    // the CLI fails: the reminder alone, as PostToolUse, and the row says so
+    const bad = sliceBin('fails');
+    const root = gitProject('none');
+    const sb = { session_id: 'sh-bad' };
+    before(root, sb, { bin: bad.bin });
+    write(root, 'src/b.ts');
+    expect(context(after(root, sb, { bin: bad.bin }), 'PostToolUse')).toBe(`[paradigm] ${TEAM_REMINDER}`);
+    expect(bad.rows()[0]).toMatchObject({ channel: 'bash', session: 'sh-bad', slice: 'unavailable', reminded: true });
+
+    // the Paradigm project is packages/app of a larger repository: paths are root-relative, the rest of the repo is ignored
+    const repo = tempDir('paradigm-sub-');
+    dirs.push(repo);
+    const sub = path.join(repo, 'packages', 'app');
+    fs.mkdirSync(path.join(sub, '.paradigm'), { recursive: true });
+    fs.writeFileSync(path.join(sub, '.paradigm', '.orchestrated'), '{}');
+    write(repo, 'packages/app/src/a.ts');
+    write(repo, 'other/x.ts');
+    gitIn(repo, 'init', '-q');
+    gitIn(repo, 'add', '-A');
+    gitIn(repo, 'commit', '-qm', 'init');
+    const sr = { session_id: 'subdir' };
+    before(sub, sr, { bin: cli.bin });
+    expect(fs.readFileSync(marker(sub, 'subdir.bash-baseline'), 'utf8')).toContain('#map S packages/app/\n');
+    write(repo, 'other/y.ts');
+    silent(after(sub, sr, { bin: cli.bin }));
+    write(repo, 'packages/app/src/n.ts');
+    expect(context(after(sub, sr, { bin: cli.bin }), 'PostToolUse')).toBe('[paradigm] Ledger STUB');
+    expect(cli.calls()[0]).toContain('--file=src/n.ts ');
+
+    // pretty-printed input and no jq: the slow path reads tool_name, session and agent
+    const nj = gitProject();
+    const raw = (event: string) => JSON.stringify({ session_id: 'nojq-sh', agent_id: 'ag2', agent_type: 'paradigm:tester', cwd: nj, hook_event_name: event, ...bashIn() }, null, 2);
+    const runRaw = (script: string, event: string) =>
+      spawnSync(SH, [shellPath(path.join(SCRIPTS, script))], { input: raw(event), cwd: nj, env: { ...baseEnv(), PATH: pathValue([cli.bin, noJqPath()]), HOME: nj }, encoding: 'utf8' });
+    runRaw('claude-code-precommit.sh', 'PreToolUse');
+    expect(fs.existsSync(marker(nj, 'nojq-sh.ag2.bash-baseline'))).toBe(true);
+    write(nj, 'src/b.ts');
+    const r = runRaw('claude-code-team-gate.sh', 'PostToolUse');
+    expect(context({ status: r.status, stdout: r.stdout, stderr: r.stderr }, 'PostToolUse')).toBe('[paradigm] Ledger STUB');
+    expect(cli.rows().at(-1)).toMatchObject({ channel: 'bash', file: 'b.ts', session: 'nojq-sh', agent_type: 'paradigm:tester', reminded: false });
   });
 
   it('prompt gate is retired: no output, whatever the prompt and the gate state', () => {

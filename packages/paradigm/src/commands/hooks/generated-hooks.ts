@@ -1593,6 +1593,7 @@ _pm_session_id() {
 # was delegated to this session), .stop-fp (the last blocked violation set),
 # .team-reminded (the once-per-session team reminder), .ledger-pushed (files
 # whose ledger slice was pushed; a subagent's is <session_id>.<agent_id>.ledger-pushed),
+# .bash-baseline and .bash-seen (the shell channel of that push, below),
 # .bypass-recorded (the Stop hook's one bypass row per session). A session file
 # lasts for the session. The shared .paradigm/.orchestrated and .solo-declared
 # (written by the MCP server and \`paradigm solo\`, which have no session id)
@@ -1634,6 +1635,332 @@ _pm_once() {
   ( set -C; : > "$_pm_sf" ) 2>/dev/null && return 0
   [ -f "$_pm_sf" ] && return 1
   return 0
+}
+
+# --- The ledger push: test paths, the spent check, the shell channel ---
+#
+# _pm_is_test_path <path> — a test file by path: a test/, tests/ or __tests__/
+# folder, or .test. / .spec. in the name (the rule of isTestFile in
+# paradigm-mcp/src/utils/ledger-slice.ts, for any extension). A first edit of a
+# test file gets no ledger slice and does not use up the session's push.
+_pm_is_test_path() {
+  case "/$1" in */test/*|*/tests/*|*/__tests__/*|*.test.*|*.spec.*) return 0 ;; esac
+  return 1
+}
+
+# _pm_push_spent <ledger-pushed marker> <cap> — 0 when the marker lists <cap>
+# or more files. Builtins only: this is the check every Bash call pays.
+_pm_push_spent() {
+  [ -f "$1" ] || return 1
+  _pm_n=0
+  while IFS= read -r _pm_l || [ -n "$_pm_l" ]; do _pm_n=$(( _pm_n + 1 )); done < "$1" 2>/dev/null
+  [ "$_pm_n" -ge "\${2:-1}" ]
+}
+
+# _pm_quick_field <json> <field> — sets PM_QV to a top-level string field cut
+# out of compact JSON ("field":"value") with parameter expansion: no process.
+# Status 1 when the field is not there in that form or its value holds a
+# backslash (an escape this cannot read): the caller then uses _pm_json_field.
+# A string value cannot fake a field: inside one, a quote is written \\".
+_pm_quick_field() {
+  PM_QV=""
+  case "$1" in *"\\"$2\\":\\""*) ;; *) return 1 ;; esac
+  PM_QV=\${1#*"\\"$2\\":\\""}
+  PM_QV=\${PM_QV%%\\"*}
+  case "$PM_QV" in *\\\\*) PM_QV=""; return 1 ;; esac
+  return 0
+}
+
+# _pm_quick_ids <json> — sets PM_QSID and PM_QAID (the session id, and the
+# subagent's id or '' on the main thread) the same way. Status 1 unless both
+# are certain: compact form, the characters the ids are reduced to anyway
+# ([A-Za-z0-9_-]), at most 80 of them.
+_pm_quick_ids() {
+  PM_QSID=""
+  PM_QAID=""
+  _pm_quick_field "$1" session_id || return 1
+  case "$PM_QV" in ''|*[!A-Za-z0-9_-]*) return 1 ;; esac
+  [ "\${#PM_QV}" -le 80 ] || return 1
+  _pm_qs=$PM_QV
+  case "$1" in
+    *'"agent_id":"'*)
+      _pm_quick_field "$1" agent_id || return 1
+      case "$PM_QV" in ''|*[!A-Za-z0-9_-]*) return 1 ;; esac
+      [ "\${#PM_QV}" -le 80 ] || return 1
+      PM_QAID=$PM_QV
+      ;;
+    *'"agent_id"'*) return 1 ;;
+  esac
+  PM_QSID=$_pm_qs
+  return 0
+}
+
+# _pm_quick_state <kind> — after _pm_quick_ids: finds this session's (or
+# subagent's) state file <session_id>[.<agent_id>].<kind> under
+# $CLAUDE_PROJECT_DIR or an ancestor of $PWD, with builtins only. Sets PM_QF
+# and returns 0 when found; 1 when it is not there (the caller then takes the
+# full path: _pm_project_root).
+_pm_quick_state() {
+  PM_QF=""
+  [ -n "$PM_QSID" ] || return 1
+  _pm_qn=".paradigm/.sessions/$PM_QSID\${PM_QAID:+.$PM_QAID}.$1"
+  _pm_qd=$(_pm_quick_slashes "\${CLAUDE_PROJECT_DIR:-}")
+  if [ -n "$_pm_qd" ] && [ -f "\${_pm_qd%/}/$_pm_qn" ]; then PM_QF="\${_pm_qd%/}/$_pm_qn"; return 0; fi
+  _pm_qd=$PWD
+  while [ -n "$_pm_qd" ]; do
+    if [ -f "$_pm_qd/$_pm_qn" ]; then PM_QF="$_pm_qd/$_pm_qn"; return 0; fi
+    case "$_pm_qd" in */*) _pm_qd=\${_pm_qd%/*} ;; *) break ;; esac
+  done
+  return 1
+}
+_pm_quick_slashes() { # <path> — _pm_slashes without a process when there is no backslash
+  case "$1" in *\\\\*) _pm_slashes "$1" ;; *) printf '%s' "$1" ;; esac
+}
+
+# The shell channel: a source file written by a Bash command (a heredoc, sed -i, a
+# script) never passes the Write/Edit hook, so it is noticed after the fact.
+#   PreToolUse Bash  (paradigm-precommit.sh)  _pm_bash_capture, once per
+#       session or subagent, BEFORE its first command runs: the baseline.
+#   PostToolUse Bash (paradigm-team-gate.sh)  _pm_bash_detect, on every call
+#       until the push is spent: one \`git status\`, compared with the baseline.
+# Outside a git repository neither does anything.
+#
+# State, in <root>/.paradigm/.sessions/ (gitignored, swept after 7 days):
+#   <session>[.<agent_id>].bash-baseline
+#       #dir <directory git was run in>   (one line per directory seen)
+#       #map <A|S> <path>   how git's paths map to root-relative ones: A = the
+#                           worktree sits below the root (prepend), S = the
+#                           root sits below the repository top (strip)
+#       #head <commit>      (the last line of this kind counts)
+#       then every source file already modified or untracked at capture
+#       (root-relative). \`#nogit\` alone: not a git repository.
+#   <session>.bash-seen     files the shell channel already reported, for the
+#                           whole session (a parent does not re-report what
+#                           its subagent's hook saw)
+# Also known, so never reported: <session>.touched (written with
+# Write/Edit, which has its own hook) and the files in the push marker.
+#
+# What counts as a source file here is narrower than in the edit hook, because
+# commands leave files an editor never does: on top of that hook's rule (no
+# .md/.yaml/.json/.txt/.purpose, nothing under docs/ or .paradigm/) and the
+# test rule, it leaves out dot-files and dot-folders, node_modules/, dist/ and
+# coverage/, files with no extension, and logs, locks, snapshots, maps,
+# patches, data, images and archives.
+#
+# Limits: a file that was already modified before the baseline is not noticed
+# when a command changes it again; a change made by another session or agent
+# between two of this one's commands is attributed to this one; of commits,
+# only a single new commit on top of the baseline's HEAD is read.
+
+# _pm_bash_dir <cwd> — sets PM_GDIR, the directory git runs in: <cwd> when it
+# is inside the project root (a linked worktree under the root is its own
+# checkout), else the root.
+_pm_bash_dir() {
+  PM_GDIR=$PM_ROOT
+  [ -n "$1" ] && [ "$1" != "$PM_ROOT" ] && [ -d "$1" ] && _pm_rel "$1/_" >/dev/null 2>&1 && PM_GDIR=$1
+  return 0
+}
+
+# _pm_bash_map — sets PM_MAPK / PM_MAPV (see #map above) for $PM_GDIR. 1 = not git.
+_pm_bash_map() {
+  PM_MAPK=A
+  PM_MAPV=""
+  _pm_gp=$(git -C "$PM_GDIR" rev-parse --show-prefix 2>/dev/null) || return 1
+  _pm_rg=""
+  if [ "$PM_GDIR" != "$PM_ROOT" ]; then
+    _pm_rg=$(_pm_rel "$PM_GDIR/_") || return 1
+    _pm_rg=\${_pm_rg%_}
+  fi
+  case "$_pm_rg" in
+    *"$_pm_gp") PM_MAPV=\${_pm_rg%"$_pm_gp"} ;;
+    *) case "$_pm_gp" in
+         *"$_pm_rg") PM_MAPK=S; PM_MAPV=\${_pm_gp%"$_pm_rg"} ;;
+         *) return 1 ;;
+       esac ;;
+  esac
+  return 0
+}
+
+# _pm_bash_scan [plain] — reads \`git status --porcelain=v2 --branch\` (or, with
+# \`plain\`, one git path per line) on stdin and prints:
+#   H <commit>   HEAD, from the status header
+#   M <A|S> <path> / O <commit> / D   the baseline's map and head; D when
+#                $PM_GDIR is not one of its #dir lines (nothing else follows)
+#   N <path>     each source file (root-relative) that is modified or
+#                untracked, exists in the listing as not deleted, and is in
+#                none of $PM_BASE, $PM_SEEN, $PM_TOUCHED, $PM_MARK
+# Without $PM_BASE the map comes from $PM_MAPK / $PM_MAPV (capture). One awk.
+_pm_bash_scan() {
+  PM_PLAIN="\${1:-}" PM_BASE="\${PM_BASE:-}" PM_SEEN="\${PM_SEEN:-}" PM_TOUCHED="\${PM_TOUCHED:-}" PM_MARK="\${PM_MARK:-}" \\
+  PM_GDIR="\${PM_GDIR:-}" PM_MAPK="\${PM_MAPK:-A}" PM_MAPV="\${PM_MAPV:-}" awk '
+function load(f,   l) {
+  if (f == "") return
+  while ((getline l < f) > 0) if (l != "" && substr(l, 1, 1) != "#") known[l] = 1
+  close(f)
+}
+function src(p,   n, i, b, e, parts) {
+  n = split(p, parts, "/")
+  for (i = 1; i <= n; i++) {
+    b = parts[i]
+    if (substr(b, 1, 1) == ".") return 0
+    if (i < n && (b == "docs" || b == "node_modules" || b == "dist" || b == "coverage" || b == "test" || b == "tests" || b == "__tests__")) return 0
+  }
+  if (b ~ /\\.(test|spec)\\./ || b !~ /\\./) return 0
+  e = tolower(b)
+  sub(/^.*\\./, "", e)
+  if (e ~ /^(md|markdown|yaml|yml|json|txt|purpose|log|lock|snap|map|tmp|bak|orig|rej|patch|diff|csv|tsv|png|jpg|jpeg|gif|svg|ico|pdf|zip|gz|tgz|out|pid|db|sqlite)$/) return 0
+  return 1
+}
+function strip(s, n,   i) { for (i = 0; i < n; i++) sub(/^[^ ]* /, "", s); return s }
+BEGIN {
+  plain = ENVIRON["PM_PLAIN"]; base = ENVIRON["PM_BASE"]; gdir = ENVIRON["PM_GDIR"]
+  mapk = ENVIRON["PM_MAPK"]; mapv = ENVIRON["PM_MAPV"]
+  if (base != "") {
+    while ((getline l < base) > 0) {
+      if (l ~ /^#dir /) { if (substr(l, 6) == gdir) dirok = 1 }
+      else if (l ~ /^#map /) { mapk = substr(l, 6, 1); mapv = substr(l, 8) }
+      else if (l ~ /^#head /) head = substr(l, 7)
+      else if (l != "" && substr(l, 1, 1) != "#") known[l] = 1
+    }
+    close(base)
+    print "M " mapk " " mapv
+    print "O " head
+    if (!dirok) { print "D"; skip = 1 }
+  }
+  load(ENVIRON["PM_SEEN"]); load(ENVIRON["PM_TOUCHED"]); load(ENVIRON["PM_MARK"])
+}
+skip { next }
+{ p = "" }
+plain != "" { p = $0 }
+plain == "" && /^# branch\\.oid / { print "H " $3; next }
+plain == "" && /^1 / { if ($2 !~ /D/) p = strip($0, 8) }
+plain == "" && /^2 / { if ($2 !~ /D/) { p = strip($0, 9); sub(/\\t.*$/, "", p) } }
+plain == "" && /^u / { p = strip($0, 10) }
+plain == "" && /^\\? / { p = substr($0, 3) }
+p == "" || substr(p, 1, 1) == "\\"" { next }
+{
+  if (mapk == "A") p = mapv p
+  else if (mapv != "") { if (index(p, mapv) != 1) next; p = substr(p, length(mapv) + 1) }
+  if ((p in known) || !src(p)) next
+  known[p] = 1
+  print "N " p
+}' 2>/dev/null
+}
+
+# _pm_bash_status — \`git status\` for the shell channel, in $PM_GDIR. It takes
+# no lock (a status in a hook must not make a concurrent git command fail),
+# lists every untracked file, not just its folder, and prints paths from the
+# top of the checkout (porcelain v2 follows status.relativePaths otherwise).
+_pm_bash_status() {
+  git --no-optional-locks -c status.relativePaths=false -C "$PM_GDIR" status --porcelain=v2 --branch --untracked-files=all 2>/dev/null
+}
+
+# _pm_bash_files <agent_id> — sets the state paths for this session or subagent.
+_pm_bash_files() {
+  _pm_bs="$PM_ROOT/.paradigm/.sessions"
+  PM_BASE="$_pm_bs/$PM_SID\${1:+.$1}.bash-baseline"
+  PM_SEEN="$_pm_bs/$PM_SID.bash-seen"
+  PM_TOUCHED="$_pm_bs/$PM_SID.touched"
+  PM_MARK="$_pm_bs/$PM_SID\${1:+.$1}.ledger-pushed"
+}
+
+# _pm_bash_capture <agent_id> <cwd> — writes the baseline unless it exists
+# (noclobber: of two hooks running side by side one writes it). Needs PM_ROOT
+# and PM_SID. Two git calls, once per session or subagent.
+_pm_bash_capture() {
+  [ -n "$PM_SID" ] && [ -n "$PM_ROOT" ] || return 1
+  _pm_bash_files "$1"
+  [ -f "$PM_BASE" ] && return 0
+  mkdir -p "\${PM_BASE%/*}" 2>/dev/null
+  _pm_bash_dir "$2"
+  if ! _pm_bash_map; then
+    ( set -C; printf '#nogit\\n' > "$PM_BASE" ) 2>/dev/null
+    return 1
+  fi
+  _pm_bc=$(_pm_bash_status | PM_BASE="" PM_SEEN="" PM_TOUCHED="" PM_MARK="" _pm_bash_scan)
+  case "$_pm_bc" in 'H '*) ;; *) return 1 ;; esac
+  _pm_bh=$(printf '%s\\n' "$_pm_bc" | sed -n '1s/^H //p')
+  ( set -C
+    { printf '#dir %s\\n#map %s %s\\n#head %s\\n' "$PM_GDIR" "$PM_MAPK" "$PM_MAPV" "$_pm_bh"
+      printf '%s\\n' "$_pm_bc" | sed -n 's/^N //p'
+    } > "$PM_BASE" ) 2>/dev/null
+  return 0
+}
+
+# _pm_bash_read <scan output> — splits it with builtins: _pm_bh (H), _pm_boh
+# (O), _pm_bm (M), _pm_bd (1 on D) and _pm_bn, the N paths, one per line.
+_pm_bash_read() {
+  _pm_bh=""; _pm_boh=""; _pm_bm=""; _pm_bd=""; _pm_bn=""
+  while IFS= read -r _pm_bl; do
+    case "$_pm_bl" in
+      'N '*) _pm_bn="$_pm_bn\${_pm_bn:+
+}\${_pm_bl#N }" ;;
+      'H '*) _pm_bh=\${_pm_bl#H } ;;
+      'O '*) _pm_boh=\${_pm_bl#O } ;;
+      'M '*) _pm_bm=\${_pm_bl#M } ;;
+      D) _pm_bd=1 ;;
+    esac
+  done <<_PM_EOF_
+$1
+_PM_EOF_
+}
+
+# _pm_bash_detect <agent_id> <cwd> — 0 when a source file appeared since the
+# baseline: PM_BASH_FILE is the first one (git's order: tracked changes, then
+# untracked, each by path; then files of a new commit) and PM_BASH_OTHERS the
+# number of others. Every file found is added to <session>.bash-seen. With no
+# baseline yet (the PreToolUse hook did not run: an older install) it captures
+# one now and returns 1, so that session's first command is not judged.
+_pm_bash_detect() {
+  PM_BASH_FILE=""
+  PM_BASH_OTHERS=0
+  [ -n "$PM_SID" ] && [ -n "$PM_ROOT" ] || return 1
+  _pm_bash_files "$1"
+  if [ ! -f "$PM_BASE" ]; then
+    _pm_bash_capture "$1" "$2"
+    return 1
+  fi
+  IFS= read -r _pm_b1 < "$PM_BASE" 2>/dev/null
+  [ "$_pm_b1" = "#nogit" ] && return 1
+  _pm_bash_dir "$2"
+  _pm_bash_read "$(_pm_bash_status | _pm_bash_scan)"
+  if [ "$_pm_bd" = "1" ]; then
+    # A directory not seen before. Same checkout as the baseline: note it
+    # and read again. Another checkout (a worktree): start a new baseline.
+    if _pm_bash_map && [ "$PM_MAPK $PM_MAPV" = "$_pm_bm" ]; then
+      printf '#dir %s\\n' "$PM_GDIR" >> "$PM_BASE" 2>/dev/null
+      _pm_bash_read "$(_pm_bash_status | _pm_bash_scan)"
+    else
+      rm -f "$PM_BASE" 2>/dev/null
+      _pm_bash_capture "$1" "$2"
+      return 1
+    fi
+  fi
+  [ -n "$_pm_bh" ] || return 1
+  if [ "$_pm_bh" != "$_pm_boh" ]; then
+    # HEAD moved. One new commit on top of the old HEAD is this session's
+    # commit: its files count. Anything else (a checkout, a pull) does not.
+    case "$_pm_boh$_pm_bh" in
+      *[!0-9a-f]*) ;;
+      *)
+        if [ "$(git -C "$PM_GDIR" rev-parse -q --verify "$_pm_bh^" 2>/dev/null)" = "$_pm_boh" ]; then
+          _pm_bc=$(git -C "$PM_GDIR" diff-tree --no-commit-id --name-only -r --diff-filter=d "$_pm_bh" 2>/dev/null | _pm_bash_scan plain | sed -n 's/^N //p')
+          [ -n "$_pm_bc" ] && _pm_bn="$_pm_bn\${_pm_bn:+
+}$_pm_bc"
+        fi
+        ;;
+    esac
+    printf '#head %s\\n' "$_pm_bh" >> "$PM_BASE" 2>/dev/null
+  fi
+  [ -n "$_pm_bn" ] || return 1
+  printf '%s\\n' "$_pm_bn" >> "$PM_SEEN" 2>/dev/null
+  while IFS= read -r _pm_bf; do
+    [ -n "$_pm_bf" ] || continue
+    if [ -z "$PM_BASH_FILE" ]; then PM_BASH_FILE=$_pm_bf; else PM_BASH_OTHERS=$(( PM_BASH_OTHERS + 1 )); fi
+  done <<_PM_EOF_
+$_pm_bn
+_PM_EOF_
+  [ -n "$PM_BASH_FILE" ]
 }
 
 # _pm_session_started — writes .paradigm/.sessions/<id>.started once per session
@@ -2048,23 +2375,65 @@ exit 0
 `;
 
 export const CLAUDE_CODE_PRECOMMIT_HOOK = `#!/bin/sh
-# Paradigm Claude Code Pre-Commit Hook — retired (kept as a no-op).
-# It used to rebuild the index on \`git commit\` and \`git add\` scan-index.json,
-# navigator.yaml and flow-index.json. Those files carry a generatedAt stamp, so
-# every commit picked up an index diff. They are now gitignored generated state
-# (#session-markers-gitignore): the MCP server serves a live index, and
-# SessionStart rebuilds the files when a fresh clone lacks them.
-# The file stays because existing settings.json / hooks.json entries call it.
+# Paradigm Claude Code PreToolUse (Bash) — baseline for the shell channel of the ledger push
+# Before a session's (or a subagent's) FIRST Bash command it records which
+# source files are already modified or untracked. The PostToolUse Bash hook
+# (paradigm-team-gate.sh) compares against it, so a source file a command
+# writes gets its ledger slice, and a file that was dirty before does not.
+# paradigm-hooks: bash-baseline v1 (8.5.0)
+#
+# It keeps the name of the retired pre-commit hook (which rebuilt and staged
+# the index on \`git commit\`; those files are gitignored generated state now)
+# because installed settings.json / hooks.json entries call it. It never
+# stages anything.
 # Installed by: paradigm hooks install --claude-code
 #
 # Hook type: PreToolUse (matcher: Bash)
-# Exit 0 = allow (never blocks), never stages anything.
+# Contract: always exit 0, no stdout, no stderr; it never blocks a command.
+# Cost: once the baseline exists, or the push is spent, it leaves after one
+# file test, before the hook monitor: the \`cat\` that reads stdin is the only
+# process it starts (_pm_quick_state). The capture itself is two git calls, once.
+# Off with PARADIGM_LEDGER_PUSH=off or PARADIGM_LEDGER_PUSH_MAX=0.
 
-# Hook self-monitoring (#hook-monitor, fail open): wall time + outcome -> .paradigm/events/hook-timings.jsonl
 case "$0" in */*) _PM_DIR=\${0%/*} ;; *) _PM_DIR=. ;; esac
+
+INPUT=$(cat 2>/dev/null)
+[ "$PARADIGM_LEDGER_PUSH" = "off" ] && exit 0
+PUSH_MAX=\${PARADIGM_LEDGER_PUSH_MAX:-1}
+case "$PUSH_MAX" in ''|*[!0-9]*) PUSH_MAX=1 ;; esac
+[ "$PUSH_MAX" -gt 0 ] || exit 0
+
+[ -f "$_PM_DIR/paradigm-resolve.sh" ] && . "$_PM_DIR/paradigm-resolve.sh"
+command -v _pm_bash_capture >/dev/null 2>&1 || exit 0
+
+# The two common cases, with builtins only.
+QUICK=false
+if _pm_quick_ids "$INPUT"; then
+  QUICK=true
+  _pm_quick_state bash-baseline && exit 0
+  _pm_quick_state ledger-pushed && _pm_push_spent "$PM_QF" "$PUSH_MAX" && exit 0
+fi
+
+# Hook self-monitoring (#hook-monitor, fail open): wall time + outcome -> hook-timings.jsonl
 [ -f "$_PM_DIR/paradigm-hook-monitor.sh" ] && . "$_PM_DIR/paradigm-hook-monitor.sh" && _pm_begin PreToolUse-Bash 15000 5000
 
-cat >/dev/null 2>&1
+if [ "$QUICK" = "true" ] && _pm_quick_field "$INPUT" cwd; then CWD=$PM_QV; else CWD=$(_pm_slashes "$(_pm_json_field "$INPUT" cwd)"); fi
+[ -n "$CWD" ] || CWD=$(pwd)
+_pm_project_root "$CWD" || exit 0
+if [ "$QUICK" = "true" ]; then
+  PM_SID=$PM_QSID
+  AGENT_ID=$PM_QAID
+else
+  _pm_session_id "$INPUT"
+  AGENT_ID=$(_pm_json_field "$INPUT" agent_id | tr -cd 'A-Za-z0-9_-' | head -c 80)
+fi
+[ -n "$PM_SID" ] || exit 0
+_pm_session_started
+
+_pm_bash_files "$AGENT_ID"
+_pm_push_spent "$PM_MARK" "$PUSH_MAX" && exit 0
+_pm_bash_capture "$AGENT_ID" "$CWD" >/dev/null 2>&1
+
 exit 0
 `;
 
@@ -2169,18 +2538,28 @@ exit 0
 
 export const CLAUDE_CODE_TEAM_GATE_HOOK = `#!/bin/sh
 # Paradigm Claude Code PreToolUse — first source edit (ledger slice + team reminder)
-# Fires before Write/Edit/MultiEdit/NotebookEdit. On a session's first edit of a
-# source file it adds two things to the model's context:
+# Two channels, one push per session or subagent whichever comes first:
+#   edit  PreToolUse on Write/Edit/MultiEdit/NotebookEdit: before the session's
+#         first edit of a source file.
+#   bash  PostToolUse on Bash: after a command that wrote a source file (a
+#         heredoc, sed -i, a script). A hook cannot know beforehand what a
+#         command will write, so this one tells the model after the fact; the
+#         heading says the file was just changed through the shell.
+# Either adds to the model's context:
 #   - the file's ledger slice: who imports it, recorded dependents, traps and
 #     checks (\`paradigm internal ledger-slice\`), for the main thread and, once
 #     each, for every subagent;
 #   - the team reminder, on the main thread only and only while the session has
 #     neither delegated to a team agent nor declared solo.
+# A test file (_pm_is_test_path) gets no slice and does not use up the push.
 # paradigm-hooks: team-gate v2 (8.5.0)
+# paradigm-hooks: bash-channel v1 (8.5.0)
 #
 # Hook type: PreToolUse (matcher: Write|Edit|MultiEdit|NotebookEdit)
+#        and PostToolUse (matcher: Bash)
 # Output: exit 0 and ONE JSON object on stdout,
 #   {"hookSpecificOutput":{"hookEventName":"PreToolUse","additionalContext":"…"}}
+# (hookEventName is PostToolUse on the bash channel).
 # It carries no permissionDecision, so the edit's permission flow is untouched.
 # Nothing is written to stderr: the model never sees stderr of a hook that
 # exits 0. The CLI builds the whole JSON, so this script never quotes repo
@@ -2196,13 +2575,20 @@ export const CLAUDE_CODE_TEAM_GATE_HOOK = `#!/bin/sh
 # Cap: PARADIGM_LEDGER_PUSH_MAX slices per session or subagent (default 1).
 # Kill switches: PARADIGM_TEAM_GATE=off (reminder), PARADIGM_LEDGER_PUSH=off (slice).
 #
+# The bash channel (helpers and their limits: paradigm-resolve.sh):
+#   - It runs on every Bash call, so once the push is spent it leaves after one
+#     file test, before the hook monitor: the \`cat\` that reads stdin is the
+#     only process it starts. Until then a call costs one \`git status\`.
+#   - It only speaks together with a push: with PARADIGM_LEDGER_PUSH=off or
+#     outside a git repository it does nothing, the reminder included.
+#   - The baseline is taken by the PreToolUse Bash hook (paradigm-precommit.sh)
+#     before the first command; a file already dirty then never triggers.
+#
 # Telemetry: one edit-advisory row per emission in the machine-home
-# team-funnel.jsonl. The session id goes there and nowhere else: never into
-# the injected text, the repo or the user home.
+# team-funnel.jsonl, with \`channel\` edit or bash. The session id goes there and
+# nowhere else: never into the injected text, the repo or the user home.
 
-# Hook self-monitoring (#hook-monitor, fail open): wall time + outcome -> .paradigm/events/hook-timings.jsonl
 case "$0" in */*) _PM_DIR=\${0%/*} ;; *) _PM_DIR=. ;; esac
-[ -f "$_PM_DIR/paradigm-hook-monitor.sh" ] && . "$_PM_DIR/paradigm-hook-monitor.sh" && _pm_begin PreToolUse-Write 5000 2000
 
 # Read JSON from stdin (hook input)
 INPUT=$(cat)
@@ -2212,48 +2598,113 @@ if [ "$PARADIGM_TEAM_GATE" = "off" ] && [ "$PARADIGM_LEDGER_PUSH" = "off" ]; the
   exit 0
 fi
 
+PUSH_MAX=\${PARADIGM_LEDGER_PUSH_MAX:-1}
+case "$PUSH_MAX" in ''|*[!0-9]*) PUSH_MAX=1 ;; esac
+
+# Project root + session (paradigm-resolve.sh): markers live at the root, so a
+# delegation credited from a worktree counts here too.
+[ -f "$_PM_DIR/paradigm-resolve.sh" ] && . "$_PM_DIR/paradigm-resolve.sh"
+command -v _pm_project_root >/dev/null 2>&1 || exit 0
+
+# Which channel. Compact JSON (what Claude Code sends) is read with builtins.
+CHANNEL=edit
+EVENT=PreToolUse
+case "$INPUT" in
+  *'"tool_name":"Bash"'*) CHANNEL=bash ;;
+  *'"tool_name":"'*) ;;
+  *) [ "$(_pm_json_field "$INPUT" tool_name)" = "Bash" ] && CHANNEL=bash ;;
+esac
+
+# Hook self-monitoring (#hook-monitor, fail open): wall time + outcome -> hook-timings.jsonl
+QUICK=false
+if [ "$CHANNEL" = "bash" ]; then
+  EVENT=PostToolUse
+  [ "$PARADIGM_LEDGER_PUSH" != "off" ] && [ "$PUSH_MAX" -gt 0 ] || exit 0
+  command -v _pm_bash_detect >/dev/null 2>&1 || exit 0
+  # Push already spent for this session or subagent: the cost of every later Bash call.
+  if _pm_quick_ids "$INPUT"; then
+    QUICK=true
+    _pm_quick_state ledger-pushed && _pm_push_spent "$PM_QF" "$PUSH_MAX" && exit 0
+  fi
+  [ -f "$_PM_DIR/paradigm-hook-monitor.sh" ] && . "$_PM_DIR/paradigm-hook-monitor.sh" && _pm_begin PostToolUse-Bash 5000 2000
+else
+  [ -f "$_PM_DIR/paradigm-hook-monitor.sh" ] && . "$_PM_DIR/paradigm-hook-monitor.sh" && _pm_begin PreToolUse-Write 5000 2000
+fi
+
 # The reminder, word for word as \`paradigm internal ledger-slice --team-reminder\`
 # appends it (TEAM_REMINDER in commands/internal/ledger-slice.ts; a test holds
 # the two equal). Used here only when the CLI gave no slice.
 TEAM_REMINDER='Team: this session has not delegated to a team agent. If this change will touch 3 or more source files, delegate the rest with the Agent tool. Run \`paradigm solo <trivial|hotfix|user-directed|exploratory> "<why>"\` only if that reason is true. A large change finished with neither is recorded as a bypass.'
 
-# Extract cwd from input
-# Project root + session (paradigm-resolve.sh): markers live at the root, so a
-# delegation credited from a worktree counts here too. Not a paradigm project — pass.
-[ -f "$_PM_DIR/paradigm-resolve.sh" ] && . "$_PM_DIR/paradigm-resolve.sh"
-command -v _pm_project_root >/dev/null 2>&1 || exit 0
-
 # cwd from the input (printf inside _pm_json_field, never echo: an sh whose
-# echo expands backslashes would break the JSON on the \\n of an edit's content)
-CWD=$(_pm_slashes "$(_pm_json_field "$INPUT" cwd)")
-[ -n "$CWD" ] || CWD="$(pwd)"
-_pm_project_root "$CWD" || exit 0
+# echo expands backslashes would break the JSON on the \\n of an edit's content).
+# Not a paradigm project — pass.
+# On the bash channel, which runs on every command until the push, the ids
+# and the cwd are read with builtins when the input allows (QUICK).
+if [ "$QUICK" = "true" ] && _pm_quick_field "$INPUT" cwd; then IN_CWD=$PM_QV; else IN_CWD=$(_pm_slashes "$(_pm_json_field "$INPUT" cwd)"); fi
+[ -n "$IN_CWD" ] || IN_CWD="$(pwd)"
+_pm_project_root "$IN_CWD" || exit 0
 CWD=$PM_ROOT
-_pm_session_id "$INPUT"
-_pm_session_started
-
-# Extract the target file path (NotebookEdit sends notebook_path)
-if command -v jq >/dev/null 2>&1; then
-  FILE_PATH=$(printf '%s' "$INPUT" | jq -r '.tool_input.file_path // .tool_input.notebook_path // empty' 2>/dev/null)
-else
-  FILE_PATH=$(printf '%s' "$INPUT" | grep -oE '"(file_path|notebook_path)"[[:space:]]*:[[:space:]]*"([^"\\\\]|\\\\.)*"' 2>/dev/null | head -n 1 | sed -E 's/^"[a-z_]+"[[:space:]]*:[[:space:]]*"//; s/"$//' 2>/dev/null)
-fi
-
-if [ -z "$FILE_PATH" ]; then
-  exit 0
-fi
-
-# Only fire for source files — docs/config/purpose edits are not team-eligible
-case "$FILE_PATH" in
-  *.md|*.markdown|*.yaml|*.yml|*.json|*.txt|*.purpose) exit 0 ;;
-  */docs/*|*/.paradigm/*) exit 0 ;;
-esac
 
 # A subagent's input carries agent_id and agent_type; the main thread has
 # neither. Both name files or go into a hand-built JSON row: keep a safe set.
-AGENT_ID=$(_pm_json_field "$INPUT" agent_id | tr -cd 'A-Za-z0-9_-' | head -c 80)
-AGENT_TYPE=$(_pm_json_field "$INPUT" agent_type | tr -cd 'a-zA-Z0-9:._-' | head -c 80)
-[ -n "$AGENT_ID" ] && [ -z "$AGENT_TYPE" ] && AGENT_TYPE=unknown
+if [ "$QUICK" = "true" ]; then
+  PM_SID=$PM_QSID
+  AGENT_ID=$PM_QAID
+else
+  _pm_session_id "$INPUT"
+  AGENT_ID=$(_pm_json_field "$INPUT" agent_id | tr -cd 'A-Za-z0-9_-' | head -c 80)
+fi
+_pm_session_started
+_agent_type() {
+  AGENT_TYPE=$(_pm_json_field "$INPUT" agent_type | tr -cd 'a-zA-Z0-9:._-' | head -c 80)
+  [ -n "$AGENT_ID" ] && [ -z "$AGENT_TYPE" ] && AGENT_TYPE=unknown
+  return 0
+}
+AGENT_TYPE=""
+
+# --- The file this is about ---
+REL=""
+OTHERS=0
+IS_TEST=false
+if [ "$CHANNEL" = "bash" ]; then
+  # The first source file this command (or an earlier one) wrote. No session
+  # id, no baseline, no git, nothing new: nothing to say.
+  [ -n "$PM_SID" ] || exit 0
+  _pm_bash_files "$AGENT_ID"
+  _pm_push_spent "$PM_MARK" "$PUSH_MAX" && exit 0
+  _pm_bash_detect "$AGENT_ID" "$IN_CWD" || exit 0
+  _agent_type
+  REL=$PM_BASH_FILE
+  OTHERS=$PM_BASH_OTHERS
+  FILE_PATH=$REL
+else
+  _agent_type
+  # The target file path (NotebookEdit sends notebook_path)
+  if command -v jq >/dev/null 2>&1; then
+    FILE_PATH=$(printf '%s' "$INPUT" | jq -r '.tool_input.file_path // .tool_input.notebook_path // empty' 2>/dev/null)
+  else
+    FILE_PATH=$(printf '%s' "$INPUT" | grep -oE '"(file_path|notebook_path)"[[:space:]]*:[[:space:]]*"([^"\\\\]|\\\\.)*"' 2>/dev/null | head -n 1 | sed -E 's/^"[a-z_]+"[[:space:]]*:[[:space:]]*"//; s/"$//' 2>/dev/null)
+  fi
+
+  if [ -z "$FILE_PATH" ]; then
+    exit 0
+  fi
+
+  # Only fire for source files — docs/config/purpose edits are not team-eligible
+  case "$FILE_PATH" in
+    *.md|*.markdown|*.yaml|*.yml|*.json|*.txt|*.purpose) exit 0 ;;
+    */docs/*|*/.paradigm/*) exit 0 ;;
+  esac
+
+  # A file outside the project has no slice.
+  FILE_ABS=$(_pm_slashes "$FILE_PATH")
+  case "$FILE_ABS" in /*|[A-Za-z]:*) ;; *) FILE_ABS="$PM_ROOT/$FILE_ABS" ;; esac
+  REL=$(_pm_rel "$FILE_ABS") || REL=""
+  # A test file: the reminder as for any source edit, but no slice, and the
+  # push stays for the first file that is not a test.
+  _pm_is_test_path "\${REL:-$FILE_ABS}" && IS_TEST=true
+fi
 
 # --- Team reminder: main thread only, gate unresolved, once per session ---
 REMIND=false
@@ -2263,16 +2714,10 @@ fi
 
 # --- Ledger slice: the first PARADIGM_LEDGER_PUSH_MAX files, per session and
 # per subagent (a subagent shares its parent's session id, so the marker also
-# carries agent_id). A file outside the project has no slice.
+# carries agent_id). Both channels claim the same marker.
 PUSH=false
 NTH=0
-REL=""
-if [ "$PARADIGM_LEDGER_PUSH" != "off" ]; then
-  PUSH_MAX=\${PARADIGM_LEDGER_PUSH_MAX:-1}
-  case "$PUSH_MAX" in ''|*[!0-9]*) PUSH_MAX=1 ;; esac
-  FILE_ABS=$(_pm_slashes "$FILE_PATH")
-  case "$FILE_ABS" in /*|[A-Za-z]:*) ;; *) FILE_ABS="$PM_ROOT/$FILE_ABS" ;; esac
-  REL=$(_pm_rel "$FILE_ABS") || REL=""
+if [ "$PARADIGM_LEDGER_PUSH" != "off" ] && [ "$IS_TEST" != "true" ]; then
   if [ -n "$REL" ] && [ "$PUSH_MAX" -gt 0 ]; then
     if [ -n "$PM_SID" ]; then
       PUSH_MARK="$PM_ROOT/.paradigm/.sessions/$PM_SID\${AGENT_ID:+.$AGENT_ID}.ledger-pushed"
@@ -2322,6 +2767,9 @@ if [ "$PUSH" = "true" ] && _pm_resolve_paradigm "$PM_ROOT"; then
   set -- internal ledger-slice --root "$PM_ROOT" --file="$REL" --format hook-json --max-chars 1200 --meta
   [ "$NTH" = "1" ] && set -- "$@" --first
   [ "$REMIND" = "true" ] && set -- "$@" --team-reminder
+  # The bash channel: the CLI answers as PostToolUse and words the heading for
+  # a change already made. An older CLI rejects the option and exits non-zero.
+  [ "$CHANNEL" = "bash" ] && set -- "$@" --channel bash --others "$OTHERS"
   SLICE_TMP="$PM_ROOT/.paradigm/.sessions/.slice-out.$$"
   mkdir -p "\${SLICE_TMP%/*}" 2>/dev/null
   # node itself is the background job for the project copy, so stopping the
@@ -2355,7 +2803,7 @@ if [ "$PUSH" = "true" ] && _pm_resolve_paradigm "$PM_ROOT"; then
     HOOK_JSON=$(sed -n 1p "$SLICE_TMP" 2>/dev/null | tr -d '\\r')
     META=$(sed -n 2p "$SLICE_TMP" 2>/dev/null | tr -cd 'a-z0-9=+ -')
     case "$HOOK_JSON" in
-      '{"hookSpecificOutput":{"hookEventName":"PreToolUse","additionalContext":"'*'"}}') ;;
+      '{"hookSpecificOutput":{"hookEventName":"'"$EVENT"'","additionalContext":"'*'"}}') ;;
       *) HOOK_JSON="" ;;
     esac
     case "$META" in 'ledger-slice-meta '*) ;; *) META="" ;; esac
@@ -2378,13 +2826,14 @@ else
   [ "$PUSH" = "true" ] && SLICE=unavailable
   if [ "$REMIND" = "true" ]; then
     FALLBACK="[paradigm] $TEAM_REMINDER"
-    printf '{"hookSpecificOutput":{"hookEventName":"PreToolUse","additionalContext":"%s"}}\\n' "$(printf '%s' "$FALLBACK" | sed 's/"/\\\\"/g')"
+    printf '{"hookSpecificOutput":{"hookEventName":"%s","additionalContext":"%s"}}\\n' "$EVENT" "$(printf '%s' "$FALLBACK" | sed 's/"/\\\\"/g')"
     CHARS=\${#FALLBACK}
   fi
 fi
 
 # --- Telemetry (machine home: _pm_learn_append). \`file\` is a sanitised
-# basename, never the path. A row means "first source edit": it is written for
+# basename, never the path. A row means "first source edit" (\`channel\` says
+# whether it was seen before an edit or after a Bash command): it is written for
 # resolved sessions and subagents too, with \`reminded\` saying whether the
 # reminder went out. A row without \`slice\` is a reminder with no push;
 # \`slice: "unavailable"\` is a push the CLI did not answer. \`dropped\` counts the
@@ -2392,7 +2841,7 @@ fi
 # no import edge was derived (\`reason\` is the solo-declared row's field).
 FILE_BASE=$(basename -- "$FILE_PATH" | tr -cd 'a-zA-Z0-9._-' | head -c 60)
 TS=$(date -u +"%Y-%m-%dT%H:%M:%SZ")
-ROW="{\\"timestamp\\":\\"$TS\\",\\"type\\":\\"edit-advisory\\",\\"source\\":\\"team-gate\\",\\"file\\":\\"$FILE_BASE\\""
+ROW="{\\"timestamp\\":\\"$TS\\",\\"type\\":\\"edit-advisory\\",\\"source\\":\\"team-gate\\",\\"channel\\":\\"$CHANNEL\\",\\"file\\":\\"$FILE_BASE\\""
 [ -n "$PM_SID" ] && ROW="$ROW,\\"session\\":\\"$PM_SID\\""
 [ -n "$AGENT_TYPE" ] && ROW="$ROW,\\"agent_type\\":\\"$AGENT_TYPE\\""
 [ -n "$SLICE" ] && ROW="$ROW,\\"slice\\":\\"$SLICE\\""
@@ -2400,6 +2849,7 @@ if [ -n "$HOOK_JSON" ]; then
   _V=$(_meta owner); [ -n "$_V" ] && ROW="$ROW,\\"owner\\":\\"$_V\\""
   _V=$(_meta edges); [ -n "$_V" ] && ROW="$ROW,\\"edges\\":\\"$_V\\""
   _V=$(_meta traps | tr -cd '0-9'); [ -n "$_V" ] && ROW="$ROW,\\"traps\\":$_V"
+  _V=$(_meta deptraps | tr -cd '0-9'); [ -n "$_V" ] && ROW="$ROW,\\"dep_traps\\":$_V"
   _V=$(_meta checks | tr -cd '0-9'); [ -n "$_V" ] && ROW="$ROW,\\"checks\\":$_V"
   _V=$(_meta dropped | tr -cd '0-9'); [ -n "$_V" ] && ROW="$ROW,\\"dropped\\":$_V"
   _V=$(_meta reason | tr -cd 'a-z-'); [ -n "$_V" ] && ROW="$ROW,\\"edge_reason\\":\\"$_V\\""
@@ -2627,7 +3077,7 @@ NOW=$_pm_t
 # (Aegis M-A) no ring text reaches stdout except numbers printed with %d and
 # hook names from this exact allowlist; a record with any other \`hook\` value
 # is dropped whole. Keep in sync with HOOK_NAMES in doctor/hook-health.ts.
-HOOK_ALLOW="SessionStart Stop PreToolUse-Bash PreToolUse-Glob PreToolUse-Write UserPromptSubmit PostToolUse-Write PostToolUse-Skill PostToolUse-Agent"
+HOOK_ALLOW="SessionStart Stop PreToolUse-Bash PreToolUse-Glob PreToolUse-Write UserPromptSubmit PostToolUse-Write PostToolUse-Skill PostToolUse-Agent PostToolUse-Bash"
 
 # One awk pass: per hook, killed and over-budget counts after SINCE, earliest time, total lines.
 SUMMARY=$(awk -v now="$NOW" -v since="$SINCE" -v grace=5000 -v allow="$HOOK_ALLOW" '

@@ -55,7 +55,7 @@ export interface FamilyMeta {
 export const FAMILY_META: FamilyMeta[] = [
   // ── Default tier (21) ──
   { name: 'paradigm_lore', tier: 'default', signatures: 'full', description: 'Project lore: session records, timeline, assessments, calibration.' },
-  { name: 'paradigm_purpose', tier: 'default', signatures: 'full', description: 'Edit .purpose files and portal.yaml gates/routes.' },
+  { name: 'paradigm_purpose', tier: 'default', signatures: 'full', description: 'Edit .purpose files and portal.yaml gates/routes. A component\'s traps (rules other files must respect) reach whoever next edits its files or their importers.' },
   { name: 'paradigm_wisdom', tier: 'default', description: 'Team wisdom: antipatterns/decisions per symbol, experts.' },
   { name: 'paradigm_history', tier: 'default', description: 'Symbol change history and fragility.' },
   { name: 'paradigm_decision', tier: 'default', description: 'Decision stream.' },

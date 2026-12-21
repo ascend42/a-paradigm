@@ -72,7 +72,7 @@ components:
     checks:
       - cd packages/paradigm && npx vitest run src/commands/doctor.test.ts src/__tests__/readonly-commands.test.ts
   doctor-team-funnel:
-    description: 'paradigm doctor''s "Team funnel (30d)" line, from core/team-funnel summarizeTeamFunnel: first edits (subagent rows apart), reminders, credited delegations, orchestrated, solo, bypass, invocation per session (team sessions over first-edit sessions), the pre-8.5 event-count rate, and the legible rate. `eligible` is printed only while the window still holds legacy prompt-gate rows. It warns when bypasses outnumber orchestrations plus credited delegations.'
+    description: 'paradigm doctor''s "Team funnel (30d)" line, from core/team-funnel summarizeTeamFunnel: first edits (subagent rows apart, and how many of all first edits came through the shell channel when any did), reminders, credited delegations, orchestrated, solo, bypass, invocation per session (team sessions over first-edit sessions), the pre-8.5 event-count rate, and the legible rate. `eligible` is printed only while the window still holds legacy prompt-gate rows. It warns when bypasses outnumber orchestrations plus credited delegations.'
     type: utility
     path: index.ts
     tags: [doctor, team-funnel]

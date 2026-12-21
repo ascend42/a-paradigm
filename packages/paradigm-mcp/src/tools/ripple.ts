@@ -16,6 +16,7 @@ import { getSymbolsByType } from '@a-company/premise-core';
 import {
   buildLedgerSlice,
   formatLedgerJson,
+  ledgerImpact,
   LEDGER_DEFAULT_DEPTH,
   type LedgerImpact,
   type LedgerSliceOptions,
@@ -156,12 +157,15 @@ export async function handleRippleTool(
   if (flowIndex) {
     const flowSummary = getFlowImpactSummary(flowIndex, canonical);
     if (flowSummary.totalFlows > 0) {
-      // "unknown" stays unknown: a flow naming the symbol does not say what imports it.
-      if (flowSummary.impactLevel === 'high' && impact === 'low') {
-        impact = 'medium';
-      } else if (flowSummary.impactLevel === 'high' && impact !== 'unknown') {
-        impact = 'high';
-      }
+      // The slice's own rule, asked again with what the flow index knows: a
+      // flow through the symbol makes it at least medium, heavy flow use lifts
+      // it one level. "unknown" stays unknown: a flow naming the symbol does
+      // not say what imports it.
+      impact = ledgerImpact({
+        ...built.impactBasis,
+        flowsOrGates: true,
+        heavyFlows: flowSummary.impactLevel === 'high',
+      });
 
       flowImpact = {
         totalFlows: flowSummary.totalFlows,

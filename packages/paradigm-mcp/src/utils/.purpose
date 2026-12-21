@@ -554,7 +554,7 @@ components:
       - 'cd packages/premise/core && npx vitest run src/import-edges.test.ts'
       - 'cd packages/paradigm && npx vitest run src/commands/reindex/index.test.ts'
   ledger-slice:
-    description: 'buildLedgerSlice(ctx, {symbol} | {file}, opts) is the one builder of what the ledger knows about a symbol or a file: recorded edges, edges derived from TS/JS imports through file ownership, the importing files, and traps and checks. With no edge recorded or derived, impact is unknown and edgeReason says why. Used by paradigm_ripple, the CLI paradigm ripple and the first-edit hook verb.'
+    description: 'buildLedgerSlice(ctx, {symbol} | {file}, opts) is the one builder of what the ledger knows about a symbol or a file: recorded edges, edges derived from TS/JS imports through file ownership, the importing files, traps and checks, and dependencyTraps (the traps of what the target directly depends on). impact comes from ledgerImpact: the count of direct component dependents, with flows and gates; with no edge recorded or derived it is unknown and edgeReason says why. isTestPath is the one test-file rule, and a file request for a test file is marked testFile. Used by paradigm_ripple, the CLI paradigm ripple and the first-edit hook verb.'
     type: utility
     path: ledger-slice.ts
     tags:
@@ -568,6 +568,9 @@ components:
       - 'Owner-level edges come from premise-core isOwnerEdge, in the direct lists, the indirect walk and ledger-report alike. Do not re-derive the rule here.'
       - 'A file several components name merges their traps and checks in owner order, without repeats, inside the caps; the slice symbol is the first owner and owners lists them all.'
       - 'LEDGER_DEFAULT_DEPTH (3) is the one depth default for the MCP tool and the CLI; a different default on either side gives two summaries for one symbol.'
+      - 'impact counts direct component dependents only (summary.componentDependents): high from 8, medium from 5, and a flow or gate among the dependents makes it at least medium. Folder scopes, test-file importers and indirect dependents do not count, so impact does not change with depth. The cut points were set from a-paradigm and a-gnomon on 2026-12-21; change them only with a new distribution from both.'
+      - 'dependencyTraps is optional and absent when empty: at most 3 dependencies of 2 traps each, one level, never a folder scope, never a repeat of traps. For a file, what the file imports comes before what only its owning component depends on. It never carries a dependency''s checks: another component''s test command does not prove this change.'
+      - 'isTestPath is shared with the first-edit hook (packages/paradigm/src/commands/internal/ledger-slice.ts), which pushes nothing for a test file. Keep one rule; do not write a second pattern on the hook side.'
     checks:
       - 'cd packages/paradigm-mcp && npx vitest run src/tools/ripple-slice.test.ts'
       - 'cd packages/paradigm && npx vitest run src/commands/ripple.test.ts src/__tests__/readonly-commands.test.ts'

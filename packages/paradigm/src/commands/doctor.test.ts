@@ -415,6 +415,12 @@ describe('doctorCommand 8.5 rows: founder-tier count, pre-8.5 hooks, team funnel
     expect(line).toMatchObject({ status: 'info' });
     expect(line!.message).toBe('first edits 2 (+1 subagent) · reminders 2 · delegations 1 · orchestrated 0 · solo 0 · bypass 0 · invocation per session 50% (1/2) · by event n/a · legible n/a');
 
+    // first edits the hook saw only after a Bash command wrote the file are split out
+    fs.appendFileSync(log, `{"timestamp":"${now}","type":"edit-advisory","source":"team-gate","channel":"bash","file":"c.ts","session":"s1","agent_type":"paradigm:tester","slice":"full","reminded":false}\n`);
+    const shell = (await report(rootDir)).checks.find((c) => c.name === 'Team funnel (30d)');
+    expect(shell!.message).toMatch(/^first edits 2 \(\+2 subagent; 1 through the shell\) · reminders 2 /);
+    fs.writeFileSync(log, rows.join('\n') + '\n', 'utf8');
+
     // a legacy prompt-gate row in the window brings `eligible` back; two bypasses against one delegation warn
     fs.appendFileSync(log, [
       `{"timestamp":"${now}","type":"eligible","source":"prompt-gate","matched":"implement"}`,

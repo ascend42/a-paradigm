@@ -33,6 +33,7 @@ import {
   findPurposeFiles,
   readTrapsAndChecks,
 } from '@a-company/purpose-core';
+import { declaredPathsOf } from '@a-company/premise-core';
 import type {
   PurposeFile,
   PurposeItem,
@@ -82,7 +83,7 @@ const purposeInitTool: Tool = {
 
 const purposeAddComponentTool: Tool = {
   name: 'paradigm_purpose_add_component',
-  description: 'Add or update a component (#) or feature in a .purpose file. Strips # prefix from id automatically. ~100 tokens.',
+  description: 'Add or update a component (#) or feature in a .purpose file. Strips # prefix from id automatically. A rule other files must respect goes in traps, not the description: traps are delivered to whoever next edits the component\'s files or files that import them. ~100 tokens.',
   inputSchema: {
     type: 'object',
     properties: {
@@ -157,12 +158,14 @@ const purposeAddComponentTool: Tool = {
       traps: {
         type: 'array',
         items: { type: 'string' },
-        description: 'Cross-file facts the code will not tell you, one sentence each. [] removes.',
+        description:
+          'Rules another file must respect, each one sentence of current truth (e.g. "Amounts are integer cents."). Unlike the description, traps are delivered to whoever next edits this component\'s files or a file that imports them. [] removes.',
       },
       checks: {
         type: 'array',
         items: { type: 'string' },
-        description: 'Tests or commands that prove a change whole. [] removes.',
+        description:
+          'The existing commands that prove a change here whole (e.g. "npx vitest run src/cart"). Delivered with the traps to whoever next edits this component\'s files. [] removes.',
       },
     },
     required: ['purposeFile', 'id', 'description'],
@@ -742,6 +745,10 @@ async function handlePurposeInit(
 
 // --- 2. paradigm_purpose_add_component ---
 
+/** The one line add_component adds to its answer for a component with files and no traps. */
+export const TRAPS_HINT =
+  'No traps recorded. If another file must respect a rule this component makes (a unit, an order, a format), pass it in `traps` as one sentence of current truth: unlike the description, traps are delivered to whoever next edits these files or files that import them.';
+
 async function handleAddComponent(
   args: Record<string, unknown>,
   ctx: ProjectContext,
@@ -825,6 +832,12 @@ async function handleAddComponent(
   );
   await reloadContext();
 
+  // A component that names files but carries no trap: say once what traps are
+  // for. Whether its description holds a cross-file rule cannot be told from
+  // here, so the hint is about the missing field, never about the text.
+  const namesFiles = declaredPathsOf(item).length > 0;
+  const hasTraps = readTrapsAndChecks(item).traps.length > 0;
+
   return ok({
     action: 'add_component',
     file: envelope.path,
@@ -834,6 +847,7 @@ async function handleAddComponent(
     written: envelope.written,
     hashHint: envelope.hashHint,
     bytes: envelope.bytes,
+    ...(namesFiles && !hasTraps ? { hint: TRAPS_HINT } : {}),
   });
 }
 

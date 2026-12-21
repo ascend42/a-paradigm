@@ -194,6 +194,7 @@ _pm_session_id() {
 # was delegated to this session), .stop-fp (the last blocked violation set),
 # .team-reminded (the once-per-session team reminder), .ledger-pushed (files
 # whose ledger slice was pushed; a subagent's is <session_id>.<agent_id>.ledger-pushed),
+# .bash-baseline and .bash-seen (the shell channel of that push, below),
 # .bypass-recorded (the Stop hook's one bypass row per session). A session file
 # lasts for the session. The shared .paradigm/.orchestrated and .solo-declared
 # (written by the MCP server and `paradigm solo`, which have no session id)
@@ -235,6 +236,332 @@ _pm_once() {
   ( set -C; : > "$_pm_sf" ) 2>/dev/null && return 0
   [ -f "$_pm_sf" ] && return 1
   return 0
+}
+
+# --- The ledger push: test paths, the spent check, the shell channel ---
+#
+# _pm_is_test_path <path> — a test file by path: a test/, tests/ or __tests__/
+# folder, or .test. / .spec. in the name (the rule of isTestFile in
+# paradigm-mcp/src/utils/ledger-slice.ts, for any extension). A first edit of a
+# test file gets no ledger slice and does not use up the session's push.
+_pm_is_test_path() {
+  case "/$1" in */test/*|*/tests/*|*/__tests__/*|*.test.*|*.spec.*) return 0 ;; esac
+  return 1
+}
+
+# _pm_push_spent <ledger-pushed marker> <cap> — 0 when the marker lists <cap>
+# or more files. Builtins only: this is the check every Bash call pays.
+_pm_push_spent() {
+  [ -f "$1" ] || return 1
+  _pm_n=0
+  while IFS= read -r _pm_l || [ -n "$_pm_l" ]; do _pm_n=$(( _pm_n + 1 )); done < "$1" 2>/dev/null
+  [ "$_pm_n" -ge "${2:-1}" ]
+}
+
+# _pm_quick_field <json> <field> — sets PM_QV to a top-level string field cut
+# out of compact JSON ("field":"value") with parameter expansion: no process.
+# Status 1 when the field is not there in that form or its value holds a
+# backslash (an escape this cannot read): the caller then uses _pm_json_field.
+# A string value cannot fake a field: inside one, a quote is written \".
+_pm_quick_field() {
+  PM_QV=""
+  case "$1" in *"\"$2\":\""*) ;; *) return 1 ;; esac
+  PM_QV=${1#*"\"$2\":\""}
+  PM_QV=${PM_QV%%\"*}
+  case "$PM_QV" in *\\*) PM_QV=""; return 1 ;; esac
+  return 0
+}
+
+# _pm_quick_ids <json> — sets PM_QSID and PM_QAID (the session id, and the
+# subagent's id or '' on the main thread) the same way. Status 1 unless both
+# are certain: compact form, the characters the ids are reduced to anyway
+# ([A-Za-z0-9_-]), at most 80 of them.
+_pm_quick_ids() {
+  PM_QSID=""
+  PM_QAID=""
+  _pm_quick_field "$1" session_id || return 1
+  case "$PM_QV" in ''|*[!A-Za-z0-9_-]*) return 1 ;; esac
+  [ "${#PM_QV}" -le 80 ] || return 1
+  _pm_qs=$PM_QV
+  case "$1" in
+    *'"agent_id":"'*)
+      _pm_quick_field "$1" agent_id || return 1
+      case "$PM_QV" in ''|*[!A-Za-z0-9_-]*) return 1 ;; esac
+      [ "${#PM_QV}" -le 80 ] || return 1
+      PM_QAID=$PM_QV
+      ;;
+    *'"agent_id"'*) return 1 ;;
+  esac
+  PM_QSID=$_pm_qs
+  return 0
+}
+
+# _pm_quick_state <kind> — after _pm_quick_ids: finds this session's (or
+# subagent's) state file <session_id>[.<agent_id>].<kind> under
+# $CLAUDE_PROJECT_DIR or an ancestor of $PWD, with builtins only. Sets PM_QF
+# and returns 0 when found; 1 when it is not there (the caller then takes the
+# full path: _pm_project_root).
+_pm_quick_state() {
+  PM_QF=""
+  [ -n "$PM_QSID" ] || return 1
+  _pm_qn=".paradigm/.sessions/$PM_QSID${PM_QAID:+.$PM_QAID}.$1"
+  _pm_qd=$(_pm_quick_slashes "${CLAUDE_PROJECT_DIR:-}")
+  if [ -n "$_pm_qd" ] && [ -f "${_pm_qd%/}/$_pm_qn" ]; then PM_QF="${_pm_qd%/}/$_pm_qn"; return 0; fi
+  _pm_qd=$PWD
+  while [ -n "$_pm_qd" ]; do
+    if [ -f "$_pm_qd/$_pm_qn" ]; then PM_QF="$_pm_qd/$_pm_qn"; return 0; fi
+    case "$_pm_qd" in */*) _pm_qd=${_pm_qd%/*} ;; *) break ;; esac
+  done
+  return 1
+}
+_pm_quick_slashes() { # <path> — _pm_slashes without a process when there is no backslash
+  case "$1" in *\\*) _pm_slashes "$1" ;; *) printf '%s' "$1" ;; esac
+}
+
+# The shell channel: a source file written by a Bash command (a heredoc, sed -i, a
+# script) never passes the Write/Edit hook, so it is noticed after the fact.
+#   PreToolUse Bash  (paradigm-precommit.sh)  _pm_bash_capture, once per
+#       session or subagent, BEFORE its first command runs: the baseline.
+#   PostToolUse Bash (paradigm-team-gate.sh)  _pm_bash_detect, on every call
+#       until the push is spent: one `git status`, compared with the baseline.
+# Outside a git repository neither does anything.
+#
+# State, in <root>/.paradigm/.sessions/ (gitignored, swept after 7 days):
+#   <session>[.<agent_id>].bash-baseline
+#       #dir <directory git was run in>   (one line per directory seen)
+#       #map <A|S> <path>   how git's paths map to root-relative ones: A = the
+#                           worktree sits below the root (prepend), S = the
+#                           root sits below the repository top (strip)
+#       #head <commit>      (the last line of this kind counts)
+#       then every source file already modified or untracked at capture
+#       (root-relative). `#nogit` alone: not a git repository.
+#   <session>.bash-seen     files the shell channel already reported, for the
+#                           whole session (a parent does not re-report what
+#                           its subagent's hook saw)
+# Also known, so never reported: <session>.touched (written with
+# Write/Edit, which has its own hook) and the files in the push marker.
+#
+# What counts as a source file here is narrower than in the edit hook, because
+# commands leave files an editor never does: on top of that hook's rule (no
+# .md/.yaml/.json/.txt/.purpose, nothing under docs/ or .paradigm/) and the
+# test rule, it leaves out dot-files and dot-folders, node_modules/, dist/ and
+# coverage/, files with no extension, and logs, locks, snapshots, maps,
+# patches, data, images and archives.
+#
+# Limits: a file that was already modified before the baseline is not noticed
+# when a command changes it again; a change made by another session or agent
+# between two of this one's commands is attributed to this one; of commits,
+# only a single new commit on top of the baseline's HEAD is read.
+
+# _pm_bash_dir <cwd> — sets PM_GDIR, the directory git runs in: <cwd> when it
+# is inside the project root (a linked worktree under the root is its own
+# checkout), else the root.
+_pm_bash_dir() {
+  PM_GDIR=$PM_ROOT
+  [ -n "$1" ] && [ "$1" != "$PM_ROOT" ] && [ -d "$1" ] && _pm_rel "$1/_" >/dev/null 2>&1 && PM_GDIR=$1
+  return 0
+}
+
+# _pm_bash_map — sets PM_MAPK / PM_MAPV (see #map above) for $PM_GDIR. 1 = not git.
+_pm_bash_map() {
+  PM_MAPK=A
+  PM_MAPV=""
+  _pm_gp=$(git -C "$PM_GDIR" rev-parse --show-prefix 2>/dev/null) || return 1
+  _pm_rg=""
+  if [ "$PM_GDIR" != "$PM_ROOT" ]; then
+    _pm_rg=$(_pm_rel "$PM_GDIR/_") || return 1
+    _pm_rg=${_pm_rg%_}
+  fi
+  case "$_pm_rg" in
+    *"$_pm_gp") PM_MAPV=${_pm_rg%"$_pm_gp"} ;;
+    *) case "$_pm_gp" in
+         *"$_pm_rg") PM_MAPK=S; PM_MAPV=${_pm_gp%"$_pm_rg"} ;;
+         *) return 1 ;;
+       esac ;;
+  esac
+  return 0
+}
+
+# _pm_bash_scan [plain] — reads `git status --porcelain=v2 --branch` (or, with
+# `plain`, one git path per line) on stdin and prints:
+#   H <commit>   HEAD, from the status header
+#   M <A|S> <path> / O <commit> / D   the baseline's map and head; D when
+#                $PM_GDIR is not one of its #dir lines (nothing else follows)
+#   N <path>     each source file (root-relative) that is modified or
+#                untracked, exists in the listing as not deleted, and is in
+#                none of $PM_BASE, $PM_SEEN, $PM_TOUCHED, $PM_MARK
+# Without $PM_BASE the map comes from $PM_MAPK / $PM_MAPV (capture). One awk.
+_pm_bash_scan() {
+  PM_PLAIN="${1:-}" PM_BASE="${PM_BASE:-}" PM_SEEN="${PM_SEEN:-}" PM_TOUCHED="${PM_TOUCHED:-}" PM_MARK="${PM_MARK:-}" \
+  PM_GDIR="${PM_GDIR:-}" PM_MAPK="${PM_MAPK:-A}" PM_MAPV="${PM_MAPV:-}" awk '
+function load(f,   l) {
+  if (f == "") return
+  while ((getline l < f) > 0) if (l != "" && substr(l, 1, 1) != "#") known[l] = 1
+  close(f)
+}
+function src(p,   n, i, b, e, parts) {
+  n = split(p, parts, "/")
+  for (i = 1; i <= n; i++) {
+    b = parts[i]
+    if (substr(b, 1, 1) == ".") return 0
+    if (i < n && (b == "docs" || b == "node_modules" || b == "dist" || b == "coverage" || b == "test" || b == "tests" || b == "__tests__")) return 0
+  }
+  if (b ~ /\.(test|spec)\./ || b !~ /\./) return 0
+  e = tolower(b)
+  sub(/^.*\./, "", e)
+  if (e ~ /^(md|markdown|yaml|yml|json|txt|purpose|log|lock|snap|map|tmp|bak|orig|rej|patch|diff|csv|tsv|png|jpg|jpeg|gif|svg|ico|pdf|zip|gz|tgz|out|pid|db|sqlite)$/) return 0
+  return 1
+}
+function strip(s, n,   i) { for (i = 0; i < n; i++) sub(/^[^ ]* /, "", s); return s }
+BEGIN {
+  plain = ENVIRON["PM_PLAIN"]; base = ENVIRON["PM_BASE"]; gdir = ENVIRON["PM_GDIR"]
+  mapk = ENVIRON["PM_MAPK"]; mapv = ENVIRON["PM_MAPV"]
+  if (base != "") {
+    while ((getline l < base) > 0) {
+      if (l ~ /^#dir /) { if (substr(l, 6) == gdir) dirok = 1 }
+      else if (l ~ /^#map /) { mapk = substr(l, 6, 1); mapv = substr(l, 8) }
+      else if (l ~ /^#head /) head = substr(l, 7)
+      else if (l != "" && substr(l, 1, 1) != "#") known[l] = 1
+    }
+    close(base)
+    print "M " mapk " " mapv
+    print "O " head
+    if (!dirok) { print "D"; skip = 1 }
+  }
+  load(ENVIRON["PM_SEEN"]); load(ENVIRON["PM_TOUCHED"]); load(ENVIRON["PM_MARK"])
+}
+skip { next }
+{ p = "" }
+plain != "" { p = $0 }
+plain == "" && /^# branch\.oid / { print "H " $3; next }
+plain == "" && /^1 / { if ($2 !~ /D/) p = strip($0, 8) }
+plain == "" && /^2 / { if ($2 !~ /D/) { p = strip($0, 9); sub(/\t.*$/, "", p) } }
+plain == "" && /^u / { p = strip($0, 10) }
+plain == "" && /^\? / { p = substr($0, 3) }
+p == "" || substr(p, 1, 1) == "\"" { next }
+{
+  if (mapk == "A") p = mapv p
+  else if (mapv != "") { if (index(p, mapv) != 1) next; p = substr(p, length(mapv) + 1) }
+  if ((p in known) || !src(p)) next
+  known[p] = 1
+  print "N " p
+}' 2>/dev/null
+}
+
+# _pm_bash_status — `git status` for the shell channel, in $PM_GDIR. It takes
+# no lock (a status in a hook must not make a concurrent git command fail),
+# lists every untracked file, not just its folder, and prints paths from the
+# top of the checkout (porcelain v2 follows status.relativePaths otherwise).
+_pm_bash_status() {
+  git --no-optional-locks -c status.relativePaths=false -C "$PM_GDIR" status --porcelain=v2 --branch --untracked-files=all 2>/dev/null
+}
+
+# _pm_bash_files <agent_id> — sets the state paths for this session or subagent.
+_pm_bash_files() {
+  _pm_bs="$PM_ROOT/.paradigm/.sessions"
+  PM_BASE="$_pm_bs/$PM_SID${1:+.$1}.bash-baseline"
+  PM_SEEN="$_pm_bs/$PM_SID.bash-seen"
+  PM_TOUCHED="$_pm_bs/$PM_SID.touched"
+  PM_MARK="$_pm_bs/$PM_SID${1:+.$1}.ledger-pushed"
+}
+
+# _pm_bash_capture <agent_id> <cwd> — writes the baseline unless it exists
+# (noclobber: of two hooks running side by side one writes it). Needs PM_ROOT
+# and PM_SID. Two git calls, once per session or subagent.
+_pm_bash_capture() {
+  [ -n "$PM_SID" ] && [ -n "$PM_ROOT" ] || return 1
+  _pm_bash_files "$1"
+  [ -f "$PM_BASE" ] && return 0
+  mkdir -p "${PM_BASE%/*}" 2>/dev/null
+  _pm_bash_dir "$2"
+  if ! _pm_bash_map; then
+    ( set -C; printf '#nogit\n' > "$PM_BASE" ) 2>/dev/null
+    return 1
+  fi
+  _pm_bc=$(_pm_bash_status | PM_BASE="" PM_SEEN="" PM_TOUCHED="" PM_MARK="" _pm_bash_scan)
+  case "$_pm_bc" in 'H '*) ;; *) return 1 ;; esac
+  _pm_bh=$(printf '%s\n' "$_pm_bc" | sed -n '1s/^H //p')
+  ( set -C
+    { printf '#dir %s\n#map %s %s\n#head %s\n' "$PM_GDIR" "$PM_MAPK" "$PM_MAPV" "$_pm_bh"
+      printf '%s\n' "$_pm_bc" | sed -n 's/^N //p'
+    } > "$PM_BASE" ) 2>/dev/null
+  return 0
+}
+
+# _pm_bash_read <scan output> — splits it with builtins: _pm_bh (H), _pm_boh
+# (O), _pm_bm (M), _pm_bd (1 on D) and _pm_bn, the N paths, one per line.
+_pm_bash_read() {
+  _pm_bh=""; _pm_boh=""; _pm_bm=""; _pm_bd=""; _pm_bn=""
+  while IFS= read -r _pm_bl; do
+    case "$_pm_bl" in
+      'N '*) _pm_bn="$_pm_bn${_pm_bn:+
+}${_pm_bl#N }" ;;
+      'H '*) _pm_bh=${_pm_bl#H } ;;
+      'O '*) _pm_boh=${_pm_bl#O } ;;
+      'M '*) _pm_bm=${_pm_bl#M } ;;
+      D) _pm_bd=1 ;;
+    esac
+  done <<_PM_EOF_
+$1
+_PM_EOF_
+}
+
+# _pm_bash_detect <agent_id> <cwd> — 0 when a source file appeared since the
+# baseline: PM_BASH_FILE is the first one (git's order: tracked changes, then
+# untracked, each by path; then files of a new commit) and PM_BASH_OTHERS the
+# number of others. Every file found is added to <session>.bash-seen. With no
+# baseline yet (the PreToolUse hook did not run: an older install) it captures
+# one now and returns 1, so that session's first command is not judged.
+_pm_bash_detect() {
+  PM_BASH_FILE=""
+  PM_BASH_OTHERS=0
+  [ -n "$PM_SID" ] && [ -n "$PM_ROOT" ] || return 1
+  _pm_bash_files "$1"
+  if [ ! -f "$PM_BASE" ]; then
+    _pm_bash_capture "$1" "$2"
+    return 1
+  fi
+  IFS= read -r _pm_b1 < "$PM_BASE" 2>/dev/null
+  [ "$_pm_b1" = "#nogit" ] && return 1
+  _pm_bash_dir "$2"
+  _pm_bash_read "$(_pm_bash_status | _pm_bash_scan)"
+  if [ "$_pm_bd" = "1" ]; then
+    # A directory not seen before. Same checkout as the baseline: note it
+    # and read again. Another checkout (a worktree): start a new baseline.
+    if _pm_bash_map && [ "$PM_MAPK $PM_MAPV" = "$_pm_bm" ]; then
+      printf '#dir %s\n' "$PM_GDIR" >> "$PM_BASE" 2>/dev/null
+      _pm_bash_read "$(_pm_bash_status | _pm_bash_scan)"
+    else
+      rm -f "$PM_BASE" 2>/dev/null
+      _pm_bash_capture "$1" "$2"
+      return 1
+    fi
+  fi
+  [ -n "$_pm_bh" ] || return 1
+  if [ "$_pm_bh" != "$_pm_boh" ]; then
+    # HEAD moved. One new commit on top of the old HEAD is this session's
+    # commit: its files count. Anything else (a checkout, a pull) does not.
+    case "$_pm_boh$_pm_bh" in
+      *[!0-9a-f]*) ;;
+      *)
+        if [ "$(git -C "$PM_GDIR" rev-parse -q --verify "$_pm_bh^" 2>/dev/null)" = "$_pm_boh" ]; then
+          _pm_bc=$(git -C "$PM_GDIR" diff-tree --no-commit-id --name-only -r --diff-filter=d "$_pm_bh" 2>/dev/null | _pm_bash_scan plain | sed -n 's/^N //p')
+          [ -n "$_pm_bc" ] && _pm_bn="$_pm_bn${_pm_bn:+
+}$_pm_bc"
+        fi
+        ;;
+    esac
+    printf '#head %s\n' "$_pm_bh" >> "$PM_BASE" 2>/dev/null
+  fi
+  [ -n "$_pm_bn" ] || return 1
+  printf '%s\n' "$_pm_bn" >> "$PM_SEEN" 2>/dev/null
+  while IFS= read -r _pm_bf; do
+    [ -n "$_pm_bf" ] || continue
+    if [ -z "$PM_BASH_FILE" ]; then PM_BASH_FILE=$_pm_bf; else PM_BASH_OTHERS=$(( PM_BASH_OTHERS + 1 )); fi
+  done <<_PM_EOF_
+$_pm_bn
+_PM_EOF_
+  [ -n "$PM_BASH_FILE" ]
 }
 
 # _pm_session_started — writes .paradigm/.sessions/<id>.started once per session
