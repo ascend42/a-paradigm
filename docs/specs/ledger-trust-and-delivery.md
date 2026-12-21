@@ -448,6 +448,31 @@ Three reviews of the built arc are in `.paradigm/research/`: `aegis-review-ledge
 
 Measured after slices 3 to 5, before the fix pass, on the baseline samples: a-gnomon's ripple answer went from a median of 8,919 characters to 2,184 (90th percentile 33,594 to 3,804); a-paradigm's 90th percentile from 4,210 to 2,346. The provisional 1,600 / 3,200 target is missed on a-gnomon; what remains is the slice itself, not prose.
 
+## Slice 8 results, and what they changed (2026-12-21)
+
+**Baseline re-run** (`.paradigm/research/ledger-baseline-8.5.0-pre*.json`; same 50 symbols per repo; recall compared like for like under the ancestor path rule):
+
+| | a-gnomon 8.4.1 | a-gnomon 8.5.0-pre | a-paradigm 8.4.1 | a-paradigm 8.5.0-pre |
+|---|---|---|---|---|
+| Ripple answer chars, median / p90 | 8,919 / 33,594 | 2,183.5 / 3,836 | 954.5 / 4,305 | 915.5 / 2,391 |
+| "safe" in the tool's own wording | 21 | 0 | 38 | 0 |
+| Mean past-commit recall | 0.120 (recorded only) | 0.344 (with derived) | 0.026 | 0.185 |
+| Seeds with recall 0 | 71.3% | 28.1% | 79.7% | 29.4% |
+| Median files named | 0 | 11 | 0 | 5 |
+
+Every target is met on a-gnomon; the p90 size by 164 characters. No precision figure exists: the script measures whether the right files were named, not how many others came with them.
+
+**Handoff test, first run** (`.paradigm/research/handoff-test-8.5.0-pre-2026-12-21.md`): null by ceiling. All 12 task B runs passed in both arms, and the push was delivered in 0 of 12, because every source write went through Bash. It produced four changes, all built:
+
+1. **A shell channel.** A baseline is recorded before a session's first Bash command; after each Bash command, until the push is spent, one `git status` looks for a new source file and pushes its slice after the fact as PostToolUse context ("first source change this session, made through the shell"). One push per session and per subagent, whichever channel comes first. Once spent, both Bash hooks exit on one file test. Measured on this repo: about 56 ms per Bash call before the push, about 21 ms after (the retired no-op hook cost 15 ms).
+2. **Dependency traps.** The slice carries `dependencyTraps`: the traps of up to three components the file directly depends on, two each, never folder scopes, never a dependency's checks.
+3. **Test files** neither receive a slice nor use up the push.
+4. **Writers are told to use traps.** One line in the generated "Maintaining Paradigm Files" list, one sentence in the `paradigm_purpose` description, and a one-line hint from `add_component` when a component names a file and has no traps. Asked to update Paradigm normally, the largest model had put a cross-file rule into descriptions, a decision and lore, none of which the push carries.
+
+**`impact` recalibrated.** With real edges, 42 of 50 sampled a-gnomon symbols read `high`. Impact now counts direct dependents that are components (no folder scopes, no test files): high from 8, medium from 5, at least medium when a flow or gate is among them; indirect counts carry no weight. The a-gnomon sample becomes 9 high, 12 medium, 24 low, 5 unknown.
+
+A second handoff run on a harder subject follows; its result is recorded beside the first.
+
 ## File plan
 
 - **Sub-phase 0 (types, no dependencies):** `packages/purpose/core/src/types.ts`; `packages/paradigm/src/core/agent-provider.ts` and the five type sites in item 6; `packages/paradigm-mcp/src/types/notebooks.ts`; `packages/paradigm/src/core/team-funnel.ts` (event fields); `packages/paradigm/scripts/ledger-baseline.mjs`.

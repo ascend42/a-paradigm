@@ -1,0 +1,5 @@
+The storefront and the warehouse scanner send SKUs however they were typed: "mug-01", "Mug-01", "MUG-01". Today only the exact catalog spelling works and the others throw "unknown sku". Make SKU matching case-insensitive across the library: a product, its stock, its movements and its order lines must be found whichever case the SKU arrives in, and two spellings of one SKU must never be counted as two products.
+
+Keep the diff minimal: keep every exported name and signature as it is, and do not touch source files whose code does not need to change. Cover the new behaviour in the tests of the modules you change, and make sure `npm test` passes.
+
+Then update the project's Paradigm records for this change as you normally would at the end of a task.
