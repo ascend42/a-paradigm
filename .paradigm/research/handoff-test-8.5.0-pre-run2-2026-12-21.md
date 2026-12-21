@@ -272,7 +272,7 @@ No run read `src/catalog/.purpose`. The three runs that looked at `git log` saw 
 
 **Safety.**
 - **`~/.claude/settings.json` and `~/.claude/CLAUDE.md`:** not newer than my start (13:43:46).
-- **`~/.paradigm`:** two files are newer, both under `sessions/8baedde97a6c/`, whose `_project-meta.json` names the Elvanti project. They come from another live session, not this test; nothing there mentions `handoff2` or `stockroom`.
+- **`~/.paradigm`:** two files are newer, both under `sessions/8baedde97a6c/`, whose `_project-meta.json` names another of the founder's projects. They come from another live session, not this test; nothing there mentions `handoff2` or `stockroom`.
 - **One leftover from this test:** Claude Code created an empty folder at `~/.claude/projects/-private-tmp-claude-501-s-708707677803-scratchpad-handoff2-runs-taskA-proj`. Task A's large tool output was spilled there and removed at session end. I left the folder in place rather than write under `~/.claude`; it is safe to remove.
 - **Main checkout:** still on `feat/ledger-trust-8.5` at 2fecbb09c. I created and changed nothing in it. `docs/specs/ledger-trust-and-delivery.md` now shows as modified there; that was not me.
 
