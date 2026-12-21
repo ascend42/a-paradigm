@@ -426,7 +426,7 @@ Amendments:
 
 ## Loid's review of slices 6 and 7 (2026-12-21)
 
-The full review is `.paradigm/research/loid-review-ledger-slices-6-7-2026-12-21.md`. Where it differs from items 2 and 5 above, the review governs. In short:
+The full review is kept by the founder and is not published with this repository. Where it differs from items 2 and 5 above, the review governs. In short:
 
 - **Tier map.** `journal-auto-promote` is seeded (a legacy rule that measured nothing). `lore` is earned only when its `loreEntryId` starts with `LJ-`. Missing confidence reads as 0.5; any entry under 0.5 sorts after all others. Confidence orders the earned tier only; founder and seeded order by matched task concepts, then `created`. Neither `lastAppliedAt` nor `updated` is a sort key, since delivery stamps both and would feed itself.
 - **`appliedCount` is not widened.** It rises only when a snippet is placed in an agent prompt under an `orchestrationId`, once per entry per orchestration, on both orchestration paths and the advocate path. Loid asked for the tool path to write a receipt row; the coordinator later ruled that the tool path writes nothing, so `paradigm_notebook` search stays read-only. `appliedVia` is dropped. This replaces "counts every delivery path": tool-path counting would exempt entries from silence decay and could never be attributed a break.
@@ -437,7 +437,7 @@ The full review is `.paradigm/research/loid-review-ledger-slices-6-7-2026-12-21.
 
 ## Reviews after the build (2026-12-21)
 
-Three reviews of the built arc are in `.paradigm/research/`: `aegis-review-ledger-slice-7-2026-12-21.md`, `aegis-review-ledger-slice-6-2026-12-21.md` and `judge-review-ledger-arc-2026-12-21.md`. Their must-fix and should-fix items were applied in one fix pass. What they changed in the design:
+Three reviews of the built arc (two security reviews by Aegis and a code review by Judge) are kept by the founder and are not published with this repository. Their must-fix and should-fix items were applied in one fix pass. What they changed in the design:
 
 - **The pushed text is framed as repository data, not instructions.** A check is shown only when it has a plain test-command shape and is labelled unverified; invisible unicode is stripped; unusual names are counted, not shown.
 - **The 1,200-character budget covers the ledger part only.** The team reminder is added on top and never cut.
