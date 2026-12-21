@@ -485,10 +485,10 @@ components:
     description: Loads agents.yaml and team-state.yaml
     type: loader
   manifest-generator:
-    description: Generates default agents.yaml
+    description: Generates default agents.yaml. A chosen model id becomes a defaultModel tier by the same rule as model-configurator; the built-in defaults are unchanged.
     type: config
   model-configurator:
-    description: Interactive prompts for configuring agent model assignments
+    description: Interactive prompts for configuring agent model assignments. mapToSimpleModel turns a chosen model id into an AgentModel tier (fable, opus, sonnet, haiku); it gives fable only for an id that contains "fable" and matches no opus rule.
     type: config
   agent-classifier:
     description: Classifies tasks and suggests appropriate agents

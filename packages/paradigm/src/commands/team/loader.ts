@@ -281,7 +281,7 @@ export function generateDefaultManifest(
     if (modelOverrides && modelOverrides[name]) {
       const modelId = modelOverrides[name].id.toLowerCase();
 
-      // Map full model IDs to simple names (opus/sonnet/haiku)
+      // Map full model IDs to simple names (fable/opus/sonnet/haiku)
       if (
         modelId.includes('opus') ||
         (modelId.includes('gpt-4') && !modelId.includes('mini')) ||
@@ -290,6 +290,8 @@ export function generateDefaultManifest(
         modelId.includes('large')
       ) {
         agents[name].defaultModel = 'opus';
+      } else if (modelId.includes('fable')) {
+        agents[name].defaultModel = 'fable';
       } else if (
         modelId.includes('haiku') ||
         modelId.includes('mini') ||

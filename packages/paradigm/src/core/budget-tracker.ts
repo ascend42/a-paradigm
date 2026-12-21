@@ -273,13 +273,13 @@ export class BudgetTracker extends EventEmitter {
    * Estimate time for tokens (rough approximation)
    */
   estimateTime(tokens: number, model: AgentModel): number {
-    // Rough estimates: tokens per second by model
-    const tps: Record<AgentModel, number> = {
-      opus: 50,
-      sonnet: 100,
-      haiku: 200,
+    // Rough estimates: tokens per second by model. No figure for fable: returns 0 (no estimate).
+    const tps: Record<AgentModel, number | null> = {
+      fable: null, opus: 50, sonnet: 100, haiku: 200,
     };
-    return Math.ceil(tokens / tps[model]) * 1000; // milliseconds
+    const rate = tps[model];
+    if (!rate) return 0;
+    return Math.ceil(tokens / rate) * 1000; // milliseconds
   }
 
   /**
@@ -385,7 +385,9 @@ export function estimateTaskCost(
 export function getPricingSummary(): string {
   const lines = ['Model Pricing (per 1M tokens):'];
   for (const [model, pricing] of Object.entries(MODEL_PRICING)) {
-    lines.push(`  ${model}: $${pricing.input} input / $${pricing.output} output`);
+    lines.push(pricing
+      ? `  ${model}: $${pricing.input} input / $${pricing.output} output`
+      : `  ${model}: unpriced (counted as $0 in cost estimates)`);
   }
   return lines.join('\n');
 }

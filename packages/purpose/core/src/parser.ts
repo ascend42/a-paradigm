@@ -465,3 +465,53 @@ export function getDefaultPurposeContent(): string {
 
   return serializePurposeFile(defaultFile);
 }
+
+// ============================================
+// Tolerant reader for traps / checks
+// ============================================
+
+/** A `traps` or `checks` value the reader could not use. */
+export interface IgnoredTrapOrCheck {
+  field: 'traps' | 'checks';
+  /** Position in the list, when the unusable value was a list member. */
+  index?: number;
+  value: unknown;
+}
+
+export interface TrapsAndChecks {
+  traps: string[];
+  checks: string[];
+  /** Present but unusable values, for the caller to report. Empty when all was read. */
+  ignored: IgnoredTrapOrCheck[];
+}
+
+/**
+ * Read an item's `traps` and `checks`. The schema leaves both keys unchecked
+ * (PurposeItemSchema is passthrough) so that a project already using either
+ * key in another shape still loads; this is the one place the shape is read.
+ * A string is a one-item list. A list keeps its non-blank string members.
+ * A missing or null key is empty. Anything else is skipped and returned in
+ * `ignored`. Never throws.
+ */
+export function readTrapsAndChecks(item: unknown): TrapsAndChecks {
+  const out: TrapsAndChecks = { traps: [], checks: [], ignored: [] };
+  if (!item || typeof item !== 'object' || Array.isArray(item)) return out;
+  for (const field of ['traps', 'checks'] as const) {
+    const raw = (item as Record<string, unknown>)[field];
+    if (raw === undefined || raw === null) continue;
+    if (typeof raw === 'string') {
+      if (raw.trim()) out[field].push(raw.trim());
+      else out.ignored.push({ field, value: raw });
+      continue;
+    }
+    if (!Array.isArray(raw)) {
+      out.ignored.push({ field, value: raw });
+      continue;
+    }
+    raw.forEach((member, index) => {
+      if (typeof member === 'string' && member.trim()) out[field].push(member.trim());
+      else out.ignored.push({ field, index, value: member });
+    });
+  }
+  return out;
+}

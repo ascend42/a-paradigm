@@ -1,0 +1,31 @@
+id: TD-2026-12-21-343
+timestamp: '2026-12-21T15:50:23.564Z'
+title: Builder and tester stay on Haiku by default
+decision: >-
+  Paradigm's built-in defaultModel for the builder and tester agents stays haiku (architect and security opus, reviewer
+  sonnet). The next version may let defaultModel name the top tier, but it does not change these defaults.
+rationale: >-
+  Founder ruling, 2026-12-21. The goal of the ledger work is that tooling lifts smaller models toward the largest one,
+  so the default stays on the smallest model and the first-edit ledger push is what should close the gap. Claude
+  recommended raising both to Sonnet, since Haiku sits below the two models where the founder already sees ability drop.
+  Source: .paradigm/research/paradigm-evolution-discussion-2026-12-21.md, section 9b.
+participants:
+  - id: founder
+    role: human
+    stance: proposed
+  - id: claude
+    role: agent
+    stance: dissented
+alternatives_considered:
+  - option: Raise builder and tester to Sonnet
+    rejected_because: Founder chose to keep the default and rely on the ledger push.
+  - option: Builder Sonnet, tester Haiku
+    rejected_because: Not chosen.
+  - option: Set the default from the handoff test
+    rejected_because: Not chosen; the default stays as it is.
+status: active
+tags:
+  - agents
+  - model-tier
+  - defaults
+  - paradigm-evolution

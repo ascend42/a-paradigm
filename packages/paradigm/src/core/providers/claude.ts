@@ -19,7 +19,7 @@ import {
   AgentMessage,
   SpawnOptions,
   TokenUsage,
-  MODEL_PRICING,
+  MODEL_PRICING, AGENT_MODELS, ModelPrice,
 } from '../agent-provider.js';
 import { AgentDefinition } from '../../commands/team/types.js';
 import * as path from 'path';
@@ -80,6 +80,7 @@ interface StreamEvent {
 // ============================================================================
 
 const MODEL_IDS: Record<AgentModel, string> = {
+  fable: 'claude-fable-5-2',
   opus: 'claude-opus-4-5-20251101',
   sonnet: 'claude-sonnet-4-20250514',
   haiku: 'claude-haiku-4-20250514',
@@ -147,7 +148,7 @@ export class ClaudeAgentProvider implements AgentProvider {
   }
 
   listModels(): AgentModel[] {
-    return ['opus', 'sonnet', 'haiku'];
+    return [...AGENT_MODELS];
   }
 
   supportsParallel(): boolean {
@@ -158,7 +159,7 @@ export class ClaudeAgentProvider implements AgentProvider {
     return true;
   }
 
-  getTokenCost(model: AgentModel): { input: number; output: number } {
+  getTokenCost(model: AgentModel): ModelPrice | null {
     return MODEL_PRICING[model];
   }
 

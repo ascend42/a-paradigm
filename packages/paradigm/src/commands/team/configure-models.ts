@@ -13,6 +13,7 @@ import {
   AGENT_MODEL_RECOMMENDATIONS,
 } from './types.js';
 import { loadAgentsManifest, saveAgentsManifest } from './loader.js';
+import type { AgentModel } from '../../core/agent-provider.js';
 import * as path from 'path';
 
 /**
@@ -272,10 +273,11 @@ export async function teamModelsCommand(
 }
 
 /**
- * Map a full model ID to a simple model name (opus/sonnet/haiku)
- * This maintains compatibility with the existing agent-provider system
+ * Map a full model ID to a simple model name (fable/opus/sonnet/haiku)
+ * This maintains compatibility with the existing agent-provider system.
+ * `fable` only for an id that contains "fable" and matches no opus rule.
  */
-function mapToSimpleModel(modelId: string): 'opus' | 'sonnet' | 'haiku' {
+function mapToSimpleModel(modelId: string): AgentModel {
   const id = modelId.toLowerCase();
 
   // High tier -> opus
@@ -292,6 +294,11 @@ function mapToSimpleModel(modelId: string): 'opus' | 'sonnet' | 'haiku' {
     (id.includes('grok-2') && !id.includes('mini'))
   ) {
     return 'opus';
+  }
+
+  // Top tier: only an id that names it
+  if (id.includes('fable')) {
+    return 'fable';
   }
 
   // Low tier -> haiku
@@ -314,7 +321,7 @@ function mapToSimpleModel(modelId: string): 'opus' | 'sonnet' | 'haiku' {
  * Apply model overrides to a manifest's agents
  */
 export function applyModelOverrides(
-  agents: Record<string, { defaultModel?: 'opus' | 'sonnet' | 'haiku' }>,
+  agents: Record<string, { defaultModel?: AgentModel }>,
   overrides: Record<string, ModelConfig>
 ): void {
   for (const [agentName, config] of Object.entries(overrides)) {

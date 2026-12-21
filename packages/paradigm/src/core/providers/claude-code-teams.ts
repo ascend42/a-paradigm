@@ -23,7 +23,7 @@ import {
   AgentModel,
   AgentMessage,
   SpawnOptions,
-  MODEL_PRICING,
+  MODEL_PRICING, AGENT_MODELS, ModelPrice,
 } from '../agent-provider.js';
 import { AgentDefinition } from '../../commands/team/types.js';
 
@@ -53,7 +53,7 @@ export class ClaudeCodeTeamsProvider implements AgentProvider {
   }
 
   listModels(): AgentModel[] {
-    return ['opus', 'sonnet', 'haiku'];
+    return [...AGENT_MODELS];
   }
 
   supportsParallel(): boolean {
@@ -66,7 +66,7 @@ export class ClaudeCodeTeamsProvider implements AgentProvider {
     return true;
   }
 
-  getTokenCost(model: AgentModel): { input: number; output: number } {
+  getTokenCost(model: AgentModel): ModelPrice | null {
     return MODEL_PRICING[model];
   }
 

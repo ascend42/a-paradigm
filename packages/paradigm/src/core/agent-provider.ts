@@ -12,7 +12,14 @@ import type { CommandPolicy } from './providers/command-consent.js';
 // Core Types
 // ============================================================================
 
-export type AgentModel = 'opus' | 'sonnet' | 'haiku';
+/**
+ * Model tiers an agent may name. The one declaration: other sites import it.
+ * `fable` is the top tier; no default selects it (TD-2026-12-21-343).
+ */
+export type AgentModel = 'fable' | 'opus' | 'sonnet' | 'haiku';
+
+/** Every tier, top first. */
+export const AGENT_MODELS: readonly AgentModel[] = ['fable', 'opus', 'sonnet', 'haiku'];
 
 export interface TokenUsage {
   input: number;
@@ -179,9 +186,10 @@ export interface AgentProvider {
   supportsMcp(): boolean;
 
   /**
-   * Get cost per token for a model (for local billing estimation)
+   * Get cost per token for a model (for local billing estimation).
+   * `null` when no price is recorded for the tier.
    */
-  getTokenCost(model: AgentModel): { input: number; output: number };
+  getTokenCost(model: AgentModel): ModelPrice | null;
 
   /**
    * Check if provider is available (e.g., API key configured)
@@ -193,18 +201,33 @@ export interface AgentProvider {
 // Model Pricing (for local billing estimation)
 // ============================================================================
 
-export const MODEL_PRICING: Record<AgentModel, { input: number; output: number }> = {
+export interface ModelPrice {
+  input: number;
+  output: number;
+}
+
+/** USD per 1M tokens. `null` means no price is recorded here: the tier is unpriced. */
+export const MODEL_PRICING: Record<AgentModel, ModelPrice | null> = {
+  // No fable price is recorded. Cost estimates count its tokens as $0 (see calculateCost).
+  fable: null,
   // Prices per 1M tokens (as of 2025)
   opus: { input: 15.00, output: 75.00 },
   sonnet: { input: 3.00, output: 15.00 },
   haiku: { input: 0.25, output: 1.25 },
 };
 
+/** Whether a price is recorded for the tier. */
+export function isModelPriced(model: AgentModel): boolean {
+  return MODEL_PRICING[model] !== null;
+}
+
 /**
- * Calculate cost from token usage
+ * Calculate cost from token usage. An unpriced tier (isModelPriced false)
+ * returns 0: its tokens count toward token limits, never toward cost.
  */
 export function calculateCost(usage: TokenUsage, model: AgentModel): number {
   const pricing = MODEL_PRICING[model];
+  if (!pricing) return 0;
   const inputCost = (usage.input / 1_000_000) * pricing.input;
   const outputCost = (usage.output / 1_000_000) * pricing.output;
   return inputCost + outputCost;

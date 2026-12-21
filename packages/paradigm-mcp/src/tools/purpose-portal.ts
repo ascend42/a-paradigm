@@ -31,6 +31,7 @@ import {
   parsePurposeFileDetailed,
   validatePurposeFile,
   findPurposeFiles,
+  readTrapsAndChecks,
 } from '@a-company/purpose-core';
 import type {
   PurposeFile,
@@ -152,6 +153,16 @@ const purposeAddComponentTool: Tool = {
       parent: {
         type: 'string',
         description: 'Parent component (e.g., "#payment-page"). Establishes hierarchy.',
+      },
+      traps: {
+        type: 'array',
+        items: { type: 'string' },
+        description: 'Cross-file facts the code will not tell you, one sentence each. [] removes.',
+      },
+      checks: {
+        type: 'array',
+        items: { type: 'string' },
+        description: 'Tests or commands that prove a change whole. [] removes.',
       },
     },
     required: ['purposeFile', 'id', 'description'],
@@ -739,8 +750,9 @@ async function handleAddComponent(
   const {
     purposeFile, id, description, section = 'components',
     file, status, endpoints, tests, flows, gates, signals, aspects, components,
-    type: componentType, parent,
+    type: componentType, parent, traps, checks,
   } = args as {
+    traps?: unknown; checks?: unknown;
     purposeFile: string; id: string; description: string;
     section?: 'components' | 'features';
     file?: string; status?: string;
@@ -750,6 +762,16 @@ async function handleAddComponent(
     components?: string[];
     type?: string; parent?: string;
   };
+
+  // traps / checks: same tolerant read as a loaded file (a string is one item),
+  // but a writer refuses what a reader would skip.
+  const given = readTrapsAndChecks({ traps, checks });
+  if (given.ignored.length > 0) {
+    const bad = given.ignored
+      .map((g) => `${g.field}${g.index !== undefined ? `[${g.index}]` : ''}`)
+      .join(', ');
+    return err(`traps and checks take a list of non-empty strings. Not usable: ${bad}. Nothing was written.`);
+  }
 
   const filePath = resolvePurposeFilePath(purposeFile, ctx.rootDir);
   const data = readPurposeFile(filePath);
@@ -777,6 +799,15 @@ async function handleAddComponent(
   if (components !== undefined) item.components = components.map(c => ensurePrefix(c, '#'));
   if (componentType !== undefined) item.type = componentType;
   if (parent !== undefined) item.parent = ensurePrefix(parent, '#');
+  // Written only when asked for; an empty list removes the key.
+  if (traps !== undefined && traps !== null) {
+    if (given.traps.length > 0) item.traps = given.traps;
+    else delete item.traps;
+  }
+  if (checks !== undefined && checks !== null) {
+    if (given.checks.length > 0) item.checks = given.checks;
+    else delete item.checks;
+  }
 
   existing[bareId] = item;
   (data as Record<string, unknown>)[sec] = existing;

@@ -39,8 +39,9 @@ export {
   normalizeSymbolKeys,
   serializePurposeFile,
   getDefaultPurposeContent,
+  readTrapsAndChecks,
 } from './parser.js';
-export type { PurposeParseFailure } from './parser.js';
+export type { PurposeParseFailure, TrapsAndChecks, IgnoredTrapOrCheck } from './parser.js';
 
 // Aggregator
 export type { ParsedPurposeFile, ExtractedFlow, ExtractedSymbolRef, ShadowCallback, FindPurposeFilesOptions, GetAllPurposeFilesOptions } from './aggregator.js';

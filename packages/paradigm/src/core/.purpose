@@ -125,7 +125,7 @@ components:
     type: service
     path: task-classifier.ts
   budget-tracker:
-    description: Track token and cost budgets during orchestration execution
+    description: Track token and cost budgets during orchestration execution. Costs come from MODEL_PRICING in agent-provider.ts, where AgentModel (fable, opus, sonnet, haiku) is declared once. fable has no recorded price (null), so its tokens count toward token limits and as $0 toward cost limits and totals; estimateTime returns 0 for it.
     type: engine
     aspects:
       - ~budget-enforced

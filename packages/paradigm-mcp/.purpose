@@ -77,7 +77,7 @@ components:
       - mcp
       - symphony
   PurposePortalTools:
-    description: Purpose file and portal.yaml management tools (init, add, remove, rename, validate). Validation includes clarification marker scanning.
+    description: Purpose file and portal.yaml management tools (init, add, remove, rename, validate). Validation includes clarification marker scanning. add_component also takes optional traps and checks (lists of sentences or commands, read with purpose-core readTrapsAndChecks); they are written only when passed, an empty list removes the key, and a value that is not a non-empty string is refused before anything is written.
     type: tool
     anchors:
       - src/tools/purpose-portal.ts:1-1350
