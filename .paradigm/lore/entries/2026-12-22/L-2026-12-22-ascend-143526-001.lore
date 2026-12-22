@@ -1,0 +1,54 @@
+id: L-2026-12-22-ascend-143526-001
+type: milestone
+timestamp: '2026-12-22T14:35:26.654Z'
+author: ascend
+agent:
+  provider: anthropic
+  model: claude-opus-4-6
+title: 'Paradigm 8.5.0 released: ledger trust and delivery'
+summary: 'PR #192 merged to main (merge commit 597bd3f52; release commit 464f56be4) and @a-company/paradigm 8.5.0 published by the founder on 2026-12-22; npm latest is 8.5.0. Verified from npm in an empty folder: install clean, npm audit --omit=dev 0 vulnerabilities, CLI 8.5.0, reindex, ripple (derived edges, no recommendation key), doctor ledger rows, the hook verb carrying a dependency trap, and the MCP handshake (32 tools). purpose-core 3.10.0 and premise-core 3.15.0 are inlined in the package and were not published separately (npm still shows 3.9.0 and 3.14.0, pulled only through the optional Warpline dependency). After slices 0-7: slice 8 re-ran the baseline (a-gnomon ripple median 8,919 to 2,184 chars; mean past-commit recall 0.120 to 0.344) and ran the handoff test twice. The first run was null and showed the push delivered 0 of 12 times because sessions wrote through Bash; that produced the shell channel, dependency traps (two hops), the test-file rule, writer guidance for traps, and the impact recalibration. The second run delivered 17 of 17 and showed the push arrives after the first write is composed (it decided 1 run of 17). The first Windows CI run of the new hooks failed five tests: two product faults (backslash paths defeated the docs filter; the CLI wait budget counted from the CLI spawn so the hook could outlive its 5 s limit) and three test faults; all fixed before merge. The four agent review files were kept out of the public repository at the founder''s choice; the branch was rewritten before its first push so they are in no commit.'
+symbols_touched:
+  - '#ledger-slice'
+  - '#import-edges'
+  - '#paradigm-hooks'
+  - '#ripple-tool'
+  - '#notebook-rank'
+  - '#team-funnel'
+  - '#ledger-baseline'
+  - $first-edit-ledger-push
+  - '#release'
+learnings:
+  - A push that fires on an edit arrives after the model has composed that edit; in both channels it can only prompt a correction. What predicted a correct change was whether the session had read the neighbouring file that shows the pattern. Delivery before the write (on first read) is the next thing to test.
+  - Headless sessions wrote source through Bash in 12 of 12 runs when Bash was pre-allowed and 10 of 17 with normal permissions; a hook that matches only Edit and Write misses most first writes.
+  - The larger model records traps where it made the change, not where someone will trip; reach has to follow imports rather than rely on placement.
+  - Slice 7 widened which code paths count notebook deliveries, and tests that ran with the real HOME then raised appliedCount on the founder's real notebook files. A module constant computed from the home directory at import defeats a per-test HOME sandbox; paradigm-mcp tests now sandbox HOME in the vitest setup file.
+  - Nothing in the arc ran on Windows until the PR's CI job. Claude Code on Windows sends backslash paths, os.homedir() reads USERPROFILE not HOME, and a 'nonexistent' absolute path can be created by an administrator under Git Bash.
+  - Before the first push of a branch to a public repository, check what the committed research files expose; rewriting an unpushed branch is cheap, and it changes commit hashes that pages pins and lore links cite.
+verification:
+  status: pass
+  details:
+    ci: 'PR #192: all seven checks passed, including the Windows hook job after fixes'
+    npm: 8.5.0 is latest; clean install audits at 0; CLI, MCP and hook verb exercised from the installed package
+    not_verified: the plugin inside a marketplace install; Linux and Node 24 beyond CI; Windows per-command hook cost was inferred from CI timings, not measured
+tags:
+  - release
+  - 8.5.0
+  - ledger
+  - hooks
+  - arc
+linked_lore:
+  - L-2026-12-21-ascend-172921-001
+linked_tasks:
+  - T-2026-12-21-004
+  - T-2026-12-21-005
+  - T-2026-12-21-002
+linked_commits:
+  - 464f56be4
+  - 597bd3f52
+  - 97147de9f
+  - 8dfdb8d5e
+  - b81c9cacf
+git_context:
+  ref: 597bd3f521588866f55ae02f7e5d1a51b50d34ff
+  branch: chore/post-8.5.0
+  dirty: true
