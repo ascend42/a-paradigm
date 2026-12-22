@@ -142,9 +142,9 @@
       "id": "paradigm.audit-vulns",
       "value": 0,
       "unit": "vulnerabilities",
-      "claim": "known vulnerabilities in a fresh install of 8.2.6.",
-      "source": "npm pack of @a-company/paradigm 8.2.6 and of @a-company/portal-core 3.5.2, @a-company/purpose-core 3.8.0 and @a-company/premise-core 3.13.0 at the release commit, with @a-company/warpline 0.3.3 and @a-company/gnomon and @a-company/gnomon-darwin-arm64 8.2.5 from npm, installed into an empty folder, then npm audit --omit=dev",
-      "measured": "2026-12-04",
+      "claim": "known vulnerabilities in a fresh install of 8.5.0.",
+      "source": "npm install @a-company/paradigm@8.5.0 from npm into an empty folder (with its optional @a-company/warpline 0.3.3, @a-company/gnomon and @a-company/gnomon-darwin-arm64 as npm resolved them), then npm audit --omit=dev; scripts/audit-shipped.mjs on the 8.5.0 release build reports root and dist clean",
+      "measured": "2026-12-22",
       "kind": "verified today",
       "standing": "built",
       "note": "True on the date shown. A new advisory can change it any day; always print the date and command. Measured from the release tarballs before publish; pages/captures/npm-audit.txt is the 8.2.3 capture. npm audit cannot see code a package inlines: paradigm 8.2.5 and earlier inlined glob 14.0.3 (moderate) and minimatch 11.0.5 (high) into dist while the same audit said 0. From 8.2.6, scripts/audit-shipped.mjs --dist and --installed check the shipped dists too, and the installed 8.2.6 dists carry no inlined glob or minimatch outside dist/mcp-bundle, whose inlined versions are recorded and audited."

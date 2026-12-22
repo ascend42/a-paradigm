@@ -72,9 +72,9 @@ linked_tasks:
   - T-2026-12-21-004
 linked_commits:
   - 8b8350f5c
-  - fb80037ed
-  - 00a498d09
+  - d5a88527f
+  - 166568649
 git_context:
-  ref: 00a498d09d2e78cc78397bad542907ff289438dc
+  ref: 1665686495f65ed6476ff1f6305be5b572cdd451
   branch: feat/ledger-trust-8.5
   dirty: true
