@@ -35,6 +35,7 @@ import {
   CURSOR_PRETOOLUSE_HOOK,
   CURSOR_POSTTOOLUSE_HOOK,
 } from './generated-hooks.js';
+import { error as printError, dim } from '../../utils/cli-output.js';
 import { GIT_HOOK_VERSION, HISTORY_FREE_POST_COMMIT_VERSION, foreignManagedBlocks, gitHookBackupDir, gitHookState, gitHookVersion, gitHooksDir, hooksDirInWorkTree, type GitHookName } from './git-hook-state.js';
 
 /**
@@ -150,18 +151,27 @@ function compareVersions(a: string, b: string): number {
  * Remove paradigm project-level Claude Code hooks (scripts + settings.json entries).
  * Called when the plugin is handling hooks instead.
  */
-function cleanupProjectClaudeCodeHooks(rootDir: string): { cleaned: boolean; removed: string[] } {
+function cleanupProjectClaudeCodeHooks(rootDir: string): { cleaned: boolean; removed: string[]; kept: string[] } {
   const removed: string[] = [];
+  // Files under one of our names that Paradigm did not write: never deleted,
+  // and the settings entries that run them are left alone too.
+  const kept: string[] = [];
 
-  // Remove hook scripts
+  // Remove hook scripts: the exact names Paradigm installs, and only a file
+  // that opens with a Paradigm header.
   const claudeHooksDir = path.join(rootDir, '.claude', 'hooks');
   if (fs.existsSync(claudeHooksDir)) {
-    for (const hookName of ['paradigm-common.sh', 'paradigm-resolve.sh', 'paradigm-hook-monitor.sh', 'paradigm-stop.sh', 'paradigm-precommit.sh', 'paradigm-postwrite.sh', 'paradigm-navigate-remind.sh', 'paradigm-prompt-gate.sh', 'paradigm-team-gate.sh', 'paradigm-skill-used.sh', 'paradigm-delegation.sh', 'paradigm-session-start.sh']) {
+    for (const hookName of CLAUDE_HOOK_SCRIPT_NAMES) {
       const hookPath = path.join(claudeHooksDir, hookName);
-      if (fs.existsSync(hookPath)) {
-        fs.unlinkSync(hookPath);
-        removed.push(hookName);
+      if (!fs.existsSync(hookPath)) continue;
+      let content = '';
+      try { content = fs.readFileSync(hookPath, 'utf8'); } catch { /* unreadable: not ours to delete */ }
+      if (!isParadigmHookFile(content)) {
+        kept.push(hookName);
+        continue;
       }
+      fs.unlinkSync(hookPath);
+      removed.push(hookName);
     }
     // Remove hooks dir if empty
     try {
@@ -186,10 +196,13 @@ function cleanupProjectClaudeCodeHooks(rootDir: string): { cleaned: boolean; rem
 
         for (const [key, arr] of Object.entries(hooks)) {
           if (!Array.isArray(arr)) continue;
-          const filtered = arr.filter(
-            (h: unknown) => !JSON.stringify(h).includes('paradigm-'),
-          );
-          if (filtered.length !== arr.length) {
+          // Only commands that run one of our scripts go; a user's own
+          // `my-paradigm-lint.sh`, and other commands in the same entry, stay.
+          let filtered: unknown[] = arr;
+          for (const name of CLAUDE_HOOK_SCRIPT_NAMES) {
+            if (!kept.includes(name)) filtered = withoutHookCommand(filtered, name);
+          }
+          if (JSON.stringify(filtered) !== JSON.stringify(arr)) {
             modified = true;
             if (filtered.length === 0) {
               delete hooks[key];
@@ -215,7 +228,7 @@ function cleanupProjectClaudeCodeHooks(rootDir: string): { cleaned: boolean; rem
     }
   }
 
-  return { cleaned: removed.length > 0, removed };
+  return { cleaned: removed.length > 0, removed, kept };
 }
 
 /**
@@ -262,6 +275,126 @@ _PM_GIT_ROOT=$(git rev-parse --show-toplevel 2>/dev/null || pwd)
 
 /** PostToolUse matcher for the touched-files ledger (paradigm-postwrite.sh). */
 export const POSTWRITE_MATCHER = 'Write|Edit|MultiEdit|NotebookEdit';
+
+/** PreToolUse matcher for the team gate (first source edit): the same tool set as the postwrite hook. */
+export const TEAM_GATE_MATCHER = POSTWRITE_MATCHER;
+
+/**
+ * PostToolUse matcher for the team gate's shell channel: a source file written
+ * by a Bash command gets its ledger slice after the fact. The same script as
+ * the PreToolUse entry; it tells the two apart by the input's tool_name.
+ */
+export const TEAM_GATE_BASH_MATCHER = 'Bash';
+
+/** The line every 8.5+ team gate carries; a Paradigm team gate without it predates the ledger push. */
+const TEAM_GATE_V2_MARK = '# paradigm-hooks: team-gate v2';
+/** The line a team gate with the shell channel carries. */
+const TEAM_GATE_BASH_MARK = '# paradigm-hooks: bash-channel v1';
+/** The line the PreToolUse Bash script carries once it records the shell channel's baseline (before that it was a no-op). */
+const BASH_BASELINE_MARK = '# paradigm-hooks: bash-baseline v1';
+
+/** A script `paradigm hooks install` wrote for Claude Code (all of them open with this header). */
+function isParadigmClaudeHook(content: string): boolean {
+  return /^#!\/bin\/sh\r?\n# Paradigm Claude Code /.test(content);
+}
+
+/** Every file `paradigm hooks install` writes into `.claude/hooks/`: the three sourced libraries, then the hook scripts. */
+export const CLAUDE_HOOK_SCRIPT_NAMES = ['paradigm-common.sh', 'paradigm-resolve.sh', 'paradigm-hook-monitor.sh', 'paradigm-stop.sh', 'paradigm-precommit.sh', 'paradigm-postwrite.sh', 'paradigm-navigate-remind.sh', 'paradigm-prompt-gate.sh', 'paradigm-team-gate.sh', 'paradigm-skill-used.sh', 'paradigm-delegation.sh', 'paradigm-session-start.sh'] as const;
+
+/** A hook script or one of the sourced libraries (paradigm-common.sh, paradigm-resolve.sh, the hook monitor), by its header. */
+function isParadigmHookFile(content: string): boolean {
+  return isParadigmClaudeHook(content)
+    || /^#![^\n]*\r?\n# (paradigm-(common|resolve)\.sh\b|Paradigm hook self-monitoring)/.test(content);
+}
+
+/** True when `text` (a command, or the JSON of one) runs the file `scriptName`, not a file whose name merely ends with it. */
+export function namesHookScript(text: string, scriptName: string): boolean {
+  const escaped = scriptName.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  return new RegExp(`(?:^|[\\\\/\\s"'=])${escaped}(?![\\w.-])`).test(text);
+}
+
+type SettingsHookEntry = { matcher?: unknown; hooks?: unknown };
+
+/**
+ * Remove every command that runs `scriptName` from a settings hook list. An
+ * entry that also runs other commands keeps them; an entry left with no
+ * command is dropped. Entries that never named the script are returned as
+ * they are.
+ */
+export function withoutHookCommand(entries: unknown[], scriptName: string): unknown[] {
+  const out: unknown[] = [];
+  for (const entry of entries) {
+    const e = entry as SettingsHookEntry | null;
+    if (!e || typeof e !== 'object' || !namesHookScript(JSON.stringify(e), scriptName)) {
+      out.push(entry);
+      continue;
+    }
+    if (!Array.isArray(e.hooks)) continue; // an odd shape whose only content names the script
+    const kept = e.hooks.filter((h) => !namesHookScript(JSON.stringify(h), scriptName));
+    if (kept.length > 0) out.push({ ...e, hooks: kept });
+  }
+  return out;
+}
+
+export interface ClaudeHookMigrationState {
+  /** `.claude/settings.json` still has a UserPromptSubmit entry running the retired prompt gate. */
+  promptGateInSettings: boolean;
+  /** `.claude/hooks/paradigm-team-gate.sh` is a Paradigm script from before 8.5.0. */
+  teamGateOutdated: boolean;
+  /** The team gate's settings entry has a matcher other than TEAM_GATE_MATCHER. */
+  teamGateMatcherOutdated: boolean;
+  /** `.claude/hooks/paradigm-team-gate.sh` exists and Paradigm did not write it: the installer leaves it, so the ledger push never runs. */
+  teamGateForeign: boolean;
+  /**
+   * A project-level install whose ledger push does not cover source files
+   * written through Bash: settings has the team gate but no PostToolUse `Bash`
+   * entry running it, or the installed team gate or PreToolUse Bash script is
+   * a Paradigm script without the shell channel.
+   */
+  bashChannelMissing: boolean;
+}
+
+/**
+ * What a pre-8.5 project-level Claude Code install still needs (shared with
+ * doctor). `paradigm hooks install` fixes all of them but a foreign team gate
+ * (that one needs --force). Read-only.
+ */
+export function claudeHookMigrationState(rootDir: string): ClaudeHookMigrationState {
+  const state: ClaudeHookMigrationState = { promptGateInSettings: false, teamGateOutdated: false, teamGateMatcherOutdated: false, teamGateForeign: false, bashChannelMissing: false };
+  // settings.json only: it is the file the installer writes, so everything
+  // reported here is something `paradigm hooks install` can fix.
+  try {
+    const settings = JSON.parse(fs.readFileSync(path.join(rootDir, '.claude', 'settings.json'), 'utf8')) as { hooks?: Record<string, unknown> };
+    const hooks = settings.hooks ?? {};
+    if (JSON.stringify(hooks.UserPromptSubmit ?? []).includes('paradigm-prompt-gate.sh')) state.promptGateInSettings = true;
+    const pre = Array.isArray(hooks.PreToolUse) ? (hooks.PreToolUse as SettingsHookEntry[]) : [];
+    const gate = pre.find((h) => JSON.stringify(h).includes('paradigm-team-gate.sh'));
+    if (gate && gate.matcher !== TEAM_GATE_MATCHER) state.teamGateMatcherOutdated = true;
+    const post = Array.isArray(hooks.PostToolUse) ? (hooks.PostToolUse as SettingsHookEntry[]) : [];
+    const bash = post.find((h) => JSON.stringify(h).includes('paradigm-team-gate.sh'));
+    if (gate && (!bash || bash.matcher !== TEAM_GATE_BASH_MATCHER)) state.bashChannelMissing = true;
+  } catch {
+    // absent or unreadable: nothing to report
+  }
+  try {
+    const script = fs.readFileSync(path.join(rootDir, '.claude', 'hooks', 'paradigm-team-gate.sh'), 'utf8');
+    if (!isParadigmClaudeHook(script)) state.teamGateForeign = true;
+    else if (!script.includes(TEAM_GATE_V2_MARK)) state.teamGateOutdated = true;
+    else if (!script.includes(TEAM_GATE_BASH_MARK)) state.bashChannelMissing = true;
+  } catch {
+    // not installed at project level
+  }
+  try {
+    // Only when the team gate is installed here: the baseline script alone means nothing.
+    if (fs.existsSync(path.join(rootDir, '.claude', 'hooks', 'paradigm-team-gate.sh'))) {
+      const pre = fs.readFileSync(path.join(rootDir, '.claude', 'hooks', 'paradigm-precommit.sh'), 'utf8');
+      if (isParadigmClaudeHook(pre) && !pre.includes(BASH_BASELINE_MARK)) state.bashChannelMissing = true;
+    }
+  } catch {
+    // no PreToolUse Bash script: the PostToolUse hook takes its own baseline one command late
+  }
+  return state;
+}
 
 const POST_COMMIT_HOOK = `#!/bin/sh
 # Paradigm post-commit hook - delegates commit symbols to linked external items
@@ -566,75 +699,116 @@ async function installClaudeCodeHooks(rootDir: string, force?: boolean): Promise
     console.log(chalk.cyan(`  Paradigm plugin v${plugin.cacheVersion} is active — hooks are managed by the plugin.`));
 
     // Clean up any stale project-level hooks that would shadow the plugin
-    const { cleaned, removed } = cleanupProjectClaudeCodeHooks(rootDir);
+    const { cleaned, removed, kept } = cleanupProjectClaudeCodeHooks(rootDir);
     if (cleaned) {
       console.log(chalk.green(`  Cleaned up stale project hooks: ${removed.join(', ')}`));
     } else {
       console.log(chalk.gray('  No stale project hooks to clean up.'));
+    }
+    if (kept.length > 0) {
+      console.log(chalk.yellow(`  Left in place (not Paradigm scripts, and their settings entries): ${kept.join(', ')}`));
     }
 
     console.log(chalk.gray('  Plugin hooks auto-update with each session — no manual install needed.'));
     return;
   }
 
-  // No plugin — install project-level hooks as before
+  // No plugin — install project-level hooks as before.
+  // Read .claude/settings.json FIRST, before anything is written. A file that
+  // exists and does not parse to an object stops the install: rewriting it
+  // from scratch would replace the user's permissions and env with hooks only.
+  const settingsPath = path.join(rootDir, '.claude', 'settings.json');
+  let settings: Record<string, unknown> = {};
+  if (fs.existsSync(settingsPath)) {
+    let problem = '';
+    try {
+      const parsed: unknown = JSON.parse(fs.readFileSync(settingsPath, 'utf8'));
+      if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) settings = parsed as Record<string, unknown>;
+      else problem = 'it is not a JSON object';
+      const h = settings.hooks;
+      if (!problem && h !== undefined && (h === null || typeof h !== 'object' || Array.isArray(h))) problem = 'its "hooks" value is not an object';
+    } catch (e) {
+      problem = (e as Error)?.message ?? 'it is not valid JSON';
+    }
+    if (problem) {
+      printError(`Claude Code hooks not installed: ${settingsPath} could not be read (${problem}).`);
+      dim('Nothing was written. Fix the file (a trailing comma is the usual cause), then run `paradigm hooks install` again.');
+      process.exitCode = 1;
+      return;
+    }
+  }
+
   const claudeHooksDir = path.join(rootDir, '.claude', 'hooks');
   fs.mkdirSync(claudeHooksDir, { recursive: true });
 
   const installed: string[] = [];
+  const backedUp: string[] = [];
+  /** Write one file into .claude/hooks/. An existing copy that differs is kept beside it as <name>.bak first. */
+  const writeHookFile = (name: string, content: string): void => {
+    const dest = path.join(claudeHooksDir, name);
+    let previous: string | null = null;
+    try { previous = fs.readFileSync(dest, 'utf8'); } catch { /* absent */ }
+    if (previous !== null && previous !== content) {
+      fs.writeFileSync(`${dest}.bak`, previous, 'utf8');
+      backedUp.push(`${name}.bak`);
+    }
+    fs.writeFileSync(dest, content, 'utf8');
+    fs.chmodSync(dest, '755');
+  };
 
   // Always write the shared compliance library alongside hook scripts
-  const commonPath = path.join(claudeHooksDir, 'paradigm-common.sh');
-  fs.writeFileSync(commonPath, COMMON_HOOK, 'utf8');
-  fs.chmodSync(commonPath, '755');
+  writeHookFile('paradigm-common.sh', COMMON_HOOK);
 
   // CLI resolution shared by paradigm-common.sh and the pre-commit hook
-  const resolvePath = path.join(claudeHooksDir, 'paradigm-resolve.sh');
-  fs.writeFileSync(resolvePath, RESOLVE_HOOK, 'utf8');
-  fs.chmodSync(resolvePath, '755');
+  writeHookFile('paradigm-resolve.sh', RESOLVE_HOOK);
 
   // Hook self-monitoring library (#hook-monitor), sourced by every hook script
-  const monitorPath = path.join(claudeHooksDir, 'paradigm-hook-monitor.sh');
-  fs.writeFileSync(monitorPath, HOOK_MONITOR, 'utf8');
-  fs.chmodSync(monitorPath, '755');
+  writeHookFile('paradigm-hook-monitor.sh', HOOK_MONITOR);
 
-  const hookScripts = [
+  // `upgrade`: 8.5.0 changed what these scripts do (the team gate pushes the
+  // ledger slice on stdout, the prompt gate is retired, the delegation row
+  // carries the session the team gate's row is joined on, the PreToolUse Bash
+  // script records the shell channel's baseline), so an existing copy
+  // that Paradigm wrote and that differs is rewritten in place without --force.
+  // A file someone else wrote under the same name is left alone.
+  // `onlyIfPresent`: the retired prompt gate is not installed afresh; an old
+  // copy is replaced by the no-op in case another settings file still runs it.
+  const hookScripts: Array<{ name: string; content: string; upgrade?: boolean; onlyIfPresent?: boolean }> = [
     { name: 'paradigm-stop.sh', content: CLAUDE_CODE_STOP_HOOK },
-    { name: 'paradigm-precommit.sh', content: CLAUDE_CODE_PRECOMMIT_HOOK },
+    { name: 'paradigm-precommit.sh', content: CLAUDE_CODE_PRECOMMIT_HOOK, upgrade: true },
     { name: 'paradigm-postwrite.sh', content: CLAUDE_CODE_POSTWRITE_HOOK },
     { name: 'paradigm-navigate-remind.sh', content: CLAUDE_CODE_NAVIGATE_REMIND_HOOK },
-    { name: 'paradigm-prompt-gate.sh', content: CLAUDE_CODE_PROMPT_GATE_HOOK },
-    { name: 'paradigm-team-gate.sh', content: CLAUDE_CODE_TEAM_GATE_HOOK },
+    { name: 'paradigm-prompt-gate.sh', content: CLAUDE_CODE_PROMPT_GATE_HOOK, upgrade: true, onlyIfPresent: true },
+    { name: 'paradigm-team-gate.sh', content: CLAUDE_CODE_TEAM_GATE_HOOK, upgrade: true },
     { name: 'paradigm-skill-used.sh', content: CLAUDE_CODE_SKILL_USED_HOOK },
-    { name: 'paradigm-delegation.sh', content: CLAUDE_CODE_DELEGATION_HOOK },
-    { name: 'paradigm-session-start.sh', content: CLAUDE_CODE_SESSION_START_HOOK },
+    { name: 'paradigm-delegation.sh', content: CLAUDE_CODE_DELEGATION_HOOK, upgrade: true },
+    { name: 'paradigm-session-start.sh', content: CLAUDE_CODE_SESSION_START_HOOK, upgrade: true },
   ];
 
   for (const hook of hookScripts) {
     const destPath = path.join(claudeHooksDir, hook.name);
+    const exists = fs.existsSync(destPath);
 
-    if (fs.existsSync(destPath) && !force) {
-      console.log(chalk.gray(`  ${hook.name}: already installed`));
-      continue;
+    if (!exists && hook.onlyIfPresent) continue;
+
+    if (exists && !force) {
+      let current = '';
+      try { current = fs.readFileSync(destPath, 'utf8'); } catch { /* unreadable: leave it */ }
+      if (!(hook.upgrade && current !== hook.content && isParadigmClaudeHook(current))) {
+        if (hook.upgrade && current !== hook.content) {
+          console.log(chalk.yellow(`  ${hook.name}: exists and is not a Paradigm script; left as is (use --force to replace it, the old file is kept as ${hook.name}.bak)`));
+        } else {
+          console.log(chalk.gray(`  ${hook.name}: already installed`));
+        }
+        continue;
+      }
     }
 
-    fs.writeFileSync(destPath, hook.content, 'utf8');
-    fs.chmodSync(destPath, '755');
-    installed.push(hook.name);
+    writeHookFile(hook.name, hook.content);
+    installed.push(exists && !force ? `${hook.name} (upgraded)` : hook.name);
   }
 
-  // Update .claude/settings.json
-  const settingsPath = path.join(rootDir, '.claude', 'settings.json');
-  let settings: Record<string, unknown> = {};
-
-  if (fs.existsSync(settingsPath)) {
-    try {
-      settings = JSON.parse(fs.readFileSync(settingsPath, 'utf8'));
-    } catch {
-      // Start fresh if corrupt
-    }
-  }
-
+  // Update .claude/settings.json (read and checked above, before any write).
   // Merge hooks configuration (preserve existing hooks)
   const hooks = (settings.hooks || {}) as Record<string, unknown[]>;
 
@@ -706,9 +880,11 @@ async function installClaudeCodeHooks(rootDir: string, force?: boolean): Promise
   }
   hooks.PreToolUse = preToolUseHooks;
 
-  // Add PreToolUse team-gate hook (advisory before source edits in unresolved sessions)
+  // PreToolUse team gate: the first source edit's ledger slice and team
+  // reminder. 'Write|Edit' (pre-8.5) missed MultiEdit and NotebookEdit, so any
+  // other matcher is upgraded in place.
   const teamGateHookEntry = {
-    matcher: 'Write|Edit',
+    matcher: TEAM_GATE_MATCHER,
     hooks: [{
       type: 'command',
       command: `bash "$CLAUDE_PROJECT_DIR/.claude/hooks/paradigm-team-gate.sh"`,
@@ -716,31 +892,23 @@ async function installClaudeCodeHooks(rootDir: string, force?: boolean): Promise
     }],
   };
 
-  const hasParadigmTeamGate = preToolUseHooks.some(
+  const paradigmTeamGate = preToolUseHooks.find(
     (h) => JSON.stringify(h).includes('paradigm-team-gate.sh'),
   );
-  if (!hasParadigmTeamGate) {
+  if (!paradigmTeamGate) {
     preToolUseHooks.push(teamGateHookEntry);
+  } else if (paradigmTeamGate.matcher !== TEAM_GATE_MATCHER) {
+    paradigmTeamGate.matcher = TEAM_GATE_MATCHER;
   }
   hooks.PreToolUse = preToolUseHooks;
 
-  // Add UserPromptSubmit prompt-gate hook (decision-time orchestration directive)
-  const promptGateHookEntry = {
-    hooks: [{
-      type: 'command',
-      command: `bash "$CLAUDE_PROJECT_DIR/.claude/hooks/paradigm-prompt-gate.sh"`,
-      timeout: 5,
-    }],
-  };
-
-  const userPromptSubmitHooks = (hooks.UserPromptSubmit || []) as Array<Record<string, unknown>>;
-  const hasParadigmPromptGate = userPromptSubmitHooks.some(
-    (h) => JSON.stringify(h).includes('paradigm-prompt-gate.sh'),
-  );
-  if (!hasParadigmPromptGate) {
-    userPromptSubmitHooks.push(promptGateHookEntry);
+  // UserPromptSubmit prompt gate: retired in 8.5.0. Remove the entry an older
+  // install wrote; every other UserPromptSubmit hook is kept.
+  if (Array.isArray(hooks.UserPromptSubmit)) {
+    const kept = withoutHookCommand(hooks.UserPromptSubmit, 'paradigm-prompt-gate.sh');
+    if (kept.length > 0) hooks.UserPromptSubmit = kept;
+    else delete hooks.UserPromptSubmit;
   }
-  hooks.UserPromptSubmit = userPromptSubmitHooks;
 
   // PostToolUse Write|Edit|MultiEdit|NotebookEdit — the session's
   // touched-files ledger the Stop hook judges (.paradigm/.sessions/<id>.touched).
@@ -763,6 +931,24 @@ async function installClaudeCodeHooks(rootDir: string, force?: boolean): Promise
     postToolUseHooks.push(postWriteHookEntry);
   } else if (paradigmPostwrite.matcher !== POSTWRITE_MATCHER) {
     paradigmPostwrite.matcher = POSTWRITE_MATCHER;
+  }
+  // PostToolUse `Bash` — the team gate's shell channel: a source file a
+  // command wrote gets its ledger slice after the fact. The same script as the
+  // PreToolUse entry; an entry with another matcher is corrected in place.
+  const paradigmBashChannel = postToolUseHooks.find(
+    (h) => JSON.stringify(h).includes('paradigm-team-gate.sh'),
+  );
+  if (!paradigmBashChannel) {
+    postToolUseHooks.push({
+      matcher: TEAM_GATE_BASH_MATCHER,
+      hooks: [{
+        type: 'command',
+        command: `bash "$CLAUDE_PROJECT_DIR/.claude/hooks/paradigm-team-gate.sh"`,
+        timeout: 5,
+      }],
+    });
+  } else if (paradigmBashChannel.matcher !== TEAM_GATE_BASH_MATCHER) {
+    paradigmBashChannel.matcher = TEAM_GATE_BASH_MATCHER;
   }
   // PostToolUse `Skill` — !skill-used ledger for Paradigm projections (silent, never blocks)
   if (!postToolUseHooks.some((h) => JSON.stringify(h).includes('paradigm-skill-used.sh'))) {
@@ -795,6 +981,9 @@ async function installClaudeCodeHooks(rootDir: string, force?: boolean): Promise
 
   if (installed.length > 0) {
     console.log(chalk.green(`Claude Code hooks installed: ${installed.join(', ')}`));
+  }
+  if (backedUp.length > 0) {
+    console.log(chalk.gray(`  Previous copies kept in .claude/hooks/: ${backedUp.join(', ')}`));
   }
   console.log(chalk.green('Claude Code settings.json updated with hook configuration'));
 }
@@ -1124,7 +1313,7 @@ export async function hooksStatusCommand(): Promise<void> {
     // Warn about stale project hooks that shadow the plugin
     const claudeHooksDir = path.join(rootDir, '.claude', 'hooks');
     const staleHooks: string[] = [];
-    for (const hookName of ['paradigm-common.sh', 'paradigm-resolve.sh', 'paradigm-hook-monitor.sh', 'paradigm-stop.sh', 'paradigm-precommit.sh', 'paradigm-postwrite.sh', 'paradigm-navigate-remind.sh', 'paradigm-prompt-gate.sh', 'paradigm-team-gate.sh', 'paradigm-skill-used.sh', 'paradigm-delegation.sh', 'paradigm-session-start.sh']) {
+    for (const hookName of CLAUDE_HOOK_SCRIPT_NAMES) {
       if (fs.existsSync(path.join(claudeHooksDir, hookName))) {
         staleHooks.push(hookName);
       }
@@ -1135,7 +1324,8 @@ export async function hooksStatusCommand(): Promise<void> {
     if (fs.existsSync(settingsPath)) {
       try {
         const settings = JSON.parse(fs.readFileSync(settingsPath, 'utf8'));
-        hasProjectHookEntries = JSON.stringify(settings.hooks || {}).includes('paradigm-');
+        const hooksJson = JSON.stringify(settings.hooks || {});
+        hasProjectHookEntries = CLAUDE_HOOK_SCRIPT_NAMES.some((name) => namesHookScript(hooksJson, name));
       } catch {
         // Ignore
       }

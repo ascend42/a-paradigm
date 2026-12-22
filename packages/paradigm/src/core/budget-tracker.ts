@@ -273,13 +273,13 @@ export class BudgetTracker extends EventEmitter {
    * Estimate time for tokens (rough approximation)
    */
   estimateTime(tokens: number, model: AgentModel): number {
-    // Rough estimates: tokens per second by model
-    const tps: Record<AgentModel, number> = {
-      opus: 50,
-      sonnet: 100,
-      haiku: 200,
+    // Rough estimates: tokens per second by model. No figure for fable: returns 0 (no estimate).
+    const tps: Record<AgentModel, number | null> = {
+      fable: null, opus: 50, sonnet: 100, haiku: 200,
     };
-    return Math.ceil(tokens / tps[model]) * 1000; // milliseconds
+    const rate = tps[model];
+    if (!rate) return 0;
+    return Math.ceil(tokens / rate) * 1000; // milliseconds
   }
 
   /**

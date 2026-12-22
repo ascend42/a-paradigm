@@ -22,7 +22,7 @@ components:
       - hooks
       - skills
   delegation-hook:
-    description: 'Claude Code PostToolUse hook (matcher: Agent|Task) — scripts/claude-code-delegation.sh, copied to the plugin as paradigm-delegation.sh and installed by `paradigm hooks install --claude-code`. Credits Agent-tool delegation to the orchestration gates (TD-2026-10-28-956): when tool_input.subagent_type is a team agent (`paradigm:*`, a project agent in <root>/.claude/agents, or a user-global agent in ~/.claude/agents such as atelier-mika; matched by <type>.md or `name:` frontmatter) AND tool_response is non-empty, writes only <root>/.paradigm/.sessions/<session_id>.orchestrated (lasts for that session) when the input has a session id, else <root>/.paradigm/.orchestrated with the #orchestration-marker payload shape (source delegation, plus subagent; honoured by age). Frontmatter names are matched as fixed strings. Markers go to the project root (#paradigm-resolve _pm_project_root), never a linked worktree. Always appends a delegation row (credited true|false) to .paradigm/events/team-funnel.jsonl. Subagent string sanitized to [a-zA-Z0-9:._-]. jq with grep fallback; fail open, always exit 0, no output. Hook-monitor label PostToolUse-Agent.'
+    description: 'Claude Code PostToolUse hook (matcher: Agent|Task) — scripts/claude-code-delegation.sh, copied to the plugin as paradigm-delegation.sh and installed by `paradigm hooks install --claude-code`. Credits Agent-tool delegation to the orchestration gates (TD-2026-10-28-956): when tool_input.subagent_type is a team agent (`paradigm:*`, a project agent in <root>/.claude/agents, or a user-global agent in ~/.claude/agents such as atelier-mika; matched by <type>.md or `name:` frontmatter) AND tool_response is non-empty, writes only <root>/.paradigm/.sessions/<session_id>.orchestrated (lasts for that session) when the input has a session id, else <root>/.paradigm/.orchestrated with the #orchestration-marker payload shape (source delegation, plus subagent; honoured by age). Frontmatter names are matched as fixed strings. Markers go to the project root (#paradigm-resolve _pm_project_root), never a linked worktree. Always appends a delegation row (credited true|false, plus `session` when the input has a session id, so the row joins the first-edit row of the team gate) to the machine-home team-funnel.jsonl. Subagent string sanitized to [a-zA-Z0-9:._-]. jq with grep fallback; fail open, always exit 0, no output. Hook-monitor label PostToolUse-Agent.'
     type: hook
     file: scripts/claude-code-delegation.sh
     components:
@@ -35,9 +35,16 @@ components:
       - orchestration
       - team-funnel
   precommit-hooks:
-    description: 'Retired pre-commit hooks (scripts/claude-code-precommit.sh PreToolUse Bash, scripts/cursor-precommit.sh beforeShellExecution). They used to rebuild the index on `git commit` and `git add` scan-index.json, navigator.yaml and flow-index.json, whose generatedAt stamp gave every commit an index diff (T-2026-10-28-002). Now no-ops that drain stdin and exit 0; the files stay because existing settings.json / hooks.json entries call them. The generated files are gitignored (#session-markers-gitignore); the MCP server serves a live index and SessionStart rebuilds on a fresh clone.'
+    description: 'The two scripts that kept the name of the retired pre-commit hooks, because existing settings.json / hooks.json entries call them. scripts/cursor-precommit.sh (beforeShellExecution) is a no-op that drains stdin and exits 0. scripts/claude-code-precommit.sh (PreToolUse Bash) now takes the baseline for the shell channel of the ledger push ($first-edit-ledger-push): before a session''s or a subagent''s first Bash command it records which source files are already modified or untracked (_pm_bash_capture in #paradigm-resolve), so the PostToolUse Bash hook pushes only for a file a command wrote. Neither rebuilds or stages the index any more (T-2026-10-28-002): those files are gitignored (#session-markers-gitignore).'
     type: hook
     file: scripts/claude-code-precommit.sh
+    traps:
+      - "claude-code-precommit.sh runs before EVERY Bash call. Once the baseline exists or the push is spent it must leave on one file test with builtins only (_pm_quick_ids, _pm_quick_state), before the hook monitor starts; hooks-severity.test.ts runs it on a PATH that holds only cat."
+      - "It never prints and always exits 0: any stdout on PreToolUse would be read as hook output for the command."
+      - "The baseline must be taken BEFORE the first command runs. Taken after it (what the PostToolUse hook does when this script is an older copy), a file that first command wrote is in the baseline and never gets a slice."
+      - "The line `# paradigm-hooks: bash-baseline v1` is what claudeHookMigrationState looks for; keep it when editing the header."
+    checks:
+      - cd packages/paradigm && npx vitest run tests/hooks-severity.test.ts tests/hooks-timing.test.ts tests/hooks-monitor.test.ts
     tags:
       - hooks
   touched-files-ledger:
@@ -81,6 +88,9 @@ components:
       - hooks
       - observability
   hook-health-warning:
+    traps:
+      - "HOOK_ALLOW in scripts/claude-code-session-start.sh and HOOK_NAMES in commands/doctor/hook-health.ts are the same list of monitor labels; a hook that calls _pm_begin with a new label (PostToolUse-Bash, the shell channel of the team gate) must be added to both or its rows are dropped."
+      - "The same script starts a detached `paradigm reindex` when scan-index.json, navigator.yaml or import-edges.json is missing. import-edges.json is in that list because the first-edit hook reads the import scan and never builds it; drop it and an upgraded project never derives importers."
     description: |
       7.15.2 SessionStart hook (scripts/claude-code-session-start.sh, plugin
       paradigm-session-start.sh, hooks.json SessionStart, timeout 10 s). One
@@ -137,6 +147,18 @@ components:
       - hooks
       - git
   paradigm-resolve:
+    traps:
+      - "_pm_once claims its marker with noclobber (set -C), so of two hooks running side by side exactly one gets status 0. When the marker cannot be written at all it returns 0 every time: a reminder said twice, never lost."
+      - "_pm_rel tries (file, root) pairs through _pm_rel_try with two arguments. Do not join them with a separator character; a path may contain any."
+      - "Windows: a path reaches _pm_rel as C:\\x, C:/x or /c/x, with the drive letter in either case, and PM_ROOT is /c/x (pwd) or C:/x (CLAUDE_PROJECT_DIR). A file whose folder does not exist yet has no physical form, so it is matched against `pwd -W` alone, the drive letter compared without case. hooks-severity.test.ts runs these forms on every platform with a stand-in for pwd -W."
+      - "_pm_slashes is builtins only (no sed): the hooks call it many times per run and each process start is slow under Git Bash. A doubled backslash (a JSON-escaped path read without jq) is one slash."
+      - "A test of a marker that cannot be written must root it below a regular file. A missing top-level folder is not unwritable under Git Bash: /x is <Git install>/x, and an administrator (the Windows runner) creates it."
+      - "The shell-channel helpers (_pm_bash_capture, _pm_bash_detect, _pm_bash_scan) run `git status --porcelain=v2` with -c status.relativePaths=false: without it porcelain v2 prints paths relative to the directory git ran in, and a project in a subfolder of its repository, or a session whose cwd is a subfolder, compares the wrong paths."
+      - "That git status also carries --no-optional-locks (a hook must not take the index lock under a command the model is running) and --untracked-files=all (the default lists a new folder, not the file in it)."
+      - "_pm_bash_scan is one awk program fed through environment variables (PM_BASE, PM_SEEN, PM_TOUCHED, PM_MARK), never -v: -v would expand backslashes in a path. Its source filter is narrower than the edit hook's on purpose (dot-files, node_modules, dist, coverage, extensionless files, logs, locks, images are left out), because commands leave files an editor never does."
+      - "_pm_quick_field and _pm_quick_ids read compact JSON with parameter expansion and must fail (status 1) on anything they cannot be sure of: a value with a backslash, an id with other characters, spaced JSON. A wrong success would make a subagent share the main thread's marker. The caller falls back to _pm_json_field."
+      - "This file is embedded in the git post-commit hook, and src/commands/hooks/index.test.ts asserts that hook's text never contains the two letters g and h followed by a space (no provider CLI). A comment here that says 'through' before a space-separated word fails that test."
+      - "Of commits, the shell channel reads only a single new commit whose parent is the baseline's HEAD. A checkout or a pull also moves HEAD and must not count as the session writing source."
     description: |
       S2: _pm_learn_path <artifact> [<root>] prints where a hook appends a
       learning row (`paradigm internal learn-path`), cached in
@@ -176,7 +198,7 @@ components:
       subfolder is found. Backslashes are normalised (_pm_slashes). The Cursor
       stop hook does not use it (workspace_roots[0]). `_pm_session_id` reads session_id (sanitised) into PM_SID.
       Per-session files live in <root>/.paradigm/.sessions/<id>.<kind>
-      (touched ledger, orchestrated, stop-fp, team-prompted, team-reminded);
+      (touched ledger, orchestrated, stop-fp, team-reminded, ledger-pushed, bypass-recorded);
       `_pm_gate_resolved` honours the session's orchestrated file or a fresh
       shared .orchestrated / .solo-declared (TTL); `_pm_once` caps a reminder
       to once per session (per TTL window without a session id).
@@ -282,33 +304,60 @@ components:
       - roster
       - v6.0.4
   team-invocation-gates:
-    description: |
-      Pillar 0 (invocation reliability) advisory tier — two new Claude Code
-      hooks: prompt-gate (UserPromptSubmit; classifies the incoming prompt and
-      injects a decision-time orchestration directive into model context, once
-      per TTL window, telemetry on every match) and team-gate (PreToolUse
-      Write|Edit; one-time stderr advisory before source edits in unresolved
-      sessions). Both read markers at the project root (#paradigm-resolve) and
-      honour a team-agent delegation this session
-      (.paradigm/.sessions/<id>.orchestrated, lasts for the session), fresh
-      shared .orchestrated / .solo-declared markers (by AGE,
-      PARADIGM_GATE_TTL_HOURS, default 4h), and the PARADIGM_TEAM_GATE=off kill
-      switch. Each reminder fires once per session (.sessions/<id>.team-prompted
-      / .team-reminded; per TTL window without a session id). The copy
-      recommends delegating to a team agent with the Agent tool, or `paradigm
-      solo`; paradigm_orchestrate_inline does not satisfy the gate (T-2026-10-27-005).
-      Markers are never stop-cleared, because Stop fires per assistant turn
-      (Check 13 reads the same markers). Check 13 in paradigm-common.sh records deduped
-      bypass events to team-funnel telemetry at both warn and block severity.
+    description: 'scripts/claude-code-team-gate.sh (plugin: paradigm-team-gate.sh), registered twice: PreToolUse on Write|Edit|MultiEdit|NotebookEdit (the edit channel) and PostToolUse on Bash (the shell channel). On a session''s first edit of a source file, or after the first Bash command that wrote one, it prints one hook JSON object on stdout whose additionalContext is the file''s ledger slice from `paradigm internal ledger-slice`, plus the team reminder on a main thread that has neither delegated nor declared solo ($first-edit-ledger-push). One push per session or subagent whichever channel comes first; a test file gets no slice and does not use the push up. It never blocks; scripts/claude-code-prompt-gate.sh (UserPromptSubmit) is retired and ships as a no-op.'
     type: utility
     components:
       - '#team-funnel'
+      - '#ledger-slice-command'
     tags:
       - hooks
       - orchestration
       - team-funnel
-      - pillar-0
-    file: scripts/claude-code-prompt-gate.sh
+      - ledger
+    file: scripts/claude-code-team-gate.sh
+    traps:
+      - The model never sees stderr of a hook that exits 0. Anything meant for the model goes in the stdout JSON; anything else on stdout breaks the JSON.
+      - The script must not build JSON from repository text or parse it. The CLI prints the whole object; the script copies line 1 and reads only the fixed words and integers on the meta line.
+      - TEAM_REMINDER is written twice, here and in commands/internal/ledger-slice.ts. It is Loid's reviewed wording; hooks-severity.test.ts fails when the two differ.
+      - A subagent's input carries the parent's session_id, so ledger-pushed must stay keyed on session plus agent_id, and team-reminded on the session alone.
+      - The session id goes into the machine-home team-funnel row and marker file names only, never into the injected text.
+      - Edit the script here and run `node scripts/generate-hooks.mjs`; generated-hooks.ts and plugins/*/scripts are copies.
+      - "The once-markers are claimed before the CLI is called (the noclobber claim is what makes a project hook and the plugin hook push once between them), so the fallback is the guarantee: the CLI runs in the background, is stopped SLICE_BUDGET_MS (3 s) after the HOOK started (inside the 5 s hook timeout), and any failure still prints the fixed reminder and writes a funnel row with slice unavailable."
+      - "Windows (Git Bash): every process start costs tens of milliseconds, and on the windows-latest runner the steps before the CLI call alone took about 2 s. The wait must count from the start of the hook (GATE_T0, read from bash 5's EPOCHREALTIME without a process), never from the start of the CLI: a 3 s wait counted from the CLI ended at 5.7 s, after Claude Code had killed the hook. Do not add a pipeline or a command substitution between the end of the wait and the printed line; _meta and the reminder's JSON quoting are builtins for that reason."
+      - "The docs/config/.paradigm filter is judged on the forward-slash form of the path (FILE_ABS). Claude Code on Windows sends C:\\x\\docs\\y, which no */docs/* pattern matches; matched raw, a docs edit took the push and the reminder there."
+      - "The CLI line is printed only when it is exactly the hook object: the fixed prefix up to additionalContext, then the closing quote and braces. Do not loosen this to a leading brace; a truncated line or a stray log line would become hook output."
+      - "The 1,200 passed as --max-chars is the budget of the ledger part only. The CLI adds the reminder after it and never cuts it."
+      - "Kill switches are PARADIGM_TEAM_GATE=off (reminder) and PARADIGM_LEDGER_PUSH=off (slice); PARADIGM_LEDGER_PUSH_MAX (default 1) caps the files pushed per session or subagent."
+      - "Docs, config, .purpose and .paradigm/ edits are skipped, and a file outside the project root gets no slice."
+      - "The script tells its two registrations apart by the input's tool_name (Bash is the shell channel) and answers with hookEventName PostToolUse there. The CLI line is accepted only when it names the event the script expects, so the CLI must be passed --channel bash on that path."
+      - "A hook cannot know what a Bash command will write, so the shell channel speaks AFTER the write. The heading says the file was changed through the shell and the next line asks for the change to be checked; do not word it as if the edit were still to come."
+      - "The shell channel runs after every Bash call. Once the push is spent it must leave on one file test with builtins only, before the hook monitor; until then it costs one git status (about 60 ms a call on this repository, measured 2026-12-21). Anything added to that path is paid on every command."
+      - "On the shell channel the reminder goes out only together with a push: with PARADIGM_LEDGER_PUSH=off, PARADIGM_LEDGER_PUSH_MAX=0 or outside a git repository the channel does nothing at all."
+      - "A test file (_pm_is_test_path: a test/, tests/ or __tests__/ folder, or .test. / .spec. in the name) never claims ledger-pushed on either channel; on the edit channel the reminder still goes out for it, with a funnel row that has no slice."
+      - "The shell channel attributes to this session any source file that became modified or untracked since its baseline and that the session did not write with the Edit tools (<session>.touched) or already report (<session>.bash-seen). A file that was already dirty before the baseline is never noticed again, and another session's write between two commands is attributed here."
+    checks:
+      - cd packages/paradigm && npx vitest run tests/hooks-severity.test.ts tests/hooks-timing.test.ts src/commands/hooks/index.test.ts
+      - node packages/paradigm/scripts/generate-hooks.mjs --check
+  claude-hook-migration:
+    description: 'index.ts, project-level Claude Code installs moving to 8.5.0: `paradigm hooks install` upgrades the Paradigm-written team gate, PreToolUse Bash script, delegation hook and prompt gate in place (the previous file kept as <name>.bak), removes the retired prompt gate from .claude/settings.json, widens the team gate matcher and adds the PostToolUse Bash entry that runs the team gate (TEAM_GATE_BASH_MATCHER). claudeHookMigrationState(rootDir) reports what is still pending, including a paradigm-team-gate.sh Paradigm did not write and an install whose push does not cover Bash writes (bashChannelMissing); doctor reads it.'
+    type: utility
+    file: index.ts
+    tags:
+      - hooks
+      - migration
+    traps:
+      - Every other existing hook script is still kept unless --force (paradigm-session-start.sh among them, so its hook-name allowlist stays the old one on such an install). A script under one of the upgraded names that Paradigm did not write is never touched.
+      - "The team gate script appears in settings twice, under PreToolUse and under PostToolUse. Each list is searched on its own; a search of the whole hooks object for paradigm-team-gate.sh finds the other one."
+      - "bashChannelMissing is true for any of three gaps: no PostToolUse entry with matcher Bash running the team gate, a team gate without the line `# paradigm-hooks: bash-channel v1`, a Paradigm PreToolUse Bash script without `# paradigm-hooks: bash-baseline v1`. It is only raised when the team gate is installed at project level."
+      - Only .claude/settings.json is edited and reported; settings.local.json is the user's.
+      - "A .claude/settings.json that exists and does not parse to an object stops the install before any file is written (exit code 1). Never start from an empty object there: the rewrite would drop the user's permissions and env."
+      - "Any file rewritten in .claude/hooks/ that differed is first copied to <name>.bak (one backup per name, overwritten on the next rewrite)."
+      - "With the plugin active, cleanup deletes only the names in CLAUDE_HOOK_SCRIPT_NAMES and only a file with a Paradigm header, and drops only the settings commands that run those files (namesHookScript matches the file name at a path boundary, so my-paradigm-stop.sh is not ours). A kept file keeps its settings entry."
+      - "The header check accepts CRLF line endings and the path boundary accepts a backslash (also doubled, as in JSON text) and %VAR% forms; index.test.ts holds a case for each."
+      - "isParadigmPluginActive reads os.homedir(), which is %USERPROFILE% on Windows and $HOME elsewhere. A test that plants a plugin in a temp home must set both, or on Windows the real profile is read, the plugin is not seen and a plain install runs (17 files where the cleanup test expects 3)."
+      - "withoutHookCommand removes one command from an entry and keeps the others; an entry is dropped only when no command is left."
+    checks:
+      - cd packages/paradigm && npx vitest run src/commands/hooks/index.test.ts
   check-14-remediation-gate:
     description: |
       v6.1 Sprint 1 Wave 2 — Stop hook Check 14. Iterates the cached
@@ -358,6 +407,24 @@ components:
       - hooks
       - git
       - history
+
+flows:
+  $first-edit-ledger-push:
+    description: "A session's first change to a source file puts that file's ledger slice in the model's context, through one of two channels. Edit: PreToolUse on Write/Edit fires before the edit. Shell: PreToolUse Bash records a baseline before the first command, and PostToolUse Bash finds a source file a command wrote, after the fact. Then, on either: once-markers claimed -> CLI verb builds the text -> one hook JSON object on stdout -> one edit-advisory funnel row. Every failure after the claim ends in the fixed team reminder (when one is due) and a row with slice unavailable."
+    steps:
+      - component: '#precommit-hooks'
+        action: "Shell channel only, PreToolUse Bash: before the session's or subagent's first command, write <session>[.<agent_id>].bash-baseline (the git directory, how git paths map to root-relative ones, HEAD, and every source file already modified or untracked). Outside git: `#nogit`. Later calls leave on one file test."
+      - component: '#team-invocation-gates'
+        action: "Shell channel only, PostToolUse Bash: while ledger-pushed is under its cap, one `git status` compared with the baseline, <session>.bash-seen and <session>.touched. The first new source file that is not a test is the file; the rest are counted (--others) and all are added to bash-seen. Nothing new: exit silently."
+      - component: '#team-invocation-gates'
+        action: "Claim the once-markers in .paradigm/.sessions (noclobber, atomic): <session>.team-reminded on an unresolved main thread, <session>[.<agent_id>].ledger-pushed for the file, up to PARADIGM_LEDGER_PUSH_MAX. Nothing claimed: exit silently."
+      - component: '#ledger-slice-command'
+        action: "`paradigm internal ledger-slice --file=<rel> --format hook-json --max-chars 1200 --meta [--first] [--team-reminder] [--channel bash --others <n>]`, run in the background and stopped after 3 s. It builds the slice (#ledger-slice) from the .purpose index and the persisted import scan (#import-edges; never built here), then frames and filters the text."
+      - component: '#team-invocation-gates'
+        action: "Print the CLI's line 1 on stdout when it is exactly {hookSpecificOutput:{hookEventName:PreToolUse,additionalContext}} (PostToolUse on the shell channel); otherwise print the fixed reminder as the same object, or nothing when no reminder is due."
+      - component: '#team-funnel'
+        action: "Append one edit-advisory row to the machine-home team-funnel.jsonl: channel (edit or bash), session, agent_type, slice (full, none or unavailable), owner, edges, traps, dep_traps, checks, dropped, edge_reason, chars, reminded."
+    tags: [hooks, ledger, team-funnel]
 
 signals:
   delegation-recorded:

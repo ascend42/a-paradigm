@@ -11,7 +11,7 @@
 #     recordOrchestrationCompletion in packages/paradigm-mcp/src/utils/
 #     orchestration-marker.ts, source "delegation"), honoured by age
 #     (PARADIGM_GATE_TTL_HOURS, default 4h).
-# The Stop hook (Check 13), the team gate and the prompt gate read both, at the
+# The Stop hook (Check 13) and the team gate read both, at the
 # project root (paradigm-resolve.sh). Every delegation, credited or not, is
 # appended to the machine-home team-funnel.jsonl (_pm_learn_append) for Loid's invocation-rate
 # calibration.
@@ -104,6 +104,10 @@ if [ "$CREDITED" = "true" ]; then
   fi
 fi
 
-_pm_learn_append team-funnel "$(printf '{"timestamp":"%s","type":"delegation","source":"delegation-hook","subagent":"%s","credited":%s}' "$TS" "$SUBAGENT" "$CREDITED")" || true
+# `session` joins this row to the session's first-edit row (team-gate). It is
+# written to the machine-home log only.
+_SESSION_FIELD=""
+[ -n "$PM_SID" ] && _SESSION_FIELD=",\"session\":\"$PM_SID\""
+_pm_learn_append team-funnel "$(printf '{"timestamp":"%s","type":"delegation","source":"delegation-hook","subagent":"%s","credited":%s%s}' "$TS" "$SUBAGENT" "$CREDITED" "$_SESSION_FIELD")" || true
 
 exit 0

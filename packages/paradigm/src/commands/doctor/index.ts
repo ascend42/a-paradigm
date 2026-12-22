@@ -14,7 +14,7 @@ import { parsePurposeFileDetailed } from '@a-company/purpose-core';
 import { GIT_HOOK_VERSION, outdatedGitHooks } from '../hooks/git-hook-state.js';
 import { parseParadigmConfig } from '../../core/paradigm-config.js';
 import { detectIDE, getAdapter } from '../../core/ide-adapters/index.js';
-import { out, success, warn, dim, header, kv } from '../../utils/cli-output.js';
+import { out, success, warn, dim, header, kv, json as jsonOut } from '../../utils/cli-output.js';
 import { listProjectFiles, hasDirSegment, describeFileListSource, type ProjectFileList } from '../../core/project-files.js';
 import { collectProjectCounts, countLoreEntries, describeGateCounts, type ProjectCounts } from '../../core/project-counts.js';
 import {
@@ -22,8 +22,7 @@ import {
   NO_EXERCISE_WRITER_NOTICE,
 } from '@a-company/premise-core';
 // Relative-path import into bundled paradigm-mcp source (same pattern as core/task-bridge.ts).
-// Doctor's static graph stays logger-free: learning-stores pulls in no
-// @a-company/paradigm-logger, so the doctor suite runs without a logger build.
+// learning-stores itself pulls in no @a-company/paradigm-logger.
 // Certifications are read as the union of every home with readLearningRows,
 // the same read field-failures.readClassroomCertifications does (that module
 // loads the MCP logger for its writers), never premise-core's repo-only reader.
@@ -36,19 +35,35 @@ import {
   readLearningRows,
   type CertPopulation,
 } from '../../../../paradigm-mcp/src/utils/learning-stores.js';
-// notebook-loader is logger-free too (it imports only learning-stores).
-import { findLearningConflicts } from '../../../../paradigm-mcp/src/utils/notebook-loader.js';
+// notebook-loader is NOT logger-free: it loads the MCP logger (mcp-logger.js)
+// and field-failures. The CLI bundles paradigm-mcp source, so the import
+// resolves; it only means doctor's module graph includes the logger.
+import { findLearningConflicts, listAllAgentNotebookEntries } from '../../../../paradigm-mcp/src/utils/notebook-loader.js';
+import { provenanceTier, TIER_FOUNDER } from '../../../../paradigm-mcp/src/utils/notebook-rank.js';
 import type { ClassroomCertRow } from '../../../../paradigm-mcp/src/utils/field-failures.js';
+import { ledgerReport, type LedgerReport } from '../../../../paradigm-mcp/src/utils/ledger-report.js';
 
 interface CheckResult {
   name: string;
   status: 'ok' | 'warn' | 'error' | 'missing' | 'info';
   message: string;
   fix?: string;
+  /**
+   * A measurement row (the ledger rows). Its `warn` is shown like any other
+   * but is not an issue: it is left out of the warning count and never
+   * changes what doctor returns.
+   */
+  measure?: boolean;
 }
 
 interface DoctorOptions {
   quiet?: boolean;
+  /**
+   * Print one JSON document and nothing else: { healthy, checks, context,
+   * ledger }. `ledger` is the full #ledger-report (every long description,
+   * missing path, unresolved import), where the rows show a sample.
+   */
+  json?: boolean;
   rootDir?: string;
   context?: boolean;
   /** When true, include human-readable gap narrations in the output */
@@ -199,8 +214,10 @@ const TROUBLESHOOTING_DOC = '.paradigm/docs/troubleshooting.md';
 export async function doctorCommand(options: DoctorOptions = {}): Promise<boolean> {
   const cwd = options.rootDir || process.cwd();
   const results: CheckResult[] = [];
-  const quiet = options.quiet;
+  // --json prints its own document at the end; every human line is held back.
+  const quiet = options.quiet || options.json;
   const contextOnly = options.context;
+  let ledger: LedgerReport | undefined;
 
   if (!quiet) {
     console.log(chalk.blue('\n🩺 Paradigm Doctor\n'));
@@ -211,7 +228,8 @@ export async function doctorCommand(options: DoctorOptions = {}): Promise<boolea
     }
   }
 
-  const tracker = log.command('doctor').start('Running health checks');
+  // The operation tracker prints to stdout; --json must be parseable on its own.
+  const tracker = options.json ? null : log.command('doctor').start('Running health checks');
 
   // One file list for the whole run (#project-files): every check that needs the
   // project's files filters this instead of walking the tree itself.
@@ -938,6 +956,38 @@ export async function doctorCommand(options: DoctorOptions = {}): Promise<boolea
       });
     }
 
+    // Project-level Claude Code hooks from before 8.5.0: a settings entry that
+    // still runs the retired prompt gate, or a team gate that prints to stderr
+    // (which the model never sees) instead of pushing the ledger slice.
+    try {
+      const { claudeHookMigrationState } = await import('../hooks/index.js');
+      const stale = claudeHookMigrationState(cwd);
+      const problems = [
+        ...(stale.promptGateInSettings ? ['.claude/settings.json still runs the retired prompt gate'] : []),
+        ...(stale.teamGateOutdated ? ['.claude/hooks/paradigm-team-gate.sh predates 8.5 (no ledger slice; its reminder never reaches the model)'] : []),
+        ...(stale.teamGateMatcherOutdated ? ['the team gate matcher misses MultiEdit and NotebookEdit'] : []),
+        ...(stale.bashChannelMissing ? ['no hook covers source files written through Bash (the PostToolUse Bash entry or its baseline script is missing), so those get no ledger slice'] : []),
+      ];
+      if (stale.teamGateForeign) {
+        results.push({
+          name: 'Claude Code team gate',
+          status: 'warn',
+          message: '.claude/hooks/paradigm-team-gate.sh is not a Paradigm script (no Paradigm header), so `paradigm hooks install` leaves it and the first-edit ledger push does not run',
+          fix: 'paradigm hooks install --claude-code --force   (the current file is kept as paradigm-team-gate.sh.bak)',
+        });
+      }
+      if (problems.length > 0) {
+        results.push({
+          name: 'Claude Code hooks (8.5)',
+          status: 'warn',
+          message: problems.join('; '),
+          fix: 'paradigm hooks install',
+        });
+      }
+    } catch {
+      // Advisory — never fail doctor on it.
+    }
+
     // Git hooks written by `paradigm hooks install` that are outdated (below the
     // current paradigm-hook-version, or still calling `npx paradigm`, which can
     // fetch and run the unrelated public "paradigm" package). Upgraded in place
@@ -1130,22 +1180,47 @@ export async function doctorCommand(options: DoctorOptions = {}): Promise<boolea
       // Advisory — never fail doctor on it.
     }
 
-    // Team-invocation funnel (Pillar 0 telemetry: eligible → orchestrated/solo/bypass)
+    // Team-invocation funnel (Pillar 0 telemetry): first source edits and
+    // reminders at the top, then how sessions resolved (delegation,
+    // orchestration, solo, bypass). The per-session rate is the 8.5 measure;
+    // the event-count rate stays beside it for one version.
     try {
       const { summarizeTeamFunnel } = await import('../../core/team-funnel.js');
       const funnel = summarizeTeamFunnel(cwd, 30);
       const resolved = funnel.orchestrated + funnel.soloDeclared + funnel.bypasses;
-      if (resolved > 0 || funnel.eligible > 0) {
-        const rate = funnel.invocationRate !== null ? `${Math.round(funnel.invocationRate * 100)}%` : 'n/a';
-        const legible = funnel.legibleRate !== null ? `${Math.round(funnel.legibleRate * 100)}%` : 'n/a';
+      if (resolved > 0 || funnel.eligible > 0 || funnel.firstEdits > 0 || funnel.subagentFirstEdits > 0 || funnel.delegations > 0) {
+        const pct = (v: number | null): string => (v !== null ? `${Math.round(v * 100)}%` : 'n/a');
         const soloBits = Object.entries(funnel.soloByReason).map(([r, n]) => `${r}:${n}`).join(' ');
+        const perSession = funnel.sessionInvocationRate !== null
+          ? `${pct(funnel.sessionInvocationRate)} (${funnel.teamSessions}/${funnel.firstEditSessions})`
+          : 'n/a';
+        // Team use is a credited delegation or an orchestration; bypasses outnumbering both = the gate is leaking.
+        const leaking = funnel.bypasses > funnel.orchestrated + funnel.delegations;
+        // How first edits split: subagent rows apart, and how many of all of
+        // them the hook saw only after a Bash command wrote the file.
+        const editBits = [
+          ...(funnel.subagentFirstEdits > 0 ? [`+${funnel.subagentFirstEdits} subagent`] : []),
+          ...(funnel.firstEditsByChannel.bash > 0 ? [`${funnel.firstEditsByChannel.bash} through the shell`] : []),
+        ];
+        const parts = [
+          // Legacy prompt-gate rows: shown only while the window still holds some.
+          ...(funnel.eligible > 0 ? [`eligible ${funnel.eligible}`] : []),
+          `first edits ${funnel.firstEdits}${editBits.length > 0 ? ` (${editBits.join('; ')})` : ''}`,
+          `reminders ${funnel.reminders}`,
+          `delegations ${funnel.delegations}`,
+          `orchestrated ${funnel.orchestrated}`,
+          `solo ${funnel.soloDeclared}${soloBits ? ` (${soloBits})` : ''}`,
+          `bypass ${funnel.bypasses}`,
+          `invocation per session ${perSession}`,
+          `by event ${pct(funnel.invocationRate)}`,
+          `legible ${pct(funnel.legibleRate)}`,
+        ];
         results.push({
           name: 'Team funnel (30d)',
-          // Bypasses outnumbering team runs = the gate is leaking; surface as warn
-          status: funnel.bypasses > funnel.orchestrated ? 'warn' : 'info',
-          message: `eligible ${funnel.eligible} · orchestrated ${funnel.orchestrated} · solo ${funnel.soloDeclared}${soloBits ? ` (${soloBits})` : ''} · bypass ${funnel.bypasses} · invocation ${rate} · legible ${legible}`,
-          ...(funnel.bypasses > funnel.orchestrated
-            ? { fix: 'Orchestrate eligible tasks (paradigm_orchestrate_inline) or declare `paradigm solo <reason>`' }
+          status: leaking ? 'warn' : 'info',
+          message: parts.join(' · '),
+          ...(leaking
+            ? { fix: 'Delegate large changes to a team agent with the Agent tool, or declare `paradigm solo <reason>`' }
             : {}),
         });
       }
@@ -1347,6 +1422,40 @@ export async function doctorCommand(options: DoctorOptions = {}): Promise<boolea
   }
 
   // ──────────────────────────────────────────────────────────────────────
+  // Ledger (8.5.0, #ledger-report): description size, declared paths that
+  // name nothing, and how far derived edges reach. Each row is ok or warn,
+  // never error. Read-only: the import scan is read, never built here.
+  // ──────────────────────────────────────────────────────────────────────
+  if (!contextOnly && fs.existsSync(path.join(cwd, '.paradigm'))) {
+    try {
+      ledger = await ledgerReport(cwd, { files: getProjectFiles().files });
+      results.push(...ledger.rows.map((row) => ({ ...row, measure: true })));
+    } catch (err) {
+      results.push({ name: 'Ledger', status: 'info', message: `ledger report skipped: ${(err as Error).message}` });
+    }
+  }
+
+  // Founder-tier notebook entries (8.5.0, #notebook-rank): the entries ranked
+  // first in every agent prompt. A measurement: the tier is minted only by a
+  // file in the user's own home, so an unexpected count is worth a look.
+  if (!contextOnly && fs.existsSync(path.join(cwd, '.paradigm'))) {
+    try {
+      const located = listAllAgentNotebookEntries(cwd);
+      const founder = located.filter(
+        (l) => provenanceTier({ ...l.entry, readFrom: l.scope }) === TIER_FOUNDER,
+      ).length;
+      results.push({
+        name: 'Notebook founder tier',
+        status: 'ok',
+        message: `${founder} of ${located.length} notebook entr${located.length === 1 ? 'y' : 'ies'} rank in the founder tier`,
+        measure: true,
+      });
+    } catch (err) {
+      results.push({ name: 'Notebook founder tier', status: 'info', message: `not counted: ${(err as Error).message}` });
+    }
+  }
+
+  // ──────────────────────────────────────────────────────────────────────
   // Hook health (7.15.2, #doctor-hook-health): per-hook timings + kills from
   // the #hook-monitor ring, repo traits that slow hooks, plugin cache staleness.
   // Advisory: never throws into the doctor run.
@@ -1368,6 +1477,7 @@ export async function doctorCommand(options: DoctorOptions = {}): Promise<boolea
   let errorCount = 0;
   let warnCount = 0;
   let missingCount = 0;
+  let measureWarnCount = 0;
 
   for (const result of results) {
     let icon: string;
@@ -1381,7 +1491,8 @@ export async function doctorCommand(options: DoctorOptions = {}): Promise<boolea
       case 'warn':
         icon = '⚠';
         color = chalk.yellow;
-        warnCount++;
+        if (result.measure) measureWarnCount++;
+        else warnCount++;
         break;
       case 'error':
         icon = '✗';
@@ -1463,6 +1574,7 @@ export async function doctorCommand(options: DoctorOptions = {}): Promise<boolea
   const { runContextAudit } = await import('./context-audit.js');
   const contextResults = await runContextAudit(cwd, {
     quiet,
+    silent: options.json,
     homeDir: options.homeDir,
     projectFiles: getProjectFiles(),
     isolated: (await getProjectCounts())?.isolated,
@@ -1539,12 +1651,16 @@ export async function doctorCommand(options: DoctorOptions = {}): Promise<boolea
 
     if (healthy) {
       console.log(chalk.green('✨ All checks passed!\n'));
+      if (measureWarnCount > 0) {
+        dim(`${measureWarnCount} ledger measurement${measureWarnCount > 1 ? 's' : ''} above to look at; a measurement never fails the check.\n`);
+      }
     } else {
       const parts: string[] = [];
       if (totalErrors > 0) parts.push(chalk.red(`${totalErrors} error${totalErrors > 1 ? 's' : ''}`));
       if (totalWarns > 0) parts.push(chalk.yellow(`${totalWarns} warning${totalWarns > 1 ? 's' : ''}`));
       if (missingCount > 0) parts.push(chalk.gray(`${missingCount} missing`));
       if (contextAdvisoryCount > 0) parts.push(chalk.cyan(`${contextAdvisoryCount} advisor${contextAdvisoryCount > 1 ? 'ies' : 'y'}`));
+      if (measureWarnCount > 0) parts.push(chalk.yellow(`${measureWarnCount} ledger measurement${measureWarnCount > 1 ? 's' : ''}`));
 
       console.log(`${parts.join(', ')} found.\n`);
       console.log(chalk.gray('Run the suggested commands to fix issues.'));
@@ -1610,10 +1726,14 @@ export async function doctorCommand(options: DoctorOptions = {}): Promise<boolea
     }
   }
 
+  if (options.json) {
+    jsonOut({ healthy, checks: results, context: contextResults, ...(ledger ? { ledger } : {}) });
+  }
+
   if (healthy) {
-    tracker.success('All health checks passed', { total: results.length + contextResults.length });
+    tracker?.success('All health checks passed', { total: results.length + contextResults.length });
   } else {
-    tracker.error('Health checks found issues', {
+    tracker?.error('Health checks found issues', {
       errors: totalErrors,
       warnings: totalWarns,
       missing: missingCount,

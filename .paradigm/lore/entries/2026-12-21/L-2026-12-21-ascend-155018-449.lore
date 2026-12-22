@@ -1,0 +1,12 @@
+id: L-2026-12-21-ascend-155018-449
+type: insight
+timestamp: '2026-12-21T15:50:18.453Z'
+author: ascend
+title: Decision TD-2026-12-21-522 recorded
+summary: Companion lore entry for decision record TD-2026-12-21-522. See .paradigm/decisions/TD-2026-12-21-522.yaml.
+symbols_touched: []
+references:
+  decision_id: TD-2026-12-21-522
+tags:
+  - companion-lore
+  - decision-reference

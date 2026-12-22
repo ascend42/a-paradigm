@@ -1,0 +1,61 @@
+diff --git a/src/catalog/.purpose b/src/catalog/.purpose
+index fd8f375..7510051 100644
+--- a/src/catalog/.purpose
++++ b/src/catalog/.purpose
+@@ -7,13 +7,20 @@ components:
+     tests:
+       - tests/catalog.test.ts
+   product-lookup:
+-    description: findProduct returns the product for a sku and throws on one the catalog does not have; hasProduct says whether a sku exists.
++    description: findProduct returns the product for a sku and throws on one the catalog does not have; hasProduct says whether a sku exists. Both match the sku in any case ("mug-01" finds MUG-01), and the product returned carries the catalog spelling.
+     type: module
+     path: lookup.ts
+     components:
+       - '#product-data'
+     tests:
+       - tests/catalog.test.ts
++    traps:
++      - "A sku arrives in any case (mug-01, Mug-01, MUG-01). lookup.ts is the only place that folds case: never use a sku as it arrived as a map key, a stored value or one side of ===. Call findProduct(sku) and use the .sku of the product it returns (the catalog spelling), as levels.ts, movements.ts and order.ts do; otherwise two spellings become two products."
++      - "OrderLine.sku and Movement.sku hold the catalog spelling only because addLine and recordMovement write findProduct(sku).sku. A line or movement built by hand with another spelling is not matched by addLine's or movementsFor's === comparison."
++      - "No two catalog skus may differ only by case: the lookup map is keyed by the upper-cased sku, so the later product would silently replace the earlier one."
++    checks:
++      - node --test tests/catalog.test.ts
++      - npm test
+   categories:
+     description: Category display names and productsIn, the products of one category.
+     type: module
+diff --git a/src/inventory/.purpose b/src/inventory/.purpose
+index fb89343..3b7d39e 100644
+--- a/src/inventory/.purpose
++++ b/src/inventory/.purpose
+@@ -10,7 +10,7 @@ components:
+     tests:
+       - tests/stock.test.ts
+   level-store:
+-    description: The stored level of each product. readLevel and writeLevel look the product up first, so an unknown sku throws.
++    description: The stored level of each product. readLevel and writeLevel look the product up first, so an unknown sku throws and every spelling of a sku (any case) reads and writes the one level, stored under the catalog spelling.
+     type: module
+     path: levels.ts
+     components:
+@@ -18,7 +18,7 @@ components:
+     tests:
+       - tests/stock.test.ts
+   stock-movements:
+-    description: The log of stock movements (received, removed) and movementsFor, the movements of one product.
++    description: The log of stock movements (received, removed) and movementsFor, the movements of one product. Movements are logged under the catalog spelling of the sku, whichever case it arrived in.
+     type: module
+     path: movements.ts
+     components:
+diff --git a/src/orders/.purpose b/src/orders/.purpose
+index 3f6edfd..0524d99 100644
+--- a/src/orders/.purpose
++++ b/src/orders/.purpose
+@@ -1,7 +1,7 @@
+ version: 2.0.0
+ components:
+   order:
+-    description: The Order and OrderLine types. createOrder starts an order; addLine adds units of a product, growing the line when the product is already there.
++    description: The Order and OrderLine types. createOrder starts an order; addLine adds units of a product, growing the line when the product is already there. The sku may arrive in any case; the line carries the catalog spelling.
+     type: module
+     path: order.ts
+     components:

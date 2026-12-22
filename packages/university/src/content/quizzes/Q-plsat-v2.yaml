@@ -755,7 +755,7 @@ questions:
       1. `paradigm_status` (~100 tokens)
       2. `paradigm_navigate` (~200 tokens)
       3. Reading a 400-line TypeScript file (~2000 tokens)
-      4. `paradigm_ripple` (~300 tokens)
+      4. `paradigm_ripple` (~400 tokens)
 
       You need to understand what components exist in the payments area before modifying `#payment-service`.
     question: What is the MOST token-efficient approach?
@@ -766,7 +766,7 @@ questions:
       D: Call all four tools to be thorough
       E: Skip all tools and just start coding — you'll figure it out
     correct: B
-    explanation: 'The optimal approach is: (1) `paradigm_navigate` (~200 tokens) to discover what exists in the payments area without reading files. (2) `paradigm_ripple` (~300 tokens) on `#payment-service` to understand impact before modifying. (3) THEN read the specific file you need to change. Total: ~500 tokens + one targeted file read. This follows the rule: ''MCP for discovery, files for implementation.'' Reading files first (A) costs ~2000 tokens before you even know what you''re looking at. Calling everything (D) wastes `paradigm_status` tokens on info you don''t need for this task.'
+    explanation: 'The optimal approach is: (1) `paradigm_navigate` (~200 tokens) to discover what exists in the payments area without reading files. (2) `paradigm_ripple` (~400 tokens) on `#payment-service` to understand impact before modifying. (3) THEN read the specific file you need to change. Total: ~600 tokens + one targeted file read. This follows the rule: ''MCP for discovery, files for implementation.'' Reading files first (A) costs ~2000 tokens before you even know what you''re looking at. Calling everything (D) wastes `paradigm_status` tokens on info you don''t need for this task.'
     section: para-401
   - id: plsat-044
     scenario: Your team decides that all API responses should include a `requestId` header for tracing. This is an architectural decision that affects every API endpoint in the project.

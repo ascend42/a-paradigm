@@ -39,8 +39,9 @@ export {
   normalizeSymbolKeys,
   serializePurposeFile,
   getDefaultPurposeContent,
+  readTrapsAndChecks,
 } from './parser.js';
-export type { PurposeParseFailure } from './parser.js';
+export type { PurposeParseFailure, TrapsAndChecks, IgnoredTrapOrCheck } from './parser.js';
 
 // Aggregator
 export type { ParsedPurposeFile, ExtractedFlow, ExtractedSymbolRef, ShadowCallback, FindPurposeFilesOptions, GetAllPurposeFilesOptions } from './aggregator.js';
@@ -90,6 +91,7 @@ export {
   filterGitIgnored,
   PURPOSE_PLACEHOLDER_MARKERS,
   MIN_PURPOSE_CONTENT_CHARS,
+  PATH_KEYS as PURPOSE_PATH_KEYS,
 } from './coverage.js';
 
 // Validator

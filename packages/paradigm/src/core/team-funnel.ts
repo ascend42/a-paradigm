@@ -8,14 +8,29 @@
  *
  * Event sources (all append to team-funnel.jsonl in the machine home, scoped
  * learning S2; hooks resolve it with `paradigm internal learn-path`):
- *  - `eligible`       — prompt-gate hook classified an incoming task as
- *                       orchestration-eligible (fires every match → FP rate)
- *  - `edit-advisory`  — team-gate hook saw a source edit in an unresolved session
+ *  - `edit-advisory`  — team-gate hook: a session's (or a subagent's) first
+ *                       source edit. Since 8.5.0 it is written for resolved
+ *                       sessions and subagents too; `reminded` says whether
+ *                       the team reminder went out, `slice` what the ledger
+ *                       push delivered, `channel` whether the hook saw it
+ *                       before an edit (`edit`) or after a Bash command that
+ *                       wrote the file (`bash`). Before 8.5.0 it meant "an unresolved
+ *                       session edited source" and carried only `file`.
+ *  - `delegation`     — delegation hook: the Agent tool ran; `credited` when
+ *                       the subagent is a team agent that answered
  *  - `orchestrated`   — paradigm_orchestrate_inline actually ran
  *  - `solo-declared`  — `paradigm solo <reason>` made bypass a legible choice
  *  - `bypass`         — stop hook found magnitude ≥ threshold with neither
  *                       orchestration nor a solo declaration (recorded even at
- *                       warn severity — telemetry survives the escape hatch)
+ *                       warn severity — telemetry survives the escape hatch);
+ *                       once per session
+ *  - `stop-block-unresolved` — stop hook blocked on the same violation set again
+ *  - `eligible`       — legacy: the retired prompt-gate hook matched a prompt.
+ *                       No longer written; old rows still parse and count.
+ *
+ * `session` is the Claude Code session id. It links a row to a local
+ * transcript, so it stays in this machine-home log: never copy it to a repo
+ * or user store, and never into text shown to a model.
  *
  * Shell hooks append JSONL directly (house pattern); this module is the typed
  * reader/summarizer plus the writer for CLI/MCP callers. Loid calibrates the
@@ -31,12 +46,41 @@ export const SOLO_REASONS: SoloReason[] = ['trivial', 'hotfix', 'user-directed',
 
 export interface TeamFunnelEvent {
   timestamp: string;
-  type: 'eligible' | 'edit-advisory' | 'orchestrated' | 'solo-declared' | 'bypass';
+  type: 'eligible' | 'edit-advisory' | 'delegation' | 'orchestrated' | 'solo-declared' | 'bypass' | 'stop-block-unresolved';
   source?: string;
-  /** eligible: which classifier keyword matched */
+  /** edit-advisory, delegation, bypass: the Claude Code session id (machine home only) */
+  session?: string;
+  /** eligible (legacy): which classifier keyword matched */
   matched?: string;
-  /** edit-advisory: basename of the file about to be edited */
+  /** edit-advisory: sanitised basename of the file about to be edited, never its path */
   file?: string;
+  /** edit-advisory: how the hook saw the change: `edit` before a Write/Edit tool call, `bash` after a shell command wrote the file. Absent on rows from before the shell channel, which were all `edit`. */
+  channel?: 'edit' | 'bash';
+  /** edit-advisory: the subagent's type from the hook input; absent on the main thread */
+  agent_type?: string;
+  /** edit-advisory: who the ledger says owns the file */
+  owner?: 'explicit' | 'folder' | 'none';
+  /** edit-advisory: what the ledger push delivered; absent when no push was attempted (a reminder alone) */
+  slice?: 'full' | 'none' | 'unavailable';
+  /** edit-advisory: where the slice's edges came from */
+  edges?: 'recorded' | 'derived' | 'recorded+derived' | 'none';
+  /** edit-advisory: traps and checks placed in the injected text */
+  traps?: number;
+  checks?: number;
+  /** edit-advisory: traps of the file's dependencies placed in the injected text; absent when none */
+  dep_traps?: number;
+  /** edit-advisory: traps and checks left out of the text as unsafe to show (the sanitiser, the length cap, the check shape rule) */
+  dropped?: number;
+  /** edit-advisory: why no import edge was derived (`import-edges-not-built`, ...); absent when one was */
+  edge_reason?: string;
+  /** edit-advisory: length of the injected text */
+  chars?: number;
+  /** edit-advisory: the team reminder went out. Absent on a pre-8.5 row, which was always a reminder. */
+  reminded?: boolean;
+  /** delegation: the Agent tool's subagent_type */
+  subagent?: string;
+  /** delegation: a team agent that returned a response */
+  credited?: boolean;
   /** solo-declared: the structured reason enum */
   reason?: SoloReason;
   /** solo-declared: optional free-text note (Loid clusters these) */
@@ -49,17 +93,40 @@ export interface TeamFunnelEvent {
   severity?: string;
   /** orchestrated: which orchestrate mode ran */
   mode?: string;
+  /** stop-block-unresolved: fingerprint of the violation set, its size, and blocks in a row */
+  fingerprint?: string;
+  violations?: number;
+  consecutive?: number;
 }
 
 export interface TeamFunnelSummary {
   /** Window the summary covers, in days */
   windowDays: number;
+  /** Legacy prompt-gate rows. Nothing writes them since 8.5.0. */
   eligible: number;
+  /** Main-thread first source edits: the top of the funnel since 8.5.0 (pre-8.5 edit-advisory rows count here too) */
+  firstEdits: number;
+  /** Subagent first source edits, counted apart: a subagent is never reminded */
+  subagentFirstEdits: number;
+  /** First source edits (main thread and subagents together) by the channel the hook saw them on. A row without `channel` counts as `edit`. */
+  firstEditsByChannel: { edit: number; bash: number };
+  /** Rows where the team reminder went out (`reminded: true`, or a pre-8.5 row) */
+  reminders: number;
+  /** Credited delegations: Agent-tool calls to a team agent that answered */
+  delegations: number;
   orchestrated: number;
   soloDeclared: number;
   bypasses: number;
-  /** orchestrated / (orchestrated + soloDeclared + bypasses) — how often an
-   *  engaged-or-resolved session actually used the team */
+  /** Main-thread first-edit sessions (rows that carry a session id) */
+  firstEditSessions: number;
+  /** Of those, sessions with a credited delegation or an orchestration row */
+  teamSessions: number;
+  /** teamSessions / firstEditSessions — per session, how often a session that
+   *  edited source used the team. Null until a first-edit row carries a session. */
+  sessionInvocationRate: number | null;
+  /** orchestrated / (orchestrated + soloDeclared + bypasses) — the pre-8.5
+   *  event-count rate. It ignores delegations; kept beside the per-session
+   *  rate for one version so the series does not break without notice. */
   invocationRate: number | null;
   /** (orchestrated + soloDeclared) / (orchestrated + soloDeclared + bypasses)
    *  — how often the gate was resolved legibly (team OR declared solo) vs
@@ -114,6 +181,25 @@ export function summarizeTeamFunnel(rootDir: string, windowDays = 30): TeamFunne
   const orchestrated = events.filter(e => e.type === 'orchestrated').length;
   const soloDeclared = events.filter(e => e.type === 'solo-declared').length;
   const bypasses = events.filter(e => e.type === 'bypass').length;
+  const credited = events.filter(e => e.type === 'delegation' && e.credited === true);
+
+  const advisories = events.filter(e => e.type === 'edit-advisory');
+  const isSubagent = (e: TeamFunnelEvent): boolean => typeof e.agent_type === 'string' && e.agent_type.length > 0;
+  // An 8.5 row with no `slice` is a reminder sent after the session's first
+  // edit was already counted; a pre-8.5 row has neither field and counts.
+  const isFirstEdit = (e: TeamFunnelEvent): boolean => e.slice !== undefined || e.reminded === undefined;
+  const mainFirstEdits = advisories.filter(e => !isSubagent(e) && isFirstEdit(e));
+  const subagentFirstEdits = advisories.filter(e => isSubagent(e) && isFirstEdit(e)).length;
+  const reminders = advisories.filter(e => e.reminded === true || e.reminded === undefined).length;
+  const allFirstEdits = advisories.filter(isFirstEdit);
+  const bashFirstEdits = allFirstEdits.filter(e => e.channel === 'bash').length;
+
+  const sessionsOf = (rows: TeamFunnelEvent[]): Set<string> =>
+    new Set(rows.map(e => e.session).filter((s): s is string => typeof s === 'string' && s.length > 0));
+  const firstEditSessionIds = sessionsOf(mainFirstEdits);
+  const teamSessionIds = sessionsOf([...credited, ...events.filter(e => e.type === 'orchestrated')]);
+  let teamSessions = 0;
+  for (const id of firstEditSessionIds) if (teamSessionIds.has(id)) teamSessions++;
 
   const resolved = orchestrated + soloDeclared + bypasses;
 
@@ -127,9 +213,17 @@ export function summarizeTeamFunnel(rootDir: string, windowDays = 30): TeamFunne
   return {
     windowDays,
     eligible,
+    firstEdits: mainFirstEdits.length,
+    subagentFirstEdits,
+    firstEditsByChannel: { edit: allFirstEdits.length - bashFirstEdits, bash: bashFirstEdits },
+    reminders,
+    delegations: credited.length,
     orchestrated,
     soloDeclared,
     bypasses,
+    firstEditSessions: firstEditSessionIds.size,
+    teamSessions,
+    sessionInvocationRate: firstEditSessionIds.size > 0 ? teamSessions / firstEditSessionIds.size : null,
     invocationRate: resolved > 0 ? orchestrated / resolved : null,
     legibleRate: resolved > 0 ? (orchestrated + soloDeclared) / resolved : null,
     soloByReason,

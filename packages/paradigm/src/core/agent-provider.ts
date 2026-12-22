@@ -7,12 +7,20 @@
 
 import { AgentDefinition } from '../commands/team/types.js';
 import type { CommandPolicy } from './providers/command-consent.js';
+import { TIER_PRICING, type ModelPrice } from '../../../paradigm-mcp/src/utils/model-pricing.js';
 
 // ============================================================================
 // Core Types
 // ============================================================================
 
-export type AgentModel = 'opus' | 'sonnet' | 'haiku';
+/**
+ * Model tiers an agent may name. The one declaration: other sites import it.
+ * `fable` is the top tier; no default selects it (TD-2026-12-21-343).
+ */
+export type AgentModel = 'fable' | 'opus' | 'sonnet' | 'haiku';
+
+/** Every tier, top first. */
+export const AGENT_MODELS: readonly AgentModel[] = ['fable', 'opus', 'sonnet', 'haiku'];
 
 export interface TokenUsage {
   input: number;
@@ -181,7 +189,7 @@ export interface AgentProvider {
   /**
    * Get cost per token for a model (for local billing estimation)
    */
-  getTokenCost(model: AgentModel): { input: number; output: number };
+  getTokenCost(model: AgentModel): ModelPrice;
 
   /**
    * Check if provider is available (e.g., API key configured)
@@ -193,12 +201,15 @@ export interface AgentProvider {
 // Model Pricing (for local billing estimation)
 // ============================================================================
 
-export const MODEL_PRICING: Record<AgentModel, { input: number; output: number }> = {
-  // Prices per 1M tokens (as of 2025)
-  opus: { input: 15.00, output: 75.00 },
-  sonnet: { input: 3.00, output: 15.00 },
-  haiku: { input: 0.25, output: 1.25 },
-};
+export type { ModelPrice };
+
+/**
+ * USD per 1M tokens (input / output) by tier. The figures live in
+ * #model-pricing (paradigm-mcp utils/model-pricing.ts), the one table the MCP
+ * server's cost preview and session tracker also read. Every tier has a price:
+ * the Record type makes an AgentModel the table lacks a compile error.
+ */
+export const MODEL_PRICING: Readonly<Record<AgentModel, ModelPrice>> = TIER_PRICING;
 
 /**
  * Calculate cost from token usage

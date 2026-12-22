@@ -664,12 +664,12 @@ export function buildProfileEnrichment(
   if (notebookEntries && notebookEntries.length > 0) {
     parts.push('## Relevant Notebook Entries');
     for (const nb of notebookEntries.slice(0, 5)) {
-      parts.push(`### ${sanitizeForPrompt(nb.context, { maxLength: 200 })}`);
+      parts.push(`### ${sanitizeForPrompt(String(nb.context ?? ''), { maxLength: 200 })}`);
       // #paradigm-provenance: a tainted entry keeps its label into the prompt, framed as data.
       if (provenancePromptTag(nb)) parts.push(PROVENANCE_PROMPT_TAG);
-      parts.push(`Concepts: ${sanitizeForPrompt(nb.concepts.join(', '), { maxLength: 200 })}`);
+      parts.push(`Concepts: ${sanitizeForPrompt((Array.isArray(nb.concepts) ? nb.concepts : []).map(String).join(', '), { maxLength: 200 })}`);
       parts.push('```');
-      parts.push(sanitizeForPrompt(nb.snippet, { maxLength: 300 }));
+      parts.push(sanitizeForPrompt(String(nb.snippet ?? ''), { maxLength: 300 }));
       parts.push('```');
       parts.push('');
     }

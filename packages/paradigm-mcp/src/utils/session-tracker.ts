@@ -15,17 +15,15 @@ import { execSync } from 'child_process';
 import { getSessionDir, writeProjectMeta } from './global-store.js';
 import { log } from './mcp-logger.js';
 import { breadcrumbBase } from './gnomon-staged.js';
+import { MODEL_ID_PRICING, type ModelId as PricedModelId } from './model-pricing.js';
 
 /**
- * Supported Claude models with pricing per 1M tokens
+ * Supported Claude models with pricing per 1M tokens, by API id. The figures
+ * live in #model-pricing (utils/model-pricing.ts), the one table.
  */
-export const MODEL_PRICING = {
-  'claude-opus-4': { input: 15.00, output: 75.00, name: 'Claude Opus 4' },
-  'claude-sonnet-4': { input: 3.00, output: 15.00, name: 'Claude Sonnet 4' },
-  'claude-haiku-3.5': { input: 0.80, output: 4.00, name: 'Claude Haiku 3.5' },
-} as const;
+export const MODEL_PRICING = MODEL_ID_PRICING;
 
-export type ModelId = keyof typeof MODEL_PRICING;
+export type ModelId = PricedModelId;
 
 /**
  * Resource read record
@@ -223,7 +221,7 @@ export class SessionTracker {
       sessionId: `s${Date.now().toString(36)}`,
       startTime: Date.now(),
       lastActivity: Date.now(),
-      model: 'claude-sonnet-4',
+      model: 'claude-sonnet-5-5',
       resourceReads: [],
       toolCalls: [],
       breadcrumbs: [],

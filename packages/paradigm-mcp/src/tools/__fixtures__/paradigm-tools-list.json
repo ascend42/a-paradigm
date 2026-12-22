@@ -105,7 +105,7 @@
     },
     {
       "name": "paradigm_ripple",
-      "description": "IMPORTANT: Call BEFORE modifying any symbol to understand impact. Shows what depends on it directly and indirectly, helping you avoid breaking changes. Returns direct and indirect dependents with file paths and dependency depth. ~300 tokens.",
+      "description": "IMPORTANT: Call BEFORE modifying any symbol. Returns its dependents (recorded in .purpose files and derived from TS/JS imports), importing files, traps and checks. impact \"unknown\" means no edge was recorded or derived, which is not evidence that nothing depends on it. Lists are capped; summary has full counts. Changes no source; may save the generated import scan (.paradigm/import-edges.json).",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -116,6 +116,10 @@
           "depth": {
             "type": "number",
             "description": "How many hops to traverse (default: 3, max: 5)"
+          },
+          "includeDescription": {
+            "type": "boolean",
+            "description": "Also return the symbol's own description (default: false). Descriptions can be…"
           },
           "includeWorkspace": {
             "type": "boolean",
@@ -595,7 +599,7 @@
     },
     {
       "name": "paradigm_purpose",
-      "description": "Edit .purpose files and portal.yaml gates/routes. Ops (*=required): portal_add_gate(id*,description*,type,location,requires,check,grants,emits,prizes[{id*,oneTime}]), portal_add_route(route*,method*,gates*), add_aspect(purposeFile*,id*,description*,anchors*,tags,appliesTo,enforcement), add_component(purposeFile*,id*,description*,section,file,status,endpoints,tests,flows,gates,signals,aspects,components,type,parent), add_flow(purposeFile*,id*,description*,gates,signals,components,steps[{component*,action*,description}]), add_gate(purposeFile*,id*,description*,requires,keys,signals), add_signal(purposeFile*,id*,description*,category,severity,emitters,related,data), add_state(purposeFile*,id*,description*,type,default,properties), init(purposeFile*,name*,description,context,version), link(purposeFile*,componentId*,section,signals,aspects,gates,flows,components), remove(purposeFile*,section*,id*), rename(oldId*,newId*,symbolType*), validate(purposeFile,includePortal).",
+      "description": "Edit .purpose files and portal.yaml gates/routes. A component's traps (rules other files must respect) reach whoever next edits its files or their importers. Ops (*=required): portal_add_gate(id*,description*,type,location,requires,check,grants,emits,prizes[{id*,oneTime}]), portal_add_route(route*,method*,gates*), add_aspect(purposeFile*,id*,description*,anchors*,tags,appliesTo,enforcement), add_component(purposeFile*,id*,description*,section,file,status,endpoints,tests,flows,gates,signals,aspects,components,type,parent,traps,checks), add_flow(purposeFile*,id*,description*,gates,signals,components,steps[{component*,action*,description}]), add_gate(purposeFile*,id*,description*,requires,keys,signals), add_signal(purposeFile*,id*,description*,category,severity,emitters,related,data), add_state(purposeFile*,id*,description*,type,default,properties), init(purposeFile*,name*,description,context,version), link(purposeFile*,componentId*,section,signals,aspects,gates,flows,components), remove(purposeFile*,section*,id*), rename(oldId*,newId*,symbolType*), validate(purposeFile,includePortal).",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -723,6 +727,12 @@
           },
           "parent": {
             "type": "string"
+          },
+          "traps": {
+            "type": "array"
+          },
+          "checks": {
+            "type": "array"
           },
           "steps": {
             "type": "array",
@@ -1893,6 +1903,9 @@
               "concise",
               "detailed"
             ]
+          },
+          "include_external": {
+            "type": "boolean"
           }
         },
         "required": [

@@ -1180,13 +1180,30 @@ if [ "$_SEV" != "off" ]; then
       && ! _marker_fresh ".paradigm/.orchestrated" && ! _marker_fresh ".paradigm/.solo-declared"; then
       # Record the bypass to the team-funnel telemetry regardless of severity —
       # the invocation-rate metric needs the event even when only warning.
-      # Deduped per TTL window: Stop fires per turn, and per-turn duplicates
-      # would structurally deflate the invocation rate Loid calibrates from.
-      if ! _marker_fresh ".paradigm/.team-bypass-recorded"; then
+      # Deduped: Stop fires per turn, and per-turn duplicates would
+      # structurally deflate the invocation rate Loid calibrates from. Once
+      # per session when the input has a session id (so a second session in
+      # the same window still records its own bypass, and the row carries
+      # `session` to join it to that session's first-edit row); once per TTL
+      # window otherwise.
+      if [ -n "${PM_SID:-}" ]; then
+        _BYPASS_MARK=".paradigm/.sessions/$PM_SID.bypass-recorded"
+        _BYPASS_SESSION=",\"session\":\"$PM_SID\""
+        _BYPASS_SEEN=false
+        [ -f "$_BYPASS_MARK" ] && _BYPASS_SEEN=true
+      else
+        _BYPASS_MARK=".paradigm/.team-bypass-recorded"
+        _BYPASS_SESSION=""
+        _BYPASS_SEEN=false
+        _marker_fresh "$_BYPASS_MARK" && _BYPASS_SEEN=true
+      fi
+      if [ "$_BYPASS_SEEN" != "true" ]; then
         _BYPASS_TS=$(date -u +"%Y-%m-%dT%H:%M:%SZ")
         _BYPASS_REASONS=$(printf '%s' "$MAGNITUDE_REASONS" | tr -cd 'a-zA-Z0-9,. ' | head -c 120)
-        _pm_learn_append team-funnel "{\"timestamp\":\"$_BYPASS_TS\",\"type\":\"bypass\",\"source\":\"stop-hook\",\"magnitude\":$MAGNITUDE,\"reasons\":\"$_BYPASS_REASONS\",\"severity\":\"$_SEV\"}" "$PWD" 2>/dev/null || true
-        touch ".paradigm/.team-bypass-recorded" 2>/dev/null
+        _BYPASS_SEV=$(printf '%s' "$_SEV" | tr -cd 'a-z' | head -c 20)
+        _pm_learn_append team-funnel "{\"timestamp\":\"$_BYPASS_TS\",\"type\":\"bypass\",\"source\":\"stop-hook\",\"magnitude\":$MAGNITUDE,\"reasons\":\"$_BYPASS_REASONS\",\"severity\":\"$_BYPASS_SEV\"$_BYPASS_SESSION}" "$PWD" 2>/dev/null || true
+        mkdir -p "${_BYPASS_MARK%/*}" 2>/dev/null
+        touch "$_BYPASS_MARK" 2>/dev/null
       fi
 
       if [ "$_SEV" = "block" ]; then

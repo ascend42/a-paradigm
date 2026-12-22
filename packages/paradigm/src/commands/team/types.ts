@@ -2,6 +2,8 @@
  * Types for Paradigm Multi-Agent Team Orchestration
  */
 
+import type { AgentModel } from '../../core/agent-provider.js';
+
 // ============================================================================
 // Model Discovery Types
 // ============================================================================
@@ -95,7 +97,7 @@ export interface AgentDefinition {
   triggers: AgentTrigger[];
   handoff_to: string[];  // Agents this one can hand off to
   /** Default model for this agent (facet) */
-  defaultModel?: 'opus' | 'sonnet' | 'haiku';
+  defaultModel?: AgentModel;
   /** Provider override (optional) */
   provider?: string;
   /** Facet-specific limits */

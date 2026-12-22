@@ -293,6 +293,147 @@ describe('doctorCommand', () => {
   });
 });
 
+describe('doctorCommand ledger rows (#ledger-report)', () => {
+  it('a long description, a missing path and a component with no file give three warn rows and the same result as before', async () => {
+    const rootDir = healthyProject();
+    const before = await doctorCommand({ quiet: true, rootDir, homeDir: fakeHome });
+
+    fs.mkdirSync(path.join(rootDir, 'src', 'ledger'), { recursive: true });
+    fs.writeFileSync(path.join(rootDir, 'src', 'ledger', 'real.ts'), "import { gone } from './gone.js';\nexport const real = gone;\n", 'utf8');
+    fs.writeFileSync(
+      path.join(rootDir, 'src', 'ledger', '.purpose'),
+      [
+        'version: "2.0"',
+        'components:',
+        '  ledger-long:',
+        `    description: ${'word '.repeat(900)}`, // 4,500 characters
+        '    path: real.ts',
+        '  ledger-missing:',
+        '    description: Names a file that was deleted.',
+        '    path: old.ts',
+        '  ledger-nofile:',
+        '    description: Names no file.',
+        '    traps: { not: a list }',
+        '',
+      ].join('\n'),
+      'utf8',
+    );
+
+    const lines: string[] = [];
+    vi.spyOn(process.stdout, 'write').mockImplementation((chunk: unknown) => { lines.push(String(chunk)); return true; });
+    const after = await doctorCommand({ json: true, rootDir, homeDir: fakeHome });
+    vi.restoreAllMocks();
+    const report = JSON.parse(lines.join(''));
+
+    const row = (name: string) => report.checks.find((c: { name: string }) => c.name === name);
+    expect(row('Ledger description size')).toMatchObject({ status: 'warn', measure: true });
+    expect(row('Ledger description size').message).toMatch(/median [\d,]+ chars, p90 [\d,]+; 1 over 4,000; largest #ledger-long 4,499 \(src\/ledger\/\.purpose\)/);
+    expect(row('Ledger paths')).toMatchObject({ status: 'warn' });
+    expect(row('Ledger paths').message).toContain('#ledger-missing → old.ts');
+    expect(row('Ledger edges')).toMatchObject({ status: 'warn' });
+    expect(row('Ledger edges').message).toMatch(/components name no file.*import-edges\.json has not been built/);
+    expect(row('Ledger traps and checks').message).toContain('#ledger-nofile traps');
+    expect(report.checks.filter((c: { name: string; status: string }) => c.name.startsWith('Ledger')).every((c: { status: string }) => c.status === 'warn')).toBe(true);
+
+    // --json carries the full lists.
+    expect(report.ledger.descriptions.over).toEqual([{ symbol: '#ledger-long', chars: 4499, purposeFile: 'src/ledger/.purpose' }]);
+    expect(report.ledger.paths.missing).toEqual([{ symbol: '#ledger-missing', key: 'path', path: 'old.ts', purposeFile: 'src/ledger/.purpose' }]);
+    expect(report.ledger.edges.withoutFile).toEqual(expect.arrayContaining(['#ledger-missing', '#ledger-nofile']));
+
+    // A measurement never changes the result, and doctor writes nothing (it is read-only).
+    expect(before).toBe(true);
+    expect(after).toBe(before);
+    expect(report.healthy).toBe(true);
+    expect(fs.existsSync(path.join(rootDir, '.paradigm', 'import-edges.json'))).toBe(false);
+  });
+});
+
+describe('doctorCommand 8.5 rows: founder-tier count, pre-8.5 hooks, team funnel', () => {
+  async function report(rootDir: string): Promise<{ healthy: boolean; checks: Array<{ name: string; status: string; message: string; fix?: string; measure?: boolean }> }> {
+    const lines: string[] = [];
+    vi.spyOn(process.stdout, 'write').mockImplementation((chunk: unknown) => { lines.push(String(chunk)); return true; });
+    await doctorCommand({ json: true, rootDir, homeDir: fakeHome });
+    vi.restoreAllMocks();
+    return JSON.parse(lines.join(''));
+  }
+
+  it('prints the founder-tier notebook count as a measure row; a project file cannot claim the tier', async () => {
+    const rootDir = healthyProject();
+    const count = async (): Promise<[number, number]> => {
+      const row = (await report(rootDir)).checks.find((c) => c.name === 'Notebook founder tier');
+      expect(row).toMatchObject({ status: 'ok', measure: true });
+      const m = row!.message.match(/^(\d+) of (\d+) notebook entr(?:y|ies) rank in the founder tier$/);
+      expect(m, row!.message).not.toBeNull();
+      return [Number(m![1]), Number(m![2])];
+    };
+    const [founderBefore, totalBefore] = await count();
+    const dir = path.join(rootDir, '.paradigm', 'notebooks', 'builder');
+    fs.mkdirSync(dir, { recursive: true });
+    fs.writeFileSync(path.join(dir, 'nb-claims-founder.yaml'), 'id: nb-claims-founder\ncontext: x\nsnippet: y\nconcepts: [x]\nconfidence: 0.9\nprovenance:\n  source: founder\n', 'utf8');
+    // one more entry, and no more founder-tier entries: the claim sits in the project directory
+    expect(await count()).toEqual([founderBefore, totalBefore + 1]);
+  });
+
+  it('warns when settings still runs the prompt gate or the team gate predates 8.5, and names the fix', async () => {
+    const rootDir = healthyProject();
+    expect((await report(rootDir)).checks.find((c) => c.name === 'Claude Code hooks (8.5)')).toBeUndefined();
+    fs.mkdirSync(path.join(rootDir, '.claude', 'hooks'), { recursive: true });
+    fs.writeFileSync(path.join(rootDir, '.claude', 'hooks', 'paradigm-team-gate.sh'), '#!/bin/sh\n# Paradigm Claude Code PreToolUse — Team Edit Gate (advisory tier)\nexit 0\n', 'utf8');
+    fs.writeFileSync(path.join(rootDir, '.claude', 'settings.json'), JSON.stringify({
+      hooks: {
+        PreToolUse: [{ matcher: 'Write|Edit', hooks: [{ type: 'command', command: 'bash "$CLAUDE_PROJECT_DIR/.claude/hooks/paradigm-team-gate.sh"' }] }],
+        UserPromptSubmit: [{ hooks: [{ type: 'command', command: 'bash "$CLAUDE_PROJECT_DIR/.claude/hooks/paradigm-prompt-gate.sh"' }] }],
+      },
+    }), 'utf8');
+    const row = (await report(rootDir)).checks.find((c) => c.name === 'Claude Code hooks (8.5)');
+    expect(row).toMatchObject({ status: 'warn', fix: 'paradigm hooks install' });
+    expect(row!.message).toContain('retired prompt gate');
+    expect(row!.message).toContain('predates 8.5');
+    expect(row!.message).toContain('MultiEdit');
+    expect((await report(rootDir)).checks.find((c) => c.name === 'Claude Code team gate')).toBeUndefined();
+    // a file under the team gate's name that Paradigm did not write: reported, since the installer leaves it
+    fs.writeFileSync(path.join(rootDir, '.claude', 'hooks', 'paradigm-team-gate.sh'), '#!/bin/sh\n# mine\nexit 0\n', 'utf8');
+    const foreign = (await report(rootDir)).checks.find((c) => c.name === 'Claude Code team gate');
+    expect(foreign).toMatchObject({ status: 'warn' });
+    expect(foreign!.message).toContain('not a Paradigm script');
+    expect(foreign!.fix).toContain('--force');
+  });
+
+  it('team funnel line: first edits, reminders, delegations and the per-session rate; `eligible` only while the window holds some', async () => {
+    const rootDir = healthyProject();
+    const now = new Date().toISOString();
+    const log = path.join(rootDir, '.paradigm', 'events', 'team-funnel.jsonl');
+    fs.mkdirSync(path.dirname(log), { recursive: true });
+    const rows = [
+      `{"timestamp":"${now}","type":"edit-advisory","source":"team-gate","file":"a.ts","session":"s1","slice":"full","reminded":true}`,
+      `{"timestamp":"${now}","type":"edit-advisory","source":"team-gate","file":"a.ts","session":"s1","agent_type":"paradigm:builder","slice":"full","reminded":false}`,
+      `{"timestamp":"${now}","type":"edit-advisory","source":"team-gate","file":"b.ts","session":"s2","slice":"none","reminded":true}`,
+      `{"timestamp":"${now}","type":"delegation","source":"delegation-hook","subagent":"paradigm:builder","credited":true,"session":"s1"}`,
+    ];
+    fs.writeFileSync(log, rows.join('\n') + '\n', 'utf8');
+    const line = (await report(rootDir)).checks.find((c) => c.name === 'Team funnel (30d)');
+    expect(line).toMatchObject({ status: 'info' });
+    expect(line!.message).toBe('first edits 2 (+1 subagent) · reminders 2 · delegations 1 · orchestrated 0 · solo 0 · bypass 0 · invocation per session 50% (1/2) · by event n/a · legible n/a');
+
+    // first edits the hook saw only after a Bash command wrote the file are split out
+    fs.appendFileSync(log, `{"timestamp":"${now}","type":"edit-advisory","source":"team-gate","channel":"bash","file":"c.ts","session":"s1","agent_type":"paradigm:tester","slice":"full","reminded":false}\n`);
+    const shell = (await report(rootDir)).checks.find((c) => c.name === 'Team funnel (30d)');
+    expect(shell!.message).toMatch(/^first edits 2 \(\+2 subagent; 1 through the shell\) · reminders 2 /);
+    fs.writeFileSync(log, rows.join('\n') + '\n', 'utf8');
+
+    // a legacy prompt-gate row in the window brings `eligible` back; two bypasses against one delegation warn
+    fs.appendFileSync(log, [
+      `{"timestamp":"${now}","type":"eligible","source":"prompt-gate","matched":"implement"}`,
+      `{"timestamp":"${now}","type":"bypass","source":"stop-hook","magnitude":4,"session":"s2"}`,
+      `{"timestamp":"${now}","type":"bypass","source":"stop-hook","magnitude":4,"session":"s3"}`,
+    ].join('\n') + '\n');
+    const legacy = (await report(rootDir)).checks.find((c) => c.name === 'Team funnel (30d)');
+    expect(legacy!.message).toMatch(/^eligible 1 · first edits 2 /);
+    expect(legacy!.message).toContain('bypass 2');
+    expect(legacy).toMatchObject({ status: 'warn', fix: 'Delegate large changes to a team agent with the Agent tool, or declare `paradigm solo <reason>`' });
+  });
+});
+
 describe('doctorCommand — what it tells a newcomer to run', () => {
   /** Run doctor (not quiet) and return everything it printed. */
   async function doctorOutput(rootDir: string): Promise<string> {

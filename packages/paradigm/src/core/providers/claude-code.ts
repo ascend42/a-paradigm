@@ -16,7 +16,7 @@ import {
   AgentModel,
   AgentMessage,
   SpawnOptions,
-  MODEL_PRICING,
+  MODEL_PRICING, AGENT_MODELS, ModelPrice,
 } from '../agent-provider.js';
 import { AgentDefinition } from '../../commands/team/types.js';
 
@@ -35,7 +35,7 @@ export class ClaudeCodeTaskProvider implements AgentProvider {
 
   listModels(): AgentModel[] {
     // Claude Code uses whatever model the session is using
-    return ['opus', 'sonnet', 'haiku'];
+    return [...AGENT_MODELS];
   }
 
   supportsParallel(): boolean {
@@ -48,7 +48,7 @@ export class ClaudeCodeTaskProvider implements AgentProvider {
     return true;
   }
 
-  getTokenCost(model: AgentModel): { input: number; output: number } {
+  getTokenCost(model: AgentModel): ModelPrice {
     return MODEL_PRICING[model];
   }
 

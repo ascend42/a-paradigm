@@ -73,13 +73,7 @@ Save checkpoints when transitioning between workflow phases to enable crash reco
 ### Usage
 
 ```
-paradigm_session({op:"checkpoint", 
-  phase: "implementing",
-  context: "Adding JWT auth middleware to /api/projects routes",
-  modifiedFiles: ["src/middleware/auth.ts", "src/routes/projects.ts"],
-  symbolsTouched: ["^authenticated", "#project-routes"],
-  decisions: ["Using RS256 for JWT signing", "Storing refresh tokens in httpOnly cookies"]
-})
+paradigm_session({op:"checkpoint", phase: "implementing", context: "Adding JWT auth to /api/projects"})
 ```
 
-Keep it lightweight: `phase` + `context` are required, everything else is optional.
+`phase` + `context` are required; `modifiedFiles`, `symbolsTouched` and `decisions` are optional.

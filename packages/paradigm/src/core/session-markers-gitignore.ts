@@ -35,6 +35,7 @@ export const SESSION_MARKERS: readonly string[] = Object.freeze([
   '.team-prompted',
   '.team-reminded',
   '.team-bypass-recorded',
+  '.ledger-pushed',
   '.nav-called',
   '.nav-reminded',
   '.cid-briefed',
@@ -68,6 +69,9 @@ export const SESSION_MARKERS: readonly string[] = Object.freeze([
 export const GENERATED_STATE: readonly string[] = Object.freeze([
   'scan-index.json',
   'flow-index.json',
+  // #import-edges: the TS/JS import scan, rebuilt by reindex and on the first ledger slice
+  'import-edges.json',
+  'import-edges.json.*.tmp',
   'navigator.yaml',
   'manifest.consistency.json',
   'session-breadcrumbs.prev.json',

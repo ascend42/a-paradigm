@@ -299,31 +299,42 @@ async function handleCaptainBrief(
     affectedGates: [],
     fragileSymbols: [],
   };
+  // The largest full dependent count any one rippled symbol reported.
+  let affectedTotal = 0;
 
   // ── Step 4: Ripple on top symbols ───────────────────
   if (depth !== 'quick' && symbolsToRipple.length > 0) {
     for (const sym of symbolsToRipple) {
       try {
+        // The detailed answer: the brief needs the dependents' names, the
+        // flows and the gates, and the concise answer carries only counts.
         const rippleResponse = await handleRippleTool(
           'paradigm_ripple',
-          { symbol: sym.id, depth: 2, response_format: 'concise' },
+          { symbol: sym.id, depth: 2 },
           ctx,
         );
         if (rippleResponse.handled) {
           const rd = JSON.parse(rippleResponse.text);
           if (rd.analysis) {
-            // Collect affected symbols
+            // Collect affected symbols. A `scope:<dir>` label is a folder
+            // (files no component names), not a symbol, so it is left out.
+            const isSymbol = (id: unknown): id is string => typeof id === 'string' && id.length > 0 && !id.startsWith('scope:');
             for (const ds of (rd.analysis.directlyAffected || [])) {
               const dsId = ds.symbol || ds;
-              if (dsId && !blastRadius.affectedSymbols.includes(dsId)) {
+              if (isSymbol(dsId) && !blastRadius.affectedSymbols.includes(dsId)) {
                 blastRadius.affectedSymbols.push(dsId);
               }
             }
             for (const is of (rd.analysis.indirectlyAffected || [])) {
-              if (is && !blastRadius.affectedSymbols.includes(is)) {
+              if (isSymbol(is) && !blastRadius.affectedSymbols.includes(is)) {
                 blastRadius.affectedSymbols.push(is);
               }
             }
+          }
+          // The lists above are capped (20 direct, 10 indirect per symbol);
+          // the summary carries the full count.
+          if (typeof rd.summary?.totalAffected === 'number') {
+            affectedTotal = Math.max(affectedTotal, rd.summary.totalAffected);
           }
           // Flows
           if (rd.affectedFlows?.affectedFlows) {
@@ -486,7 +497,9 @@ async function handleCaptainBrief(
   const coverageNote = buildCoverageNote(coverageScore, coverageLabel, allDirs.length);
 
   // ── Step 10: Determine scope ─────────────────────────
-  const totalAffected = blastRadius.affectedSymbols.length + navigateResult.files.length;
+  // affectedSymbols is built from capped lists, so it can undercount: never
+  // size the work below the largest single symbol's full count.
+  const totalAffected = Math.max(blastRadius.affectedSymbols.length, affectedTotal) + navigateResult.files.length;
   const estimatedScope: ContextBrief['territory']['estimatedScope'] =
     totalAffected > 20 ? 'large' :
     totalAffected > 8 ? 'medium' :
@@ -1033,8 +1046,9 @@ async function rippleScoreFor(task: Task, ctx: ProjectContext): Promise<{ score:
       );
       if (rippleResponse.handled) {
         const rd = JSON.parse(rippleResponse.text);
-        const direct = rd.analysis?.directlyAffected?.length ?? 0;
-        const indirect = rd.analysis?.indirectlyAffected?.length ?? 0;
+        // The concise answer is { symbol, edgeStatus, impact, summary }.
+        const direct = rd.summary?.directCount ?? 0;
+        const indirect = rd.summary?.indirectCount ?? 0;
         score += direct * 2 + indirect;
         if (rd.impact === 'high' && !fragile.includes(sym)) fragile.push(sym);
       }

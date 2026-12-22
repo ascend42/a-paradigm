@@ -9,7 +9,7 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import * as yaml from 'js-yaml';
-import { parsePurposeContent, parsePurposeFileDetailed, quoteBareSymbolItems, type PurposeParseFailure } from './parser.js';
+import { parsePurposeContent, parsePurposeFileDetailed, quoteBareSymbolItems, readTrapsAndChecks, serializePurposeFile, type PurposeParseFailure } from './parser.js';
 import { getAllPurposeFiles, extractComponents, extractSignals, extractAspects, extractFlows, extractGates } from './aggregator.js';
 import { PurposeParseCache, parsePurposeFilesCached } from './parse-cache.js';
 
@@ -104,6 +104,103 @@ describe('bulk loaders report a file that does not parse', () => {
       expect(parsePurposeFilesCached(files, cache, failures)).toHaveLength(1);
       expect(failures.map((f) => f.filePath)).toEqual([files[1]]);
     }
+  });
+});
+
+describe('traps and checks: unchecked by the schema, read tolerantly', () => {
+  const WITH_FIELDS = [
+    'components:',
+    '  as-lists:',
+    '    description: a',
+    '    traps:',
+    '      - captain.ts parses this JSON; keep the impact key.',
+    '      - "  second trap  "',
+    '    checks:',
+    '      - npx vitest run src/a.test.ts',
+    '  as-strings:',
+    '    description: b',
+    '    traps: one sentence',
+    '    checks: npm test',
+    '  malformed:',
+    '    description: c',
+    '    traps:',
+    '      - kept',
+    '      - 42',
+    '      - { not: a-string }',
+    '      - ""',
+    '    checks:',
+    '      unit: npm test',
+    '  number-and-null:',
+    '    description: d',
+    '    traps: 7',
+    '    checks:',
+    '  plain:',
+    '    description: e',
+    'features:',
+    '  - id: array-item',
+    '    description: f',
+    '    traps: in an array-format item',
+    '',
+  ].join('\n');
+
+  it('a file with list, string and malformed values parses with no errors', () => {
+    const r = parsePurposeContent(WITH_FIELDS);
+    expect(r.isYamlValid).toBe(true);
+    expect(r.errors).toEqual([]);
+    expect(Object.keys(r.data!.components ?? {})).toEqual(
+      ['as-lists', 'as-strings', 'malformed', 'number-and-null', 'plain'],
+    );
+  });
+
+  it('the reader returns lists, takes a string as one item, and reports what it ignored', () => {
+    const items = parsePurposeContent(WITH_FIELDS).data!.components as Record<string, unknown>;
+
+    expect(readTrapsAndChecks(items['as-lists'])).toEqual({
+      traps: ['captain.ts parses this JSON; keep the impact key.', 'second trap'],
+      checks: ['npx vitest run src/a.test.ts'],
+      ignored: [],
+    });
+    expect(readTrapsAndChecks(items['as-strings'])).toEqual({
+      traps: ['one sentence'],
+      checks: ['npm test'],
+      ignored: [],
+    });
+    expect(readTrapsAndChecks(items['malformed'])).toEqual({
+      traps: ['kept'],
+      checks: [],
+      ignored: [
+        { field: 'traps', index: 1, value: 42 },
+        { field: 'traps', index: 2, value: { not: 'a-string' } },
+        { field: 'traps', index: 3, value: '' },
+        { field: 'checks', value: { unit: 'npm test' } },
+      ],
+    });
+    // A bare number is ignored and reported; an empty key (null) is just absent.
+    expect(readTrapsAndChecks(items['number-and-null'])).toEqual({
+      traps: [],
+      checks: [],
+      ignored: [{ field: 'traps', value: 7 }],
+    });
+    const empty = { traps: [], checks: [], ignored: [] };
+    expect(readTrapsAndChecks(items['plain'])).toEqual(empty);
+    for (const notAnItem of [undefined, null, 'text', 3, ['traps']]) {
+      expect(readTrapsAndChecks(notAnItem)).toEqual(empty);
+    }
+  });
+
+  it('a parse then serialize round trip (the lint --fix rewrite) keeps both keys as written', () => {
+    const data = parsePurposeContent(WITH_FIELDS).data!;
+    const again = parsePurposeContent(serializePurposeFile(data)).data!;
+    const before = data.components as unknown as Record<string, Record<string, unknown>>;
+    const after = again.components as unknown as Record<string, Record<string, unknown>>;
+    for (const id of ['as-lists', 'as-strings', 'malformed', 'number-and-null']) {
+      expect(after[id].traps).toEqual(before[id].traps);
+      expect(after[id].checks).toEqual(before[id].checks);
+    }
+    expect(after['as-strings'].traps).toBe('one sentence');
+    expect((again.features as unknown as Array<Record<string, unknown>>)[0].traps).toBe('in an array-format item');
+    expect('traps' in after['plain']).toBe(false);
+    expect('checks' in after['plain']).toBe(false);
   });
 });
 

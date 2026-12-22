@@ -1,0 +1,80 @@
+id: L-2026-12-21-ascend-172921-001
+type: agent-session
+timestamp: '2026-12-21T17:29:21.600Z'
+author: ascend
+agent:
+  provider: anthropic
+  model: claude-opus-4-6
+title: '8.5 ledger arc: spec, slices 0-7 and the review fix pass (not yet released)'
+summary: 'Took over the founder''s Paradigm evolution discussion (.paradigm/research/paradigm-evolution-discussion-2026-12-21.md), cut its plan to a "trusted and delivered ledger" version, and built it on branch feat/ledger-trust-8.5 (3 local commits, not pushed, no PR: the founder wants one PR for the whole arc with the version update when it is all ready). Spec: docs/specs/ledger-trust-and-delivery.md. Built: import edges derived from TS/JS imports (#import-edges), one ledger slice builder for ripple, the CLI and the hook (#ledger-slice), ripple that returns edges/traps/checks and never says "safe" on missing data, doctor ledger measure rows, the first-source-edit hook that pushes the slice and the team reminder as hook context with the prompt gate retired ($first-edit-ledger-push), optional traps/checks on .purpose items, notebook ranking by provenance with an external firewall (#notebook-rank), the fable tier and a single refreshed price table (#model-pricing). Reviewed by Loid, Aegis (twice) and Judge; all must-fix and should-fix items applied. Not done: slice 8 (baseline re-run and handoff test), version bumps, changelog, university and pages updates, Windows run, a live Claude session exercising the built hook.'
+symbols_touched:
+  - '#ledger-slice'
+  - '#import-edges'
+  - '#ledger-report'
+  - '#ripple-tool'
+  - '#captain-tools'
+  - '#paradigm-hooks'
+  - '#team-funnel'
+  - '#notebook-rank'
+  - '#agent-provider'
+  - '#model-pricing'
+  - '#ledger-baseline'
+  - $first-edit-ledger-push
+symbols_created:
+  - '#import-edges'
+  - '#ledger-slice'
+  - '#ledger-report'
+  - '#ledger-slice-command'
+  - '#notebook-rank'
+  - '#model-pricing'
+  - '#traps-checks-reader'
+  - '#ledger-baseline'
+  - $first-edit-ledger-push
+decisions:
+  - id: TD-2026-12-21-522
+    decision: No librarian in this version; working agents keep writing .purpose.
+    rationale: Founder ruling; compaction waits for the handoff test.
+  - id: TD-2026-12-21-343
+    decision: Builder and tester stay on Haiku by default.
+    rationale: Founder ruling; Claude dissented (recommended Sonnet).
+  - id: coordinator-notebook-search-read-only
+    decision: paradigm_notebook search writes no receipt and stays read-only, against Loid's request for a tool-path receipt row.
+    rationale: Reclassifying a lookup as a write would add approval prompts in Gnomon; fewer approvals is the founder's standing top priority. Flagged to the founder for reversal if wanted.
+  - id: coordinator-foraged-held-last
+    decision: A gate-signed foraged entry ranks seeded and sorts last in that tier until its certification reads survived.
+    rationale: Promotion used to drop the external mark, which put a foraged entry second for the architect. Conservative and reversible; flagged to the founder.
+learnings:
+  - The edit-time team advisory printed to stderr with exit 0, which Claude Code never shows the model; only stdout JSON additionalContext on PreToolUse reaches it (verified on Claude Code 2.1.353, including inside subagents, which share session_id and carry agent_id).
+  - The ledger bloat is a-gnomon's (ripple median 8,919 chars), not a-paradigm's (954); the trust problem (every zero-dependent answer said 'safe', ledger named almost none of the co-changed files) is in both. Derived edges took mean past-commit recall from 0.019 to 0.143 on a 30-commit smoke run.
+  - Notebook entries reach agents only through paradigm_orchestrate_inline, which ran 2 times against 375 direct delegations in 30 days; ranking was fixed for a path that barely runs. Delivery on the Agent-tool path is the next version's headline.
+  - 'Parallel builders in one tree worked when file ownership was explicit in each brief; the seams that broke were .purpose YAML (unquoted '': '' in a description and in two traps), which the new doctor row and a parse of every .purpose file caught.'
+  - The architect's spec assumed sanitizeForPrompt neutralises injected text; it only strips six marker words at line start. Pushed repository text needs framing as data, a shape rule for commands, and a unicode strip.
+  - A baseline script written before a shape change silently measures nothing after it (it read removed keys); review the measuring tool with the change it measures.
+verification:
+  status: pass
+  details:
+    typecheck: exit 0
+    suites: purpose-core 70, premise-core 179, sentinel 9, paradigm-mcp 1276, paradigm 1769 passed (7 skipped), run one at a time after a full rebuild
+    generate_hooks_check: up to date
+    purpose_parse: 95 files, 0 unparseable
+    not_verified: Windows Git Bash; a live Claude session with the built hook; the full 8.5 baseline re-run
+tags:
+  - ledger
+  - ripple
+  - hooks
+  - notebooks
+  - 8.5.0
+  - arc
+  - paradigm-evolution
+linked_tasks:
+  - T-2026-12-21-002
+  - T-2026-12-21-003
+  - T-2026-12-21-004
+linked_commits:
+  - 8b8350f5c
+  - fb80037ed
+  - 00a498d09
+git_context:
+  ref: 00a498d09d2e78cc78397bad542907ff289438dc
+  branch: feat/ledger-trust-8.5
+  dirty: true

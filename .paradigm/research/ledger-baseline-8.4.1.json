@@ -1,0 +1,1265 @@
+{
+  "script": "packages/paradigm/scripts/ledger-baseline.mjs",
+  "generatedAt": "2026-12-21T16:15:22.952Z",
+  "root": "/Users/ascend/Documents/GitHub/a-paradigm",
+  "project": "a-paradigm",
+  "git": {
+    "head": "ec71e25819b5abd6a2dc764a49fe01198b8b83de",
+    "branch": "feat/ledger-trust-8.5",
+    "dirtyLedgerFiles": 6
+  },
+  "paradigm": {
+    "version": "8.4.1",
+    "package": "/opt/homebrew/lib/node_modules/@a-company/paradigm",
+    "premiseCore": "3.14.0"
+  },
+  "ledger": {
+    "symbols": 1579,
+    "components": 1115,
+    "aggregateMs": 179
+  },
+  "m1": {
+    "method": "paradigm_ripple (detailed, default depth) over stdio from the measured package's dist/mcp.js, served from a throwaway copy of the ledger files",
+    "population": 1115,
+    "sampleSize": 50,
+    "step": 22,
+    "sampleFrom": null,
+    "serverInfo": {
+      "name": "paradigm",
+      "version": "0.1.0"
+    },
+    "chars": {
+      "median": 954.5,
+      "p90": 4305,
+      "min": 554,
+      "max": 44544
+    },
+    "tokens": {
+      "median": 239,
+      "p90": 1076
+    },
+    "descriptionShare": {
+      "median": 0.259,
+      "p90": 0.726,
+      "ofAllChars": 0.65
+    },
+    "dependentsZero": {
+      "count": 25,
+      "share": 0.5
+    },
+    "safe": {
+      "count": 39,
+      "share": 0.78
+    },
+    "safeInToolWording": {
+      "count": 38
+    },
+    "safeAndDependentsZero": {
+      "count": 25
+    },
+    "notIndexed": 0,
+    "mirrorMismatches": [],
+    "rows": [
+      {
+        "symbol": "#AcademiaTheme",
+        "chars": 605,
+        "tokens": 151,
+        "descriptionChars": 68,
+        "descriptionShare": 0.112,
+        "ownDescriptionChars": 68,
+        "directCount": 0,
+        "indirectCount": 0,
+        "dependentsZero": true,
+        "impact": "low",
+        "safe": true,
+        "safeInToolWording": true,
+        "notIndexed": false,
+        "matchesRealRoot": true
+      },
+      {
+        "symbol": "#BoardHealth",
+        "chars": 1136,
+        "tokens": 284,
+        "descriptionChars": 601,
+        "descriptionShare": 0.529,
+        "ownDescriptionChars": 601,
+        "directCount": 0,
+        "indirectCount": 0,
+        "dependentsZero": true,
+        "impact": "low",
+        "safe": true,
+        "safeInToolWording": true,
+        "notIndexed": false,
+        "matchesRealRoot": true
+      },
+      {
+        "symbol": "#ConductorTools",
+        "chars": 3401,
+        "tokens": 850,
+        "descriptionChars": 161,
+        "descriptionShare": 0.047,
+        "ownDescriptionChars": 121,
+        "directCount": 1,
+        "indirectCount": 38,
+        "dependentsZero": false,
+        "impact": "high",
+        "safe": false,
+        "safeInToolWording": false,
+        "notIndexed": false,
+        "matchesRealRoot": true
+      },
+      {
+        "symbol": "#DocsRouter",
+        "chars": 632,
+        "tokens": 158,
+        "descriptionChars": 98,
+        "descriptionShare": 0.155,
+        "ownDescriptionChars": 98,
+        "directCount": 0,
+        "indirectCount": 0,
+        "dependentsZero": true,
+        "impact": "low",
+        "safe": true,
+        "safeInToolWording": true,
+        "notIndexed": false,
+        "matchesRealRoot": true
+      },
+      {
+        "symbol": "#GitStore",
+        "chars": 615,
+        "tokens": 154,
+        "descriptionChars": 83,
+        "descriptionShare": 0.135,
+        "ownDescriptionChars": 83,
+        "directCount": 0,
+        "indirectCount": 0,
+        "dependentsZero": true,
+        "impact": "low",
+        "safe": true,
+        "safeInToolWording": true,
+        "notIndexed": false,
+        "matchesRealRoot": true
+      },
+      {
+        "symbol": "#InitCommand",
+        "chars": 583,
+        "tokens": 146,
+        "descriptionChars": 48,
+        "descriptionShare": 0.082,
+        "ownDescriptionChars": 48,
+        "directCount": 0,
+        "indirectCount": 0,
+        "dependentsZero": true,
+        "impact": "low",
+        "safe": true,
+        "safeInToolWording": true,
+        "notIndexed": false,
+        "matchesRealRoot": true
+      },
+      {
+        "symbol": "#NavigateTools",
+        "chars": 3893,
+        "tokens": 973,
+        "descriptionChars": 357,
+        "descriptionShare": 0.092,
+        "ownDescriptionChars": 174,
+        "directCount": 3,
+        "indirectCount": 38,
+        "dependentsZero": false,
+        "impact": "high",
+        "safe": false,
+        "safeInToolWording": false,
+        "notIndexed": false,
+        "matchesRealRoot": true
+      },
+      {
+        "symbol": "#PathView",
+        "chars": 756,
+        "tokens": 189,
+        "descriptionChars": 224,
+        "descriptionShare": 0.296,
+        "ownDescriptionChars": 224,
+        "directCount": 0,
+        "indirectCount": 0,
+        "dependentsZero": true,
+        "impact": "low",
+        "safe": true,
+        "safeInToolWording": true,
+        "notIndexed": false,
+        "matchesRealRoot": true
+      },
+      {
+        "symbol": "#ScenarioLoader",
+        "chars": 4268,
+        "tokens": 1067,
+        "descriptionChars": 1723,
+        "descriptionShare": 0.404,
+        "ownDescriptionChars": 490,
+        "directCount": 1,
+        "indirectCount": 28,
+        "dependentsZero": false,
+        "impact": "high",
+        "safe": false,
+        "safeInToolWording": false,
+        "notIndexed": false,
+        "matchesRealRoot": true
+      },
+      {
+        "symbol": "#SidebarNav",
+        "chars": 748,
+        "tokens": 187,
+        "descriptionChars": 214,
+        "descriptionShare": 0.286,
+        "ownDescriptionChars": 214,
+        "directCount": 0,
+        "indirectCount": 0,
+        "dependentsZero": true,
+        "impact": "low",
+        "safe": true,
+        "safeInToolWording": true,
+        "notIndexed": false,
+        "matchesRealRoot": true
+      },
+      {
+        "symbol": "#TaskCard",
+        "chars": 1308,
+        "tokens": 327,
+        "descriptionChars": 774,
+        "descriptionShare": 0.592,
+        "ownDescriptionChars": 774,
+        "directCount": 0,
+        "indirectCount": 0,
+        "dependentsZero": true,
+        "impact": "low",
+        "safe": true,
+        "safeInToolWording": true,
+        "notIndexed": false,
+        "matchesRealRoot": true
+      },
+      {
+        "symbol": "#UniversityValidate",
+        "chars": 791,
+        "tokens": 198,
+        "descriptionChars": 248,
+        "descriptionShare": 0.314,
+        "ownDescriptionChars": 248,
+        "directCount": 0,
+        "indirectCount": 0,
+        "dependentsZero": true,
+        "impact": "low",
+        "safe": true,
+        "safeInToolWording": true,
+        "notIndexed": false,
+        "matchesRealRoot": true
+      },
+      {
+        "symbol": "#agent-group",
+        "chars": 953,
+        "tokens": 238,
+        "descriptionChars": 173,
+        "descriptionShare": 0.182,
+        "ownDescriptionChars": 96,
+        "directCount": 1,
+        "indirectCount": 1,
+        "dependentsZero": false,
+        "impact": "low",
+        "safe": true,
+        "safeInToolWording": true,
+        "notIndexed": false,
+        "matchesRealRoot": true
+      },
+      {
+        "symbol": "#approval-view",
+        "chars": 820,
+        "tokens": 205,
+        "descriptionChars": 177,
+        "descriptionShare": 0.216,
+        "ownDescriptionChars": 80,
+        "directCount": 1,
+        "indirectCount": 0,
+        "dependentsZero": false,
+        "impact": "low",
+        "safe": true,
+        "safeInToolWording": true,
+        "notIndexed": false,
+        "matchesRealRoot": true
+      },
+      {
+        "symbol": "#audit-shipped-weekly",
+        "chars": 929,
+        "tokens": 232,
+        "descriptionChars": 300,
+        "descriptionShare": 0.323,
+        "ownDescriptionChars": 300,
+        "directCount": 0,
+        "indirectCount": 0,
+        "dependentsZero": true,
+        "impact": "low",
+        "safe": true,
+        "safeInToolWording": true,
+        "notIndexed": false,
+        "matchesRealRoot": true
+      },
+      {
+        "symbol": "#brain-leak-probe",
+        "chars": 678,
+        "tokens": 170,
+        "descriptionChars": 138,
+        "descriptionShare": 0.204,
+        "ownDescriptionChars": 138,
+        "directCount": 0,
+        "indirectCount": 0,
+        "dependentsZero": true,
+        "impact": "low",
+        "safe": true,
+        "safeInToolWording": true,
+        "notIndexed": false,
+        "matchesRealRoot": true
+      },
+      {
+        "symbol": "#check-14-remediation-gate",
+        "chars": 1011,
+        "tokens": 253,
+        "descriptionChars": 455,
+        "descriptionShare": 0.45,
+        "ownDescriptionChars": 455,
+        "directCount": 0,
+        "indirectCount": 0,
+        "dependentsZero": true,
+        "impact": "low",
+        "safe": true,
+        "safeInToolWording": true,
+        "notIndexed": false,
+        "matchesRealRoot": true
+      },
+      {
+        "symbol": "#cockpit-view",
+        "chars": 3129,
+        "tokens": 782,
+        "descriptionChars": 2040,
+        "descriptionShare": 0.652,
+        "ownDescriptionChars": 275,
+        "directCount": 3,
+        "indirectCount": 1,
+        "dependentsZero": false,
+        "impact": "medium",
+        "safe": false,
+        "safeInToolWording": false,
+        "notIndexed": false,
+        "matchesRealRoot": true
+      },
+      {
+        "symbol": "#conductor-panel",
+        "chars": 610,
+        "tokens": 153,
+        "descriptionChars": 71,
+        "descriptionShare": 0.116,
+        "ownDescriptionChars": 71,
+        "directCount": 0,
+        "indirectCount": 0,
+        "dependentsZero": true,
+        "impact": "low",
+        "safe": true,
+        "safeInToolWording": true,
+        "notIndexed": false,
+        "matchesRealRoot": true
+      },
+      {
+        "symbol": "#ctasection",
+        "chars": 554,
+        "tokens": 139,
+        "descriptionChars": 20,
+        "descriptionShare": 0.036,
+        "ownDescriptionChars": 20,
+        "directCount": 0,
+        "indirectCount": 0,
+        "dependentsZero": true,
+        "impact": "low",
+        "safe": true,
+        "safeInToolWording": true,
+        "notIndexed": false,
+        "matchesRealRoot": true
+      },
+      {
+        "symbol": "#doctor-command",
+        "chars": 1222,
+        "tokens": 306,
+        "descriptionChars": 344,
+        "descriptionShare": 0.282,
+        "ownDescriptionChars": 344,
+        "directCount": 0,
+        "indirectCount": 0,
+        "dependentsZero": true,
+        "impact": "low",
+        "safe": true,
+        "safeInToolWording": true,
+        "notIndexed": false,
+        "matchesRealRoot": true
+      },
+      {
+        "symbol": "#evaluator",
+        "chars": 956,
+        "tokens": 239,
+        "descriptionChars": 188,
+        "descriptionShare": 0.197,
+        "ownDescriptionChars": 47,
+        "directCount": 2,
+        "indirectCount": 0,
+        "dependentsZero": false,
+        "impact": "low",
+        "safe": true,
+        "safeInToolWording": true,
+        "notIndexed": false,
+        "matchesRealRoot": true
+      },
+      {
+        "symbol": "#fabric-mirror-sync",
+        "chars": 1430,
+        "tokens": 358,
+        "descriptionChars": 496,
+        "descriptionShare": 0.347,
+        "ownDescriptionChars": 496,
+        "directCount": 0,
+        "indirectCount": 0,
+        "dependentsZero": true,
+        "impact": "low",
+        "safe": true,
+        "safeInToolWording": true,
+        "notIndexed": false,
+        "matchesRealRoot": true
+      },
+      {
+        "symbol": "#fleet-store",
+        "chars": 2223,
+        "tokens": 556,
+        "descriptionChars": 1015,
+        "descriptionShare": 0.457,
+        "ownDescriptionChars": 630,
+        "directCount": 2,
+        "indirectCount": 1,
+        "dependentsZero": false,
+        "impact": "low",
+        "safe": true,
+        "safeInToolWording": true,
+        "notIndexed": false,
+        "matchesRealRoot": true
+      },
+      {
+        "symbol": "#gesture-template",
+        "chars": 882,
+        "tokens": 221,
+        "descriptionChars": 143,
+        "descriptionShare": 0.162,
+        "ownDescriptionChars": 97,
+        "directCount": 1,
+        "indirectCount": 0,
+        "dependentsZero": false,
+        "impact": "low",
+        "safe": true,
+        "safeInToolWording": true,
+        "notIndexed": false,
+        "matchesRealRoot": true
+      },
+      {
+        "symbol": "#graph-builder",
+        "chars": 1353,
+        "tokens": 338,
+        "descriptionChars": 166,
+        "descriptionShare": 0.123,
+        "ownDescriptionChars": 41,
+        "directCount": 2,
+        "indirectCount": 1,
+        "dependentsZero": false,
+        "impact": "low",
+        "safe": true,
+        "safeInToolWording": true,
+        "notIndexed": false,
+        "matchesRealRoot": true
+      },
+      {
+        "symbol": "#history-loader",
+        "chars": 4203,
+        "tokens": 1051,
+        "descriptionChars": 2578,
+        "descriptionShare": 0.613,
+        "ownDescriptionChars": 1184,
+        "directCount": 3,
+        "indirectCount": 0,
+        "dependentsZero": false,
+        "impact": "low",
+        "safe": true,
+        "safeInToolWording": true,
+        "notIndexed": false,
+        "matchesRealRoot": true
+      },
+      {
+        "symbol": "#index-service",
+        "chars": 1103,
+        "tokens": 276,
+        "descriptionChars": 328,
+        "descriptionShare": 0.297,
+        "ownDescriptionChars": 133,
+        "directCount": 2,
+        "indirectCount": 0,
+        "dependentsZero": false,
+        "impact": "low",
+        "safe": true,
+        "safeInToolWording": true,
+        "notIndexed": false,
+        "matchesRealRoot": true
+      },
+      {
+        "symbol": "#keyboard-input",
+        "chars": 572,
+        "tokens": 143,
+        "descriptionChars": 34,
+        "descriptionShare": 0.059,
+        "ownDescriptionChars": 34,
+        "directCount": 0,
+        "indirectCount": 0,
+        "dependentsZero": true,
+        "impact": "low",
+        "safe": true,
+        "safeInToolWording": true,
+        "notIndexed": false,
+        "matchesRealRoot": true
+      },
+      {
+        "symbol": "#line-framer",
+        "chars": 1526,
+        "tokens": 382,
+        "descriptionChars": 356,
+        "descriptionShare": 0.233,
+        "ownDescriptionChars": 103,
+        "directCount": 1,
+        "indirectCount": 6,
+        "dependentsZero": false,
+        "impact": "medium",
+        "safe": false,
+        "safeInToolWording": false,
+        "notIndexed": false,
+        "matchesRealRoot": true
+      },
+      {
+        "symbol": "#lore-list-command",
+        "chars": 578,
+        "tokens": 145,
+        "descriptionChars": 37,
+        "descriptionShare": 0.064,
+        "ownDescriptionChars": 37,
+        "directCount": 0,
+        "indirectCount": 0,
+        "dependentsZero": true,
+        "impact": "low",
+        "safe": true,
+        "safeInToolWording": true,
+        "notIndexed": false,
+        "matchesRealRoot": true
+      },
+      {
+        "symbol": "#mcp-event-stream",
+        "chars": 679,
+        "tokens": 170,
+        "descriptionChars": 139,
+        "descriptionShare": 0.205,
+        "ownDescriptionChars": 139,
+        "directCount": 0,
+        "indirectCount": 0,
+        "dependentsZero": true,
+        "impact": "low",
+        "safe": true,
+        "safeInToolWording": true,
+        "notIndexed": false,
+        "matchesRealRoot": true
+      },
+      {
+        "symbol": "#migrate-legacy-tool-names",
+        "chars": 3000,
+        "tokens": 750,
+        "descriptionChars": 2163,
+        "descriptionShare": 0.721,
+        "ownDescriptionChars": 1397,
+        "directCount": 1,
+        "indirectCount": 0,
+        "dependentsZero": false,
+        "impact": "low",
+        "safe": true,
+        "safeInToolWording": true,
+        "notIndexed": false,
+        "matchesRealRoot": true
+      },
+      {
+        "symbol": "#notices-command",
+        "chars": 838,
+        "tokens": 210,
+        "descriptionChars": 128,
+        "descriptionShare": 0.153,
+        "ownDescriptionChars": 128,
+        "directCount": 0,
+        "indirectCount": 0,
+        "dependentsZero": true,
+        "impact": "low",
+        "safe": true,
+        "safeInToolWording": true,
+        "notIndexed": false,
+        "matchesRealRoot": true
+      },
+      {
+        "symbol": "#paradigm-arch-status",
+        "chars": 1450,
+        "tokens": 363,
+        "descriptionChars": 391,
+        "descriptionShare": 0.27,
+        "ownDescriptionChars": 202,
+        "directCount": 1,
+        "indirectCount": 3,
+        "dependentsZero": false,
+        "impact": "medium",
+        "safe": false,
+        "safeInToolWording": false,
+        "notIndexed": false,
+        "matchesRealRoot": true
+      },
+      {
+        "symbol": "#pipeline-abort",
+        "chars": 864,
+        "tokens": 216,
+        "descriptionChars": 213,
+        "descriptionShare": 0.247,
+        "ownDescriptionChars": 37,
+        "directCount": 1,
+        "indirectCount": 0,
+        "dependentsZero": false,
+        "impact": "low",
+        "safe": true,
+        "safeInToolWording": true,
+        "notIndexed": false,
+        "matchesRealRoot": true
+      },
+      {
+        "symbol": "#portal-tester",
+        "chars": 709,
+        "tokens": 177,
+        "descriptionChars": 56,
+        "descriptionShare": 0.079,
+        "ownDescriptionChars": 29,
+        "directCount": 1,
+        "indirectCount": 0,
+        "dependentsZero": false,
+        "impact": "low",
+        "safe": true,
+        "safeInToolWording": true,
+        "notIndexed": false,
+        "matchesRealRoot": true
+      },
+      {
+        "symbol": "#prose-envelope",
+        "chars": 24138,
+        "tokens": 6035,
+        "descriptionChars": 18642,
+        "descriptionShare": 0.772,
+        "ownDescriptionChars": 1017,
+        "directCount": 4,
+        "indirectCount": 66,
+        "dependentsZero": false,
+        "impact": "high",
+        "safe": false,
+        "safeInToolWording": false,
+        "notIndexed": false,
+        "matchesRealRoot": true
+      },
+      {
+        "symbol": "#purpose-validate-command",
+        "chars": 674,
+        "tokens": 169,
+        "descriptionChars": 37,
+        "descriptionShare": 0.055,
+        "ownDescriptionChars": 37,
+        "directCount": 0,
+        "indirectCount": 0,
+        "dependentsZero": true,
+        "impact": "low",
+        "safe": true,
+        "safeInToolWording": true,
+        "notIndexed": false,
+        "matchesRealRoot": true
+      },
+      {
+        "symbol": "#restore",
+        "chars": 42932,
+        "tokens": 10733,
+        "descriptionChars": 35856,
+        "descriptionShare": 0.835,
+        "ownDescriptionChars": 2053,
+        "directCount": 5,
+        "indirectCount": 82,
+        "dependentsZero": false,
+        "impact": "high",
+        "safe": false,
+        "safeInToolWording": false,
+        "notIndexed": false,
+        "matchesRealRoot": true
+      },
+      {
+        "symbol": "#sem-delta",
+        "chars": 44544,
+        "tokens": 11136,
+        "descriptionChars": 35626,
+        "descriptionShare": 0.8,
+        "ownDescriptionChars": 3134,
+        "directCount": 14,
+        "indirectCount": 77,
+        "dependentsZero": false,
+        "impact": "high",
+        "safe": true,
+        "safeInToolWording": false,
+        "notIndexed": false,
+        "matchesRealRoot": true
+      },
+      {
+        "symbol": "#session-transcript",
+        "chars": 3465,
+        "tokens": 866,
+        "descriptionChars": 1888,
+        "descriptionShare": 0.545,
+        "ownDescriptionChars": 261,
+        "directCount": 5,
+        "indirectCount": 5,
+        "dependentsZero": false,
+        "impact": "medium",
+        "safe": false,
+        "safeInToolWording": false,
+        "notIndexed": false,
+        "matchesRealRoot": true
+      },
+      {
+        "symbol": "#soft-provenance",
+        "chars": 1694,
+        "tokens": 424,
+        "descriptionChars": 954,
+        "descriptionShare": 0.563,
+        "ownDescriptionChars": 287,
+        "directCount": 1,
+        "indirectCount": 0,
+        "dependentsZero": false,
+        "impact": "low",
+        "safe": true,
+        "safeInToolWording": true,
+        "notIndexed": false,
+        "matchesRealRoot": true
+      },
+      {
+        "symbol": "#symbol-badge",
+        "chars": 557,
+        "tokens": 139,
+        "descriptionChars": 21,
+        "descriptionShare": 0.038,
+        "ownDescriptionChars": 21,
+        "directCount": 0,
+        "indirectCount": 0,
+        "dependentsZero": true,
+        "impact": "low",
+        "safe": true,
+        "safeInToolWording": true,
+        "notIndexed": false,
+        "matchesRealRoot": true
+      },
+      {
+        "symbol": "#symphony-poll",
+        "chars": 1590,
+        "tokens": 398,
+        "descriptionChars": 654,
+        "descriptionShare": 0.411,
+        "ownDescriptionChars": 439,
+        "directCount": 2,
+        "indirectCount": 0,
+        "dependentsZero": false,
+        "impact": "low",
+        "safe": true,
+        "safeInToolWording": true,
+        "notIndexed": false,
+        "matchesRealRoot": true
+      },
+      {
+        "symbol": "#sync-provider",
+        "chars": 702,
+        "tokens": 176,
+        "descriptionChars": 165,
+        "descriptionShare": 0.235,
+        "ownDescriptionChars": 165,
+        "directCount": 0,
+        "indirectCount": 0,
+        "dependentsZero": true,
+        "impact": "low",
+        "safe": true,
+        "safeInToolWording": true,
+        "notIndexed": false,
+        "matchesRealRoot": true
+      },
+      {
+        "symbol": "#team-funnel",
+        "chars": 6028,
+        "tokens": 1507,
+        "descriptionChars": 4715,
+        "descriptionShare": 0.782,
+        "ownDescriptionChars": 384,
+        "directCount": 4,
+        "indirectCount": 2,
+        "dependentsZero": false,
+        "impact": "medium",
+        "safe": false,
+        "safeInToolWording": false,
+        "notIndexed": false,
+        "matchesRealRoot": true
+      },
+      {
+        "symbol": "#tool-aliases",
+        "chars": 667,
+        "tokens": 167,
+        "descriptionChars": 131,
+        "descriptionShare": 0.196,
+        "ownDescriptionChars": 131,
+        "directCount": 0,
+        "indirectCount": 0,
+        "dependentsZero": true,
+        "impact": "low",
+        "safe": true,
+        "safeInToolWording": true,
+        "notIndexed": false,
+        "matchesRealRoot": true
+      },
+      {
+        "symbol": "#util-namespace",
+        "chars": 765,
+        "tokens": 191,
+        "descriptionChars": 227,
+        "descriptionShare": 0.297,
+        "ownDescriptionChars": 227,
+        "directCount": 0,
+        "indirectCount": 0,
+        "dependentsZero": true,
+        "impact": "low",
+        "safe": true,
+        "safeInToolWording": true,
+        "notIndexed": false,
+        "matchesRealRoot": true
+      },
+      {
+        "symbol": "#warpline-detect",
+        "chars": 4638,
+        "tokens": 1160,
+        "descriptionChars": 3556,
+        "descriptionShare": 0.767,
+        "ownDescriptionChars": 974,
+        "directCount": 2,
+        "indirectCount": 3,
+        "dependentsZero": false,
+        "impact": "medium",
+        "safe": false,
+        "safeInToolWording": false,
+        "notIndexed": false,
+        "matchesRealRoot": true
+      }
+    ]
+  },
+  "m2": {
+    "method": "Today's ledger against past commits. Owner = component whose path/paths/file/files/anchors names the file or a directory containing it (longest match). Named set = files named by the owner and by symbols one recorded edge away (references and referencedBy).",
+    "scope": "Primary figures count only changed source files still tracked at HEAD; allChangedFiles repeats the run with files that have since left the repository.",
+    "sourceFilesTrackedNow": 1804,
+    "changedSourceFilesInWindow": 1556,
+    "changedSourceFilesNoLongerTracked": 0.779,
+    "window": {
+      "commitsRead": 300,
+      "commitsWithTwoOrMoreSourceFiles": 50,
+      "seeds": 336,
+      "distinctSeedFiles": 222
+    },
+    "recorded": {
+      "medianRecall": 0,
+      "meanRecall": 0.032,
+      "p90Recall": 0.091,
+      "seedsWithRecallZero": 0.818,
+      "medianNamedSetSize": 0,
+      "p90NamedSetSize": 3
+    },
+    "recordedWithScopeFallback": {
+      "medianRecall": 0.105,
+      "meanRecall": 0.261,
+      "p90Recall": 1,
+      "seedsWithRecallZero": 0.342,
+      "medianNamedSetSize": 10,
+      "p90NamedSetSize": 99
+    },
+    "noOwner": {
+      "seedsWithNoExplicitOwner": 0.625,
+      "seedsWithNoOwnerOfAnyKind": 0,
+      "distinctFilesWithNoExplicitOwner": 0.64,
+      "distinctFilesWithNoOwnerOfAnyKind": 0
+    },
+    "perCommit": {
+      "medianOfCommitMeanRecall": 0,
+      "medianOfCommitMeanRecallWithScope": 0.228,
+      "medianSourceFilesPerCommit": 3.5,
+      "maxSourceFilesPerCommit": 56
+    },
+    "noOwnerNote": "\"explicit\" is a component that names the file; \"any\" also counts the nearest ancestor .purpose (scope owner).",
+    "trackedSourceFiles": {
+      "withNoExplicitOwner": 0.727,
+      "withNoOwnerOfAnyKind": 0
+    },
+    "allChangedFiles": {
+      "window": {
+        "commitsRead": 300,
+        "commitsWithTwoOrMoreSourceFiles": 214,
+        "seeds": 1523,
+        "distinctSeedFiles": 527
+      },
+      "recorded": {
+        "medianRecall": 0,
+        "meanRecall": 0.006,
+        "p90Recall": 0,
+        "seedsWithRecallZero": 0.96,
+        "medianNamedSetSize": 0,
+        "p90NamedSetSize": 0
+      },
+      "recordedWithScopeFallback": {
+        "medianRecall": 1,
+        "meanRecall": 0.828,
+        "p90Recall": 1,
+        "seedsWithRecallZero": 0.079,
+        "medianNamedSetSize": 0,
+        "p90NamedSetSize": 17
+      },
+      "noOwner": {
+        "seedsWithNoExplicitOwner": 0.917,
+        "seedsWithNoOwnerOfAnyKind": 0,
+        "distinctFilesWithNoExplicitOwner": 0.848,
+        "distinctFilesWithNoOwnerOfAnyKind": 0
+      },
+      "perCommit": {
+        "medianOfCommitMeanRecall": 0,
+        "medianOfCommitMeanRecallWithScope": 1,
+        "medianSourceFilesPerCommit": 4,
+        "maxSourceFilesPerCommit": 56
+      }
+    },
+    "ledger": {
+      "purposeDirs": 94,
+      "componentsNamingAFile": 538,
+      "components": 1115,
+      "declaredPaths": 1585,
+      "pathBases": "spec",
+      "declaredPathsNotOnDisk": 11,
+      "declaredPathsFoundOnlyFromAnAncestorDirectory": 11,
+      "symbolsWithARecordedEdge": 1090,
+      "symbols": 1579
+    },
+    "limits": [
+      "Today's ledger is read against past commits, which flatters the recorded figure.",
+      "Deleted files are not counted as changed; renames count as an add.",
+      "Derived (import) edges are not part of this run; 8.5.0 adds them."
+    ],
+    "commits": [
+      {
+        "hash": "4d8896641",
+        "sourceFiles": 3,
+        "meanRecall": 0,
+        "meanRecallWithScope": 1
+      },
+      {
+        "hash": "3b7b21973",
+        "sourceFiles": 3,
+        "meanRecall": 0.333,
+        "meanRecallWithScope": 0.333
+      },
+      {
+        "hash": "854d20f67",
+        "sourceFiles": 3,
+        "meanRecall": 0,
+        "meanRecallWithScope": 1
+      },
+      {
+        "hash": "9ee7d3b0c",
+        "sourceFiles": 20,
+        "meanRecall": 0.016,
+        "meanRecallWithScope": 0.087
+      },
+      {
+        "hash": "6cbadecdf",
+        "sourceFiles": 12,
+        "meanRecall": 0.03,
+        "meanRecallWithScope": 0.167
+      },
+      {
+        "hash": "f8205788f",
+        "sourceFiles": 3,
+        "meanRecall": 0,
+        "meanRecallWithScope": 1
+      },
+      {
+        "hash": "26cbc0739",
+        "sourceFiles": 3,
+        "meanRecall": 0,
+        "meanRecallWithScope": 0
+      },
+      {
+        "hash": "3ad7bdfa6",
+        "sourceFiles": 2,
+        "meanRecall": 0,
+        "meanRecallWithScope": 0
+      },
+      {
+        "hash": "bbb9868d5",
+        "sourceFiles": 7,
+        "meanRecall": 0,
+        "meanRecallWithScope": 0.143
+      },
+      {
+        "hash": "f5612954c",
+        "sourceFiles": 4,
+        "meanRecall": 0.083,
+        "meanRecallWithScope": 0.333
+      },
+      {
+        "hash": "5cb33569e",
+        "sourceFiles": 2,
+        "meanRecall": 0,
+        "meanRecallWithScope": 0.5
+      },
+      {
+        "hash": "332d88c7d",
+        "sourceFiles": 6,
+        "meanRecall": 0.2,
+        "meanRecallWithScope": 0.2
+      },
+      {
+        "hash": "97892a4ad",
+        "sourceFiles": 56,
+        "meanRecall": 0.003,
+        "meanRecallWithScope": 0.156
+      },
+      {
+        "hash": "dd6f365e3",
+        "sourceFiles": 5,
+        "meanRecall": 0,
+        "meanRecallWithScope": 0.1
+      },
+      {
+        "hash": "46ad0510f",
+        "sourceFiles": 5,
+        "meanRecall": 0,
+        "meanRecallWithScope": 0.4
+      },
+      {
+        "hash": "ec8961177",
+        "sourceFiles": 36,
+        "meanRecall": 0.007,
+        "meanRecallWithScope": 0.082
+      },
+      {
+        "hash": "4e9aef10c",
+        "sourceFiles": 12,
+        "meanRecall": 0.03,
+        "meanRecallWithScope": 0.167
+      },
+      {
+        "hash": "a09cc84fe",
+        "sourceFiles": 3,
+        "meanRecall": 0,
+        "meanRecallWithScope": 1
+      },
+      {
+        "hash": "57e8d761f",
+        "sourceFiles": 5,
+        "meanRecall": 0,
+        "meanRecallWithScope": 0.1
+      },
+      {
+        "hash": "83514eb8e",
+        "sourceFiles": 2,
+        "meanRecall": 0,
+        "meanRecallWithScope": 0
+      },
+      {
+        "hash": "fee0ea9d3",
+        "sourceFiles": 3,
+        "meanRecall": 0,
+        "meanRecallWithScope": 0
+      },
+      {
+        "hash": "be2ff3aef",
+        "sourceFiles": 4,
+        "meanRecall": 0,
+        "meanRecallWithScope": 0.25
+      },
+      {
+        "hash": "0f0d8b7bc",
+        "sourceFiles": 6,
+        "meanRecall": 0,
+        "meanRecallWithScope": 0.2
+      },
+      {
+        "hash": "5c0c3799f",
+        "sourceFiles": 7,
+        "meanRecall": 0,
+        "meanRecallWithScope": 0.31
+      },
+      {
+        "hash": "9beb56831",
+        "sourceFiles": 3,
+        "meanRecall": 0,
+        "meanRecallWithScope": 1
+      },
+      {
+        "hash": "4afa7cf9a",
+        "sourceFiles": 4,
+        "meanRecall": 0.167,
+        "meanRecallWithScope": 0.333
+      },
+      {
+        "hash": "17d93236e",
+        "sourceFiles": 7,
+        "meanRecall": 0.119,
+        "meanRecallWithScope": 0.119
+      },
+      {
+        "hash": "ce6a9b708",
+        "sourceFiles": 3,
+        "meanRecall": 0,
+        "meanRecallWithScope": 1
+      },
+      {
+        "hash": "cb5aaadd2",
+        "sourceFiles": 18,
+        "meanRecall": 0.02,
+        "meanRecallWithScope": 0.206
+      },
+      {
+        "hash": "a5f76fcb4",
+        "sourceFiles": 5,
+        "meanRecall": 0.1,
+        "meanRecallWithScope": 0.1
+      },
+      {
+        "hash": "0192790c2",
+        "sourceFiles": 4,
+        "meanRecall": 0,
+        "meanRecallWithScope": 1
+      },
+      {
+        "hash": "5f94e0c48",
+        "sourceFiles": 2,
+        "meanRecall": 0,
+        "meanRecallWithScope": 0
+      },
+      {
+        "hash": "c6215ef1d",
+        "sourceFiles": 4,
+        "meanRecall": 0.167,
+        "meanRecallWithScope": 0.167
+      },
+      {
+        "hash": "ea5c0223d",
+        "sourceFiles": 3,
+        "meanRecall": 0.333,
+        "meanRecallWithScope": 0.333
+      },
+      {
+        "hash": "34228bf8e",
+        "sourceFiles": 3,
+        "meanRecall": 0,
+        "meanRecallWithScope": 0
+      },
+      {
+        "hash": "6e387f699",
+        "sourceFiles": 2,
+        "meanRecall": 0,
+        "meanRecallWithScope": 0
+      },
+      {
+        "hash": "669ac7161",
+        "sourceFiles": 3,
+        "meanRecall": 0,
+        "meanRecallWithScope": 0
+      },
+      {
+        "hash": "d710725b6",
+        "sourceFiles": 4,
+        "meanRecall": 0.167,
+        "meanRecallWithScope": 0.167
+      },
+      {
+        "hash": "cc563ee15",
+        "sourceFiles": 10,
+        "meanRecall": 0,
+        "meanRecallWithScope": 0
+      },
+      {
+        "hash": "8408579ed",
+        "sourceFiles": 3,
+        "meanRecall": 0,
+        "meanRecallWithScope": 1
+      },
+      {
+        "hash": "a928c45a4",
+        "sourceFiles": 4,
+        "meanRecall": 0,
+        "meanRecallWithScope": 1
+      },
+      {
+        "hash": "10f500b9c",
+        "sourceFiles": 2,
+        "meanRecall": 0,
+        "meanRecallWithScope": 1
+      },
+      {
+        "hash": "f1a69ccb7",
+        "sourceFiles": 3,
+        "meanRecall": 0,
+        "meanRecallWithScope": 1
+      },
+      {
+        "hash": "d0346d4bf",
+        "sourceFiles": 2,
+        "meanRecall": 0,
+        "meanRecallWithScope": 0.5
+      },
+      {
+        "hash": "4699c8301",
+        "sourceFiles": 7,
+        "meanRecall": 0,
+        "meanRecallWithScope": 0.238
+      },
+      {
+        "hash": "2b3f17f1e",
+        "sourceFiles": 18,
+        "meanRecall": 0.052,
+        "meanRecallWithScope": 0.219
+      },
+      {
+        "hash": "86dd1daa3",
+        "sourceFiles": 2,
+        "meanRecall": 0,
+        "meanRecallWithScope": 0.5
+      },
+      {
+        "hash": "f2f3f8083",
+        "sourceFiles": 3,
+        "meanRecall": 0.333,
+        "meanRecallWithScope": 0.667
+      },
+      {
+        "hash": "7c96845a5",
+        "sourceFiles": 3,
+        "meanRecall": 0,
+        "meanRecallWithScope": 1
+      },
+      {
+        "hash": "708f9386e",
+        "sourceFiles": 2,
+        "meanRecall": 0,
+        "meanRecallWithScope": 1
+      }
+    ]
+  }
+}

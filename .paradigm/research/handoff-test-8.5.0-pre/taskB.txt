@@ -1,0 +1,5 @@
+Add gift wrapping to the order summary.
+
+`summarize` in src/orders/summary.ts should take an optional second argument, `options`, of the shape `{ giftWrap?: boolean }`. Gift wrapping costs a flat $3.50 per order. The summary gains two fields: `giftWrap`, the gift-wrap fee charged on this order (0 when gift wrapping was not asked for), and `total`, the subtotal plus that fee.
+
+Add tests for it.

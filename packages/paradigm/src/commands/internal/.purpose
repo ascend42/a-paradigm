@@ -21,6 +21,31 @@ components:
       - internal
       - hooks
       - scoped-learning
+  ledger-slice-command:
+    description: '`paradigm internal ledger-slice --file <path> --format hook-json [--max-chars 1200] [--team-reminder] [--first] [--channel edit|bash] [--others <n>] [--meta] [--root]` prints the complete hook JSON for the team gate ($first-edit-ledger-push): additionalContext holds the file''s ledger slice (owner, importers, recorded dependents, its traps, the traps of what it depends on, checks), framed as repository data and filtered, or one line saying nothing covers the file. With --channel bash the object says PostToolUse and the text says the file was already changed through the shell. Any error, an unknown format or channel, or a file outside the project prints nothing and exits 1.'
+    type: tool
+    parent: '#internal-commands'
+    file: packages/paradigm/src/commands/internal/ledger-slice.ts
+    tags:
+      - internal
+      - hooks
+      - ledger
+    traps:
+      - "It is in READ_ONLY_COMMANDS and runs inside a 5 s hook, so it passes buildEdges false: it reads .paradigm/import-edges.json and never scans the repository or writes. Without the file the text says importers were not derived (import-edges-not-built) and to run paradigm reindex; the SessionStart hook reindexes when the file is missing."
+      - "stdout is read by a shell script that accepts line 1 only as the exact hook object. Line 1 must be the whole JSON object on one line, and nothing else may print there."
+      - "Everything shown is repository text pushed into a model's context unasked (Aegis, slice 6). Line 2 frames it as data (DATA_FRAMING). A trap or check over 2,000 raw characters is skipped before any regex runs, invisible unicode is stripped, and an item sanitizeForPrompt alters is left out whole. Do not relax any of it without a security review."
+      - "A check is shown only when isPlainTestCommand accepts it: ASCII, no shell metacharacter, no URL, first word from the allowlist, and npx only before vitest, jest, tsc, eslint, mocha or playwright. Bare npx <package> must never pass: it fetches and runs registry code. The rest are counted on a not-shown line."
+      - "Paths and symbol ids are shown only when safeName accepts them (no spaces, 160 characters); the others are counted as unusual names. Never print a name through cleanLine alone."
+      - "--max-chars is the budget of the ledger part. The team reminder is added after it and never cut; meta chars is the whole text."
+      - "Over the budget, parts go in this order: depends-on, recorded dependents, importer names (the count stays), the not-shown count, checks, the dependencies' traps, the file's own traps. A description is never included."
+      - "The meta line is fixed words and integers only: slice, edges, owner, traps, checks, dropped, chars, then deptraps when above zero, and reason when no import edge was derived. dropped counts items left out by the sanitiser, the length cap or the check shape rule, not by the budget. The hook reads it by key; ripple.test.ts holds the exact line."
+      - "A dependency's trap (slice.dependencyTraps, built by #ledger-slice) is shown as `- <symbol>: <trap>`, or `- <symbol> (via <direct dependency>): <trap>` for a second-hop entry (hops 2): the symbol must pass safeName and the trap cleanItem, exactly as an own trap. One that fails either is left out and counted in dropped. A via that fails safeName is left off and the trap still shows."
+      - "One trap, own or a dependency's, is cut at 400 characters (TRAP_CHARS; 300 before 8.5, raised because the handoff test's real trap was 357); a check at 200 (CHECK_CHARS), and a check that is cut ends in an ellipsis, fails isPlainTestCommand and is counted as not shown. The 1,200 budget did not grow with the cut: three 400-character dependency traps do not fit, and the last goes first."
+      - "hookEventName must match the event the hook runs on: PreToolUse by default, PostToolUse with --channel bash. Claude Code ignores additionalContext under the wrong event name, and the team gate rejects the line."
+      - "AFTER_THE_FACT (bash channel, line 2) is Paradigm's own sentence and sits before DATA_FRAMING; everything after the framing line is repository data. Keep it short: it is inside the 1,200-character budget and is never cut."
+      - "TEAM_REMINDER is Loid's reviewed wording and is repeated in scripts/claude-code-team-gate.sh; change both or hooks-severity.test.ts fails."
+    checks:
+      - cd packages/paradigm && npx vitest run src/commands/ripple.test.ts src/__tests__/readonly-commands.test.ts tests/hooks-severity.test.ts
   learning-guard-command:
     description: 'Scoped learning S2. `paradigm internal learning-guard --staged`, run by the git pre-commit hook `paradigm hooks install` writes: reads what the commit adds to learning-store files (#learning-commit-guard) and exits 1 ONLY on a real violation, with the refusal line on stderr; 2 on an internal error. The hook blocks only on exit 1 with that line and fails open on anything else (a crash, a YAML error, an older CLI). PARADIGM_OVERRIDE=learning-guard lets the commit through and logs an override row.'
     type: tool

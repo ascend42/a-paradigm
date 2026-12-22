@@ -283,7 +283,7 @@ export async function handleHistoryTool(
           ...(history.shallow ? { shallow: true } : {}),
           summary:
             check.fragile.length === 0
-              ? 'All symbols are stable - safe to proceed'
+              ? 'All symbols are stable: none is fragile in the recorded history'
               : check.safe_to_modify
               ? 'Some fragile symbols detected - proceed with extra testing'
               : 'Critical fragility detected - consider deferring changes or adding extensive tests',

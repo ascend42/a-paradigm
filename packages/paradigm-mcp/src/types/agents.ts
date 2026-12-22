@@ -195,11 +195,18 @@ export interface TransferablePattern {
 // Per-Project Context
 // ────────────────────────────────────────────────────────
 
+/**
+ * Model tiers an agent may name. Mirrors AgentModel in
+ * packages/paradigm/src/core/agent-provider.ts: paradigm-mcp does not import
+ * from paradigm, so the union is repeated here. Keep the two in step.
+ */
+export type AgentModelTier = 'fable' | 'opus' | 'sonnet' | 'haiku';
+
 export interface AgentProjectContext {
   /** Areas of focus in this project */
   focus: string[];
   /** Preferred model for this project */
-  defaultModel?: 'opus' | 'sonnet' | 'haiku';
+  defaultModel?: AgentModelTier;
   /** Project-specific habits */
   habits?: string[];
   /** ISO date of last activity */

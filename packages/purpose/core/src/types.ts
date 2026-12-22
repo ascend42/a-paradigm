@@ -149,6 +149,17 @@ export interface PurposeItem {
   states?: string[];
   /** Component references (#component-name) */
   components?: string[];
+  /**
+   * What the code will not tell you and that crosses files; one sentence each.
+   * The schema does not check this key, so a loaded file may hold another
+   * shape: read it with readTrapsAndChecks, never directly.
+   */
+  traps?: string[];
+  /**
+   * Existing test files or commands that prove a change whole. Unchecked by
+   * the schema like `traps`: read it with readTrapsAndChecks.
+   */
+  checks?: string[];
 }
 
 /**

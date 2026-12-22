@@ -462,8 +462,13 @@ export function createClassroomRouter(projectDir: string, _wsContext?: PlatformW
         .map(c => {
           const entryId = c.entryId as string;
 
-          // APPLIED: every orchestration whose ref-set named this entry.
-          const applications = refs.filter(r => (r.notebookEntryIds ?? []).includes(entryId));
+          // APPLIED: every orchestration whose ref-set named this entry. An
+          // application is a delivery under an orchestrationId; a keyless row
+          // (written before the join key existed) cannot be joined to a break
+          // and is not counted.
+          const applications = refs.filter(r =>
+            typeof r.orchestrationId === 'string' && r.orchestrationId.length > 0
+            && (r.notebookEntryIds ?? []).includes(entryId));
           const appliedTimes = applications
             .map(r => r.timestamp)
             .filter((t): t is string => typeof t === 'string')

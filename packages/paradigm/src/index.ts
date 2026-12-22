@@ -724,7 +724,7 @@ teamCmd
   .command('spawn <agent> [path]')
   .description('Spawn an AI agent to work on a task')
   .requiredOption('-t, --task <task>', 'Task for the agent to perform')
-  .option('-m, --model <model>', 'Model to use: opus, sonnet, haiku')
+  .option('-m, --model <model>', 'Model to use: fable, opus, sonnet, haiku')
   .option('-p, --provider <provider>', 'Provider: auto, claude, claude-code, claude-cli, manual')
   .option('--budget <budget>', 'Budget limits (e.g., "tokens=100000,cost=2")')
   .option('--timeout <ms>', 'Timeout in milliseconds')
@@ -747,7 +747,7 @@ teamCmd
   .option('--compare', 'Run both modes and compare results')
   .option('--background', 'Run in background mode (returns immediately)')
   .option('--notify <methods>', 'Notification methods: bell,desktop,file,webhook (default: bell)')
-  .option('-m, --model <model>', 'Orchestrator model: opus, sonnet, haiku')
+  .option('-m, --model <model>', 'Orchestrator model: fable, opus, sonnet, haiku')
   .option('-p, --provider <provider>', 'Provider: auto, claude, claude-code, claude-cli, manual')
   .option('--budget <budget>', 'Budget limits (e.g., "tokens=500000,cost=5")')
   .option('--checkpoint', 'Pause for approval between agents')
@@ -942,6 +942,7 @@ program
   .description('Health check - validate Paradigm setup')
   .option('--context', 'Run only context audit checks (CLAUDE.md quality)')
   .option('--explain', 'Include human-readable gap narrations explaining each issue and how to fix it')
+  .option('--json', 'Print every check and the full ledger report as JSON')
   .action(async (options) => {
     const { doctorCommand } = await import('./commands/doctor/index.js');
     await doctorCommand(options);
@@ -1173,7 +1174,7 @@ program
 program
   .command('ripple <symbol> [path]')
   .description('Show change impact analysis for a symbol')
-  .option('-d, --depth <depth>', 'Analysis depth (default: 1)', '1')
+  .option('-d, --depth <depth>', 'Hops to follow for indirect dependents, 1 to 5 (default: 3, the same as paradigm_ripple)', '3')
   .option('--json', 'Output as JSON')
   .option('-q, --quiet', 'Suppress output')
   .action(async (symbol, path, options) => {
@@ -3164,6 +3165,23 @@ internalCmd
   .action(async (artifact: string, options) => {
     const { learnPathCommand } = await import('./commands/internal/learn-path.js');
     await learnPathCommand(artifact, options);
+  });
+
+internalCmd
+  .command('ledger-slice', { hidden: true })
+  .description('Print the first-source-edit hook JSON for a file: its ledger slice (team gate: PreToolUse on an edit, PostToolUse after a Bash write)')
+  .requiredOption('--file <path>', 'File about to be edited (root-relative or absolute)')
+  .option('--root <dir>', 'Project root (default: cwd)')
+  .option('--format <format>', 'Output format (hook-json only)', 'hook-json')
+  .option('--max-chars <n>', 'Budget for the injected text', '1200')
+  .option('--team-reminder', 'Append the team reminder line')
+  .option('--first', 'Say this is the first source edit of the session')
+  .option('--channel <channel>', 'edit (before an edit, PreToolUse) or bash (after a shell command changed the file, PostToolUse)', 'edit')
+  .option('--others <n>', 'Bash channel: how many other source files the same command changed', '0')
+  .option('--meta', 'Print a second line of counts for the hook telemetry row')
+  .action(async (options) => {
+    const { ledgerSliceCommand } = await import('./commands/internal/ledger-slice.js');
+    await ledgerSliceCommand(options);
   });
 
 // paradigm override — public CLI to clear active soft-block remediations (v6.1 Wave 3)

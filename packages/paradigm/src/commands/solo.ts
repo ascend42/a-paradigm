@@ -3,7 +3,7 @@
  *
  * Part of the team-invocation funnel (Pillar 0): bypassing orchestration is
  * allowed, but it must be a legible recorded choice, not silent drift. A solo
- * declaration satisfies the orchestration gates (prompt-gate, edit-gate, and
+ * declaration satisfies the orchestration gates (the team gate and
  * the stop hook's orchestration-required check) for the current session, and
  * appends a structured `solo-declared` event to the team-funnel telemetry.
  *
@@ -38,7 +38,7 @@ export function soloDeclare(reason: string, noteParts: string[] = []): void {
 
   const note = noteParts.join(' ').trim() || undefined;
 
-  // Session marker — read by the prompt-gate, edit-gate, and stop-hook Check 13.
+  // Session marker — read by the team gate (first source edit) and stop-hook Check 13.
   // Cleared by the stop hook on session pass.
   const marker = path.join(rootDir, '.paradigm', '.solo-declared');
   fs.writeFileSync(

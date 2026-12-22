@@ -56,6 +56,36 @@ export type { AggregateOptions } from './aggregator.js';
 export { getLiveIndex, invalidateLiveIndex, liveIndexRootCount, LIVE_INDEX_MAX_ROOTS } from './live-index.js';
 export type { LiveIndex, LiveIndexCallStats } from './live-index.js';
 
+// Import edges — #import-edges (edges derived from TS/JS imports; never part of the SymbolIndex)
+export {
+  IMPORT_EDGE_EXTENSIONS,
+  IMPORT_EDGES_FILE,
+  IMPORT_EDGE_MAX_FILE_BYTES,
+  OWNER_PATH_KEYS,
+  extractSpecifiers,
+  createImportResolver,
+  scanImportEdges,
+  readImportEdgeFile,
+  writeImportEdgeFile,
+  refreshImportEdges,
+  normalizeDeclaredPath,
+  declaredPathCandidates,
+  declaredPathsOf,
+  buildFileOwnership,
+  buildImportGraph,
+  isOwnerEdge,
+  isImportEdgeFile,
+} from './import-edges.js';
+export type {
+  ImportEdgeFile,
+  ImportEdgeFileEntry,
+  ImportEdgeScan,
+  ImportResolver,
+  ResolvedSpecifier,
+  FileOwnership,
+  ImportGraph,
+} from './import-edges.js';
+
 // Symbol Index
 export {
   createSymbolIndex,

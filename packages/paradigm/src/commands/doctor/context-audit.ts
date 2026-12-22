@@ -1043,8 +1043,8 @@ async function checkWarplineGuidance(rootDir: string): Promise<ContextAuditResul
 /**
  * options.projectFiles: the run's shared #project-files list (doctor passes its own); taken here when absent.
  */
-export async function runContextAudit(rootDir: string, options?: { quiet?: boolean; homeDir?: string; projectFiles?: ProjectFileList; isolated?: IsolatedSymbol[]; indexError?: string }): Promise<ContextAuditResult[]> {
-  const tracker = log.command('doctor:context-audit').start('Running context audit checks');
+export async function runContextAudit(rootDir: string, options?: { quiet?: boolean; /** No operation-tracker lines either (doctor --json). */ silent?: boolean; homeDir?: string; projectFiles?: ProjectFileList; isolated?: IsolatedSymbol[]; indexError?: string }): Promise<ContextAuditResult[]> {
+  const tracker = options?.silent ? null : log.command('doctor:context-audit').start('Running context audit checks');
   const results: ContextAuditResult[] = [];
   // One file list for every check that used to walk the tree itself
   const projectFiles = options?.projectFiles ?? listProjectFiles(rootDir);
@@ -1066,9 +1066,9 @@ export async function runContextAudit(rootDir: string, options?: { quiet?: boole
   const advisoryCount = results.filter(r => r.status === 'advisory').length;
 
   if (errorCount > 0) {
-    tracker.error('Context audit found issues', { errors: errorCount, warnings: warnCount, advisories: advisoryCount });
+    tracker?.error('Context audit found issues', { errors: errorCount, warnings: warnCount, advisories: advisoryCount });
   } else {
-    tracker.success('Context audit complete', { warnings: warnCount, advisories: advisoryCount });
+    tracker?.success('Context audit complete', { warnings: warnCount, advisories: advisoryCount });
   }
 
   return results;

@@ -1,0 +1,31 @@
+id: TD-2026-12-21-522
+timestamp: '2026-12-21T15:50:18.452Z'
+title: The librarian is left out of the ledger-trust version
+decision: >-
+  The next Paradigm version (trusted and delivered ledger) does not include a librarian role. Working agents keep
+  writing .purpose entries as today. A between-session compaction pass, built as the documentor refactored and not as a
+  new role, is to be specified in the version after, once the description-size report and the traps/checks fields exist.
+rationale: >-
+  A per-slice higher-model pass adds cost to every change and reverses the Stop hook's rule that the working agent
+  updates .purpose. A reason that exists only in conversation with the founder is lost if the working agent stops
+  writing entries. Compaction is a migration, and the handoff test has not yet shown that a slim ledger beats search.
+  Source: .paradigm/research/paradigm-evolution-discussion-2026-12-21.md, sections 7 and 9b.
+participants:
+  - id: founder
+    role: human
+    stance: supported
+  - id: claude
+    role: agent
+    stance: proposed
+alternatives_considered:
+  - option: Between-session compaction pass in this version
+    rejected_because: Migration risk before the handoff test has shown a slim ledger helps.
+  - option: Per-slice librarian as the only writer of entries
+    rejected_because: Highest cost per change; reverses the Stop hook rule; loses reasons that are only in conversation.
+status: active
+tags:
+  - ledger
+  - purpose
+  - librarian
+  - documentor
+  - paradigm-evolution

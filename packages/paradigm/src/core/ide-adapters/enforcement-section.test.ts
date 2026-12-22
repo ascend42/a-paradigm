@@ -150,6 +150,18 @@ describe('enforcement claim across generated files', () => {
     expect(out).not.toContain('The stop hook **BLOCKS**');
   });
 
+  it('CLAUDE.md tells a writer where a cross-file rule goes: a quoted trap on the owning component, proven by a check', () => {
+    const md = claudeAdapter.generate(filesAt());
+    const maintaining = md.slice(md.indexOf('## Maintaining Paradigm Files'), md.indexOf('### Native Memory Hygiene'));
+    const line = maintaining.split('\n').find((l) => l.includes('`traps`'));
+    expect(line).toBe(
+      '- Change makes a rule another file must respect \u2192 add it as a quoted `traps` string on the component that owns the files where someone will trip over it, and the command that proves it in `checks`. A file\'s first edit shows its traps and checks, never descriptions',
+    );
+    // always-loaded text: one line, and not in the enforcement section (which has its own length limit)
+    expect(line!.length).toBeLessThan(300);
+    expect(generateEnforcementSection(filesAt())).not.toContain('`traps`');
+  });
+
   it('no adapter claims blocking for a default project', () => {
     for (const [, adapter] of adapters) {
       const out = adapter.generate(filesAt());

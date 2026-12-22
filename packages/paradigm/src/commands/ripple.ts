@@ -1,14 +1,27 @@
 /**
  * paradigm ripple - Show change impact analysis for a symbol
- * 
- * Analyzes what would be affected if you modify a given symbol,
- * helping AI agents understand the blast radius of changes.
+ *
+ * Analyzes what would be affected if you modify a given symbol. The impact
+ * part (edge status, dependents, importers, traps, checks, review scope) is
+ * the ledger slice the MCP tool `paradigm_ripple` returns
+ * (paradigm-mcp utils/ledger-slice.ts); `--json` prints those fields plus the
+ * CLI's own (path, flow membership, test suggestion). No description is
+ * returned, and a symbol with no known edges is reported as unknown.
  */
 
+import * as fs from 'fs';
 import * as path from 'path';
 import chalk from 'chalk';
 import ora from 'ora';
 import { log } from '../utils/logger.js';
+import { out, dim, kv } from '../utils/cli-output.js';
+import {
+  buildLedgerSlice,
+  formatLedgerJson,
+  LEDGER_DEFAULT_DEPTH,
+  type LedgerSlice,
+  type LedgerSliceContext,
+} from '../../../paradigm-mcp/src/utils/ledger-slice.js';
 import {
   aggregateFromDirectory,
   buildSymbolIndex,
@@ -23,7 +36,8 @@ import {
 } from '@a-company/premise-core';
 
 export interface RippleOptions {
-  depth?: number;
+  /** Hops for indirect dependents. Commander passes the flag's string. */
+  depth?: number | string;
   json?: boolean;
   quiet?: boolean;
 }
@@ -32,8 +46,7 @@ interface RippleResult {
   symbol: string;
   type: string;
   path: string;
-  description?: string;
-  
+
   // Direct relationships
   requires: string[];      // Symbols this requires (references)
   requiredBy: string[];    // Symbols that require this (referencedBy)
@@ -97,17 +110,55 @@ export function testAnchorPath(entry: SymbolEntry): string {
 }
 
 /**
- * Suggest test path based on symbol path
+ * The test runner a package uses, read from its package.json: `vitest` or
+ * `jest` when its test script or its dependencies name one, null otherwise.
  */
-export function suggestTestPath(symbolPath: string): { testPath?: string; testCommand?: string } {
-  // Common patterns
+function testRunnerOf(packageJson: string): 'vitest' | 'jest' | null {
+  try {
+    if (fs.statSync(packageJson).size > 256 * 1024) return null;
+    const pkg = JSON.parse(fs.readFileSync(packageJson, 'utf8')) as Record<string, unknown>;
+    const scripts = (pkg.scripts ?? {}) as Record<string, unknown>;
+    const script = typeof scripts.test === 'string' ? scripts.test : '';
+    const deps = { ...(pkg.devDependencies as object | undefined), ...(pkg.dependencies as object | undefined) };
+    for (const runner of ['vitest', 'jest'] as const) {
+      if (new RegExp(`\\b${runner}\\b`).test(script) || runner in deps) return runner;
+    }
+  } catch {
+    // no package.json here, or not JSON
+  }
+  return null;
+}
+
+/**
+ * Suggest where a symbol's tests are and how to run them. The command is
+ * derived from the nearest package.json at or above the symbol's directory
+ * (inside `rootDir`): `npx vitest run <dir>` or `npx jest <dir>`, to be run
+ * from that package. With no package.json naming a known runner there is no
+ * `testCommand`, only the path pattern.
+ */
+export function suggestTestPath(symbolPath: string, rootDir?: string): { testPath?: string; testCommand?: string } {
   const dir = path.dirname(symbolPath);
-
-  // Return the test path pattern
   const testPath = `${dir}/**/*.test.{ts,tsx}`;
-  const testCommand = `npm test -- --testPathPattern="${dir}"`;
 
-  return { testPath, testCommand };
+  const root = path.resolve(rootDir ?? dir);
+  const inside = (p: string): boolean => {
+    const rel = path.relative(root, p);
+    return rel === '' || (!rel.startsWith('..') && !path.isAbsolute(rel));
+  };
+  for (let pkgDir = path.resolve(dir); inside(pkgDir); pkgDir = path.dirname(pkgDir)) {
+    const packageJson = path.join(pkgDir, 'package.json');
+    if (fs.existsSync(packageJson)) {
+      const runner = testRunnerOf(packageJson);
+      if (!runner) break;
+      const target = path.relative(pkgDir, path.resolve(dir)).split(path.sep).join('/');
+      const quoted = target ? ` "${target}"` : '';
+      const run = runner === 'vitest' ? `npx vitest run${quoted}` : `npx jest${quoted}`;
+      const from = path.relative(root, pkgDir).split(path.sep).join('/');
+      return { testPath, testCommand: from ? `cd "${from}" && ${run}` : run };
+    }
+    if (path.dirname(pkgDir) === pkgDir) break;
+  }
+  return { testPath };
 }
 
 /**
@@ -136,6 +187,7 @@ function categorize(symbols: SymbolEntry[]): {
 export function analyzeRipple(
   symbol: string,
   index: SymbolIndex,
+  rootDir?: string,
 ): { ripple?: RippleResult; candidates: string[] } {
   const { entry, candidates } = resolveSymbol(index, symbol);
   if (!entry) return { candidates: candidates.map((c) => c.symbol) };
@@ -153,14 +205,13 @@ export function analyzeRipple(
   const partOfFlows = findFlowMembership(canonical, index);
   
   // Suggest test path
-  const { testPath, testCommand } = suggestTestPath(testAnchorPath(entry));
+  const { testPath, testCommand } = suggestTestPath(testAnchorPath(entry), rootDir);
   
   const ripple: RippleResult = {
     symbol: entry.symbol,
     type: entry.type,
     path: entry.filePath,
-    description: entry.description,
-    
+
     requires: entry.references,
     requiredBy: entry.referencedBy,
     
@@ -177,9 +228,34 @@ export function analyzeRipple(
     
     partOfFlows,
     testPath,
-    testCommand,
+    ...(testCommand ? { testCommand } : {}),
   };
   return { ripple, candidates: [entry.symbol] };
+}
+
+/** What `paradigm ripple --json` prints: the ledger slice plus the CLI's own fields. */
+export type RippleJson = LedgerSlice & Omit<RippleResult, 'symbol' | 'type'>;
+
+/**
+ * The `--json` answer for a user-typed symbol: the same slice fields as the
+ * MCP tool (edgeStatus, impact, analysis, traps, checks, dependencyTraps, summary,
+ * reviewScope), then path, requires / requiredBy, flow membership and the
+ * test suggestion. `candidates` instead when the name is ambiguous or unknown.
+ */
+export function rippleJson(
+  symbol: string,
+  ctx: LedgerSliceContext,
+  options: { depth?: number } = {},
+): { answer?: RippleJson; candidates: string[] } {
+  const { ripple, candidates } = analyzeRipple(symbol, ctx.index, ctx.rootDir);
+  if (!ripple) return { candidates };
+  // `paradigm ripple` is a read-only command (#command-policy): when the import
+  // scan has not been written yet it is taken in memory, never saved.
+  const built = buildLedgerSlice(ctx, { symbol: ripple.symbol }, { depth: options.depth, buildEdges: 'memory' });
+  if (!built.ok) return { candidates: built.candidates };
+  const { symbol: _symbol, type: _type, ...cli } = ripple;
+  const { reviewScope, ...slice } = built.slice;
+  return { answer: { ...slice, ...cli, reviewScope }, candidates };
 }
 
 export async function rippleCommand(symbolArg: string, targetPath?: string, options: RippleOptions = {}) {
@@ -189,6 +265,10 @@ export async function rippleCommand(symbolArg: string, targetPath?: string, opti
   // Validate symbol format
   const parsed = parseSymbol(symbolArg);
   if (!parsed) {
+    if (options.json) {
+      out(JSON.stringify({ error: 'Invalid symbol format', symbol: symbolArg }, null, 2));
+      process.exit(1);
+    }
     console.log(chalk.red(`\n❌ Invalid symbol format: ${symbolArg}`));
     console.log(chalk.gray('  Symbols must start with @, #, ^, !, $, %, ~, or ?'));
     console.log(chalk.gray('  Example: paradigm ripple @checkout\n'));
@@ -199,7 +279,8 @@ export async function rippleCommand(symbolArg: string, targetPath?: string, opti
     console.log(chalk.blue(`\n🌊 Ripple Analysis for ${chalk.cyan(symbolArg)}\n`));
   }
 
-  const tracker = log.command('ripple').start('Analyzing ripple effects', { symbol: symbolArg });
+  // --json: stdout carries only the JSON document, so nothing is logged (as `paradigm doctor --json`).
+  const tracker = options.json ? null : log.command('ripple').start('Analyzing ripple effects', { symbol: symbolArg });
   const spinner = options.json ? null : ora('Analyzing impact...').start();
 
   try {
@@ -209,12 +290,12 @@ export async function rippleCommand(symbolArg: string, targetPath?: string, opti
     log.operation('aggregate').debug('Symbols aggregated for ripple', { symbol: symbolArg });
 
     // Analyze ripple
-    const { ripple, candidates } = analyzeRipple(symbolArg, index);
+    const { ripple, candidates } = analyzeRipple(symbolArg, index, absolutePath);
 
     // Ambiguous name: list the candidates — it IS indexed, just not uniquely.
     if (!ripple && candidates.length > 1) {
       spinner?.fail(`Ambiguous symbol: ${symbolArg}`);
-      tracker.error('Ambiguous symbol', { symbol: symbolArg, candidates: candidates.length });
+      tracker?.error('Ambiguous symbol', { symbol: symbolArg, candidates: candidates.length });
       if (options.json) {
         console.log(JSON.stringify({ error: 'Ambiguous symbol', symbol: symbolArg, candidates }, null, 2));
       } else {
@@ -227,7 +308,11 @@ export async function rippleCommand(symbolArg: string, targetPath?: string, opti
 
     if (!ripple) {
       spinner?.fail(`Symbol not found: ${symbolArg}`);
-      tracker.error('Symbol not found', { symbol: symbolArg });
+      tracker?.error('Symbol not found', { symbol: symbolArg });
+      if (options.json) {
+        out(JSON.stringify({ error: 'Symbol not found', symbol: symbolArg, candidates: [] }, null, 2));
+        process.exit(1);
+      }
       console.log(chalk.gray('\n  Available symbols of this type:'));
       const sameType = getSymbolsByType(index, parsed.type).slice(0, 5);
       for (const s of sameType) {
@@ -240,17 +325,28 @@ export async function rippleCommand(symbolArg: string, targetPath?: string, opti
       process.exit(1);
     }
 
+    const depth = Number(options.depth);
+    const { answer } = rippleJson(
+      ripple.symbol,
+      { rootDir: absolutePath, index, aggregation: result },
+      { depth: Number.isFinite(depth) && depth > 0 ? depth : LEDGER_DEFAULT_DEPTH },
+    );
+
     spinner?.succeed('Impact analyzed');
-    tracker.success('Ripple analysis complete', { 
-      symbol: ripple.symbol, 
-      requires: ripple.requires.length, 
-      requiredBy: ripple.requiredBy.length 
+    // The counts the answer reports (recorded and derived), not the recorded lists alone.
+    tracker?.success('Ripple analysis complete', {
+      symbol: ripple.symbol,
+      edges: answer?.edgeStatus ?? 'recorded',
+      dependents: answer?.summary.directCount ?? ripple.requiredBy.length,
+      indirect: answer?.summary.indirectCount ?? 0,
+      dependsOn: answer?.summary.dependsOnCount ?? ripple.requires.length,
+      importers: answer?.analysis.importers.count ?? 0,
     });
 
     // Output as JSON if requested
     if (options.json) {
-      console.log(JSON.stringify(ripple, null, 2));
-      return ripple;
+      out(formatLedgerJson(answer ?? ripple));
+      return answer ?? ripple;
     }
 
     // Pretty print the ripple analysis
@@ -258,9 +354,6 @@ export async function rippleCommand(symbolArg: string, targetPath?: string, opti
     console.log(chalk.gray('─'.repeat(50)));
     console.log(`  Type:        ${chalk.cyan(ripple.type)}`);
     console.log(`  Path:        ${chalk.gray(ripple.path)}`);
-    if (ripple.description) {
-      console.log(`  Description: ${ripple.description}`);
-    }
     console.log('');
 
     // Upstream (what this requires)
@@ -327,20 +420,42 @@ export async function rippleCommand(symbolArg: string, targetPath?: string, opti
       console.log('');
     }
 
-    // Impact summary
-    const totalImpact = ripple.requiredBy.length;
-    const impactLevel = totalImpact === 0 ? 'Low' : totalImpact <= 3 ? 'Medium' : 'High';
-    const impactColor = totalImpact === 0 ? chalk.green : totalImpact <= 3 ? chalk.yellow : chalk.red;
-    
+    // Impact summary: the ledger slice, in its own words
     console.log(chalk.white('📊 Impact Summary'));
     console.log(chalk.gray('─'.repeat(50)));
-    console.log(`  Direct dependents: ${chalk.cyan(totalImpact.toString())}`);
-    console.log(`  Impact level:      ${impactColor(impactLevel)}`);
-    
-    if (totalImpact > 0) {
-      console.log(chalk.gray('\n  ⚠️  Changes to this symbol may affect the above dependents.'));
+    if (answer) {
+      const impactColor =
+        answer.impact === 'high' ? chalk.red : answer.impact === 'medium' ? chalk.yellow : answer.impact === 'unknown' ? chalk.magenta : chalk.green;
+      kv('Edges', answer.edgeStatus + (answer.edgeReason ? ` (${answer.edgeReason})` : ''));
+      kv('Impact', impactColor(answer.impact));
+      kv('Dependents', `${answer.summary.directCount} direct (${answer.summary.componentDependents ?? 0} components), ${answer.summary.indirectCount} indirect`);
+      kv('Importers', String(answer.analysis.importers.count));
+      for (const file of answer.analysis.importers.files) dim(`    ${file}`);
+      if (answer.analysis.importers.truncated) {
+        dim(`    (+${answer.analysis.importers.count - answer.analysis.importers.files.length} more not shown)`);
+      }
+      if (answer.traps.length > 0) {
+        out('');
+        out(chalk.white('  Traps'));
+        for (const trap of answer.traps) out(`    ${trap}`);
+      }
+      if (answer.dependencyTraps && answer.dependencyTraps.length > 0) {
+        out('');
+        out(chalk.white('  Traps of what it depends on'));
+        for (const dep of answer.dependencyTraps) {
+          const via = dep.hops === 2 && dep.via ? ` (via ${dep.via})` : '';
+          for (const trap of dep.traps) out(`    ${dep.symbol}${via}: ${trap}`);
+        }
+      }
+      if (answer.checks.length > 0) {
+        out('');
+        out(chalk.white(answer.checksFrom === 'tests' ? '  Checks (from tests)' : '  Checks'));
+        for (const check of answer.checks) out(`    ${check}`);
+      }
+      out('');
+      for (const line of answer.reviewScope) dim(`  ${line}`);
     } else {
-      console.log(chalk.gray('\n  ✓  This symbol has no direct dependents (safe to modify).'));
+      kv('Direct dependents', String(ripple.requiredBy.length));
     }
     console.log('');
 
@@ -348,8 +463,9 @@ export async function rippleCommand(symbolArg: string, targetPath?: string, opti
 
   } catch (error) {
     spinner?.fail('Analysis failed');
-    tracker.error('Ripple analysis failed', { symbol: symbolArg, error: (error as Error).message });
-    console.log(chalk.red(`Error: ${(error as Error).message}\n`));
+    tracker?.error('Ripple analysis failed', { symbol: symbolArg, error: (error as Error).message });
+    if (options.json) out(JSON.stringify({ error: 'Ripple analysis failed', message: (error as Error).message }, null, 2));
+    else console.log(chalk.red(`Error: ${(error as Error).message}\n`));
     process.exit(1);
   }
 }

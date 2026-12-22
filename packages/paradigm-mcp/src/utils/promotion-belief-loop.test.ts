@@ -38,7 +38,8 @@ vi.mock('os', async (importOriginal) => {
 // Imported AFTER the mock so GLOBAL_NOTEBOOKS_DIR resolves to the mock home.
 import { addNotebookEntry, loadNotebookEntries, notebookPrior } from './notebook-loader.js';
 import { recordJournalEntry } from './journal-loader.js';
-import { autoPromoteJournalEntries } from './nomination-engine.js';
+import { autoPromoteJournalEntries, gatedPromoteJournalEntry } from './nomination-engine.js';
+import { provenanceTier } from './notebook-rank.js';
 import { readLearningRows } from './learning-stores.js';
 import { readClassroomCertifications } from './field-failures.js';
 import type { JournalEntry } from '../types/knowledge-streams.js';
@@ -83,6 +84,7 @@ function makeJournalEntry(agentId: string, overrides: Partial<JournalEntry>): Jo
     transferable: overrides.transferable ?? true,
     tags: overrides.tags ?? ['jwt-guard'],
     pattern: overrides.pattern,
+    ...(overrides.provenance ? { provenance: overrides.provenance } : {}),
   });
 }
 
@@ -288,6 +290,29 @@ describe('novel-concept fallback (no prior ⇒ absolute novelBar 0.8)', () => {
 
     const rows = readDecisions();
     expect(rows[0].promoted).toBe(true);
+  });
+
+  it('refuses an external journal entry at any confidence (external firewall)', () => {
+    makeJournalEntry('kit', {
+      confidence_after: 0.99, tags: ['foraged'], provenance: { source: 'external', trust: 'external' },
+    });
+
+    expect(autoPromoteJournalEntries(rootDir, 'kit').promoted).toBe(0);
+    expect(loadNotebookEntries('kit', rootDir, { concepts: ['foraged'] })).toHaveLength(0);
+  });
+
+  it('a gated promotion of an external journal entry keeps its origin and sourceSet, without trust external', () => {
+    const j = makeJournalEntry('kit', {
+      confidence_after: 0.55, tags: ['foraged-gated'],
+      provenance: { source: 'external', trust: 'external', sourceSet: ['https://example.com/a'] },
+    });
+
+    expect(gatedPromoteJournalEntry(rootDir, 'kit', j.id, { certifiedBy: 'peer' }).promoted).toBe(true);
+    const [nb] = loadNotebookEntries('kit', rootDir, { concepts: ['foraged-gated'] });
+    expect(nb.provenance).toMatchObject({ source: 'lore', loreEntryId: j.id, origin: 'external', sourceSet: ['https://example.com/a'] });
+    expect(nb.provenance.trust).toBeUndefined();
+    // Promoted, so no longer excluded; held in the seeded tier until its certification survives.
+    expect(provenanceTier(nb)).toBe(0);
   });
 
   it('promotes a NOVEL concept exactly at the 0.8 boundary (>= novelBar)', () => {

@@ -31,7 +31,7 @@ These tools help agents understand the codebase without reading files directly.
 
 - **`paradigm_search`** (~150 tokens) -- Fuzzy search across symbol names, descriptions, and tags. Supports type filtering (component, flow, gate, signal, aspect).
 - **`paradigm_navigate`** (~200 tokens) -- Three intents: `find` (symbol lookup), `explore` (area browsing), `context` (task-based discovery).
-- **`paradigm_ripple`** (~300 tokens) -- Dependency analysis showing what depends on a symbol, 1-5 levels deep.
+- **`paradigm_ripple`** (~250-600 tokens) -- What depends on a symbol, from recorded edges and from imports, with the component's traps and checks. It says when it has no edges; it never calls a symbol safe.
 - **`paradigm_related`** (~200 tokens) -- All symbols connected to a given symbol, both upstream and downstream.
 
 ### Knowledge Tools
@@ -70,7 +70,7 @@ Every tool call has a token cost. The general principle is that MCP queries are 
 | `paradigm_status` | ~100 tokens |
 | `paradigm_search` | ~150 tokens |
 | `paradigm_navigate` | ~200 tokens |
-| `paradigm_ripple` | ~300 tokens |
+| `paradigm_ripple` | ~250-600 tokens |
 | Reading a small file | ~500 tokens |
 | Reading a large file | ~2000+ tokens |
 

@@ -1,0 +1,2448 @@
+{
+  "script": "packages/paradigm/scripts/ledger-baseline.mjs",
+  "label": "8.5.0-pre",
+  "generatedAt": "2026-12-21T17:56:24.672Z",
+  "root": "/Users/ascend/Documents/GitHub/a-gnomon",
+  "project": "a-gnomon",
+  "git": {
+    "head": "94ed6710aeb1f42d69ff78b6ebf09dcee207ed16",
+    "branch": "feat/linked-sessions",
+    "dirtyLedgerFiles": 0
+  },
+  "paradigm": {
+    "version": "8.4.1",
+    "package": "/Users/ascend/Documents/GitHub/a-paradigm/packages/paradigm",
+    "premiseCore": "3.14.0"
+  },
+  "ledger": {
+    "symbols": 383,
+    "components": 246,
+    "aggregateMs": 122
+  },
+  "m1": {
+    "method": "paradigm_ripple (detailed, default depth) over stdio from the measured package's dist/mcp.js, served from a throwaway copy of the ledger files and the TS/JS sources",
+    "mirror": {
+      "ledgerFiles": 48,
+      "sourceAndConfigFiles": 1373
+    },
+    "population": 246,
+    "sampleSize": 50,
+    "step": null,
+    "sampleFrom": {
+      "file": "/Users/ascend/Documents/GitHub/a-paradigm/.paradigm/research/ledger-baseline-8.4.1-a-gnomon.json",
+      "symbols": 50,
+      "stillPresent": 50
+    },
+    "serverInfo": {
+      "name": "paradigm",
+      "version": "0.1.0"
+    },
+    "chars": {
+      "median": 2183.5,
+      "p90": 3836,
+      "min": 682,
+      "max": 4874
+    },
+    "tokens": {
+      "median": 546,
+      "p90": 959
+    },
+    "descriptionShare": {
+      "median": 0,
+      "p90": 0,
+      "ofAllChars": 0
+    },
+    "dependentsZero": {
+      "count": 7,
+      "share": 0.14
+    },
+    "safe": {
+      "count": 0,
+      "share": 0
+    },
+    "safeInToolWording": {
+      "count": 0,
+      "answersWithToolWording": 50
+    },
+    "edgeStatus": {
+      "recorded+derived": 35,
+      "recorded": 7,
+      "none": 5,
+      "derived": 3
+    },
+    "edgeReason": {
+      "no-owned-files": 12
+    },
+    "impact": {
+      "high": 42,
+      "low": 3,
+      "unknown": 5
+    },
+    "importers": {
+      "median": 5
+    },
+    "safeAndDependentsZero": {
+      "count": 0
+    },
+    "notIndexed": 0,
+    "mirrorMismatches": [],
+    "rows": [
+      {
+        "symbol": "#always-rules",
+        "chars": 3822,
+        "tokens": 956,
+        "descriptionChars": 0,
+        "descriptionShare": 0,
+        "ownDescriptionChars": 0,
+        "directCount": 14,
+        "indirectCount": 144,
+        "dependentsZero": false,
+        "impact": "high",
+        "edgeStatus": "recorded+derived",
+        "edgeReason": null,
+        "importers": 35,
+        "traps": 0,
+        "checks": 5,
+        "safe": false,
+        "toolWordingStrings": 5,
+        "safeInToolWording": false,
+        "notIndexed": false,
+        "matchesRealRoot": true
+      },
+      {
+        "symbol": "#audit-shipped",
+        "chars": 895,
+        "tokens": 224,
+        "descriptionChars": 0,
+        "descriptionShare": 0,
+        "ownDescriptionChars": 0,
+        "directCount": 1,
+        "indirectCount": 2,
+        "dependentsZero": false,
+        "impact": "low",
+        "edgeStatus": "recorded",
+        "edgeReason": "no-owned-files",
+        "importers": 0,
+        "traps": 0,
+        "checks": 0,
+        "safe": false,
+        "toolWordingStrings": 3,
+        "safeInToolWording": false,
+        "notIndexed": false,
+        "matchesRealRoot": true
+      },
+      {
+        "symbol": "#batch-card",
+        "chars": 2198,
+        "tokens": 550,
+        "descriptionChars": 0,
+        "descriptionShare": 0,
+        "ownDescriptionChars": 0,
+        "directCount": 9,
+        "indirectCount": 119,
+        "dependentsZero": false,
+        "impact": "high",
+        "edgeStatus": "recorded+derived",
+        "edgeReason": null,
+        "importers": 3,
+        "traps": 0,
+        "checks": 0,
+        "safe": false,
+        "toolWordingStrings": 4,
+        "safeInToolWording": false,
+        "notIndexed": false,
+        "matchesRealRoot": true
+      },
+      {
+        "symbol": "#click-approvals",
+        "chars": 2169,
+        "tokens": 542,
+        "descriptionChars": 0,
+        "descriptionShare": 0,
+        "ownDescriptionChars": 0,
+        "directCount": 5,
+        "indirectCount": 196,
+        "dependentsZero": false,
+        "impact": "high",
+        "edgeStatus": "recorded+derived",
+        "edgeReason": null,
+        "importers": 5,
+        "traps": 0,
+        "checks": 0,
+        "safe": false,
+        "toolWordingStrings": 4,
+        "safeInToolWording": false,
+        "notIndexed": false,
+        "matchesRealRoot": true
+      },
+      {
+        "symbol": "#contract-card-v1",
+        "chars": 2568,
+        "tokens": 642,
+        "descriptionChars": 0,
+        "descriptionShare": 0,
+        "ownDescriptionChars": 0,
+        "directCount": 6,
+        "indirectCount": 208,
+        "dependentsZero": false,
+        "impact": "high",
+        "edgeStatus": "recorded+derived",
+        "edgeReason": null,
+        "importers": 10,
+        "traps": 0,
+        "checks": 2,
+        "safe": false,
+        "toolWordingStrings": 3,
+        "safeInToolWording": false,
+        "notIndexed": false,
+        "matchesRealRoot": true
+      },
+      {
+        "symbol": "#contract-dim-shape",
+        "chars": 2727,
+        "tokens": 682,
+        "descriptionChars": 0,
+        "descriptionShare": 0,
+        "ownDescriptionChars": 0,
+        "directCount": 5,
+        "indirectCount": 210,
+        "dependentsZero": false,
+        "impact": "high",
+        "edgeStatus": "recorded+derived",
+        "edgeReason": null,
+        "importers": 9,
+        "traps": 0,
+        "checks": 5,
+        "safe": false,
+        "toolWordingStrings": 4,
+        "safeInToolWording": false,
+        "notIndexed": false,
+        "matchesRealRoot": true
+      },
+      {
+        "symbol": "#contract-principal",
+        "chars": 2577,
+        "tokens": 644,
+        "descriptionChars": 0,
+        "descriptionShare": 0,
+        "ownDescriptionChars": 0,
+        "directCount": 6,
+        "indirectCount": 209,
+        "dependentsZero": false,
+        "impact": "high",
+        "edgeStatus": "recorded+derived",
+        "edgeReason": null,
+        "importers": 9,
+        "traps": 0,
+        "checks": 1,
+        "safe": false,
+        "toolWordingStrings": 4,
+        "safeInToolWording": false,
+        "notIndexed": false,
+        "matchesRealRoot": true
+      },
+      {
+        "symbol": "#contract-release-manifest",
+        "chars": 1381,
+        "tokens": 345,
+        "descriptionChars": 0,
+        "descriptionShare": 0,
+        "ownDescriptionChars": 0,
+        "directCount": 1,
+        "indirectCount": 213,
+        "dependentsZero": false,
+        "impact": "high",
+        "edgeStatus": "recorded+derived",
+        "edgeReason": null,
+        "importers": 2,
+        "traps": 0,
+        "checks": 1,
+        "safe": false,
+        "toolWordingStrings": 3,
+        "safeInToolWording": false,
+        "notIndexed": false,
+        "matchesRealRoot": true
+      },
+      {
+        "symbol": "#contract-voice-allowlist",
+        "chars": 2058,
+        "tokens": 515,
+        "descriptionChars": 0,
+        "descriptionShare": 0,
+        "ownDescriptionChars": 0,
+        "directCount": 3,
+        "indirectCount": 215,
+        "dependentsZero": false,
+        "impact": "high",
+        "edgeStatus": "recorded+derived",
+        "edgeReason": null,
+        "importers": 2,
+        "traps": 0,
+        "checks": 2,
+        "safe": false,
+        "toolWordingStrings": 5,
+        "safeInToolWording": false,
+        "notIndexed": false,
+        "matchesRealRoot": true
+      },
+      {
+        "symbol": "#desk-stats",
+        "chars": 1206,
+        "tokens": 302,
+        "descriptionChars": 0,
+        "descriptionShare": 0,
+        "ownDescriptionChars": 0,
+        "directCount": 1,
+        "indirectCount": 54,
+        "dependentsZero": false,
+        "impact": "high",
+        "edgeStatus": "recorded",
+        "edgeReason": "no-owned-files",
+        "importers": 0,
+        "traps": 0,
+        "checks": 2,
+        "safe": false,
+        "toolWordingStrings": 4,
+        "safeInToolWording": false,
+        "notIndexed": false,
+        "matchesRealRoot": true
+      },
+      {
+        "symbol": "#fetch-paradigm",
+        "chars": 1845,
+        "tokens": 461,
+        "descriptionChars": 0,
+        "descriptionShare": 0,
+        "ownDescriptionChars": 0,
+        "directCount": 6,
+        "indirectCount": 7,
+        "dependentsZero": false,
+        "impact": "high",
+        "edgeStatus": "recorded+derived",
+        "edgeReason": null,
+        "importers": 7,
+        "traps": 0,
+        "checks": 0,
+        "safe": false,
+        "toolWordingStrings": 4,
+        "safeInToolWording": false,
+        "notIndexed": false,
+        "matchesRealRoot": true
+      },
+      {
+        "symbol": "#first-run",
+        "chars": 3312,
+        "tokens": 828,
+        "descriptionChars": 0,
+        "descriptionShare": 0,
+        "ownDescriptionChars": 0,
+        "directCount": 9,
+        "indirectCount": 169,
+        "dependentsZero": false,
+        "impact": "high",
+        "edgeStatus": "recorded+derived",
+        "edgeReason": null,
+        "importers": 7,
+        "traps": 0,
+        "checks": 3,
+        "safe": false,
+        "toolWordingStrings": 5,
+        "safeInToolWording": false,
+        "notIndexed": false,
+        "matchesRealRoot": true
+      },
+      {
+        "symbol": "#git-verbs",
+        "chars": 4115,
+        "tokens": 1029,
+        "descriptionChars": 0,
+        "descriptionShare": 0,
+        "ownDescriptionChars": 0,
+        "directCount": 18,
+        "indirectCount": 187,
+        "dependentsZero": false,
+        "impact": "high",
+        "edgeStatus": "recorded+derived",
+        "edgeReason": null,
+        "importers": 28,
+        "traps": 0,
+        "checks": 4,
+        "safe": false,
+        "toolWordingStrings": 5,
+        "safeInToolWording": false,
+        "notIndexed": false,
+        "matchesRealRoot": true
+      },
+      {
+        "symbol": "#gnomon-darwin-arm64",
+        "chars": 1637,
+        "tokens": 409,
+        "descriptionChars": 0,
+        "descriptionShare": 0,
+        "ownDescriptionChars": 0,
+        "directCount": 2,
+        "indirectCount": 10,
+        "dependentsZero": false,
+        "impact": "high",
+        "edgeStatus": "recorded+derived",
+        "edgeReason": null,
+        "importers": 0,
+        "traps": 0,
+        "checks": 2,
+        "safe": false,
+        "toolWordingStrings": 4,
+        "safeInToolWording": false,
+        "notIndexed": false,
+        "matchesRealRoot": true
+      },
+      {
+        "symbol": "#gnomon-helper-win32",
+        "chars": 687,
+        "tokens": 172,
+        "descriptionChars": 0,
+        "descriptionShare": 0,
+        "ownDescriptionChars": 0,
+        "directCount": 0,
+        "indirectCount": 0,
+        "dependentsZero": true,
+        "impact": "unknown",
+        "edgeStatus": "none",
+        "edgeReason": "no-owned-files",
+        "importers": 0,
+        "traps": 0,
+        "checks": 0,
+        "safe": false,
+        "toolWordingStrings": 1,
+        "safeInToolWording": false,
+        "notIndexed": false,
+        "matchesRealRoot": true
+      },
+      {
+        "symbol": "#gnomon-mod-sdk",
+        "chars": 682,
+        "tokens": 171,
+        "descriptionChars": 0,
+        "descriptionShare": 0,
+        "ownDescriptionChars": 0,
+        "directCount": 0,
+        "indirectCount": 0,
+        "dependentsZero": true,
+        "impact": "unknown",
+        "edgeStatus": "none",
+        "edgeReason": "no-owned-files",
+        "importers": 0,
+        "traps": 0,
+        "checks": 0,
+        "safe": false,
+        "toolWordingStrings": 1,
+        "safeInToolWording": false,
+        "notIndexed": false,
+        "matchesRealRoot": true
+      },
+      {
+        "symbol": "#gnomon-ts-client",
+        "chars": 684,
+        "tokens": 171,
+        "descriptionChars": 0,
+        "descriptionShare": 0,
+        "ownDescriptionChars": 0,
+        "directCount": 0,
+        "indirectCount": 0,
+        "dependentsZero": true,
+        "impact": "unknown",
+        "edgeStatus": "none",
+        "edgeReason": "no-owned-files",
+        "importers": 0,
+        "traps": 0,
+        "checks": 0,
+        "safe": false,
+        "toolWordingStrings": 1,
+        "safeInToolWording": false,
+        "notIndexed": false,
+        "matchesRealRoot": true
+      },
+      {
+        "symbol": "#gnomon-voice-io",
+        "chars": 1149,
+        "tokens": 287,
+        "descriptionChars": 0,
+        "descriptionShare": 0,
+        "ownDescriptionChars": 0,
+        "directCount": 1,
+        "indirectCount": 27,
+        "dependentsZero": false,
+        "impact": "high",
+        "edgeStatus": "recorded",
+        "edgeReason": "no-owned-files",
+        "importers": 0,
+        "traps": 0,
+        "checks": 0,
+        "safe": false,
+        "toolWordingStrings": 4,
+        "safeInToolWording": false,
+        "notIndexed": false,
+        "matchesRealRoot": true
+      },
+      {
+        "symbol": "#gui-ask-card",
+        "chars": 1939,
+        "tokens": 485,
+        "descriptionChars": 0,
+        "descriptionShare": 0,
+        "ownDescriptionChars": 0,
+        "directCount": 5,
+        "indirectCount": 175,
+        "dependentsZero": false,
+        "impact": "high",
+        "edgeStatus": "recorded+derived",
+        "edgeReason": null,
+        "importers": 3,
+        "traps": 0,
+        "checks": 3,
+        "safe": false,
+        "toolWordingStrings": 4,
+        "safeInToolWording": false,
+        "notIndexed": false,
+        "matchesRealRoot": true
+      },
+      {
+        "symbol": "#gui-board-open",
+        "chars": 2221,
+        "tokens": 555,
+        "descriptionChars": 0,
+        "descriptionShare": 0,
+        "ownDescriptionChars": 0,
+        "directCount": 5,
+        "indirectCount": 62,
+        "dependentsZero": false,
+        "impact": "high",
+        "edgeStatus": "recorded+derived",
+        "edgeReason": null,
+        "importers": 5,
+        "traps": 0,
+        "checks": 1,
+        "safe": false,
+        "toolWordingStrings": 4,
+        "safeInToolWording": false,
+        "notIndexed": false,
+        "matchesRealRoot": true
+      },
+      {
+        "symbol": "#gui-chat-head-fit",
+        "chars": 746,
+        "tokens": 187,
+        "descriptionChars": 0,
+        "descriptionShare": 0,
+        "ownDescriptionChars": 0,
+        "directCount": 0,
+        "indirectCount": 0,
+        "dependentsZero": true,
+        "impact": "unknown",
+        "edgeStatus": "none",
+        "edgeReason": "no-owned-files",
+        "importers": 0,
+        "traps": 0,
+        "checks": 1,
+        "safe": false,
+        "toolWordingStrings": 1,
+        "safeInToolWording": false,
+        "notIndexed": false,
+        "matchesRealRoot": true
+      },
+      {
+        "symbol": "#gui-click-approvals",
+        "chars": 1798,
+        "tokens": 450,
+        "descriptionChars": 0,
+        "descriptionShare": 0,
+        "ownDescriptionChars": 0,
+        "directCount": 4,
+        "indirectCount": 63,
+        "dependentsZero": false,
+        "impact": "high",
+        "edgeStatus": "derived",
+        "edgeReason": null,
+        "importers": 5,
+        "traps": 0,
+        "checks": 0,
+        "safe": false,
+        "toolWordingStrings": 4,
+        "safeInToolWording": false,
+        "notIndexed": false,
+        "matchesRealRoot": true
+      },
+      {
+        "symbol": "#gui-dim-live",
+        "chars": 1817,
+        "tokens": 454,
+        "descriptionChars": 0,
+        "descriptionShare": 0,
+        "ownDescriptionChars": 0,
+        "directCount": 2,
+        "indirectCount": 36,
+        "dependentsZero": false,
+        "impact": "high",
+        "edgeStatus": "recorded+derived",
+        "edgeReason": null,
+        "importers": 3,
+        "traps": 0,
+        "checks": 1,
+        "safe": false,
+        "toolWordingStrings": 4,
+        "safeInToolWording": false,
+        "notIndexed": false,
+        "matchesRealRoot": true
+      },
+      {
+        "symbol": "#gui-dim-store",
+        "chars": 2345,
+        "tokens": 586,
+        "descriptionChars": 0,
+        "descriptionShare": 0,
+        "ownDescriptionChars": 0,
+        "directCount": 7,
+        "indirectCount": 33,
+        "dependentsZero": false,
+        "impact": "high",
+        "edgeStatus": "recorded+derived",
+        "edgeReason": null,
+        "importers": 15,
+        "traps": 0,
+        "checks": 2,
+        "safe": false,
+        "toolWordingStrings": 4,
+        "safeInToolWording": false,
+        "notIndexed": false,
+        "matchesRealRoot": true
+      },
+      {
+        "symbol": "#gui-gesture",
+        "chars": 2144,
+        "tokens": 536,
+        "descriptionChars": 0,
+        "descriptionShare": 0,
+        "ownDescriptionChars": 0,
+        "directCount": 5,
+        "indirectCount": 35,
+        "dependentsZero": false,
+        "impact": "high",
+        "edgeStatus": "recorded+derived",
+        "edgeReason": null,
+        "importers": 10,
+        "traps": 0,
+        "checks": 1,
+        "safe": false,
+        "toolWordingStrings": 4,
+        "safeInToolWording": false,
+        "notIndexed": false,
+        "matchesRealRoot": true
+      },
+      {
+        "symbol": "#gui-mcp-servers",
+        "chars": 2308,
+        "tokens": 577,
+        "descriptionChars": 0,
+        "descriptionShare": 0,
+        "ownDescriptionChars": 0,
+        "directCount": 4,
+        "indirectCount": 63,
+        "dependentsZero": false,
+        "impact": "high",
+        "edgeStatus": "recorded+derived",
+        "edgeReason": null,
+        "importers": 8,
+        "traps": 0,
+        "checks": 3,
+        "safe": false,
+        "toolWordingStrings": 4,
+        "safeInToolWording": false,
+        "notIndexed": false,
+        "matchesRealRoot": true
+      },
+      {
+        "symbol": "#gui-net-guard",
+        "chars": 1696,
+        "tokens": 424,
+        "descriptionChars": 0,
+        "descriptionShare": 0,
+        "ownDescriptionChars": 0,
+        "directCount": 3,
+        "indirectCount": 64,
+        "dependentsZero": false,
+        "impact": "high",
+        "edgeStatus": "derived",
+        "edgeReason": null,
+        "importers": 5,
+        "traps": 0,
+        "checks": 0,
+        "safe": false,
+        "toolWordingStrings": 4,
+        "safeInToolWording": false,
+        "notIndexed": false,
+        "matchesRealRoot": true
+      },
+      {
+        "symbol": "#gui-preview",
+        "chars": 2875,
+        "tokens": 719,
+        "descriptionChars": 0,
+        "descriptionShare": 0,
+        "ownDescriptionChars": 0,
+        "directCount": 2,
+        "indirectCount": 36,
+        "dependentsZero": false,
+        "impact": "high",
+        "edgeStatus": "recorded+derived",
+        "edgeReason": null,
+        "importers": 13,
+        "traps": 0,
+        "checks": 1,
+        "safe": false,
+        "toolWordingStrings": 4,
+        "safeInToolWording": false,
+        "notIndexed": false,
+        "matchesRealRoot": true
+      },
+      {
+        "symbol": "#gui-rule-learned-toast",
+        "chars": 2798,
+        "tokens": 700,
+        "descriptionChars": 0,
+        "descriptionShare": 0,
+        "ownDescriptionChars": 0,
+        "directCount": 2,
+        "indirectCount": 64,
+        "dependentsZero": false,
+        "impact": "high",
+        "edgeStatus": "derived",
+        "edgeReason": null,
+        "importers": 2,
+        "traps": 0,
+        "checks": 1,
+        "safe": false,
+        "toolWordingStrings": 3,
+        "safeInToolWording": false,
+        "notIndexed": false,
+        "matchesRealRoot": true
+      },
+      {
+        "symbol": "#gui-session-options",
+        "chars": 2051,
+        "tokens": 513,
+        "descriptionChars": 0,
+        "descriptionShare": 0,
+        "ownDescriptionChars": 0,
+        "directCount": 4,
+        "indirectCount": 63,
+        "dependentsZero": false,
+        "impact": "high",
+        "edgeStatus": "recorded+derived",
+        "edgeReason": null,
+        "importers": 5,
+        "traps": 0,
+        "checks": 0,
+        "safe": false,
+        "toolWordingStrings": 4,
+        "safeInToolWording": false,
+        "notIndexed": false,
+        "matchesRealRoot": true
+      },
+      {
+        "symbol": "#gui-slash-menu",
+        "chars": 682,
+        "tokens": 171,
+        "descriptionChars": 0,
+        "descriptionShare": 0,
+        "ownDescriptionChars": 0,
+        "directCount": 0,
+        "indirectCount": 0,
+        "dependentsZero": true,
+        "impact": "unknown",
+        "edgeStatus": "none",
+        "edgeReason": "no-owned-files",
+        "importers": 0,
+        "traps": 0,
+        "checks": 0,
+        "safe": false,
+        "toolWordingStrings": 1,
+        "safeInToolWording": false,
+        "notIndexed": false,
+        "matchesRealRoot": true
+      },
+      {
+        "symbol": "#gui-stop-speaking",
+        "chars": 788,
+        "tokens": 197,
+        "descriptionChars": 0,
+        "descriptionShare": 0,
+        "ownDescriptionChars": 0,
+        "directCount": 0,
+        "indirectCount": 0,
+        "dependentsZero": true,
+        "impact": "low",
+        "edgeStatus": "recorded",
+        "edgeReason": "no-owned-files",
+        "importers": 0,
+        "traps": 0,
+        "checks": 0,
+        "safe": false,
+        "toolWordingStrings": 1,
+        "safeInToolWording": false,
+        "notIndexed": false,
+        "matchesRealRoot": true
+      },
+      {
+        "symbol": "#gui-turn-steps",
+        "chars": 1465,
+        "tokens": 366,
+        "descriptionChars": 0,
+        "descriptionShare": 0,
+        "ownDescriptionChars": 0,
+        "directCount": 2,
+        "indirectCount": 83,
+        "dependentsZero": false,
+        "impact": "high",
+        "edgeStatus": "recorded",
+        "edgeReason": "no-owned-files",
+        "importers": 0,
+        "traps": 0,
+        "checks": 2,
+        "safe": false,
+        "toolWordingStrings": 4,
+        "safeInToolWording": false,
+        "notIndexed": false,
+        "matchesRealRoot": true
+      },
+      {
+        "symbol": "#gui-voice-ladder",
+        "chars": 2313,
+        "tokens": 578,
+        "descriptionChars": 0,
+        "descriptionShare": 0,
+        "ownDescriptionChars": 0,
+        "directCount": 4,
+        "indirectCount": 35,
+        "dependentsZero": false,
+        "impact": "high",
+        "edgeStatus": "recorded+derived",
+        "edgeReason": null,
+        "importers": 9,
+        "traps": 0,
+        "checks": 3,
+        "safe": false,
+        "toolWordingStrings": 4,
+        "safeInToolWording": false,
+        "notIndexed": false,
+        "matchesRealRoot": true
+      },
+      {
+        "symbol": "#host-guidance",
+        "chars": 1778,
+        "tokens": 445,
+        "descriptionChars": 0,
+        "descriptionShare": 0,
+        "ownDescriptionChars": 0,
+        "directCount": 3,
+        "indirectCount": 76,
+        "dependentsZero": false,
+        "impact": "high",
+        "edgeStatus": "recorded+derived",
+        "edgeReason": null,
+        "importers": 4,
+        "traps": 0,
+        "checks": 2,
+        "safe": false,
+        "toolWordingStrings": 4,
+        "safeInToolWording": false,
+        "notIndexed": false,
+        "matchesRealRoot": true
+      },
+      {
+        "symbol": "#intake",
+        "chars": 2364,
+        "tokens": 591,
+        "descriptionChars": 0,
+        "descriptionShare": 0,
+        "ownDescriptionChars": 0,
+        "directCount": 8,
+        "indirectCount": 146,
+        "dependentsZero": false,
+        "impact": "high",
+        "edgeStatus": "recorded+derived",
+        "edgeReason": null,
+        "importers": 6,
+        "traps": 0,
+        "checks": 3,
+        "safe": false,
+        "toolWordingStrings": 4,
+        "safeInToolWording": false,
+        "notIndexed": false,
+        "matchesRealRoot": true
+      },
+      {
+        "symbol": "#kernel-mcp",
+        "chars": 2778,
+        "tokens": 695,
+        "descriptionChars": 0,
+        "descriptionShare": 0,
+        "ownDescriptionChars": 0,
+        "directCount": 10,
+        "indirectCount": 108,
+        "dependentsZero": false,
+        "impact": "high",
+        "edgeStatus": "recorded+derived",
+        "edgeReason": null,
+        "importers": 7,
+        "traps": 0,
+        "checks": 2,
+        "safe": false,
+        "toolWordingStrings": 5,
+        "safeInToolWording": false,
+        "notIndexed": false,
+        "matchesRealRoot": true
+      },
+      {
+        "symbol": "#local-mcp-client",
+        "chars": 3322,
+        "tokens": 831,
+        "descriptionChars": 0,
+        "descriptionShare": 0,
+        "ownDescriptionChars": 0,
+        "directCount": 8,
+        "indirectCount": 153,
+        "dependentsZero": false,
+        "impact": "high",
+        "edgeStatus": "recorded+derived",
+        "edgeReason": null,
+        "importers": 15,
+        "traps": 0,
+        "checks": 5,
+        "safe": false,
+        "toolWordingStrings": 4,
+        "safeInToolWording": false,
+        "notIndexed": false,
+        "matchesRealRoot": true
+      },
+      {
+        "symbol": "#local-tool-broker",
+        "chars": 4874,
+        "tokens": 1219,
+        "descriptionChars": 0,
+        "descriptionShare": 0,
+        "ownDescriptionChars": 0,
+        "directCount": 18,
+        "indirectCount": 140,
+        "dependentsZero": false,
+        "impact": "high",
+        "edgeStatus": "recorded+derived",
+        "edgeReason": null,
+        "importers": 15,
+        "traps": 0,
+        "checks": 5,
+        "safe": false,
+        "toolWordingStrings": 5,
+        "safeInToolWording": false,
+        "notIndexed": false,
+        "matchesRealRoot": true
+      },
+      {
+        "symbol": "#loop-act",
+        "chars": 4766,
+        "tokens": 1192,
+        "descriptionChars": 0,
+        "descriptionShare": 0,
+        "ownDescriptionChars": 0,
+        "directCount": 13,
+        "indirectCount": 186,
+        "dependentsZero": false,
+        "impact": "high",
+        "edgeStatus": "recorded+derived",
+        "edgeReason": null,
+        "importers": 36,
+        "traps": 0,
+        "checks": 3,
+        "safe": false,
+        "toolWordingStrings": 5,
+        "safeInToolWording": false,
+        "notIndexed": false,
+        "matchesRealRoot": true
+      },
+      {
+        "symbol": "#loop-git",
+        "chars": 2915,
+        "tokens": 729,
+        "descriptionChars": 0,
+        "descriptionShare": 0,
+        "ownDescriptionChars": 0,
+        "directCount": 11,
+        "indirectCount": 124,
+        "dependentsZero": false,
+        "impact": "high",
+        "edgeStatus": "recorded+derived",
+        "edgeReason": null,
+        "importers": 18,
+        "traps": 0,
+        "checks": 3,
+        "safe": false,
+        "toolWordingStrings": 5,
+        "safeInToolWording": false,
+        "notIndexed": false,
+        "matchesRealRoot": true
+      },
+      {
+        "symbol": "#loop-schema",
+        "chars": 1775,
+        "tokens": 444,
+        "descriptionChars": 0,
+        "descriptionShare": 0,
+        "ownDescriptionChars": 0,
+        "directCount": 2,
+        "indirectCount": 146,
+        "dependentsZero": false,
+        "impact": "high",
+        "edgeStatus": "recorded+derived",
+        "edgeReason": null,
+        "importers": 4,
+        "traps": 0,
+        "checks": 2,
+        "safe": false,
+        "toolWordingStrings": 3,
+        "safeInToolWording": false,
+        "notIndexed": false,
+        "matchesRealRoot": true
+      },
+      {
+        "symbol": "#manifest-loader",
+        "chars": 3957,
+        "tokens": 989,
+        "descriptionChars": 0,
+        "descriptionShare": 0,
+        "ownDescriptionChars": 0,
+        "directCount": 40,
+        "indirectCount": 189,
+        "dependentsZero": false,
+        "impact": "high",
+        "edgeStatus": "recorded+derived",
+        "edgeReason": null,
+        "importers": 170,
+        "traps": 0,
+        "checks": 5,
+        "safe": false,
+        "toolWordingStrings": 4,
+        "safeInToolWording": false,
+        "notIndexed": false,
+        "matchesRealRoot": true
+      },
+      {
+        "symbol": "#mcp-servers",
+        "chars": 4604,
+        "tokens": 1151,
+        "descriptionChars": 0,
+        "descriptionShare": 0,
+        "ownDescriptionChars": 0,
+        "directCount": 14,
+        "indirectCount": 150,
+        "dependentsZero": false,
+        "impact": "high",
+        "edgeStatus": "recorded+derived",
+        "edgeReason": null,
+        "importers": 37,
+        "traps": 0,
+        "checks": 4,
+        "safe": false,
+        "toolWordingStrings": 5,
+        "safeInToolWording": false,
+        "notIndexed": false,
+        "matchesRealRoot": true
+      },
+      {
+        "symbol": "#mod-cli",
+        "chars": 1355,
+        "tokens": 339,
+        "descriptionChars": 0,
+        "descriptionShare": 0,
+        "ownDescriptionChars": 0,
+        "directCount": 2,
+        "indirectCount": 178,
+        "dependentsZero": false,
+        "impact": "high",
+        "edgeStatus": "recorded",
+        "edgeReason": "no-owned-files",
+        "importers": 0,
+        "traps": 0,
+        "checks": 0,
+        "safe": false,
+        "toolWordingStrings": 4,
+        "safeInToolWording": false,
+        "notIndexed": false,
+        "matchesRealRoot": true
+      },
+      {
+        "symbol": "#mod-tool-bridge",
+        "chars": 2879,
+        "tokens": 720,
+        "descriptionChars": 0,
+        "descriptionShare": 0,
+        "ownDescriptionChars": 0,
+        "directCount": 7,
+        "indirectCount": 160,
+        "dependentsZero": false,
+        "impact": "high",
+        "edgeStatus": "recorded+derived",
+        "edgeReason": null,
+        "importers": 13,
+        "traps": 0,
+        "checks": 5,
+        "safe": false,
+        "toolWordingStrings": 5,
+        "safeInToolWording": false,
+        "notIndexed": false,
+        "matchesRealRoot": true
+      },
+      {
+        "symbol": "#net-guard",
+        "chars": 2565,
+        "tokens": 641,
+        "descriptionChars": 0,
+        "descriptionShare": 0,
+        "ownDescriptionChars": 0,
+        "directCount": 5,
+        "indirectCount": 76,
+        "dependentsZero": false,
+        "impact": "high",
+        "edgeStatus": "recorded+derived",
+        "edgeReason": null,
+        "importers": 7,
+        "traps": 0,
+        "checks": 4,
+        "safe": false,
+        "toolWordingStrings": 5,
+        "safeInToolWording": false,
+        "notIndexed": false,
+        "matchesRealRoot": true
+      },
+      {
+        "symbol": "#oracle-sandbox",
+        "chars": 3008,
+        "tokens": 752,
+        "descriptionChars": 0,
+        "descriptionShare": 0,
+        "ownDescriptionChars": 0,
+        "directCount": 11,
+        "indirectCount": 188,
+        "dependentsZero": false,
+        "impact": "high",
+        "edgeStatus": "recorded+derived",
+        "edgeReason": null,
+        "importers": 88,
+        "traps": 0,
+        "checks": 2,
+        "safe": false,
+        "toolWordingStrings": 4,
+        "safeInToolWording": false,
+        "notIndexed": false,
+        "matchesRealRoot": true
+      },
+      {
+        "symbol": "#paradigm-latest",
+        "chars": 809,
+        "tokens": 202,
+        "descriptionChars": 0,
+        "descriptionShare": 0,
+        "ownDescriptionChars": 0,
+        "directCount": 0,
+        "indirectCount": 0,
+        "dependentsZero": true,
+        "impact": "low",
+        "edgeStatus": "recorded",
+        "edgeReason": "no-owned-files",
+        "importers": 0,
+        "traps": 0,
+        "checks": 0,
+        "safe": false,
+        "toolWordingStrings": 1,
+        "safeInToolWording": false,
+        "notIndexed": false,
+        "matchesRealRoot": true
+      },
+      {
+        "symbol": "#provisioner",
+        "chars": 2250,
+        "tokens": 563,
+        "descriptionChars": 0,
+        "descriptionShare": 0,
+        "ownDescriptionChars": 0,
+        "directCount": 5,
+        "indirectCount": 135,
+        "dependentsZero": false,
+        "impact": "high",
+        "edgeStatus": "recorded+derived",
+        "edgeReason": null,
+        "importers": 3,
+        "traps": 0,
+        "checks": 2,
+        "safe": false,
+        "toolWordingStrings": 4,
+        "safeInToolWording": false,
+        "notIndexed": false,
+        "matchesRealRoot": true
+      }
+    ]
+  },
+  "m2": {
+    "method": "Today's ledger against past commits. Owner = component whose path/paths/file/files/anchors names the file or a directory containing it (longest match). Recorded named set = files named by the owner and by symbols one recorded edge away (references and referencedBy). Recorded plus derived adds the files that import the seed, the files it imports, and the files named by components one import edge from its owner (premise-core scanImportEdges, buildFileOwnership, buildImportGraph); folders (scope:<dir>) are not expanded.",
+    "derived": {
+      "available": true,
+      "scannedFiles": 1359,
+      "resolvedImports": 5687,
+      "unresolvedImports": 17,
+      "scanMs": 168
+    },
+    "scope": "Primary figures count only changed source files still tracked at HEAD; allChangedFiles repeats the run with files that have since left the repository.",
+    "sourceFilesTrackedNow": 1453,
+    "changedSourceFilesInWindow": 1477,
+    "changedSourceFilesNoLongerTracked": 0.003,
+    "window": {
+      "commitsRead": 300,
+      "commitsWithTwoOrMoreSourceFiles": 188,
+      "seeds": 1437,
+      "distinctSeedFiles": 385
+    },
+    "recorded": {
+      "medianRecall": 0,
+      "meanRecall": 0.12,
+      "p90Recall": 0.5,
+      "seedsWithRecallZero": 0.713,
+      "medianNamedSetSize": 0,
+      "p90NamedSetSize": 349
+    },
+    "recordedPlusDerived": {
+      "medianRecall": 0.222,
+      "meanRecall": 0.344,
+      "p90Recall": 0.889,
+      "seedsWithRecallZero": 0.281,
+      "medianNamedSetSize": 11,
+      "p90NamedSetSize": 457,
+      "seedsWithAnImportEdge": 0.973,
+      "seedsNamedOnlyByImports": 0.431
+    },
+    "recordedWithScopeFallback": {
+      "medianRecall": 0.4,
+      "meanRecall": 0.412,
+      "p90Recall": 0.862,
+      "seedsWithRecallZero": 0.22,
+      "medianNamedSetSize": 126,
+      "p90NamedSetSize": 443
+    },
+    "noOwner": {
+      "seedsWithNoExplicitOwner": 0.538,
+      "seedsWithNoOwnerOfAnyKind": 0,
+      "distinctFilesWithNoExplicitOwner": 0.506,
+      "distinctFilesWithNoOwnerOfAnyKind": 0
+    },
+    "perCommit": {
+      "medianOfCommitMeanRecall": 0.083,
+      "medianOfCommitMeanRecallWithScope": 0.333,
+      "medianSourceFilesPerCommit": 5,
+      "maxSourceFilesPerCommit": 40
+    },
+    "noOwnerNote": "\"explicit\" is a component that names the file; \"any\" also counts the nearest ancestor .purpose (scope owner).",
+    "trackedSourceFiles": {
+      "withNoExplicitOwner": 0.525,
+      "withNoOwnerOfAnyKind": 0
+    },
+    "allChangedFiles": {
+      "window": {
+        "commitsRead": 300,
+        "commitsWithTwoOrMoreSourceFiles": 189,
+        "seeds": 1442,
+        "distinctSeedFiles": 386
+      },
+      "recorded": {
+        "medianRecall": 0,
+        "meanRecall": 0.119,
+        "p90Recall": 0.5,
+        "seedsWithRecallZero": 0.714,
+        "medianNamedSetSize": 0,
+        "p90NamedSetSize": 349
+      },
+      "recordedPlusDerived": {
+        "medianRecall": 0.222,
+        "meanRecall": 0.342,
+        "p90Recall": 0.875,
+        "seedsWithRecallZero": 0.284,
+        "medianNamedSetSize": 11,
+        "p90NamedSetSize": 457,
+        "seedsWithAnImportEdge": 0.97,
+        "seedsNamedOnlyByImports": 0.43
+      },
+      "recordedWithScopeFallback": {
+        "medianRecall": 0.4,
+        "meanRecall": 0.411,
+        "p90Recall": 0.846,
+        "seedsWithRecallZero": 0.22,
+        "medianNamedSetSize": 126,
+        "p90NamedSetSize": 443
+      },
+      "noOwner": {
+        "seedsWithNoExplicitOwner": 0.539,
+        "seedsWithNoOwnerOfAnyKind": 0,
+        "distinctFilesWithNoExplicitOwner": 0.508,
+        "distinctFilesWithNoOwnerOfAnyKind": 0
+      },
+      "perCommit": {
+        "medianOfCommitMeanRecall": 0.083,
+        "medianOfCommitMeanRecallWithScope": 0.333,
+        "medianSourceFilesPerCommit": 5,
+        "maxSourceFilesPerCommit": 40
+      }
+    },
+    "ledger": {
+      "purposeDirs": 46,
+      "componentsNamingAFile": 211,
+      "components": 246,
+      "declaredPaths": 307,
+      "pathBases": "ancestors",
+      "declaredPathsNotOnDisk": 0,
+      "declaredPathsFoundOnlyFromAnAncestorDirectory": 125,
+      "symbolsWithARecordedEdge": 302,
+      "symbols": 383
+    },
+    "limits": [
+      "Today's ledger is read against past commits, which flatters the recorded figure.",
+      "Deleted files are not counted as changed; renames count as an add.",
+      "The import scan is also today's: an import added since a commit counts for that commit.",
+      "The derived arm names owners by this script's path rule (--path-bases) and takes owner-level import edges from the product's ownership map; with \"spec\" the two can differ."
+    ],
+    "commits": [
+      {
+        "hash": "62df4311f",
+        "sourceFiles": 12,
+        "meanRecall": 0.136,
+        "meanRecallWithScope": 0.341
+      },
+      {
+        "hash": "88b79f59f",
+        "sourceFiles": 4,
+        "meanRecall": 0.167,
+        "meanRecallWithScope": 0.167
+      },
+      {
+        "hash": "5df942730",
+        "sourceFiles": 12,
+        "meanRecall": 0.311,
+        "meanRecallWithScope": 0.538
+      },
+      {
+        "hash": "920262165",
+        "sourceFiles": 9,
+        "meanRecall": 0.167,
+        "meanRecallWithScope": 0.333
+      },
+      {
+        "hash": "0c40854a0",
+        "sourceFiles": 17,
+        "meanRecall": 0.188,
+        "meanRecallWithScope": 0.496
+      },
+      {
+        "hash": "9e707f172",
+        "sourceFiles": 34,
+        "meanRecall": 0.014,
+        "meanRecallWithScope": 0.445
+      },
+      {
+        "hash": "e645ecbe4",
+        "sourceFiles": 18,
+        "meanRecall": 0.245,
+        "meanRecallWithScope": 0.382
+      },
+      {
+        "hash": "abb29e79e",
+        "sourceFiles": 3,
+        "meanRecall": 0,
+        "meanRecallWithScope": 0
+      },
+      {
+        "hash": "5beae3771",
+        "sourceFiles": 16,
+        "meanRecall": 0.296,
+        "meanRecallWithScope": 0.333
+      },
+      {
+        "hash": "1f14c917f",
+        "sourceFiles": 16,
+        "meanRecall": 0.296,
+        "meanRecallWithScope": 0.346
+      },
+      {
+        "hash": "4b21ad56e",
+        "sourceFiles": 23,
+        "meanRecall": 0.158,
+        "meanRecallWithScope": 0.3
+      },
+      {
+        "hash": "b2c0bc1f5",
+        "sourceFiles": 9,
+        "meanRecall": 0.222,
+        "meanRecallWithScope": 0.389
+      },
+      {
+        "hash": "063992fe0",
+        "sourceFiles": 20,
+        "meanRecall": 0.155,
+        "meanRecallWithScope": 0.345
+      },
+      {
+        "hash": "73208a61b",
+        "sourceFiles": 11,
+        "meanRecall": 0.227,
+        "meanRecallWithScope": 0.409
+      },
+      {
+        "hash": "ae3d1dc49",
+        "sourceFiles": 5,
+        "meanRecall": 0.2,
+        "meanRecallWithScope": 0.3
+      },
+      {
+        "hash": "67f43e654",
+        "sourceFiles": 19,
+        "meanRecall": 0.099,
+        "meanRecallWithScope": 0.287
+      },
+      {
+        "hash": "b202e6dcb",
+        "sourceFiles": 9,
+        "meanRecall": 0.083,
+        "meanRecallWithScope": 0.333
+      },
+      {
+        "hash": "ee6debdcc",
+        "sourceFiles": 5,
+        "meanRecall": 0.1,
+        "meanRecallWithScope": 0.2
+      },
+      {
+        "hash": "0cd177c25",
+        "sourceFiles": 23,
+        "meanRecall": 0.194,
+        "meanRecallWithScope": 0.407
+      },
+      {
+        "hash": "fd45cefb7",
+        "sourceFiles": 6,
+        "meanRecall": 0.1,
+        "meanRecallWithScope": 0.3
+      },
+      {
+        "hash": "a947e1c45",
+        "sourceFiles": 11,
+        "meanRecall": 0.191,
+        "meanRecallWithScope": 0.373
+      },
+      {
+        "hash": "ea8e652ae",
+        "sourceFiles": 33,
+        "meanRecall": 0.005,
+        "meanRecallWithScope": 0.482
+      },
+      {
+        "hash": "0f473a92b",
+        "sourceFiles": 40,
+        "meanRecall": 0.017,
+        "meanRecallWithScope": 0.54
+      },
+      {
+        "hash": "923466fc3",
+        "sourceFiles": 7,
+        "meanRecall": 0.071,
+        "meanRecallWithScope": 0.357
+      },
+      {
+        "hash": "44beef7ee",
+        "sourceFiles": 6,
+        "meanRecall": 0.2,
+        "meanRecallWithScope": 0.4
+      },
+      {
+        "hash": "30a00d47b",
+        "sourceFiles": 8,
+        "meanRecall": 0.143,
+        "meanRecallWithScope": 0.357
+      },
+      {
+        "hash": "71b08328e",
+        "sourceFiles": 7,
+        "meanRecall": 0.048,
+        "meanRecallWithScope": 0.333
+      },
+      {
+        "hash": "7f6f215b0",
+        "sourceFiles": 7,
+        "meanRecall": 0.048,
+        "meanRecallWithScope": 0.238
+      },
+      {
+        "hash": "50ffaf482",
+        "sourceFiles": 7,
+        "meanRecall": 0,
+        "meanRecallWithScope": 0.167
+      },
+      {
+        "hash": "77c5dad60",
+        "sourceFiles": 3,
+        "meanRecall": 0,
+        "meanRecallWithScope": 0.333
+      },
+      {
+        "hash": "402d42b46",
+        "sourceFiles": 8,
+        "meanRecall": 0,
+        "meanRecallWithScope": 0.268
+      },
+      {
+        "hash": "a64a89148",
+        "sourceFiles": 7,
+        "meanRecall": 0,
+        "meanRecallWithScope": 0.262
+      },
+      {
+        "hash": "bc47c7072",
+        "sourceFiles": 4,
+        "meanRecall": 0,
+        "meanRecallWithScope": 0.5
+      },
+      {
+        "hash": "52fedd6c6",
+        "sourceFiles": 5,
+        "meanRecall": 0,
+        "meanRecallWithScope": 0.2
+      },
+      {
+        "hash": "74f597dba",
+        "sourceFiles": 2,
+        "meanRecall": 1,
+        "meanRecallWithScope": 1
+      },
+      {
+        "hash": "af00eff1e",
+        "sourceFiles": 3,
+        "meanRecall": 0,
+        "meanRecallWithScope": 0.333
+      },
+      {
+        "hash": "fb9eb2e6f",
+        "sourceFiles": 3,
+        "meanRecall": 0,
+        "meanRecallWithScope": 0.333
+      },
+      {
+        "hash": "7d0b41b86",
+        "sourceFiles": 10,
+        "meanRecall": 0,
+        "meanRecallWithScope": 0.244
+      },
+      {
+        "hash": "4faf56a93",
+        "sourceFiles": 3,
+        "meanRecall": 0,
+        "meanRecallWithScope": 1
+      },
+      {
+        "hash": "5ab82114a",
+        "sourceFiles": 10,
+        "meanRecall": 0.111,
+        "meanRecallWithScope": 0.289
+      },
+      {
+        "hash": "fafc6819a",
+        "sourceFiles": 4,
+        "meanRecall": 0.167,
+        "meanRecallWithScope": 0.333
+      },
+      {
+        "hash": "fb2177605",
+        "sourceFiles": 2,
+        "meanRecall": 0,
+        "meanRecallWithScope": 0
+      },
+      {
+        "hash": "18d27a162",
+        "sourceFiles": 5,
+        "meanRecall": 0,
+        "meanRecallWithScope": 0.35
+      },
+      {
+        "hash": "610f332b6",
+        "sourceFiles": 2,
+        "meanRecall": 0,
+        "meanRecallWithScope": 0.5
+      },
+      {
+        "hash": "f3b903576",
+        "sourceFiles": 2,
+        "meanRecall": 0,
+        "meanRecallWithScope": 0
+      },
+      {
+        "hash": "c494babf7",
+        "sourceFiles": 7,
+        "meanRecall": 0.214,
+        "meanRecallWithScope": 0.357
+      },
+      {
+        "hash": "2c7a70c75",
+        "sourceFiles": 2,
+        "meanRecall": 0,
+        "meanRecallWithScope": 1
+      },
+      {
+        "hash": "50c26831c",
+        "sourceFiles": 4,
+        "meanRecall": 0.083,
+        "meanRecallWithScope": 0.25
+      },
+      {
+        "hash": "e415038e8",
+        "sourceFiles": 6,
+        "meanRecall": 0.2,
+        "meanRecallWithScope": 0.4
+      },
+      {
+        "hash": "1d4212d0e",
+        "sourceFiles": 2,
+        "meanRecall": 0,
+        "meanRecallWithScope": 0
+      },
+      {
+        "hash": "0ef047bd9",
+        "sourceFiles": 3,
+        "meanRecall": 0.333,
+        "meanRecallWithScope": 0.333
+      },
+      {
+        "hash": "15ce74b2a",
+        "sourceFiles": 7,
+        "meanRecall": 0.214,
+        "meanRecallWithScope": 0.357
+      },
+      {
+        "hash": "d72428dde",
+        "sourceFiles": 6,
+        "meanRecall": 0.267,
+        "meanRecallWithScope": 0.333
+      },
+      {
+        "hash": "c8cf501a6",
+        "sourceFiles": 5,
+        "meanRecall": 0.2,
+        "meanRecallWithScope": 0.3
+      },
+      {
+        "hash": "725c76c2d",
+        "sourceFiles": 6,
+        "meanRecall": 0.2,
+        "meanRecallWithScope": 0.4
+      },
+      {
+        "hash": "06ca78c07",
+        "sourceFiles": 2,
+        "meanRecall": 0,
+        "meanRecallWithScope": 0
+      },
+      {
+        "hash": "c6c806f63",
+        "sourceFiles": 11,
+        "meanRecall": 0.273,
+        "meanRecallWithScope": 0.636
+      },
+      {
+        "hash": "f2fd93edb",
+        "sourceFiles": 4,
+        "meanRecall": 0.333,
+        "meanRecallWithScope": 0.333
+      },
+      {
+        "hash": "3c3385fe7",
+        "sourceFiles": 4,
+        "meanRecall": 0.167,
+        "meanRecallWithScope": 0.167
+      },
+      {
+        "hash": "d6d8f5ee8",
+        "sourceFiles": 2,
+        "meanRecall": 0,
+        "meanRecallWithScope": 0
+      },
+      {
+        "hash": "60695d330",
+        "sourceFiles": 16,
+        "meanRecall": 0.15,
+        "meanRecallWithScope": 0.463
+      },
+      {
+        "hash": "5531e1bc2",
+        "sourceFiles": 10,
+        "meanRecall": 0.211,
+        "meanRecallWithScope": 0.389
+      },
+      {
+        "hash": "070d9c61b",
+        "sourceFiles": 12,
+        "meanRecall": 0.235,
+        "meanRecallWithScope": 0.568
+      },
+      {
+        "hash": "135f75170",
+        "sourceFiles": 2,
+        "meanRecall": 0,
+        "meanRecallWithScope": 0.5
+      },
+      {
+        "hash": "509ac4710",
+        "sourceFiles": 6,
+        "meanRecall": 0.133,
+        "meanRecallWithScope": 0.2
+      },
+      {
+        "hash": "541f8541d",
+        "sourceFiles": 2,
+        "meanRecall": 0,
+        "meanRecallWithScope": 1
+      },
+      {
+        "hash": "5a466232a",
+        "sourceFiles": 25,
+        "meanRecall": 0,
+        "meanRecallWithScope": 0.78
+      },
+      {
+        "hash": "747e79813",
+        "sourceFiles": 4,
+        "meanRecall": 0,
+        "meanRecallWithScope": 0.167
+      },
+      {
+        "hash": "29dc7f10f",
+        "sourceFiles": 3,
+        "meanRecall": 0.167,
+        "meanRecallWithScope": 0.5
+      },
+      {
+        "hash": "2031d2880",
+        "sourceFiles": 3,
+        "meanRecall": 0,
+        "meanRecallWithScope": 0.333
+      },
+      {
+        "hash": "6612dd9f2",
+        "sourceFiles": 2,
+        "meanRecall": 0,
+        "meanRecallWithScope": 0
+      },
+      {
+        "hash": "e7804a19f",
+        "sourceFiles": 2,
+        "meanRecall": 0,
+        "meanRecallWithScope": 1
+      },
+      {
+        "hash": "4bffd2d65",
+        "sourceFiles": 7,
+        "meanRecall": 0,
+        "meanRecallWithScope": 0.476
+      },
+      {
+        "hash": "c4c0d7ffc",
+        "sourceFiles": 2,
+        "meanRecall": 0,
+        "meanRecallWithScope": 0
+      },
+      {
+        "hash": "006da2aca",
+        "sourceFiles": 24,
+        "meanRecall": 0,
+        "meanRecallWithScope": 0.736
+      },
+      {
+        "hash": "b31abb42a",
+        "sourceFiles": 3,
+        "meanRecall": 0,
+        "meanRecallWithScope": 0.333
+      },
+      {
+        "hash": "6d559de0b",
+        "sourceFiles": 2,
+        "meanRecall": 0,
+        "meanRecallWithScope": 1
+      },
+      {
+        "hash": "aca26746b",
+        "sourceFiles": 2,
+        "meanRecall": 0,
+        "meanRecallWithScope": 1
+      },
+      {
+        "hash": "8589705e6",
+        "sourceFiles": 15,
+        "meanRecall": 0.2,
+        "meanRecallWithScope": 0.4
+      },
+      {
+        "hash": "37b8197de",
+        "sourceFiles": 2,
+        "meanRecall": 0,
+        "meanRecallWithScope": 0
+      },
+      {
+        "hash": "89ca82e0b",
+        "sourceFiles": 4,
+        "meanRecall": 0.083,
+        "meanRecallWithScope": 0.25
+      },
+      {
+        "hash": "d8ecb0ebe",
+        "sourceFiles": 24,
+        "meanRecall": 0,
+        "meanRecallWithScope": 0.736
+      },
+      {
+        "hash": "71f25c01e",
+        "sourceFiles": 14,
+        "meanRecall": 0.275,
+        "meanRecallWithScope": 0.385
+      },
+      {
+        "hash": "7ea208ed3",
+        "sourceFiles": 2,
+        "meanRecall": 0,
+        "meanRecallWithScope": 0
+      },
+      {
+        "hash": "75bef7423",
+        "sourceFiles": 2,
+        "meanRecall": 0,
+        "meanRecallWithScope": 1
+      },
+      {
+        "hash": "6fa228e10",
+        "sourceFiles": 5,
+        "meanRecall": 0.3,
+        "meanRecallWithScope": 0.5
+      },
+      {
+        "hash": "780caaa2d",
+        "sourceFiles": 2,
+        "meanRecall": 0,
+        "meanRecallWithScope": 0
+      },
+      {
+        "hash": "5a07bd3d0",
+        "sourceFiles": 4,
+        "meanRecall": 0.167,
+        "meanRecallWithScope": 0.333
+      },
+      {
+        "hash": "f03a17efa",
+        "sourceFiles": 3,
+        "meanRecall": 0.333,
+        "meanRecallWithScope": 0.333
+      },
+      {
+        "hash": "2ffd88490",
+        "sourceFiles": 12,
+        "meanRecall": 0.114,
+        "meanRecallWithScope": 0.341
+      },
+      {
+        "hash": "15292b23f",
+        "sourceFiles": 3,
+        "meanRecall": 0,
+        "meanRecallWithScope": 0.333
+      },
+      {
+        "hash": "2ebe3f3fd",
+        "sourceFiles": 3,
+        "meanRecall": 0.167,
+        "meanRecallWithScope": 0.167
+      },
+      {
+        "hash": "5ed737489",
+        "sourceFiles": 12,
+        "meanRecall": 0.28,
+        "meanRecallWithScope": 0.326
+      },
+      {
+        "hash": "4ab72ca79",
+        "sourceFiles": 2,
+        "meanRecall": 0,
+        "meanRecallWithScope": 0
+      },
+      {
+        "hash": "73030f576",
+        "sourceFiles": 12,
+        "meanRecall": 0.212,
+        "meanRecallWithScope": 0.462
+      },
+      {
+        "hash": "d0c6aa384",
+        "sourceFiles": 32,
+        "meanRecall": 0.001,
+        "meanRecallWithScope": 0.509
+      },
+      {
+        "hash": "6f574c4da",
+        "sourceFiles": 3,
+        "meanRecall": 0,
+        "meanRecallWithScope": 0.333
+      },
+      {
+        "hash": "ab4a2e08c",
+        "sourceFiles": 2,
+        "meanRecall": 0,
+        "meanRecallWithScope": 0.5
+      },
+      {
+        "hash": "e52547961",
+        "sourceFiles": 3,
+        "meanRecall": 0.167,
+        "meanRecallWithScope": 0.5
+      },
+      {
+        "hash": "558ed6272",
+        "sourceFiles": 3,
+        "meanRecall": 0.333,
+        "meanRecallWithScope": 0.667
+      },
+      {
+        "hash": "ac1187550",
+        "sourceFiles": 3,
+        "meanRecall": 0,
+        "meanRecallWithScope": 0.333
+      },
+      {
+        "hash": "889c2c433",
+        "sourceFiles": 27,
+        "meanRecall": 0,
+        "meanRecallWithScope": 0.598
+      },
+      {
+        "hash": "33e617779",
+        "sourceFiles": 4,
+        "meanRecall": 0.167,
+        "meanRecallWithScope": 0.417
+      },
+      {
+        "hash": "3d77c2b2e",
+        "sourceFiles": 2,
+        "meanRecall": 0,
+        "meanRecallWithScope": 0
+      },
+      {
+        "hash": "e56cc4d99",
+        "sourceFiles": 2,
+        "meanRecall": 0,
+        "meanRecallWithScope": 0
+      },
+      {
+        "hash": "4360c8ed6",
+        "sourceFiles": 4,
+        "meanRecall": 0,
+        "meanRecallWithScope": 0.5
+      },
+      {
+        "hash": "49f065dd5",
+        "sourceFiles": 5,
+        "meanRecall": 0.2,
+        "meanRecallWithScope": 0.3
+      },
+      {
+        "hash": "e45a07ea2",
+        "sourceFiles": 10,
+        "meanRecall": 0.056,
+        "meanRecallWithScope": 0.389
+      },
+      {
+        "hash": "30f188e52",
+        "sourceFiles": 5,
+        "meanRecall": 0.3,
+        "meanRecallWithScope": 0.3
+      },
+      {
+        "hash": "68d2b1d79",
+        "sourceFiles": 3,
+        "meanRecall": 0.167,
+        "meanRecallWithScope": 0.167
+      },
+      {
+        "hash": "533c62f5f",
+        "sourceFiles": 5,
+        "meanRecall": 0.35,
+        "meanRecallWithScope": 0.35
+      },
+      {
+        "hash": "f43fc3339",
+        "sourceFiles": 2,
+        "meanRecall": 0,
+        "meanRecallWithScope": 0
+      },
+      {
+        "hash": "3317e0710",
+        "sourceFiles": 3,
+        "meanRecall": 0,
+        "meanRecallWithScope": 0.333
+      },
+      {
+        "hash": "8eefcbb04",
+        "sourceFiles": 2,
+        "meanRecall": 0,
+        "meanRecallWithScope": 0
+      },
+      {
+        "hash": "0790a0b77",
+        "sourceFiles": 9,
+        "meanRecall": 0.333,
+        "meanRecallWithScope": 0.444
+      },
+      {
+        "hash": "4d69a67cd",
+        "sourceFiles": 10,
+        "meanRecall": 0.444,
+        "meanRecallWithScope": 0.544
+      },
+      {
+        "hash": "b94ca7af2",
+        "sourceFiles": 11,
+        "meanRecall": 0.082,
+        "meanRecallWithScope": 0.136
+      },
+      {
+        "hash": "91463f831",
+        "sourceFiles": 4,
+        "meanRecall": 0.333,
+        "meanRecallWithScope": 0.333
+      },
+      {
+        "hash": "0a1d09809",
+        "sourceFiles": 3,
+        "meanRecall": 0.167,
+        "meanRecallWithScope": 0.167
+      },
+      {
+        "hash": "7693921ac",
+        "sourceFiles": 4,
+        "meanRecall": 0.167,
+        "meanRecallWithScope": 0.167
+      },
+      {
+        "hash": "034233457",
+        "sourceFiles": 3,
+        "meanRecall": 0.333,
+        "meanRecallWithScope": 0.333
+      },
+      {
+        "hash": "932335e0e",
+        "sourceFiles": 2,
+        "meanRecall": 0,
+        "meanRecallWithScope": 0
+      },
+      {
+        "hash": "83a3e558b",
+        "sourceFiles": 4,
+        "meanRecall": 0.083,
+        "meanRecallWithScope": 0.083
+      },
+      {
+        "hash": "36d86006e",
+        "sourceFiles": 27,
+        "meanRecall": 0.006,
+        "meanRecallWithScope": 0.641
+      },
+      {
+        "hash": "a0e48f41c",
+        "sourceFiles": 3,
+        "meanRecall": 0.167,
+        "meanRecallWithScope": 0.167
+      },
+      {
+        "hash": "91aba370e",
+        "sourceFiles": 2,
+        "meanRecall": 0.5,
+        "meanRecallWithScope": 0.5
+      },
+      {
+        "hash": "a40f68be5",
+        "sourceFiles": 5,
+        "meanRecall": 0.3,
+        "meanRecallWithScope": 0.3
+      },
+      {
+        "hash": "6363e7a9e",
+        "sourceFiles": 5,
+        "meanRecall": 0.15,
+        "meanRecallWithScope": 0.25
+      },
+      {
+        "hash": "6772d9ee8",
+        "sourceFiles": 34,
+        "meanRecall": 0.018,
+        "meanRecallWithScope": 0.601
+      },
+      {
+        "hash": "9c5c925e3",
+        "sourceFiles": 2,
+        "meanRecall": 0,
+        "meanRecallWithScope": 0
+      },
+      {
+        "hash": "420048a83",
+        "sourceFiles": 5,
+        "meanRecall": 0.1,
+        "meanRecallWithScope": 0.1
+      },
+      {
+        "hash": "77b337733",
+        "sourceFiles": 9,
+        "meanRecall": 0.194,
+        "meanRecallWithScope": 0.361
+      },
+      {
+        "hash": "423b0ab72",
+        "sourceFiles": 13,
+        "meanRecall": 0.186,
+        "meanRecallWithScope": 0.199
+      },
+      {
+        "hash": "c3344d3d0",
+        "sourceFiles": 2,
+        "meanRecall": 0,
+        "meanRecallWithScope": 0
+      },
+      {
+        "hash": "5167c1ceb",
+        "sourceFiles": 16,
+        "meanRecall": 0.146,
+        "meanRecallWithScope": 0.321
+      },
+      {
+        "hash": "5f1619236",
+        "sourceFiles": 6,
+        "meanRecall": 0.167,
+        "meanRecallWithScope": 0.233
+      },
+      {
+        "hash": "7ea5f96b3",
+        "sourceFiles": 3,
+        "meanRecall": 0,
+        "meanRecallWithScope": 0
+      },
+      {
+        "hash": "061e60ae6",
+        "sourceFiles": 2,
+        "meanRecall": 0,
+        "meanRecallWithScope": 0
+      },
+      {
+        "hash": "cc327f81a",
+        "sourceFiles": 9,
+        "meanRecall": 0.417,
+        "meanRecallWithScope": 0.528
+      },
+      {
+        "hash": "d483daa95",
+        "sourceFiles": 2,
+        "meanRecall": 0.5,
+        "meanRecallWithScope": 0.5
+      },
+      {
+        "hash": "f817a861e",
+        "sourceFiles": 13,
+        "meanRecall": 0.147,
+        "meanRecallWithScope": 0.276
+      },
+      {
+        "hash": "b554ff216",
+        "sourceFiles": 6,
+        "meanRecall": 0.167,
+        "meanRecallWithScope": 0.267
+      },
+      {
+        "hash": "d9947fd69",
+        "sourceFiles": 6,
+        "meanRecall": 0.2,
+        "meanRecallWithScope": 0.533
+      },
+      {
+        "hash": "7cac0a1d0",
+        "sourceFiles": 5,
+        "meanRecall": 0,
+        "meanRecallWithScope": 0.4
+      },
+      {
+        "hash": "d298ccffb",
+        "sourceFiles": 7,
+        "meanRecall": 0.357,
+        "meanRecallWithScope": 0.5
+      },
+      {
+        "hash": "58d3ea272",
+        "sourceFiles": 3,
+        "meanRecall": 0,
+        "meanRecallWithScope": 1
+      },
+      {
+        "hash": "6c1386882",
+        "sourceFiles": 8,
+        "meanRecall": 0.196,
+        "meanRecallWithScope": 0.196
+      },
+      {
+        "hash": "2b6cd4e80",
+        "sourceFiles": 26,
+        "meanRecall": 0.005,
+        "meanRecallWithScope": 0.66
+      },
+      {
+        "hash": "6cbbc457d",
+        "sourceFiles": 2,
+        "meanRecall": 0,
+        "meanRecallWithScope": 0
+      },
+      {
+        "hash": "18a77c818",
+        "sourceFiles": 2,
+        "meanRecall": 0,
+        "meanRecallWithScope": 0
+      },
+      {
+        "hash": "1ce8024b6",
+        "sourceFiles": 6,
+        "meanRecall": 0,
+        "meanRecallWithScope": 0.667
+      },
+      {
+        "hash": "1430f6f8a",
+        "sourceFiles": 2,
+        "meanRecall": 0,
+        "meanRecallWithScope": 0
+      },
+      {
+        "hash": "a990bb4a5",
+        "sourceFiles": 2,
+        "meanRecall": 0,
+        "meanRecallWithScope": 0
+      },
+      {
+        "hash": "3e9991d36",
+        "sourceFiles": 18,
+        "meanRecall": 0.216,
+        "meanRecallWithScope": 0.451
+      },
+      {
+        "hash": "a2580c95c",
+        "sourceFiles": 10,
+        "meanRecall": 0.367,
+        "meanRecallWithScope": 0.389
+      },
+      {
+        "hash": "16d853f6a",
+        "sourceFiles": 27,
+        "meanRecall": 0.004,
+        "meanRecallWithScope": 0.563
+      },
+      {
+        "hash": "91816aa10",
+        "sourceFiles": 2,
+        "meanRecall": 0,
+        "meanRecallWithScope": 1
+      },
+      {
+        "hash": "75b5e81fe",
+        "sourceFiles": 12,
+        "meanRecall": 0.098,
+        "meanRecallWithScope": 0.326
+      },
+      {
+        "hash": "c093095e0",
+        "sourceFiles": 27,
+        "meanRecall": 0.014,
+        "meanRecallWithScope": 0.561
+      },
+      {
+        "hash": "ea63a8dea",
+        "sourceFiles": 3,
+        "meanRecall": 1,
+        "meanRecallWithScope": 1
+      },
+      {
+        "hash": "202f5b6e8",
+        "sourceFiles": 5,
+        "meanRecall": 0.1,
+        "meanRecallWithScope": 0.1
+      },
+      {
+        "hash": "0c18954ab",
+        "sourceFiles": 7,
+        "meanRecall": 0.143,
+        "meanRecallWithScope": 0.19
+      },
+      {
+        "hash": "626fb34ec",
+        "sourceFiles": 6,
+        "meanRecall": 0.133,
+        "meanRecallWithScope": 0.2
+      },
+      {
+        "hash": "e7b6a9f96",
+        "sourceFiles": 3,
+        "meanRecall": 0.667,
+        "meanRecallWithScope": 0.667
+      },
+      {
+        "hash": "48ec4562d",
+        "sourceFiles": 4,
+        "meanRecall": 0,
+        "meanRecallWithScope": 0.5
+      },
+      {
+        "hash": "c7d297b34",
+        "sourceFiles": 12,
+        "meanRecall": 0.348,
+        "meanRecallWithScope": 0.364
+      },
+      {
+        "hash": "2065ec3a2",
+        "sourceFiles": 2,
+        "meanRecall": 0,
+        "meanRecallWithScope": 0
+      },
+      {
+        "hash": "ea85fcba1",
+        "sourceFiles": 2,
+        "meanRecall": 0,
+        "meanRecallWithScope": 0
+      },
+      {
+        "hash": "fb82b5f99",
+        "sourceFiles": 2,
+        "meanRecall": 0,
+        "meanRecallWithScope": 0
+      },
+      {
+        "hash": "ff46237a3",
+        "sourceFiles": 33,
+        "meanRecall": 0.021,
+        "meanRecallWithScope": 0.454
+      },
+      {
+        "hash": "cf10f24d2",
+        "sourceFiles": 2,
+        "meanRecall": 1,
+        "meanRecallWithScope": 1
+      },
+      {
+        "hash": "cc5d9ebbd",
+        "sourceFiles": 7,
+        "meanRecall": 0.095,
+        "meanRecallWithScope": 0.167
+      },
+      {
+        "hash": "22f88b054",
+        "sourceFiles": 2,
+        "meanRecall": 0,
+        "meanRecallWithScope": 0
+      },
+      {
+        "hash": "ce123179d",
+        "sourceFiles": 7,
+        "meanRecall": 0.048,
+        "meanRecallWithScope": 0.119
+      },
+      {
+        "hash": "d9da151e0",
+        "sourceFiles": 2,
+        "meanRecall": 0,
+        "meanRecallWithScope": 0
+      },
+      {
+        "hash": "1a6227504",
+        "sourceFiles": 4,
+        "meanRecall": 0.167,
+        "meanRecallWithScope": 0.417
+      },
+      {
+        "hash": "35df23c38",
+        "sourceFiles": 2,
+        "meanRecall": 0,
+        "meanRecallWithScope": 0
+      },
+      {
+        "hash": "076fdecd8",
+        "sourceFiles": 3,
+        "meanRecall": 0.333,
+        "meanRecallWithScope": 0.667
+      },
+      {
+        "hash": "e71fd2b67",
+        "sourceFiles": 4,
+        "meanRecall": 0.083,
+        "meanRecallWithScope": 0.25
+      },
+      {
+        "hash": "1725d77b9",
+        "sourceFiles": 6,
+        "meanRecall": 0.033,
+        "meanRecallWithScope": 0.133
+      },
+      {
+        "hash": "3396356d7",
+        "sourceFiles": 6,
+        "meanRecall": 0.167,
+        "meanRecallWithScope": 0.233
+      },
+      {
+        "hash": "3213afc9b",
+        "sourceFiles": 3,
+        "meanRecall": 0,
+        "meanRecallWithScope": 0
+      },
+      {
+        "hash": "fd3873d28",
+        "sourceFiles": 2,
+        "meanRecall": 0,
+        "meanRecallWithScope": 0.5
+      },
+      {
+        "hash": "cb24582db",
+        "sourceFiles": 2,
+        "meanRecall": 0,
+        "meanRecallWithScope": 0
+      },
+      {
+        "hash": "4532b3ddb",
+        "sourceFiles": 7,
+        "meanRecall": 0.19,
+        "meanRecallWithScope": 0.333
+      },
+      {
+        "hash": "ba9ea95cb",
+        "sourceFiles": 4,
+        "meanRecall": 0.167,
+        "meanRecallWithScope": 0.25
+      },
+      {
+        "hash": "89d91dbef",
+        "sourceFiles": 4,
+        "meanRecall": 0.083,
+        "meanRecallWithScope": 0.25
+      },
+      {
+        "hash": "c7a27ffc3",
+        "sourceFiles": 3,
+        "meanRecall": 0,
+        "meanRecallWithScope": 0.333
+      }
+    ]
+  }
+}

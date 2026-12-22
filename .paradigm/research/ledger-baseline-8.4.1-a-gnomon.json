@@ -1,0 +1,2099 @@
+{
+  "script": "packages/paradigm/scripts/ledger-baseline.mjs",
+  "generatedAt": "2026-12-21T16:15:24.104Z",
+  "root": "/Users/ascend/Documents/GitHub/a-gnomon",
+  "project": "a-gnomon",
+  "git": {
+    "head": "67ac16c8fd129301e1fc9ed2479d08b2d04bc397",
+    "branch": "feat/linked-sessions",
+    "dirtyLedgerFiles": 1
+  },
+  "paradigm": {
+    "version": "8.4.1",
+    "package": "/opt/homebrew/lib/node_modules/@a-company/paradigm",
+    "premiseCore": "3.14.0"
+  },
+  "ledger": {
+    "symbols": 383,
+    "components": 246,
+    "aggregateMs": 128
+  },
+  "m1": {
+    "method": "paradigm_ripple (detailed, default depth) over stdio from the measured package's dist/mcp.js, served from a throwaway copy of the ledger files",
+    "population": 246,
+    "sampleSize": 50,
+    "step": 4,
+    "sampleFrom": null,
+    "serverInfo": {
+      "name": "paradigm",
+      "version": "0.1.0"
+    },
+    "chars": {
+      "median": 8919,
+      "p90": 33594,
+      "min": 1121,
+      "max": 85494
+    },
+    "tokens": {
+      "median": 2230,
+      "p90": 8398
+    },
+    "descriptionShare": {
+      "median": 0.832,
+      "p90": 0.897,
+      "ofAllChars": 0.863
+    },
+    "dependentsZero": {
+      "count": 16,
+      "share": 0.32
+    },
+    "safe": {
+      "count": 32,
+      "share": 0.64
+    },
+    "safeInToolWording": {
+      "count": 21
+    },
+    "safeAndDependentsZero": {
+      "count": 16
+    },
+    "notIndexed": 0,
+    "mirrorMismatches": [],
+    "rows": [
+      {
+        "symbol": "#always-rules",
+        "chars": 36383,
+        "tokens": 9096,
+        "descriptionChars": 32036,
+        "descriptionShare": 0.881,
+        "ownDescriptionChars": 7045,
+        "directCount": 6,
+        "indirectCount": 31,
+        "dependentsZero": false,
+        "impact": "high",
+        "safe": true,
+        "safeInToolWording": false,
+        "notIndexed": false,
+        "matchesRealRoot": true
+      },
+      {
+        "symbol": "#audit-shipped",
+        "chars": 4990,
+        "tokens": 1248,
+        "descriptionChars": 4337,
+        "descriptionShare": 0.869,
+        "ownDescriptionChars": 513,
+        "directCount": 1,
+        "indirectCount": 0,
+        "dependentsZero": false,
+        "impact": "low",
+        "safe": true,
+        "safeInToolWording": true,
+        "notIndexed": false,
+        "matchesRealRoot": true
+      },
+      {
+        "symbol": "#batch-card",
+        "chars": 21018,
+        "tokens": 5255,
+        "descriptionChars": 18140,
+        "descriptionShare": 0.863,
+        "ownDescriptionChars": 631,
+        "directCount": 4,
+        "indirectCount": 22,
+        "dependentsZero": false,
+        "impact": "high",
+        "safe": false,
+        "safeInToolWording": false,
+        "notIndexed": false,
+        "matchesRealRoot": true
+      },
+      {
+        "symbol": "#click-approvals",
+        "chars": 17986,
+        "tokens": 4497,
+        "descriptionChars": 13916,
+        "descriptionShare": 0.774,
+        "ownDescriptionChars": 3191,
+        "directCount": 1,
+        "indirectCount": 49,
+        "dependentsZero": false,
+        "impact": "high",
+        "safe": false,
+        "safeInToolWording": false,
+        "notIndexed": false,
+        "matchesRealRoot": true
+      },
+      {
+        "symbol": "#contract-card-v1",
+        "chars": 2178,
+        "tokens": 545,
+        "descriptionChars": 1403,
+        "descriptionShare": 0.644,
+        "ownDescriptionChars": 1403,
+        "directCount": 0,
+        "indirectCount": 0,
+        "dependentsZero": true,
+        "impact": "low",
+        "safe": true,
+        "safeInToolWording": true,
+        "notIndexed": false,
+        "matchesRealRoot": true
+      },
+      {
+        "symbol": "#contract-dim-shape",
+        "chars": 24788,
+        "tokens": 6197,
+        "descriptionChars": 22759,
+        "descriptionShare": 0.918,
+        "ownDescriptionChars": 11752,
+        "directCount": 2,
+        "indirectCount": 13,
+        "dependentsZero": false,
+        "impact": "high",
+        "safe": false,
+        "safeInToolWording": false,
+        "notIndexed": false,
+        "matchesRealRoot": true
+      },
+      {
+        "symbol": "#contract-principal",
+        "chars": 1725,
+        "tokens": 431,
+        "descriptionChars": 862,
+        "descriptionShare": 0.5,
+        "ownDescriptionChars": 862,
+        "directCount": 0,
+        "indirectCount": 0,
+        "dependentsZero": true,
+        "impact": "low",
+        "safe": true,
+        "safeInToolWording": true,
+        "notIndexed": false,
+        "matchesRealRoot": true
+      },
+      {
+        "symbol": "#contract-release-manifest",
+        "chars": 1843,
+        "tokens": 461,
+        "descriptionChars": 1210,
+        "descriptionShare": 0.657,
+        "ownDescriptionChars": 1210,
+        "directCount": 0,
+        "indirectCount": 0,
+        "dependentsZero": true,
+        "impact": "low",
+        "safe": true,
+        "safeInToolWording": true,
+        "notIndexed": false,
+        "matchesRealRoot": true
+      },
+      {
+        "symbol": "#contract-voice-allowlist",
+        "chars": 28524,
+        "tokens": 7131,
+        "descriptionChars": 25233,
+        "descriptionShare": 0.885,
+        "ownDescriptionChars": 2012,
+        "directCount": 1,
+        "indirectCount": 31,
+        "dependentsZero": false,
+        "impact": "high",
+        "safe": true,
+        "safeInToolWording": false,
+        "notIndexed": false,
+        "matchesRealRoot": true
+      },
+      {
+        "symbol": "#desk-stats",
+        "chars": 2719,
+        "tokens": 680,
+        "descriptionChars": 1749,
+        "descriptionShare": 0.643,
+        "ownDescriptionChars": 292,
+        "directCount": 1,
+        "indirectCount": 3,
+        "dependentsZero": false,
+        "impact": "medium",
+        "safe": false,
+        "safeInToolWording": false,
+        "notIndexed": false,
+        "matchesRealRoot": true
+      },
+      {
+        "symbol": "#fetch-paradigm",
+        "chars": 6722,
+        "tokens": 1681,
+        "descriptionChars": 5845,
+        "descriptionShare": 0.87,
+        "ownDescriptionChars": 1726,
+        "directCount": 3,
+        "indirectCount": 0,
+        "dependentsZero": false,
+        "impact": "low",
+        "safe": true,
+        "safeInToolWording": true,
+        "notIndexed": false,
+        "matchesRealRoot": true
+      },
+      {
+        "symbol": "#first-run",
+        "chars": 16082,
+        "tokens": 4021,
+        "descriptionChars": 12082,
+        "descriptionShare": 0.751,
+        "ownDescriptionChars": 1435,
+        "directCount": 6,
+        "indirectCount": 29,
+        "dependentsZero": false,
+        "impact": "high",
+        "safe": false,
+        "safeInToolWording": false,
+        "notIndexed": false,
+        "matchesRealRoot": true
+      },
+      {
+        "symbol": "#git-verbs",
+        "chars": 17775,
+        "tokens": 4444,
+        "descriptionChars": 15121,
+        "descriptionShare": 0.851,
+        "ownDescriptionChars": 4110,
+        "directCount": 5,
+        "indirectCount": 15,
+        "dependentsZero": false,
+        "impact": "high",
+        "safe": false,
+        "safeInToolWording": false,
+        "notIndexed": false,
+        "matchesRealRoot": true
+      },
+      {
+        "symbol": "#gnomon-darwin-arm64",
+        "chars": 12590,
+        "tokens": 3148,
+        "descriptionChars": 10753,
+        "descriptionShare": 0.854,
+        "ownDescriptionChars": 786,
+        "directCount": 2,
+        "indirectCount": 8,
+        "dependentsZero": false,
+        "impact": "medium",
+        "safe": false,
+        "safeInToolWording": false,
+        "notIndexed": false,
+        "matchesRealRoot": true
+      },
+      {
+        "symbol": "#gnomon-helper-win32",
+        "chars": 4324,
+        "tokens": 1081,
+        "descriptionChars": 3780,
+        "descriptionShare": 0.874,
+        "ownDescriptionChars": 3780,
+        "directCount": 0,
+        "indirectCount": 0,
+        "dependentsZero": true,
+        "impact": "low",
+        "safe": true,
+        "safeInToolWording": true,
+        "notIndexed": false,
+        "matchesRealRoot": true
+      },
+      {
+        "symbol": "#gnomon-mod-sdk",
+        "chars": 1225,
+        "tokens": 306,
+        "descriptionChars": 687,
+        "descriptionShare": 0.561,
+        "ownDescriptionChars": 687,
+        "directCount": 0,
+        "indirectCount": 0,
+        "dependentsZero": true,
+        "impact": "low",
+        "safe": true,
+        "safeInToolWording": true,
+        "notIndexed": false,
+        "matchesRealRoot": true
+      },
+      {
+        "symbol": "#gnomon-ts-client",
+        "chars": 1332,
+        "tokens": 333,
+        "descriptionChars": 792,
+        "descriptionShare": 0.595,
+        "ownDescriptionChars": 792,
+        "directCount": 0,
+        "indirectCount": 0,
+        "dependentsZero": true,
+        "impact": "low",
+        "safe": true,
+        "safeInToolWording": true,
+        "notIndexed": false,
+        "matchesRealRoot": true
+      },
+      {
+        "symbol": "#gnomon-voice-io",
+        "chars": 7406,
+        "tokens": 1852,
+        "descriptionChars": 5973,
+        "descriptionShare": 0.807,
+        "ownDescriptionChars": 4681,
+        "directCount": 1,
+        "indirectCount": 12,
+        "dependentsZero": false,
+        "impact": "high",
+        "safe": false,
+        "safeInToolWording": false,
+        "notIndexed": false,
+        "matchesRealRoot": true
+      },
+      {
+        "symbol": "#gui-ask-card",
+        "chars": 24656,
+        "tokens": 6164,
+        "descriptionChars": 21031,
+        "descriptionShare": 0.853,
+        "ownDescriptionChars": 2133,
+        "directCount": 2,
+        "indirectCount": 41,
+        "dependentsZero": false,
+        "impact": "high",
+        "safe": false,
+        "safeInToolWording": false,
+        "notIndexed": false,
+        "matchesRealRoot": true
+      },
+      {
+        "symbol": "#gui-board-open",
+        "chars": 7730,
+        "tokens": 1933,
+        "descriptionChars": 6343,
+        "descriptionShare": 0.821,
+        "ownDescriptionChars": 2074,
+        "directCount": 1,
+        "indirectCount": 4,
+        "dependentsZero": false,
+        "impact": "medium",
+        "safe": true,
+        "safeInToolWording": false,
+        "notIndexed": false,
+        "matchesRealRoot": true
+      },
+      {
+        "symbol": "#gui-chat-head-fit",
+        "chars": 1121,
+        "tokens": 280,
+        "descriptionChars": 576,
+        "descriptionShare": 0.514,
+        "ownDescriptionChars": 576,
+        "directCount": 0,
+        "indirectCount": 0,
+        "dependentsZero": true,
+        "impact": "low",
+        "safe": true,
+        "safeInToolWording": true,
+        "notIndexed": false,
+        "matchesRealRoot": true
+      },
+      {
+        "symbol": "#gui-click-approvals",
+        "chars": 1746,
+        "tokens": 437,
+        "descriptionChars": 1195,
+        "descriptionShare": 0.684,
+        "ownDescriptionChars": 1195,
+        "directCount": 0,
+        "indirectCount": 0,
+        "dependentsZero": true,
+        "impact": "low",
+        "safe": true,
+        "safeInToolWording": true,
+        "notIndexed": false,
+        "matchesRealRoot": true
+      },
+      {
+        "symbol": "#gui-dim-live",
+        "chars": 9083,
+        "tokens": 2271,
+        "descriptionChars": 7856,
+        "descriptionShare": 0.865,
+        "ownDescriptionChars": 3286,
+        "directCount": 1,
+        "indirectCount": 6,
+        "dependentsZero": false,
+        "impact": "medium",
+        "safe": false,
+        "safeInToolWording": false,
+        "notIndexed": false,
+        "matchesRealRoot": true
+      },
+      {
+        "symbol": "#gui-dim-store",
+        "chars": 12992,
+        "tokens": 3248,
+        "descriptionChars": 11630,
+        "descriptionShare": 0.895,
+        "ownDescriptionChars": 1700,
+        "directCount": 3,
+        "indirectCount": 5,
+        "dependentsZero": false,
+        "impact": "medium",
+        "safe": true,
+        "safeInToolWording": false,
+        "notIndexed": false,
+        "matchesRealRoot": true
+      },
+      {
+        "symbol": "#gui-gesture",
+        "chars": 8755,
+        "tokens": 2189,
+        "descriptionChars": 7389,
+        "descriptionShare": 0.844,
+        "ownDescriptionChars": 1252,
+        "directCount": 2,
+        "indirectCount": 6,
+        "dependentsZero": false,
+        "impact": "medium",
+        "safe": false,
+        "safeInToolWording": false,
+        "notIndexed": false,
+        "matchesRealRoot": true
+      },
+      {
+        "symbol": "#gui-mcp-servers",
+        "chars": 7049,
+        "tokens": 1762,
+        "descriptionChars": 6303,
+        "descriptionShare": 0.894,
+        "ownDescriptionChars": 6303,
+        "directCount": 0,
+        "indirectCount": 0,
+        "dependentsZero": true,
+        "impact": "low",
+        "safe": true,
+        "safeInToolWording": true,
+        "notIndexed": false,
+        "matchesRealRoot": true
+      },
+      {
+        "symbol": "#gui-net-guard",
+        "chars": 2077,
+        "tokens": 519,
+        "descriptionChars": 1538,
+        "descriptionShare": 0.74,
+        "ownDescriptionChars": 1538,
+        "directCount": 0,
+        "indirectCount": 0,
+        "dependentsZero": true,
+        "impact": "low",
+        "safe": true,
+        "safeInToolWording": true,
+        "notIndexed": false,
+        "matchesRealRoot": true
+      },
+      {
+        "symbol": "#gui-preview",
+        "chars": 13532,
+        "tokens": 3383,
+        "descriptionChars": 12604,
+        "descriptionShare": 0.931,
+        "ownDescriptionChars": 5125,
+        "directCount": 1,
+        "indirectCount": 0,
+        "dependentsZero": false,
+        "impact": "low",
+        "safe": true,
+        "safeInToolWording": true,
+        "notIndexed": false,
+        "matchesRealRoot": true
+      },
+      {
+        "symbol": "#gui-rule-learned-toast",
+        "chars": 1284,
+        "tokens": 321,
+        "descriptionChars": 734,
+        "descriptionShare": 0.572,
+        "ownDescriptionChars": 734,
+        "directCount": 0,
+        "indirectCount": 0,
+        "dependentsZero": true,
+        "impact": "low",
+        "safe": true,
+        "safeInToolWording": true,
+        "notIndexed": false,
+        "matchesRealRoot": true
+      },
+      {
+        "symbol": "#gui-session-options",
+        "chars": 10030,
+        "tokens": 2508,
+        "descriptionChars": 9336,
+        "descriptionShare": 0.931,
+        "ownDescriptionChars": 1857,
+        "directCount": 1,
+        "indirectCount": 0,
+        "dependentsZero": false,
+        "impact": "low",
+        "safe": true,
+        "safeInToolWording": true,
+        "notIndexed": false,
+        "matchesRealRoot": true
+      },
+      {
+        "symbol": "#gui-slash-menu",
+        "chars": 1844,
+        "tokens": 461,
+        "descriptionChars": 1298,
+        "descriptionShare": 0.704,
+        "ownDescriptionChars": 1298,
+        "directCount": 0,
+        "indirectCount": 0,
+        "dependentsZero": true,
+        "impact": "low",
+        "safe": true,
+        "safeInToolWording": true,
+        "notIndexed": false,
+        "matchesRealRoot": true
+      },
+      {
+        "symbol": "#gui-stop-speaking",
+        "chars": 1443,
+        "tokens": 361,
+        "descriptionChars": 747,
+        "descriptionShare": 0.518,
+        "ownDescriptionChars": 747,
+        "directCount": 0,
+        "indirectCount": 0,
+        "dependentsZero": true,
+        "impact": "low",
+        "safe": true,
+        "safeInToolWording": true,
+        "notIndexed": false,
+        "matchesRealRoot": true
+      },
+      {
+        "symbol": "#gui-turn-steps",
+        "chars": 12773,
+        "tokens": 3193,
+        "descriptionChars": 10944,
+        "descriptionShare": 0.857,
+        "ownDescriptionChars": 3975,
+        "directCount": 2,
+        "indirectCount": 12,
+        "dependentsZero": false,
+        "impact": "high",
+        "safe": true,
+        "safeInToolWording": false,
+        "notIndexed": false,
+        "matchesRealRoot": true
+      },
+      {
+        "symbol": "#gui-voice-ladder",
+        "chars": 3875,
+        "tokens": 969,
+        "descriptionChars": 3217,
+        "descriptionShare": 0.83,
+        "ownDescriptionChars": 3217,
+        "directCount": 0,
+        "indirectCount": 0,
+        "dependentsZero": true,
+        "impact": "low",
+        "safe": true,
+        "safeInToolWording": true,
+        "notIndexed": false,
+        "matchesRealRoot": true
+      },
+      {
+        "symbol": "#host-guidance",
+        "chars": 4292,
+        "tokens": 1073,
+        "descriptionChars": 3458,
+        "descriptionShare": 0.806,
+        "ownDescriptionChars": 1023,
+        "directCount": 1,
+        "indirectCount": 0,
+        "dependentsZero": false,
+        "impact": "low",
+        "safe": true,
+        "safeInToolWording": true,
+        "notIndexed": false,
+        "matchesRealRoot": true
+      },
+      {
+        "symbol": "#intake",
+        "chars": 6559,
+        "tokens": 1640,
+        "descriptionChars": 5116,
+        "descriptionShare": 0.78,
+        "ownDescriptionChars": 1900,
+        "directCount": 2,
+        "indirectCount": 4,
+        "dependentsZero": false,
+        "impact": "medium",
+        "safe": false,
+        "safeInToolWording": false,
+        "notIndexed": false,
+        "matchesRealRoot": true
+      },
+      {
+        "symbol": "#kernel-mcp",
+        "chars": 15033,
+        "tokens": 3758,
+        "descriptionChars": 12286,
+        "descriptionShare": 0.817,
+        "ownDescriptionChars": 1583,
+        "directCount": 4,
+        "indirectCount": 18,
+        "dependentsZero": false,
+        "impact": "high",
+        "safe": false,
+        "safeInToolWording": false,
+        "notIndexed": false,
+        "matchesRealRoot": true
+      },
+      {
+        "symbol": "#local-mcp-client",
+        "chars": 24769,
+        "tokens": 6192,
+        "descriptionChars": 20716,
+        "descriptionShare": 0.836,
+        "ownDescriptionChars": 4773,
+        "directCount": 2,
+        "indirectCount": 39,
+        "dependentsZero": false,
+        "impact": "high",
+        "safe": true,
+        "safeInToolWording": false,
+        "notIndexed": false,
+        "matchesRealRoot": true
+      },
+      {
+        "symbol": "#local-tool-broker",
+        "chars": 71616,
+        "tokens": 17904,
+        "descriptionChars": 65951,
+        "descriptionShare": 0.921,
+        "ownDescriptionChars": 11417,
+        "directCount": 11,
+        "indirectCount": 29,
+        "dependentsZero": false,
+        "impact": "high",
+        "safe": true,
+        "safeInToolWording": false,
+        "notIndexed": false,
+        "matchesRealRoot": true
+      },
+      {
+        "symbol": "#loop-act",
+        "chars": 23319,
+        "tokens": 5830,
+        "descriptionChars": 20309,
+        "descriptionShare": 0.871,
+        "ownDescriptionChars": 3855,
+        "directCount": 2,
+        "indirectCount": 24,
+        "dependentsZero": false,
+        "impact": "high",
+        "safe": true,
+        "safeInToolWording": false,
+        "notIndexed": false,
+        "matchesRealRoot": true
+      },
+      {
+        "symbol": "#loop-git",
+        "chars": 13348,
+        "tokens": 3337,
+        "descriptionChars": 11114,
+        "descriptionShare": 0.833,
+        "ownDescriptionChars": 2888,
+        "directCount": 1,
+        "indirectCount": 20,
+        "dependentsZero": false,
+        "impact": "high",
+        "safe": true,
+        "safeInToolWording": false,
+        "notIndexed": false,
+        "matchesRealRoot": true
+      },
+      {
+        "symbol": "#loop-schema",
+        "chars": 3672,
+        "tokens": 918,
+        "descriptionChars": 3050,
+        "descriptionShare": 0.831,
+        "ownDescriptionChars": 3050,
+        "directCount": 0,
+        "indirectCount": 0,
+        "dependentsZero": true,
+        "impact": "low",
+        "safe": true,
+        "safeInToolWording": true,
+        "notIndexed": false,
+        "matchesRealRoot": true
+      },
+      {
+        "symbol": "#manifest-loader",
+        "chars": 85494,
+        "tokens": 21374,
+        "descriptionChars": 79308,
+        "descriptionShare": 0.928,
+        "ownDescriptionChars": 19031,
+        "directCount": 5,
+        "indirectCount": 66,
+        "dependentsZero": false,
+        "impact": "high",
+        "safe": true,
+        "safeInToolWording": false,
+        "notIndexed": false,
+        "matchesRealRoot": true
+      },
+      {
+        "symbol": "#mcp-servers",
+        "chars": 38462,
+        "tokens": 9616,
+        "descriptionChars": 33859,
+        "descriptionShare": 0.88,
+        "ownDescriptionChars": 6822,
+        "directCount": 7,
+        "indirectCount": 30,
+        "dependentsZero": false,
+        "impact": "high",
+        "safe": true,
+        "safeInToolWording": false,
+        "notIndexed": false,
+        "matchesRealRoot": true
+      },
+      {
+        "symbol": "#mod-cli",
+        "chars": 33284,
+        "tokens": 8321,
+        "descriptionChars": 29002,
+        "descriptionShare": 0.871,
+        "ownDescriptionChars": 2840,
+        "directCount": 2,
+        "indirectCount": 52,
+        "dependentsZero": false,
+        "impact": "high",
+        "safe": false,
+        "safeInToolWording": false,
+        "notIndexed": false,
+        "matchesRealRoot": true
+      },
+      {
+        "symbol": "#mod-tool-bridge",
+        "chars": 56002,
+        "tokens": 14001,
+        "descriptionChars": 49607,
+        "descriptionShare": 0.886,
+        "ownDescriptionChars": 5817,
+        "directCount": 4,
+        "indirectCount": 76,
+        "dependentsZero": false,
+        "impact": "high",
+        "safe": false,
+        "safeInToolWording": false,
+        "notIndexed": false,
+        "matchesRealRoot": true
+      },
+      {
+        "symbol": "#net-guard",
+        "chars": 5356,
+        "tokens": 1339,
+        "descriptionChars": 3839,
+        "descriptionShare": 0.717,
+        "ownDescriptionChars": 2331,
+        "directCount": 2,
+        "indirectCount": 3,
+        "dependentsZero": false,
+        "impact": "medium",
+        "safe": false,
+        "safeInToolWording": false,
+        "notIndexed": false,
+        "matchesRealRoot": true
+      },
+      {
+        "symbol": "#oracle-sandbox",
+        "chars": 20046,
+        "tokens": 5012,
+        "descriptionChars": 15796,
+        "descriptionShare": 0.788,
+        "ownDescriptionChars": 2127,
+        "directCount": 2,
+        "indirectCount": 48,
+        "dependentsZero": false,
+        "impact": "high",
+        "safe": false,
+        "safeInToolWording": false,
+        "notIndexed": false,
+        "matchesRealRoot": true
+      },
+      {
+        "symbol": "#paradigm-latest",
+        "chars": 1351,
+        "tokens": 338,
+        "descriptionChars": 634,
+        "descriptionShare": 0.469,
+        "ownDescriptionChars": 634,
+        "directCount": 0,
+        "indirectCount": 0,
+        "dependentsZero": true,
+        "impact": "low",
+        "safe": true,
+        "safeInToolWording": true,
+        "notIndexed": false,
+        "matchesRealRoot": true
+      },
+      {
+        "symbol": "#provisioner",
+        "chars": 11723,
+        "tokens": 2931,
+        "descriptionChars": 8727,
+        "descriptionShare": 0.744,
+        "ownDescriptionChars": 1379,
+        "directCount": 4,
+        "indirectCount": 20,
+        "dependentsZero": false,
+        "impact": "high",
+        "safe": false,
+        "safeInToolWording": false,
+        "notIndexed": false,
+        "matchesRealRoot": true
+      }
+    ]
+  },
+  "m2": {
+    "method": "Today's ledger against past commits. Owner = component whose path/paths/file/files/anchors names the file or a directory containing it (longest match). Named set = files named by the owner and by symbols one recorded edge away (references and referencedBy).",
+    "scope": "Primary figures count only changed source files still tracked at HEAD; allChangedFiles repeats the run with files that have since left the repository.",
+    "sourceFilesTrackedNow": 1453,
+    "changedSourceFilesInWindow": 1477,
+    "changedSourceFilesNoLongerTracked": 0.003,
+    "window": {
+      "commitsRead": 300,
+      "commitsWithTwoOrMoreSourceFiles": 189,
+      "seeds": 1437,
+      "distinctSeedFiles": 386
+    },
+    "recorded": {
+      "medianRecall": 0,
+      "meanRecall": 0.141,
+      "p90Recall": 0.588,
+      "seedsWithRecallZero": 0.711,
+      "medianNamedSetSize": 0,
+      "p90NamedSetSize": 347
+    },
+    "recordedWithScopeFallback": {
+      "medianRecall": 0.455,
+      "meanRecall": 0.44,
+      "p90Recall": 0.87,
+      "seedsWithRecallZero": 0.203,
+      "medianNamedSetSize": 347,
+      "p90NamedSetSize": 443
+    },
+    "noOwner": {
+      "seedsWithNoExplicitOwner": 0.563,
+      "seedsWithNoOwnerOfAnyKind": 0,
+      "distinctFilesWithNoExplicitOwner": 0.56,
+      "distinctFilesWithNoOwnerOfAnyKind": 0
+    },
+    "perCommit": {
+      "medianOfCommitMeanRecall": 0.033,
+      "medianOfCommitMeanRecallWithScope": 0.346,
+      "medianSourceFilesPerCommit": 5,
+      "maxSourceFilesPerCommit": 40
+    },
+    "noOwnerNote": "\"explicit\" is a component that names the file; \"any\" also counts the nearest ancestor .purpose (scope owner).",
+    "trackedSourceFiles": {
+      "withNoExplicitOwner": 0.581,
+      "withNoOwnerOfAnyKind": 0
+    },
+    "allChangedFiles": {
+      "window": {
+        "commitsRead": 300,
+        "commitsWithTwoOrMoreSourceFiles": 190,
+        "seeds": 1442,
+        "distinctSeedFiles": 387
+      },
+      "recorded": {
+        "medianRecall": 0,
+        "meanRecall": 0.141,
+        "p90Recall": 0.588,
+        "seedsWithRecallZero": 0.712,
+        "medianNamedSetSize": 0,
+        "p90NamedSetSize": 347
+      },
+      "recordedWithScopeFallback": {
+        "medianRecall": 0.455,
+        "meanRecall": 0.439,
+        "p90Recall": 0.87,
+        "seedsWithRecallZero": 0.203,
+        "medianNamedSetSize": 347,
+        "p90NamedSetSize": 443
+      },
+      "noOwner": {
+        "seedsWithNoExplicitOwner": 0.564,
+        "seedsWithNoOwnerOfAnyKind": 0,
+        "distinctFilesWithNoExplicitOwner": 0.561,
+        "distinctFilesWithNoOwnerOfAnyKind": 0
+      },
+      "perCommit": {
+        "medianOfCommitMeanRecall": 0.03,
+        "medianOfCommitMeanRecallWithScope": 0.333,
+        "medianSourceFilesPerCommit": 5,
+        "maxSourceFilesPerCommit": 40
+      }
+    },
+    "ledger": {
+      "purposeDirs": 46,
+      "componentsNamingAFile": 102,
+      "components": 246,
+      "declaredPaths": 307,
+      "pathBases": "spec",
+      "declaredPathsNotOnDisk": 125,
+      "declaredPathsFoundOnlyFromAnAncestorDirectory": 125,
+      "symbolsWithARecordedEdge": 302,
+      "symbols": 383
+    },
+    "limits": [
+      "Today's ledger is read against past commits, which flatters the recorded figure.",
+      "Deleted files are not counted as changed; renames count as an add.",
+      "Derived (import) edges are not part of this run; 8.5.0 adds them."
+    ],
+    "commits": [
+      {
+        "hash": "88b79f59f",
+        "sourceFiles": 4,
+        "meanRecall": 0,
+        "meanRecallWithScope": 0
+      },
+      {
+        "hash": "5df942730",
+        "sourceFiles": 12,
+        "meanRecall": 0.235,
+        "meanRecallWithScope": 0.462
+      },
+      {
+        "hash": "920262165",
+        "sourceFiles": 9,
+        "meanRecall": 0.097,
+        "meanRecallWithScope": 0.264
+      },
+      {
+        "hash": "0c40854a0",
+        "sourceFiles": 17,
+        "meanRecall": 0.143,
+        "meanRecallWithScope": 0.452
+      },
+      {
+        "hash": "9e707f172",
+        "sourceFiles": 34,
+        "meanRecall": 0.018,
+        "meanRecallWithScope": 0.448
+      },
+      {
+        "hash": "e645ecbe4",
+        "sourceFiles": 18,
+        "meanRecall": 0.301,
+        "meanRecallWithScope": 0.438
+      },
+      {
+        "hash": "abb29e79e",
+        "sourceFiles": 3,
+        "meanRecall": 0,
+        "meanRecallWithScope": 0
+      },
+      {
+        "hash": "5beae3771",
+        "sourceFiles": 16,
+        "meanRecall": 0.308,
+        "meanRecallWithScope": 0.346
+      },
+      {
+        "hash": "1f14c917f",
+        "sourceFiles": 16,
+        "meanRecall": 0.338,
+        "meanRecallWithScope": 0.388
+      },
+      {
+        "hash": "4b21ad56e",
+        "sourceFiles": 23,
+        "meanRecall": 0.229,
+        "meanRecallWithScope": 0.372
+      },
+      {
+        "hash": "b2c0bc1f5",
+        "sourceFiles": 9,
+        "meanRecall": 0.222,
+        "meanRecallWithScope": 0.389
+      },
+      {
+        "hash": "063992fe0",
+        "sourceFiles": 20,
+        "meanRecall": 0.237,
+        "meanRecallWithScope": 0.426
+      },
+      {
+        "hash": "73208a61b",
+        "sourceFiles": 11,
+        "meanRecall": 0.273,
+        "meanRecallWithScope": 0.455
+      },
+      {
+        "hash": "ae3d1dc49",
+        "sourceFiles": 5,
+        "meanRecall": 0.05,
+        "meanRecallWithScope": 0.15
+      },
+      {
+        "hash": "67f43e654",
+        "sourceFiles": 19,
+        "meanRecall": 0.07,
+        "meanRecallWithScope": 0.257
+      },
+      {
+        "hash": "b202e6dcb",
+        "sourceFiles": 9,
+        "meanRecall": 0.028,
+        "meanRecallWithScope": 0.278
+      },
+      {
+        "hash": "ee6debdcc",
+        "sourceFiles": 5,
+        "meanRecall": 0,
+        "meanRecallWithScope": 0.1
+      },
+      {
+        "hash": "0cd177c25",
+        "sourceFiles": 23,
+        "meanRecall": 0.16,
+        "meanRecallWithScope": 0.374
+      },
+      {
+        "hash": "fd45cefb7",
+        "sourceFiles": 6,
+        "meanRecall": 0.133,
+        "meanRecallWithScope": 0.333
+      },
+      {
+        "hash": "a947e1c45",
+        "sourceFiles": 11,
+        "meanRecall": 0.2,
+        "meanRecallWithScope": 0.382
+      },
+      {
+        "hash": "ea8e652ae",
+        "sourceFiles": 33,
+        "meanRecall": 0.006,
+        "meanRecallWithScope": 0.483
+      },
+      {
+        "hash": "0f473a92b",
+        "sourceFiles": 40,
+        "meanRecall": 0.012,
+        "meanRecallWithScope": 0.535
+      },
+      {
+        "hash": "923466fc3",
+        "sourceFiles": 7,
+        "meanRecall": 0.048,
+        "meanRecallWithScope": 0.333
+      },
+      {
+        "hash": "44beef7ee",
+        "sourceFiles": 6,
+        "meanRecall": 0.067,
+        "meanRecallWithScope": 0.267
+      },
+      {
+        "hash": "30a00d47b",
+        "sourceFiles": 8,
+        "meanRecall": 0.214,
+        "meanRecallWithScope": 0.429
+      },
+      {
+        "hash": "71b08328e",
+        "sourceFiles": 7,
+        "meanRecall": 0,
+        "meanRecallWithScope": 0.286
+      },
+      {
+        "hash": "7f6f215b0",
+        "sourceFiles": 7,
+        "meanRecall": 0,
+        "meanRecallWithScope": 0.286
+      },
+      {
+        "hash": "50ffaf482",
+        "sourceFiles": 7,
+        "meanRecall": 0,
+        "meanRecallWithScope": 0.19
+      },
+      {
+        "hash": "77c5dad60",
+        "sourceFiles": 3,
+        "meanRecall": 0,
+        "meanRecallWithScope": 0.333
+      },
+      {
+        "hash": "402d42b46",
+        "sourceFiles": 8,
+        "meanRecall": 0,
+        "meanRecallWithScope": 0.268
+      },
+      {
+        "hash": "a64a89148",
+        "sourceFiles": 7,
+        "meanRecall": 0,
+        "meanRecallWithScope": 0.262
+      },
+      {
+        "hash": "bc47c7072",
+        "sourceFiles": 4,
+        "meanRecall": 0,
+        "meanRecallWithScope": 0.5
+      },
+      {
+        "hash": "52fedd6c6",
+        "sourceFiles": 5,
+        "meanRecall": 0,
+        "meanRecallWithScope": 0.2
+      },
+      {
+        "hash": "74f597dba",
+        "sourceFiles": 2,
+        "meanRecall": 1,
+        "meanRecallWithScope": 1
+      },
+      {
+        "hash": "af00eff1e",
+        "sourceFiles": 3,
+        "meanRecall": 0,
+        "meanRecallWithScope": 0.333
+      },
+      {
+        "hash": "fb9eb2e6f",
+        "sourceFiles": 3,
+        "meanRecall": 0,
+        "meanRecallWithScope": 0.333
+      },
+      {
+        "hash": "7d0b41b86",
+        "sourceFiles": 10,
+        "meanRecall": 0,
+        "meanRecallWithScope": 0.244
+      },
+      {
+        "hash": "4faf56a93",
+        "sourceFiles": 3,
+        "meanRecall": 0,
+        "meanRecallWithScope": 1
+      },
+      {
+        "hash": "5ab82114a",
+        "sourceFiles": 10,
+        "meanRecall": 0,
+        "meanRecallWithScope": 0.267
+      },
+      {
+        "hash": "fafc6819a",
+        "sourceFiles": 4,
+        "meanRecall": 0,
+        "meanRecallWithScope": 0.333
+      },
+      {
+        "hash": "fb2177605",
+        "sourceFiles": 2,
+        "meanRecall": 0,
+        "meanRecallWithScope": 0
+      },
+      {
+        "hash": "18d27a162",
+        "sourceFiles": 5,
+        "meanRecall": 0,
+        "meanRecallWithScope": 0.35
+      },
+      {
+        "hash": "610f332b6",
+        "sourceFiles": 2,
+        "meanRecall": 0,
+        "meanRecallWithScope": 0.5
+      },
+      {
+        "hash": "f3b903576",
+        "sourceFiles": 2,
+        "meanRecall": 0,
+        "meanRecallWithScope": 0
+      },
+      {
+        "hash": "c494babf7",
+        "sourceFiles": 7,
+        "meanRecall": 0.143,
+        "meanRecallWithScope": 0.286
+      },
+      {
+        "hash": "2c7a70c75",
+        "sourceFiles": 2,
+        "meanRecall": 0,
+        "meanRecallWithScope": 1
+      },
+      {
+        "hash": "50c26831c",
+        "sourceFiles": 4,
+        "meanRecall": 0,
+        "meanRecallWithScope": 0.167
+      },
+      {
+        "hash": "e415038e8",
+        "sourceFiles": 6,
+        "meanRecall": 0.2,
+        "meanRecallWithScope": 0.4
+      },
+      {
+        "hash": "1d4212d0e",
+        "sourceFiles": 2,
+        "meanRecall": 0,
+        "meanRecallWithScope": 0
+      },
+      {
+        "hash": "0ef047bd9",
+        "sourceFiles": 3,
+        "meanRecall": 0.333,
+        "meanRecallWithScope": 0.333
+      },
+      {
+        "hash": "15ce74b2a",
+        "sourceFiles": 7,
+        "meanRecall": 0.143,
+        "meanRecallWithScope": 0.286
+      },
+      {
+        "hash": "d72428dde",
+        "sourceFiles": 6,
+        "meanRecall": 0.2,
+        "meanRecallWithScope": 0.267
+      },
+      {
+        "hash": "c8cf501a6",
+        "sourceFiles": 5,
+        "meanRecall": 0.3,
+        "meanRecallWithScope": 0.4
+      },
+      {
+        "hash": "725c76c2d",
+        "sourceFiles": 6,
+        "meanRecall": 0.2,
+        "meanRecallWithScope": 0.4
+      },
+      {
+        "hash": "06ca78c07",
+        "sourceFiles": 2,
+        "meanRecall": 0,
+        "meanRecallWithScope": 0
+      },
+      {
+        "hash": "c6c806f63",
+        "sourceFiles": 11,
+        "meanRecall": 0.273,
+        "meanRecallWithScope": 0.636
+      },
+      {
+        "hash": "f2fd93edb",
+        "sourceFiles": 4,
+        "meanRecall": 0.5,
+        "meanRecallWithScope": 0.5
+      },
+      {
+        "hash": "3c3385fe7",
+        "sourceFiles": 4,
+        "meanRecall": 0.333,
+        "meanRecallWithScope": 0.333
+      },
+      {
+        "hash": "d6d8f5ee8",
+        "sourceFiles": 2,
+        "meanRecall": 0,
+        "meanRecallWithScope": 0
+      },
+      {
+        "hash": "60695d330",
+        "sourceFiles": 16,
+        "meanRecall": 0.15,
+        "meanRecallWithScope": 0.463
+      },
+      {
+        "hash": "5531e1bc2",
+        "sourceFiles": 10,
+        "meanRecall": 0.222,
+        "meanRecallWithScope": 0.4
+      },
+      {
+        "hash": "070d9c61b",
+        "sourceFiles": 12,
+        "meanRecall": 0.235,
+        "meanRecallWithScope": 0.568
+      },
+      {
+        "hash": "135f75170",
+        "sourceFiles": 2,
+        "meanRecall": 0,
+        "meanRecallWithScope": 0.5
+      },
+      {
+        "hash": "509ac4710",
+        "sourceFiles": 6,
+        "meanRecall": 0.267,
+        "meanRecallWithScope": 0.333
+      },
+      {
+        "hash": "541f8541d",
+        "sourceFiles": 2,
+        "meanRecall": 0,
+        "meanRecallWithScope": 1
+      },
+      {
+        "hash": "5a466232a",
+        "sourceFiles": 25,
+        "meanRecall": 0,
+        "meanRecallWithScope": 0.78
+      },
+      {
+        "hash": "747e79813",
+        "sourceFiles": 4,
+        "meanRecall": 0,
+        "meanRecallWithScope": 0.167
+      },
+      {
+        "hash": "29dc7f10f",
+        "sourceFiles": 3,
+        "meanRecall": 0.167,
+        "meanRecallWithScope": 0.5
+      },
+      {
+        "hash": "2031d2880",
+        "sourceFiles": 3,
+        "meanRecall": 0,
+        "meanRecallWithScope": 0.333
+      },
+      {
+        "hash": "6612dd9f2",
+        "sourceFiles": 2,
+        "meanRecall": 0,
+        "meanRecallWithScope": 0
+      },
+      {
+        "hash": "e7804a19f",
+        "sourceFiles": 2,
+        "meanRecall": 0,
+        "meanRecallWithScope": 1
+      },
+      {
+        "hash": "4bffd2d65",
+        "sourceFiles": 7,
+        "meanRecall": 0.024,
+        "meanRecallWithScope": 0.5
+      },
+      {
+        "hash": "c4c0d7ffc",
+        "sourceFiles": 2,
+        "meanRecall": 0,
+        "meanRecallWithScope": 0
+      },
+      {
+        "hash": "006da2aca",
+        "sourceFiles": 24,
+        "meanRecall": 0,
+        "meanRecallWithScope": 0.736
+      },
+      {
+        "hash": "b31abb42a",
+        "sourceFiles": 3,
+        "meanRecall": 0,
+        "meanRecallWithScope": 0.333
+      },
+      {
+        "hash": "6d559de0b",
+        "sourceFiles": 2,
+        "meanRecall": 0,
+        "meanRecallWithScope": 1
+      },
+      {
+        "hash": "aca26746b",
+        "sourceFiles": 2,
+        "meanRecall": 0,
+        "meanRecallWithScope": 1
+      },
+      {
+        "hash": "8589705e6",
+        "sourceFiles": 15,
+        "meanRecall": 0.233,
+        "meanRecallWithScope": 0.433
+      },
+      {
+        "hash": "37b8197de",
+        "sourceFiles": 2,
+        "meanRecall": 0,
+        "meanRecallWithScope": 0
+      },
+      {
+        "hash": "89ca82e0b",
+        "sourceFiles": 4,
+        "meanRecall": 0.167,
+        "meanRecallWithScope": 0.333
+      },
+      {
+        "hash": "d8ecb0ebe",
+        "sourceFiles": 24,
+        "meanRecall": 0,
+        "meanRecallWithScope": 0.736
+      },
+      {
+        "hash": "71f25c01e",
+        "sourceFiles": 14,
+        "meanRecall": 0.352,
+        "meanRecallWithScope": 0.462
+      },
+      {
+        "hash": "7ea208ed3",
+        "sourceFiles": 2,
+        "meanRecall": 0,
+        "meanRecallWithScope": 0
+      },
+      {
+        "hash": "75bef7423",
+        "sourceFiles": 2,
+        "meanRecall": 0,
+        "meanRecallWithScope": 1
+      },
+      {
+        "hash": "6fa228e10",
+        "sourceFiles": 5,
+        "meanRecall": 0.3,
+        "meanRecallWithScope": 0.5
+      },
+      {
+        "hash": "780caaa2d",
+        "sourceFiles": 2,
+        "meanRecall": 0,
+        "meanRecallWithScope": 0
+      },
+      {
+        "hash": "5a07bd3d0",
+        "sourceFiles": 4,
+        "meanRecall": 0.167,
+        "meanRecallWithScope": 0.333
+      },
+      {
+        "hash": "f03a17efa",
+        "sourceFiles": 3,
+        "meanRecall": 0.333,
+        "meanRecallWithScope": 0.333
+      },
+      {
+        "hash": "2ffd88490",
+        "sourceFiles": 12,
+        "meanRecall": 0.189,
+        "meanRecallWithScope": 0.417
+      },
+      {
+        "hash": "15292b23f",
+        "sourceFiles": 3,
+        "meanRecall": 0,
+        "meanRecallWithScope": 0.333
+      },
+      {
+        "hash": "2ebe3f3fd",
+        "sourceFiles": 3,
+        "meanRecall": 0.333,
+        "meanRecallWithScope": 0.333
+      },
+      {
+        "hash": "5ed737489",
+        "sourceFiles": 12,
+        "meanRecall": 0.227,
+        "meanRecallWithScope": 0.318
+      },
+      {
+        "hash": "4ab72ca79",
+        "sourceFiles": 2,
+        "meanRecall": 0,
+        "meanRecallWithScope": 0
+      },
+      {
+        "hash": "73030f576",
+        "sourceFiles": 12,
+        "meanRecall": 0.212,
+        "meanRecallWithScope": 0.462
+      },
+      {
+        "hash": "d0c6aa384",
+        "sourceFiles": 32,
+        "meanRecall": 0.002,
+        "meanRecallWithScope": 0.51
+      },
+      {
+        "hash": "6f574c4da",
+        "sourceFiles": 3,
+        "meanRecall": 0,
+        "meanRecallWithScope": 0.333
+      },
+      {
+        "hash": "ab4a2e08c",
+        "sourceFiles": 2,
+        "meanRecall": 0,
+        "meanRecallWithScope": 0.5
+      },
+      {
+        "hash": "e52547961",
+        "sourceFiles": 3,
+        "meanRecall": 0.167,
+        "meanRecallWithScope": 0.5
+      },
+      {
+        "hash": "558ed6272",
+        "sourceFiles": 3,
+        "meanRecall": 0.333,
+        "meanRecallWithScope": 0.667
+      },
+      {
+        "hash": "ac1187550",
+        "sourceFiles": 3,
+        "meanRecall": 0,
+        "meanRecallWithScope": 0.333
+      },
+      {
+        "hash": "889c2c433",
+        "sourceFiles": 27,
+        "meanRecall": 0,
+        "meanRecallWithScope": 0.598
+      },
+      {
+        "hash": "33e617779",
+        "sourceFiles": 4,
+        "meanRecall": 0.167,
+        "meanRecallWithScope": 0.417
+      },
+      {
+        "hash": "3d77c2b2e",
+        "sourceFiles": 2,
+        "meanRecall": 0,
+        "meanRecallWithScope": 0
+      },
+      {
+        "hash": "e56cc4d99",
+        "sourceFiles": 2,
+        "meanRecall": 0,
+        "meanRecallWithScope": 0
+      },
+      {
+        "hash": "4360c8ed6",
+        "sourceFiles": 4,
+        "meanRecall": 0,
+        "meanRecallWithScope": 0.5
+      },
+      {
+        "hash": "49f065dd5",
+        "sourceFiles": 5,
+        "meanRecall": 0.3,
+        "meanRecallWithScope": 0.4
+      },
+      {
+        "hash": "e45a07ea2",
+        "sourceFiles": 10,
+        "meanRecall": 0.067,
+        "meanRecallWithScope": 0.4
+      },
+      {
+        "hash": "30f188e52",
+        "sourceFiles": 5,
+        "meanRecall": 0.6,
+        "meanRecallWithScope": 0.6
+      },
+      {
+        "hash": "68d2b1d79",
+        "sourceFiles": 3,
+        "meanRecall": 0.333,
+        "meanRecallWithScope": 0.333
+      },
+      {
+        "hash": "533c62f5f",
+        "sourceFiles": 5,
+        "meanRecall": 0.1,
+        "meanRecallWithScope": 0.2
+      },
+      {
+        "hash": "f43fc3339",
+        "sourceFiles": 2,
+        "meanRecall": 0,
+        "meanRecallWithScope": 0
+      },
+      {
+        "hash": "3317e0710",
+        "sourceFiles": 3,
+        "meanRecall": 0,
+        "meanRecallWithScope": 0.333
+      },
+      {
+        "hash": "8eefcbb04",
+        "sourceFiles": 2,
+        "meanRecall": 0,
+        "meanRecallWithScope": 0
+      },
+      {
+        "hash": "0790a0b77",
+        "sourceFiles": 9,
+        "meanRecall": 0.333,
+        "meanRecallWithScope": 0.444
+      },
+      {
+        "hash": "4d69a67cd",
+        "sourceFiles": 10,
+        "meanRecall": 0.444,
+        "meanRecallWithScope": 0.544
+      },
+      {
+        "hash": "b94ca7af2",
+        "sourceFiles": 11,
+        "meanRecall": 0.509,
+        "meanRecallWithScope": 0.564
+      },
+      {
+        "hash": "91463f831",
+        "sourceFiles": 4,
+        "meanRecall": 0.083,
+        "meanRecallWithScope": 0.083
+      },
+      {
+        "hash": "0a1d09809",
+        "sourceFiles": 3,
+        "meanRecall": 0.333,
+        "meanRecallWithScope": 0.333
+      },
+      {
+        "hash": "7693921ac",
+        "sourceFiles": 4,
+        "meanRecall": 0.167,
+        "meanRecallWithScope": 0.167
+      },
+      {
+        "hash": "034233457",
+        "sourceFiles": 3,
+        "meanRecall": 0.333,
+        "meanRecallWithScope": 0.333
+      },
+      {
+        "hash": "932335e0e",
+        "sourceFiles": 2,
+        "meanRecall": 0,
+        "meanRecallWithScope": 0
+      },
+      {
+        "hash": "83a3e558b",
+        "sourceFiles": 4,
+        "meanRecall": 0.333,
+        "meanRecallWithScope": 0.333
+      },
+      {
+        "hash": "36d86006e",
+        "sourceFiles": 27,
+        "meanRecall": 0,
+        "meanRecallWithScope": 0.635
+      },
+      {
+        "hash": "a0e48f41c",
+        "sourceFiles": 3,
+        "meanRecall": 0.333,
+        "meanRecallWithScope": 0.333
+      },
+      {
+        "hash": "91aba370e",
+        "sourceFiles": 2,
+        "meanRecall": 1,
+        "meanRecallWithScope": 1
+      },
+      {
+        "hash": "a40f68be5",
+        "sourceFiles": 5,
+        "meanRecall": 0.6,
+        "meanRecallWithScope": 0.6
+      },
+      {
+        "hash": "6363e7a9e",
+        "sourceFiles": 5,
+        "meanRecall": 0.3,
+        "meanRecallWithScope": 0.4
+      },
+      {
+        "hash": "6772d9ee8",
+        "sourceFiles": 34,
+        "meanRecall": 0.005,
+        "meanRecallWithScope": 0.588
+      },
+      {
+        "hash": "9c5c925e3",
+        "sourceFiles": 2,
+        "meanRecall": 0,
+        "meanRecallWithScope": 0
+      },
+      {
+        "hash": "420048a83",
+        "sourceFiles": 5,
+        "meanRecall": 0.4,
+        "meanRecallWithScope": 0.4
+      },
+      {
+        "hash": "77b337733",
+        "sourceFiles": 9,
+        "meanRecall": 0.167,
+        "meanRecallWithScope": 0.333
+      },
+      {
+        "hash": "423b0ab72",
+        "sourceFiles": 13,
+        "meanRecall": 0.641,
+        "meanRecallWithScope": 0.654
+      },
+      {
+        "hash": "c3344d3d0",
+        "sourceFiles": 2,
+        "meanRecall": 0,
+        "meanRecallWithScope": 0
+      },
+      {
+        "hash": "5167c1ceb",
+        "sourceFiles": 16,
+        "meanRecall": 0.3,
+        "meanRecallWithScope": 0.475
+      },
+      {
+        "hash": "5f1619236",
+        "sourceFiles": 6,
+        "meanRecall": 0.4,
+        "meanRecallWithScope": 0.467
+      },
+      {
+        "hash": "7ea5f96b3",
+        "sourceFiles": 3,
+        "meanRecall": 0,
+        "meanRecallWithScope": 0
+      },
+      {
+        "hash": "061e60ae6",
+        "sourceFiles": 2,
+        "meanRecall": 0,
+        "meanRecallWithScope": 0
+      },
+      {
+        "hash": "cc327f81a",
+        "sourceFiles": 9,
+        "meanRecall": 0.417,
+        "meanRecallWithScope": 0.528
+      },
+      {
+        "hash": "d483daa95",
+        "sourceFiles": 2,
+        "meanRecall": 1,
+        "meanRecallWithScope": 1
+      },
+      {
+        "hash": "f817a861e",
+        "sourceFiles": 13,
+        "meanRecall": 0.231,
+        "meanRecallWithScope": 0.359
+      },
+      {
+        "hash": "b554ff216",
+        "sourceFiles": 6,
+        "meanRecall": 0.067,
+        "meanRecallWithScope": 0.167
+      },
+      {
+        "hash": "d9947fd69",
+        "sourceFiles": 6,
+        "meanRecall": 0.2,
+        "meanRecallWithScope": 0.533
+      },
+      {
+        "hash": "7cac0a1d0",
+        "sourceFiles": 5,
+        "meanRecall": 0,
+        "meanRecallWithScope": 0.4
+      },
+      {
+        "hash": "d298ccffb",
+        "sourceFiles": 7,
+        "meanRecall": 0.357,
+        "meanRecallWithScope": 0.5
+      },
+      {
+        "hash": "58d3ea272",
+        "sourceFiles": 3,
+        "meanRecall": 0,
+        "meanRecallWithScope": 1
+      },
+      {
+        "hash": "6c1386882",
+        "sourceFiles": 8,
+        "meanRecall": 0.571,
+        "meanRecallWithScope": 0.571
+      },
+      {
+        "hash": "2b6cd4e80",
+        "sourceFiles": 26,
+        "meanRecall": 0,
+        "meanRecallWithScope": 0.655
+      },
+      {
+        "hash": "6cbbc457d",
+        "sourceFiles": 2,
+        "meanRecall": 0,
+        "meanRecallWithScope": 0
+      },
+      {
+        "hash": "18a77c818",
+        "sourceFiles": 2,
+        "meanRecall": 0,
+        "meanRecallWithScope": 0
+      },
+      {
+        "hash": "1ce8024b6",
+        "sourceFiles": 6,
+        "meanRecall": 0,
+        "meanRecallWithScope": 0.667
+      },
+      {
+        "hash": "1430f6f8a",
+        "sourceFiles": 2,
+        "meanRecall": 0,
+        "meanRecallWithScope": 0
+      },
+      {
+        "hash": "a990bb4a5",
+        "sourceFiles": 2,
+        "meanRecall": 0,
+        "meanRecallWithScope": 0
+      },
+      {
+        "hash": "3e9991d36",
+        "sourceFiles": 18,
+        "meanRecall": 0.235,
+        "meanRecallWithScope": 0.471
+      },
+      {
+        "hash": "a2580c95c",
+        "sourceFiles": 10,
+        "meanRecall": 0.489,
+        "meanRecallWithScope": 0.511
+      },
+      {
+        "hash": "16d853f6a",
+        "sourceFiles": 27,
+        "meanRecall": 0,
+        "meanRecallWithScope": 0.558
+      },
+      {
+        "hash": "91816aa10",
+        "sourceFiles": 2,
+        "meanRecall": 0,
+        "meanRecallWithScope": 1
+      },
+      {
+        "hash": "75b5e81fe",
+        "sourceFiles": 12,
+        "meanRecall": 0.227,
+        "meanRecallWithScope": 0.455
+      },
+      {
+        "hash": "c093095e0",
+        "sourceFiles": 27,
+        "meanRecall": 0.003,
+        "meanRecallWithScope": 0.55
+      },
+      {
+        "hash": "ea63a8dea",
+        "sourceFiles": 3,
+        "meanRecall": 0,
+        "meanRecallWithScope": 1
+      },
+      {
+        "hash": "202f5b6e8",
+        "sourceFiles": 5,
+        "meanRecall": 0.3,
+        "meanRecallWithScope": 0.3
+      },
+      {
+        "hash": "0c18954ab",
+        "sourceFiles": 7,
+        "meanRecall": 0.381,
+        "meanRecallWithScope": 0.429
+      },
+      {
+        "hash": "626fb34ec",
+        "sourceFiles": 6,
+        "meanRecall": 0.267,
+        "meanRecallWithScope": 0.333
+      },
+      {
+        "hash": "e7b6a9f96",
+        "sourceFiles": 3,
+        "meanRecall": 1,
+        "meanRecallWithScope": 1
+      },
+      {
+        "hash": "48ec4562d",
+        "sourceFiles": 4,
+        "meanRecall": 0,
+        "meanRecallWithScope": 0.5
+      },
+      {
+        "hash": "c7d297b34",
+        "sourceFiles": 12,
+        "meanRecall": 0.523,
+        "meanRecallWithScope": 0.538
+      },
+      {
+        "hash": "2065ec3a2",
+        "sourceFiles": 2,
+        "meanRecall": 0,
+        "meanRecallWithScope": 0
+      },
+      {
+        "hash": "ea85fcba1",
+        "sourceFiles": 2,
+        "meanRecall": 0,
+        "meanRecallWithScope": 0
+      },
+      {
+        "hash": "fb82b5f99",
+        "sourceFiles": 2,
+        "meanRecall": 0,
+        "meanRecallWithScope": 0
+      },
+      {
+        "hash": "ff46237a3",
+        "sourceFiles": 33,
+        "meanRecall": 0.006,
+        "meanRecallWithScope": 0.438
+      },
+      {
+        "hash": "cf10f24d2",
+        "sourceFiles": 2,
+        "meanRecall": 0,
+        "meanRecallWithScope": 1
+      },
+      {
+        "hash": "cc5d9ebbd",
+        "sourceFiles": 7,
+        "meanRecall": 0.095,
+        "meanRecallWithScope": 0.167
+      },
+      {
+        "hash": "22f88b054",
+        "sourceFiles": 2,
+        "meanRecall": 0,
+        "meanRecallWithScope": 0
+      },
+      {
+        "hash": "ce123179d",
+        "sourceFiles": 7,
+        "meanRecall": 0.095,
+        "meanRecallWithScope": 0.167
+      },
+      {
+        "hash": "d9da151e0",
+        "sourceFiles": 2,
+        "meanRecall": 0,
+        "meanRecallWithScope": 0
+      },
+      {
+        "hash": "1a6227504",
+        "sourceFiles": 4,
+        "meanRecall": 0.167,
+        "meanRecallWithScope": 0.417
+      },
+      {
+        "hash": "35df23c38",
+        "sourceFiles": 2,
+        "meanRecall": 0,
+        "meanRecallWithScope": 0
+      },
+      {
+        "hash": "076fdecd8",
+        "sourceFiles": 3,
+        "meanRecall": 0.333,
+        "meanRecallWithScope": 0.667
+      },
+      {
+        "hash": "e71fd2b67",
+        "sourceFiles": 4,
+        "meanRecall": 0.167,
+        "meanRecallWithScope": 0.333
+      },
+      {
+        "hash": "1725d77b9",
+        "sourceFiles": 6,
+        "meanRecall": 0.033,
+        "meanRecallWithScope": 0.133
+      },
+      {
+        "hash": "3396356d7",
+        "sourceFiles": 6,
+        "meanRecall": 0.3,
+        "meanRecallWithScope": 0.367
+      },
+      {
+        "hash": "3213afc9b",
+        "sourceFiles": 3,
+        "meanRecall": 0.167,
+        "meanRecallWithScope": 0.167
+      },
+      {
+        "hash": "fd3873d28",
+        "sourceFiles": 2,
+        "meanRecall": 0,
+        "meanRecallWithScope": 0.5
+      },
+      {
+        "hash": "cb24582db",
+        "sourceFiles": 2,
+        "meanRecall": 0,
+        "meanRecallWithScope": 0
+      },
+      {
+        "hash": "4532b3ddb",
+        "sourceFiles": 7,
+        "meanRecall": 0.143,
+        "meanRecallWithScope": 0.286
+      },
+      {
+        "hash": "ba9ea95cb",
+        "sourceFiles": 4,
+        "meanRecall": 0,
+        "meanRecallWithScope": 0.083
+      },
+      {
+        "hash": "89d91dbef",
+        "sourceFiles": 4,
+        "meanRecall": 0.167,
+        "meanRecallWithScope": 0.333
+      },
+      {
+        "hash": "c7a27ffc3",
+        "sourceFiles": 3,
+        "meanRecall": 0,
+        "meanRecallWithScope": 0.333
+      },
+      {
+        "hash": "58653ce87",
+        "sourceFiles": 4,
+        "meanRecall": 0,
+        "meanRecallWithScope": 0.167
+      },
+      {
+        "hash": "7eb3a3cab",
+        "sourceFiles": 8,
+        "meanRecall": 0.214,
+        "meanRecallWithScope": 0.429
+      }
+    ]
+  }
+}

@@ -60,6 +60,36 @@ components:
     tags:
       - doctor
       - hooks
+  doctor-ledger-rows:
+    description: 'paradigm doctor prints the ledger report (paradigm-mcp utils/ledger-report.ts) as rows: Ledger description size (median and p90 always; warns over 4,000 characters), Ledger paths (declared paths that name nothing), Ledger edges (components that name no file, unresolved imports, an absent import scan), and Ledger traps and checks only when a value was ignored. Each is ok or warn and carries measure: true, so a warn is shown but left out of the warning count and of what doctorCommand returns. paradigm doctor --json prints one document { healthy, checks, context, ledger } with the full lists and nothing else on stdout.'
+    type: utility
+    path: index.ts
+    tags: [doctor, ledger]
+    traps:
+      - doctor is a read-only command (src/__tests__/readonly-commands.test.ts); the ledger report reads the import scan and never builds it.
+      - shift --verify and the doctor tests read doctorCommand's boolean; a ledger row that counted as a warning would turn every project unhealthy.
+      - In --json mode nothing else may reach stdout; the operation trackers here and in context-audit.ts are skipped.
+    checks:
+      - cd packages/paradigm && npx vitest run src/commands/doctor.test.ts src/__tests__/readonly-commands.test.ts
+  doctor-team-funnel:
+    description: 'paradigm doctor''s "Team funnel (30d)" line, from core/team-funnel summarizeTeamFunnel: first edits (subagent rows apart, and how many of all first edits came through the shell channel when any did), reminders, credited delegations, orchestrated, solo, bypass, invocation per session (team sessions over first-edit sessions), the pre-8.5 event-count rate, and the legible rate. `eligible` is printed only while the window still holds legacy prompt-gate rows. It warns when bypasses outnumber orchestrations plus credited delegations.'
+    type: utility
+    path: index.ts
+    tags: [doctor, team-funnel]
+    checks:
+      - cd packages/paradigm && npx vitest run src/commands/doctor.test.ts src/core/team-funnel.test.ts
+  doctor-claude-hooks-migration:
+    description: 'paradigm doctor''s "Claude Code hooks (8.5)" warning, from hooks/index.ts claudeHookMigrationState: .claude/settings.json still runs the retired prompt gate, the installed paradigm-team-gate.sh predates 8.5 (its reminder went to stderr, which the model never sees), or its matcher misses MultiEdit and NotebookEdit. Fix: paradigm hooks install. A separate "Claude Code team gate" warning reports a .claude/hooks/paradigm-team-gate.sh that Paradigm did not write (teamGateForeign): the installer leaves it, so the ledger push does not run until it is replaced with --force. Silent when nothing is pending.'
+    type: utility
+    path: index.ts
+    tags: [doctor, hooks]
+  doctor-notebook-founder-tier:
+    description: 'paradigm doctor''s "Notebook founder tier" measure row: how many notebook entries (project and user home, listAllAgentNotebookEntries) rank in the founder tier (notebook-rank provenanceTier, with the directory the file was read from). Always ok; a measurement never changes the result.'
+    type: utility
+    path: index.ts
+    tags: [doctor, notebooks]
+    traps:
+      - "provenanceTier needs readFrom; pass the located entry's scope, or a project file claiming `source: founder` is counted as founder tier."
   doctor-learning-guard:
     description: 'Scoped learning S2 doctor lines (hook-health.ts): learningGuardChecks reports learning guard installed / not installed / foreign pre-commit hook; learnPathSkipChecks counts hook writes skipped because learn-path could not resolve (.paradigm/.sessions/learn-path-skips, written by _pm_learn_skip), per artifact, so lost data is told apart from no data.'
     type: handler

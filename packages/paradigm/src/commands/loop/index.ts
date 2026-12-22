@@ -223,7 +223,8 @@ export async function runLoopBuiltin(name: string, root: string, args: Record<st
       }
       case 'paradigm.ripple': {
         const { handleRippleTool } = await import('../../../../paradigm-mcp/src/tools/ripple.js');
-        text = (await handleRippleTool('paradigm_ripple', args, ctx)).text;
+        // A loop check reads; it never saves the import scan (#command-policy).
+        text = (await handleRippleTool('paradigm_ripple', args, ctx, { buildEdges: 'memory' })).text;
         break;
       }
       case 'paradigm.purpose-validate': {

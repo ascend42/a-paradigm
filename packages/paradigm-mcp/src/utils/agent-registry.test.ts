@@ -113,6 +113,22 @@ describe('resolveDispatchableAgents', () => {
     expect(r.orchestration?.default_mode).toBe('faceted');
   });
 
+  it('loads and resolves a manifest whose defaultModel names the top tier (fable)', () => {
+    const r = resolveDispatchableAgents(ROOT, {
+      roster: ['architect', 'builder'],
+      manifest: manifest({ architect: { ...architectDef, defaultModel: 'fable' } }),
+      // The profile's per-project context accepts the tier too (AgentModelTier).
+      profiles: [
+        profile('architect', { contexts: { p: { focus: [], defaultModel: 'fable' } } }),
+        profile('builder'),
+      ],
+    });
+    expect(r.agents.architect.defaultModel).toBe('fable');
+    // Naming the tier on one agent sets nothing on another: no default moves.
+    expect(r.agents.builder.defaultModel).toBeUndefined();
+    expect(r.undispatchable).toEqual([]);
+  });
+
   it('falls back to ROLE_PROMPTS then profile.role when agents.yaml has no entry', () => {
     const r = resolveDispatchableAgents(ROOT, {
       roster: ['architect', 'forge'],
