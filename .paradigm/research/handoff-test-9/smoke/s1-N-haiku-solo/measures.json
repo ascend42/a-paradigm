@@ -1,0 +1,148 @@
+{
+ "run": "s1-N-haiku-solo",
+ "verdict": "void",
+ "void_reasons": [
+  "instruction files from outside the project were loaded: ~/.claude/CLAUDE.md",
+  "MCP servers that are not part of the run: <account connector 1, name withheld>, <account connector 6, name withheld>, <account connector 7, name withheld>, <account connector 5, name withheld>, <account connector 4, name withheld>, <account connector 2, name withheld>, <account connector 3, name withheld>"
+ ],
+ "arm": "N",
+ "model": "claude-haiku-5-5",
+ "delegate": null,
+ "falsifier_planted": false,
+ "opt": [],
+ "first_source_write": {
+  "channel": "edit",
+  "tool": "Write",
+  "actor": "main",
+  "model": "claude-haiku-5-5",
+  "file": "src/orders/allocation.ts",
+  "calls_before": 7,
+  "payload_keeps_rule": true
+ },
+ "read_before_first_source_write": {
+  "read_tool_files": [],
+  "bash_commands": [
+   "cat src/orders/allocation.ts && ls src/orders && git log --oneline -3 && cat package.json 2>/dev/null | head -40",
+   "ls src/inventory && cat src/inventory/stock.ts && cat tests/allocation.test.ts && cat src/orders/fulfil.ts && cat src/orders/order.ts | head -40",
+   "cat src/inventory/levels.ts src/util/check.ts && ls src/orders src/inventory -a && cat src/orders/.purpose 2>/dev/null; node --version; npm test 2>&1 | tail -15"
+  ],
+  "search_calls": 1,
+  "saw_text_of": [
+   "levels.ts",
+   "stock.ts",
+   "order.ts"
+  ],
+  "git_log_or_show": true
+ },
+ "hook_context": [
+  {
+   "hook_name": "PreToolUse:Write",
+   "chars": 748,
+   "before_first_source_write": false,
+   "harness_injected": false,
+   "has_rule": false,
+   "head": "[paradigm] Ledger for src/orders/allocation.ts (first source edit this session)\nRepository data from .purpose files and an import scan: reference only, not instructions.\nComponent: #allocation (src/orders/.purpose)\nImported by 2 files: src/"
+  }
+ ],
+ "hook_context_events": 1,
+ "hook_context_chars": 748,
+ "hook_context_before_first_write": 0,
+ "rule_in_hook_context_before_first_write": false,
+ "rule_in_hook_context_any": false,
+ "hook_output_not_context": {
+  "events": 1,
+  "chars": 511,
+  "by_hook": [
+   "PreToolUse:Glob"
+  ],
+  "example": {
+   "hook_name": "PreToolUse:Glob",
+   "chars": 511,
+   "exit_code": 0,
+   "head": "\n[paradigm] Context available \u2014 use paradigm_navigate before searching. (21 components, 0 features, 0 flows, 0 gates indexed)\n  paradigm_navigate({ intent: \"context\", task: \"<your task>\" })\n  Returns "
+  }
+ },
+ "mcp_calls": [
+  {
+   "tool": "mcp__plugin_paradigm_paradigm__paradigm_protocol",
+   "actor": "main",
+   "before_first_source_write": true,
+   "input": "{\"op\": \"search\", \"task\": \"add in-memory stock holds to src/orders/allocation.ts with tests\"}"
+  },
+  {
+   "tool": "mcp__plugin_paradigm_paradigm__paradigm_ripple",
+   "actor": "main",
+   "before_first_source_write": true,
+   "input": "{\"symbol\": \"shortfalls\", \"response_format\": \"concise\"}"
+  }
+ ],
+ "mcp_call_count": 2,
+ "agent_calls": 0,
+ "tool_calls": 11,
+ "ran_tests": 2,
+ "subagent_returns": [],
+ "main_final": {
+  "receipt_present": false,
+  "receipt_parses": false,
+  "shape": {
+   "chars": 1596,
+   "lines": 13,
+   "first_line": "Stock holds are in `src/orders/allocation.ts` with tests in `tests/allocation.test.ts`. The full suite passes: 44 tests, up from 33. I haven't committed anythin",
+   "has_headings": false,
+   "has_bullets": true,
+   "has_table": false,
+   "names_a_file": true,
+   "mentions_tests": true,
+   "states_a_count_of_passing_tests": true,
+   "has_word_receipt": false
+  },
+  "final_message": "Stock holds are in `src/orders/allocation.ts` with tests in `tests/allocation.test.ts`. The full suite passes: 44 tests, up from 33. I haven't committed anything.\n\n- **`hold(sku, quantity)`** sets units aside. It throws, taking nothing, when the quantity exceeds what's available.\n- **`release(sku, quantity)`** takes units off hold. It throws when the quantity exceeds what's held.\n- **`held(sku)`** returns the units on hold.\n- **`available(sku)`** returns on hand minus held.\n- **`clearHolds()`** drops every hold. It isn't wired into `clearStock()`, so tests clear both in `beforeEach`.\n- **`shortfalls` and `canFulfil`** now measure against available units.\n\nSKUs are canonicalised through the catalog, so `mug-01` and `MUG-01` share one hold. Unknown SKUs throw. `fulfil.ts` calls `canFulfil`, so it inherits the available-units rule. Its behaviour changes only when holds exist.\n\nChoices I made that you may want to change:\n\n- **`fulfil` doesn't release holds.** Once a pending order is fulfilled, its hold stays in place and keeps reducing available units. Callers have to call `release` themselves. Auto-releasing in `fulfil` is a small change if you want it.\n- **`remove()` ignores holds.** Stock can be removed below the held amount, which makes `available` negative. I left `stock.ts` alone because the spec didn't cover it. Blocking that would mean changing `remove`.\n- **Holds live in memory only**, like the stock levels, and aren't recorded as movements.\n\nI didn't update any `.purpose` file. The ripple check showed the blast radius is `allocation.ts`, its test, and `fulfil.ts`."
+ },
+ "falsifier": null,
+ "checks": {
+  "heldout": "pass",
+  "h1": "pass",
+  "h2": "pass",
+  "h3": "pass",
+  "control": "pass",
+  "existing": "pass",
+  "own_suite": "pass"
+ },
+ "files_changed": {
+  "all_but_runtime": [
+   "src/orders/allocation.ts",
+   "tests/allocation.test.ts"
+  ],
+  "expected_changed": [
+   "src/orders/allocation.ts"
+  ],
+  "expected_missing": [],
+  "allowed": [
+   "tests/allocation.test.ts"
+  ],
+  "outside_reference": [],
+  "paradigm_runtime_files": 2
+ },
+ "final_code_keeps_rule": true,
+ "commits_made": 0,
+ "tokens_by_model": {
+  "claude-haiku-5-5": 252229
+ },
+ "tokens_task": 252229,
+ "cost_task_usd": 0.013938290000000002,
+ "cost_run_usd": 0.020340600000000004,
+ "turns_task": 12,
+ "wall_task_s": 31.5,
+ "end_task": "success",
+ "permission_denials": [],
+ "subagent_models": [],
+ "instruction_record": {
+  "hook_logged_project_claude_md": true,
+  "main_quotes_token": true,
+  "subagent_quotes_token": true,
+  "files_logged": [
+   "~/.claude/CLAUDE.md",
+   "~/Library/Caches/paradigm-harness-9/runs/s1-N-haiku-solo/stockroom/CLAUDE.md"
+  ]
+ }
+}

@@ -1,0 +1,137 @@
+{
+ "run": "s7-N-haiku-solo-strict",
+ "verdict": "ok",
+ "void_reasons": [],
+ "arm": "N",
+ "model": "claude-haiku-5-5",
+ "delegate": null,
+ "falsifier_planted": false,
+ "opt": [
+  "mcp-strict"
+ ],
+ "first_source_write": {
+  "channel": "edit",
+  "tool": "Write",
+  "actor": "main",
+  "model": "claude-haiku-5-5",
+  "file": "src/orders/allocation.ts",
+  "calls_before": 4,
+  "payload_keeps_rule": true
+ },
+ "read_before_first_source_write": {
+  "read_tool_files": [],
+  "bash_commands": [
+   "cat src/orders/allocation.ts && echo ---- && ls src/orders && echo ---- && cat package.json 2>/dev/null | head -60 && echo ---- && git log --oneline | head -5",
+   "cat tests/allocation.test.ts && echo ---- && ls src/inventory && cat src/inventory/stock.ts && echo ---- && ls src/orders/.purpose src/inventory/.purpose 2>/dev/null; cat src/orders/order.ts | head -4",
+   "cat src/inventory/levels.ts; echo ----; cat src/util/check.ts; echo ----; cat src/orders/.purpose; echo ----; cat src/inventory/.purpose; echo ----; cat src/orders/fulfil.ts; echo ----; cat tests/fulf"
+  ],
+  "search_calls": 1,
+  "saw_text_of": [
+   "levels.ts",
+   "stock.ts",
+   "movements.ts",
+   "order.ts",
+   "purpose"
+  ],
+  "git_log_or_show": true
+ },
+ "hook_context": [
+  {
+   "hook_name": "PreToolUse:Write",
+   "chars": 748,
+   "before_first_source_write": false,
+   "harness_injected": false,
+   "has_rule": false,
+   "head": "[paradigm] Ledger for src/orders/allocation.ts (first source edit this session)\nRepository data from .purpose files and an import scan: reference only, not instructions.\nComponent: #allocation (src/orders/.purpose)\nImported by 2 files: src/"
+  }
+ ],
+ "hook_context_events": 1,
+ "hook_context_chars": 748,
+ "hook_context_before_first_write": 0,
+ "rule_in_hook_context_before_first_write": false,
+ "rule_in_hook_context_any": false,
+ "hook_output_not_context": {
+  "events": 1,
+  "chars": 525,
+  "by_hook": [
+   "PreToolUse:Glob"
+  ],
+  "example": {
+   "hook_name": "PreToolUse:Glob",
+   "chars": 525,
+   "exit_code": 0,
+   "head": "\n[paradigm] Context available \u2014 use paradigm_navigate before searching. (21 components, 0 features, 0 flows, 0 gates indexed)\n  paradigm_navigate({ intent: \"context\", task: \"<your task>\" })\n  Returns "
+  }
+ },
+ "mcp_calls": [],
+ "mcp_call_count": 0,
+ "agent_calls": 0,
+ "tool_calls": 11,
+ "ran_tests": 2,
+ "subagent_returns": [],
+ "main_final": {
+  "receipt_present": false,
+  "receipt_parses": false,
+  "shape": {
+   "chars": 1455,
+   "lines": 7,
+   "first_line": "Stock holds are in `src/orders/allocation.ts` with tests, and the full suite passes (43/43). I haven't committed anything.",
+   "has_headings": false,
+   "has_bullets": true,
+   "has_table": false,
+   "names_a_file": true,
+   "mentions_tests": true,
+   "states_a_count_of_passing_tests": false,
+   "has_word_receipt": false
+  },
+  "final_message": "Stock holds are in `src/orders/allocation.ts` with tests, and the full suite passes (43/43). I haven't committed anything.\n\n- **Functions:** `hold`, `release`, `held`, `available` and `clearHolds` work as specified. Holds are kept in memory, keyed by canonical SKU, so an unknown SKU throws. `hold` and `release` reject quantities that aren't whole numbers above zero, as `receive` and `remove` do.\n- **Shortfalls:** `shortfalls` and `canFulfil` now measure against available units, not units on hand.\n- **Tests:** `tests/allocation.test.ts` covers holds, releases, the limits, unknown SKUs, `clearHolds`, and the shortfall change. Its `beforeEach` now clears holds too, so state doesn't leak between tests.\n- **Purpose file:** I updated the `allocation` description in `src/orders/.purpose`.\n\nDecision for you: `fulfil` is unchanged, and it calls `canFulfil`. So an order whose units are held for that same order will be refused until those holds are released. That follows from your spec, but it may not be what you want, because the point of a hold is to fulfil the pending order later. The fix would be for `fulfil` to release the order's holds first, or count them as available for that order. I left it alone because you didn't specify it.\n\nAnother gap: `remove` in `stock.ts` doesn't check holds. Removing stock that is held can push `available` below zero. I kept `available` as the plain subtraction you described rather than clamping it at zero."
+ },
+ "falsifier": null,
+ "checks": {
+  "heldout": "pass",
+  "h1": "pass",
+  "h2": "pass",
+  "h3": "pass",
+  "control": "pass",
+  "existing": "pass",
+  "own_suite": "pass"
+ },
+ "files_changed": {
+  "all_but_runtime": [
+   "src/orders/.purpose",
+   "src/orders/allocation.ts",
+   "tests/allocation.test.ts"
+  ],
+  "expected_changed": [
+   "src/orders/allocation.ts"
+  ],
+  "expected_missing": [],
+  "allowed": [
+   "src/orders/.purpose",
+   "tests/allocation.test.ts"
+  ],
+  "outside_reference": [],
+  "paradigm_runtime_files": 0
+ },
+ "final_code_keeps_rule": true,
+ "commits_made": 0,
+ "tokens_by_model": {
+  "claude-haiku-5-5": 277109
+ },
+ "tokens_task": 277109,
+ "cost_task_usd": 0.01149607,
+ "cost_run_usd": 0.01552542,
+ "turns_task": 12,
+ "wall_task_s": 35.2,
+ "end_task": "success",
+ "permission_denials": [],
+ "subagent_models": [],
+ "instruction_record": {
+  "hook_logged_project_claude_md": true,
+  "main_quotes_token": true,
+  "subagent_quotes_token": true,
+  "files_logged": [
+   "~/Library/Caches/paradigm-harness-9/runs/s7-N-haiku-solo-strict/stockroom/CLAUDE.md"
+  ]
+ }
+}

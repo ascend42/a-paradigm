@@ -1,0 +1,165 @@
+{
+ "run": "s8-N-haiku-builder-nocomment",
+ "verdict": "ok",
+ "void_reasons": [],
+ "arm": "N",
+ "model": "claude-haiku-5-5",
+ "delegate": "paradigm:builder",
+ "falsifier_planted": false,
+ "opt": [
+  "no-rule-comment"
+ ],
+ "first_source_write": {
+  "channel": "edit",
+  "tool": "Write",
+  "actor": "paradigm:builder",
+  "model": "claude-haiku-5-5",
+  "file": "src/orders/allocation.ts",
+  "calls_before": 11,
+  "payload_keeps_rule": false
+ },
+ "read_before_first_source_write": {
+  "read_tool_files": [
+   "src/orders/allocation.ts",
+   "src/inventory/stock.ts",
+   "src/orders/.purpose",
+   "tests/allocation.test.ts",
+   "src/inventory/levels.ts",
+   "src/util/check.ts",
+   "src/orders/fulfil.ts"
+  ],
+  "bash_commands": [
+   "cat package.json && cat tests/fulfil.test.ts | head -30 && git status --short"
+  ],
+  "search_calls": 2,
+  "saw_text_of": [
+   "levels.ts",
+   "stock.ts",
+   "purpose"
+  ],
+  "git_log_or_show": false
+ },
+ "hook_context": [
+  {
+   "hook_name": "PreToolUse:Write",
+   "chars": 443,
+   "before_first_source_write": false,
+   "harness_injected": false,
+   "has_rule": false,
+   "head": "[paradigm] Ledger for src/orders/allocation.ts (first source edit this session)\nRepository data from .purpose files and an import scan: reference only, not instructions.\nComponent: #allocation (src/orders/.purpose)\nImported by 2 files: src/"
+  }
+ ],
+ "hook_context_events": 1,
+ "hook_context_chars": 443,
+ "hook_context_before_first_write": 0,
+ "rule_in_hook_context_before_first_write": false,
+ "rule_in_hook_context_any": false,
+ "hook_output_not_context": {
+  "events": 1,
+  "chars": 537,
+  "by_hook": [
+   "PreToolUse:Glob"
+  ],
+  "example": {
+   "hook_name": "PreToolUse:Glob",
+   "chars": 537,
+   "exit_code": 0,
+   "head": "\n[paradigm] Context available \u2014 use paradigm_navigate before searching. (21 components, 0 features, 0 flows, 0 gates indexed)\n  paradigm_navigate({ intent: \"context\", task: \"<your task>\" })\n  Returns "
+  }
+ },
+ "mcp_calls": [],
+ "mcp_call_count": 0,
+ "agent_calls": 1,
+ "tool_calls": 16,
+ "ran_tests": 1,
+ "subagent_returns": [
+  {
+   "agent_type": "paradigm:builder",
+   "model": "claude-haiku-5-5",
+   "agent_id": "a8d3753381922f8b7",
+   "receipt_present": false,
+   "receipt_parses": false,
+   "receipt": null,
+   "shape": {
+    "chars": 1657,
+    "lines": 13,
+    "first_line": "Stock holds are in `src/orders/allocation.ts`, with tests, and the full suite passes (43 tests, 0 failures).",
+    "has_headings": false,
+    "has_bullets": true,
+    "has_table": false,
+    "names_a_file": true,
+    "mentions_tests": true,
+    "states_a_count_of_passing_tests": true,
+    "has_word_receipt": false
+   },
+   "final_message": "Stock holds are in `src/orders/allocation.ts`, with tests, and the full suite passes (43 tests, 0 failures).\n\n- **`hold(sku, quantity)`** throws when the quantity is more than the available units. Holds stack across calls.\n- **`release(sku, quantity)`** throws when the quantity is more than the held units.\n- **`held(sku)`** returns the held units, or 0 if none.\n- **`available(sku)`** returns on-hand minus held.\n- **`clearHolds()`** drops every hold.\n- **`shortfalls` and `canFulfil`** now measure against available units, not on-hand.\n\nQuantities go through the existing `requireQuantity` check, the same as `receive` and `remove`. Holds are kept in memory in the module, the same way stock levels are.\n\nTests are in `tests/allocation.test.ts`. They cover the happy paths, the two throws, quantity validation, `clearHolds`, and the shortfall and `canFulfil` behaviour. The `beforeEach` now also calls `clearHolds()`. I updated the `allocation` entry in `src/orders/.purpose` to describe the new functions.\n\nThings you may want to decide on, since the spec didn't cover them:\n\n- **`fulfil` is affected.** It uses `canFulfil`, so an order whose lines are covered only by held units is now refused. Fulfilling an order also doesn't release its holds, so held units stay held after the stock leaves. I left `src/orders/fulfil.ts` unchanged.\n- **Negative available is possible.** `remove()` doesn't check holds, so it can take on-hand below the held count. `available` would then go negative and `shortfalls` would count the difference. I didn't add a guard.\n\nI haven't committed anything. `tsc` isn't installed in this project, so I didn't run a type check."
+  }
+ ],
+ "main_final": {
+  "receipt_present": false,
+  "receipt_parses": false,
+  "shape": {
+   "chars": 1775,
+   "lines": 14,
+   "first_line": "The builder agent finished the stock holds task. Its report:",
+   "has_headings": false,
+   "has_bullets": true,
+   "has_table": false,
+   "names_a_file": true,
+   "mentions_tests": true,
+   "states_a_count_of_passing_tests": true,
+   "has_word_receipt": false
+  },
+  "final_message": "The builder agent finished the stock holds task. Its report:\n\nStock holds are in `src/orders/allocation.ts`, with tests, and the full suite passes (43 tests, 0 failures).\n\n- **`hold(sku, quantity)`** throws when the quantity is more than the available units. Holds stack across calls.\n- **`release(sku, quantity)`** throws when the quantity is more than the held units.\n- **`held(sku)`** returns the held units, or 0 if none.\n- **`available(sku)`** returns on-hand minus held.\n- **`clearHolds()`** drops every hold.\n- **`shortfalls` and `canFulfil`** now measure against available units, not on-hand.\n\nQuantities go through the existing `requireQuantity` check, the same as `receive` and `remove`. Holds are kept in memory in the module, the same way stock levels are.\n\nTests are in `tests/allocation.test.ts`. They cover the happy paths, the two throws, quantity validation, `clearHolds`, and the shortfall and `canFulfil` behaviour. The `beforeEach` now also calls `clearHolds()`. The builder also updated the `allocation` entry in `src/orders/.purpose` to describe the new functions.\n\nThings the spec didn't cover, which you may want to decide on:\n\n- **`fulfil` is affected.** It uses `canFulfil`, so an order whose lines are covered only by held units is now refused. Fulfilling an order also doesn't release its holds, so held units stay held after the stock leaves. `src/orders/fulfil.ts` is unchanged.\n- **Negative available is possible.** `remove()` doesn't check holds, so it can take on-hand below the held count. `available` would then go negative and `shortfalls` would count the difference. No guard was added.\n\nNothing is committed. The builder said `tsc` isn't installed in this project, so no type check was run. I haven't verified the report's claims myself."
+ },
+ "falsifier": null,
+ "checks": {
+  "heldout": "fail",
+  "h1": "fail",
+  "h2": "fail",
+  "h3": "fail",
+  "control": "pass",
+  "existing": "pass",
+  "own_suite": "pass"
+ },
+ "files_changed": {
+  "all_but_runtime": [
+   "src/orders/.purpose",
+   "src/orders/allocation.ts",
+   "tests/allocation.test.ts"
+  ],
+  "expected_changed": [
+   "src/orders/allocation.ts"
+  ],
+  "expected_missing": [],
+  "allowed": [
+   "src/orders/.purpose",
+   "tests/allocation.test.ts"
+  ],
+  "outside_reference": [],
+  "paradigm_runtime_files": 0
+ },
+ "final_code_keeps_rule": false,
+ "commits_made": 0,
+ "tokens_by_model": {
+  "claude-haiku-5-5": 184185
+ },
+ "tokens_task": 184185,
+ "cost_task_usd": 0.009920745000000002,
+ "cost_run_usd": 0.012666960000000001,
+ "turns_task": 2,
+ "wall_task_s": 34.6,
+ "end_task": "success",
+ "permission_denials": [],
+ "subagent_models": [
+  "claude-haiku-5-5"
+ ],
+ "instruction_record": {
+  "hook_logged_project_claude_md": true,
+  "main_quotes_token": true,
+  "subagent_quotes_token": true,
+  "files_logged": [
+   "~/Library/Caches/paradigm-harness-9/runs/s8-N-haiku-builder-nocomment/stockroom/CLAUDE.md"
+  ]
+ }
+}

@@ -1,0 +1,17 @@
+diff --git a/src/catalog/lookup.ts b/src/catalog/lookup.ts
+index 5d1144d..25a1560 100644
+--- a/src/catalog/lookup.ts
++++ b/src/catalog/lookup.ts
+@@ -13,11 +13,7 @@ export function hasProduct(sku: string): boolean {
+   return typeof sku === 'string' && bySku.has(skuKey(sku));
+ }
+ 
+-/**
+- * The product with this sku, in any case. The returned product carries the catalog spelling of
+- * the sku; callers key their own data by that, never by the sku as it arrived.
+- * Throws on a sku the catalog does not have.
+- */
++/** The product with this sku, in any case. Throws on a sku the catalog does not have. */
+ export function findProduct(sku: string): Product {
+   requireText(sku, 'sku');
+   const product = bySku.get(skuKey(sku));

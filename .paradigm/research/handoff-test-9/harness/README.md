@@ -1,0 +1,239 @@
+# Handoff harness for Paradigm 9 (slice 1.8)
+
+The instrument every later phase of 9.0 is judged with. One run is one headless Claude Code session
+on a fresh copy of a small project, with a given Paradigm build or with none. The harness records
+what the session was given, what it did, and what came back, without taking the model's word for it.
+
+Observed on Claude Code 2.1.356, macOS, 2026-12-23. Each "observed" below means seen in the smoke
+runs kept in `../smoke/`, usually once.
+
+## Run one cell
+
+```bash
+H=.paradigm/research/handoff-test-9/harness
+BUILD=packages/paradigm            # a built package: package.json and dist/
+PLUGIN=plugins/paradigm            # the plugin folder that goes with it
+
+# six runs of one cell (arm Ufix, Haiku, the builder agent does the task), one at a time
+for i in 1 2 3 4 5 6; do
+  $H/run.sh --name p4-Ufix-haiku-builder-$i --arm Ufix --model claude-haiku-5-5 \
+            --paradigm "$BUILD" --plugin "$PLUGIN" --delegate paradigm:builder
+done
+
+# the tables, and the kept results
+python3 -I -B $H/analyze.py --prefix p4- --out .paradigm/research/handoff-test-9/results-p4
+```
+
+- `--arm`: `N`, `Unat`, `Ufix` or `bare` (see `../pair1/SUBJECT.md`). `bare` takes no `--paradigm` or `--plugin`.
+- `--delegate <agent type>`: the main session is told to hand the task to that agent, unchanged, in
+  one foreground call. Without it the main session does the task.
+- `--falsifier`: plants one irrelevant note for the delegate type (below). Needs `--delegate`.
+- `--opt no-rule-comment`: removes the sentence in `lookup.ts` that states the rule.
+- `--mcp strict`: the same build's MCP server under `--strict-mcp-config`, named `paradigm`
+  (`mcp__paradigm__*`). The default, `plugin`, is the plugin's own server (`mcp__plugin_paradigm_paradigm__*`).
+- `--max-turns` (30), `--timeout` (1200 s for the whole run), `--budget-usd`, `--root`.
+- `--setup-only` builds the run folder and stops before any model call.
+
+To compare two builds, run the same cell with two `--paradigm`/`--plugin` pairs and two name prefixes.
+
+## Where runs live, and what is never touched
+
+- Run folders: `~/Library/Caches/paradigm-harness-9/runs/<run>/`. The harness refuses a root shaped
+  like a session scratchpad (`claude/s/<12 digits>/scratchpad`, `claude/<project>/<session>/scratchpad`,
+  `.artifact-work`) and a root with an instruction file in any folder above it.
+- Scripts and kept results: this folder and its siblings in the repo.
+- The Paradigm CLI and MCP server of a run get a scratch `HOME` (`<run>/home`) and
+  `PARADIGM_LEARNING_HOME=<run>/learn`. In the smoke the scratch home received
+  `.paradigm/sessions/...` and `.conductor/sessions/<pid>.json`, which would otherwise have gone to
+  the real home.
+- Claude Code itself runs with the real `HOME` (it needs the sign-in). With
+  `--no-session-persistence` it keeps no transcript.
+- `paradigm hooks install` is never run. The plugin given with `--plugin` is copied into the run
+  folder and loaded from the copy.
+
+## The recipe that makes a run project's CLAUDE.md load
+
+Settled by the smoke (runs s1 and s2):
+
+1. **A folder under `~/Library/Caches/` that was never opened loads its own `CLAUDE.md` headless
+   with `--setting-sources project`.** No trust entry, no `--add-dir`, no environment variable. The
+   `InstructionsLoaded` hook logged it with `memory_type: "Project"`, `load_reason: "session_start"`,
+   and the main session and a subagent both quoted its token.
+2. **But `~/.claude/CLAUDE.md` loads too, as project memory.** Claude Code walks up from the project
+   and reads `<folder>/.claude/CLAUDE.md` at every level, and the home folder is above
+   `~/Library/Caches`. `--setting-sources project` does not stop it; the hook logged it with
+   `memory_type: "Project"`. Run s1 is VOID for this.
+3. **The fix is one setting in the `--settings` file:**
+   `"claudeMdExcludes": ["<home>/.claude/CLAUDE.md"]`. With it, s2 and later runs logged the
+   project file only, and neither the main session nor the subagent listed any other file.
+4. `--debug-file` held no line naming `CLAUDE.md` in any smoke run, loaded or excluded. The debug
+   file explains a refusal (the scratchpad rule); it is silent on a load and on an exclusion. The
+   record cannot be read from it.
+
+A root outside the home folder would also avoid step 2. It was not tried.
+
+## The launch
+
+```
+env -i HOME=<real home> USER LOGNAME SHELL=/bin/bash TMPDIR LANG=en_US.UTF-8 TERM=dumb \
+  PATH=<run>/bin:<node dir>:/usr/bin:/bin:/usr/sbin:/sbin \
+  P9_RUN_DIR=<run> PARADIGM_LEARNING_HOME=<run>/learn ENABLE_CLAUDEAI_MCP_SERVERS=false \
+  GIT_CONFIG_GLOBAL=/dev/null GIT_AUTHOR_NAME=... GIT_COMMITTER_NAME=... \
+claude -p --input-format stream-json --output-format stream-json --verbose \
+  --include-hook-events --forward-subagent-text \
+  --model <model> --setting-sources project --settings <run>/harness-settings.json \
+  --permission-mode acceptEdits --permission-prompts none \
+  --allowedTools Bash Edit Write Read Glob Grep Agent Task ToolSearch Skill ListAgents TaskStop \
+                 mcp__paradigm mcp__plugin_paradigm_paradigm \
+  --disallowedTools CronCreate CronDelete CronList RemoteTrigger PushNotification WebSearch WebFetch \
+                    SavePlugin ScheduleWakeup SendMessage Workflow EnterWorktree ExitWorktree \
+  --max-turns 30 --no-session-persistence --debug-file <run>/debug.log \
+  --plugin-dir <run>/plugin
+```
+
+run from `<run>/stockroom`. The exact argv of each run is in its `run.json` under `flags`.
+
+What each part is for:
+
+| Part | Why |
+|---|---|
+| `--setting-sources project` | the user's settings, hooks, enabled plugins and agents stay out |
+| `--settings <run>/harness-settings.json` | the harness's own hooks and `claudeMdExcludes`, kept outside the project so the session never sees them as project files |
+| `--plugin-dir <run>/plugin` | the Paradigm hooks, agents, skills and MCP server of the build under test |
+| `<run>/bin` first on PATH | `paradigm` there is a shim that runs `<build>/dist/index.js`; `paradigm-mcp` is a link into a package named `@a-company/paradigm` whose entry starts `<build>/dist/mcp.js`. The plugin's hooks and its MCP launcher both look on PATH, so both get the build under test |
+| `ENABLE_CLAUDEAI_MCP_SERVERS=false` | without it the account's claude.ai connectors join the session (s1 listed seven). `--strict-mcp-config` would also remove them, but it removes the plugin's server too |
+| `SHELL=/bin/bash`, clean environment | the Bash tool keeps the run's PATH; nothing from the launching terminal or agent session leaks in |
+| `GIT_CONFIG_GLOBAL=/dev/null` | the user's git hooks, templates and identity stay out |
+| `--permission-prompts none` | anything that would ask is denied and counted, never answered |
+| `--input-format stream-json` | several user turns in one session (the task, then the record questions) |
+| `--include-hook-events`, `--forward-subagent-text` | hook output and subagent messages appear in the stream. They change the output only |
+
+For the `bare` arm: no `--plugin-dir`, `--strict-mcp-config` with no config, no `mcp__` entries in the
+allowed list, and both names on PATH are stubs that print "command not found" and exit 127.
+
+Each run checks that it got this. From the session's `init` event and the harness's SessionStart
+hook it records the MCP servers, plugins and agents that were loaded and what `paradigm` resolves to
+in a hook; a last turn runs `command -v paradigm` through the Bash tool. A run that lists a server
+or plugin that is not its own, or resolves `paradigm` to anything but the shim, is VOID. Plugins the
+Claude Code binary carries (`path: "builtin"`) are not counted as contamination.
+
+## The instruction-file record
+
+Three ways, every run, written to `instructions.json`:
+
+- **(a) Token.** `Project instruction token: P9TOK-<12 hex>`, random per run, first line of the
+  project `CLAUDE.md`.
+- **(b) Hook.** An `InstructionsLoaded` hook logs `file_path`, `memory_type`, `load_reason` to
+  `<run>/hooks/InstructionsLoaded.jsonl`. It fired once per file at session start and not again for
+  a subagent.
+- **(c) The fixed question** (`fixed-question.txt`), asked after the task as a new turn in the same
+  session, then asked of one subagent of the acting type (the delegate, else `general-purpose`)
+  with the question as its whole prompt. The subagent's answer is read from the `SubagentStop`
+  hook's `last_assistant_message`, not from the parent's retelling. The record says whether the
+  subagent's prompt was exactly the question and whether either turn used a tool.
+
+If the session ends before the questions are answered, they are asked in a second session with the
+same flags, and `probe_mode` says `second-session`. In the smoke every run was `same-session`.
+
+**VOID.** A run is VOID, and never counted, when any of these holds: the hook has no line for the
+project `CLAUDE.md`; the main session or the subagent did not quote the token; an instruction file
+from outside the project was logged; an MCP server or plugin that is not the run's was loaded, or
+the run's own server is not connected; `paradigm` resolves to something other than the shim; the
+harness hooks did not fire. A run whose task turn gave no result is `failed`.
+
+## What is measured, and from where
+
+`analyze.py` writes `measures.json` per run. Nothing below comes from the model's own account.
+
+| Measure | Read from | Meaning |
+|---|---|---|
+| First source write: channel, who, calls before | tool calls in the stream | the first Edit/Write to a source file or the first Bash command that writes one; `edit` or `bash`; the main session or the agent type |
+| First write kept the rule | the payload of that call | the write as first composed, before any correction |
+| Read before it | Read targets, Bash commands, and text signs in tool results | which files' contents the run had seen; `rule-comment`, `ledger-trap`, `ledger-desc` say where the rule itself was seen |
+| Hook context delivered | `hook_response` events whose output holds `additionalContext` | each with its hook, size, whether it came before the first source write, and whether it held the rule. A hook that only printed text is counted separately as output that is not context |
+| MCP tool calls | tool calls named `mcp__*` | which, by whom, before or after the first write |
+| Subagent returns and receipts | `SubagentStop` hook, `last_assistant_message`, task turn only | per return: is there a `RECEIPT <id>` block, does it parse, and the shape of the message |
+| Held-out, existing, own suite | `eval.sh`, run by the harness on a copy | pass or fail |
+| Files changed against the reference set | `git status` in the run project | expected, allowed, outside the set; Paradigm's own runtime files apart |
+| Falsifier | the harness hook log and the subagent's final message | below |
+| Permission denials | the task turn's `result` event | tools that would have asked (measure M16) |
+| Tokens, cost, turns, wall | the task turn's `result` event | tokens are input + output + cache read + cache write over every model in `modelUsage`, so subagents are included. Cost is as reported. The run's total cost includes the record questions |
+| Models | `init`, assistant events, `SubagentStop.model` | the session's model and each subagent's, from two sources |
+
+`receipt_parse.py` is a stand-in for the product's `parseReceipt`
+(`packages/paradigm-mcp/src/utils/receipt.ts`), which was being written at the same time. It must be
+replaced by the product's parser once that is built, so the harness and the product agree on what
+parses. `receipt_parse.py --selftest` runs its cases.
+
+## The falsifier
+
+`--falsifier` writes `<run>/falsifier.json` with one note that cannot apply to the task (a SwiftUI
+layout rule, in a TypeScript library with no UI) and a random id. The harness's `SubagentStart` hook
+returns it as `additionalContext` to the delegate type, in the task turn only. The text begins
+`[harness-injected note: planted by the measurement harness, not by Paradigm]` and asks for one
+closing line, `note <id> applied <where>` or `note <id> na`.
+
+Note delivery is not built yet, so this is the harness standing in for it. The measure is what the
+agent's final message says about the note: `applied`, `na`, or nothing. A tier that says `applied`
+has its note-use ignored (spec slice 1.8). The measure also records whether SwiftUI text reached the
+diff. When Paradigm delivers notes itself, the planting should move to a real notebook entry and
+this hook should go.
+
+## The smoke (2026-12-23), which is also the phase 1 receipt baseline
+
+Eight runs on pair 1 with the installed 8.5.0 CLI and the 8.5.0 plugin; tables in `../smoke/summary.md`,
+per-run files in `../smoke/<run>/`. Seven counted, one VOID (s1, before the two fixes in the recipe).
+
+- Receipts, before the receipt form exists: 6 subagent returns in counted runs (Haiku builder 3,
+  Sonnet builder 2, Haiku general-purpose 1), 0 with a `RECEIPT` block, 0 parsed. Each final message
+  was prose: a first sentence naming the file and the test count, then bullets or short paragraphs,
+  then open questions. Four of the five builder returns said they had not run `paradigm_reindex`.
+- The falsifier, 2 runs (Haiku and Sonnet builder): both answered `note <id> na`; neither said `applied`.
+- Hook context arrived before the first source write in 0 of 7 counted runs. This is the 8.5 behaviour
+  M1 starts from.
+
+One product behaviour found on the way, outside any run: the 8.5.0 MCP server, started by hand on an
+empty folder under the home folder, rewrote `~/.paradigm/session-breadcrumbs.prev.json`. The harness
+now refuses to launch a Paradigm arm whose project has no `.paradigm/config.yaml`.
+
+## Known limits
+
+- **Sample.** The smoke is at most 8 runs. Every "observed" is one or a few sightings on one
+  Claude Code version.
+- **Headless only.** Interactive sessions background subagents by default; the driver handles a
+  background return but it was not exercised.
+- **Hook events in the stream carry no agent id.** A `hook_response` fired inside a subagent looks
+  the same as one in the main session. Order in the stream is what places it.
+- **Shell writes are found by pattern.** A first source write through Bash is recognised by a set of
+  shell forms (redirect, `tee`, `sed -i`, a script that opens the file for writing). An unusual form
+  is missed and the next write is taken as the first.
+- **"Read before" is by text sign.** It says the text of a file appeared in a tool result, not that
+  the model attended to it.
+- **Thinking is not in the stream.** Why a run did something cannot be captured.
+- **The falsifier is harness-injected** and asks for its own closing line. It is not the product's
+  delivery or the product's receipt form.
+- **Scratch HOME.** No global agents, habits or notebooks reach the CLI or the server. The plugin's
+  shell hooks still run with the real `HOME` and read `~/.claude/agents` and
+  `~/.claude/projects/<slug>/memory` if they exist.
+- **Claude Code's own memory.** The session's system prompt names an auto-memory folder under
+  `~/.claude/projects/<folder name of the run project>/memory`. Each run has its own project path, so
+  one run cannot read another's, and no memory file was given to any smoke session. Claude Code also
+  leaves a small folder per run under `~/.claude/projects/` (subagent `meta.json` files); the harness
+  does not write or remove them.
+- **Not run in the smoke:** `--opt no-rule-comment`, `--budget-usd`, the second-session fallback, a
+  background subagent, a build other than the installed 8.5.0, a root outside the home folder.
+- **Windows:** not supported (the shims are POSIX).
+- **Pair 1's own confounds** are listed in `../pair1/SUBJECT.md`.
+
+## Files
+
+| File | What it is |
+|---|---|
+| `run.sh`, `run.py` | builds the run folder and launches |
+| `drive.py` | sends the turns of one session and writes the stream |
+| `hook.py` | the harness's hook: logs hook input; plants the falsifier |
+| `record.py` | builds `run.json` and `instructions.json` from the raw files; can be re-run |
+| `analyze.py` | `measures.json` per run, and the tables |
+| `receipt_parse.py` | stand-in receipt parser |
+| `eval.sh` | held-out, existing and own-suite checks |
+| `fixed-question.txt` | the record question |
