@@ -639,6 +639,17 @@ is the least understood and the likeliest to grow.
 between either: one branch, gated phases, one release, 9.0. The phase 1 defects are fixed on that branch and reach
 the founder's own sessions through the branch's build, not through npm.
 
+**Ruled (2026-12-23), decision TD-2026-12-23-666.** The founder: "let's move to a spec for 9.0 and let's begin
+working with the team until this is fully ready for me to publish to npm after PR and verification and merging."
+And, as scope: "we need to update proper symbols / update our own internal docs and even the readme and other
+related materials through this full sweep."
+
+So 9.0 includes, as a first-class part: this repository's own symbols brought up to what 9.0 asks of any project;
+the internal docs, guides, skills, agent definitions, generated instruction templates, university content and
+protocols that describe changed behaviour; and the README, package READMEs, changelog, pages and a migration guide.
+The arc branch is `feat/paradigm-9`. The spec is `docs/specs/paradigm-9.md`. From here this document is the
+background to that spec, not the place where the design is decided.
+
 ## 6. To uncover
 
 Open. Listed so none is lost; order is the founder's to set.
