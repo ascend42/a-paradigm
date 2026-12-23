@@ -59,6 +59,40 @@ Two points the founder set down (2026-12-22). Status: discussing.
    about the map in either direction, and it should reduce the number of tests. The founder's suspicion across many
    projects: tests are overblown, many do not matter, and the minimal cases are covered poorly or inefficiently.
 
+3. **Getting the principles used, across the agent and session cycle** (2026-12-22). Status: discussing. The founder
+   has had a standing issue with the whole "agent x session" cycle, and it is about principles, theory and protocol:
+   how to make the Paradigm principles as perfectly utilized as possible. They define an exact way of thinking about
+   development, meant to dictate a structure for finding, mapping and logging what everything does. A human could
+   never keep that up at a high calibre at today's speed of development, because it is too operationally intense;
+   agents can write nearly instantly and can verify and revise the structure.
+
+   Claude's reading: a principle written as an instruction is the weakest way to hold it, and the 8.5 arc measured
+   that. The generated instructions say to call `paradigm_ripple` before each task; across 29 headless task runs no
+   session called a single Paradigm tool. Four ways a principle can be held, strongest first:
+   1. *Derived by machine,* so no agent has to remember (import edges).
+   2. *Checked by machine,* failing loudly with something to act on (the doctor row that caught two unquoted traps).
+   3. *Delivered at the moment of action* (the first-source-change push; one guidance line was enough for the
+      largest model to start writing traps, though it placed them where it changed code, not where they were needed).
+   4. *Written in always-loaded instructions,* which is where most of Paradigm's principles sit today.
+
+   Proposed test for any principle (not ruled): following it must leave a trace a machine can see. If it leaves
+   none, it cannot be checked, measured or delivered, and it is a wish. Each principle would carry four things: the
+   one-line statement, where it is derived or checked, when it is delivered, and how its use is measured.
+
+   Two cautions from the same arc. Writing is free for agents, so an unchecked structure rots at agent speed too:
+   half the components here name no file and under 4% point at a test. And a check that cannot be acted on, or a
+   hook that costs seconds, teaches people to ignore or disable it; fewer principles, each one held properly, beats
+   many held by text.
+
+4. **Principles belong to each team agent too** (2026-12-22). Status: discussing. The founder: principles are even
+   more at the core for the individual Paradigm team agents, akin to how Mika and Atelier work together to verify
+   both their own thinking and the system. The system has to cover the necessary pieces, directly mapped, much as a
+   checklist gets handed over.
+
+   Asked for and under way: an inventory of every principle Paradigm states (generated instructions, each agent's
+   definition, habits, hooks, skills, protocols), each marked by which of the four ways holds it today, and what a
+   team agent actually receives and is checked against when it is started.
+
 The founder found the facts in section 5 alarming and asked that everything be tracked on its own branch, because
 there is a lot to uncover.
 
@@ -182,6 +216,34 @@ appear only in test files and one red-team fixture. They are fixture text, not g
 The finding underneath is real and belongs in this discussion: **Paradigm's own compliance check counts strings in
 test fixtures as gates in code, and has warned about it at every session end.** A check nobody could act on trains
 people and agents to ignore the line it prints on.
+
+## 5a. The inventory of principles (2026-12-22)
+
+Full table: `.paradigm/research/principles-inventory-2026-12-22.md`. 112 principles, by the strongest way each is held:
+
+| How held | Count |
+|---|---|
+| Derived by machine | 4 |
+| Prevented by the host (tool allowlists) | 4 |
+| Checked, can block (once per set of violations) | 8 |
+| Checked automatically, warning the model never sees | 8 |
+| Checked only when someone runs a command or tool | 18 |
+| Checked in name only (the check cannot give a usable result) | 7 |
+| Delivered at the moment of action | 7 |
+| Text only | 52 (30 of them rules in agent definitions) |
+| Dead, disabled or not examined | 4 |
+
+Findings re-checked by the main session:
+
+- **The team agents cannot do what their own protocols say.** All five plugin agent definitions list their tools, and none lists a Paradigm MCP tool. Every "call `paradigm_ripple`", "check wisdom", "record with `paradigm_history`" step in the architect, builder, reviewer, security and tester protocols cannot run when the agent is started as `paradigm:<role>`. Every agent in the 8.5 arc reported exactly this.
+- **Nothing checks an agent's work against its protocol.** There is no SubagentStop hook. The only thing recorded when a team agent returns is that its reply was not empty. No code reads the reviewer's two stages, the minimum of three findings, the tester's gate coverage, or the designer's receipt.
+- **An agent started directly receives its definition file and nothing else:** no notebook entries, no checklist, no profile. Started through `paradigm_orchestrate_inline` it gets a second, differently worded role prompt on top (the tester's still mentions a `health.yaml` nothing reads).
+- **Both project habits marked `block` can never block.** Blocking counts only a `skipped` result, and on the Stop path a miss of this habit type returns `partial`.
+- **On the Stop path three habits always read `skipped`,** whatever the agent did, because the check is handed an empty list of tools called and `loreRecorded: false`. Nobody sees the result.
+- **The `.purpose` rule, the strongest check Paradigm has, passes if any Paradigm file changed.** It does not require the `.purpose` that covers the changed code, and it does not look at content.
+- **The gates warning counts strings in a test file** (section 5).
+
+Not confirmed: whether a `.purpose` written through the MCP tool that the block message recommends fails to clear the block (read from code, not run); whether subagents load `CLAUDE.md`.
 
 ## 6. To uncover
 
