@@ -525,8 +525,9 @@ each to list the instruction files whose content it had been given, using no too
 
 **A second finding, which corrects an earlier claim.** In a scratch folder created for the test, a headless session
 was given the user's global `CLAUDE.md` and not the folder's own `CLAUDE.md`. Its project agents and hooks did load.
-The same question asked in this repository listed the project file. The cause was not established; the scratch
-folder has never been opened interactively, so it has no recorded trust, and that is Claude's best guess.
+The same question asked in this repository listed the project file. The cause was not established at the time; Claude guessed at folder trust. (Corrected the same day by the
+phase 1 spikes: it is a path rule. Claude Code refuses instruction files inside a session scratchpad path and logs
+that it did so. See `paradigm-9-phase1-spikes-2026-12-23.md`.)
 
 Both handoff tests ran their task sessions in scratch folders of that kind. So those sessions very likely did not
 have the project's generated instructions in context. Consequences:
