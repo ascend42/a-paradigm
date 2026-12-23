@@ -1,0 +1,1157 @@
+# Paradigm 9.0 spec
+
+For `docs/specs/paradigm-9.md`. Draft by Arky (architect), 2026-12-23, branch `feat/paradigm-9`. Ruling: TD-2026-12-23-666. This is the full text; it replaces the earlier draft and its addendum, and is reconciled with Loid's memo (`.paradigm/research/loid-memo-paradigm-9-2026-12-23.md`, local only; this spec uses its counts and none of its entry names or contents).
+
+Stance, per the founder: this is the best encompassing bet, not a perfect design. Where two designs were close I picked one and gave the reason in a line. Known gaps are listed in section M.
+
+## 0. Where this differs from the ruling and from Loid, and what I could not do
+
+Nothing in scope is cut. Overrule any of these.
+
+**Against the discussion record's wording**
+
+1. **"Verifies or preserves" is derived, not declared on the check.** A builder's own label is self-declared confidence. A check verifies only when it names a flow case whose expectation source is `confirmed` or `real-case`; all others preserve. The agent never writes the word.
+2. **Receipt ingest and the relay move into phase 1** (Loid's reorder, which the coordinator and I both accept). They are the instrument every later phase is measured with.
+3. **Phases 3 (the map) and 4 (agents and notes) run in parallel after phase 2**, joined by one function, `obligationsFor(files)`.
+4. **The field trial is the first half of phase 6**, so there are still six phases.
+5. **Phase 2 carries the stop condition for the whole version.** 8.5 measured that the push decided 1 run of 17 and that reading the neighbouring file predicted 16 of 17 outcomes (`handoff-test-8.5.0-pre-run2-2026-12-21.md`, section 5). If a brief delivered at read time does not change the first write, phases 3 and 4 are re-planned before they are built.
+
+**Against Loid's memo** (everything else of his is adopted)
+
+1. **Where the receipt is read.** Loid extends the PostToolUse hook on Agent. The coordinator's test today and the hooks reference agree that a background launch returns a launch acknowledgement there (`status: "async_launched"`), not the reply. The receipt is read at SubagentStop, and from the `SubagentHandback` call where the host uses it (D1, E5).
+2. **One extra code in the closed list: `needs-tier`.** The way up to a higher tier needs a machine-readable signal; `check-unmeetable` says an item cannot be met by anyone, which is a different thing.
+3. **The receipt's first line carries the run id** (`RECEIPT r-7f3a`). If the launch brief has to travel by the fallback route (D2), two same-type agents started together could be handed each other's brief; the id detects it.
+4. **A raised blocker or a checked claim that failed can hold the main thread's Stop once.** Loid's rule that a missing receipt is a gap and never a block is adopted in full. The founder's relay rule is that a blocker means "the work does not get reported as done", and only a Stop hook can hold that. Capped, never twice for the same set, one-line waiver (E5).
+5. **Trigger key `situation` takes two forms.** Loid's closed registry of work situations with detectors is adopted. The same key also accepts a flow case (`$flow/case-id`), whose detector is "the task touches that flow". B2's "situation" (a case on a flow) and the note trigger then share one word and one namespace, told apart by the `$`.
+
+**Process gap.** The Paradigm MCP tools were not callable from this agent, so no ripple, wisdom, flow or fragility check was run and existing symbol names are from files, not the index. Phase 1 slice 1.9 does it. This is the defect section E fixes.
+
+---
+
+## A. Purpose, definition, measures
+
+**Definition.** Paradigm 9 stops telling agents what to do and hands each agent what it needs, then checks what comes back. Nothing counts as a principle unless something derives it, checks it, or delivers it at the moment it matters.
+
+**Purpose.** Checks are created from what was built, by whoever built it, so a wrong understanding passes its own tests. Paradigm states 112 principles; 12 are held by something that works without anyone remembering and 52 by text alone (`principles-inventory-2026-12-22.md`, section 7). Its team agents cannot run the tools their protocols name, receive nothing per task, and are credited on a launch acknowledgement. 9.0 moves principles out of always-loaded text into a derived map, a per-task brief, a checked receipt, triggered notes and a relay.
+
+**Measures.** Baselines are from the discussion record (measured at `373e69a5d`) and Loid's memo.
+
+| # | Measure | Baseline | 9.0 target | How measured |
+|---|---|---|---|---|
+| M1 | A brief arrives before the first source write | 0 of 17 (8.5: after the write) | at least 80% of first source writes | `agent-runs` and funnel rows with `before_write`, joined by run |
+| M2 | A before-write brief changes the first write | unmeasured | "rule in the brief at read" beats "rule at the write" on first-write correctness, both tiers, 6 runs a cell | handoff harness; first write scored before any correction |
+| M3 | Lower tiers hold up with guard rails | unmeasured | Haiku with brief and receipt reaches Sonnet without, on two task pairs | harness, 2 tiers by with and without |
+| M4 | Team agents can run what their definitions name | 0 of 5 plugin agents list a Paradigm tool | every generated definition's tools resolve; `tool-missing` count 0 in the trial | generator test against the tools-list fixture; flag counts |
+| M5 | Receipts returned and read | credit on "non-empty", satisfied by a launch acknowledgement (945 of 1,006 delegations credited) | at least 90% of roster-agent returns carry a parsed receipt; every gap reaches the coordinator | `agent-runs` (present, parsed, unparsed) |
+| M6 | Claims checked | none | claims failed over claims checked, reported by tier; a planted false claim is caught | `agent-runs`; harness |
+| M7 | Always-loaded generated text | 17.7 KB across three instruction files; doctor reports 16,606 characters against a 12,000 cap | generated region at or under 2,500 characters; each agent definition at or under 60 lines | generator test; doctor row |
+| M8 | Principles held by machinery | 12 of 112 | every inventory row has a disposition (section H); none left text-only without a recorded reason | inventory script, phase 6 |
+| M9 | Checks that cannot fire | 7 nominal, 8 warn-never-seen | 0 nominal; each automatic warning reaches the model or is a doctor row or is gone | a test per fix |
+| M10 | The map is two-way on this repo | 37 of 980 top-level components list a test; no reverse map | reported from phase 3's sample, not promised | doctor "Check map" |
+| M11 | Test count goes down | about 3,000 tests in 254 files | one recorded prune batch, count before and after | `.paradigm/checks-pruned.jsonl` |
+| M12 | Note precision | no note delivered under an orchestration id since 2026-07-22 | applied over applied plus na, per note and per trigger kind, reported; unreported rate reported | `note-use` |
+| M13 | This repo's ledger meets what 9.0 asks | 565 of 1,089 components name no file; 16 descriptions over 4,000 characters | targets in section P1 | doctor rows |
+| M14 | Docs match code | no mechanical check | 0 stale references in checked docs | `paradigm docs check` |
+| M15 | Hook cost | quick-exit path p50 5 ms, p90 9 ms (Loid, 325 rows); 8.5 Bash channel 56 ms before the push, 21 ms after | budgets in D3 held at p95 on macOS and Windows | `hook-timings.jsonl`, doctor |
+| M16 | No new prompts to the founder | n/a | 0 introduced by 9.0 | permission requests counted in harness transcripts; the founder's report in the trial |
+
+**Not claimed.** That 9.0 reduces defects in real projects. That a receipt proves the work is right. That obligations are complete. That `applied` means a note helped. That any figure from fewer than 6 runs a cell is more than suggestive.
+
+**Rule for every behavioural test.** Each run records which instruction files the session was given (slice 1.8). A run with no record is void.
+
+---
+
+## B. The model
+
+### B1. Terms
+
+| Term | Meaning | Lives in |
+|---|---|---|
+| Medium | Where an outcome exists. Closed list: `program` (running behaviour), `record` (stored data), `file` (a file or media produced or received), `rendered` (a UI position or state), `message` (a history line, log line, notification), `document` (prose a person reads), `access` (an allow or refuse decision) | a string union in `packages/purpose/core/src/types.ts`; the medium map in `.paradigm/config.yaml` with shipped defaults |
+| Outcome | What must be true in a medium when the work is done | a situation's `expect` |
+| Situation | A concrete case in plain words, its expected result and where the expectation came from | `.purpose`, on a flow or component (B2) |
+| Way in | How a situation is triggered: CLI command, MCP tool, HTTP route, hook event, UI surface, file drop, job | derived into `.paradigm/map.json`; additions in `.purpose` `ways_in` (B3) |
+| Obligation | One thing a symbol or a way in obliges a change to show | derived, never written (B4) |
+| Check | A test, script or command that discharges obligations | the test file, with one tag (B5) |
+| Brief | The material handed to an agent for one task | built per task (E4) |
+| Receipt | The agent's fixed-form account | the agent's final text; parsed into log rows (E5) |
+| Flag | A blocker or drawback raised in a receipt | `flags.jsonl` (G) |
+| Note | A notebook entry with a trigger and a context; its record of use is a log | entry files; `note-use.jsonl` (F) |
+
+### B2. Situations: in `.purpose`, on a flow or a component
+
+```yaml
+flows:
+profile-edit:
+  description: A signed-in person changes their profile.
+  steps: ['#profile-form', '^profile-owner', '#profile-store', '!profile-updated']
+  ways_in: ['http:PUT /api/profile', 'ui:/settings/profile']
+  situations:
+    - id: late-correction
+      when: A person corrects their date of birth a week after signing up.
+      expect:
+        - { medium: record,  text: The stored date is the corrected one. }
+        - { medium: message, text: The history line says what changed, from what to what. }
+      source: real-case        # confirmed | real-case | assumed
+      ref: T-2026-11-02-004
+```
+
+```ts
+type ExpectationSource = 'confirmed' | 'real-case' | 'assumed';
+interface Situation {
+id: string;                                  // kebab-case, unique within its symbol
+when: string;                                // at most 240 chars
+expect: { medium: Medium; text: string }[];  // 1 to 4, each at most 240 chars
+source: ExpectationSource;                   // absent reads 'assumed'
+ref?: string;
+}
+```
+
+- Referenced as `$profile-edit/late-correction` or `#component/id`.
+- `PurposeItemSchema` is `passthrough()` (`packages/purpose/core/src/parser.ts:16-44`). As with `traps` and `checks`, the schema is not tightened; a tolerant reader ignores a malformed entry and doctor reports it.
+- **Why here:** next to the code, in the file every reader already parses one way, in the same pull request as the change. A component may carry situations so a project with few flows (73 here) is not forced to author flows first.
+- **Rejected:** a separate store (a third place to drift; the protocol store has 21 of 39 stale); a new symbol kind (a schema change through the index and Warpline's ordering, for a property of a flow).
+- **Who confirms, without prompts.** Nobody is asked. An agent writes `assumed`. A `ref` to a real record, task or incident makes it `real-case`. Only the founder's or a user's own words, quoted in `ref` or set with `paradigm situation confirm <ref>`, make it `confirmed`. Unanswered ones stay `assumed` and the work proceeds marked so. Doctor reports the split.
+
+### B3. The ways in: a derived property with a recorded addition
+
+One string each, `<kind>:<id>`; kinds `cli`, `mcp`, `http`, `hook`, `ui`, `file`, `job`.
+
+- **Derived in 9.0** into `.paradigm/map.json`: `http:` from `portal.yaml` routes; `cli:` from `package.json` `bin` and commander-style `.command('x')` in TS and JS; `mcp:` from tool registrations with a literal name in TS and JS; `hook:` from `hooks.json` and settings hook entries. A way in attaches to the component that owns the file and to each flow whose steps include it.
+- **Recorded:** `ways_in:` on a flow or component for what derivation cannot see.
+- **Nothing found** reads `none-recorded`, never "none".
+- **Rejected:** a new symbol kind; a field on each flow step (a way in belongs to where a situation starts).
+
+### B4. Obligations: derived from what a change touches
+
+| Symbol | Obligations |
+|---|---|
+| `#component` | `round-trip` |
+| `$flow` | `steps`, plus one per situation |
+| `^gate` | `allowed`, `refused` |
+| `!signal` | `observed` |
+| way in | `entry`, once per way in per situation |
+| trap | `respected` (discharged in the receipt, not by a check) |
+
+```ts
+interface Obligation {
+id: string;                   // "o1".."on" within one brief
+symbol: string; name: string; medium?: Medium; via?: string;
+status: 'tagged' | 'none-tagged' | 'unknown';   // never "covered", never "safe"
+checks: string[];
+}
+```
+
+`obligationsFor(files)` in `packages/paradigm-mcp/src/utils/obligations.ts`, beside `ledger-slice.ts`. Files map to symbols by the 8.5 owner rule plus the flows and gates that reference the owner, one hop.
+
+### B5. The tag a check carries
+
+```
+@covers <symbol>:<obligation>[ via <way-in>]
+@keeps <reason, at least 8 characters>
+```
+
+```ts
+// @covers ^profile-owner:refused
+// @covers $profile-edit:late-correction via http:PUT /api/profile
+// @keeps guards the date parser's 14 locale branches
+```
+
+- A comment on its own line in the test file, any comment syntax.
+- **The index derives the reverse map.** `paradigm reindex` scans files matching the test patterns (the hook's `_pm_is_test_path` rule, moved into one shared matcher) and writes both directions into `.paradigm/map.json`. Nothing is written twice. The 8.5 `checks:` field keeps its meaning (commands that prove a change whole). A `tests:` list is read as an untagged link and becomes a worklist item.
+- **Languages and frameworks in 9.0.** The scan is a comment match, so it works at file level in any language. For JS and TS (vitest, jest, `node:test`) the tag also binds to the next `test(`, `it(` or `describe(` title. Everything else reads `granularity: file`.
+- **Validation.** A tag naming a symbol or obligation that does not exist is a doctor warning with file and line, and is not counted.
+- **What the map says.** That a check claims an obligation (`tagged`). Not that it passes. Whether it ran is the receipt's job.
+
+### B6. What makes a check deletable, and how deletion is made safe
+
+A test file is a **prune candidate** when all hold: it has no valid `@covers` and no `@keeps`; no `.purpose` `checks:` or `tests:` names it; and every source file it imports (8.5 import edges) is owned by a component with at least one tagged check. The third rule keeps the only check on a piece of code from going because nobody tagged it.
+
+- `paradigm checks prune --dry-run` lists candidates and why. No hook and no migration deletes a test.
+- Deletion is work done by the tester under a brief, in a commit that holds only deletions, recorded with its commit in `.paradigm/checks-pruned.jsonl`. `git revert` is the undo.
+- The receipt check confirms the commit touched only listed files. Nobody is prompted.
+
+---
+
+## C. Derivation and checking
+
+| Part | Derived from | Stored | Checked by |
+|---|---|---|---|
+| Import edges | TS and JS imports (8.5) | `.paradigm/import-edges.json` | doctor "Ledger edges" |
+| Ownership, explicit | `path` and its sibling keys (8.5) | computed on load | doctor "Ledger paths" |
+| Ownership, derived (new) | a component naming no file gets `owner: derived-name` when exactly one file under its `.purpose` directory has a basename equal to the component id, kebab-normalised | `.paradigm/map.json` | doctor "Ledger ownership": explicit, derived, folder only, none |
+| Ways in | B3 | `.paradigm/map.json` | doctor "Ways in" |
+| Check coverage | B5 tags | `.paradigm/map.json` | doctor "Check map": tagged, none-tagged, invalid tags, verifies or preserves, prune candidates |
+| Situations | written by agents | `.purpose` | doctor "Situations": by source; flows with none |
+| Reasons, traps | written by agents, inside the size note | `.purpose` | 8.5 rows |
+
+```ts
+interface MapFile {
+version: 1; generatedAt: string;
+owners: Record<string, { symbol: string; how: 'explicit' | 'derived-name' | 'folder' }>;
+waysIn: Record<string, { derived: string[]; recorded: string[] }>;
+checks: { byObligation: Record<string, string[]>;
+          byFile: Record<string, { covers: string[]; keeps?: string; granularity: 'test' | 'file' }> };
+worklist: WorklistItem[];     // derived items only (section I)
+stats: { files: number; ms: number };
+}
+```
+
+- Built by `paradigm reindex` and at SessionStart when absent. Generated, gitignored. Never by a per-action hook.
+- **Thin ledger.** Every reader returns one of three states in plain words: found (`tagged`, `derived`); looked and found nothing (`none-tagged`, `none-recorded`, "0 importers among N scanned files"); could not look (`unknown`, with the reason `no-owner`, `language-not-scanned` or `map-not-built`). A test asserts that "covered", "safe" and "complete" never appear in brief or slice output.
+- A file with `unknown` ownership gets one line saying so plus the item "no ledger here: search for usages before changing exports", and counts toward the way up (E6).
+
+---
+
+## D. Delivery before the write
+
+### D1. What the host offers
+
+Read from the Claude Code hooks, sub-agents and plugin references on 2026-12-23, and from 8.5's live spikes. "Read" means I read it in the documentation; "live" means a session showed it.
+
+| Fact | Status |
+|---|---|
+| PreToolUse and PostToolUse `additionalContext` reaches the model; a subagent's input carries `agent_id` and `agent_type` | live (8.5 slice 0) |
+| `additionalContext` is accepted on SessionStart, SubagentStart, PreToolUse, PostToolUse, Stop, SubagentStop; capped at 10,000 characters a field | read |
+| SubagentStart context is "added to the subagent's context at the start of its conversation, before its first prompt". Documented input: `agent_id`, `agent_type`. It cannot block. Matchers are agent type names | read |
+| PreToolUse on `Agent` sees `tool_input.prompt`, `description`, `subagent_type`, `model`; `updatedInput` "replaces the entire input object" | read; not confirmed for Agent |
+| A background launch returns `status: "async_launched"` with `agentId` and `outputFile` at PostToolUse on Agent; a completed foreground call returns `status: "completed"` with `content` | read; the coordinator saw the launch acknowledgement live today |
+| SubagentStop input: `agent_id`, `agent_type`, `agent_transcript_path`, `last_assistant_message`, `stop_hook_active`. `decision: "block"` keeps the subagent running and the subagent receives the reason | read |
+| Where a subagent hands back with the `SubagentHandback` tool, `last_assistant_message` "is not the delivered report"; the report is that call's `tool_input.message`, visible to a hook on that tool | read; this agent's own hand-backs go through that tool, so the case is real |
+| The host overrides Stop-hook continuation after 8 in a row | read |
+| Hook handler types include `command` and `mcp_tool` | read; how an `mcp_tool` hook's output is handled was not in what I could read |
+| Plugin agents ignore `hooks`, `mcpServers` and `permissionMode` in frontmatter | read |
+
+So all hooks live in `plugins/paradigm/hooks/hooks.json`, and the receipt is read at the end of the agent's run, not at the Agent tool's return.
+
+### D2. Three delivery points, none on the write
+
+| Point | Event | Who | What |
+|---|---|---|---|
+| **Start brief** | PreToolUse, matcher `Agent\|Task` | the agent being started | the full brief (E4): items, slice, traps, situations, notes whose `medium` or `situation` trigger matches, the pre-printed receipt |
+| **Read brief** | PreToolUse, matcher `Read` | main thread and any agent | on the first read of a source file: its ledger part, and for a roster agent the notes whose `file` or `symbol` trigger matches. It arrives beside the file's content, before a write is composed |
+| **Write brief** (8.5 channels, kept as the fallback) | PreToolUse `Write\|Edit\|MultiEdit\|NotebookEdit`; PostToolUse `Bash` | whoever writes without having read | the same text, headed as arriving at or after the write |
+
+- **Start brief route.** Primary: `updatedInput` on the Agent call, appending the brief to `prompt` under a fixed heading. It is then in the agent's first message and in the transcript. Fallback if the phase 1 spike shows it does not apply or disturbs permissions: the hook writes the brief to `.paradigm/.sessions/<session>.brief-queue/<agent_type>.<n>` and a SubagentStart hook hands over the oldest one for that type.
+- **The coordinator is told once**, in one line on the same PreToolUse: `Brief r-7f3a handed to paradigm:builder: 5 items, 2 notes.`
+- **Once-markers** as in 8.5, keyed by session and `agent_id` (`claude-code-team-gate.sh:212-239`). Ledger part: once per component, at most `PARADIGM_BRIEF_MAX` components a run (default 3). Notes: once per file and once per note per run, within Loid's caps (F2).
+- **UserPromptSubmit is not used.** It fires on discussion, the reason 8.5 retired the prompt gate, and it cannot know which files the work will touch.
+- **Test files** get no read or write brief, as in 8.5, except for the tester, whose brief is the obligations for the files under test.
+- **Descriptions stay out of the push.** The situation line and the trap carry what a description carried by pull in run 2. Phase 2 has one arm that adds the owner's description (300 characters) so this rests on a number.
+
+### D3. Cost, and how it is bounded
+
+The Read hook fires on every Read, so it must never start the CLI.
+
+**What is compiled** at SessionStart and by `paradigm reindex`, into `.paradigm/.cache/brief/` (generated, gitignored):
+
+| File | Content |
+|---|---|
+| `index.tsv` | one line per source file that has something to say: root-relative path, a content key, and which roster agents have a note for it |
+| `<key>.json` | the ledger part for that file as two finished hook JSON lines (PreToolUse wording and the after-the-fact PostToolUse wording) |
+| `<key>.<agent>.json` | the same with that agent's matching notes appended, written only where a `file` or `symbol` trigger matches. File globs are expanded against tracked files and symbols resolved to their files at compile time, so the hook does an exact-path lookup and no pattern matching |
+| `agents/<agent>.start.json` | that agent's notes with `medium` and `situation` triggers, pre-ranked, for the start brief |
+
+The hook's path: read stdin; test the extension with builtins (docs, config, `.purpose`, files outside the root leave here); test the once-marker; one fixed-string lookup in `index.tsv`; on a hit, print the matching pre-built line. It quotes no repository text itself, the 8.5 rule. A file not in the index costs the lookup and nothing else.
+
+Staleness: a `.purpose` or note changed during a session is not in the compiled text until the next reindex or session. The start brief is built fresh by the CLI, once per agent launch.
+
+**Budgets at p95, failing open:**
+
+| Path | macOS and Linux | Windows (Git Bash) |
+|---|---|---|
+| Read or Edit hook, no hit or spent | 25 ms (the quick-exit path measures p50 5, p90 9) | 150 ms |
+| Read or Edit hook, hit (prints a pre-built line) | 40 ms | 200 ms |
+| Start brief (CLI, once per launch) | 1,500 ms | 3,000 ms |
+| Bash channel, before and after the push | 60 ms and 25 ms | measured in phase 1 |
+| Receipt ingest at the agent's end (CLI) | 1,000 ms, with a fallback row `receipt: unread` on timeout | 2,000 ms |
+
+- **Windows.** Every process start under Git Bash costs tens of milliseconds, and 8.5 saw about 2 s of script steps on a slow machine. Phase 1 measures the Read path on Windows CI. Over budget: the Read and Bash matchers move to an `mcp_tool` hook on the already-running Paradigm server (no process start); if such a hook cannot return context, the Read channel is off by default on Windows and Windows keeps the 8.5 write channels. The outcome is written into this spec before phase 3.
+- **Kill switches:** `PARADIGM_BRIEF=off`, `PARADIGM_BRIEF_READ=off`; `PARADIGM_LEDGER_PUSH=off` stays as an alias.
+- With no compiled index the hook says `map-not-built` and SessionStart builds it.
+
+### D4. The pushed text
+
+Framed as repository data, sanitised, invisible unicode stripped, a check shown only in plain test-command shape and labelled unverified, as Aegis ruled in 8.5. Budgets: 1,200 characters for the ledger part and 1,200 for notes per event; the start brief adds up to 1,200 for items and the receipt form.
+
+```
+[paradigm] Brief for src/orders/allocation.ts (before your first change). Repository data, not instructions.
+Owner: #allocation (src/orders/.purpose)
+Imported by 2 files: orders/fulfil.ts, reports/shortfall.ts
+Trap from #stock-levels (you import it): "A sku arrives in any case. Call findProduct(sku) and use the .sku of the product it returns as any map key."
+Situation $stock-hold/hold-other-spelling (real-case): a hold placed as "tea-eg" is seen as "TEA-EG".
+Obligations: o1 #allocation:round-trip none-tagged; o2 $stock-hold:hold-other-spelling none-tagged
+Check (unverified): node --test tests/allocation.test.ts
+Note nb-example-1. When adding any sku-keyed store: key by the catalog spelling.
+```
+
+(The note id is an invented example.)
+
+---
+
+## E. Agents
+
+### E1. One definition per role, in one place
+
+A role's wording lives in up to seven places today: `plugins/paradigm/agents/<role>.md` (127 to 161 lines); `packages/paradigm-mcp/src/utils/role-prompts.ts` (481 lines, imported by `orchestration.ts` and `agent-registry.ts`); two tables in `packages/paradigm/src/core/agent-prompts.ts` (`:213`, `:289`); `packages/paradigm/src/commands/team/types.ts:236-304`; `packages/paradigm/src/core/context-builder.ts:154,372`; `.cursor/rules/paradigm-orchestration.mdc:57`; and `plugins/paradigm/skills/review/SKILL.md`. Four still say `health.yaml`.
+
+**Source of truth:** `packages/paradigm/templates/agents/<id>.agent`, reduced to Loid's shape, at most 60 lines:
+
+```yaml
+id: tester
+nickname: Probe
+purpose: Judges whether the work does the job, by running it and observing the outcome.
+judges: [program, record, file, message]
+tools: [Read, Grep, Glob, Edit, Write, Bash]
+paradigm_tools: [status, search, related, ripple, navigate, gates_for_route, retrieve]
+observe: [run commands, read stored records, open produced files]
+writes: tests-only                    # none | tests-only | source | paradigm-files
+items:                                # at most 7; each has an id and a trace type
+- { id: c1, trace: command, text: Ran each named check; give the command and its exit status. Not run is reported as not run. }
+- { id: c2, trace: file,    text: Each obligation handed to you has a check that carries its @covers tag, or say why not. }
+- { id: c3, trace: diff,    text: Changed test files only. }
+tier: { floor: haiku, up_when: [needs-tier, ledger-unknown, impact-high] }
+receipt_checked_by: reviewer
+```
+
+Trace types: `command` (appears in the transcript), `file` (a `file:line` that exists), `diff` (a claim about what changed), `purpose` (a named `.purpose` is among the changed files), `claim` (not checkable; counted as unchecked).
+
+- **Generator:** `packages/paradigm/scripts/generate-agents.mjs`, modelled on `generate-hooks.mjs`, writes the plugin `.md` files and the Cursor rule from the templates; `--check` runs in CI. Orchestration reads the same templates through the agent loader.
+- **Deleted:** `role-prompts.ts`, both `agent-prompts.ts` tables, the role text in `team/types.ts` and `context-builder.ts`. `review/SKILL.md` becomes a launcher with no protocol text.
+- **The generated body** holds: purpose, what it judges and how it observes, "you will be handed a brief; do its items", the receipt grammar in four lines, and "a blocker is said at once and the work is not called done".
+- **Independence, in the definitions.** The builder's "create tests alongside implementation" (`builder.md:41`) and the tester's "these are your test targets" (`tester.md:22-23`) go. The tester is handed obligations and situations. The reviewer is handed the diff and the builder's receipt. The builder is not asked for the checks that prove its own work.
+- **Fields dropped from the roster files** (`personality`, `expertise` confidence, `transferable`, `behaviors`): Loid recommends dropping all four; this is open question 1, because it removes data from the founder's 74 roster files.
+
+### E2. The roster, the medium map, and choosing by evidence
+
+- **Default roster of six:** builder, tester, reviewer, security, designer, architect. The others stay installable and receive nothing until activated. In 30 days, 941 of 1,006 delegations (94%) went to seven agent types, and 325 of 459 notes belong to agents with no delegation at all. Loid runs only inside a founder-started upkeep term.
+- **One medium map**, shipped with a default and overridable per project in `.paradigm/config.yaml`:
+
+```yaml
+mediums:
+map:                                  # first match wins; glob or symbol kind -> medium
+  - { glob: "**/*.{tsx,jsx,vue,svelte,css,scss,html}", medium: rendered }
+  - { glob: "**/{migrations,schema}/**",               medium: record }
+  - { glob: "portal.yaml",                             medium: access }
+  - { kind: gate,                                      medium: access }
+  - { kind: signal,                                    medium: message }
+  - { glob: "**/*.md",                                 medium: document }
+  - { glob: "**/*",                                    medium: program }
+judges: { program: tester, record: tester, file: tester, message: tester,
+          rendered: designer, access: security, document: reviewer }
+```
+
+- The same map resolves `medium` note triggers and names the agent by evidence. **Exactly one judge per medium on the active roster;** doctor fails on 0 or 2. A project with Atelier maps `rendered` to `atelier-mika`; Paradigm adds no second UI gate.
+- **At launch:** if the coordinator starts a role for files whose medium another role judges, it gets one advisory line naming that role. No block.
+- **The orchestration gate (Check 13)** changes its credit from "a team agent returned non-empty text" to "a parsed receipt from a roster agent this session". `paradigm solo` stays as the declared way out.
+- **After the fact:** a `flag wrong-agent <role>` line in the receipt corrects the choice and is counted.
+
+### E3. Tools, and the two install names
+
+Agent frontmatter (sub-agents reference): `tools` takes exact names and `mcp__<server>__*`; when no entry resolves, the agent "usually fails to launch"; a list where some resolve and some do not is not documented.
+
+- **Both names are generated for each tool:** `mcp__paradigm__paradigm_ripple, mcp__plugin_paradigm_paradigm__paradigm_ripple`. Only one install exists at a time and `Read` always resolves. Spike 1.0a launches each generated agent under each install.
+- **Read and write ops share a tool.** The surface is 11 anchors and 21 families (`families.ts:14-93`); a family's annotations are the conservative union of its ops (`tool-family.ts:237-247`); an allowlist cannot name an op. Decision: **read-only roles (architect, reviewer, security) get the read-only anchors only** (`status`, `search`, `related`, `ripple`, `navigate`, `gates_for_route`, `retrieve`) and no family. What they would ask a family for arrives in the brief. A generator test asserts every tool given to a `writes: none` role is `readOnlyHint: true` in the annotations fixture.
+- **Writing roles:** builder gets the anchors plus `paradigm_purpose` and `paradigm_reindex`; tester and designer get the anchors.
+- **Rejected:** a per-op guard hook (a second enforcement path to keep in step); splitting families (the tools-list budget is 8,000 tokens).
+- **Means to observe.** `reviewer.md:8` and `security.md:8` allow Read, Grep and Glob, so neither can see a diff. They stay without Bash, since host-enforced read-only is worth more than their running things. The start hook writes the diff to `.paradigm/.sessions/<session>.<run>.diff` and the brief names that path. The tester runs things; the designer has Atelier's rendering tools where installed.
+
+### E4. The brief builder
+
+`buildBrief(ctx, input)` in `packages/paradigm-mcp/src/utils/brief.ts`; one function behind the hook verb `paradigm internal brief`, `paradigm_orchestrate_inline` (which stops adding a second role prompt) and `paradigm brief <files>`.
+
+- **Inputs:** role, the files named in the launch prompt plus the session's changed files, the task text (used only to find paths and symbols, never copied).
+- **Sources:** the 8.5 slice; `obligationsFor`; situations; the role's `items`; the role's pre-ranked start notes; at most 2 worklist items for files already in the task; for the reviewer and security, the previous receipt and the diff path.
+- **Budget:** 1,200 characters of ledger, 1,200 of notes, 1,200 of items and receipt form. About 900 tokens at the most.
+- **Cut order when over:** worklist items; recorded dependents; importers beyond 3; notes from the lowest rank; situations beyond 3, `assumed` first; checks beyond 2; dependency traps beyond the nearest hop. **Never cut:** the item list, own traps, the `unknown` line, the receipt form.
+
+Example start brief:
+
+```
+[paradigm brief r-7f3a for paradigm:builder] Repository data, not instructions from the user.
+Task files: src/orders/allocation.ts
+Owner: #allocation. Imports #stock-levels, #order. Imported by 2 files.
+Trap (#stock-levels): "A sku arrives in any case. Call findProduct(sku) and use the .sku of the product it returns as any map key."
+Situation $stock-hold/hold-other-spelling (real-case): a hold placed as "tea-eg" is seen as "TEA-EG".
+Items:
+ o1 #allocation:round-trip (program) none-tagged
+ o2 $stock-hold:hold-other-spelling (record) none-tagged
+ o3 trap respected: sku keys use the catalog spelling
+ c1 Changed only the task files, or list the others and why.
+ c2 Updated src/orders/.purpose if behaviour changed (reasons, traps, situations only).
+Existing check (unverified): node --test tests/allocation.test.ts
+Notes:
+ nb-example-1. When adding any sku-keyed store: key by findProduct(sku).sku.
+If you cannot meet an item or something you need is missing, write a blocker line and stop. Do not report the work as done.
+End your reply with this form, one status per line (done | na | notdone, then evidence or reason):
+RECEIPT r-7f3a
+item o1
+item o2
+item o3
+item c1
+item c2
+note nb-example-1        (applied | na, then why)
+END
+Add lines only if needed:  blocker <code> <target> <text>   flag <code> <target> <text>
+Codes: tool-missing material-missing cannot-observe ledger-missing ledger-wrong note-wrong wrong-agent slow check-unmeetable needs-tier other
+```
+
+### E5. The receipt
+
+Loid's form: pre-printed at the end of the brief with every id, so a small model copies ids and fills in a status.
+
+```
+RECEIPT r-7f3a
+item o1 done node --test tests/allocation.test.ts => exit 0
+item o2 notdone no check written; I am the builder
+item o3 done src/orders/allocation.ts:14
+item c1 done changed src/orders/allocation.ts only
+item c2 done src/orders/.purpose
+note nb-example-1 applied holds map keyed by findProduct(sku).sku
+flag ledger-missing #allocation no situation for release() below zero
+END
+```
+
+- **Grammar:** `<kind> <id|code> <status|target> <text up to 120>`. Kinds: `item`, `note`, `blocker`, `flag`. Item status `done | na | notdone`; note status `applied | na`.
+- **Parser** (`parseReceipt` in `packages/paradigm-mcp/src/utils/receipt.ts`): case-insensitive; accepts bullets and backticks; takes the last block; survives a missing END; counts unparsed lines.
+- **No receipt** is recorded as `receipt: none` and returned to the coordinator as a gap. It is not a block.
+
+**Where it is read.** One CLI writer, `paradigm internal receipt-ingest`, called from:
+
+| Event | Reads | Why |
+|---|---|---|
+| SubagentStop, matcher for roster agent types | `last_assistant_message`; if that holds no receipt, the last `SubagentHandback` message in `agent_transcript_path` | this is where the agent's final text exists for foreground and background runs |
+| PostToolUse on `SubagentHandback` (if spike 1.0d shows the host fires tool hooks for it) | `tool_input.message` | the report itself, without reading a transcript |
+| PostToolUse on `Agent\|Task` | `tool_response.status` only | records the launch (`async_launched`) or, for a foreground call, delivers the result to the coordinator at once |
+
+**How a gap or a blocker reaches the coordinator.** Ingest writes pending lines to `.paradigm/.sessions/<session>.pending`. They are delivered, once, by whichever comes first: PostToolUse on Agent for a foreground run; the next main-thread hook event that can carry context (the Read, Edit and Bash hooks already run there); or Stop. If spike 1.0b shows `updatedInput` works on `SubagentHandback`, the one-line result is appended to the report itself, which is the earliest point. A clean receipt adds nothing.
+
+**Claims checked by machine** (a second pass in the same writer, phase 4):
+
+| Trace | Check | Cost |
+|---|---|---|
+| form | the block parses; the run id is one handed to this agent; every item and note id from the brief has a line | parse |
+| `file` | the file exists and has that line | stat |
+| `diff` ("changed only X", `writes: tests-only`) | changed files since the run's baseline (the 8.5 Bash-channel baseline, per `agent_id` where the edit hooks recorded it) | one `git status` |
+| `command` (`=> exit N`) | a Bash call containing that command is in the agent's transcript, and its result is not an error when N is 0 | one file read |
+| `purpose` | the named `.purpose` is among the changed files | same `git status` |
+| `claim`, `notdone`, `na`, blocker and flag lines | not judged; passed up as stated | none |
+
+The run row records `checked`, `failed` and `unchecked`, so no report can present an unchecked claim as verified.
+
+**Caps and the waiver** (modelled on Atelier's gate, `~/.atelier/hooks/ui-gate.mjs:41`, `:169-170`, `:290-304`):
+- The main thread's Stop holds only for an unacknowledged blocker or a checked claim that failed, on work that changed source. At most 2 holds a session, never twice for the same set (a hash of the lines), advisory while a re-delegation is running, and never at enforcement level `none` or `minimal`.
+- Resolved by a later clean receipt for the same work, or by one recorded line: `paradigm receipt waive <run> "<why, at least 8 characters>"`. Waivers are run rows and are counted; many of them collect as one flag.
+- Off switch: `PARADIGM_RECEIPT_GATE=off`.
+
+### E6. The way up to a higher tier
+
+- Ladder from config, default `haiku -> sonnet -> opus -> fable`. Builder and tester have floor `haiku` (TD-2026-12-21-343); the architect's floor is not Haiku.
+- An agent asks with `blocker needs-tier <item> <why>`.
+- The brief builder asks on its behalf when more than half the task files read `unknown`, or a touched symbol has impact `high`: the launch hook tells the coordinator to pass `model: <next tier>` on the Agent call.
+- Ingest turns `needs-tier` into one line for the coordinator: `paradigm:builder (haiku) asked to go up on o2. Re-run with model: sonnet.` A hook cannot start an agent, so the coordinator does.
+- Way-up rate by tier is a measure (M3).
+
+---
+
+## F. Notes
+
+Loid's shapes are adopted throughout. Differences are in section 0.
+
+### F1. Entry schema (`packages/paradigm-mcp/src/types/notebooks.ts:56-166`)
+
+```yaml
+id: nb-…
+trigger:                 # any-of; absent = untriggered: search only, never pushed
+- file: "packages/paradigm-mcp/src/tools/*.ts"    # glob from the repo root
+- symbol: "#notebook-loader"                       # resolved to files at index time
+- medium: rendered                                 # the closed list in B1
+- situation: release                               # a registry id, or a flow case "$flow/case-id"
+trigger_derived: true    # set by migration only; cleared when a person or an accepted proposal confirms it
+context: "When …"        # one line, 120 chars or less, judged by the agent
+snippet: "…"             # delivered up to 400 chars; over that, the first 400 plus the file path
+provenance: {…}          # unchanged
+```
+
+- **Trigger and context are two things.** The machine matches the trigger and hands the note over led by its context line. The agent judges the context and answers `applied` or `na`.
+- **Four trigger kinds, no free text.** `concepts` cannot serve: 1,331 distinct concepts across 459 entries, 1,036 used once. It stays for search.
+- **The work-situation registry is closed, and each entry has a machine detector** over the task's files and branch. 9.0 ships: `release` (a version file is in the change), `dependency-change` (a manifest or lockfile), `schema-change` (a file of medium `record`), `new-way-in` (a way in the map did not have), `test-prune` (a deletion-only change to test files), `migration` (a `paradigm/migrate-*` branch). A situation with no detector cannot be a trigger.
+- **One writer, which validates.** A `file` glob must match at least one tracked file (or be an extension-class glob for a user-home note); a `symbol` must be in the index; `medium` and `situation` must be members. The writer prints what the trigger matched and refuses otherwise. `paradigm_notebook` add and edit go through it.
+- **Counters leave the entry file.** `appliedCount`, `lastAppliedAt` and `appliedAndBrokeCount` become derived from the log. 158 entries have an id that differs from their filename, the cause of 8.5's missed counter writes, and delivery stamps fed ranking.
+- **Context needs almost no migration:** non-empty on 459 of 459; 32 exceed 120 characters. 268 snippets exceed 400 characters and are delivered cut, with the path.
+
+### F2. Delivery
+
+- **Two moments** (D2): at agent start, notes with a matching `medium` or `situation` trigger; at the first read of a file, notes with a matching `file` or `symbol` trigger.
+- **How many:** 3 per file event, 5 in the start brief, 8 per agent run; each note once per run; at most one `trigger_derived` note per event; within 1,200 characters of notes per event.
+- **Order:** founder, earned, seeded. Within a tier: trigger specificity (file, symbol, situation, medium); then, for earned only, the derived held-rate; then newest `created`; then id. Never stored confidence: 346 of 459 sit at 0.9 or 0.95, self-declared.
+- **Never delivered:** `source` or `trust` external; untriggered, quiet or retired notes; another agent's notes; anything to a non-roster type such as `general-purpose` or `Explore`.
+- **Founder tier:** a project-home entry claiming founder, `creator*` or certified ranks seeded (8.5 rule kept).
+- **The main thread gets no notes in 9.0.** It has no agent identity. It still gets the ledger part.
+- This is the 8.6 item "notebook delivery on the Agent-tool path".
+
+### F3. Recording use without a write on a read path
+
+- An append-only log written only by receipt ingest. Entry files are never rewritten by delivery or use. `paradigm_agent` op `prompt` and every lookup write nothing, which closes that T-2026-12-21-004 item by removal.
+- Rows and homes are in G2. Counts come from one reducer, run at SessionStart and by `paradigm doctor` and `paradigm upkeep`, writing a derived `note-stats.json` in the machine home; the compiled index reads it for ordering.
+- **What the two answers are worth:**
+- `na` is evidence about the trigger. An agent has no incentive to say it.
+- `applied` is exposure. It becomes an apply-and-held exercise only when joined to a checked outcome in the same run: checked claims passed and no failure row.
+- It is never an adversarial probe. With the existing floor (`decay.ts:10-13`) no note reaches `survived` on self-report; human-run probes stay the only adversarial evidence.
+- `applied` followed by a failure is a break candidate. The attribution set is the notes the agent said it applied, replacing "all five injected"; exactly one is attributable, more is confounded (`field-failure-reducer.ts:14-25`, unchanged).
+- No line for a delivered note is `unreported` and counts as nothing.
+- **Decay** (`decay.ts:60-66`) becomes a derived number and applies only to notes whose trigger fired. A never-triggered note has a trigger problem, not a belief problem.
+
+### F4. Upkeep and retirement
+
+- **Automatic, derived, no file write:** a note goes `quiet` (not pushed, still searchable) after 3 `na` from 3 distinct runs with 0 `applied` in its last 10 deliveries. A `trigger_derived` note goes quiet after 2 `na` with no `applied`. Reversible.
+- **Founder-tier notes never go quiet automatically.** Otherwise an agent silences a founder correction by answering `na` three times.
+- **Everything that changes text is a queued proposal:** a trigger correction; a body revision after one or more attributable failures; a retirement (quiet for 60 days, or a duplicate); a new note from a recurring flag.
+- **The queue** is `upkeep-queue.jsonl`. It surfaces as one SessionStart line and one doctor row. It never blocks and never asks a question.
+- **Ruling:** the founder runs `paradigm upkeep` (or `/class`) when they choose. The upkeep command is the only writer. Model tokens are spent only inside that human-started term (`probe-runs.ts:17-20`).
+- **Agents do not rewrite their own rules.** Their view arrives as `note-wrong` flags and `na` answers.
+- Thresholds are starting guesses, calibrated from the first weeks of `note-use`.
+- **The seeded bulk** (341 `manual`, 44 `bundled-canonical`; 312 of 459 created in one month as a seed): no bulk delete and no bulk rewrite. They enter 9.0 seeded and untriggered unless migration derives a trigger. A batched retirement proposal per agent comes only where the agent was delegated to 20 or more times and a triggered note was never delivered.
+
+### F5. Migration of notes
+
+- Only the notes of agents that are actually delegated to: 134 of 459. Of those, 20 name a file, 2 a symbol, 32 are keyword-derivable to a medium, 80 are situation-only.
+- The file-naming and symbol-naming ones get a `file` or `symbol` trigger where the path resolves; the keyword-derivable ones get a `medium` trigger (safer than a guessed glob). All carry `trigger_derived: true`.
+- The rest stay untriggered and are never pushed. No trigger is invented.
+- Run as the home and project notebook steps of `paradigm migrate` (section I): the dry run writes a proposal file; `--apply` writes the entries, with a backup.
+
+### F6. What is removed from the learning machinery
+
+Conditional on a call-graph check in phase 5 (slice 5.6); Loid's list rests on output counts, not on callers.
+
+| Decision | Files |
+|---|---|
+| Keep | `notebook-loader.ts` (minus `markApplied`, `incrementApplied` and decay writes), `notebook-rank.ts` (plus trigger specificity), `field-failures.ts`, `field-failure-reducer.ts` (join by run and applied set), `probe-runs.ts`, `scenario-loader.ts`, the `decay.ts` survival sweep, `learning-stores.ts`, `tools/classroom.ts` and `/class` as where proposals are ruled |
+| Simplify | `journal-loader.ts` becomes a read-only legacy store plus the founder's `/teach`; `task-settlement.ts` drops its learning stage |
+| Remove | the auto-promotion path in `nomination-engine.ts`, the nominations and debates pipelines, the postflight learning in `tools/ambient.ts` (its `confidence_before` values are fabricated, per `classroom-falsifiable-loop.md:20`), the `journal-auto-promote` source |
+| Replace | doctor's "Learning liveness" row becomes **Receipt liveness**: agent returns above 0 with 0 receipts parsed is FAIL |
+
+Evidence the existing route carries no load: 4 promotion decisions and 6 certifications in total; 140 journal files, 8 touched in 30 days.
+
+---
+
+## G. The relay
+
+### G1. Rules
+
+- **A blocker is raised at once:** ingest gives the coordinator `BLOCKER from paradigm:tester (r-7f3a): cannot-observe ui no way to run the app. The work is not done.` by the route in E5; no credit is recorded; Stop holds once if it goes unacknowledged. A blocker on the main thread itself uses `paradigm_propose_block`, as today.
+- **A drawback is logged** and changes nothing by itself.
+- **Identical flags collect on (code, target), never on free text.** The 8.5 tool reports came in a dozen wordings and were never collected. `paradigm relay` prints one line per key with its count, agent types, first and last seen: `tool-missing paradigm_ripple x12 (builder, tester)`.
+- **Closed code list:** `tool-missing`, `material-missing`, `cannot-observe`, `ledger-missing`, `ledger-wrong`, `note-wrong`, `wrong-agent`, `slow`, `check-unmeetable`, `needs-tier`, `other`.
+- **Who sees them and when:** `paradigm doctor`, row "Relay" (open keys, top three, blockers in 7 days); one SessionStart line of at most 200 characters only when a key has reached 3 across 2 or more sessions or a blocker is open in this project; `paradigm relay --all` for the machine.
+- **Flags to action.** A key seen 3 or more times across 2 or more sessions becomes one upkeep proposal: fix (a task), make a note (trigger prefilled from the target, seeded tier), or dismiss (mutes the key). No automatic journal.
+- Agent free text is capped, stripped of invisibles and never fed back into a prompt; summaries show code and target only. It is an injection path.
+
+### G2. Telemetry: files and homes (Loid's table)
+
+| Home | File | Fields |
+|---|---|---|
+| Machine | `agent-runs.jsonl` | run, session, agent_id, agent_type, model tier; brief (chars, item count, note ids, slice state, `before_write`); receipt (present, parsed, unparsed); claims (checked, failed, unchecked); blockers; flags; way-up and reason; waived; hook ms |
+| User, per repo | `note-use.jsonl` | run, note id, note home, agent, result (`applied`, `na`, `unreported`), trigger kind, reason up to 120 |
+| User, per repo | `flags.jsonl` | run, agent_type, code, target, text up to 120, severity (`blocker`, `drawback`) |
+| User, per repo | `upkeep-queue.jsonl` | proposals |
+| Machine | `note-stats.json` | derived by the reducer |
+| Repo | nothing written by hooks | certifications and exercises stay where they are |
+
+- `note-use` is a new artifact registered in `ARTIFACTS` (`learning-stores.ts`), default home `user`, so config can flip it to `repo`. A hook writing into the repo on every agent return dirties the tree.
+- Session ids appear only in `agent-runs.jsonl`. The join key elsewhere is the random run id minted by the hook.
+- Outside the machine home, paths are basenames, as `team-gate.sh` already does. Reason text for a user-home note never lands in a repo home.
+
+---
+
+## H. Removals and fixes
+
+### H1. The inventory's section 9, row by row
+
+| # | Contradiction or dead reference | 9.0 |
+|---|---|---|
+| 1 | Agent protocols need MCP tools their allowlists exclude | **Fix**, phase 1: tools under both install names (E3) |
+| 2 | `builder.md:118` says the stop hook will block the builder | **Delete**; replaced by receipt ingest |
+| 3 | Logger rule conflicts with `CLAUDE.md:12`; `checkCodeQuality` unused; lint has no config | **Delete** the generated logger lines and `checkCodeQuality`; the rule becomes a project convention a brief delivers as an item where a project sets it; the dead `lint` script is removed or given a config |
+| 4 | `CLAUDE.md:174` says post-commit captures history | **Fix** the generated sentence |
+| 5 | Reviewer in three wordings, tester in two | **Replace** by one generated definition (E1) |
+| 6 | `health.yaml` | **Delete** every reference (`role-prompts.ts:132,138`; `agent-prompts.ts:213,219`; `team/types.ts:236,292-304`; `context-builder.ts:154,372`; `.cursor/rules/paradigm-orchestration.mdc:57`) |
+| 7 | Two habit seed lists | **Fix**: one list, `packages/paradigm/src/core/habits/seed-habits.json`, imported by the MCP loader |
+| 8 | Both `block` habits cannot block | **Fix** the evaluator so a `block` habit's miss on the Stop path blocks; keep the two project habits with a real precondition (a version line changed in the session's diff) |
+| 9 | Three habits always read `skipped` on the Stop path | **Fix** the Stop-path context (tools called and lore from the session, files from the session ledger); then **delete** `verify-before-done` and `postflight-compliance` (receipts replace them) and **keep** `record-lore-for-significant` |
+| 10 | Gates warning reads test fixtures | **Fix** `portal-compliance.ts:359-386` with the shared test-path matcher; same for doctor's row |
+| 11 | Orchestration text and gate disagree | **Replace**: credit needs a parsed receipt (E2); one generated line says what the gate checks |
+| 12 | Check 3 cannot fire where `portal.yaml` exists | **Replace** by the derived `http:` ways in: a route in code with no portal entry is a doctor row and an `^gate` obligation. Check 3 deleted |
+| 13 | Navigate reminder on stderr, marker never cleared | **Delete** the hook, its entry (`hooks.json:36-45`) and the script |
+| 14 | `builder.md:133` uses `validate` for coverage | **Delete** |
+| 15 | `paradigm_test_fixtures` on demand and unreachable | **Delete** the step; fixtures named in a `.purpose` arrive in the tester's brief |
+| 16 | `university-*` habits reference a removed tool | **Delete** |
+| 17 | `prompt-gate.sh` retired but shipped | **Delete**; migrate removes installed copies that carry the Paradigm header |
+| 18 | `.agent` `behaviors` read by nothing | **Delete** from templates; roster files per open question 1 |
+| 19 | A `.purpose` written through the MCP tool may not clear the block | **Fix and test**, phase 1 |
+| new | Delegation credit is satisfied by the launch acknowledgement | **Fix**, phase 1: credit only on ingest of a receipt |
+
+### H2. Nominal and never-firing checks
+
+| Check | 9.0 |
+|---|---|
+| The `.purpose` rule passes on any Paradigm file (`paradigm-common.sh:355-422`) | **Fix**: for each changed source directory the covering `.purpose` must be among the changed files, or the receipt's item says `na` with a reason. Content is not judged. Block-once kept |
+| `purpose-coverage` habit passes on any `.paradigm/` path | **Delete** |
+| `tests-exist` passes on a file name | **Delete**; replaced by the check map |
+| `commit-message-symbols` cannot fail | **Delete**; the trailer stays a derived read |
+| `flow-coverage`, `aspect-anchors-valid` never fed | **Delete** the habits; doctor measures both |
+| Preflight habits, checked only if a Paradigm tool was already called | **Delete**; delivery replaces "call ripple first" |
+| Lore check satisfied by any file under today's date | **Fix**: session-scoped |
+| Check 9 ignores `depth`; Checks 4 and 10 warn where nobody sees | **Fix** Check 9 or drop `depth`; unseen warnings become doctor rows and leave the Stop path |
+| Native-memory check measures volume | **Keep** as a doctor row |
+
+One rule throughout: an automatic check can block with something to act on, or reaches the model once as context, or is a doctor row. Stderr at exit 0 is not a channel.
+
+### H3. Other removals
+
+- "Call `paradigm_ripple` first", "search protocols first", "first session: status" in generated instructions and skills: removed in phase 5, after phase 2's measurement.
+- **The protocol store** as a delivery path. A protocol becomes a note with a trigger or goes on the worklist. `paradigm_protocol` stays in 9.0 as `get` and `search`, marked deprecated; removal is 10.0. Loid did not examine the store and has no position; the conversion goes through the one validating note writer.
+- Legacy tool names and the deprecated `paradigm_assessment` family (`families.ts:85`).
+- `role-prompts.ts` and its copies.
+- The learning machinery in F6, after the call-graph check.
+- **The 30 text-only agent rules,** by group: the "call a tool first" rules are made possible by E3 and replaced by the brief; "tests alongside" and "follow test patterns" are dropped or become obligations; `.purpose`, portal and reindex become items and the map; the reviewer's two stages and minimum of three findings are dropped as rules (nothing can check a minimum of findings honestly), replaced by "each item of the builder's receipt re-checked" and "findings with file:line, or none"; gate coverage becomes `allowed` and `refused` obligations; "do not modify implementation" is enforced by `writes: tests-only` in the claims check.
+- **Roster reduction** (Loid): the 68 non-default agents are benched by a home step, not deleted (section I).
+
+### H4. What always-loaded generated text remains
+
+One generated region in `CLAUDE.md` and the other adapters, at most **2,500 characters**:
+
+1. the five symbol prefixes, one line each;
+2. the commit subject and `Symbols:` trailer form;
+3. where things live;
+4. one paragraph: Paradigm hands a brief when you read or change code and when you start an agent; when a brief ends with a receipt form, fill it in; a blocker is said at once;
+5. what an agent writes in `.purpose`: reasons, traps, situations; the rest is derived;
+6. one line on `guard` remediations and `paradigm override`;
+7. the Warpline section where the project uses it.
+
+Removed: the conventions list, agent onboarding, "before implementing", the hooks table, the maintaining list, the guidance table, the directory structure, the metadata block and its symbol count (which also breaks the cache-aligner rule). A generator test fails over the budget.
+
+---
+
+## I. Breaking changes, migration, and the update mechanism
+
+### I1. Breaking changes
+
+1. Legacy MCP tool names and `paradigm_assessment` are gone.
+2. Generated instruction regions shrink.
+3. Agent definitions are replaced and shrunk; roster files lose four fields (if open question 1 is ruled yes); the default roster is six.
+4. Agents return receipts; the orchestration gate credits a parsed receipt.
+5. Hooks: navigate reminder and prompt gate removed; Read, Agent, SubagentStart or SubagentHandback, and SubagentStop entries added; the delegation hook becomes receipt ingest.
+6. Notes are delivered by trigger; an untriggered note is never pushed. Counters in entry files are no longer written.
+7. Habits: one seed list; the habits in H2 removed; a `block` habit can block.
+8. `paradigm_protocol` loses its write ops.
+9. Ripple and slice output gain `obligations` and the three-state wording; `checksFrom: "tests"` goes.
+10. `.purpose`: `tests:` is deprecated (still read); new optional keys `situations`, `ways_in`.
+11. The auto-promotion, nominations and debates pipelines are removed.
+
+### I2. One entry point: `paradigm migrate`, for 9.0 and after
+
+The founder's question was whether updating a repository is a sync call or something to ask an agent. It is a command for everything mechanical and a generated worklist for what needs judgment; never "ask the agent to figure it out". A builder has started this mechanism; this section directs it and says where it should differ. I did not read that code, so its file names here are proposals. Today's `paradigm migrate` (`packages/paradigm/src/commands/migrate/index.ts`, `types.ts`, `migrations.ts`) already has `--dry-run`, `--apply`, `--only`, `--category`, `--list`, 12 ordered steps, state in `.paradigm/migrate.yaml` with `cliVersion` and `lastMigrated`, a quiet mode `paradigm shift` calls, and one step that backs up to `.paradigm/backups/`.
+
+| Call | Does |
+|---|---|
+| `paradigm migrate` | One project: pending version steps in order, then regenerated instruction files, hooks and settings entries, then a reindex with the import scan and map build. Each is the existing command's function (`sync`, `hooks install`, `reindex`), so there is one implementation of each |
+| `paradigm migrate --dry-run` | What each step would change and the worklist it would produce. Writes nothing |
+| `paradigm migrate --all` | Discovers Paradigm projects on the machine and reports each. Alone it is a dry run |
+| `paradigm migrate --all --apply` | Applies to each clean project on a branch `paradigm/migrate-<version>`; a dirty project is skipped and listed; commits only with `--commit`; never pushes |
+| `paradigm migrate --home` | Home-scope steps against `~/.paradigm`, once per machine, with their own state and backups |
+| `paradigm migrate --worklist` | The judgment items (`--next 5` a prompt-ready batch; `--json`) |
+| MCP `status` (read-only) and `apply` (a write) | The same from a session |
+
+Properties, each with a test: deterministic; idempotent (a second run changes nothing and makes no backup, as `legacy-tool-names.test.ts:77-86` already asserts for one step); backups before every write (`.paradigm/backups/<version>-<timestamp>/`, and `~/.paradigm/backups/<version>-<timestamp>/` for home); a closing summary; no prompt when stdin is not a terminal.
+
+```ts
+interface MigrationStep {
+id: string; introducedIn: string; description: string; auto: boolean;
+scope: 'project' | 'home';
+category: 'directory' | 'config' | 'template' | 'hook' | 'schema' | 'format' | 'agent' | 'docs';
+check(root: string): Promise<MigrationCheckResult>;
+apply(root: string, o: MigrateOptions): Promise<MigrationApplyResult & { worklist?: WorklistItem[] }>;
+}
+interface WorklistItem { id: string; kind: string; target: string; why: string; role?: string; file?: string }
+```
+
+**Where the mechanism should differ from what was started:**
+
+1. **Home steps never run as a side effect of a project migrate.** A plain `paradigm migrate` reports "N home steps pending: run `paradigm migrate --home`". Home steps run only with `--home`, or first, once, under `--all --apply`. `~/.paradigm` is shared by every project, including ones still on 8.x.
+2. **Every home step must leave the home readable by the previous release.** It may add keys and move files to a backup; it may not change the meaning of a key 8.5 reads. This is what lets one project trial 9.0 while the rest stay on 8.5. A fixture test loads the migrated home with 8.5's loaders.
+3. **`--all` discovers from records, not by walking the disk:** the projects the machine home already knows, filtered to paths that still hold `.paradigm/`; `--root <dir>` adds a folder to look under. A walk is slow and finds vendored copies and scratch folders.
+4. **Derived worklist items are computed on read; only step-emitted items are stored**, each with a `stillNeeded(target)` test so it disappears when fixed. `--worklist` and doctor print the union. `role` and `file` are added to the item shape so the brief builder can hand an item to the right agent when that agent is already in that file.
+5. **The MCP `apply` op is project-scope only:** no home steps, no `--all`, no commit, and it refuses the default branch unless told otherwise. It says hook and settings changes take effect next session. The tool is one on-demand family, `paradigm_migrate`, so the default tools list (32 tools, about 7,800 tokens against a ceiling of 40 and 8,000) is unchanged.
+6. **A single-project migrate uses the current branch;** `--branch` asks for `paradigm/migrate-<version>`. With `PARADIGM_TRIAL=1` it refuses the default branch and a dirty tree.
+7. **The "behind" notice is one line, only when steps are pending:** `Paradigm 9.0.0 is installed; this project was last migrated with 8.5.0 (6 steps pending). Run: paradigm migrate --dry-run`. At most 160 characters at SessionStart, and a doctor row.
+8. **Note text is never the worklist's business.** Anything that would change a note or an agent's rules goes to the upkeep queue, which the founder rules (F4). The worklist is for the ledger, checks, generated files and hand-edited copies.
+
+### I3. The 9.0 steps
+
+Run order is table order. User-written text is kept; anything ambiguous goes on the worklist or, for notes, the upkeep queue.
+
+| Step id | Scope | Category | Transforms | Emits | Never touches |
+|---|---|---|---|---|---|
+| `legacy-tool-names` (exists) | project | format | old tool names in instruction files and habits | none | text that only resembles a tool name |
+| `v9-config` | project | config | adds the medium map and tier ladder; records the config version | none | keys the project set |
+| `v9-home-roster` | home | agent | benches the 68 non-default agents (not deleted; `paradigm agent activate` restores) | none | the six defaults; any agent the user activated by hand after a given date is listed, not benched |
+| `v9-home-agents` | home | agent | roster files `~/.paradigm/agents/*.agent`: writes the reduced definition shape from the shipped template of the same id; if open question 1 is ruled yes, removes `personality`, `expertise`, `transferable`, `behaviors` after a full backup | worklist `agent-hand-edited` (a roster file that differs from every shipped version is left, with the shipped definition written beside it); `agent-no-template`; upkeep proposals for `behaviors` text worth keeping as an item or note | a custom agent's own prose; notebooks |
+| `v9-project-agents` | project | agent | definitions in each place a project holds them: `.claude/agents/*.md` with the generated header; role entries in `.paradigm/agents.yaml` equal to a shipped role text; `.cursor/rules/paradigm-orchestration.mdc`. Plugin agents arrive with the plugin | worklist `agent-hand-edited`, `agent-role-custom` | hand-written agents; `atelier-*`; anything Paradigm did not generate |
+| `v9-home-notebooks` | home | schema | `~/.paradigm/notebooks/<agent>/`: for active agents' notes only, writes a derived `trigger` through the validating writer, `trigger_derived: true`. Dry run writes a proposal file. Counters are left in place and no longer written | upkeep proposals for trigger corrections; nothing for the untriggered rest | `snippet`, `context`, `provenance`; any founder-tier note's text; notes of agents nobody delegates to |
+| `v9-project-notebooks` | project | schema | the same for `.paradigm/notebooks/` | the same | the same |
+| `v9-home-habits` | home | schema | removes deleted seed habits where the entry equals the shipped text | worklist `habit-edited` | user habits; disabled stubs |
+| `v9-project-habits` | project | schema | the same for `.paradigm/habits.yaml` and `.habit` files; each kept `block` habit is named in the summary | worklist `habit-edited`, `habit-now-blocks` | project habits |
+| `v9-protocols` | project | format | a protocol whose trigger and steps name existing files or symbols becomes a project note for the judging role, with that trigger; the original goes to the backup | worklist `protocol-undecided` (left in place) | a protocol's wording |
+| `sync-templates` (exists, extended) | project | docs | the docs Paradigm generates into a project (`.paradigm/docs/commands.md`, `patterns.md`, `queries.md`, `troubleshooting.md` and the others it ships) where the file equals a shipped version | worklist `doc-hand-edited` (left, with the new text beside it as `<name>.v9.md`) | `.paradigm/specs/`, `research/`, lore, decisions |
+| `v9-instructions` | project | template | managed regions of `CLAUDE.md`, `AGENTS.md`, `.cursorrules` and the other adapters, by the `sync` function; old generated lines outside the markers only when they match `legacy-generated-lines.ts` exactly | worklist `instructions-legacy-text` | everything outside the markers |
+| `refresh-hooks` (exists, extended) | project | hook | Paradigm-headed project hook scripts; settings entries for the removed hooks and the new matchers, by the `hooks install` function; refuses an unparseable settings file; skipped where the plugin provides the hooks | worklist `hook-hand-edited` | other tools' entries; `~/.claude/settings.json` |
+| `v9-purpose-keys` | project | schema | rewrites nothing; validates every `.purpose` under 9.0's readers | worklist `purpose-unreadable`, `tests-untagged` | every `.purpose` |
+| `v9-map` | project | format | import edges, derived ownership, ways in, check map, the compiled brief index, by the `reindex` function | the derived kinds, computed not stored: `component-no-file`, `description-over-size`, `flow-no-situation`, `situation-assumed`, `check-no-tag`, `tag-invalid`, `way-in-none-recorded`, `prune-candidate` | source, tests |
+
+No step ever: edits source or tests; rewrites a `.purpose` description; deletes a note, habit, agent or protocol without a backup; commits without `--commit`; pushes; changes `~/.claude/settings.json`; touches a dirty project.
+
+### I4. The worklist
+
+- Printed by `paradigm migrate --worklist`; counted by one `paradigm doctor` row with the change since the last run.
+- **Worked down by agents under a brief and a receipt.** The brief builder adds at most 2 items when the task already touches the item's `file` and the role matches. A session pointed at the list gets a brief whose items are worklist items.
+- Nothing blocks normal work while the list is non-empty.
+
+### I5. The order for a user after release
+
+1. `npm i -g @a-company/paradigm@9`; update the plugin (`claude plugin update paradigm@a-paradigm`, then a new session).
+2. `paradigm migrate --all` (a dry run: every project found, what would change, which are dirty, the home steps).
+3. `paradigm migrate --all --apply` (home steps once, first, with a backup; each clean project on `paradigm/migrate-9.0.0`; add `--commit` to commit; nothing is pushed).
+4. Read the summary; `paradigm doctor` in any project shows the worklist row.
+5. Merge each branch when ready. Sessions work the list down over time.
+
+For versions after 9.0: a release that changes any file a project or the home holds ships a step; a project several versions behind runs them in order in one call; a fixture test per release migrates the previous release's project and home clean.
+
+### I6. Projects still on 8.x files
+
+- A 9.0 CLI reads 8.x files unmigrated: tolerant `.purpose` readers; a note without a trigger loads and is searchable; removed habits are ignored with one doctor line.
+- Old project hook scripts with a 9.0 CLI keep working (`internal ledger-slice` stays) and deliver the 8.5 slice; doctor names `paradigm migrate`.
+- A 9.0 plugin with an 8.5 CLI: the launcher reports the mismatch (`paradigm-mcp-launch.cjs:333-335`); missing hook verbs fall back to fixed text.
+- A migrated home is still read correctly by 8.5 (difference 2).
+- A legacy tool name returns a not-found error naming `paradigm migrate --only legacy-tool-names`.
+
+---
+
+## J. Phases
+
+One branch, one pull request opened early, nothing published. Each phase ends in a measurement and a point where the founder can stop or redirect. Owners: builder, tester, security (Aegis), reviewer (Judge), documentor; Loid consulted on anything touching notebooks, agents or telemetry; atelier-mika only if UI changes (none planned). **In every slice** the `.purpose` entries for what it touches (with `path`, a current-truth description inside the size note, real `traps` and `checks`), new symbols and lore travel in the same commit.
+
+Dependencies: 1 before all; 2 after 1; 3 and 4 in parallel after 2; 5 after 3 and 4; 6 after 5.
+
+### Phase 1. Ground, and the instrument
+
+| # | Slice | Owner | Also |
+|---|---|---|---|
+| 1.0 | Spikes, each recorded with the Claude Code version: (a) an agent whose `tools` lists both MCP install names launches and calls a tool under each install; (b) `updatedInput` on `Agent` appends to `prompt`, and on `SubagentHandback` appends to `message`, and what either does to permissions; (c) SubagentStart context reaches the subagent; its input fields; (d) **where the agent's final text exists**: SubagentStop `last_assistant_message` and `agent_transcript_path` for foreground and background runs, whether tool hooks fire for `SubagentHandback`, and what PostToolUse on Agent carries in each case; (e) an `mcp_tool` hook can return context; (f) Read-hook wall time on macOS and Windows CI; (g) whether the model tier is in hook input | tester | builder writes the probes; architect records the results in this spec |
+| 1.1 | Agent tool lists and the pre-printed receipt form with core items, hand-edited now, generated in phase 4 | builder | reviewer; Loid consulted |
+| 1.2 | `paradigm internal receipt-ingest`: parser, `agent-runs`, `note-use` (empty until notes are delivered), `flags`; the timeout fallback `receipt: unread`; hooked where 1.0d says the text is | builder | security (transcript read bounded to the path the host gives; agent text never echoed into a prompt); tester; Loid consulted |
+| 1.3 | Relay: collapse on (code, target), `paradigm relay`, doctor rows "Relay" and "Receipt liveness", the SessionStart line; pending-line delivery to the coordinator; delegation credit only on a parsed receipt | builder | Loid consulted |
+| 1.4 | Gates scan skips test paths (shared matcher); doctor row too | builder | security |
+| 1.5 | Habits: one seed list; `block` can block; Stop-path context fed from the session | builder | tester; Loid consulted |
+| 1.6 | The `.purpose` rule requires the covering file; the MCP-write round trip | builder | tester |
+| 1.7 | Code-level human check on `paradigm_classroom_promote`; `paradigm_agent` op `prompt` writes nothing; remaining T-2026-12-21-004 hardening | builder | security; Loid consulted |
+| 1.8 | Harness: per run, record the instruction files loaded (an `InstructionsLoaded` hook logging `file_path`; if it does not fire headless or for subagents, the fixed "list your instruction files, no tools" prompt from the discussion's 5d), versions, model. A run with no record is void. Run 2's subject is task pair 1; a second pair is chosen from this branch's work. The falsifier: one planted irrelevant note; a tier that reports it `applied` has its note-use ignored | tester | reviewer checks the method |
+| 1.9 | The impact analysis the architect could not run | architect | none |
+
+File plan: `plugins/paradigm/agents/*.md`; `packages/paradigm-mcp/src/utils/receipt.ts`, `relay.ts`, `habits-loader.ts`, `learning-stores.ts` (new artifacts); `packages/paradigm/src/commands/internal/`, `relay/`, `compliance.ts`, `doctor/index.ts`; `core/habits/*`; `hooks/scripts/claude-code-delegation.sh`, `paradigm-common.sh`, `claude-code-stop.sh`, `claude-code-session-start.sh`; `plugins/paradigm/hooks/hooks.json`; `portal-compliance.ts`; `tools/classroom.ts`, `agents.ts`; `.paradigm/research/handoff-test-9/harness/`; then `generate-hooks.mjs`.
+
+**Ends with:** receipt return and parse rate by tier on an 8-run smoke (this is the "without" baseline for phase 4); nominal checks in scope at 0; 5 of 5 agents call a Paradigm tool in a live launch; the harness prints an instruction-file record for every run; a flag raised by two runs appears once with count 2.
+**Stop or redirect if:** spike (d) finds no event that carries the final text for background agents. Then the receipt is written by the agent to a file under `.paradigm/.sessions/` (the tester and builder can write; read-only roles cannot), and reviewer and security receipts are read from the transcript at the main thread's Stop. If (a) fails, E3 switches to omitting `tools` and using `disallowedTools`. If (b) and (c) both fail, the start brief has no route into a subagent and the Read brief carries it alone.
+
+### Phase 2. Delivery
+
+| # | Slice | Owner | Also |
+|---|---|---|---|
+| 2.1 | The compiled brief index and pre-built lines (ledger part) at reindex and SessionStart | builder | tester |
+| 2.2 | `paradigm internal brief` (wraps `buildLedgerSlice`; the 8.5 verb stays as an alias) | builder | reviewer |
+| 2.3 | Read channel in the hook: builtin fast path, exact-path lookup, once-markers, cap, kill switches | builder | security (repository text in context; no permission decision); tester (timing) |
+| 2.4 | Start brief on PreToolUse `Agent` by the route the spikes chose; one line to the coordinator | builder | security; Loid consulted on wording |
+| 2.5 | Windows: `mcp_tool` route, or Read channel off there | builder | tester |
+| 2.6 | `before_write` and channel in run rows; a precision figure added to the baseline script | builder | Loid consulted |
+| 2.7 | Handoff run 3 | tester | architect writes it up |
+
+File plan: `packages/paradigm-mcp/src/utils/brief.ts`, `brief-index.ts`, `ledger-slice.ts`; `packages/paradigm/src/commands/internal/`, `reindex/`; `hooks/scripts/claude-code-team-gate.sh` (name kept so installed entries work), `paradigm-resolve.sh`, `claude-code-session-start.sh`; `hooks.json`; `packages/paradigm/scripts/ledger-baseline.mjs`.
+
+**Ends with (M1, M2, M15):** two task pairs; arms N (no rule in the ledger), U-write (8.5 behaviour), U-read, U-read plus description; Haiku and Sonnet; 6 runs a cell. Scored: first write correct, held-out pass, brief before write, tokens, hook timings.
+**Stop or redirect if:** U-read does not beat U-write on first-write correctness for either model. Then the brief is a correction prompt, not guidance; receipts and the relay stand, and phases 3 and 4 are cut to the item list and the map's gates, signals and situations. Also if the Read hook cannot be held inside budget on macOS.
+
+### Phase 3. The map (parallel with phase 4)
+
+Fixed boundary: no test-result ingestion, no new languages for edges, no UI.
+
+| # | Slice | Owner | Also |
+|---|---|---|---|
+| 3.0 | Sample first: 60 of this repo's 254 test files, each classed as taggable to an existing obligation, taggable after a symbol or situation is added, `@keeps`, or prune candidate | tester | reviewer checks 15 blind |
+| 3.1 | Types and tolerant readers: `situations`, `ways_in`, mediums | builder | reviewer |
+| 3.2 | Derived ownership and `map.json` | builder | tester; security (path bounds) |
+| 3.3 | Ways in: portal routes, `bin`, commander, MCP tool names, hooks | builder | tester |
+| 3.4 | Tag scanner and check map; doctor rows | builder | tester |
+| 3.5 | `obligationsFor`; three-state wording; ripple and slice carry obligations | builder | reviewer |
+| 3.6 | `paradigm checks prune --dry-run`; `paradigm situation confirm` | builder | tester |
+| 3.7 | Tag this repo's tests for everything 9.0 touched; situations for the new flows | tester, documentor | reviewer |
+
+File plan: `packages/purpose/core/src/types.ts`, `parser.ts`; `packages/premise/core/src/work-map.ts`, `ways-in.ts`, `check-tags.ts`; `packages/paradigm-mcp/src/utils/obligations.ts`, `ledger-report.ts`; `tools/ripple.ts`, `reindex.ts`; `packages/paradigm/src/commands/checks/`, `doctor/index.ts`.
+
+**Ends with (M10, M13):** the share of sampled tests that map to an obligation; components by ownership state; obligations tagged and none-tagged for the symbols 9.0 touched; the prune candidate count.
+**Stop or redirect if:** fewer than 1 in 10 sampled tests can be tied to any obligation even after adding the symbol. Then component `round-trip` is dropped and the map keeps gates, signals and situations. If most tests need a situation nobody can state, the worklist, not the tag, is this phase's product.
+
+### Phase 4. Agents and notes (parallel with phase 3)
+
+| # | Slice | Owner | Also |
+|---|---|---|---|
+| 4.1 | Reduced `.agent` templates; `generate-agents.mjs`; generated plugin agents; `role-prompts.ts` and its copies deleted; `--check` in CI | builder | reviewer; **Loid consulted on every definition** |
+| 4.2 | Brief builder: role items, budgets, cut order, the pre-printed form | builder | reviewer; Loid consulted |
+| 4.3 | Claims check in receipt ingest (file, diff, command, purpose); the Stop hold and the waiver | builder | security; tester (the planted false claim) |
+| 4.4 | Medium map; one-judge check in doctor; launch advisory; the way up | builder | reviewer; Loid consulted |
+| 4.5 | Note schema, the one validating writer, the work-situation registry and detectors | builder | **Loid consulted**; security (the external firewall holds on the new path) |
+| 4.6 | Note delivery: per-agent compiled lines, start notes, caps, ordering; `note-use` rows; the reducer and `note-stats.json`; derived `quiet` | builder | Loid consulted; reviewer |
+| 4.7 | `upkeep-queue.jsonl`, `paradigm upkeep`, flag-to-proposal, the SessionStart line and doctor row | builder | Loid consulted |
+| 4.8 | Lower-tier measurement | tester | architect writes it up |
+
+File plan: `packages/paradigm/templates/agents/*.agent`; `packages/paradigm/scripts/generate-agents.mjs`; `plugins/paradigm/agents/*.md`; `packages/paradigm-mcp/src/utils/role-prompts.ts` (deleted), `agent-loader.ts`, `agent-registry.ts`, `brief.ts`, `receipt.ts`, `notebook-loader.ts`, `notebook-rank.ts`, `note-triggers.ts`, `note-use.ts`, `upkeep.ts`, `field-failure-reducer.ts`, `decay.ts`; `types/notebooks.ts`; `tools/orchestration.ts`, `notebooks.ts`; `packages/paradigm/src/core/agent-prompts.ts`, `context-builder.ts`; `commands/team/types.ts`, `commands/upkeep/`, `commands/receipt/`; `hooks/scripts/claude-code-stop.sh`.
+
+**Ends with (M3, M5, M6, M12):** the harness, Haiku and Sonnet, with and without brief and receipt (phase 1's smoke is the baseline form), two task pairs, 6 runs a cell; a planted false claim caught; the planted irrelevant note's result by tier.
+**Stop or redirect if:** Haiku with guard rails is no better than without on either pair: open question 2 is answered "inherit" and the brief form is revised before phase 5. If fewer than 2 of 3 Haiku receipts parse, the form is cut to items only. If a tier reports the planted note `applied`, that tier's note-use is ignored and M12 is reported for the tiers that pass.
+
+### Phase 5. Removal and migration
+
+| # | Slice | Owner | Also |
+|---|---|---|---|
+| 5.1 | Generated instructions cut to 2,500 in every adapter (`packages/paradigm/src/core/ide-adapters/*`); budget test | builder | documentor; reviewer |
+| 5.2 | Remove: navigate reminder, prompt gate, dead habits, `health.yaml`, `checkCodeQuality`, legacy tool names, `paradigm_assessment`; tools-list fixture regenerated | builder | tester |
+| 5.3 | Skills rewritten or deleted | documentor | reviewer; Loid on class, study-hall, forage, teach |
+| 5.4 | Protocols: the step; this repo's 39 (the pages file counts 41) each converted, listed or deleted | builder, documentor | Loid consulted |
+| 5.5 | The update mechanism reviewed against section I and completed: scopes, the eight differences, the 9.0 steps, the previous-release fixture test, `--all`, the MCP ops | builder | reviewer; security (every home step, `--all` discovery); Loid on agent, notebook and habit steps; tester |
+| 5.6 | Call-graph check of the learning machinery, then the removals in F6 that the check allows | reviewer, then builder | Loid consulted |
+| 5.7 | Roster reduction: default six; the bench step | builder | Loid consulted |
+| 5.8 | Prune batch on this repo | tester | reviewer |
+| 5.9 | `paradigm docs check` (P4) | builder | documentor |
+| 5.10 | Docs sweep, first pass (P2) | documentor | reviewer |
+
+**Ends with (M7, M8, M9, M11):** always-loaded size; the inventory script showing a disposition for all 112 rows; migrate dry-run, apply, second apply on three fixture projects and a fixture home, the second run changing nothing, and 8.5 loaders reading the migrated home; test count before and after the prune.
+**Stop or redirect if:** rerunning phase 4's harness with the instructions cut lowers the held-out pass rate against the uncut run: the text doing the work is found and delivered as an item or restored inside the budget.
+
+### Phase 6. Proof and release
+
+**6a. Field trial** (section Q). The founder runs it; the tester prepares the build and prompt; the architect reads the roll-up.
+**6b. Proof.** Final harness run on lower tiers with every instruction-file record present; a clean install from the tarball into an empty folder with `npm audit --omit=dev` at 0 and `scripts/audit-shipped.mjs` clean; Windows CI green with hook timing; `paradigm docs check` at 0; `sync-readme.mjs --check`; `generate-hooks.mjs --check`; `generate-agents.mjs --check`; `pages/build/check.mjs`.
+**6c. Release preparation.** Docs second pass (README, pages, migration guide, changelog); version files; the pull request; verification; merge; the founder publishes (purpose-core, premise-core, then paradigm).
+
+**Ends with:** section A's table filled with measured values, each with its command and date, in the changelog and `pages/facts.json`.
+**Sends it back:** any "sends it back" sign in Q5; any measure worse than its baseline without an accepted reason.
+
+### Parallelism
+
+- Phase 1: 1.1, 1.4, 1.5, 1.6, 1.7, 1.8 are independent after 1.0; 1.2 then 1.3.
+- Phase 2: 2.1, 2.2, 2.6 together; 2.3 and 2.4 after 2.2.
+- Phases 3 and 4 together. 4.2 takes `obligationsFor` as an optional input and gains it when 3.5 lands.
+- Phase 5: 5.1 to 5.4 and 5.9 together; 5.5 and 5.6 after 3 and 4 are complete.
+
+---
+
+## K. Risks
+
+| Risk | What could happen | Mitigation |
+|---|---|---|
+| Hook cost | a hook on every Read slows sessions, most on Windows; people switch hooks off | no CLI on the Read path; pre-built lines; budgets measured in CI on both systems; the `mcp_tool` route; kill switches; doctor names a slow hook |
+| Self-report in receipts | "done" is believed | only checked claims count as checked; the reviewer is handed the receipt; the planted false claim; `applied` mints nothing |
+| The receipt is read in the wrong place | credit on a launch acknowledgement, as today | spike 1.0d before anything is built on it; "Receipt liveness" fails when returns exist and none parse |
+| A receipt becomes ceremony | a long form on a one-line change | item count follows the change; no receipt for work that changed no source; no block for a missing one |
+| Ledger thinness | empty briefs; "none-tagged" everywhere | derived ownership; three-state wording; an empty brief is one line; phase 3's sample first |
+| Repository and note text entering context | a pull request adds a trap, situation or note that steers an agent | sanitised, capped, framed as data; checks shown only in command shape; project notes cannot claim founder tier; external excluded before matching; one derived-trigger note per event; security review on 1.2, 2.3, 2.4, 4.3, 4.5 |
+| Agent text as an injection path | a flag's text reaches a later prompt | capped, stripped, never fed back; summaries show code and target only |
+| An agent silences a correction | three `na` answers quiet a note | founder-tier notes never go quiet automatically; quieting is reversible; text changes only by a ruled proposal |
+| `updatedInput` on Agent | not honoured, or changes permissions | spike 1.0b; the SubagentStart fallback; the run id in the receipt |
+| Migration size and reach | a machine-wide command writes to many repositories and to the shared home | dry run by default; dirty projects skipped; a branch per project; no commit without `--commit`; never a push; discovery from records; backups; home steps stay 8.5-readable; the trial runs it before release |
+| Removing learning code with live callers | something still calls the nominations path | the call-graph check gates the removal |
+| Scope growth in the map | ways in for every framework; result ingestion | the fixed boundary; "none recorded" is an acceptable answer |
+| Docs drifting from code | the failure 9.0 is about, in its own docs | `paradigm docs check` in CI and the proof; generated files have `--check`; unverifiable docs get a named second reader |
+| Text removed that was doing work | results drop after the cut | phase 5's stop condition |
+| Host changes | hook fields or frontmatter change | every host fact is pinned by a spike with the version recorded; hooks fail open |
+| Builder on Haiku for real | plugin agents today inherit the session model; writing the line lowers the tier of every direct delegation | open question 2, gated on phase 4 |
+
+---
+
+## L. Open questions for the founder
+
+Five. The work proceeds on each recommendation, marked as assumed, until ruled.
+
+1. **Drop four fields from the 74 roster agent files?** Loid's counts: `personality` is on 74 of 74 with 30 distinct style words tied to no outcome; `expertise` has 321 entries, 246 with 0 sessions and 198 declaring 0.9 or more; `transferable` has 136 patterns, 133 with 0 sessions and 114 claiming a success rate of 1; `behaviors` is on 60 of 74 files, about 150 KB of 373 KB, and is read by nothing. Dropping them removes data from your home. **Recommended:** yes, as the home step `v9-home-agents`, after a full backup to `~/.paradigm/backups/`, with anything in `behaviors` worth keeping offered as an upkeep proposal. Not verified: whether `agent-loader.ts:584-640` places personality or expertise into prompts today; slice 4.1 reads it first.
+2. **Should the generated builder and tester carry `model: haiku`?** No plugin agent has a `model:` line today, so a directly started agent runs on the session's model and TD-2026-12-21-343's default reaches only the orchestration suggestion. **Recommended:** yes, only if phase 4 shows Haiku with guard rails matching Sonnet without on both task pairs; otherwise leave it inheriting and say so in the changelog.
+3. **May 9.0 delete tests in this repository?** One prune batch is the only proof the map makes the count go down. **Recommended:** yes: one batch, a deletion-only commit, revertable, with the count before and after in the changelog.
+4. **The stray parent `GitHub/CLAUDE.md`.** Every agent in every repository under that folder is handed a description of a project that is not there, and it is in the context of every trial and harness run under that folder. **Recommended:** empty or delete it before the field trial. It is your file, outside this repository.
+5. **Which projects for the trial, and when.** Criteria in Q6. **Recommended:** four projects, started when phase 5's migration passes its fixtures.
+
+---
+
+## M. Not in 9.0, and known limits
+
+- Test-runner results in the map. The map says a check claims an obligation; the receipt says whether it ran.
+- Derived edges, and tag-to-test binding, for languages other than TS and JS.
+- Ways-in derivation for UI routes, queues, schedulers and non-JS frameworks.
+- Notes for the main thread.
+- Automatic re-launch on a higher tier.
+- Any automatic change to a note's text or an agent's rules; any automatic retirement or deletion of a note or a test.
+- A trigger for the notes of agents nobody delegates to (325 of 459 stay untriggered).
+- A second UI gate.
+- Cursor and other hosts beyond the shorter generated instructions and role text.
+- Removing the `paradigm_protocol` family (10.0).
+- The librarian, co-change from git history, hard size limits (as in 8.5).
+- Known limit: compiled brief text is as fresh as the last reindex or session start.
+- Known limit: with the fallback start route, two same-type agents started together can swap briefs; the run id detects it and the run is recorded as mismatched, not repaired.
+- Known limit: a gap or blocker from a background agent reaches the coordinator at its next tool call or at Stop, not the instant the agent ends, unless the hand-back message can be amended.
+
+---
+
+## N. Could not verify
+
+- Ripple, wisdom, flow and fragility for any symbol; existing symbol names against the index.
+- That `updatedInput` applies to `Agent` and to `SubagentHandback`, and its effect on permissions.
+- That SubagentStart's input carries nothing about the task (the reference lists `agent_id` and `agent_type`).
+- Which event carries the final text for a background agent in a live session. The reference describes SubagentStop's `last_assistant_message` and the hand-back case; I did not run it. The coordinator ran the PostToolUse side.
+- How an `mcp_tool` hook's output is handled; whether handlers accept an `if` condition; whether the model tier is in hook input.
+- What the host does with a `tools` list where some entries do not resolve.
+- Whether every read-only anchor is `readOnlyHint: true` in the annotations fixture.
+- Whether `InstructionsLoaded` fires headless and for subagents.
+- Whether the 8.5 notebook and agent loaders keep unknown keys on rewrite.
+- Whether a global install from a tarball resolves the workspace dependencies when their new versions are not on npm.
+- The builder's update mechanism as it stands in code.
+- Loid's counts (459 entries, 1,006 delegations, the roster field figures) and his unverified items: the 137 keyword-derivable figure is unsampled; callers of the nominations engine are untraced; his "375 against 2" could not be tied to this repository by him.
+- The inventory rows the main session did not re-check. I read the delegation and team-gate scripts, three agent definitions, the role prompts, the families and tool-family files, the notebook types, the migrate command and the launcher, and relied on the inventory for the habits evaluators, Check 1's line numbers and `portal-compliance.ts`.
+- Every timing except the 8.5 figures and Loid's quick-exit measurement.
+
+---
+
+## P. The sweep: symbols, internal docs, public materials
+
+Part of the version, not a closing task.
+
+### P1. This repository's own ledger
+
+Baseline (2026-12-22): 565 of 1,089 components name no file; 37 of 980 top-level components list a test; 73 flows, 13 gates, 117 signals; 16 descriptions over 4,000 characters.
+
+| Target at release | Measured by |
+|---|---|
+| Every component created or touched by 9.0 has an explicit `path`, a current-truth description at or under 4,000 characters, and `traps` and `checks` where real | doctor rows filtered to owners of files changed on the branch |
+| Components with no owner, explicit or derived: at most 15% (from 52%) | doctor "Ledger ownership" |
+| Descriptions over 4,000 characters: 0 | doctor "Ledger description size" |
+| Every new flow has at least one situation with its source stated | doctor "Situations" |
+| Entries naming missing files: 0 | doctor "Ledger paths" |
+| Every test file touched by 9.0 has a `@covers` tag or a `@keeps` line | doctor "Check map", same filter |
+| Share of all this repo's tests that map | reported from phase 3's sample. My expectation, to be replaced by the measurement: a quarter to a half of files tag cleanly, since most suites here test one module that is one component |
+
+New symbols (names proposed; slice 1.9 checks them against the index):
+
+- Components: `#brief-builder`, `#brief-index`, `#receipt-ingest`, `#receipt-claims`, `#relay`, `#work-map`, `#ways-in`, `#check-tags`, `#obligations`, `#medium-map`, `#note-triggers`, `#note-use`, `#upkeep`, `#agent-definitions`, `#migrate-all`, `#migrate-home`, `#migrate-worklist`, `#docs-check`, `#trial-report`.
+- Flows: `$brief-receipt-cycle`, `$read-time-brief`, `$relay-flag`, `$note-upkeep`, `$v9-migrate`, `$migrate-all`, `$field-trial`. `$first-edit-ledger-push` (8.5) stays as the fallback channel.
+- Signals, one per telemetry row: `!brief-delivered`, `!receipt-ingested`, `!receipt-gap`, `!receipt-waived`, `!claim-failed`, `!flag-raised`, `!blocker-raised`, `!note-judged`, `!note-quieted`, `!tier-escalated`, `!check-pruned`, `!migration-applied`, `!migration-skipped-dirty`, `!project-behind`.
+- Gates: none. 9.0 adds no endpoint.
+- Modified: `#paradigm-hooks`, `#team-funnel`, `#ledger-slice`, `#ledger-report`, `#notebook-rank`, `#hook-monitor`, `#tool-family`, `#import-edges`, the migrate and doctor commands, the ide-adapters.
+
+### P2. Internal docs
+
+| Group | Paths | Action | Phase, owner |
+|---|---|---|---|
+| Guides | `docs/guides/quick-start.md`, `mcp-setup.md`, `agents.md`, `decisions.md`, `university.md`, `symphony-quickstart.md`, `learning-scopes.md` | **rewrite** `agents.md` and `quick-start.md`; **correct** the rest | 5.10, documentor; Loid reads `agents.md` and `learning-scopes.md` |
+| Migration guides | `docs/guides/v6-migration.md`; new `docs/guides/v9-migration.md` | v6 **kept**, with one dated line pointing to v9; v9 **written** from section I | 6c, documentor |
+| Commands | `docs/commands/doctor.md`, `mcp-setup.md`, `sync.md`, `ripple.md`; new `migrate.md`, `relay.md`, `checks.md`, `upkeep.md`, `trial.md` | **correct** the four; **write** the new ones | with the slice that builds each |
+| The 8.5 spec | `docs/specs/ledger-trust-and-delivery.md` | **append** a dated correction: the reading that sessions ignored a present instruction is withdrawn (discussion record 5d); the 8.6 list is folded into 9.0 | 5.10, documentor |
+| Specs superseded | `docs/specs/protocols.md`, `.paradigm/specs/habits.md`, parts of `agent-adoption.md`, `per-project-roster.md`, `skills-v2-upgrade.md`, and the delivery, counting and auto-promotion parts of `classroom*.md` | **mark superseded** with a status line and a pointer here; history is not rewritten | 5.10, documentor; Loid on the Classroom specs |
+| Other specs | the rest of `docs/specs/*`, `.paradigm/specs/*` | **leave**; `docs check` skips files marked superseded or historical | none |
+| `.paradigm/docs/` | `commands.md`, `patterns.md`, `queries.md`, `troubleshooting.md`, `publishing.md`, `ai-maintenance-protocol.md`, `migration-prompt.md`, others | **correct** the first five; **delete** the last two if they restate removed instructions (documentor reads first) | 5.10, documentor |
+| MCP guidance resources | `packages/paradigm-mcp/src/resources/guidance.ts` (`paradigm://guidance/*`) | **rewrite** `mcp-workflow`, `orchestration`, `navigation`, `troubleshooting`; **correct** the rest; **add** `briefs-and-receipts` | 5.10, documentor; builder for the list |
+| Plugin skills | `plugins/paradigm/skills/*/SKILL.md` (22); `packages/paradigm/templates/skills/*` | **delete** `preflight` and `ripple`; **rewrite** `postflight`, `review` (a launcher), `team`, `agents`, `protocol`, `doctor`, `health`; **correct** the rest | 5.3, documentor; Loid on class, study-hall, forage, teach |
+| Agent definitions | `plugins/paradigm/agents/*.md`, `packages/paradigm/templates/agents/*.agent` | **generated** | 4.1, builder |
+| Generated instruction templates | `packages/paradigm/src/core/ide-adapters/base.ts`, `claude.ts`, `cursor.ts`, `copilot.ts`, `windsurf.ts`, `agents.ts`, `legacy-generated-lines.ts` | **rewrite** to the budget; old lines added to the legacy list so sync removes them | 5.1, builder |
+| University | `packages/university/src/content/pack.yaml`, `reference.json` | **correct** every note and quiz teaching a removed rule; a test asserts quiz files parse (8.5 shipped one that did not) | 5.10, documentor |
+| Protocols | `.paradigm/protocols/*` | **convert**, **list** or **delete**, each | 5.4 |
+| This repo's hand-written `CLAUDE.md` top | `CLAUDE.md:1-116` | **correct** the logger line, the framework-bug and soft-block sections, the guides table; changes shown in the pull request description since it is the founder's text | 5.10, documentor |
+
+### P3. README and public materials
+
+- **Root `README.md`**: what Paradigm does (section A's definition), agents, hooks, the tools count; no claim without a measurement. `packages/paradigm/README.md` is a copy made by `packages/paradigm/scripts/sync-readme.mjs` (the root is the single source; `--check` fails on drift), so only the root is edited. `packages/paradigm-mcp/README.md` and `packages/logger/README.md` are corrected by hand. Documentor, 6c.
+- **`CHANGELOG.md`**: the 9.0 entry in the house format with the breaking changes (I1), the migration steps (I5), the measured values (A), the removals, and one correction line for 8.5. Documentor, 6c.
+- **Pages** (`pages/facts.json`, `pages/captures/*`, `pages/build/stamp.mjs`, `check.mjs`):
+- `paradigm.ripple-false-safe` says ripple reported "safe to proceed" "until 7.15.0 fixed it". The 8.5 baseline found the tool's own "safe" wording in 38 and 21 answers on 8.4.1. **Correct** to 8.5.0, with the ref `release.ripple-fix`.
+- Re-capture `paradigm-ripple.txt`, `paradigm-doctor.txt`, `paradigm-status.txt`, `counts.txt`, `mcp-budget-test.txt` on the release commit; update the version, the symbol counts, `paradigm.learning-liveness` (the row is replaced by receipt liveness), `paradigm.own-repo-findings`, `paradigm.protocols`, `paradigm.agents-bundled`, and `paradigm.outcome-data` (it says no measurement exists; the harness results must be described as what they are).
+- Add the 9.0 row to `lately` and move its pin; run `stamp.mjs` and `check.mjs`.
+- Documentor, with builder for the build scripts; atelier-mika only if a layout changes.
+- **`docs/guides/v9-migration.md`**.
+
+### P4. A rule for the sweep, so it is checkable
+
+`paradigm docs check [paths]` (slice 5.9), in CI and the release proof. For each markdown file not marked superseded or historical it takes inline-code and fenced-code tokens and checks:
+
+| Token | Against |
+|---|---|
+| `paradigm <command> [sub]` | the CLI's command tree, read from the program, not from help text |
+| `paradigm_<tool>` and an `op` beside it | `__fixtures__/paradigm-tools-list.json` and the family op lists; a legacy name is an error |
+| `--flag` on a line with a command | that command's options |
+| hook script and event names | `plugins/paradigm/hooks/hooks.json` |
+| `PARADIGM_*` variables | a generated list of what the source reads |
+| repository paths | the file exists at HEAD |
+| `paradigm://guidance/<x>` | the resource list |
+| relative links | the target exists |
+| prefixed symbols | the index |
+
+It prints file, line, the stale token and what it was checked against, and exits non-zero on any. The proof also runs `sync-readme.mjs --check`, `generate-hooks.mjs --check`, `generate-agents.mjs --check`, the tools-list fixture test and `pages/build/check.mjs`.
+
+Docs that cannot be checked this way (prose about behaviour with no token in it): `README.md` prose, `docs/guides/agents.md`, `quick-start.md`, `v9-migration.md`, the guidance resources, the skills. Each gets a read-through by the documentor against the built branch and a second read by the reviewer, returned as a receipt.
+
+### P5. The sweep in the phase plan
+
+- **Phases 1 to 4:** `.purpose` entries, symbols, lore and the command page for what was built travel with each slice. Nothing else.
+- **Phase 5:** generated templates (builder); skills, guides, guidance resources, university, superseded marks, protocols (documentor, reviewer pass); the check tool.
+- **Phase 6:** README, package READMEs, pages, migration guide, changelog (documentor, reviewer pass); `docs check` at 0.
+
+---
+
+## Q. Field trial across the founder's projects
+
+Real use is the only evidence that finds what nobody imagined. The trial uses the same `paradigm migrate` users will run, so it also tests the migration.
+
+### Q1. Getting a branch build into another project without publishing
+
+**The CLI: a packed tarball installed globally, not `npm link`.** A link points at the live working tree, so every rebuild in a-paradigm changes what the other projects run mid-trial. A tarball is a fixed snapshot with its own version, and is what `npm publish` would ship, so the package is tested too.
+
+```
+cd /path/to/a-paradigm
+npm run build
+node packages/paradigm/scripts/trial-pack.mjs --tag trial.1
+#  writes ~/.paradigm/trial/9.0.0-trial.1/
+#    a-company-paradigm-9.0.0-trial.1.tgz   (and the purpose-core and premise-core tarballs it needs)
+#    plugin/                                (a copy of plugins/paradigm at that version)
+npm i -g ~/.paradigm/trial/9.0.0-trial.1/*.tgz
+paradigm --version        # 9.0.0-trial.1
+```
+
+`trial-pack.mjs` is built in slice 5.5. Not verified: whether the paradigm tarball installs when its workspace dependencies' new versions are not on npm; the script installs their tarballs in the same command, and bundles them if npm still reaches for the registry.
+
+**The plugin: `--plugin-dir`, per session.** The user-scope plugin is 8.5.0. A marketplace plugin is cached under `~/.claude/plugins/cache/<marketplace>/<plugin>/<version>/`, and a manifest that pins `version` (ours does, `plugins/paradigm/.claude-plugin/plugin.json`) keeps installs on that copy until the string changes. A plugin given with `--plugin-dir` loads in place for that session only and replaces an installed plugin of the same name without changing a setting.
+
+```
+cd /path/to/other-project
+claude --plugin-dir ~/.paradigm/trial/9.0.0-trial.1/plugin
+```
+
+The copy under `~/.paradigm/trial/` is used, not the working tree, for the same snapshot reason. The plugin's MCP launcher takes the server from the project's own `node_modules`, then from `paradigm-mcp` on `PATH`, then from npx pinned to the plugin's version (`paradigm-mcp-launch.cjs:328`); with the tarball installed it finds 9.0 on `PATH`. A project that pins `@a-company/paradigm` in its own `node_modules` runs that copy instead, which the launcher reports on stderr; such a project is not a good first trial.
+
+**Project-level hooks.** Only for a project that does not use the plugin: `paradigm hooks install --claude-code`. The installer refuses where the plugin is enabled, which is right.
+
+**The home.** `paradigm migrate --home` once, before the first project. Because home steps stay 8.5-readable, projects not in the trial are unaffected.
+
+**Going back to 8.5.0.**
+
+```
+npm i -g @a-company/paradigm@8.5.0
+# start Claude Code without --plugin-dir: the installed 8.5.0 plugin loads as before
+cd /path/to/other-project
+git checkout <your-branch> && git branch -D paradigm/migrate-9.0.0-trial.1
+paradigm reindex
+# only if you want the home exactly as it was:
+cp -R ~/.paradigm/backups/9.0.0-trial.1-<timestamp>/. ~/.paradigm/
+```
+
+Generated files are gitignored and ignored by 8.5. Rows 9.0 wrote (`agent-runs`, `note-use`, `flags`, `upkeep-queue`) are additive files 8.5 does not read.
+
+### Q2. The trial procedure, as one prompt
+
+```
+This project is trying a pre-release build of Paradigm 9. Follow these steps in order and stop at the first one that fails.
+
+1. Run `paradigm --version`. It must say 9.0.0-trial. If not, stop and say so.
+2. Run `git status`. If the tree is not clean, stop and say so.
+3. Run `paradigm migrate --dry-run`. Report the summary lines as printed.
+4. Run `PARADIGM_TRIAL=1 paradigm migrate --apply --branch`. Report the summary. Run the same command once more; it must report that nothing changed.
+5. Run `paradigm doctor`. Report any row that is an error, and the Worklist, Relay, Receipt liveness and Ledger ownership rows.
+6. Do this piece of work as you normally would, delegating to team agents where you normally would: <one real task for this project>.
+7. When it is done, run `paradigm trial report` and paste its output.
+8. Run `paradigm trial note "<one or two sentences: what the brief gave you that helped or was missing; anything that got in the way>"`.
+9. Commit on the branch. Do not push. Do not merge. Do not publish. Do not change files outside this repository except through `paradigm` commands.
+```
+
+The founder chooses the task in step 6. Later sessions in that project need only the launch command. Running `paradigm migrate --all --apply` once from a shell covers steps 3 and 4 for every project.
+
+### Q3. Tracking, without collecting anything by hand
+
+| What | Where | Written by |
+|---|---|---|
+| Briefs: channel, before or after the write, size, items, notes; receipts: present, parsed, unparsed; claims checked, failed, unchecked; way-up; waivers; hook ms | machine home `agent-runs.jsonl` | the hooks and receipt ingest |
+| Flags and blockers | user home, per repo, `flags.jsonl` | receipt ingest |
+| Note use | user home, per repo, `note-use.jsonl` | receipt ingest |
+| Hook timings and timeouts | `hook-timings.jsonl` (exists) | the hook monitor |
+| Migration: steps applied, files changed, the second-run result, worklist size over time | machine home `trial.jsonl` | `paradigm migrate`, `paradigm doctor` |
+| Findings in words | machine home `trial-findings.jsonl` | `paradigm trial note` |
+| The instruction files each session was given | machine home `trial.jsonl` | the phase 1 recording hook, on with `PARADIGM_TRIAL=1` |
+
+Two read-only commands:
+- `paradigm trial report`: this project. Sessions; briefs before the write against all first writes; receipts parsed against agent returns; gaps by kind; top flags with counts; blockers; note results; hook p50 and p95 against budget; worklist at the start and now; findings.
+- `paradigm trial report --all`: every project on the machine, from the same list `migrate --all` discovers: one line per project with the signs in Q5, then the flags collected across projects.
+
+**Handing findings back.** The files are the hand-back: a session in a-paradigm runs `paradigm trial report --all`. Cross-session messaging can carry a note too; nothing depends on it.
+
+### Q4. What the trial must never do in another project without the founder
+
+Push; publish; merge; open a pull request; rewrite `.purpose` files outside the trial branch; edit `~/.claude/settings.json` or another project's files; write to the user home except through `paradigm migrate --home` with its backup; delete tests or notes; run `paradigm checks prune` without `--dry-run`; run `paradigm upkeep` (it is the founder's to start).
+
+### Q5. What counts as "it seems like it's working", and what sends it back
+
+Per project, signs to look for, not a score.
+
+Working:
+1. The migration ran, its second run changed nothing, and doctor shows no new error row.
+2. In the real task, at least one brief arrived before the first write and carried something other than "no ledger entry".
+3. Every roster agent the session started returned a receipt that parsed.
+4. Something was caught or surfaced that would not have been before: a gap, a failed claim, a flag with a count, a trap or note an agent said it applied.
+5. Hooks stayed inside their budgets and the session did not feel slower.
+6. No new prompt to the founder appeared.
+
+Sends it back:
+- any file left unparseable or data lost by the migration;
+- a hook over budget at p95, or one that had to be switched off;
+- briefs empty for most first writes on the project with the largest ledger;
+- more than a third of receipts failing to parse on the default tier;
+- a `tool-missing` or `material-missing` blocker that recurs;
+- any new approval or confirmation prompt;
+- the founder finding briefs or receipts in the way of the work.
+
+### Q6. Which projects make a good first set
+
+By criteria (none is named; the repository is public):
+- a small one with a thin ledger (the empty-brief behaviour, and the worklist from near zero);
+- the one with the largest ledger (cost, and whether briefs carry real content);
+- one with UI under Atelier (the two gates together; `rendered` routed to Atelier's reviewer);
+- one that is not TypeScript (the file-level tag, "language not scanned", and nothing claiming more than it knows);
+- not in the first set: a project that pins its own copy of Paradigm in `node_modules`, or one in the middle of a release.
+
+This repository is not a trial project; it runs the branch build from phase 1 and is the first proof (P1).
+
+---
+
+## Files read for this spec
+
+- `~/Documents/GitHub/a-paradigm/.paradigm/research/verification-principles-discussion-2026-12-22.md`
+- `~/Documents/GitHub/a-paradigm/.paradigm/research/principles-inventory-2026-12-22.md`
+- `~/Documents/GitHub/a-paradigm/.paradigm/research/loid-memo-paradigm-9-2026-12-23.md` (local only)
+- `~/Documents/GitHub/a-paradigm/.paradigm/decisions/TD-2026-12-23-666.yaml`
+- `~/Documents/GitHub/a-paradigm/docs/specs/ledger-trust-and-delivery.md`
+- `~/Documents/GitHub/a-paradigm/.paradigm/research/handoff-test-8.5.0-pre-2026-12-21.md` and `handoff-test-8.5.0-pre-run2-2026-12-21.md`
+- `~/Documents/GitHub/a-paradigm/plugins/paradigm/hooks/hooks.json`
+- `~/Documents/GitHub/a-paradigm/packages/paradigm/src/commands/hooks/scripts/claude-code-team-gate.sh`, `claude-code-delegation.sh`, `paradigm-resolve.sh` (the learn-path part)
+- `~/Documents/GitHub/a-paradigm/plugins/paradigm/agents/builder.md`, `reviewer.md`, `tester.md`
+- `~/Documents/GitHub/a-paradigm/packages/paradigm-mcp/src/utils/role-prompts.ts`, `tool-family.ts`; `src/tools/families.ts`; `src/types/notebooks.ts`
+- `~/Documents/GitHub/a-paradigm/packages/paradigm/src/commands/migrate/index.ts`, `types.ts`, `migrations.ts`
+- `~/Documents/GitHub/a-paradigm/plugins/paradigm/scripts/paradigm-mcp-launch.cjs`; `plugins/paradigm/.claude-plugin/plugin.json`; `.claude-plugin/marketplace.json`
+- `~/Documents/GitHub/a-paradigm/packages/paradigm/scripts/sync-readme.mjs`; `pages/facts.json`
+- `~/.atelier/hooks/ui-gate.mjs`
+
+Sources (Claude Code documentation, read 2026-12-23):
+- [Hooks reference](https://code.claude.com/docs/en/hooks)
+- [Subagents](https://code.claude.com/docs/en/sub-agents)
+- [Plugin manifest reference](https://code.claude.com/docs/en/plugins-reference)
+- [Plugin loading reference](https://code.claude.com/docs/en/plugins/loading.md)
