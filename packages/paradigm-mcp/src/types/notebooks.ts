@@ -53,10 +53,47 @@ export interface StoredLessonEvidence {
   verdict?: LessonEvidenceVerdict;
 }
 
+/**
+ * What makes the harness hand a note over (Paradigm 9.0, spec F1). One key
+ * per item; a note's `trigger` is a list and any item may fire.
+ *   file       a glob from the repository root (`*`, `**`, `?`), resolved to
+ *              files when the note index is compiled
+ *   symbol     a symbol in the index (`#component`, `$flow`, …), resolved to
+ *              its files at the same time
+ *   medium     one of the closed list MEDIUMS (purpose-core)
+ *   situation  an id from the work-situation registry (utils/note-triggers.ts),
+ *              or a recorded case `$flow/case-id` / `#component/case-id`
+ * The trigger is what the machine matches. `context` is the line the agent
+ * judges once the note is in front of it: they are two things.
+ */
+export type NoteTrigger =
+  | { file: string }
+  | { symbol: string }
+  | { medium: string }
+  | { situation: string };
+
+export type NoteTriggerKind = 'file' | 'symbol' | 'situation' | 'medium';
+
 export interface NotebookEntry {
   /** Unique entry ID — stable deterministic format: nb-{agentId}-{conceptSlug} */
   id: string;
-  /** Context description — when to apply this snippet */
+  /**
+   * When the harness pushes this note (9.0). Absent or empty: the note is
+   * "untriggered", found by search and never pushed. Written only by the
+   * validating writer (utils/note-triggers.ts).
+   */
+  trigger?: NoteTrigger[];
+  /**
+   * True when a migration proposed the trigger from the note's own words and
+   * no person confirmed it. Set by migration only; cleared when a person or an
+   * accepted upkeep proposal confirms the trigger. At most one such note is
+   * delivered per event, and it goes quiet after two `na`.
+   */
+  trigger_derived?: boolean;
+  /** Set by an accepted retirement proposal (`paradigm upkeep`). A retired note is kept on disk, found by search and never pushed. */
+  retired?: boolean;
+  retired_at?: string;
+  /** Context description — when to apply this snippet. One line; 120 characters or less on a note that has a trigger. */
   context: string;
   /**
    * Optional checkable cue: the SHAPE of situation the lesson applies to
@@ -73,13 +110,12 @@ export interface NotebookEntry {
   /** Where this entry came from */
   provenance: NotebookProvenance;
   /**
-   * Number of times this entry's snippet was placed in an agent prompt by
-   * `paradigm_orchestrate_inline` (execute mode, or a quick check's advocate
-   * insights), counted once per orchestrationId. `paradigm_agent` op `prompt`
-   * writes a notebook-refs receipt and does not count; a `paradigm_notebook`
-   * search writes nothing.
+   * Legacy counter (8.x): times this entry's snippet was placed in an agent
+   * prompt by `paradigm_orchestrate_inline`. Since 9.0 the record of use is
+   * the note-use log (utils/note-use.ts) and no new entry is written with
+   * this field; readers tolerate it on older files and read a missing one as 0.
    */
-  appliedCount: number;
+  appliedCount?: number;
   /**
    * The Classroom (TD-2026-06-19-007): number of times this entry was applied
    * AND the work it informed subsequently broke in the field (a `dismissed`/

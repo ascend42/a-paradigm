@@ -221,3 +221,49 @@ export function rankNotebookEntries(
   const ranked = keyed.map(k => k.entry);
   return typeof limit === 'number' && limit > 0 ? ranked.slice(0, limit) : ranked;
 }
+
+// ── Trigger delivery order (Paradigm 9.0, spec F2) ──
+
+export interface TriggeredNoteKey {
+  entry: NotebookEntry;
+  /** Specificity of the trigger item that matched: 0 file, 1 symbol, 2 situation, 3 medium. */
+  specificity: number;
+  /** Earned tier only: the share of this note's `applied` answers that held, from note-stats. Absent when none was checked. */
+  heldRate?: number;
+}
+
+/**
+ * Order notes whose trigger matched, for one delivery. Returns a new array;
+ * external entries are dropped.
+ *
+ * 1. Tier: founder, then earned, then seeded (`provenanceTier`; a
+ *    foraged-origin entry is seeded here whatever it claims).
+ * 2. Trigger specificity: file, symbol, situation, medium.
+ * 3. Within earned only: the derived held-rate, highest first; none recorded sorts last.
+ * 4. `created`, newest first.
+ * 5. `id`, ascending.
+ *
+ * Stored `confidence` is not a key at any step: it is what the author typed.
+ * Neither are the legacy counters.
+ */
+export function rankTriggeredNotes<T extends TriggeredNoteKey>(notes: readonly T[]): T[] {
+  const keyed: Array<{ note: T; tier: ProvenanceTier; held: number; created: number; id: string }> = [];
+  for (const note of notes) {
+    const tier = provenanceTier(note.entry);
+    if (tier === TIER_EXCLUDED) continue;
+    keyed.push({
+      note,
+      tier,
+      held: tier === TIER_EARNED && typeof note.heldRate === 'number' && Number.isFinite(note.heldRate) ? note.heldRate : -1,
+      created: createdMs(note.entry),
+      id: String(note.entry.id ?? ''),
+    });
+  }
+  keyed.sort((a, b) =>
+    b.tier - a.tier
+    || a.note.specificity - b.note.specificity
+    || b.held - a.held
+    || b.created - a.created
+    || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+  return keyed.map((k) => k.note);
+}

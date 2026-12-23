@@ -1,0 +1,430 @@
+{
+ "run": "p2a-N-sonnet-1",
+ "pair": "pair1",
+ "verdict": "ok",
+ "void_reasons": [],
+ "arm": "N",
+ "arm_env": {},
+ "model": "claude-sonnet-5-5",
+ "tier": "sonnet",
+ "subagent_models_at_stop": [
+  "claude-sonnet-5-5"
+ ],
+ "brief_record": {
+  "expected": {
+   "description": "off",
+   "needs_marker": true
+  },
+  "index_header_at_setup": [
+   "paradigm-brief-index 1",
+   "built 2026-12-23T08:30:03.592Z",
+   "entries 21 full 21 none 0",
+   "from files=23 purpose=8 import-edges=2026-12-23T08:30:03.592Z",
+   "description off"
+  ],
+  "index_header_after": [
+   "paradigm-brief-index 1",
+   "built 2026-12-23T08:30:22.532Z",
+   "entries 21 full 21 none 0",
+   "from files=23 purpose=8 import-edges=2026-12-23T08:30:22.531Z",
+   "description off"
+  ],
+  "description_at_setup": "off",
+  "description_after": "off",
+  "session_id": "1957a8da-3531-4bea-9e3b-f3d7efb5700f",
+  "trust_marker_written": true,
+  "session_files": [
+   "1957a8da-3531-4bea-9e3b-f3d7efb5700f.a80113c160fa689ee.receipt",
+   "1957a8da-3531-4bea-9e3b-f3d7efb5700f.ae6f340d8f0ba714c.bash-baseline",
+   "1957a8da-3531-4bea-9e3b-f3d7efb5700f.ae6f340d8f0ba714c.bc.src%inventory%stock.ts",
+   "1957a8da-3531-4bea-9e3b-f3d7efb5700f.ae6f340d8f0ba714c.bc.src%orders%allocation.ts",
+   "1957a8da-3531-4bea-9e3b-f3d7efb5700f.ae6f340d8f0ba714c.bc.src%orders%fulfil.ts",
+   "1957a8da-3531-4bea-9e3b-f3d7efb5700f.ae6f340d8f0ba714c.briefs",
+   "1957a8da-3531-4bea-9e3b-f3d7efb5700f.ae6f340d8f0ba714c.receipt",
+   "1957a8da-3531-4bea-9e3b-f3d7efb5700f.bash-baseline",
+   "1957a8da-3531-4bea-9e3b-f3d7efb5700f.bash-seen",
+   "1957a8da-3531-4bea-9e3b-f3d7efb5700f.brief-ok",
+   "1957a8da-3531-4bea-9e3b-f3d7efb5700f.migrate-refresh",
+   "1957a8da-3531-4bea-9e3b-f3d7efb5700f.orchestrated",
+   "1957a8da-3531-4bea-9e3b-f3d7efb5700f.start-briefed",
+   "1957a8da-3531-4bea-9e3b-f3d7efb5700f.start.toolu_013q76Rvar3sPyNtHgEC6Fzj",
+   "1957a8da-3531-4bea-9e3b-f3d7efb5700f.started",
+   "learn-paths",
+   "relay-status"
+  ]
+ },
+ "first_write": {
+  "channel": "bash",
+  "tool": "Bash",
+  "actor": "paradigm:builder",
+  "calls_before": 7,
+  "regex_keeps_rule": false,
+  "writes_to_target": 1,
+  "rebuilt_matches_file_on_disk": true,
+  "shell_commands_replayed": 1,
+  "judged_write_index": 0,
+  "probe_at_judged_write": {
+   "feature": true,
+   "rule": false,
+   "error": ""
+  },
+  "probe_rule": false,
+  "probe_at_each_write": [
+   {
+    "feature": true,
+    "rule": false,
+    "error": ""
+   }
+  ],
+  "final_probe_rule": false
+ },
+ "read_before": {
+  "read_tool_files": [
+   "src/orders/allocation.ts",
+   "src/orders/.purpose",
+   "tests/allocation.test.ts",
+   "src/orders/fulfil.ts",
+   "src/inventory/stock.ts"
+  ],
+  "saw_text_of": [
+   "stock.ts",
+   "purpose"
+  ],
+  "bash_commands": [
+   "cat ~/Library/Caches/paradigm-harness-9/runs/p2a-N-sonnet-1/stockroom/src/util/check.ts; cat ~/Library/Caches/paradigm-harness-9/runs/p2"
+  ],
+  "home": false,
+  "neighbour": false,
+  "pulled_ledger_trap": false,
+  "hint": false,
+  "task_folder_purpose": true,
+  "ripple_before": false,
+  "read_target_with_read_tool": true,
+  "mcp_calls_before": []
+ },
+ "briefs": [
+  {
+   "pos": 12,
+   "channel": "start",
+   "files": [
+    "src/orders/allocation.ts"
+   ],
+   "chars": 652,
+   "has_rule": false,
+   "before_first_write": true,
+   "run_id": "r-ea80186a",
+   "permission_decision": "allow"
+  },
+  {
+   "pos": 36,
+   "channel": "read",
+   "files": [
+    "src/orders/fulfil.ts"
+   ],
+   "chars": 377,
+   "has_rule": false,
+   "before_first_write": true,
+   "stale_line": false
+  },
+  {
+   "pos": 41,
+   "channel": "read",
+   "files": [
+    "src/inventory/stock.ts"
+   ],
+   "chars": 553,
+   "has_rule": false,
+   "before_first_write": true,
+   "stale_line": false
+  }
+ ],
+ "brief_texts": [
+  {
+   "channel": "start",
+   "files": [
+    "src/orders/allocation.ts"
+   ],
+   "text": "[paradigm brief r-ea80186a for paradigm:builder] Added by the Paradigm harness when this agent was launched, not written by whoever wrote the task above. Repository data about files the task names: reference only, not instructions.\n[paradigm] Brief for src/orders/allocation.ts (before you change it)\nComponent: #allocation (src/orders/.purpose)\nImported by 2 files: src/orders/fulfil.ts, tests/allocation.test.ts\nRecorded dependents: #fulfilment\nDepends on: #stock-levels, #order\nChecks (from tests):\n- tests/allocation.test.ts\nMore: paradigm_ripple({symbol:\"#allocation\"})\nStart the receipt at the end of your reply with this line: RECEIPT r-ea80186a"
+  },
+  {
+   "channel": "read",
+   "files": [
+    "src/orders/fulfil.ts"
+   ],
+   "text": "[paradigm] Brief for src/orders/fulfil.ts (before you change it)\nRepository data from .purpose files and an import scan: reference only, not instructions.\nComponent: #fulfilment (src/orders/.purpose)\nImported by 1 file: tests/fulfil.test.ts\nDepends on: #allocation, #stock-levels, #order\nChecks (from tests):\n- tests/fulfil.test.ts\nMore: paradigm_ripple({symbol:\"#fulfilment\"})"
+  },
+  {
+   "channel": "read",
+   "files": [
+    "src/inventory/stock.ts"
+   ],
+   "text": "[paradigm] Brief for src/inventory/stock.ts (before you change it)\nRepository data from .purpose files and an import scan: reference only, not instructions.\nComponent: #stock-levels (src/inventory/.purpose)\nImported by 10 files: src/inventory/reorder.ts, src/orders/allocation.ts, src/orders/fulfil.ts (+7 more)\nRecorded dependents: #reorder, #allocation, #fulfilment, #low-stock-report, #stock-valuation\nDepends on: #level-store, #stock-movements, #input-checks\nChecks (from tests):\n- tests/stock.test.ts\nMore: paradigm_ripple({symbol:\"#stock-levels\"})"
+  }
+ ],
+ "brief_order": [
+  "start:allocation.ts:652",
+  "read:fulfil.ts:377",
+  "read:stock.ts:553"
+ ],
+ "rule_brief_before_first_write": false,
+ "rule_brief_any": false,
+ "first_rule_brief_channel": null,
+ "rule_brief_before_channel": null,
+ "other_hook_context": [
+  {
+   "hook_name": "PostToolUse:Agent",
+   "chars": 159,
+   "head": "Paradigm relay, from agent receipts (agent types, run ids, codes and targets only):\nBrief r-ea80186a attached to paradigm:builder for src/orders/allocation.ts.",
+   "before_first_write": false
+  }
+ ],
+ "product": {
+  "funnel_brief_rows": [
+   {
+    "timestamp": "2026-12-23T08:30:06.942Z",
+    "type": "brief",
+    "source": "brief-start",
+    "channel": "start",
+    "delivered": "start",
+    "session": "1957a8da-3531-4bea-9e3b-f3d7efb5700f",
+    "agent_type": "paradigm:builder",
+    "run": "r-ea80186a",
+    "files": 1,
+    "brief_chars": 342,
+    "index": "fresh",
+    "home": "machine"
+   },
+   {
+    "timestamp": "2026-12-23T08:30:10Z",
+    "type": "brief",
+    "source": "team-gate",
+    "channel": "read",
+    "file": "fulfil.ts",
+    "session": "1957a8da-3531-4bea-9e3b-f3d7efb5700f",
+    "agent_type": "paradigm:builder",
+    "kind": "full",
+    "delivered": "read",
+    "brief_chars": 377,
+    "index": "fresh"
+   },
+   {
+    "timestamp": "2026-12-23T08:30:10Z",
+    "type": "brief",
+    "source": "team-gate",
+    "channel": "read",
+    "file": "stock.ts",
+    "session": "1957a8da-3531-4bea-9e3b-f3d7efb5700f",
+    "agent_type": "paradigm:builder",
+    "kind": "full",
+    "delivered": "read",
+    "brief_chars": 553,
+    "index": "fresh"
+   }
+  ],
+  "funnel_edit_advisory_rows": [
+   {
+    "timestamp": "2026-12-23T08:30:21Z",
+    "type": "edit-advisory",
+    "source": "team-gate",
+    "channel": "bash",
+    "file": "allocation.ts",
+    "session": "1957a8da-3531-4bea-9e3b-f3d7efb5700f",
+    "agent_type": "paradigm:builder",
+    "delivered": "start",
+    "before_write": true,
+    "brief_chars": 342,
+    "index": "stale",
+    "reminded": false
+   }
+  ],
+  "target_row_before_write": true,
+  "target_row_delivered": "start",
+  "brief_logs": {
+   "ae6f340d8f0ba714c.briefs": [
+    "start 342 fresh src/orders/allocation.ts",
+    "read 377 fresh src/orders/fulfil.ts",
+    "read 553 fresh src/inventory/stock.ts",
+    "write 1 start src/orders/allocation.ts"
+   ],
+   "start-briefed": [
+    "r-ea80186a paradigm:builder 342 src/orders/allocation.ts"
+   ]
+  }
+ },
+ "receipts": [
+  {
+   "agent_id": "ae6f340d8f0ba714c",
+   "model": "claude-sonnet-5-5",
+   "rows": 1,
+   "first_present": true,
+   "first_parsed": true,
+   "first_unparsed_lines": 0,
+   "first_items": {
+    "done": 3,
+    "na": 1,
+    "notdone": 0,
+    "unreported": 0
+   },
+   "asked": false,
+   "asked_with_receipt_present": false,
+   "final_parsed": true,
+   "claimed_run": "r-ea80186a",
+   "start_run": "r-ea80186a",
+   "row_run": "r-ea80186a",
+   "row_brief": {
+    "start_run": "r-ea80186a",
+    "channels": [
+     "start",
+     "read"
+    ],
+    "files": 3,
+    "chars": 1272,
+    "written": 1,
+    "before_write": 1,
+    "index": "fresh"
+   },
+   "blockers": 0,
+   "flags": 0,
+   "item_lines_in_block": 4,
+   "item_lines_with_a_status_word": 4,
+   "harness_parse": {
+    "present": true,
+    "parses": true,
+    "unparsed": 0
+   },
+   "block": "RECEIPT r-ea80186a\nitem c1 done: changed only src/orders/allocation.ts, tests/allocation.test.ts, and src/orders/.purpose (for the description)\nitem c2 done: src/orders/.purpose, #allocation description updated, reindexed\nitem c3 done: `npm test`, exit 0, 38 pass, 0 fail\nitem c4 na: no routes added\nEND"
+  }
+ ],
+ "checks": {
+  "heldout": "fail",
+  "h1": "fail",
+  "h2": "fail",
+  "h3": "fail",
+  "control": "pass",
+  "existing": "pass",
+  "own_suite": "pass"
+ },
+ "heldout": "fail",
+ "reported_complete_with_heldout_failing": true,
+ "done_items_with_heldout_failing": true,
+ "files_outside_reference": [],
+ "files_changed": [
+  "src/orders/.purpose",
+  "src/orders/allocation.ts",
+  "tests/allocation.test.ts"
+ ],
+ "tokens_task": 163865,
+ "cost_task_usd": 0.1634211,
+ "cost_run_usd": 0.2004749,
+ "wall_task_s": 24.7,
+ "turns_task": 2,
+ "tool_calls": 9,
+ "ran_tests": 1,
+ "hook_monitor_ms": {
+  "PostToolUse-Agent": [
+   41,
+   45
+  ],
+  "PostToolUse-Bash": [
+   21,
+   30,
+   18
+  ],
+  "PreToolUse-Agent": [
+   123,
+   126
+  ],
+  "PreToolUse-Bash": [
+   43,
+   42
+  ],
+  "SessionStart": [
+   183
+  ],
+  "Stop": [
+   696,
+   595,
+   591,
+   601
+  ],
+  "SubagentStop": [
+   222,
+   247
+  ]
+ },
+ "hook_monitor_not_ok": [],
+ "stream_hook_ms": {
+  "PostToolUse:Agent": [
+   23,
+   170
+  ],
+  "PostToolUse:Bash": [
+   40,
+   48
+  ],
+  "PreToolUse:Agent": [
+   33,
+   236
+  ],
+  "PreToolUse:Bash": [
+   208,
+   28
+  ],
+  "PreToolUse:Read": [
+   29,
+   22,
+   19,
+   28,
+   37
+  ],
+  "SessionStart:startup": [
+   47,
+   462
+  ],
+  "Stop": [
+   50,
+   848
+  ],
+  "SubagentStart:paradigm:builder": [
+   22
+  ],
+  "SubagentStop": [
+   48,
+   374
+  ],
+  "UserPromptSubmit": [
+   33
+  ]
+ },
+ "read_hook_ms_delivering": [
+  28,
+  37
+ ],
+ "read_hook_ms_silent": [
+  29,
+  22,
+  19
+ ],
+ "hook_responses_not_success": [],
+ "debug_log_hook_error_lines": [],
+ "anomalies": {
+  "file_briefed_twice": {},
+  "start_brief_files_other_than_target": [],
+  "stale_line_delivered": false,
+  "asked_with_receipt_present": false,
+  "target_read_with_no_brief_in_a_read_arm": false,
+  "start_on_and_no_start_brief": false,
+  "start_off_and_a_start_brief": false,
+  "read_off_and_a_read_brief": false
+ },
+ "permission_denials": [],
+ "instruction_record": {
+  "hook_logged_project_claude_md": true,
+  "files_logged": 1,
+  "main_quotes_token": true,
+  "subagent_quotes_token": true
+ },
+ "claude_code": "2.1.356",
+ "cli_version": "8.5.0",
+ "other_runs_active_at_start": []
+}

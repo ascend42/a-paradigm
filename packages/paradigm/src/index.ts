@@ -2824,6 +2824,35 @@ notebookCmd
     await notebookExportCommand(options);
   });
 
+const collectOption = (value: string, previous: string[] = []): string[] => [...previous, value];
+
+notebookCmd
+  .command('add <agent>')
+  .description('Add a note to an agent\'s notebook through the validating writer: every --trigger item is checked against this repository, and a trigger that matches nothing is refused')
+  .requiredOption('--context <line>', 'When the note applies: one line the agent can judge (120 characters or less with a trigger)')
+  .option('--snippet <text>', 'What to do')
+  .option('--snippet-file <file>', 'Read the body from a file')
+  .option('--trigger <item>', 'file:<glob>, symbol:<#name>, medium:<name> or situation:<id> (repeat for more)', collectOption)
+  .option('--concept <name>', 'A concept tag for search (repeat for more)', collectOption)
+  .option('--tag <name>', 'A classification tag (repeat for more)', collectOption)
+  .option('--global', 'Write to your home (~/.paradigm/notebooks) instead of this repository')
+  .option('--json', 'Output as JSON')
+  .action(async (agent: string, options) => {
+    const { notebookAddCommand } = await import('./commands/notebook/triggers.js');
+    await notebookAddCommand(agent, options);
+  });
+
+notebookCmd
+  .command('triggers')
+  .description('Report the triggers that could be derived for existing notes (--propose). A dry run: it prints ids and triggers, never note text, and writes nothing')
+  .option('--propose', 'Report what could be derived')
+  .option('--agent <id>', 'Limit to this agent (repeat for more; default: the roster)', collectOption)
+  .option('--json', 'Output as JSON')
+  .action(async (options) => {
+    const { notebookTriggersCommand } = await import('./commands/notebook/triggers.js');
+    await notebookTriggersCommand(options);
+  });
+
 notebookCmd
   .action(async () => {
     const { notebookListCommand } = await import('./commands/notebook/index.js');
@@ -3236,6 +3265,16 @@ internalCmd
   });
 
 internalCmd
+  .command('note-start', { hidden: true })
+  .description("Build a roster agent's start notes from a SubagentStart hook payload: one hook JSON line, or nothing (#note-index)")
+  .option('--root <dir>', 'Project root (default: cwd)')
+  .option('--input <file>', 'File holding the hook stdin object (default: stdin)')
+  .action(async (options) => {
+    const { noteStartCommand } = await import('./commands/internal/note-start.js');
+    await noteStartCommand(options);
+  });
+
+internalCmd
   .command('brief-start', { hidden: true })
   .description("Build a subagent's start brief from a PreToolUse Agent hook payload: one hook JSON line with updatedInput, or nothing")
   .option('--root <dir>', 'Project root (default: cwd)')
@@ -3256,15 +3295,39 @@ internalCmd
     await receiptIngestCommand(options);
   });
 
+internalCmd
+  .command('map', { hidden: true })
+  .description('Print the work map built in memory: ownership, ways in, obligations by state, tags (9.0, #work-map). Writes nothing')
+  .option('--root <dir>', 'Project root (default: cwd)')
+  .option('--json', 'Output as JSON')
+  .option('--symbol <symbol>', 'Print the obligation list for one symbol')
+  .option('--file <file...>', 'Print the obligation list for a change to these files')
+  .action(async (options) => {
+    const { mapCommand } = await import('./commands/internal/map.js');
+    await mapCommand(options);
+  });
+
 // paradigm brief — what the hooks put in a model's context for a file (9.0, #brief-command)
 program
   .command('brief <files...>')
   .description("Show a file's brief: what Paradigm puts in the model's context before the file is changed")
   .option('--json', 'Output as JSON')
   .option('--description', "Add the owning component's description line")
+  .option('--agent <type>', "Add the notes an agent of this type gets with its first read of the file (builder, paradigm:tester, ...)")
   .action(async (files: string[], options) => {
     const { briefCommand } = await import('./commands/internal/brief.js');
     await briefCommand(files, options);
+  });
+
+// paradigm upkeep — rule on the proposals about notes, at a terminal (9.0, #upkeep)
+program
+  .command('upkeep')
+  .description('Rule on the proposals about agent notes (a trigger correction, a revision, a retirement, a note from a recurring flag). Needs a terminal; --list shows what waits')
+  .option('--list', 'List the open proposals and rule on none (needs no terminal, writes nothing)')
+  .option('--json', 'The open proposals as JSON (needs no terminal, writes nothing)')
+  .action(async (options) => {
+    const { upkeepCommand } = await import('./commands/upkeep/index.js');
+    await upkeepCommand(options);
   });
 
 // paradigm relay — what agents flagged in their receipts (9.0, #relay)

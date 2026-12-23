@@ -464,6 +464,19 @@ export interface ExtractedFlow {
   signals?: string[];
   components?: string[];
   steps?: Array<{ component: string; action: string; description?: string }>;
+  /** As written in the file; read with readSituations. */
+  situations?: unknown;
+  /** As written in the file; read with readWaysIn. */
+  ways_in?: unknown;
+}
+
+/** `situations` and `ways_in` of a flow as written, left out when absent. */
+function flowCases(flow: unknown): { situations?: unknown; ways_in?: unknown } {
+  const rec = flow as Record<string, unknown>;
+  return {
+    ...(rec.situations !== undefined ? { situations: rec.situations } : {}),
+    ...(rec.ways_in !== undefined ? { ways_in: rec.ways_in } : {}),
+  };
 }
 
 /**
@@ -485,6 +498,7 @@ export function extractFlows(parsedFiles: ParsedPurposeFile[], onShadow?: Shadow
               id: flow.name,
               description: flow.description,
               steps: flow.steps,
+              ...flowCases(flow),
             },
             filePath,
           });
@@ -502,6 +516,7 @@ export function extractFlows(parsedFiles: ParsedPurposeFile[], onShadow?: Shadow
               signals: flowDef.signals,
               components: flowDef.components,
               steps: flowDef.steps,
+              ...flowCases(flowDef),
             },
             filePath,
           });

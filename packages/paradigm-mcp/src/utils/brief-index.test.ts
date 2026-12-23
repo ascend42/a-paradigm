@@ -254,4 +254,47 @@ describe('reindex builds the brief index', () => {
     // a second run finds everything in place
     expect((await rebuildStaticFiles(root)).briefIndexStats).toMatchObject({ entries: 3, written: 0, removed: 0 });
   });
+
+  // @covers #brief-index:round-trip seen file
+  it('builds the work map before the briefs, so a stored brief carries the file\'s obligations and a flow\'s situation', async () => {
+    const AT = '@';
+    write(
+      'src/orders/.purpose',
+      `${fs.readFileSync(path.join(root, 'src/orders/.purpose'), 'utf8').trimEnd()}\nflows:\n  allocate-order:\n    description: An order takes stock.\n    steps: ['#allocation']\n    situations:\n      - id: other-spelling\n        when: A hold placed as tea-eg is read as TEA-EG.\n        expect:\n          - { medium: record, text: One hold, under the catalog spelling. }\n        source: real-case\n        ref: T-2026-12-01-003\n`,
+    );
+    write('tests/allocation.test.ts', `// ${AT}covers $allocate-order:other-spelling\nit('finds the hold', () => {});\n`);
+    const result = await rebuildStaticFiles(root);
+    expect(result.filesWritten.indexOf('.paradigm/map.json')).toBeGreaterThan(result.filesWritten.indexOf('.paradigm/import-edges.json'));
+    expect(result.filesWritten.indexOf('.paradigm/.brief/index')).toBeGreaterThan(result.filesWritten.indexOf('.paradigm/map.json'));
+    expect(result.workMapStats).toMatchObject({ tags: { valid: 1, invalid: 0 }, obligations: { verifies: 1 } });
+
+    const entry = readBriefEntry(root, 'src/orders/allocation.ts')!;
+    expect(entry.text).toContain('Situation $allocate-order/other-spelling (real-case): A hold placed as tea-eg is read as TEA-EG.');
+    expect(entry.text).toContain('Obligations: 3 (verifies 1, preserves 0, none-tagged 2); o1 #allocation:round-trip (program) none-tagged; o2 $allocate-order:steps (program) none-tagged; o3 $allocate-order:other-spelling (record) verifies');
+    expect(entry.meta).toMatch(/ obligations=3 situations=1$/);
+    expect(entry.text.length).toBeLessThanOrEqual(1200);
+    expect(entry.text).not.toMatch(/\b(covered|safe|complete)\b/i);
+  });
+});
+
+describe('reindex and the notes slot', () => {
+  it('compiles the note index into the machine home; no stored brief holds a note, whoever the agent', async () => {
+    const dir = path.join(root, '.paradigm', 'notebooks', 'builder');
+    fs.mkdirSync(dir, { recursive: true });
+    fs.writeFileSync(path.join(dir, 'nb-builder-holds.yaml'), [
+      'id: nb-builder-holds', 'context: When a hold is placed', 'snippet: Look the SKU up by its catalog spelling first.',
+      'trigger:', '  - file: src/orders/allocation.ts', 'provenance: { source: manual }', 'confidence: 0.5', 'concepts: []', 'tags: []',
+      "created: '2026-06-01T00:00:00.000Z'", "updated: '2026-06-01T00:00:00.000Z'", '',
+    ].join('\n'));
+    const result = await rebuildStaticFiles(root);
+    expect(result.noteIndexStats).toMatchObject({ agents: ['builder'], compiled: 1, fileEntries: 1 });
+    expect(result.noteIndexStats!.dir.startsWith(root)).toBe(false);
+    const stored = readBriefEntry(root, 'src/orders/allocation.ts')!;
+    expect(stored.text).not.toContain('nb-builder-holds');
+    expect(stored.text).not.toContain('catalog spelling first');
+    // the pointer sits beside the brief index and holds two paths, no note text
+    const pointer = fs.readFileSync(path.join(root, '.paradigm', '.brief', 'notes-at'), 'utf8');
+    expect(pointer.split('\n')[0]).toBe('paradigm-note-index 1');
+    expect(pointer).not.toContain('catalog spelling');
+  });
 });

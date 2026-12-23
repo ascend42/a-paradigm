@@ -83,6 +83,18 @@ components:
       - "The CLI's stdin is /dev/null and its stdout a file: a background child holding the hook's pipes stalls the stop until the timeout (tests/hooks-timing.test.ts)."
     checks:
       - "cd packages/paradigm && npx vitest run tests/hooks-delegation.test.ts tests/hooks-timing.test.ts src/commands/hooks/index.test.ts"
+  upkeep-notice:
+    description: "The SessionStart line for the upkeep queue (#upkeep), in scripts/claude-code-session-start.sh (_pm_upkeep_notice): one line under 200 characters when .paradigm/.sessions/upkeep-status holds a count above zero that has not been said at a session start yet. It reads two small files with builtins, starts no process, asks nothing and blocks nothing."
+    type: hook
+    path: scripts/claude-code-session-start.sh
+    components:
+      - '#upkeep'
+    tags: [hooks, upkeep, notebooks]
+    traps:
+      - "The line reaches a model and the cache is a plain file any process can write: only the digits-only count and fixed words are printed."
+      - "It must stay a statement. A question here, or a line at Stop, turns the queue into a prompt; the queue is ruled on only when a person runs `paradigm upkeep`."
+    checks:
+      - "cd packages/paradigm && npx vitest run tests/hooks-notes.test.ts"
   relay-notices:
     description: "How the relay (#relay) reaches a session without starting a process. SessionStart (scripts/claude-code-session-start.sh, _pm_relay_notice): one line under 200 characters when .paradigm/.sessions/relay-status, kept by receipt ingest, says agents raised blockers in the last 7 days or a flag has come up 3 or more times across 2 or more sessions, and those counts differ from the ones last announced (.paradigm/.sessions/relay-noticed). The coordinator's next command: PreToolUse Bash (scripts/claude-code-precommit.sh) and PostToolUse Agent (scripts/claude-code-delegation.sh) call _pm_pending_deliver, which prints the lines queued in <session>.pending once as additionalContext, on the main thread only. A foreground agent's blocker therefore arrives with its result; a background agent's arrives on the coordinator's next Bash or Agent call."
     type: hook
@@ -410,6 +422,9 @@ components:
       - A subagent's input carries the parent's session_id, so ledger-pushed must stay keyed on session plus agent_id, and team-reminded on the session alone.
       - The session id goes into the machine-home team-funnel row and marker file names only, never into the injected text.
       - Edit the script here and run `node scripts/generate-hooks.mjs`; generated-hooks.ts and plugins/*/scripts are copies.
+      - "Notes (9.0, #note-index): the same script hands a roster subagent its notebook notes. On a Read, _gate_notes_read appends up to 3 notes of the file to the brief's hook object (or prints them alone when the file has no brief) with builtins only; on SubagentStart, registered with the argument notes, it asks `paradigm internal note-start` and only for an agent type with start candidates. The main thread and every type off the roster get none. PARADIGM_NOTES=off turns notes off; PARADIGM_BRIEF=off turns them off too."
+      - "The read channel prints ONE object: _gate_read leaves the brief's line in GATE_READ_LINE and _gate_notes_read adds to it. A second printf on that channel breaks the hook output."
+      - "A note's run log line is written before the note is added to the output: a note that cannot be recorded is not handed over, because its answer could not be joined and it would be handed over again."
       - "The once-markers are claimed before the CLI is called (the noclobber claim is what makes a project hook and the plugin hook push once between them), so the fallback is the guarantee: the CLI runs in the background, is stopped SLICE_BUDGET_MS (3 s) after the HOOK started (inside the 5 s hook timeout), and any failure still prints the fixed reminder and writes a funnel row with slice unavailable."
       - "Windows (Git Bash): every process start costs tens of milliseconds, and on the windows-latest runner the steps before the CLI call alone took about 2 s. The wait must count from the start of the hook (GATE_T0, read from bash 5's EPOCHREALTIME without a process), never from the start of the CLI: a 3 s wait counted from the CLI ended at 5.7 s, after Claude Code had killed the hook. Do not add a pipeline or a command substitution between the end of the wait and the printed line; _meta and the reminder's JSON quoting are builtins for that reason."
       - "The docs/config/.paradigm filter is judged on the forward-slash form of the path (FILE_ABS). Claude Code on Windows sends C:\\x\\docs\\y, which no */docs/* pattern matches; matched raw, a docs edit took the push and the reminder there."
@@ -447,6 +462,7 @@ components:
     traps:
       - Every other existing hook script is still kept unless --force (paradigm-session-start.sh among them, so its hook-name allowlist stays the old one on such an install). A script under one of the upgraded names that Paradigm did not write is never touched.
       - "The team gate script appears in settings four times: three PreToolUse entries (the edit matcher with no argument, Read with the argument read, Agent|Task with the argument start) and one PostToolUse Bash entry. teamGateEntry tells the PreToolUse ones apart by the argument; a search for the script name alone finds the wrong one and rewrites its matcher. SubagentStart is not registered: phase 4 adds it in the same loop, with its own argument."
+      - "notesChannelMissing (9.0) is true when settings has the team gate and no SubagentStart entry running it with the argument notes, or the installed team gate is a Paradigm script without the line `# paradigm-hooks: notes-channel v1`. `paradigm hooks install` adds the entry and keeps other SubagentStart hooks; doctor names the gap."
       - "bashChannelMissing is true for any of three gaps: no PostToolUse entry with matcher Bash running the team gate, a team gate without the line `# paradigm-hooks: bash-channel v1`, a Paradigm PreToolUse Bash script without `# paradigm-hooks: bash-baseline v1`. It is only raised when the team gate is installed at project level."
       - Only .claude/settings.json is edited and reported; settings.local.json is the user's.
       - "A .claude/settings.json that exists and does not parse to an object stops the install before any file is written (exit code 1). Never start from an empty object there: the rewrite would drop the user's permissions and env."

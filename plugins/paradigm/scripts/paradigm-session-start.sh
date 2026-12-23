@@ -158,6 +158,29 @@ _pm_relay_notice() {
 }
 _pm_relay_notice
 
+# Upkeep (#upkeep): ONE line when proposals about notes wait for a ruling and
+# that count has not been said at a session start yet. `paradigm reindex`,
+# doctor and `paradigm upkeep` keep the count in .paradigm/.sessions/upkeep-status
+# (digits only), so this reads two small files with builtins and starts no
+# process. It asks nothing and blocks nothing: a person runs `paradigm upkeep`
+# when they choose. Only the digits-only count is ever printed.
+_pm_upkeep_notice() {
+  _uc="$ROOT/.paradigm/.sessions/upkeep-status"
+  [ -f "$_uc" ] || return 0
+  _un=""; _ux=""
+  read -r _un _ux < "$_uc" 2>/dev/null
+  case "$_un" in ''|*[!0-9]*) return 0 ;; esac
+  [ "${#_un}" -le 6 ] && [ "$_un" -gt 0 ] || return 0
+  _uf="$ROOT/.paradigm/.sessions/upkeep-noticed"
+  _ul=""
+  [ -f "$_uf" ] && IFS= read -r _ul < "$_uf" 2>/dev/null
+  [ "$_ul" = "$_un" ] && return 0
+  command -v _pm_once >/dev/null 2>&1 && { _pm_once upkeep-notice || return 0; }
+  { printf '%s\n' "$_un" > "$_uf"; } 2>/dev/null
+  printf '%s\n' "Paradigm upkeep: $_un proposal(s) about agent notes wait for a ruling. Nothing is blocked. A person runs, at a terminal: paradigm upkeep"
+}
+_pm_upkeep_notice
+
 # The ring lives in the machine home (scoped learning S2, _pm_learn_path).
 RING=
 command -v _pm_learn_path >/dev/null 2>&1 && RING=$(_pm_learn_path hook-timings "$ROOT" 2>/dev/null)
@@ -181,7 +204,7 @@ NOW=$_pm_t
 # (Aegis M-A) no ring text reaches stdout except numbers printed with %d and
 # hook names from this exact allowlist; a record with any other `hook` value
 # is dropped whole. Keep in sync with HOOK_NAMES in doctor/hook-health.ts.
-HOOK_ALLOW="SessionStart Stop PreToolUse-Bash PreToolUse-Glob PreToolUse-Write UserPromptSubmit PostToolUse-Write PostToolUse-Skill PostToolUse-Agent PostToolUse-Bash SubagentStop PreToolUse-Handback PreToolUse-Agent"
+HOOK_ALLOW="SessionStart Stop PreToolUse-Bash PreToolUse-Glob PreToolUse-Write UserPromptSubmit PostToolUse-Write PostToolUse-Skill PostToolUse-Agent PostToolUse-Bash SubagentStop PreToolUse-Handback PreToolUse-Agent SubagentStart"
 
 # One awk pass: per hook, killed and over-budget counts after SINCE, earliest time, total lines.
 SUMMARY=$(awk -v now="$NOW" -v since="$SINCE" -v grace=5000 -v allow="$HOOK_ALLOW" '

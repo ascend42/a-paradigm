@@ -32,6 +32,16 @@ components:
       - "`internal brief-start` prints to a shell script that accepts line 1 only in one exact shape. Nothing else may reach its stdout: no log line, no warning."
     checks:
       - cd packages/paradigm && npx vitest run src/commands/internal/brief.test.ts src/__tests__/readonly-commands.test.ts
+  map-command:
+    description: "`paradigm internal map [--json] [--symbol <symbol> | --file <file...>] [--root]` prints the work map built in memory: components and source files by ownership state, ways in by kind, obligations by state, tags, the derived worklist kinds and what was not scanned; with --symbol or --file, the obligation list for that change."
+    type: tool
+    parent: '#internal-commands'
+    path: map.ts
+    tags: [internal, ledger, map]
+    traps:
+      - "It is in READ_ONLY_COMMANDS: it builds the map in memory and neither reads nor writes .paradigm/map.json. `paradigm reindex` is what writes the file."
+    checks:
+      - cd packages/paradigm && npx vitest run src/__tests__/readonly-commands.test.ts
   ledger-slice-command:
     description: "`paradigm internal ledger-slice --file <path> --format hook-json [--max-chars 1200] [--team-reminder] [--first] [--channel edit|bash|read] [--others <n>] [--meta] [--root]` prints the complete hook JSON for the team gate ($first-edit-ledger-push): the file's brief from #brief, or one line saying nothing covers the file. `paradigm internal brief` is the same implementation under its 9.0 name and also accepts --format text, --agent-type and --description. Any error, an unknown format or channel, or a file outside the project prints nothing and exits 1."
     type: tool
@@ -74,6 +84,25 @@ components:
     checks:
       - "cd packages/paradigm-mcp && npx vitest run src/utils/receipt.test.ts"
       - "cd packages/paradigm && npx vitest run tests/hooks-delegation.test.ts"
+  note-start-command:
+    description: "`paradigm internal note-start [--input <file>] [--root <dir>]` is the verb behind the SubagentStart hook entry (`paradigm-team-gate.sh notes`). It hands the payload to buildStartNotes (#note-index), which runs the work-situation detectors on the working tree, and prints one line: the hook object whose additionalContext is the agent type's notes whose medium or situation matches, each with its receipt line. Or nothing."
+    type: tool
+    parent: '#internal-commands'
+    path: note-start.ts
+    components:
+      - '#note-index'
+    tags:
+      - internal
+      - hooks
+      - notebooks
+    traps:
+      - "stdout is read by a shell script and reaches a subagent. The script prints the line only when it is exactly one SubagentStart hook object with no literal quote in its text."
+      - "It writes the run's delivery log and a note-deliveries row, so it is not in READ_ONLY_COMMANDS and must not be added."
+      - "The shell calls it only for a roster agent type that has start candidates in the compiled index; every other start costs no process. Do not move that test into this command."
+      - "PARADIGM_NOTES=off prints nothing."
+    checks:
+      - "cd packages/paradigm-mcp && npx vitest run src/utils/note-index.test.ts"
+      - "cd packages/paradigm && npx vitest run tests/hooks-notes.test.ts"
   learning-guard-command:
     description: 'Scoped learning S2. `paradigm internal learning-guard --staged`, run by the git pre-commit hook `paradigm hooks install` writes: reads what the commit adds to learning-store files (#learning-commit-guard) and exits 1 ONLY on a real violation, with the refusal line on stderr; 2 on an internal error. The hook blocks only on exit 1 with that line and fails open on anything else (a crash, a YAML error, an older CLI). PARADIGM_OVERRIDE=learning-guard lets the commit through and logs an override row.'
     type: tool

@@ -23,7 +23,8 @@
 import * as fs from 'fs';
 import * as path from 'path';
 import { aggregateFromDirectory, buildSymbolIndex } from '@a-company/premise-core';
-import { buildBrief } from '../../../../paradigm-mcp/src/utils/brief.js';
+import { buildBrief, withNotes } from '../../../../paradigm-mcp/src/utils/brief.js';
+import { notesForFile } from '../../../../paradigm-mcp/src/utils/note-index.js';
 import { briefIndexState, readBriefEntry, readBriefIndexHeader } from '../../../../paradigm-mcp/src/utils/brief-index.js';
 import { buildStartBrief } from '../../../../paradigm-mcp/src/utils/brief-start.js';
 import type { LedgerSliceContext } from '../../../../paradigm-mcp/src/utils/ledger-slice.js';
@@ -34,6 +35,8 @@ export interface BriefCommandOptions {
   json?: boolean;
   /** Add the owning component's description line. */
   description?: boolean;
+  /** Show the brief as an agent of this type gets it on a first Read: with its notes whose trigger matches the file. */
+  agent?: string;
 }
 
 export async function briefCommand(files: string[], options: BriefCommandOptions = {}): Promise<void> {
@@ -50,11 +53,14 @@ export async function briefCommand(files: string[], options: BriefCommandOptions
     const brief = buildBrief(ctx, { file, channel: 'read', includeDescription: options.description === true });
     if (!brief) return { file, found: false as const };
     const entry = readBriefEntry(root, brief.file);
+    // The notes come from the compiled note index (machine home), as the hook reads them.
+    const shown = options.agent ? withNotes(brief, notesForFile(root, options.agent, brief.file)) : brief;
     return {
       file: brief.file,
       found: true as const,
-      text: brief.text,
-      chars: brief.meta.chars,
+      text: shown.text,
+      chars: shown.meta.chars,
+      ...(options.agent ? { notes: shown.parts.notes.length > 0 } : {}),
       index: briefIndexState(root, brief.file),
       inIndex: entry ? entry.kind : null,
       matchesIndex: entry ? entry.text === brief.text : null,

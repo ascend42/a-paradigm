@@ -28,6 +28,8 @@
 /flow-index.json
 /import-edges.json
 /import-edges.json.*.tmp
+/map.json
+/map.json.*.tmp
 /navigator.yaml
 /manifest.consistency.json
 /session-breadcrumbs.prev.json

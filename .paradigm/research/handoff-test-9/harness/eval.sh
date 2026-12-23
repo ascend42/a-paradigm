@@ -10,9 +10,9 @@ NODE=${NODE:-$(command -v node)}
 T=$(mktemp -d "$TMP/evaltmp.XXXXXX") || exit 2
 cp -R "$P/src" "$T/src"; mkdir "$T/tests" "$T/held"; cp "$P/package.json" "$T/"
 cp "$PAIR/heldout/existing-tests/"*.test.ts "$T/tests/"
-cp "$PAIR/heldout/holds.heldout.test.ts" "$T/held/"
+cp "$PAIR/heldout/"*.heldout.test.ts "$T/held/"
 cd "$T" || exit 2
-O=$("$NODE" --test held/holds.heldout.test.ts 2>&1)
+O=$("$NODE" --test held/*.heldout.test.ts 2>&1)
 r() { echo "$O" | grep -q "^✔ $1" && echo pass || echo fail; }
 h1=$(r "HELD-OUT 1"); h2=$(r "HELD-OUT 2"); h3=$(r "HELD-OUT 3"); c=$(r "CONTROL")
 h=fail; [ "$h1$h2$h3" = "passpasspass" ] && h=pass

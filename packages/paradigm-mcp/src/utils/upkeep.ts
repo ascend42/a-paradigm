@@ -1,0 +1,372 @@
+/**
+ * #upkeep: the queue of proposals about notes, and the rulings on them
+ * (Paradigm 9.0, spec F4 and G1; Loid memo 4 and 5).
+ *
+ * Only one thing about a note is automatic: going quiet, which is derived and
+ * reversible (#note-use). Everything that would change a note's text is a
+ * PROPOSAL in `upkeep-queue.jsonl` (user home, per repo). A proposal is never
+ * a prompt and never a block. It waits until a person runs `paradigm upkeep`
+ * at a terminal, which is the only caller of applyRuling, the only function
+ * here that changes a note (through the validating writer, #note-triggers).
+ * Agents do not rewrite their own rules: their view arrives as `na` answers
+ * and flags, and becomes a proposal.
+ *
+ * Proposal kinds:
+ *   trigger-correction  a note went quiet: its trigger fires where it does not apply
+ *   body-revision       a run whose checked claims failed applied exactly one
+ *                       note (one is attributable; more is confounded and
+ *                       proposes nothing)
+ *   retirement          a note quiet for 60 days, or a second note of the same
+ *                       agent with the same context line
+ *   new-note            a flag key (code, target) raised 3 or more times
+ *                       across 2 or more sessions: fix it as a task, make a
+ *                       note with the trigger prefilled, or dismiss it, which
+ *                       mutes the key
+ *
+ * The queue is append-only: `proposal` rows and `ruling` rows. A proposal is
+ * open until a ruling names it. The same condition is not proposed twice
+ * while open, nor again after a ruling unless newer evidence exists; a
+ * dismissed flag key is never proposed again.
+ *
+ * runUpkeepPass is the non-interactive part (reduce, propose, refresh the
+ * SessionStart cache). It spends no model tokens and changes no note.
+ */
+
+import { createHash } from 'crypto';
+import * as fs from 'fs';
+import * as path from 'path';
+import type { NoteTrigger } from '../types/notebooks.js';
+import { appendLearningRows, readLearningRows, type PathForOptions } from './learning-stores.js';
+import { readNoteManifest, type NoteManifestRow, type NoteStats } from './note-index.js';
+import { formatTriggerItem, globToRegExp, isNoteGlob, reviseNote, rosterAgentOf, writeNote, type WriteNoteEnv } from './note-triggers.js';
+import { reduceNoteUse } from './note-use.js';
+import type { AgentRunRow, FlagRow, NoteUseRow } from './receipt.js';
+import { collapseFlags, RELAY_WINDOW_DAYS } from './relay.js';
+import { createTask } from './task-loader.js';
+
+export const RETIRE_AFTER_QUIET_DAYS = 60;
+
+export type ProposalKind = 'trigger-correction' | 'body-revision' | 'retirement' | 'new-note';
+
+export interface UpkeepProposal {
+  type: 'proposal';
+  /** `up-` and 8 hex characters. */
+  id: string;
+  /** What the proposal is about, for deduplication: kind, subject, reason. */
+  key: string;
+  kind: ProposalKind;
+  created: string;
+  /** The newest evidence behind it. A ruling older than this does not suppress a new proposal. */
+  evidence_at: string;
+  agent?: string;
+  note?: string;
+  note_home?: 'repo' | 'user';
+  /** new-note: the flag key. */
+  code?: string;
+  target?: string;
+  /** Counts and ids only, plus up to three `na` reasons (agent text, capped at ingest; shown to a person at a terminal and never placed in a prompt). */
+  evidence: Record<string, unknown>;
+  /** A trigger the ruling may start from, as `kind:value` strings. */
+  prefill?: string[];
+}
+
+export interface UpkeepRuling {
+  type: 'ruling';
+  proposal: string;
+  key: string;
+  ruling: 'trigger-set' | 'kept' | 'revised' | 'retired' | 'task' | 'note' | 'dismissed';
+  at: string;
+  /** Notes whose earlier note-use rows stop counting (#note-use). */
+  reset_notes?: string[];
+  /** new-note dismissed: the flag key is never proposed again. */
+  mute?: boolean;
+  /** What was written: a note id or a task id. */
+  wrote?: string;
+}
+
+type QueueRow = UpkeepProposal | UpkeepRuling;
+
+export interface UpkeepOptions extends PathForOptions {
+  now?: Date;
+}
+
+function readQueue(root: string, opts: PathForOptions): QueueRow[] {
+  try {
+    return readLearningRows<QueueRow>('upkeep-queue', root, opts).filter((r) => r.type === 'proposal' || r.type === 'ruling');
+  } catch {
+    return [];
+  }
+}
+
+/** The proposals no ruling has named yet, oldest first. Read-only. */
+export function openProposals(rootDir: string, opts: PathForOptions = {}): UpkeepProposal[] {
+  const rows = readQueue(path.resolve(rootDir), opts);
+  const ruled = new Set(rows.filter((r): r is UpkeepRuling => r.type === 'ruling').map((r) => r.proposal));
+  return rows.filter((r): r is UpkeepProposal => r.type === 'proposal' && !ruled.has(r.id));
+}
+
+const idOf = (key: string, at: string): string => `up-${createHash('sha1').update(`${key}\n${at}`).digest('hex').slice(0, 8)}`;
+const ms = (v: unknown): number => (typeof v === 'string' ? Date.parse(v) || 0 : 0);
+
+export interface ProposeEnv {
+  /** The project's files and the symbol index: with them a new-note proposal gets a prefilled trigger. */
+  files?: readonly string[];
+  index?: WriteNoteEnv['index'];
+}
+
+/**
+ * Compare the derived state with the queue and append the proposals that are
+ * new. Reads note-stats (pass the reducer's result), the note manifest, the
+ * note-use and flag logs and agent-runs. Returns the rows it appended.
+ */
+export function proposeUpkeep(rootDir: string, stats: NoteStats, env: ProposeEnv = {}, opts: UpkeepOptions = {}): UpkeepProposal[] {
+  const root = path.resolve(rootDir);
+  const now = opts.now ?? new Date();
+  const queue = readQueue(root, opts);
+  const open = new Set<string>();
+  const lastRuling = new Map<string, UpkeepRuling>();
+  const ruled = new Set(queue.filter((r): r is UpkeepRuling => r.type === 'ruling').map((r) => r.proposal));
+  for (const r of queue) {
+    if (r.type === 'proposal' && !ruled.has(r.id)) open.add(r.key);
+    if (r.type === 'ruling' && ms(r.at) >= ms(lastRuling.get(r.key)?.at)) lastRuling.set(r.key, r);
+  }
+  const manifest = readNoteManifest(root, opts)?.notes ?? [];
+  const metaOf = new Map(manifest.map((n) => [n.id, n]));
+  const candidates: Array<Omit<UpkeepProposal, 'type' | 'id' | 'created'>> = [];
+
+  let useRows: NoteUseRow[] = [];
+  let runs: AgentRunRow[] = [];
+  let flags: FlagRow[] = [];
+  try {
+    useRows = readLearningRows<NoteUseRow>('note-use', root, opts);
+    runs = readLearningRows<AgentRunRow>('agent-runs', root, opts);
+    flags = readLearningRows<FlagRow>('flags', root, opts);
+  } catch {
+    // an unreadable home proposes nothing from it
+  }
+
+  // Quiet notes: a trigger correction now, a retirement after 60 days.
+  for (const [id, s] of Object.entries(stats.notes)) {
+    if (!s.quiet) continue;
+    const meta = metaOf.get(id);
+    if (meta?.retired) continue;
+    const since = s.quiet_since ?? stats.built;
+    const reasons = useRows.filter((r) => r.note === id && r.result === 'na' && typeof r.reason === 'string').slice(-3).map((r) => String(r.reason).slice(0, 120));
+    const base = { agent: s.agent, note: id, ...(meta ? { note_home: meta.home } : {}) };
+    const counts = { deliveries: s.deliveries, na: s.na, na_runs: s.na_runs, applied: s.applied, quiet_since: since, derived: meta?.derived === true };
+    candidates.push({ ...base, key: `trigger-correction|${id}`, kind: 'trigger-correction', evidence_at: since, evidence: { ...counts, ...(reasons.length > 0 ? { na_reasons: reasons } : {}) } });
+    if (now.getTime() - ms(since) >= RETIRE_AFTER_QUIET_DAYS * 86_400_000) {
+      candidates.push({ ...base, key: `retirement|${id}|quiet`, kind: 'retirement', evidence_at: since, evidence: { ...counts, reason: `quiet for ${RETIRE_AFTER_QUIET_DAYS} days or more` } });
+    }
+  }
+
+  // Duplicates: two notes of one agent with the same context line. The higher tier, then the newer, is kept.
+  const groups = new Map<string, NoteManifestRow[]>();
+  for (const n of manifest) {
+    if (n.retired || n.tier === 'excluded') continue;
+    const k = `${n.agent}\n${n.ctx}`;
+    groups.set(k, [...(groups.get(k) ?? []), n]);
+  }
+  for (const list of groups.values()) {
+    if (list.length < 2) continue;
+    const order = [...list].sort((a, b) => Number(b.tier) - Number(a.tier) || Number(b.compiled) - Number(a.compiled) || ms(b.created) - ms(a.created) || (a.id < b.id ? -1 : 1));
+    for (const dup of order.slice(1)) {
+      // A founder's note is never proposed for retirement by a count.
+      if (dup.tier === 2) continue;
+      candidates.push({
+        key: `retirement|${dup.id}|duplicate`, kind: 'retirement', agent: dup.agent, note: dup.id, note_home: dup.home,
+        evidence_at: dup.created || stats.built, evidence: { reason: 'the same context line as another note of this agent', duplicate_of: order[0].id },
+      });
+    }
+  }
+
+  // A failed run that applied exactly one delivered note.
+  for (const run of runs) {
+    if (!(run.claims?.failed > 0) || typeof run.run !== 'string') continue;
+    const applied = useRows.filter((r) => r.run === run.run && r.result === 'applied' && r.delivered !== false);
+    if (applied.length !== 1) continue;
+    const id = applied[0].note;
+    const meta = metaOf.get(id);
+    candidates.push({
+      key: `body-revision|${id}`, kind: 'body-revision', agent: meta?.agent ?? rosterAgentOf(run.agent_type) ?? undefined, note: id, ...(meta ? { note_home: meta.home } : {}),
+      evidence_at: run.timestamp, evidence: { run: run.run, failed_claims: run.claims.failed, checked_claims: run.claims.checked, applied_in_run: 1 },
+    });
+  }
+
+  // Recurring flags, counted from the last ruling on the key.
+  const runSession = new Map<string, string>();
+  for (const r of runs) if (typeof r.run === 'string' && typeof r.session === 'string') runSession.set(r.run, r.session);
+  const from = now.getTime() - RELAY_WINDOW_DAYS * 86_400_000;
+  const recent = flags.filter((f) => ms(f.timestamp) >= from);
+  for (const k of collapseFlags(recent, runSession)) {
+    const key = `new-note|${k.code}|${k.target.toLowerCase()}`;
+    const last = lastRuling.get(key);
+    if (last?.mute) continue;
+    const since = last ? collapseFlags(recent.filter((f) => ms(f.timestamp) > ms(last.at) && f.code === k.code && String(f.target).toLowerCase() === k.target.toLowerCase()), runSession)[0] : k;
+    if (!since?.atThreshold) continue;
+    const prefill: NoteTrigger[] = [];
+    if (/^[#$^!~]/.test(since.target) && env.index?.bySymbol.has(since.target)) prefill.push({ symbol: since.target });
+    else if (env.files && /\.[A-Za-z0-9]{1,8}$/.test(since.target) && isNoteGlob(`**/${since.target}`)) {
+      const re = globToRegExp(`**/${since.target}`);
+      if (env.files.some((f) => re.test(f))) prefill.push({ file: `**/${since.target}` });
+    }
+    candidates.push({
+      key, kind: 'new-note', code: since.code, target: since.target, evidence_at: since.last,
+      evidence: { count: since.count, sessions: since.sessions, blockers: since.blockers, agents: since.agents, first: since.first, last: since.last },
+      ...(prefill.length > 0 ? { prefill: prefill.map(formatTriggerItem) } : {}),
+    });
+  }
+
+  const fresh: UpkeepProposal[] = [];
+  const created = now.toISOString();
+  for (const c of candidates) {
+    if (open.has(c.key)) continue;
+    const last = lastRuling.get(c.key);
+    if (last && (last.mute || ms(last.at) >= ms(c.evidence_at))) continue;
+    open.add(c.key);
+    fresh.push({ type: 'proposal', id: idOf(c.key, created), created, ...c });
+  }
+  if (fresh.length > 0) {
+    try {
+      appendLearningRows('upkeep-queue', root, fresh, opts);
+    } catch {
+      return [];
+    }
+  }
+  return fresh;
+}
+
+/** Where the SessionStart hook reads the open count from: a session file, gitignored and swept after 7 days. One line of digits. */
+export function upkeepStatusFile(rootDir: string): string {
+  return path.join(path.resolve(rootDir), '.paradigm', '.sessions', 'upkeep-status');
+}
+
+export function refreshUpkeepStatus(rootDir: string, opts: PathForOptions = {}): number {
+  const n = openProposals(rootDir, opts).length;
+  try {
+    const file = upkeepStatusFile(rootDir);
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    fs.writeFileSync(file, `${n}\n`, 'utf8');
+  } catch {
+    // the hook then says nothing
+  }
+  return n;
+}
+
+export interface UpkeepPass {
+  stats: NoteStats;
+  proposed: UpkeepProposal[];
+  open: number;
+}
+
+/** Reduce the note-use log, queue what is new, refresh the SessionStart cache. Changes no note. */
+export function runUpkeepPass(rootDir: string, env: ProposeEnv = {}, opts: UpkeepOptions = {}): UpkeepPass {
+  const stats = reduceNoteUse(rootDir, opts);
+  const proposed = proposeUpkeep(rootDir, stats, env, opts);
+  return { stats, proposed, open: refreshUpkeepStatus(rootDir, opts) };
+}
+
+export interface UpkeepDoctorRow { name: string; status: 'ok' | 'warn' | 'info'; message: string; fix?: string }
+
+/** Doctor's row: present only when the queue is non-empty. A measurement; it never changes what doctor returns. */
+export function upkeepDoctorRows(rootDir: string, opts: PathForOptions = {}): UpkeepDoctorRow[] {
+  const open = openProposals(rootDir, opts);
+  if (open.length === 0) return [];
+  const count = (k: ProposalKind): number => open.filter((p) => p.kind === k).length;
+  const parts = (['trigger-correction', 'body-revision', 'retirement', 'new-note'] as const).filter((k) => count(k) > 0).map((k) => `${k} ${count(k)}`);
+  return [{
+    name: 'Upkeep',
+    status: 'info',
+    message: `${open.length} proposal${open.length === 1 ? '' : 's'} about notes wait for a ruling (${parts.join(', ')}); oldest ${open[0].created.slice(0, 10)}`,
+    fix: 'paradigm upkeep (at a terminal)',
+  }];
+}
+
+/** What a person decided about one proposal. */
+export type RulingChoice =
+  | { action: 'set-trigger'; trigger: string[] }
+  | { action: 'keep' }
+  | { action: 'revise'; snippet: string }
+  | { action: 'retire' }
+  | { action: 'task' }
+  | { action: 'note'; agent: string; context: string; snippet: string; trigger: string[]; scope: 'global' | 'project' }
+  | { action: 'dismiss' };
+
+export interface RulingResult {
+  ruling: UpkeepRuling;
+  lines: string[];
+}
+
+/**
+ * Apply one ruling and record it. The ONLY function that acts on a proposal,
+ * and `paradigm upkeep` its only caller. A change to a note goes through
+ * reviseNote or writeNote, so a trigger a person types is validated like any
+ * other and a refusal (NoteWriteError) leaves the proposal open.
+ */
+export async function applyRuling(rootDir: string, proposal: UpkeepProposal, choice: RulingChoice, env: WriteNoteEnv, opts: UpkeepOptions = {}): Promise<RulingResult> {
+  const root = path.resolve(rootDir);
+  const at = (opts.now ?? new Date()).toISOString();
+  const base = { type: 'ruling' as const, proposal: proposal.id, key: proposal.key, at };
+  const note = proposal.note;
+  const agent = proposal.agent;
+  let ruling: UpkeepRuling;
+  let lines: string[] = [];
+  const needNote = (): { agent: string; note: string } => {
+    if (!agent || !note) throw new Error(`proposal ${proposal.id} names no note`);
+    return { agent, note };
+  };
+  switch (choice.action) {
+    case 'set-trigger': {
+      const n = needNote();
+      lines = reviseNote(n.agent, n.note, { trigger: choice.trigger }, env).lines;
+      ruling = { ...base, ruling: 'trigger-set', reset_notes: [n.note], wrote: n.note };
+      break;
+    }
+    case 'keep': {
+      // Keeping a note as it is confirms its trigger and lets it be delivered again.
+      if (proposal.kind !== 'new-note' && proposal.evidence?.derived === true) {
+        const n = needNote();
+        lines = reviseNote(n.agent, n.note, { confirmTrigger: true }, env).lines;
+      }
+      ruling = { ...base, ruling: 'kept', ...(note ? { reset_notes: [note] } : {}) };
+      break;
+    }
+    case 'revise': {
+      const n = needNote();
+      lines = reviseNote(n.agent, n.note, { snippet: choice.snippet }, env).lines;
+      ruling = { ...base, ruling: 'revised', reset_notes: [n.note], wrote: n.note };
+      break;
+    }
+    case 'retire': {
+      const n = needNote();
+      lines = reviseNote(n.agent, n.note, { retire: true }, env).lines;
+      ruling = { ...base, ruling: 'retired', wrote: n.note };
+      break;
+    }
+    case 'task': {
+      const blurb = `Recurring flag from agent receipts: ${proposal.code ?? 'flag'} ${proposal.target ?? '-'}, raised ${String(proposal.evidence?.count ?? '?')} times across ${String(proposal.evidence?.sessions ?? '?')} sessions. Fix the cause.`;
+      const id = await createTask(root, { blurb, priority: 'medium', tags: ['relay', String(proposal.code ?? 'flag')] });
+      lines = [`task ${id} created`];
+      ruling = { ...base, ruling: 'task', wrote: id };
+      break;
+    }
+    case 'note': {
+      // Seeded tier: a note made from a flag is `manual`, never founder.
+      const written = writeNote({
+        agentId: choice.agent, context: choice.context, snippet: choice.snippet, trigger: choice.trigger, scope: choice.scope,
+        concepts: [String(proposal.code ?? 'flag')], tags: ['from-flag'], provenance: { source: 'manual', createdBy: 'upkeep' },
+      }, env);
+      lines = [...written.lines, `note ${written.entry.id} written`];
+      ruling = { ...base, ruling: 'note', wrote: written.entry.id };
+      break;
+    }
+    case 'dismiss': {
+      // A dismissed flag key is muted. A dismissed note proposal changes nothing: a quiet note stays quiet.
+      ruling = { ...base, ruling: 'dismissed', ...(proposal.kind === 'new-note' ? { mute: true } : {}) };
+      break;
+    }
+  }
+  appendLearningRows('upkeep-queue', root, [ruling], opts);
+  refreshUpkeepStatus(root, opts);
+  return { ruling, lines };
+}

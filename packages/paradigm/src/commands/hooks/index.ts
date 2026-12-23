@@ -298,6 +298,8 @@ export const TEAM_GATE_START_MATCHER = 'Agent|Task';
 /** The arguments that tell the script's channels apart. */
 export const TEAM_GATE_READ_ARG = 'read';
 export const TEAM_GATE_START_ARG = 'start';
+/** The argument of the SubagentStart entry (9.0, #note-index): an agent type's notes whose medium or work situation matches. */
+export const TEAM_GATE_NOTES_ARG = 'notes';
 
 /** The line every 8.5+ team gate carries; a Paradigm team gate without it predates the ledger push. */
 const TEAM_GATE_V2_MARK = '# paradigm-hooks: team-gate v2';
@@ -307,6 +309,13 @@ const TEAM_GATE_BASH_MARK = '# paradigm-hooks: bash-channel v1';
 const BASH_BASELINE_MARK = '# paradigm-hooks: bash-baseline v1';
 /** The line a team gate with the read and start channels carries (9.0). */
 const TEAM_GATE_READ_MARK = '# paradigm-hooks: read-channel v1';
+/** The line a team gate that delivers notes carries (9.0). */
+const TEAM_GATE_NOTES_MARK = '# paradigm-hooks: notes-channel v1';
+
+/** Whether a `SubagentStart` hook list runs the team gate's notes channel. */
+function hasNotesEntry(entries: unknown): boolean {
+  return Array.isArray(entries) && entries.some((h) => /paradigm-team-gate\.sh\\?"? notes\b/.test(JSON.stringify(h)));
+}
 
 /** The team gate entry of a settings hook list that runs a given channel: `read`, `start`, or the bare command (edit and bash). */
 function teamGateEntry<T extends { hooks?: unknown }>(entries: T[], channel: 'edit' | 'read' | 'start'): T | undefined {
@@ -393,6 +402,12 @@ export interface ClaudeHookMigrationState {
    * then arrive only at or after the first write.
    */
   readChannelMissing: boolean;
+  /**
+   * A project-level install that delivers no notes (9.0): settings has the
+   * team gate but no `SubagentStart` entry running it with `notes`, or the
+   * installed team gate is a Paradigm script without the notes channel.
+   */
+  notesChannelMissing: boolean;
 }
 
 /**
@@ -401,7 +416,7 @@ export interface ClaudeHookMigrationState {
  * (that one needs --force). Read-only.
  */
 export function claudeHookMigrationState(rootDir: string): ClaudeHookMigrationState {
-  const state: ClaudeHookMigrationState = { promptGateInSettings: false, teamGateOutdated: false, teamGateMatcherOutdated: false, teamGateForeign: false, bashChannelMissing: false, readChannelMissing: false };
+  const state: ClaudeHookMigrationState = { promptGateInSettings: false, teamGateOutdated: false, teamGateMatcherOutdated: false, teamGateForeign: false, bashChannelMissing: false, readChannelMissing: false, notesChannelMissing: false };
   // settings.json only: it is the file the installer writes, so everything
   // reported here is something `paradigm hooks install` can fix.
   try {
@@ -414,6 +429,7 @@ export function claudeHookMigrationState(rootDir: string): ClaudeHookMigrationSt
     const read = teamGateEntry(pre, 'read');
     const start = teamGateEntry(pre, 'start');
     if (gate && (!read || read.matcher !== TEAM_GATE_READ_MATCHER || !start || start.matcher !== TEAM_GATE_START_MATCHER)) state.readChannelMissing = true;
+    if (gate && !hasNotesEntry(hooks.SubagentStart)) state.notesChannelMissing = true;
     const post = Array.isArray(hooks.PostToolUse) ? (hooks.PostToolUse as SettingsHookEntry[]) : [];
     const bash = post.find((h) => JSON.stringify(h).includes('paradigm-team-gate.sh'));
     if (gate && (!bash || bash.matcher !== TEAM_GATE_BASH_MATCHER)) state.bashChannelMissing = true;
@@ -426,6 +442,7 @@ export function claudeHookMigrationState(rootDir: string): ClaudeHookMigrationSt
     else if (!script.includes(TEAM_GATE_V2_MARK)) state.teamGateOutdated = true;
     else if (!script.includes(TEAM_GATE_BASH_MARK)) state.bashChannelMissing = true;
     if (isParadigmClaudeHook(script) && !script.includes(TEAM_GATE_READ_MARK)) state.readChannelMissing = true;
+    if (isParadigmClaudeHook(script) && !script.includes(TEAM_GATE_NOTES_MARK)) state.notesChannelMissing = true;
   } catch {
     // not installed at project level
   }
@@ -987,8 +1004,7 @@ async function installClaudeCodeHooks(rootDir: string, force?: boolean, run: { d
   // is composed. PreToolUse `Agent|Task` — its start channel: a subagent's
   // start brief. The same script; the argument names the channel. An entry
   // with another matcher is corrected in place.
-  // (SubagentStart is not registered: it carries no task. Phase 4 adds it
-  // here, with its own argument, for an agent type's standing notes.)
+  // (SubagentStart, further down, runs the same script with `notes`.)
   for (const [channel, matcher, arg] of [
     ['read', TEAM_GATE_READ_MATCHER, TEAM_GATE_READ_ARG],
     ['start', TEAM_GATE_START_MATCHER, TEAM_GATE_START_ARG],
@@ -1096,6 +1112,20 @@ async function installClaudeCodeHooks(rootDir: string, force?: boolean, run: { d
     subagentStopHooks.push({ hooks: [receiptHook] });
   }
   hooks.SubagentStop = subagentStopHooks;
+  // SubagentStart — the team gate's notes channel (#note-index): a roster
+  // agent starts with its notes whose medium or work situation matches. The
+  // event carries the agent's id and type and no task. No matcher.
+  const subagentStartHooks = (hooks.SubagentStart || []) as Array<Record<string, unknown>>;
+  if (!hasNotesEntry(subagentStartHooks)) {
+    subagentStartHooks.push({
+      hooks: [{
+        type: 'command',
+        command: `bash "$CLAUDE_PROJECT_DIR/.claude/hooks/paradigm-team-gate.sh" ${TEAM_GATE_NOTES_ARG}`,
+        timeout: 5,
+      }],
+    });
+  }
+  hooks.SubagentStart = subagentStartHooks;
   // PreToolUse `SubagentHandback` — auto mode: the report travels in that tool
   // call. The same script reads it there; it never denies the call.
   if (!preToolUseHooks.some((h) => h.matcher === RECEIPT_HANDBACK_MATCHER && JSON.stringify(h).includes('paradigm-subagent-stop.sh'))) {

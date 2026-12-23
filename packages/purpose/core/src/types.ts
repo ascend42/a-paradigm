@@ -32,7 +32,63 @@ export interface FlowWithSteps {
   name: string;
   description?: string;
   steps: FlowStep[];
+  /** Concrete cases of this flow. Unchecked by the schema: read with readSituations. */
+  situations?: Situation[];
+  /** How this flow is triggered, `<kind>:<id>` each. Unchecked by the schema: read with readWaysIn. */
+  ways_in?: string[];
 }
+
+// ============================================
+// Mediums, situations, ways in (Paradigm 9.0, spec B)
+// ============================================
+
+/**
+ * Where an outcome exists. A closed list: `program` (running behaviour),
+ * `record` (stored data), `file` (a file or media produced or received),
+ * `rendered` (a UI position or state), `message` (a history line, log line,
+ * notification), `document` (prose a person reads), `access` (an allow or
+ * refuse decision).
+ */
+export const MEDIUMS = Object.freeze(['program', 'record', 'file', 'rendered', 'message', 'document', 'access'] as const);
+export type Medium = (typeof MEDIUMS)[number];
+
+/**
+ * Where an expected result came from. `confirmed`: a person's own words,
+ * quoted in `ref`. `real-case`: `ref` names a real record, task or incident.
+ * `assumed`: whoever wrote the situation supposed it. Absent reads `assumed`.
+ */
+export const EXPECTATION_SOURCES = Object.freeze(['confirmed', 'real-case', 'assumed'] as const);
+export type ExpectationSource = (typeof EXPECTATION_SOURCES)[number];
+
+/** What must be true in one medium when the work is done. */
+export interface SituationExpectation {
+  medium: Medium;
+  /** At most SITUATION_TEXT_MAX characters. */
+  text: string;
+}
+
+/** A concrete case in plain words, its expected result, and where that expectation came from. */
+export interface Situation {
+  /** kebab-case, unique within its symbol. Referenced as `$flow/id` or `#component/id`. */
+  id: string;
+  /** The case in plain words. At most SITUATION_TEXT_MAX characters. */
+  when: string;
+  /** 1 to SITUATION_EXPECT_MAX expectations. */
+  expect: SituationExpectation[];
+  source: ExpectationSource;
+  /** Who or what the expectation rests on. Required for `confirmed` and `real-case`. */
+  ref?: string;
+}
+
+export const SITUATION_TEXT_MAX = 240;
+export const SITUATION_EXPECT_MAX = 4;
+export const SITUATION_ID_MAX = 64;
+export const SITUATION_REF_MAX = 240;
+
+/** The kinds of way in. One string each, `<kind>:<id>`. */
+export const WAY_IN_KINDS = Object.freeze(['cli', 'mcp', 'http', 'hook', 'ui', 'file', 'job'] as const);
+export type WayInKind = (typeof WAY_IN_KINDS)[number];
+export const WAY_IN_MAX = 200;
 
 /**
  * A flow defined as a record (flexible format)
@@ -43,6 +99,10 @@ export interface FlowDefinition {
   signals?: string[];
   components?: string[];
   steps?: FlowStep[];
+  /** Concrete cases of this flow. Unchecked by the schema: read with readSituations. */
+  situations?: Situation[];
+  /** How this flow is triggered, `<kind>:<id>` each. Unchecked by the schema: read with readWaysIn. */
+  ways_in?: string[];
 }
 
 /**
@@ -160,6 +220,10 @@ export interface PurposeItem {
    * the schema like `traps`: read it with readTrapsAndChecks.
    */
   checks?: string[];
+  /** Concrete cases of this component. Unchecked by the schema: read with readSituations. */
+  situations?: Situation[];
+  /** Ways in that derivation cannot see, `<kind>:<id>` each. Read with readWaysIn. */
+  ways_in?: string[];
 }
 
 /**

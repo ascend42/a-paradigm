@@ -1,0 +1,6 @@
+hit: brief delivered (1234 characters of hook output): median 7.9 ms, p95 8.6 ms, max 231.7 ms (n=200)
+no hit: the file was already delivered in this session: median 4.9 ms, p95 6.3 ms, max 12.5 ms (n=200)
+no hit: a test file: median 4.9 ms, p95 5.4 ms, max 7.2 ms (n=200)
+no hit: a .json file: median 4.8 ms, p95 7.0 ms, max 15.9 ms (n=200)
+no hit: session with no trust marker: median 5.1 ms, p95 6.1 ms, max 7.5 ms (n=200)
+floor: /bin/bash -c : (process start only): median 2.0 ms, p95 2.3 ms, max 2.4 ms (n=200)

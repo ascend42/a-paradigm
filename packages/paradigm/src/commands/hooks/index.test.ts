@@ -137,6 +137,40 @@ describe('hooksInstallCommand - Claude Code', () => {
     expect(CLAUDE_HOOK_SCRIPT_NAMES).toContain('paradigm-subagent-stop.sh');
   });
 
+  it('registers the notes channel on SubagentStart, once; an install without it is reported and install adds it (#note-index)', async () => {
+    const { hooksInstallCommand, claudeHookMigrationState, TEAM_GATE_NOTES_ARG } = await importHooks();
+    await hooksInstallCommand({ claudeCode: true });
+    await hooksInstallCommand({ claudeCode: true }); // idempotent
+    const settingsFile = path.join(rootDir, '.claude', 'settings.json');
+    const read = () => JSON.parse(fs.readFileSync(settingsFile, 'utf8')) as { hooks: Record<string, Array<{ matcher?: string; hooks: Array<{ type?: string; command: string; timeout: number }> }>> };
+    // no matcher: the event carries the agent's id and type and no tool; the script leaves for any type off the roster
+    expect(TEAM_GATE_NOTES_ARG).toBe('notes');
+    expect(read().hooks.SubagentStart).toEqual([{ hooks: [{ type: 'command', command: 'bash "$CLAUDE_PROJECT_DIR/.claude/hooks/paradigm-team-gate.sh" notes', timeout: 5 }] }]);
+    // the installed script is the one that knows the argument
+    expect(fs.readFileSync(path.join(rootDir, '.claude', 'hooks', 'paradigm-team-gate.sh'), 'utf8')).toContain('# paradigm-hooks: notes-channel v1');
+    expect(claudeHookMigrationState(rootDir).notesChannelMissing).toBe(false);
+
+    // a settings file from before the notes channel: reported, then repaired, other SubagentStart hooks kept
+    const settings = read();
+    settings.hooks.SubagentStart = [{ hooks: [{ type: 'command', command: 'echo mine', timeout: 1 }] }];
+    fs.writeFileSync(settingsFile, JSON.stringify(settings, null, 2));
+    expect(claudeHookMigrationState(rootDir).notesChannelMissing).toBe(true);
+    await hooksInstallCommand({ claudeCode: true });
+    expect(read().hooks.SubagentStart.map((h) => h.hooks[0].command)).toEqual(['echo mine', 'bash "$CLAUDE_PROJECT_DIR/.claude/hooks/paradigm-team-gate.sh" notes']);
+    expect(claudeHookMigrationState(rootDir).notesChannelMissing).toBe(false);
+
+    // a Paradigm team gate script from before the notes channel is reported too
+    const gate = path.join(rootDir, '.claude', 'hooks', 'paradigm-team-gate.sh');
+    fs.writeFileSync(gate, fs.readFileSync(gate, 'utf8').replace(/^# paradigm-hooks: notes-channel v1.*\n/m, ''));
+    expect(claudeHookMigrationState(rootDir)).toMatchObject({ notesChannelMissing: true, readChannelMissing: false });
+  });
+
+  it('the plugin hooks.json runs the team gate with `notes` on SubagentStart', () => {
+    const here = path.dirname(fileURLToPath(import.meta.url));
+    const pluginHooks = JSON.parse(fs.readFileSync(path.resolve(here, '..', '..', '..', '..', '..', 'plugins', 'paradigm', 'hooks', 'hooks.json'), 'utf8'));
+    expect(pluginHooks.hooks.SubagentStart).toEqual([{ hooks: [{ type: 'command', command: '${CLAUDE_PLUGIN_ROOT}/scripts/paradigm-team-gate.sh notes', timeout: 5 }] }]);
+  });
+
   it('the plugin hooks.json runs the receipt hook on SubagentStop and before SubagentHandback, and ships the script', () => {
     const here = path.dirname(fileURLToPath(import.meta.url));
     const plugin = path.resolve(here, '..', '..', '..', '..', '..', 'plugins', 'paradigm');
@@ -406,11 +440,11 @@ describe('hooksInstallCommand - Claude Code 8.5 migration', () => {
 
   it('claudeHookMigrationState names what a pre-8.5 install still needs (shared with doctor), and install clears it', async () => {
     const { hooksInstallCommand, claudeHookMigrationState } = await importHooks();
-    expect(claudeHookMigrationState(rootDir)).toEqual({ promptGateInSettings: false, teamGateOutdated: false, teamGateMatcherOutdated: false, teamGateForeign: false, bashChannelMissing: false, readChannelMissing: false });
+    expect(claudeHookMigrationState(rootDir)).toEqual({ promptGateInSettings: false, teamGateOutdated: false, teamGateMatcherOutdated: false, teamGateForeign: false, bashChannelMissing: false, readChannelMissing: false, notesChannelMissing: false });
     install84();
-    expect(claudeHookMigrationState(rootDir)).toEqual({ promptGateInSettings: true, teamGateOutdated: true, teamGateMatcherOutdated: true, teamGateForeign: false, bashChannelMissing: true, readChannelMissing: true });
+    expect(claudeHookMigrationState(rootDir)).toEqual({ promptGateInSettings: true, teamGateOutdated: true, teamGateMatcherOutdated: true, teamGateForeign: false, bashChannelMissing: true, readChannelMissing: true, notesChannelMissing: true });
     await hooksInstallCommand({ claudeCode: true });
-    expect(claudeHookMigrationState(rootDir)).toEqual({ promptGateInSettings: false, teamGateOutdated: false, teamGateMatcherOutdated: false, teamGateForeign: false, bashChannelMissing: false, readChannelMissing: false });
+    expect(claudeHookMigrationState(rootDir)).toEqual({ promptGateInSettings: false, teamGateOutdated: false, teamGateMatcherOutdated: false, teamGateForeign: false, bashChannelMissing: false, readChannelMissing: false, notesChannelMissing: false });
   });
 
   it('the shell channel: PostToolUse Bash runs the team gate, an install without it is reported, and install adds it', async () => {
@@ -460,7 +494,7 @@ describe('hooksInstallCommand - Claude Code 8.5 migration', () => {
     expect(fs.readFileSync(path.join(hooksDir, 'paradigm-team-gate.sh'), 'utf8')).toBe(CLAUDE_CODE_TEAM_GATE_HOOK);
     expect(fs.readFileSync(path.join(hooksDir, 'paradigm-precommit.sh'), 'utf8')).toBe(CLAUDE_CODE_PRECOMMIT_HOOK);
     expect(fs.readFileSync(path.join(hooksDir, 'paradigm-precommit.sh.bak'), 'utf8')).toBe(OLD_PRECOMMIT);
-    expect(claudeHookMigrationState(rootDir)).toEqual({ promptGateInSettings: false, teamGateOutdated: false, teamGateMatcherOutdated: false, teamGateForeign: false, bashChannelMissing: false, readChannelMissing: false });
+    expect(claudeHookMigrationState(rootDir)).toEqual({ promptGateInSettings: false, teamGateOutdated: false, teamGateMatcherOutdated: false, teamGateForeign: false, bashChannelMissing: false, readChannelMissing: false, notesChannelMissing: false });
 
     // an entry someone re-pointed at another tool is corrected in place
     const settings = read();

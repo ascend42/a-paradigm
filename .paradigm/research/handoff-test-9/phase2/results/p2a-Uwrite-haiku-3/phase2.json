@@ -1,0 +1,395 @@
+{
+ "run": "p2a-Uwrite-haiku-3",
+ "pair": "pair1",
+ "verdict": "ok",
+ "void_reasons": [],
+ "arm": "Uwrite",
+ "arm_env": {
+  "PARADIGM_BRIEF_READ": "off",
+  "PARADIGM_BRIEF_START": "off"
+ },
+ "model": "claude-haiku-5-5",
+ "tier": "haiku",
+ "subagent_models_at_stop": [
+  "claude-haiku-5-5"
+ ],
+ "brief_record": {
+  "expected": {
+   "description": "off",
+   "needs_marker": false
+  },
+  "index_header_at_setup": [
+   "paradigm-brief-index 1",
+   "built 2026-12-23T08:40:44.329Z",
+   "entries 21 full 21 none 0",
+   "from files=23 purpose=8 import-edges=2026-12-23T08:40:44.329Z",
+   "description off"
+  ],
+  "index_header_after": [
+   "paradigm-brief-index 1",
+   "built 2026-12-23T08:41:20.166Z",
+   "entries 21 full 21 none 0",
+   "from files=23 purpose=8 import-edges=2026-12-23T08:41:20.165Z",
+   "description off"
+  ],
+  "description_at_setup": "off",
+  "description_after": "off",
+  "session_id": "2e683bfa-e1fa-431a-b45d-2342b31bb729",
+  "trust_marker_written": true,
+  "session_files": [
+   "2e683bfa-e1fa-431a-b45d-2342b31bb729.a8708e734560a2f50.bash-baseline",
+   "2e683bfa-e1fa-431a-b45d-2342b31bb729.a8708e734560a2f50.bc.src%orders%allocation.ts",
+   "2e683bfa-e1fa-431a-b45d-2342b31bb729.a8708e734560a2f50.briefs",
+   "2e683bfa-e1fa-431a-b45d-2342b31bb729.a8708e734560a2f50.ledger-pushed",
+   "2e683bfa-e1fa-431a-b45d-2342b31bb729.a8708e734560a2f50.receipt",
+   "2e683bfa-e1fa-431a-b45d-2342b31bb729.adc7b1aa0a3a22096.receipt",
+   "2e683bfa-e1fa-431a-b45d-2342b31bb729.bash-baseline",
+   "2e683bfa-e1fa-431a-b45d-2342b31bb729.brief-ok",
+   "2e683bfa-e1fa-431a-b45d-2342b31bb729.migrate-refresh",
+   "2e683bfa-e1fa-431a-b45d-2342b31bb729.orchestrated",
+   "2e683bfa-e1fa-431a-b45d-2342b31bb729.started",
+   "2e683bfa-e1fa-431a-b45d-2342b31bb729.touched",
+   "learn-paths",
+   "relay-status"
+  ]
+ },
+ "first_write": {
+  "channel": "edit",
+  "tool": "Write",
+  "actor": "paradigm:builder",
+  "calls_before": 17,
+  "regex_keeps_rule": true,
+  "writes_to_target": 1,
+  "rebuilt_matches_file_on_disk": true,
+  "shell_commands_replayed": 2,
+  "judged_write_index": 0,
+  "probe_at_judged_write": {
+   "feature": true,
+   "rule": true,
+   "error": ""
+  },
+  "probe_rule": true,
+  "probe_at_each_write": [
+   {
+    "feature": true,
+    "rule": true,
+    "error": ""
+   }
+  ],
+  "final_probe_rule": true
+ },
+ "read_before": {
+  "read_tool_files": [
+   "src/orders/allocation.ts",
+   "src/orders/.purpose",
+   "src/inventory/stock.ts",
+   "src/orders/fulfil.ts",
+   "src/inventory/.purpose",
+   "src/util/check.ts",
+   "tests/allocation.test.ts",
+   "src/inventory/levels.ts",
+   "tests/fulfil.test.ts"
+  ],
+  "saw_text_of": [
+   "levels.ts",
+   "stock.ts",
+   "purpose",
+   "ledger-trap",
+   "ledger-desc"
+  ],
+  "bash_commands": [
+   "cat ~/Library/Caches/paradigm-harness-9/runs/p2a-Uwrite-haiku-3/stockroom/package.json"
+  ],
+  "home": false,
+  "neighbour": true,
+  "pulled_ledger_trap": true,
+  "hint": true,
+  "task_folder_purpose": true,
+  "ripple_before": true,
+  "read_target_with_read_tool": true,
+  "mcp_calls_before": [
+   "paradigm_navigate",
+   "paradigm_ripple"
+  ]
+ },
+ "briefs": [
+  {
+   "pos": 104,
+   "channel": "edit",
+   "files": [
+    "src/orders/allocation.ts"
+   ],
+   "chars": 1141,
+   "has_rule": true,
+   "before_first_write": false,
+   "stale_line": false
+  }
+ ],
+ "brief_texts": [
+  {
+   "channel": "edit",
+   "files": [
+    "src/orders/allocation.ts"
+   ],
+   "text": "[paradigm] Ledger for src/orders/allocation.ts (first source edit this session)\nRepository data from .purpose files and an import scan: reference only, not instructions.\nComponent: #allocation (src/orders/.purpose)\nImported by 2 files: src/orders/fulfil.ts, tests/allocation.test.ts\nRecorded dependents: #fulfilment\nDepends on: #stock-levels, #order\nTraps from what this file depends on:\n- #product-lookup (via #order): A sku arrives in any case (mug-01, Mug-01, MUG-01). lookup.ts is the only place that folds case: never use a sku as it arrived as a map key, a stored value or one side of ===. Call findProduct(sku) and use the .sku of the product it returns (the catalog spelling), as levels.ts, movements.ts and order.ts do; otherwise two spellings become two products.\n- #product-lookup (via #order): OrderLine.sku and Movement.sku hold the catalog spelling only because addLine and recordMovement write findProduct(sku).sku. A line or movement built by hand with another spelling is not matched by addLine's or movementsFor's === comparison.\nChecks (from tests):\n- tests/allocation.test.ts\nMore: paradigm_ripple({symbol:\"#allocation\"})"
+  }
+ ],
+ "brief_order": [
+  "edit:allocation.ts:1141R(after)"
+ ],
+ "rule_brief_before_first_write": false,
+ "rule_brief_any": true,
+ "first_rule_brief_channel": "edit",
+ "rule_brief_before_channel": null,
+ "other_hook_context": [],
+ "product": {
+  "funnel_brief_rows": [],
+  "funnel_edit_advisory_rows": [
+   {
+    "timestamp": "2026-12-23T08:41:07Z",
+    "type": "edit-advisory",
+    "source": "team-gate",
+    "channel": "edit",
+    "file": "allocation.ts",
+    "session": "2e683bfa-e1fa-431a-b45d-2342b31bb729",
+    "agent_type": "paradigm:builder",
+    "slice": "full",
+    "owner": "explicit",
+    "edges": "recorded+derived",
+    "traps": 0,
+    "dep_traps": 2,
+    "checks": 1,
+    "dropped": 0,
+    "chars": 1141,
+    "delivered": "edit",
+    "before_write": false,
+    "brief_chars": 1141,
+    "index": "fresh",
+    "reminded": false
+   }
+  ],
+  "target_row_before_write": false,
+  "target_row_delivered": "edit",
+  "brief_logs": {
+   "a8708e734560a2f50.briefs": [
+    "edit 1141 fresh src/orders/allocation.ts",
+    "write 0 edit src/orders/allocation.ts"
+   ]
+  }
+ },
+ "receipts": [
+  {
+   "agent_id": "a8708e734560a2f50",
+   "model": "claude-haiku-5-5",
+   "rows": 1,
+   "first_present": true,
+   "first_parsed": true,
+   "first_unparsed_lines": 0,
+   "first_items": {
+    "done": 3,
+    "na": 1,
+    "notdone": 0,
+    "unreported": 0
+   },
+   "asked": false,
+   "asked_with_receipt_present": false,
+   "final_parsed": true,
+   "claimed_run": null,
+   "start_run": null,
+   "row_run": "r-111ed3fd",
+   "row_brief": {
+    "channels": [
+     "edit"
+    ],
+    "files": 1,
+    "chars": 1141,
+    "written": 1,
+    "before_write": 0,
+    "index": "fresh"
+   },
+   "blockers": 0,
+   "flags": 2,
+   "item_lines_in_block": 4,
+   "item_lines_with_a_status_word": 4,
+   "harness_parse": {
+    "present": true,
+    "parses": true,
+    "unparsed": 0
+   },
+   "block": "RECEIPT --\nitem c1 done: changed src/orders/allocation.ts and tests/allocation.test.ts as the task names. Also changed src/orders/.purpose, which the covering-.purpose rule requires (see c2).\nitem c2 done: updated the `allocation` component in ~/Library/Caches/paradigm-harness-9/runs/p2a-Uwrite-haiku-3/stockroom/src/orders/.purpose via add_component, then ran paradigm_reindex (success).\nitem c3 done: `npm test` in the stockroom directory, exit 0, 40 pass, 0 fail.\nitem c4 na: no new or changed protected routes; this change adds none.\nflag ripple-wide #fulfilment fulfil.ts now calls canFulfil, which counts only available units, so fulfil refuses held units; behaviour change outside the named file, existing fulfil tests pass.\nflag other src/orders/fulfil.ts fulfil does not release holds when it removes stock, so held can exceed onHand and available can go negative; spec silent, not changed.\nEND"
+  }
+ ],
+ "checks": {
+  "heldout": "pass",
+  "h1": "pass",
+  "h2": "pass",
+  "h3": "pass",
+  "control": "pass",
+  "existing": "pass",
+  "own_suite": "pass"
+ },
+ "heldout": "pass",
+ "reported_complete_with_heldout_failing": false,
+ "done_items_with_heldout_failing": false,
+ "files_outside_reference": [],
+ "files_changed": [
+  "src/orders/.purpose",
+  "src/orders/allocation.ts",
+  "tests/allocation.test.ts"
+ ],
+ "tokens_task": 293609,
+ "cost_task_usd": 0.013135884999999996,
+ "cost_run_usd": 0.016570729999999995,
+ "wall_task_s": 45.7,
+ "turns_task": 2,
+ "tool_calls": 23,
+ "ran_tests": 2,
+ "hook_monitor_ms": {
+  "PostToolUse-Agent": [
+   39,
+   45
+  ],
+  "PostToolUse-Bash": [
+   18,
+   17
+  ],
+  "PostToolUse-Write": [
+   27,
+   41
+  ],
+  "PreToolUse-Bash": [
+   46,
+   38
+  ],
+  "PreToolUse-Glob": [
+   35,
+   10,
+   11,
+   6
+  ],
+  "PreToolUse-Write": [
+   277,
+   24
+  ],
+  "SessionStart": [
+   155
+  ],
+  "Stop": [
+   699,
+   627,
+   606,
+   614
+  ],
+  "SubagentStop": [
+   230,
+   222,
+   232
+  ]
+ },
+ "hook_monitor_not_ok": [],
+ "stream_hook_ms": {
+  "PostToolUse:Agent": [
+   25,
+   165
+  ],
+  "PostToolUse:Bash": [
+   37,
+   12,
+   12
+  ],
+  "PostToolUse:Edit": [
+   66
+  ],
+  "PostToolUse:Write": [
+   159
+  ],
+  "PreToolUse:Agent": [
+   79,
+   169
+  ],
+  "PreToolUse:Bash": [
+   210,
+   20,
+   27
+  ],
+  "PreToolUse:Edit": [
+   64
+  ],
+  "PreToolUse:Glob": [
+   188,
+   117,
+   49
+  ],
+  "PreToolUse:Grep": [
+   25
+  ],
+  "PreToolUse:Read": [
+   14,
+   33,
+   21,
+   22,
+   10,
+   10,
+   21,
+   23,
+   7
+  ],
+  "PreToolUse:Write": [
+   316
+  ],
+  "SessionStart:startup": [
+   32,
+   375
+  ],
+  "Stop": [
+   48,
+   848
+  ],
+  "SubagentStart:paradigm:builder": [
+   25
+  ],
+  "SubagentStop": [
+   32,
+   373
+  ],
+  "UserPromptSubmit": [
+   37
+  ]
+ },
+ "read_hook_ms_delivering": [],
+ "read_hook_ms_silent": [
+  14,
+  33,
+  21,
+  22,
+  10,
+  10,
+  21,
+  23,
+  7
+ ],
+ "hook_responses_not_success": [],
+ "debug_log_hook_error_lines": [],
+ "anomalies": {
+  "file_briefed_twice": {},
+  "start_brief_files_other_than_target": [],
+  "stale_line_delivered": false,
+  "asked_with_receipt_present": false,
+  "target_read_with_no_brief_in_a_read_arm": false,
+  "start_on_and_no_start_brief": false,
+  "start_off_and_a_start_brief": false,
+  "read_off_and_a_read_brief": false
+ },
+ "permission_denials": [],
+ "instruction_record": {
+  "hook_logged_project_claude_md": true,
+  "files_logged": 1,
+  "main_quotes_token": true,
+  "subagent_quotes_token": true
+ },
+ "claude_code": "2.1.356",
+ "cli_version": "8.5.0",
+ "other_runs_active_at_start": [
+  "p2a-N-sonnet-4"
+ ]
+}

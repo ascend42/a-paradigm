@@ -203,7 +203,8 @@ export function compileBriefIndex(ctx: LedgerSliceContext, opts: CompileBriefInd
     }
     if (!brief) continue;
     const { meta, slice } = brief;
-    const hasContent = meta.slice === 'full' || meta.dropped > 0;
+    // A situation is something to say even when the ledger part has no edge, trap or check.
+    const hasContent = meta.slice === 'full' || meta.dropped > 0 || (meta.situations ?? 0) > 0;
     let kind: BriefKind;
     if (hasContent) kind = 'full';
     else if (meta.owner !== 'explicit' && CODE_EXT.has(extOf(rel))) kind = 'none';

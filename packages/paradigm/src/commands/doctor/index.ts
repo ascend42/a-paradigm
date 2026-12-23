@@ -968,6 +968,7 @@ export async function doctorCommand(options: DoctorOptions = {}): Promise<boolea
         ...(stale.teamGateMatcherOutdated ? ['the team gate matcher misses MultiEdit and NotebookEdit'] : []),
         ...(stale.bashChannelMissing ? ['no hook covers source files written through Bash (the PostToolUse Bash entry or its baseline script is missing), so those get no ledger slice'] : []),
         ...(stale.readChannelMissing ? ['the team gate has no Read or Agent entry (9.0), so a brief arrives only at or after the first write, never with the first read'] : []),
+        ...(stale.notesChannelMissing ? ['the team gate has no SubagentStart entry or no notes channel (9.0), so agents are handed no notebook notes'] : []),
       ];
       if (stale.teamGateForeign) {
         results.push({
@@ -1485,6 +1486,20 @@ export async function doctorCommand(options: DoctorOptions = {}): Promise<boolea
       results.push(...relayDoctorRows(cwd).map((row) => ({ ...row, measure: true })));
     } catch (err) {
       results.push({ name: 'Relay', status: 'info', message: `relay not read: ${(err as Error).message}` });
+    }
+  }
+
+  // Upkeep (9.0, #upkeep): proposals about notes that wait for a person's
+  // ruling. A row only when the queue is non-empty; a measurement, so it
+  // never changes what doctor returns. Read-only: doctor is a read-only
+  // command (#command-policy), so the pass that reduces the note-use log and
+  // queues new proposals runs in `paradigm reindex` and `paradigm upkeep`.
+  if (!contextOnly && fs.existsSync(path.join(cwd, '.paradigm'))) {
+    try {
+      const { upkeepDoctorRows } = await import('../../../../paradigm-mcp/src/utils/upkeep.js');
+      results.push(...upkeepDoctorRows(cwd).map((row) => ({ ...row, measure: true })));
+    } catch (err) {
+      results.push({ name: 'Upkeep', status: 'info', message: `upkeep queue not read: ${(err as Error).message}` });
     }
   }
 

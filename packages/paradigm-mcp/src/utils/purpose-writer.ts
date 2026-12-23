@@ -210,6 +210,9 @@ export function normalizeFlowsToRecord(
     record[flow.name] = {
       description: flow.description,
       steps: flow.steps,
+      // Kept as written (9.0): a flow moved to record form does not lose its cases.
+      ...(flow.situations !== undefined ? { situations: flow.situations } : {}),
+      ...(flow.ways_in !== undefined ? { ways_in: flow.ways_in } : {}),
     };
   }
   return record;

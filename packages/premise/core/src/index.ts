@@ -231,3 +231,75 @@ export type {
   ExerciseIntensity,
   CertEvidenceState,
 } from './classroom-metrics.js';
+
+// Check tags — #check-tags (the one tag a check carries; Paradigm 9.0)
+export {
+  parseCheckTags,
+  scanCheckTags,
+  validateCheckTags,
+  obligationKey,
+  CHECK_TAG_COMMENT_LEADERS,
+  CHECK_TAG_MAX_FILE_BYTES,
+  CHECK_TAG_LINE_MAX,
+  CHECK_TAG_INVALID_PER_FILE,
+  KEEPS_MIN_CHARS,
+  KEEPS_MAX_CHARS,
+  ROUND_TRIP_SEEN,
+} from './check-tags.js';
+export type {
+  CheckTagIssue,
+  InvalidCheckTag,
+  CoverTag,
+  ParsedCheckTags,
+  CheckTagScan,
+  TagTarget,
+  CheckFileEntry,
+  ValidatedCheckTags,
+} from './check-tags.js';
+
+// Ways in — #ways-in (routes, bin, commands, tools, hooks; Paradigm 9.0)
+export {
+  scanWaysIn,
+  extractCommandNames,
+  extractToolNames,
+  routesToWaysIn,
+  hooksToWaysIn,
+  extractGateCalls,
+  WAYS_IN_MAX_FILE_BYTES,
+  WAYS_IN_LINE_MAX,
+} from './ways-in.js';
+export type { DerivedWayIn, WaysInScan, ScanWaysInOptions, GateCall } from './ways-in.js';
+
+// Work map — #work-map (.paradigm/map.json; Paradigm 9.0)
+export {
+  MAP_FILE,
+  MAP_SOURCE_EXTENSIONS,
+  MAP_FLOW_DERIVED_CAP,
+  MAP_INVALID_TAG_CAP,
+  MAP_WORKLIST_CAP,
+  RESERVED_OBLIGATION_NAMES,
+  buildWorkMap,
+  deriveOwnership,
+  symbolObligations,
+  tagTargetOf,
+  kebabName,
+  kebabFileName,
+  isMapSourceFile,
+  isMapFile,
+  readMapFile,
+  writeMapFile,
+} from './work-map.js';
+export type {
+  MapFile,
+  MapOwner,
+  MapWaysIn,
+  MapStats,
+  WorklistItem,
+  FileOwnerHow,
+  ComponentOwnership,
+  CheckRole,
+  ObligationSpec,
+  DerivedOwnership,
+  BuildWorkMapInput,
+  WorkMapBuild,
+} from './work-map.js';

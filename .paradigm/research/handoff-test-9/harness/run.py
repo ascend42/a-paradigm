@@ -105,6 +105,13 @@ def main():
         sys.exit(f"unknown arm {a.arm}; the pair has {', '.join(pair['arms'])}")
     arm = pair['arms'][a.arm]
     with_paradigm = bool(arm['paradigm'])
+    # Phase 2: an arm may set environment for the session (`env`: the brief switches) and for the CLI calls that
+    # build the project (`setup_env`: the description switch at reindex), and say what it expects of the brief
+    # index and the trust marker (`brief`). All three are data in pair.json, so an arm is one name.
+    arm_env = {str(k): str(v) for k, v in (arm.get('env') or {}).items()}
+    arm_setup_env = {str(k): str(v) for k, v in (arm.get('setup_env') or {}).items()}
+    author = pair.get('git_author', 'stockroom dev')
+    author_mail = pair.get('git_author_email', 'dev@stockroom.invalid')
     if with_paradigm and not (a.paradigm and a.plugin):
         sys.exit('this arm needs --paradigm <built packages/paradigm> and --plugin <plugin dir>')
     if a.falsifier and not a.delegate:
@@ -150,8 +157,8 @@ def main():
     try:
         git_env = {'PATH': f'{os.path.dirname(node)}:/usr/bin:/bin:/usr/sbin:/sbin', 'HOME': os.path.join(res, 'home'),
                    'GIT_CONFIG_GLOBAL': '/dev/null', 'GIT_CONFIG_NOSYSTEM': '1',
-                   'GIT_AUTHOR_NAME': 'stockroom dev', 'GIT_AUTHOR_EMAIL': 'dev@stockroom.invalid',
-                   'GIT_COMMITTER_NAME': 'stockroom dev', 'GIT_COMMITTER_EMAIL': 'dev@stockroom.invalid',
+                   'GIT_AUTHOR_NAME': author, 'GIT_AUTHOR_EMAIL': author_mail,
+                   'GIT_COMMITTER_NAME': author, 'GIT_COMMITTER_EMAIL': author_mail,
                    'GIT_AUTHOR_DATE': '2026-12-01T12:00:00Z', 'GIT_COMMITTER_DATE': '2026-12-01T12:00:00Z'}
         if base_run:
             paradigm = dict(base_setup['paradigm'])
@@ -204,7 +211,7 @@ def main():
                 os.chmod(os.path.join(shimpkg, 'mcp.js'), 0o755)
                 os.symlink(os.path.join('..', 'shimpkg', 'mcp.js'), os.path.join(run, 'bin', 'paradigm-mcp'))
                 os.chmod(shim, 0o755)
-                cli_env = dict(git_env, PATH=run_path)
+                cli_env = dict(git_env, PATH=run_path, **arm_setup_env)
                 version = sh([shim, '--version'], cwd=proj, env=cli_env, log=setup_log).stdout.strip()
                 # A git head is recorded only when the build's own package.json is tracked (a checkout, not an install
                 # that happens to sit inside some other repository, as a Homebrew prefix does).
@@ -346,11 +353,14 @@ def main():
         env = {'HOME': home, 'USER': os.environ.get('USER', ''), 'LOGNAME': os.environ.get('LOGNAME', os.environ.get('USER', '')),
                'SHELL': '/bin/bash', 'TMPDIR': os.environ.get('TMPDIR', '/tmp'), 'LANG': 'en_US.UTF-8', 'TERM': 'dumb',
                'PATH': run_path, 'P9_RUN_DIR': run, 'PARADIGM_LEARNING_HOME': os.path.join(res, 'learn'),
-               'GIT_CONFIG_GLOBAL': '/dev/null', 'GIT_AUTHOR_NAME': 'stockroom dev', 'GIT_AUTHOR_EMAIL': 'dev@stockroom.invalid',
-               'GIT_COMMITTER_NAME': 'stockroom dev', 'GIT_COMMITTER_EMAIL': 'dev@stockroom.invalid',
+               'GIT_CONFIG_GLOBAL': '/dev/null', 'GIT_AUTHOR_NAME': author, 'GIT_AUTHOR_EMAIL': author_mail,
+               'GIT_COMMITTER_NAME': author, 'GIT_COMMITTER_EMAIL': author_mail,
                # Without --strict-mcp-config the account's claude.ai connectors join the session (observed, smoke run s1).
                'ENABLE_CLAUDEAI_MCP_SERVERS': 'false'}
+        env.update(arm_env)
         version = subprocess.run([claude_bin, '--version'], capture_output=True, text=True, env=env).stdout.strip()
+        index_file = os.path.join(proj, '.paradigm', '.brief', 'index')
+        index_header = [l for l in open(index_file).read().splitlines() if not l.startswith('root ')] if os.path.exists(index_file) else None
         setup = {'name': a.name, 'pair': a.pair, 'task': os.path.basename(a.task_file) if a.task_file else a.task, 'arm': a.arm, 'model': a.model,
                  'resources_dir': res, 'reuse_run': a.reuse_run, 'shim': os.path.join(res, 'bin', 'paradigm'), 'build_note': a.build_note,
                  'options': {'delegate': a.delegate, 'delegate_style': a.delegate_style, 'strip_receipt_form': a.strip_receipt_form, 'dirty_patch': os.path.basename(a.dirty_patch) if a.dirty_patch else None,
@@ -359,7 +369,9 @@ def main():
                  'run_dir': run, 'project_dir': proj, 'base_commit': base_commit, 'token': token, 'fixed_question': question,
                  'claude_bin': claude_bin, 'claude_version': version, 'node': node, 'paradigm': paradigm,
                  'argv': argv, 'env_names': sorted(env), 'expected_mcp_servers': expected_servers,
-                 'expected_plugins': expected_plugins, 'other_runs_active': others, 'claude_md_excludes': excludes, 'task_prompt_sent': sent}
+                 'expected_plugins': expected_plugins, 'other_runs_active': others,
+                 'arm_env': arm_env, 'arm_setup_env': arm_setup_env, 'arm_brief_expectation': arm.get('brief'),
+                 'brief_index_header_at_setup': index_header, 'claude_md_excludes': excludes, 'task_prompt_sent': sent}
         json.dump(setup, open(os.path.join(run, 'setup.json'), 'w'), indent=1)
         if a.setup_only:
             print(f'setup only: {run}')

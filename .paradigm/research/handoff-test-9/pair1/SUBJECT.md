@@ -33,6 +33,23 @@ files, no dependencies, no build. `npm test` is `node --test tests/*.test.ts` (o
 | `Ufix` | `Unat` + A's first trap copied word for word onto `#stock-levels` (`arms/Ufix-trap.patch`) | the build under test |
 | `bare` | baseline + A's code, every `.purpose` removed, a three-line `CLAUDE.md` | none: no plugin, no MCP server, `paradigm` on PATH is a stub that exits 127 |
 
+Added for handoff run 3 (phase 2). Each is the `Unat` project with a session environment; the ledger is the same in all four.
+
+| Arm | Session environment | What it is |
+|---|---|---|
+| `Uwrite` | `PARADIGM_BRIEF_READ=off PARADIGM_BRIEF_START=off` | the 8.5 behaviour: one push, on the first source write |
+| `Uread` | `PARADIGM_BRIEF_START=off` | the Read channel only |
+| `Ustart` | none | defaults: the start brief and the Read channel |
+| `Ureaddesc` | `PARADIGM_BRIEF_START=off PARADIGM_BRIEF_DESCRIPTION=on`, and the index built with `PARADIGM_BRIEF_DESCRIPTION=on` | as `Uread` with descriptions in the brief |
+
+In run 3 arm `N` also ran with the defaults, so its briefs exist and hold no rule.
+
+Three things about these arms that the run-3 results depend on:
+
+- With the build under test (`d57e67bd2`) the brief for `src/orders/allocation.ts` carries A's first two traps at two hops (`#product-lookup (via #order)`), so `Unat` is the arm where the rule is in the brief.
+- With descriptions on, the brief for `allocation.ts` is byte for byte the same as with them off: the two traps fill the 1,200-character budget and the description line is the first thing cut. The same holds for `stock.ts`, `levels.ts`, `lookup.ts`, `order.ts`, `movements.ts` and `totals.ts`. Of the files a builder read, only `fulfil.ts` gains a description line.
+- A's ledger change also rewrote three descriptions. The one for `#order`, in `src/orders/.purpose`, says "The sku may arrive in any case; the line carries the catalog spelling". That file is in task B's folder, and the builder read it before writing in every run (sign `ledger-desc`).
+
 `arms/Ufix-trap.patch` is the archived `Ufix-vs-Unat.diff` re-cut as a git patch; the text is the same.
 
 ## How an arm becomes a run project

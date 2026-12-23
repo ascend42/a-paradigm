@@ -755,7 +755,7 @@ exit 0
     expect(cli.rows().map((r) => [r.agent_type ?? 'main', r.channel, r.reminded])).toEqual([['main', 'bash', true], ['paradigm:builder', 'bash', false]]);
   });
 
-  it('bash channel: outside git it does nothing; without the PreToolUse hook the first command is the baseline; a commit in the command is read', () => {
+  it('bash channel: outside git it does nothing; without the PreToolUse hook the first command is the baseline; a commit in the command is read', { timeout: SHELL_TEST_TIMEOUT }, () => {
     const cli = sliceBin();
     // not a git repository
     const plain = orchProject('fresh');

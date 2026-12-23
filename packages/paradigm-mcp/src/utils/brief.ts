@@ -2,11 +2,21 @@
  * #brief: the one renderer of what Paradigm puts in a model's context about a
  * file before it is changed (Paradigm 9.0, spec D4 and E4).
  *
- * A brief has parts. The LEDGER part is built now: the file's ledger slice
- * (who owns it, who imports it, recorded dependents, its traps and checks,
- * traps of what it depends on). The other parts are slots that phases 3 and 4
- * fill: obligations, situations, notes, and the per-task item list. They are
- * empty arrays today and `composeBrief` leaves an empty part out.
+ * A brief has parts. The LEDGER part is the file's ledger slice (who owns it,
+ * who imports it, recorded dependents, its traps and checks, traps of what it
+ * depends on). OBLIGATIONS and SITUATIONS (phase 3) come from the slice's
+ * `obligations`, which is #obligations' obligationsFor: the one function
+ * phases 3 and 4 share. Notes and the per-task item list are slots phase 4
+ * fills; `composeBrief` leaves an empty part out.
+ *
+ * Budget: obligations and situations share the ledger's budget (1,200
+ * characters by default), so a brief is no longer than it was. When they do
+ * not fit, the cut order is: the ledger's own early cuts (what the file
+ * depends on, recorded dependents, importer names), then situations from the
+ * last one (`assumed` ones are last), then checks, dependency traps and own
+ * traps, and obligations only after those, when the ledger part is at its
+ * floor. With no `.paradigm/map.json` the two slots stay empty and the text is
+ * the 8.5 text.
  *
  * Callers:
  *   - `paradigm internal brief` and its 8.5 name `paradigm internal
@@ -31,6 +41,7 @@ import {
   type LedgerSlice,
   type LedgerSliceContext,
 } from './ledger-slice.js';
+import { obligationCountsText, obligationWord, type ObligationList } from './obligations.js';
 
 /**
  * The team reminder, word for word as Loid's review of slice 6 gives it. The
@@ -78,6 +89,9 @@ export interface LedgerPushMeta {
   chars: number;
   /** Why no import edge could be derived, when that is the case. */
   reason?: string;
+  /** Obligations and situations that made it into the text (9.0). Absent when none did. */
+  obligations?: number;
+  situations?: number;
 }
 
 export interface RenderOptions {
@@ -369,9 +383,9 @@ export function renderLedgerPush(slice: LedgerSlice, opts: RenderOptions): { tex
 // ── The brief: parts, and the one builder ──
 
 /**
- * The parts of a brief. `ledger` is the rendered ledger slice. The rest are
- * the slots phases 3 and 4 fill (obligations and situations from the map,
- * notes from an agent's notebook, the per-task item list): empty now.
+ * The parts of a brief. `ledger` is the rendered ledger slice. `obligations`
+ * (a count line, then one entry per obligation) and `situations` come from
+ * the map through obligationsFor. `notes` and `items` are phase 4's slots.
  */
 export interface BriefParts {
   ledger: string;
@@ -395,7 +409,7 @@ export interface BuildBriefInput {
   file: string;
   /** Which delivery the text is worded for. Default `edit`. */
   channel?: PushChannel;
-  /** The agent type the brief is for. A slot: phase 4 picks that agent's notes by it. Nothing reads it yet. */
+  /** The agent type the brief is for. buildBrief does not read it: an agent's notes are added to a built brief by withNotes, from the compiled note index (#note-index). */
   agentType?: string;
   maxChars?: number;
   teamReminder?: boolean;
@@ -447,8 +461,102 @@ export function buildBrief(ctx: LedgerSliceContext, input: BuildBriefInput): Bri
     others: Number(input.others) || 0,
     ...(input.includeDescription && typeof slice.description === 'string' ? { description: slice.description } : {}),
   });
-  const parts: BriefParts = { ledger, obligations: [], situations: [], notes: [], items: [] };
-  return { file: rel, parts, text: composeBrief(parts), meta, slice };
+  const slots = briefSlots(slice.obligations);
+  if (slots.obligations.length === 0 && slots.situations.length === 0) {
+    const parts: BriefParts = { ledger, obligations: [], situations: [], notes: [], items: [] };
+    return { file: rel, parts, text: composeBrief(parts), meta, slice };
+  }
+
+  // The slots share the ledger's budget. The ledger is rendered without the
+  // team reminder, which goes after the slots and is never cut.
+  const budget = Math.min(Math.max(Math.trunc(Number.isFinite(maxChars) && maxChars > 0 ? maxChars : LEDGER_PUSH_DEFAULT_CHARS), MIN_CHARS), MAX_CHARS);
+  const render = (chars: number): { text: string; meta: LedgerPushMeta } =>
+    renderLedgerPush(slice, {
+      owner,
+      purposeFile,
+      maxChars: chars,
+      teamReminder: false,
+      first: input.first === true,
+      channel: input.channel ?? 'edit',
+      others: Number(input.others) || 0,
+      ...(input.includeDescription && typeof slice.description === 'string' ? { description: slice.description } : {}),
+    });
+  const whole = render(budget);
+  const situations = [...slots.situations];
+  // Element 0 is the count line; the items follow.
+  const obligations = [...slots.obligations];
+  let part = whole;
+  for (;;) {
+    const slotText = composeBrief({ ledger: '', obligations, situations, notes: [], items: [] });
+    const room = budget - slotText.length - 1;
+    part = render(Math.max(room, MIN_CHARS));
+    const lostTraps = part.meta.traps < whole.meta.traps || part.meta.checks < whole.meta.checks || part.meta.depTraps < whole.meta.depTraps;
+    if ((room < MIN_CHARS || lostTraps) && situations.length > 0) {
+      situations.pop();
+      continue;
+    }
+    if (room < MIN_CHARS && obligations.length > 1) {
+      obligations.pop();
+      continue;
+    }
+    break;
+  }
+  const parts: BriefParts = { ledger: part.text, obligations, situations, notes: [], items: [] };
+  const body = composeBrief(parts);
+  const text = input.teamReminder === true ? `${body}\n${TEAM_REMINDER}` : body;
+  return {
+    file: rel,
+    parts,
+    text,
+    meta: {
+      ...part.meta,
+      chars: text.length,
+      ...(obligations.some((o) => /^o\d+ /.test(o)) ? { obligations: obligations.filter((o) => /^o\d+ /.test(o)).length } : {}),
+      ...(situations.length > 0 ? { situations: situations.length } : {}),
+    },
+    slice,
+  };
+}
+
+/** Obligations shown in a brief; the count line carries the full number. */
+export const BRIEF_OBLIGATIONS_SHOWN = 6;
+/** Situations shown in a brief, believed sources first. */
+export const BRIEF_SITUATIONS_SHOWN = 3;
+const SITUATION_CHARS = 200;
+/** A way in or an obligation name as it may be shown: printable ASCII, single spaces. */
+const SAFE_TOKEN = /^[\x21-\x7e]+(?: [\x21-\x7e]+)*$/;
+
+/**
+ * The obligations and situations lines for a brief, from the slice's list.
+ * Empty when there is no map (no state is known, and the brief says nothing
+ * about it) or nothing to list. Names must be plain and a situation's text
+ * goes through the same sanitiser as a trap: one that fails is left out.
+ */
+export function briefSlots(list: ObligationList | undefined): { obligations: string[]; situations: string[] } {
+  const out = { obligations: [] as string[], situations: [] as string[] };
+  if (!list || list.map !== 'built' || list.total === 0) return out;
+  const byName = Object.values(list.byName ?? {});
+  out.obligations.push(
+    `${list.total} (${obligationCountsText(list.counts)})` +
+      (byName.length > 0 && safeName(byName[0]) ? `, ${byName[0]} matched by file name` : ''),
+  );
+  let shown = 0;
+  for (const o of list.obligations) {
+    if (shown >= BRIEF_OBLIGATIONS_SHOWN) break;
+    const symbol = safeName(o.symbol);
+    if (!symbol || !SAFE_TOKEN.test(o.name) || (o.via !== undefined && (!SAFE_TOKEN.test(o.via) || o.via.length > 120))) continue;
+    const mediums = o.mediums ?? (o.medium ? [o.medium] : []);
+    out.obligations.push(`${o.id} ${symbol}:${o.name}${o.via ? ` via ${o.via}` : ''}${mediums.length > 0 ? ` (${mediums.join(', ')})` : ''} ${obligationWord(o)}`);
+    shown++;
+  }
+  if (list.total > shown) out.obligations.push(`(+${list.total - shown} more: paradigm_ripple)`);
+  for (const s of list.situations) {
+    if (out.situations.length >= BRIEF_SITUATIONS_SHOWN) break;
+    const ref = safeName(s.ref);
+    const when = cleanItem(s.when, SITUATION_CHARS);
+    if (ref && when) out.situations.push(`Situation ${ref} (${s.source}): ${when}`);
+  }
+  return out;
 }
 
 /** The second output line of the hook verb: fixed words and integers only. */
@@ -456,6 +564,22 @@ export function briefMetaLine(meta: LedgerPushMeta, word = 'ledger-slice-meta'):
   return (
     `${word} slice=${meta.slice} edges=${meta.edges} owner=${meta.owner} traps=${meta.traps} checks=${meta.checks} dropped=${meta.dropped} chars=${meta.chars}` +
     (meta.depTraps > 0 ? ` deptraps=${meta.depTraps}` : '') +
-    (meta.reason ? ` reason=${meta.reason}` : '')
+    (meta.reason ? ` reason=${meta.reason}` : '') +
+    (meta.obligations ? ` obligations=${meta.obligations}` : '') +
+    (meta.situations ? ` situations=${meta.situations}` : '')
   );
+}
+
+/**
+ * A brief with an agent's notes in its `notes` slot: the lines #note-index
+ * chose for this file and agent type (the framing line, each note, the
+ * receipt lines). They follow everything else, as the Read hook appends them,
+ * and have their own budget (1,200 characters, apart from the ledger's). The
+ * compiled per-file brief never holds them: it is the same for every agent
+ * and lives in the repository, and a note may be a person's own text.
+ */
+export function withNotes(brief: Brief, notes: readonly string[]): Brief {
+  if (notes.length === 0) return brief;
+  const text = `${brief.text}\n${notes.join('\n')}`;
+  return { ...brief, parts: { ...brief.parts, notes: [...notes] }, text, meta: { ...brief.meta, chars: text.length } };
 }

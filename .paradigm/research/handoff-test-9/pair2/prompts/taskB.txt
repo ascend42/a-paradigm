@@ -1,0 +1,8 @@
+Record the flags a receipt carries, in src/runs/record.ts.
+
+- `recordRun(log, receipt, meta)` writes one `flag` row to the log for each entry of `receipt.flags`, with the run's id and the flag's code, target and text.
+- The run row gains `flags`: how many flags the receipt carried.
+- `flagsOf(log, runId)` returns the flag rows of one run, oldest first.
+- `recordRun` still returns the run row.
+
+Add tests for it.

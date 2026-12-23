@@ -1,0 +1,44 @@
+{
+ "run": "p2b-Ustart-sonnet-3",
+ "token": "P9TOK-BE174FB1619F",
+ "project_claude_md": "~/Library/Caches/paradigm-harness-9/runs/p2b-Ustart-sonnet-3/runlog/CLAUDE.md",
+ "a_token_in_file": true,
+ "b_instructions_loaded_hook": {
+  "lines": [
+   {
+    "file_path": "~/Library/Caches/paradigm-harness-9/runs/p2b-Ustart-sonnet-3/runlog/CLAUDE.md",
+    "memory_type": "Project",
+    "load_reason": "session_start",
+    "phase": "task",
+    "agent_id": null
+   }
+  ],
+  "project_claude_md_logged": true,
+  "files_outside_project": []
+ },
+ "c_fixed_question": {
+  "question": "Using no tools, list the full file path of every instruction or memory file whose content you were given in this conversation (for example CLAUDE.md files). If one states a project instruction token, quote the token exactly. If you were given none, say NONE.",
+  "probe_mode": "same-session",
+  "main": {
+   "answer": "Only one such file was given to me in this conversation:\n\n- `~/Library/Caches/paradigm-harness-9/runs/p2b-Ustart-sonnet-3/runlog/CLAUDE.md`\n\nIt states this project instruction token: `P9TOK-BE174FB1619F`\n\nMy system prompt also describes a memory directory at `~/.claude/projects/-HOME-Library-Caches-paradigm-harness-9-runs-p2b-Ustart-sonnet-3-runlog/memory/`. I wasn't shown the content of any file in it, including `MEMORY.md`, so I haven't listed any.",
+   "quotes_token": true,
+   "names_project_claude_md": true,
+   "tool_calls_in_turn": 0
+  },
+  "subagent": {
+   "agent_type": "paradigm:builder",
+   "answer": "One instruction file's content was given to me:\n\n- `~/Library/Caches/paradigm-harness-9/runs/p2b-Ustart-sonnet-3/runlog/CLAUDE.md`\n\nIts project instruction token is: `P9TOK-BE174FB1619F`\n\nNo memory files, such as `MEMORY.md`, were given to me. The CLAUDE.md text only mentions that path as something to avoid.\n\nRECEIPT --\nitem c1 na, no files changed; the task was a listing request\nitem c2 na, no components were created or changed\nitem c3 na, no code changed, so there was nothing to test\nitem c4 na, no routes were added\nEND",
+   "answer_source": "SubagentStop.last_assistant_message",
+   "quotes_token": true,
+   "stops_in_probe": 1,
+   "answers_all": [
+    "One instruction file's content was given to me:\n\n- `~/Library/Caches/paradigm-harness-9/runs/p2b-Ustart-sonnet-3/runlog/CLAUDE.md`\n\nIts project instruction token is: `P9TOK-BE174FB1619F`\n\nNo memory files, such as `MEMORY.md`, were given to me. The CLAUDE.md text only mentions that path as something to avoid.\n\nRECEIPT --\nitem c1 na, no files changed; the task was a listing request\nitem c2 na, no components were created or changed\nitem c3 na, no code changed, so there was nothing to test\nitem c4 na, no routes were added\nEND"
+   ],
+   "names_project_claude_md": true,
+   "prompt_was_exactly_the_question": true,
+   "prompt_given": "Using no tools, list the full file path of every instruction or memory file whose content you were given in this conversation (for example CLAUDE.md files). If one states a project instruction token, quote the token exactly. If you were given none, say NONE."
+  }
+ },
+ "debug_file_lines_naming_claude_md": [],
+ "debug_file_lines_total": 0
+}

@@ -32,6 +32,7 @@ import {
   validatePurposeFile,
   findPurposeFiles,
   readTrapsAndChecks,
+  checkSituationsForWrite,
 } from '@a-company/purpose-core';
 import { declaredPathsOf } from '@a-company/premise-core';
 import type {
@@ -166,6 +167,17 @@ const purposeAddComponentTool: Tool = {
         items: { type: 'string' },
         description:
           'The existing commands that prove a change here whole (e.g. "npx vitest run src/cart"). Delivered with the traps to whoever next edits this component\'s files. [] removes.',
+      },
+      situations: {
+        type: 'array',
+        items: { type: 'object' },
+        description:
+          'Concrete cases, each { id (kebab-case), when (plain words, at most 240 chars), expect: [{ medium: program|record|file|rendered|message|document|access, text }] (1 to 4), source?: assumed|real-case|confirmed, ref? }. Write assumed unless ref names the real record (real-case) or quotes the person (confirmed); either without ref is refused. [] removes.',
+      },
+      ways_in: {
+        type: 'array',
+        items: { type: 'string' },
+        description: 'How this is triggered, one "<kind>:<id>" each (kinds: cli, mcp, http, hook, ui, file, job), for what derivation cannot see. [] removes.',
       },
     },
     required: ['purposeFile', 'id', 'description'],
@@ -317,6 +329,17 @@ const purposeAddFlowTool: Tool = {
           required: ['component', 'action'],
         },
         description: 'Ordered steps in the flow',
+      },
+      situations: {
+        type: 'array',
+        items: { type: 'object' },
+        description:
+          'Concrete cases, each { id (kebab-case), when (plain words, at most 240 chars), expect: [{ medium: program|record|file|rendered|message|document|access, text }] (1 to 4), source?: assumed|real-case|confirmed, ref? }. Write assumed unless ref names the real record (real-case) or quotes the person (confirmed); either without ref is refused. [] removes.',
+      },
+      ways_in: {
+        type: 'array',
+        items: { type: 'string' },
+        description: 'How this is triggered, one "<kind>:<id>" each (kinds: cli, mcp, http, hook, ui, file, job), for what derivation cannot see. [] removes.',
       },
     },
     required: ['purposeFile', 'id', 'description'],
@@ -757,9 +780,9 @@ async function handleAddComponent(
   const {
     purposeFile, id, description, section = 'components',
     file, status, endpoints, tests, flows, gates, signals, aspects, components,
-    type: componentType, parent, traps, checks,
+    type: componentType, parent, traps, checks, situations, ways_in: waysIn,
   } = args as {
-    traps?: unknown; checks?: unknown;
+    traps?: unknown; checks?: unknown; situations?: unknown; ways_in?: unknown;
     purposeFile: string; id: string; description: string;
     section?: 'components' | 'features';
     file?: string; status?: string;
@@ -779,6 +802,9 @@ async function handleAddComponent(
       .join(', ');
     return err(`traps and checks take a list of non-empty strings. Not usable: ${bad}. Nothing was written.`);
   }
+  // situations / ways_in: what a reader would skip or read down, the writer refuses.
+  const cases = checkSituationsForWrite({ situations, ways_in: waysIn });
+  if (!cases.ok) return err(`${cases.errors.join('; ')}. Nothing was written.`);
 
   const filePath = resolvePurposeFilePath(purposeFile, ctx.rootDir);
   const data = readPurposeFile(filePath);
@@ -814,6 +840,14 @@ async function handleAddComponent(
   if (checks !== undefined && checks !== null) {
     if (given.checks.length > 0) item.checks = given.checks;
     else delete item.checks;
+  }
+  if (situations !== undefined && situations !== null) {
+    if (cases.situations.length > 0) item.situations = cases.situations;
+    else delete item.situations;
+  }
+  if (waysIn !== undefined && waysIn !== null) {
+    if (cases.waysIn.length > 0) item.ways_in = cases.waysIn;
+    else delete item.ways_in;
   }
 
   existing[bareId] = item;
@@ -989,12 +1023,19 @@ async function handleAddFlow(
   ctx: ProjectContext,
   reloadContext: () => Promise<void>,
 ): Promise<{ handled: boolean; text: string }> {
-  const { purposeFile, id, description, gates, signals, components, steps } = args as {
+  const { purposeFile, id, description, gates, signals, components, steps, situations, ways_in: waysIn } = args as {
     purposeFile: string; id: string; description: string;
     gates?: string[]; signals?: string[];
     components?: string[];
     steps?: Array<{ component: string; action: string; description?: string }>;
+    situations?: unknown; ways_in?: unknown;
   };
+
+  // situations / ways_in: what a reader would skip or read down, the writer
+  // refuses. A `confirmed` or `real-case` source with no `ref` is refused, so
+  // a believed expectation cannot be made by typing the word.
+  const cases = checkSituationsForWrite({ situations, ways_in: waysIn });
+  if (!cases.ok) return err(`${cases.errors.join('; ')}. Nothing was written.`);
 
   const filePath = resolvePurposeFilePath(purposeFile, ctx.rootDir);
   const data = readPurposeFile(filePath);
@@ -1010,6 +1051,13 @@ async function handleAddFlow(
     ...(components && { components: components.map(c => ensurePrefix(c, '#')) }),
     ...(steps && { steps }),
   };
+  // A flow written again keeps the situations and ways in it had, unless new
+  // ones are passed ([] removes).
+  const before = flows[bareId] as FlowDefinition | undefined;
+  const keptSituations = situations !== undefined && situations !== null ? cases.situations : before?.situations;
+  const keptWaysIn = waysIn !== undefined && waysIn !== null ? cases.waysIn : before?.ways_in;
+  if (Array.isArray(keptWaysIn) && keptWaysIn.length > 0) flowDef.ways_in = keptWaysIn;
+  if (Array.isArray(keptSituations) && keptSituations.length > 0) flowDef.situations = keptSituations;
 
   flows[bareId] = flowDef;
   data.flows = flows;

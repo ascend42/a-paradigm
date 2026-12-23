@@ -480,7 +480,8 @@ describe('addNotebookEntry', () => {
 
     const after = new Date().toISOString();
 
-    expect(entry.appliedCount).toBe(0);
+    // 9.0: no counter is written; the record of use is the note-use log
+    expect(entry.appliedCount).toBeUndefined();
     expect(entry.created).toBeTruthy();
     expect(entry.updated).toBeTruthy();
     expect(entry.created).toBe(entry.updated);
@@ -1291,5 +1292,42 @@ describe('external firewall and tier hardening (Aegis review, slice 7)', () => {
     expect(() => addNotebookEntry('../escape', {
       context: 'x', snippet: 'y', provenance: { source: 'manual' }, confidence: 0.5, concepts: ['x'], tags: [],
     }, 'project', projectDir)).toThrow(/Invalid agent id/);
+  });
+});
+
+// ────────────────────────────────────────────────────────
+// 9.0: trigger and context, and the counters that left the entry file
+// ────────────────────────────────────────────────────────
+
+describe('9.0 note shape', () => {
+  it('an 8.x entry (counters, no trigger) loads unchanged and is untriggered: found by search, never given a trigger by a read', () => {
+    const old = { ...makeEntry({ id: 'nb-old', context: 'When the cache is cold', appliedCount: 7 }), lastAppliedAt: '2026-05-01T00:00:00.000Z', appliedAndBrokeCount: 2 };
+    const file = writeProjectNotebook(old as NotebookEntry);
+    const before = fs.readFileSync(file, 'utf8');
+    const [loaded] = loadNotebookEntries('test-agent', projectDir);
+    expect(loaded).toMatchObject({ id: 'nb-old', appliedCount: 7, lastAppliedAt: '2026-05-01T00:00:00.000Z', appliedAndBrokeCount: 2 });
+    expect(loaded.trigger).toBeUndefined();
+    expect(searchNotebooks('test-agent', 'cache is cold', projectDir).map((e) => e.id)).toEqual(['nb-old']);
+    expect(deliverNotebookEntries('test-agent', projectDir, { via: 'tool' }).map((e) => e.id)).toEqual(['nb-old']);
+    expect(fs.readFileSync(file, 'utf8')).toBe(before);
+  });
+
+  it('an entry with a trigger and trigger_derived loads with both; an entry without a counter sorts as 0', () => {
+    writeProjectNotebook({ ...makeEntry({ id: 'nb-new', context: 'When stock is reserved' }), trigger: [{ file: 'src/**/*.ts' }, { situation: 'release' }], trigger_derived: true } as NotebookEntry);
+    const bare = makeEntry({ id: 'nb-bare' }) as Partial<NotebookEntry>;
+    delete bare.appliedCount;
+    writeProjectNotebook(bare as NotebookEntry);
+    const loaded = loadNotebookEntries('test-agent', projectDir);
+    expect(loaded.map((e) => e.id).sort()).toEqual(['nb-bare', 'nb-new']);
+    expect(loaded.find((e) => e.id === 'nb-new')).toMatchObject({ trigger: [{ file: 'src/**/*.ts' }, { situation: 'release' }], trigger_derived: true });
+  });
+
+  it('addNotebookEntry writes none of the three counters, even when a loaded entry carrying them is passed back in', () => {
+    const carried = { ...makeEntry({ context: 'When re-adding', concepts: ['re-add'], appliedCount: 9 }), lastAppliedAt: '2026-05-01T00:00:00.000Z', appliedAndBrokeCount: 4, readFrom: 'project' };
+    const { id: _id, created: _c, updated: _u, ...rest } = carried;
+    const { filePath, entry } = addNotebookEntry('test-agent', rest as never, 'project', projectDir);
+    const text = fs.readFileSync(filePath, 'utf8');
+    for (const key of ['appliedCount', 'lastAppliedAt', 'appliedAndBrokeCount', 'readFrom']) expect(text).not.toContain(key);
+    expect(entry.appliedCount).toBeUndefined();
   });
 });

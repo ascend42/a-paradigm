@@ -195,6 +195,18 @@ function loadEntriesWithPaths(
   return { entries, paths };
 }
 
+/**
+ * An agent's entries as the loader reads them, with the file each came from
+ * (9.0: the note index compiles from this, and the validating writer finds
+ * the file of an entry it revises). Read-only.
+ */
+export function loadNotebookEntriesWithPaths(
+  agentId: string,
+  rootDir: string,
+): { entries: Map<string, NotebookEntry>; paths: Map<string, string> } {
+  return loadEntriesWithPaths(agentId, rootDir);
+}
+
 function applyEntryFilter(
   entries: NotebookEntry[],
   filter?: { concepts?: string[]; tags?: string[] },
@@ -617,7 +629,11 @@ export function addNotebookEntry(
   );
 
   // readFrom is a loader tag, never stored (a caller may pass a loaded entry back in).
-  const { readFrom: _readFrom, ...storable } = entry as typeof entry & { readFrom?: unknown };
+  // The three counters are not written since 9.0: the record of use is the
+  // note-use log (#note-use). A loaded entry passed back in loses them here.
+  const {
+    readFrom: _readFrom, appliedCount: _applied, lastAppliedAt: _lastApplied, appliedAndBrokeCount: _broke, ...storable
+  } = entry as typeof entry & { readFrom?: unknown; appliedCount?: unknown };
   const fullEntry: NotebookEntry = {
     ...storable,
     concepts: normalizedConcepts,
@@ -631,7 +647,6 @@ export function addNotebookEntry(
     // prior read would be garbage. Default to 0.5 (DEFAULT_PRIOR) when a caller
     // gives us nothing to anchor on. No ratchet: latest measurement wins.
     confidence: entry.confidence ?? 0.5,
-    appliedCount: 0,
     created: now,
     updated: now,
   };

@@ -115,6 +115,35 @@ describe('paradigm internal brief and paradigm brief', () => {
   });
 });
 
+describe('`paradigm brief --agent`: the brief with an agent type\'s notes (#note-index)', () => {
+  it('adds the notes that agent gets with its first read of the file, from the compiled note index, and changes nothing', async () => {
+    write('.paradigm/notebooks/builder/nb-builder-sku.yaml', [
+      'id: nb-builder-sku', 'context: When a sku is used as a map key', 'snippet: Normalise it through findProduct first.',
+      'trigger:', '  - file: src/stock/levels.ts', 'provenance: { source: manual }', 'confidence: 0.5', 'concepts: []', 'tags: []',
+      "created: '2026-06-01T00:00:00.000Z'", "updated: '2026-06-01T00:00:00.000Z'", '',
+    ].join('\n'));
+    await rebuildStaticFiles(root);
+    const out: string[] = [];
+    vi.spyOn(process.stdout, 'write').mockImplementation((c: unknown) => { out.push(String(c)); return true; });
+    await briefCommand(['src/stock/levels.ts'], { root, json: true });
+    const plain = (JSON.parse(out.join('')) as { briefs: Array<{ text: string; matchesIndex: boolean }> }).briefs[0];
+    expect(plain.text).not.toContain('nb-builder-sku');
+    out.length = 0;
+    await briefCommand(['src/stock/levels.ts'], { root, json: true, agent: 'paradigm:builder' });
+    const shown = (JSON.parse(out.join('')) as { briefs: Array<{ text: string; chars: number; notes: boolean; matchesIndex: boolean }> }).briefs[0];
+    expect(shown.notes).toBe(true);
+    expect(shown.text.startsWith(`${plain.text}\n[paradigm notes for paradigm:builder] `)).toBe(true);
+    expect(shown.text).toContain('note nb-builder-sku: When a sku is used as a map key\n  Normalise it through findProduct first.');
+    expect(shown.text.endsWith('note nb-builder-sku <applied | na why>')).toBe(true);
+    expect(shown.chars).toBe(shown.text.length);
+    // the stored per-file brief is the agent-free text
+    expect(shown.matchesIndex).toBe(true);
+    out.length = 0;
+    await briefCommand(['src/stock/levels.ts'], { root, json: true, agent: 'Explore' });
+    expect((JSON.parse(out.join('')) as { briefs: Array<{ text: string; notes: boolean }> }).briefs[0]).toMatchObject({ text: plain.text, notes: false });
+  });
+});
+
 describe('the start brief (PreToolUse on Agent)', () => {
   it('finds the files a prompt names: exact paths, an absolute path, path:line, a #component; nothing else', () => {
     const named = (prompt: string): string[] => namedFiles(root, prompt);

@@ -74,6 +74,10 @@ const READ_ONLY_CASES: Case[] = [
   { argv: ['internal', 'brief', '--file', 'src/a.ts'] },
   { argv: ['internal', 'brief', '--file', 'src/a.ts', '--format', 'text', '--agent-type', 'paradigm:builder', '--channel', 'edit', '--description', '--meta'] },
   { argv: ['internal', 'brief', '--file', '../outside.ts'] }, // refused: exit 1, nothing printed
+  { argv: ['internal', 'map'] },
+  { argv: ['internal', 'map', '--json'] },
+  { argv: ['internal', 'map', '--symbol', '#thing'] },
+  { argv: ['internal', 'map', '--file', 'src/a.ts', '--json'] },
   { argv: ['brief', 'src/a.ts'] },
   { argv: ['brief', 'src/a.ts', 'src/missing.ts', '--json', '--description'] },
   { argv: ['relay'] },

@@ -9,7 +9,8 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import * as yaml from 'js-yaml';
-import { parsePurposeContent, parsePurposeFileDetailed, quoteBareSymbolItems, readTrapsAndChecks, serializePurposeFile, type PurposeParseFailure } from './parser.js';
+import { parsePurposeContent, parsePurposeFileDetailed, quoteBareSymbolItems, readTrapsAndChecks, readSituations, readWaysIn, parseWayIn, checkSituationsForWrite, describeSituationIssue, serializePurposeFile, type PurposeParseFailure } from './parser.js';
+import { MEDIUMS, EXPECTATION_SOURCES, WAY_IN_KINDS } from './types.js';
 import { getAllPurposeFiles, extractComponents, extractSignals, extractAspects, extractFlows, extractGates } from './aggregator.js';
 import { PurposeParseCache, parsePurposeFilesCached } from './parse-cache.js';
 
@@ -233,4 +234,196 @@ describe('the converted old-format files parse (strict YAML too)', () => {
       ]).toEqual(expected);
     });
   }
+});
+
+// @keeps guards the tolerant readers for situations and ways_in: every malformed shape is skipped or read down, and reported
+describe('situations and ways_in (9.0): kept as written, read by one tolerant reader', () => {
+  const FLOW = [
+    'flows:',
+    '  profile-edit:',
+    '    description: A signed-in person changes their profile.',
+    "    steps: ['#profile-form', '^profile-owner', '#profile-store', '!profile-updated']",
+    "    ways_in: ['http:PUT /api/profile', 'ui:/settings/profile']",
+    '    situations:',
+    '      - id: late-correction',
+    '        when: A person corrects their date of birth a week after signing up.',
+    '        expect:',
+    '          - { medium: record,  text: The stored date is the corrected one. }',
+    '          - { medium: message, text: "The history line says what changed, from what to what." }',
+    '        source: real-case',
+    '        ref: T-2026-11-02-004',
+    '',
+  ].join('\n');
+
+  it("the spec's example loads, survives the schema, and reads back whole", () => {
+    const r = parsePurposeContent(FLOW);
+    expect(r.errors).toEqual([]);
+    const [flow] = [...extractFlows([{ filePath: '/x/.purpose', data: r.data! }]).values()];
+    expect(readWaysIn(flow.item).waysIn).toEqual(['http:PUT /api/profile', 'ui:/settings/profile']);
+    expect(readSituations(flow.item)).toEqual({
+      situations: [
+        {
+          id: 'late-correction',
+          when: 'A person corrects their date of birth a week after signing up.',
+          expect: [
+            { medium: 'record', text: 'The stored date is the corrected one.' },
+            { medium: 'message', text: 'The history line says what changed, from what to what.' },
+          ],
+          source: 'real-case',
+          ref: 'T-2026-11-02-004',
+        },
+      ],
+      ignored: [],
+    });
+    // Written back, the keys are still there.
+    const again = parsePurposeContent(serializePurposeFile(r.data!)).data!;
+    expect(readSituations((again.flows as Record<string, unknown>)['profile-edit']).situations).toHaveLength(1);
+  });
+
+  it('keeps them on an array-format flow and on a component', () => {
+    const r = parsePurposeContent(
+      [
+        'components:',
+        '  store:',
+        '    description: Stores things.',
+        '    ways_in: job:nightly',
+        '    situations:',
+        '      - { id: empty, when: Nothing is stored yet., expect: [{ medium: record, text: An empty list. }] }',
+        'flows:',
+        '  - name: save',
+        "    steps: ['#store']",
+        '    ways_in: [cli:save]',
+        '    situations:',
+        '      - { id: twice, when: Saved twice., expect: [{ medium: record, text: One record. }] }',
+        '',
+      ].join('\n'),
+    );
+    expect(r.errors).toEqual([]);
+    const pf = [{ filePath: '/x/.purpose', data: r.data! }];
+    const store = extractComponents(pf).get('store')!.item;
+    expect(readWaysIn(store).waysIn).toEqual(['job:nightly']);
+    expect(readSituations(store).situations[0]).toMatchObject({ id: 'empty', source: 'assumed' });
+    const save = extractFlows(pf).get('save')!.item;
+    expect(readWaysIn(save).waysIn).toEqual(['cli:save']);
+    expect(readSituations(save).situations[0].id).toBe('twice');
+  });
+
+  it('an old file with neither key reads as empty, and the schema is not tightened: any shape still loads', () => {
+    const old = parsePurposeContent('flows:\n  a:\n    description: x\ncomponents:\n  c:\n    description: y\n');
+    expect(old.errors).toEqual([]);
+    expect(readSituations((old.data!.flows as Record<string, unknown>).a)).toEqual({ situations: [], ignored: [] });
+    expect(readWaysIn((old.data!.components as Record<string, unknown>).c)).toEqual({ waysIn: [], ignored: [] });
+
+    const odd = parsePurposeContent('flows:\n  a:\n    description: x\n    situations: just a sentence\n    ways_in: { not: a list }\ncomponents:\n  c:\n    description: y\n    situations: 7\n');
+    expect(odd.isYamlValid).toBe(true);
+    expect(odd.errors).toEqual([]);
+    const flow = (odd.data!.flows as Record<string, unknown>).a;
+    expect(readSituations(flow)).toEqual({ situations: [], ignored: [{ issue: 'not-a-list', effect: 'dropped' }] });
+    expect(readWaysIn(flow)).toEqual({ waysIn: [], ignored: [{ issue: 'not-a-list' }] });
+  });
+
+  const ok = { id: 'a-case', when: 'Something happens.', expect: [{ medium: 'record', text: 'It is stored.' }] };
+  const dropped: Array<[string, unknown, string]> = [
+    ['a string member', 'a sentence', 'not-a-mapping'],
+    ['null', null, 'not-a-mapping'],
+    ['no id', { ...ok, id: undefined }, 'bad-id'],
+    ['an id with a capital', { ...ok, id: 'A-case' }, 'bad-id'],
+    ['an id with a space', { ...ok, id: 'a case' }, 'bad-id'],
+    ['an id with a zero-width space', { ...ok, id: 'a\u200b-case' }, 'bad-id'],
+    ['an id over 64 characters', { ...ok, id: 'a'.repeat(65) }, 'bad-id'],
+    ['no when', { ...ok, when: undefined }, 'bad-when'],
+    ['a blank when', { ...ok, when: '   ' }, 'bad-when'],
+    ['a when over 240 characters', { ...ok, when: 'x'.repeat(241) }, 'bad-when'],
+    ['a when with a bidi override', { ...ok, when: 'Something\u202e happens.' }, 'bad-when'],
+    ['no expect', { ...ok, expect: undefined }, 'bad-expect'],
+    ['an empty expect', { ...ok, expect: [] }, 'bad-expect'],
+    ['five expectations', { ...ok, expect: Array(5).fill(ok.expect[0]) }, 'bad-expect'],
+    ['an expectation that is a string', { ...ok, expect: ['It is stored.'] }, 'bad-expect'],
+    ['a medium nobody defined', { ...ok, expect: [{ medium: 'database', text: 'x' }] }, 'bad-expect'],
+    ['an expectation with no text', { ...ok, expect: [{ medium: 'record' }] }, 'bad-expect'],
+  ];
+  it.each(dropped)('drops and reports %s', (_name, member, issue) => {
+    const read = readSituations({ situations: [member, { ...ok, id: 'kept' }] });
+    expect(read.situations.map((s) => s.id)).toEqual(['kept']);
+    expect(read.ignored).toHaveLength(1);
+    expect(read.ignored[0]).toMatchObject({ issue, index: 0, effect: 'dropped' });
+    expect(describeSituationIssue(read.ignored[0])).toMatch(/^situations\[0\]/);
+  });
+
+  const readDown: Array<[string, Record<string, unknown>, string[]]> = [
+    ['confirmed with no ref', { source: 'confirmed' }, ['source-without-ref']],
+    ['real-case with no ref', { source: 'real-case' }, ['source-without-ref']],
+    ['confirmed with a blank ref', { source: 'confirmed', ref: '  ' }, ['bad-ref', 'source-without-ref']],
+    ['confirmed with a ref that is not text', { source: 'confirmed', ref: ['T-1'] }, ['bad-ref', 'source-without-ref']],
+    ['a source nobody defined', { source: 'verified', ref: 'T-1' }, ['unknown-source']],
+    ['a source that is not text', { source: true }, ['unknown-source']],
+  ];
+  it.each(readDown)('reads %s as assumed, and reports it', (_name, extra, issues) => {
+    const read = readSituations({ situations: [{ ...ok, ...extra }] });
+    expect(read.situations).toHaveLength(1);
+    expect(read.situations[0].source).toBe('assumed');
+    expect(read.ignored.map((i) => i.issue)).toEqual(issues);
+    expect(read.ignored.every((i) => i.effect === 'downgraded')).toBe(true);
+  });
+
+  it('believes a source only with what it rests on, and reads an absent source as assumed', () => {
+    const read = readSituations({
+      situations: [
+        { ...ok, id: 'one', source: 'confirmed', ref: 'Founder, 2026-12-23: "the stored date is the corrected one"' },
+        { ...ok, id: 'two', source: 'real-case', ref: 'T-2026-11-02-004' },
+        { ...ok, id: 'three' },
+        { ...ok, id: 'four', source: 'assumed', ref: 'a guess, noted' },
+        { ...ok, id: 'one' },
+      ],
+    });
+    expect(read.situations.map((s) => [s.id, s.source])).toEqual([['one', 'confirmed'], ['two', 'real-case'], ['three', 'assumed'], ['four', 'assumed']]);
+    expect(read.ignored).toEqual([{ issue: 'duplicate-id', index: 4, id: 'one', effect: 'dropped' }]);
+  });
+
+  it('never throws, whatever it is handed', () => {
+    for (const item of [null, undefined, 3, 'x', [], { situations: null }, { situations: [[]] }, { situations: [{ id: {}, when: [], expect: {} }] }, { ways_in: [null, 3, {}] }]) {
+      expect(() => readSituations(item)).not.toThrow();
+      expect(() => readWaysIn(item)).not.toThrow();
+    }
+  });
+
+  const ways: Array<[unknown, string | null]> = [
+    ['http:PUT /api/profile', 'http:PUT /api/profile'],
+    ['  cli:reindex  ', 'cli:reindex'],
+    ['http:PUT   /api/x', 'http:PUT /api/x'],
+    ['hook:PreToolUse(Edit|Write)', 'hook:PreToolUse(Edit|Write)'],
+    ['ui:/settings/profile', 'ui:/settings/profile'],
+    ['/settings/profile', null],
+    ['ftp:x', null],
+    ['cli:', null],
+    [':x', null],
+    ['cli:re\u200bindex', null],
+    [`cli:${'x'.repeat(200)}`, null],
+    [7, null],
+  ];
+  it.each(ways)('a way in %j reads %j', (value, expected) => {
+    expect(parseWayIn(value)?.text ?? null).toBe(expected);
+  });
+
+  it('reads ways_in as a list, reports what is not one, and drops a repeat', () => {
+    expect(readWaysIn({ ways_in: ['cli:a', 'nope', 'cli:a', 'job:b'] })).toEqual({
+      waysIn: ['cli:a', 'job:b'],
+      ignored: [{ issue: 'bad-entry', index: 1 }, { issue: 'duplicate', index: 2 }],
+    });
+  });
+
+  it('the writer refuses what the reader would skip or read down', () => {
+    expect(checkSituationsForWrite({ situations: [ok], ways_in: ['cli:a'] })).toEqual({ ok: true, situations: [{ ...ok, source: 'assumed' }], waysIn: ['cli:a'] });
+    expect(checkSituationsForWrite({})).toEqual({ ok: true, situations: [], waysIn: [] });
+    const minted = checkSituationsForWrite({ situations: [{ ...ok, source: 'confirmed' }] });
+    expect(minted.ok).toBe(false);
+    expect(minted.ok === false && minted.errors.join(' ')).toMatch(/source confirmed or real-case needs ref/);
+    expect(checkSituationsForWrite({ ways_in: ['nope'] }).ok).toBe(false);
+  });
+
+  it('the vocabularies are the closed lists of the spec', () => {
+    expect([...MEDIUMS]).toEqual(['program', 'record', 'file', 'rendered', 'message', 'document', 'access']);
+    expect([...EXPECTATION_SOURCES]).toEqual(['confirmed', 'real-case', 'assumed']);
+    expect([...WAY_IN_KINDS]).toEqual(['cli', 'mcp', 'http', 'hook', 'ui', 'file', 'job']);
+  });
 });

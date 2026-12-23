@@ -28,7 +28,11 @@ import {
 import { isStrictMode } from '../utils/strict-mode.js';
 import { log } from '../utils/mcp-logger.js';
 import { rebuildImportEdges } from '../utils/import-edges-store.js';
+import { rebuildWorkMap } from '../utils/work-map-store.js';
+import type { MapStats } from '@a-company/premise-core';
 import { compileBriefIndex, type BriefIndexBuild } from '../utils/brief-index.js';
+import { compileNoteIndex, type NoteIndexBuild } from '../utils/note-index.js';
+import { runUpkeepPass } from '../utils/upkeep.js';
 import {
   checkIntegrity,
   checkComponentAnchors,
@@ -138,6 +142,26 @@ export function summarizeRebuild(result: RebuildResult): Record<string, unknown>
         ms: result.importEdgeStats.ms,
       },
     } : {}),
+    ...(result.workMapStats ? {
+      workMap: {
+        files: result.workMapStats.files,
+        ownedByComponent: result.workMapStats.owners.explicit + result.workMapStats.owners.derivedName,
+        waysIn: result.workMapStats.waysIn.derived,
+        obligations: result.workMapStats.obligations.total,
+        tagged: result.workMapStats.obligations.verifies + result.workMapStats.obligations.preserves,
+        invalidTags: result.workMapStats.tags.invalid,
+        ms: result.workMapStats.ms,
+      },
+    } : {}),
+    ...(result.noteIndexStats ? {
+      noteIndex: {
+        compiled: result.noteIndexStats.compiled,
+        untriggered: result.noteIndexStats.untriggered,
+        dropped: result.noteIndexStats.dropped,
+        files: result.noteIndexStats.fileEntries,
+        ms: result.noteIndexStats.ms,
+      },
+    } : {}),
     ...(result.briefIndexStats ? {
       briefIndex: {
         entries: result.briefIndexStats.entries,
@@ -220,8 +244,12 @@ export interface RebuildResult {
   personaCount?: number;
   /** #import-edges scan written to .paradigm/import-edges.json; `reread` is the files read this run. */
   importEdgeStats?: { files: number; imports: number; resolved: number; unresolved: number; external: number; ms: number; reread: number };
+  /** #work-map: ownership, ways in and the check map, written to .paradigm/map.json. */
+  workMapStats?: MapStats;
   /** #brief-index: the compiled briefs the Read hook looks up, written to .paradigm/.brief/. */
   briefIndexStats?: BriefIndexBuild;
+  /** #note-index: the compiled trigger index of the roster agents' notes, written to the machine home. */
+  noteIndexStats?: NoteIndexBuild;
   aspectGraphStats?: {
     aspects: number;
     anchors: number;
@@ -349,6 +377,19 @@ export async function rebuildStaticFiles(
     });
   }
 
+  // 4b'. The work map (#work-map): who owns which file, the ways in, and the
+  //      tags test files carry, held against the obligations each symbol has.
+  //      Before the brief index, whose briefs read it. Non-fatal.
+  let workMapStats: RebuildResult['workMapStats'];
+  try {
+    workMapStats = rebuildWorkMap({ rootDir, aggregation }, importEdgeFiles).stats;
+    filesWritten.push('.paradigm/map.json');
+  } catch (e) {
+    log.component('#reindex').warn('The work map could not be built; obligations read as unknown', {
+      error: (e as Error)?.message ?? String(e),
+    });
+  }
+
   // 4c. The compiled brief index (#brief-index): every source file's brief,
   //     rendered once from the ledger and the scan above, for the Read hook
   //     (which starts no process and so cannot render one). Non-fatal.
@@ -361,6 +402,23 @@ export async function rebuildStaticFiles(
     filesWritten.push('.paradigm/.brief/index');
   } catch (e) {
     log.component('#reindex').warn('The brief index could not be compiled; the Read hook stays silent', {
+      error: (e as Error)?.message ?? String(e),
+    });
+  }
+
+  // 4d. Notes (#note-index, #upkeep): the roster agents' triggered notes,
+  //     compiled into the machine home for the Read and SubagentStart hooks
+  //     (never into the repository: a user-home note is a person's own text),
+  //     then the upkeep pass: the note-use log reduced to note-stats.json and
+  //     the quiet list, and new proposals queued. No entry file is written.
+  //     The order of earned notes reads the stats of the previous pass. Non-fatal.
+  let noteIndexStats: RebuildResult['noteIndexStats'];
+  try {
+    const noteCtx = { rootDir, index: ctx?.index ?? buildSymbolIndex(aggregation), aggregation };
+    noteIndexStats = compileNoteIndex(noteCtx);
+    runUpkeepPass(rootDir, { index: noteCtx.index });
+  } catch (e) {
+    log.component('#reindex').warn('The note index could not be compiled; the hooks deliver no notes', {
       error: (e as Error)?.message ?? String(e),
     });
   }
@@ -568,7 +626,9 @@ export async function rebuildStaticFiles(
     ...(crossFileIssues !== undefined ? { crossFileIssues } : {}),
     ...(purposeParseFailures.length > 0 ? { purposeParseFailures } : {}),
     ...(importEdgeStats ? { importEdgeStats } : {}),
+    ...(workMapStats ? { workMapStats } : {}),
     ...(briefIndexStats ? { briefIndexStats } : {}),
+    ...(noteIndexStats ? { noteIndexStats } : {}),
   };
 }
 

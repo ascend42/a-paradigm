@@ -233,3 +233,6 @@ packages/warpline/probe-*/
 
 # #audit-shipped: tsup inline records (scripts/record-bundle-inputs.mjs)
 .bundle-inputs/
+
+# vitest reporter output (holds absolute paths)
+.vitest/

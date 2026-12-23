@@ -260,6 +260,11 @@ export function listLearningStores(rootDir: string, opts: LearningStoreOptions =
       count: () => countJsonl(ev('note-use.jsonl')) },
     { id: 'flags', class: 'pipeline', path: ev('flags.jsonl'), scope: 'project', owner: '#relay',
       count: () => countJsonl(ev('flags.jsonl')) },
+    // Paradigm 9.0 notes: deliveries (machine) and the upkeep queue (user).
+    { id: 'note-deliveries', class: 'pipeline', path: ev('note-deliveries.jsonl'), scope: 'project', owner: '#note-index',
+      count: () => countJsonl(ev('note-deliveries.jsonl')) },
+    { id: 'upkeep-queue', class: 'pipeline', path: ev('upkeep-queue.jsonl'), scope: 'project', owner: '#upkeep',
+      count: () => countJsonl(ev('upkeep-queue.jsonl')) },
 
     // ── policy (D3: habits are hook policy, not a learning store) ──
     { id: 'habits', class: 'policy', path: p('habits'), scope: 'project', owner: '#habits',
@@ -309,10 +314,10 @@ export type LearningArtifact =
   // user by default
   | 'journals' | 'verdicts' | 'provisional-mined' | 'nominations' | 'debates'
   | 'promotion-decisions' | 'estimate-actuals' | 'learned-token-estimates'
-  | 'note-use' | 'flags'
+  | 'note-use' | 'flags' | 'upkeep-queue'
   // machine by default
   | 'hook-timings' | 'settlement-liveness' | 'postflight-liveness' | 'team-funnel' | 'compliance-history'
-  | 'agent-runs';
+  | 'agent-runs' | 'note-deliveries' | 'note-stats';
 
 interface ArtifactSpec {
   defaultHome: LearningHome;
@@ -362,6 +367,14 @@ export const ARTIFACTS: Readonly<Record<LearningArtifact, ArtifactSpec>> = {
   'agent-runs': { defaultHome: 'machine', rel: ['events', 'agent-runs.jsonl'] },
   'note-use': { defaultHome: 'user', rel: ['events', 'note-use.jsonl'] },
   'flags': { defaultHome: 'user', rel: ['events', 'flags.jsonl'] },
+  // Paradigm 9.0 notes (#note-index, #note-use, #upkeep). note-deliveries is
+  // written by the hooks at the moment a note is handed over and carries the
+  // session id, so it is machine-only. note-stats is the reducer's derived
+  // file. upkeep-queue holds proposals and rulings about a person's notes:
+  // user home, per repo.
+  'note-deliveries': { defaultHome: 'machine', rel: ['events', 'note-deliveries.jsonl'] },
+  'note-stats': { defaultHome: 'machine', rel: ['note-stats.json'] },
+  'upkeep-queue': { defaultHome: 'user', rel: ['events', 'upkeep-queue.jsonl'] },
 };
 
 /** Registry row id → artifact, for the `home` column of listLearningStores. */
@@ -375,6 +388,7 @@ const REGISTRY_ARTIFACT: Record<string, LearningArtifact> = {
   'overrides': 'overrides', 'provisional-mined': 'provisional-mined', 'estimate-actuals': 'estimate-actuals',
   'team-funnel': 'team-funnel', 'compliance-history': 'compliance-history',
   'agent-runs': 'agent-runs', 'note-use': 'note-use', 'flags': 'flags',
+  'note-deliveries': 'note-deliveries', 'upkeep-queue': 'upkeep-queue',
 };
 
 export function isLearningHome(v: unknown): v is LearningHome {

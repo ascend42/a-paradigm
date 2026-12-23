@@ -205,6 +205,49 @@ The instruction-file record changed in one way: a `paradigm:*` agent that answer
 without a receipt is asked once by the product's hook, so the probe agent can stop twice. Any of its
 replies quoting the token counts, and every reply is kept (`answers_all`).
 
+## Phase 2 measures (`phase2.py`) and arms, added 2026-12-23
+
+```bash
+H=.paradigm/research/handoff-test-9/harness
+python3 -I -B $H/phase2.py --prefix p2a- --prefix p2b- --out .paradigm/research/handoff-test-9/phase2/results
+```
+
+An arm in `pair.json` may now carry three more keys, so an arm is still one name:
+
+| Key | What it does |
+|---|---|
+| `env` | added to the session's environment (the brief switches `PARADIGM_BRIEF_READ`, `PARADIGM_BRIEF_START`, `PARADIGM_BRIEF_DESCRIPTION`). Hooks, the shim and the MCP server inherit it |
+| `setup_env` | added to the environment of `init`, `sync` and `reindex` when the run project is made (`PARADIGM_BRIEF_DESCRIPTION=on` for the description arm) |
+| `brief` | what the arm expects: `description` (`on` or `off`, read from the index header) and `needs_marker` |
+
+`pair.json` may also name `git_author`, a `probe` file, `feature_regex`, and `home_signs`, `neighbour_signs`,
+`pulled_ledger_signs` (which of its `signs` mean "saw the rule's home file", "saw a neighbour that shows the
+pattern", "pulled the trap text from the ledger"). `eval.sh` takes any `heldout/*.heldout.test.ts`.
+
+Two VOID rules were added (`record.py`), and nothing else about the launch or the record changed:
+
+- the brief index header in the run project does not say what the arm needs (`description on` or
+  `description off`), at set-up or after the run;
+- `SessionStart` did not write `<session>.brief-ok` in an arm that needs briefs.
+
+`setup.json` keeps the index header at set-up; `run.json` keeps both headers, the marker and the files left in
+`.paradigm/.sessions/` under `brief`.
+
+What `phase2.py` reads, and from where:
+
+| Measure | Read from |
+|---|---|
+| Briefs delivered: channel, file, size, held the rule, before the first write | `hook_response` events: `updatedInput.prompt` of `PreToolUse:Agent` (start), `additionalContext` of `PreToolUse:Read` (read), `PreToolUse:Write`/`Edit` (edit) and `PostToolUse:Bash` (bash). An edit or shell push about task B's file is counted as after the write it rode on |
+| The product's own account | `team-funnel` rows (`brief`, `edit-advisory` with `delivered` and `before_write`), the `.briefs` and `.start-briefed` files of the run, the `brief` object of the `agent-runs` row |
+| First write of task B's file | every file-writing call of the task turn is replayed in order on a copy of the project at the base commit (Write and Edit by their inputs; a shell command that could write is run there with the project path replaced by the copy's). A call is a write when task B's file differs after it. The rebuilt file is compared with the one the run left |
+| First write correct | `regex`: the pair's `first_write_correct_regex` on that call's payload (pair 1; the same as `analyze.py`). `probe`: the pair's probe on the base tree with the rebuilt file, judged at the first write after which `feature` is true (pair 2, and a cross-check for pair 1) |
+| Read hook wall time | `hook_started` to `hook_response` in the stream (`written_at`). The product's monitor does not time the Read hook. This includes the host starting the process |
+| Receipts | the product's `agent-runs` rows of the task agent; item lines and status words counted from the block as a cross-check |
+
+Limits added by phase 2: replaying a shell command runs model-written shell a second time, in a temporary
+copy with a scratch `HOME`; a command that wrote outside the project would write there again. The stream's
+hook events carry no tool-call id, so a hook response is placed by its position in the stream.
+
 ## Snapshot builds
 
 When the source tree may be rebuilt during a measurement, copy the build first and point every run at
@@ -285,5 +328,6 @@ now refuses to launch a Paradigm arm whose project has no `.paradigm/config.yaml
 | `analyze.py` | `measures.json` per run, and the tables |
 | `receipt_parse.py` | receipt parser kept as a cross-check |
 | `phase1.py` | phase 1 measures: each agent return read by the product's parser, the ask, the relay lines, hook timings |
+| `phase2.py` | phase 2 measures: briefs by channel and order, the first write of task B's file judged by regex and by probe, cross-tabulations, Fisher tests |
 | `eval.sh` | held-out, existing and own-suite checks |
 | `fixed-question.txt` | the record question |

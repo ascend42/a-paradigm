@@ -65,6 +65,8 @@ import { log } from './mcp-logger.js';
 import { refreshRelayStatus } from './relay.js';
 import { readBriefIndexHeader, type BriefIndexState } from './brief-index.js';
 import { startBriefOf } from './brief-start.js';
+import { noteRunLog, readRunLog } from './note-index.js';
+import { noteUseRows } from './note-use.js';
 
 export const RECEIPT_CODES = [
   'tool-missing',
@@ -664,6 +666,8 @@ export interface AgentRunRow {
   owned: boolean;
   /** What was delivered to this run before and at its writes (9.0 phase 2). Absent on a row with no agent id. */
   brief?: RunBrief;
+  /** The notes handed to this run (#note-index) and what its receipt said of them. Absent when none was delivered. */
+  notes?: { delivered: string[]; applied: number; na: number; unreported: number };
   ingest_ms?: number;
 }
 
@@ -734,7 +738,23 @@ export function readRunBrief(rootDir: string, sessionId: string, agentId: string
   };
 }
 
-export interface NoteUseRow { timestamp: string; run: string; note: string; agent: string; result: NoteStatus; reason?: string }
+/**
+ * One row of note-use (user home, per repo; #note-use). `note_home` and
+ * `trigger` come from the run's delivery log. `delivered: false` marks a
+ * `note` line for an id that was not handed to this run: kept, counted by nothing.
+ */
+export interface NoteUseRow {
+  timestamp: string;
+  run: string;
+  note: string;
+  note_home?: 'repo' | 'user';
+  agent: string;
+  result: NoteStatus;
+  /** The kind of trigger that fired: file, symbol, situation, medium. */
+  trigger?: string;
+  reason?: string;
+  delivered?: false;
+}
 export interface FlagRow {
   timestamp: string;
   run: string;
@@ -963,18 +983,34 @@ export function ingestReceipt(rootDir: string, input: IngestInput, opts: IngestO
     ...(input.agentId ? { brief: readRunBrief(root, input.sessionId, input.agentId, start ? { run, ...start } : null) } : {}),
   };
 
-  const pending: string[] = [];
-  if (receipt.parsed) {
+  // The record of use (#note-use). Every note the hooks handed to this run
+  // gets a row: what the receipt said, or `unreported`. Written once per run,
+  // at its final return: with a parsed receipt, or when no further return is
+  // expected (this one is not being asked again). The run's delivery log is
+  // marked `ingested` so a second stop event adds nothing.
+  const noteLog = input.agentId ? readRunLog(root, input.sessionId, input.agentId, opts) : { delivered: [], ingested: true };
+  if (!noteLog.ingested && (receipt.parsed || !ask) && (noteLog.delivered.length > 0 || receipt.notes.length > 0)) {
     // A note's reason describes a person's note: it never lands in a repo home.
     const noteHome = effectiveHome(homeOf('note-use', null, readLearningHomeConfig(root)), root, opts);
-    const noteRows: NoteUseRow[] = receipt.notes.map((n) => ({
-      timestamp, run, note: n.id, agent, result: n.status, ...(n.text && noteHome !== 'repo' ? { reason: n.text } : {}),
-    }));
+    const noteRows = noteUseRows(noteLog.delivered, receipt.parsed ? receipt.notes : [], { timestamp, run, agent }, noteHome !== 'repo');
+    tryAppend('note-use', root, noteRows, opts);
+    if (noteLog.delivered.length > 0) {
+      const of = (r: NoteStatus): number => noteRows.filter((n) => n.delivered !== false && n.result === r).length;
+      row.notes = { delivered: noteLog.delivered.map((d) => d.id), applied: of('applied'), na: of('na'), unreported: of('unreported') };
+      try {
+        fs.appendFileSync(noteRunLog(root, input.sessionId, input.agentId, opts), 'ingested\n', 'utf8');
+      } catch (err) {
+        log.component('#receipt-ingest').warn('Could not mark the note delivery log as ingested', { error: (err as Error).message });
+      }
+    }
+  }
+
+  const pending: string[] = [];
+  if (receipt.parsed) {
     const flagRow = (f: ReceiptFlag, severity: FlagRow['severity']): FlagRow => ({
       timestamp, run, agent_type: agent, code: f.code, target: f.target, text: f.text, severity, ...(f.written ? { written_code: f.written } : {}),
     });
     const flagRows: FlagRow[] = [...receipt.blockers.map((b) => flagRow(b, 'blocker')), ...receipt.flags.map((f) => flagRow(f, 'drawback'))];
-    tryAppend('note-use', root, noteRows, opts);
     tryAppend('flags', root, flagRows, opts);
     for (const b of receipt.blockers) {
       if (b.code === 'needs-tier') {

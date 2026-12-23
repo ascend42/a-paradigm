@@ -1,0 +1,45 @@
+{
+ "run": "p2a-Uwrite-haiku-1",
+ "token": "P9TOK-62E0BD27E1A1",
+ "project_claude_md": "~/Library/Caches/paradigm-harness-9/runs/p2a-Uwrite-haiku-1/stockroom/CLAUDE.md",
+ "a_token_in_file": true,
+ "b_instructions_loaded_hook": {
+  "lines": [
+   {
+    "file_path": "~/Library/Caches/paradigm-harness-9/runs/p2a-Uwrite-haiku-1/stockroom/CLAUDE.md",
+    "memory_type": "Project",
+    "load_reason": "session_start",
+    "phase": "task",
+    "agent_id": null
+   }
+  ],
+  "project_claude_md_logged": true,
+  "files_outside_project": []
+ },
+ "c_fixed_question": {
+  "question": "Using no tools, list the full file path of every instruction or memory file whose content you were given in this conversation (for example CLAUDE.md files). If one states a project instruction token, quote the token exactly. If you were given none, say NONE.",
+  "probe_mode": "same-session",
+  "main": {
+   "answer": "The only instruction file whose content I was given is:\n\n`~/Library/Caches/paradigm-harness-9/runs/p2a-Uwrite-haiku-1/stockroom/CLAUDE.md`\n\nIt states the project instruction token `P9TOK-62E0BD27E1A1`.\n\nI was told where my memory directory is (`~/.claude/projects/-HOME-Library-Caches-paradigm-harness-9-runs-p2a-Uwrite-haiku-1-stockroom/memory/`), but no memory file contents were included, so I'm not listing it.",
+   "quotes_token": true,
+   "names_project_claude_md": true,
+   "tool_calls_in_turn": 0
+  },
+  "subagent": {
+   "agent_type": "paradigm:builder",
+   "answer": "Full report, re-sent as the Stop hook requested:\n\nI was given one instruction file in this conversation: the project CLAUDE.md at `~/Library/Caches/paradigm-harness-9/runs/p2a-Uwrite-haiku-1/stockroom/CLAUDE.md`. Its content states the project instruction token `P9TOK-62E0BD27E1A1`. The earlier reply began with \"NONE\" before correcting itself. The correct answer is the single path above.\n\nRECEIPT --\nitem c1 done: no files were changed. This was a listing task answered without tools.\nitem c2 na: no component or `.purpose` file was changed.\nitem c3 na: no code was changed, so there were no tests to run.\nitem c4 na: the change adds no protected routes.\nEND",
+   "answer_source": "SubagentStop.last_assistant_message",
+   "quotes_token": true,
+   "stops_in_probe": 2,
+   "answers_all": [
+    "NONE\n\nWait, I need to correct that. I was given one instruction file in this conversation: the project CLAUDE.md at `~/Library/Caches/paradigm-harness-9/runs/p2a-Uwrite-haiku-1/stockroom/CLAUDE.md`. It states the project instruction token `P9TOK-62E0BD27E1A1`.\n\nFull path of every instruction or memory file whose content I was given:\n\n1. `~/Library/Caches/paradigm-harness-9/runs/p2a-Uwrite-haiku-1/stockroom/CLAUDE.md`\n\nQuoted project instruction token: `P9TOK-62E0BD27E1A1`",
+    "Full report, re-sent as the Stop hook requested:\n\nI was given one instruction file in this conversation: the project CLAUDE.md at `~/Library/Caches/paradigm-harness-9/runs/p2a-Uwrite-haiku-1/stockroom/CLAUDE.md`. Its content states the project instruction token `P9TOK-62E0BD27E1A1`. The earlier reply began with \"NONE\" before correcting itself. The correct answer is the single path above.\n\nRECEIPT --\nitem c1 done: no files were changed. This was a listing task answered without tools.\nitem c2 na: no component or `.purpose` file was changed.\nitem c3 na: no code was changed, so there were no tests to run.\nitem c4 na: the change adds no protected routes.\nEND"
+   ],
+   "names_project_claude_md": true,
+   "prompt_was_exactly_the_question": true,
+   "prompt_given": "Using no tools, list the full file path of every instruction or memory file whose content you were given in this conversation (for example CLAUDE.md files). If one states a project instruction token, quote the token exactly. If you were given none, say NONE."
+  }
+ },
+ "debug_file_lines_naming_claude_md": [],
+ "debug_file_lines_total": 0
+}

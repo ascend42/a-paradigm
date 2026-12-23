@@ -13,9 +13,10 @@ import { sanitizeForPrompt } from '../utils/agent-loader.js';
 import {
   deliverNotebookEntries,
   loadExternalNotebookEntries,
-  addNotebookEntry,
   promoteFromLore,
 } from '../utils/notebook-loader.js';
+import { NoteWriteError, writeNote } from '../utils/note-triggers.js';
+import { listProjectFiles } from '../utils/project-files.js';
 import type { NotebookEntry } from '../types/notebooks.js';
 
 /** The longest `context` an `include_external` result carries. */
@@ -71,7 +72,7 @@ export function getNotebookToolsList() {
     {
       name: 'paradigm_notebook_add',
       description:
-        'Add a new entry to an agent\'s notebook. Use for curated, reusable snippets that should be available across sessions. ~100 tokens.',
+        'Add a note to an agent\'s notebook. Give it a trigger to have it handed to that agent at the right moment: a file glob, a symbol, a medium or a work situation. Every trigger item is checked against this repository; the answer says what each matched, and a trigger that matches nothing is refused and nothing is written. Without a trigger the note is only found by search. ~150 tokens.',
       inputSchema: {
         type: 'object',
         properties: {
@@ -81,7 +82,12 @@ export function getNotebookToolsList() {
           },
           context: {
             type: 'string',
-            description: 'When to apply this snippet — the retrieval context',
+            description: 'When the note applies, in one line the agent can judge (120 characters or less when the note has a trigger). Not the trigger: the trigger is matched by the machine, this line is read by the agent.',
+          },
+          trigger: {
+            type: 'array',
+            items: { type: 'string' },
+            description: 'When to hand the note over, any of: "file:<glob from the repo root>" (e.g. file:packages/api/src/**/*.ts), "symbol:<#component or $flow>", "medium:<program|record|file|rendered|message|document|access>", "situation:<release|dependency-change|schema-change|new-way-in|test-prune|migration, or a recorded case $flow/case-id>". file and symbol notes arrive with the first read of a matching file; medium and situation notes when the agent starts.',
           },
           snippet: {
             type: 'string',
@@ -238,20 +244,32 @@ export async function handleNotebookTool(
       const publishableArg = args.publishable as boolean | undefined;
       const scopeArg = args.scope as NotebookEntry['scope'] | undefined;
 
-      const entryData: Parameters<typeof addNotebookEntry>[1] = {
-        context,
-        snippet,
-        provenance: { source: 'manual', createdBy: agentId },
-        confidence,
-        concepts,
-        tags,
-        ...(scopeArg ? { scope: scopeArg } : {}),
-        ...(publishableArg !== undefined ? { publishable: publishableArg } : {}),
-        ...(parentId ? { parentId } : {}),
-        ...(lineageType ? { lineageType } : {}),
-      };
-
-      const result = addNotebookEntry(agentId, entryData, scope, ctx.rootDir);
+      // The one writer (#note-triggers): validates the trigger, says what it matched, refuses otherwise.
+      let result: ReturnType<typeof writeNote>;
+      try {
+        result = writeNote({
+          agentId,
+          context,
+          snippet,
+          provenance: { source: 'manual', createdBy: agentId },
+          confidence,
+          concepts,
+          tags,
+          scope,
+          ...(args.trigger !== undefined ? { trigger: args.trigger } : {}),
+          // `scope` doubles as the home argument (global | project); only a publish scope is stored as one.
+          ...(scopeArg === 'generalizable' || scopeArg === 'project-specific' || scopeArg === 'platform-specific' ? { publishScope: scopeArg } : {}),
+          ...(publishableArg !== undefined ? { publishable: publishableArg } : {}),
+          ...(parentId ? { parentId } : {}),
+          ...(lineageType ? { lineageType } : {}),
+        }, { rootDir: ctx.rootDir, index: ctx.index, files: args.trigger !== undefined ? listProjectFiles(ctx.rootDir).files : [] });
+      } catch (err) {
+        if (!(err instanceof NoteWriteError)) throw err;
+        return {
+          handled: true,
+          text: JSON.stringify({ action: 'notebook_add', written: false, error: err.message, trigger: err.lines }, null, 2),
+        };
+      }
 
       return {
         handled: true,
@@ -262,6 +280,7 @@ export async function handleNotebookTool(
           scope,
           filePath: result.filePath,
           concepts: result.entry.concepts,
+          trigger: result.lines,
           ...(parentId ? { parentId } : {}),
           ...(lineageType ? { lineageType } : {}),
         }, null, 2),

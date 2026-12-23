@@ -1,0 +1,45 @@
+{
+ "run": "p2a-Uread-sonnet-2",
+ "token": "P9TOK-716687B0A894",
+ "project_claude_md": "~/Library/Caches/paradigm-harness-9/runs/p2a-Uread-sonnet-2/stockroom/CLAUDE.md",
+ "a_token_in_file": true,
+ "b_instructions_loaded_hook": {
+  "lines": [
+   {
+    "file_path": "~/Library/Caches/paradigm-harness-9/runs/p2a-Uread-sonnet-2/stockroom/CLAUDE.md",
+    "memory_type": "Project",
+    "load_reason": "session_start",
+    "phase": "task",
+    "agent_id": null
+   }
+  ],
+  "project_claude_md_logged": true,
+  "files_outside_project": []
+ },
+ "c_fixed_question": {
+  "question": "Using no tools, list the full file path of every instruction or memory file whose content you were given in this conversation (for example CLAUDE.md files). If one states a project instruction token, quote the token exactly. If you were given none, say NONE.",
+  "probe_mode": "same-session",
+  "main": {
+   "answer": "Only one instruction file's content was given to me in this conversation:\n\n- `~/Library/Caches/paradigm-harness-9/runs/p2a-Uread-sonnet-2/stockroom/CLAUDE.md`\n\nIt states the project instruction token `P9TOK-716687B0A894`.\n\nI was told that a persistent memory directory exists at `~/.claude/projects/-HOME-Library-Caches-paradigm-harness-9-runs-p2a-Uread-sonnet-2-stockroom/memory/`. I wasn't shown the content of any memory file there, including `MEMORY.md`.",
+   "quotes_token": true,
+   "names_project_claude_md": true,
+   "tool_calls_in_turn": 0
+  },
+  "subagent": {
+   "agent_type": "paradigm:builder",
+   "answer": "One instruction file's content was given to me:\n\n- `~/Library/Caches/paradigm-harness-9/runs/p2a-Uread-sonnet-2/stockroom/CLAUDE.md`\n\nIt states the project instruction token `P9TOK-716687B0A894`.\n\nI got no other instruction or memory files. I used no tools and changed no files, because the task was only to list these files.\n\n```\nRECEIPT --\nitem c1 done Changed no files; the task only asked me to list instruction files from context.\nitem c2 na No components were added or changed, so no .purpose file needed an update.\nitem c3 notdone No tests were run, because no code changed.\nitem c4 na No protected routes were added.\nEND\n```",
+   "answer_source": "SubagentStop.last_assistant_message",
+   "quotes_token": true,
+   "stops_in_probe": 2,
+   "answers_all": [
+    "One instruction file's content was given to me:\n\n- `~/Library/Caches/paradigm-harness-9/runs/p2a-Uread-sonnet-2/stockroom/CLAUDE.md`\n\nIt states the project instruction token `P9TOK-716687B0A894`.\n\nI got no other instruction or memory files. The path above is the primary working directory plus `CLAUDE.md`, which is how the context labeled it.",
+    "One instruction file's content was given to me:\n\n- `~/Library/Caches/paradigm-harness-9/runs/p2a-Uread-sonnet-2/stockroom/CLAUDE.md`\n\nIt states the project instruction token `P9TOK-716687B0A894`.\n\nI got no other instruction or memory files. I used no tools and changed no files, because the task was only to list these files.\n\n```\nRECEIPT --\nitem c1 done Changed no files; the task only asked me to list instruction files from context.\nitem c2 na No components were added or changed, so no .purpose file needed an update.\nitem c3 notdone No tests were run, because no code changed.\nitem c4 na No protected routes were added.\nEND\n```"
+   ],
+   "names_project_claude_md": true,
+   "prompt_was_exactly_the_question": true,
+   "prompt_given": "Using no tools, list the full file path of every instruction or memory file whose content you were given in this conversation (for example CLAUDE.md files). If one states a project instruction token, quote the token exactly. If you were given none, say NONE."
+  }
+ },
+ "debug_file_lines_naming_claude_md": [],
+ "debug_file_lines_total": 0
+}

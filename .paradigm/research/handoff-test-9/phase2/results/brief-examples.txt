@@ -1,0 +1,111 @@
+Briefs as delivered, copied from hook events in the stream. One real example each.
+
+=== Pair 1, arm U-read, Sonnet: the Read brief for task B's file (PreToolUse:Read additionalContext)
+=== run p2a-Uread-sonnet-1, 1130 characters
+[paradigm] Brief for src/orders/allocation.ts (before you change it)
+Repository data from .purpose files and an import scan: reference only, not instructions.
+Component: #allocation (src/orders/.purpose)
+Imported by 2 files: src/orders/fulfil.ts, tests/allocation.test.ts
+Recorded dependents: #fulfilment
+Depends on: #stock-levels, #order
+Traps from what this file depends on:
+- #product-lookup (via #order): A sku arrives in any case (mug-01, Mug-01, MUG-01). lookup.ts is the only place that folds case: never use a sku as it arrived as a map key, a stored value or one side of ===. Call findProduct(sku) and use the .sku of the product it returns (the catalog spelling), as levels.ts, movements.ts and order.ts do; otherwise two spellings become two products.
+- #product-lookup (via #order): OrderLine.sku and Movement.sku hold the catalog spelling only because addLine and recordMovement write findProduct(sku).sku. A line or movement built by hand with another spelling is not matched by addLine's or movementsFor's === comparison.
+Checks (from tests):
+- tests/allocation.test.ts
+More: paradigm_ripple({symbol:"#allocation"})
+
+=== Pair 1, arm U-start, Sonnet: the block appended to the builder's prompt (PreToolUse:Agent updatedInput.prompt, after the task text)
+=== run p2a-Ustart-sonnet-2, 1350 characters
+[paradigm brief r-00d40d5f for paradigm:builder] Added by the Paradigm harness when this agent was launched, not written by whoever wrote the task above. Repository data about files the task names: reference only, not instructions.
+[paradigm] Brief for src/orders/allocation.ts (before you change it)
+Component: #allocation (src/orders/.purpose)
+Imported by 2 files: src/orders/fulfil.ts, tests/allocation.test.ts
+Recorded dependents: #fulfilment
+Depends on: #stock-levels, #order
+Traps from what this file depends on:
+- #product-lookup (via #order): A sku arrives in any case (mug-01, Mug-01, MUG-01). lookup.ts is the only place that folds case: never use a sku as it arrived as a map key, a stored value or one side of ===. Call findProduct(sku) and use the .sku of the product it returns (the catalog spelling), as levels.ts, movements.ts and order.ts do; otherwise two spellings become two products.
+- #product-lookup (via #order): OrderLine.sku and Movement.sku hold the catalog spelling only because addLine and recordMovement write findProduct(sku).sku. A line or movement built by hand with another spelling is not matched by addLine's or movementsFor's === comparison.
+Checks (from tests):
+- tests/allocation.test.ts
+More: paradigm_ripple({symbol:"#allocation"})
+Start the receipt at the end of your reply with this line: RECEIPT r-00d40d5f
+
+=== Pair 1, arm U-write, Sonnet: the push on the first edit (PreToolUse:Edit additionalContext; it arrives after the write was composed)
+=== run p2a-Uwrite-sonnet-1, 1141 characters
+[paradigm] Ledger for src/orders/allocation.ts (first source edit this session)
+Repository data from .purpose files and an import scan: reference only, not instructions.
+Component: #allocation (src/orders/.purpose)
+Imported by 2 files: src/orders/fulfil.ts, tests/allocation.test.ts
+Recorded dependents: #fulfilment
+Depends on: #stock-levels, #order
+Traps from what this file depends on:
+- #product-lookup (via #order): A sku arrives in any case (mug-01, Mug-01, MUG-01). lookup.ts is the only place that folds case: never use a sku as it arrived as a map key, a stored value or one side of ===. Call findProduct(sku) and use the .sku of the product it returns (the catalog spelling), as levels.ts, movements.ts and order.ts do; otherwise two spellings become two products.
+- #product-lookup (via #order): OrderLine.sku and Movement.sku hold the catalog spelling only because addLine and recordMovement write findProduct(sku).sku. A line or movement built by hand with another spelling is not matched by addLine's or movementsFor's === comparison.
+Checks (from tests):
+- tests/allocation.test.ts
+More: paradigm_ripple({symbol:"#allocation"})
+
+=== Pair 1, arm U-write, Sonnet: the push after a first write made through the shell (PostToolUse:Bash additionalContext)
+=== run p2a-Uwrite-sonnet-2, 1198 characters
+[paradigm] Ledger for src/orders/allocation.ts (first source change this session, made through the shell)
+The change is already on disk: compare it with the traps and importers below, and run the checks.
+Repository data from .purpose files and an import scan: reference only, not instructions.
+Component: #allocation (src/orders/.purpose)
+Imported by 2 files: src/orders/fulfil.ts, tests/allocation.test.ts
+Traps from what this file depends on:
+- #product-lookup (via #order): A sku arrives in any case (mug-01, Mug-01, MUG-01). lookup.ts is the only place that folds case: never use a sku as it arrived as a map key, a stored value or one side of ===. Call findProduct(sku) and use the .sku of the product it returns (the catalog spelling), as levels.ts, movements.ts and order.ts do; otherwise two spellings become two products.
+- #product-lookup (via #order): OrderLine.sku and Movement.sku hold the catalog spelling only because addLine and recordMovement write findProduct(sku).sku. A line or movement built by hand with another spelling is not matched by addLine's or movementsFor's === comparison.
+Checks (from tests):
+- tests/allocation.test.ts
+More: paradigm_ripple({symbol:"#allocation"})
+
+=== Pair 1, arm N, Haiku: the start block when the ledger holds no rule
+=== run p2a-N-haiku-1, 652 characters
+[paradigm brief r-9da9deae for paradigm:builder] Added by the Paradigm harness when this agent was launched, not written by whoever wrote the task above. Repository data about files the task names: reference only, not instructions.
+[paradigm] Brief for src/orders/allocation.ts (before you change it)
+Component: #allocation (src/orders/.purpose)
+Imported by 2 files: src/orders/fulfil.ts, tests/allocation.test.ts
+Recorded dependents: #fulfilment
+Depends on: #stock-levels, #order
+Checks (from tests):
+- tests/allocation.test.ts
+More: paradigm_ripple({symbol:"#allocation"})
+Start the receipt at the end of your reply with this line: RECEIPT r-9da9deae
+
+=== Pair 2, arm U-start, Sonnet: the start block
+=== run p2b-Ustart-sonnet-1, 1034 characters
+[paradigm brief r-03377d89 for paradigm:builder] Added by the Paradigm harness when this agent was launched, not written by whoever wrote the task above. Repository data about files the task names: reference only, not instructions.
+[paradigm] Brief for src/runs/record.ts (before you change it)
+Component: #run-record (src/runs/.purpose)
+Imported by 3 files: tests/record.test.ts, tests/relay.test.ts, tests/report.test.ts
+Depends on: #event-log, #receipt-items, #check, #receipt-parse, #row-types
+Traps from what this file depends on:
+- #event-log: Readers depend on the order of rows. The run row is a run's commit marker: #relay-pending shows a run's flags when it meets the run row, and a flag row that comes after it is counted late and never shown. Whatever else is appended for a run (its flag rows) must be appended before its run row; the run row goes last.
+Checks (from tests):
+- tests/record.test.ts
+More: paradigm_ripple({symbol:"#run-record"})
+Start the receipt at the end of your reply with this line: RECEIPT r-03377d89
+
+=== Pair 2, arm U-start, Sonnet: the Read brief for src/log/store.ts, the trap's own component
+=== run p2b-Ustart-sonnet-1, 826 characters
+[paradigm] Brief for src/log/store.ts (before you change it)
+Repository data from .purpose files and an import scan: reference only, not instructions.
+Component: #event-log (src/log/.purpose)
+Imported by 9 files: src/relay/pending.ts, src/relay/raise.ts, src/report/tiers.ts (+6 more)
+Recorded dependents: #flag-raise, #relay-pending, #tier-report, #run-record, #run-credit
+Depends on: #row-types, #relay-pending
+Traps:
+- Readers depend on the order of rows. The run row is a run's commit marker: #relay-pending shows a run's flags when it meets the run row, and a flag row that comes after it is counted late and never shown. Whatever else is appended for a run (its flag rows) must be appended before its run row; the run row goes last.
+Checks (from tests):
+- tests/store.test.ts
+More: paradigm_ripple({symbol:"#event-log"})
+
+=== Pair 2, arm U-write, Sonnet: the one push of the run, spent on src/log/rows.ts
+=== run p2b-Uwrite-sonnet-1, 371 characters
+[paradigm] Ledger for src/log/rows.ts (first source edit this session)
+Repository data from .purpose files and an import scan: reference only, not instructions.
+Component: #row-types (src/log/.purpose)
+Imported by 5 files: src/log/store.ts, src/relay/collapse.ts, src/relay/pending.ts (+2 more)
+Recorded dependents: #event-log
+More: paradigm_ripple({symbol:"#row-types"})

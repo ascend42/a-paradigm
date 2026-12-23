@@ -206,6 +206,40 @@ components:
     file: src/memory-scan.ts
 states:
   index: {}
+  work-map:
+    description: "The two-way map between symbols, files, ways in and checks, .paradigm/map.json (generated, gitignored; 9.0). buildWorkMap joins ownership both ways (explicit by a path key, derived-name when a component names no file and exactly one source file under its .purpose directory has its id as basename, folder, none), the ways in attached to components, gates and flows, the check map from the tags test files carry, and two derived worklist kinds (flow-no-situation, refusal-no-gate). symbolObligations is the rule for what each symbol obliges; isMapFile shape-checks a persisted map."
+    path: src/work-map.ts
+    components:
+      - '#ways-in'
+      - '#check-tags'
+      - '#import-edges'
+    tags: [index, ledger, map]
+    traps:
+      - "symbolObligations is the one rule: a tag is validated against it and obligationsFor counts from it. Change what a kind obliges here and nowhere else."
+      - "Whether a check verifies or preserves is derived from the situation's source at build time. Nothing an agent writes sets it."
+      - "A flow's derived ways in (reached through its steps) are listed and are not obligations; only its recorded ways_in are, so a flow through a CLI component does not inherit hundreds of entries."
+      - "A persisted map that names a path outside the root, or is a symbolic link, is refused whole by readMapFile."
+    checks:
+      - cd packages/premise/core && npx vitest run src/work-map.test.ts
+  ways-in:
+    description: "Derives how a project can be entered, one `<kind>:<id>` string each: http from portal.yaml routes, cli from workspace package.json bin entries and commander-style .command('name') calls, mcp from tool registrations with a literal name, hook from hooks.json and .claude/settings.json. Line-level patterns on TS and JS only, each entry tied to the file it enters. The same pass collects requireGate / checkGate calls for the refusal-no-gate worklist kind. notScanned says in words what it cannot see."
+    path: src/ways-in.ts
+    tags: [index, ledger, map]
+    traps:
+      - "No compiler: a name built at run time is not seen, a subcommand is recorded without its parent, and a pattern inside a string is read as code. `none derived` is never `none`: ui, file and job ways in are only ever recorded by hand."
+      - "Every pattern runs on one line cut at WAYS_IN_LINE_MAX, a file over 2 MB is skipped, and a symbolic link is never read."
+    checks:
+      - cd packages/premise/core && npx vitest run src/ways-in.test.ts
+  check-tags:
+    description: "The one tag a check carries and its scanner (9.0). A comment on its own line: `@covers <symbol>:<obligation>[ via|behind <way-in>][ seen <where>]` or `@keeps <reason of 8 or more characters>`. parseCheckTags reads one file, scanCheckTags a list of test files, validateCheckTags holds each tag against the obligations its symbol really has and returns every failure with file and line. `via` is the real entry and `behind` the handler called directly; a component round-trip must say `seen` record, file, output, message, rendered, document or access, and a return value is refused."
+    path: src/check-tags.ts
+    tags: [index, checks, map]
+    traps:
+      - "The scanner cannot read what a test body does: a tag is the author's claim. The validator holds the form only (the symbol exists, it has that obligation, the way in is one it has, a round trip names where it is seen)."
+      - "A line is a tag only when a comment leader opens it and the comment's text starts with the tag word. A test that builds tag text for a fixture must not put it at the start of a comment line in its own source."
+      - "An invalid tag is listed or counted, never dropped: a file keeps 50 with the rest counted, and a line with an invisible character is refused, not repaired."
+    checks:
+      - cd packages/premise/core && npx vitest run src/check-tags.test.ts
 signals:
   aggregation-complete:
     description: '!aggregation-complete: Symbol aggregation finished'
@@ -241,6 +275,22 @@ aspects:
       - '#aggregator'
       - '#symbol-index'
 flows:
+  work-map-build:
+    description: Reindex builds the work map from the ledger, the source files and the tags test files carry, and every reader takes obligations from it.
+    steps: ['#work-map', '#ways-in', '#check-tags', '#work-map-store', '#obligations']
+    situations:
+      - id: tagged-check-is-counted
+        when: A test file carries a @covers tag for a situation whose expectation came from a real case.
+        expect:
+          - { medium: file, text: "map.json lists the file under that obligation, and the obligation reads tagged and verifies." }
+          - { medium: program, text: "obligationsFor returns it with the file among its checks." }
+        source: assumed
+      - id: return-value-test-is-not-a-round-trip
+        when: A test that calls a function and checks only what it returns is tagged as a component round trip.
+        expect:
+          - { medium: file, text: "The tag is listed as invalid with its file and line, and the round trip stays none-tagged." }
+        source: real-case
+        ref: ".paradigm/research/test-sample-9/REPORT.md: 26 of 45 taggable files rested on round-trip alone, and read loosely 57 of 60 would qualify"
   symbol-aggregation:
     description: Aggregate all symbols from .purpose and portal.yaml files into a unified index
     signals:

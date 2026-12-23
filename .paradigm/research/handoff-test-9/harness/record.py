@@ -239,6 +239,31 @@ def build(run):
         reasons.append(('the Bash tool resolves `paradigm` to something other than the run shim: ' + path_probe.splitlines()[0][:120])
                        if path_probe.strip() else 'the Bash tool found no `paradigm`')
 
+    # Phase 2 rules. The arm says what it expects of the brief index and whether it needs the trust marker.
+    expect = setup.get('arm_brief_expectation') or {}
+    sessions_dir = os.path.join(proj, '.paradigm', '.sessions')
+    index_file = os.path.join(proj, '.paradigm', '.brief', 'index')
+
+    def description_of(lines):
+        if lines is None:
+            return None
+        return 'on' if 'description on' in lines else ('off' if 'description off' in lines else 'unstated')
+
+    header_after = ([l for l in open(index_file).read().splitlines() if not l.startswith('root ')]
+                    if os.path.exists(index_file) else None)
+    sid = init.get('session_id')
+    marker = bool(sid and os.path.exists(os.path.join(sessions_dir, f'{sid}.brief-ok')))
+    brief = {'expected': expect, 'index_header_at_setup': setup.get('brief_index_header_at_setup'), 'index_header_after': header_after,
+             'description_at_setup': description_of(setup.get('brief_index_header_at_setup')), 'description_after': description_of(header_after),
+             'session_id': sid, 'trust_marker_written': marker,
+             'session_files': sorted(os.listdir(sessions_dir)) if os.path.isdir(sessions_dir) else []}
+    if expect.get('description'):
+        for when in ('description_at_setup', 'description_after'):
+            if brief[when] != expect['description']:
+                reasons.append(f"brief index header says description {brief[when]} ({when[12:].replace('_', ' ')}), the arm needs {expect['description']}")
+    if expect.get('needs_marker') and not marker:
+        reasons.append('SessionStart did not write the trust marker <session>.brief-ok in an arm that needs briefs')
+
     if not task:
         verdict = 'failed'
         reasons.insert(0, 'the task turn produced no result event')
@@ -252,6 +277,7 @@ def build(run):
     run_json = {
         'run': setup['name'], 'verdict': verdict, 'void_reasons': reasons,
         'pair': setup['pair'], 'task': setup['task'], 'arm': setup['arm'], 'options': setup['options'],
+        'arm_env': setup.get('arm_env'), 'arm_setup_env': setup.get('arm_setup_env'), 'brief': brief,
         'claude_code': {'binary': setup['claude_bin'], 'version_from_binary': setup['claude_version'],
                         'version_in_stream': init.get('claude_code_version')},
         'model': {'requested': setup['model'], 'session_init': init.get('model'),

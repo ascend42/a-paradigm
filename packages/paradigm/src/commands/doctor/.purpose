@@ -105,6 +105,16 @@ components:
     tags: [doctor, notebooks]
     traps:
       - "provenanceTier needs readFrom; pass the located entry's scope, or a project file claiming `source: founder` is counted as founder tier."
+  doctor-upkeep:
+    description: "paradigm doctor's \"Upkeep\" measure row, from upkeepDoctorRows (#upkeep): how many proposals about notes wait for a ruling, by kind, and the oldest. Shown only when the queue is non-empty; it never changes what doctor returns."
+    type: utility
+    path: index.ts
+    tags: [doctor, upkeep, notebooks]
+    traps:
+      - "doctor is in READ_ONLY_COMMANDS, so this row only reads the queue. The pass that reduces the note-use log and queues new proposals runs in `paradigm reindex` and `paradigm upkeep`; do not call runUpkeepPass from doctor."
+    checks:
+      - "cd packages/paradigm && npx vitest run src/__tests__/readonly-commands.test.ts"
+      - "cd packages/paradigm-mcp && npx vitest run src/utils/upkeep.test.ts"
   doctor-learning-guard:
     description: 'Scoped learning S2 doctor lines (hook-health.ts): learningGuardChecks reports learning guard installed / not installed / foreign pre-commit hook; learnPathSkipChecks counts hook writes skipped because learn-path could not resolve (.paradigm/.sessions/learn-path-skips, written by _pm_learn_skip), per artifact, so lost data is told apart from no data.'
     type: handler

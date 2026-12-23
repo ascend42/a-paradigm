@@ -208,6 +208,8 @@ components:
       - 'The user-home notebook directory is resolved on every call (globalNotebooksDir). Do not turn it back into a module constant: a test that sandboxes HOME after import would then read and count the real ~/.paradigm/notebooks.'
       - 'paradigm_agent op prompt must stay free of entry-file writes: it is listed in LOCAL_ONLY_OPS and calls deliverNotebookEntries with count: false (receipt row only). A receipt it writes also marks the entry as already seen under that orchestrationId, so a later counting delivery under the same id does not count it.'
       - 'The tool path must stay write-free. paradigm_notebook search is annotated read-only and listed in LOCAL_ONLY_OPS, so a client runs it without an approval prompt; staged-ops.test.ts fails if it writes.'
+      - 'Since 9.0 addNotebookEntry writes none of appliedCount, lastAppliedAt and appliedAndBrokeCount, also when a loaded entry carrying them is passed back in: the record of use is the note-use log (#note-use). Readers still accept the fields on older files. The orchestration delivery (markApplied) and reviseDown still write them until the removal phase.'
+      - 'An entry may carry trigger (a list of one-key items) and trigger_derived. The loader passes them through untouched and validates nothing: only #note-triggers writes a trigger, and an entry with none is untriggered, found by search and never pushed.'
     checks:
       - 'cd packages/paradigm-mcp && npx vitest run src/utils/notebook-loader.test.ts src/tools/provenance-label.test.ts'
     type: loader
@@ -230,6 +232,7 @@ components:
       - 'A missing provenance is not external. The mark is affirmative; failing closed would drop every legacy entry.'
       - 'A founder or certified claim in a file read from the project notebook directory (readFrom project) ranks seeded, and so does an entry of foraged origin until its certification reads survived.'
       - 'A leaf module: it holds DEFAULT_PRIOR (0.5, what a missing or non-numeric confidence reads as) and normalizeConcept so notebook-loader can import it without a cycle.'
+      - 'rankTriggeredNotes is the order of trigger delivery (9.0): tier, then trigger specificity (file, symbol, situation, medium), then the derived held-rate for the earned tier, then created, then id. Stored confidence is not a key at any step, and neither is the under-0.5 rule of rankNotebookEntries.'
     checks:
       - 'cd packages/paradigm-mcp && npx vitest run src/utils/notebook-loader.test.ts'
     tags:
@@ -538,6 +541,7 @@ components:
       - scoped-learning
     file: packages/paradigm-mcp/src/utils/learning-stores.ts
     traps:
+      - "9.0 note artifacts: note-deliveries (machine; written by the hooks at hand-over, with the session id), note-stats (machine; the reducer's derived JSON file) and upkeep-queue (user, per repo; proposals and rulings). The compiled note index is not an artifact: it is a folder under machineHomeFor(root), found by #note-index."
       - "9.0 artifacts: agent-runs (machine), note-use and flags (user). agent-runs holds the host session id and is the only one of the three that may; do not give it a repo or user default. note-use and flags default to the user home so a hook never dirties the tree when an agent returns."
   repo-id:
     description: 'repoIdOf(root): the id per-repo user and machine learning stores are keyed by (S2). .gnomon/project.yaml repoId (root, else the main checkout), else path: + 16 hex of sha256 of the realpath of the MAIN CHECKOUT (git rev-parse --path-format=absolute --git-common-dir, relative form for git < 2.31) plus the root''s prefix, so every linked worktree shares its main checkout''s id and a subfolder project keeps its own. Never the root commit (template repos and forks share one). For a plain checkout it equals gnomon''s repoIdOf (parity test in scoped-learning.test.ts); gnomon does not resolve worktrees yet. repoIdSegment makes it one filesystem-safe segment prefixed h- (hash) or g- (gnomon). mainCheckoutPathOf is cached per root for the process.'
@@ -618,6 +622,7 @@ components:
       - '#ledger-slice'
     tags: [ledger, hooks, security]
     traps:
+      - "Since 9.0 the obligations and situations slots are filled from slice.obligations (#obligations) and share the ledger budget: situations are cut before checks and traps (assumed ones first), obligations only when the ledger part is at its 200-character floor, and the count line never. With no .paradigm/map.json both slots stay empty and the text is the 8.5 text; the team reminder goes after the slots."
       - "Everything the renderer shows is repository text placed in a prompt unasked (Aegis, 8.5 slice 6). Names must pass safeName, a trap or check over 2,000 raw characters is skipped before any regex runs, invisible unicode is stripped, an item sanitizeForPrompt alters is left out whole and counted in dropped, and a check is shown only when isPlainTestCommand accepts it. Do not relax any of it without a security review."
       - "The read channel differs from the edit channel in its first line only. The lines after the heading must stay the same for both, because brief.test.ts and ripple.test.ts compare them to prove the same rules ran."
       - "A description is shown only when the caller passes one, as one About line cut to 300 characters, only for a named component, and it is the first thing the budget cuts. The default stays no description (spec D2); the index adds it only with PARADIGM_BRIEF_DESCRIPTION=on, for the measurement arm."
@@ -634,6 +639,7 @@ components:
       - '#import-edges-store'
     tags: [ledger, hooks, generated, security]
     traps:
+      - "A brief whose ledger part has nothing to say still gets an entry when it carries a situation (meta.situations). Reindex builds .paradigm/map.json before this index, because every stored brief reads it."
       - "The entry text is written with every quote and backslash as a JSON unicode escape, so the stored body holds no literal quote. The hook and readBriefEntry both refuse an entry whose body has one: that is what stops a hand-made entry from closing the string and adding a permission decision. Keep briefHookLine and the two readers in step."
       - "The hook tests staleness with `[ file -nt index ]`, so the header's mtime must be the moment the build STARTED (utimesSync after the write). Dating it from the end makes a file changed during the build read as fresh."
       - "isBriefPath here and _pm_brief_key in scripts/paradigm-resolve.sh are the same character set and the same refusal of dot segments. A path one accepts and the other refuses is an entry the hook never finds, or a lookup outside f/."
@@ -669,6 +675,7 @@ components:
       - ledger
       - ripple
     traps:
+      - "The slice carries `obligations` (9.0) from obligationsFor, the one function the brief and ripple share. It is an optional key: every 8.5 key stays, and a caller must not assume it is present. buildMap follows buildEdges unless set, so a read-only caller (buildEdges false) never builds or writes the map."
       - 'The word "safe" must not appear in any text this module or tools/ripple.ts writes; a missing edge is never evidence.'
       - 'paradigm ripple is a read-only CLI command (packages/paradigm/src/__tests__/readonly-commands.test.ts), so the CLI and paradigm loop pass buildEdges ''memory'' and nothing is written; only the MCP server persists the scan, and not when it runs staged for Gnomon.'
       - 'Lists are capped (importers 10, traps and checks 5, direct and dependsOn 20, indirect 10); summary carries the full counts, importers.truncated marks a cut importer list, and tools/captain.ts reads the counts.'
@@ -720,6 +727,7 @@ components:
       - ledger
       - doctor
     traps:
+      - "The Work map row (9.0) reads .paradigm/map.json and builds it only in memory, only when asked (buildMap 'memory'). It is ok or warn (an invalid tag), never an error, and with no map it counts nothing."
       - 'A row is never error and nothing here is a limit; doctor marks the rows as measurements so they cannot change its result.'
       - 'A declared value with a space in it is treated as a command, not a path, and a path that leaves the root is skipped, not opened.'
     checks:
@@ -807,6 +815,7 @@ components:
       - "The state file is one line, `<state> <run> <asked> <credit|hold> <why>`, read by the shell with `read` (_pm_receipt_state in paradigm-resolve.sh). `<why>` is `no-work`, `open-blocker`, `blocker` or `-`. Changing the order of the first four breaks the delegation hook."
       - "The run id is minted here per agent run. The id an agent writes on its RECEIPT line is stored as claimed_run and not trusted as a join key until the brief hook hands ids out (phase 2)."
       - "Claims are not judged in phase 1: every done item is counted in claims.unchecked, so no reader can present it as verified."
+      - "note-use rows come from the run's delivery log (#note-index), not from the receipt alone: every delivered note gets a row, unreported when the receipt has no line for it. They are written once per run, with a parsed receipt or when no further return is expected, and the log is then marked ingested. A note line for an id that was not delivered is stored with delivered false."
     checks:
       - "cd packages/paradigm-mcp && npx vitest run src/utils/receipt.test.ts"
   relay:
@@ -825,6 +834,112 @@ components:
     checks:
       - "cd packages/paradigm-mcp && npx vitest run src/utils/relay.test.ts"
       - "cd packages/paradigm && npx vitest run src/commands/doctor.test.ts"
+  note-triggers:
+    description: "What makes a note fire, and the one writer that validates it (9.0). A note has a trigger the machine matches (a file glob, a symbol, a medium, a work situation or a recorded case) and a context line the agent judges. writeNote and reviseNote check every trigger item against the repository, say what each matched and refuse a trigger that matches nothing; SITUATIONS is the closed registry, each entry with a detector over the uncommitted change and the branch; proposeTriggers is a dry-run report and writes nothing."
+    type: utility
+    path: note-triggers.ts
+    components:
+      - '#notebook-loader'
+      - '#notebook-rank'
+    tags: [notebooks, agents, triggers]
+    traps:
+      - "writeNote is the only way a trigger reaches an entry file from a tool or the CLI: paradigm_notebook_add, `paradigm notebook add` and `paradigm upkeep` all call it or reviseNote. A second writer that skips validateTrigger is how a trigger that matches nothing gets stored."
+      - "A situation with no detector cannot be a trigger. Add to SITUATIONS only together with its detect function; the six ids are the ones the spec names and the tests hold the list closed."
+      - "trigger_derived is set by a migration only. Neither writer accepts it as input, and reviseNote clears it whenever a trigger is set or confirmed."
+      - "An external entry (source or trust external) is refused a trigger here, and #note-index would not compile it either. Both tests must stay: the writer is not the only way a file comes to exist."
+      - "A file glob is from the repository root with *, ** and ? only; brackets are literal, because [id] is a folder name in real trees. An extension-class glob (**/*.tsx) with no match is accepted only for a user-home note."
+      - "mediumOfFile is a shipped default with no project override. The medium map of slice 4.4 replaces its body; the start channel and the schema-change detector keep calling it."
+      - "readWorkState makes three git calls with a 1.5 s timeout each and is called from the SubagentStart path only, never from the Read hook."
+      - "DEFAULT_ROSTER is written twice: here and as a case pattern in scripts/claude-code-team-gate.sh (_gate_notes_agent). tests/hooks-notes.test.ts holds the two equal."
+      - "proposeTriggers reports ids and proposed triggers, never note text, and takes a medium from keywords only when one medium is named more often than any other. Its keyword map is a starting map, unsampled."
+    checks:
+      - "cd packages/paradigm-mcp && npx vitest run src/utils/note-triggers.test.ts"
+      - "cd packages/paradigm && npx vitest run src/commands/notebook/triggers.test.ts"
+  note-index:
+    description: "The compiled trigger index of the roster agents' notes, and the node side of the two deliveries (9.0). compileNoteIndex runs at reindex and writes, into the per-repo machine home, the notes that fire per agent and file (a/<agent>/f/<path>.n, in delivery order, text already cleaned and cut) and the start candidates per agent; the repository holds only a pointer, .paradigm/.brief/notes-at. buildStartNotes answers the SubagentStart hook; notesForFile and pickNotes are the Read hook's rule in node."
+    type: utility
+    path: note-index.ts
+    components:
+      - '#note-triggers'
+      - '#notebook-rank'
+      - '#brief-index'
+      - '#learning-stores'
+    tags: [notebooks, agents, hooks, generated, security]
+    traps:
+      - "Compiled note text lives in the machine home and nowhere under the repository, generated state included: a user-home note is a person's own text. compileNoteIndex throws when the machine home resolves inside the repository, and note-index.test.ts searches the whole tree for a planted sentence."
+      - "The Read hook reads the pointer only in a session with <session>.brief-ok, refuses a directory inside the project, and requires the index there to name this root. Loosening any of the three lets a clone plant note text."
+      - "A stored note line holds no literal quote (every quote and backslash is a JSON unicode escape) and the hook refuses a line that has one. That is what stops a hand-made line from closing the string and adding a field to the hook object."
+      - "pickNotes here and the loop in scripts/claude-code-team-gate.sh (_gate_notes_read) are one rule written twice: skip delivered and quiet ids, one trigger_derived note per event, 1,200 characters, 3 per file event, 8 per run. tests/hooks-notes.test.ts compares the shell's output with notesForFile byte for byte."
+      - "NOTES_HEAD_READ and NOTES_FORM are written twice, here and in the hook script, and must hold no quote and no backslash: the shell splices them into JSON as they are."
+      - "Quiet notes stay in the index and are skipped at delivery from the `quiet` list #note-use writes, so quieting and its reversal need no rebuild. Do not filter them at compile."
+      - "Never compiled: an entry whose source or trust is external, an untriggered or retired one, one whose id is not a plain token of 64 characters or less, one whose context or body the prompt sanitiser would alter, and any notebook of an agent outside DEFAULT_ROSTER."
+      - "Only the first 2,000 characters of a body are read, whatever its size. A code fence is defanged, not refused: snippets with fences are ordinary."
+      - "The order is rankTriggeredNotes and never uses stored confidence. The held-rate that orders the earned tier is read from the note-stats of the previous upkeep pass."
+      - "The run log <notes dir>/runs/<session>.<agent_id> is written by the hook and by buildStartNotes and read by #receipt-ingest. Its line is `<read|start> <id> <kind> <r|u> <chars>`; `ingested` marks that the note-use rows were written."
+    checks:
+      - "cd packages/paradigm-mcp && npx vitest run src/utils/note-index.test.ts src/utils/brief-index.test.ts"
+      - "cd packages/paradigm && npx vitest run tests/hooks-notes.test.ts"
+  note-use:
+    description: "The record of what happened to each delivered note, and the one reducer over it (9.0). noteUseRows builds the rows receipt ingest writes when an agent stops: one per delivered note, applied, na or unreported. reduceNoteUse derives note-stats.json in the machine home and the quiet list the hooks skip: a note that is not founder tier goes quiet after 3 na from 3 runs with no applied among its last 10 deliveries, a trigger_derived one after 2 na."
+    type: utility
+    path: note-use.ts
+    components:
+      - '#note-index'
+      - '#receipt-ingest'
+      - '#learning-stores'
+    tags: [notebooks, agents, telemetry]
+    traps:
+      - "note-use rows are written only by #receipt-ingest. No hook, tool or lookup writes one, and no entry file is rewritten by delivery or use."
+      - "A founder-tier note never goes quiet here, whatever the count. Otherwise an agent silences a founder's correction by answering na three times."
+      - "applied is a claim and na is evidence about the trigger. Neither feeds Classroom survival: nothing here reads or writes a certification, an exercise or notebook-refs, and the exercise floor in decay.ts is untouched."
+      - "quiet is derived and reversed by a ruling whose reset_notes names the note (rows before the ruling stop counting). Do not write quiet into an entry file."
+      - "A row with delivered false (a note line for an id that was not handed to the run) is kept and counted by nothing: an agent cannot move a note it was never given."
+      - "The reducer runs in `paradigm reindex` and `paradigm upkeep`, never in a hook. `paradigm doctor` is a read-only command and only reads its result."
+      - "The tier and the derived flag of a note come from the manifest the last compile wrote (notes.json). A note with no manifest row is treated as not founder and not derived."
+    checks:
+      - "cd packages/paradigm-mcp && npx vitest run src/utils/note-use.test.ts src/utils/receipt.test.ts"
+  upkeep:
+    description: "The queue of proposals about notes, and the rulings on them (9.0). proposeUpkeep appends to upkeep-queue.jsonl (user home, per repo) a trigger correction for a quiet note, a body revision after a failed run that applied exactly one note, a retirement (quiet for 60 days, or a second note with the same context line) and a new note from a flag key raised 3 or more times across 2 or more sessions. applyRuling is the only function that acts on one, through #note-triggers, and records the ruling."
+    type: utility
+    path: upkeep.ts
+    components:
+      - '#note-use'
+      - '#note-triggers'
+      - '#relay'
+    tags: [notebooks, agents, upkeep]
+    traps:
+      - "A proposal is never a prompt and never a block. Nothing here may be wired into the Stop hook or ask a question; the queue surfaces as one SessionStart line and one doctor row."
+      - "applyRuling is called by `paradigm upkeep` only, which refuses without a terminal. A caller that is not a person at a terminal is an agent rewriting its own rules."
+      - "The queue is append-only: proposal rows and ruling rows. A proposal is open until a ruling names its id; the same key is not proposed again while open, nor after a ruling unless the evidence is newer; a dismissed flag key is muted for good."
+      - "A proposal carries counts, ids, a code and a target, and up to three na reasons. Those reasons are agent text: they are shown to a person at a terminal and left out of `paradigm upkeep --json`, which an agent may run."
+      - "upkeep-status is one line of digits, read by the SessionStart hook with shell `read`."
+      - "A founder-tier note is never proposed for retirement as a duplicate; and a note made from a flag is written with source manual, never founder."
+    checks:
+      - "cd packages/paradigm-mcp && npx vitest run src/utils/upkeep.test.ts src/utils/relay.test.ts"
+      - "cd packages/paradigm && npx vitest run src/commands/upkeep/index.test.ts"
+  obligations:
+    description: "obligationsFor(ctx, {files} | {symbol}, opts) is the one function that turns a change into its countable list of obligations (9.0): a component a round-trip, a flow its steps and each situation (once per recorded way in), a gate allowed and refused, a signal observed, a way in entry. Files map to their owning component (explicit or by name, from the work map); a component brings the gates and signals it names and the flows and gates that name it, one hop; a test file gives the obligations its tags claim. Each obligation reads tagged (verifies or preserves, derived from the situation's source), none-tagged, or unknown with no-owner or map-not-built."
+    type: utility
+    path: obligations.ts
+    components:
+      - '#work-map-store'
+    tags: [ledger, map, checks]
+    traps:
+      - "A state is what the tags claim, never a test result. No output of this module may say covered, safe or complete; obligations.test.ts holds that for the list, the slice, ripple, the brief and the doctor row."
+      - "Verifies or preserves is derived here from the situation's source (confirmed or real-case verifies) and is never read from anything an agent wrote. A check that reaches a way in only `behind` it (the handler called directly) preserves at most and is marked through: handler."
+      - "It reads the map as it is and builds one only when the caller says so (buildMap). With no map every state is unknown (map-not-built): never guess a state from the index alone."
+    checks:
+      - cd packages/paradigm-mcp && npx vitest run src/utils/obligations.test.ts src/tools/ripple-slice.test.ts
+  work-map-store:
+    description: "Builds and loads .paradigm/map.json: computeWorkMap (in memory), rebuildWorkMap (writes it; what reindex calls) and loadWorkMap (the persisted map as it is, cached by mtime and size; builds only when asked). The one place premise-core's map rules meet the project file list and the test-path rule."
+    type: utility
+    path: work-map-store.ts
+    tags: [ledger, map]
+    traps:
+      - "loadWorkMap never refreshes an existing map: freshness belongs to reindex. A map that fails premise-core isMapFile reads as absent."
+      - "Test files are the ones isTestPath names, less fixture paths (isFixturePath): a fixture is neither source nor a check, so a tag written inside one is never read."
+    checks:
+      - cd packages/paradigm-mcp && npx vitest run src/utils/obligations.test.ts
 signals:
   skill-used:
     description: A skill use was appended to .paradigm/events/skill-usage.jsonl (log channel in utils/skill-usage.ts; fed by the skill-used PostToolUse hook and `paradigm skill`)
@@ -850,3 +965,78 @@ flows:
         action: loadMergedHistory merges log.jsonl rows with derived rows (dedupe by commit, reachability filter, id@sha7 for ambiguous legacy ids)
       - component: '#history-loader'
         action: buildHistoryIndex writes the git-ignored index.yaml (only when ignored)
+
+  note-delivery:
+    description: "A note reaches the agent it belongs to at the moment its trigger is true: at agent start for a medium or a work situation, with the first read of a file for a file, a symbol or a recorded case."
+    steps:
+      - component: '#note-triggers'
+        action: "writeNote stores a note only when every trigger item matches something in this repository."
+      - component: '#note-index'
+        action: "compileNoteIndex, at reindex, resolves globs and symbols to files and writes each roster agent's notes per file, ranked and cleaned, into the machine home; the repository gets a pointer."
+      - component: '#team-invocation-gates'
+        action: "SubagentStart: for a roster agent with start candidates the hook asks `paradigm internal note-start`, which runs the detectors and answers up to 5 notes. PreToolUse Read: the hook appends up to 3 notes of the file to its brief with builtins only. At most 8 a run, each once, each with its pre-printed receipt line."
+    situations:
+      - id: home-note-on-first-read
+        when: A builder subagent reads a file for the first time and a note in the person's home notebook has a file trigger that matches it.
+        expect:
+          - { medium: message, text: "The hook's one object carries the file's brief and then the note, led by its context line, with the line `note <id> <applied | na why>`." }
+          - { medium: file, text: "No file under the repository holds the note's text; the run's log and the delivery row are in the machine home." }
+        source: confirmed
+        ref: "TD-2026-12-23-666; .paradigm/research/verification-principles-discussion-2026-12-22.md, section 5c (the founder on notes for situations and specific files)"
+      - id: type-off-the-roster
+        when: A general-purpose or Explore subagent, or the main thread, reads the same file.
+        expect:
+          - { medium: message, text: "The brief alone; no note of any agent." }
+        source: assumed
+      - id: release-at-agent-start
+        when: A roster agent starts while a version line of a package.json is changed in the working tree, and it has a note triggered by the release situation.
+        expect:
+          - { medium: message, text: "The agent starts with that note and its receipt line; an agent with no start candidate starts no process." }
+        source: assumed
+  note-use-record:
+    description: "What an agent said about each note it was handed becomes a row, and the rows become the derived stats and the quiet list."
+    steps:
+      - component: '#note-index'
+        action: "Each delivery adds a line to the run's log and a note-deliveries row, both in the machine home."
+      - component: '#receipt-ingest'
+        action: "At agent stop the run's log is joined with the receipt's note lines: one note-use row per delivered note in the user home, applied, na or unreported, keyed by the run id."
+      - component: '#note-use'
+        action: "reduceNoteUse, in reindex and upkeep, writes note-stats.json and the quiet list."
+    situations:
+      - id: three-na-goes-quiet
+        when: A seeded note is answered na by three different runs and applied by none.
+        expect:
+          - { medium: record, text: "note-stats.json marks it quiet and its id is in the quiet list; its entry file is unchanged." }
+          - { medium: message, text: "The next run that reads a matching file is not handed it." }
+        source: assumed
+      - id: founder-note-is-not-silenced
+        when: A founder-tier note is answered na by thirty runs.
+        expect:
+          - { medium: record, text: "It is not quiet and is still delivered." }
+        source: assumed
+      - id: delivered-and-not-mentioned
+        when: An agent's receipt has no line for a note it was handed, or the agent returns no receipt.
+        expect:
+          - { medium: record, text: "One note-use row with result unreported, which counts toward nothing." }
+        source: assumed
+  note-upkeep:
+    description: "A condition that would change a note's text waits as a proposal until a person rules on it at a terminal."
+    steps:
+      - component: '#upkeep'
+        action: "runUpkeepPass (reindex, upkeep) appends new proposals to upkeep-queue.jsonl and refreshes the one-line cache the SessionStart hook reads."
+      - component: '#upkeep-command'
+        action: "`paradigm upkeep`, at a terminal, shows each proposal with its evidence and the note, takes an answer, and calls applyRuling."
+      - component: '#note-triggers'
+        action: "A new trigger, a new body or a retirement is written through reviseNote or writeNote, validated like any other."
+    situations:
+      - id: recurring-flag-becomes-a-proposal
+        when: Agents flag the same code and target three times across two sessions.
+        expect:
+          - { medium: record, text: "One new-note proposal with the counts and, when the target is a file or a symbol here, a prefilled trigger." }
+          - { medium: message, text: "The next session start says how many proposals wait, once, and asks nothing." }
+        source: assumed
+      - id: no-terminal-no-ruling
+        when: paradigm upkeep is run by a process with no terminal.
+        expect:
+          - { medium: access, text: "It refuses, and no ruling, proposal, stats file or note is written." }
+        source: assumed

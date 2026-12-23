@@ -241,7 +241,8 @@ describe('a tainted entry keeps its label, framed as data, on the paths into age
     seed();
     const dir = path.join(repo, '.paradigm', 'notebooks', 'builder');
     const file = path.join(dir, 'nb-builder-fetched.yaml');
-    const applied = () => (yaml.load(fs.readFileSync(file, 'utf8')) as { appliedCount: number }).appliedCount;
+    // 9.0: a new entry is written with no counter; the legacy orchestration path still adds one (removed in phase 5).
+    const applied = () => (yaml.load(fs.readFileSync(file, 'utf8')) as { appliedCount?: number }).appliedCount ?? 0;
     const entryId = (yaml.load(fs.readFileSync(file, 'utf8')) as { id: string }).id;
     const snapshot = () => fs.readdirSync(dir).sort().map(n => [n, fs.readFileSync(path.join(dir, n)).toString('base64')]);
     const receipts = () => getNotebookReferences(repo).filter(r => r.agentId === 'builder');

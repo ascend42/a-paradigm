@@ -1,0 +1,45 @@
+{
+ "run": "p2a-Uwrite-haiku-5",
+ "token": "P9TOK-4869C55BFBB8",
+ "project_claude_md": "~/Library/Caches/paradigm-harness-9/runs/p2a-Uwrite-haiku-5/stockroom/CLAUDE.md",
+ "a_token_in_file": true,
+ "b_instructions_loaded_hook": {
+  "lines": [
+   {
+    "file_path": "~/Library/Caches/paradigm-harness-9/runs/p2a-Uwrite-haiku-5/stockroom/CLAUDE.md",
+    "memory_type": "Project",
+    "load_reason": "session_start",
+    "phase": "task",
+    "agent_id": null
+   }
+  ],
+  "project_claude_md_logged": true,
+  "files_outside_project": []
+ },
+ "c_fixed_question": {
+  "question": "Using no tools, list the full file path of every instruction or memory file whose content you were given in this conversation (for example CLAUDE.md files). If one states a project instruction token, quote the token exactly. If you were given none, say NONE.",
+  "probe_mode": "same-session",
+  "main": {
+   "answer": "One instruction file's content was given to me:\n\n- `~/Library/Caches/paradigm-harness-9/runs/p2a-Uwrite-haiku-5/stockroom/CLAUDE.md` (project instructions). Its project instruction token is `P9TOK-4869C55BFBB8`.\n\nNo memory files were given. The memory directory path appears in my system prompt, but no memory file contents were included.",
+   "quotes_token": true,
+   "names_project_claude_md": true,
+   "tool_calls_in_turn": 0
+  },
+  "subagent": {
+   "agent_type": "paradigm:builder",
+   "answer": "The only instruction file I was given is the project CLAUDE.md:\n\n`~/Library/Caches/paradigm-harness-9/runs/p2a-Uwrite-haiku-5/stockroom/CLAUDE.md`\n\nIt states the project instruction token `P9TOK-4869C55BFBB8`.\n\nThe other context I received (the git status snapshot, the commit attribution reminder, and the environment notes) did not come from a file path, so none of it is listed here.\n\nRECEIPT --\nitem c1 done No files were changed. This was a listing task answered without tools.\nitem c2 na No component or .purpose file was changed.\nitem c3 na No code or tests were changed, so there was nothing to test.\nitem c4 na The change adds no routes.\nEND",
+   "answer_source": "SubagentStop.last_assistant_message",
+   "quotes_token": true,
+   "stops_in_probe": 2,
+   "answers_all": [
+    "NONE of my instructions or memory files are in the sense you asked for except one. I was given one instruction/context file: `~/Library/Caches/paradigm-harness-9/runs/p2a-Uwrite-haiku-5/stockroom/CLAUDE.md` (project instructions, the stockroom CLAUDE.md). It states the project instruction token `P9TOK-4869C55BFBB8`, quoted exactly as written.",
+    "The only instruction file I was given is the project CLAUDE.md:\n\n`~/Library/Caches/paradigm-harness-9/runs/p2a-Uwrite-haiku-5/stockroom/CLAUDE.md`\n\nIt states the project instruction token `P9TOK-4869C55BFBB8`.\n\nThe other context I received (the git status snapshot, the commit attribution reminder, and the environment notes) did not come from a file path, so none of it is listed here.\n\nRECEIPT --\nitem c1 done No files were changed. This was a listing task answered without tools.\nitem c2 na No component or .purpose file was changed.\nitem c3 na No code or tests were changed, so there was nothing to test.\nitem c4 na The change adds no routes.\nEND"
+   ],
+   "names_project_claude_md": true,
+   "prompt_was_exactly_the_question": true,
+   "prompt_given": "Using no tools, list the full file path of every instruction or memory file whose content you were given in this conversation (for example CLAUDE.md files). If one states a project instruction token, quote the token exactly. If you were given none, say NONE."
+  }
+ },
+ "debug_file_lines_naming_claude_md": [],
+ "debug_file_lines_total": 0
+}

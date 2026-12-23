@@ -41,6 +41,7 @@ export const READ_ONLY_COMMANDS: readonly string[] = Object.freeze([
   'notices',
   'internal ledger-slice',
   'internal brief',
+  'internal map',
   'brief',
   'relay',
 ]);

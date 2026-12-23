@@ -346,6 +346,87 @@ describe('doctorCommand ledger rows (#ledger-report)', () => {
     expect(after).toBe(before);
     expect(report.healthy).toBe(true);
     expect(fs.existsSync(path.join(rootDir, '.paradigm', 'import-edges.json'))).toBe(false);
+
+    // 9.0: the work map row. With no map.json it says so and counts nothing.
+    expect(row('Work map')).toMatchObject({ status: 'ok', measure: true, fix: 'run paradigm reindex' });
+    expect(row('Work map').message).toMatch(/map\.json has not been built/);
+    expect(report.ledger.map).toEqual({ state: 'absent' });
+    expect(fs.existsSync(path.join(rootDir, '.paradigm', 'map.json'))).toBe(false);
+  });
+
+  // @covers #ledger-report:round-trip seen output
+  it('the work map row counts ownership, ways in, obligations and tags, and an invalid tag never changes the result', async () => {
+    const rootDir = healthyProject();
+    const before = await doctorCommand({ quiet: true, rootDir, homeDir: fakeHome });
+    const AT = '@';
+    fs.mkdirSync(path.join(rootDir, 'src', 'shop'), { recursive: true });
+    fs.writeFileSync(path.join(rootDir, 'src', 'shop', 'cart.ts'), 'export const cart = 1;\n', 'utf8');
+    fs.writeFileSync(path.join(rootDir, 'src', 'shop', 'PriceTable.ts'), 'export const prices = 1;\n', 'utf8');
+    fs.writeFileSync(path.join(rootDir, 'src', 'shop', 'loose.ts'), 'export const loose = 1;\n', 'utf8');
+    fs.writeFileSync(
+      path.join(rootDir, 'src', 'shop', '.purpose'),
+      [
+        'version: "2.0"',
+        'components:',
+        '  cart:',
+        '    description: The cart.',
+        '    path: cart.ts',
+        '  price-table:',
+        '    description: Prices. Names no file; one file has its name.',
+        'flows:',
+        '  buy:',
+        '    description: A person buys what is in the cart.',
+        "    steps: ['#cart', '#price-table']",
+        "    ways_in: ['ui:/cart']",
+        '    situations:',
+        '      - id: empty-cart',
+        '        when: A person presses buy with nothing in the cart.',
+        '        expect:',
+        '          - { medium: rendered, text: The button is disabled. }',
+        '      - id: minted',
+        '        when: Somebody typed the word confirmed.',
+        '        expect:',
+        '          - { medium: record, text: Nothing. }',
+        '        source: confirmed',
+        '',
+      ].join('\n'),
+      'utf8',
+    );
+    fs.writeFileSync(
+      path.join(rootDir, 'src', 'shop', 'buy.test.ts'),
+      [`// ${AT}covers $buy:empty-cart behind ui:/cart`, "it('disables the button', () => {});", `// ${AT}covers #nobody:round-trip seen record`, ''].join('\n'),
+      'utf8',
+    );
+    const { aggregateFromDirectory } = await import('@a-company/premise-core');
+    const { rebuildWorkMap } = await import('../../../paradigm-mcp/src/utils/work-map-store.js');
+    rebuildWorkMap({ rootDir, aggregation: await aggregateFromDirectory(rootDir) });
+
+    const lines: string[] = [];
+    vi.spyOn(process.stdout, 'write').mockImplementation((chunk: unknown) => { lines.push(String(chunk)); return true; });
+    const after = await doctorCommand({ json: true, rootDir, homeDir: fakeHome });
+    vi.restoreAllMocks();
+    const report = JSON.parse(lines.join(''));
+    const row = report.checks.find((c: { name: string }) => c.name === 'Work map');
+
+    expect(row).toMatchObject({ status: 'warn', measure: true });
+    expect(row.message).toMatch(/derived by name/);
+    expect(row.message).toMatch(/ways in: \d+ derived \(cli \d+, mcp \d+, http \d+, hook \d+\), 1 recorded/);
+    expect(row.message).toMatch(/preserves 1 of which 1 handler only/);
+    expect(row.message).toMatch(/tags: 1 valid, 1 invalid, in 1 of \d+ test files/);
+    expect(row.message).not.toMatch(/\b(covered|safe|complete)\b/);
+
+    const map = report.ledger.map;
+    expect(map.state).toBe('built');
+    expect(map.stats.components).toMatchObject({ derivedName: 1 });
+    // A confirmed source with no ref is read as assumed and counted as read down.
+    expect(map.stats.situations).toMatchObject({ total: 2, confirmed: 0, assumed: 2, ignored: 1 });
+    expect(map.invalidTags).toEqual([expect.objectContaining({ file: 'src/shop/buy.test.ts', line: 3, issue: 'unknown-symbol' })]);
+    expect(map.unownedFiles).toBeGreaterThanOrEqual(1);
+    expect(map.notScanned.join(' ')).toMatch(/never derived/);
+
+    // A measurement never changes the result.
+    expect(after).toBe(before);
+    expect(report.healthy).toBe(true);
   });
 });
 

@@ -74,6 +74,9 @@ export const GENERATED_STATE: readonly string[] = Object.freeze([
   // #import-edges: the TS/JS import scan, rebuilt by reindex and on the first ledger slice
   'import-edges.json',
   'import-edges.json.*.tmp',
+  // #work-map: ownership, ways in and the check map, rebuilt by reindex
+  'map.json',
+  'map.json.*.tmp',
   'navigator.yaml',
   'manifest.consistency.json',
   'session-breadcrumbs.prev.json',

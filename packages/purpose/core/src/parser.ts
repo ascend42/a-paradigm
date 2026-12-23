@@ -5,7 +5,17 @@
 import * as fs from 'fs';
 import * as yaml from 'js-yaml';
 import { z } from 'zod';
-import type { PurposeFile, ParseResult, ParseError, ParseWarning } from './types.js';
+import type { PurposeFile, ParseResult, ParseError, ParseWarning, Situation, SituationExpectation, ExpectationSource, Medium, WayInKind } from './types.js';
+import {
+  MEDIUMS,
+  EXPECTATION_SOURCES,
+  WAY_IN_KINDS,
+  SITUATION_TEXT_MAX,
+  SITUATION_EXPECT_MAX,
+  SITUATION_ID_MAX,
+  SITUATION_REF_MAX,
+  WAY_IN_MAX,
+} from './types.js';
 
 // ============================================
 // Zod Schema for Validation
@@ -81,11 +91,13 @@ const FlowStepObjectSchema = z.object({
 const FlowStepSchema = z.union([FlowStepObjectSchema, z.string()]);
 
 // Array format: [{ name, steps }]
+// passthrough: `situations` and `ways_in` (9.0) are kept as written and read by
+// readSituations / readWaysIn, like `traps` and `checks` on a component.
 const FlowWithStepsSchema = z.object({
   name: z.string(),
   description: z.string().optional(),
   steps: z.array(FlowStepSchema),
-});
+}).passthrough();
 
 // Record format: { flow-name: { description, gates, signals } }
 const FlowDefinitionSchema = z.object({
@@ -94,7 +106,7 @@ const FlowDefinitionSchema = z.object({
   signals: z.array(z.string()).optional(),
   components: z.array(z.string()).optional(),
   steps: z.array(FlowStepSchema).optional(),
-});
+}).passthrough();
 
 // Gates defined in .purpose files
 const GateDefinitionSchema = z.object({
@@ -514,4 +526,230 @@ export function readTrapsAndChecks(item: unknown): TrapsAndChecks {
     });
   }
   return out;
+}
+
+// ============================================
+// Tolerant readers for situations / ways_in (Paradigm 9.0)
+// ============================================
+
+/** Why a `situations` value, or part of one, was not read as written. */
+export type SituationIssue =
+  /** `situations` is not a list. */
+  | 'not-a-list'
+  /** A member is not a mapping. */
+  | 'not-a-mapping'
+  /** `id` is missing, not kebab-case, or longer than SITUATION_ID_MAX. */
+  | 'bad-id'
+  /** The same id appears earlier in the list; the first one stands. */
+  | 'duplicate-id'
+  /** `when` is missing, blank or longer than SITUATION_TEXT_MAX. */
+  | 'bad-when'
+  /** `expect` is not a list of 1 to SITUATION_EXPECT_MAX `{ medium, text }` entries with a known medium. */
+  | 'bad-expect'
+  /** `source` is not one of EXPECTATION_SOURCES. The situation is read as `assumed`. */
+  | 'unknown-source'
+  /** `source` is `confirmed` or `real-case` and there is no `ref`. The situation is read as `assumed`. */
+  | 'source-without-ref'
+  /** `ref` is not a string, or longer than SITUATION_REF_MAX. It is dropped, and a source that needs it reads `assumed`. */
+  | 'bad-ref';
+
+export interface IgnoredSituationValue {
+  issue: SituationIssue;
+  /** Position in the list, when the value was a list member. */
+  index?: number;
+  /** The member's id, when it had a usable one. */
+  id?: string;
+  /**
+   * `dropped`: the situation is not in the result. `downgraded`: it is, read
+   * as `assumed` (and without its `ref` when that was the unusable part).
+   */
+  effect: 'dropped' | 'downgraded';
+}
+
+export interface SituationsRead {
+  situations: Situation[];
+  /** What was skipped or read down, for the caller to report. Empty when all was read as written. */
+  ignored: IgnoredSituationValue[];
+}
+
+const KEBAB_ID_RE = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
+/** C0 and C1 controls, DEL, and the format characters a reader cannot see (zero-width, bidi, BOM). */
+const UNSEEN_RE = /[\u0000-\u001f\u007f-\u009f\u00ad\u200b-\u200f\u2028-\u202e\u2060-\u2064\u2066-\u206f\ufeff]/;
+
+function plainText(value: unknown, max: number): string | null {
+  if (typeof value !== 'string') return null;
+  // A block scalar's line breaks are spacing, not content.
+  const text = value.replace(/[ \t\r\n]+/g, ' ').trim();
+  return text.length > 0 && text.length <= max && !UNSEEN_RE.test(text) ? text : null;
+}
+
+/**
+ * Read an item's `situations` (a flow or a component). The schema leaves the
+ * key unchecked, so this is the one place its shape is read. A missing or null
+ * key is empty. A member that cannot be used is dropped; a member whose
+ * `source` cannot be believed (unknown word, or `confirmed` / `real-case` with
+ * no `ref`) is kept as `assumed`. Both are returned in `ignored`. Never throws.
+ */
+export function readSituations(item: unknown): SituationsRead {
+  const out: SituationsRead = { situations: [], ignored: [] };
+  if (!item || typeof item !== 'object' || Array.isArray(item)) return out;
+  const raw = (item as Record<string, unknown>).situations;
+  if (raw === undefined || raw === null) return out;
+  if (!Array.isArray(raw)) {
+    out.ignored.push({ issue: 'not-a-list', effect: 'dropped' });
+    return out;
+  }
+  const seen = new Set<string>();
+  raw.forEach((member, index) => {
+    if (!member || typeof member !== 'object' || Array.isArray(member)) {
+      out.ignored.push({ issue: 'not-a-mapping', index, effect: 'dropped' });
+      return;
+    }
+    const m = member as Record<string, unknown>;
+    const id = typeof m.id === 'string' && m.id.length <= SITUATION_ID_MAX && KEBAB_ID_RE.test(m.id) ? m.id : null;
+    if (!id) {
+      out.ignored.push({ issue: 'bad-id', index, effect: 'dropped' });
+      return;
+    }
+    if (seen.has(id)) {
+      out.ignored.push({ issue: 'duplicate-id', index, id, effect: 'dropped' });
+      return;
+    }
+    const when = plainText(m.when, SITUATION_TEXT_MAX);
+    if (!when) {
+      out.ignored.push({ issue: 'bad-when', index, id, effect: 'dropped' });
+      return;
+    }
+    const expect: SituationExpectation[] = [];
+    let expectOk = Array.isArray(m.expect) && m.expect.length >= 1 && m.expect.length <= SITUATION_EXPECT_MAX;
+    if (expectOk) {
+      for (const e of m.expect as unknown[]) {
+        const rec = e && typeof e === 'object' && !Array.isArray(e) ? (e as Record<string, unknown>) : null;
+        const text = rec ? plainText(rec.text, SITUATION_TEXT_MAX) : null;
+        const medium = rec && typeof rec.medium === 'string' && (MEDIUMS as readonly string[]).includes(rec.medium) ? (rec.medium as Medium) : null;
+        if (!text || !medium) {
+          expectOk = false;
+          break;
+        }
+        expect.push({ medium, text });
+      }
+    }
+    if (!expectOk) {
+      out.ignored.push({ issue: 'bad-expect', index, id, effect: 'dropped' });
+      return;
+    }
+    seen.add(id);
+
+    let ref: string | undefined;
+    if (m.ref !== undefined && m.ref !== null) {
+      const text = plainText(m.ref, SITUATION_REF_MAX);
+      if (text) ref = text;
+      else out.ignored.push({ issue: 'bad-ref', index, id, effect: 'downgraded' });
+    }
+    let source: ExpectationSource = 'assumed';
+    if (m.source !== undefined && m.source !== null) {
+      if (typeof m.source === 'string' && (EXPECTATION_SOURCES as readonly string[]).includes(m.source)) {
+        source = m.source as ExpectationSource;
+      } else {
+        out.ignored.push({ issue: 'unknown-source', index, id, effect: 'downgraded' });
+      }
+    }
+    if (source !== 'assumed' && !ref) {
+      // The word alone proves nothing: a believed source names what it rests on.
+      out.ignored.push({ issue: 'source-without-ref', index, id, effect: 'downgraded' });
+      source = 'assumed';
+    }
+    out.situations.push({ id, when, expect, source, ...(ref ? { ref } : {}) });
+  });
+  return out;
+}
+
+/** True when a check tagged to this situation verifies: its expectation rests on a person's words or a real case. */
+export function isBelievedSource(source: ExpectationSource): boolean {
+  return source === 'confirmed' || source === 'real-case';
+}
+
+export interface IgnoredWayIn {
+  /** `not-a-list`: the key is neither a string nor a list. `bad-entry`: not `<kind>:<id>` with a known kind and a plain id. `duplicate`: written twice. */
+  issue: 'not-a-list' | 'bad-entry' | 'duplicate';
+  index?: number;
+}
+
+export interface WaysInRead {
+  waysIn: string[];
+  ignored: IgnoredWayIn[];
+}
+
+/** `<kind>:<id>` split, or null when it is not a way in (unknown kind, blank or over-long id, a character a reader cannot see). */
+export function parseWayIn(value: unknown): { kind: WayInKind; id: string; text: string } | null {
+  if (typeof value !== 'string') return null;
+  const text = value.trim().replace(/[ \t]+/g, ' ');
+  if (text.length === 0 || text.length > WAY_IN_MAX || UNSEEN_RE.test(text)) return null;
+  const colon = text.indexOf(':');
+  if (colon <= 0) return null;
+  const kind = text.slice(0, colon);
+  const id = text.slice(colon + 1).trim();
+  if (!(WAY_IN_KINDS as readonly string[]).includes(kind) || id.length === 0) return null;
+  return { kind: kind as WayInKind, id, text: `${kind}:${id}` };
+}
+
+/**
+ * Read an item's `ways_in`: the ways in recorded by hand for what derivation
+ * cannot see. A string is a one-item list; a missing or null key is empty.
+ * An entry that is not `<kind>:<id>` is skipped and returned in `ignored`.
+ * Never throws.
+ */
+export function readWaysIn(item: unknown): WaysInRead {
+  const out: WaysInRead = { waysIn: [], ignored: [] };
+  if (!item || typeof item !== 'object' || Array.isArray(item)) return out;
+  const raw = (item as Record<string, unknown>).ways_in;
+  if (raw === undefined || raw === null) return out;
+  const list = typeof raw === 'string' ? [raw] : raw;
+  if (!Array.isArray(list)) {
+    out.ignored.push({ issue: 'not-a-list' });
+    return out;
+  }
+  list.forEach((member, index) => {
+    const parsed = parseWayIn(member);
+    if (!parsed) out.ignored.push({ issue: 'bad-entry', index });
+    else if (out.waysIn.includes(parsed.text)) out.ignored.push({ issue: 'duplicate', index });
+    else out.waysIn.push(parsed.text);
+  });
+  return out;
+}
+
+const SITUATION_ISSUE_TEXT: Readonly<Record<SituationIssue, string>> = Object.freeze({
+  'not-a-list': 'situations must be a list',
+  'not-a-mapping': 'must be a mapping with id, when, expect',
+  'bad-id': `id must be kebab-case, at most ${SITUATION_ID_MAX} characters`,
+  'duplicate-id': 'id is used by an earlier situation',
+  'bad-when': `when must be 1 to ${SITUATION_TEXT_MAX} visible characters`,
+  'bad-expect': `expect must be a list of 1 to ${SITUATION_EXPECT_MAX} { medium, text } entries; medium is one of ${MEDIUMS.join(', ')}; text is 1 to ${SITUATION_TEXT_MAX} visible characters`,
+  'unknown-source': `source must be one of ${EXPECTATION_SOURCES.join(', ')}`,
+  'source-without-ref': 'source confirmed or real-case needs ref: the person\'s words quoted, or the record, task or incident it came from',
+  'bad-ref': `ref must be 1 to ${SITUATION_REF_MAX} visible characters`,
+});
+
+/** One line per ignored value, for a report or a refusal. */
+export function describeSituationIssue(ignored: IgnoredSituationValue): string {
+  const where = ignored.index !== undefined ? `situations[${ignored.index}]${ignored.id ? ` (${ignored.id})` : ''}` : 'situations';
+  return `${where}: ${SITUATION_ISSUE_TEXT[ignored.issue]}`;
+}
+
+/**
+ * The writer's rule: what a reader would skip or read down, a writer refuses.
+ * Returns the situations and ways in to store, or the reasons nothing may be
+ * written. A `confirmed` or `real-case` source with no `ref` is refused, so a
+ * believed expectation cannot be made by typing the word.
+ */
+export function checkSituationsForWrite(input: { situations?: unknown; ways_in?: unknown }):
+  | { ok: true; situations: Situation[]; waysIn: string[] }
+  | { ok: false; errors: string[] } {
+  const s = readSituations({ situations: input.situations });
+  const w = readWaysIn({ ways_in: input.ways_in });
+  const errors = [
+    ...s.ignored.map(describeSituationIssue),
+    ...w.ignored.map((i) => `ways_in${i.index !== undefined ? `[${i.index}]` : ''}: ${i.issue === 'duplicate' ? 'written twice' : `must be <kind>:<id>, kind one of ${WAY_IN_KINDS.join(', ')}, at most ${WAY_IN_MAX} characters`}`),
+  ];
+  return errors.length > 0 ? { ok: false, errors } : { ok: true, situations: s.situations, waysIn: w.waysIn };
 }

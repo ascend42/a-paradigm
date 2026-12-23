@@ -14,6 +14,9 @@
  *     imports it; when those leave a slot free, the traps of what they depend
  *     on (two hops, never further). Never a dependency's checks.
  *
+ * Since 9.0 it also carries `obligations` (#obligations): what a change to the
+ * target obliges someone to show, each with its state in the check map.
+ *
  * It never returns a description unless asked, and it never reads a missing
  * edge as evidence: when nothing is recorded and nothing could be derived,
  * `impact` is "unknown" and the answer says why. Otherwise `impact` comes from
@@ -41,6 +44,7 @@ import { readTrapsAndChecks } from '@a-company/purpose-core';
 import type { ProjectContext } from './index-loader.js';
 import { loadImportEdges } from './import-edges-store.js';
 import { listProjectFiles } from './project-files.js';
+import { obligationsFor, type ObligationList } from './obligations.js';
 
 export type LedgerSliceContext = Pick<ProjectContext, 'rootDir' | 'index' | 'aggregation'>;
 
@@ -57,6 +61,11 @@ export interface LedgerSliceOptions {
    * commands), `false` derives nothing (`import-edges-not-built`).
    */
   buildEdges?: boolean | 'memory';
+  /**
+   * The same choice for `.paradigm/map.json`, which `obligations` reads.
+   * Default: what `buildEdges` says.
+   */
+  buildMap?: boolean | 'memory';
 }
 
 export type EdgeStatus = 'recorded' | 'derived' | 'recorded+derived' | 'none';
@@ -167,6 +176,13 @@ export interface LedgerSlice {
    */
   dependencyTraps?: LedgerDependencyTraps[];
   description?: string;
+  /**
+   * What a change here obliges someone to show (9.0, #obligations): each
+   * obligation with its state (`tagged` and whether the check verifies or
+   * preserves, `none-tagged`, or `unknown` with the reason). Absent when
+   * there is nothing to list and nothing unknown to report.
+   */
+  obligations?: ObligationList;
   summary: {
     directCount: number;
     /**
@@ -214,6 +230,8 @@ export const LEDGER_SECOND_HOP_CANDIDATES = 30;
 export const LEDGER_EDGE_CAP = 20;
 /** indirectlyAffected holds at most this many names; `summary.indirectCount` is the full count. */
 export const LEDGER_INDIRECT_CAP = 10;
+/** `obligations.obligations` holds at most this many; `obligations.total` is the full count. */
+export const LEDGER_OBLIGATION_CAP = 20;
 const FILES_CAP = 10;
 
 // ── Derived state, per index ─────────────────────────────────────────────────
@@ -579,6 +597,19 @@ export function buildLedgerSlice(
     }
   }
 
+  // ── Obligations (9.0): the one function the brief and ripple share ──
+  let obligations: ObligationList | undefined;
+  try {
+    const list = obligationsFor(ctx, file ? { files: [file] } : { symbol: label }, {
+      buildMap: opts.buildMap ?? opts.buildEdges ?? true,
+      fallbackOwners: (f) => ownership.ownersOf(f),
+      cap: LEDGER_OBLIGATION_CAP,
+    });
+    if (list.total > 0 || list.unknown.length > 0) obligations = list;
+  } catch {
+    // The map is an addition: a slice is still a slice without it.
+  }
+
   const declared = file ? [file] : ownership.declaredOf(label);
   const slice: LedgerSlice = {
     symbol: label,
@@ -605,6 +636,7 @@ export function buildLedgerSlice(
     ...(checksFrom ? { checksFrom } : {}),
     ...(dependencyTraps.length > 0 ? { dependencyTraps } : {}),
     ...(opts.includeDescription && entry?.description ? { description: entry.description } : {}),
+    ...(obligations ? { obligations } : {}),
     summary: {
       directCount: directlyAffected.length,
       componentDependents: importingComponents.size,

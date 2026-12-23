@@ -33,6 +33,7 @@ const REAL = JSON.parse(fs.readFileSync(path.join(__dirname, '__fixtures__', 're
   { agent_type: string; tool_uses: number; final_message: string; probe_first_reply?: string; probe_tool_uses?: number }
 >;
 import { pathFor, readLearningRows, resetLearningStoreCaches } from './learning-stores.js';
+import { noteRunLog } from './note-index.js';
 
 describe('parseReceipt', () => {
   it('reads the form as printed', () => {
@@ -823,6 +824,26 @@ describe('ingestReceipt', () => {
     expect(JSON.parse(fs.readFileSync(path.join(root, '.paradigm', '.orchestrated'), 'utf8'))).toMatchObject({ source: 'delegation', subagent: 'paradigm:builder' });
     expect(read('nosid.ag-1.receipt')).toMatch(/^parsed r-[0-9a-f]{8} 0 credit -\n$/);
     expect(runs()[0].session).toBeUndefined();
+  });
+
+  it('notes the hooks delivered to the run: one note-use row each, `unreported` without a line; the run row names them', () => {
+    const log = noteRunLog(root, 'sess-1', 'ag-1');
+    fs.mkdirSync(path.dirname(log), { recursive: true });
+    fs.writeFileSync(log, 'start nb-abc situation u 140\nread nb-quiet-one file r 90\n');
+    const r = ingestReceipt(root, input({ text: GOOD }));
+    expect(noteUse().map((n) => [n.note, n.result, n.trigger, n.note_home, n.delivered ?? true])).toEqual([
+      ['nb-abc', 'applied', 'situation', 'user', true],
+      ['nb-quiet-one', 'unreported', 'file', 'repo', true],
+    ]);
+    expect(runs()[0].notes).toEqual({ delivered: ['nb-abc', 'nb-quiet-one'], applied: 1, na: 0, unreported: 1 });
+    expect(noteUse().every((n) => n.run === r.run && n.session === undefined)).toBe(true);
+    expect(log.startsWith(root)).toBe(false);
+  });
+
+  it('a note line with no delivery behind it is still recorded, marked not delivered', () => {
+    ingestReceipt(root, input({ text: GOOD }));
+    expect(noteUse()).toEqual([expect.objectContaining({ note: 'nb-abc', result: 'applied', delivered: false })]);
+    expect(runs()[0].notes).toBeUndefined();
   });
 
   it('a note reason never lands in a repo home', () => {
