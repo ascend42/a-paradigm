@@ -1034,7 +1034,7 @@ File plan: `packages/paradigm/templates/agents/*.agent`; `packages/paradigm/scri
 
 **6a. Field trial** (section Q). The founder runs it; the tester prepares the build; the architect reads the roll-up.
 **6b. Proof.** Final harness run on lower tiers with every instruction-file record present; a clean install from the tarball into an empty folder with `npm audit --omit=dev` at 0 and `scripts/audit-shipped.mjs` clean; Windows CI green with hook timing; `paradigm docs check` at 0; `sync-readme.mjs --check`; `generate-hooks.mjs --check`; `generate-agents.mjs --check`; `pages/build/check.mjs`.
-**6c. Release preparation.** Docs second pass (README, pages, migration guide, changelog); version files; the pull request; verification; merge; the founder publishes (purpose-core, premise-core, then paradigm).
+**6c. Release.** Docs second pass (README, pages, migration guide, changelog); version files; the pull request; the review (Judge on code, Aegis on security, Loid on agents, notes and telemetry); the team merges once the review passes and CI is green (`--admin` if needed, after the usual gates). Then, on `main`, the team hands the founder `docs/release/9.0-publish.md`: the exact publish commands in order (purpose-core, premise-core, paradigm), the fresh-install audit command and its expected 0 vulnerabilities, the plugin version check, and the first commands to run afterwards (`paradigm migrate --all`, then "paradigm refactor" in a project). The founder publishes.
 
 **Ends with:** section A's table filled with measured values, each with its command and date, in the changelog and `pages/facts.json`.
 **Sends it back:** any "sends it back" sign in Q5; any measure worse than its baseline without an accepted reason.
@@ -1091,6 +1091,7 @@ No work waits on an answer. Each is decided, with its reason and how it is rever
 | L9 | The default roster is six; the other 68 agents are benched, not deleted | 94% of delegations go to seven agent types | `paradigm agent activate <id>` |
 | L10 | Read-only roles get the read-only anchor tools and no family | an allowlist cannot name an op, and the brief hands over what a family would have been asked for | add a family to a template's `paradigm_tools` |
 | L11 | Thresholds for `quiet`, flag proposals and retirement start at Loid's guesses | there is no `note-use` data yet | calibrated from the first weeks of data, by an upkeep proposal |
+| L12 | The team builds, opens the pull request, and merges it after the review passes; the founder publishes from `main` | the founder's instruction of 2026-12-23 | nothing to reverse |
 
 Left to the founder are only actions nobody else can take: running the trial in their own projects, running `paradigm upkeep` when they choose, merging, and publishing.
 
