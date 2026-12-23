@@ -1422,6 +1422,45 @@ export async function doctorCommand(options: DoctorOptions = {}): Promise<boolea
   }
 
   // ──────────────────────────────────────────────────────────────────────
+  // Paradigm version (#migration-runner): the CLI version this project was last
+  // migrated with against the installed one, the steps still pending, and the
+  // migration worklist. A status run: checks only, nothing is written. Warns
+  // only when a step is pending; the text is the SessionStart hook's line.
+  // ──────────────────────────────────────────────────────────────────────
+  if (!contextOnly && fs.existsSync(path.join(cwd, '.paradigm', 'config.yaml'))) {
+    try {
+      const { migrateRoot } = await import('../migrate/runner.js');
+      const { report } = await migrateRoot(cwd, { status: true });
+      const last = report.migratedWith ?? 'never';
+      const home = report.homePending > 0 ? `; ${report.homePending} home step${report.homePending === 1 ? '' : 's'} pending (\`paradigm migrate --home\`)` : '';
+      results.push(report.pending > 0
+        ? {
+            name: 'Paradigm version',
+            status: 'warn',
+            message: `project migrated with ${last}, CLI is ${report.cliVersion}, ${report.pending} step${report.pending === 1 ? '' : 's'} pending (${report.steps.map((s) => s.id).join(', ')})${home}`,
+            fix: 'paradigm migrate   (preview with --dry-run)',
+            // Shown as a warning, never an issue: a project one migrate behind is not unhealthy.
+            measure: true,
+          }
+        : {
+            name: 'Paradigm version',
+            status: 'ok',
+            message: `project migrated with ${last}, CLI is ${report.cliVersion}, 0 steps pending${home}`,
+          });
+      if (report.worklist.total > 0) {
+        results.push({
+          name: 'Migration worklist',
+          status: 'info',
+          message: `${report.worklist.total} item${report.worklist.total === 1 ? '' : 's'} left for a person or an agent (${Object.entries(report.worklist.byKind).map(([k, n]) => `${k} ${n}`).join(', ')})`,
+          fix: 'paradigm migrate --worklist',
+        });
+      }
+    } catch (err) {
+      results.push({ name: 'Paradigm version', status: 'info', message: `migration status skipped: ${(err as Error).message}` });
+    }
+  }
+
+  // ──────────────────────────────────────────────────────────────────────
   // Ledger (8.5.0, #ledger-report): description size, declared paths that
   // name nothing, and how far derived edges reach. Each row is ok or warn,
   // never error. Read-only: the import scan is read, never built here.

@@ -394,6 +394,6 @@ paradigm migrate
 - [`paradigm shift`](../guides/quick-start.md) - Set up Paradigm in a project
 - [`paradigm sync`](./sync.md) - Regenerate IDE files
 - `paradigm reindex` - Rebuild the scan index
-- `paradigm migrate` - Apply migrations after an upgrade
+- [`paradigm migrate`](./migrate.md) - The one call after an upgrade (doctor's `Paradigm version` row says when it is needed)
 - `paradigm lint` - Validate purpose files
 - [`paradigm mcp status`](./mcp-setup.md#checking-mcp-status) - Check MCP config

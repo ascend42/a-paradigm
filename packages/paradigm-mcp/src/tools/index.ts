@@ -52,6 +52,7 @@ import { getReindexToolsList, handleReindexTool } from './reindex.js';
 import { getLoreToolsList, handleLoreTool } from './lore.js';
 import { getHabitsToolsList, handleHabitsTool } from './habits.js';
 import { getGraduationToolsList, handleGraduationTool } from './graduation.js';
+import { getMigrateToolsList, handleMigrateTool } from './migrate.js';
 import { getAspectGraphToolsList, handleAspectGraphTool } from './aspect-graph.js';
 import { getTasksToolsList, handleTasksTool } from './tasks.js';
 import { getPersonaToolsList, handlePersonaTool } from './personas.js';
@@ -396,6 +397,13 @@ export function buildRegistry(rootDir: string, reloadContext?: ReloadContextFn):
       getToolsList: getGraduationToolsList,
       handleTool: wrap(handleGraduationTool),
     },
+    {
+      // #migrate-tools: status (read-only) and apply (a write; it reloads the index it rebuilt)
+      key: 'migrate',
+      tier: 'advanced',
+      getToolsList: getMigrateToolsList,
+      handleTool: wrapWithReload(handleMigrateTool),
+    },
   ]);
 
   return registry;
@@ -562,7 +570,7 @@ function getInlineToolDefinitions() {
       inputSchema: {
         type: 'object',
         properties: {
-          feature: { type: 'string', description: 'sentinel, symphony, classroom, habits, persona, university, assessment, conductor, platform, pipeline, graduation, test_fixtures, brain' },
+          feature: { type: 'string', description: 'sentinel, symphony, classroom, habits, persona, university, assessment, conductor, platform, pipeline, graduation, migrate, test_fixtures, brain' },
         },
         required: ['feature'],
       },

@@ -151,7 +151,7 @@ function compareVersions(a: string, b: string): number {
  * Remove paradigm project-level Claude Code hooks (scripts + settings.json entries).
  * Called when the plugin is handling hooks instead.
  */
-function cleanupProjectClaudeCodeHooks(rootDir: string): { cleaned: boolean; removed: string[]; kept: string[] } {
+function cleanupProjectClaudeCodeHooks(rootDir: string, dryRun = false): { cleaned: boolean; removed: string[]; kept: string[] } {
   const removed: string[] = [];
   // Files under one of our names that Paradigm did not write: never deleted,
   // and the settings entries that run them are left alone too.
@@ -170,13 +170,13 @@ function cleanupProjectClaudeCodeHooks(rootDir: string): { cleaned: boolean; rem
         kept.push(hookName);
         continue;
       }
-      fs.unlinkSync(hookPath);
+      if (!dryRun) fs.unlinkSync(hookPath);
       removed.push(hookName);
     }
     // Remove hooks dir if empty
     try {
       const remaining = fs.readdirSync(claudeHooksDir);
-      if (remaining.length === 0) {
+      if (!dryRun && remaining.length === 0) {
         fs.rmdirSync(claudeHooksDir);
       }
     } catch {
@@ -219,7 +219,7 @@ function cleanupProjectClaudeCodeHooks(rootDir: string): { cleaned: boolean; rem
           } else {
             settings.hooks = hooks;
           }
-          fs.writeFileSync(settingsPath, JSON.stringify(settings, null, 2) + '\n', 'utf8');
+          if (!dryRun) fs.writeFileSync(settingsPath, JSON.stringify(settings, null, 2) + '\n', 'utf8');
           removed.push('settings.json hooks');
         }
       }
@@ -296,6 +296,11 @@ const BASH_BASELINE_MARK = '# paradigm-hooks: bash-baseline v1';
 /** A script `paradigm hooks install` wrote for Claude Code (all of them open with this header). */
 function isParadigmClaudeHook(content: string): boolean {
   return /^#!\/bin\/sh\r?\n# Paradigm Claude Code /.test(content);
+}
+
+/** A script `paradigm hooks install` wrote for Cursor (all of them open with this header). */
+function isParadigmCursorHook(content: string): boolean {
+  return /^#!\/bin\/(ba)?sh\r?\n# (Paradigm Cursor |Legacy afterFileEdit hook — replaced by paradigm-posttooluse\.sh)/.test(content);
 }
 
 /** Every file `paradigm hooks install` writes into `.claude/hooks/`: the three sourced libraries, then the hook scripts. */
@@ -473,7 +478,7 @@ function installGitHook(
   hooksDir: string,
   name: GitHookName,
   body: string,
-  opts: { force?: boolean; dryRun?: boolean; backupDir?: string },
+  opts: { force?: boolean; dryRun?: boolean; backupDir?: string; plan?: HookInstallPlan },
   installed: string[],
 ): void {
   const hookPath = path.join(hooksDir, name);
@@ -487,6 +492,8 @@ function installGitHook(
       ? 'install'
       : upgrade ? `upgrade (v${from} → v${GIT_HOOK_VERSION})` : 'skip (exists)';
     console.log(chalk.gray(`  ${name}: ${action} → ${hookPath}`));
+    // --force over an identical hook rewrites the same bytes: not a change.
+    if (action !== 'skip (exists)' && !(opts.force && content === body)) opts.plan?.changed.push(`git hook ${name}`);
     return;
   }
   if (state !== 'absent' && !opts.force && !upgrade) {
@@ -530,6 +537,7 @@ function installGitHook(
   }
   fs.writeFileSync(hookPath, out);
   fs.chmodSync(hookPath, '755');
+  if (content !== out) opts.plan?.changed.push(`git hook ${name}`);
   const keptNote = kept > 0 ? `; kept ${kept} block(s) other tools manage` : '';
   installed.push(upgrade
     ? `${name} (upgraded from v${from}; previous kept as ${backup}${keptNote})`
@@ -547,23 +555,46 @@ function readGitHookAt(hooksDir: string, name: GitHookName): string | null {
 /**
  * paradigm hooks install
  */
+/**
+ * HookInstallPlan: what an install changed, or (dry run) would change.
+ * `paradigm migrate` passes one so its hooks step can say whether anything is
+ * out of date and list it; entries are paths relative to the project root, or
+ * `git hook <name>` (the git hooks dir is outside the work tree).
+ */
+export interface HookInstallPlan {
+  changed: string[];
+}
+
 export async function hooksInstallCommand(options: {
   force?: boolean;
   postCommit?: boolean;
   prePush?: boolean;
   claudeCode?: boolean;
   cursor?: boolean;
+  /** The three git hooks, and no editor hooks unless claudeCode / cursor are also set. */
+  git?: boolean;
   dryRun?: boolean;
+  /**
+   * Refresh (what `paradigm migrate` asks for): every Claude Code or Cursor
+   * hook script that Paradigm wrote and that differs from the current one is
+   * rewritten, the old copy kept beside it as <name>.bak. A file someone else
+   * wrote under one of these names is left alone. Without it only the scripts
+   * marked `upgrade` (Claude Code) are refreshed, and an existing Cursor
+   * script is left as is unless --force.
+   */
+  upgrade?: boolean;
+  plan?: HookInstallPlan;
 } = {}): Promise<void> {
   const rootDir = process.cwd();
   const dryRun = options.dryRun || false;
+  const plan = options.plan;
 
   if (dryRun) {
     console.log(chalk.cyan('\n  [dry-run] Showing what would be installed:\n'));
   }
 
-  const onlyClaudeCode = options.claudeCode && !options.postCommit && !options.prePush && !options.cursor;
-  const onlyCursor = options.cursor && !options.postCommit && !options.prePush && !options.claudeCode;
+  const onlyClaudeCode = options.claudeCode && !options.postCommit && !options.prePush && !options.cursor && !options.git;
+  const onlyCursor = options.cursor && !options.postCommit && !options.prePush && !options.claudeCode && !options.git;
 
   // Validate hook script syntax before installation
   if (!dryRun) {
@@ -624,17 +655,17 @@ export async function hooksInstallCommand(options: {
     }
     const backupDir = gitHookBackupDir(rootDir, hooksDir);
 
-    const installAllGit = !workTreeBlocked && !options.postCommit && !options.prePush && !options.claudeCode;
+    const installAllGit = !workTreeBlocked && (options.git || (!options.postCommit && !options.prePush && !options.claudeCode));
     const installed: string[] = [];
 
     if (!workTreeBlocked && (installAllGit || options.postCommit)) {
-      installGitHook(hooksDir, 'post-commit', POST_COMMIT_HOOK, { force: options.force, dryRun, backupDir }, installed);
+      installGitHook(hooksDir, 'post-commit', POST_COMMIT_HOOK, { force: options.force, dryRun, backupDir, plan }, installed);
     }
     if (!workTreeBlocked && (installAllGit || options.prePush)) {
-      installGitHook(hooksDir, 'pre-push', PRE_PUSH_HOOK, { force: options.force, dryRun, backupDir }, installed);
+      installGitHook(hooksDir, 'pre-push', PRE_PUSH_HOOK, { force: options.force, dryRun, backupDir, plan }, installed);
     }
     if (installAllGit) {
-      installGitHook(hooksDir, 'pre-commit', PRE_COMMIT_HOOK, { force: options.force, dryRun, backupDir }, installed);
+      installGitHook(hooksDir, 'pre-commit', PRE_COMMIT_HOOK, { force: options.force, dryRun, backupDir, plan }, installed);
     }
 
     if (!dryRun && installed.length > 0) {
@@ -656,14 +687,16 @@ export async function hooksInstallCommand(options: {
   }
 
   // Install Claude Code hooks (when --claude-code flag or no specific flags)
-  const installAll = !options.postCommit && !options.prePush && !options.claudeCode && !options.cursor;
+  const installAll = !options.postCommit && !options.prePush && !options.claudeCode && !options.cursor && !options.git;
   if (installAll || options.claudeCode) {
     if (dryRun) {
       console.log(chalk.gray('  Claude Code hooks: would install paradigm-stop.sh, paradigm-precommit.sh, paradigm-postwrite.sh, paradigm-navigate-remind.sh'));
       console.log(chalk.gray(`  → ${path.join(rootDir, '.claude', 'hooks')}/`));
       console.log(chalk.gray('  → Update .claude/settings.json with hook configuration'));
+      // With a plan the installer itself runs, writing nothing, so the list is exact.
+      if (plan) await installClaudeCodeHooks(rootDir, options.force, { dryRun: true, plan, upgrade: options.upgrade });
     } else {
-      await installClaudeCodeHooks(rootDir, options.force);
+      await installClaudeCodeHooks(rootDir, options.force, { plan, upgrade: options.upgrade });
     }
   }
 
@@ -673,8 +706,9 @@ export async function hooksInstallCommand(options: {
       console.log(chalk.gray('  Cursor hooks: would install paradigm-session-start.sh, paradigm-stop.sh, paradigm-precommit.sh, paradigm-postwrite.sh, paradigm-pretooluse.sh, paradigm-posttooluse.sh'));
       console.log(chalk.gray(`  → ${path.join(rootDir, '.cursor', 'hooks')}/`));
       console.log(chalk.gray('  → Update .cursor/hooks.json'));
+      if (plan) await installCursorHooks(rootDir, options.force, { dryRun: true, plan, upgrade: options.upgrade });
     } else {
-      await installCursorHooks(rootDir, options.force);
+      await installCursorHooks(rootDir, options.force, { plan, upgrade: options.upgrade });
     }
   }
 
@@ -691,7 +725,9 @@ export async function hooksInstallCommand(options: {
  * which always resolves to the latest cached version. In that case, we skip
  * installation and clean up any existing stale project hooks.
  */
-async function installClaudeCodeHooks(rootDir: string, force?: boolean): Promise<void> {
+async function installClaudeCodeHooks(rootDir: string, force?: boolean, run: { dryRun?: boolean; plan?: HookInstallPlan; upgrade?: boolean } = {}): Promise<void> {
+  const dry = run.dryRun === true;
+  const changed = (rel: string): void => { if (run.plan && !run.plan.changed.includes(rel)) run.plan.changed.push(rel); };
   // Check if the plugin is handling hooks
   const plugin = isParadigmPluginActive();
 
@@ -699,7 +735,8 @@ async function installClaudeCodeHooks(rootDir: string, force?: boolean): Promise
     console.log(chalk.cyan(`  Paradigm plugin v${plugin.cacheVersion} is active — hooks are managed by the plugin.`));
 
     // Clean up any stale project-level hooks that would shadow the plugin
-    const { cleaned, removed, kept } = cleanupProjectClaudeCodeHooks(rootDir);
+    const { cleaned, removed, kept } = cleanupProjectClaudeCodeHooks(rootDir, dry);
+    for (const r of removed) changed(r === 'settings.json hooks' ? '.claude/settings.json' : `.claude/hooks/${r}`);
     if (cleaned) {
       console.log(chalk.green(`  Cleaned up stale project hooks: ${removed.join(', ')}`));
     } else {
@@ -739,7 +776,7 @@ async function installClaudeCodeHooks(rootDir: string, force?: boolean): Promise
   }
 
   const claudeHooksDir = path.join(rootDir, '.claude', 'hooks');
-  fs.mkdirSync(claudeHooksDir, { recursive: true });
+  if (!dry) fs.mkdirSync(claudeHooksDir, { recursive: true });
 
   const installed: string[] = [];
   const backedUp: string[] = [];
@@ -748,6 +785,8 @@ async function installClaudeCodeHooks(rootDir: string, force?: boolean): Promise
     const dest = path.join(claudeHooksDir, name);
     let previous: string | null = null;
     try { previous = fs.readFileSync(dest, 'utf8'); } catch { /* absent */ }
+    if (previous !== content) changed(`.claude/hooks/${name}`);
+    if (dry) return;
     if (previous !== null && previous !== content) {
       fs.writeFileSync(`${dest}.bak`, previous, 'utf8');
       backedUp.push(`${name}.bak`);
@@ -794,8 +833,10 @@ async function installClaudeCodeHooks(rootDir: string, force?: boolean): Promise
     if (exists && !force) {
       let current = '';
       try { current = fs.readFileSync(destPath, 'utf8'); } catch { /* unreadable: leave it */ }
-      if (!(hook.upgrade && current !== hook.content && isParadigmClaudeHook(current))) {
-        if (hook.upgrade && current !== hook.content) {
+      // run.upgrade (`paradigm migrate`): every script Paradigm wrote is refreshed, not only the 8.5 ones.
+      const upgradable = hook.upgrade || run.upgrade === true;
+      if (!(upgradable && current !== hook.content && isParadigmClaudeHook(current))) {
+        if (upgradable && current !== hook.content) {
           console.log(chalk.yellow(`  ${hook.name}: exists and is not a Paradigm script; left as is (use --force to replace it, the old file is kept as ${hook.name}.bak)`));
         } else {
           console.log(chalk.gray(`  ${hook.name}: already installed`));
@@ -977,7 +1018,12 @@ async function installClaudeCodeHooks(rootDir: string, force?: boolean): Promise
 
   settings.hooks = hooks;
 
-  fs.writeFileSync(settingsPath, JSON.stringify(settings, null, 2) + '\n', 'utf8');
+  const settingsText = JSON.stringify(settings, null, 2) + '\n';
+  let settingsBefore: string | null = null;
+  try { settingsBefore = fs.readFileSync(settingsPath, 'utf8'); } catch { /* absent */ }
+  if (settingsBefore !== settingsText) changed('.claude/settings.json');
+  if (dry) return;
+  fs.writeFileSync(settingsPath, settingsText, 'utf8');
 
   if (installed.length > 0) {
     console.log(chalk.green(`Claude Code hooks installed: ${installed.join(', ')}`));
@@ -991,21 +1037,30 @@ async function installClaudeCodeHooks(rootDir: string, force?: boolean): Promise
 /**
  * Install Cursor hooks (.cursor/hooks/ scripts + hooks.json)
  */
-async function installCursorHooks(rootDir: string, force?: boolean): Promise<void> {
+async function installCursorHooks(rootDir: string, force?: boolean, run: { dryRun?: boolean; plan?: HookInstallPlan; upgrade?: boolean } = {}): Promise<void> {
+  const dry = run.dryRun === true;
+  const changed = (rel: string): void => { if (run.plan && !run.plan.changed.includes(rel)) run.plan.changed.push(rel); };
   const cursorHooksDir = path.join(rootDir, '.cursor', 'hooks');
-  fs.mkdirSync(cursorHooksDir, { recursive: true });
+  if (!dry) fs.mkdirSync(cursorHooksDir, { recursive: true });
 
   const installed: string[] = [];
+  /** Write one script into .cursor/hooks/, recording it when the bytes differ. `keep` saves the old copy as <name>.bak. */
+  const writeScript = (name: string, content: string, keep = false): void => {
+    const dest = path.join(cursorHooksDir, name);
+    let previous: string | null = null;
+    try { previous = fs.readFileSync(dest, 'utf8'); } catch { /* absent */ }
+    if (previous !== content) changed(`.cursor/hooks/${name}`);
+    if (dry) return;
+    if (keep && previous !== null && previous !== content) fs.writeFileSync(`${dest}.bak`, previous, 'utf8');
+    fs.writeFileSync(dest, content, 'utf8');
+    fs.chmodSync(dest, '755');
+  };
 
   // Always write the shared compliance library alongside hook scripts
-  const cursorCommonPath = path.join(cursorHooksDir, 'paradigm-common.sh');
-  fs.writeFileSync(cursorCommonPath, COMMON_HOOK, 'utf8');
-  fs.chmodSync(cursorCommonPath, '755');
+  writeScript('paradigm-common.sh', COMMON_HOOK);
 
   // CLI resolution shared by paradigm-common.sh and the pre-commit hook
-  const cursorResolvePath = path.join(cursorHooksDir, 'paradigm-resolve.sh');
-  fs.writeFileSync(cursorResolvePath, RESOLVE_HOOK, 'utf8');
-  fs.chmodSync(cursorResolvePath, '755');
+  writeScript('paradigm-resolve.sh', RESOLVE_HOOK);
 
   const hookScripts = [
     { name: 'paradigm-session-start.sh', content: CURSOR_SESSION_START_HOOK },
@@ -1020,12 +1075,16 @@ async function installCursorHooks(rootDir: string, force?: boolean): Promise<voi
     const destPath = path.join(cursorHooksDir, hook.name);
 
     if (fs.existsSync(destPath) && !force) {
-      console.log(chalk.gray(`  ${hook.name}: already installed (Cursor)`));
-      continue;
+      let current = '';
+      try { current = fs.readFileSync(destPath, 'utf8'); } catch { /* unreadable: leave it */ }
+      // upgrade: only a script Paradigm wrote, and only when it differs.
+      if (!(run.upgrade && current !== hook.content && isParadigmCursorHook(current))) {
+        console.log(chalk.gray(`  ${hook.name}: already installed (Cursor)`));
+        continue;
+      }
     }
 
-    fs.writeFileSync(destPath, hook.content, 'utf8');
-    fs.chmodSync(destPath, '755');
+    writeScript(hook.name, hook.content, run.upgrade === true);
     installed.push(hook.name);
   }
 
@@ -1137,7 +1196,12 @@ async function installCursorHooks(rootDir: string, force?: boolean): Promise<voi
 
   hooksConfig.hooks = hooks;
 
-  fs.writeFileSync(hooksJsonPath, JSON.stringify(hooksConfig, null, 2) + '\n', 'utf8');
+  const hooksJsonText = JSON.stringify(hooksConfig, null, 2) + '\n';
+  let hooksJsonBefore: string | null = null;
+  try { hooksJsonBefore = fs.readFileSync(hooksJsonPath, 'utf8'); } catch { /* absent */ }
+  if (hooksJsonBefore !== hooksJsonText) changed('.cursor/hooks.json');
+  if (dry) return;
+  fs.writeFileSync(hooksJsonPath, hooksJsonText, 'utf8');
 
   if (installed.length > 0) {
     console.log(chalk.green(`Cursor hooks installed: ${installed.join(', ')}`));

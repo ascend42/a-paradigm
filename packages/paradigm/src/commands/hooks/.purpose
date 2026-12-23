@@ -89,6 +89,8 @@ components:
       - observability
   hook-health-warning:
     traps:
+      - "The migrate notice prints text taken from a file any process can write (.paradigm/.migrate-status) into the next session: only a digits-only count and version strings of [0-9A-Za-z.+-] (40 characters at most) may be printed, and a cache whose version differs from the CLI's package.json is treated as stale, never printed."
+      - "The migrate notice must not start the CLI when the cache is current: the test in tests/hooks-monitor.test.ts asserts no `migrate` call is made for a cached read."
       - "HOOK_ALLOW in scripts/claude-code-session-start.sh and HOOK_NAMES in commands/doctor/hook-health.ts are the same list of monitor labels; a hook that calls _pm_begin with a new label (PostToolUse-Bash, the shell channel of the team gate) must be added to both or its rows are dropped."
       - "The same script starts a detached `paradigm reindex` when scan-index.json, navigator.yaml or import-edges.json is missing. import-edges.json is in that list because the first-edit hook reads the import scan and never builds it; drop it and an upgraded project never derives importers."
     description: |
@@ -106,6 +108,14 @@ components:
       navigator.yaml is missing (generated state is gitignored by
       #session-markers-gitignore) it starts `paradigm reindex --quiet` through
       #paradigm-resolve, fully detached; cursor-session-start.sh does the same.
+      Behind the installed CLI (_pm_migrate_notice, Claude Code only): one line of
+      at most 160 characters, once per session, only when `paradigm migrate` has
+      steps pending: "Paradigm <cli> is installed; this project was last migrated
+      with <version> (<n> steps pending). Run: paradigm migrate --dry-run". It
+      reads the #migrate-state cache (.paradigm/.migrate-status) and the CLI's
+      package.json with shell builtins, so it starts no process. A missing or
+      stale cache starts `paradigm migrate --refresh-status` detached, once per
+      session, and the line shows from the next session.
     type: hook
     file: scripts/claude-code-session-start.sh
     tags:

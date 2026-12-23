@@ -48,6 +48,8 @@ export const SESSION_MARKERS: readonly string[] = Object.freeze([
   'events/hook-timings.jsonl',
   'events/stop-timing.jsonl',
   '.hook-health-warned',
+  // #migrate-state: pending-step count per CLI version, read by the SessionStart hook
+  '.migrate-status',
 ]);
 
 /**
@@ -119,7 +121,7 @@ export function sessionMarkersBlock(): string {
  * Write or refresh the managed block in `<paradigmDir>/.gitignore`.
  * Returns true when the file changed.
  */
-export function ensureSessionMarkersGitignore(paradigmDir: string): boolean {
+export function ensureSessionMarkersGitignore(paradigmDir: string, opts: { dryRun?: boolean } = {}): boolean {
   const file = path.join(paradigmDir, '.gitignore');
   const before = fs.existsSync(file) ? fs.readFileSync(file, 'utf8') : '';
   const block = sessionMarkersBlock();
@@ -132,6 +134,7 @@ export function ensureSessionMarkersGitignore(paradigmDir: string): boolean {
     after = (before && !before.endsWith('\n') ? before + '\n' : before) + (before ? '\n' : '') + block + '\n';
   }
   if (after === before) return false;
+  if (opts.dryRun) return true;
   fs.mkdirSync(paradigmDir, { recursive: true });
   fs.writeFileSync(file, after, 'utf8');
   return true;
@@ -171,7 +174,7 @@ export function isManagedIgnore(rel: string): boolean {
  * matches. No shell is involved (git runs through execFileSync). Returns the
  * untracked paths, relative to rootDir; [] outside a git repository.
  */
-export function untrackGeneratedState(rootDir: string): string[] {
+export function untrackGeneratedState(rootDir: string, opts: { dryRun?: boolean } = {}): string[] {
   let tracked: string;
   try {
     tracked = execFileSync('git', ['-c', 'core.quotePath=false', 'ls-files', '-z', '--', '.paradigm', ':(glob)**/.paradigm/**'], {
@@ -198,7 +201,8 @@ export function untrackGeneratedState(rootDir: string): string[] {
     files.push(f);
     if (at > 0) nested.add(f.slice(0, at - 1));
   }
-  for (const dir of nested) ensureSessionMarkersGitignore(path.join(rootDir, dir, '.paradigm'));
+  for (const dir of nested) ensureSessionMarkersGitignore(path.join(rootDir, dir, '.paradigm'), opts);
+  if (opts.dryRun) return files;
   for (let i = 0; i < files.length; i += 200) {
     execFileSync('git', ['rm', '--cached', '--quiet', '--', ...files.slice(i, i + 200)], {
       cwd: rootDir,
@@ -227,7 +231,7 @@ export function historyGitattributesBlock(): string {
  * replaced in place and lines outside it are kept. Returns true when the file
  * changed.
  */
-export function ensureHistoryGitattributes(rootDir: string): boolean {
+export function ensureHistoryGitattributes(rootDir: string, opts: { dryRun?: boolean } = {}): boolean {
   const file = path.join(rootDir, '.gitattributes');
   const before = fs.existsSync(file) ? fs.readFileSync(file, 'utf8') : '';
   const block = historyGitattributesBlock();
@@ -240,6 +244,7 @@ export function ensureHistoryGitattributes(rootDir: string): boolean {
     after = (before && !before.endsWith('\n') ? before + '\n' : before) + (before ? '\n' : '') + block + '\n';
   }
   if (after === before) return false;
+  if (opts.dryRun) return true;
   fs.writeFileSync(file, after, 'utf8');
   return true;
 }

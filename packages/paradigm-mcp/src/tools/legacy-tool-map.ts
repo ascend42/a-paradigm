@@ -118,6 +118,8 @@ export const LEGACY_TOOL_MAP: Record<string, LegacyToolTarget> = {
   paradigm_lore_search: { tool: 'paradigm_lore', op: 'search' },
   paradigm_lore_timeline: { tool: 'paradigm_lore', op: 'timeline' },
   paradigm_lore_update: { tool: 'paradigm_lore', op: 'update' },
+  paradigm_migrate_apply: { tool: 'paradigm_migrate', op: 'apply' },
+  paradigm_migrate_status: { tool: 'paradigm_migrate', op: 'status' },
   paradigm_navigate: { tool: 'paradigm_navigate' },
   paradigm_notebook_add: { tool: 'paradigm_notebook', op: 'add' },
   paradigm_notebook_promote: { tool: 'paradigm_notebook', op: 'promote' },

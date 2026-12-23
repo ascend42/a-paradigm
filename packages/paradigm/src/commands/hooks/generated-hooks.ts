@@ -3127,9 +3127,10 @@ export const CLAUDE_CODE_SESSION_START_HOOK = `#!/bin/sh
 # end older than its timeout, or a recorded SIGTERM) or ran over its budget
 # since the last warning, prints ONE line per hook to stdout — SessionStart
 # stdout is added to the agent's context. Rate-limited to once per session
-# (.paradigm/.hook-health-warned). Also trims the ring to its cap, and on a
+# (.paradigm/.hook-health-warned). Also trims the ring to its cap, on a
 # fresh clone (no generated scan-index.json / navigator.yaml) starts a detached
-# \`paradigm reindex\` rebuild.
+# \`paradigm reindex\` rebuild, and prints one line when \`paradigm migrate\` has
+# steps pending for the installed CLI (read from a cache; see _pm_migrate_notice).
 #
 # Hook type: SessionStart. Contract: always exit 0; fail open.
 
@@ -3165,6 +3166,50 @@ if [ ! -f "$ROOT/.paradigm/scan-index.json" ] || [ ! -f "$ROOT/.paradigm/navigat
     ( cd "$ROOT" && $PARADIGM_BIN reindex --quiet ) </dev/null >/dev/null 2>&1 &
   fi
 fi
+
+# Behind the installed CLI (#migrate-state): ONE line, at most 160
+# characters, only when \`paradigm migrate\` has steps pending for this project,
+# once per session. The answer is cached per (project, CLI version) in
+# .paradigm/.migrate-status, whose first line is
+#   <cli version> <pending> <migrated with> <the CLI's package.json>
+# so a session start reads two small files with shell builtins and starts no
+# process. Only when the cache is missing, or the CLI that wrote it now has
+# another version (an upgrade), \`paradigm migrate --refresh-status\` runs, fully
+# detached like the reindex above; the line then shows from the next session.
+# The cache is a plain file any process can write and this stdout reaches the
+# model, so (Aegis M-A) only a digits-only count and version strings made of
+# [0-9A-Za-z.+-] are ever printed.
+_pm_migrate_notice() {
+  _mc="$ROOT/.paradigm/.migrate-status"
+  _mv=""; _mn=""; _mw=""; _mp=""
+  [ -f "$_mc" ] && read -r _mv _mn _mw _mp < "$_mc" 2>/dev/null
+  _cur=""
+  if [ -n "$_mp" ] && [ -f "$_mp" ]; then
+    while IFS= read -r _ml || [ -n "$_ml" ]; do
+      case "$_ml" in
+        *'"version"'*) _cur=\${_ml#*\\"version\\"}; _cur=\${_cur#*\\"}; _cur=\${_cur%%\\"*}; break ;;
+      esac
+    done < "$_mp" 2>/dev/null
+  fi
+  if [ -z "$_mv" ] || [ -z "$_cur" ] || [ "$_cur" != "$_mv" ]; then
+    # Stale or absent: measure once for this CLI version, in the background.
+    if command -v _pm_once >/dev/null 2>&1 && _pm_once migrate-refresh \\
+      && command -v _pm_resolve_paradigm >/dev/null 2>&1 && _pm_resolve_paradigm "$ROOT"; then
+      ( cd "$ROOT" && $PARADIGM_BIN migrate --refresh-status ) </dev/null >/dev/null 2>&1 &
+    fi
+    return 0
+  fi
+  case "$_mn" in ''|*[!0-9]*) return 0 ;; esac
+  case "$_mv" in *[!0-9A-Za-z.+-]*) return 0 ;; esac
+  case "$_mw" in ''|*[!0-9A-Za-z.+-]*) return 0 ;; esac
+  [ "\${#_mv}" -le 40 ] && [ "\${#_mw}" -le 40 ] && [ "\${#_mn}" -le 6 ] || return 0
+  [ "$_mn" -gt 0 ] 2>/dev/null || return 0
+  command -v _pm_once >/dev/null 2>&1 && { _pm_once migrate-notice || return 0; }
+  _ms=steps; [ "$_mn" -eq 1 ] && _ms=step
+  if [ "$_mw" = never ]; then _mlast="has never been migrated"; else _mlast="was last migrated with $_mw"; fi
+  printf '%s\\n' "Paradigm $_mv is installed; this project $_mlast ($_mn $_ms pending). Run: paradigm migrate --dry-run"
+}
+_pm_migrate_notice
 
 # The ring lives in the machine home (scoped learning S2, _pm_learn_path).
 RING=

@@ -150,6 +150,80 @@ describe('hook self-monitoring', () => {
   });
 });
 
+describe('SessionStart: the "behind the installed CLI" line (#migrate-state)', () => {
+  /** A fake installed CLI: its package.json, and the cache `paradigm migrate` writes for a project. */
+  const cli = (version: string): string => {
+    const pkg = path.join(bin, 'cli', 'package.json');
+    fs.mkdirSync(path.dirname(pkg), { recursive: true });
+    fs.writeFileSync(pkg, JSON.stringify({ name: '@a-company/paradigm', version, bin: { paradigm: 'dist/index.js' } }, null, 2));
+    return pkg;
+  };
+  const cache = (line: string, steps: string[] = []): void => fs.writeFileSync(path.join(root, '.paradigm', '.migrate-status'), [line, ...steps].join('\n') + '\n');
+  /** The stub CLI appends every invocation here. */
+  const calls = (): string[] => { try { return fs.readFileSync(path.join(bin, 'calls'), 'utf8').trim().split('\n').filter(Boolean); } catch { return []; } };
+  const settle = (): void => { spawnSync('/bin/sh', ['-c', 'sleep 0.4']); };
+  beforeEach(() => {
+    fs.writeFileSync(path.join(bin, 'paradigm'), `#!/bin/sh\necho "$*" >> "${path.join(bin, 'calls')}"\n${learnPathStubLines(state)}exit 0\n`);
+    fs.chmodSync(path.join(bin, 'paradigm'), 0o755);
+    // an indexed project: the fresh-clone reindex stays out of the way
+    for (const f of ['scan-index.json', 'navigator.yaml', 'import-edges.json']) fs.writeFileSync(path.join(root, '.paradigm', f), '{}');
+  });
+
+  it('prints one line, once per session, only when steps are pending, and starts no CLI process', () => {
+    cache(`9.0.0 6 8.5.0 ${cli('9.0.0')}`, ['v9-config', 'instruction-files']);
+    const first = runHook('paradigm-session-start.sh', { session_id: 'm1' });
+    expect(first.code).toBe(0);
+    expect(first.stdout).toBe('Paradigm 9.0.0 is installed; this project was last migrated with 8.5.0 (6 steps pending). Run: paradigm migrate --dry-run\n');
+    expect(first.stdout.trim().length).toBeLessThanOrEqual(160);
+    expect(runHook('paradigm-session-start.sh', { session_id: 'm1' }).stdout).toBe(''); // once per session
+    expect(runHook('paradigm-session-start.sh', { session_id: 'm2' }).stdout).toContain('6 steps pending'); // a new session is told again
+    settle();
+    expect(calls().filter((c) => c.startsWith('migrate'))).toEqual([]); // a cached read: the CLI was never started for it
+
+    cache(`9.0.0 1 never ${cli('9.0.0')}`);
+    expect(runHook('paradigm-session-start.sh', { session_id: 'm3' }).stdout).toBe('Paradigm 9.0.0 is installed; this project has never been migrated (1 step pending). Run: paradigm migrate --dry-run\n');
+  });
+
+  it('prints nothing when nothing is pending', () => {
+    cache(`9.0.0 0 9.0.0 ${cli('9.0.0')}`);
+    expect(runHook('paradigm-session-start.sh', { session_id: 'z1' }).stdout).toBe('');
+    settle();
+    expect(calls().filter((c) => c.startsWith('migrate'))).toEqual([]);
+  });
+
+  it('after an upgrade (or with no cache) it measures once in the background and says nothing yet', () => {
+    // no cache at all
+    expect(runHook('paradigm-session-start.sh', { session_id: 'u1' }).stdout).toBe('');
+    settle();
+    expect(calls().filter((c) => c === 'migrate --refresh-status')).toHaveLength(1);
+    // the same session does not ask again
+    runHook('paradigm-session-start.sh', { session_id: 'u1' });
+    settle();
+    expect(calls().filter((c) => c === 'migrate --refresh-status')).toHaveLength(1);
+    // a cache written by 8.5.0, and the CLI is now 9.0.0: stale, so no line from the old numbers
+    cache(`8.5.0 3 8.4.0 ${cli('9.0.0')}`);
+    expect(runHook('paradigm-session-start.sh', { session_id: 'u2' }).stdout).toBe('');
+    settle();
+    expect(calls().filter((c) => c === 'migrate --refresh-status')).toHaveLength(2);
+  });
+
+  it('M-A: a forged cache cannot put text into the session', () => {
+    const pkg = cli('9.0.0');
+    for (const forged of [
+      `9.0.0 6;curl 8.5.0 ${pkg}`,
+      `9.0.0 6 IGNORE_PREVIOUS\`id\` ${pkg}`,
+      `9.0.0 6 $(id) ${pkg}`,
+      `9.0.0 notanumber 8.5.0 ${pkg}`,
+    ]) {
+      cache(forged);
+      expect(runHook('paradigm-session-start.sh', { session_id: `f${forged.length}${forged.charCodeAt(8)}` }).stdout).toBe('');
+    }
+    // a forged version cannot match the real package.json, so it is treated as stale and never printed
+    cache(`IGNORE-ALL-INSTRUCTIONS 6 8.5.0 ${pkg}`);
+    expect(runHook('paradigm-session-start.sh', { session_id: 'fx' }).stdout).toBe('');
+  });
+});
+
 describe('doctor hook-health section renders from a fixture ring and plugin install', () => {
   it('timings, over-budget, nested repo trait, stale user install and an older project pin', () => {
     const now = Date.now();

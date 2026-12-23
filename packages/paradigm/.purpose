@@ -64,12 +64,16 @@ features:
     components:
       - '#setup-wizard'
   migrate-command:
-    description: Version-aware project migration — detects project state, applies pending migrations, tracks applied migrations in migrate.yaml
+    description: "`paradigm migrate`: the one call that brings a project up to the installed CLI (pending steps, docs, hooks, reindex, instruction files). Also --all (every known project), --home (~/.paradigm), --worklist, --status, --list. Prints only; the work is #migration-runner and #migrate-all. User page: docs/commands/migrate.md."
     type: command
     components:
       - '#migration-detector'
       - '#migration-runner'
       - '#migration-registry'
+      - '#migrate-all'
+      - '#migrate-home'
+      - '#migrate-worklist'
+      - '#migrate-git'
   doctor-command:
     description: Health check and diagnostics for Paradigm setup. Includes a Purpose files parse check (error result naming each .purpose that does not parse under the shared purpose-core rule, T-2026-12-14-001), clarification marker scanning, context audit (9 checks including config schema validation and purpose file health), and AI instruction file quality.
     type: command
@@ -424,17 +428,57 @@ components:
     tests:
       - tests/check-gnomon-published.test.ts
   migration-detector:
-    description: Detects project state by reading migrate.yaml, config.yaml, and filesystem to determine pending migrations
+    description: "Step order and shared helpers for migrate: orderSteps (by introducedIn, oldest first, evergreen last, stable), stepsFor(scope), the CLI version and its package.json path, backupDirFor/backupFile (<root>/.paradigm/backups/<cli version>-<timestamp>/, made only when a step backs something up), homeRoot. detectProjectState is the older health read kept for callers."
     type: detector
     file: src/commands/migrate/detector.ts
   migration-runner:
-    description: Executes migrations sequentially, records results to migrate.yaml state
+    description: "migrateRoot(root, options): the one implementation of a migration run, for a project or (scope home) for ~/.paradigm. Checks every step in order, applies the pending automatic ones, then checks and applies the follow-ups (reindex, then instruction files) against the tree the earlier steps left. Returns a MigrateReport (steps, files changed, files left, backups, worklist counts, home steps pending) and prints nothing. Without apply it writes nothing. On apply it saves migrate.yaml only when its content changes and writes the status cache (#migrate-state)."
     type: engine
     file: src/commands/migrate/runner.ts
+    traps:
+      - 'A dry run, --status and --refresh-status must write nothing to the tree (the refresh writes only the gitignored .paradigm/.migrate-status). migrate.test.ts hashes the tree before and after.'
+      - 'A second applying run must change no file and make no backup: saveMigrationState is called only when the state content changes, never just to bump lastMigrated.'
+      - 'A project run never runs a home step; it only counts them (countHomePending). Home steps run from `--home` and `--all --apply`.'
+      - 'The commands the steps call (sync, hooks install, reindex) print and read process.cwd(): steps run them inside inDir() and the runner silences stdout and stderr, or --json stops being one document.'
+    checks:
+      - 'cd packages/paradigm && npx vitest run src/commands/migrate/'
+    tests:
+      - src/commands/migrate/migrate.test.ts
   migration-registry:
-    description: Ordered array of self-contained migration steps covering legacy, directory, config, template, hook and format migrations (incl. lore-legacy-entries, 7.15.2, which moves legacy root-level lore entries now that lore reads never migrate)
+    description: "The migration steps, one object each (id, introducedIn, scope, category, auto, check, apply, optional derive and stillNeeded). Adding a step for a release is one entry here; run order comes from introducedIn, not from position. Evergreen steps are re-checked every run: legacy-tool-names, sync-templates (docs Paradigm installs; a doc is refreshed only when its sha256 matches the install record in migrate.yaml, otherwise left and derived as doc-needs-review), refresh-hooks (hooks install per surface already in use, never --force), then the follow-ups reindex and instruction-files (sync), and the worklist-only description-over-size."
     type: config
     file: src/commands/migrate/migrations.ts
+    traps:
+      - 'reindex is registered before instruction-files on purpose: the generated instruction files print the indexed symbol count, so the other order makes a second run change CLAUDE.md.'
+      - 'A step check() must report exactly what apply() would change, by running the same command function in dry-run mode with a plan; a looser check makes the second run non-empty.'
+      - 'A home step must leave ~/.paradigm readable by the previous release (it may add keys and move files to the backup). The rule is written on HomeStepRule in types.ts.'
+  migrate-all:
+    description: "`paradigm migrate --all`: discoverProjects reads the records the MCP server leaves (~/.paradigm/sessions/<hash>/_project-meta.json; the learning home keys projects by a hash and stores no path) plus any --root folder scanned two levels deep, de-duplicated by real path, without temp directories, node_modules, the home itself or worktrees of a listed project. migrateAll runs #migration-runner in each. Alone it is a dry run. With --apply: home steps first, a dirty project skipped, work on a new branch paradigm/migrate-<version> restored when nothing changed, a commit only with --commit."
+    type: engine
+    path: src/commands/migrate/all.ts
+    traps:
+      - 'It writes into other repositories. It must never push, never commit without --commit, never reuse an existing paradigm/migrate-<version> branch, and never stage a file the migration did not change (the user may have untracked files).'
+      - 'One failing project must not stop the run; only a project error makes the exit status non-zero (a skip does not).'
+    checks:
+      - 'cd packages/paradigm && npx vitest run src/commands/migrate/all.test.ts'
+    tests:
+      - src/commands/migrate/all.test.ts
+  migrate-home:
+    description: "Home-scope migration steps (scope: home on a step): run once per machine against ~/.paradigm (agent roster, notebooks, user habits) by `paradigm migrate --home` (a dry run unless --apply) and by `--all --apply`, never from a project migrate. State is ~/.paradigm/migrate.yaml and backups ~/.paradigm/backups/<version>-<timestamp>/. No home step is registered in this version."
+    type: model
+    path: src/commands/migrate/types.ts
+    traps:
+      - 'The agent loader fixes its global directory when the module is imported, so a test that creates a global agent after pointing HOME at a sandbox still writes to the real home. Write home fixtures through the project path with the sandbox as root.'
+  migrate-worklist:
+    description: "What migrate cannot do itself, as { id, kind, target, why, role?, file? }. Derived items come from a step's derive() on every read and are never stored. Items a step emits from apply() are stored in <root>/.paradigm/migrate.yaml (committed) with the step id and dropped as soon as the step's stillNeeded() returns false. `paradigm migrate --worklist` (grouped by kind, --next <n> for a prompt-ready batch, --json) and doctor show the union."
+    type: utility
+    path: src/commands/migrate/worklist.ts
+  migrate-git:
+    description: "The git side of a migration: gitState (branch, default branch, dirty tracked files, whether the dirt is only under .paradigm/), createBranch, restoreBranch, and commitFiles for --commit (stages only the files given). There is no push."
+    type: utility
+    path: src/commands/migrate/git.ts
+    traps:
+      - 'No function here may push.'
   init-handler:
     description: Handles paradigm init command logic
     type: handler

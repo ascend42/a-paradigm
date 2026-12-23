@@ -105,10 +105,8 @@ paradigm sync
 # Full regeneration
 paradigm sync --all --force
 
-# Update everything
+# After upgrading Paradigm: one call (it runs sync, hooks install and reindex itself)
 paradigm migrate
-paradigm sync --all
-paradigm reindex
 ```
 
 ## Common Workflows
@@ -287,5 +285,5 @@ Safe to run frequently.
 
 - [`paradigm shift`](../guides/quick-start.md) - Initial setup
 - [`paradigm mcp setup`](./mcp-setup.md) - Configure MCP separately
-- `paradigm migrate` - Apply migrations after an upgrade
+- [`paradigm migrate`](./migrate.md) - The one call after an upgrade; it runs sync for you
 - [`paradigm doctor`](./doctor.md) - Verify sync worked

@@ -13,6 +13,7 @@ Guides and command references for Paradigm.
 **Setup & Configuration:**
 - [`paradigm shift`](./guides/quick-start.md) - Initialize and configure Paradigm in your project
 - [`paradigm sync`](./commands/sync.md) - Regenerate IDE instruction files
+- [`paradigm migrate`](./commands/migrate.md) - Bring a project (or every project) up to the installed Paradigm, in one call
 - [`paradigm mcp setup`](./commands/mcp-setup.md) - Configure MCP for AI clients
 
 **Analysis & Safety:**

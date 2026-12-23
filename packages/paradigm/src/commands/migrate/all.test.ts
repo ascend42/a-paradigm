@@ -1,0 +1,335 @@
+/**
+ * paradigm migrate --all (#migrate-all): discovery from records, and the rules
+ * for writing into other repositories. HOME is a temp directory and discovery
+ * is pointed at fixtures; nothing here reads the developer's real home or
+ * projects. `git` on PATH is a logging wrapper, so "never pushes" is asserted
+ * on what was actually run.
+ */
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { execFileSync } from 'child_process';
+import { createHash } from 'crypto';
+import * as fs from 'fs';
+import * as os from 'os';
+import * as path from 'path';
+import type { MigrationStep } from './types.js';
+import { CLI_VERSION, loadMigrationState } from './detector.js';
+import { discoverProjects, homeInventory, migrateAll } from './all.js';
+
+const WIN = process.platform === 'win32';
+let base: string;
+let home: string;
+let repos: string;
+let gitLog: string;
+const saved = { HOME: process.env.HOME, USERPROFILE: process.env.USERPROFILE, PATH: process.env.PATH };
+const realGit = execFileSync(WIN ? 'where' : 'which', ['git'], { encoding: 'utf8' }).split(/\r?\n/)[0].trim();
+
+const w = (dir: string, rel: string, text: string): void => {
+  const p = path.join(dir, rel);
+  fs.mkdirSync(path.dirname(p), { recursive: true });
+  fs.writeFileSync(p, text);
+};
+const git = (cwd: string, ...args: string[]): string =>
+  execFileSync(realGit, ['-c', 'user.email=t@t', '-c', 'user.name=t', '-c', 'commit.gpgsign=false', ...args], { cwd, encoding: 'utf8' }).trim();
+
+function treeHash(dir: string): Record<string, string> {
+  const out: Record<string, string> = {};
+  const walk = (d: string): void => {
+    for (const n of fs.readdirSync(d).sort()) {
+      const p = path.join(d, n);
+      const rel = path.relative(dir, p);
+      if (rel.endsWith(path.join('.git', 'index')) || rel === 'git.log') continue;
+      const st = fs.lstatSync(p);
+      if (st.isDirectory()) { out[`${rel}/`] = 'dir'; walk(p); }
+      else if (st.isFile()) out[rel] = createHash('sha256').update(fs.readFileSync(p)).digest('hex');
+    }
+  };
+  walk(dir);
+  return out;
+}
+
+/** A committed Paradigm project in a git repository, recorded in the home the way the MCP server records it. */
+function project(name: string, opts: { record?: boolean; remote?: boolean } = {}): string {
+  const dir = path.join(repos, name);
+  w(dir, '.paradigm/config.yaml', `version: "2.0"\nproject: ${name}\n`);
+  w(dir, 'src.ts', 'export const a = 1;\n');
+  git(dir, 'init', '-q', '-b', 'main');
+  git(dir, 'config', 'user.email', 't@t');
+  git(dir, 'config', 'user.name', 't');
+  git(dir, 'config', 'commit.gpgsign', 'false');
+  git(dir, 'add', '-A');
+  git(dir, 'commit', '-qm', 'init');
+  if (opts.remote) {
+    const bare = path.join(base, 'remotes', `${name}.git`);
+    fs.mkdirSync(path.dirname(bare), { recursive: true });
+    git(base, 'init', '-q', '--bare', bare);
+    git(dir, 'remote', 'add', 'origin', bare);
+    git(dir, 'push', '-q', '-u', 'origin', 'main');
+  }
+  if (opts.record !== false) record(dir);
+  return dir;
+}
+
+let recordSeq = 0;
+function record(dir: string): void {
+  w(home, `.paradigm/sessions/${String(++recordSeq).padStart(12, '0')}/_project-meta.json`, JSON.stringify({ name: path.basename(dir), path: dir, lastSeen: 'x' }));
+}
+
+/** Writes `migrated.txt` once per project; a project named `bad*` fails. */
+function fakeRegistry(extra: MigrationStep[] = []): MigrationStep[] {
+  return [
+    {
+      id: 'fake-touch', introducedIn: '9.0.0', description: 'touch', category: 'format', auto: true,
+      check: async (r) => ({ needed: !fs.existsSync(path.join(r, 'migrated.txt')), reason: 'no migrated.txt' }),
+      apply: async (r, o) => {
+        if (path.basename(r).startsWith('bad')) throw new Error('this project cannot be migrated');
+        if (o.dryRun) return { status: 'skipped', message: 'would write migrated.txt', filesCreated: ['migrated.txt'] };
+        fs.writeFileSync(path.join(r, 'migrated.txt'), 'done\n');
+        return { status: 'applied', message: 'wrote migrated.txt', filesCreated: ['migrated.txt'] };
+      },
+    },
+    ...extra,
+  ];
+}
+
+beforeEach(() => {
+  base = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'migrate-all-')));
+  home = path.join(base, 'home');
+  repos = path.join(base, 'repos');
+  gitLog = path.join(base, 'git.log');
+  fs.mkdirSync(path.join(home, '.paradigm'), { recursive: true });
+  fs.mkdirSync(repos, { recursive: true });
+  fs.writeFileSync(gitLog, '');
+  // A `git` that records every invocation, then runs the real one.
+  const bin = path.join(base, 'bin');
+  fs.mkdirSync(bin);
+  if (WIN) fs.writeFileSync(path.join(bin, 'git.cmd'), `@echo off\r\necho %* >> "${gitLog}"\r\n"${realGit}" %*\r\n`);
+  else fs.writeFileSync(path.join(bin, 'git'), `#!/bin/sh\nprintf '%s\\n' "$*" >> "${gitLog}"\nexec "${realGit}" "$@"\n`, { mode: 0o755 });
+  process.env.PATH = `${bin}${path.delimiter}${saved.PATH ?? ''}`;
+  process.env.HOME = home;
+  process.env.USERPROFILE = home;
+  recordSeq = 0;
+});
+
+afterEach(() => {
+  for (const [k, v] of Object.entries(saved)) {
+    if (v === undefined) delete process.env[k];
+    else process.env[k] = v;
+  }
+  fs.rmSync(base, { recursive: true, force: true });
+});
+
+const run = (over: Parameters<typeof migrateAll>[0] = {}) =>
+  migrateAll({ homeDir: home, tempDirs: [path.join(base, 'tmp')], registry: fakeRegistry(), ...over });
+
+describe('discovery', () => {
+  it('reads the recorded projects, de-duplicated by real path, and skips missing, temp, node_modules, the home and worktrees', () => {
+    const alpha = project('alpha');
+    const beta = project('beta');
+    record(alpha); // recorded twice
+    const link = path.join(base, 'alpha-link');
+    fs.symlinkSync(alpha, link, 'dir');
+    record(link); // and once more through a symlink
+    record(path.join(repos, 'deleted-long-ago')); // the path no longer exists
+    fs.mkdirSync(path.join(repos, 'not-paradigm'));
+    record(path.join(repos, 'not-paradigm')); // exists, but holds no .paradigm/config.yaml
+    const scratch = path.join(base, 'tmp', 'scratch');
+    w(scratch, '.paradigm/config.yaml', 'version: "2.0"\n');
+    record(scratch); // a temp directory
+    const vendored = path.join(alpha, 'node_modules', 'dep');
+    w(vendored, '.paradigm/config.yaml', 'version: "2.0"\n');
+    record(vendored);
+    w(home, '.paradigm/config.yaml', 'version: "2.0"\n');
+    record(home); // the home itself is never a project
+    const tree = path.join(alpha, '.claude', 'worktrees', 'agent-1');
+    git(alpha, 'worktree', 'add', '-q', tree, '-b', 'agent-1');
+    record(tree); // a worktree checkout of a listed project
+
+    const found = discoverProjects({ home, tempDirs: [path.join(base, 'tmp')] });
+    expect(found.projects.map((p) => [p.name, p.path, p.source])).toEqual([['alpha', alpha, 'record'], ['beta', beta, 'record']]);
+    expect(found.skipped.map((s) => s.reason).sort()).toEqual(['inside node_modules', 'temp directory', 'worktree of alpha']);
+  });
+
+  it('--root adds a folder, scanned two levels deep', () => {
+    project('known');
+    const extra = path.join(base, 'extra');
+    w(extra, 'one/.paradigm/config.yaml', 'version: "2.0"\n');
+    w(extra, 'group/two/.paradigm/config.yaml', 'version: "2.0"\n');
+    w(extra, 'group/deep/three/.paradigm/config.yaml', 'version: "2.0"\n'); // three levels: not found
+    w(extra, 'one/node_modules/x/.paradigm/config.yaml', 'version: "2.0"\n');
+    const found = discoverProjects({ home, roots: [extra], tempDirs: [] });
+    expect(found.projects.map((p) => `${p.name}:${p.source}`)).toEqual(['known:record', 'one:root', 'two:root']);
+    // with no record and no --root there is no disk walk
+    expect(discoverProjects({ home: path.join(base, 'empty-home'), tempDirs: [] }).projects).toEqual([]);
+  });
+
+  it('counts what home steps would consider, without opening anything for writing', () => {
+    w(home, '.paradigm/agents/a.agent', 'id: a\n');
+    w(home, '.paradigm/agents/b.agent', 'id: b\n');
+    w(home, '.paradigm/notebooks/a/nb-1.yaml', 'id: nb-1\n');
+    w(home, '.paradigm/habits.yaml', 'habits:\n  - id: h1\n  - id: h2\n  - id: h3\n');
+    expect(homeInventory(home)).toEqual({ agents: 2, notebookEntries: 1, habits: 3 });
+  });
+});
+
+describe('--all is a dry run; --all --apply follows the rules for other repositories', () => {
+  it('--all alone lists every project and writes nothing, in any project or in the home', async () => {
+    project('alpha');
+    project('beta');
+    const before = treeHash(base);
+    const result = await run();
+    expect(treeHash(base)).toEqual(before);
+    expect(result.dryRun).toBe(true);
+    expect(result.rows.map((r) => [r.project, r.configVersion, r.migratedWith, r.pending, r.result])).toEqual([
+      ['alpha', '2.0', null, 1, 'would apply 1'],
+      ['beta', '2.0', null, 1, 'would apply 1'],
+    ]);
+    expect(result.errors).toBe(0);
+  });
+
+  it('works on a new branch from HEAD, does not commit, and never pushes', async () => {
+    const alpha = project('alpha', { remote: true });
+    const remoteBefore = treeHash(path.join(base, 'remotes'));
+    const headBefore = git(alpha, 'rev-parse', 'HEAD');
+    fs.writeFileSync(gitLog, '');
+    const result = await run({ apply: true });
+    expect(result.rows[0]).toMatchObject({ project: 'alpha', outcome: 'migrated' });
+    expect(result.rows[0].result).toContain(`migrated on paradigm/migrate-${CLI_VERSION}`);
+    expect(result.rows[0].result).toContain('not committed');
+    expect(git(alpha, 'symbolic-ref', '--short', 'HEAD')).toBe(`paradigm/migrate-${CLI_VERSION}`);
+    expect(git(alpha, 'rev-parse', 'HEAD')).toBe(headBefore); // no commit
+    expect(git(alpha, 'rev-parse', 'main')).toBe(headBefore);
+    expect(fs.readFileSync(path.join(alpha, 'migrated.txt'), 'utf8')).toBe('done\n');
+    // nothing reached the remote, and `git push` was never run
+    expect(treeHash(path.join(base, 'remotes'))).toEqual(remoteBefore);
+    const invoked = fs.readFileSync(gitLog, 'utf8').split('\n').filter(Boolean);
+    expect(invoked.length).toBeGreaterThan(0);
+    expect(invoked.filter((l) => /\bpush\b/.test(l))).toEqual([]);
+  });
+
+  it('--commit makes one commit in the repository convention, and still does not push', async () => {
+    const alpha = project('alpha', { remote: true });
+    w(alpha, 'untracked-notes.txt', 'mine\n'); // the user's own untracked file is not swept into the commit
+    const remoteBefore = treeHash(path.join(base, 'remotes'));
+    const headBefore = git(alpha, 'rev-parse', 'HEAD');
+    fs.writeFileSync(gitLog, '');
+    const result = await run({ apply: true, commit: true });
+    expect(result.rows[0].result).toMatch(/committed [0-9a-f]{7}/);
+    expect(git(alpha, 'rev-list', '--count', `${headBefore}..HEAD`)).toBe('1');
+    const message = git(alpha, 'log', '-1', '--format=%B');
+    expect(message.split('\n')[0]).toBe(`chore(#paradigm-migrate): migrate to ${CLI_VERSION}`);
+    expect(message).toMatch(/^Symbols: #paradigm-migrate$/m);
+    const committed = git(alpha, 'show', '--name-only', '--format=', 'HEAD').split('\n').sort();
+    expect(committed).toEqual(['.paradigm/migrate.yaml', 'migrated.txt']);
+    expect(git(alpha, 'status', '--porcelain').split('\n')).toContain('?? untracked-notes.txt');
+    expect(treeHash(path.join(base, 'remotes'))).toEqual(remoteBefore);
+    expect(fs.readFileSync(gitLog, 'utf8').split('\n').filter((l) => /\bpush\b/.test(l))).toEqual([]);
+  });
+
+  it('skips a project with uncommitted changes to tracked files, unless --allow-dirty', async () => {
+    const dirty = project('dirty');
+    const clean = project('clean');
+    fs.writeFileSync(path.join(dirty, 'src.ts'), 'export const a = 2;\n');
+    const before = treeHash(dirty);
+    const result = await run({ apply: true });
+    const byName = Object.fromEntries(result.rows.map((r) => [r.project, r]));
+    expect(byName.dirty.outcome).toBe('skipped');
+    expect(byName.dirty.result).toContain('uncommitted changes to tracked files');
+    expect(treeHash(dirty)).toEqual(before);
+    expect(git(dirty, 'symbolic-ref', '--short', 'HEAD')).toBe('main');
+    expect(byName.clean.outcome).toBe('migrated');
+    expect(fs.existsSync(path.join(clean, 'migrated.txt'))).toBe(true);
+    expect(result.errors).toBe(0); // a skip is not an error
+
+    // dirt that is only Paradigm's own tracked files is still dirt, and the row says so
+    const logs = project('logs-only');
+    w(logs, '.paradigm/events/stream.jsonl', '{}\n');
+    git(logs, 'add', '-A');
+    git(logs, 'commit', '-qm', 'log');
+    w(logs, '.paradigm/events/stream.jsonl', '{}\n{}\n');
+    expect((await run()).rows.find((r) => r.project === 'logs-only')?.result).toBe('would apply 1; dirty (only .paradigm/ files): --apply would skip it');
+    expect((await run()).rows.find((r) => r.project === 'dirty')?.result).toBe('would apply 1; dirty: --apply would skip it');
+    const skippedLogs = (await run({ apply: true })).rows.find((r) => r.project === 'logs-only');
+    expect(skippedLogs?.result).toContain('all under .paradigm/');
+    expect(fs.existsSync(path.join(logs, 'migrated.txt'))).toBe(false);
+
+    const allowed = await run({ apply: true, allowDirty: true });
+    expect(allowed.rows.find((r) => r.project === 'dirty')?.outcome).toBe('migrated');
+    expect(fs.readFileSync(path.join(dirty, 'src.ts'), 'utf8')).toBe('export const a = 2;\n');
+  });
+
+  it('restores the original branch when the migration changed nothing, and --no-branch stays put', async () => {
+    const alpha = project('alpha');
+    git(alpha, 'checkout', '-q', '-b', 'feature');
+    // pending (so a branch is made) but the step writes nothing
+    const noop: MigrationStep[] = [{
+      id: 'fake-noop', introducedIn: 'evergreen', description: 'noop', category: 'format', auto: true,
+      check: async () => ({ needed: true, reason: 'always' }),
+      apply: async () => ({ status: 'skipped', message: 'nothing to write' }),
+    }];
+    // a committed state file at this version, so the run has nothing to record either
+    w(alpha, '.paradigm/migrate.yaml', `version: "1.0"\ncliVersion: ${CLI_VERSION}\nlastMigrated: "2026-01-01T00:00:00.000Z"\napplied: []\n`);
+    git(alpha, 'add', '-A');
+    git(alpha, 'commit', '-qm', 'state');
+    const result = await run({ apply: true, registry: noop });
+    expect(result.rows[0].result).toBe('up to date (nothing changed)');
+    expect(git(alpha, 'symbolic-ref', '--short', 'HEAD')).toBe('feature');
+    expect(git(alpha, 'branch', '--list', 'paradigm/*')).toBe('');
+
+    const beta = project('beta');
+    const stay = await run({ apply: true, branch: false });
+    expect(stay.rows.find((r) => r.project === 'beta')?.result).toContain('migrated on main');
+    expect(git(beta, 'symbolic-ref', '--short', 'HEAD')).toBe('main');
+    expect(git(beta, 'branch', '--list', 'paradigm/*')).toBe('');
+  });
+
+  it('never reuses a migrate branch left by an earlier run', async () => {
+    const alpha = project('alpha');
+    git(alpha, 'branch', `paradigm/migrate-${CLI_VERSION}`);
+    const result = await run({ apply: true });
+    expect(result.rows[0].outcome).toBe('skipped');
+    expect(result.rows[0].result).toContain('already exists');
+    expect(fs.existsSync(path.join(alpha, 'migrated.txt'))).toBe(false);
+  });
+
+  it('one failing project is reported, the run continues, and only then is the status non-zero', async () => {
+    project('alpha');
+    const bad = project('bad-one');
+    project('zeta');
+    const result = await run({ apply: true });
+    expect(result.rows.map((r) => [r.project, r.outcome])).toEqual([['alpha', 'migrated'], ['bad-one', 'error'], ['zeta', 'migrated']]);
+    expect(result.rows[1].result).toContain('fake-touch failed');
+    expect(result.errors).toBe(1);
+    // the failed step wrote nothing; the project's own files are as they were
+    expect(fs.existsSync(path.join(bad, 'migrated.txt'))).toBe(false);
+    expect(git(bad, 'status', '--porcelain', '--untracked-files=no')).toBe('');
+    expect((await run({ apply: true, registry: fakeRegistry().map((s) => ({ ...s, apply: async () => ({ status: 'skipped' as const, message: 'x' }) })) })).errors).toBe(0);
+  });
+
+  it('runs home steps once, first, and only when applying', async () => {
+    const order: string[] = [];
+    const homeStep: MigrationStep = {
+      id: 'fake-home', introducedIn: '9.0.0', scope: 'home', description: 'home', category: 'agent', auto: true,
+      check: async (h) => ({ needed: !fs.existsSync(path.join(h, '.paradigm', 'home-done')), reason: 'not done' }),
+      apply: async (h, o) => {
+        if (o.dryRun) return { status: 'skipped', message: 'would mark the home' };
+        order.push('home');
+        fs.writeFileSync(path.join(h, '.paradigm', 'home-done'), '');
+        return { status: 'applied', message: 'marked the home' };
+      },
+    };
+    const registry = fakeRegistry([homeStep]).map((s) => (s.id === 'fake-touch'
+      ? { ...s, apply: async (r: string, o: { dryRun?: boolean }) => { if (!o.dryRun) order.push(path.basename(r)); return s.apply(r, o); } }
+      : s));
+    project('alpha');
+    project('beta');
+    const dry = await run({ registry });
+    expect(dry.home).toMatchObject({ steps: 1, pending: 1, result: 'would apply 1' });
+    expect(order).toEqual([]);
+    expect(fs.existsSync(path.join(home, '.paradigm', 'home-done'))).toBe(false);
+
+    const applied = await run({ apply: true, registry });
+    expect(order).toEqual(['home', 'alpha', 'beta']);
+    expect(applied.home.result).toContain('migrated');
+    expect(loadMigrationState(home)?.applied.map((a) => a.id)).toEqual(['fake-home']);
+  });
+});

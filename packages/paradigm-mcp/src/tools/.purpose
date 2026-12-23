@@ -449,6 +449,17 @@ components:
     type: tool-group
     components: ['#history-loader']
     tags: [history]
+  migrate-tools:
+    description: "paradigm_migrate, one on-demand family (activation key migrate). status is read-only and local-only: it reads #migrate-state records (the version last migrated with, the pending count the installed CLI last measured, worklist counts) and starts nothing. apply is a write: it starts the CLI that ships in the same package (`paradigm migrate --apply --json`) and returns its report, so the steps run in one place. Project scope only; it makes no branch and no commit, and passes --refuse-default-branch unless allowDefaultBranch is true. It refuses in the staged Gnomon mode."
+    type: tool
+    path: migrate.ts
+    traps:
+      - 'apply must never be added to LOCAL_ONLY_OPS (families.ts): it writes project files and starts another program. Only status is listed there.'
+      - 'paradigm-mcp must not import the CLI, where the steps live. apply reaches them by starting the CLI; do not copy a step into this package.'
+    checks:
+      - 'cd packages/paradigm-mcp && npx vitest run src/tools/staged-ops.test.ts src/tools/tools-list-fixture.test.ts'
+    tests:
+      - staged-ops.test.ts
 signals:
   coverage-gap-queued:
     description: Uncovered directories were queued for the Documentor during a Cid debrief (log channel in tools/captain.ts)

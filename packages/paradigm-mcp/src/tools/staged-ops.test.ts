@@ -174,3 +174,92 @@ describe('LOCAL_ONLY_OPS write nothing (staged mode)', () => {
     expect(fs.existsSync(path.join(repo, '.paradigm', 'session-breadcrumbs.json'))).toBe(false);
   });
 });
+
+/**
+ * #migrate-tools: `paradigm_migrate` is one on-demand family. `status` is read-only and local-only (it is in
+ * LOCAL_ONLY_OPS, so the loop above already ran it against the fixture and found the repo and HOME byte-identical);
+ * `apply` is a write that starts the CLI, so it must never be classed local-only.
+ */
+describe('paradigm_migrate: status reads, apply writes', () => {
+  const text = (r: unknown): Record<string, unknown> => {
+    const t = (r as { content: Array<{ text: string }> }).content[0]!.text;
+    return JSON.parse(t.slice(t.indexOf('{'))) as Record<string, unknown>;
+  };
+
+  it('status is classed read-only and local; apply is a write and is not in LOCAL_ONLY_OPS', async () => {
+    expect(LOCAL_ONLY_OPS.paradigm_migrate).toEqual(['status']);
+    expect(familyOpsFromMap().get('paradigm_migrate')).toEqual({ apply: 'paradigm_migrate_apply', status: 'paradigm_migrate_status' });
+    // on-demand: not in the default list, listed once activated
+    for (const [d, t] of [[repo, 'repo.tpl'], [home, 'home.tpl']] as const) {
+      for (const n of fs.readdirSync(d)) fs.rmSync(path.join(d, n), { recursive: true, force: true });
+      fs.cpSync(path.join(base, t), d, { recursive: true });
+    }
+    await call('paradigm_tool_activate', { feature: 'migrate' });
+    expect((await list()).map((t) => t.name)).toContain('paradigm_migrate');
+    const ann = annotations().tools.paradigm_migrate as Record<string, Record<string, boolean>>;
+    expect(ann.status).toMatchObject({ readOnlyHint: true, openWorldHint: false });
+    expect(ann.apply!.readOnlyHint).toBe(false);
+    expect(ann.apply!.openWorldHint).not.toBe(false);
+  });
+
+  it('status reports the recorded version, the cached pending count and the worklist, and writes nothing', async () => {
+    const { resolveOwnPackage } = await import('./migrate.js');
+    const version = resolveOwnPackage().version;
+    fs.writeFileSync(path.join(repo, '.paradigm', 'migrate.yaml'), [
+      'version: "1.0"', 'cliVersion: 8.4.0', 'lastMigrated: "2026-01-01T00:00:00.000Z"', 'applied: []',
+      'worklist:', '  - step: v9-home-agents', '    kind: agent-hand-edited', '    id: agent-hand-edited:x', '    target: x', '    why: left', '',
+    ].join('\n'));
+    fs.writeFileSync(path.join(repo, '.paradigm', '.migrate-status'), `${version} 3 8.4.0 /nowhere/package.json\nv9-config\ninstruction-files\nreindex\n`);
+    const before = treeHash(repo);
+    const status = text(await call('paradigm_migrate', { op: 'status' }));
+    expect(treeHash(repo)).toEqual(before);
+    expect(status).toMatchObject({
+      version, migratedWith: '8.4.0', pending: 3, pendingSteps: ['v9-config', 'instruction-files', 'reindex'],
+      worklist: { total: 1, byKind: { 'agent-hand-edited': 1 }, stored: 1, derived: 0 },
+    });
+    expect(String(status.line)).toBe(`Paradigm ${version} is installed; this project was last migrated with 8.4.0 (3 steps pending). Run: paradigm migrate --dry-run`);
+    expect(String(status.line).length).toBeLessThanOrEqual(160);
+    // a cache written by another CLI version is not reported as this version's count
+    fs.writeFileSync(path.join(repo, '.paradigm', '.migrate-status'), '1.2.3 9 1.0.0 /nowhere/package.json\n');
+    const stale = text(await call('paradigm_migrate', { op: 'status' }));
+    expect(stale.pending).toBeNull();
+    expect(String(stale.pendingNote)).toContain('paradigm migrate --dry-run');
+  });
+
+  it('apply starts nothing in the staged mode', async () => {
+    const before = treeHash(repo);
+    expect(text(await call('paradigm_migrate', { op: 'apply' }))).toMatchObject({ error: 'not-available-staged' });
+    expect(treeHash(repo)).toEqual(before);
+  });
+
+  it('apply runs the CLI (`migrate --apply --json`) in the project, refusing the default branch unless told otherwise', async () => {
+    const stub = path.join(base, 'cli-stub.mjs');
+    const seen = path.join(base, 'cli-seen.json');
+    fs.writeFileSync(stub, [
+      "import * as fs from 'node:fs';",
+      `fs.writeFileSync(${JSON.stringify(seen)}, JSON.stringify({ argv: process.argv.slice(2), cwd: fs.realpathSync.native(process.cwd()) }));`,
+      "const refuse = process.argv.includes('--refuse-default-branch');",
+      "console.log('noise before the document');",
+      "console.log(JSON.stringify(refuse ? { refused: 'on the default branch (main)' } : { cliVersion: '9.0.0', migratedWith: '8.5.0', steps: [{ id: 'refresh-hooks', status: 'applied', message: 'ok', category: 'hook' }], filesChanged: ['CLAUDE.md'], filesLeft: [], backups: [], worklist: { total: 0, byKind: {}, stored: 0, derived: 0 }, homePending: 2, errors: 0 }));",
+    ].join('\n'));
+    const prevEntry = process.env.PARADIGM_CLI_ENTRY;
+    delete process.env.PARADIGM_GNOMON_STAGED;
+    process.env.PARADIGM_CLI_ENTRY = stub;
+    try {
+      const refused = text(await call('paradigm_migrate', { op: 'apply' }));
+      expect(refused).toMatchObject({ applied: false, refused: 'on the default branch (main)' });
+      expect(JSON.parse(fs.readFileSync(seen, 'utf8'))).toEqual({ argv: ['migrate', '--apply', '--json', '--refuse-default-branch'], cwd: repo });
+
+      const applied = text(await call('paradigm_migrate', { op: 'apply', allowDefaultBranch: true }));
+      // project scope only: never --all, --home, --commit or --branch
+      expect((JSON.parse(fs.readFileSync(seen, 'utf8')) as { argv: string[] }).argv).toEqual(['migrate', '--apply', '--json']);
+      expect(applied).toMatchObject({ applied: true, committed: false, filesChanged: ['CLAUDE.md'], homePending: 2, errors: 0 });
+      expect(String(applied.note)).toContain('next session');
+      expect(String(applied.home)).toContain('paradigm migrate --home');
+    } finally {
+      process.env.PARADIGM_GNOMON_STAGED = '1';
+      if (prevEntry === undefined) delete process.env.PARADIGM_CLI_ENTRY;
+      else process.env.PARADIGM_CLI_ENTRY = prevEntry;
+    }
+  });
+});

@@ -6,36 +6,123 @@
  */
 
 import * as fs from 'fs';
+import * as os from 'os';
 import * as path from 'path';
 import * as yaml from 'js-yaml';
 import { createRequire } from 'node:module';
-import type { MigrationState, MigrationStep, DetectionResult } from './types.js';
+import { fileURLToPath } from 'node:url';
+import type { MigrationState, MigrationStep, MigrationScope, MigrationContext, DetectionResult } from './types.js';
 import { migrations } from './migrations.js';
+import { loadMigrationState as loadSharedState } from '../../../../paradigm-mcp/src/utils/migrate-state.js';
 
 const require = createRequire(import.meta.url);
-// After tsup bundling, output lives in dist/ — so ../package.json resolves correctly
-const { version: CLI_VERSION } = require('../package.json');
 
 /**
- * Load migration state from .paradigm/migrate.yaml
+ * This CLI's own package.json: `../package.json` from the bundle in dist/, and
+ * the nearest @a-company/paradigm package.json above this file when run from
+ * source (tests).
  */
-export function loadMigrationState(rootDir: string): MigrationState | null {
-  const p = path.join(rootDir, '.paradigm', 'migrate.yaml');
-  if (!fs.existsSync(p)) return null;
-  try {
-    const content = fs.readFileSync(p, 'utf8');
-    return yaml.load(content) as MigrationState;
-  } catch {
-    return null;
+function findCliPackageJson(): string {
+  let dir = path.dirname(fileURLToPath(import.meta.url));
+  for (let i = 0; i < 6; i++) {
+    const candidate = path.join(dir, 'package.json');
+    try {
+      if ((JSON.parse(fs.readFileSync(candidate, 'utf8')) as { name?: string }).name === '@a-company/paradigm') return candidate;
+    } catch { /* keep walking up */ }
+    dir = path.dirname(dir);
   }
+  return require.resolve('../package.json');
+}
+
+/** The SessionStart hook compares this file's version with the cached one without starting the CLI. */
+export const CLI_PACKAGE_JSON: string = findCliPackageJson();
+const { version: CLI_VERSION } = JSON.parse(fs.readFileSync(CLI_PACKAGE_JSON, 'utf8')) as { version: string };
+
+export { CLI_VERSION };
+
+/** The root of home-scope steps: the user's home folder, whose `.paradigm/` is the machine-wide store. */
+export function homeRoot(): string {
+  return os.homedir();
+}
+
+function versionParts(v: string): number[] {
+  return v.split(/[.+-]/).slice(0, 3).map((n) => Number.parseInt(n, 10) || 0);
+}
+
+/** -1, 0 or 1. `evergreen` sorts after every version. */
+export function compareIntroducedIn(a: string, b: string): number {
+  if (a === b) return 0;
+  if (a === 'evergreen') return 1;
+  if (b === 'evergreen') return -1;
+  const x = versionParts(a);
+  const y = versionParts(b);
+  for (let i = 0; i < 3; i++) {
+    if ((x[i] ?? 0) !== (y[i] ?? 0)) return (x[i] ?? 0) < (y[i] ?? 0) ? -1 : 1;
+  }
+  return 0;
+}
+
+/**
+ * The run order: by `introducedIn`, oldest first, evergreen steps last. Stable,
+ * so two steps of one version keep their registry order (a prerequisite is
+ * registered above what needs it). A step added for a later version runs after
+ * every earlier one wherever it sits in the registry.
+ */
+export function orderSteps(steps: readonly MigrationStep[]): MigrationStep[] {
+  return steps
+    .map((step, i) => ({ step, i }))
+    .sort((a, b) => compareIntroducedIn(a.step.introducedIn, b.step.introducedIn) || a.i - b.i)
+    .map((x) => x.step);
+}
+
+/** The ordered steps of one scope. */
+export function stepsFor(scope: MigrationScope, registry: readonly MigrationStep[] = migrations): MigrationStep[] {
+  return orderSteps(registry.filter((m) => (m.scope ?? 'project') === scope));
+}
+
+export interface DetectOptions {
+  /** Test seam and the home/project switch; default: the shipped registry, project scope. */
+  registry?: readonly MigrationStep[];
+  scope?: MigrationScope;
+}
+
+/** `<root>/.paradigm/backups/<cli version>-<timestamp>`: one folder per run, made only when a step backs something up. */
+export function backupDirFor(rootDir: string, now: Date = new Date()): string {
+  return path.join(rootDir, '.paradigm', 'backups', `${CLI_VERSION}-${now.toISOString().replace(/[:.]/g, '-')}`);
+}
+
+/**
+ * Copy `<root>/<rel>` into the run's backup folder before a step changes it.
+ * Returns the backup path, or null when the file does not exist. A step must
+ * call this before writing over or removing any file it did not just create.
+ */
+export function backupFile(ctx: MigrationContext, rootDir: string, rel: string): string | null {
+  const src = path.join(rootDir, rel);
+  if (!fs.existsSync(src) || !fs.statSync(src).isFile()) return null;
+  const dest = path.join(ctx.backupDir, rel);
+  fs.mkdirSync(path.dirname(dest), { recursive: true });
+  fs.copyFileSync(src, dest);
+  return dest;
+}
+
+export function contextFor(rootDir: string, scope: MigrationScope, appliedThisRun: string[] = []): MigrationContext {
+  return { scope, appliedThisRun, state: loadMigrationState(rootDir), cliVersion: CLI_VERSION, backupDir: backupDirFor(rootDir) };
+}
+
+/** Load migration state from `<root>/.paradigm/migrate.yaml` (the reader lives in paradigm-mcp, #migrate-state, so the MCP status op shares it). */
+export function loadMigrationState(rootDir: string): MigrationState | null {
+  return loadSharedState(rootDir) as MigrationState | null;
 }
 
 /**
  * Detect the full project state and determine pending migrations.
  */
-export async function detectProjectState(rootDir: string): Promise<DetectionResult> {
+export async function detectProjectState(rootDir: string, opts: DetectOptions = {}): Promise<DetectionResult> {
+  const scope = opts.scope ?? 'project';
+  const steps = stepsFor(scope, opts.registry);
+  const ctx = contextFor(rootDir, scope);
   const paradigmDir = path.join(rootDir, '.paradigm');
-  const state = loadMigrationState(rootDir);
+  const state = ctx.state;
   const appliedIds = state?.applied.map(a => a.id) ?? [];
 
   // Read config version
@@ -89,12 +176,12 @@ export async function detectProjectState(rootDir: string): Promise<DetectionResu
 
   // Run all migration checks
   const pendingMigrations: MigrationStep[] = [];
-  for (const migration of migrations) {
+  for (const migration of steps) {
     // Skip if already applied (unless it's an evergreen migration — no introducedIn version)
     const isEvergreen = migration.introducedIn === 'evergreen';
     if (appliedIds.includes(migration.id) && !isEvergreen) continue;
 
-    const result = await migration.check(rootDir);
+    const result = await migration.check(rootDir, ctx);
     if (result.needed) {
       pendingMigrations.push(migration);
     }
@@ -125,13 +212,15 @@ export async function detectProjectState(rootDir: string): Promise<DetectionResu
  * Build the initial applied list for first-run bootstrap.
  * Auto-marks migrations whose check() returns needed=false as applied.
  */
-export async function bootstrapAppliedList(rootDir: string): Promise<{ id: string; appliedAt: string; cliVersion: string }[]> {
+export async function bootstrapAppliedList(rootDir: string, opts: DetectOptions = {}): Promise<{ id: string; appliedAt: string; cliVersion: string }[]> {
   const applied: { id: string; appliedAt: string; cliVersion: string }[] = [];
   const now = new Date().toISOString();
+  const scope = opts.scope ?? 'project';
+  const ctx = contextFor(rootDir, scope);
 
-  for (const migration of migrations) {
+  for (const migration of stepsFor(scope, opts.registry)) {
     if (migration.introducedIn === 'evergreen') continue;
-    const result = await migration.check(rootDir);
+    const result = await migration.check(rootDir, ctx);
     if (!result.needed) {
       applied.push({ id: migration.id, appliedAt: now, cliVersion: CLI_VERSION });
     }

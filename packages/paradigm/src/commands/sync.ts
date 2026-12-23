@@ -16,6 +16,7 @@ import {
   resolveSyncTargets,
   syncToIDE,
   writeMcpConfig,
+  type SyncPlan,
   writeNestedContexts,
 } from '../core/ide-adapters/index.js';
 
@@ -46,6 +47,13 @@ interface SyncOptions {
   nested?: boolean;
   quiet?: boolean;
   target?: string; // alias for ide parameter when called programmatically
+  /** Write nothing; `plan.changed` lists what a real run would change. */
+  dryRun?: boolean;
+  /**
+   * SyncPlan: filled with every file this run changed (or would change).
+   * `paradigm migrate` passes one to know what its sync step did.
+   */
+  plan?: SyncPlan;
 }
 
 export async function syncCommand(ide: string | undefined, options: SyncOptions) {
@@ -53,6 +61,9 @@ export async function syncCommand(ide: string | undefined, options: SyncOptions)
   const spinner = ora();
   const targetIde = options.target || ide;
   const quiet = options.quiet;
+  const plan: SyncPlan = options.plan ?? { dryRun: false, changed: [] };
+  if (options.dryRun) plan.dryRun = true;
+  const dry = { dryRun: plan.dryRun };
 
   if (!quiet) {
     console.log(chalk.blue('\n🔄 Paradigm Sync\n'));
@@ -77,14 +88,16 @@ export async function syncCommand(ide: string | undefined, options: SyncOptions)
   // Keep hook session markers (.purpose-paths, .orchestrated, ...) and
   // generated state (indexes, event logs) out of git; untrack any already
   // committed (git rm --cached, files stay on disk; a no-op on later runs).
-  ensureSessionMarkersGitignore(path.join(rootDir, '.paradigm'));
+  if (ensureSessionMarkersGitignore(path.join(rootDir, '.paradigm'), dry)) plan.changed.push('.paradigm/.gitignore');
   // Authored history rows merge line-wise across branches (T-2026-11-06-001).
-  if (ensureHistoryGitattributes(rootDir)) {
+  if (ensureHistoryGitattributes(rootDir, dry)) {
+    plan.changed.push('.gitattributes');
     log.command('sync').info('Wrote the history merge=union block in .gitattributes');
     if (!quiet) console.log(chalk.gray('  .gitattributes: .paradigm/history/log.jsonl merge=union (commit it).'));
   }
   try {
-    const untracked = untrackGeneratedState(rootDir);
+    const untracked = untrackGeneratedState(rootDir, dry);
+    plan.changed.push(...untracked.map((f) => `${f} (untracked, kept on disk)`));
     if (untracked.length > 0) {
       log.command('sync').info('Untracked generated .paradigm state', { count: untracked.length });
       if (!quiet) {
@@ -110,7 +123,7 @@ export async function syncCommand(ide: string | undefined, options: SyncOptions)
     if (!quiet) console.log(chalk.gray(`\nSyncing ${label}...\n`));
 
     const tracker = log.operation('sync-all').start('Syncing IDE files', { targets: names });
-    const results = names.map((name) => syncToIDE(rootDir, name, files, options.force));
+    const results = names.map((name) => syncToIDE(rootDir, name, files, options.force, plan));
 
     for (const result of results) {
       if (result.success) {
@@ -138,7 +151,7 @@ export async function syncCommand(ide: string | undefined, options: SyncOptions)
       for (const name of names) {
         const adapter = getAdapter(name);
         if (adapter?.generateMcpConfig) {
-          const mcpResult = writeMcpConfig(rootDir, name);
+          const mcpResult = writeMcpConfig(rootDir, name, plan);
           if (mcpResult.success) {
             if (!quiet) console.log(chalk.green(`  ✓ MCP config for ${name}`), chalk.gray(`→ ${path.relative(rootDir, mcpResult.path)}`));
             log.component('mcp-config').success('MCP config generated', { ide: name, path: mcpResult.path });
@@ -188,7 +201,7 @@ export async function syncCommand(ide: string | undefined, options: SyncOptions)
   if (!quiet) spinner.start(`Generating ${isMultiFile ? adapter.outputPath + '/' : adapter.outputPath}...`);
 
   const tracker = log.operation(`sync-${finalTargetIde}`).start('Syncing IDE files', { ide: finalTargetIde });
-  const result = syncToIDE(rootDir, finalTargetIde, files, options.force);
+  const result = syncToIDE(rootDir, finalTargetIde, files, options.force, plan);
 
   if (result.success) {
     if (!quiet) {
@@ -210,7 +223,7 @@ export async function syncCommand(ide: string | undefined, options: SyncOptions)
 
     // Generate MCP config if requested or by default for supporting IDEs
     if (options.mcp !== false && adapter.generateMcpConfig) {
-      const mcpResult = writeMcpConfig(rootDir, finalTargetIde);
+      const mcpResult = writeMcpConfig(rootDir, finalTargetIde, plan);
       if (mcpResult.success) {
         if (!quiet) console.log(chalk.green(`\n  ✓ ${mcpResult.message}`));
         log.component('mcp-config').success('MCP config generated', { ide: finalTargetIde, path: mcpResult.path });

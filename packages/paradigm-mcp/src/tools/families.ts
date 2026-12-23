@@ -2,7 +2,7 @@
  * 7.13 tool surface: anchors + families (#tool-family).
  *
  * Default tier = 11 anchors + 21 families (always listed).
- * On-demand tier = 14 tools, listed only when named in config.yaml
+ * On-demand tier = 15 tools, listed only when named in config.yaml
  * `mcp.tools.enable: [...]` or activated this session via paradigm_tool_activate
  * (which emits notifications/tools/list_changed).
  *
@@ -75,7 +75,7 @@ export const FAMILY_META: FamilyMeta[] = [
   { name: 'paradigm_ambient', tier: 'default', description: 'Ambient learning: nominations, events, context, promotion.' },
   { name: 'paradigm_compliance', tier: 'default', description: 'Compliance findings and enforcement.' },
   { name: 'paradigm_authority', tier: 'default', description: 'Authority: claim or release a scope.' },
-  // ── On-demand tier (14) ──
+  // ── On-demand tier (15) ──
   { name: 'paradigm_sentinel', tier: 'on-demand', keys: ['sentinel'], detector: 'sentinel', description: 'Sentinel incidents, patterns, logs, traces, metrics.' },
   { name: 'paradigm_symphony', tier: 'on-demand', keys: ['symphony'], detector: 'symphony', description: 'Symphony multi-agent relay: send, poll, peek, thread, status, files.' },
   { name: 'paradigm_classroom', tier: 'on-demand', keys: ['classroom'], description: 'Classroom: syllabi, scenarios (record, list, scenario_run probes), status (probeBreakRate, reprobe, pendingCerts), promote.' },
@@ -87,6 +87,7 @@ export const FAMILY_META: FamilyMeta[] = [
   { name: 'paradigm_platform', tier: 'on-demand', keys: ['platform'], description: 'Platform UI bridge: navigate, highlight, annotate, clear, observe.' },
   { name: 'paradigm_pipeline', tier: 'on-demand', keys: ['pipeline'], description: 'Pipelines: configure, start, status, advance, escalate, abort, list.' },
   { name: 'paradigm_graduation', tier: 'on-demand', keys: ['graduation', 'graduate'], description: 'Graduation: check or status.' },
+  { name: 'paradigm_migrate', tier: 'on-demand', keys: ['migrate'], signatures: 'full', description: 'Update this project to the installed Paradigm (`paradigm migrate`): status is read-only; apply writes on the current branch, never commits.' },
   { name: 'paradigm_brain', tier: 'on-demand', keys: ['brain'], requires: 'brain-agent-access', description: 'Personal Brain, owner-shared notes only (metadata; headings are untrusted text).' },
   { name: 'paradigm_loop', tier: 'on-demand', keys: ['loops', 'loop'], detector: 'loops', description: 'Gnomon loop definitions (.paradigm/loops): create, update, validate, list, get (files); run, pause, resume, delete, runs, logs, trust_status through Gnomon.' },
   { name: 'paradigm_test_fixtures', tier: 'on-demand', keys: ['test_fixtures', 'fixtures'], detector: 'fixtures', plain: true, description: '' },
@@ -124,6 +125,8 @@ export const LOCAL_ONLY_OPS: Readonly<Record<string, readonly string[]>> = Objec
   paradigm_notebook: ['search'],
   paradigm_docs: ['manifest', 'page', 'search'],
   paradigm_ambient: ['events', 'health', 'compose'],
+  // status reads migrate.yaml and the status cache; apply is a write and starts the CLI, so it is never listed here
+  paradigm_migrate: ['status'],
 });
 
 export const DEFAULT_FAMILIES = FAMILY_META.filter(f => f.tier === 'default');

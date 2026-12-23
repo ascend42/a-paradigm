@@ -588,6 +588,19 @@
       }
     },
     "paradigm_graduation": {},
+    "paradigm_migrate": {
+      "apply": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": true
+      },
+      "status": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      }
+    },
     "paradigm_loop": {
       "create": {
         "readOnlyHint": false,

@@ -434,6 +434,49 @@ describe('doctorCommand 8.5 rows: founder-tier count, pre-8.5 hooks, team funnel
   });
 });
 
+describe('doctorCommand Paradigm version row (#migration-runner)', () => {
+  const rows = async (rootDir: string): Promise<{ healthy: boolean; checks: Array<{ name: string; status: string; message: string; fix?: string }> }> => {
+    const chunks: string[] = [];
+    const spy = vi.spyOn(process.stdout, 'write').mockImplementation((c: string | Uint8Array) => { chunks.push(String(c)); return true; });
+    try {
+      await doctorCommand({ rootDir, json: true, homeDir: fakeHome });
+    } finally {
+      spy.mockRestore();
+    }
+    return JSON.parse(chunks.join('').slice(chunks.join('').indexOf('{')));
+  };
+
+  it('warns with the versions and the pending count while steps are pending, is ok after a migrate, and counts the worklist', async () => {
+    const rootDir = healthyProject();
+    fs.writeFileSync(path.join(rootDir, '.purpose'), `version: "2.0"\ncomponents:\n  big:\n    description: ${'x'.repeat(4100)}\n`, 'utf8');
+    const before = await rows(rootDir);
+    const row = before.checks.find((c) => c.name === 'Paradigm version')!;
+    expect(row.status).toBe('warn');
+    expect(row.message).toMatch(/^project migrated with never, CLI is \d+\.\d+\.\d+\S*, \d+ steps? pending \(/);
+    expect(row.message).toContain('instruction-files');
+    expect(row.fix).toContain('paradigm migrate');
+    const worklist = before.checks.find((c) => c.name === 'Migration worklist')!;
+    expect(worklist.message).toMatch(/^\d+ items? left for a person or an agent \(description-over-size 1[,)]/);
+    expect(worklist.fix).toBe('paradigm migrate --worklist');
+    // doctor read the status: it migrated nothing
+    expect(fs.existsSync(path.join(rootDir, '.paradigm', 'migrate.yaml'))).toBe(false);
+
+    const { migrateRoot } = await import('./migrate/runner.js');
+    await migrateRoot(rootDir, { apply: true });
+    const after = await rows(rootDir);
+    const ok = after.checks.find((c) => c.name === 'Paradigm version')!;
+    expect(ok.status).toBe('ok');
+    expect(ok.message).toMatch(/^project migrated with (\S+), CLI is \1, 0 steps pending$/);
+  }, 120_000);
+
+  it('pending steps are a warning, not an issue: a healthy project stays healthy', async () => {
+    const rootDir = healthyProject();
+    const { healthy, checks } = await rows(rootDir);
+    expect(checks.find((c) => c.name === 'Paradigm version')?.status).toBe('warn');
+    expect(healthy).toBe(true);
+  }, 60_000);
+});
+
 describe('doctorCommand — what it tells a newcomer to run', () => {
   /** Run doctor (not quiet) and return everything it printed. */
   async function doctorOutput(rootDir: string): Promise<string> {

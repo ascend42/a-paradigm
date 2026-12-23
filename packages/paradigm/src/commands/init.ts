@@ -375,7 +375,7 @@ const MCP_SERVED_CONTENT = {
 /**
  * Check if a path should be skipped during template copying
  */
-function shouldSkipPath(relativePath: string): boolean {
+export function shouldSkipPath(relativePath: string): boolean {
   // Check directories
   for (const dir of MCP_SERVED_CONTENT.directories) {
     if (relativePath === dir || relativePath.startsWith(dir + '/')) {

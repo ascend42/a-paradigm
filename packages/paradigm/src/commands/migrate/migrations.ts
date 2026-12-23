@@ -8,8 +8,10 @@
 import * as fs from 'fs';
 import * as path from 'path';
 import * as yaml from 'js-yaml';
+import { createHash } from 'node:crypto';
 import type { MigrationStep } from './types.js';
-import { getTemplatesDir } from './detector.js';
+import { backupFile, getTemplatesDir } from './detector.js';
+import { DESCRIPTION_OVER_SIZE, descriptionOverSizeItems } from '../../../../paradigm-mcp/src/utils/migrate-state.js';
 
 // ─── Helpers ────────────────────────────────────────────────────────
 
@@ -400,137 +402,339 @@ const addDisciplineConfig: MigrationStep = {
 
 // ─── Evergreen (always available) ───────────────────────────────────
 
+/** Run `fn` with the process in `rootDir`: sync and hooks install read process.cwd(). */
+async function inDir<T>(rootDir: string, fn: () => Promise<T>): Promise<T> {
+  const before = process.cwd();
+  const exitBefore = process.exitCode;
+  if (path.resolve(before) !== path.resolve(rootDir)) process.chdir(rootDir);
+  try {
+    const value = await fn();
+    // A command that reports a failure through process.exitCode (hooks install
+    // on an unreadable settings.json, reindex) must fail the step, not the run.
+    if (process.exitCode && process.exitCode !== exitBefore) throw new Error('the command reported a failure (see its output with --verbose)');
+    return value;
+  } finally {
+    process.exitCode = exitBefore;
+    if (process.cwd() !== before) process.chdir(before);
+  }
+}
+
+function sha(text: string): string {
+  return createHash('sha256').update(text).digest('hex');
+}
+
+const TEMPLATE_SUBDIRS = ['specs', 'docs', 'prompts'] as const;
+
+/**
+ * TemplateDocsPlan: what `sync-templates` would do with each doc Paradigm
+ * installs under `.paradigm/` (specs/, docs/, prompts/). How a file is known to
+ * be Paradigm's: the state records the sha256 of every doc as Paradigm wrote
+ * it (`templates` in migrate.yaml). A file that still has that hash holds no
+ * user text and is refreshed; a file that differs from the template and has no
+ * matching hash is LEFT (it may be an edit, or an install older than the
+ * record) and listed for review. Read-only.
+ */
+export interface TemplateDocsPlan {
+  /** Missing in the project and installed by init today. */
+  install: string[];
+  /** Unchanged since Paradigm wrote it, and the template moved on. */
+  refresh: string[];
+  /** Differs from the template with no install record: may hold user text. */
+  left: string[];
+  /** Equal to the template but not recorded yet. */
+  unrecorded: string[];
+  /** Recorded, still on disk, and no longer shipped. */
+  obsolete: string[];
+  /** rel -> rendered template text, for install and refresh. */
+  rendered: Record<string, string>;
+}
+
+export async function planTemplateDocs(rootDir: string, recorded: Record<string, string> = {}, templatesDir: string | null = getTemplatesDir()): Promise<TemplateDocsPlan> {
+  const plan: TemplateDocsPlan = { install: [], refresh: [], left: [], unrecorded: [], obsolete: [], rendered: {} };
+  if (!templatesDir) return plan;
+  // What init leaves out because the MCP server serves it (prompts/, some reference docs).
+  const { shouldSkipPath } = await import('../init.js');
+  const projectName = path.basename(rootDir);
+  const shipped = new Set<string>();
+  for (const sub of TEMPLATE_SUBDIRS) {
+    const templateSub = path.join(templatesDir, sub);
+    let entries: fs.Dirent[] = [];
+    try { entries = fs.readdirSync(templateSub, { withFileTypes: true }); } catch { continue; }
+    for (const entry of entries.sort((a, b) => (a.name < b.name ? -1 : 1))) {
+      if (!entry.isFile() || entry.name === '.DS_Store') continue;
+      const rel = `${sub}/${entry.name}`;
+      shipped.add(rel);
+      const text = fs.readFileSync(path.join(templateSub, entry.name), 'utf8').replace(/\{\{PROJECT_NAME\}\}/g, projectName);
+      let current: string | null = null;
+      try { current = fs.readFileSync(path.join(rootDir, '.paradigm', rel), 'utf8'); } catch { /* absent */ }
+      if (current === null) {
+        if (!shouldSkipPath(rel) && !shouldSkipPath(sub)) { plan.install.push(rel); plan.rendered[rel] = text; }
+      } else if (current === text) {
+        if (recorded[rel] !== sha(text)) plan.unrecorded.push(rel);
+      } else if (recorded[rel] === sha(current)) {
+        plan.refresh.push(rel);
+        plan.rendered[rel] = text;
+      } else {
+        plan.left.push(rel);
+      }
+    }
+  }
+  for (const rel of Object.keys(recorded).sort()) {
+    if (!shipped.has(rel) && fs.existsSync(path.join(rootDir, '.paradigm', rel))) plan.obsolete.push(rel);
+  }
+  return plan;
+}
+
 const syncTemplates: MigrationStep = {
   id: 'sync-templates',
   introducedIn: 'evergreen',
-  description: 'Update specs/ and docs/ from installed CLI templates',
-  category: 'template',
+  description: 'Install and refresh the specs/ and docs/ Paradigm ships; a doc that may hold user text is left and listed for review',
+  category: 'docs',
   auto: true,
-  async check(rootDir) {
-    const templatesDir = getTemplatesDir();
-    if (!templatesDir) return { needed: false, reason: 'Templates directory not found' };
-
-    const newFiles: string[] = [];
-    const subdirs = ['specs', 'docs', 'prompts'];
-    for (const sub of subdirs) {
-      const templateSub = path.join(templatesDir, sub);
-      const projectSub = path.join(rootDir, '.paradigm', sub);
-      if (!fs.existsSync(templateSub)) continue;
-
-      try {
-        const files = fs.readdirSync(templateSub).filter(f => {
-          const s = fs.statSync(path.join(templateSub, f));
-          return s.isFile();
-        });
-        for (const file of files) {
-          if (!fs.existsSync(path.join(projectSub, file))) {
-            newFiles.push(`${sub}/${file}`);
-          }
-        }
-      } catch { /* ignore */ }
-    }
-
-    if (newFiles.length === 0) return { needed: false, reason: 'All templates are up to date' };
+  async check(rootDir, ctx) {
+    if (!getTemplatesDir()) return { needed: false, reason: 'Templates directory not found' };
+    const plan = await planTemplateDocs(rootDir, ctx?.state?.templates);
+    const details = [
+      ...plan.install.map((f) => `New: .paradigm/${f}`),
+      ...plan.refresh.map((f) => `Refresh: .paradigm/${f} (unchanged since Paradigm wrote it)`),
+      ...(plan.unrecorded.length ? [`Record ${plan.unrecorded.length} install hash(es) in .paradigm/migrate.yaml, so a later update can tell your edits from Paradigm's text`] : []),
+      ...plan.left.map((f) => `Left: .paradigm/${f} (differs from the shipped doc; may hold your text)`),
+      ...plan.obsolete.map((f) => `No longer shipped: .paradigm/${f}`),
+    ];
+    const work = plan.install.length + plan.refresh.length + plan.unrecorded.length;
+    if (work === 0) return { needed: false, reason: 'All templates are up to date', ...(details.length ? { details } : {}) };
     return {
       needed: true,
-      reason: `${newFiles.length} new template file(s) available`,
-      details: newFiles.map(f => `New: ${f}`),
+      reason: `${plan.install.length} new, ${plan.refresh.length} to refresh, ${plan.unrecorded.length} to record`,
+      details,
     };
   },
-  async apply(rootDir, opts) {
-    const templatesDir = getTemplatesDir();
-    if (!templatesDir) return { status: 'error', message: 'Templates directory not found' };
-
-    const projectName = path.basename(rootDir);
-    const created: string[] = [];
-    const subdirs = ['specs', 'docs', 'prompts'];
-
-    for (const sub of subdirs) {
-      const templateSub = path.join(templatesDir, sub);
-      const projectSub = path.join(rootDir, '.paradigm', sub);
-      if (!fs.existsSync(templateSub)) continue;
-
-      if (!opts.dryRun) {
-        fs.mkdirSync(projectSub, { recursive: true });
-      }
-
-      try {
-        const entries = fs.readdirSync(templateSub, { withFileTypes: true });
-        for (const entry of entries) {
-          if (entry.isDirectory()) continue;
-          const dest = path.join(projectSub, entry.name);
-          if (!fs.existsSync(dest)) {
-            if (opts.dryRun) {
-              created.push(`${sub}/${entry.name}`);
-              continue;
-            }
-            let content = fs.readFileSync(path.join(templateSub, entry.name), 'utf8');
-            content = content.replace(/\{\{PROJECT_NAME\}\}/g, projectName);
-            fs.writeFileSync(dest, content, 'utf8');
-            created.push(`${sub}/${entry.name}`);
-          }
-        }
-      } catch { /* ignore */ }
-    }
-
+  async apply(rootDir, opts, ctx) {
+    if (!getTemplatesDir()) return { status: 'error', message: 'Templates directory not found' };
+    const plan = await planTemplateDocs(rootDir, ctx?.state?.templates);
+    const created = plan.install.map((f) => `.paradigm/${f}`);
+    const modified = plan.refresh.map((f) => `.paradigm/${f}`);
+    const left = plan.left.map((f) => `.paradigm/${f}`);
     if (opts.dryRun) {
-      return { status: 'skipped', message: `Would copy ${created.length} template file(s)` };
+      return {
+        status: 'skipped',
+        message: `Would install ${created.length} and refresh ${modified.length} template file(s)`,
+        filesCreated: created,
+        filesModified: modified,
+        filesLeft: left,
+      };
     }
-    if (created.length === 0) return { status: 'skipped', message: 'No new templates to sync' };
+    if (created.length + modified.length + plan.unrecorded.length === 0) {
+      return { status: 'skipped', message: 'No new templates to sync', filesLeft: left };
+    }
+    const templates: Record<string, string> = {};
+    // Unchanged since install, so nothing of the user's is lost; backed up all the same.
+    if (ctx) for (const rel of plan.refresh) backupFile(ctx, rootDir, `.paradigm/${rel}`);
+    for (const rel of [...plan.install, ...plan.refresh]) {
+      const dest = path.join(rootDir, '.paradigm', rel);
+      fs.mkdirSync(path.dirname(dest), { recursive: true });
+      fs.writeFileSync(dest, plan.rendered[rel], 'utf8');
+      templates[rel] = sha(plan.rendered[rel]);
+    }
+    for (const rel of plan.unrecorded) templates[rel] = sha(fs.readFileSync(path.join(rootDir, '.paradigm', rel), 'utf8'));
     return {
       status: 'applied',
-      message: `Synced ${created.length} template file(s)`,
-      filesCreated: created.map(f => `.paradigm/${f}`),
+      message: `Installed ${created.length}, refreshed ${modified.length}, recorded ${plan.unrecorded.length} template file(s)`,
+      filesCreated: created,
+      filesModified: modified,
+      filesLeft: left,
+      templates,
     };
   },
+  // Derivable from the tree and the install record, so never stored.
+  async derive(rootDir, ctx) {
+    const plan = await planTemplateDocs(rootDir, ctx?.state?.templates);
+    return [
+      ...plan.left.map((f) => ({
+        id: `doc-needs-review:.paradigm/${f}`,
+        kind: 'doc-needs-review',
+        target: `.paradigm/${f}`,
+        file: `.paradigm/${f}`,
+        role: 'documentor',
+        why: 'Differs from the doc Paradigm ships and is not recorded as unedited, so it was left. Compare it with the shipped text (paradigm://docs or paradigm://specs) and keep what you wrote; delete the file to take the shipped one on the next migrate.',
+      })),
+      ...plan.obsolete.map((f) => ({
+        id: `doc-obsolete:.paradigm/${f}`,
+        kind: 'doc-obsolete',
+        target: `.paradigm/${f}`,
+        file: `.paradigm/${f}`,
+        role: 'documentor',
+        why: 'Paradigm installed this doc and no longer ships it, so it may describe behaviour that no longer exists. Delete it or rewrite it as your own.',
+      })),
+    ];
+  },
 };
+
+/** Which editor hook surfaces the project already uses. Migration refreshes those and never adds an editor the project does not use. */
+function hookSurfaces(rootDir: string): { claudeCode: boolean; cursor: boolean } {
+  const has = (dir: string): boolean => {
+    try { return fs.readdirSync(path.join(rootDir, dir, 'hooks')).some((f) => f.startsWith('paradigm-')); } catch { return false; }
+  };
+  const cursor = has('.cursor');
+  // Claude Code is the default surface: skipped only in a Cursor-only project.
+  return { claudeCode: has('.claude') || !cursor, cursor };
+}
+
+async function runHookInstall(rootDir: string, dryRun: boolean): Promise<string[]> {
+  const { hooksInstallCommand } = await import('../hooks/index.js');
+  const plan = { changed: [] as string[] };
+  const surfaces = hookSurfaces(rootDir);
+  await inDir(rootDir, async () => {
+    // One call per surface: a combined call stops at "not a git repository" before the editors.
+    // Never --force: a hook Paradigm did not write is left alone.
+    await hooksInstallCommand({ git: true, dryRun, upgrade: true, plan });
+    if (surfaces.claudeCode) await hooksInstallCommand({ claudeCode: true, dryRun, upgrade: true, plan });
+    if (surfaces.cursor) await hooksInstallCommand({ cursor: true, dryRun, upgrade: true, plan });
+  });
+  return plan.changed;
+}
 
 const refreshHooks: MigrationStep = {
   id: 'refresh-hooks',
   introducedIn: 'evergreen',
-  description: 'Reinstall hook scripts from plugin',
+  description: 'Refresh the hook scripts and settings entries `paradigm hooks install` writes (only hooks Paradigm wrote)',
   category: 'hook',
   auto: true,
   async check(rootDir) {
-    // Check for hooks in any supported location
-    const hookLocations = [
-      path.join(rootDir, '.claude', 'hooks'),
-      path.join(rootDir, '.cursor', 'hooks'),
-    ];
-
-    for (const hookDir of hookLocations) {
-      if (!fs.existsSync(hookDir)) continue;
-      try {
-        const files = fs.readdirSync(hookDir);
-        if (files.some(f => f.includes('paradigm'))) {
-          return { needed: false, reason: 'Hooks are installed' };
-        }
-      } catch { /* ignore */ }
-    }
-
-    // Also check if plugin manages hooks (settings.json hook config)
-    const claudeSettings = path.join(rootDir, '.claude', 'settings.local.json');
-    if (fs.existsSync(claudeSettings)) {
-      try {
-        const settings = JSON.parse(fs.readFileSync(claudeSettings, 'utf8'));
-        if (settings.hooks) {
-          return { needed: false, reason: 'Plugin-managed hooks are configured' };
-        }
-      } catch { /* ignore */ }
-    }
-
-    return { needed: true, reason: 'No paradigm hooks found' };
-  },
-  async apply(_rootDir, opts) {
-    if (opts.dryRun) return { status: 'skipped', message: 'Would reinstall hooks' };
     try {
-      const { hooksInstallCommand } = await import('../hooks/index.js');
-      await hooksInstallCommand({ force: true });
-      return { status: 'applied', message: 'Hooks reinstalled' };
+      const changed = await runHookInstall(rootDir, true);
+      return changed.length > 0
+        ? { needed: true, reason: `${changed.length} hook file(s) out of date`, details: changed }
+        : { needed: false, reason: 'Hooks are current' };
+    } catch (err) {
+      return { needed: false, reason: `Hooks not checked: ${(err as Error).message}` };
+    }
+  },
+  async apply(rootDir, opts) {
+    try {
+      const changed = await runHookInstall(rootDir, opts.dryRun === true);
+      if (opts.dryRun) return { status: 'skipped', message: `Would refresh ${changed.length} hook file(s)`, filesModified: changed };
+      return changed.length > 0
+        ? { status: 'applied', message: `Refreshed ${changed.length} hook file(s); they take effect in the next session`, filesModified: changed }
+        : { status: 'skipped', message: 'Hooks are current' };
     } catch (err) {
       return { status: 'error', message: `Hook install failed: ${(err as Error).message}` };
     }
   },
+};
+
+async function runInstructionSync(rootDir: string, dryRun: boolean): Promise<string[]> {
+  const { syncCommand } = await import('../sync.js');
+  const { resolveSyncTargets, writeMcpConfig } = await import('../../core/ide-adapters/index.js');
+  const plan = { dryRun, changed: [] as string[] };
+  await inDir(rootDir, async () => {
+    // The bare `paradigm sync`: the targets already in the project. MCP config
+    // files are refreshed where one exists; migration never adds one.
+    await syncCommand(undefined, { quiet: true, mcp: false, plan });
+    const mcpFiles: Record<string, string> = { claude: '.mcp.json', cursor: '.cursor/mcp.json' };
+    for (const name of resolveSyncTargets(rootDir)) {
+      if (mcpFiles[name] && fs.existsSync(path.join(rootDir, mcpFiles[name]))) writeMcpConfig(rootDir, name, plan);
+    }
+  });
+  return plan.changed;
+}
+
+async function configLoads(rootDir: string): Promise<boolean> {
+  const { loadParadigmFiles } = await import('../../core/ide-adapters/index.js');
+  try { return loadParadigmFiles(rootDir) !== null; } catch { return false; }
+}
+
+const instructionFiles: MigrationStep = {
+  id: 'instruction-files',
+  introducedIn: 'evergreen',
+  description: 'Regenerate the instruction files (`paradigm sync`): CLAUDE.md, AGENTS.md, editor rules, .paradigm/.gitignore',
+  category: 'template',
+  auto: true,
+  followUp: true,
+  async check(rootDir) {
+    if (!fs.existsSync(path.join(rootDir, '.paradigm', 'config.yaml'))) return { needed: false, reason: 'No config.yaml found' };
+    // sync needs the config; a file that does not parse is a person's to fix (see derive below), not a failed run.
+    if (!(await configLoads(rootDir))) return { needed: false, reason: '.paradigm/config.yaml could not be read: instruction files not regenerated' };
+    try {
+      const changed = await runInstructionSync(rootDir, true);
+      return changed.length > 0
+        ? { needed: true, reason: `${changed.length} generated file(s) out of date`, details: changed }
+        : { needed: false, reason: 'Instruction files are current' };
+    } catch (err) {
+      return { needed: true, reason: `sync cannot run: ${(err as Error).message}` };
+    }
+  },
+  async apply(rootDir, opts) {
+    try {
+      const changed = await runInstructionSync(rootDir, opts.dryRun === true);
+      if (opts.dryRun) return { status: 'skipped', message: `Would regenerate ${changed.length} file(s)`, filesModified: changed };
+      return changed.length > 0
+        ? { status: 'applied', message: `Regenerated ${changed.length} file(s)`, filesModified: changed }
+        : { status: 'skipped', message: 'Instruction files are current' };
+    } catch (err) {
+      return { status: 'error', message: `sync failed: ${(err as Error).message}` };
+    }
+  },
+  async derive(rootDir) {
+    if (!fs.existsSync(path.join(rootDir, '.paradigm', 'config.yaml')) || (await configLoads(rootDir))) return [];
+    return [{
+      id: 'config-unreadable:.paradigm/config.yaml',
+      kind: 'config-unreadable',
+      target: '.paradigm/config.yaml',
+      file: '.paradigm/config.yaml',
+      why: 'The config does not load, so `paradigm sync` cannot regenerate the instruction files. Fix it (`paradigm doctor` names the problem), then run `paradigm migrate` again.',
+    }];
+  },
+};
+
+const GENERATED_INDEX_FILES = ['scan-index.json', 'navigator.yaml', 'import-edges.json'];
+
+const reindexStep: MigrationStep = {
+  id: 'reindex',
+  introducedIn: 'evergreen',
+  description: 'Rebuild the symbol index and the import scan (`paradigm reindex`)',
+  category: 'format',
+  auto: true,
+  followUp: true,
+  async check(rootDir, ctx) {
+    const missing = GENERATED_INDEX_FILES.filter((f) => !fs.existsSync(path.join(rootDir, '.paradigm', f)));
+    if (missing.length > 0) return { needed: true, reason: `Generated index missing: ${missing.join(', ')}`, details: missing.map((f) => `.paradigm/${f} (generated, not committed)`) };
+    const applied = ctx?.appliedThisRun ?? [];
+    if (applied.length > 0) return { needed: true, reason: `Rebuild after ${applied.length} step(s) changed the project` };
+    return { needed: false, reason: 'Index present and nothing changed' };
+  },
+  async apply(rootDir, opts) {
+    if (opts.dryRun) return { status: 'skipped', message: 'Would rebuild the symbol index and import scan (generated files, not committed)' };
+    try {
+      const { reindexCommand } = await import('../reindex/index.js');
+      const ok = await inDir(rootDir, () => reindexCommand(rootDir, { quiet: true }));
+      return ok
+        ? { status: 'applied', message: 'Symbol index and import scan rebuilt' }
+        : { status: 'error', message: 'Reindex failed' };
+    } catch (err) {
+      return { status: 'error', message: `Reindex failed: ${(err as Error).message}` };
+    }
+  },
+};
+
+// ─── Worklist-only steps ────────────────────────────────────────────
+// A step whose check never needs anything and whose derive() lists what a
+// person or an agent has to do. Evergreen: evaluated on every read.
+
+const descriptionOverSize: MigrationStep = {
+  id: DESCRIPTION_OVER_SIZE,
+  introducedIn: 'evergreen',
+  description: 'List components whose description is over the size the ledger warns at',
+  category: 'schema',
+  auto: true,
+  async check() {
+    return { needed: false, reason: 'Worklist only: nothing to apply' };
+  },
+  async apply() {
+    return { status: 'skipped', message: 'Worklist only: nothing to apply' };
+  },
+  // #ledger-report (8.5): the same measurement `paradigm doctor` shows, shared with the MCP status op.
+  derive: (rootDir) => descriptionOverSizeItems(rootDir),
 };
 
 // ─── 7.12.0 learning-store consolidation ───────────────────────────
@@ -661,4 +865,11 @@ export const migrations: MigrationStep[] = [
   legacyToolNames,
   syncTemplates,
   refreshHooks,
+  // Follow-ups: what a user would otherwise run by hand after upgrading.
+  // Checked after the steps above have run, and last in this order. The
+  // reindex comes first: the instruction files print the indexed symbol count.
+  reindexStep,
+  instructionFiles,
+  // Worklist only
+  descriptionOverSize,
 ];

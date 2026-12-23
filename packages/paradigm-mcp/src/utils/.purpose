@@ -684,6 +684,14 @@ signals:
     emitters: ['#skill-usage']
 
 flows:
+  migrate-state:
+    description: "Readers for the records `paradigm migrate` keeps, shared by the CLI and the MCP status op. <root>/.paradigm/migrate.yaml (committed): the CLI version last migrated with, applied step ids, template install hashes, and the worklist items steps emitted. <root>/.paradigm/.migrate-status (gitignored cache): line 1 is `<cli version> <pending> <migrated with> <the CLI's package.json>`, each later line a pending step id; written by the CLI on apply and on --refresh-status, read by the SessionStart hook. Also behindLine (the one line the hook and doctor show), descriptionOverSizeItems (derived worklist items from #ledger-report) and readMigrateStatus."
+    type: utility
+    path: migrate-state.ts
+    traps:
+      - 'Line 1 of .migrate-status is parsed by the SessionStart hook with shell `read`: four space-separated fields, the path last. Changing the order or adding a field before the path breaks the hook.'
+      - 'Everything here except writeMigrateStatusCache is read-only; the MCP status op is classed local-only on that basis.'
+
   history-derivation:
     description: 'Read path for history (T-2026-11-06-001). No hook is involved: commits leave the tree clean.'
     steps:

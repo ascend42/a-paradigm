@@ -66,7 +66,7 @@ components:
     description: paradigm graph — interactive symbol graph (standalone)
     type: command
   MigrateCommand:
-    description: paradigm migrate — version-aware project migration. --dry-run lists each pending migration's check details.
+    description: "paradigm migrate: the one call after upgrading the CLI. Runs pending steps in version order, then hooks, reindex and the instruction files through the existing command functions. --dry-run writes nothing; --all covers every known project; --home runs home steps; --worklist lists what is left for a person or an agent. Components and traps are under #migrate-command in packages/paradigm/.purpose."
     type: command
   legacy-tool-names-migration:
     description: '8.3.0 evergreen auto migration legacy-tool-names (migrate/legacy-tool-names.ts, registered in migrate/migrations.ts) — rewrites pre-7.13 paradigm_<family>_<op> names via #legacy-tool-rewrite in .paradigm/habits*, .paradigm/protocols/**, .paradigm/agents/**, .claude/skills/**, .claude/commands/**, and CLAUDE.md/AGENTS.md outside the paradigm:begin/end region. NEVER rewrites .claude/settings{,.local}.json: a permission cannot target an op, so a family entry would widen a one-op grant to every op (delete included); legacyPermissionEntries() lists each legacy entry with the ops the family entry would also allow, shown in check details (migrate --dry-run) and by doctor. YAML files stay parseable (call form, then double quotes, then dotted form). Backs up each changed file to .paradigm/backups/legacy-tool-names-<ts>/ before writing; idempotent; --dry-run writes nothing. Runs on `paradigm migrate`; `paradigm doctor` warns "Legacy tool names (project files)" and suggests `paradigm migrate --only legacy-tool-names`.'

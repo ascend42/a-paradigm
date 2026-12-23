@@ -278,13 +278,40 @@ export function loadParadigmFiles(rootDir: string): ParadigmFiles | null {
 }
 
 /**
+ * SyncPlan: what a sync changed, or (dryRun) would change. Passed down by
+ * `paradigm migrate` (through syncCommand's `plan` option), which needs the
+ * file list and, in a dry run, no writes at all. Paths are relative to rootDir, forward
+ * slashes. Without a plan every writer behaves as it always did.
+ */
+export interface SyncPlan {
+  dryRun: boolean;
+  changed: string[];
+}
+
+function planRel(rootDir: string, abs: string): string {
+  return path.relative(rootDir, abs).split(path.sep).join('/');
+}
+
+/** Write `content` unless it is already on disk; records the path in the plan and skips the write in a dry run. */
+function planWrite(plan: SyncPlan | undefined, rootDir: string, abs: string, content: string, always = false): void {
+  let before: string | null = null;
+  try { before = fs.readFileSync(abs, 'utf8'); } catch { /* absent */ }
+  if (before !== content && plan && !plan.changed.includes(planRel(rootDir, abs))) plan.changed.push(planRel(rootDir, abs));
+  if (plan?.dryRun) return;
+  if (before === content && !always) return;
+  fs.mkdirSync(path.dirname(abs), { recursive: true });
+  fs.writeFileSync(abs, content, 'utf8');
+}
+
+/**
  * Sync Paradigm to IDE instruction file(s)
  */
 export function syncToIDE(
   rootDir: string,
   ideName: string,
   files: ParadigmFiles,
-  force: boolean = false
+  force: boolean = false,
+  plan?: SyncPlan,
 ): SyncResult {
   const adapter = getAdapter(ideName);
   
@@ -302,15 +329,15 @@ export function syncToIDE(
   try {
     // The Cursor Warpline rule exists only while Warpline is detected; any sync
     // (not only `sync cursor`) deletes a stale copy so Cursor stops loading it.
-    removeStaleWarplineRule(rootDir, files);
+    removeStaleWarplineRule(rootDir, files, plan);
 
     // Handle multi-file adapters (like modern Cursor format)
     if (adapter.multiFile && adapter.generateFiles) {
-      return syncMultiFileAdapter(rootDir, adapter, files, force);
+      return syncMultiFileAdapter(rootDir, adapter, files, force, plan);
     }
     
     // Single file adapter (force is accepted for compatibility: the managed region decides what is replaced)
-    const written = writeManagedFile(rootDir, adapter.outputPath, adapter.generate(files), files, adapter.name);
+    const written = writeManagedFile(rootDir, adapter.outputPath, adapter.generate(files), files, adapter.name, plan);
     if ('error' in written) {
       return { success: false, ide: ideName, outputPath, message: written.error };
     }
@@ -366,34 +393,39 @@ function writeManagedFile(
   generated: string,
   files: ParadigmFiles,
   self: string,
+  plan?: SyncPlan,
 ): { backupNote: string } | { error: string } {
   const outputPath = path.join(rootDir, relPath);
   const display = path.relative(rootDir, outputPath).split(path.sep).join('/');
-  fs.mkdirSync(path.dirname(outputPath), { recursive: true });
+  if (!plan?.dryRun) fs.mkdirSync(path.dirname(outputPath), { recursive: true });
   const existing = fs.existsSync(outputPath) ? fs.readFileSync(outputPath, 'utf8') : null;
   const merged = mergeManagedRegion(existing, generated, { alsoGenerated: () => otherGeneratedTexts(files, self) });
   if (merged.error !== undefined || merged.content === undefined) {
     return { error: `Left ${display} unchanged: ${merged.error ?? 'nothing to write'}` };
   }
   let backupNote = '';
-  if (merged.backup && existing !== null) {
+  if (merged.backup && existing !== null && merged.content !== existing) {
     // A file written by an older Paradigm, with hand edits: save it before it becomes the managed region.
     const stamp = new Date().toISOString().replace(/[-:]/g, '').replace(/\..*$/, '').replace('T', '-');
     const backupDir = path.join(rootDir, '.paradigm', 'backups');
-    fs.mkdirSync(backupDir, { recursive: true });
     const backupPath = path.join(backupDir, `${path.basename(outputPath)}.${stamp}.bak`);
-    fs.writeFileSync(backupPath, existing, 'utf8');
+    if (!plan?.dryRun) {
+      fs.mkdirSync(backupDir, { recursive: true });
+      fs.writeFileSync(backupPath, existing, 'utf8');
+    }
     backupNote = ` (previous version saved to ${path.relative(rootDir, backupPath)}; move anything you wrote by hand outside the paradigm markers)`;
   }
-  if (merged.content !== existing) fs.writeFileSync(outputPath, merged.content, 'utf8');
+  planWrite(plan, rootDir, outputPath, merged.content);
   return { backupNote };
 }
 
 /** Delete .cursor/rules/paradigm-warpline.mdc when Warpline is not detected (T-2026-11-12-001). */
-function removeStaleWarplineRule(rootDir: string, files: ParadigmFiles): void {
+function removeStaleWarplineRule(rootDir: string, files: ParadigmFiles, plan?: SyncPlan): void {
   if (files.warpline) return;
   const stale = path.join(rootDir, cursorAdapter.outputPath, CursorAdapter.WARPLINE_RULE);
-  if (fs.existsSync(stale)) fs.unlinkSync(stale);
+  if (!fs.existsSync(stale)) return;
+  plan?.changed.push(planRel(rootDir, stale));
+  if (!plan?.dryRun) fs.unlinkSync(stale);
 }
 
 /**
@@ -403,12 +435,14 @@ function syncMultiFileAdapter(
   rootDir: string,
   adapter: IDEAdapter,
   files: ParadigmFiles,
-  _force: boolean
+  _force: boolean,
+  plan?: SyncPlan,
 ): SyncResult {
   const outputDir = path.join(rootDir, adapter.outputPath);
+  const dry = plan?.dryRun === true;
   
   // Ensure output directory exists
-  if (!fs.existsSync(outputDir)) {
+  if (!dry && !fs.existsSync(outputDir)) {
     fs.mkdirSync(outputDir, { recursive: true });
   }
   
@@ -430,20 +464,20 @@ function syncMultiFileAdapter(
     
     // Ensure parent directory exists
     const parentDir = path.dirname(filePath);
-    if (!fs.existsSync(parentDir)) {
+    if (!dry && !fs.existsSync(parentDir)) {
       fs.mkdirSync(parentDir, { recursive: true });
     }
     
     if (file.managed) {
       // A file a person may edit (.github/copilot-instructions.md): same merge rules as single-file adapters.
-      const written = writeManagedFile(rootDir, path.relative(rootDir, filePath), file.content, files, adapter.name);
+      const written = writeManagedFile(rootDir, path.relative(rootDir, filePath), file.content, files, adapter.name, plan);
       if ('error' in written) {
         refused.push(written.error);
         continue;
       }
       backupNotes.push(written.backupNote);
     } else {
-      fs.writeFileSync(filePath, file.content, 'utf8');
+      planWrite(plan, rootDir, filePath, file.content, true);
     }
     writtenFiles.push(file.path);
   }
@@ -455,7 +489,8 @@ function syncMultiFileAdapter(
       // Rename to .cursorrules.bak for safety
       const backupPath = path.join(rootDir, '.cursorrules.bak');
       if (!fs.existsSync(backupPath)) {
-        fs.renameSync(legacyCursorrules, backupPath);
+        plan?.changed.push('.cursorrules', '.cursorrules.bak');
+        if (!dry) fs.renameSync(legacyCursorrules, backupPath);
       }
     }
   }
@@ -532,7 +567,8 @@ export function syncToAllIDEs(
  */
 export function writeMcpConfig(
   rootDir: string,
-  ideName: string
+  ideName: string,
+  plan?: SyncPlan,
 ): { success: boolean; path: string; message: string } {
   const adapter = getAdapter(ideName);
 
@@ -568,7 +604,7 @@ export function writeMcpConfig(
   try {
     // Ensure directory exists
     const parentDir = path.dirname(configPath);
-    if (!fs.existsSync(parentDir)) {
+    if (!plan?.dryRun && !fs.existsSync(parentDir)) {
       fs.mkdirSync(parentDir, { recursive: true });
     }
 
@@ -603,7 +639,7 @@ export function writeMcpConfig(
       }
     }
 
-    fs.writeFileSync(configPath, JSON.stringify(mergedConfig, null, 2));
+    planWrite(plan, rootDir, configPath, JSON.stringify(mergedConfig, null, 2), true);
 
     return {
       success: true,
