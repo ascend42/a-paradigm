@@ -605,6 +605,39 @@ that wait on a person.
 - *9.0:* the removals above, and the schema changes that break old files, once 8.6 and 8.7 have shown the
   replacements work.
 
+**The founder (2026-12-23):** this matches what the founder wants 9 to be. The founder does not agree with several
+versions leading up to it unless the time and the phased nature can be justified.
+
+**Claude's answer: the phases are justified, the versions are not.**
+
+- *Why phases.* Each later part rests on a claim an earlier part has to prove. If delivering before the write does
+  not change what a session does, the machine-built brief is built on nothing. A phase ends in a measurement and a
+  point where the founder can stop or redirect. That is how 8.5 was built: nine slices on one branch, one release.
+- *Why not versions.* A release in between is only worth it for something other projects need now, or to get real
+  use on a part before more is built on it. The founder is the main user and can run sessions from the branch's
+  build, which gives that real use without a release. Agents build fast enough that calendar time is not the
+  reason either: 8.5, with two rounds of testing, three reviews and a Windows fix, took two days.
+- *So: one version, 9.0, built in gated phases on one branch.* Claude's earlier 8.6 and 8.7 are withdrawn as
+  releases and kept as phases.
+
+Phases, each ending in a measurement:
+
+1. *Ground.* The plain defects (agent tool lists, checks that cannot fire, the fixture-gates warning), and a harness
+   that records which instructions each run was given.
+2. *Delivery.* The slice and the brief arrive before the write. Measured: does it change the first write?
+3. *The map.* Situations, obligations, the tag on a check, the ways in, the two-way map. Measured on this
+   repository: how many of its tests discharge an obligation.
+4. *Agents and notes.* Brief, receipt, the check on return; notes with triggers and a record of use. Measured: lower
+   tiers with and without.
+5. *Removal.* The text, checks and duplicates that the earlier phases replaced; migration for existing projects.
+6. *Proof and release.* The handoff test on lower tiers, a clean install, Windows.
+
+Time: Claude's estimate is five to eight working days of sessions like the 8.5 ones, with wide uncertainty. Phase 3
+is the least understood and the likeliest to grow.
+
+One exception offered for the founder to decide: the phase 1 defects carry no design and hurt every session today.
+They could ship now as a patch release, 8.5.1, or wait and go out with 9.
+
 ## 6. To uncover
 
 Open. Listed so none is lost; order is the founder's to set.
