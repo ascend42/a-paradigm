@@ -112,7 +112,9 @@ describe('detectors run before persistence', () => {
       expect(Object.keys(r!).sort()).toEqual(['ext', 'id', 'kind', 'relpath', 'size', 'status']);
     }
     expect(indexText).not.toContain(HEADING_SENTINEL);
-    expect(indexText).not.toMatch(/AKIA|sk-ant-|ghp_|xoxb-|PRIVATE KEY|4111|123-45-6789|ERIKSSON/);
+    // The index carries the brain's own root hash, 16 random hex digits that can hold
+    // "4111" by chance (it did once in CI): the hash is not project content.
+    expect(indexText.split(rootHash).join('')).not.toMatch(/AKIA|sk-ant-|ghp_|xoxb-|PRIVATE KEY|4111|123-45-6789|ERIKSSON/);
   });
   it('chat exports become third-party-data, folder flagged, zone appended', () => {
     for (const rel of THIRD_PARTY_FILES) expect(rec(rel)?.status, rel).toBe('third-party-data');

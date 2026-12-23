@@ -1197,9 +1197,9 @@ exit 0
     expect(cli.calls()).toHaveLength(0);
     // C:\proj\src\a.ts with a project at C:/proj: read with builtins from the doubled backslashes of JSON
     const resolve = shellPath(path.join(SCRIPTS, 'paradigm-resolve.sh'));
-    const probe = spawnSync(SH, ['-c', `. "${resolve}"; _pm_quick_path "$1" file_path && PM_BR=C:/proj && PM_BRP=c:/proj && _pm_brief_rel "$PM_QV" && printf '%s|%s' "$PM_QV" "$PM_BK"`, 'sh',
+    const probe = spawnSync(SH, ['-c', `. "${resolve}"; _pm_quick_path "$1" file_path; _q=$?; PM_BR=C:/proj; PM_BRP=c:/proj; _pm_brief_rel "$PM_QV"; _r=$?; printf 'quick=%s rel=%s qv=[%s] brel=[%s] arg=[%s]' "$_q" "$_r" "$PM_QV" "$PM_BREL" "$1" >&2; [ "$_q" = 0 ] && [ "$_r" = 0 ] && printf '%s|%s' "$PM_QV" "$PM_BK"`, 'sh',
       JSON.stringify({ tool_name: 'Read', tool_input: { file_path: 'c:\\proj\\src\\a.ts' } })], { env: { ...baseEnv(), PATH: pathValue(SYS_PATH) }, encoding: 'utf8' });
-    expect(probe.stdout).toBe('c:/proj/src/a.ts|src/a.ts');
+    expect(probe.stdout, `the probe said: ${probe.stderr}`).toBe('c:/proj/src/a.ts|src/a.ts');
     // a value with any other escape is not a path this reads; a key with `..` or an odd character is never looked up
     const refuse = (json: string, script: string) => spawnSync(SH, ['-c', `. "${resolve}"; ${script} && echo yes || echo no`, 'sh', json], { env: { ...baseEnv(), PATH: pathValue(SYS_PATH) }, encoding: 'utf8' }).stdout.trim();
     expect(refuse(JSON.stringify({ file_path: '/p/a"b.ts' }), '_pm_quick_path "$1" file_path')).toBe('no');
