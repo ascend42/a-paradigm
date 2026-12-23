@@ -181,7 +181,7 @@ components:
       - permissions
       - security
   agent-registry:
-    description: 'v7.9.1 (TD-2026-09-26-846) resolveDispatchableAgents(rootDir, opts?) — roster.yaml + loaded .agent profiles are authoritative for dispatch; .paradigm/agents.yaml is an optional overlay (role/focus/triggers/handoff_to/defaultModel/context/protocol override profile-derived values) and emits a one-time deprecation warning. Candidates = roster ids, else union(profile ids, agents.yaml ids). Benched profiles and roster members with neither profile nor agents.yaml entry are REPORTED as undispatchable, never dropped. Profile-derived definition: role = agents.yaml › ROLE_PROMPTS › profile.role; focus.reads = attention.paths; triggers = attention.concepts (keyword) + attention.symbols (symbol), tagged derived: true; handoff_to = partners › collaboration.with. Returns the parsed agents.yaml (manifest) for reuse and the orchestration block (default_mode, budget). Never deletes agents.yaml.'
+    description: 'v7.9.1 (TD-2026-09-26-846) resolveDispatchableAgents(rootDir, opts?) — roster.yaml + loaded .agent profiles are authoritative for dispatch; .paradigm/agents.yaml is an optional overlay (role/focus/triggers/handoff_to/defaultModel/context/protocol override profile-derived values) and emits a one-time deprecation warning. Candidates = roster ids, else union(profile ids, agents.yaml ids). Benched profiles and roster members with neither profile nor agents.yaml entry are REPORTED as undispatchable, never dropped. Profile-derived definition: role = agents.yaml › the role''s 9.0 definition body (#shipped-agents roleBodyFor, for the default six or a profile with a `purpose`) › profile.role; focus.reads = attention.paths; triggers = attention.concepts (keyword) + attention.symbols (symbol), tagged derived: true; handoff_to = partners › collaboration.with. Returns the parsed agents.yaml (manifest) for reuse and the orchestration block (default_mode, budget). Never deletes agents.yaml.'
     type: loader
     anchors:
       - agent-registry.ts
@@ -189,13 +189,71 @@ components:
       - feature
       - agent-identity
       - orchestration
-  role-prompts:
-    description: ROLE_PROMPTS — battle-tested role prompts for the core agents, extracted from tools/orchestration.ts so #agent-registry can use them without a circular import
+  agent-definition:
+    description: "The one body source of an agent definition (9.0). A role's own lines live in packages/paradigm/templates/agents/<id>.agent (purpose, judges, observe, writes, rules, tools, paradigm_tools, change_arrives, tier, receipt_checked_by, max_turns, model); this module holds what every role shares: how the two install names of a Paradigm tool read, the brief section, the receipt section with the eleven codes, and the form as the last thing in the body. readRoleDefinition turns a .agent file's content into a RoleDefinition or null (no id or no one-sentence purpose: an 8.x profile), dropping any value it cannot use and flattening text to one capped line. renderRoleBody, renderRoleFrontmatter and renderRoleFile are pure; roleToolList names each Paradigm tool under both install names; roleDisallowedTools denies a writes:none role Write, Edit, Bash and NotebookEdit. A definition holds no role checklist: the items arrive in the brief (#brief-role-items)."
+    type: utility
+    path: agent-definition.ts
+    components:
+      - '#receipt-form'
+    tags: [agents, definitions, generated, receipt]
+    traps:
+      - "This file imports #receipt-form only, and that imports #brief-role-items only. packages/paradigm/scripts/generate-agents.mjs bundles the three with esbuild and nothing else: an import of anything that reaches a package (js-yaml, purpose-core, receipt.ts) breaks the generator."
+      - "Changing any text here changes all six plugins/paradigm/agents/*.md and generated-agent-definitions.ts. Run `node packages/paradigm/scripts/generate-agents.mjs` in the same change; CI runs it with --check."
+      - "The form is the last thing in a body and nothing instructive follows END. The item line appears exactly once in a definition; a second copy in a rule or a bullet is what the tests refuse."
+      - "No role checklist goes in a body or a template (no `items:` key, no c1..cN list). The brief carries the items; a second copy here is the duplication 9.0 removed."
+      - "readRoleDefinition is the only way a project's own .agent text reaches a prompt as a body. Every string is flattened to one line, stripped of invisible characters and capped, so a file cannot plant a heading or a second form. An unknown `writes` reads as none."
+      - "SEEING_THE_CHANGE is printed word for word for every role with change_arrives: diff-file (reviewer, security). Its two cases answer with `blocker material-missing diff` and `flag material-missing diff`; do not let one role's wording drift."
+      - "DEFINITION_MEDIUMS is a copy of purpose-core's MEDIUMS because this file imports no package; agent-definition.test.ts holds them equal."
+    checks:
+      - "cd packages/paradigm-mcp && npx vitest run src/utils/agent-definition.test.ts"
+      - "node packages/paradigm/scripts/generate-agents.mjs --check"
+  receipt-form:
+    description: "The receipt form as text (9.0): the eleven codes and their meanings, the code lines as a form prints them, the two optional lines (blocker, flag), the target rule, the opening and closing lines, and receiptFormLines(ids, run) for a whole form. The item line is `item <id> <done | na | notdone> <evidence or reason>`: it is defined once, as itemFormLine in #brief-role-items, and receiptItemLine here is that function. The generated agent definitions take every line of their form from this file."
     type: constant
-    anchors:
-      - role-prompts.ts
-    tags:
-      - orchestration
+    path: receipt-form.ts
+    components:
+      - '#brief-role-items'
+    tags: [agents, receipt, definitions]
+    traps:
+      - "receipt.ts exports RECEIPT_CODES, RECEIPT_CODE_MEANINGS, RECEIPT_CODE_LINES, RECEIPT_FORM_OPTIONAL and RECEIPT_TARGET_RULE as names for the constants here, and brief-start.ts builds its form with receiptFormLines. Change form text here and nowhere else, then run the agent generator."
+      - "This file may import brief-role-items.ts and nothing else. receipt.ts and brief-start.ts may import this file; if this file or brief-role-items.ts imports either of them, the agent generator can no longer bundle the body source."
+      - "The item line prints its status choices. With the bare `item c1` line a Haiku agent left the status word off 8 of 39 times (handoff run 3)."
+    checks:
+      - "cd packages/paradigm-mcp && npx vitest run src/utils/agent-definition.test.ts"
+  shipped-agents:
+    description: "The one lookup behind every prompt a role's wording reaches outside its plugin agent (9.0). roleBodyFor(id, profile) renders #agent-definition's body from the loaded .agent profile when it is a 9.0 definition of that id, else from the definition shipped for the default roster of six (generated-agent-definitions.ts, written by generate-agents.mjs from the same templates as plugins/paradigm/agents/*.md), else null. paradigm_orchestrate_inline, paradigm_agent op prompt, #agent-registry's role, and the CLI's agent-prompts.ts, context-builder.ts and team/types.ts all read it; role-prompts.ts and the copies of its tables are deleted. SHIPPED_ROLE_IDS is the six ids; rolePurposeFor gives the one sentence."
+    type: utility
+    paths:
+      - shipped-agents.ts
+      - generated-agent-definitions.ts
+    components:
+      - '#agent-definition'
+    tags: [agents, definitions, orchestration, generated]
+    traps:
+      - "generated-agent-definitions.ts is generated: never edit it. Edit packages/paradigm/templates/agents/<id>.agent and run `node packages/paradigm/scripts/generate-agents.mjs`."
+      - "An 8.x home profile of one of the six (no `purpose`) resolves to the SHIPPED definition, not to its own role or description. A project changes a role's wording by giving its .agent a `purpose` (a 9.0 definition), not by editing role or description."
+      - "An agent off the default roster has no body here (null): callers fall back to the profile's description, then its role. The seven non-roster prompts role-prompts.ts held (documentor, ftux, scholar, swift, compliance, advocate, cartographer) are gone with it."
+      - "Do not add a role's wording anywhere else. A string in orchestration.ts, agent-prompts.ts or a skill that restates what a role does is the copy this module replaced."
+    checks:
+      - "cd packages/paradigm-mcp && npx vitest run src/utils/agent-definition.test.ts src/tools/orchestration-native-subagent.test.ts src/utils/agent-registry.test.ts"
+  medium-map:
+    description: "Which agent types can observe which medium, and which files' outcomes live in which medium (9.0). DEFAULT_MEDIUM_JUDGES is the shipped default: program, record and file to tester and builder; message to tester; rendered to designer; access to security and tester; document to reviewer and architect. A project overrides it under `mediums:` in .paradigm/config.yaml: `judges` (medium to agent types; a medium it names replaces the shipped list, `output` reads as program) and `map` (a list of { glob, medium } file rules, one level of braces, tried before the shipped file default). parseMediumMap and readMediumMap are tolerant: a value they cannot use is left out and listed in `ignored`, and no config makes them throw. judgesFor(medium, roster, config), mediumGaps(obligations, agentType, config) and mediumAdvisory(obligations, agentType, config) are pure; mediumAdvisory is the launch advisory, one line for the coordinator naming a medium the agent type cannot observe and the types that can. mediumDoctorRows is doctor's one-judge measure: the mediums this project's obligations and situations use that no agent on the roster can judge."
+    type: utility
+    path: medium-map.ts
+    components:
+      - '#note-triggers'
+      - '#agent-loader'
+    tags: [agents, mediums, config, doctor]
+    traps:
+      - "mediumDoctorRows returns measurements. Doctor marks them `measure`, so a warn here never changes doctor's result; do not give a row status error."
+      - "DEFAULT_MEDIUM_JUDGES and the `judges` lists of the six templates in packages/paradigm/templates/agents say the same thing twice; medium-map.test.ts holds them equal. Change both, then regenerate the definitions."
+      - "mediumGaps returns nothing for an agent type the map does not name (general-purpose, Explore): the map says nothing about what they can observe. Do not turn that into a gap for every medium."
+      - "mediumAdvisory must stay one line of the characters a pending line allows (PENDING_LINE in receipt.ts) and at most 240: it is delivered to the coordinator through the pending-line channel. Agent types and obligation ids pass through it, so the character filter is not optional."
+      - "A `kind` rule in mediums.map is reported as kind-rule-not-read and changes nothing: a symbol's medium comes from its kind in premise-core symbolObligations (a gate is access, a signal message)."
+      - "This file imports note-triggers.ts (globToRegExp, isNoteGlob, mediumOfFile). note-triggers.ts must not import this file: its mediumOfFile and detectWork take the project's rules as an argument, and note-index.ts passes readMediumMap(root).files."
+      - "The one-judge measure reports a medium with NO judge on the roster. Two judges for one medium is allowed and not reported, and a tool that can observe a medium (a browser tool) is not looked for: only agent types are."
+    checks:
+      - "cd packages/paradigm-mcp && npx vitest run src/utils/medium-map.test.ts src/utils/note-triggers.test.ts"
   notebook-loader:
     description: 'CRUD for agent notebook entries (load, search, add, promote from lore) and deliverNotebookEntries, the one path from a notebook to an agent: it loads, drops external entries, ranks with #notebook-rank, keeps the limit and records the delivery. appliedCount and lastAppliedAt change only for a counting delivery placed in a prompt under an orchestrationId (paradigm_orchestrate_inline execute mode and the quick check''s advocate insights), once per entry per orchestrationId, with one notebook-refs receipt; paradigm_agent op prompt passes count: false, so it writes the receipt and no entry file; a paradigm_notebook search (via tool) is ranked and filtered the same way and writes nothing. reviseDown is the fail-side mutation (bumps appliedAndBrokeCount, lowers confidence, records the "X except Y" exception once per sourceFailureId; the prose is authored at the gated /paradigm:class refine). listAllAgentNotebookEntries and decayUnusedEntry are the decay pass seams. findLearningConflicts(root) reports repo and user entries of one agent on the same concept key with different ids and snippets, for Loid; report only.'
     traps:
@@ -622,6 +680,7 @@ components:
       - '#ledger-slice'
     tags: [ledger, hooks, security]
     traps:
+      - "With a description asked for, the cut order is: depends-on, recorded dependents, importer names, checks, dependency traps, the description, then the file's own traps. When the description is cut the meta line ends with description=cut and the hook writes it into the row."
       - "Since 9.0 the obligations and situations slots are filled from slice.obligations (#obligations) and share the ledger budget: situations are cut before checks and traps (assumed ones first), obligations only when the ledger part is at its 200-character floor, and the count line never. With no .paradigm/map.json both slots stay empty and the text is the 8.5 text; the team reminder goes after the slots."
       - "Everything the renderer shows is repository text placed in a prompt unasked (Aegis, 8.5 slice 6). Names must pass safeName, a trap or check over 2,000 raw characters is skipped before any regex runs, invisible unicode is stripped, an item sanitizeForPrompt alters is left out whole and counted in dropped, and a check is shown only when isPlainTestCommand accepts it. Do not relax any of it without a security review."
       - "The read channel differs from the edit channel in its first line only. The lines after the heading must stay the same for both, because brief.test.ts and ripple.test.ts compare them to prove the same rules ran."
@@ -639,6 +698,7 @@ components:
       - '#import-edges-store'
     tags: [ledger, hooks, generated, security]
     traps:
+      - "An entry has an optional line 3, `items <json>`: the traps and checks the text shows and the file's obligations with their keys and mediums, for the start brief. The hook reads two lines and must never read the third; readBriefEntry reads it strictly and drops anything of the wrong shape."
       - "A brief whose ledger part has nothing to say still gets an entry when it carries a situation (meta.situations). Reindex builds .paradigm/map.json before this index, because every stored brief reads it."
       - "The entry text is written with every quote and backslash as a JSON unicode escape, so the stored body holds no literal quote. The hook and readBriefEntry both refuse an entry whose body has one: that is what stops a hand-made entry from closing the string and adding a permission decision. Keep briefHookLine and the two readers in step."
       - "The hook tests staleness with `[ file -nt index ]`, so the header's mtime must be the moment the build STARTED (utimesSync after the write). Dating it from the end makes a file changed during the build read as fresh."
@@ -659,6 +719,10 @@ components:
       - '#receipt-ingest'
     tags: [agents, hooks, ledger, security]
     traps:
+      - "For a paradigm:* agent the block ends with the checklist and the pre-printed form (buildStartItems): a tN item per trap the carried briefs show, an oN item per obligation the index stored for the carried files, the role's cN items, then one form line per id. Over START_ITEMS_CHARS obligations are cut first and the count line stays; trap items, role items and form lines are never cut."
+      - "Item material comes from line 3 of each index entry and is cleaned again here (cleanItem, SAFE_LINE): an index entry is a file on disk. Obligations there are obligationsFor's list as buildBrief stored it; nothing is derived in this file."
+      - "<session>.<run>.items is what the claims check and the one ask read. Its ids, kinds and traces must stay what the form printed; startItemsOf reads it strictly."
+      - "The lengths in <session>.start-briefed add up to the appended block (the head line, the items and the form are counted with the first file), so brief_chars is what was delivered."
       - "It returns permissionDecision allow, the only place Paradigm's hooks decide a permission. Without it auto mode sends the changed Agent call to a classifier review that can deny it (spike 1.0b). It must be returned only together with updatedInput, never on a launch it did not change, and never as deny."
       - "updatedInput replaces the whole tool input. Spread every field the host sent and change prompt only; a dropped field (subagent_type, run_in_background, model) changes what is launched."
       - "The prompt is searched for paths and symbol names and never copied: not into the funnel row, not into the pending line, not into a log. The pending line reaches the coordinator's context and is checked against the same character set as receipt ingest's PENDING_LINE."
@@ -675,6 +739,7 @@ components:
       - ledger
       - ripple
     traps:
+      - "The index links every #symbol found anywhere in an entry's data. The slice drops an edge that rests only on a mention in the entry's description, traps or checks (isProseOnlyEdge): a trap that names a symbol is not a dependency. An edge the entry's own data does not explain (a merged contributor, a structural rule) is kept. The index itself is unchanged."
       - "The slice carries `obligations` (9.0) from obligationsFor, the one function the brief and ripple share. It is an optional key: every 8.5 key stays, and a caller must not assume it is present. buildMap follows buildEdges unless set, so a read-only caller (buildEdges false) never builds or writes the map."
       - 'The word "safe" must not appear in any text this module or tools/ripple.ts writes; a missing edge is never evidence.'
       - 'paradigm ripple is a read-only CLI command (packages/paradigm/src/__tests__/readonly-commands.test.ts), so the CLI and paradigm loop pass buildEdges ''memory'' and nothing is written; only the MCP server persists the scan, and not when it runs staged for Gnomon.'
@@ -794,12 +859,46 @@ components:
     tags: [history]
     tests:
       - src/utils/history-git.test.ts
+  brief-role-items:
+    description: "The checklist items each default-roster role is handed in its start brief (9.0 slice 4.2): ROLE_ITEMS for builder, tester, reviewer, security, designer and architect, each item an id (c1..), one line of text and a trace type that says what its evidence can be held to (command, file, diff, no-source, purpose, claim). Also the item line every printed form uses, `item <id> <done | na | notdone> <evidence or reason>` (itemFormLine), briefRoleOf and WRITING_ROLES. It imports nothing."
+    type: constant
+    path: brief-role-items.ts
+    tags: [agents, receipt, brief]
+    traps:
+      - "This file imports nothing: receipt-form.ts imports it and the agent generator bundles both. An import of receipt.ts or brief-start.ts here breaks the generator."
+      - "An item's trace decides how receipt-claims.ts judges a `done` line for it. `diff` on a read-only role's item fails every honest citation of a file it only read; read-only roles use `file`, `no-source` or `claim`."
+      - "Item text is printed into a prompt and into the form: one line, at most 90 characters, no quote and no backslash. Three items a role keeps the items and the form inside START_ITEMS_CHARS."
+      - "The builder is not asked for the checks that prove its own work, and the tester is handed obligations, not test targets (spec E1). Do not add an item that asks a builder to write tests."
+    checks:
+      - "cd packages/paradigm-mcp && npx vitest run src/utils/receipt-claims.test.ts src/utils/agent-definition.test.ts"
+  receipt-claims:
+    description: "What a receipt's `done` lines can be held to by machine (9.0 slice 4.3). checkClaims judges each done item by kind: a trap item (tN) is only ever a claim; an obligation item (oN) naming a test file needs that file to exist and carry a valid @covers tag for that obligation, in the file as it is now or in the check map; a role item (cN) by its trace type: named files exist and one was changed in this run (diff, purpose), a path:line exists (file), the run's write log shows no source write (no-source), a named check ran in the agent's own transcript (command). It returns counts (checked, held, failed, unverifiable), the failures as item id, a closed code and a file basename, and the items by kind and status. changedInRun says what a run changed from the run's hook log, the session's Write/Edit ledger and two fixed git questions. The module also keeps <session>.claims-failed, which the Stop hook reads, and removes a run's lines for a waiver."
+    type: utility
+    path: receipt-claims.ts
+    components:
+      - '#brief-role-items'
+    tags: [agents, receipt, security, hooks]
+    traps:
+      - "A receipt is model output. Nothing in it is executed: git is called with fixed arguments through execFileSync, a command in evidence is compared as text with the checks the brief showed, and the project's tests are never run."
+      - "Paths are bounded to the root: namedPaths drops anything with a `..` segment, an absolute path outside the root, a `~` path or a URL, and insideFile refuses a link whose real path leaves the real root. A path that is refused is not judged; it is never a failure and never read."
+      - "An evidence line may name files it did not touch (`fulfil.ts left alone`), and a machine cannot read the negation. A diff or purpose claim therefore fails only when NONE of the files it names was changed in the run. Requiring every named file to be changed failed real receipts from run 1."
+      - "A name is looked for at the root, below the agent's cwd, then as the one task or changed file that ends with it. A bare name found nowhere is a word and is not judged; only a path with a folder that exists nowhere is file-missing."
+      - "With no run log, no session ledger and no git, `changed in this run` has no answer: the claim is unverifiable, never failed."
+      - "Evidence is read from ParsedReceipt.evidence (capped at 600 characters, the last token dropped when cut), not from the 120-character text a row stores: a path cut in half would read as a missing file."
+      - "Every field of a <session>.claims-failed line is a token, and the Stop hook checks each again and takes its words from a fixed list. Keep CLAIM_FAIL_TEXT and the `case` in claude-code-stop.sh the same words."
+    checks:
+      - "cd packages/paradigm-mcp && npx vitest run src/utils/receipt-claims.test.ts"
+      - "cd packages/paradigm && npx vitest run src/commands/internal/brief-items.test.ts tests/hooks-brief-run3.test.ts"
   receipt-ingest:
     description: "The receipt an agent ends its reply with, and the one writer behind an agent's return (Paradigm 9.0 phase 1). parseReceipt reads the last `RECEIPT <run id or -->` block of a text: lines `item <id> done|na|notdone <text>`, `note <id> applied|na <text>`, `blocker <code> <target> <text>`, `flag <code> <target> <text>`, closed by END. It is tolerant (any case, bullets, backticks, bold, a missing END) and counts the lines it could not read. ingestReceipt takes a hook payload already reduced by hookPayloadToInput (SubagentStop last_assistant_message, PreToolUse SubagentHandback tool_input.message, or PostToolUse Agent tool_response) and writes: one agent-runs row (machine home), note-use and flags rows (user home, per repo), the per-run state file .paradigm/.sessions/<session>.<agent_id>.receipt, the delegation credit on a parsed receipt with no blocker, and the lines owed to the coordinator in <session>.pending. A SubagentStop reply with no receipt is recorded as none and, for a Paradigm-owned agent only, answered once with RECEIPT_ASK_TEXT as a block."
     type: utility
     path: receipt.ts
     tags: [agents, receipt, telemetry, security]
     traps:
+      - "`parsed` in a row and in the state file means complete: at least one item line read with a status, or a blocker. A receipt of flags and notes only is `incomplete`: no credit, and the one ask, with the run's own form when a start brief recorded one. The shell reads the state word in _pm_receipt_state; a new word must be added there."
+      - "A failed claim (#receipt-claims) withholds the credit with reason claim-failed, adds a flag row with the code claim-failed (SYSTEM_FLAG_CODES: never printed in a form, never read from a receipt), queues one fixed line for the coordinator and one line in <session>.claims-failed. Claims are judged only for a receipt that is taken, and failures count only for a paradigm:* agent."
+      - "Flags and blockers are written once per run: with a complete receipt, or when no further return is expected. Writing them for an incomplete receipt that is being asked doubles them on the second return."
+      - "Lines over 4,000 characters are cut before the 200,000-character tail is taken: one 200 KB evidence line used to push the RECEIPT header out of what is read."
       - "A receipt whose first line carries a run id that #brief-start handed to this agent type in this session keeps that id as the row's run, so the brief and the receipt are one run; any other claimed id stays claimed_run only. The row's brief field is read from the team gate's per-run log (<session>.<agent_id>.briefs): channels, files, chars, written, before_write and the index state. Ingest never trusts an id it cannot find in <session>.start-briefed."
       - "Only an agent whose definition Paradigm owns is asked for a receipt, needs a parsed one for credit and counts in receipt liveness: today that is the `paradigm:` prefix (isParadigmOwnedAgent in receipt.ts; `paradigm:?*` in the two shell hooks). Any other team agent, such as atelier-mika, has its own protocol: it is never blocked, its row says owned false, its reply is still scanned and a blocker in it still relayed, and it is credited on a non-empty real reply with no blocker. Phase 4's generated project and home agents add a marker line to this test; keep the three places in step."
       - "Everything an agent wrote is an injection path. Free text is stored stripped of invisible characters and capped at 120 (cleanReceiptText) and is never returned in IngestResult.output or .pending, which reach a model. Those carry fixed words, the agent type, the run id, a code from RECEIPT_CODES and one target token (targetOf: no space, 40 characters, `-` when the agent wrote none). Do not add agent text to either."
@@ -848,7 +947,7 @@ components:
       - "trigger_derived is set by a migration only. Neither writer accepts it as input, and reviseNote clears it whenever a trigger is set or confirmed."
       - "An external entry (source or trust external) is refused a trigger here, and #note-index would not compile it either. Both tests must stay: the writer is not the only way a file comes to exist."
       - "A file glob is from the repository root with *, ** and ? only; brackets are literal, because [id] is a folder name in real trees. An extension-class glob (**/*.tsx) with no match is accepted only for a user-home note."
-      - "mediumOfFile is a shipped default with no project override. The medium map of slice 4.4 replaces its body; the start channel and the schema-change detector keep calling it."
+      - "mediumOfFile(file, rules) reads the project's file rules when it is handed them (#medium-map readMediumMap(root).files), first match wins, and the shipped default for any file no rule matches. It does not read config itself: detectWork(state, rules) hands the rules to the schema-change detector through WorkState.mediumRules, and note-index.ts is the caller that reads the map. A new caller that leaves the rules out gets the default silently."
       - "readWorkState makes three git calls with a 1.5 s timeout each and is called from the SubagentStart path only, never from the Read hook."
       - "DEFAULT_ROSTER is written twice: here and as a case pattern in scripts/claude-code-team-gate.sh (_gate_notes_agent). tests/hooks-notes.test.ts holds the two equal."
       - "proposeTriggers reports ids and proposed triggers, never note text, and takes a medium from keywords only when one medium is named more often than any other. Its keyword map is a starting map, unsampled."
@@ -931,7 +1030,7 @@ components:
     checks:
       - cd packages/paradigm-mcp && npx vitest run src/utils/obligations.test.ts src/tools/ripple-slice.test.ts
   work-map-store:
-    description: "Builds and loads .paradigm/map.json: computeWorkMap (in memory), rebuildWorkMap (writes it; what reindex calls) and loadWorkMap (the persisted map as it is, cached by mtime and size; builds only when asked). The one place premise-core's map rules meet the project file list and the test-path rule."
+    description: "Builds and loads .paradigm/map.json: computeWorkMap (in memory), rebuildWorkMap (writes it; what reindex calls) and loadWorkMap (the persisted map as it is, cached by mtime and size; builds only when asked). The one place premise-core's map rules meet the project file list, the test-path rule and the import scan: computeWorkMap hands the map each file's imports (the persisted scan by default, one taken in memory with edges 'memory', or the caller's own with `scan`) so prune candidates can be derived."
     type: utility
     path: work-map-store.ts
     tags: [ledger, map]
@@ -940,6 +1039,38 @@ components:
       - "Test files are the ones isTestPath names, less fixture paths (isFixturePath): a fixture is neither source nor a check, so a tag written inside one is never read."
     checks:
       - cd packages/paradigm-mcp && npx vitest run src/utils/obligations.test.ts
+  assessment:
+    description: "buildAssessment(root, scope, given) returns the mechanical assessment of a project's Paradigm layer as data (9.0, spec R3 b): ownership by state and files nobody owns by folder, ways in by kind with how many have a check through the real entry, behind the handler or none, obligations by state per symbol kind, flows without situations, situations by source, tags, prune candidates, `checks` commands that name a missing file, folder or package script, CI state read from .github/workflows, the ledger report's rows, and the tagging list for the files a branch changed (untaggedFor). A scope word chooses sections; a path or a symbol narrows every count. formatAssessment is the short report; gaps are sorted largest first; what was not scanned is in notLookedAt. No model is called and nothing is written."
+    type: utility
+    path: assessment.ts
+    components:
+      - '#work-map-store'
+      - '#obligations'
+      - '#ledger-report'
+    tags: [ledger, map, checks, refactor]
+    traps:
+      - "Every number is the length of a list the code built. Nothing is estimated, and a thing not scanned is named in notLookedAt, not left out. For the project scope the counts equal the map's stats: assessment.test.ts holds that."
+      - "No line of the report or the data may say covered, safe or complete, and a prune candidate is always a file for a person to judge."
+      - "paradigm-mcp does not import the CLI, so hook state and the list of changed files are handed in by the caller (`given.hooks`, `given.changed`). Without them the sections are absent and listed as not looked at."
+      - "It reads .paradigm/map.json only when the file holds the prune list; otherwise it builds the map in memory. It never writes either file."
+    checks:
+      - cd packages/paradigm-mcp && npx vitest run src/utils/assessment.test.ts
+      - cd packages/paradigm && npx vitest run src/commands/refactor src/__tests__/readonly-commands.test.ts
+  situation-confirm:
+    description: "listSituations reads every situation the project's flows and components record, with its source and what a reader skipped. confirmSituation sets one situation's source to confirmed or real-case with the ref it rests on: the symbol must be a flow or component declared in a .purpose inside the root, the list is held to purpose-core checkSituationsForWrite before and after, the file is written through #purpose-writer and read back, and one row goes to .paradigm/events/situation-rulings.jsonl. checksOfSituation names the test files tagged to it."
+    type: utility
+    path: situation-confirm.ts
+    components:
+      - '#purpose-writer'
+      - '#work-map-store'
+    tags: [ledger, situations]
+    traps:
+      - "confirmSituation prompts nobody and checks no terminal: who may call it is the caller's rule. Only `paradigm situation confirm` calls it, and that command refuses without a TTY. Do not expose it as an MCP tool."
+      - "It changes source and ref on one member and keeps every other key as written. A sibling a reader cannot use refuses the whole write: fix the list first."
+      - "A .purpose that resolves outside the root (a symbolic link) is refused."
+    checks:
+      - cd packages/paradigm-mcp && npx vitest run src/utils/situation-confirm.test.ts
+      - cd packages/paradigm && npx vitest run src/commands/situation/index.test.ts
 signals:
   skill-used:
     description: A skill use was appended to .paradigm/events/skill-usage.jsonl (log channel in utils/skill-usage.ts; fed by the skill-used PostToolUse hook and `paradigm skill`)
@@ -947,7 +1078,7 @@ signals:
 
 flows:
   migrate-state:
-    description: "Readers for the records `paradigm migrate` keeps, shared by the CLI and the MCP status op. <root>/.paradigm/migrate.yaml (committed): the CLI version last migrated with, applied step ids, template install hashes, and the worklist items steps emitted. A project created by init or shift since 9.0 also has `created` {cliVersion, at} and its versioned steps recorded with notNeeded true (#migrate-created). <root>/.paradigm/.migrate-status (gitignored cache): line 1 is `<cli version> <pending> <migrated with> <the CLI's package.json>`, each later line a pending step id; written by the CLI on apply and on --refresh-status, read by the SessionStart hook. Also behindLine (the one line the hook and doctor show), descriptionOverSizeItems (derived worklist items from #ledger-report) and readMigrateStatus."
+    description: "Readers for the records `paradigm migrate` keeps, shared by the CLI and the MCP status op. <root>/.paradigm/migrate.yaml (committed): the CLI version last migrated with, applied step ids, template install hashes, and the worklist items steps emitted. A project created by init or shift since 9.0 also has `created` {cliVersion, at} and its versioned steps recorded with notNeeded true (#migrate-created). <root>/.paradigm/.migrate-status (gitignored cache): line 1 is `<cli version> <pending> <migrated with> <the CLI's package.json>`, each later line a pending step id; written by the CLI on apply and on --refresh-status, read by the SessionStart hook. Also behindLine (the one line the hook and doctor show), the derived worklist items this package can compute (descriptionOverSizeItems from #ledger-report; workMapWorklistItems, the work map's kinds built in memory from the tree as it is; derivedWorklistItems, both) and readMigrateStatus."
     type: utility
     path: migrate-state.ts
     traps:
@@ -1039,4 +1170,59 @@ flows:
         when: paradigm upkeep is run by a process with no terminal.
         expect:
           - { medium: access, text: "It refuses, and no ruling, proposal, stats file or note is written." }
+        source: assumed
+  brief-checklist:
+    description: "A launched agent is handed a numbered checklist built from what its task touches and its role, and a form with one line per item."
+    steps:
+      - component: '#brief-index'
+        action: "At reindex each entry stores, beside the brief, the traps and checks the text shows and the file's obligations as obligationsFor listed them."
+      - component: '#brief-start'
+        action: "buildStartItems turns them into tN and oN items, adds the role's cN items, pre-prints one form line per id, and records the items for the run."
+      - component: '#receipt-ingest'
+        action: "The receipt's item lines are counted by kind and status in the run row."
+    situations:
+      - id: trap-becomes-an-item
+        when: A builder is launched for a file whose component has a trap, or imports a component that has one.
+        expect:
+          - { medium: message, text: "The start brief lists `t1 respect: <the trap, one line>` and the form has `item t1 <done | na | notdone> <evidence or reason>`." }
+        source: assumed
+      - id: obligations-over-budget
+        when: The carried files have more obligations than fit in 1,200 characters of items and form.
+        expect:
+          - { medium: message, text: "Obligations are cut from the last one and a count line says how many have no item; every trap item, role item and form line is still there." }
+        source: assumed
+  receipt-claim-hold:
+    description: "A `done` line a machine check finds false costs the delegation its credit, is flagged, and holds the session's Stop once until it is redone or waived with a reason."
+    steps:
+      - component: '#receipt-ingest'
+        action: "At the agent's stop the receipt is parsed; one with no item status is asked for again and not credited."
+      - component: '#receipt-claims'
+        action: "checkClaims judges each done item; a failure is written to the run row, the flags store and <session>.claims-failed."
+      - component: '#team-invocation-gates'
+        action: "The Stop hook reads <session>.claims-failed and, at balanced or strict, holds once per set of failures and at most twice a session."
+      - component: '#receipt-command'
+        action: "`paradigm receipt waive <run> --reason` removes the run's lines and records the reason in the overrides store."
+    situations:
+      - id: false-done-names-unchanged-file
+        when: A builder's receipt says an item is done and names a file that exists and that the run did not change.
+        expect:
+          - { medium: record, text: "The run row has claims.failed 1 and the failure as item id, file-unchanged and the file's basename; the delegation is not credited; one claim-failed flag row is written." }
+          - { medium: message, text: "The coordinator gets one line naming the agent type, the run, the item and the reason. The Stop hook exits 2 once with the claim and the waive command, and says the same set as advice after that." }
+        source: assumed
+      - id: hostile-receipt-is-data
+        when: A receipt's evidence holds a path with `..`, a 200 KB line, or a command with shell metacharacters.
+        expect:
+          - { medium: file, text: "No file outside the project root is read, nothing is run, and no marker file a command would have made exists." }
+          - { medium: record, text: "The run is ingested; the claim is unverifiable or judged from the part inside the cap." }
+        source: assumed
+      - id: receipt-with-no-item-status
+        when: A Paradigm agent returns a receipt whose item lines carry no status word.
+        expect:
+          - { medium: record, text: "The row says incomplete (or unparsed when no line parsed), parsed false, and no credit is written." }
+          - { medium: message, text: "The agent is asked once, with its own item ids pre-printed and the status choices on every line." }
+        source: assumed
+      - id: waived-with-a-reason
+        when: A person runs `paradigm receipt waive <run> --reason` with at least 8 characters for a run with a failed claim.
+        expect:
+          - { medium: record, text: "One overrides row with mechanism receipt-waive, the run, the items and the reason; the run's lines leave <session>.claims-failed; the credit stays withheld." }
         source: assumed

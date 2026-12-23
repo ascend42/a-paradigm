@@ -100,7 +100,43 @@ export interface AgentProfile {
    * covers id / role / permissions).
    */
   skills?: AgentSkillRef[];
+
+  // ── The 9.0 definition (#agent-definition) ──
+  // A profile with a one-sentence `purpose` is a 9.0 definition: its plugin
+  // agent and its orchestration prompt are rendered from these fields by
+  // readRoleDefinition, which validates them. They are typed loosely here
+  // because a profile is whatever a `.agent` file holds.
+
+  /** One sentence: what the role is for. Its presence makes the profile a 9.0 definition. */
+  purpose?: string;
+  /** The mediums this role can judge. */
+  judges?: string[];
+  /** How it observes an outcome. */
+  observe?: string[];
+  /** `none` | `tests-only` | `source` | `paradigm-files`. */
+  writes?: string;
+  /** The role's own few lines. */
+  rules?: string[];
+  /** Built-in tool names. */
+  tools?: string[];
+  /** Paradigm tools without the `paradigm_` prefix. */
+  paradigm_tools?: string[];
+  /** `diff-file`: a role with no shell is handed a change as a diff file. */
+  change_arrives?: string;
+  /** The lowest model tier, and when to go up. */
+  tier?: { floor?: string; up_when?: string[] };
+  /** Who checks this role's receipt. */
+  receipt_checked_by?: string;
+  max_turns?: number;
+  /** Set only by the lower-tier measurement. */
+  model?: string;
 }
+
+/** The top-level keys of a 9.0 definition. A project `.agent` that sets one overrides the global profile's. */
+export const DEFINITION_AGENT_KEYS = [
+  'purpose', 'judges', 'observe', 'writes', 'rules', 'tools', 'paradigm_tools',
+  'change_arrives', 'tier', 'receipt_checked_by', 'max_turns', 'model',
+] as const;
 
 /** One `skills:` entry on an .agent profile. */
 export interface AgentSkillRef {
@@ -122,6 +158,8 @@ export const KNOWN_AGENT_KEYS: readonly string[] = [
   // provenance (`paradigm agent install`, commands/agent/registry.ts) and the
   // `protected` flag on core templates (e.g. cid.agent).
   'scope', 'registry', 'distribution', 'installedAt', 'protected',
+  // The 9.0 definition (#agent-definition).
+  ...DEFINITION_AGENT_KEYS,
 ] as const;
 
 export interface PartnerRef {

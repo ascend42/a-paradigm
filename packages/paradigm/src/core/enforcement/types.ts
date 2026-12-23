@@ -42,6 +42,7 @@ export const CHECK_IDS = [
   'portal-compliance',
   'graduation-tracking',
   'orchestration-required',
+  'receipt-claims',
 ] as const;
 
 export type CheckId = typeof CHECK_IDS[number];

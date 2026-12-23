@@ -133,6 +133,11 @@ jobs:
       - name: Install dependencies
         uses: ./.github/actions/install-deps
 
+      # Before the build, which regenerates them: the committed agent definitions must be what the templates generate.
+      - name: Generated agent definitions are current
+        working-directory: packages/paradigm
+        run: node scripts/generate-agents.mjs --check
+
       - name: Build all packages
         run: npm run build
 

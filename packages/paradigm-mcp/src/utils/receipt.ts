@@ -38,7 +38,8 @@
  *   ask     a `paradigm:*` agent is asked for a missing receipt only when its
  *           run made at least one tool call;
  *   credit  per delegation: the run made a tool call, sent no blocker, and
- *           (a `paradigm:*` agent) its receipt parsed;
+ *           (a `paradigm:*` agent) its receipt is complete (an item line read
+ *           with a status) and no claim in it failed (#receipt-claims);
  *   hold    while the session has an unresolved blocker from a `paradigm:*`
  *           agent (<session>.blockers), a return with no receipt credits
  *           nothing. A later worked, clean receipt from the same agent type
@@ -64,27 +65,40 @@ import {
 import { log } from './mcp-logger.js';
 import { refreshRelayStatus } from './relay.js';
 import { readBriefIndexHeader, type BriefIndexState } from './brief-index.js';
-import { startBriefOf } from './brief-start.js';
+import { latestStartRun, startBriefOf, startItemsOf } from './brief-start.js';
+import { WRITING_ROLES, briefRoleOf } from './brief-role-items.js';
+import {
+  RECEIPT_FORM_CODES,
+  RECEIPT_FORM_CODE_LINES,
+  RECEIPT_FORM_CODE_MEANINGS,
+  RECEIPT_FORM_OPTIONAL_LINES,
+  RECEIPT_FORM_TARGET_RULE,
+  receiptFormLines,
+  type ReceiptFormCode,
+} from './receipt-form.js';
+import {
+  CLAIM_FAIL_TEXT,
+  RECEIPT_FILE_EXT,
+  checkClaims,
+  recordFailedClaims,
+  resolveFailedClaims,
+  type ClaimCounts,
+  type ClaimFailure,
+} from './receipt-claims.js';
+import { loadWorkMap } from './work-map-store.js';
 import { noteRunLog, readRunLog } from './note-index.js';
 import { noteUseRows } from './note-use.js';
 
-export const RECEIPT_CODES = [
-  'tool-missing',
-  'material-missing',
-  'cannot-observe',
-  'ledger-missing',
-  'ledger-wrong',
-  'note-wrong',
-  'wrong-agent',
-  'slow',
-  'check-unmeetable',
-  'needs-tier',
-  'other',
-] as const;
-export type ReceiptCode = (typeof RECEIPT_CODES)[number];
+/** The closed code list. Its text lives in #receipt-form (one form text for every printer); these are the names this module has always exported. */
+export const RECEIPT_CODES = RECEIPT_FORM_CODES;
+export type ReceiptCode = ReceiptFormCode;
 
 /** Free text of one receipt line, after stripping. */
 export const RECEIPT_TEXT_MAX = 120;
+/** What the claims check reads of one item's evidence. A line longer than this is cut here before anything looks at it. */
+export const RECEIPT_EVIDENCE_MAX = 600;
+/** A receipt line longer than this is cut before it is split into tokens (a 200 KB line costs one slice). */
+const RECEIPT_LINE_MAX = 4000;
 /**
  * A target is the one piece of agent-written text that is shown again (the
  * relay's key). It is a token: no space, a small alphabet, and short, so it
@@ -93,6 +107,8 @@ export const RECEIPT_TEXT_MAX = 120;
 const TARGET_MAX = 40;
 /** Only the tail of a reply is read: the last block wins, and a reply has no upper size. */
 const REPLY_TAIL_CHARS = 200_000;
+/** How much of a longer reply is looked at to cut its over-long lines before the tail is taken. */
+const REPLY_SCAN_CHARS = 2_000_000;
 /** Lines of one block that are read; the rest are counted as unparsed. */
 const BLOCK_LINES_MAX = 400;
 
@@ -118,6 +134,13 @@ export interface ParsedReceipt {
   present: boolean;
   /** Present, and at least one line carries a status, or a blocker or flag. A form copied back unfilled is not parsed. */
   parsed: boolean;
+  /**
+   * Parsed, and it says something about the work: at least one `item` line was
+   * read with a status, or a blocker says the work could not be done. A receipt
+   * of notes and flags only, or one whose item lines all lack a status word, is
+   * `parsed` and not `complete` (run 3: 8 of 39 Haiku receipts).
+   */
+  complete: boolean;
   /** The run id on the header, or null for `--`. As the agent wrote it: not trusted as a join key. */
   run: string | null;
   /** The block was closed with END. */
@@ -130,6 +153,13 @@ export interface ParsedReceipt {
   unparsed: number;
   /** Blocker and flag lines that were read from outside the block (above the header, after END, or with no block). */
   loose: number;
+  /**
+   * Each item's evidence as written, before the 120-character cut: invisibles
+   * out, capped at RECEIPT_EVIDENCE_MAX (`cut` when it was). Read by the claims
+   * check only (#receipt-claims), so a path is never judged from a cut token.
+   * Never stored in a row, never shown.
+   */
+  evidence: Record<string, { text: string; cut: boolean }>;
 }
 
 /** Free text as it may be stored: invisibles out, whitespace collapsed, capped by code point. */
@@ -159,13 +189,8 @@ export function cleanTarget(value: unknown): string {
 /** `none`, `n/a`, `-`: an agent filling in an optional line to say there is nothing. */
 const NOTHING = /^(?:none|nil|nothing|n\/?a|n\.a\.?|-+|\u2013|\u2014)$/i;
 
-/** File name endings a target may carry. A closed list: `stock.remove` is a method, not a file. */
-const FILE_EXT = new Set([
-  'ts', 'tsx', 'js', 'jsx', 'mjs', 'cjs', 'json', 'jsonl', 'yaml', 'yml', 'md', 'mdx', 'sh', 'bash', 'zsh', 'ps1', 'py', 'rb', 'go', 'rs',
-  'java', 'kt', 'kts', 'swift', 'c', 'h', 'cc', 'cpp', 'hpp', 'cs', 'php', 'html', 'htm', 'css', 'scss', 'sass', 'less', 'vue', 'svelte',
-  'sql', 'toml', 'ini', 'cfg', 'conf', 'env', 'lock', 'txt', 'xml', 'svg', 'png', 'jpg', 'gif', 'csv', 'diff', 'patch', 'log', 'purpose',
-  'agent', 'db', 'proto', 'graphql', 'gradle', 'tf', 'dart', 'lua', 'ex', 'exs', 'scala', 'pen',
-]);
+/** File name endings a target may carry: RECEIPT_FILE_EXT (#receipt-claims), one closed list for both readers. */
+const FILE_EXT = RECEIPT_FILE_EXT;
 /** Host tools an agent may name (their capital letter is how they are told from a word of prose). */
 const HOST_TOOLS = new Set(['Read', 'Write', 'Edit', 'MultiEdit', 'NotebookEdit', 'Bash', 'Grep', 'Glob', 'WebSearch', 'WebFetch', 'Agent', 'Task', 'ToolSearch', 'Skill', 'TodoWrite', 'SubagentHandback']);
 /** First words of a sentence: an agent that skipped the target and went straight to the reason. */
@@ -238,6 +263,14 @@ function headerRun(line: string): { run: string | null } | null {
   return RUN_TOKEN.test(bare) ? { run: bare.toLowerCase() } : null;
 }
 
+/** An item id as a brief prints it (`c1`, `t2`, `o10`): the only ids read with no `item` word before them. */
+const ITEM_ID_BARE = /^[a-z]\d{1,3}$/;
+/** True when the token (or the pair `not done`) is an item status word. */
+function isItemStatusWord(tok: string | undefined, next: string | undefined): boolean {
+  const w = strip(tok).toLowerCase().replace(/[_-]/g, '');
+  return w === 'done' || w === 'na' || w === 'notdone' || w === 'n/a' || (w === 'not' && strip(next).toLowerCase() === 'done');
+}
+
 const strip = (tok: string | undefined): string => (tok ?? '').replace(/^[^A-Za-z0-9#$^!~/]+|[^A-Za-z0-9/]+$/g, '');
 /** `done | na | notdone`, `applied | na`, `<status>`: a form line nobody filled in. */
 const TEMPLATE = /\b(?:done|applied)\s*\|\s*na\b|^\s*[<(]/i;
@@ -298,10 +331,15 @@ function relayLineOf(line: string, anywhere: boolean): ReceiptFlag | 'template' 
  * written anywhere else in it. Never throws.
  */
 export function parseReceipt(text: unknown): ParsedReceipt {
-  const out: ParsedReceipt = { present: false, parsed: false, run: null, ended: false, items: [], notes: [], blockers: [], flags: [], unparsed: 0, loose: 0 };
+  const out: ParsedReceipt = { present: false, parsed: false, complete: false, run: null, ended: false, items: [], notes: [], blockers: [], flags: [], unparsed: 0, loose: 0, evidence: {} };
   if (typeof text !== 'string' || text.length === 0) return out;
-  const rawLines = text.slice(-REPLY_TAIL_CHARS).split(/\r?\n/);
-  const lines = rawLines.map(normaliseLine);
+  // One over-long line (a 200 KB evidence line) must not push the header out of the tail that
+  // is read: lines are cut to RECEIPT_LINE_MAX first, over a bounded end of the reply.
+  const bounded = text.length > REPLY_TAIL_CHARS
+    ? text.slice(-REPLY_SCAN_CHARS).replace(/[^\n]{4001,}/g, (m) => m.slice(0, RECEIPT_LINE_MAX))
+    : text;
+  const rawLines = bounded.slice(-REPLY_TAIL_CHARS).split(/\r?\n/);
+  const lines = rawLines.map((l) => normaliseLine(l.length > RECEIPT_LINE_MAX ? l.slice(0, RECEIPT_LINE_MAX) : l));
   let start = -1;
   for (let i = lines.length - 1; i >= 0; i--) {
     const h = headerRun(lines[i]);
@@ -330,6 +368,7 @@ export function parseReceipt(text: unknown): ParsedReceipt {
   };
 
   const items = new Map<string, ReceiptItem>();
+  const evidence = new Map<string, { text: string; cut: boolean }>();
   const notes = new Map<string, ReceiptNote>();
   let read = 0;
   let end = lines.length;
@@ -345,8 +384,14 @@ export function parseReceipt(text: unknown): ParsedReceipt {
       out.unparsed++;
       continue;
     }
-    const tokens = fieldTokens(line.split(/\s+/));
-    const kind = strip(tokens[0]).toLowerCase();
+    let tokens = fieldTokens(line.split(/\s+/));
+    let kind = strip(tokens[0]).toLowerCase();
+    // `c1 done: …` with no `item` word (run 3, Haiku): an id of the form the
+    // brief prints (one letter, digits) followed by a status word is an item line.
+    if (ITEM_ID_BARE.test(kind) && isItemStatusWord(tokens[1], tokens[2])) {
+      tokens = ['item', ...tokens];
+      kind = 'item';
+    }
     if (kind === 'item' || kind === 'note') {
       const id = strip(tokens[1]);
       const okId = kind === 'item' ? /^[A-Za-z][A-Za-z0-9._-]{0,23}$/.test(id) : /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/.test(id);
@@ -365,8 +410,12 @@ export function parseReceipt(text: unknown): ParsedReceipt {
       const unfilled = after.trim() === '' || TEMPLATE.test(after);
       if (kind === 'item') {
         if (unfilled) items.set(id.toLowerCase(), { id: id.toLowerCase(), status: 'unreported', text: '' });
-        else if (status === 'done' || status === 'na' || status === 'notdone') items.set(id.toLowerCase(), { id: id.toLowerCase(), status, text: restText(tokens, from) });
-        else out.unparsed++;
+        else if (status === 'done' || status === 'na' || status === 'notdone') {
+          const full = cleanReceiptText(tokens.slice(from).join(' ').replace(/^[\s\-\u2013\u2014:|,;=>]+/, ''), RECEIPT_EVIDENCE_MAX + 1);
+          const cut = Array.from(full).length > RECEIPT_EVIDENCE_MAX;
+          items.set(id.toLowerCase(), { id: id.toLowerCase(), status, text: restText(tokens, from) });
+          evidence.set(id.toLowerCase(), { text: cut ? Array.from(full).slice(0, RECEIPT_EVIDENCE_MAX).join('') : full, cut });
+        } else out.unparsed++;
       } else {
         if (unfilled) notes.set(id, { id, status: 'unreported', text: '' });
         else if (status === 'applied' || status === 'na') notes.set(id, { id, status, text: restText(tokens, from) });
@@ -397,73 +446,65 @@ export function parseReceipt(text: unknown): ParsedReceipt {
   }
 
   out.items = [...items.values()];
+  for (const i of out.items) {
+    const e = evidence.get(i.id);
+    if (e && i.status !== 'unreported') out.evidence[i.id] = e;
+  }
   out.notes = [...notes.values()];
-  out.parsed =
-    out.blockers.length > 0 ||
-    out.flags.length > 0 ||
-    out.items.some((i) => i.status !== 'unreported') ||
-    out.notes.some((n) => n.status !== 'unreported');
+  const itemRead = out.items.some((i) => i.status !== 'unreported');
+  out.parsed = out.blockers.length > 0 || out.flags.length > 0 || itemRead || out.notes.some((n) => n.status !== 'unreported');
+  out.complete = out.parsed && (itemRead || out.blockers.length > 0);
   return out;
 }
 
 // ── The form and the one question ──
 
-/**
- * What each code means, in a few words. Printed in every form (the five
- * definitions in plugins/paradigm/agents and the ask below): without them
- * agents invented codes, and one complaint was stored under four keys.
- */
-export const RECEIPT_CODE_MEANINGS: Record<ReceiptCode, string> = {
-  'tool-missing': 'a tool your instructions name is not available to you',
-  'material-missing': 'something the task should have handed you is not there (a diff, a spec, a file)',
-  'cannot-observe': 'you have no way to run or see what you were asked to judge',
-  'ledger-missing': 'a .purpose file says nothing about something you needed to know',
-  'ledger-wrong': 'a .purpose file or the index says something the code contradicts',
-  'note-wrong': 'a note you were given is wrong or does not apply',
-  'wrong-agent': 'this task belongs to another role',
-  slow: 'a tool or a check took too long to be useful',
-  'check-unmeetable': 'a check you were given cannot be run or cannot pass as written',
-  'needs-tier': 'this needs a larger model',
-  other: 'none of these; say what in the reason',
-};
+/** The form's text is #receipt-form's: the code meanings, the code lines, the two optional lines and the target rule. */
+export const RECEIPT_CODE_MEANINGS = RECEIPT_FORM_CODE_MEANINGS;
+export const RECEIPT_CODE_LINES = RECEIPT_FORM_CODE_LINES;
+export const RECEIPT_FORM_OPTIONAL = RECEIPT_FORM_OPTIONAL_LINES;
+export const RECEIPT_TARGET_RULE = RECEIPT_FORM_TARGET_RULE;
 
-/** The code list as a form prints it: one line a code, the code padded to one column. */
-export const RECEIPT_CODE_LINES: string[] = RECEIPT_CODES.map((c) => ` ${c.padEnd(17)} ${RECEIPT_CODE_MEANINGS[c]}`);
-
-/**
- * The two optional lines of every form. They are printed INSIDE the block,
- * above END, to be deleted or filled in: printed under END (8.x phase 1) they
- * drew the agent's own lines there, outside the block.
- */
-export const RECEIPT_FORM_OPTIONAL = ['blocker <code> <target> <why>', 'flag <code> <target> <what>'];
-
-/** What a form says about a target. */
-export const RECEIPT_TARGET_RULE = '<target> is ONE token: a file path, a tool name or a #symbol.';
-
-/**
- * What a subagent is told, once, when its reply had no receipt. A block at
- * SubagentStop replaces the report the coordinator receives with whatever the
- * agent says next, so the text asks for the whole report again. Fixed words
- * only: nothing the agent wrote is in it. The form is the last thing in it:
- * nothing instructive follows END.
- */
-export const RECEIPT_ASK_TEXT = [
-  'Paradigm: your reply had no receipt, so it has not been handed over yet. You are asked once.',
-  'Send your full report again, complete (the coordinator will see only your next reply), and end it with the RECEIPT form from your instructions, filled in.',
-  'If your instructions have no form, use the one below: one line per thing you were asked to do, status done | na | notdone, then the evidence or the reason.',
+const ASK_TAIL = (form: readonly string[]): string[] => [
   'The blocker and flag lines are optional: delete each one you do not need, or fill it in and keep it above END. A blocker line is the right answer when you could not do the work.',
   `${RECEIPT_TARGET_RULE} <code> is one of:`,
   ...RECEIPT_CODE_LINES,
-  'RECEIPT --',
-  'item c1 <done | na | notdone> <evidence or reason>',
-  ...RECEIPT_FORM_OPTIONAL,
-  'END',
-].join('\n');
+  ...form,
+];
+/** The form the ask prints when the run was handed none: one item line, with its status choices. */
+const ASK_FORM_DEFAULT: readonly string[] = receiptFormLines();
+
+/**
+ * The one question, for a reply with no receipt (`none`) or with a receipt in
+ * which no item line carried a status (`incomplete`). `form` is the run's own
+ * pre-printed form when its start brief recorded one (ids only, built by
+ * #brief-start from fixed words), else the one-item form.
+ */
+export function receiptAskText(kind: 'none' | 'incomplete' = 'none', form: readonly string[] = ASK_FORM_DEFAULT): string {
+  const head = kind === 'incomplete'
+    ? [
+        'Paradigm: your receipt had no item line with a status word, so it has not been handed over yet. You are asked once.',
+        'Send your full report again, complete (the coordinator will see only your next reply), and end it with the form below: on each item line replace <done | na | notdone> with ONE of those words, then the evidence or the reason.',
+        'Example of a filled line: item c1 done src/orders/allocation.ts',
+      ]
+    : [
+        'Paradigm: your reply had no receipt, so it has not been handed over yet. You are asked once.',
+        'Send your full report again, complete (the coordinator will see only your next reply), and end it with the RECEIPT form from your instructions, filled in.',
+        'If your instructions have no form, use the one below: one line per thing you were asked to do, status done | na | notdone, then the evidence or the reason.',
+      ];
+  return [...head, ...ASK_TAIL(form)].join('\n');
+}
+
+export const RECEIPT_ASK_TEXT = receiptAskText();
 
 // ── Ingest ──
 
 export type ReceiptEvent = 'subagent-stop' | 'handback' | 'post-agent';
-export type ReceiptState = 'parsed' | 'unparsed' | 'none' | 'unread';
+/**
+ * `incomplete`: a receipt was read and says nothing about the work (no item
+ * line with a status, no blocker). It is not `parsed`: no credit, and the one ask.
+ */
+export type ReceiptState = 'parsed' | 'incomplete' | 'unparsed' | 'none' | 'unread';
 
 export interface IngestInput {
   event: ReceiptEvent;
@@ -484,6 +525,8 @@ export interface IngestInput {
   toolCalls?: number | null;
   /** The agent's own transcript (SubagentStop's `agent_transcript_path`): read for tool-call records only, never for the reply. */
   transcriptPath?: string;
+  /** The folder the agent worked in, from the hook input. Read only to find a path a receipt names relative to it; never outside the root. */
+  cwd?: string;
 }
 
 /** Tool calls are counted up to here: the rule only asks "none, or some". */
@@ -571,7 +614,8 @@ export function hookPayloadToInput(payload: unknown, event?: string): IngestInpu
     const agentId = idOf(p.agent_id);
     const transcript = agentTranscriptOf(p, agentId);
     const message = ev === 'handback' ? obj(p.tool_input).message : p.last_assistant_message;
-    return { ...base, agentId, agentType: typeOf(p.agent_type), model: modelOf(p.model), text: typeof message === 'string' ? message : null, ...(transcript ? { transcriptPath: transcript } : {}) };
+    const cwd = typeof p.cwd === 'string' && p.cwd.length <= 1000 ? p.cwd : '';
+    return { ...base, agentId, agentType: typeOf(p.agent_type), model: modelOf(p.model), text: typeof message === 'string' ? message : null, ...(transcript ? { transcriptPath: transcript } : {}), ...(cwd ? { cwd } : {}) };
   }
   const tr = p.tool_response;
   const r = obj(tr);
@@ -644,6 +688,8 @@ export interface AgentRunRow {
     /** The run id the agent wrote on its header, when it wrote one. */
     claimed_run?: string;
     items: { done: number; na: number; notdone: number; unreported: number };
+    /** The same items by kind (`trap` tN, `obligation` oN, `role` cN, `other`) and status. Absent when the receipt had no item line. */
+    by_kind?: Record<string, Record<string, number>>;
     notes: number;
     /** Blocker and flag lines read from outside the block. Absent when none. */
     loose?: number;
@@ -655,9 +701,16 @@ export interface AgentRunRow {
    * `no-work` the run made no tool call (a question answered from context: not asked, not a gap, not a delegation);
    * `open-blocker` the session has an unresolved blocker from a Paradigm agent and this return carried no receipt.
    */
-  reason?: 'no-work' | 'open-blocker';
-  /** Phase 1 judges no claim: every `done` item is unchecked. */
-  claims: { checked: number; failed: number; unchecked: number };
+  reason?: 'no-work' | 'open-blocker' | 'claim-failed';
+  /**
+   * What the `done` items could be held to (#receipt-claims): `checked` claims
+   * a machine check ran on, of which `held` passed and `failed` did not;
+   * `unverifiable` the ones nothing could be said about (a trap item, prose, a
+   * command not seen in the transcript).
+   */
+  claims: ClaimCounts;
+  /** The failed claims: item id, a closed code, a file basename. Absent when none. */
+  claims_failed?: ClaimFailure[];
   blockers: number;
   flags: number;
   /** A `blocker needs-tier` line: the item or target it named. */
@@ -755,14 +808,20 @@ export interface NoteUseRow {
   reason?: string;
   delivered?: false;
 }
+/** Codes only Paradigm raises: never printed in a form, never read from a receipt (an agent that writes one gets `other`). */
+export const SYSTEM_FLAG_CODES = ['claim-failed'] as const;
+export type SystemFlagCode = (typeof SYSTEM_FLAG_CODES)[number];
+
 export interface FlagRow {
   timestamp: string;
   run: string;
   agent_type: string;
-  code: ReceiptCode;
+  code: ReceiptCode | SystemFlagCode;
   target: string;
   text: string;
   severity: 'blocker' | 'drawback';
+  /** `ingest`: raised by receipt ingest (a failed claim), not written by the agent. Absent on an agent's own line. */
+  source?: 'ingest';
   /** The code as the agent wrote it, when it was outside the closed list and stored as `other`. For study; the relay never shows it. */
   written_code?: string;
 }
@@ -778,8 +837,10 @@ export interface IngestResult {
   pending: string[];
   /** The delegation is credited: the run did something, sent no blocker, and (a Paradigm agent) its receipt parsed. */
   credited: boolean;
-  /** Why not, when the reason is one of the two rules of AgentRunRow.reason. */
-  reason?: 'no-work' | 'open-blocker';
+  /** Why not, when the reason is one of the rules of AgentRunRow.reason. */
+  reason?: 'no-work' | 'open-blocker' | 'claim-failed';
+  /** The claims this call judged. */
+  claims?: ClaimCounts;
   /** Nothing was written: an earlier event already ingested this run, or the event carried no receipt and is not the place to ask. */
   skipped: boolean;
 }
@@ -802,7 +863,7 @@ export function readReceiptState(file: string | null): { state: ReceiptState; ru
   if (!file) return null;
   try {
     const [state, run, asked, credit] = fs.readFileSync(file, 'utf8').trim().split(/\s+/);
-    if (state !== 'parsed' && state !== 'unparsed' && state !== 'none' && state !== 'unread') return null;
+    if (state !== 'parsed' && state !== 'incomplete' && state !== 'unparsed' && state !== 'none' && state !== 'unread') return null;
     return { state, run: /^r-[0-9a-f]{8}$/.test(run ?? '') ? run : '', asked: asked === '1' ? 1 : 0, credited: credit === 'credit' };
   } catch {
     return null;
@@ -917,10 +978,10 @@ export function ingestReceipt(rootDir: string, input: IngestInput, opts: IngestO
   // A fallback event after the host already delivered this run's stop.
   if (input.event === 'post-agent' && prev) return skip(prev.state);
 
-  // The hand-back call is read, never judged: with no receipt in it, SubagentStop decides.
-  if (input.event === 'handback' && !receipt.parsed) return skip(prev?.state ?? 'none');
+  // The hand-back call is read, never judged: with no complete receipt in it, SubagentStop decides.
+  if (input.event === 'handback' && !receipt.complete) return skip(prev?.state ?? 'none');
 
-  const state: ReceiptState = receipt.parsed ? 'parsed' : receipt.present ? 'unparsed' : 'none';
+  const state: ReceiptState = receipt.complete ? 'parsed' : receipt.parsed ? 'incomplete' : receipt.present ? 'unparsed' : 'none';
   const alreadyAsked = (prev?.asked ?? 0) >= 1 || input.stopHookActive;
   const owned = isParadigmOwnedAgent(input.agentType);
   // Did the run DO something: at least one tool call. Unknown (no count on the
@@ -930,7 +991,7 @@ export function ingestReceipt(rootDir: string, input: IngestInput, opts: IngestO
   // The ask: a Paradigm agent whose run did something and sent no receipt. A
   // question answered from context is not asked (15 of 15 such returns were, in
   // the phase 1 measurement, at about 15,000 input-side tokens each).
-  const ask = owned && worked && !receipt.parsed && input.event === 'subagent-stop' && !alreadyAsked && opts.ask !== false;
+  const ask = owned && worked && !receipt.complete && input.event === 'subagent-stop' && !alreadyAsked && opts.ask !== false;
   const tier = tierOf(input.model);
   const agent = input.agentType || 'agent';
   const count = (s: ItemStatus): number => receipt.items.filter((i) => i.status === s).length;
@@ -941,12 +1002,41 @@ export function ingestReceipt(rootDir: string, input: IngestInput, opts: IngestO
   // agent keeps the pre-9 rule, judged on its real final reply (this event
   // never carries a launch acknowledgement): a non-empty reply.
   const replied = typeof input.text === 'string' && input.text.trim().length > 0;
-  let credited = receipt.blockers.length === 0 && worked && (owned ? receipt.parsed : replied);
+  let credited = receipt.blockers.length === 0 && worked && (owned ? receipt.complete : replied);
   let reason: AgentRunRow['reason'] = worked ? undefined : 'no-work';
+
+  // The claims (#receipt-claims): what the `done` lines can be held to. Judged
+  // once, on the receipt that is taken (a complete one). A failed claim
+  // withholds the credit: the work is not what the receipt says.
+  const brief = start ? startItemsOf(root, input.sessionId, run) : null;
+  const role = briefRoleOf(input.agentType);
+  let judged: ReturnType<typeof checkClaims> | null = null;
+  if (receipt.complete) {
+    try {
+      let covers: ((file: string) => readonly string[] | undefined) | undefined;
+      if (receipt.items.some((i) => i.status === 'done' && /^o\d+$/.test(i.id))) {
+        const map = loadWorkMap({ rootDir: root, aggregation: { symbols: [], purposeFiles: [] } }, { build: false });
+        if (map) covers = (f) => map.checks.byFile[f]?.covers;
+      }
+      judged = checkClaims({
+        rootDir: root, sessionId: input.sessionId, agentId: input.agentId,
+        writes: role === null || WRITING_ROLES.includes(role),
+        transcriptPath: input.transcriptPath, ...(input.cwd ? { cwd: input.cwd } : {}), brief, ...(covers ? { mapCovers: covers } : {}),
+        items: receipt.items.map((i) => ({ id: i.id, status: i.status, evidence: receipt.evidence[i.id]?.text ?? '', ...(receipt.evidence[i.id]?.cut ? { evidenceCut: true as const } : {}) })),
+      });
+    } catch (err) {
+      log.component('#receipt-claims').warn('The claims could not be checked', { error: (err as Error).message });
+    }
+  }
+  const failures = owned ? judged?.failures ?? [] : [];
+  if (credited && failures.length > 0) {
+    credited = false;
+    reason = 'claim-failed';
+  }
   // While the session has an unresolved blocker from a Paradigm agent, only a
   // worked, receipted return credits (and so writes the orchestration marker).
   let open = readOpenBlockers(root, input.sessionId);
-  if (credited && open.length > 0 && !receipt.parsed) {
+  if (credited && open.length > 0 && !receipt.complete) {
     credited = false;
     reason = 'open-blocker';
   }
@@ -965,15 +1055,17 @@ export function ingestReceipt(rootDir: string, input: IngestInput, opts: IngestO
     receipt: {
       state,
       present: receipt.present,
-      parsed: receipt.parsed,
+      parsed: receipt.complete,
       unparsed: receipt.unparsed,
       ended: receipt.ended,
       ...(receipt.run ? { claimed_run: receipt.run } : {}),
       items: { done: count('done'), na: count('na'), notdone: count('notdone'), unreported: count('unreported') },
+      ...(judged && Object.keys(judged.kinds).length > 0 ? { by_kind: judged.kinds } : {}),
       notes: receipt.notes.length,
       ...(receipt.loose > 0 ? { loose: receipt.loose } : {}),
     },
-    claims: { checked: 0, failed: 0, unchecked: count('done') },
+    claims: judged?.claims ?? { checked: 0, held: 0, failed: 0, unverifiable: count('done') },
+    ...(failures.length > 0 ? { claims_failed: failures } : {}),
     blockers: receipt.blockers.length,
     flags: receipt.flags.length,
     ...(wayUp ? { way_up: { target: wayUp.target } } : {}),
@@ -989,7 +1081,7 @@ export function ingestReceipt(rootDir: string, input: IngestInput, opts: IngestO
   // expected (this one is not being asked again). The run's delivery log is
   // marked `ingested` so a second stop event adds nothing.
   const noteLog = input.agentId ? readRunLog(root, input.sessionId, input.agentId, opts) : { delivered: [], ingested: true };
-  if (!noteLog.ingested && (receipt.parsed || !ask) && (noteLog.delivered.length > 0 || receipt.notes.length > 0)) {
+  if (!noteLog.ingested && (receipt.complete || !ask) && (noteLog.delivered.length > 0 || receipt.notes.length > 0)) {
     // A note's reason describes a person's note: it never lands in a repo home.
     const noteHome = effectiveHome(homeOf('note-use', null, readLearningHomeConfig(root)), root, opts);
     const noteRows = noteUseRows(noteLog.delivered, receipt.parsed ? receipt.notes : [], { timestamp, run, agent }, noteHome !== 'repo');
@@ -1006,11 +1098,17 @@ export function ingestReceipt(rootDir: string, input: IngestInput, opts: IngestO
   }
 
   const pending: string[] = [];
-  if (receipt.parsed) {
+  // Flags and blockers are written once per run: with the receipt that is taken, or when no further return is expected.
+  if (receipt.complete || (receipt.parsed && !ask)) {
     const flagRow = (f: ReceiptFlag, severity: FlagRow['severity']): FlagRow => ({
       timestamp, run, agent_type: agent, code: f.code, target: f.target, text: f.text, severity, ...(f.written ? { written_code: f.written } : {}),
     });
     const flagRows: FlagRow[] = [...receipt.blockers.map((b) => flagRow(b, 'blocker')), ...receipt.flags.map((f) => flagRow(f, 'drawback'))];
+    // A failed claim goes to the relay under a code only Paradigm raises: fixed words, the item id and a file basename.
+    for (const f of failures) {
+      flagRows.push({ timestamp, run, agent_type: agent, code: 'claim-failed', target: f.target !== '-' ? f.target : f.item, text: `item ${f.item} ${CLAIM_FAIL_TEXT[f.code]}`, severity: 'drawback', source: 'ingest' });
+      pending.push(`CLAIM FAILED from ${agent} (${run}): item ${f.item} says done and ${CLAIM_FAIL_TEXT[f.code]} (${f.target}). The delegation is not credited. Re-delegate, or: paradigm receipt waive ${run} --reason why`);
+    }
     tryAppend('flags', root, flagRows, opts);
     for (const b of receipt.blockers) {
       if (b.code === 'needs-tier') {
@@ -1029,6 +1127,12 @@ export function ingestReceipt(rootDir: string, input: IngestInput, opts: IngestO
       if (left.length !== open.length) writeOpenBlockers(root, input.sessionId, left);
     }
   }
+  try {
+    if (failures.length > 0) recordFailedClaims(root, input.sessionId, run, agent, failures);
+    else if (credited && receipt.complete && owned) resolveFailedClaims(root, input.sessionId, agent);
+  } catch (err) {
+    log.component('#receipt-claims').warn('Could not write the failed claims of the session', { error: (err as Error).message });
+  }
   if (credited) {
     creditDelegation(root, input, run, timestamp);
     {
@@ -1041,8 +1145,21 @@ export function ingestReceipt(rootDir: string, input: IngestInput, opts: IngestO
     }
   }
   // A missing receipt is a gap only for an agent that was given the form and whose run did something.
-  if (!receipt.parsed && !ask && owned && worked) {
-    pending.push(`${agent} (${run}) returned no receipt${alreadyAsked ? ' after being asked once' : ''}. Its claims are unchecked.`);
+  if (!receipt.complete && !ask && owned && worked) {
+    pending.push(
+      receipt.parsed
+        ? `${agent} (${run}) returned a receipt with no item status${alreadyAsked ? ' after being asked once' : ''}. Its claims are unchecked.`
+        : `${agent} (${run}) returned no receipt${alreadyAsked ? ' after being asked once' : ''}. Its claims are unchecked.`,
+    );
+  }
+
+  // The ask prints the run's own form when a start brief recorded one: the
+  // one this receipt names, else the last one handed to this agent type.
+  let askForm: readonly string[] | undefined;
+  if (ask) {
+    const askRun = start ? run : latestStartRun(root, input.sessionId, input.agentType);
+    const items = askRun ? startItemsOf(root, input.sessionId, askRun) : null;
+    if (askRun && items && items.items.length > 0) askForm = receiptFormLines(items.items.map((i) => i.id), askRun);
   }
 
   row.ingest_ms = Date.now() - started;
@@ -1059,10 +1176,11 @@ export function ingestReceipt(rootDir: string, input: IngestInput, opts: IngestO
     state,
     run,
     asked: ask,
-    output: ask ? JSON.stringify({ decision: 'block', reason: RECEIPT_ASK_TEXT }) : null,
+    output: ask ? JSON.stringify({ decision: 'block', reason: receiptAskText(receipt.present ? 'incomplete' : 'none', askForm) }) : null,
     pending: queued,
     credited,
     ...(reason ? { reason } : {}),
+    ...(judged ? { claims: judged.claims } : {}),
     skipped: false,
   };
 }

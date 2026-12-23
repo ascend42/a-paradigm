@@ -41,6 +41,7 @@ import {
   type LedgerSlice,
   type LedgerSliceContext,
 } from './ledger-slice.js';
+import { obligationKey } from '@a-company/premise-core';
 import { obligationCountsText, obligationWord, type ObligationList } from './obligations.js';
 
 /**
@@ -92,6 +93,18 @@ export interface LedgerPushMeta {
   /** Obligations and situations that made it into the text (9.0). Absent when none did. */
   obligations?: number;
   situations?: number;
+  /** Set when a description was asked for: `shown`, or `cut` when the budget left no room for it. */
+  description?: 'shown' | 'cut';
+}
+
+/** What of a slice made it into the rendered text, for the start brief's items (#brief-start). */
+export interface ShownLedger {
+  /** The file's own traps, as shown. */
+  traps: string[];
+  /** Traps of what the file depends on, as shown. */
+  depTraps: Array<{ symbol: string; text: string }>;
+  /** Checks shown as commands (never the `tests` paths). */
+  checks: string[];
 }
 
 export interface RenderOptions {
@@ -212,13 +225,15 @@ function nameList(list: readonly string[], shown: number, total = list.length): 
  * parts go in this order: what the file depends on, recorded dependents, the
  * importing file names (the count stays), the count of checks not shown,
  * checks from the last one, the dependencies' traps from the last one, the
- * file's own traps from the last one. A description is included only when
- * the caller passes one (`description`), and is the first thing cut.
+ * description (included only when the caller passes one), the file's own
+ * traps from the last one. A description is no longer the first thing cut
+ * (run 3: with descriptions on, it was the one line the arm was measuring);
+ * when it cannot fit, `meta.description` says `cut`.
  * Everything shown is data from the repository: the second line
  * says so, names must be plain (safeName), and a check must read as a plain
  * test command (isPlainTestCommand).
  */
-export function renderLedgerPush(slice: LedgerSlice, opts: RenderOptions): { text: string; meta: LedgerPushMeta } {
+export function renderLedgerPush(slice: LedgerSlice, opts: RenderOptions): { text: string; meta: LedgerPushMeta; shown: ShownLedger } {
   // Claude Code caps the whole field, so the reminder's room is kept free at the top end.
   const ceiling = MAX_CHARS - (opts.teamReminder ? TEAM_REMINDER.length + 1 : 0);
   const max = Math.min(Math.max(Math.trunc(opts.maxChars ?? LEDGER_PUSH_DEFAULT_CHARS) || LEDGER_PUSH_DEFAULT_CHARS, MIN_CHARS), ceiling);
@@ -236,6 +251,7 @@ export function renderLedgerPush(slice: LedgerSlice, opts: RenderOptions): { tex
   // each under a plain symbol name. One that fails either rule is counted.
   // A second-hop entry names the direct dependency it was reached through.
   const depTraps: string[] = [];
+  const depTrapItems: ShownLedger['depTraps'] = [];
   let depTrapsRaw = 0;
   for (const dep of Array.isArray(slice.dependencyTraps) ? slice.dependencyTraps : []) {
     const name = safeName(dep?.symbol);
@@ -243,7 +259,10 @@ export function renderLedgerPush(slice: LedgerSlice, opts: RenderOptions): { tex
     for (const raw of Array.isArray(dep?.traps) ? dep.traps : []) {
       depTrapsRaw++;
       const item = name ? cleanItem(raw, TRAP_CHARS) : '';
-      if (item) depTraps.push(`${name}${via ? ` (via ${via})` : ''}: ${item}`);
+      if (item) {
+        depTraps.push(`${name}${via ? ` (via ${via})` : ''}: ${item}`);
+        depTrapItems.push({ symbol: name, text: item });
+      }
     }
   }
   // Checks from `tests` are paths (the name rule); recorded checks are commands (the shape rule).
@@ -268,15 +287,22 @@ export function renderLedgerPush(slice: LedgerSlice, opts: RenderOptions): { tex
   const bash = opts.channel === 'bash';
   const read = opts.channel === 'read';
   const about = typeof opts.description === 'string' ? cleanItem(opts.description, DESCRIPTION_CHARS) : '';
+  /** A description was asked for and there is one to show. */
+  const wantsAbout = about.length > 0 && opts.owner === 'explicit';
   const others = bash ? Math.max(0, Math.trunc(Number(opts.others) || 0)) : 0;
   const othersText = others > 0 ? `; ${others} other source ${others === 1 ? 'file' : 'files'} also changed` : '';
   const advice = bash ? 'Search for usages of any export you changed.' : 'Search for usages before changing its exports.';
 
-  const finish = (ledger: string, shown: { traps: number; checks: number; depTraps: number }): { text: string; meta: LedgerPushMeta } => {
+  const finish = (ledger: string, shown: { traps: number; checks: number; depTraps: number; about?: boolean }): { text: string; meta: LedgerPushMeta; shown: ShownLedger } => {
     const cut = ledger.length > max ? `${ledger.slice(0, max - 1)}…` : ledger;
     const text = opts.teamReminder ? `${cut}\n${TEAM_REMINDER}` : cut;
     return {
       text,
+      shown: {
+        traps: traps.slice(0, shown.traps),
+        depTraps: depTrapItems.slice(0, shown.depTraps),
+        checks: fromTests ? [] : checks.slice(0, shown.checks),
+      },
       meta: {
         slice: hasContent ? 'full' : 'none',
         edges: slice.edgeStatus,
@@ -287,6 +313,7 @@ export function renderLedgerPush(slice: LedgerSlice, opts: RenderOptions): { tex
         dropped,
         chars: text.length,
         ...(reason ? { reason } : {}),
+        ...(wantsAbout ? { description: shown.about ? ('shown' as const) : ('cut' as const) } : {}),
       },
     };
   };
@@ -323,7 +350,7 @@ export function renderLedgerPush(slice: LedgerSlice, opts: RenderOptions): { tex
   }
 
   const state = {
-    about: about.length > 0 && opts.owner === 'explicit',
+    about: wantsAbout,
     dependsOn: dependsOn.length > 0,
     recorded: recorded.length > 0,
     importerFiles: importers.files.length > 0,
@@ -362,13 +389,14 @@ export function renderLedgerPush(slice: LedgerSlice, opts: RenderOptions): { tex
   };
 
   const cuts: Array<() => boolean> = [
-    () => state.about && !(state.about = false),
     () => state.dependsOn && !(state.dependsOn = false),
     () => state.recorded && !(state.recorded = false),
     () => state.importerFiles && !(state.importerFiles = false),
     () => state.hiddenNote && !(state.hiddenNote = false),
     () => state.checks > 0 && (state.checks--, true),
     () => state.depTraps > 0 && (state.depTraps--, true),
+    // the description goes after checks and dependency traps, and before the file's own traps
+    () => state.about && !(state.about = false),
     () => state.traps > 0 && (state.traps--, true),
   ];
   let text = compose();
@@ -376,7 +404,7 @@ export function renderLedgerPush(slice: LedgerSlice, opts: RenderOptions): { tex
     while (text.length > max && cut()) text = compose();
     if (text.length <= max) break;
   }
-  return finish(text, { traps: state.traps, checks: state.checks, depTraps: state.depTraps });
+  return finish(text, { traps: state.traps, checks: state.checks, depTraps: state.depTraps, about: state.about });
 }
 
 
@@ -403,6 +431,18 @@ export interface Brief {
   text: string;
   meta: LedgerPushMeta;
   slice: LedgerSlice;
+  /** What the start brief turns into checklist items: the traps and checks the text shows, and the file's obligations. */
+  items: BriefItemData;
+}
+
+/** One file's material for a start brief's items (#brief-start). Stored beside the file's brief in the compiled index. */
+export interface BriefItemData {
+  traps: Array<{ from?: string; text: string }>;
+  /** `key` is the obligation's key in the check map; `text` the line as a brief shows it, without an id. */
+  obligations: Array<{ key: string; text: string; mediums?: string[] }>;
+  /** The full number of obligations (the list above is capped). */
+  total: number;
+  checks: string[];
 }
 
 export interface BuildBriefInput {
@@ -451,7 +491,7 @@ export function buildBrief(ctx: LedgerSliceContext, input: BuildBriefInput): Bri
     if (p && !p.startsWith('..')) purposeFile = p;
   }
   const maxChars = Number(input.maxChars);
-  const { text: ledger, meta } = renderLedgerPush(slice, {
+  const first = renderLedgerPush(slice, {
     owner,
     purposeFile,
     maxChars: Number.isFinite(maxChars) && maxChars > 0 ? maxChars : undefined,
@@ -461,16 +501,22 @@ export function buildBrief(ctx: LedgerSliceContext, input: BuildBriefInput): Bri
     others: Number(input.others) || 0,
     ...(input.includeDescription && typeof slice.description === 'string' ? { description: slice.description } : {}),
   });
+  const { text: ledger, meta } = first;
   const slots = briefSlots(slice.obligations);
+  const itemData = (shown: ShownLedger): BriefItemData => ({
+    traps: [...shown.traps.map((text) => ({ text })), ...shown.depTraps.map((t) => ({ from: t.symbol, text: t.text }))],
+    ...obligationItems(slice.obligations),
+    checks: shown.checks,
+  });
   if (slots.obligations.length === 0 && slots.situations.length === 0) {
     const parts: BriefParts = { ledger, obligations: [], situations: [], notes: [], items: [] };
-    return { file: rel, parts, text: composeBrief(parts), meta, slice };
+    return { file: rel, parts, text: composeBrief(parts), meta, slice, items: itemData(first.shown) };
   }
 
   // The slots share the ledger's budget. The ledger is rendered without the
   // team reminder, which goes after the slots and is never cut.
   const budget = Math.min(Math.max(Math.trunc(Number.isFinite(maxChars) && maxChars > 0 ? maxChars : LEDGER_PUSH_DEFAULT_CHARS), MIN_CHARS), MAX_CHARS);
-  const render = (chars: number): { text: string; meta: LedgerPushMeta } =>
+  const render = (chars: number): ReturnType<typeof renderLedgerPush> =>
     renderLedgerPush(slice, {
       owner,
       purposeFile,
@@ -490,7 +536,8 @@ export function buildBrief(ctx: LedgerSliceContext, input: BuildBriefInput): Bri
     const slotText = composeBrief({ ledger: '', obligations, situations, notes: [], items: [] });
     const room = budget - slotText.length - 1;
     part = render(Math.max(room, MIN_CHARS));
-    const lostTraps = part.meta.traps < whole.meta.traps || part.meta.checks < whole.meta.checks || part.meta.depTraps < whole.meta.depTraps;
+    const lostTraps = part.meta.traps < whole.meta.traps || part.meta.checks < whole.meta.checks || part.meta.depTraps < whole.meta.depTraps
+      || (whole.meta.description === 'shown' && part.meta.description === 'cut');
     if ((room < MIN_CHARS || lostTraps) && situations.length > 0) {
       situations.pop();
       continue;
@@ -515,7 +562,34 @@ export function buildBrief(ctx: LedgerSliceContext, input: BuildBriefInput): Bri
       ...(situations.length > 0 ? { situations: situations.length } : {}),
     },
     slice,
+    items: itemData(part.shown),
   };
+}
+
+/** Obligations a start brief may turn into items, per file. */
+export const BRIEF_ITEM_OBLIGATIONS = 8;
+
+/**
+ * The obligations of a slice as item material: the same names and the same
+ * safety rules as briefSlots, with each obligation's key in the check map.
+ * It reads obligationsFor's list (the slice's `obligations`) and derives nothing.
+ */
+export function obligationItems(list: ObligationList | undefined): Pick<BriefItemData, 'obligations' | 'total'> {
+  const out: Pick<BriefItemData, 'obligations' | 'total'> = { obligations: [], total: 0 };
+  if (!list || list.map !== 'built' || list.total === 0) return out;
+  out.total = list.total;
+  for (const o of list.obligations) {
+    if (out.obligations.length >= BRIEF_ITEM_OBLIGATIONS) break;
+    const symbol = safeName(o.symbol);
+    if (!symbol || !SAFE_TOKEN.test(o.name) || (o.via !== undefined && (!SAFE_TOKEN.test(o.via) || o.via.length > 120))) continue;
+    const mediums = o.mediums ?? (o.medium ? [o.medium] : []);
+    out.obligations.push({
+      key: obligationKey(o.symbol, o.name, o.via),
+      text: `${symbol}:${o.name}${o.via ? ` via ${o.via}` : ''}${mediums.length > 0 ? ` (${mediums.join(', ')})` : ''} ${obligationWord(o)}`,
+      ...(mediums.length > 0 ? { mediums: [...mediums] } : {}),
+    });
+  }
+  return out;
 }
 
 /** Obligations shown in a brief; the count line carries the full number. */
@@ -566,7 +640,8 @@ export function briefMetaLine(meta: LedgerPushMeta, word = 'ledger-slice-meta'):
     (meta.depTraps > 0 ? ` deptraps=${meta.depTraps}` : '') +
     (meta.reason ? ` reason=${meta.reason}` : '') +
     (meta.obligations ? ` obligations=${meta.obligations}` : '') +
-    (meta.situations ? ` situations=${meta.situations}` : '')
+    (meta.situations ? ` situations=${meta.situations}` : '') +
+    (meta.description === 'cut' ? ' description=cut' : '')
   );
 }
 

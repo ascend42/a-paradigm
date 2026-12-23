@@ -7,6 +7,7 @@ import chalk from 'chalk';
 import { createRequire } from 'node:module';
 import { registerUtilCommands } from './commands/util/index.js';
 import { ENFORCEMENT_SET_DESCRIPTION } from './core/enforcement/types.js';
+import { vocabularyHelp } from './commands/refactor/vocabulary.js';
 
 const require = createRequire(import.meta.url);
 const { version: VERSION } = require('../package.json');
@@ -45,7 +46,7 @@ program.enablePositionalOptions();
 // `paradigm notices ack`. The `notices` commands handle notices themselves.
 program.hook('preAction', async (_thisCommand, actionCommand) => {
   try {
-    const { commandPath, isReadOnlyCommand } = await import('./core/command-policy.js');
+    const { commandPath, isReadOnlyInvocation } = await import('./core/command-policy.js');
     const cmdPath = commandPath(actionCommand);
     if (cmdPath === 'notices' || cmdPath.startsWith('notices ')) return;
     // The home folder is never a project (#project-root): ~/.paradigm is the
@@ -53,7 +54,7 @@ program.hook('preAction', async (_thisCommand, actionCommand) => {
     const { isUserHomeDir } = await import('../../paradigm-mcp/src/utils/project-root.js');
     if (isUserHomeDir(process.cwd())) return;
     const { checkAndEmitMigrationNotices } = await import('./core/migration-notices.js');
-    await checkAndEmitMigrationNotices(process.cwd(), { readOnly: isReadOnlyCommand(cmdPath) });
+    await checkAndEmitMigrationNotices(process.cwd(), { readOnly: isReadOnlyInvocation(actionCommand) });
   } catch {
     // Never let migration-notice machinery interfere with command execution.
   }
@@ -3302,9 +3303,52 @@ internalCmd
   .option('--json', 'Output as JSON')
   .option('--symbol <symbol>', 'Print the obligation list for one symbol')
   .option('--file <file...>', 'Print the obligation list for a change to these files')
+  .option('--untagged', 'Print the tagging list: obligations with no tagged check for the symbols this branch changed, and the tests beside them')
+  .option('--for <target>', 'With --untagged: one symbol, or a path, in place of the branch\'s changes')
+  .option('--base <ref>', 'With --untagged: the git ref the changes are taken against (default main)')
   .action(async (options) => {
     const { mapCommand } = await import('./commands/internal/map.js');
     await mapCommand(options);
+  });
+
+// paradigm situation — what should happen in a concrete case, and who said so (9.0, #situation-command)
+const situationCmd = program
+  .command('situation')
+  .description('Situations recorded on flows and components: list them, or confirm one at a terminal');
+
+situationCmd
+  .command('list')
+  .description('List every recorded situation with where its expectation came from (confirmed, real-case, assumed). Writes nothing')
+  .option('--assumed', 'Only the situations whose expectation is assumed')
+  .option('--json', 'Output as JSON')
+  .action(async (options) => {
+    const { situationListCommand } = await import('./commands/situation/index.js');
+    await situationListCommand(options);
+  });
+
+situationCmd
+  .command('confirm <situation>')
+  .description('Set a situation to confirmed (or real-case) with what confirms it. A person\'s command: needs a terminal, asks once. <situation> is $flow/case-id or #component/case-id')
+  .option('--ref <text>', 'What confirms it: the words, quoted, or the record, task or incident it came from')
+  .option('--real-case', 'Set the source to real-case instead of confirmed')
+  .action(async (situation: string, options) => {
+    const { situationConfirmCommand } = await import('./commands/situation/index.js');
+    await situationConfirmCommand(situation, options);
+  });
+
+// paradigm refactor — the whole-project pass over the Paradigm layer (9.0, #refactor-command). Only `quick` runs today.
+program
+  .command('refactor [words...]')
+  .description("Refactors this project's Paradigm layer and lists what is left; it does not change source behaviour. Today only `quick` runs: the read-only assessment")
+  .option('--quick', 'The same as the word quick')
+  .option('--plan', 'An alias of quick')
+  .option('--deep', 'The same as the word deep')
+  .option('--json', 'The assessment as JSON')
+  .option('--base <ref>', "The git ref this branch's changes are taken against (default main)")
+  .addHelpText('after', () => `\n${vocabularyHelp().join('\n')}`)
+  .action(async (words: string[], options) => {
+    const { refactorCommand } = await import('./commands/refactor/index.js');
+    await refactorCommand(words, options);
   });
 
 // paradigm brief — what the hooks put in a model's context for a file (9.0, #brief-command)
@@ -3339,6 +3383,21 @@ program
   .action(async (options) => {
     const { relayCommand } = await import('./commands/relay/index.js');
     await relayCommand(options);
+  });
+
+// paradigm receipt — the recorded way past a failed receipt claim (9.0, #receipt-command)
+const receiptCmd = program
+  .command('receipt')
+  .description('Agent receipts: waive a failed claim');
+
+receiptCmd
+  .command('waive <run>')
+  .description('Record why a failed receipt claim stands, and release the Stop hold for that run. <run> is the id the hook names (r-1a2b3c4d)')
+  .option('--reason <why>', 'Why the claim stands, at least 8 characters')
+  .option('--json', 'Output as JSON')
+  .action(async (run: string, options) => {
+    const { receiptWaiveCommand } = await import('./commands/receipt/index.js');
+    await receiptWaiveCommand(run, options);
   });
 
 // paradigm override — public CLI to clear active soft-block remediations (v6.1 Wave 3)

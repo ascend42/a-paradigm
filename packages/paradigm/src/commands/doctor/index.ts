@@ -1503,6 +1503,20 @@ export async function doctorCommand(options: DoctorOptions = {}): Promise<boolea
     }
   }
 
+  // Medium judges (9.0, #medium-map): the mediums this project's obligations
+  // and situations use that no agent on the roster can judge (a `rendered`
+  // expectation with no designer), and any `mediums:` value in config.yaml the
+  // tolerant reader left out. Measurements: never change what doctor returns.
+  // Read-only.
+  if (!contextOnly && fs.existsSync(path.join(cwd, '.paradigm'))) {
+    try {
+      const { mediumDoctorRows } = await import('../../../../paradigm-mcp/src/utils/medium-map.js');
+      results.push(...(await mediumDoctorRows(cwd)).map((row) => ({ ...row, measure: true })));
+    } catch (err) {
+      results.push({ name: 'Medium judges', status: 'info', message: `medium map not read: ${(err as Error).message}` });
+    }
+  }
+
   // Founder-tier notebook entries (8.5.0, #notebook-rank): the entries ranked
   // first in every agent prompt. A measurement: the tier is minted only by a
   // file in the user's own home, so an unexpected count is worth a look.

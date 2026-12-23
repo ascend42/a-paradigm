@@ -13,8 +13,9 @@
  *   - SITUATIONS: the closed registry. Every entry has a detector over the
  *     working tree and the branch (readWorkState). A situation with no
  *     detector cannot be a trigger, so nothing is added here without one;
- *   - mediumOfFile: the shipped file-to-medium default the start channel and
- *     the `schema-change` detector read;
+ *   - mediumOfFile: a file's medium, from the project's file-class rules
+ *     (#medium-map) when it is handed them and the shipped default otherwise;
+ *     the start channel and the `schema-change` detector read it;
  *   - validateTrigger and writeNote / reviseNote: the ONE writer of a note's
  *     trigger. `paradigm_notebook_add`, `paradigm notebook add` and
  *     `paradigm upkeep` all go through it. It says what each trigger item
@@ -98,13 +99,26 @@ export function globToRegExp(glob: string): RegExp {
 
 // ── Mediums of files ──
 
+/** One file-class rule of a project's medium map (`mediums.map` in `.paradigm/config.yaml`), compiled by #medium-map. */
+export interface MediumFileRule {
+  /** The glob as written, from the repository root. */
+  glob: string;
+  medium: Medium;
+  re: RegExp;
+}
+
 /**
- * The medium a file's outcome lives in, by path. A shipped default with no
- * project override yet (the medium map of slice 4.4 replaces the body of this
- * function; its callers stay). First match wins; anything else that is not a
+ * The medium a file's outcome lives in, by path. `rules` are the project's
+ * own file-class rules (#medium-map readMediumMap): the first that matches
+ * wins. A file no rule matches, and every file when there are no rules, gets
+ * the shipped default below: first match wins, and anything that is not a
  * known kind of file is `program`.
  */
-export function mediumOfFile(file: string): Medium {
+export function mediumOfFile(file: string, rules?: readonly MediumFileRule[]): Medium {
+  if (rules && rules.length > 0) {
+    const p = file.replace(/\\/g, '/').replace(/^\.\//, '');
+    for (const rule of rules) if (rule.re.test(p)) return rule.medium;
+  }
   const f = `/${file.replace(/\\/g, '/').toLowerCase()}`;
   const base = f.slice(f.lastIndexOf('/') + 1);
   if (base === 'portal.yaml' || /\/(auth|gates?|permissions?|policies|rbac|acl)\//.test(f) || /(^|[.-])(auth|guard|policy)\.[a-z]+$/.test(base)) return 'access';
@@ -131,6 +145,8 @@ export interface WorkState {
   /** The branch name, or '' when detached or not a git repository. */
   branch: string;
   changed: ChangedFile[];
+  /** The project's file-class rules, when detectWork was given them: the detectors read a file's medium through these. */
+  mediumRules?: readonly MediumFileRule[];
 }
 
 const GIT_TIMEOUT_MS = 1500;
@@ -248,7 +264,7 @@ export const SITUATIONS: readonly SituationSpec[] = Object.freeze([
   {
     id: 'schema-change',
     detects: 'a changed file whose medium is `record` (a migration, a schema, a model)',
-    detect: (s) => s.changed.some((f) => mediumOfFile(f.path) === 'record'),
+    detect: (s) => s.changed.some((f) => mediumOfFile(f.path, s.mediumRules) === 'record'),
   },
   {
     id: 'new-way-in',
@@ -273,8 +289,13 @@ export const SITUATIONS: readonly SituationSpec[] = Object.freeze([
 
 export const SITUATION_IDS: readonly string[] = SITUATIONS.map((s) => s.id);
 
-/** The registry situations true of a working state, and the mediums of its changed files. */
-export function detectWork(state: WorkState): { situations: Set<string>; mediums: Set<Medium> } {
+/**
+ * The registry situations true of a working state, and the mediums of its
+ * changed files. `rules` are the project's file-class rules (#medium-map):
+ * with them a file's medium is the project's, without them the shipped default.
+ */
+export function detectWork(given: WorkState, rules?: readonly MediumFileRule[]): { situations: Set<string>; mediums: Set<Medium> } {
+  const state: WorkState = rules && rules.length > 0 ? { ...given, mediumRules: rules } : given;
   const situations = new Set<string>();
   for (const spec of SITUATIONS) {
     try {
@@ -283,7 +304,7 @@ export function detectWork(state: WorkState): { situations: Set<string>; mediums
       // a detector that throws detects nothing
     }
   }
-  return { situations, mediums: new Set(state.changed.map((f) => mediumOfFile(f.path))) };
+  return { situations, mediums: new Set(state.changed.map((f) => mediumOfFile(f.path, state.mediumRules))) };
 }
 
 // ── Trigger items ──

@@ -172,6 +172,80 @@ fi
 # Source shared compliance checks
 . "$SCRIPT_DIR/paradigm-common.sh"
 
+_pm_mark receipt-claims
+# --- Receipt claims (9.0, #receipt-claims) ---
+# Receipt ingest checks what an agent's `done` lines can be held to (a named
+# file exists and was changed in the run, a named check file carries the tag)
+# and keeps one line per FAILED claim in .sessions/<session>.claims-failed:
+#   <run> <agent type> <item> <code> <target>
+# every field a token the CLI built; each is checked again here, and the words
+# after "says done and" come from the fixed list below, so nothing an agent
+# wrote is printed. The session holds ONCE for a set of failed claims, at most
+# twice in all (.sessions/<session>.claims-held: one fingerprint per hold); the
+# same set, a third set, a set seen while a background agent is still running
+# (a re-delegation), and work that changed no source are advisory. Severity
+# `receipt-claims`: block at strict and balanced, off at minimal and none.
+# Cleared by `paradigm receipt waive <run> --reason "<why>"` or by a later
+# clean receipt from the same agent type. Off switch: PARADIGM_RECEIPT_GATE=off.
+_CL_FILE=".paradigm/.sessions/$PM_SID.claims-failed"
+if [ -n "$PM_SID" ] && [ "${PARADIGM_RECEIPT_GATE:-}" != "off" ] && [ -s "$_CL_FILE" ]; then
+  _CL_SEV=$(_check_severity "receipt-claims" "block")
+  if [ "$_CL_SEV" != "off" ]; then
+    _CL_TEXT=""
+    _CL_SET=""
+    _CL_N=0
+    while read -r _cl_run _cl_type _cl_item _cl_code _cl_target _cl_rest || [ -n "$_cl_run" ]; do
+      [ -z "$_cl_rest" ] || continue
+      case "$_cl_run" in r-[0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f]) ;; *) continue ;; esac
+      case "$_cl_type" in ''|*[!A-Za-z0-9:._-]*) continue ;; esac
+      case "$_cl_item" in ''|*[!a-z0-9._-]*) continue ;; esac
+      case "$_cl_target" in ''|*[!A-Za-z0-9#\$^!~@._:/-]*) continue ;; esac
+      [ "${#_cl_type}" -le 80 ] && [ "${#_cl_item}" -le 24 ] && [ "${#_cl_target}" -le 40 ] || continue
+      case "$_cl_code" in
+        file-missing) _cl_why='names a file that does not exist' ;;
+        file-unchanged) _cl_why='names a file this run did not change' ;;
+        line-missing) _cl_why='names a line the file does not have' ;;
+        tag-missing) _cl_why='names a check file with no tag for that obligation' ;;
+        command-failed) _cl_why='names a command whose last run in this agent ended in an error' ;;
+        wrote-source) _cl_why='says no source file was changed, and this run wrote one' ;;
+        *) continue ;;
+      esac
+      _CL_N=$((_CL_N + 1))
+      _CL_SET="$_CL_SET$_cl_run $_cl_item $_cl_code|"
+      [ "$_CL_N" -le 5 ] || continue
+      _CL_TEXT="$_CL_TEXT
+  - (receipt) $_cl_type, run $_cl_run: item $_cl_item says done and $_cl_why ($_cl_target).
+    Re-delegate the work, or record why it stands: paradigm receipt waive $_cl_run --reason \"<why>\""
+    done < "$_CL_FILE" 2>/dev/null
+    if [ "$_CL_N" -gt 0 ]; then
+      [ "$_CL_N" -gt 5 ] && _CL_TEXT="$_CL_TEXT
+    ... and $((_CL_N - 5)) more failed claim(s): paradigm relay"
+      _CL_FP=$(printf '%s' "$_CL_SET" | cksum 2>/dev/null | tr -cd '0-9')
+      _CL_HELD=".paradigm/.sessions/$PM_SID.claims-held"
+      _CL_HOLDS=0
+      _CL_SEEN=false
+      if [ -f "$_CL_HELD" ]; then
+        while IFS= read -r _cl_l || [ -n "$_cl_l" ]; do
+          _CL_HOLDS=$((_CL_HOLDS + 1))
+          [ "$_cl_l" = "$_CL_FP" ] && _CL_SEEN=true
+        done < "$_CL_HELD" 2>/dev/null
+      fi
+      _CL_RUNNING=false
+      for _cl_f in ".paradigm/.sessions/$PM_SID".*.async; do
+        [ -f "$_cl_f" ] && _CL_RUNNING=true && break
+      done
+      if [ "$_CL_SEV" = "block" ] && [ "$_CL_SEEN" = "false" ] && [ "$_CL_HOLDS" -lt 2 ] && [ "$_CL_RUNNING" = "false" ] && [ "${SOURCE_COUNT:-0}" -gt 0 ] && [ -n "$_CL_FP" ]; then
+        printf '%s\n' "$_CL_FP" >> "$_CL_HELD" 2>/dev/null
+        VIOLATIONS="$VIOLATIONS$_CL_TEXT"
+        [ "$_CL_N" -gt 5 ] && _CL_N=5
+        VIOLATION_COUNT=$((VIOLATION_COUNT + _CL_N))
+      else
+        ADVISORY="$ADVISORY$_CL_TEXT"
+      fi
+    fi
+  fi
+fi
+
 _pm_mark verdict
 # --- Report auto-fixes if any ---
 if [ "$AUTO_FIX_COUNT" -gt 0 ]; then

@@ -115,6 +115,17 @@ components:
     checks:
       - "cd packages/paradigm && npx vitest run src/__tests__/readonly-commands.test.ts"
       - "cd packages/paradigm-mcp && npx vitest run src/utils/upkeep.test.ts"
+  doctor-medium-judges:
+    description: "paradigm doctor's \"Medium judges\" measure row, from mediumDoctorRows (paradigm-mcp utils/medium-map.ts, #medium-map): the mediums this project's obligations and situations use, and any of them no agent on the roster can judge (a rendered expectation with no designer), with who the map names for it. The roster is .paradigm/roster.yaml, or the default six when there is none. A second row, \"Medium map\", appears only when `mediums:` in .paradigm/config.yaml held values the tolerant reader left out. Both are measurements: they never change what doctor returns."
+    type: utility
+    path: index.ts
+    tags: [doctor, agents, mediums]
+    traps:
+      - "Both rows are pushed with measure: true. A warn here must stay out of doctor's warning count and exit status; do not push them without the flag."
+      - "mediumDoctorRows aggregates the project's symbols itself (about 120 ms on this repository). It reads and never builds or writes: doctor is in READ_ONLY_COMMANDS."
+    checks:
+      - "cd packages/paradigm-mcp && npx vitest run src/utils/medium-map.test.ts"
+      - "cd packages/paradigm && npx vitest run src/__tests__/readonly-commands.test.ts"
   doctor-learning-guard:
     description: 'Scoped learning S2 doctor lines (hook-health.ts): learningGuardChecks reports learning guard installed / not installed / foreign pre-commit hook; learnPathSkipChecks counts hook writes skipped because learn-path could not resolve (.paradigm/.sessions/learn-path-skips, written by _pm_learn_skip), per artifact, so lost data is told apart from no data.'
     type: handler
@@ -146,7 +157,7 @@ components:
       - context-quality
     file: context-audit.ts
   agent-audit:
-    description: 'v7.9.1 (TD-2026-09-26-846) auditAgents(rootDir, {globalDir?}) — pure check behind doctor''s "Agent profile keys" (warn on keys outside a local KNOWN_AGENT_KEYS copy; info when `behaviors:` is present but unread until skills Phase 1) and "Roster dispatchability" (warn on active roster ids with no project/global .agent and no agents.yaml entry, or benched on the roster; fix = paradigm agent sync-global or deactivate). Scans project .agent files plus roster-relevant global ones. v7.10.0 (Skills Phase 1): `skills` is a known key; skillMigrations() scans project + global SKILL.md provenance.migratedFrom and auditAgents returns migratedBehaviors, which doctor renders as info lines "<file> `behaviors.<block>` migrated to skill <id>".'
+    description: 'v7.9.1 (TD-2026-09-26-846) auditAgents(rootDir, {globalDir?}) — pure check behind doctor''s "Agent profile keys" (warn on keys outside a local KNOWN_AGENT_KEYS copy, which since 9.0 includes the twelve definition keys of paradigm-mcp DEFINITION_AGENT_KEYS; info when `behaviors:` is present but unread until skills Phase 1) and "Roster dispatchability" (warn on active roster ids with no project/global .agent and no agents.yaml entry, or benched on the roster; fix = paradigm agent sync-global or deactivate). Scans project .agent files plus roster-relevant global ones. v7.10.0 (Skills Phase 1): `skills` is a known key; skillMigrations() scans project + global SKILL.md provenance.migratedFrom and auditAgents returns migratedBehaviors, which doctor renders as info lines "<file> `behaviors.<block>` migrated to skill <id>".'
     type: utility
     file: agent-audit.ts
     tags:

@@ -1,0 +1,54 @@
+version: 2.0.0
+description: "`paradigm refactor`: the whole-project pass over a project's Paradigm layer. Only the read-only assessment (`quick`) runs in this version."
+components:
+  refactor-command:
+    description: "`paradigm refactor [scope] [depth] [--json] [--base <ref>]`. Only depth quick runs: it builds the mechanical assessment (#assessment) and prints it as a short report (the largest gaps first, the damage lines, what was not looked at, what a default run would do), or as data with --json. It hands the assessment the hook state as doctor derives it (hookStateRows) and the files the branch changed against the base (changedAgainst). The default depth, deep, home, status, continue and close print one plain line saying they do not run in this version and exit 1."
+    type: command
+    path: index.ts
+    components:
+      - '#refactor-vocabulary'
+      - '#assessment'
+    tags: [cli, refactor, ledger]
+    traps:
+      - "quick is read-only and proven so (READ_ONLY_WHEN in #command-policy): no file in the project or the home may be written, .paradigm/map.json included, and no migrate step runs. The depths that will write must not share its code path without leaving that rule."
+      - "git is asked for the changed files with GIT_OPTIONAL_LOCKS=0 and diff.autoRefreshIndex=false, so .git/index is not rewritten, and with a base that matches a plain ref name: a base is never passed to git unchecked."
+      - "No model is called. The report is formatAssessment's; do not add a number here that the assessment did not count."
+    checks:
+      - cd packages/paradigm && npx vitest run src/commands/refactor src/__tests__/readonly-commands.test.ts
+      - cd packages/paradigm-mcp && npx vitest run src/utils/assessment.test.ts
+  refactor-vocabulary:
+    description: "The words `paradigm refactor` understands, as one registry: scope words (project, ledger, tests, docs, agents, home), a path or a symbol, depth words (quick, default, deep, with --quick, --plan and --deep), the other words (status, continue, close) and the reserved ones. parseRefactorWords reads the words in any order and returns one plain line for anything else; vocabularyHelp is the command's help text. `runs` marks what this version executes."
+    type: utility
+    path: vocabulary.ts
+    tags: [cli, refactor]
+    traps:
+      - "The registry is the only list of words: the command's help reads it and the skill launcher will. Adding a word is one entry here, never a second list in prose."
+      - "A scope word wins over a folder of the same name; write `./tests` for the folder. A word is a path only when it names something under the root."
+    checks:
+      - cd packages/paradigm && npx vitest run src/commands/refactor/vocabulary.test.ts
+flows:
+  paradigm-refactor:
+    description: "The whole-project pass, as far as it is built: the words are read, and at depth quick the project is assessed and the report printed. The stages that follow in the spec (migrate, team, work, close) are not built."
+    steps:
+      - component: '#refactor-vocabulary'
+        action: "parseRefactorWords reads the scope and depth words in any order; an unknown word, two scopes or two depths end the run with one line and exit 1."
+      - component: '#refactor-command'
+        action: "A depth other than quick, or scope home, prints what it will do and exits 1. At quick: hook state and the branch's changed files are gathered, reading only."
+      - component: '#assessment'
+        action: "buildAssessment reads .paradigm/map.json when it holds the prune list, else builds the map in memory, and counts each section for the scope."
+      - component: '#refactor-command'
+        action: "The report is printed, or the data with --json. Nothing is written."
+    ways_in: ['cli:refactor']
+    situations:
+      - id: quick-writes-nothing
+        when: "A person runs paradigm refactor project quick in a project that has no map file."
+        expect:
+          - { medium: program, text: "The report is printed with counts read from the tree, and the command exits 0." }
+          - { medium: file, text: "No file in the project or the home is created or changed, the map file included." }
+        source: assumed
+      - id: default-depth-says-so
+        when: "A person runs paradigm refactor with no depth word, or with deep."
+        expect:
+          - { medium: program, text: "One plain line says it does not run in this version and what it will do, and the command exits 1." }
+        source: assumed
+    tags: [cli, refactor]

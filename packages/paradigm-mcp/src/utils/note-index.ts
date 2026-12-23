@@ -64,6 +64,7 @@ import { BRIEF_INDEX_DIR, isBriefPath } from './brief-index.js';
 import { ledgerGraph, type LedgerSliceContext } from './ledger-slice.js';
 import { appendLearningRows, assertHomePlacement, hasRepoHome, machineHomeFor, pathFor, type PathForOptions } from './learning-stores.js';
 import { log } from './mcp-logger.js';
+import { readMediumMap } from './medium-map.js';
 import { loadNotebookEntriesWithPaths } from './notebook-loader.js';
 import { isExternalEntry, provenanceTier, rankTriggeredNotes, TIER_EXCLUDED } from './notebook-rank.js';
 import {
@@ -654,7 +655,8 @@ export function buildStartNotes(rootDir: string, payload: unknown, opts: StartNo
     return null;
   }
   if (candidates.length === 0) return null;
-  const { situations, mediums } = detectWork(opts.state ?? readWorkState(root));
+  // The project's file-class rules (#medium-map) decide a changed file's medium; the shipped default otherwise.
+  const { situations, mediums } = detectWork(opts.state ?? readWorkState(root), readMediumMap(root).files);
   const matching = candidates.filter((c) => (c.kind === 'medium' ? (mediums as Set<string>).has(c.value) : situations.has(c.value)));
   if (matching.length === 0) return null;
   const log0 = readRunLog(root, sessionId, agentId, opts);

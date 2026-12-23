@@ -44,7 +44,18 @@ export const READ_ONLY_COMMANDS: readonly string[] = Object.freeze([
   'internal map',
   'brief',
   'relay',
+  'situation list',
 ]);
+
+/**
+ * Commands that are read-only for SOME invocations, decided by their words.
+ * `refactor` reads only at depth `quick` (the word, `--quick` or `--plan`);
+ * its other depths will write. Each rule is proven by the same test, with a
+ * case per read-only form.
+ */
+export const READ_ONLY_WHEN: Readonly<Record<string, (args: readonly string[], opts: Readonly<Record<string, unknown>>) => boolean>> = Object.freeze({
+  refactor: (args, opts) => opts.quick === true || opts.plan === true || args.some((a) => typeof a === 'string' && a.toLowerCase() === 'quick'),
+});
 
 const READ_ONLY = new Set(READ_ONLY_COMMANDS);
 
@@ -58,4 +69,19 @@ export function commandPath(cmd: Command): string {
 export function isReadOnlyCommand(pathOrCmd: string | Command): boolean {
   const p = typeof pathOrCmd === 'string' ? pathOrCmd : commandPath(pathOrCmd);
   return READ_ONLY.has(p);
+}
+
+/** isReadOnlyCommand, plus the commands that read only for the words they were given (READ_ONLY_WHEN). */
+export function isReadOnlyInvocation(cmd: Command): boolean {
+  const p = commandPath(cmd);
+  if (READ_ONLY.has(p)) return true;
+  const rule = READ_ONLY_WHEN[p];
+  if (!rule) return false;
+  try {
+    // A variadic argument arrives as one array among the processed arguments.
+    const args = (cmd.processedArgs ?? cmd.args ?? []).flat().filter((a): a is string => typeof a === 'string');
+    return rule(args, cmd.opts());
+  } catch {
+    return false;
+  }
 }

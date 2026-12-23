@@ -78,7 +78,7 @@ describe('paradigm internal brief and paradigm brief', () => {
     const editText = (await ledgerSliceHookOutput({ root, file: 'src/stock/levels.ts' })).text;
     expect(editText.split('\n')[0]).toBe('[paradigm] Ledger for src/stock/levels.ts');
     expect(editText.split('\n').slice(1)).toEqual(read.text.split('\n').slice(1));
-    // a description is one line, only when asked, and the first thing the budget cuts
+    // a description is one line, only when asked; a budget this small cuts it (the order: brief-run3.test.ts)
     const about = await ledgerSliceHookOutput({ root, file: 'src/stock/levels.ts', channel: 'read', description: true });
     expect(about.text.split('\n')[3]).toBe('About: Stock on hand per sku.');
     expect((await ledgerSliceHookOutput({ root, file: 'src/stock/levels.ts', channel: 'read', description: true, maxChars: 330 })).text).not.toContain('About:');
@@ -181,7 +181,9 @@ describe('the start brief (PreToolUse on Agent)', () => {
     expect(block.filter((l) => l === DATA_FRAMING)).toEqual([]); // said once, on the block's first line
     // a paradigm:* agent is handed the id its receipt starts with
     expect(start!.run).toMatch(/^r-[0-9a-f]{8}$/);
-    expect(block.at(-1)).toBe(`Start the receipt at the end of your reply with this line: RECEIPT ${start!.run}`);
+    // (the items and the pre-printed form that follow the briefs: brief-items.test.ts)
+    expect(block).toContain(`RECEIPT ${start!.run}`);
+    expect(block.at(-1)).toBe('END');
     expect(start!.chars).toBe(sent.length - prompt.length - 2);
 
     // what it leaves behind: the per-file record, one funnel row, one line for the coordinator
@@ -248,9 +250,12 @@ describe('the start brief (PreToolUse on Agent)', () => {
       expect(many!.left.length).toBeGreaterThanOrEqual(2);
       const sent = appended(many!.output).prompt;
       expect(sent).toContain(`${many!.left.length} more named files have a brief: it arrives when you read the file.`);
-      // the briefs stay inside one budget (each alone is at most 1,200)
+      // the recorded lengths add up to what was delivered: the block. The briefs stay inside one budget
+      // (each alone is at most 1,200); the items and the form have their own (START_ITEMS_CHARS).
       const used = lines(`${SID}.start-briefed`).filter((l) => l.startsWith(many!.run)).reduce((n, l) => n + Number(l.split(' ')[2]), 0);
-      expect(used).toBeLessThanOrEqual(START_BRIEF_CHARS);
+      expect(used).toBe(many!.chars);
+      const briefsOnly = sent.slice(sent.indexOf('[paradigm] Brief for'), sent.indexOf(`${many!.left.length} more named files`));
+      expect(briefsOnly.length).toBeLessThanOrEqual(START_BRIEF_CHARS + many!.files.length);
       expect(lines(`${SID}.start-briefed`).filter((l) => l.startsWith(many!.run)).map((l) => l.split(' ')[3])).toEqual(many!.files);
     });
   });

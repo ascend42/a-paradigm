@@ -897,12 +897,12 @@ exit 0
    * is tested in brief-index.test.ts), its header an hour old, plus the
    * SessionStart hook's trust marker for each session named.
    */
-  function briefIndex(root: string, entries: Record<string, { kind?: 'full' | 'none'; text: string }>, sessions: string[] = []): void {
+  function briefIndex(root: string, entries: Record<string, { kind?: 'full' | 'none'; text: string; traps?: number }>, sessions: string[] = []): void {
     const dir = path.join(root, '.paradigm', '.brief');
     for (const [rel, e] of Object.entries(entries)) {
       const file = path.join(dir, 'f', ...`${rel}.b`.split('/'));
       fs.mkdirSync(path.dirname(file), { recursive: true });
-      fs.writeFileSync(file, `brief-entry 1 kind=${e.kind ?? 'full'} slice=${e.kind ?? 'full'} edges=derived owner=explicit traps=1 checks=0 dropped=0 chars=${e.text.length}\n${briefHookLine(e.text)}\n`);
+      fs.writeFileSync(file, `brief-entry 1 kind=${e.kind ?? 'full'} slice=${e.kind ?? 'full'} edges=derived owner=explicit traps=${e.traps ?? 1} checks=0 dropped=0 chars=${e.text.length}\n${briefHookLine(e.text)}\n`);
     }
     fs.mkdirSync(dir, { recursive: true });
     fs.writeFileSync(path.join(dir, 'index'), `paradigm-brief-index 1\nroot ${shellPath(fs.realpathSync(root))}\nbuilt x\n`);
@@ -1042,8 +1042,9 @@ exit 0
   it('read channel: at most PARADIGM_BRIEF_MAX briefs a run (default 3), the "no ledger entry" line once, and the edit push apart from both', () => {
     const root = orchProject('fresh');
     const cli = sliceBin();
-    const entries: Record<string, { kind?: 'full' | 'none'; text: string }> = {};
-    for (const n of ['a', 'b', 'c', 'd']) entries[`src/${n}.ts`] = { text: `brief ${n}` };
+    // briefs with no trap: the cap of 3 is theirs (a brief that carries a trap has its own, hooks-brief-run3.test.ts)
+    const entries: Record<string, { kind?: 'full' | 'none'; text: string; traps?: number }> = {};
+    for (const n of ['a', 'b', 'c', 'd']) entries[`src/${n}.ts`] = { text: `brief ${n}`, traps: 0 };
     entries['src/n1.ts'] = { kind: 'none', text: '[paradigm] No ledger entry covers src/n1.ts.' };
     entries['src/n2.ts'] = { kind: 'none', text: '[paradigm] No ledger entry covers src/n2.ts.' };
     briefIndex(root, entries, ['cap-1', 'cap-2']);
@@ -1089,7 +1090,9 @@ exit 0
     expect(context(readFile(root, 'src/new1.ts', sid, { bin: cli.bin }))).toBe('[paradigm] src/new1.ts is not in the scan (it is new or changed since the scan was built), so no brief is shown for it: run `paradigm reindex`.');
     silent(readFile(root, 'src/new2.ts', sid, { bin: cli.bin })); // once per session
     silent(readFile(root, 'src/new2.ts', { ...sid, agent_id: 'sub1', agent_type: 'x' }, { bin: cli.bin })); // the session's subagents included
-    expect(briefLog(root, 'st-1.briefs')).toEqual([`read ${BRIEF_A.length} stale src/a.ts`, 'stale 0 stale src/new1.ts']);
+    // the length is what was delivered: the brief and the line added to it
+    const STALE_LINE = '(This file changed after the scan this brief was built from: run `paradigm reindex` to refresh it.)';
+    expect(briefLog(root, 'st-1.briefs')).toEqual([`read ${BRIEF_A.length + STALE_LINE.length + 1} stale src/a.ts`, 'stale 0 stale src/new1.ts']);
     expect(cli.rows().map((r) => [r.kind, r.index, r.delivered ?? null])).toEqual([['full', 'stale', 'read'], ['unscanned', 'stale', null]]);
     // the edit channel records the index state too: absent when there is none
     const bare = orchProject('fresh');

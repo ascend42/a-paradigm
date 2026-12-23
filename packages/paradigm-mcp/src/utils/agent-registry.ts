@@ -16,7 +16,7 @@ import * as path from 'path';
 import * as yaml from 'js-yaml';
 import { log } from './mcp-logger.js';
 import { loadAllAgentProfiles, loadProjectRoster } from './agent-loader.js';
-import { ROLE_PROMPTS } from './role-prompts.js';
+import { roleBodyFor } from './shipped-agents.js';
 import type { AgentProfile } from '../types/agents.js';
 import type {
   AgentDefinition,
@@ -72,7 +72,7 @@ function buildDefinition(
   manifestDef: AgentDefinition | undefined,
   profile: AgentProfile | undefined,
 ): AgentDefinition {
-  const role = manifestDef?.role || ROLE_PROMPTS[id] || profile?.role || `${id} agent`;
+  const role = manifestDef?.role || roleBodyFor(id, profile) || profile?.role || `${id} agent`;
 
   const attentionPaths = strings(profile?.attention?.paths);
   const focus = manifestDef?.focus || {

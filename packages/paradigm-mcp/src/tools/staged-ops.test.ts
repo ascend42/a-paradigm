@@ -213,8 +213,13 @@ describe('paradigm_migrate: status reads, apply writes', () => {
     expect(treeHash(repo)).toEqual(before);
     expect(status).toMatchObject({
       version, migratedWith: '8.4.0', pending: 3, pendingSteps: ['v9-config', 'instruction-files', 'reindex'],
-      worklist: { total: 1, byKind: { 'agent-hand-edited': 1 }, stored: 1, derived: 0 },
+      worklist: { stored: 1 },
     });
+    // The stored item, plus what the work map derives from the fixture's tree (9.0): never stored, counted on every read.
+    const worklist = status.worklist as { total: number; byKind: Record<string, number>; stored: number; derived: number };
+    expect(worklist.byKind['agent-hand-edited']).toBe(1);
+    expect(worklist.total).toBe(worklist.stored + worklist.derived);
+    expect(Object.keys(worklist.byKind).filter((k) => k !== 'agent-hand-edited').every((k) => ['file-no-owner', 'flow-no-situation', 'refusal-no-gate', 'tag-invalid', 'prune-candidate', 'description-over-size'].includes(k))).toBe(true);
     expect(String(status.line)).toBe(`Paradigm ${version} is installed; this project was last migrated with 8.4.0 (3 steps pending). Run: paradigm migrate --dry-run`);
     expect(String(status.line).length).toBeLessThanOrEqual(160);
     // a cache written by another CLI version is not reported as this version's count

@@ -19,10 +19,11 @@
     "bin"
   ],
   "scripts": {
-    "build": "node scripts/generate-hooks.mjs && tsup && npm run build:mcp-bundle && npm run build:platform-ui && npm run build:sentinel-assets",
+    "build": "node scripts/generate-hooks.mjs && node scripts/generate-agents.mjs && tsup && npm run build:mcp-bundle && npm run build:platform-ui && npm run build:sentinel-assets",
     "build:mcp-bundle": "node scripts/build-mcp-bundle.mjs",
     "build:sentinel-assets": "node scripts/copy-sentinel-assets.mjs",
     "check:hooks": "node scripts/generate-hooks.mjs --check",
+    "check:agents": "node scripts/generate-agents.mjs --check",
     "build:platform-ui": "cd platform-ui && (test -d node_modules || npm ci --no-audit --no-fund) && npx vite build",
     "dev": "tsup src/index.ts --format esm --dts --watch",
     "test": "vitest run",

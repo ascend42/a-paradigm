@@ -102,7 +102,9 @@ describe('compileBriefIndex', () => {
     const [meta, json, rest] = fs.readFileSync(entryFile('src/stock/levels.ts'), 'utf8').split('\n');
     expect(meta).toMatch(/^brief-entry 1 kind=full slice=full edges=\S+ owner=explicit traps=1 checks=1 dropped=0 chars=\d+$/);
     expect(meta).toContain(`chars=${levels?.text.length}`);
-    expect(rest).toBe('');
+    // line 3 (9.0 slice 4.2): the item material the start brief reads; the hook reads two lines
+    expect(rest.startsWith('items {')).toBe(true);
+    expect(JSON.parse(rest.slice('items '.length))).toMatchObject({ traps: [{ text: expect.any(String) }], checks: expect.any(Array) });
     expect(Object.keys(JSON.parse(json).hookSpecificOutput).sort()).toEqual(['additionalContext', 'hookEventName']);
     expect(json.startsWith(BRIEF_HOOK_PREFIX) && json.endsWith(BRIEF_HOOK_SUFFIX)).toBe(true);
     expect(json.slice(BRIEF_HOOK_PREFIX.length, -BRIEF_HOOK_SUFFIX.length)).not.toContain('"');

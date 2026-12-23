@@ -8,7 +8,7 @@
 
 import { describe, it, expect } from 'vitest';
 import { resolveDispatchableAgents, AGENTS_YAML_DEPRECATION } from './agent-registry.js';
-import { ROLE_PROMPTS } from './role-prompts.js';
+import { roleBodyFor } from './shipped-agents.js';
 import type { AgentProfile } from '../types/agents.js';
 import type { AgentManifest } from '../tools/orchestration.js';
 
@@ -129,13 +129,14 @@ describe('resolveDispatchableAgents', () => {
     expect(r.undispatchable).toEqual([]);
   });
 
-  it('falls back to ROLE_PROMPTS then profile.role when agents.yaml has no entry', () => {
+  it('falls back to the shipped definition body, then profile.role, when agents.yaml has no entry', () => {
     const r = resolveDispatchableAgents(ROOT, {
       roster: ['architect', 'forge'],
       manifest: null,
       profiles: [profile('architect'), profile('forge')],
     });
-    expect(r.agents.architect.role).toBe(ROLE_PROMPTS.architect);
+    expect(r.agents.architect.role).toBe(roleBodyFor('architect'));
+    expect(r.agents.architect.role).toContain('# Architect');
     expect(r.agents.forge.role).toBe('forge role');
     expect(r.agents.forge.defaultModel).toBeUndefined();
   });

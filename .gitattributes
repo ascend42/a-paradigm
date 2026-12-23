@@ -18,6 +18,11 @@
 *.cjs text eol=lf
 packages/paradigm/src/commands/hooks/generated-hooks.ts text eol=lf
 
+# Generated agent definitions (generate-agents.mjs): the tests compare them byte for byte with what the templates render.
+plugins/paradigm/agents/*.md text eol=lf
+packages/paradigm-mcp/src/utils/generated-agent-definitions.ts text eol=lf
+packages/paradigm/templates/agents/*.agent text eol=lf
+
 # Warpline frozen fabric fixture (I8): pickIds and anchor digests hash these exact bytes; never convert.
 packages/warpline/test/fixtures/frozen-fabric/** -text
 

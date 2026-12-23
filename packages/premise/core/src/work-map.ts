@@ -19,6 +19,10 @@
  *   - the obligations each symbol really has (symbolObligations), which is
  *     the rule a tag is validated against and the rule obligationsFor counts.
  *
+ * It also lists what a tag cannot fix (the worklist kinds) and the test files
+ * a person might judge removable (#prune-candidates). Nothing in this module
+ * or any caller of it deletes, tags or edits a test.
+ *
  * Whether a tagged check VERIFIES or PRESERVES is derived here and never
  * written by anyone: it verifies only when the obligation is a situation whose
  * expectation source is `confirmed` or `real-case`.
@@ -33,13 +37,16 @@ import * as path from 'path';
 import {
   readSituations,
   readWaysIn,
+  readTrapsAndChecks,
   isBelievedSource,
   type Medium,
   type Situation,
   type ExpectationSource,
 } from '@a-company/purpose-core';
 import type { SymbolEntry } from './types.js';
-import { buildFileOwnership, type FileOwnership } from './import-edges.js';
+import { buildFileOwnership, declaredPathCandidates, declaredPathsOf, type FileOwnership } from './import-edges.js';
+import { parseCheckCommand } from './check-commands.js';
+import { derivePruneCandidates, scanTestSignals, type PruneResult } from './prune-candidates.js';
 import { scanWaysIn, type DerivedWayIn, type WaysInScan } from './ways-in.js';
 import {
   scanCheckTags,
@@ -89,7 +96,7 @@ export interface MapWaysIn {
 /**
  * A derived item for a person or an agent to act on: the shape of the migrate
  * worklist (`paradigm migrate --worklist`), so its derived kinds can be read
- * straight from the map. Two kinds are derived here:
+ * straight from the map. Five kinds are derived here:
  *
  *   - `flow-no-situation`: a declared flow with no situation, so nothing says
  *     what it should produce;
@@ -97,6 +104,13 @@ export interface MapWaysIn {
  *     what a machine can see: a `requireGate('x')` / `checkGate('x')` call in
  *     TS/JS whose gate is not declared, and a portal.yaml route with no gate.
  *     A refusal that exists only as a test title or an assertion is not seen.
+ *   - `tag-invalid`: a `@covers` or `@keeps` line that names nothing real, one
+ *     item per tag, with its file and line;
+ *   - `prune-candidate`: a test file for a person to judge (#prune-candidates).
+ *     No tool acts on it;
+ *   - `file-no-owner`: source files no component owns, one item per folder
+ *     (the folder of the covering .purpose, or the top-level folder when no
+ *     .purpose is above the file), so hundreds of files are a few dozen items.
  */
 export interface WorklistItem {
   /** `<kind>:<target>`. */
@@ -137,7 +151,7 @@ export interface MapStats {
   tags: { testFiles: number; taggedFiles: number; valid: number; invalid: number; keeps: number; skippedFiles: number };
   /** Obligations with a way in whose only tagged checks call the handler directly (`behind`). Counted inside `preserves`. */
   handlerOnly: number;
-  /** Derived worklist items by kind, before the cap. */
+  /** Derived worklist items by kind, before the cap. A kind with no item is absent. */
   worklist: Record<string, number>;
 }
 
@@ -167,12 +181,19 @@ export interface MapFile {
     invalid: InvalidCheckTag[];
   };
   worklist: WorklistItem[];
+  /**
+   * Test files a person might judge removable, with what was held back and
+   * why (#prune-candidates). Absent in a map written before this field
+   * existed: a reader that needs it builds the map again.
+   */
+  prune?: PruneResult;
   stats: MapStats;
 }
 
 /**
  * What a tagged test file does. `verifies`: at least one of its tags names a
- * situation whose expectation is `confirmed` or `real-case`. `preserves`: it
+ * situation whose expectation is `confirmed` or `real-case`, and reaches it
+ * through the real entry (`via`, or no way in), not `behind` it. `preserves`: it
  * has valid tags and none of that kind. `keeps`: only a `@keeps` reason.
  */
 export type CheckRole = 'verifies' | 'preserves' | 'keeps';
@@ -285,6 +306,15 @@ export function isMapSourceFile(rel: string): boolean {
   const base = rel.slice(rel.lastIndexOf('/') + 1);
   const dot = base.lastIndexOf('.');
   return dot > 0 && SOURCE_EXT_SET.has(base.slice(dot + 1).toLowerCase()) && !base.endsWith('.d.ts');
+}
+
+/**
+ * True for a hook script Paradigm installed into a project (`.claude/hooks/paradigm-*`,
+ * `.cursor/hooks/paradigm-*`): generated, refreshed by `paradigm hooks install`,
+ * and not the project's source, so it is never counted as a file nobody owns.
+ */
+export function isInstalledHookScript(rel: string): boolean {
+  return /(?:^|\/)\.(?:claude|cursor)\/hooks\/paradigm-[^/]+$/.test(rel);
 }
 
 function isComponent(entry: SymbolEntry): boolean {
@@ -414,6 +444,12 @@ export interface BuildWorkMapInput {
   isTest: (file: string) => boolean;
   /** Test data: neither source nor a check. */
   isFixture?: (file: string) => boolean;
+  /**
+   * File to the project files it imports (the 8.5 import scan's `files`).
+   * Without it no untagged test file can be told from the only check on its
+   * code, so none is listed as a prune candidate and the count says why.
+   */
+  imports?: Readonly<Record<string, readonly string[]>> | null;
   now?: Date;
 }
 
@@ -426,6 +462,35 @@ function sortedUnique(list: readonly string[]): string[] {
   return [...new Set(list)].sort();
 }
 
+/** Bytes of package scripts and workflow text read to see which test files they name. */
+const RUNNER_TEXT_MAX = 512 * 1024;
+const RUNNER_FILE_MAX = 256 * 1024;
+
+/** The `scripts` of every package.json and the text of every CI workflow in the file list, as one string. Never follows a symbolic link. */
+function readRunnerText(root: string, files: readonly string[]): string {
+  let text = '';
+  for (const rel of files) {
+    if (text.length >= RUNNER_TEXT_MAX) break;
+    const isPackage = rel === 'package.json' || rel.endsWith('/package.json');
+    const isWorkflow = rel.startsWith('.github/workflows/') && /\.ya?ml$/.test(rel);
+    if (!isPackage && !isWorkflow) continue;
+    try {
+      const abs = path.join(root, rel);
+      const st = fs.lstatSync(abs);
+      if (!st.isFile() || st.size > RUNNER_FILE_MAX) continue;
+      const raw = fs.readFileSync(abs, 'utf8');
+      if (isWorkflow) text += `${raw}\n`;
+      else {
+        const scripts = (JSON.parse(raw) as { scripts?: unknown }).scripts;
+        if (scripts && typeof scripts === 'object') for (const v of Object.values(scripts)) if (typeof v === 'string') text += `${v}\n`;
+      }
+    } catch {
+      // unreadable or not JSON: it names nothing
+    }
+  }
+  return text.slice(0, RUNNER_TEXT_MAX);
+}
+
 /** Build the map in memory. Reads source and test files; writes nothing. */
 export function buildWorkMap(input: BuildWorkMapInput): WorkMapBuild {
   const started = Date.now();
@@ -436,7 +501,7 @@ export function buildWorkMap(input: BuildWorkMapInput): WorkMapBuild {
   for (const f of input.files) {
     if (isFixture(f)) continue;
     if (input.isTest(f)) testFiles.push(f);
-    else if (isMapSourceFile(f)) sourceFiles.push(f);
+    else if (isMapSourceFile(f) && !isInstalledHookScript(f)) sourceFiles.push(f);
   }
 
   // ── Ownership ──
@@ -551,7 +616,8 @@ export function buildWorkMap(input: BuildWorkMapInput): WorkMapBuild {
   let keeps = 0;
   for (const [file, entry] of Object.entries(validated.byFile)) {
     if (entry.keeps) keeps++;
-    const role: CheckRole = entry.covers.some((k) => believed.has(k)) ? 'verifies' : entry.covers.length > 0 ? 'preserves' : 'keeps';
+    // A key reached only behind its way in preserves at most, whatever its source: the real entry was not exercised.
+    const role: CheckRole = entry.covers.some((k) => believed.has(k) && !entry.behind?.includes(k)) ? 'verifies' : entry.covers.length > 0 ? 'preserves' : 'keeps';
     byFile[file] = { ...entry, role };
   }
   let verifies = 0;
@@ -611,8 +677,101 @@ export function buildWorkMap(input: BuildWorkMapInput): WorkMapBuild {
       file: w.file,
     });
   }
+  // ── Tags that name nothing real ──
+  for (const tag of validated.invalid) {
+    worklistAll.push({
+      id: `tag-invalid:${tag.file}:${tag.line}`,
+      kind: 'tag-invalid',
+      target: `${tag.file}:${tag.line}`,
+      why: `${tag.issue}: ${tag.text}${tag.hint ? ` (${tag.hint})` : ''}. The tag is not counted until it names an obligation its symbol has.`,
+      role: 'tester',
+      file: tag.file,
+    });
+  }
+
+  // ── Prune candidates: listed for a person, never acted on ──
+  const testSet = new Set(testFiles);
+  const named = new Set<string>();
+  for (const entry of declared) {
+    if (entry.source !== 'purpose') continue;
+    const dir = relDir(root, entry.filePath);
+    if (dir === null) continue;
+    const name = (candidate: string): void => {
+      if (testSet.has(candidate)) named.add(candidate);
+      // A folder named in `tests:` names every test file under it.
+      else for (const f of testFiles) if (f.startsWith(`${candidate}/`)) named.add(f);
+    };
+    for (const raw of declaredPathsOf(entry.data, ['tests', 'test'])) {
+      if (/\s/.test(raw.trim())) continue;
+      for (const candidate of declaredPathCandidates(dir || '.', raw)) name(candidate);
+    }
+    for (const command of readTrapsAndChecks(entry.data).checks) {
+      for (const from of dir ? ['', dir] : ['']) for (const f of parseCheckCommand(command, from).files) if (testSet.has(f)) named.add(f);
+    }
+  }
+  // A package script or a CI workflow that names a test file by its file name runs it.
+  const runnerText = readRunnerText(root, input.files);
+  if (runnerText) {
+    for (const f of testFiles) {
+      if (named.has(f)) continue;
+      const base = f.slice(f.lastIndexOf('/') + 1);
+      if (base.length >= 6 && runnerText.includes(base)) named.add(f);
+    }
+  }
+  const sourceSet = new Set(sourceFiles);
+  const prune = derivePruneCandidates({
+    testFiles,
+    byFile: validated.byFile,
+    believed,
+    signals: scanTestSignals(root, testFiles),
+    named,
+    imports: input.imports ?? null,
+    componentsOf: owned.componentsOf,
+    isSource: (f) => sourceSet.has(f),
+  });
+  for (const c of prune.candidates) {
+    worklistAll.push({ id: `prune-candidate:${c.file}`, kind: 'prune-candidate', target: c.file, why: c.why, role: 'tester', file: c.file });
+  }
+
+  // ── Files nobody owns, by folder ──
+  const unowned = new Map<string, { files: string[]; ledger: boolean }>();
+  const unownedIn = (dir: string, file: string, ledger: boolean): void => {
+    const group = unowned.get(dir);
+    if (group) group.files.push(file);
+    else unowned.set(dir, { files: [file], ledger });
+  };
+  for (const [file, owner] of Object.entries(owned.owners)) {
+    if (owner.how === 'folder') unownedIn(owner.symbol.startsWith('scope:') ? owner.symbol.slice('scope:'.length) || '.' : '.', file, true);
+  }
+  // No .purpose above them: one item per top-level folder, so a project with no ledger gets a handful.
+  for (const file of owned.noLedger) {
+    const slash = file.indexOf('/');
+    unownedIn(slash === -1 ? '.' : file.slice(0, slash), file, false);
+  }
+  for (const dir of [...unowned.keys()].sort()) {
+    const group = unowned.get(dir)!;
+    group.files.sort();
+    const n = group.files.length;
+    const names = group.files.slice(0, 3).map((f) => f.slice(f.lastIndexOf('/') + 1)).join(', ');
+    worklistAll.push({
+      id: `file-no-owner:${dir}`,
+      kind: 'file-no-owner',
+      target: dir,
+      why:
+        `${n} source file${n === 1 ? '' : 's'} under this folder ${n === 1 ? 'is' : 'are'} named by no component (${names}${n > 3 ? `, and ${n - 3} more` : ''}). ` +
+        (group.ledger
+          ? `The ledger reaches ${n === 1 ? 'it' : 'them'} only by folder, so a change there has no obligations to show. Name each in a component's path, or add the component.`
+          : `No .purpose is above ${n === 1 ? 'it' : 'them'}. Add one, with a component for each file that matters.`),
+      role: 'builder',
+      ...(group.ledger ? { file: dir === '.' ? '.purpose' : `${dir}/.purpose` } : {}),
+    });
+  }
+
   const worklistCounts: Record<string, number> = {};
   for (const item of worklistAll) worklistCounts[item.kind] = (worklistCounts[item.kind] ?? 0) + 1;
+  // The two lists above are cut at their caps; the counts are not.
+  if (validated.invalidTotal > 0) worklistCounts['tag-invalid'] = validated.invalidTotal;
+  if (prune.total > 0) worklistCounts['prune-candidate'] = prune.total;
 
   const map: MapFile = {
     version: 1,
@@ -625,6 +784,7 @@ export function buildWorkMap(input: BuildWorkMapInput): WorkMapBuild {
     waysInNotScanned: waysInScan.notScanned,
     checks: { byObligation: validated.byObligation, behind: validated.behind, byFile, invalid: validated.invalid },
     worklist: worklistAll.slice(0, MAP_WORKLIST_CAP),
+    prune,
     stats: {
       files: sourceFiles.length,
       ms: 0,
@@ -673,6 +833,21 @@ function isInsidePath(rel: string): boolean {
 
 function isCountRecord(v: unknown, keys: readonly string[]): boolean {
   return isRecord(v) && keys.every((k) => typeof v[k] === 'number' && Number.isFinite(v[k] as number));
+}
+
+const PRUNE_REASONS: readonly string[] = ['untagged', 'duplicate', 'already-verified', 'all-skipped', 'no-tests'];
+
+function isPruneResult(v: unknown): v is PruneResult {
+  if (!isRecord(v) || !Array.isArray(v.candidates) || typeof v.total !== 'number' || typeof v.untagged !== 'number' || typeof v.signalsNotScanned !== 'number') return false;
+  for (const c of v.candidates) {
+    if (!isRecord(c) || typeof c.file !== 'string' || !isInsidePath(c.file) || typeof c.reason !== 'string' || !PRUNE_REASONS.includes(c.reason)) return false;
+    if (typeof c.signal !== 'boolean' || typeof c.why !== 'string' || !isStringArray(c.lost)) return false;
+    if (c.twins !== undefined && (!isStringArray(c.twins) || !c.twins.every(isInsidePath))) return false;
+    if (c.symbols !== undefined && !isStringArray(c.symbols)) return false;
+  }
+  if (!isCountRecord(v.byReason, PRUNE_REASONS)) return false;
+  if (!isCountRecord(v.held, ['named', 'onlyCheck', 'noImports', 'importsNotKnown', 'helper', 'partlyTagged'])) return false;
+  return isStringArray(v.taggedButSkipped) && v.taggedButSkipped.every(isInsidePath) && isStringArray(v.only) && v.only.every(isInsidePath);
 }
 
 /**
@@ -730,6 +905,7 @@ export function isMapFile(parsed: unknown): parsed is MapFile {
     if (item.role !== undefined && typeof item.role !== 'string') return false;
     if (item.file !== undefined && (typeof item.file !== 'string' || !isInsidePath(item.file))) return false;
   }
+  if (parsed.prune !== undefined && !isPruneResult(parsed.prune)) return false;
   const stats = parsed.stats;
   if (!isRecord(stats) || typeof stats.files !== 'number' || typeof stats.ms !== 'number') return false;
   if (!isCountRecord(stats.owners, ['explicit', 'derivedName', 'folder', 'none'])) return false;

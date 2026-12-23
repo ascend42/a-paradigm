@@ -269,6 +269,70 @@ export function ledgerGraph(ctx: LedgerSliceContext, opts: LedgerSliceOptions = 
   return derive(ctx, opts);
 }
 
+// ── Recorded edges: structured fields only ───────────────────────────────────
+
+/**
+ * The fields of an entry that are prose. The index links every `#symbol`
+ * found anywhere in an entry's data, so a trap that says "call #product-lookup
+ * first" made its component a recorded dependent of #product-lookup (run 3).
+ * A name in prose is a mention, not an edge.
+ */
+const PROSE_FIELDS = new Set(['description', 'traps', 'checks']);
+/** The index's own reference pattern (premise-core aggregator, resolveReferences). */
+const REFERENCE_PATTERN = /(?:\?[@#$%~^!]|[@#$%~^!?])[a-zA-Z][\w-]*/g;
+interface Mentions { structured: Set<string>; prose: Set<string>; bare: Set<string> }
+const mentionCache = new WeakMap<object, Mentions>();
+
+function mentionsOf(data: unknown): Mentions {
+  if (!data || typeof data !== 'object') return { structured: new Set(), prose: new Set(), bare: new Set() };
+  const hit = mentionCache.get(data);
+  if (hit) return hit;
+  const scan = (prose: boolean): Set<string> => {
+    let text = '';
+    try {
+      text = JSON.stringify(data, (key, value) =>
+        key === 'anchors' || key === 'referencedFrom' || (PROSE_FIELDS.has(key) ? !prose : false) ? undefined : value) ?? '';
+    } catch {
+      // a cycle: nothing to read
+    }
+    return new Set(text.match(REFERENCE_PATTERN) ?? []);
+  };
+  // `structured`: prefixed names anywhere outside the prose fields. `bare`: every whole string value
+  // there, because the index also links a bare id in a reference field (`component: session-row`).
+  const structured = scan(false);
+  const bare = new Set<string>();
+  const walk = (node: unknown, depth: number): void => {
+    if (typeof node === 'string') {
+      if (node.length <= 120) bare.add(node);
+    } else if (node && typeof node === 'object' && depth < 8) {
+      for (const [key, value] of Array.isArray(node) ? node.entries() : Object.entries(node)) {
+        if (typeof key === 'string' && (PROSE_FIELDS.has(key) || key === 'anchors' || key === 'referencedFrom')) continue;
+        walk(value, depth + 1);
+      }
+    }
+  };
+  walk(data, 0);
+  // `prose`: the prose fields alone (a JSON of only them, at the top level of the entry).
+  const only: Record<string, unknown> = {};
+  for (const key of PROSE_FIELDS) if (key in (data as Record<string, unknown>)) only[key] = (data as Record<string, unknown>)[key];
+  const prose = new Set(JSON.stringify(only).match(REFERENCE_PATTERN) ?? []);
+  const out: Mentions = { structured, prose, bare };
+  mentionCache.set(data, out);
+  return out;
+}
+
+/**
+ * True when the index's edge `from -> to` rests only on a mention in `from`'s
+ * description, traps or checks: `to` is named there and in no structured
+ * field of the same entry. An edge the entry's own data does not explain at
+ * all (it came from a merged contributor or a structural rule) is kept.
+ */
+export function isProseOnlyEdge(from: SymbolEntry | null | undefined, to: string): boolean {
+  if (!from?.data) return false;
+  const m = mentionsOf(from.data);
+  return m.prose.has(to) && !m.structured.has(to) && !m.bare.has(to.slice(1));
+}
+
 // ── Builder ──────────────────────────────────────────────────────────────────
 
 function toRootRelative(rootDir: string, file: string): string | null {
@@ -349,8 +413,14 @@ export function buildLedgerSlice(
   }
 
   // ── Recorded edges (the index, untouched) ──
-  const recordedDirect = entry ? getReferencesTo(ctx.index, entry.symbol) : [];
-  const recordedDepends = entry ? getReferencesFrom(ctx.index, entry.symbol) : [];
+  // Structured fields only: a symbol named in a description, a trap or a check is not an edge.
+  const refsTo = (symbol: string): SymbolEntry[] => getReferencesTo(ctx.index, symbol).filter((r) => !isProseOnlyEdge(r, symbol));
+  const refsFrom = (symbol: string): SymbolEntry[] => {
+    const from = getSymbol(ctx.index, symbol);
+    return getReferencesFrom(ctx.index, symbol).filter((r) => !isProseOnlyEdge(from, r.symbol));
+  };
+  const recordedDirect = entry ? refsTo(entry.symbol) : [];
+  const recordedDepends = entry ? refsFrom(entry.symbol) : [];
   const hasRecorded = recordedDirect.length + recordedDepends.length > 0;
 
   // ── Derived edges ──
@@ -446,7 +516,7 @@ export function buildLedgerSlice(
     const next: string[] = [];
     for (const s of frontier) {
       const dependents = [
-        ...getReferencesTo(ctx.index, s).map((r) => r.symbol),
+        ...refsTo(s).map((r) => r.symbol),
         ...(graph ? graph.dependentsOf(s).filter((d) => !d.startsWith('scope:')) : []),
       ];
       for (const d of dependents) {
@@ -511,7 +581,7 @@ export function buildLedgerSlice(
   const viaOwner: string[] = [];
   if (file) {
     for (const owner of ownerEntries) {
-      viaOwner.push(...getReferencesFrom(ctx.index, owner.symbol).map((r) => r.symbol));
+      viaOwner.push(...refsFrom(owner.symbol).map((r) => r.symbol));
       if (graph) viaOwner.push(...graph.dependenciesOf(owner.symbol));
     }
   }
@@ -552,7 +622,7 @@ export function buildLedgerSlice(
     secondHop: for (const near of [...tried]) {
       const next = [
         ...(graph ? graph.dependenciesOf(near) : []),
-        ...getReferencesFrom(ctx.index, near).map((r) => r.symbol),
+        ...refsFrom(near).map((r) => r.symbol),
       ];
       for (const symbol of next) {
         if (full() || examined >= LEDGER_SECOND_HOP_CANDIDATES) break secondHop;

@@ -259,8 +259,12 @@ describe('the map file', () => {
       ['flow-no-situation', '$bare', 'src/.purpose'],
       ['refusal-no-gate', '^ghost', 'src/profile-store.ts'],
       ['refusal-no-gate', 'http:GET /open', 'portal.yaml'],
+      ['tag-invalid', 'tests/profile.test.ts:7', 'tests/profile.test.ts'],
+      ['tag-invalid', 'tests/profile.test.ts:8', 'tests/profile.test.ts'],
     ]);
-    expect(map.stats.worklist).toEqual({ 'flow-no-situation': 1, 'refusal-no-gate': 2 });
+    expect(map.stats.worklist).toEqual({ 'flow-no-situation': 1, 'refusal-no-gate': 2, 'tag-invalid': 2 });
+    // No import scan was handed in: the one untagged file cannot be judged, and is not listed.
+    expect(map.prune).toMatchObject({ total: 0, untagged: 1, held: { named: 0, onlyCheck: 0, noImports: 0, importsNotKnown: 1, helper: 0, partlyTagged: 0 } });
     expect(JSON.stringify(map)).not.toMatch(/\b(covered|safe|complete)\b/);
   });
 
@@ -288,12 +292,89 @@ describe('the map file', () => {
       ['a worklist file outside the root', (m) => { m.worklist[0].file = '../../x'; }],
       ['counts that are not numbers', (m) => { m.stats.obligations.total = 'many'; }],
       ['a role nobody derives', (m) => { m.checks.byFile['tests/keeps.test.ts'].role = 'proves'; }],
+      ['a prune list that is not an object', (m) => { m.prune = 'none'; }],
+      ['a prune candidate outside the root', (m) => { m.prune.candidates = [{ file: '../x.test.ts', reason: 'untagged', signal: false, why: 'x', lost: [] }]; }],
+      ['a prune reason nobody derives', (m) => { m.prune.candidates = [{ file: 'tests/x.test.ts', reason: 'safe-to-delete', signal: false, why: 'x', lost: [] }]; }],
+      ['a prune twin outside the root', (m) => { m.prune.candidates = [{ file: 'tests/x.test.ts', reason: 'duplicate', signal: false, why: 'x', lost: [], twins: ['/etc/passwd'] }]; }],
+      ['prune counts that are not numbers', (m) => { m.prune.held.onlyCheck = 'some'; }],
     ];
     for (const [name, change] of bad) expect(tamper(change), name).toBeNull();
+    // A map written before the prune list existed is still read: its reader builds again when it needs the list.
+    expect(tamper((m) => { delete m.prune; })).not.toBeNull();
     fs.writeFileSync(file, '{not json');
     expect(readMapFile(root)).toBeNull();
     expect(isMapFile(null)).toBe(false);
     expect(isMapFile([])).toBe(false);
+  });
+
+  it('lists what a tag cannot fix: files nobody owns by folder, and prune candidates for a person', async () => {
+    write('.purpose', 'name: root\ncomponents:\n  cart:\n    description: The cart.\n    path: src/cart.ts\n    checks:\n      - "npx vitest run tests/named.test.ts"\n');
+    write('pkg/.purpose', 'name: pkg\ncomponents:\n  loose:\n    description: Names no file.\n');
+    write('src/cart.ts', 'export const cart = 1;\n');
+    write('src/unowned-a.ts', 'export const a = 1;\n');
+    write('src/unowned-b.ts', 'export const b = 1;\n');
+    write('pkg/one.ts', 'export const one = 1;\n');
+    write('pkg/deep/two.ts', 'export const two = 2;\n');
+    write('tests/tagged.test.ts', `// ${AT}covers #cart:round-trip seen record\nit('stores', () => {});\n`);
+    write('tests/guarded.test.ts', "it('x', () => {});\n");
+    write('tests/sole.test.ts', "it('x', () => {});\n");
+    write('tests/named.test.ts', "it('x', () => {});\n");
+    write('tests/scripted.test.ts', "it('x', () => {});\n");
+    write('tests/skipped.test.ts', "it.skip('x', () => {});\n");
+    write('package.json', JSON.stringify({ scripts: { smoke: 'node --test tests/scripted.test.ts' } }));
+    const aggregation = await aggregateFromDirectory(root);
+    const map = buildWorkMap({
+      rootDir: root,
+      symbols: aggregation.symbols,
+      purposeFiles: aggregation.purposeFiles,
+      files: listFiles(),
+      isTest,
+      isFixture,
+      imports: {
+        'tests/guarded.test.ts': ['src/cart.ts'],
+        'tests/sole.test.ts': ['src/unowned-a.ts'],
+        'tests/named.test.ts': ['src/cart.ts'],
+        'tests/scripted.test.ts': ['src/cart.ts'],
+        'tests/skipped.test.ts': ['src/unowned-a.ts'],
+      },
+    }).map;
+
+    expect(map.prune?.candidates.map((c) => [c.file, c.reason, c.signal])).toEqual([
+      ['tests/guarded.test.ts', 'untagged', false],
+      ['tests/skipped.test.ts', 'all-skipped', true],
+    ]);
+    // named by a checks command, named by a package script, the only check on a file nobody owns
+    expect(map.prune?.held).toEqual({ named: 2, onlyCheck: 1, noImports: 0, importsNotKnown: 0, helper: 0, partlyTagged: 0 });
+    expect(map.prune?.untagged).toBe(5);
+
+    const items = map.worklist.map((w) => [w.kind, w.target, w.file, w.role]);
+    expect(items).toEqual([
+      ['prune-candidate', 'tests/guarded.test.ts', 'tests/guarded.test.ts', 'tester'],
+      ['prune-candidate', 'tests/skipped.test.ts', 'tests/skipped.test.ts', 'tester'],
+      // the two files under the root ledger, and the two under pkg's, are one item per ledger folder
+      ['file-no-owner', '.', '.purpose', 'builder'],
+      ['file-no-owner', 'pkg', 'pkg/.purpose', 'builder'],
+    ]);
+    expect(map.stats.worklist).toEqual({ 'prune-candidate': 2, 'file-no-owner': 2 });
+    const root_ = map.worklist.find((w) => w.id === 'file-no-owner:.');
+    expect(root_?.why).toContain('2 source files under this folder are named by no component (unowned-a.ts, unowned-b.ts)');
+    for (const w of map.worklist.filter((x) => x.kind === 'prune-candidate')) expect(w.why.startsWith('Candidate for a person to judge')).toBe(true);
+    expect(JSON.stringify(map)).not.toMatch(/\b(covered|safe|complete)\b/);
+  });
+
+  it('groups source files with no .purpose above them by top-level folder', async () => {
+    for (const f of ['a/x/one.ts', 'a/y/two.ts', 'a/y/z/three.ts', 'b/four.ts', 'five.ts']) write(f, 'export const v = 1;\n');
+    // Hook scripts Paradigm installed are generated, not the project's source: never listed.
+    for (const f of ['.claude/hooks/paradigm-stop.sh', '.cursor/hooks/paradigm-team-gate.sh']) write(f, '#!/bin/sh\n');
+    const map = await build();
+    expect(map.worklist.map((w) => [w.kind, w.target, w.file])).toEqual([
+      ['file-no-owner', '.', undefined],
+      ['file-no-owner', 'a', undefined],
+      ['file-no-owner', 'b', undefined],
+    ]);
+    expect(map.stats.files).toBe(5);
+    expect(map.worklist[1].why).toContain('3 source files');
+    expect(map.worklist[1].why).toContain('No .purpose is above them');
   });
 
   it('does not read a map that is a symbolic link', async () => {

@@ -16,7 +16,12 @@
  *   f/<path>.b        one entry per source file that has something to say,
  *                     at the file's own root-relative path. Line 1 is the
  *                     meta line (`brief-entry 1 kind=… chars=N …`, fixed words
- *                     and integers), line 2 the complete PreToolUse hook JSON.
+ *                     and integers), line 2 the complete PreToolUse hook JSON,
+ *                     line 3 (9.0 slice 4.2, only when there is something)
+ *                     `items <json>`: the traps and checks the text shows and
+ *                     the file's obligations with their keys, which the start
+ *                     brief turns into checklist items. Read by node only:
+ *                     the hook reads two lines.
  *   symbols.tsv       `<#component>\t<file>` for the start brief, read by node only.
  *   .gitignore        `*`
  *
@@ -50,7 +55,7 @@ import * as path from 'path';
 import { loadImportEdges } from './import-edges-store.js';
 import { listProjectFiles } from './project-files.js';
 import { isTestPath } from './test-path.js';
-import { buildBrief, briefMetaLine, type LedgerPushMeta } from './brief.js';
+import { buildBrief, briefMetaLine, type BriefItemData, type LedgerPushMeta } from './brief.js';
 import type { LedgerSliceContext } from './ledger-slice.js';
 import { log } from './mcp-logger.js';
 
@@ -63,6 +68,8 @@ const ENTRY_SUFFIX = '.b';
 const ENTRY_FIRST_WORDS = `brief-entry ${BRIEF_INDEX_VERSION}`;
 export const BRIEF_HOOK_PREFIX = '{"hookSpecificOutput":{"hookEventName":"PreToolUse","additionalContext":"';
 export const BRIEF_HOOK_SUFFIX = '"}}';
+const ITEMS_WORD = 'items ';
+const ITEMS_LINE_MAX = 64 * 1024;
 
 /**
  * A path the index may hold: the characters the renderer shows as a plain
@@ -212,7 +219,8 @@ export function compileBriefIndex(ctx: LedgerSliceContext, opts: CompileBriefInd
     // What to keep first when the index is capped: own traps and checks, then a dependency's traps, then edges, then the one-liner.
     const rank = kind === 'none' ? 3 : meta.traps + meta.checks > 0 ? 0 : meta.depTraps > 0 ? 1 : 2;
     const owners = meta.owner === 'explicit' ? (slice.owners ?? [slice.symbol]) : [];
-    pending.push({ rel, kind, rank, content: `${entryMetaLine(kind, meta)}\n${briefHookLine(brief.text)}\n`, owners });
+    const items = brief.items.traps.length + brief.items.obligations.length + brief.items.checks.length > 0 ? `${ITEMS_WORD}${JSON.stringify(brief.items)}\n` : '';
+    pending.push({ rel, kind, rank, content: `${entryMetaLine(kind, meta)}\n${briefHookLine(brief.text)}\n${items}`, owners });
   }
   let truncated = 0;
   let kept = pending;
@@ -351,13 +359,46 @@ export interface BriefEntry {
   json: string;
   /** The brief text itself. */
   text: string;
+  /** The entry's item material (line 3), or empty lists when it has none or the line is not in the stored shape. */
+  items: BriefItemData;
+}
+
+const str = (v: unknown, max: number): string | null => (typeof v === 'string' && v.length > 0 && v.length <= max ? v : null);
+
+/** Line 3 of an entry, read strictly: strings of bounded length, lists of bounded size. Anything else is dropped. */
+function readItems(line: string | undefined): BriefItemData {
+  const out: BriefItemData = { traps: [], obligations: [], total: 0, checks: [] };
+  if (!line?.startsWith(ITEMS_WORD) || line.length > ITEMS_LINE_MAX) return out;
+  try {
+    const raw = JSON.parse(line.slice(ITEMS_WORD.length)) as Record<string, unknown>;
+    for (const t of Array.isArray(raw.traps) ? raw.traps.slice(0, 12) : []) {
+      const text = str((t as Record<string, unknown>)?.text, 500);
+      const from = str((t as Record<string, unknown>)?.from, 160);
+      if (text) out.traps.push({ ...(from ? { from } : {}), text });
+    }
+    for (const o of Array.isArray(raw.obligations) ? raw.obligations.slice(0, 20) : []) {
+      const key = str((o as Record<string, unknown>)?.key, 400);
+      const text = str((o as Record<string, unknown>)?.text, 400);
+      const mediums = (Array.isArray((o as Record<string, unknown>)?.mediums) ? ((o as Record<string, unknown>).mediums as unknown[]) : [])
+        .filter((m): m is string => typeof m === 'string' && /^[a-z]{1,16}$/.test(m)).slice(0, 8);
+      if (key && text) out.obligations.push({ key, text, ...(mediums.length > 0 ? { mediums } : {}) });
+    }
+    for (const c of Array.isArray(raw.checks) ? raw.checks.slice(0, 5) : []) {
+      const check = str(c, 200);
+      if (check) out.checks.push(check);
+    }
+    out.total = Math.max(out.obligations.length, Math.min(Math.trunc(Number(raw.total)) || 0, 100_000));
+  } catch {
+    // not the stored shape: no items
+  }
+  return out;
 }
 
 /** One stored entry, checked the way the hook checks it. Null when absent or not in the stored shape. */
 export function readBriefEntry(rootDir: string, rel: string): BriefEntry | null {
   if (!isBriefPath(rel)) return null;
   try {
-    const [meta, json] = fs.readFileSync(entryPath(rootDir, rel), 'utf8').split('\n');
+    const [meta, json, third] = fs.readFileSync(entryPath(rootDir, rel), 'utf8').split('\n');
     if (!meta?.startsWith(`${ENTRY_FIRST_WORDS} kind=`) || !/^[a-z0-9=+ -]+$/.test(meta)) return null;
     if (!json?.startsWith(BRIEF_HOOK_PREFIX) || !json.endsWith(BRIEF_HOOK_SUFFIX)) return null;
     if (json.slice(BRIEF_HOOK_PREFIX.length, -BRIEF_HOOK_SUFFIX.length).includes('"')) return null;
@@ -365,7 +406,7 @@ export function readBriefEntry(rootDir: string, rel: string): BriefEntry | null 
     if (!kind) return null;
     const text = (JSON.parse(json) as { hookSpecificOutput: { additionalContext: string } }).hookSpecificOutput.additionalContext;
     if (typeof text !== 'string') return null;
-    return { kind, chars: text.length, meta, json, text };
+    return { kind, chars: text.length, meta, json, text, items: readItems(third) };
   } catch {
     return null;
   }

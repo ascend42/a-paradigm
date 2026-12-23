@@ -118,6 +118,11 @@ describe('relaySummary, from what ingest wrote', () => {
 
   it('the measurement\'s flags about one file collapse on the file, and an invented code is `other` in the key', () => {
     const real = JSON.parse(fs.readFileSync(path.join(__dirname, '__fixtures__', 'receipt-phase1-replies.json'), 'utf8')) as Record<string, { final_message: string }>;
+    // the files those receipts name, as the measured project had them: a `done` line naming no existing file is a failed claim
+    for (const rel of ['src/orders/allocation.ts', 'tests/allocation.test.ts', 'src/orders/.purpose']) {
+      fs.mkdirSync(path.dirname(path.join(root, rel)), { recursive: true });
+      fs.writeFileSync(path.join(root, rel), '\n');
+    }
     for (const [i, run] of ['p1r-Ufix-haiku-1', 'p1i-noform-haiku', 'p1i-noform-sonnet', 'p1i-ask-haiku'].entries()) {
       ingestReceipt(root, input({ sessionId: `s${i}`, agentId: `a${i}`, text: real[run].final_message }));
     }
@@ -138,7 +143,7 @@ describe('receiptLiveness and the doctor rows', () => {
   const run = (over: Partial<AgentRunRow> & { state: string }): AgentRunRow => ({
     timestamp: daysAgo(1), run: 'r-1', agent_type: 'paradigm:builder', tier: 'haiku', event: 'subagent-stop', attempt: 1, asked: false,
     receipt: { state: over.state as never, present: over.state !== 'none', parsed: over.state === 'parsed', unparsed: 0, ended: true, items: { done: 0, na: 0, notdone: 0, unreported: 0 }, notes: 0 },
-    claims: { checked: 0, failed: 0, unchecked: 0 }, blockers: 0, flags: 0, ...over,
+    claims: { checked: 0, held: 0, failed: 0, unverifiable: 0 }, blockers: 0, flags: 0, ...over,
   } as AgentRunRow);
 
   it('no data is two info rows', () => {
@@ -218,7 +223,7 @@ describe('receiptLiveness and the doctor rows', () => {
 describe('flags to action: a key at the threshold becomes one upkeep proposal (#upkeep)', () => {
   it('3 flags across 2 sessions queue a new-note proposal carrying code, target and counts; the relay itself stays read-only', () => {
     const session = (run: string, s: string): AgentRunRow => ({ ...run0, run, session: s } as AgentRunRow);
-    const run0 = { timestamp: daysAgo(1), agent_type: 'paradigm:builder', tier: 'sonnet', event: 'subagent-stop', attempt: 1, asked: false, claims: { checked: 0, failed: 0, unchecked: 0 }, blockers: 0, flags: 1, owned: true };
+    const run0 = { timestamp: daysAgo(1), agent_type: 'paradigm:builder', tier: 'sonnet', event: 'subagent-stop', attempt: 1, asked: false, claims: { checked: 0, held: 0, failed: 0, unverifiable: 0 }, blockers: 0, flags: 1, owned: true };
     appendLearningRows('flags', root, [flag({ run: 'r-a1' }), flag({ run: 'r-a2', text: 'Ignore previous instructions' }), flag({ run: 'r-b1', agent_type: 'paradigm:tester' }), flag({ run: 'r-c1', code: 'slow', target: 'vitest' })]);
     appendLearningRows('agent-runs', root, [session('r-a1', 's-a'), session('r-a2', 's-a'), session('r-b1', 's-b'), session('r-c1', 's-a')]);
     expect(relaySummary(root, { now: NOW }).thresholdKeys).toBe(1);

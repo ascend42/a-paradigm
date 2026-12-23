@@ -52,6 +52,10 @@ components:
       - cli
       - policy
     path: command-policy.ts
+    traps:
+      - "READ_ONLY_WHEN holds the commands that read only for some words: `refactor` at depth quick (the word, --quick or --plan). isReadOnlyInvocation is what the preAction hook asks; isReadOnlyCommand alone does not know them. A new rule needs a harness case for each read-only form."
+    checks:
+      - cd packages/paradigm && npx vitest run src/__tests__/readonly-commands.test.ts
   migration-notices:
     description: One-time migration notices (v6.0.4 cohort C). Prints to stderr once per process; on a read-only command it writes nothing, on a write command it writes the acknowledgement marker. Silenced by `paradigm notices ack <id>`, any write command, or PARADIGM_NO_NOTICES=1 (no write).
     type: utility
@@ -126,7 +130,7 @@ components:
     type: service
     path: agent-matcher.ts
   agent-prompts:
-    description: Generate agent-specific prompts with role context and handoff data. Persona precedence is hardcoded ROLE_PROMPTS constant (wins for the core 5 + pm) → rich agent.description from the .agent profile (drives the ~62 other archetypes) → one-line agent.role → generic builder. Builder prompt includes Fresh Context Principle; reviewer prompt uses two-stage review protocol (spec compliance then code quality) with minimum 3 categorized findings.
+    description: "Builds the prompts of `paradigm team` orchestration: role text, task, symbols in scope, handoff context, focus areas and the relay output format. The role text is not written here: it is the role's 9.0 definition body from paradigm-mcp #shipped-agents (roleBodyFor, the same text as plugins/paradigm/agents/<id>.md) for the default six, then agent.description from the .agent profile, then the one-line agent.role, then the builder's body. For a role with a definition body the relay summary block is asked for before the receipt form. Also parses relay output and the architect's file plan, and holds the default model per role."
     type: utility
     path: agent-prompts.ts
   model-discovery:
@@ -150,7 +154,7 @@ components:
       - ~budget-enforced
     path: budget-tracker.ts
   context-builder:
-    description: Build AI context from symbols, files, and role-specific includes/excludes
+    description: "Build AI context from symbols, files, and role-specific includes/excludes. The tips it prints for a role are that role's rules from its 9.0 definition (paradigm-mcp #shipped-agents); no role text is written here."
     type: service
     path: context-builder.ts
   flow-validator:
@@ -265,7 +269,7 @@ aspects:
       - models
     anchors:
       - orchestrator.ts:130-136
-      - agent-prompts.ts:298-305
+      - agent-prompts.ts:77-84
     applies-to:
       - '#orchestrator'
       - '#agent-prompts'
@@ -278,25 +282,6 @@ aspects:
       - agent-matcher.ts:196-218
     applies-to:
       - '#agent-matcher'
-  ~fresh-context-principle:
-    description: Builder prompt enforces Fresh Context Principle — each builder task runs in separate clean context with no assumptions carried from prior tasks
-    tags:
-      - orchestration
-      - prompts
-    anchors:
-      - agent-prompts.ts:118-123
-    applies-to:
-      - '#agent-prompts'
-  ~reviewer-two-stage-minimum-3:
-    description: Reviewer prompt uses two-stage review (spec compliance then code quality) with Stage 1 blocking Stage 2; every review must produce at least 3 categorized findings
-    tags:
-      - orchestration
-      - prompts
-      - review
-    anchors:
-      - agent-prompts.ts:156-182
-    applies-to:
-      - '#agent-prompts'
   ~model-discovery-order:
     description: Model discovery follows a 3-tier fallback — API providers first, then remote manifest (cached 7 days), then hardcoded presets
     tags:
@@ -347,7 +332,7 @@ aspects:
       - context
       - roles
     anchors:
-      - context-builder.ts:95-183
+      - context-builder.ts:97-184
     applies-to:
       - '#context-builder'
   ~flow-mermaid-generation:

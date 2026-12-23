@@ -239,7 +239,7 @@ describe('step order and versions', () => {
   it('the shipped registry is already in version order, with the follow-ups last', () => {
     const ordered = stepsFor('project').map((s) => s.id);
     expect(ordered).toEqual(migrations.filter((m) => (m.scope ?? 'project') === 'project').map((m) => m.id));
-    expect(ordered.slice(-3)).toEqual(['reindex', 'instruction-files', 'description-over-size']);
+    expect(ordered.slice(-4)).toEqual(['reindex', 'instruction-files', 'description-over-size', 'work-map']);
     // nothing registered for 9.0 yet, and no home step
     expect(migrations.some((m) => m.introducedIn.startsWith('9.'))).toBe(false);
     expect(stepsFor('home')).toEqual([]);
@@ -322,6 +322,75 @@ describe('worklist', () => {
     w(root, '.purpose', 'version: "2.0"\ncomponents:\n  thing:\n    description: short\n    path: a.ts\n');
     const cut = await migrateRoot(root, { status: true });
     expect(cut.worklist.filter((i) => i.kind === 'description-over-size')).toEqual([]);
+  }, 60_000);
+});
+
+describe("the work map's derived kinds on the worklist", () => {
+  // @covers #migrate-worklist:round-trip seen output
+  it('lists flows with no situation, refusals with no gate, invalid tags, prune candidates and files nobody owns, and each clears when its cause does', async () => {
+    const AT = '@';
+    w(root, '.purpose', [
+      'version: "2.0"',
+      'components:',
+      '  cart:',
+      '    description: The cart.',
+      '    path: src/cart.ts',
+      'flows:',
+      '  checkout:',
+      '    description: A person pays.',
+      "    steps: ['#cart']",
+      '',
+    ].join('\n'));
+    w(root, 'src/cart.ts', "export const cart = 1;\nrequireGate('ghost');\n");
+    w(root, 'src/free.ts', 'export const free = 1;\n');
+    w(root, 'tests/cart.test.ts', `// ${AT}covers #cart:round-trip seen record\nit('stores', () => {});\n`);
+    w(root, 'tests/bad.test.ts', `// ${AT}covers #nobody:round-trip seen record\nit('x', () => {});\n`);
+    w(root, 'tests/skipped.test.ts', "it.skip('x', () => {});\n");
+    const before = treeHash(root);
+    const read = await migrateRoot(root, { status: true });
+    expect(treeHash(root)).toEqual(before);
+    const mine = read.worklist.filter((i) => i.step === 'work-map');
+    expect(mine.map((i) => [i.kind, i.target, i.derived])).toEqual([
+      ['flow-no-situation', '$checkout', true],
+      ['refusal-no-gate', '^ghost', true],
+      ['tag-invalid', 'tests/bad.test.ts:1', true],
+      ['prune-candidate', 'tests/skipped.test.ts', true],
+      ['file-no-owner', '.', true],
+    ]);
+    expect(read.report.worklist.byKind).toMatchObject({ 'file-no-owner': 1, 'flow-no-situation': 1, 'prune-candidate': 1, 'refusal-no-gate': 1, 'tag-invalid': 1 });
+    const prune = mine.find((i) => i.kind === 'prune-candidate');
+    expect(prune?.why.startsWith('Candidate for a person to judge')).toBe(true);
+    expect(prune?.why).not.toMatch(/\bsafe\b|covered|complete/i);
+    // never stored: migrate.yaml holds none of them, even after an applying run
+    await migrateRoot(root, { apply: true, noSync: true });
+    const stored = fs.existsSync(path.join(root, '.paradigm/migrate.yaml')) ? fs.readFileSync(path.join(root, '.paradigm/migrate.yaml'), 'utf8') : '';
+    expect(stored).not.toMatch(/prune-candidate|file-no-owner|flow-no-situation|tag-invalid|refusal-no-gate/);
+    // the test files are as they were: nothing acts on a candidate
+    expect(fs.existsSync(path.join(root, 'tests/skipped.test.ts'))).toBe(true);
+
+    // fix each cause: the items are gone on the next read
+    w(root, '.purpose', [
+      'version: "2.0"',
+      'components:',
+      '  cart:',
+      '    description: The cart.',
+      '    path: [src/cart.ts, src/free.ts, a.ts]',
+      'flows:',
+      '  checkout:',
+      '    description: A person pays.',
+      "    steps: ['#cart']",
+      '    situations:',
+      '      - id: paid',
+      '        when: A person pays.',
+      '        expect:',
+      '          - { medium: record, text: One order. }',
+      '',
+    ].join('\n'));
+    w(root, 'src/cart.ts', 'export const cart = 1;\n');
+    fs.rmSync(path.join(root, 'tests/bad.test.ts'));
+    w(root, 'tests/skipped.test.ts', "it('x', () => {});\n");
+    const fixed = await migrateRoot(root, { status: true });
+    expect(fixed.worklist.filter((i) => i.step === 'work-map')).toEqual([]);
   }, 60_000);
 });
 

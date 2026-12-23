@@ -176,7 +176,7 @@ _RECEIPT_FIELD=""
 [ -n "$RECEIPT" ] && _RECEIPT_FIELD=",\"receipt\":\"$RECEIPT\""
 # Why a team agent's return was not credited, when a rule says so (a fixed word).
 _REASON_FIELD=""
-[ "$CREDITED" = "false" ] && case "$REASON" in no-work|open-blocker) _REASON_FIELD=",\"reason\":\"$REASON\"" ;; esac
+[ "$CREDITED" = "false" ] && case "$REASON" in no-work|open-blocker|claim-failed) _REASON_FIELD=",\"reason\":\"$REASON\"" ;; esac
 _pm_learn_append team-funnel "$(printf '{"timestamp":"%s","type":"delegation","source":"delegation-hook","subagent":"%s","credited":%s%s%s%s}' "$TS" "$SUBAGENT" "$CREDITED" "$_RECEIPT_FIELD" "$_REASON_FIELD" "$_SESSION_FIELD")" || true
 
 # What the ingest queued for the coordinator (a blocker, a missing receipt):

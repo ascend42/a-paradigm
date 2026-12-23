@@ -1,0 +1,99 @@
+/**
+ * #brief-role-items: the checklist items each default-roster role is handed
+ * in its start brief (Paradigm 9.0 slice 4.2, spec E1 and E4).
+ *
+ * One small table, read by the brief builder (#brief-start), by the claims
+ * check (#receipt-claims, which judges a `done` line by its item's trace
+ * type) and by whoever generates the agent definitions. It imports nothing:
+ * a definition generator can read it without loading the MCP server.
+ *
+ * An item is one line a small model can answer with a status word and a piece
+ * of evidence. Its id is `c<n>`, unique within the role. Its `trace` says what
+ * the evidence can be held to:
+ *
+ *   command    the evidence names a command; the agent's transcript shows whether it ran
+ *   file       the evidence names `path:line`; the file exists and has that line
+ *   diff       the evidence names files; each exists and was changed in this run
+ *   no-source  the claim is that no source file was written; the run's write log says
+ *   purpose    the evidence names a `.purpose`; it is among the changed files
+ *   claim      not checkable; counted as unverifiable
+ *
+ * At most 7 items a role (spec E1). The independence rule holds here: the
+ * builder is not asked for the checks that prove its own work, and the tester
+ * is handed obligations, not a list of test targets.
+ */
+
+export type BriefItemTrace = 'command' | 'file' | 'diff' | 'no-source' | 'purpose' | 'claim';
+
+export interface RoleItem {
+  /** `c1`..`c7`. */
+  id: string;
+  trace: BriefItemTrace;
+  /** One line, at most 90 characters, with no quote and no backslash. A status that is not `done` needs no rule here: the form says notdone. */
+  text: string;
+}
+
+/** The six default-roster roles (spec E2). */
+export const BRIEF_ROLES = ['builder', 'tester', 'reviewer', 'security', 'designer', 'architect'] as const;
+export type BriefRole = (typeof BRIEF_ROLES)[number];
+
+export const ROLE_ITEMS: Readonly<Record<BriefRole, readonly RoleItem[]>> = Object.freeze({
+  builder: [
+    { id: 'c1', trace: 'diff', text: 'Changed only the task files, or list the others and why. Evidence: the files changed.' },
+    { id: 'c2', trace: 'purpose', text: 'Updated the covering .purpose if behaviour changed. Evidence: its path.' },
+    { id: 'c3', trace: 'command', text: 'Ran the checks shown above. Evidence: the command and its exit status.' },
+  ],
+  tester: [
+    { id: 'c1', trace: 'command', text: 'Ran each named check. Evidence: the command and its exit status.' },
+    { id: 'c2', trace: 'file', text: 'Each obligation has a check carrying its @covers tag, or say why not. Evidence: file:line.' },
+    { id: 'c3', trace: 'no-source', text: 'Changed test files only.' },
+  ],
+  reviewer: [
+    { id: 'c1', trace: 'file', text: 'Read the diff of every task file. Evidence: file:line of each finding, or none found.' },
+    { id: 'c2', trace: 'claim', text: 'Held the previous receipt against the diff: name each done item it does not support.' },
+    { id: 'c3', trace: 'no-source', text: 'Changed no file.' },
+  ],
+  security: [
+    { id: 'c1', trace: 'file', text: 'Each gate, role check or secret the change touches. Evidence: file:line, or none touched.' },
+    { id: 'c2', trace: 'file', text: 'Input crossing a boundary is validated before use. Evidence: file:line.' },
+    { id: 'c3', trace: 'no-source', text: 'Changed no file.' },
+  ],
+  designer: [
+    { id: 'c1', trace: 'file', text: 'Used the existing components and tokens; name any new pattern. Evidence: file:line.' },
+    { id: 'c2', trace: 'claim', text: 'Looked at the changed screens as rendered; say how.' },
+    { id: 'c3', trace: 'diff', text: 'Changed only the task files, or list the others and why. Evidence: the files changed.' },
+  ],
+  architect: [
+    { id: 'c1', trace: 'file', text: 'Named the files and symbols the plan changes, each with its owner. Evidence: file:line.' },
+    { id: 'c2', trace: 'claim', text: 'Said what the plan leaves undecided and who decides it.' },
+    { id: 'c3', trace: 'no-source', text: 'Changed no source file.' },
+  ],
+});
+
+/** The roles that write source: a bare path in their evidence is read as "I changed this file". */
+export const WRITING_ROLES: readonly BriefRole[] = Object.freeze(['builder', 'tester', 'designer']);
+
+/** The roster role of an agent type (`paradigm:builder`, `builder`), or null for any other type. */
+export function briefRoleOf(agentType: string): BriefRole | null {
+  const name = agentType.replace(/^paradigm:/, '');
+  return (BRIEF_ROLES as readonly string[]).includes(name) ? (name as BriefRole) : null;
+}
+
+/** The items of an agent type: its role's, or none for a type off the default roster. */
+export function roleItemsFor(agentType: string): readonly RoleItem[] {
+  const role = briefRoleOf(agentType);
+  return role ? ROLE_ITEMS[role] : [];
+}
+
+/**
+ * The status choices an item line prints (run 3: 8 of 39 Haiku receipts left
+ * the status word off a bare `item c1` line). One constant, so every form
+ * printed by code and every generated definition shows the same line.
+ */
+export const ITEM_STATUS_CHOICES = '<done | na | notdone>';
+export const ITEM_EVIDENCE_SLOT = '<evidence or reason>';
+
+/** `item c1 <done | na | notdone> <evidence or reason>` */
+export function itemFormLine(id: string): string {
+  return `item ${id} ${ITEM_STATUS_CHOICES} ${ITEM_EVIDENCE_SLOT}`;
+}

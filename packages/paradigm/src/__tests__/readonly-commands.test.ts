@@ -21,7 +21,7 @@ import * as path from 'path';
 import * as crypto from 'crypto';
 import { execFile, execFileSync } from 'child_process';
 import { createRequire } from 'module';
-import { READ_ONLY_COMMANDS } from '../core/command-policy.js';
+import { READ_ONLY_COMMANDS, READ_ONLY_WHEN } from '../core/command-policy.js';
 
 const PKG_DIR = path.resolve(__dirname, '..', '..');
 const ENTRY = path.join(PKG_DIR, 'src', 'index.ts');
@@ -83,6 +83,20 @@ const READ_ONLY_CASES: Case[] = [
   { argv: ['relay'] },
   { argv: ['relay', '--json'] },
   { argv: ['relay', '--days', '7'] },
+  { argv: ['situation', 'list'] },
+  { argv: ['situation', 'list', '--assumed', '--json'] },
+  // `refactor` reads only at depth quick (READ_ONLY_WHEN); the other depths do not run yet and are not listed.
+  // The cases below start the real CLI:
+  // @covers $paradigm-refactor:quick-writes-nothing via cli:refactor
+  { argv: ['refactor', 'quick'], as: 'refactor quick' },
+  { argv: ['refactor', 'project', 'quick', '--json'], as: 'refactor quick' },
+  { argv: ['refactor', 'quick', 'tests'], as: 'refactor quick' },
+  { argv: ['refactor', '--plan', 'ledger'], as: 'refactor quick' },
+  { argv: ['refactor', 'src', 'quick'], as: 'refactor quick' },
+  { argv: ['refactor', '#thing', 'quick', '--json'], as: 'refactor quick' },
+  { argv: ['refactor', '../outside', 'quick'], as: 'refactor quick' }, // refused: exit 1
+  { argv: ['internal', 'map', '--untagged', '--for', '#thing'] },
+  { argv: ['internal', 'map', '--untagged', '--json'] },
 ];
 
 function w(p: string, content: string): void {
@@ -192,6 +206,19 @@ describe('read-only command policy', () => {
       return words.every((word, i) => c.argv[i] === word);
     })));
     for (const p of READ_ONLY_COMMANDS) expect(covered.has(p), `no harness case for "${p}"`).toBe(true);
+  });
+
+  // @covers #command-policy:round-trip seen file
+  it('every READ_ONLY_WHEN command has a harness case for its read-only form, and the rule reads the words', () => {
+    for (const p of Object.keys(READ_ONLY_WHEN)) expect(READ_ONLY_CASES.some((c) => c.argv[0] === p), `no harness case for "${p}"`).toBe(true);
+    const rule = READ_ONLY_WHEN.refactor;
+    expect(rule(['tests', 'quick'], {})).toBe(true);
+    expect(rule(['QUICK'], {})).toBe(true);
+    expect(rule([], { plan: true })).toBe(true);
+    expect(rule([], { quick: true })).toBe(true);
+    expect(rule(['tests'], {})).toBe(false);
+    expect(rule(['deep'], { deep: true })).toBe(false);
+    expect(rule(['quickly'], {})).toBe(false);
   });
 
   for (const c of READ_ONLY_CASES) {

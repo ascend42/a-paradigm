@@ -285,10 +285,33 @@ export {
   kebabName,
   kebabFileName,
   isMapSourceFile,
+  isInstalledHookScript,
   isMapFile,
   readMapFile,
   writeMapFile,
 } from './work-map.js';
+export {
+  derivePruneCandidates,
+  scanTestSignals,
+  readTestSignal,
+  isAllSkipped,
+  symbolOfObligationKey,
+  PRUNE_SIGNALS,
+  MAP_PRUNE_CAP,
+  TEST_SIGNAL_MAX_FILE_BYTES,
+  TEST_SIGNAL_LINE_MAX,
+} from './prune-candidates.js';
+export type {
+  PruneCandidate,
+  PruneReason,
+  PruneResult,
+  PruneHeld,
+  PruneInput,
+  TestFileSignal,
+  TestSignalScan,
+} from './prune-candidates.js';
+export { parseCheckCommand, CHECK_COMMAND_MAX, CHECK_COMMAND_WORDS } from './check-commands.js';
+export type { ParsedCheckCommand, CheckCommandScript } from './check-commands.js';
 export type {
   MapFile,
   MapOwner,

@@ -3,6 +3,8 @@
  */
 
 import type { AgentModel } from '../../core/agent-provider.js';
+// Relative-path import into bundled paradigm-mcp source (same pattern as core/task-bridge.ts).
+import { rolePurposeFor } from '../../../../paradigm-mcp/src/utils/shipped-agents.js';
 
 // ============================================================================
 // Model Discovery Types
@@ -226,14 +228,17 @@ export interface Handoff {
   acceptance_note?: string;
 }
 
+/** A role's one-sentence purpose, from its 9.0 definition (#shipped-agents): the role text is not copied here. */
+function purposeOf(id: string): string {
+  return rolePurposeFor(id) ?? `${id} agent`;
+}
+
 // Default agent definitions with facet configuration
 export const DEFAULT_AGENTS: Record<string, Omit<AgentDefinition, 'name'>> = {
   architect: {
-    role: `You design system architecture, write specifications, and plan features.
-You do NOT write implementation code - that's the Builder's job.
-When your spec is ready, hand off to Builder with 'paradigm team handoff --to builder'.`,
+    role: purposeOf('architect'),
     focus: {
-      reads: ['@features', '$flows', 'specs/*.md', 'health.yaml'],
+      reads: ['@features', '$flows', 'specs/*.md'],
       writes: ['specs/*.md', '.purpose'],
     },
     triggers: [
@@ -248,9 +253,7 @@ When your spec is ready, hand off to Builder with 'paradigm team handoff --to bu
     },
   },
   builder: {
-    role: `You implement code based on specifications from the Architect.
-Follow the spec exactly. If spec is unclear, hand back to Architect.
-When implementation is ready, hand off to Reviewer with 'paradigm team handoff --to reviewer'.`,
+    role: purposeOf('builder'),
     focus: {
       reads: ['#components', 'specs/*.md', 'src/**', 'tests/**'],
       writes: ['src/**', 'tests/**'],
@@ -267,10 +270,7 @@ When implementation is ready, hand off to Reviewer with 'paradigm team handoff -
     },
   },
   reviewer: {
-    role: `You review code for correctness, security, and adherence to specs.
-Check all ^gate requirements are met.
-Approve or request changes. Do NOT implement fixes yourself.
-Hand back to Builder for fixes, or to Tester when approved.`,
+    role: purposeOf('reviewer'),
     focus: {
       reads: ['^gates', '!signals', 'portal.yaml', 'src/**', 'specs/*.md'],
       writes: ['reviews/*.md'],
@@ -287,12 +287,10 @@ Hand back to Builder for fixes, or to Tester when approved.`,
     },
   },
   tester: {
-    role: `You verify implementations work correctly.
-Run tests, check portal validations, verify health status.
-Report issues back to Builder. Update health.yaml when verified.`,
+    role: purposeOf('tester'),
     focus: {
-      reads: ['tests/**', 'portal.yaml', 'health.yaml', '#components'],
-      writes: ['tests/**', 'health.yaml'],
+      reads: ['tests/**', 'portal.yaml', '#components'],
+      writes: ['tests/**'],
     },
     triggers: [
       { type: 'keyword', match: ['test', 'verify', 'qa', 'validate'] },
@@ -301,14 +299,12 @@ Report issues back to Builder. Update health.yaml when verified.`,
     handoff_to: ['builder', 'architect'],
     defaultModel: 'haiku',
     context: {
-      include: ['tests/**', 'health.yaml', '{feature}.purpose'],
+      include: ['tests/**', '{feature}.purpose'],
       exclude: ['src/**', 'specs/**', 'node_modules/**'],
     },
   },
   security: {
-    role: `You audit for security issues, especially around ^gates.
-Review auth flows, check for vulnerabilities.
-Flag issues but do NOT implement fixes - hand to Builder for that.`,
+    role: purposeOf('security'),
     focus: {
       reads: ['^gates', '!signals', 'portal.yaml', 'src/**'],
       writes: ['security/*.md'],

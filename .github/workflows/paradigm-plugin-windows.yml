@@ -16,6 +16,12 @@ on:
       - 'packages/paradigm/src/commands/doctor.test.ts'
       - 'packages/paradigm/src/test-shell-utils.ts'
       - 'packages/paradigm/scripts/generate-hooks.mjs'
+      - 'packages/paradigm/scripts/generate-agents.mjs'
+      - 'packages/paradigm/templates/agents/**'
+      - 'packages/paradigm-mcp/src/utils/agent-definition.ts'
+      - 'packages/paradigm-mcp/src/utils/receipt-form.ts'
+      - 'packages/paradigm-mcp/src/utils/brief-role-items.ts'
+      - 'packages/paradigm-mcp/src/utils/generated-agent-definitions.ts'
       - 'packages/paradigm/tests/plugin-mcp-launch.test.ts'
       - 'packages/paradigm/tests/hooks-missing-cli.test.ts'
       - 'packages/paradigm/tests/hooks-severity.test.ts'
@@ -73,6 +79,12 @@ jobs:
       - name: Generated hooks are current
         working-directory: packages/paradigm
         run: node scripts/generate-hooks.mjs --check
+
+      # plugins/paradigm/agents/*.md and generated-agent-definitions.ts are generated from templates/agents/*.agent
+      # and the one body source: a hand edit to either, or a template changed without regenerating, fails here.
+      - name: Generated agent definitions are current
+        working-directory: packages/paradigm
+        run: node scripts/generate-agents.mjs --check
 
       # The suites below load @a-company/premise-core (doctor) and portal-core; same chain as paradigm-ci.yml's warpline job.
       # doctor also reaches the paradigm-mcp loaders, which stamp provenance through mcp-logger (@a-company/paradigm-logger).

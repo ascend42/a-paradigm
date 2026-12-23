@@ -29,7 +29,7 @@ components:
     type: module
     tags: [feature, agent-partners, partners-primitive]
   SyncGlobalCommand:
-    description: "CLI: paradigm agent sync-global — copies the ~67 bundled canonical .agent profiles from <packageRoot>/templates/agents/ into ~/.paradigm/agents/. Default skip-if-exists preserves user customizations; --force overwrites; --dry-run previews. Fixes the frozen-roster problem so npm update + sync-global gets the full team."
+    description: "CLI: paradigm agent sync-global — copies the ~67 bundled canonical .agent profiles from <packageRoot>/templates/agents/ into ~/.paradigm/agents/. Default skip-if-exists preserves user customizations; --force overwrites; --dry-run previews. Fixes the frozen-roster problem so npm update + sync-global gets the full team. Since 9.0 the six default-roster templates (architect, builder, designer, reviewer, security, tester) are 9.0 definitions: under 60 lines, with purpose, judges, observe, writes, rules, tools, paradigm_tools, tier and receipt_checked_by, and without personality, expertise, transferable, behaviors, collaboration, contexts, scopes or configurable. They keep `attention`, which #agent-registry still reads for plan triggers. The other 62 are unchanged."
     type: command
     tags: [feature, agent-identity, cli, university-cli]
 

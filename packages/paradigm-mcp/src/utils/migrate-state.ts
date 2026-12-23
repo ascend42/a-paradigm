@@ -21,7 +21,9 @@
 import * as fs from 'fs';
 import * as path from 'path';
 import * as yaml from 'js-yaml';
+import { aggregateFromDirectory } from '@a-company/premise-core';
 import { ledgerReport } from './ledger-report.js';
+import { computeWorkMap } from './work-map-store.js';
 
 export interface MigrateWorklistItem {
   id: string;
@@ -117,6 +119,33 @@ export async function descriptionOverSizeItems(rootDir: string): Promise<Migrate
   });
 }
 
+/** The step id the work map's derived worklist kinds are listed under. */
+export const WORK_MAP_WORKLIST = 'work-map';
+
+/**
+ * Derived worklist items read from the work map (#work-map, 9.0):
+ * `flow-no-situation`, `refusal-no-gate`, `tag-invalid`, `prune-candidate`
+ * and `file-no-owner` (one per folder). The map is built in memory from the
+ * tree as it is, so an item is gone as soon as its cause is; nothing is
+ * written and `.paradigm/map.json` is not read. A prune candidate is a file
+ * for a person to judge: nothing acts on it.
+ */
+export async function workMapWorklistItems(rootDir: string): Promise<MigrateWorklistItem[]> {
+  const root = path.resolve(rootDir);
+  const aggregation = await aggregateFromDirectory(root);
+  const map = computeWorkMap({ rootDir: root, aggregation });
+  return map.worklist.map((item) => ({ ...item, step: WORK_MAP_WORKLIST, derived: true }));
+}
+
+/** Every derived item this package can compute without the CLI's step registry. A source that fails contributes none. */
+export async function derivedWorklistItems(rootDir: string): Promise<MigrateWorklistItem[]> {
+  const out: MigrateWorklistItem[] = [];
+  for (const derive of [descriptionOverSizeItems, workMapWorklistItems]) {
+    try { out.push(...(await derive(rootDir))); } catch { /* no index to measure: none */ }
+  }
+  return out;
+}
+
 export interface MigrateStatusCache {
   cliVersion: string;
   pending: number;
@@ -190,8 +219,7 @@ export async function readMigrateStatus(rootDir: string, version: string): Promi
   const state = loadMigrationState(rootDir);
   const cache = readMigrateStatusCache(rootDir);
   const stored = storedWorklist(state);
-  let derived: MigrateWorklistItem[] = [];
-  try { derived = await descriptionOverSizeItems(rootDir); } catch { /* no index to measure: none */ }
+  const derived = await derivedWorklistItems(rootDir);
   const fresh = cache !== null && cache.cliVersion === version;
   const pending = fresh ? cache.pending : null;
   return {

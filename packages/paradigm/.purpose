@@ -487,6 +487,10 @@ components:
     description: "What migrate cannot do itself, as { id, kind, target, why, role?, file? }. Derived items come from a step's derive() on every read and are never stored. Items a step emits from apply() are stored in <root>/.paradigm/migrate.yaml (committed) with the step id and dropped as soon as the step's stillNeeded() returns false. `paradigm migrate --worklist` (grouped by kind, --next <n> for a prompt-ready batch, --json) and doctor show the union."
     type: utility
     path: src/commands/migrate/worklist.ts
+    traps:
+      - "The evergreen `work-map` step is worklist only: its derive() lists the work map's kinds (flow-no-situation, refusal-no-gate, tag-invalid, prune-candidate, file-no-owner) built in memory on every read. A prune-candidate item is a file for a person to judge; no step may act on one."
+    checks:
+      - cd packages/paradigm && npx vitest run src/commands/migrate/migrate.test.ts
   migrate-git:
     description: "The git side of a migration: gitState (branch, default branch, dirty tracked files, whether the dirt is only under .paradigm/), createBranch, restoreBranch, isSessionWritten (event logs, the work log, breadcrumbs, hook markers and rebuilt indexes under any .paradigm/), dirtyOnlySessionLogs and sessionLogPaths, and commitFiles for --commit (commits the given files by path, so nothing else in the index goes with them). There is no push."
     type: utility

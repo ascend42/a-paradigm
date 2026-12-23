@@ -26,7 +26,7 @@ import type {
   AgentProjectContext,
 } from '../types/agents.js';
 import type { SkillSummary } from '../types/skills.js';
-import { DEFAULT_PERSONALITIES, DEFAULT_ATTENTION, DEFAULT_COLLABORATION } from '../types/agents.js';
+import { DEFAULT_PERSONALITIES, DEFAULT_ATTENTION, DEFAULT_COLLABORATION, DEFINITION_AGENT_KEYS } from '../types/agents.js';
 
 // ────────────────────────────────────────────────────────
 // Types
@@ -472,6 +472,8 @@ export function updateExpertiseFromLore(
   // Update project context
   const projectName = detectProjectName(rootDir);
   if (projectName) {
+    // A 9.0 definition carries no `contexts`: start one rather than fail.
+    if (!profile.contexts || typeof profile.contexts !== 'object') profile.contexts = {};
     const ctx = profile.contexts[projectName] || { focus: [], sessionsInProject: 0 };
     ctx.lastActive = now;
     ctx.sessionsInProject = (ctx.sessionsInProject || 0) + 1;
@@ -1089,13 +1091,18 @@ function deepMergeProfiles(base: AgentProfile, override: Partial<AgentProfile>):
   if (override.description) merged.description = override.description;
   if (override.version) merged.version = override.version;
 
+  // The 9.0 definition: a project file that sets one of its keys overrides the global profile's.
+  for (const key of DEFINITION_AGENT_KEYS) {
+    if (override[key] !== undefined) (merged as unknown as Record<string, unknown>)[key] = override[key];
+  }
+
   if (override.personality) {
     merged.personality = { ...base.personality, ...override.personality };
   }
 
   // Merge expertise: override entries win for same symbol
   if (override.expertise) {
-    const expertiseMap = new Map(base.expertise.map(e => [e.symbol, e]));
+    const expertiseMap = new Map((base.expertise || []).map(e => [e.symbol, e]));
     for (const entry of override.expertise) {
       expertiseMap.set(entry.symbol, entry);
     }
@@ -1104,7 +1111,7 @@ function deepMergeProfiles(base: AgentProfile, override: Partial<AgentProfile>):
 
   // Merge transferable: override entries win for same id
   if (override.transferable) {
-    const patternMap = new Map(base.transferable.map(p => [p.id, p]));
+    const patternMap = new Map((base.transferable || []).map(p => [p.id, p]));
     for (const pattern of override.transferable) {
       patternMap.set(pattern.id, pattern);
     }
@@ -1113,7 +1120,7 @@ function deepMergeProfiles(base: AgentProfile, override: Partial<AgentProfile>):
 
   // Merge contexts: deep merge per project
   if (override.contexts) {
-    merged.contexts = { ...base.contexts };
+    merged.contexts = { ...(base.contexts || {}) };
     for (const [project, ctx] of Object.entries(override.contexts)) {
       merged.contexts[project] = { ...merged.contexts[project], ...ctx };
     }

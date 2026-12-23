@@ -14,10 +14,12 @@ import {
   buildWorkMap,
   readMapFile,
   writeMapFile,
+  type ImportEdgeFile,
   type MapFile,
   type SymbolEntry,
 } from '@a-company/premise-core';
 import { listProjectFiles } from './project-files.js';
+import { loadImportEdges } from './import-edges-store.js';
 import { isFixturePath, isTestPath } from './test-path.js';
 import { log } from './mcp-logger.js';
 
@@ -31,16 +33,38 @@ export function workMapPath(rootDir: string): string {
   return path.join(path.resolve(rootDir), MAP_FILE);
 }
 
-/** Build the map in memory from the project's files. Reads; writes nothing. */
-export function computeWorkMap(src: WorkMapSource, files?: readonly string[]): MapFile {
+/**
+ * Build the map in memory from the project's files. Reads; writes nothing.
+ *
+ * `edges` says where the imports of test files come from (the prune
+ * candidates need them, #prune-candidates): `'read'` (default) takes the
+ * persisted import scan as it is and goes without when there is none;
+ * `'memory'` scans in memory when none is persisted (the assessment, which
+ * may take seconds); `'none'` never looks. A caller that already holds the
+ * scan passes it as `scan` (null for "there is none").
+ */
+export function computeWorkMap(
+  src: WorkMapSource,
+  files?: readonly string[],
+  opts: { edges?: 'read' | 'memory' | 'none'; scan?: ImportEdgeFile | null } = {},
+): MapFile {
   const root = path.resolve(src.rootDir);
+  const list = files ?? listProjectFiles(root).files;
+  const mode = opts.edges ?? 'read';
+  const scan = opts.scan !== undefined ? opts.scan : mode === 'none' ? null : loadImportEdges(root, { build: mode === 'memory' ? 'memory' : false });
+  let imports: Record<string, readonly string[]> | null = null;
+  if (scan) {
+    imports = {};
+    for (const file of Object.keys(scan.files)) imports[file] = scan.files[file].imports;
+  }
   return buildWorkMap({
     rootDir: root,
     symbols: src.aggregation.symbols,
     purposeFiles: src.aggregation.purposeFiles,
-    files: files ?? listProjectFiles(root).files,
+    files: list,
     isTest: isTestPath,
     isFixture: isFixturePath,
+    imports,
   }).map;
 }
 

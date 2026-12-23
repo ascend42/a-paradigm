@@ -2399,8 +2399,9 @@ _pm_receipt_state() {
   _pm_rsf="$PM_ROOT/.paradigm/.sessions/\${PM_SID:-nosid}.$1.receipt"
   [ -f "$_pm_rsf" ] || return 1
   read -r PM_RS _pm_rsrun _pm_rsasked PM_RS_CREDIT _pm_rswhy _pm_rsx < "$_pm_rsf" 2>/dev/null
-  case "$_pm_rswhy" in no-work|open-blocker) PM_RS_WHY=$_pm_rswhy ;; esac
-  case "$PM_RS" in parsed|unparsed|none|unread) return 0 ;; esac
+  case "$_pm_rswhy" in no-work|open-blocker|claim-failed) PM_RS_WHY=$_pm_rswhy ;; esac
+  # \`incomplete\`: a receipt with no item line read with a status (9.0): not parsed, no credit.
+  case "$PM_RS" in parsed|incomplete|unparsed|none|unread) return 0 ;; esac
   PM_RS=""
   return 1
 }
@@ -2683,6 +2684,80 @@ fi
 # Source shared compliance checks
 . "$SCRIPT_DIR/paradigm-common.sh"
 
+_pm_mark receipt-claims
+# --- Receipt claims (9.0, #receipt-claims) ---
+# Receipt ingest checks what an agent's \`done\` lines can be held to (a named
+# file exists and was changed in the run, a named check file carries the tag)
+# and keeps one line per FAILED claim in .sessions/<session>.claims-failed:
+#   <run> <agent type> <item> <code> <target>
+# every field a token the CLI built; each is checked again here, and the words
+# after "says done and" come from the fixed list below, so nothing an agent
+# wrote is printed. The session holds ONCE for a set of failed claims, at most
+# twice in all (.sessions/<session>.claims-held: one fingerprint per hold); the
+# same set, a third set, a set seen while a background agent is still running
+# (a re-delegation), and work that changed no source are advisory. Severity
+# \`receipt-claims\`: block at strict and balanced, off at minimal and none.
+# Cleared by \`paradigm receipt waive <run> --reason "<why>"\` or by a later
+# clean receipt from the same agent type. Off switch: PARADIGM_RECEIPT_GATE=off.
+_CL_FILE=".paradigm/.sessions/$PM_SID.claims-failed"
+if [ -n "$PM_SID" ] && [ "\${PARADIGM_RECEIPT_GATE:-}" != "off" ] && [ -s "$_CL_FILE" ]; then
+  _CL_SEV=$(_check_severity "receipt-claims" "block")
+  if [ "$_CL_SEV" != "off" ]; then
+    _CL_TEXT=""
+    _CL_SET=""
+    _CL_N=0
+    while read -r _cl_run _cl_type _cl_item _cl_code _cl_target _cl_rest || [ -n "$_cl_run" ]; do
+      [ -z "$_cl_rest" ] || continue
+      case "$_cl_run" in r-[0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f]) ;; *) continue ;; esac
+      case "$_cl_type" in ''|*[!A-Za-z0-9:._-]*) continue ;; esac
+      case "$_cl_item" in ''|*[!a-z0-9._-]*) continue ;; esac
+      case "$_cl_target" in ''|*[!A-Za-z0-9#\\$^!~@._:/-]*) continue ;; esac
+      [ "\${#_cl_type}" -le 80 ] && [ "\${#_cl_item}" -le 24 ] && [ "\${#_cl_target}" -le 40 ] || continue
+      case "$_cl_code" in
+        file-missing) _cl_why='names a file that does not exist' ;;
+        file-unchanged) _cl_why='names a file this run did not change' ;;
+        line-missing) _cl_why='names a line the file does not have' ;;
+        tag-missing) _cl_why='names a check file with no tag for that obligation' ;;
+        command-failed) _cl_why='names a command whose last run in this agent ended in an error' ;;
+        wrote-source) _cl_why='says no source file was changed, and this run wrote one' ;;
+        *) continue ;;
+      esac
+      _CL_N=$((_CL_N + 1))
+      _CL_SET="$_CL_SET$_cl_run $_cl_item $_cl_code|"
+      [ "$_CL_N" -le 5 ] || continue
+      _CL_TEXT="$_CL_TEXT
+  - (receipt) $_cl_type, run $_cl_run: item $_cl_item says done and $_cl_why ($_cl_target).
+    Re-delegate the work, or record why it stands: paradigm receipt waive $_cl_run --reason \\"<why>\\""
+    done < "$_CL_FILE" 2>/dev/null
+    if [ "$_CL_N" -gt 0 ]; then
+      [ "$_CL_N" -gt 5 ] && _CL_TEXT="$_CL_TEXT
+    ... and $((_CL_N - 5)) more failed claim(s): paradigm relay"
+      _CL_FP=$(printf '%s' "$_CL_SET" | cksum 2>/dev/null | tr -cd '0-9')
+      _CL_HELD=".paradigm/.sessions/$PM_SID.claims-held"
+      _CL_HOLDS=0
+      _CL_SEEN=false
+      if [ -f "$_CL_HELD" ]; then
+        while IFS= read -r _cl_l || [ -n "$_cl_l" ]; do
+          _CL_HOLDS=$((_CL_HOLDS + 1))
+          [ "$_cl_l" = "$_CL_FP" ] && _CL_SEEN=true
+        done < "$_CL_HELD" 2>/dev/null
+      fi
+      _CL_RUNNING=false
+      for _cl_f in ".paradigm/.sessions/$PM_SID".*.async; do
+        [ -f "$_cl_f" ] && _CL_RUNNING=true && break
+      done
+      if [ "$_CL_SEV" = "block" ] && [ "$_CL_SEEN" = "false" ] && [ "$_CL_HOLDS" -lt 2 ] && [ "$_CL_RUNNING" = "false" ] && [ "\${SOURCE_COUNT:-0}" -gt 0 ] && [ -n "$_CL_FP" ]; then
+        printf '%s\\n' "$_CL_FP" >> "$_CL_HELD" 2>/dev/null
+        VIOLATIONS="$VIOLATIONS$_CL_TEXT"
+        [ "$_CL_N" -gt 5 ] && _CL_N=5
+        VIOLATION_COUNT=$((VIOLATION_COUNT + _CL_N))
+      else
+        ADVISORY="$ADVISORY$_CL_TEXT"
+      fi
+    fi
+  fi
+fi
+
 _pm_mark verdict
 # --- Report auto-fixes if any ---
 if [ "$AUTO_FIX_COUNT" -gt 0 ]; then
@@ -2891,8 +2966,12 @@ export const CLAUDE_CODE_PRECOMMIT_HOOK = `#!/bin/sh
 # additionalContext (_pm_pending_deliver, main thread only).
 #
 # Hook type: PreToolUse (matcher: Bash)
+# And it hands a command that opens with a viewer word (\`cat\`, \`head\`, \`tail\`,
+# \`less\`, \`bat\`, \`sed -n\`) to the team-gate script's view channel, which
+# prints the viewed file's brief the way a Read would have.
+#
 # Contract: always exit 0, no stderr; it never blocks a command and carries no
-# permission decision. stdout is empty unless a queued line is delivered.
+# permission decision. stdout is empty unless a queued line or a brief is delivered.
 # Cost: once the baseline exists, or the push is spent, it leaves after one
 # file test, before the hook monitor: the \`cat\` that reads stdin is the only
 # process it starts (_pm_quick_state). The capture itself is two git calls, once.
@@ -2906,7 +2985,27 @@ INPUT=$(cat 2>/dev/null)
 # The relay (#relay): lines receipt ingest queued for the coordinator (a
 # background agent's blocker, a missing receipt) go out here, once, on the
 # main thread's next command. With nothing queued it is one file test.
-command -v _pm_pending_deliver >/dev/null 2>&1 && _pm_pending_deliver "$INPUT" PreToolUse 2>/dev/null
+_PM_PENDING_SAID=false
+command -v _pm_pending_deliver >/dev/null 2>&1 && _pm_pending_deliver "$INPUT" PreToolUse 2>/dev/null && _PM_PENDING_SAID=true
+
+# A file viewed through the shell (run 3: \`cat\`, \`sed -n\`, \`head\` before a
+# write got no brief). A command that OPENS with a viewer word is handed to the
+# team-gate script's view channel, which decides with builtins whether it is
+# one viewer and one path inside the project and, if so, prints that file's
+# brief under the Read channel's once-per-file claim. Every other command
+# costs one \`case\` here. One hook object per event: not when a relay line was
+# just printed.
+if [ "$_PM_PENDING_SAID" = "false" ] && [ "\${PARADIGM_BRIEF:-}" != "off" ] && [ "\${PARADIGM_LEDGER_PUSH:-}" != "off" ] && [ "\${PARADIGM_BRIEF_READ:-}" != "off" ]; then
+  case "$INPUT" in
+    *'"command":"cat '*|*'"command":"head '*|*'"command":"tail '*|*'"command":"less '*|*'"command":"bat '*|*'"command":"sed -n '*)
+      for _PM_GATE in "$_PM_DIR/paradigm-team-gate.sh" "$_PM_DIR/claude-code-team-gate.sh"; do
+        [ -f "$_PM_GATE" ] || continue
+        printf '%s\\n' "$INPUT" | sh "$_PM_GATE" view 2>/dev/null
+        break
+      done
+      ;;
+  esac
+fi
 
 [ "$PARADIGM_LEDGER_PUSH" = "off" ] && exit 0
 PUSH_MAX=\${PARADIGM_LEDGER_PUSH_MAX:-1}
@@ -3065,6 +3164,13 @@ export const CLAUDE_CODE_TEAM_GATE_HOOK = `#!/bin/sh
 #         heredoc, sed -i, a script). A hook cannot know beforehand what a
 #         command will write, so this one tells the model after the fact; the
 #         heading says the file was just changed through the shell.
+#   view  PreToolUse on Bash, argument \`view\` (called by paradigm-precommit.sh,
+#         the PreToolUse Bash hook, only for a command that opens with a
+#         viewer word): \`cat\`, \`head\`, \`tail\`, \`less\`, \`bat\` or \`sed -n <lines>p\`
+#         followed by ONE path inside the project is a read of that file, and
+#         gets the read channel's brief under the same once-per-file claim.
+#         Anything more than that (a pipe, a list, a redirect, a quote, a
+#         glob, a variable, two paths) is left alone.
 # A file whose brief the read or start channel delivered is not pushed again
 # by edit or bash in the same run (the .bc.<key> claim files, paradigm-resolve.sh).
 # The edit and bash channels add to the model's context:
@@ -3079,6 +3185,8 @@ export const CLAUDE_CODE_TEAM_GATE_HOOK = `#!/bin/sh
 # paradigm-hooks: read-channel v1 (9.0.0)
 # paradigm-hooks: start-channel v1 (9.0.0)
 # paradigm-hooks: notes-channel v1 (9.0.0)
+# paradigm-hooks: view-channel v1 (9.0.0)
+# paradigm-hooks: trap-push v1 (9.0.0)
 #
 # Hook type: PreToolUse (matcher: Write|Edit|MultiEdit|NotebookEdit)
 #        and PostToolUse (matcher: Bash)
@@ -3109,7 +3217,16 @@ export const CLAUDE_CODE_TEAM_GATE_HOOK = `#!/bin/sh
 # Once-markers (.paradigm/.sessions/, swept after 7 days):
 #   <session>.team-reminded                 the reminder, once per session
 #   <session>[.<agent_id>].ledger-pushed    files already pushed, one per line
+#   <session>[.<agent_id>].trap-pushed      files pushed because their brief carries a trap
+#   <session>[.<agent_id>].trap-briefs      files whose trap-carrying brief a Read delivered
 # Cap: PARADIGM_LEDGER_PUSH_MAX slices per session or subagent (default 1).
+# On top of it (run 3: the one push went to the first file written, the wrong
+# file in 6 of 8 runs): the first write of EACH file whose compiled brief
+# carries a trap, its own or a dependency's, and whose brief this run has not
+# had, gets the after-write push too, at most PARADIGM_TRAP_PUSH_MAX of them
+# per session or subagent (default 3). A file with no trap keeps the
+# once-per-session rule. Needs the compiled index (it is how a trap is known
+# without starting a process).
 # Kill switches: PARADIGM_TEAM_GATE=off (reminder), PARADIGM_LEDGER_PUSH=off or
 # PARADIGM_BRIEF=off (every brief: read, start, edit and bash),
 # PARADIGM_BRIEF_READ=off (the read channel), PARADIGM_BRIEF_START=off (the
@@ -3124,7 +3241,10 @@ export const CLAUDE_CODE_TEAM_GATE_HOOK = `#!/bin/sh
 #     no index ends there. It is not timed by the hook monitor, whose start
 #     and end records cost more than this whole path.
 #   - Once per file per (session, agent id). At most PARADIGM_BRIEF_MAX briefs
-#     per session or subagent run (default 3), counted apart from the edit and
+#     per session or subagent run (default 3) for files whose brief carries no
+#     trap; a brief that carries one (its own or a dependency's) does not count
+#     against that and has its own cap, PARADIGM_BRIEF_TRAP_MAX (default 6).
+#     Both are counted apart from the edit and
 #     bash channels' PARADIGM_LEDGER_PUSH_MAX, so a file written without being
 #     read still gets its push after three reads were briefed. The one-line
 #     "No ledger entry covers <file>" goes out at most once per run.
@@ -3232,7 +3352,7 @@ GATE_T0=""
 # builtin: Claude Code sends one line, and \`cat\` would be the only process of
 # a Read that has nothing to say. Input that is not one complete line (a test
 # piping pretty JSON) is finished with \`cat\`.
-if [ "$GATE_ARG" = "read" ] || [ "$GATE_ARG" = "notes" ]; then
+if [ "$GATE_ARG" = "read" ] || [ "$GATE_ARG" = "notes" ] || [ "$GATE_ARG" = "view" ]; then
   INPUT=""
   IFS= read -r INPUT
   case "$INPUT" in *'}') ;; *) INPUT="$INPUT
@@ -3262,7 +3382,8 @@ CHANNEL=edit
 EVENT=PreToolUse
 # SubagentStart carries no tool: the argument alone names the notes channel.
 [ "$GATE_ARG" = "notes" ] && CHANNEL=notes
-[ "$CHANNEL" = "notes" ] || case "$INPUT" in
+[ "$GATE_ARG" = "view" ] && CHANNEL=view
+[ "$CHANNEL" = "notes" ] || [ "$CHANNEL" = "view" ] || case "$INPUT" in
   *'"tool_name":"Bash"'*) CHANNEL=bash ;;
   *'"tool_name":"Read"'*) CHANNEL=read ;;
   *'"tool_name":"Agent"'*|*'"tool_name":"Task"'*) CHANNEL=start ;;
@@ -3290,6 +3411,29 @@ BEFORE_WRITE=""
 BRIEF_CHARS=""
 INDEX_STATE=""
 
+TRAP_MAX=\${PARADIGM_TRAP_PUSH_MAX:-3}
+case "$TRAP_MAX" in ''|*[!0-9]*) TRAP_MAX=3 ;; esac
+
+# _gate_entry_trap <root> <key> — 0 when the compiled index holds a brief for
+# <key> that carries a trap, the file's own or a dependency's (the entry's meta
+# line: \`traps=N\`, \`deptraps=N\`). One \`read\`; no process.
+_gate_entry_trap() {
+  _ge_m=""
+  [ -f "$1/.paradigm/.brief/f/$2.b" ] || return 1
+  IFS= read -r _ge_m < "$1/.paradigm/.brief/f/$2.b" 2>/dev/null
+  case "$_ge_m" in *[!a-z0-9=+\\ -]*) return 1 ;; 'brief-entry 1 kind=full '*) ;; *) return 1 ;; esac
+  case " $_ge_m " in *' traps='[1-9]*|*' deptraps='[1-9]*) return 0 ;; esac
+  return 1
+}
+
+# _gate_lines <file> — sets _gl_n to the number of lines in <file> (0 when absent). No process.
+_gate_lines() {
+  _gl_n=0
+  [ -f "$1" ] || return 0
+  while IFS= read -r _gl_l || [ -n "$_gl_l" ]; do _gl_n=$(( _gl_n + 1 )); done < "$1" 2>/dev/null
+  return 0
+}
+
 # --- The read channel (see the header). Everything up to the claim is builtins. ---
 _gate_read() {
   BRIEF_MAX=\${PARADIGM_BRIEF_MAX:-3}
@@ -3298,8 +3442,12 @@ _gate_read() {
   # A PostToolUse Read is not this hook's event.
   case "$INPUT" in *'"hook_event_name":"PostToolUse"'*) return 0 ;; esac
   _pm_quick_ids "$INPUT" || return 0
-  _pm_quick_path "$INPUT" file_path || return 0
-  _gr_f=$PM_QV
+  if [ -n "\${GATE_VIEW_FILE:-}" ]; then
+    _gr_f=$GATE_VIEW_FILE
+  else
+    _pm_quick_path "$INPUT" file_path || return 0
+    _gr_f=$PM_QV
+  fi
   # Source files only, by the edit channel's rule.
   case "$_gr_f" in
     *.md|*.markdown|*.yaml|*.yml|*.json|*.txt|*.purpose) return 0 ;;
@@ -3361,6 +3509,15 @@ _gate_read() {
   _gr_body=\${_gr_line#"$_gr_pre"}
   _gr_body=\${_gr_body%'"}}'}
   case "$_gr_body" in *'"'*) return 0 ;; esac
+  # A brief that carries a trap (its own or a dependency's) is counted apart.
+  _gr_trap=0
+  _gr_desc=""
+  for _gr_w in $_gr_meta; do
+    case "$_gr_w" in traps=[1-9]*|deptraps=[1-9]*) _gr_trap=1 ;; description=cut) _gr_desc=cut ;; esac
+  done
+  [ "$_gr_kind" = "full" ] || _gr_trap=0
+  BRIEF_TRAP_MAX=\${PARADIGM_BRIEF_TRAP_MAX:-6}
+  case "$BRIEF_TRAP_MAX" in ''|*[!0-9]*) BRIEF_TRAP_MAX=6 ;; esac
   # The cap: briefs already delivered on a read in this run.
   _gr_n=0
   _gr_none=0
@@ -3370,17 +3527,25 @@ _gate_read() {
     done < "$_gr_run.briefs" 2>/dev/null
   fi
   if [ "$_gr_kind" = "full" ]; then
-    [ "$_gr_n" -lt "$BRIEF_MAX" ] || return 0
+    _gate_lines "$_gr_run.trap-briefs"
+    if [ "$_gr_trap" = "1" ]; then
+      [ "$_gl_n" -lt "$BRIEF_TRAP_MAX" ] || return 0
+    else
+      [ $(( _gr_n - _gl_n )) -lt "$BRIEF_MAX" ] || return 0
+    fi
   else
     [ "$_gr_none" -lt 1 ] || return 0
   fi
   # The claim: of two hooks running side by side (a project install and the
   # plugin), one delivers.
   ( set -C; : > "$_gr_claim" ) 2>/dev/null || return 0
+  [ "$_gr_trap" = "1" ] && { printf '%s\\n' "$PM_BK" >> "$_gr_run.trap-briefs"; } 2>/dev/null
   INDEX_STATE=fresh
+  _gr_stale=""
   if [ "$PM_BWT" != "1" ] && [ "$_gr_f" -nt "$PM_BR/.paradigm/.brief/index" ]; then
     INDEX_STATE=stale
-    _gr_line="$_gr_pre$_gr_body"'\\n(This file changed after the scan this brief was built from: run \`paradigm reindex\` to refresh it.)"}}'
+    _gr_stale='(This file changed after the scan this brief was built from: run \`paradigm reindex\` to refresh it.)'
+    _gr_line="$_gr_pre$_gr_body"'\\n'"$_gr_stale"'"}}'
   fi
   GATE_READ_LINE=$_gr_line
   _gr_chars=""
@@ -3388,6 +3553,8 @@ _gate_read() {
     case "$_gr_w" in chars=*) _gr_chars=\${_gr_w#chars=} ;; esac
   done
   case "$_gr_chars" in ''|*[!0-9]*) _gr_chars=0 ;; esac
+  # brief_chars counts what was delivered: the line added here is part of it.
+  [ -n "$_gr_stale" ] && _gr_chars=$(( _gr_chars + \${#_gr_stale} + 1 ))
   _gr_word=read
   [ "$_gr_kind" = "none" ] && _gr_word=none
   printf '%s %s %s %s\\n' "$_gr_word" "$_gr_chars" "$INDEX_STATE" "$PM_BK" >> "$_gr_run.briefs" 2>/dev/null
@@ -3409,6 +3576,10 @@ _gate_read_row() {
   _gate_row_tail
   _gr_row="{\\"timestamp\\":\\"$_gr_ts\\",\\"type\\":\\"brief\\",\\"source\\":\\"team-gate\\",\\"channel\\":\\"read\\",\\"file\\":\\"$_gr_base\\",\\"session\\":\\"$PM_QSID\\""
   [ -n "$_gr_type" ] && _gr_row="$_gr_row,\\"agent_type\\":\\"$_gr_type\\""
+  # \`via: shell\`: the file was opened by a viewer command, not the Read tool.
+  [ -n "\${GATE_VIEW_FILE:-}" ] && _gr_row="$_gr_row,\\"via\\":\\"shell\\""
+  [ "\${_gr_trap:-0}" = "1" ] && [ "$_gr_kind" != "unscanned" ] && _gr_row="$_gr_row,\\"trap\\":true"
+  [ "\${_gr_desc:-}" = "cut" ] && [ "$_gr_kind" != "unscanned" ] && _gr_row="$_gr_row,\\"description\\":\\"cut\\""
   _gr_row="$_gr_row,\\"kind\\":\\"$_gr_kind\\"$_gt_r}"
   _pm_learn_quick team-funnel "$_gr_row" "$PM_BRP" "$_gr_s" && return 0
   PM_ROOT=$PM_BR
@@ -3560,6 +3731,72 @@ _gate_notes_read() {
   return 0
 }
 
+# --- The view channel (see the header): a file opened by a viewer command ---
+# _gate_view_file — sets GATE_VIEW_FILE to the one file a Bash command views,
+# as an absolute path with forward slashes. Status 1 for any command that is
+# not exactly \`<viewer> [plain options] <one path>\`. Builtins only. The
+# command is read from compact JSON by _pm_quick_field, which refuses a value
+# holding a backslash: a quote, a tab or a line break in the command ends here.
+_gate_view_file() {
+  GATE_VIEW_FILE=""
+  _pm_quick_field "$INPUT" command || return 1
+  _gv_c=$PM_QV
+  [ -n "$_gv_c" ] && [ "\${#_gv_c}" -le 600 ] || return 1
+  # One plain command: no pipe, list, redirect, substitution, glob, variable or home shorthand.
+  case "$_gv_c" in *[]\\|\\;\\&\\<\\>\\$\\\`\\(\\)\\{\\}\\*\\?\\[\\'\\!\\#~]*) return 1 ;; esac
+  set -f
+  # shellcheck disable=SC2086
+  set -- $_gv_c
+  set +f
+  _gv_v=\${1:-}
+  [ "$#" -gt 0 ] && shift
+  _gv_p=""
+  case "$_gv_v" in
+    sed)
+      # only \`sed -n <lines>p <file>\`
+      [ "$#" -eq 3 ] && [ "$1" = "-n" ] || return 1
+      case "$2" in ''|*[!0-9,p]*) return 1 ;; *[0-9]p) ;; *) return 1 ;; esac
+      _gv_p=$3
+      ;;
+    cat|head|tail|less|bat)
+      while [ "$#" -gt 0 ]; do
+        case "$1" in
+          -n|-c)
+            # \`head -n 20\`, \`tail -c 100\`: the number belongs to the option
+            case "$_gv_v" in head|tail) case "\${2:-}" in ''|*[!0-9+-]*) ;; *) shift ;; esac ;; esac
+            ;;
+          -*) case "$1" in *[!A-Za-z0-9=-]*) return 1 ;; esac ;;
+          *) [ -z "$_gv_p" ] || return 1; _gv_p=$1 ;;
+        esac
+        shift
+      done
+      ;;
+    *) return 1 ;;
+  esac
+  [ -n "$_gv_p" ] || return 1
+  case "$_gv_p" in
+    /*|[A-Za-z]:/*) ;;
+    *)
+      _pm_quick_path "$INPUT" cwd || return 1
+      _gv_p="\${PM_QV%/}/\${_gv_p#./}"
+      ;;
+  esac
+  GATE_VIEW_FILE=$_gv_p
+  return 0
+}
+
+if [ "$CHANNEL" = "view" ]; then
+  command -v _pm_brief_root >/dev/null 2>&1 || exit 0
+  [ "$PARADIGM_LEDGER_PUSH" != "off" ] && [ "\${PARADIGM_BRIEF_READ:-}" != "off" ] || exit 0
+  case "$INPUT" in *'"hook_event_name":"PreToolUse"'*) ;; *) exit 0 ;; esac
+  case "$INPUT" in *'"tool_name":"Bash"'*) ;; *) exit 0 ;; esac
+  _gate_view_file || exit 0
+  GATE_READ_LINE=""
+  _gate_read
+  [ -n "$GATE_READ_LINE" ] && printf '%s\\n' "$GATE_READ_LINE"
+  exit 0
+fi
+
 if [ "$CHANNEL" = "read" ]; then
   command -v _pm_brief_root >/dev/null 2>&1 || exit 0
   GATE_READ_LINE=""
@@ -3697,6 +3934,28 @@ if [ "$CHANNEL" = "start" ]; then
   exit 0
 fi
 
+# _gate_bash_more <run state prefix> — after the once-per-session push is
+# spent: 0 when the shell channel should still look at this command, because a
+# file whose brief carries a trap may have been written. That is: there is a
+# compiled index, fewer than TRAP_MAX trap pushes went out in this run, and
+# the command reads as one that can write a file (a redirect, an in-place
+# edit, a copy, a patch, an interpreter, git, a package script). Any other
+# command leaves as before, after file tests only. Builtins only.
+_gate_bash_more() {
+  [ "$TRAP_MAX" -gt 0 ] || return 1
+  _gb_root=\${1%/.paradigm/.sessions/*}
+  [ "$_gb_root" != "$1" ] && [ -f "$_gb_root/.paradigm/.brief/index" ] || return 1
+  _gate_lines "$1.trap-pushed"
+  [ "$_gl_n" -lt "$TRAP_MAX" ] || return 1
+  case "$INPUT" in *'"command":"'*) ;; *) return 1 ;; esac
+  _gb_c=\${INPUT#*'"command":"'}
+  _gb_c=\${_gb_c%%\\"*}
+  case "$_gb_c" in
+    *'>'*|*' -i'*|*'tee '*|*'mv '*|*'cp '*|*'patch'*|*'apply'*|*'node '*|*'python'*|*'perl '*|*'ruby '*|*'sh '*|*'bash '*|*'npm '*|*'npx '*|*'pnpm '*|*'yarn '*|*'git '*) return 0 ;;
+  esac
+  return 1
+}
+
 # Hook self-monitoring (#hook-monitor, fail open): wall time + outcome -> hook-timings.jsonl
 QUICK=false
 if [ "$CHANNEL" = "bash" ]; then
@@ -3706,7 +3965,9 @@ if [ "$CHANNEL" = "bash" ]; then
   # Push already spent for this session or subagent: the cost of every later Bash call.
   if _pm_quick_ids "$INPUT"; then
     QUICK=true
-    _pm_quick_state ledger-pushed && _pm_push_spent "$PM_QF" "$PUSH_MAX" && exit 0
+    if _pm_quick_state ledger-pushed && _pm_push_spent "$PM_QF" "$PUSH_MAX"; then
+      _gate_bash_more "\${PM_QF%.ledger-pushed}" || exit 0
+    fi
   fi
   [ -f "$_PM_DIR/paradigm-hook-monitor.sh" ] && . "$_PM_DIR/paradigm-hook-monitor.sh" && _pm_begin PostToolUse-Bash 5000 2000
 else
@@ -3760,11 +4021,37 @@ if [ "$CHANNEL" = "bash" ]; then
   # id, no baseline, no git, nothing new: nothing to say.
   [ -n "$PM_SID" ] || exit 0
   _pm_bash_files "$AGENT_ID"
-  _pm_push_spent "$PM_MARK" "$PUSH_MAX" && exit 0
+  TRAP_ONLY=false
+  if _pm_push_spent "$PM_MARK" "$PUSH_MAX"; then
+    _gate_bash_more "\${PM_MARK%.ledger-pushed}" || exit 0
+    TRAP_ONLY=true
+  fi
   _pm_bash_detect "$AGENT_ID" "$IN_CWD" || exit 0
   _agent_type
   REL=$PM_BASH_FILE
   OTHERS=$PM_BASH_OTHERS
+  # Of the files this command wrote, the push goes to the first whose brief
+  # carries a trap and that this run has no brief for; else to the first one
+  # (and, once the session's push is spent, to none).
+  _gb_pick=""
+  if command -v _pm_brief_key >/dev/null 2>&1; then
+    while IFS= read -r _gb_f; do
+      [ -n "$_gb_f" ] || continue
+      _pm_brief_key "$_gb_f" || continue
+      _gate_entry_trap "$PM_ROOT" "$PM_BK" || continue
+      _pm_brief_claim_name "$PM_BK"
+      [ -f "$PM_ROOT/.paradigm/.sessions/$PM_SID\${AGENT_ID:+.$AGENT_ID}.bc.$PM_BM" ] && continue
+      _gb_pick=$_gb_f
+      break
+    done <<_GATE_EOF_
+\${_pm_bn:-}
+_GATE_EOF_
+  fi
+  if [ -n "$_gb_pick" ]; then
+    REL=$_gb_pick
+  elif [ "$TRAP_ONLY" = "true" ]; then
+    exit 0
+  fi
   FILE_PATH=$REL
 else
   _agent_type
@@ -3802,6 +4089,7 @@ fi
 # file is logged once with whether its brief came before it. Needs a session
 # id; without one the 8.5 behaviour stands.
 BRIEFED=""
+BRIEF_PRIOR=""
 FIRST_WRITE=false
 RUN_STATE=""
 BRIEF_CLAIM=""
@@ -3812,6 +4100,7 @@ if [ -n "$REL" ] && [ "$IS_TEST" != "true" ] && [ -n "$PM_SID" ] && command -v _
   BRIEF_KEY=$PM_BK
   if _pm_brief_delivered "$RUN_STATE.briefs" "$BRIEF_KEY"; then
     BRIEFED=$PM_BD
+    BRIEF_PRIOR=$PM_BD
     BRIEF_CHARS=$PM_BDC
   elif [ -n "$AGENT_ID" ] && _pm_brief_started "$PM_ROOT/.paradigm/.sessions/$PM_SID.start-briefed" "\${AGENT_TYPE:-unknown}" "$BRIEF_KEY"; then
     BRIEFED=start
@@ -3820,6 +4109,9 @@ if [ -n "$REL" ] && [ "$IS_TEST" != "true" ] && [ -n "$PM_SID" ] && command -v _
   [ "$PM_BW" = "1" ] || FIRST_WRITE=true
   case "$FILE_ABS" in /*|[A-Za-z]:*) _pm_brief_index_state "$FILE_ABS" "$PM_ROOT" ;; *) _pm_brief_index_state "$PM_ROOT/$REL" "$PM_ROOT" ;; esac
   INDEX_STATE=$PM_BIS
+  # The shell channel reports a file a command has just written: that write is
+  # what makes the file newer than the index, and says nothing about the index.
+  [ "$CHANNEL" = "bash" ] && [ "$INDEX_STATE" = "stale" ] && INDEX_STATE=fresh
 fi
 # \`none\` is the read channel's one line "no ledger entry covers this file":
 # all the ledger has, and it was said before the write. A brief this channel
@@ -3865,6 +4157,21 @@ if [ "$PARADIGM_LEDGER_PUSH" != "off" ] && [ "$IS_TEST" != "true" ] && [ -z "$BR
         NTH=$((PUSHED + 1))
       fi
     fi
+  fi
+fi
+
+# --- The same push for a file whose brief carries a trap (see "Cap" in the
+# header): the first write of each such file this run has no brief for, after
+# the once-per-session push is spent. The claim file makes one of two hooks
+# running side by side push; the marker holds the count.
+if [ "$PUSH" != "true" ] && [ "$PARADIGM_LEDGER_PUSH" != "off" ] && [ "$PUSH_MAX" -gt 0 ] && [ "$TRAP_MAX" -gt 0 ] \\
+  && [ "$IS_TEST" != "true" ] && [ -z "$BRIEFED" ] && [ -z "$BRIEF_PRIOR" ] && [ -n "$RUN_STATE" ] && [ "$FIRST_WRITE" = "true" ] \\
+  && _gate_entry_trap "$PM_ROOT" "$BRIEF_KEY"; then
+  _gate_lines "$RUN_STATE.trap-pushed"
+  if [ "$_gl_n" -lt "$TRAP_MAX" ] && ( set -C; : > "$RUN_STATE.tp.\${BRIEF_CLAIM##*.bc.}" ) 2>/dev/null; then
+    printf '%s\\n' "$REL" >> "$RUN_STATE.trap-pushed" 2>/dev/null
+    PUSH=true
+    NTH=$(( _gl_n + 2 ))
   fi
 fi
 
@@ -4022,6 +4329,8 @@ if [ -n "$HOOK_JSON" ]; then
   _meta reason
   case "$_PM_MV" in *[!a-z-]*) _PM_MV=$(printf '%s' "$_PM_MV" | tr -cd 'a-z-') ;; esac
   [ -n "$_PM_MV" ] && ROW="$ROW,\\"edge_reason\\":\\"$_PM_MV\\""
+  # a description was asked for and the budget left no room for it
+  _meta description; [ "$_PM_MV" = "cut" ] && ROW="$ROW,\\"description\\":\\"cut\\""
 fi
 case "$CHARS" in *[!0-9]*) CHARS=$(printf '%s' "$CHARS" | tr -cd '0-9') ;; esac
 [ -n "$CHARS" ] && ROW="$ROW,\\"chars\\":$CHARS"
@@ -4241,7 +4550,7 @@ _RECEIPT_FIELD=""
 [ -n "$RECEIPT" ] && _RECEIPT_FIELD=",\\"receipt\\":\\"$RECEIPT\\""
 # Why a team agent's return was not credited, when a rule says so (a fixed word).
 _REASON_FIELD=""
-[ "$CREDITED" = "false" ] && case "$REASON" in no-work|open-blocker) _REASON_FIELD=",\\"reason\\":\\"$REASON\\"" ;; esac
+[ "$CREDITED" = "false" ] && case "$REASON" in no-work|open-blocker|claim-failed) _REASON_FIELD=",\\"reason\\":\\"$REASON\\"" ;; esac
 _pm_learn_append team-funnel "$(printf '{"timestamp":"%s","type":"delegation","source":"delegation-hook","subagent":"%s","credited":%s%s%s%s}' "$TS" "$SUBAGENT" "$CREDITED" "$_RECEIPT_FIELD" "$_REASON_FIELD" "$_SESSION_FIELD")" || true
 
 # What the ingest queued for the coordinator (a blocker, a missing receipt):

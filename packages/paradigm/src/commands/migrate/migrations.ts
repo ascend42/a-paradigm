@@ -11,7 +11,7 @@ import * as yaml from 'js-yaml';
 import { createHash } from 'node:crypto';
 import type { MigrationStep } from './types.js';
 import { backupFile, getTemplatesDir } from './detector.js';
-import { DESCRIPTION_OVER_SIZE, descriptionOverSizeItems } from '../../../../paradigm-mcp/src/utils/migrate-state.js';
+import { DESCRIPTION_OVER_SIZE, WORK_MAP_WORKLIST, descriptionOverSizeItems, workMapWorklistItems } from '../../../../paradigm-mcp/src/utils/migrate-state.js';
 
 // ─── Helpers ────────────────────────────────────────────────────────
 
@@ -768,6 +768,25 @@ const descriptionOverSize: MigrationStep = {
   derive: (rootDir) => descriptionOverSizeItems(rootDir),
 };
 
+// The work map's derived kinds (9.0, #work-map): flows with no situation,
+// refusals no gate names, invalid tags, prune candidates (for a person to
+// judge; nothing acts on them) and files nobody owns, one item per folder.
+// Evergreen and worklist only: the 9.0 step that rebuilds the map is phase 5's.
+const workMapWorklist: MigrationStep = {
+  id: WORK_MAP_WORKLIST,
+  introducedIn: 'evergreen',
+  description: 'List what the work map derives for a person or an agent: flows with no situation, refusals with no gate, invalid tags, prune candidates, files nobody owns',
+  category: 'schema',
+  auto: true,
+  async check() {
+    return { needed: false, reason: 'Worklist only: nothing to apply' };
+  },
+  async apply() {
+    return { status: 'skipped', message: 'Worklist only: nothing to apply' };
+  },
+  derive: (rootDir) => workMapWorklistItems(rootDir),
+};
+
 // ─── 7.12.0 learning-store consolidation ───────────────────────────
 
 const learningStoresConsolidation: MigrationStep = {
@@ -903,4 +922,5 @@ export const migrations: MigrationStep[] = [
   instructionFiles,
   // Worklist only
   descriptionOverSize,
+  workMapWorklist,
 ];

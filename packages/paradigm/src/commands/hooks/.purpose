@@ -411,6 +411,14 @@ components:
       - ledger
     file: scripts/claude-code-team-gate.sh
     traps:
+      - "A brief that carries a trap (the entry's meta line: traps=N or deptraps=N) does not count against PARADIGM_BRIEF_MAX on a Read; it has its own cap, PARADIGM_BRIEF_TRAP_MAX (6), counted in <session>[.<agent_id>].trap-briefs. The briefs log line keeps its four fields: other readers split it by position."
+      - "After the session's one push is spent, the first write of each file whose compiled brief carries a trap, and whose brief this run has not had, still gets the after-write push: at most PARADIGM_TRAP_PUSH_MAX (3) per session or subagent, counted in .trap-pushed, one claim file .tp.<key> per file. Without a compiled index nothing is known about traps and the 8.5 rule stands."
+      - "Once the push is spent the shell channel looks at a command only when _gate_bash_more says it can write (a redirect, -i, cp, mv, patch, an interpreter, git, a package script) and the trap cap is not reached. Removing that test puts one `git status` on every Bash call of every session."
+      - "Of the files one command wrote the shell push goes to the first whose brief carries a trap, else to the first. The others are in bash-seen and are not reported later: a second trap file written by the same command gets no push."
+      - "The shell channel never records index stale: the file is newer than the index because the command being reported wrote it."
+      - "The view channel (argument `view`, called by claude-code-precommit.sh) accepts exactly `cat|head|tail|less|bat [plain options] <one path>` and `sed -n <lines>p <one path>`. The command is read by _pm_quick_field, which refuses any value holding a backslash, so a quote, a tab or a line break in the command ends there; any of | ; & < > $ ` ( ) { } * ? [ ] ' ! # ~ ends it too. Do not widen it with a parser."
+      - "The view delivers the stored line under the Read claim and logs a `read` line, so a later Read or write of the file is treated as briefed before the write. It does not hand over notes."
+      - "brief_chars is what was delivered: the read row adds the length of the stale line when the hook appends it."
       - The model never sees stderr of a hook that exits 0. Anything meant for the model goes in the stdout JSON; anything else on stdout breaks the JSON.
       - The script must not build JSON from repository text or parse it. The CLI prints the whole object; the script copies line 1 and reads only the fixed words and integers on the meta line.
       - "TEAM_REMINDER is written twice, here and in paradigm-mcp utils/brief.ts. It is Loid's reviewed wording; hooks-severity.test.ts fails when the two differ."
@@ -549,6 +557,20 @@ flows:
         action: "Append one edit-advisory row to the machine-home team-funnel.jsonl: channel (edit or bash), session, agent_type, slice (full, none or unavailable), owner, edges, traps, dep_traps, checks, dropped, edge_reason, chars, delivered, before_write (false here: context added at a write reaches the model after it), brief_chars, index (fresh, stale or absent), reminded."
       - component: '#receipt-ingest'
         action: "At the agent's end: the run's agent-runs row gains brief (start_run, channels, files, chars, written, before_write, index) from the run's log, and a receipt that starts with the start brief's run id takes that id as the row's run."
+    situations:
+      - id: file-viewed-through-the-shell
+        when: "A session or subagent opens a source file with cat, head, tail, less, bat or sed -n and one path, before writing it."
+        expect:
+          - { medium: message, text: "The file's brief arrives on that command, once; a later Read or edit of the file adds nothing." }
+          - { medium: record, text: "One brief row with channel read and via shell; the file's first write is recorded as briefed before the write." }
+        source: real-case
+        ref: "handoff run 3 (.paradigm/research/handoff-test-9/phase2/results/summary.md): files read through the shell got no brief"
+      - id: trap-file-written-second
+        when: "A run writes a file with no trap first and then, without having read it, a file whose brief carries a trap."
+        expect:
+          - { medium: message, text: "The second file gets the after-write push too; a third file with no trap gets none." }
+        source: real-case
+        ref: "handoff run 3, pair 2: the one push went to the first file written, the wrong file in 6 of 8 runs"
     tags: [hooks, ledger, team-funnel]
 
   $brief-receipt-cycle:
@@ -566,17 +588,33 @@ flows:
         action: "PostToolUse on Agent, foreground: read the state file, credit a parsed receipt with no blocker, append the delegation row with `receipt`, and print the queued lines to the coordinator. Background: the launch acknowledgement is recorded as `launched` and the credited row is written by the ingest when the agent stops."
     situations:
       - id: no-receipt-asked-once
-        source: "spike r06, r07 and r16, .paradigm/research/paradigm-9-phase1-spikes-2026-12-23.md"
-        description: "A reply with no receipt is blocked once with text that asks for the whole report again; the second reply goes through whatever it holds."
+        when: "An agent Paradigm owns stops with a reply that holds no receipt, then replies a second time."
+        expect:
+          - { medium: message, text: "The first stop is blocked once, with text that asks for the whole report again." }
+          - { medium: program, text: "The second reply goes through whatever it holds." }
+        source: real-case
+        ref: ".paradigm/research/paradigm-9-phase1-spikes-2026-12-23.md (spikes r06, r07 and r16)"
       - id: unowned-agent-never-blocked
-        source: "coordinator ruling 2026-12-23: atelier-mika was delegated to 256 times in 30 days and has its own review-file protocol"
-        description: "A team agent whose definition Paradigm does not own returns with no receipt: no block, a run row with owned false, credit on its non-empty reply, and no gap line."
+        when: "A team agent whose definition Paradigm does not own returns with no receipt."
+        expect:
+          - { medium: program, text: "The stop is not blocked." }
+          - { medium: record, text: "The run row has owned false, and the delegation is credited on its non-empty reply." }
+          - { medium: message, text: "No gap line is queued for the coordinator." }
+        source: assumed
+        ref: "coordinator ruling 2026-12-23: atelier-mika was delegated to 256 times in 30 days and has its own review-file protocol"
       - id: background-launch-is-not-a-reply
-        source: "spike r05; Loid's memo section 8 item 5"
-        description: "PostToolUse on Agent fires at launch for a background agent with status async_launched. It is recorded as launched and never credited."
+        when: "PostToolUse on Agent fires at launch for a background agent, with status async_launched."
+        expect:
+          - { medium: record, text: "The delegation row is recorded as launched and is never credited from the launch." }
+        source: real-case
+        ref: ".paradigm/research/paradigm-9-phase1-spikes-2026-12-23.md (spike r05); Loid's memo section 8 item 5"
       - id: auto-mode-hand-back
-        source: "spike r15 and r17"
-        description: "In auto mode the report travels in a SubagentHandback call. It is read on PreToolUse and never denied; the stop that follows adds nothing when a receipt was already parsed."
+        when: "In auto mode an agent hands its report back in a SubagentHandback call, and the stop follows."
+        expect:
+          - { medium: program, text: "The call is read on PreToolUse and never denied." }
+          - { medium: record, text: "The stop that follows adds nothing when a receipt was already parsed." }
+        source: real-case
+        ref: ".paradigm/research/paradigm-9-phase1-spikes-2026-12-23.md (spikes r15 and r17)"
     tags: [hooks, receipt, agents]
   $relay-flag:
     description: "A blocker or a flag an agent wrote in its receipt, from the receipt to the person or coordinator who should see it."
@@ -591,11 +629,18 @@ flows:
         action: "`paradigm relay` prints one line per key with its count, agent types and first and last seen; doctor's Relay row gives the open keys, the top three and the blockers of the last 7 days."
     situations:
       - id: same-flag-two-wordings
-        source: "Loid's memo section 5: the 8.5 tool reports came in a dozen wordings and were never collected"
-        description: "Two runs flag `tool-missing paradigm_ripple` with different text: one key, count 2."
+        when: "Two runs flag `tool-missing paradigm_ripple` with different text."
+        expect:
+          - { medium: record, text: "The two rows collect on one key, with count 2." }
+        source: assumed
+        ref: "Loid's memo section 5: the 8.5 tool reports came in a dozen wordings and were never collected"
       - id: instruction-shaped-flag-text
-        source: "spec section K, agent text as an injection path"
-        description: "A flag whose text reads as an instruction, or holds invisible characters, is stored capped and stripped and appears in no line a model reads."
+        when: "A flag's text reads as an instruction, or holds invisible characters."
+        expect:
+          - { medium: record, text: "It is stored capped and stripped." }
+          - { medium: message, text: "It appears in no line a model reads." }
+        source: assumed
+        ref: "spec section K, agent text as an injection path"
     tags: [hooks, relay, agents]
 
 signals:

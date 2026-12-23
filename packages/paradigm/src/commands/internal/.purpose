@@ -33,15 +33,16 @@ components:
     checks:
       - cd packages/paradigm && npx vitest run src/commands/internal/brief.test.ts src/__tests__/readonly-commands.test.ts
   map-command:
-    description: "`paradigm internal map [--json] [--symbol <symbol> | --file <file...>] [--root]` prints the work map built in memory: components and source files by ownership state, ways in by kind, obligations by state, tags, the derived worklist kinds and what was not scanned; with --symbol or --file, the obligation list for that change."
+    description: "`paradigm internal map [--json] [--symbol <symbol> | --file <file...>] [--root]` prints the work map built in memory: components and source files by ownership state, ways in by kind, obligations by state, tags, the derived worklist kinds and what was not scanned; with --symbol or --file, the obligation list for that change. `--untagged [--for <symbol|path>] [--base <ref>]` prints the tagging list (#assessment untaggedFor): for each component that owns a file the branch changed against the base (default main), its obligations with no tagged check and the test files beside what it owns."
     type: tool
     parent: '#internal-commands'
     path: map.ts
     tags: [internal, ledger, map]
     traps:
       - "It is in READ_ONLY_COMMANDS: it builds the map in memory and neither reads nor writes .paradigm/map.json. `paradigm reindex` is what writes the file."
+      - "--untagged asks git for the changed files through the refactor command's changedAgainst (GIT_OPTIONAL_LOCKS=0, diff.autoRefreshIndex=false), so .git/index is not rewritten. Any other git call added here must do the same or the read-only proof fails."
     checks:
-      - cd packages/paradigm && npx vitest run src/__tests__/readonly-commands.test.ts
+      - cd packages/paradigm && npx vitest run src/__tests__/readonly-commands.test.ts src/commands/refactor/index.test.ts
   ledger-slice-command:
     description: "`paradigm internal ledger-slice --file <path> --format hook-json [--max-chars 1200] [--team-reminder] [--first] [--channel edit|bash|read] [--others <n>] [--meta] [--root]` prints the complete hook JSON for the team gate ($first-edit-ledger-push): the file's brief from #brief, or one line saying nothing covers the file. `paradigm internal brief` is the same implementation under its 9.0 name and also accepts --format text, --agent-type and --description. Any error, an unknown format or channel, or a file outside the project prints nothing and exits 1."
     type: tool

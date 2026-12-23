@@ -1,0 +1,585 @@
+/**
+ * #receipt-claims: what a receipt's `done` lines can be held to, by machine
+ * and cheaply (Paradigm 9.0 slice 4.3, spec E5 "Claims checked by machine").
+ *
+ * A receipt is model output. Nothing in it is executed: this module reads
+ * files inside the project root, the run's own logs under `.paradigm/.sessions`,
+ * the agent's transcript (for Bash records only) and asks git two fixed
+ * questions with fixed arguments. It never runs a project's tests, never
+ * passes a word of the receipt to a shell, and never follows a path out of the
+ * root.
+ *
+ * One `done` item is judged by its kind:
+ *
+ *   tN  a trap item            cannot be checked: recorded as claimed (`unverifiable`).
+ *   oN  an obligation          evidence names a test file: that file exists and
+ *                              carries a valid `@covers` tag for that obligation
+ *                              (the file as it is now, else the check map).
+ *                              No test file named: `unverifiable`.
+ *   cN  a role item            by its trace type (#brief-role-items):
+ *        diff       a file the evidence names exists and was changed in this run (it fails
+ *                   when none of the files it names was: a line may also name a file it
+ *                   left alone, and a machine cannot read the negation);
+ *        purpose    the same, for the `.purpose` it names;
+ *        file       a file it names exists, and each `path:line` has that line;
+ *        no-source  the run's own write log shows no source file written;
+ *        command    the evidence names one of the checks the brief showed: `unverifiable`
+ *                   unless the agent's transcript has a Bash call holding that command,
+ *                   and then by that call's result;
+ *        claim      `unverifiable`.
+ *   any other id (no start brief, or an id the brief did not print): a writing
+ *   role's bare path is judged as `diff`, a `path:line` and a read-only role's
+ *   path as `file`.
+ *
+ * "Changed in this run" is: a first write the run's own hooks logged, a file
+ * the session's Write/Edit ledger lists, a file git shows as modified or
+ * untracked that was not already so when the run's first shell command ran,
+ * or a file in a commit made since then. With no log and no git the question
+ * cannot be answered and the claim is `unverifiable`, never `failed`.
+ *
+ * Counts: `checked` claims a check ran on, of which `held` passed and `failed`
+ * did not; `unverifiable` the `done` items nothing could be said about. No
+ * report may present an unverifiable claim as verified.
+ */
+
+import { execFileSync } from 'child_process';
+import * as fs from 'fs';
+import * as path from 'path';
+import { parseCheckTags } from '@a-company/premise-core';
+import { isTestPath } from './test-path.js';
+import type { BriefItemTrace } from './brief-role-items.js';
+
+/** Why a claim failed. A closed list: these words are the only detail that reaches a prompt. */
+export const CLAIM_FAIL_CODES = ['file-missing', 'file-unchanged', 'line-missing', 'tag-missing', 'command-failed', 'wrote-source'] as const;
+export type ClaimFailCode = (typeof CLAIM_FAIL_CODES)[number];
+
+/** What each code means, as the Stop hook and the relay say it. Fixed words. */
+export const CLAIM_FAIL_TEXT: Record<ClaimFailCode, string> = {
+  'file-missing': 'names a file that does not exist',
+  'file-unchanged': 'names a file this run did not change',
+  'line-missing': 'names a line the file does not have',
+  'tag-missing': 'names a check file with no tag for that obligation',
+  'command-failed': 'names a command whose last run in this agent ended in an error',
+  'wrote-source': 'says no source file was changed, and this run wrote one',
+};
+
+export interface ClaimCounts { checked: number; held: number; failed: number; unverifiable: number }
+
+export interface ClaimFailure {
+  /** The item id (`c1`, `o2`). */
+  item: string;
+  code: ClaimFailCode;
+  /** A file basename, or `-`. One token. */
+  target: string;
+}
+
+/** One item of a start brief, as brief-start recorded it for the run. */
+export interface RunItem {
+  id: string;
+  kind: 'trap' | 'obligation' | 'role';
+  trace?: BriefItemTrace;
+  /** An obligation's key (`#symbol:name[ via way-in]`). */
+  key?: string;
+}
+
+/** What brief-start recorded for one run (`<session>.<run>.items`). */
+export interface RunItems {
+  run: string;
+  agentType: string;
+  files: string[];
+  items: RunItem[];
+  /** The checks the briefs showed (plain test commands only). */
+  checks: string[];
+}
+
+export interface ClaimInput {
+  rootDir: string;
+  sessionId: string;
+  agentId: string;
+  /** True for a role that writes source (builder, tester, designer, or unknown). */
+  writes: boolean;
+  transcriptPath?: string;
+  /** The folder the agent worked in: a named path is also looked for below it, when it is inside the root. */
+  cwd?: string;
+  items: ReadonlyArray<{ id: string; status: string; evidence?: string; evidenceCut?: true }>;
+  brief: RunItems | null;
+  /** The work map's `checks.byFile`, when the caller has it. */
+  mapCovers?: (file: string) => readonly string[] | undefined;
+}
+
+export interface ClaimResult {
+  claims: ClaimCounts;
+  failures: ClaimFailure[];
+  /** Items by kind and status: `{ trap: { done: 1 }, obligation: { notdone: 2 }, role: { done: 2, na: 1 } }`. */
+  kinds: Record<string, Record<string, number>>;
+}
+
+/** `done` items judged per receipt; the rest are counted `unverifiable`. */
+export const CLAIM_ITEMS_MAX = 30;
+/** Paths read from one item's evidence. */
+export const CLAIM_PATHS_PER_ITEM = 4;
+const FILE_READ_MAX = 2 * 1024 * 1024;
+const TRANSCRIPT_READ_MAX = 8 * 1024 * 1024;
+const GIT_TIMEOUT_MS = 2500;
+
+/** A path as evidence may name it: the characters a brief shows as a plain name. */
+const PATH_TOKEN = /^[A-Za-z0-9_@.+/[\]()#$~-]{1,300}$/;
+/** File name endings a path may carry. A closed list: `stock.remove` is a method and `e.g` a word, not files. */
+export const RECEIPT_FILE_EXT: ReadonlySet<string> = new Set([
+  'ts', 'tsx', 'mts', 'cts', 'js', 'jsx', 'mjs', 'cjs', 'json', 'jsonl', 'yaml', 'yml', 'md', 'mdx', 'sh', 'bash', 'zsh', 'ps1', 'py', 'rb', 'go', 'rs',
+  'java', 'kt', 'kts', 'swift', 'c', 'h', 'cc', 'cpp', 'hpp', 'cs', 'php', 'html', 'htm', 'css', 'scss', 'sass', 'less', 'vue', 'svelte',
+  'sql', 'toml', 'ini', 'cfg', 'conf', 'env', 'lock', 'txt', 'xml', 'svg', 'png', 'jpg', 'gif', 'csv', 'diff', 'patch', 'log', 'purpose',
+  'agent', 'db', 'proto', 'graphql', 'gradle', 'tf', 'dart', 'lua', 'ex', 'exs', 'scala', 'pen',
+]);
+
+export interface NamedPath { rel: string; line?: number }
+
+/**
+ * The project files one evidence text names: root-relative, with no `.` or
+ * `..` segment, at most CLAIM_PATHS_PER_ITEM. An absolute path counts only
+ * under the root. Anything else (`../../etc/passwd`, `~/x`, a URL, a path with
+ * a character outside the plain set) is not a path this module will look at.
+ */
+export function namedPaths(rootDir: string, evidence: string, cut = false): NamedPath[] {
+  const root = path.resolve(rootDir).split(path.sep).join('/');
+  const raw = evidence.split(/[\s,;`'"<>=|]+/).filter(Boolean);
+  // the last token of a cut text may be a piece of a path
+  if (cut) raw.pop();
+  const out: NamedPath[] = [];
+  for (const tok of raw.slice(0, 80)) {
+    if (out.length >= CLAIM_PATHS_PER_ITEM) break;
+    let t = tok.replace(/\\/g, '/').replace(/^[([{]+/, '').replace(/[)\]}.,:!?]+$/, '');
+    if (t.includes('://')) continue;
+    let line: number | undefined;
+    const m = /^(.*?):(\d{1,7})(?:[-:]\d{1,7})*$/.exec(t);
+    if (m) {
+      t = m[1];
+      line = Number(m[2]);
+    }
+    if (t.startsWith(`${root}/`)) t = t.slice(root.length + 1);
+    t = t.replace(/^(?:\.\/)+/, '');
+    if (!t || t.startsWith('/') || /^[A-Za-z]:/.test(t) || t.startsWith('~') || !PATH_TOKEN.test(t)) continue;
+    if (t.split('/').some((seg) => seg === '' || seg === '.' || seg === '..')) continue;
+    // a path, not a word: its last segment is `.purpose` or carries a known file ending
+    const base = t.slice(t.lastIndexOf('/') + 1);
+    const ext = /[^.]\.([A-Za-z0-9]{1,8})$/.exec(base)?.[1].toLowerCase();
+    if (base !== '.purpose' && (ext === undefined || !RECEIPT_FILE_EXT.has(ext))) continue;
+    if (!out.some((p) => p.rel === t)) out.push({ rel: t, ...(line !== undefined ? { line } : {}) });
+  }
+  return out;
+}
+
+/** The file, when it is a regular file whose real path stays inside the real root. Never follows a link out. */
+function insideFile(rootDir: string, rel: string): { abs: string; size: number } | null {
+  try {
+    const root = fs.realpathSync(path.resolve(rootDir));
+    const abs = path.join(root, ...rel.split('/'));
+    const st = fs.lstatSync(abs);
+    if (st.isSymbolicLink()) {
+      const real = fs.realpathSync(abs);
+      if (real !== root && !real.startsWith(root + path.sep)) return null;
+      const rst = fs.statSync(real);
+      return rst.isFile() ? { abs: real, size: rst.size } : null;
+    }
+    // a folder on the way may be a link: the real path decides
+    const real = fs.realpathSync(abs);
+    if (!real.startsWith(root + path.sep)) return null;
+    return st.isFile() ? { abs: real, size: st.size } : null;
+  } catch {
+    return null;
+  }
+}
+
+function readBounded(file: { abs: string; size: number }): string | null {
+  if (file.size > FILE_READ_MAX) return null;
+  try {
+    return fs.readFileSync(file.abs, 'utf8');
+  } catch {
+    return null;
+  }
+}
+
+const sessionsDir = (root: string): string => path.join(path.resolve(root), '.paradigm', '.sessions');
+
+function linesOf(file: string, max = 5000): string[] {
+  try {
+    return fs.readFileSync(file, 'utf8').split('\n').slice(0, max).filter(Boolean);
+  } catch {
+    return [];
+  }
+}
+
+interface Changed {
+  /** Root-relative files changed in this run, by any of the four routes. */
+  files: Set<string>;
+  /** Source files the run's own hooks logged as written (never a test file). */
+  wrote: string[];
+  /** False when neither a log nor git could say: the question has no answer. */
+  known: boolean;
+}
+
+function git(root: string, args: string[]): string | null {
+  try {
+    return execFileSync('git', ['-c', 'core.quotePath=false', '-C', root, ...args], {
+      encoding: 'utf8', timeout: GIT_TIMEOUT_MS, maxBuffer: 8 * 1024 * 1024, stdio: ['ignore', 'pipe', 'ignore'],
+    });
+  } catch {
+    return null;
+  }
+}
+
+/** What this run changed. One `git status`, and one `git diff --name-only` when HEAD moved since the run's baseline. */
+export function changedInRun(rootDir: string, sessionId: string, agentId: string): Changed {
+  const root = path.resolve(rootDir);
+  const dir = sessionsDir(root);
+  const sid = sessionId || 'nosid';
+  const files = new Set<string>();
+  const wrote: string[] = [];
+  let known = false;
+  const runLog = path.join(dir, `${sid}${agentId ? `.${agentId}` : ''}.briefs`);
+  if (fs.existsSync(runLog)) known = true;
+  for (const line of linesOf(runLog, 2000)) {
+    const [word, , , key] = line.split(' ');
+    if (word === 'write' && key) {
+      files.add(key);
+      wrote.push(key);
+    }
+  }
+  const touched = path.join(dir, `${sid}.touched`);
+  if (fs.existsSync(touched)) known = true;
+  for (const f of linesOf(touched)) files.add(f);
+
+  // git: dirty or untracked now and not already so at the run's baseline; and the files of commits since.
+  const baseLines = linesOf(path.join(dir, `${sid}${agentId ? `.${agentId}` : ''}.bash-baseline`));
+  const before = new Set(baseLines.filter((l) => !l.startsWith('#')));
+  const baseHead = [...baseLines].reverse().find((l) => l.startsWith('#head '))?.slice(6) ?? '';
+  const prefix = git(root, ['rev-parse', '--show-prefix']);
+  if (prefix !== null) {
+    const pre = prefix.trim();
+    const status = git(root, ['status', '--porcelain=v1', '-z', '--untracked-files=all', '--no-renames', '--', '.']);
+    if (status !== null) {
+      known = true;
+      for (const rec of status.split('\0')) {
+        if (rec.length < 4) continue;
+        const full = rec.slice(3);
+        const rel = pre && full.startsWith(pre) ? full.slice(pre.length) : full;
+        if (!before.has(rel)) files.add(rel);
+      }
+    }
+    if (/^[0-9a-f]{7,64}$/.test(baseHead)) {
+      const head = git(root, ['rev-parse', '-q', '--verify', 'HEAD'])?.trim() ?? '';
+      if (head && head !== baseHead) {
+        const diff = git(root, ['diff', '--name-only', '--relative', baseHead, 'HEAD']);
+        for (const f of (diff ?? '').split('\n')) if (f) files.add(f);
+      }
+    }
+  }
+  return { files, wrote, known };
+}
+
+/**
+ * The Bash calls of an agent run, from its transcript: the command of each
+ * `tool_use` named Bash and whether its `tool_result` was an error. Only those
+ * two record shapes are read. Null when the file cannot be read.
+ */
+export function bashCallsOf(file: string | undefined | null): Array<{ command: string; error: boolean | null }> | null {
+  if (!file || !path.isAbsolute(file) || !file.endsWith('.jsonl')) return null;
+  let text: string;
+  try {
+    if (fs.statSync(file).size > TRANSCRIPT_READ_MAX) return null;
+    text = fs.readFileSync(file, 'utf8');
+  } catch {
+    return null;
+  }
+  const byId = new Map<string, { command: string; error: boolean | null }>();
+  const visit = (node: unknown, depth: number): void => {
+    if (!node || typeof node !== 'object' || depth > 6) return;
+    if (Array.isArray(node)) {
+      for (const n of node) visit(n, depth + 1);
+      return;
+    }
+    const o = node as Record<string, unknown>;
+    if (o.type === 'tool_use' && o.name === 'Bash' && typeof o.id === 'string') {
+      const cmd = (o.input as Record<string, unknown> | undefined)?.command;
+      if (typeof cmd === 'string') byId.set(o.id, { command: cmd.slice(0, 4000), error: null });
+      return;
+    }
+    if (o.type === 'tool_result' && typeof o.tool_use_id === 'string') {
+      const call = byId.get(o.tool_use_id);
+      if (call) call.error = o.is_error === true;
+      return;
+    }
+    if (o.message) visit(o.message, depth + 1);
+    if (o.content) visit(o.content, depth + 1);
+  };
+  for (const line of text.split('\n')) {
+    if (!line.includes('"tool_use"') && !line.includes('"tool_result"')) continue;
+    try {
+      visit(JSON.parse(line), 0);
+    } catch {
+      // not a record
+    }
+  }
+  return [...byId.values()];
+}
+
+/**
+ * Where a named path is, when it is not at the root as written: agents write
+ * `allocation.ts` or `orders/allocation.ts` for `src/orders/allocation.ts`.
+ * The one task or changed file that ends with it, else null (the name is then
+ * not judged: two candidates, or none, say nothing).
+ */
+function resolveNamed(rootDir: string, rel: string, candidates: () => Iterable<string>, below = ''): string | null {
+  if (insideFile(rootDir, rel)) return rel;
+  if (below && insideFile(rootDir, `${below}/${rel}`)) return `${below}/${rel}`;
+  const hits = new Set<string>();
+  for (const c of candidates()) if (c === rel || c.endsWith(`/${rel}`)) hits.add(c);
+  return hits.size === 1 ? [...hits][0] : null;
+}
+
+const squash = (s: string): string => s.replace(/\s+/g, ' ').trim();
+const baseOf = (rel: string): string => {
+  const b = rel.split('/').pop() ?? '';
+  return /^[A-Za-z0-9#$^!~@._:/-]{1,40}$/.test(b) ? b : '-';
+};
+
+/**
+ * Judge the `done` items of one receipt. Reads only; never throws (a check
+ * that cannot run leaves its claim `unverifiable`).
+ */
+export function checkClaims(input: ClaimInput): ClaimResult {
+  const claims: ClaimCounts = { checked: 0, held: 0, failed: 0, unverifiable: 0 };
+  const failures: ClaimFailure[] = [];
+  const kinds: Record<string, Record<string, number>> = {};
+  const known = new Map((input.brief?.items ?? []).map((i) => [i.id, i]));
+  const kindOf = (id: string): string => known.get(id)?.kind ?? (/^t\d+$/.test(id) ? 'trap' : /^o\d+$/.test(id) ? 'obligation' : /^c\d+$/.test(id) ? 'role' : 'other');
+  for (const item of input.items) {
+    const k = (kinds[kindOf(item.id)] ??= {});
+    k[item.status] = (k[item.status] ?? 0) + 1;
+  }
+
+  let changed: Changed | null = null;
+  const changedOnce = (): Changed => (changed ??= changedInRun(input.rootDir, input.sessionId, input.agentId));
+  let bash: ReturnType<typeof bashCallsOf> | undefined;
+  const bashOnce = (): ReturnType<typeof bashCallsOf> => (bash === undefined ? (bash = bashCallsOf(input.transcriptPath)) : bash);
+
+  const held = (): void => { claims.checked++; claims.held++; };
+  const fail = (item: string, code: ClaimFailCode, target: string): void => {
+    claims.checked++;
+    claims.failed++;
+    if (failures.length < 20) failures.push({ item, code, target });
+  };
+
+  // The agent's folder as a root-relative prefix, when it is inside the root and plain.
+  let below = '';
+  if (input.cwd) {
+    const rel = path.relative(path.resolve(input.rootDir), path.resolve(input.cwd)).split(path.sep).join('/');
+    if (rel && !rel.startsWith('..') && !path.isAbsolute(rel) && PATH_TOKEN.test(rel) && !rel.split('/').some((s) => s === '.' || s === '..')) below = rel;
+  }
+
+  let judged = 0;
+  for (const item of input.items) {
+    if (item.status !== 'done') continue;
+    if (++judged > CLAIM_ITEMS_MAX) {
+      claims.unverifiable++;
+      continue;
+    }
+    try {
+      const meta = known.get(item.id);
+      const kind = kindOf(item.id);
+      const evidence = typeof item.evidence === 'string' ? item.evidence : '';
+      if (kind === 'trap') {
+        claims.unverifiable++;
+        continue;
+      }
+      // A name that is not at the root as written is looked for among the task's and the run's files;
+      // a bare name found nowhere is a word, a path with a folder found nowhere is a missing file.
+      const candidates = function* (): Iterable<string> {
+        yield* input.brief?.files ?? [];
+        yield* changedOnce().files;
+      };
+      const paths: NamedPath[] = [];
+      for (const p of namedPaths(input.rootDir, evidence, item.evidenceCut === true)) {
+        const at = resolveNamed(input.rootDir, p.rel, candidates, below);
+        if (at) paths.push({ ...p, rel: at });
+        else if (p.rel.includes('/')) paths.push(p);
+      }
+
+      if (kind === 'obligation') {
+        const tests = paths.filter((p) => isTestPath(p.rel));
+        if (tests.length === 0 || !meta?.key) {
+          claims.unverifiable++;
+          continue;
+        }
+        let ok = false;
+        let missing = '';
+        for (const p of tests) {
+          const file = insideFile(input.rootDir, p.rel);
+          if (!file) {
+            missing = p.rel;
+            continue;
+          }
+          const text = readBounded(file);
+          const now = text === null ? [] : parseCheckTags(text).covers.map((c) => c.key);
+          if (now.includes(meta.key) || (input.mapCovers?.(p.rel) ?? []).includes(meta.key)) ok = true;
+        }
+        if (ok) held();
+        else if (missing) fail(item.id, 'file-missing', baseOf(missing));
+        else fail(item.id, 'tag-missing', baseOf(tests[0].rel));
+        continue;
+      }
+
+      const trace: BriefItemTrace = meta?.trace ?? (paths.length === 0 ? 'claim' : !input.writes || paths.every((p) => p.line !== undefined) ? 'file' : 'diff');
+
+      if (trace === 'claim') {
+        claims.unverifiable++;
+        continue;
+      }
+      if (trace === 'no-source') {
+        const c = changedOnce();
+        if (c.wrote.length > 0) fail(item.id, 'wrote-source', baseOf(c.wrote[0]));
+        else if (c.known) held();
+        else claims.unverifiable++;
+        continue;
+      }
+      if (trace === 'command') {
+        const text = squash(evidence);
+        const named = (input.brief?.checks ?? []).map(squash).filter((c) => c.length >= 4 && text.includes(c));
+        const calls = named.length > 0 ? bashOnce() : null;
+        if (!calls) {
+          claims.unverifiable++;
+          continue;
+        }
+        let ran = 0;
+        let bad = false;
+        for (const check of named) {
+          const last = [...calls].reverse().find((c) => squash(c.command).includes(check));
+          if (!last || last.error === null) continue;
+          ran++;
+          if (last.error) bad = true;
+        }
+        if (bad) fail(item.id, 'command-failed', '-');
+        else if (ran === named.length) held();
+        else claims.unverifiable++;
+        continue;
+      }
+      // file, diff, purpose: about the paths the evidence names
+      const about = trace === 'purpose' ? paths.filter((p) => p.rel === '.purpose' || p.rel.endsWith('/.purpose')) : paths;
+      if (about.length === 0) {
+        claims.unverifiable++;
+        continue;
+      }
+      // An evidence line may also name files it did NOT touch ("fulfil.ts was left alone"): a
+      // machine cannot read the negation. So a line fails only when nothing it names bears it
+      // out: no named file exists, or (diff, purpose) none of them was changed in this run.
+      // A `path:line` is exact: a line the file does not have fails on its own.
+      const wantsChange = trace === 'diff' || trace === 'purpose';
+      let exists = 0;
+      let changedHere = 0;
+      let unknown = false;
+      let badLine = '';
+      for (const p of about) {
+        const file = insideFile(input.rootDir, p.rel);
+        if (!file) {
+          // a file this run deleted is a change, not a missing file
+          if (wantsChange && changedOnce().files.has(p.rel)) {
+            exists++;
+            changedHere++;
+          }
+          continue;
+        }
+        exists++;
+        if (p.line !== undefined && !badLine) {
+          const text = readBounded(file);
+          if (text !== null && text.split('\n').length < p.line) badLine = p.rel;
+        }
+        if (wantsChange) {
+          const c = changedOnce();
+          if (!c.known) unknown = true;
+          else if (c.files.has(p.rel)) changedHere++;
+        }
+      }
+      if (exists === 0) fail(item.id, 'file-missing', baseOf(about[0].rel));
+      else if (badLine) fail(item.id, 'line-missing', baseOf(badLine));
+      else if (!wantsChange || changedHere > 0) held();
+      else if (unknown) claims.unverifiable++;
+      else fail(item.id, 'file-unchanged', baseOf(about[0].rel));
+    } catch {
+      claims.unverifiable++;
+    }
+  }
+  return { claims, failures, kinds };
+}
+
+// ── The session's failed claims, the Stop hold reads them ──
+
+/**
+ * `<session>.claims-failed`: one line per failed claim,
+ * `<run> <agent type> <item> <code> <target>`, every field a token. The Stop
+ * hook holds once for a set of these (claude-code-stop.sh); `paradigm receipt
+ * waive <run>` and a later clean receipt from the same agent type remove them.
+ */
+export const claimsFailedFile = (rootDir: string, sessionId: string): string => path.join(sessionsDir(rootDir), `${sessionId || 'nosid'}.claims-failed`);
+
+const FAILED_LINE = /^r-[0-9a-f]{8} [A-Za-z0-9:._-]{1,80} [a-z][a-z0-9._-]{0,23} [a-z-]{1,24} [A-Za-z0-9#$^!~@._:/-]{1,40}$/;
+
+export function readFailedClaims(file: string): string[] {
+  return linesOf(file, 200).filter((l) => FAILED_LINE.test(l));
+}
+
+function writeFailedClaims(file: string, lines: string[]): void {
+  if (lines.length === 0) {
+    fs.rmSync(file, { force: true });
+    return;
+  }
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  fs.writeFileSync(file, `${lines.slice(-100).join('\n')}\n`, 'utf8');
+}
+
+export function recordFailedClaims(rootDir: string, sessionId: string, run: string, agentType: string, failures: readonly ClaimFailure[]): void {
+  const file = claimsFailedFile(rootDir, sessionId);
+  const lines = failures.map((f) => `${run} ${agentType} ${f.item} ${f.code} ${f.target}`).filter((l) => FAILED_LINE.test(l));
+  if (lines.length === 0) return;
+  writeFailedClaims(file, [...readFailedClaims(file), ...lines]);
+}
+
+/** A later clean, credited receipt from the same agent type is that work done again: its failed claims are resolved. */
+export function resolveFailedClaims(rootDir: string, sessionId: string, agentType: string): void {
+  const file = claimsFailedFile(rootDir, sessionId);
+  const had = readFailedClaims(file);
+  const left = had.filter((l) => l.split(' ')[1] !== agentType);
+  if (left.length !== had.length) writeFailedClaims(file, left);
+}
+
+export interface Waived { run: string; agentType: string; items: Array<{ item: string; code: string; target: string }>; sessions: number }
+
+/**
+ * Remove a run's failed claims from every session file that holds them.
+ * Returns what was removed, or null when no session has a failed claim for
+ * that run. The caller records the waiver.
+ */
+export function waiveFailedClaims(rootDir: string, run: string): Waived | null {
+  if (!/^r-[0-9a-f]{8}$/.test(run)) return null;
+  const dir = sessionsDir(rootDir);
+  let names: string[] = [];
+  try {
+    names = fs.readdirSync(dir).filter((n) => n.endsWith('.claims-failed')).slice(0, 500);
+  } catch {
+    return null;
+  }
+  const out: Waived = { run, agentType: '', items: [], sessions: 0 };
+  for (const name of names) {
+    const file = path.join(dir, name);
+    const had = readFailedClaims(file);
+    const mine = had.filter((l) => l.startsWith(`${run} `));
+    if (mine.length === 0) continue;
+    out.sessions++;
+    for (const l of mine) {
+      const [, type, item, code, target] = l.split(' ');
+      out.agentType = type;
+      out.items.push({ item, code, target });
+    }
+    writeFailedClaims(file, had.filter((l) => !l.startsWith(`${run} `)));
+  }
+  return out.items.length > 0 ? out : null;
+}

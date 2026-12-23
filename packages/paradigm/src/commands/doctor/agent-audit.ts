@@ -27,6 +27,9 @@ export const KNOWN_AGENT_KEYS: readonly string[] = [
   // Framework-written metadata not modeled on AgentProfile (registry install
   // provenance + the `protected` flag on core templates).
   'scope', 'registry', 'distribution', 'installedAt', 'protected',
+  // The 9.0 definition (#agent-definition; DEFINITION_AGENT_KEYS in paradigm-mcp).
+  'purpose', 'judges', 'observe', 'writes', 'rules', 'tools', 'paradigm_tools',
+  'change_arrives', 'tier', 'receipt_checked_by', 'max_turns', 'model',
 ];
 
 /** Keys that are declared but not yet read by any runtime consumer. */

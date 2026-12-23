@@ -957,8 +957,9 @@ _pm_receipt_state() {
   _pm_rsf="$PM_ROOT/.paradigm/.sessions/${PM_SID:-nosid}.$1.receipt"
   [ -f "$_pm_rsf" ] || return 1
   read -r PM_RS _pm_rsrun _pm_rsasked PM_RS_CREDIT _pm_rswhy _pm_rsx < "$_pm_rsf" 2>/dev/null
-  case "$_pm_rswhy" in no-work|open-blocker) PM_RS_WHY=$_pm_rswhy ;; esac
-  case "$PM_RS" in parsed|unparsed|none|unread) return 0 ;; esac
+  case "$_pm_rswhy" in no-work|open-blocker|claim-failed) PM_RS_WHY=$_pm_rswhy ;; esac
+  # `incomplete`: a receipt with no item line read with a status (9.0): not parsed, no credit.
+  case "$PM_RS" in parsed|incomplete|unparsed|none|unread) return 0 ;; esac
   PM_RS=""
   return 1
 }

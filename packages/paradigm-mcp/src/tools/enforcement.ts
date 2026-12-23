@@ -35,6 +35,7 @@ const CHECK_IDS = [
   'portal-compliance',
   'graduation-tracking',
   'orchestration-required',
+  'receipt-claims',
 ] as const;
 
 type CheckId = typeof CHECK_IDS[number];
@@ -58,6 +59,7 @@ const PRESETS: Record<EnforcementLevel, Record<CheckId, CheckSeverity>> = {
     'portal-compliance':         'block',
     'graduation-tracking':       'warn',
     'orchestration-required':    'block',
+    'receipt-claims':            'block',
   },
   balanced: {
     'purpose-coverage':          'block',
@@ -73,6 +75,7 @@ const PRESETS: Record<EnforcementLevel, Record<CheckId, CheckSeverity>> = {
     'portal-compliance':         'warn',
     'graduation-tracking':       'off',
     'orchestration-required':    'warn',
+    'receipt-claims':            'block',
   },
   minimal: {
     'purpose-coverage':          'warn',
@@ -88,6 +91,7 @@ const PRESETS: Record<EnforcementLevel, Record<CheckId, CheckSeverity>> = {
     'portal-compliance':         'off',
     'graduation-tracking':       'off',
     'orchestration-required':    'off',
+    'receipt-claims':            'off',
   },
   none: {
     'purpose-coverage':          'off',
@@ -103,6 +107,7 @@ const PRESETS: Record<EnforcementLevel, Record<CheckId, CheckSeverity>> = {
     'portal-compliance':         'off',
     'graduation-tracking':       'off',
     'orchestration-required':    'off',
+    'receipt-claims':            'off',
   },
 };
 
