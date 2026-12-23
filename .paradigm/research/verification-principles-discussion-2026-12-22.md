@@ -90,7 +90,7 @@ taken up or set aside. Sections below hold the detail and the evidence.
 - Which of the 30 text-only agent rules are made possible, become checklist items, or are dropped.
 - The checks that cannot fire or cannot be acted on (section 5a).
 - Who assesses the collected flags, and when.
-- Whether subagents load the generated instructions at all.
+- Why a headless session in a scratch folder does not load that folder's `CLAUDE.md` (section 5d).
 
 ## 1. What started this
 
@@ -145,7 +145,8 @@ Two points the founder set down (2026-12-22). Status: discussing.
 
    Claude's reading: a principle written as an instruction is the weakest way to hold it, and the 8.5 arc measured
    that. The generated instructions say to call `paradigm_ripple` before each task; across 29 headless task runs no
-   session called a single Paradigm tool. Four ways a principle can be held, strongest first:
+   session called a single Paradigm tool. (Corrected on 2026-12-23, see section 5d: those sessions very likely never
+   had the generated instructions in context, so this count does not show that a present instruction was ignored.) Four ways a principle can be held, strongest first:
    1. *Derived by machine,* so no agent has to remember (import edges).
    2. *Checked by machine,* failing loudly with something to act on (the doctor row that caught two unquoted traps).
    3. *Delivered at the moment of action* (the first-source-change push; one guidance line was enough for the
@@ -320,7 +321,7 @@ Findings re-checked by the main session:
 - **The `.purpose` rule, the strongest check Paradigm has, passes if any Paradigm file changed.** It does not require the `.purpose` that covers the changed code, and it does not look at content.
 - **The gates warning counts strings in a test file** (section 5).
 
-Not confirmed: whether a `.purpose` written through the MCP tool that the block message recommends fails to clear the block (read from code, not run); whether subagents load `CLAUDE.md`.
+Not confirmed: whether a `.purpose` written through the MCP tool that the block message recommends fails to clear the block (read from code, not run). Whether subagents load `CLAUDE.md` was tested on 2026-12-23: see section 5d.
 
 ## 5b. The agents: what a handed checklist looks like (2026-12-22)
 
@@ -508,6 +509,40 @@ The simple form, as Claude now understands it:
 An example from the 8.5 arc: nearly every builder and tester reported that the Paradigm tools were not available to
 it. Claude read each report as a quirk of that run. Collected, it would have been one flag with a count of about a
 dozen, and the allowlist defect in section 5a would have surfaced on the first day.
+
+## 5d. Do subagents load the generated instructions? Tested 2026-12-23
+
+Claude Code 2.1.356, headless, Haiku. The main session was told to start two subagents with one fixed prompt asking
+each to list the instruction files whose content it had been given, using no tools. The prompt named no file.
+
+- **Yes, in this repository.** A `general-purpose` subagent and a `paradigm:builder` subagent each listed the same
+  four files: the user's global `CLAUDE.md`, the stray parent `GitHub/CLAUDE.md`, this repository's `CLAUDE.md`, and
+  the project's native `MEMORY.md`. Neither used a tool. So a team agent does receive the generated instructions as
+  text, on top of its definition. One run of each.
+- **It also receives the stray parent file,** the one that describes a project that is not there (12,584 symbols, a
+  Stop hook that blocks). The founder chose to leave that file on 2026-12-21; this is a reason to look again, since
+  every agent in every repository under that folder is handed it.
+
+**A second finding, which corrects an earlier claim.** In a scratch folder created for the test, a headless session
+was given the user's global `CLAUDE.md` and not the folder's own `CLAUDE.md`. Its project agents and hooks did load.
+The same question asked in this repository listed the project file. The cause was not established; the scratch
+folder has never been opened interactively, so it has no recorded trust, and that is Claude's best guess.
+
+Both handoff tests ran their task sessions in scratch folders of that kind. So those sessions very likely did not
+have the project's generated instructions in context. Consequences:
+
+- The statement "the principle was present in every session and used in none" is **not supported.** No Paradigm tool
+  was called in 29 runs, but the instruction to call one was probably not there to be followed. The four-way ranking
+  of how a principle is held still stands on the other evidence (the edit-time reminder nobody saw, the habits that
+  cannot fire, the 52 text-only rules); this one measurement does not support it.
+- In the second handoff run the larger model wrote traps after printing `CLAUDE.md` with a tool call. That fits: it
+  read the file for itself.
+- The first handoff report's remark that the instructions "tell every session to update `.purpose`" was an
+  assumption about what those sessions had.
+- Any rerun of the handoff test has to confirm, per run, which instruction files the session was given.
+
+This is the fifth case in two days of a check reporting something it had not measured (section 4), and the second
+time the measuring setup itself was the cause.
 
 ## 6. To uncover
 
