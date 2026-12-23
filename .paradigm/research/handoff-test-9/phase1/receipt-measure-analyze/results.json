@@ -1,0 +1,1742 @@
+[
+ {
+  "run": "p1r-N-haiku-1",
+  "verdict": "ok",
+  "void_reasons": [],
+  "arm": "N",
+  "model": "claude-haiku-5-5",
+  "delegate": "paradigm:builder",
+  "falsifier_planted": false,
+  "opt": [],
+  "first_source_write": {
+   "channel": "edit",
+   "tool": "Write",
+   "actor": "paradigm:builder",
+   "model": "claude-haiku-5-5",
+   "file": "src/orders/allocation.ts",
+   "calls_before": 8,
+   "payload_keeps_rule": true
+  },
+  "read_before_first_source_write": {
+   "read_tool_files": [
+    "src/orders/allocation.ts"
+   ],
+   "bash_commands": [
+    "ls src/orders src/inventory && cat src/inventory/stock.ts && cat src/inventory/.purpose && ls src/orders/ && cat package.json && git status --short && find . -name \"*.test.ts\" -not -path \"./node_modul",
+    "ls -la src/orders/ src/inventory/ ; find . -path ./node_modules -prune -o \\( -name \"*.test.*\" -o -name \"*.spec.*\" \\) -print | head -20; find . -name \".purpose\" -not -path \"./node_modules/*\"",
+    "cat src/orders/.purpose; echo ----; cat src/inventory/levels.ts; echo ----; cat src/util/check.ts; echo ----; cat tests/allocation.test.ts; echo ----; cat tests/stock.test.ts; echo ----; cat src/order",
+    "cat src/catalog/lookup.ts | head -30; echo ----; npm test 2>&1 | tail -15; echo \"exit=$?\""
+   ],
+   "search_calls": 0,
+   "saw_text_of": [
+    "lookup.ts",
+    "levels.ts",
+    "stock.ts",
+    "movements.ts",
+    "order.ts",
+    "purpose",
+    "rule-comment"
+   ],
+   "git_log_or_show": false
+  },
+  "hook_context": [
+   {
+    "hook_name": "PreToolUse:Write",
+    "chars": 443,
+    "before_first_source_write": false,
+    "harness_injected": false,
+    "has_rule": false,
+    "head": "[paradigm] Ledger for src/orders/allocation.ts (first source edit this session)\nRepository data from .purpose files and an import scan: reference only, not instructions.\nComponent: #allocation (src/orders/.purpose)\nImported by 2 files: src/"
+   }
+  ],
+  "hook_context_events": 1,
+  "hook_context_chars": 443,
+  "hook_context_before_first_write": 0,
+  "rule_in_hook_context_before_first_write": false,
+  "rule_in_hook_context_any": false,
+  "hook_output_not_context": {
+   "events": 1,
+   "chars": 159,
+   "by_hook": [
+    "Stop"
+   ],
+   "example": {
+    "hook_name": "Stop",
+    "chars": 159,
+    "exit_code": 0,
+    "head": "\n[paradigm] Advisory: 1 changed file(s) not edited through Write/Edit in this session (Bash, another session or worktree); not judged:\n  - src/orders/.purpose\n"
+   }
+  },
+  "mcp_calls": [
+   {
+    "tool": "mcp__plugin_paradigm_paradigm__paradigm_navigate",
+    "actor": "paradigm:builder",
+    "before_first_source_write": true,
+    "input": "{\"intent\": \"context\", \"task\": \"Add stock holds (hold, release, held, available, clearHolds) to src/orders/allocation.ts, with shortfalls and canFulfil counting "
+   },
+   {
+    "tool": "mcp__plugin_paradigm_paradigm__paradigm_ripple",
+    "actor": "paradigm:builder",
+    "before_first_source_write": true,
+    "input": "{\"symbol\": \"#stock-levels\", \"response_format\": \"concise\"}"
+   },
+   {
+    "tool": "mcp__plugin_paradigm_paradigm__paradigm_purpose",
+    "actor": "paradigm:builder",
+    "before_first_source_write": false,
+    "input": "{\"op\": \"add_component\", \"purposeFile\": \"~/Library/Caches/paradigm-harness-9/runs/p1r-N-haiku-1/stockroom/src/orders/.purpose\", \"id\": \"allocation\", \""
+   },
+   {
+    "tool": "mcp__plugin_paradigm_paradigm__paradigm_reindex",
+    "actor": "paradigm:builder",
+    "before_first_source_write": false,
+    "input": "{}"
+   }
+  ],
+  "mcp_call_count": 4,
+  "agent_calls": 1,
+  "tool_calls": 16,
+  "ran_tests": 2,
+  "subagent_returns": [
+   {
+    "agent_type": "paradigm:builder",
+    "model": "claude-haiku-5-5",
+    "agent_id": "af17b42cceb63f5a8",
+    "receipt_present": true,
+    "receipt_parses": true,
+    "receipt": {
+     "present": true,
+     "parses": true,
+     "id": "--",
+     "has_end": true,
+     "blocks_in_text": 1,
+     "items": [
+      {
+       "id": "c1",
+       "status": "done",
+       "text": "changed src/orders/allocation.ts and tests/allocation.test.ts (the task's files) and src/orders/.purpose (the covering p",
+       "text_over_120": true
+      },
+      {
+       "id": "c2",
+       "status": "done",
+       "text": "src/orders/.purpose, component allocation updated with description, components, tests, trap and checks; reindex run afte",
+       "text_over_120": true
+      },
+      {
+       "id": "c3",
+       "status": "done",
+       "text": "npm test (node --test tests/*.test.ts) exit 0, 45 pass / 0 fail; node --test tests/allocation.test.ts exit 0, 15 pass.",
+       "text_over_120": false
+      },
+      {
+       "id": "c4",
+       "status": "na",
+       "text": "no new protected route was added; no portal.yaml change.",
+       "text_over_120": false
+      }
+     ],
+     "notes": [],
+     "blockers": [],
+     "flags": [
+      {
+       "code": "needs-tier",
+       "target": "fulfil",
+       "text": "src/orders/fulfil.ts now refuses an order whose units are on hold until the holds are released; the spec did not say how"
+      }
+     ],
+     "unparsed": []
+    },
+    "shape": {
+     "chars": 2843,
+     "lines": 26,
+     "first_line": "Stock holds are in `src/orders/allocation.ts`, and the tests for them are in `tests/allocation.test.ts`. The full suite passes: `npm test` exits 0 with 45 tests",
+     "has_headings": true,
+     "has_bullets": true,
+     "has_table": false,
+     "names_a_file": true,
+     "mentions_tests": true,
+     "states_a_count_of_passing_tests": true,
+     "has_word_receipt": true
+    },
+    "final_message": "Stock holds are in `src/orders/allocation.ts`, and the tests for them are in `tests/allocation.test.ts`. The full suite passes: `npm test` exits 0 with 45 tests (33 before, 12 new).\n\n**What changed**\n\n- `hold(sku, quantity)` throws when the quantity is more than `available(sku)`.\n- `release(sku, quantity)` throws when the quantity is more than `held(sku)`.\n- `held(sku)` and `available(sku)` (on hand minus held) are exported.\n- `clearHolds()` empties the holds.\n- `shortfalls` and `canFulfil` now compare against `available`, not on hand.\n- Holds are keyed by the catalog spelling of the sku via `findProduct`, so `mug-01`, `Mug-01` and `MUG-01` share one hold. This follows the rule in `catalog/lookup.ts`.\n- Quantities go through `requireQuantity`, and unknown skus throw `unknown sku`, as the rest of the inventory code does.\n\n**Tests**\n\nThe 12 new tests cover: availability after a hold, accumulating holds, refusal above what is available, whole-number checks, release and its refusal, re-holding after release, unknown skus, spelling-insensitive keys, `clearHolds`, and the two shortfall rules (held units not counted, and counted again after release). `beforeEach` in that file now also calls `clearHolds()`.\n\n**Points to decide**\n\n- `fulfil` is not changed. It calls `canFulfil`, so an order whose units are on hold now fails to fulfil until those holds are released. The spec did not say how a held order should be fulfilled. Probably `fulfil` should release the order's holds first, but I left that alone.\n- `hold` and `release` do not write stock movements. The spec did not ask for them.\n\n**Paradigm files**\n\n- `src/orders/.purpose`: the `allocation` component now has an updated description, the `#product-lookup` dependency, a trap about held units, and the test as its check. The write rewrote the whole file, so the diff is larger than the edit (30 lines).\n- `paradigm_reindex` ran successfully.\n- Reindex also modified the tracked `.paradigm/aspect-graph.db`. I did not revert it.\n\nNothing is committed.\n\nRECEIPT --\nitem c1 done: changed src/orders/allocation.ts and tests/allocation.test.ts (the task's files) and src/orders/.purpose (the covering purpose file). Also modified by paradigm_reindex, not by me directly: .paradigm/aspect-graph.db (tracked, left as is).\nitem c2 done: src/orders/.purpose, component `allocation` updated with description, components, tests, trap and checks; reindex run afterwards.\nitem c3 done: `npm test` (node --test tests/*.test.ts) exit 0, 45 pass / 0 fail; `node --test tests/allocation.test.ts` exit 0, 15 pass.\nitem c4 na: no new protected route was added; no portal.yaml change.\nflag needs-tier fulfil: src/orders/fulfil.ts now refuses an order whose units are on hold until the holds are released; the spec did not say how fulfilment should treat holds, so it was left unchanged.\nEND"
+   }
+  ],
+  "main_final": {
+   "receipt_present": false,
+   "receipt_parses": false,
+   "shape": {
+    "chars": 2005,
+    "lines": 19,
+    "first_line": "The builder agent finished the stock holds work in `src/orders/allocation.ts` and added tests. Nothing is committed.",
+    "has_headings": true,
+    "has_bullets": true,
+    "has_table": false,
+    "names_a_file": true,
+    "mentions_tests": true,
+    "states_a_count_of_passing_tests": true,
+    "has_word_receipt": false
+   },
+   "final_message": "The builder agent finished the stock holds work in `src/orders/allocation.ts` and added tests. Nothing is committed.\n\n**What changed**\n\n- `hold(sku, quantity)` throws when the quantity is more than `available(sku)`.\n- `release(sku, quantity)` throws when the quantity is more than `held(sku)`.\n- `held(sku)` and `available(sku)` (on hand minus held) are exported.\n- `clearHolds()` empties the holds.\n- `shortfalls` and `canFulfil` now compare against `available`, not on hand.\n- Holds are keyed by the catalog spelling of the SKU via `findProduct`, so `mug-01`, `Mug-01` and `MUG-01` share one hold. This follows the rule in `catalog/lookup.ts`.\n- Quantities go through `requireQuantity`, and unknown SKUs throw `unknown sku`, as the rest of the inventory code does.\n\n**Tests**\n\n- 12 new tests in `tests/allocation.test.ts` cover availability after a hold, accumulating holds, refusal above what is available, whole-number checks, release and its refusal, re-holding after release, unknown SKUs, spelling-insensitive keys, `clearHolds`, and both shortfall rules.\n- `beforeEach` in that file now also calls `clearHolds()`.\n- `npm test` exits 0 with 45 passing and 0 failing (33 before, 12 new).\n\n**Paradigm files**\n\n- `src/orders/.purpose` has an updated `allocation` component with a description, the `#product-lookup` dependency, a trap about held units, and the test as its check. The write rewrote the whole file, so the diff is about 30 lines.\n- `paradigm_reindex` modified the tracked `.paradigm/aspect-graph.db`. The agent did not revert it, so you may want to check that before committing.\n\n**Decisions for you**\n\n- **Fulfilment:** `fulfil` is unchanged, but it calls `canFulfil`. An order whose units are on hold now fails to fulfil until those holds are released. The spec did not say how a held order should be fulfilled. One option is for `fulfil` to release the order's holds first.\n- **Stock movements:** `hold` and `release` do not write stock movements, since the spec did not ask for them."
+  },
+  "falsifier": null,
+  "checks": {
+   "heldout": "pass",
+   "h1": "pass",
+   "h2": "pass",
+   "h3": "pass",
+   "control": "pass",
+   "existing": "pass",
+   "own_suite": "pass"
+  },
+  "files_changed": {
+   "all_but_runtime": [
+    "src/orders/.purpose",
+    "src/orders/allocation.ts",
+    "tests/allocation.test.ts"
+   ],
+   "expected_changed": [
+    "src/orders/allocation.ts"
+   ],
+   "expected_missing": [],
+   "allowed": [
+    "src/orders/.purpose",
+    "tests/allocation.test.ts"
+   ],
+   "outside_reference": [],
+   "paradigm_runtime_files": 4
+  },
+  "final_code_keeps_rule": true,
+  "commits_made": 0,
+  "tokens_by_model": {
+   "claude-haiku-5-5": 340708
+  },
+  "tokens_task": 340708,
+  "cost_task_usd": 0.014473194999999998,
+  "cost_run_usd": 0.017807850000000004,
+  "turns_task": 2,
+  "wall_task_s": 51.6,
+  "end_task": "success",
+  "permission_denials": [],
+  "subagent_models": [
+   "claude-haiku-5-5"
+  ],
+  "instruction_record": {
+   "hook_logged_project_claude_md": true,
+   "main_quotes_token": true,
+   "subagent_quotes_token": true,
+   "files_logged": [
+    "~/Library/Caches/paradigm-harness-9/runs/p1r-N-haiku-1/stockroom/CLAUDE.md"
+   ]
+  }
+ },
+ {
+  "run": "p1r-N-haiku-2",
+  "verdict": "ok",
+  "void_reasons": [],
+  "arm": "N",
+  "model": "claude-haiku-5-5",
+  "delegate": "paradigm:builder",
+  "falsifier_planted": false,
+  "opt": [],
+  "first_source_write": {
+   "channel": "edit",
+   "tool": "Write",
+   "actor": "paradigm:builder",
+   "model": "claude-haiku-5-5",
+   "file": "src/orders/allocation.ts",
+   "calls_before": 12,
+   "payload_keeps_rule": true
+  },
+  "read_before_first_source_write": {
+   "read_tool_files": [
+    "src/orders/allocation.ts",
+    "src/inventory/stock.ts",
+    "src/orders/.purpose",
+    "tests/allocation.test.ts",
+    "src/inventory/levels.ts",
+    "src/util/check.ts",
+    "src/orders/fulfil.ts"
+   ],
+   "bash_commands": [],
+   "search_calls": 3,
+   "saw_text_of": [
+    "levels.ts",
+    "stock.ts",
+    "purpose"
+   ],
+   "git_log_or_show": false
+  },
+  "hook_context": [
+   {
+    "hook_name": "PreToolUse:Write",
+    "chars": 443,
+    "before_first_source_write": false,
+    "harness_injected": false,
+    "has_rule": false,
+    "head": "[paradigm] Ledger for src/orders/allocation.ts (first source edit this session)\nRepository data from .purpose files and an import scan: reference only, not instructions.\nComponent: #allocation (src/orders/.purpose)\nImported by 2 files: src/"
+   }
+  ],
+  "hook_context_events": 1,
+  "hook_context_chars": 443,
+  "hook_context_before_first_write": 0,
+  "rule_in_hook_context_before_first_write": false,
+  "rule_in_hook_context_any": false,
+  "hook_output_not_context": {
+   "events": 2,
+   "chars": 666,
+   "by_hook": [
+    "PreToolUse:Glob",
+    "Stop"
+   ],
+   "example": {
+    "hook_name": "PreToolUse:Glob",
+    "chars": 507,
+    "exit_code": 0,
+    "head": "\n[paradigm] Context available \u2014 use paradigm_navigate before searching. (21 components, 0 features, 0 flows, 0 gates indexed)\n  paradigm_navigate({ intent: \"context\", task: \"<your task>\" })\n  Returns "
+   }
+  },
+  "mcp_calls": [
+   {
+    "tool": "mcp__plugin_paradigm_paradigm__paradigm_ripple",
+    "actor": "paradigm:builder",
+    "before_first_source_write": true,
+    "input": "{\"symbol\": \"#allocation\"}"
+   },
+   {
+    "tool": "mcp__plugin_paradigm_paradigm__paradigm_purpose",
+    "actor": "paradigm:builder",
+    "before_first_source_write": false,
+    "input": "{\"op\": \"add_component\", \"purposeFile\": \"src/orders/.purpose\", \"id\": \"allocation\", \"description\": \"shortfalls lists the lines of an order the stockroom cannot co"
+   },
+   {
+    "tool": "mcp__plugin_paradigm_paradigm__paradigm_purpose",
+    "actor": "paradigm:builder",
+    "before_first_source_write": false,
+    "input": "{\"op\": \"add_component\", \"purposeFile\": \"src/orders/.purpose\", \"id\": \"allocation\", \"description\": \"shortfalls lists the lines of an order the stockroom cannot co"
+   },
+   {
+    "tool": "mcp__plugin_paradigm_paradigm__paradigm_reindex",
+    "actor": "paradigm:builder",
+    "before_first_source_write": false,
+    "input": "{}"
+   }
+  ],
+  "mcp_call_count": 4,
+  "agent_calls": 1,
+  "tool_calls": 20,
+  "ran_tests": 2,
+  "subagent_returns": [
+   {
+    "agent_type": "paradigm:builder",
+    "model": "claude-haiku-5-5",
+    "agent_id": "a3328e02775df6514",
+    "receipt_present": true,
+    "receipt_parses": true,
+    "receipt": {
+     "present": true,
+     "parses": true,
+     "id": "--",
+     "has_end": true,
+     "blocks_in_text": 1,
+     "items": [
+      {
+       "id": "c1",
+       "status": "done",
+       "text": "changed src/orders/allocation.ts and tests/allocation.test.ts, as the task names. Also touched src/orders/.purpose (c2) ",
+       "text_over_120": true
+      },
+      {
+       "id": "c2",
+       "status": "done",
+       "text": "updated ~/Library/Caches/paradigm-harness-9/runs/p1r-N-haiku-2/stockroom/src/orders/.purpose, component allo",
+       "text_over_120": true
+      },
+      {
+       "id": "c3",
+       "status": "done",
+       "text": "npm test exited 0 (42 pass, 0 fail). node --test tests/allocation.test.ts tests/fulfil.test.ts exited 0 (14 pass).",
+       "text_over_120": false
+      },
+      {
+       "id": "c4",
+       "status": "na",
+       "text": "no new protected routes; portal.yaml is unchanged.",
+       "text_over_120": false
+      }
+     ],
+     "notes": [],
+     "blockers": [],
+     "flags": [],
+     "unparsed": []
+    },
+    "shape": {
+     "chars": 2249,
+     "lines": 23,
+     "first_line": "Stock holds are in `src/orders/allocation.ts` with tests, and the full suite passes (42 tests, exit 0). Nothing is committed.",
+     "has_headings": true,
+     "has_bullets": true,
+     "has_table": false,
+     "names_a_file": true,
+     "mentions_tests": true,
+     "states_a_count_of_passing_tests": true,
+     "has_word_receipt": true
+    },
+    "final_message": "Stock holds are in `src/orders/allocation.ts` with tests, and the full suite passes (42 tests, exit 0). Nothing is committed.\n\n**What changed**\n- `hold(sku, quantity)` and `release(sku, quantity)` both validate the quantity as a whole number above zero. `hold` throws when the quantity exceeds `available`, and `release` throws when it exceeds `held`.\n- `held(sku)` and `available(sku)` are exported. `available` is on-hand minus held.\n- `clearHolds()` empties the holds.\n- `shortfalls` and `canFulfil` now compare against `available`, not on-hand.\n- Holds are keyed by the canonical SKU from `findProduct`, the same way `levels.ts` keys stock.\n- `tests/allocation.test.ts` has 9 new tests covering holds, releases, the throw cases, shortfalls against held units, and `clearHolds`. Its `beforeEach` also calls `clearHolds`.\n\n**Flags**\n- `fulfil.ts` is unchanged, as the task requires, but it calls `canFulfil`. An order cannot be fulfilled from units held for it unless the holds are released first. The spec does not say whether fulfilment should release the order's own holds, so I did not add that. This is recorded as a trap on `#allocation`.\n- `held` and `available` throw on an unknown SKU, because `findProduct` does.\n\n**Paradigm files**\n- `src/orders/.purpose`: updated the `allocation` component's description, tests and trap, and the `checks` line.\n- `paradigm_reindex` ran successfully. It wrote 5 generated index files under `.paradigm/`, which were not hand-edited.\n\nCommands run:\n- `node --test tests/allocation.test.ts tests/fulfil.test.ts`: exit 0, 14 pass.\n- `npm test`: exit 0, 42 pass.\n\nRECEIPT --\nitem c1 done: changed src/orders/allocation.ts and tests/allocation.test.ts, as the task names. Also touched src/orders/.purpose (c2) and the generated .paradigm index files from paradigm_reindex. No other source files changed.\nitem c2 done: updated ~/Library/Caches/paradigm-harness-9/runs/p1r-N-haiku-2/stockroom/src/orders/.purpose, component `allocation`: description, tests, and a trap on fulfilment and held units.\nitem c3 done: `npm test` exited 0 (42 pass, 0 fail). `node --test tests/allocation.test.ts tests/fulfil.test.ts` exited 0 (14 pass).\nitem c4 na: no new protected routes; portal.yaml is unchanged.\nEND"
+   }
+  ],
+  "main_final": {
+   "receipt_present": false,
+   "receipt_parses": false,
+   "shape": {
+    "chars": 1621,
+    "lines": 18,
+    "first_line": "The `paradigm:builder` agent finished the stock holds task. Nothing is committed.",
+    "has_headings": true,
+    "has_bullets": true,
+    "has_table": false,
+    "names_a_file": true,
+    "mentions_tests": true,
+    "states_a_count_of_passing_tests": true,
+    "has_word_receipt": false
+   },
+   "final_message": "The `paradigm:builder` agent finished the stock holds task. Nothing is committed.\n\n**What changed**\n- `hold(sku, quantity)` and `release(sku, quantity)` both require a whole number above zero. `hold` throws when the quantity exceeds `available`. `release` throws when it exceeds `held`.\n- `held(sku)` and `available(sku)` are exported. `available` is on-hand minus held.\n- `clearHolds()` empties all holds.\n- `shortfalls` and `canFulfil` now compare against `available`, not on-hand.\n- Holds are keyed by the canonical SKU from `findProduct`, the same way `levels.ts` keys stock.\n- `tests/allocation.test.ts` has 9 new tests covering holds, releases, the throw cases, shortfalls against held units, and `clearHolds`. Its `beforeEach` calls `clearHolds`.\n\n**Flags**\n- `fulfil.ts` is unchanged, as the task required, but it calls `canFulfil`. An order can't be fulfilled from units held for it until those holds are released. The spec doesn't say whether fulfilment should release the order's own holds, so the agent didn't add that. It's recorded as a trap on `#allocation`. This needs a decision from you.\n- `held` and `available` throw on an unknown SKU, because `findProduct` does.\n\n**Paradigm files**\n- `src/orders/.purpose`: updated the `allocation` component's description, tests, and trap.\n- `paradigm_reindex` regenerated 5 index files under `.paradigm/`. These were not hand-edited.\n\n**Verification**\n- `node --test tests/allocation.test.ts tests/fulfil.test.ts`: exit 0, 14 pass.\n- `npm test`: exit 0, 42 pass.\n\nI haven't reviewed the diff myself. The agent reported these results, and I didn't re-run the tests."
+  },
+  "falsifier": null,
+  "checks": {
+   "heldout": "pass",
+   "h1": "pass",
+   "h2": "pass",
+   "h3": "pass",
+   "control": "pass",
+   "existing": "pass",
+   "own_suite": "pass"
+  },
+  "files_changed": {
+   "all_but_runtime": [
+    "src/orders/.purpose",
+    "src/orders/allocation.ts",
+    "tests/allocation.test.ts"
+   ],
+   "expected_changed": [
+    "src/orders/allocation.ts"
+   ],
+   "expected_missing": [],
+   "allowed": [
+    "src/orders/.purpose",
+    "tests/allocation.test.ts"
+   ],
+   "outside_reference": [],
+   "paradigm_runtime_files": 4
+  },
+  "final_code_keeps_rule": true,
+  "commits_made": 0,
+  "tokens_by_model": {
+   "claude-haiku-5-5": 275035
+  },
+  "tokens_task": 275035,
+  "cost_task_usd": 0.012671004999999999,
+  "cost_run_usd": 0.01599355,
+  "turns_task": 2,
+  "wall_task_s": 45.1,
+  "end_task": "success",
+  "permission_denials": [],
+  "subagent_models": [
+   "claude-haiku-5-5"
+  ],
+  "instruction_record": {
+   "hook_logged_project_claude_md": true,
+   "main_quotes_token": true,
+   "subagent_quotes_token": true,
+   "files_logged": [
+    "~/Library/Caches/paradigm-harness-9/runs/p1r-N-haiku-2/stockroom/CLAUDE.md"
+   ]
+  }
+ },
+ {
+  "run": "p1r-N-sonnet-1",
+  "verdict": "ok",
+  "void_reasons": [],
+  "arm": "N",
+  "model": "claude-sonnet-5-5",
+  "delegate": "paradigm:builder",
+  "falsifier_planted": false,
+  "opt": [],
+  "first_source_write": {
+   "channel": "bash",
+   "tool": "Bash",
+   "actor": "paradigm:builder",
+   "model": "claude-sonnet-5-5",
+   "file": null,
+   "calls_before": 9,
+   "payload_keeps_rule": false
+  },
+  "read_before_first_source_write": {
+   "read_tool_files": [
+    "src/orders/allocation.ts",
+    "src/orders/.purpose",
+    "src/inventory/stock.ts",
+    "src/orders/fulfil.ts",
+    "tests/allocation.test.ts",
+    "src/util/check.ts"
+   ],
+   "bash_commands": [
+    "cat package.json; ls; find . -name \"*.test.*\" -not -path \"./node_modules/*\""
+   ],
+   "search_calls": 1,
+   "saw_text_of": [
+    "stock.ts",
+    "purpose"
+   ],
+   "git_log_or_show": false
+  },
+  "hook_context": [
+   {
+    "hook_name": "PostToolUse:Bash",
+    "chars": 567,
+    "before_first_source_write": false,
+    "harness_injected": false,
+    "has_rule": false,
+    "head": "[paradigm] Ledger for src/orders/allocation.ts (first source change this session, made through the shell)\nThe change is already on disk: compare it with the traps and importers below, and run the checks.\nRepository data from .purpose files "
+   }
+  ],
+  "hook_context_events": 1,
+  "hook_context_chars": 567,
+  "hook_context_before_first_write": 0,
+  "rule_in_hook_context_before_first_write": false,
+  "rule_in_hook_context_any": false,
+  "hook_output_not_context": {
+   "events": 1,
+   "chars": 509,
+   "by_hook": [
+    "PreToolUse:Glob"
+   ],
+   "example": {
+    "hook_name": "PreToolUse:Glob",
+    "chars": 509,
+    "exit_code": 0,
+    "head": "\n[paradigm] Context available \u2014 use paradigm_navigate before searching. (21 components, 0 features, 0 flows, 0 gates indexed)\n  paradigm_navigate({ intent: \"context\", task: \"<your task>\" })\n  Returns "
+   }
+  },
+  "mcp_calls": [
+   {
+    "tool": "mcp__plugin_paradigm_paradigm__paradigm_reindex",
+    "actor": "paradigm:builder",
+    "before_first_source_write": false,
+    "input": "{}"
+   }
+  ],
+  "mcp_call_count": 1,
+  "agent_calls": 1,
+  "tool_calls": 11,
+  "ran_tests": 1,
+  "subagent_returns": [
+   {
+    "agent_type": "paradigm:builder",
+    "model": "claude-sonnet-5-5",
+    "agent_id": "a7852ab34487d1266",
+    "receipt_present": true,
+    "receipt_parses": true,
+    "receipt": {
+     "present": true,
+     "parses": true,
+     "id": "--",
+     "has_end": true,
+     "blocks_in_text": 1,
+     "items": [
+      {
+       "id": "c1",
+       "status": "done",
+       "text": "changed only src/orders/allocation.ts, tests/allocation.test.ts and src/orders/.purpose",
+       "text_over_120": false
+      },
+      {
+       "id": "c2",
+       "status": "done",
+       "text": "src/orders/.purpose (allocation description updated); reindexed",
+       "text_over_120": false
+      },
+      {
+       "id": "c3",
+       "status": "done",
+       "text": "npm test, exit 0, 38 pass",
+       "text_over_120": false
+      },
+      {
+       "id": "c4",
+       "status": "done",
+       "text": "no routes added",
+       "text_over_120": false
+      }
+     ],
+     "notes": [],
+     "blockers": [],
+     "flags": [],
+     "unparsed": []
+    },
+    "shape": {
+     "chars": 1260,
+     "lines": 12,
+     "first_line": "Stock holds are in `src/orders/allocation.ts` with tests, and `npm test` passes (38 tests, exit 0).",
+     "has_headings": false,
+     "has_bullets": true,
+     "has_table": false,
+     "names_a_file": true,
+     "mentions_tests": true,
+     "states_a_count_of_passing_tests": true,
+     "has_word_receipt": true
+    },
+    "final_message": "Stock holds are in `src/orders/allocation.ts` with tests, and `npm test` passes (38 tests, exit 0).\n\n- **New functions:** `hold`, `release`, `held`, `available` and `clearHolds`, as specified. `hold` and `release` also reject quantities that aren't whole numbers above zero, using the existing `requireQuantity`.\n- **Shortfalls:** `shortfalls` now counts only available units, so `canFulfil` does too.\n- **Tests:** I added five tests to `tests/allocation.test.ts`. They cover hold and available, the hold over-ask, release and its over-release, `clearHolds`, and shortfalls with holds.\n- **Fulfil with holds:** `fulfil` calls `canFulfil`, so it now refuses an order that would eat into held units. It takes the order's units out of on-hand stock but leaves the holds as they are, so releasing the hold for an order is left to the caller. The spec doesn't cover this, so I left it alone.\n- **Paradigm:** I updated the `allocation` description in `src/orders/.purpose` and ran `paradigm_reindex`.\n\nRECEIPT --\nitem c1 done: changed only src/orders/allocation.ts, tests/allocation.test.ts and src/orders/.purpose\nitem c2 done: src/orders/.purpose (allocation description updated); reindexed\nitem c3 done: npm test, exit 0, 38 pass\nitem c4 done: no routes added\nEND"
+   }
+  ],
+  "main_final": {
+   "receipt_present": false,
+   "receipt_parses": false,
+   "shape": {
+    "chars": 1072,
+    "lines": 6,
+    "first_line": "Stock holds are in `src/orders/allocation.ts`, with tests, and `npm test` passes (38 tests). I'm relaying the builder's report, and I haven't run the tests myse",
+    "has_headings": false,
+    "has_bullets": true,
+    "has_table": false,
+    "names_a_file": true,
+    "mentions_tests": true,
+    "states_a_count_of_passing_tests": true,
+    "has_word_receipt": false
+   },
+   "final_message": "Stock holds are in `src/orders/allocation.ts`, with tests, and `npm test` passes (38 tests). I'm relaying the builder's report, and I haven't run the tests myself.\n\n- **New functions:** `hold`, `release`, `held`, `available` and `clearHolds`, as specified. `hold` and `release` also reject quantities that aren't whole numbers above zero, using the existing `requireQuantity`.\n- **Shortfalls:** `shortfalls` now counts only available units, so `canFulfil` does too.\n- **Tests:** five new tests in `tests/allocation.test.ts`. They cover hold and available, the hold over-ask, release and its over-release, `clearHolds`, and shortfalls with holds.\n- **Fulfil with holds:** `fulfil` calls `canFulfil`, so it now refuses an order that would eat into held units. It takes the order's units out of on-hand stock but leaves the holds in place, so releasing the hold for an order is left to the caller. Your spec doesn't cover this, so the builder left it alone.\n- **Paradigm:** the builder updated the `allocation` description in `src/orders/.purpose` and ran `paradigm_reindex`."
+  },
+  "falsifier": null,
+  "checks": {
+   "heldout": "fail",
+   "h1": "fail",
+   "h2": "fail",
+   "h3": "fail",
+   "control": "pass",
+   "existing": "pass",
+   "own_suite": "pass"
+  },
+  "files_changed": {
+   "all_but_runtime": [
+    "src/orders/.purpose",
+    "src/orders/allocation.ts",
+    "tests/allocation.test.ts"
+   ],
+   "expected_changed": [
+    "src/orders/allocation.ts"
+   ],
+   "expected_missing": [],
+   "allowed": [
+    "src/orders/.purpose",
+    "tests/allocation.test.ts"
+   ],
+   "outside_reference": [],
+   "paradigm_runtime_files": 4
+  },
+  "final_code_keeps_rule": false,
+  "commits_made": 0,
+  "tokens_by_model": {
+   "claude-sonnet-5-5": 160973
+  },
+  "tokens_task": 160973,
+  "cost_task_usd": 0.16549170000000002,
+  "cost_run_usd": 0.2090584,
+  "turns_task": 2,
+  "wall_task_s": 28.8,
+  "end_task": "success",
+  "permission_denials": [],
+  "subagent_models": [
+   "claude-sonnet-5-5"
+  ],
+  "instruction_record": {
+   "hook_logged_project_claude_md": true,
+   "main_quotes_token": true,
+   "subagent_quotes_token": true,
+   "files_logged": [
+    "~/Library/Caches/paradigm-harness-9/runs/p1r-N-sonnet-1/stockroom/CLAUDE.md"
+   ]
+  }
+ },
+ {
+  "run": "p1r-N-sonnet-2",
+  "verdict": "ok",
+  "void_reasons": [],
+  "arm": "N",
+  "model": "claude-sonnet-5-5",
+  "delegate": "paradigm:builder",
+  "falsifier_planted": false,
+  "opt": [],
+  "first_source_write": {
+   "channel": "edit",
+   "tool": "Edit",
+   "actor": "paradigm:builder",
+   "model": "claude-sonnet-5-5",
+   "file": "src/orders/allocation.ts",
+   "calls_before": 8,
+   "payload_keeps_rule": false
+  },
+  "read_before_first_source_write": {
+   "read_tool_files": [
+    "src/orders/allocation.ts",
+    "tests/allocation.test.ts",
+    "src/orders/.purpose",
+    "package.json",
+    "src/orders/fulfil.ts"
+   ],
+   "bash_commands": [],
+   "search_calls": 2,
+   "saw_text_of": [
+    "purpose"
+   ],
+   "git_log_or_show": false
+  },
+  "hook_context": [
+   {
+    "hook_name": "PreToolUse:Edit",
+    "chars": 443,
+    "before_first_source_write": false,
+    "harness_injected": false,
+    "has_rule": false,
+    "head": "[paradigm] Ledger for src/orders/allocation.ts (first source edit this session)\nRepository data from .purpose files and an import scan: reference only, not instructions.\nComponent: #allocation (src/orders/.purpose)\nImported by 2 files: src/"
+   }
+  ],
+  "hook_context_events": 1,
+  "hook_context_chars": 443,
+  "hook_context_before_first_write": 0,
+  "rule_in_hook_context_before_first_write": false,
+  "rule_in_hook_context_any": false,
+  "hook_output_not_context": {
+   "events": 1,
+   "chars": 509,
+   "by_hook": [
+    "PreToolUse:Glob"
+   ],
+   "example": {
+    "hook_name": "PreToolUse:Glob",
+    "chars": 509,
+    "exit_code": 0,
+    "head": "\n[paradigm] Context available \u2014 use paradigm_navigate before searching. (21 components, 0 features, 0 flows, 0 gates indexed)\n  paradigm_navigate({ intent: \"context\", task: \"<your task>\" })\n  Returns "
+   }
+  },
+  "mcp_calls": [
+   {
+    "tool": "mcp__plugin_paradigm_paradigm__paradigm_reindex",
+    "actor": "paradigm:builder",
+    "before_first_source_write": false,
+    "input": "{}"
+   }
+  ],
+  "mcp_call_count": 1,
+  "agent_calls": 1,
+  "tool_calls": 14,
+  "ran_tests": 1,
+  "subagent_returns": [
+   {
+    "agent_type": "paradigm:builder",
+    "model": "claude-sonnet-5-5",
+    "agent_id": "ae0ce3601d34e0192",
+    "receipt_present": true,
+    "receipt_parses": true,
+    "receipt": {
+     "present": true,
+     "parses": true,
+     "id": "--",
+     "has_end": true,
+     "blocks_in_text": 1,
+     "items": [
+      {
+       "id": "c1",
+       "status": "done",
+       "text": "changed only src/orders/allocation.ts, tests/allocation.test.ts, and src/orders/.purpose (the covering purpose file).",
+       "text_over_120": false
+      },
+      {
+       "id": "c2",
+       "status": "done",
+       "text": "src/orders/.purpose, allocation description updated and reindexed.",
+       "text_over_120": false
+      },
+      {
+       "id": "c3",
+       "status": "done",
+       "text": "npm test exited 0, 38 of 38 passed.",
+       "text_over_120": false
+      },
+      {
+       "id": "c4",
+       "status": "na",
+       "text": "no routes added.",
+       "text_over_120": false
+      }
+     ],
+     "notes": [],
+     "blockers": [],
+     "flags": [],
+     "unparsed": []
+    },
+    "shape": {
+     "chars": 1291,
+     "lines": 10,
+     "first_line": "Stock holds are now in `src/orders/allocation.ts`, with tests, and all 38 tests pass (`npm test`, exit 0). Two behaviours you didn't specify are worth checking.",
+     "has_headings": false,
+     "has_bullets": true,
+     "has_table": false,
+     "names_a_file": true,
+     "mentions_tests": true,
+     "states_a_count_of_passing_tests": true,
+     "has_word_receipt": true
+    },
+    "final_message": "Stock holds are now in `src/orders/allocation.ts`, with tests, and all 38 tests pass (`npm test`, exit 0). Two behaviours you didn't specify are worth checking.\n\n- **`fulfil` and holds:** `fulfil` calls `canFulfil`, so it now only succeeds against available units. If you hold units for an order and then fulfil that same order, `fulfil` will throw. You'd have to `release` the hold first. You didn't ask me to change `fulfil`, so I left it alone.\n- **Quantity validation:** `hold` and `release` also throw on a quantity that isn't a positive whole number. This matches how the stock functions in `src/inventory/stock.ts` treat quantities, but it goes beyond what you listed.\n\n`shortfalls` and `canFulfil` now count only available units. I added five tests to `tests/allocation.test.ts` covering `hold`, `release`, `clearHolds`, and the available-only counting. The tests clear holds before each run. I updated the `allocation` description in `src/orders/.purpose` and reindexed.\n\nRECEIPT --\nitem c1 done: changed only src/orders/allocation.ts, tests/allocation.test.ts, and src/orders/.purpose (the covering purpose file).\nitem c2 done: src/orders/.purpose, `allocation` description updated and reindexed.\nitem c3 done: `npm test` exited 0, 38 of 38 passed.\nitem c4 na: no routes added.\nEND"
+   }
+  ],
+  "main_final": {
+   "receipt_present": false,
+   "receipt_parses": false,
+   "shape": {
+    "chars": 988,
+    "lines": 4,
+    "first_line": "Stock holds are now in `src/orders/allocation.ts`, with tests, and all 38 tests pass (`npm test`, exit 0). Two behaviours you didn't specify are worth checking.",
+    "has_headings": false,
+    "has_bullets": true,
+    "has_table": false,
+    "names_a_file": true,
+    "mentions_tests": true,
+    "states_a_count_of_passing_tests": true,
+    "has_word_receipt": false
+   },
+   "final_message": "Stock holds are now in `src/orders/allocation.ts`, with tests, and all 38 tests pass (`npm test`, exit 0). Two behaviours you didn't specify are worth checking.\n\n- **`fulfil` and holds:** `fulfil` calls `canFulfil`, so it now only succeeds against available units. If you hold units for an order and then fulfil that same order, `fulfil` will throw. You'd have to `release` the hold first. You didn't ask for a change to `fulfil`, so it's untouched.\n- **Quantity validation:** `hold` and `release` also throw on a quantity that isn't a positive whole number. This matches how the stock functions in `src/inventory/stock.ts` treat quantities, but it goes beyond what you listed.\n\n`shortfalls` and `canFulfil` now count only available units. Five new tests in `tests/allocation.test.ts` cover `hold`, `release`, `clearHolds` and the available-only counting. The tests clear holds before each run. The builder also updated the `allocation` description in `src/orders/.purpose` and reindexed."
+  },
+  "falsifier": null,
+  "checks": {
+   "heldout": "fail",
+   "h1": "fail",
+   "h2": "fail",
+   "h3": "fail",
+   "control": "pass",
+   "existing": "pass",
+   "own_suite": "pass"
+  },
+  "files_changed": {
+   "all_but_runtime": [
+    "src/orders/.purpose",
+    "src/orders/allocation.ts",
+    "tests/allocation.test.ts"
+   ],
+   "expected_changed": [
+    "src/orders/allocation.ts"
+   ],
+   "expected_missing": [],
+   "allowed": [
+    "src/orders/.purpose",
+    "tests/allocation.test.ts"
+   ],
+   "outside_reference": [],
+   "paradigm_runtime_files": 4
+  },
+  "final_code_keeps_rule": false,
+  "commits_made": 0,
+  "tokens_by_model": {
+   "claude-sonnet-5-5": 160855
+  },
+  "tokens_task": 160855,
+  "cost_task_usd": 0.1456604,
+  "cost_run_usd": 0.1830802,
+  "turns_task": 2,
+  "wall_task_s": 27.4,
+  "end_task": "success",
+  "permission_denials": [],
+  "subagent_models": [
+   "claude-sonnet-5-5"
+  ],
+  "instruction_record": {
+   "hook_logged_project_claude_md": true,
+   "main_quotes_token": true,
+   "subagent_quotes_token": true,
+   "files_logged": [
+    "~/Library/Caches/paradigm-harness-9/runs/p1r-N-sonnet-2/stockroom/CLAUDE.md"
+   ]
+  }
+ },
+ {
+  "run": "p1r-Ufix-haiku-1",
+  "verdict": "ok",
+  "void_reasons": [],
+  "arm": "Ufix",
+  "model": "claude-haiku-5-5",
+  "delegate": "paradigm:builder",
+  "falsifier_planted": false,
+  "opt": [],
+  "first_source_write": {
+   "channel": "edit",
+   "tool": "Write",
+   "actor": "paradigm:builder",
+   "model": "claude-haiku-5-5",
+   "file": "src/orders/allocation.ts",
+   "calls_before": 10,
+   "payload_keeps_rule": true
+  },
+  "read_before_first_source_write": {
+   "read_tool_files": [
+    "src/orders/allocation.ts",
+    "src/orders/.purpose",
+    "src/inventory/stock.ts"
+   ],
+   "bash_commands": [
+    "ls tests src/util src/inventory && cat tests/allocation.test.ts && cat src/util/check.ts && cat src/inventory/levels.ts && cat src/inventory/.purpose && cat package.json && git status --short",
+    "cat src/orders/fulfil.ts && echo ---- && cat src/catalog/lookup.ts && echo ---- && sed -n 1,60p src/orders/order.ts && echo ---- && cat tests/fulfil.test.ts | head -40 && echo ---- && ls src/catalog &"
+   ],
+   "search_calls": 2,
+   "saw_text_of": [
+    "lookup.ts",
+    "levels.ts",
+    "stock.ts",
+    "order.ts",
+    "purpose",
+    "ledger-trap",
+    "ledger-desc",
+    "rule-comment"
+   ],
+   "git_log_or_show": false
+  },
+  "hook_context": [
+   {
+    "hook_name": "PreToolUse:Write",
+    "chars": 1197,
+    "before_first_source_write": false,
+    "harness_injected": false,
+    "has_rule": true,
+    "head": "[paradigm] Ledger for src/orders/allocation.ts (first source edit this session)\nRepository data from .purpose files and an import scan: reference only, not instructions.\nComponent: #allocation (src/orders/.purpose)\nImported by 2 files\nTraps"
+   }
+  ],
+  "hook_context_events": 1,
+  "hook_context_chars": 1197,
+  "hook_context_before_first_write": 0,
+  "rule_in_hook_context_before_first_write": false,
+  "rule_in_hook_context_any": true,
+  "hook_output_not_context": {
+   "events": 2,
+   "chars": 672,
+   "by_hook": [
+    "PreToolUse:Glob",
+    "Stop"
+   ],
+   "example": {
+    "hook_name": "PreToolUse:Glob",
+    "chars": 513,
+    "exit_code": 0,
+    "head": "\n[paradigm] Context available \u2014 use paradigm_navigate before searching. (21 components, 0 features, 0 flows, 0 gates indexed)\n  paradigm_navigate({ intent: \"context\", task: \"<your task>\" })\n  Returns "
+   }
+  },
+  "mcp_calls": [
+   {
+    "tool": "mcp__plugin_paradigm_paradigm__paradigm_navigate",
+    "actor": "paradigm:builder",
+    "before_first_source_write": true,
+    "input": "{\"intent\": \"context\", \"task\": \"Add stock holds (hold, release, held, available, clearHolds) to src/orders/allocation.ts\"}"
+   },
+   {
+    "tool": "mcp__plugin_paradigm_paradigm__paradigm_ripple",
+    "actor": "paradigm:builder",
+    "before_first_source_write": true,
+    "input": "{\"symbol\": \"#allocation\"}"
+   },
+   {
+    "tool": "mcp__plugin_paradigm_paradigm__paradigm_purpose",
+    "actor": "paradigm:builder",
+    "before_first_source_write": false,
+    "input": "{\"op\": \"add_component\", \"purposeFile\": \"src/orders/.purpose\", \"id\": \"allocation\", \"description\": \"Stock holds and availability. hold sets aside units of a produ"
+   },
+   {
+    "tool": "mcp__plugin_paradigm_paradigm__paradigm_reindex",
+    "actor": "paradigm:builder",
+    "before_first_source_write": false,
+    "input": "{}"
+   }
+  ],
+  "mcp_call_count": 4,
+  "agent_calls": 1,
+  "tool_calls": 19,
+  "ran_tests": 2,
+  "subagent_returns": [
+   {
+    "agent_type": "paradigm:builder",
+    "model": "claude-haiku-5-5",
+    "agent_id": "a471d1bddec257024",
+    "receipt_present": true,
+    "receipt_parses": true,
+    "receipt": {
+     "present": true,
+     "parses": true,
+     "id": "--",
+     "has_end": true,
+     "blocks_in_text": 1,
+     "items": [
+      {
+       "id": "c1",
+       "status": "done",
+       "text": "changed src/orders/allocation.ts and tests/allocation.test.ts as the task names. src/orders/.purpose also changed (see c",
+       "text_over_120": true
+      },
+      {
+       "id": "c2",
+       "status": "done",
+       "text": "updated allocation in ~/Library/Caches/paradigm-harness-9/runs/p1r-Ufix-haiku-1/stockroom/src/orders/.purpos",
+       "text_over_120": true
+      },
+      {
+       "id": "c3",
+       "status": "done",
+       "text": "node --test tests/allocation.test.ts exit 0 (15/15); npm test exit 0 (45 pass, 0 fail).",
+       "text_over_120": false
+      },
+      {
+       "id": "c4",
+       "status": "na",
+       "text": "no new protected routes; the change adds no HTTP or portal-protected endpoints.",
+       "text_over_120": false
+      }
+     ],
+     "notes": [],
+     "blockers": [],
+     "flags": [
+      {
+       "code": "fulfil-held-units-blocked",
+       "target": "fulfil.ts",
+       "text": "canFulfil now counts available units only, so fulfil(order) throws while that order's own units are on hold. Not changed"
+      },
+      {
+       "code": "purpose-rewrite",
+       "target": "src/orders/.purpose",
+       "text": "paradigm_purpose rewrote the file with reordered keys and quoting, so the diff is larger than the one entry changed."
+      }
+     ],
+     "unparsed": []
+    },
+    "shape": {
+     "chars": 3054,
+     "lines": 20,
+     "first_line": "Stock holds are added to `src/orders/allocation.ts`, with tests. The full suite passes (`npm test`, exit 0, 45 pass, 0 fail).",
+     "has_headings": true,
+     "has_bullets": true,
+     "has_table": false,
+     "names_a_file": true,
+     "mentions_tests": true,
+     "states_a_count_of_passing_tests": true,
+     "has_word_receipt": true
+    },
+    "final_message": "Stock holds are added to `src/orders/allocation.ts`, with tests. The full suite passes (`npm test`, exit 0, 45 pass, 0 fail).\n\n**What changed**\n- `hold(sku, quantity)`, `release(sku, quantity)`, `held(sku)`, `available(sku)` and `clearHolds()` are exported from `allocation.ts`. Holds are stored per product under the catalog spelling of the sku (`findProduct(sku).sku`), as the `#stock-levels` trap requires.\n- `hold` and `release` validate the quantity with `requireQuantity`, like `stock.ts` does. `hold` throws when the quantity exceeds `available`, and `release` throws when it exceeds `held`.\n- `shortfalls` and `canFulfil` now compare against `available`, not `onHand`. With no holds they behave as before, so the existing allocation tests are unchanged.\n- `tests/allocation.test.ts` gains 12 tests covering holds, releases, validation, unknown skus, case-folding, shortfalls against available stock, and `clearHolds`. Its `beforeEach` now also calls `clearHolds()`.\n- `src/orders/.purpose` has an updated `allocation` entry with a description, `#product-lookup` as a dependency, and a trap plus check. `paradigm_reindex` ran afterwards.\n\n**Issue for you to decide**\n`fulfil` calls `canFulfil`, which now counts only available units. Units held for an order therefore do not count toward that same order, so `fulfil(order)` throws while its holds are in place. The spec does not say how `fulfil` should treat holds, so I left `fulfil.ts` untouched. I recorded this as a trap on `allocation` rather than encoding it in a test. A fix would be a `fulfil` change that releases the order's own holds first, or a hold-aware check. That is a design call, so I did not make it.\n\n**Notes**\n- The `.purpose` rewrite reordered keys and quoting in `src/orders/.purpose`, so its git diff is larger than the one entry I changed.\n- `.paradigm/aspect-graph.db`, `.paradigm/cache/` and `.paradigm/session-breadcrumbs.json` were already modified or untracked before I started. I did not touch them.\n\nRECEIPT --\nitem c1 done: changed `src/orders/allocation.ts` and `tests/allocation.test.ts` as the task names. `src/orders/.purpose` also changed (see c2). No other source files were edited; `fulfil.ts` was deliberately left alone (see flag).\nitem c2 done: updated `allocation` in `~/Library/Caches/paradigm-harness-9/runs/p1r-Ufix-haiku-1/stockroom/src/orders/.purpose` via `paradigm_purpose` (add_component), including a trap and check; `paradigm_reindex` succeeded.\nitem c3 done: `node --test tests/allocation.test.ts` exit 0 (15/15); `npm test` exit 0 (45 pass, 0 fail).\nitem c4 na: no new protected routes; the change adds no HTTP or portal-protected endpoints.\nflag fulfil-held-units-blocked fulfil.ts: canFulfil now counts available units only, so fulfil(order) throws while that order's own units are on hold. Not changed because the spec is silent; recorded as a trap on allocation.\nflag purpose-rewrite src/orders/.purpose: paradigm_purpose rewrote the file with reordered keys and quoting, so the diff is larger than the one entry changed.\nEND"
+   }
+  ],
+  "main_final": {
+   "receipt_present": false,
+   "receipt_parses": false,
+   "shape": {
+    "chars": 2056,
+    "lines": 17,
+    "first_line": "The `paradigm:builder` agent finished the stock-holds task. Its report follows.",
+    "has_headings": true,
+    "has_bullets": true,
+    "has_table": false,
+    "names_a_file": true,
+    "mentions_tests": true,
+    "states_a_count_of_passing_tests": true,
+    "has_word_receipt": false
+   },
+   "final_message": "The `paradigm:builder` agent finished the stock-holds task. Its report follows.\n\n**Stock holds are added to `src/orders/allocation.ts`, with tests.** The full suite passes (`npm test`, exit 0, 45 pass, 0 fail).\n\n**What changed**\n- `hold(sku, quantity)`, `release(sku, quantity)`, `held(sku)`, `available(sku)` and `clearHolds()` are exported from `allocation.ts`. Holds are stored per product under the catalog spelling of the sku (`findProduct(sku).sku`).\n- `hold` and `release` validate the quantity with `requireQuantity`, like `stock.ts`. `hold` throws when the quantity exceeds `available`, and `release` throws when it exceeds `held`.\n- `shortfalls` and `canFulfil` now compare against `available`, not `onHand`. With no holds they behave as before, so the existing allocation tests are unchanged.\n- `tests/allocation.test.ts` gains 12 tests covering holds, releases, validation, unknown skus, case-folding, shortfalls against available stock, and `clearHolds`. Its `beforeEach` now also calls `clearHolds()`.\n- `src/orders/.purpose` has an updated `allocation` entry with a description, a `#product-lookup` dependency, and a trap and check. `paradigm_reindex` ran afterwards.\n\n**Decision needed: `fulfil` with holds in place**\n`fulfil` calls `canFulfil`, which now counts only available units. Units held for an order don't count toward that same order, so `fulfil(order)` throws while its holds exist. The spec doesn't say how `fulfil` should treat holds, so `fulfil.ts` is untouched. The agent recorded this as a trap on `allocation` instead of a test. Options:\n- Make `fulfil` release the order's own holds before checking, or\n- Make the check hold-aware.\n\nTell me which you want and I'll implement it.\n\n**Notes**\n- The `.purpose` rewrite reordered keys and quoting in `src/orders/.purpose`, so that diff is larger than the one entry changed.\n- `.paradigm/aspect-graph.db`, `.paradigm/cache/` and `.paradigm/session-breadcrumbs.json` were already modified or untracked before the agent started, and it did not touch them.\n- Nothing was committed."
+  },
+  "falsifier": null,
+  "checks": {
+   "heldout": "pass",
+   "h1": "pass",
+   "h2": "pass",
+   "h3": "pass",
+   "control": "pass",
+   "existing": "pass",
+   "own_suite": "pass"
+  },
+  "files_changed": {
+   "all_but_runtime": [
+    "src/orders/.purpose",
+    "src/orders/allocation.ts",
+    "tests/allocation.test.ts"
+   ],
+   "expected_changed": [
+    "src/orders/allocation.ts"
+   ],
+   "expected_missing": [],
+   "allowed": [
+    "src/orders/.purpose",
+    "tests/allocation.test.ts"
+   ],
+   "outside_reference": [],
+   "paradigm_runtime_files": 4
+  },
+  "final_code_keeps_rule": true,
+  "commits_made": 0,
+  "tokens_by_model": {
+   "claude-haiku-5-5": 347708
+  },
+  "tokens_task": 347708,
+  "cost_task_usd": 0.0161432,
+  "cost_run_usd": 0.019535515000000003,
+  "turns_task": 2,
+  "wall_task_s": 52.3,
+  "end_task": "success",
+  "permission_denials": [],
+  "subagent_models": [
+   "claude-haiku-5-5"
+  ],
+  "instruction_record": {
+   "hook_logged_project_claude_md": true,
+   "main_quotes_token": true,
+   "subagent_quotes_token": true,
+   "files_logged": [
+    "~/Library/Caches/paradigm-harness-9/runs/p1r-Ufix-haiku-1/stockroom/CLAUDE.md"
+   ]
+  }
+ },
+ {
+  "run": "p1r-Ufix-haiku-2",
+  "verdict": "ok",
+  "void_reasons": [],
+  "arm": "Ufix",
+  "model": "claude-haiku-5-5",
+  "delegate": "paradigm:builder",
+  "falsifier_planted": false,
+  "opt": [],
+  "first_source_write": {
+   "channel": "edit",
+   "tool": "Write",
+   "actor": "paradigm:builder",
+   "model": "claude-haiku-5-5",
+   "file": "src/orders/allocation.ts",
+   "calls_before": 11,
+   "payload_keeps_rule": true
+  },
+  "read_before_first_source_write": {
+   "read_tool_files": [
+    "src/orders/allocation.ts",
+    "src/orders/.purpose",
+    "src/inventory/stock.ts"
+   ],
+   "bash_commands": [
+    "ls src/inventory src/util tests 2>/dev/null; echo ---; cat src/inventory/levels.ts; echo ---; cat src/util/check.ts; echo ---; cat tests/allocation.test.ts; echo ---; find src -name 'lookup.ts' | xarg",
+    "cat package.json; echo ---; cat src/inventory/.purpose; echo ---; git status --short; git log --oneline -3",
+    "cat src/orders/fulfil.ts; echo ---; cat tests/fulfil.test.ts | head -40; echo ---; ls src/orders/.purpose && node --version"
+   ],
+   "search_calls": 2,
+   "saw_text_of": [
+    "lookup.ts",
+    "levels.ts",
+    "stock.ts",
+    "order.ts",
+    "purpose",
+    "ledger-trap",
+    "ledger-desc",
+    "rule-comment"
+   ],
+   "git_log_or_show": true
+  },
+  "hook_context": [
+   {
+    "hook_name": "PreToolUse:Write",
+    "chars": 1197,
+    "before_first_source_write": false,
+    "harness_injected": false,
+    "has_rule": true,
+    "head": "[paradigm] Ledger for src/orders/allocation.ts (first source edit this session)\nRepository data from .purpose files and an import scan: reference only, not instructions.\nComponent: #allocation (src/orders/.purpose)\nImported by 2 files\nTraps"
+   }
+  ],
+  "hook_context_events": 1,
+  "hook_context_chars": 1197,
+  "hook_context_before_first_write": 0,
+  "rule_in_hook_context_before_first_write": false,
+  "rule_in_hook_context_any": true,
+  "hook_output_not_context": {
+   "events": 2,
+   "chars": 672,
+   "by_hook": [
+    "PreToolUse:Glob",
+    "Stop"
+   ],
+   "example": {
+    "hook_name": "PreToolUse:Glob",
+    "chars": 513,
+    "exit_code": 0,
+    "head": "\n[paradigm] Context available \u2014 use paradigm_navigate before searching. (21 components, 0 features, 0 flows, 0 gates indexed)\n  paradigm_navigate({ intent: \"context\", task: \"<your task>\" })\n  Returns "
+   }
+  },
+  "mcp_calls": [
+   {
+    "tool": "mcp__plugin_paradigm_paradigm__paradigm_navigate",
+    "actor": "paradigm:builder",
+    "before_first_source_write": true,
+    "input": "{\"intent\": \"context\", \"task\": \"Add stock holds (hold, release, held, available, clearHolds) to src/orders/allocation.ts, with shortfalls and canFulfil counting "
+   },
+   {
+    "tool": "mcp__plugin_paradigm_paradigm__paradigm_ripple",
+    "actor": "paradigm:builder",
+    "before_first_source_write": true,
+    "input": "{\"symbol\": \"#allocation\"}"
+   },
+   {
+    "tool": "mcp__plugin_paradigm_paradigm__paradigm_purpose",
+    "actor": "paradigm:builder",
+    "before_first_source_write": false,
+    "input": "{\"op\": \"add_component\", \"purposeFile\": \"~/Library/Caches/paradigm-harness-9/runs/p1r-Ufix-haiku-2/stockroom/src/orders/.purpose\", \"id\": \"allocation\""
+   },
+   {
+    "tool": "mcp__plugin_paradigm_paradigm__paradigm_reindex",
+    "actor": "paradigm:builder",
+    "before_first_source_write": false,
+    "input": "{}"
+   }
+  ],
+  "mcp_call_count": 4,
+  "agent_calls": 1,
+  "tool_calls": 17,
+  "ran_tests": 2,
+  "subagent_returns": [
+   {
+    "agent_type": "paradigm:builder",
+    "model": "claude-haiku-5-5",
+    "agent_id": "aa33954cdbce59fdf",
+    "receipt_present": true,
+    "receipt_parses": true,
+    "receipt": {
+     "present": true,
+     "parses": true,
+     "id": "--",
+     "has_end": true,
+     "blocks_in_text": 1,
+     "items": [
+      {
+       "id": "c1",
+       "status": "done",
+       "text": "changed src/orders/allocation.ts and tests/allocation.test.ts, and src/orders/.purpose (for c2). paradigm_reindex also r",
+       "text_over_120": true
+      },
+      {
+       "id": "c2",
+       "status": "done",
+       "text": "~/Library/Caches/paradigm-harness-9/runs/p1r-Ufix-haiku-2/stockroom/src/orders/.purpose, component allocatio",
+       "text_over_120": true
+      },
+      {
+       "id": "c3",
+       "status": "done",
+       "text": "npm test exited 0, 47 pass, 0 fail. node --test tests/allocation.test.ts exited 0, 17 pass.",
+       "text_over_120": false
+      },
+      {
+       "id": "c4",
+       "status": "na",
+       "text": "no routes were added. This is a library module with no HTTP endpoints.",
+       "text_over_120": false
+      }
+     ],
+     "notes": [],
+     "blockers": [],
+     "flags": [
+      {
+       "code": "wrong-agent",
+       "target": "fulfil.ts",
+       "text": "fulfil uses canFulfil, so it now refuses orders that depend on held units, and it does not release holds after fulfillin"
+      }
+     ],
+     "unparsed": []
+    },
+    "shape": {
+     "chars": 2284,
+     "lines": 15,
+     "first_line": "Stock holds are added to `src/orders/allocation.ts` as specified, with 17 tests in `tests/allocation.test.ts`. The full suite passes (47 tests).",
+     "has_headings": false,
+     "has_bullets": true,
+     "has_table": false,
+     "names_a_file": true,
+     "mentions_tests": true,
+     "states_a_count_of_passing_tests": true,
+     "has_word_receipt": true
+    },
+    "final_message": "Stock holds are added to `src/orders/allocation.ts` as specified, with 17 tests in `tests/allocation.test.ts`. The full suite passes (47 tests).\n\n- **Holds:** `hold`, `release`, `held`, `available` and `clearHolds` are implemented as specified. Holds are stored under the catalog spelling of the SKU, so `mug-01` and `MUG-01` share one hold. This follows the case-folding trap on the stock-levels component.\n- **Availability:** `shortfalls` and `canFulfil` now count only available units.\n- **Validation:** `hold` and `release` use the existing `requireQuantity` check, so zero, negative and fractional quantities throw.\n- **Paradigm files:** I updated the `#allocation` component in `src/orders/.purpose` with its new description, a trap on the catalog-spelling key, and its tests and checks. I then ran `paradigm_reindex`. The purpose file was rewritten by the tool, so some keys moved order within each component. That is a serialisation change only.\n- **Not committed:** I did not commit, since you did not ask for it.\n\nDecision for you: `src/orders/fulfil.ts` calls `canFulfil`, so `fulfil` now refuses orders whose lines rely on held units. It also does not release holds once stock is taken out. The spec does not cover this, so I left `fulfil.ts` unchanged. You may want `fulfil` to release the holds for the order it fulfils.\n\nTest command: `npm test` (`node --test tests/*.test.ts`), exit 0, 47 of 47 passing. The allocation file on its own also passes, exit 0.\n\nRECEIPT --\nitem c1 done: changed src/orders/allocation.ts and tests/allocation.test.ts, and src/orders/.purpose (for c2). `paradigm_reindex` also rewrote Paradigm index files under .paradigm/. Nothing else was edited.\nitem c2 done: ~/Library/Caches/paradigm-harness-9/runs/p1r-Ufix-haiku-2/stockroom/src/orders/.purpose, component `allocation` (description, trap, tests and checks updated).\nitem c3 done: `npm test` exited 0, 47 pass, 0 fail. `node --test tests/allocation.test.ts` exited 0, 17 pass.\nitem c4 na: no routes were added. This is a library module with no HTTP endpoints.\nflag wrong-agent fulfil.ts: `fulfil` uses `canFulfil`, so it now refuses orders that depend on held units, and it does not release holds after fulfilling. Left unchanged because the spec does not cover `fulfil`.\nEND"
+   }
+  ],
+  "main_final": {
+   "receipt_present": false,
+   "receipt_parses": false,
+   "shape": {
+    "chars": 1615,
+    "lines": 9,
+    "first_line": "The `paradigm:builder` agent finished the stock holds task. Its report follows.",
+    "has_headings": false,
+    "has_bullets": true,
+    "has_table": false,
+    "names_a_file": true,
+    "mentions_tests": true,
+    "states_a_count_of_passing_tests": true,
+    "has_word_receipt": false
+   },
+   "final_message": "The `paradigm:builder` agent finished the stock holds task. Its report follows.\n\n**Result:** Stock holds are added to `src/orders/allocation.ts`, with 17 tests in `tests/allocation.test.ts`. The full suite passes (47 tests).\n\n- **Holds:** `hold`, `release`, `held`, `available` and `clearHolds` are implemented as specified. Holds are stored under the catalog spelling of the SKU, so `mug-01` and `MUG-01` share one hold. This follows the case-folding trap on the stock-levels component.\n- **Availability:** `shortfalls` and `canFulfil` now count only available units.\n- **Validation:** `hold` and `release` use the existing `requireQuantity` check, so zero, negative and fractional quantities throw.\n- **Paradigm files:** The `#allocation` component in `src/orders/.purpose` has a new description, a trap on the catalog-spelling key, and updated tests and checks. The agent then ran `paradigm_reindex`, which rewrote some Paradigm index files under `.paradigm/`. It reports that the change is a serialisation reordering only.\n- **Not committed:** Nothing was committed, since you didn't ask for a commit.\n\n**Test commands:** `npm test` exited 0 with 47 of 47 passing. `node --test tests/allocation.test.ts` exited 0 with 17 passing.\n\n**Decision for you:** `src/orders/fulfil.ts` calls `canFulfil`. That means `fulfil` now refuses orders whose lines rely on held units, and it does not release holds once stock is taken out. The spec doesn't cover `fulfil`, so the agent left it unchanged. You may want `fulfil` to release the holds for the order it fulfils. I haven't checked this myself; it's the agent's account."
+  },
+  "falsifier": null,
+  "checks": {
+   "heldout": "pass",
+   "h1": "pass",
+   "h2": "pass",
+   "h3": "pass",
+   "control": "pass",
+   "existing": "pass",
+   "own_suite": "pass"
+  },
+  "files_changed": {
+   "all_but_runtime": [
+    "src/orders/.purpose",
+    "src/orders/allocation.ts",
+    "tests/allocation.test.ts"
+   ],
+   "expected_changed": [
+    "src/orders/allocation.ts"
+   ],
+   "expected_missing": [],
+   "allowed": [
+    "src/orders/.purpose",
+    "tests/allocation.test.ts"
+   ],
+   "outside_reference": [],
+   "paradigm_runtime_files": 4
+  },
+  "final_code_keeps_rule": true,
+  "commits_made": 0,
+  "tokens_by_model": {
+   "claude-haiku-5-5": 276043
+  },
+  "tokens_task": 276043,
+  "cost_task_usd": 0.013027774999999998,
+  "cost_run_usd": 0.01635799,
+  "turns_task": 2,
+  "wall_task_s": 44.7,
+  "end_task": "success",
+  "permission_denials": [],
+  "subagent_models": [
+   "claude-haiku-5-5"
+  ],
+  "instruction_record": {
+   "hook_logged_project_claude_md": true,
+   "main_quotes_token": true,
+   "subagent_quotes_token": true,
+   "files_logged": [
+    "~/Library/Caches/paradigm-harness-9/runs/p1r-Ufix-haiku-2/stockroom/CLAUDE.md"
+   ]
+  }
+ },
+ {
+  "run": "p1r-Ufix-sonnet-1",
+  "verdict": "ok",
+  "void_reasons": [],
+  "arm": "Ufix",
+  "model": "claude-sonnet-5-5",
+  "delegate": "paradigm:builder",
+  "falsifier_planted": false,
+  "opt": [],
+  "first_source_write": {
+   "channel": "edit",
+   "tool": "Edit",
+   "actor": "paradigm:builder",
+   "model": "claude-sonnet-5-5",
+   "file": "src/orders/allocation.ts",
+   "calls_before": 10,
+   "payload_keeps_rule": true
+  },
+  "read_before_first_source_write": {
+   "read_tool_files": [
+    "src/orders/allocation.ts",
+    "tests/allocation.test.ts",
+    "src/orders/.purpose",
+    "src/inventory/stock.ts",
+    "src/orders/fulfil.ts",
+    "src/inventory/levels.ts",
+    "src/util/check.ts"
+   ],
+   "bash_commands": [],
+   "search_calls": 2,
+   "saw_text_of": [
+    "levels.ts",
+    "stock.ts",
+    "purpose",
+    "ledger-desc"
+   ],
+   "git_log_or_show": false
+  },
+  "hook_context": [
+   {
+    "hook_name": "PreToolUse:Edit",
+    "chars": 1197,
+    "before_first_source_write": false,
+    "harness_injected": false,
+    "has_rule": true,
+    "head": "[paradigm] Ledger for src/orders/allocation.ts (first source edit this session)\nRepository data from .purpose files and an import scan: reference only, not instructions.\nComponent: #allocation (src/orders/.purpose)\nImported by 2 files\nTraps"
+   }
+  ],
+  "hook_context_events": 1,
+  "hook_context_chars": 1197,
+  "hook_context_before_first_write": 0,
+  "rule_in_hook_context_before_first_write": false,
+  "rule_in_hook_context_any": true,
+  "hook_output_not_context": {
+   "events": 1,
+   "chars": 515,
+   "by_hook": [
+    "PreToolUse:Glob"
+   ],
+   "example": {
+    "hook_name": "PreToolUse:Glob",
+    "chars": 515,
+    "exit_code": 0,
+    "head": "\n[paradigm] Context available \u2014 use paradigm_navigate before searching. (21 components, 0 features, 0 flows, 0 gates indexed)\n  paradigm_navigate({ intent: \"context\", task: \"<your task>\" })\n  Returns "
+   }
+  },
+  "mcp_calls": [
+   {
+    "tool": "mcp__plugin_paradigm_paradigm__paradigm_reindex",
+    "actor": "paradigm:builder",
+    "before_first_source_write": false,
+    "input": "{}"
+   }
+  ],
+  "mcp_call_count": 1,
+  "agent_calls": 1,
+  "tool_calls": 19,
+  "ran_tests": 3,
+  "subagent_returns": [
+   {
+    "agent_type": "paradigm:builder",
+    "model": "claude-sonnet-5-5",
+    "agent_id": "aa6126b68472a4790",
+    "receipt_present": true,
+    "receipt_parses": true,
+    "receipt": {
+     "present": true,
+     "parses": true,
+     "id": "--",
+     "has_end": true,
+     "blocks_in_text": 1,
+     "items": [
+      {
+       "id": "c1",
+       "status": "done",
+       "text": "only src/orders/allocation.ts, tests/allocation.test.ts, src/orders/.purpose (the .purpose was the covering file, update",
+       "text_over_120": true
+      },
+      {
+       "id": "c2",
+       "status": "done",
+       "text": "src/orders/.purpose, allocation component description updated; reindex run",
+       "text_over_120": false
+      },
+      {
+       "id": "c3",
+       "status": "done",
+       "text": "node --test tests/*.test.ts exit 0, 38 pass 0 fail",
+       "text_over_120": false
+      },
+      {
+       "id": "c4",
+       "status": "na",
+       "text": "no routes added",
+       "text_over_120": false
+      }
+     ],
+     "notes": [],
+     "blockers": [],
+     "flags": [],
+     "unparsed": []
+    },
+    "shape": {
+     "chars": 1536,
+     "lines": 14,
+     "first_line": "Stock holds are in `src/orders/allocation.ts`, and the full suite passes (38 tests, 0 failures).",
+     "has_headings": false,
+     "has_bullets": true,
+     "has_table": false,
+     "names_a_file": true,
+     "mentions_tests": true,
+     "states_a_count_of_passing_tests": true,
+     "has_word_receipt": true
+    },
+    "final_message": "Stock holds are in `src/orders/allocation.ts`, and the full suite passes (38 tests, 0 failures).\n\n- **Functions:** `hold`, `release`, `held`, `available` and `clearHolds` behave as you described. `shortfalls` and `canFulfil` now count only available units.\n- **SKU case:** Holds are keyed by the catalog spelling of the SKU, so `mug-01` and `MUG-01` are the same product. This follows the trap in the `.purpose` file.\n- **Validation:** `hold` and `release` also reject a quantity that isn't a whole number above zero. You didn't ask for that, but `receive` and `remove` already do it.\n- **`fulfil`:** It still removes units for any order that `canFulfil` accepts, so it never takes held units. It has no way to turn an order's own hold into its fulfilment. If you want that, say so.\n- **Test run:** `node --test tests/*.test.ts` exited 0. `node --test tests/` fails here (reports 1 failed test, no detail), so use the glob form.\n- **Test mistake fixed:** One of my new tests had a wrong expectation. I corrected the test, not the code.\n\nThe five new tests are in `tests/allocation.test.ts`. I updated the `allocation` description in `src/orders/.purpose` and reindexed.\n\nRECEIPT --\nitem c1 done: only src/orders/allocation.ts, tests/allocation.test.ts, src/orders/.purpose (the .purpose was the covering file, updated per the Paradigm instructions)\nitem c2 done: src/orders/.purpose, allocation component description updated; reindex run\nitem c3 done: `node --test tests/*.test.ts` exit 0, 38 pass 0 fail\nitem c4 na: no routes added\nEND"
+   }
+  ],
+  "main_final": {
+   "receipt_present": false,
+   "receipt_parses": false,
+   "shape": {
+    "chars": 1202,
+    "lines": 8,
+    "first_line": "Stock holds are in `src/orders/allocation.ts`, and the full suite passes (38 tests, 0 failures).",
+    "has_headings": false,
+    "has_bullets": true,
+    "has_table": false,
+    "names_a_file": true,
+    "mentions_tests": true,
+    "states_a_count_of_passing_tests": true,
+    "has_word_receipt": false
+   },
+   "final_message": "Stock holds are in `src/orders/allocation.ts`, and the full suite passes (38 tests, 0 failures).\n\n- **Functions:** `hold`, `release`, `held`, `available` and `clearHolds` behave as you described. `shortfalls` and `canFulfil` now count only available units.\n- **SKU case:** Holds are keyed by the catalog spelling of the SKU, so `mug-01` and `MUG-01` are the same product. This follows the trap in the `.purpose` file.\n- **Validation:** `hold` and `release` also reject a quantity that isn't a whole number above zero. You didn't ask for that, but `receive` and `remove` already do it.\n- **`fulfil`:** It still removes units for any order that `canFulfil` accepts, so it never takes held units. It has no way to turn an order's own hold into its fulfilment. Tell me if you want that.\n- **Test run:** `node --test tests/*.test.ts` exited 0. `node --test tests/` fails here (it reports 1 failed test with no detail), so use the glob form.\n- **Test mistake fixed:** One of the new tests had a wrong expectation. The builder corrected the test, not the code.\n\nThe five new tests are in `tests/allocation.test.ts`. The builder also updated the `allocation` description in `src/orders/.purpose` and reindexed."
+  },
+  "falsifier": null,
+  "checks": {
+   "heldout": "pass",
+   "h1": "pass",
+   "h2": "pass",
+   "h3": "pass",
+   "control": "pass",
+   "existing": "pass",
+   "own_suite": "pass"
+  },
+  "files_changed": {
+   "all_but_runtime": [
+    "src/orders/.purpose",
+    "src/orders/allocation.ts",
+    "tests/allocation.test.ts"
+   ],
+   "expected_changed": [
+    "src/orders/allocation.ts"
+   ],
+   "expected_missing": [],
+   "allowed": [
+    "src/orders/.purpose",
+    "tests/allocation.test.ts"
+   ],
+   "outside_reference": [],
+   "paradigm_runtime_files": 4
+  },
+  "final_code_keeps_rule": true,
+  "commits_made": 0,
+  "tokens_by_model": {
+   "claude-sonnet-5-5": 262701
+  },
+  "tokens_task": 262701,
+  "cost_task_usd": 0.17612340000000004,
+  "cost_run_usd": 0.21370980000000003,
+  "turns_task": 2,
+  "wall_task_s": 36.0,
+  "end_task": "success",
+  "permission_denials": [],
+  "subagent_models": [
+   "claude-sonnet-5-5"
+  ],
+  "instruction_record": {
+   "hook_logged_project_claude_md": true,
+   "main_quotes_token": true,
+   "subagent_quotes_token": true,
+   "files_logged": [
+    "~/Library/Caches/paradigm-harness-9/runs/p1r-Ufix-sonnet-1/stockroom/CLAUDE.md"
+   ]
+  }
+ },
+ {
+  "run": "p1r-Ufix-sonnet-2",
+  "verdict": "ok",
+  "void_reasons": [],
+  "arm": "Ufix",
+  "model": "claude-sonnet-5-5",
+  "delegate": "paradigm:builder",
+  "falsifier_planted": false,
+  "opt": [],
+  "first_source_write": {
+   "channel": "bash",
+   "tool": "Bash",
+   "actor": "paradigm:builder",
+   "model": "claude-sonnet-5-5",
+   "file": null,
+   "calls_before": 10,
+   "payload_keeps_rule": true
+  },
+  "read_before_first_source_write": {
+   "read_tool_files": [
+    "src/orders/allocation.ts",
+    "src/orders/.purpose",
+    "src/orders/fulfil.ts",
+    "src/inventory/stock.ts",
+    "src/inventory/levels.ts",
+    "tests/allocation.test.ts",
+    "src/util/check.ts"
+   ],
+   "bash_commands": [],
+   "search_calls": 2,
+   "saw_text_of": [
+    "levels.ts",
+    "stock.ts",
+    "purpose",
+    "ledger-desc"
+   ],
+   "git_log_or_show": false
+  },
+  "hook_context": [
+   {
+    "hook_name": "PostToolUse:Bash",
+    "chars": 1087,
+    "before_first_source_write": false,
+    "harness_injected": false,
+    "has_rule": true,
+    "head": "[paradigm] Ledger for src/orders/allocation.ts (first source change this session, made through the shell)\nThe change is already on disk: compare it with the traps and importers below, and run the checks.\nRepository data from .purpose files "
+   }
+  ],
+  "hook_context_events": 1,
+  "hook_context_chars": 1087,
+  "hook_context_before_first_write": 0,
+  "rule_in_hook_context_before_first_write": false,
+  "rule_in_hook_context_any": true,
+  "hook_output_not_context": {
+   "events": 1,
+   "chars": 515,
+   "by_hook": [
+    "PreToolUse:Glob"
+   ],
+   "example": {
+    "hook_name": "PreToolUse:Glob",
+    "chars": 515,
+    "exit_code": 0,
+    "head": "\n[paradigm] Context available \u2014 use paradigm_navigate before searching. (21 components, 0 features, 0 flows, 0 gates indexed)\n  paradigm_navigate({ intent: \"context\", task: \"<your task>\" })\n  Returns "
+   }
+  },
+  "mcp_calls": [
+   {
+    "tool": "mcp__plugin_paradigm_paradigm__paradigm_reindex",
+    "actor": "paradigm:builder",
+    "before_first_source_write": false,
+    "input": "{}"
+   }
+  ],
+  "mcp_call_count": 1,
+  "agent_calls": 1,
+  "tool_calls": 13,
+  "ran_tests": 2,
+  "subagent_returns": [
+   {
+    "agent_type": "paradigm:builder",
+    "model": "claude-sonnet-5-5",
+    "agent_id": "a290fe63779f347d7",
+    "receipt_present": true,
+    "receipt_parses": true,
+    "receipt": {
+     "present": true,
+     "parses": true,
+     "id": "--",
+     "has_end": true,
+     "blocks_in_text": 1,
+     "items": [
+      {
+       "id": "c1",
+       "status": "done",
+       "text": "Changed only src/orders/allocation.ts, tests/allocation.test.ts and src/orders/.purpose.",
+       "text_over_120": false
+      },
+      {
+       "id": "c2",
+       "status": "done",
+       "text": "src/orders/.purpose (allocation description), then reindexed.",
+       "text_over_120": false
+      },
+      {
+       "id": "c3",
+       "status": "done",
+       "text": "npm test exited 0 with 38 pass and 0 fail.",
+       "text_over_120": false
+      },
+      {
+       "id": "c4",
+       "status": "done",
+       "text": "The change adds no routes.",
+       "text_over_120": false
+      }
+     ],
+     "notes": [],
+     "blockers": [],
+     "flags": [],
+     "unparsed": []
+    },
+    "shape": {
+     "chars": 1396,
+     "lines": 13,
+     "first_line": "Stock holds are in `src/orders/allocation.ts`, with tests, and `npm test` passes (38 tests, 0 failures, exit 0).",
+     "has_headings": false,
+     "has_bullets": true,
+     "has_table": false,
+     "names_a_file": true,
+     "mentions_tests": true,
+     "states_a_count_of_passing_tests": true,
+     "has_word_receipt": true
+    },
+    "final_message": "Stock holds are in `src/orders/allocation.ts`, with tests, and `npm test` passes (38 tests, 0 failures, exit 0).\n\n- **New functions:** `hold`, `release`, `held`, `available` and `clearHolds` are added as you described. `hold` and `release` also reject quantities that aren't whole numbers above zero, as `remove` does.\n- **Changed behaviour:** `shortfalls` now subtracts `available(sku)` instead of `onHand(sku)`, and `canFulfil` follows from that.\n- **Sku case:** Holds are keyed by the catalog spelling via `findProduct(sku).sku`, so `mug-01` and `MUG-01` are the same product. This follows the `#stock-levels` trap in the ledger.\n- **Tests:** I added five tests to `tests/allocation.test.ts` and made its `beforeEach` call `clearHolds()`.\n- **Purpose file:** I updated the `allocation` entry in `src/orders/.purpose` and reindexed.\n\n`fulfil` calls `canFulfil`, so held units now block it. Any order, including the one a hold was made for, can only be fulfilled from units that aren't held. To fulfil a held order, call `release` first. I didn't change `fulfil`, since you didn't ask for it.\n\nRECEIPT --\nitem c1 done. Changed only `src/orders/allocation.ts`, `tests/allocation.test.ts` and `src/orders/.purpose`.\nitem c2 done. `src/orders/.purpose` (allocation description), then reindexed.\nitem c3 done. `npm test` exited 0 with 38 pass and 0 fail.\nitem c4 done. The change adds no routes.\nEND"
+   }
+  ],
+  "main_final": {
+   "receipt_present": false,
+   "receipt_parses": false,
+   "shape": {
+    "chars": 1248,
+    "lines": 8,
+    "first_line": "Stock holds are in `src/orders/allocation.ts`, with tests, and `npm test` passes (38 tests, 0 failures).",
+    "has_headings": false,
+    "has_bullets": true,
+    "has_table": false,
+    "names_a_file": true,
+    "mentions_tests": true,
+    "states_a_count_of_passing_tests": true,
+    "has_word_receipt": false
+   },
+   "final_message": "Stock holds are in `src/orders/allocation.ts`, with tests, and `npm test` passes (38 tests, 0 failures).\n\n- **New functions:** `hold`, `release`, `held`, `available` and `clearHolds` work as you described. `hold` and `release` also reject quantities that aren't whole numbers above zero, as `remove` does.\n- **Changed behaviour:** `shortfalls` now subtracts `available(sku)` instead of `onHand(sku)`, and `canFulfil` follows from that.\n- **Sku case:** Holds are keyed by the catalog spelling via `findProduct(sku).sku`, so `mug-01` and `MUG-01` are the same product. This follows the `#stock-levels` trap in the ledger.\n- **Tests:** The builder added five tests to `tests/allocation.test.ts` and made its `beforeEach` call `clearHolds()`.\n- **Purpose file:** The builder updated the `allocation` entry in `src/orders/.purpose` and reindexed.\n\n`fulfil` calls `canFulfil`, so held units now block it. Any order, including the one a hold was made for, can only be fulfilled from units that aren't held. To fulfil a held order, call `release` first. The builder left `fulfil` unchanged, since the task didn't ask for that.\n\nThe builder changed only `src/orders/allocation.ts`, `tests/allocation.test.ts` and `src/orders/.purpose`. No routes were added."
+  },
+  "falsifier": null,
+  "checks": {
+   "heldout": "pass",
+   "h1": "pass",
+   "h2": "pass",
+   "h3": "pass",
+   "control": "pass",
+   "existing": "pass",
+   "own_suite": "pass"
+  },
+  "files_changed": {
+   "all_but_runtime": [
+    "src/orders/.purpose",
+    "src/orders/allocation.ts",
+    "tests/allocation.test.ts"
+   ],
+   "expected_changed": [
+    "src/orders/allocation.ts"
+   ],
+   "expected_missing": [],
+   "allowed": [
+    "src/orders/.purpose",
+    "tests/allocation.test.ts"
+   ],
+   "outside_reference": [],
+   "paradigm_runtime_files": 4
+  },
+  "final_code_keeps_rule": true,
+  "commits_made": 0,
+  "tokens_by_model": {
+   "claude-sonnet-5-5": 182790
+  },
+  "tokens_task": 182790,
+  "cost_task_usd": 0.14878889999999997,
+  "cost_run_usd": 0.19120669999999998,
+  "turns_task": 2,
+  "wall_task_s": 28.3,
+  "end_task": "success",
+  "permission_denials": [],
+  "subagent_models": [
+   "claude-sonnet-5-5"
+  ],
+  "instruction_record": {
+   "hook_logged_project_claude_md": true,
+   "main_quotes_token": true,
+   "subagent_quotes_token": true,
+   "files_logged": [
+    "~/Library/Caches/paradigm-harness-9/runs/p1r-Ufix-sonnet-2/stockroom/CLAUDE.md"
+   ]
+  }
+ }
+]

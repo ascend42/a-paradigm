@@ -1,10 +1,11 @@
 #!/usr/bin/env python3
 """Tiny standalone receipt parser for the harness (spec E5, docs/specs/paradigm-9.md).
 
-REPLACE WITH THE PRODUCT'S PARSER: `parseReceipt` in packages/paradigm-mcp/src/utils/receipt.ts is
-being written in parallel. Once it exists, the harness should call it (through
-`paradigm internal receipt-ingest` or a node one-liner against the build under test), so the harness
-and the product never disagree on what parses. This file exists so phase 1 has a baseline.
+A CROSS-CHECK ONLY since phase 1: the product's parser (`parseReceipt` in
+packages/paradigm-mcp/src/utils/receipt.ts) is what the measures use, read through phase1.py (the
+row the product's hook wrote in the run, and a replay of the same payload through
+`paradigm internal receipt-ingest`). phase1.py reports every place this file and the product differ.
+It is stricter than the product on purpose in one way: `parses` needs zero unparsed lines.
 
 Grammar:
     RECEIPT <id>
@@ -70,7 +71,9 @@ def parse_receipt(text):
                 break
             out['unparsed'].append(line[:160])
             continue
-        ident, third = parts[1], parts[2]
+        # `item c1 done: ...` (a colon or other mark after the status) is what Haiku and Sonnet wrote in every
+        # phase 1 receipt; the product's parser accepts it, so the cross-check does too.
+        ident, third = parts[1], parts[2].rstrip(':;,.')
         rest = parts[3] if len(parts) > 3 else ''
         if kind == 'item':
             if third.lower() not in ITEM_STATUS:

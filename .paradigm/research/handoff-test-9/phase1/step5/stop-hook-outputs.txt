@@ -1,0 +1,170 @@
+===== stop-1-source-only: exit 2
+--- stdout
+--- stderr
+
+Paradigm compliance check failed (1 violation(s)):
+
+  - You modified source files in 1 director(ies) without updating the .purpose that covers them
+    (directory -> the .purpose to update):
+      src/orders -> src/orders/.purpose
+    Update each named .purpose for what changed (paradigm_purpose, or edit the file). Another Paradigm file does not count.
+
+Run these MCP tools to fix:
+  1. paradigm_purpose (op: add_component) — register new code units
+  2. paradigm_purpose (op: add_aspect) — register cross-cutting concerns (with anchors)
+  3. paradigm_purpose (op: portal_add_route) — register new endpoints with gates
+  4. paradigm_reindex — rebuild indexes after updates
+  5. paradigm_lore (op: record) — record session lore entry
+  6. paradigm_habits (op: check) — evaluate habit compliance
+
+Tip: Set PARADIGM_AUTO_FIX=1 to auto-fix trivial violations (missing .purpose stubs, missing lore).
+Help: See .paradigm/docs/troubleshooting.md for step-by-step resolution guides.
+
+===== stop-1b-same-session-again: exit 0
+--- stdout
+--- stderr
+
+[paradigm] Advisory: 1 changed file(s) not edited through Write/Edit in this session (Bash, another session or worktree); not judged:
+  - src/orders/allocation.ts
+
+===== stop-2-other-purpose: exit 2
+--- stdout
+--- stderr
+
+Paradigm compliance check failed (1 violation(s)):
+
+  - You modified source files in 1 director(ies) without updating the .purpose that covers them
+    (directory -> the .purpose to update):
+      src/orders -> src/orders/.purpose
+    Update each named .purpose for what changed (paradigm_purpose, or edit the file). Another Paradigm file does not count.
+
+Run these MCP tools to fix:
+  1. paradigm_purpose (op: add_component) — register new code units
+  2. paradigm_purpose (op: add_aspect) — register cross-cutting concerns (with anchors)
+  3. paradigm_purpose (op: portal_add_route) — register new endpoints with gates
+  4. paradigm_reindex — rebuild indexes after updates
+  5. paradigm_lore (op: record) — record session lore entry
+  6. paradigm_habits (op: check) — evaluate habit compliance
+
+Tip: Set PARADIGM_AUTO_FIX=1 to auto-fix trivial violations (missing .purpose stubs, missing lore).
+Help: See .paradigm/docs/troubleshooting.md for step-by-step resolution guides.
+
+===== stop-3-covering-purpose: exit 0
+--- stdout
+--- stderr
+
+===== stop-4-three-files-no-lore: exit 2
+--- stdout
+--- stderr
+
+Paradigm compliance check failed (1 violation(s)):
+
+  - You modified source files in 3 director(ies) without updating the .purpose that covers them
+    (directory -> the .purpose to update):
+      src/catalog -> src/catalog/.purpose
+      src/inventory -> src/inventory/.purpose
+      src/orders -> src/orders/.purpose
+    Update each named .purpose for what changed (paradigm_purpose, or edit the file). Another Paradigm file does not count.
+
+Advisory:
+
+  - (warn) Route/endpoint patterns found without portal.yaml:
+    src/catalog/lookup.ts
+  - (warn) These .purpose files cover modified source code but were NOT updated:
+    src/catalog/.purpose src/inventory/.purpose
+  - (orchestration) Magnitude 3 (3 source files) without team orchestration.
+    Bypass recorded to team-funnel telemetry. Next time: delegate to a team agent (Agent tool), or declare `paradigm solo <reason>`.
+
+Run these MCP tools to fix:
+  1. paradigm_purpose (op: add_component) — register new code units
+  2. paradigm_purpose (op: add_aspect) — register cross-cutting concerns (with anchors)
+  3. paradigm_purpose (op: portal_add_route) — register new endpoints with gates
+  4. paradigm_reindex — rebuild indexes after updates
+  5. paradigm_lore (op: record) — record session lore entry
+  6. paradigm_habits (op: check) — evaluate habit compliance
+
+Tip: Set PARADIGM_AUTO_FIX=1 to auto-fix trivial violations (missing .purpose stubs, missing lore).
+Help: See .paradigm/docs/troubleshooting.md for step-by-step resolution guides.
+
+===== stop-4b-three-files-lore-dir: exit 2
+--- stdout
+--- stderr
+
+Paradigm compliance check failed (1 violation(s)):
+
+  - You modified source files in 3 director(ies) without updating the .purpose that covers them
+    (directory -> the .purpose to update):
+      src/catalog -> src/catalog/.purpose
+      src/inventory -> src/inventory/.purpose
+      src/orders -> src/orders/.purpose
+    Update each named .purpose for what changed (paradigm_purpose, or edit the file). Another Paradigm file does not count.
+
+Advisory:
+
+  - (warn) Route/endpoint patterns found without portal.yaml:
+    src/catalog/lookup.ts
+  - (warn) These .purpose files cover modified source code but were NOT updated:
+    src/catalog/.purpose src/inventory/.purpose
+  - (warn) 3 source files modified without a lore entry.
+  - (orchestration) Magnitude 3 (3 source files) without team orchestration.
+    Bypass recorded to team-funnel telemetry. Next time: delegate to a team agent (Agent tool), or declare `paradigm solo <reason>`.
+
+Run these MCP tools to fix:
+  1. paradigm_purpose (op: add_component) — register new code units
+  2. paradigm_purpose (op: add_aspect) — register cross-cutting concerns (with anchors)
+  3. paradigm_purpose (op: portal_add_route) — register new endpoints with gates
+  4. paradigm_reindex — rebuild indexes after updates
+  5. paradigm_lore (op: record) — record session lore entry
+  6. paradigm_habits (op: check) — evaluate habit compliance
+
+Tip: Set PARADIGM_AUTO_FIX=1 to auto-fix trivial violations (missing .purpose stubs, missing lore).
+Help: See .paradigm/docs/troubleshooting.md for step-by-step resolution guides.
+
+===== stop-5-route-and-gate: exit 0
+--- stdout
+--- stderr
+
+===== stop-6-new-untracked-file: exit 0
+--- stdout
+--- stderr
+
+===== stop-7-three-files-purposes-updated: exit 0
+--- stdout
+--- stderr
+
+[paradigm] Advisory:
+
+  - (warn) Route/endpoint patterns found without portal.yaml:
+    src/catalog/lookup.ts
+  - (orchestration) Magnitude 4 (3 source files, 3 .purpose files) without team orchestration.
+    Bypass recorded to team-funnel telemetry. Next time: delegate to a team agent (Agent tool), or declare `paradigm solo <reason>`.
+
+===== stop-8-habit-set-to-block: exit 2
+--- stdout
+--- stderr
+
+Paradigm compliance check failed (1 violation(s)):
+
+  - Blocking habit(s) not satisfied:
+    Record Lore for Significant Changes: 3 source files modified, no lore entry
+    Fix: satisfy the habit(s), or change severity to 'warn' in .paradigm/habits.yaml to make advisory.
+
+Advisory:
+
+  - (warn) Route/endpoint patterns found without portal.yaml:
+    src/catalog/lookup.ts
+  - (warn) paradigm compliance-check failed to run (exit 1).
+  - (orchestration) Magnitude 4 (3 source files, 3 .purpose files) without team orchestration.
+    Bypass recorded to team-funnel telemetry. Next time: delegate to a team agent (Agent tool), or declare `paradigm solo <reason>`.
+
+Run these MCP tools to fix:
+  1. paradigm_purpose (op: add_component) — register new code units
+  2. paradigm_purpose (op: add_aspect) — register cross-cutting concerns (with anchors)
+  3. paradigm_purpose (op: portal_add_route) — register new endpoints with gates
+  4. paradigm_reindex — rebuild indexes after updates
+  5. paradigm_lore (op: record) — record session lore entry
+  6. paradigm_habits (op: check) — evaluate habit compliance
+
+Tip: Set PARADIGM_AUTO_FIX=1 to auto-fix trivial violations (missing .purpose stubs, missing lore).
+Help: See .paradigm/docs/troubleshooting.md for step-by-step resolution guides.
+

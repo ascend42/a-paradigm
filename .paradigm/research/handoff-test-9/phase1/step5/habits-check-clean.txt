@@ -1,0 +1,13 @@
+
+  Habits Check (on-stop)
+
+  PASS record-lore-for-significant [warn]
+       Session not significant (< 3 source files)
+  PASS confidence-on-decisions [advisory]
+       No modifications, habit not applicable
+  PASS hot-mode-incident [advisory]
+       Session not significant (< 3 source files)
+
+  Summary: 3 followed, 0 skipped, 0 partial, 0 unknown
+
+exit 0

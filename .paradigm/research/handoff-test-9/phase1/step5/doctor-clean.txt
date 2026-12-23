@@ -1,0 +1,84 @@
+
+🩺 Paradigm Doctor
+
+Checking Paradigm setup...
+
+ℹ [doctor] Running health checks
+  ✓ .paradigm/                     Directory exists
+  ✓ .paradigm/config.yaml          Valid YAML
+  ✓ .paradigm/specs/logger.md      Present
+  ✓ .paradigm/specs/probe.md       Present
+  ✓ .paradigm/specs/symbols.md     Present
+  ✓ .paradigm/docs/                Directory exists
+  ✓ .paradigm/prompts/             Served by the MCP server (paradigm://prompts)
+  ✓ Docs-class indexes             All docs-class directories have .index.yaml
+  ✓ .paradigm/scan-index.json      Fresh
+  ✓ .premise                       Present
+  ✓ .purpose                       Present
+  ✓ Purpose-required               All required directories have .purpose files
+  ✓ Project file list              git (61 files)
+  ✓ Purpose files parse            All 8 .purpose files parse
+  ✓ Clarification markers          No unresolved markers
+  ⠂ Aspect coverage                21:0 components:aspects (no aspects defined)
+  ○ Claude Code hooks              No hooks installed
+    └─ Fix: paradigm hooks install
+  ✓ History                        derived from git; index generated and ignored
+  ✓ Agent profile keys             All profile keys recognized
+  ✓ Roster dispatchability         Every roster agent is dispatchable
+  ✓ MCP config portability         Project MCP configs name no machine-specific folder
+  ✓ Legacy tool names              No pre-7.13 tool names in agent instructions or permissions
+  ⠂ Learning liveness              NO DATA: neither liveness probe has recorded a completion — the loop cannot be shown to be alive
+    └─ Fix: Complete a task through the task DAG (settlement) or run postflight; if completions happen and this stays empty, a probe is dead.
+  ⠂ Learning stores                33 registered · all empty · 33 empty
+  ⚠ Paradigm version               project migrated with never, CLI is 8.5.0, 13 steps pending (add-prompts-directory, add-tag-bank-config, add-wisdom-directory, add-history-directory, add-lore-directory, add-tasks-directory, add-protocols-directory, add-habits-directory, add-component-types-config, sync-templates, refresh-hooks, reindex, instruction-files)
+    └─ Fix: paradigm migrate   (preview with --dry-run)
+  ✓ Ledger description size        21 components; median 91 chars, p90 215; 0 over 4,000; largest #product-lookup 235 (src/catalog/.purpose)
+  ✓ Ledger paths                   All 40 declared paths exist
+  ✓ Ledger edges                   Every component names a file; 63 imports resolved across 30 TS/JS files
+  ⠂ Relay                          no flags from agent receipts in 30 days
+  ⠂ Receipt liveness               no returns from Paradigm agents recorded in 30 days
+  ✓ Notebook founder tier          0 of 0 notebook entries rank in the founder tier
+  ⠂ Hook timings                   No hook timing records yet (.paradigm/events/hook-timings.jsonl)
+    └─ Fix: Records appear after the 7.15.2+ plugin hooks run; update the plugin if they never do: `claude plugin update paradigm@a-paradigm`
+  ✓ Hook trait: nested repos       None under the root
+  ✓ Hook trait: .purpose / anchors 8 .purpose file(s), 0 anchor line(s)
+  ✓ Hook trait: untracked tree     0 untracked file(s)
+  ⠂ Plugin cache                   No Claude Code plugin install record (~/.claude/plugins/installed_plugins.json)
+  ⠂ Learning guard                 learning guard: not installed (no git pre-commit hook)
+    └─ Fix: Run `paradigm hooks install` to refuse commits of user/machine learning rows
+
+Classroom / learning health
+  No certifications yet — the learning loop has not turned. This is normal for a fresh project.
+  Survival: no exercise events recorded yet (spec sub-phase 1): no cert can survive.
+ℹ [doctor:context-audit] Running context audit checks
+✖ [doctor:context-audit] Context audit found issues {"errors":1,"warnings":0,"advisories":1,"duration":"15ms"}
+
+  Context Audit
+  ─────────────
+  ✗ stale-references               2 dead path references in instruction files
+    │ CLAUDE.md: .paradigm/lore
+    │ CLAUDE.md: portal.yaml
+    └─ Fix: Update or remove dead paths from instruction files
+  ✓ convention-contradictions      No contradictions detected
+  ✓ undocumented-stack             No major dependencies to document
+  ✓ purpose-coverage               88% purpose coverage (7/8 source directories)
+  ℹ orphaned-symbols               1 isolated symbol (declared, with no connection to another symbol)
+    │ #input-checks
+    └─ Fix: Wire isolated symbols into features or flows, or remove them from .purpose files (paradigm integrity lists them)
+  ✓ stale-portal                   No portal.yaml found (no routes to check)
+  ✓ instruction-vagueness          No vague language detected
+  ✓ config-schema-validation       config.yaml schema is valid
+  ✓ purpose-file-health            8 .purpose files, all under 500 lines
+  ✓ always-on-budget               claude-code: 6,909 chars (~1,728 tokens est.) under the 12,000-char cap
+    │ CLAUDE.md [claude-code]: 6,909 chars, ~1,728 tokens est.
+  ✓ always-on-budget               census outside Paradigm (informational, not capped)
+    │ MCP tool schemas: not measured
+
+1 error, 1 missing, 1 advisory, 1 ledger measurement found.
+
+Run the suggested commands to fix issues.
+Troubleshooting guide: .paradigm/docs/troubleshooting.md
+Explain each issue: paradigm doctor --explain
+
+✖ [doctor] Health checks found issues {"errors":1,"warnings":0,"missing":1,"advisories":1,"duration":"268ms"}
+exit 0

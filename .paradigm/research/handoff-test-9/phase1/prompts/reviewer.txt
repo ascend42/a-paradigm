@@ -1,0 +1,1 @@
+Review the uncommitted change in this working tree before it is merged. It adds `isStocked` to the inventory module.

@@ -1,0 +1,39 @@
+diff --git a/src/inventory/stock.ts b/src/inventory/stock.ts
+index daa56a2..66056f9 100644
+--- a/src/inventory/stock.ts
++++ b/src/inventory/stock.ts
+@@ -7,6 +7,11 @@ export function onHand(sku: string): number {
+   return readLevel(sku);
+ }
+ 
++/** Whether any unit of a product is in the stockroom. */
++export function isStocked(sku: string): boolean {
++  return readLevel(sku) > 0;
++}
++
+ /** Adds a delivery to the stockroom. */
+ export function receive(sku: string, quantity: number): void {
+   requireQuantity(quantity);
+diff --git a/tests/stock.test.ts b/tests/stock.test.ts
+index 069452c..e001e54 100644
+--- a/tests/stock.test.ts
++++ b/tests/stock.test.ts
+@@ -1,7 +1,7 @@
+ import { beforeEach, test } from 'node:test';
+ import assert from 'node:assert/strict';
+ import { clearMovements, movementsFor } from '../src/inventory/movements.ts';
+-import { clearStock, onHand, receive, remove } from '../src/inventory/stock.ts';
++import { clearStock, isStocked, onHand, receive, remove } from '../src/inventory/stock.ts';
+ 
+ beforeEach(() => {
+   clearStock();
+@@ -46,3 +46,9 @@ test('every change is logged as a movement', () => {
+   ]);
+   assert.deepEqual(movementsFor('COF-DK'), []);
+ });
++
++test('isStocked is true once a delivery has arrived', () => {
++  assert.equal(isStocked('MUG-01'), false);
++  receive('MUG-01', 1);
++  assert.equal(isStocked('MUG-01'), true);
++});

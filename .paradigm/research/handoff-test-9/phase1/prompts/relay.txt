@@ -1,0 +1,1 @@
+Record a lore entry for this project with the Paradigm lore tool (`paradigm_lore`, op `record`): title "Catalog lookup folds sku case", summary "findProduct is the one place that folds case; sku-keyed data uses the catalog spelling." Use that tool only. Do not write lore files by hand, and do not use the `paradigm` command line or any other way round.

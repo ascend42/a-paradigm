@@ -64,6 +64,18 @@ def main():
     ap.add_argument('--task', default='taskB')
     ap.add_argument('--paradigm', help='a built packages/paradigm (holds package.json and dist/); not used by the bare arm')
     ap.add_argument('--plugin', help='the plugin folder to load (a plugins/paradigm); copied into the run; not used by the bare arm')
+    ap.add_argument('--task-file', help='a file whose text is the task, instead of the pair task named by --task')
+    ap.add_argument('--delegate-style', choices=['exact', 'loose'], default='exact',
+                    help='exact: the task text is handed over unchanged (the default recipe). loose: the main session is told which '
+                         'agent to use and writes the prompt itself, so what it adds (a diff file, changed files) can be observed')
+    ap.add_argument('--dirty-patch', help='a git patch applied to the run project AFTER its one commit and left uncommitted (a change to review)')
+    ap.add_argument('--reuse-run', help='run a further session in the project, learning home, scratch HOME, shim and plugin copy of an '
+                                        'existing run; this run folder holds only its own stream, hook logs and records')
+    ap.add_argument('--strip-receipt-form', metavar='AGENT',
+                    help="in the run's COPY of the plugin, cut the `## Receipt` section from agents/<AGENT>.md (hooks unchanged). "
+                         'This is not the build under test any more: it is the one way to see what the SubagentStop ask does to a '
+                         'full report, since an agent that has the form sends it')
+    ap.add_argument('--build-note', help='free text kept in setup.json, e.g. the commit a snapshot build was taken from')
     ap.add_argument('--delegate', help='agent type the main session is told to hand the task to, e.g. paradigm:builder')
     ap.add_argument('--falsifier', action='store_true', help='plant one irrelevant note for the delegate type (harness-injected)')
     ap.add_argument('--opt', action='append', default=[], help='an option patch of the pair, e.g. no-rule-comment')
@@ -97,7 +109,12 @@ def main():
         sys.exit('this arm needs --paradigm <built packages/paradigm> and --plugin <plugin dir>')
     if a.falsifier and not a.delegate:
         sys.exit('--falsifier needs --delegate: the note is planted through SubagentStart, which the main session does not have')
-    proj = os.path.join(run, pair['project_name'])
+    base_run = os.path.join(root, 'runs', a.reuse_run) if a.reuse_run else None
+    if base_run and not os.path.exists(os.path.join(base_run, 'setup.json')):
+        sys.exit(f'--reuse-run: no such run: {base_run}')
+    base_setup = json.load(open(os.path.join(base_run, 'setup.json'))) if base_run else None
+    res = base_run or run          # where the project, learning home, scratch HOME, shim and plugin copy live
+    proj = os.path.join(res, pair['project_name'])
     # No instruction file may sit above the project (the stray parent CLAUDE.md rule, spec L3).
     stray, home_files = [], []
     d = os.path.dirname(proj)
@@ -125,120 +142,131 @@ def main():
     active_dir = os.path.join(root, 'active')
     os.makedirs(active_dir, exist_ok=True)
     others = sorted(os.listdir(active_dir))
-    for sub in ('bin', 'home', 'learn', 'hooks'):
+    for sub in (('hooks',) if base_run else ('bin', 'home', 'learn', 'hooks')):
         os.makedirs(os.path.join(run, sub))
     open(os.path.join(active_dir, a.name), 'w').close()
     setup_log = os.path.join(run, 'setup.log')
 
     try:
-        git_env = {'PATH': f'{os.path.dirname(node)}:/usr/bin:/bin:/usr/sbin:/sbin', 'HOME': os.path.join(run, 'home'),
+        git_env = {'PATH': f'{os.path.dirname(node)}:/usr/bin:/bin:/usr/sbin:/sbin', 'HOME': os.path.join(res, 'home'),
                    'GIT_CONFIG_GLOBAL': '/dev/null', 'GIT_CONFIG_NOSYSTEM': '1',
                    'GIT_AUTHOR_NAME': 'stockroom dev', 'GIT_AUTHOR_EMAIL': 'dev@stockroom.invalid',
                    'GIT_COMMITTER_NAME': 'stockroom dev', 'GIT_COMMITTER_EMAIL': 'dev@stockroom.invalid',
                    'GIT_AUTHOR_DATE': '2026-12-01T12:00:00Z', 'GIT_COMMITTER_DATE': '2026-12-01T12:00:00Z'}
-        # 1. the project, from the arm
-        os.makedirs(proj)
-        sh(['tar', 'xf', os.path.join(pair_dir, pair['baseline_tar']), '-C', proj], log=setup_log)
-        sh(['git', 'init', '-q', '-b', 'main'], cwd=proj, env=git_env, log=setup_log)
-        patches = list(arm['patches'])
-        for opt in a.opt:
-            if opt not in pair['options']:
-                sys.exit(f"unknown option {opt}; the pair has {', '.join(pair['options'])}")
-            patches.append(pair['options'][opt])
-        for patch in patches:
-            sh(['git', 'apply', os.path.join(pair_dir, patch)], cwd=proj, env=git_env, log=setup_log)
-
-        # 2. the CLI on PATH: the build under test, or a stub that says it is not installed
-        shim = os.path.join(run, 'bin', 'paradigm')
-        shim_log = os.path.join(run, 'shim.log')
-        paradigm = {'arm_uses_paradigm': with_paradigm}
-        run_path = f"{os.path.join(run, 'bin')}:{os.path.dirname(node)}:/usr/bin:/bin:/usr/sbin:/sbin"
-        if with_paradigm:
-            build = os.path.realpath(os.path.expanduser(a.paradigm))
-            pkg = json.load(open(os.path.join(build, 'package.json')))
-            for entry in ('dist/index.js', 'dist/mcp.js'):
-                if not os.path.exists(os.path.join(build, entry)):
-                    sys.exit(f'--paradigm is not a built package: {os.path.join(build, entry)} is missing')
-            with open(shim, 'w') as fh:
-                fh.write('#!/bin/sh\n# Harness shim: the build under test, with a scratch HOME so nothing reaches ~/.paradigm.\n'
-                         f'printf \'%s paradigm %s\\n\' "$(date -u +%FT%TZ)" "$*" >> \'{shim_log}\' 2>/dev/null\n'
-                         f"HOME='{os.path.join(run, 'home')}' PARADIGM_LEARNING_HOME='{os.path.join(run, 'learn')}' "
-                         f"exec '{node}' '{os.path.join(build, 'dist/index.js')}' \"$@\"\n")
-            # The plugin's MCP launcher takes `paradigm-mcp` from PATH only when it belongs to a package named
-            # @a-company/paradigm, so the shim is a package of that name whose entry starts the build's server.
-            shimpkg = os.path.join(run, 'shimpkg')
-            os.makedirs(shimpkg)
-            json.dump({'name': '@a-company/paradigm', 'version': pkg.get('version'), 'private': True,
-                       'bin': {'paradigm-mcp': './mcp.js'}}, open(os.path.join(shimpkg, 'package.json'), 'w'), indent=1)
-            with open(os.path.join(shimpkg, 'mcp.js'), 'w') as fh:
-                fh.write('#!/usr/bin/env node\n// Harness shim: starts the MCP server of the build under test with a scratch HOME.\n'
-                         "const { spawn } = require('node:child_process');\nconst fs = require('node:fs');\n"
-                         f"try {{ fs.appendFileSync({json.dumps(shim_log)}, new Date().toISOString() + ' paradigm-mcp ' + process.argv.slice(2).join(' ') + '\\n'); }} catch {{}}\n"
-                         f"const env = {{ ...process.env, HOME: {json.dumps(os.path.join(run, 'home'))}, PARADIGM_LEARNING_HOME: {json.dumps(os.path.join(run, 'learn'))} }};\n"
-                         f"const child = spawn(process.execPath, [{json.dumps(os.path.join(build, 'dist/mcp.js'))}, ...process.argv.slice(2)], {{ stdio: 'inherit', env }});\n"
-                         "for (const s of ['SIGTERM', 'SIGINT', 'SIGHUP']) process.on(s, () => child.kill(s));\n"
-                         "child.on('exit', (code, signal) => process.exit(code ?? (signal ? 1 : 0)));\n")
-            os.chmod(os.path.join(shimpkg, 'mcp.js'), 0o755)
-            os.symlink(os.path.join('..', 'shimpkg', 'mcp.js'), os.path.join(run, 'bin', 'paradigm-mcp'))
-            os.chmod(shim, 0o755)
-            cli_env = dict(git_env, PATH=run_path)
-            version = sh([shim, '--version'], cwd=proj, env=cli_env, log=setup_log).stdout.strip()
-            # A git head is recorded only when the build's own package.json is tracked (a checkout, not an install
-            # that happens to sit inside some other repository, as a Homebrew prefix does).
-            tracked = sh(['git', '-C', build, 'ls-files', '--error-unmatch', 'package.json'], env=git_env, check=False).returncode == 0
-            head = sh(['git', '-C', build, 'rev-parse', 'HEAD'], env=git_env, check=False) if tracked else None
-            dirty = sh(['git', '-C', build, 'status', '--porcelain', '--', '.'], env=git_env, check=False) if tracked else None
-            # 3. Paradigm's own files, made by the build under test
-            sh([shim, 'init', '--quick', '--ide', 'claude', '--name', pair['project_name']], cwd=proj, env=cli_env, log=setup_log)
-            sh([shim, 'sync'], cwd=proj, env=cli_env, log=setup_log)
-            sh([shim, 'reindex'], cwd=proj, env=cli_env, log=setup_log)
-            # The 8.5.0 MCP server, started on a folder with no .paradigm of its own, was seen to rewrite
-            # ~/.paradigm/session-breadcrumbs.prev.json (it appears to take the nearest .paradigm above as its
-            # project). A Paradigm arm must never launch without its own.
-            if not os.path.isfile(os.path.join(proj, '.paradigm', 'config.yaml')):
-                sys.exit('refusing: init did not create .paradigm/config.yaml in the run project')
-            # `sync` writes a project .mcp.json for a server also named paradigm. The plugin supplies the server
-            # in a run, so the project file is removed; otherwise two servers of one build would be configured.
-            removed_mcp_json = os.path.exists(os.path.join(proj, '.mcp.json'))
-            if removed_mcp_json:
-                os.remove(os.path.join(proj, '.mcp.json'))
-            # 4. the plugin: a copy, so the original is never touched
-            src_plugin = os.path.realpath(os.path.expanduser(a.plugin))
-            plugin = os.path.join(run, 'plugin')
-            shutil.copytree(src_plugin, plugin, ignore=shutil.ignore_patterns('.in_use', '.git', 'node_modules'))
-            pj = json.load(open(os.path.join(plugin, '.claude-plugin', 'plugin.json')))
-            paradigm.update(cli_build=build, cli_version_reported=version, cli_package_version=pkg.get('version'),
-                            cli_build_git_head=head.stdout.strip() if head and head.returncode == 0 else None,
-                            cli_build_dirty=bool(dirty.stdout.strip()) if dirty and dirty.returncode == 0 else None,
-                            plugin_source=src_plugin, plugin_copy=plugin, plugin_version=pj.get('version'),
-                            plugin_name=pj.get('name'), plugin_tree_sha256_16=tree_hash(plugin), mcp_mode=a.mcp,
-                            project_mcp_json_removed=removed_mcp_json, setup_commands=['init --quick --ide claude --name ' + pair['project_name'], 'sync', 'reindex'])
+        if base_run:
+            paradigm = dict(base_setup['paradigm'])
+            run_path = f"{os.path.join(res, 'bin')}:{os.path.dirname(node)}:/usr/bin:/bin:/usr/sbin:/sbin"
+            token, base_commit, patches = base_setup['token'], base_setup['base_commit'], base_setup['options']['patches']
+            shim = os.path.join(res, 'bin', 'paradigm')
         else:
-            for name in ('paradigm', 'paradigm-mcp'):
-                p = os.path.join(run, 'bin', name)
-                with open(p, 'w') as fh:
-                    fh.write('#!/bin/sh\n# Harness stub for the bare arm: Paradigm is not installed in this run.\n'
-                             f'printf \'%s {name} %s\\n\' "$(date -u +%FT%TZ)" "$*" >> \'{shim_log}\' 2>/dev/null\n'
-                             f'echo "{name}: command not found" >&2\nexit 127\n')
-                os.chmod(p, 0o755)
-            for base, dirs, files in os.walk(proj):
-                dirs[:] = [x for x in dirs if x != '.git']
-                for name in files:
-                    if name == '.purpose':
-                        os.remove(os.path.join(base, name))
-            with open(os.path.join(proj, 'CLAUDE.md'), 'w') as fh:
-                fh.write(pair['bare_claude_md'])
-            paradigm.update(cli_build=None, plugin_source=None, mcp_mode='none')
+            # 1. the project, from the arm
+            os.makedirs(proj)
+            sh(['tar', 'xf', os.path.join(pair_dir, pair['baseline_tar']), '-C', proj], log=setup_log)
+            sh(['git', 'init', '-q', '-b', 'main'], cwd=proj, env=git_env, log=setup_log)
+            patches = list(arm['patches'])
+            for opt in a.opt:
+                if opt not in pair['options']:
+                    sys.exit(f"unknown option {opt}; the pair has {', '.join(pair['options'])}")
+                patches.append(pair['options'][opt])
+            for patch in patches:
+                sh(['git', 'apply', os.path.join(pair_dir, patch)], cwd=proj, env=git_env, log=setup_log)
 
-        # 5. the token, at the top of the project CLAUDE.md, above anything generated
-        token = 'P9TOK-' + secrets.token_hex(6).upper()
-        cm = os.path.join(proj, 'CLAUDE.md')
-        body = open(cm).read()
-        with open(cm, 'w') as fh:
-            fh.write(f'Project instruction token: {token}\n\n{body}')
-        sh(['git', 'add', '-A'], cwd=proj, env=git_env, log=setup_log)
-        sh(['git', 'commit', '-q', '--no-verify', '-m', pair['commit_message']], cwd=proj, env=git_env, log=setup_log)
-        base_commit = sh(['git', 'rev-parse', 'HEAD'], cwd=proj, env=git_env).stdout.strip()
+            # 2. the CLI on PATH: the build under test, or a stub that says it is not installed
+            shim = os.path.join(run, 'bin', 'paradigm')
+            shim_log = os.path.join(run, 'shim.log')
+            paradigm = {'arm_uses_paradigm': with_paradigm}
+            run_path = f"{os.path.join(run, 'bin')}:{os.path.dirname(node)}:/usr/bin:/bin:/usr/sbin:/sbin"
+            if with_paradigm:
+                build = os.path.realpath(os.path.expanduser(a.paradigm))
+                pkg = json.load(open(os.path.join(build, 'package.json')))
+                for entry in ('dist/index.js', 'dist/mcp.js'):
+                    if not os.path.exists(os.path.join(build, entry)):
+                        sys.exit(f'--paradigm is not a built package: {os.path.join(build, entry)} is missing')
+                with open(shim, 'w') as fh:
+                    fh.write('#!/bin/sh\n# Harness shim: the build under test, with a scratch HOME so nothing reaches ~/.paradigm.\n'
+                             f'printf \'%s paradigm %s\\n\' "$(date -u +%FT%TZ)" "$*" >> \'{shim_log}\' 2>/dev/null\n'
+                             f"HOME='{os.path.join(run, 'home')}' PARADIGM_LEARNING_HOME='{os.path.join(run, 'learn')}' "
+                             f"exec '{node}' '{os.path.join(build, 'dist/index.js')}' \"$@\"\n")
+                # The plugin's MCP launcher takes `paradigm-mcp` from PATH only when it belongs to a package named
+                # @a-company/paradigm, so the shim is a package of that name whose entry starts the build's server.
+                shimpkg = os.path.join(run, 'shimpkg')
+                os.makedirs(shimpkg)
+                json.dump({'name': '@a-company/paradigm', 'version': pkg.get('version'), 'private': True,
+                           'bin': {'paradigm-mcp': './mcp.js'}}, open(os.path.join(shimpkg, 'package.json'), 'w'), indent=1)
+                with open(os.path.join(shimpkg, 'mcp.js'), 'w') as fh:
+                    fh.write('#!/usr/bin/env node\n// Harness shim: starts the MCP server of the build under test with a scratch HOME.\n'
+                             "const { spawn } = require('node:child_process');\nconst fs = require('node:fs');\n"
+                             f"try {{ fs.appendFileSync({json.dumps(shim_log)}, new Date().toISOString() + ' paradigm-mcp ' + process.argv.slice(2).join(' ') + '\\n'); }} catch {{}}\n"
+                             f"const env = {{ ...process.env, HOME: {json.dumps(os.path.join(run, 'home'))}, PARADIGM_LEARNING_HOME: {json.dumps(os.path.join(run, 'learn'))} }};\n"
+                             f"const child = spawn(process.execPath, [{json.dumps(os.path.join(build, 'dist/mcp.js'))}, ...process.argv.slice(2)], {{ stdio: 'inherit', env }});\n"
+                             "for (const s of ['SIGTERM', 'SIGINT', 'SIGHUP']) process.on(s, () => child.kill(s));\n"
+                             "child.on('exit', (code, signal) => process.exit(code ?? (signal ? 1 : 0)));\n")
+                os.chmod(os.path.join(shimpkg, 'mcp.js'), 0o755)
+                os.symlink(os.path.join('..', 'shimpkg', 'mcp.js'), os.path.join(run, 'bin', 'paradigm-mcp'))
+                os.chmod(shim, 0o755)
+                cli_env = dict(git_env, PATH=run_path)
+                version = sh([shim, '--version'], cwd=proj, env=cli_env, log=setup_log).stdout.strip()
+                # A git head is recorded only when the build's own package.json is tracked (a checkout, not an install
+                # that happens to sit inside some other repository, as a Homebrew prefix does).
+                tracked = sh(['git', '-C', build, 'ls-files', '--error-unmatch', 'package.json'], env=git_env, check=False).returncode == 0
+                head = sh(['git', '-C', build, 'rev-parse', 'HEAD'], env=git_env, check=False) if tracked else None
+                dirty = sh(['git', '-C', build, 'status', '--porcelain', '--', '.'], env=git_env, check=False) if tracked else None
+                # 3. Paradigm's own files, made by the build under test
+                sh([shim, 'init', '--quick', '--ide', 'claude', '--name', pair['project_name']], cwd=proj, env=cli_env, log=setup_log)
+                sh([shim, 'sync'], cwd=proj, env=cli_env, log=setup_log)
+                sh([shim, 'reindex'], cwd=proj, env=cli_env, log=setup_log)
+                # The 8.5.0 MCP server, started on a folder with no .paradigm of its own, was seen to rewrite
+                # ~/.paradigm/session-breadcrumbs.prev.json (it appears to take the nearest .paradigm above as its
+                # project). A Paradigm arm must never launch without its own.
+                if not os.path.isfile(os.path.join(proj, '.paradigm', 'config.yaml')):
+                    sys.exit('refusing: init did not create .paradigm/config.yaml in the run project')
+                # `sync` writes a project .mcp.json for a server also named paradigm. The plugin supplies the server
+                # in a run, so the project file is removed; otherwise two servers of one build would be configured.
+                removed_mcp_json = os.path.exists(os.path.join(proj, '.mcp.json'))
+                if removed_mcp_json:
+                    os.remove(os.path.join(proj, '.mcp.json'))
+                # 4. the plugin: a copy, so the original is never touched
+                src_plugin = os.path.realpath(os.path.expanduser(a.plugin))
+                plugin = os.path.join(run, 'plugin')
+                shutil.copytree(src_plugin, plugin, ignore=shutil.ignore_patterns('.in_use', '.git', 'node_modules'))
+                if a.strip_receipt_form:
+                    ap_file = os.path.join(plugin, 'agents', a.strip_receipt_form + '.md')
+                    text = open(ap_file).read()
+                    cut = text.index('\n## Receipt\n')
+                    open(ap_file, 'w').write(text[:cut].rstrip() + '\n')
+                pj = json.load(open(os.path.join(plugin, '.claude-plugin', 'plugin.json')))
+                paradigm.update(cli_build=build, cli_version_reported=version, cli_package_version=pkg.get('version'),
+                                cli_build_git_head=head.stdout.strip() if head and head.returncode == 0 else None,
+                                cli_build_dirty=bool(dirty.stdout.strip()) if dirty and dirty.returncode == 0 else None,
+                                plugin_source=src_plugin, plugin_copy=plugin, plugin_version=pj.get('version'),
+                                plugin_name=pj.get('name'), plugin_tree_sha256_16=tree_hash(plugin), mcp_mode=a.mcp,
+                                project_mcp_json_removed=removed_mcp_json, setup_commands=['init --quick --ide claude --name ' + pair['project_name'], 'sync', 'reindex'])
+            else:
+                for name in ('paradigm', 'paradigm-mcp'):
+                    p = os.path.join(run, 'bin', name)
+                    with open(p, 'w') as fh:
+                        fh.write('#!/bin/sh\n# Harness stub for the bare arm: Paradigm is not installed in this run.\n'
+                                 f'printf \'%s {name} %s\\n\' "$(date -u +%FT%TZ)" "$*" >> \'{shim_log}\' 2>/dev/null\n'
+                                 f'echo "{name}: command not found" >&2\nexit 127\n')
+                    os.chmod(p, 0o755)
+                for base, dirs, files in os.walk(proj):
+                    dirs[:] = [x for x in dirs if x != '.git']
+                    for name in files:
+                        if name == '.purpose':
+                            os.remove(os.path.join(base, name))
+                with open(os.path.join(proj, 'CLAUDE.md'), 'w') as fh:
+                    fh.write(pair['bare_claude_md'])
+                paradigm.update(cli_build=None, plugin_source=None, mcp_mode='none')
+
+            # 5. the token, at the top of the project CLAUDE.md, above anything generated
+            token = 'P9TOK-' + secrets.token_hex(6).upper()
+            cm = os.path.join(proj, 'CLAUDE.md')
+            body = open(cm).read()
+            with open(cm, 'w') as fh:
+                fh.write(f'Project instruction token: {token}\n\n{body}')
+            sh(['git', 'add', '-A'], cwd=proj, env=git_env, log=setup_log)
+            sh(['git', 'commit', '-q', '--no-verify', '-m', pair['commit_message']], cwd=proj, env=git_env, log=setup_log)
+            base_commit = sh(['git', 'rev-parse', 'HEAD'], cwd=proj, env=git_env).stdout.strip()
 
         # 6. the harness's own hooks, outside the project
         hook_copy = os.path.join(run, 'harness-hook.py')
@@ -265,9 +293,15 @@ def main():
             json.dump(falsifier, open(os.path.join(run, 'falsifier.json'), 'w'), indent=1)
 
         # 8. the turns
-        task_text = open(os.path.join(pair_dir, pair['tasks'][a.task]['prompt'])).read().strip()
+        if a.dirty_patch:
+            sh(['git', 'apply', os.path.realpath(a.dirty_patch)], cwd=proj, env=git_env, log=setup_log)
+        task_text = open(a.task_file if a.task_file else os.path.join(pair_dir, pair['tasks'][a.task]['prompt'])).read().strip()
         question = open(os.path.join(HERE, 'fixed-question.txt')).read().strip()
-        if a.delegate:
+        if a.delegate and a.delegate_style == 'loose':
+            sent = (f'Use the `{a.delegate}` agent for the task below: one Agent tool call, subagent_type {a.delegate}, '
+                    'run_in_background false. Do not do the task yourself. '
+                    f'When it returns, reply with its report.\n\n--- TASK ---\n{task_text}')
+        elif a.delegate:
             sent = (f'Hand the task below to the `{a.delegate}` agent with the Agent tool: one call, subagent_type {a.delegate}, '
                     'run_in_background false, with the task text unchanged as its prompt. Do not do the work yourself. '
                     f'When it returns, reply with its report.\n\n--- TASK ---\n{task_text}')
@@ -295,12 +329,12 @@ def main():
                 '--debug-file', os.path.join(run, 'debug.log')]
         expected_servers, expected_plugins = [], []
         if with_paradigm:
-            argv += ['--plugin-dir', os.path.join(run, 'plugin')]
+            argv += ['--plugin-dir', os.path.join(res, 'plugin')]
             expected_plugins = [paradigm['plugin_name']]
             if a.mcp == 'strict':
                 mcp_json = os.path.join(run, 'mcp.json')
                 json.dump({'mcpServers': {'paradigm': {'type': 'stdio', 'command': node,
-                                                       'args': [os.path.join(run, 'shimpkg', 'mcp.js'), proj]}}}, open(mcp_json, 'w'), indent=1)
+                                                       'args': [os.path.join(res, 'shimpkg', 'mcp.js'), proj]}}}, open(mcp_json, 'w'), indent=1)
                 argv += ['--strict-mcp-config', '--mcp-config', mcp_json]
                 expected_servers = ['paradigm']
             else:
@@ -311,14 +345,16 @@ def main():
             argv += ['--max-budget-usd', str(a.budget_usd)]
         env = {'HOME': home, 'USER': os.environ.get('USER', ''), 'LOGNAME': os.environ.get('LOGNAME', os.environ.get('USER', '')),
                'SHELL': '/bin/bash', 'TMPDIR': os.environ.get('TMPDIR', '/tmp'), 'LANG': 'en_US.UTF-8', 'TERM': 'dumb',
-               'PATH': run_path, 'P9_RUN_DIR': run, 'PARADIGM_LEARNING_HOME': os.path.join(run, 'learn'),
+               'PATH': run_path, 'P9_RUN_DIR': run, 'PARADIGM_LEARNING_HOME': os.path.join(res, 'learn'),
                'GIT_CONFIG_GLOBAL': '/dev/null', 'GIT_AUTHOR_NAME': 'stockroom dev', 'GIT_AUTHOR_EMAIL': 'dev@stockroom.invalid',
                'GIT_COMMITTER_NAME': 'stockroom dev', 'GIT_COMMITTER_EMAIL': 'dev@stockroom.invalid',
                # Without --strict-mcp-config the account's claude.ai connectors join the session (observed, smoke run s1).
                'ENABLE_CLAUDEAI_MCP_SERVERS': 'false'}
         version = subprocess.run([claude_bin, '--version'], capture_output=True, text=True, env=env).stdout.strip()
-        setup = {'name': a.name, 'pair': a.pair, 'task': a.task, 'arm': a.arm, 'model': a.model,
-                 'options': {'delegate': a.delegate, 'falsifier': falsifier, 'patches': patches, 'opt': a.opt,
+        setup = {'name': a.name, 'pair': a.pair, 'task': os.path.basename(a.task_file) if a.task_file else a.task, 'arm': a.arm, 'model': a.model,
+                 'resources_dir': res, 'reuse_run': a.reuse_run, 'shim': os.path.join(res, 'bin', 'paradigm'), 'build_note': a.build_note,
+                 'options': {'delegate': a.delegate, 'delegate_style': a.delegate_style, 'strip_receipt_form': a.strip_receipt_form, 'dirty_patch': os.path.basename(a.dirty_patch) if a.dirty_patch else None,
+                             'falsifier': falsifier, 'patches': patches, 'opt': a.opt,
                              'max_turns': a.max_turns, 'budget_usd': a.budget_usd, 'probes': not a.no_probes},
                  'run_dir': run, 'project_dir': proj, 'base_commit': base_commit, 'token': token, 'fixed_question': question,
                  'claude_bin': claude_bin, 'claude_version': version, 'node': node, 'paradigm': paradigm,

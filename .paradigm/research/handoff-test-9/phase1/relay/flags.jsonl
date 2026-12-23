@@ -1,0 +1,2 @@
+{"timestamp":"2026-12-23T07:30:30.818Z","run":"r-e50f9358","agent_type":"paradigm:builder","code":"tool-missing","target":"paradigm_lore","text":"the lore record op could not be called; both mcp__plugin_paradigm_paradigm__paradigm_lore and mcp__plugin_paradigm_parad","severity":"blocker","home":"user"}
+{"timestamp":"2026-12-23T07:31:04.092Z","run":"r-43450523","agent_type":"paradigm:builder","code":"tool-missing","target":"paradigm_lore","text":"","severity":"blocker","home":"user"}

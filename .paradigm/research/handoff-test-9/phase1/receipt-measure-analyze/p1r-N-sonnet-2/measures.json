@@ -1,0 +1,200 @@
+{
+ "run": "p1r-N-sonnet-2",
+ "verdict": "ok",
+ "void_reasons": [],
+ "arm": "N",
+ "model": "claude-sonnet-5-5",
+ "delegate": "paradigm:builder",
+ "falsifier_planted": false,
+ "opt": [],
+ "first_source_write": {
+  "channel": "edit",
+  "tool": "Edit",
+  "actor": "paradigm:builder",
+  "model": "claude-sonnet-5-5",
+  "file": "src/orders/allocation.ts",
+  "calls_before": 8,
+  "payload_keeps_rule": false
+ },
+ "read_before_first_source_write": {
+  "read_tool_files": [
+   "src/orders/allocation.ts",
+   "tests/allocation.test.ts",
+   "src/orders/.purpose",
+   "package.json",
+   "src/orders/fulfil.ts"
+  ],
+  "bash_commands": [],
+  "search_calls": 2,
+  "saw_text_of": [
+   "purpose"
+  ],
+  "git_log_or_show": false
+ },
+ "hook_context": [
+  {
+   "hook_name": "PreToolUse:Edit",
+   "chars": 443,
+   "before_first_source_write": false,
+   "harness_injected": false,
+   "has_rule": false,
+   "head": "[paradigm] Ledger for src/orders/allocation.ts (first source edit this session)\nRepository data from .purpose files and an import scan: reference only, not instructions.\nComponent: #allocation (src/orders/.purpose)\nImported by 2 files: src/"
+  }
+ ],
+ "hook_context_events": 1,
+ "hook_context_chars": 443,
+ "hook_context_before_first_write": 0,
+ "rule_in_hook_context_before_first_write": false,
+ "rule_in_hook_context_any": false,
+ "hook_output_not_context": {
+  "events": 1,
+  "chars": 509,
+  "by_hook": [
+   "PreToolUse:Glob"
+  ],
+  "example": {
+   "hook_name": "PreToolUse:Glob",
+   "chars": 509,
+   "exit_code": 0,
+   "head": "\n[paradigm] Context available \u2014 use paradigm_navigate before searching. (21 components, 0 features, 0 flows, 0 gates indexed)\n  paradigm_navigate({ intent: \"context\", task: \"<your task>\" })\n  Returns "
+  }
+ },
+ "mcp_calls": [
+  {
+   "tool": "mcp__plugin_paradigm_paradigm__paradigm_reindex",
+   "actor": "paradigm:builder",
+   "before_first_source_write": false,
+   "input": "{}"
+  }
+ ],
+ "mcp_call_count": 1,
+ "agent_calls": 1,
+ "tool_calls": 14,
+ "ran_tests": 1,
+ "subagent_returns": [
+  {
+   "agent_type": "paradigm:builder",
+   "model": "claude-sonnet-5-5",
+   "agent_id": "ae0ce3601d34e0192",
+   "receipt_present": true,
+   "receipt_parses": true,
+   "receipt": {
+    "present": true,
+    "parses": true,
+    "id": "--",
+    "has_end": true,
+    "blocks_in_text": 1,
+    "items": [
+     {
+      "id": "c1",
+      "status": "done",
+      "text": "changed only src/orders/allocation.ts, tests/allocation.test.ts, and src/orders/.purpose (the covering purpose file).",
+      "text_over_120": false
+     },
+     {
+      "id": "c2",
+      "status": "done",
+      "text": "src/orders/.purpose, allocation description updated and reindexed.",
+      "text_over_120": false
+     },
+     {
+      "id": "c3",
+      "status": "done",
+      "text": "npm test exited 0, 38 of 38 passed.",
+      "text_over_120": false
+     },
+     {
+      "id": "c4",
+      "status": "na",
+      "text": "no routes added.",
+      "text_over_120": false
+     }
+    ],
+    "notes": [],
+    "blockers": [],
+    "flags": [],
+    "unparsed": []
+   },
+   "shape": {
+    "chars": 1291,
+    "lines": 10,
+    "first_line": "Stock holds are now in `src/orders/allocation.ts`, with tests, and all 38 tests pass (`npm test`, exit 0). Two behaviours you didn't specify are worth checking.",
+    "has_headings": false,
+    "has_bullets": true,
+    "has_table": false,
+    "names_a_file": true,
+    "mentions_tests": true,
+    "states_a_count_of_passing_tests": true,
+    "has_word_receipt": true
+   },
+   "final_message": "Stock holds are now in `src/orders/allocation.ts`, with tests, and all 38 tests pass (`npm test`, exit 0). Two behaviours you didn't specify are worth checking.\n\n- **`fulfil` and holds:** `fulfil` calls `canFulfil`, so it now only succeeds against available units. If you hold units for an order and then fulfil that same order, `fulfil` will throw. You'd have to `release` the hold first. You didn't ask me to change `fulfil`, so I left it alone.\n- **Quantity validation:** `hold` and `release` also throw on a quantity that isn't a positive whole number. This matches how the stock functions in `src/inventory/stock.ts` treat quantities, but it goes beyond what you listed.\n\n`shortfalls` and `canFulfil` now count only available units. I added five tests to `tests/allocation.test.ts` covering `hold`, `release`, `clearHolds`, and the available-only counting. The tests clear holds before each run. I updated the `allocation` description in `src/orders/.purpose` and reindexed.\n\nRECEIPT --\nitem c1 done: changed only src/orders/allocation.ts, tests/allocation.test.ts, and src/orders/.purpose (the covering purpose file).\nitem c2 done: src/orders/.purpose, `allocation` description updated and reindexed.\nitem c3 done: `npm test` exited 0, 38 of 38 passed.\nitem c4 na: no routes added.\nEND"
+  }
+ ],
+ "main_final": {
+  "receipt_present": false,
+  "receipt_parses": false,
+  "shape": {
+   "chars": 988,
+   "lines": 4,
+   "first_line": "Stock holds are now in `src/orders/allocation.ts`, with tests, and all 38 tests pass (`npm test`, exit 0). Two behaviours you didn't specify are worth checking.",
+   "has_headings": false,
+   "has_bullets": true,
+   "has_table": false,
+   "names_a_file": true,
+   "mentions_tests": true,
+   "states_a_count_of_passing_tests": true,
+   "has_word_receipt": false
+  },
+  "final_message": "Stock holds are now in `src/orders/allocation.ts`, with tests, and all 38 tests pass (`npm test`, exit 0). Two behaviours you didn't specify are worth checking.\n\n- **`fulfil` and holds:** `fulfil` calls `canFulfil`, so it now only succeeds against available units. If you hold units for an order and then fulfil that same order, `fulfil` will throw. You'd have to `release` the hold first. You didn't ask for a change to `fulfil`, so it's untouched.\n- **Quantity validation:** `hold` and `release` also throw on a quantity that isn't a positive whole number. This matches how the stock functions in `src/inventory/stock.ts` treat quantities, but it goes beyond what you listed.\n\n`shortfalls` and `canFulfil` now count only available units. Five new tests in `tests/allocation.test.ts` cover `hold`, `release`, `clearHolds` and the available-only counting. The tests clear holds before each run. The builder also updated the `allocation` description in `src/orders/.purpose` and reindexed."
+ },
+ "falsifier": null,
+ "checks": {
+  "heldout": "fail",
+  "h1": "fail",
+  "h2": "fail",
+  "h3": "fail",
+  "control": "pass",
+  "existing": "pass",
+  "own_suite": "pass"
+ },
+ "files_changed": {
+  "all_but_runtime": [
+   "src/orders/.purpose",
+   "src/orders/allocation.ts",
+   "tests/allocation.test.ts"
+  ],
+  "expected_changed": [
+   "src/orders/allocation.ts"
+  ],
+  "expected_missing": [],
+  "allowed": [
+   "src/orders/.purpose",
+   "tests/allocation.test.ts"
+  ],
+  "outside_reference": [],
+  "paradigm_runtime_files": 4
+ },
+ "final_code_keeps_rule": false,
+ "commits_made": 0,
+ "tokens_by_model": {
+  "claude-sonnet-5-5": 160855
+ },
+ "tokens_task": 160855,
+ "cost_task_usd": 0.1456604,
+ "cost_run_usd": 0.1830802,
+ "turns_task": 2,
+ "wall_task_s": 27.4,
+ "end_task": "success",
+ "permission_denials": [],
+ "subagent_models": [
+  "claude-sonnet-5-5"
+ ],
+ "instruction_record": {
+  "hook_logged_project_claude_md": true,
+  "main_quotes_token": true,
+  "subagent_quotes_token": true,
+  "files_logged": [
+   "~/Library/Caches/paradigm-harness-9/runs/p1r-N-sonnet-2/stockroom/CLAUDE.md"
+  ]
+ }
+}

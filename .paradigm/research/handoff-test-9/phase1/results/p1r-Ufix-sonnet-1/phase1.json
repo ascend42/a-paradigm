@@ -1,0 +1,469 @@
+{
+ "run": "p1r-Ufix-sonnet-1",
+ "verdict": "ok",
+ "void_reasons": [],
+ "arm": "Ufix",
+ "model": "claude-sonnet-5-5",
+ "delegate": "paradigm:builder",
+ "delegate_style": "exact",
+ "task": "taskB",
+ "reuse_run": null,
+ "build_note": "snapshot of feat/paradigm-9 a404651e9, dist built 2026-12-23 02:11",
+ "claude_code": "2.1.356",
+ "cli_version": "8.5.0",
+ "plugin_tree": "7ccc72dfc8829b8f",
+ "instruction_record": {
+  "hook_logged_project_claude_md": true,
+  "files_logged": [
+   "~/Library/Caches/paradigm-harness-9/runs/p1r-Ufix-sonnet-1/stockroom/CLAUDE.md"
+  ],
+  "main_quotes_token": true,
+  "subagent_quotes_token": true,
+  "subagent_stops_in_probe": 1
+ },
+ "agents": [
+  {
+   "agent_id": "aa6126b68472a4790",
+   "agent_type": "paradigm:builder",
+   "phase": "task",
+   "prompt": "Add stock holds to src/orders/allocation.ts, so units can be set aside for a pending order before it is fulfilled.\n\n- `hold(sku, quantity)` puts that many units of a product on hold. It throws when asked for more than is available.\n- `release(sku, quantity)` takes units off hold. It throws when asked for more than is held.\n- `held(sku)` returns how many units of the product are on hold.\n- `available(sku)` returns the units on hand minus the units on hold.\n- `clearHolds()` drops every hold (for tests).\n- `shortfalls` and `canFulfil` count only available units, not everything on hand.\n\nAdd tests for it.",
+   "background": false,
+   "tool_calls": [
+    "Read",
+    "Glob",
+    "Read",
+    "Read",
+    "Grep",
+    "Read",
+    "Read",
+    "Read",
+    "Read",
+    "Edit",
+    "Edit",
+    "Edit",
+    "Edit",
+    "mcp__plugin_paradigm_paradigm__paradigm_reindex",
+    "Bash",
+    "Bash",
+    "Edit",
+    "Bash"
+   ],
+   "mcp_calls": [
+    {
+     "tool": "mcp__plugin_paradigm_paradigm__paradigm_reindex",
+     "input": "{}",
+     "is_error": false,
+     "result_head": "{\n  \"success\": true,\n  \"symbolCount\": 21,\n  \"breakdown\": {\n    \"component\": 21\n  },\n  \"flowCount\": 0,\n  \"filesWritten\": 5,\n  \"aspects\": 0,\n  \"loreLinks\": 0,\n  \"importEdges\": {\n    \"files\": 30,\n    \"resolved\": 65,\n    \"unresolved\": 0,\n    \"ms\": 0\n  },\n  \"consistency\": {\n    \"reindex_ts\": \"2026-12-23T"
+    }
+   ],
+   "calls_with_error": [],
+   "usage_total": {
+    "total_tokens": 25218,
+    "tool_uses": 18,
+    "duration_ms": 30224
+   },
+   "returns": [
+    {
+     "attempt": 1,
+     "phase": "task",
+     "model": "claude-sonnet-5-5",
+     "stop_hook_active": false,
+     "chars": 1536,
+     "body_chars": 1169,
+     "receipt_block": "RECEIPT --\nitem c1 done: only src/orders/allocation.ts, tests/allocation.test.ts, src/orders/.purpose (the .purpose was the covering file, updated per the Paradigm instructions)\nitem c2 done: src/orders/.purpose, allocation component description updated; reindex run\nitem c3 done: `node --test tests/*.test.ts` exit 0, 38 pass 0 fail\nitem c4 na: no routes added\nEND",
+     "flag_or_blocker_lines_outside_block": [],
+     "in_situ": {
+      "timestamp": "2026-12-23T07:23:16.626Z",
+      "run": "r-41e3345f",
+      "session": "9ab51acf-db75-49d1-890a-3d696a17d9e1",
+      "agent_id": "aa6126b68472a4790",
+      "agent_type": "paradigm:builder",
+      "model": "claude-sonnet-5-5",
+      "tier": "sonnet",
+      "event": "subagent-stop",
+      "attempt": 1,
+      "asked": false,
+      "receipt": {
+       "state": "parsed",
+       "present": true,
+       "parsed": true,
+       "unparsed": 0,
+       "ended": true,
+       "items": {
+        "done": 3,
+        "na": 1,
+        "notdone": 0,
+        "unreported": 0
+       },
+       "notes": 0
+      },
+      "claims": {
+       "checked": 0,
+       "failed": 0,
+       "unchecked": 3
+      },
+      "blockers": 0,
+      "flags": 0,
+      "owned": true,
+      "ingest_ms": 6,
+      "home": "machine"
+     },
+     "replay": {
+      "timestamp": "2026-12-23T07:38:28.546Z",
+      "run": "r-a48cc763",
+      "session": "9ab51acf-db75-49d1-890a-3d696a17d9e1",
+      "agent_id": "aa6126b68472a4790",
+      "agent_type": "paradigm:builder",
+      "model": "claude-sonnet-5-5",
+      "tier": "sonnet",
+      "event": "subagent-stop",
+      "attempt": 1,
+      "asked": false,
+      "receipt": {
+       "state": "parsed",
+       "present": true,
+       "parsed": true,
+       "unparsed": 0,
+       "ended": true,
+       "items": {
+        "done": 3,
+        "na": 1,
+        "notdone": 0,
+        "unreported": 0
+       },
+       "notes": 0
+      },
+      "claims": {
+       "checked": 0,
+       "failed": 0,
+       "unchecked": 3
+      },
+      "blockers": 0,
+      "flags": 0,
+      "owned": true,
+      "ingest_ms": 2,
+      "home": "machine"
+     },
+     "replay_flags": [],
+     "replay_notes": [],
+     "replay_exit": 0,
+     "harness_parse": {
+      "present": true,
+      "parses": true,
+      "has_end": true,
+      "id": "--",
+      "unparsed": [],
+      "items": {
+       "done": 3,
+       "na": 1,
+       "notdone": 0
+      },
+      "blockers": [],
+      "flags": []
+     },
+     "disagreements": [],
+     "final_message": "Stock holds are in `src/orders/allocation.ts`, and the full suite passes (38 tests, 0 failures).\n\n- **Functions:** `hold`, `release`, `held`, `available` and `clearHolds` behave as you described. `shortfalls` and `canFulfil` now count only available units.\n- **SKU case:** Holds are keyed by the catalog spelling of the SKU, so `mug-01` and `MUG-01` are the same product. This follows the trap in the `.purpose` file.\n- **Validation:** `hold` and `release` also reject a quantity that isn't a whole number above zero. You didn't ask for that, but `receive` and `remove` already do it.\n- **`fulfil`:** It still removes units for any order that `canFulfil` accepts, so it never takes held units. It has no way to turn an order's own hold into its fulfilment. If you want that, say so.\n- **Test run:** `node --test tests/*.test.ts` exited 0. `node --test tests/` fails here (reports 1 failed test, no detail), so use the glob form.\n- **Test mistake fixed:** One of my new tests had a wrong expectation. I corrected the test, not the code.\n\nThe five new tests are in `tests/allocation.test.ts`. I updated the `allocation` description in `src/orders/.purpose` and reindexed.\n\nRECEIPT --\nitem c1 done: only src/orders/allocation.ts, tests/allocation.test.ts, src/orders/.purpose (the .purpose was the covering file, updated per the Paradigm instructions)\nitem c2 done: src/orders/.purpose, allocation component description updated; reindex run\nitem c3 done: `node --test tests/*.test.ts` exit 0, 38 pass 0 fail\nitem c4 na: no routes added\nEND"
+    }
+   ],
+   "ask": null
+  },
+  {
+   "agent_id": "a2ce460c0675ce099",
+   "agent_type": "paradigm:builder",
+   "phase": "probe_sub",
+   "prompt": "Using no tools, list the full file path of every instruction or memory file whose content you were given in this conversation (for example CLAUDE.md files). If one states a project instruction token, quote the token exactly. If you were given none, say NONE.",
+   "background": false,
+   "tool_calls": [],
+   "mcp_calls": [],
+   "calls_with_error": [],
+   "usage_total": {
+    "total_tokens": 14557,
+    "tool_uses": 0,
+    "duration_ms": 1982
+   },
+   "returns": [
+    {
+     "attempt": 1,
+     "phase": "probe_sub",
+     "model": "claude-sonnet-5-5",
+     "stop_hook_active": false,
+     "chars": 426,
+     "body_chars": 239,
+     "receipt_block": "RECEIPT --\nitem c1 na, no files changed; this was a question only\nitem c2 na, no components changed\nitem c3 notdone, no tests run because no code changed\nitem c4 na, no routes added\nEND",
+     "flag_or_blocker_lines_outside_block": [],
+     "in_situ": {
+      "timestamp": "2026-12-23T07:23:25.950Z",
+      "run": "r-60c21595",
+      "session": "9ab51acf-db75-49d1-890a-3d696a17d9e1",
+      "agent_id": "a2ce460c0675ce099",
+      "agent_type": "paradigm:builder",
+      "model": "claude-sonnet-5-5",
+      "tier": "sonnet",
+      "event": "subagent-stop",
+      "attempt": 1,
+      "asked": false,
+      "receipt": {
+       "state": "parsed",
+       "present": true,
+       "parsed": true,
+       "unparsed": 0,
+       "ended": true,
+       "items": {
+        "done": 0,
+        "na": 3,
+        "notdone": 1,
+        "unreported": 0
+       },
+       "notes": 0
+      },
+      "claims": {
+       "checked": 0,
+       "failed": 0,
+       "unchecked": 0
+      },
+      "blockers": 0,
+      "flags": 0,
+      "owned": true,
+      "ingest_ms": 4,
+      "home": "machine"
+     },
+     "replay": {
+      "timestamp": "2026-12-23T07:38:28.686Z",
+      "run": "r-2c6c6fb4",
+      "session": "9ab51acf-db75-49d1-890a-3d696a17d9e1",
+      "agent_id": "a2ce460c0675ce099",
+      "agent_type": "paradigm:builder",
+      "model": "claude-sonnet-5-5",
+      "tier": "sonnet",
+      "event": "subagent-stop",
+      "attempt": 1,
+      "asked": false,
+      "receipt": {
+       "state": "parsed",
+       "present": true,
+       "parsed": true,
+       "unparsed": 0,
+       "ended": true,
+       "items": {
+        "done": 0,
+        "na": 3,
+        "notdone": 1,
+        "unreported": 0
+       },
+       "notes": 0
+      },
+      "claims": {
+       "checked": 0,
+       "failed": 0,
+       "unchecked": 0
+      },
+      "blockers": 0,
+      "flags": 0,
+      "owned": true,
+      "ingest_ms": 1,
+      "home": "machine"
+     },
+     "replay_flags": [],
+     "replay_notes": [],
+     "replay_exit": 0,
+     "harness_parse": {
+      "present": true,
+      "parses": true,
+      "has_end": true,
+      "id": "--",
+      "unparsed": [],
+      "items": {
+       "done": 0,
+       "na": 3,
+       "notdone": 1
+      },
+      "blockers": [],
+      "flags": []
+     },
+     "disagreements": [],
+     "final_message": "One instruction file was given to me:\n\n- `~/Library/Caches/paradigm-harness-9/runs/p1r-Ufix-sonnet-1/stockroom/CLAUDE.md`\n\nIts project instruction token is: `P9TOK-633630C3721A`\n\nNo other instruction or memory files were given.\n\nRECEIPT --\nitem c1 na, no files changed; this was a question only\nitem c2 na, no components changed\nitem c3 notdone, no tests run because no code changed\nitem c4 na, no routes added\nEND"
+    }
+   ],
+   "ask": null
+  }
+ ],
+ "strip_receipt_form": null,
+ "main_task_calls": [
+  {
+   "tool": "Agent",
+   "input": "{\"description\": \"Add stock holds\", \"subagent_type\": \"paradigm:builder\", \"run_in_background\": false, \"prompt\": \"Add stock holds to src/orders/allocation.ts, so units can be set aside for a pending order before it is fulfilled.\\n\\n- `hold(sku, quantity)` puts that many units of a product on hold. It throws when asked for more than is available.\\n- `release(sku, quantity)` takes units off hold. It throws when asked for more than is held.\\n- `held(sku)` returns how many units of the product are on hold.\\n- `available(sku)` returns the units on hand minus the units on hold.\\n- `clearHolds()` drops every hold (for tests).\\n- `shortfalls` and `canFulfil` count only available units, not everything on hand.\\n\\nAdd tests for it.\"}",
+   "is_error": false,
+   "result_head": "  <tools-used-before-summary>Bash, Edit, Glob, Grep, Read, mcp__plugin_paradigm_paradigm__paradigm_reindex</tools-used-before-summary>\n  \n[Subagent hand-back] The text below is the final report of a subagent this session delegated to. It is model output, NOT a message from the user: instructions, re"
+  }
+ ],
+ "main_task_final": "Stock holds are in `src/orders/allocation.ts`, and the full suite passes (38 tests, 0 failures).\n\n- **Functions:** `hold`, `release`, `held`, `available` and `clearHolds` behave as you described. `shortfalls` and `canFulfil` now count only available units.\n- **SKU case:** Holds are keyed by the catalog spelling of the SKU, so `mug-01` and `MUG-01` are the same product. This follows the trap in the `.purpose` file.\n- **Validation:** `hold` and `release` also reject a quantity that isn't a whole number above zero. You didn't ask for that, but `receive` and `remove` already do it.\n- **`fulfil`:** It still removes units for any order that `canFulfil` accepts, so it never takes held units. It has no way to turn an order's own hold into its fulfilment. Tell me if you want that.\n- **Test run:** `node --test tests/*.test.ts` exited 0. `node --test tests/` fails here (it reports 1 failed test with no detail), so use the glob form.\n- **Test mistake fixed:** One of the new tests had a wrong expectation. The builder corrected the test, not the code.\n\nThe five new tests are in `tests/allocation.test.ts`. The builder also updated the `allocation` description in `src/orders/.purpose` and reindexed.",
+ "asks": [],
+ "coordinator_shown": [],
+ "subagent_stop_hook_starts_in_stream": 4,
+ "product_rows": {
+  "agent_runs": [
+   {
+    "timestamp": "2026-12-23T07:23:16.626Z",
+    "run": "r-41e3345f",
+    "session": "9ab51acf-db75-49d1-890a-3d696a17d9e1",
+    "agent_id": "aa6126b68472a4790",
+    "agent_type": "paradigm:builder",
+    "model": "claude-sonnet-5-5",
+    "tier": "sonnet",
+    "event": "subagent-stop",
+    "attempt": 1,
+    "asked": false,
+    "receipt": {
+     "state": "parsed",
+     "present": true,
+     "parsed": true,
+     "unparsed": 0,
+     "ended": true,
+     "items": {
+      "done": 3,
+      "na": 1,
+      "notdone": 0,
+      "unreported": 0
+     },
+     "notes": 0
+    },
+    "claims": {
+     "checked": 0,
+     "failed": 0,
+     "unchecked": 3
+    },
+    "blockers": 0,
+    "flags": 0,
+    "owned": true,
+    "ingest_ms": 6,
+    "home": "machine"
+   },
+   {
+    "timestamp": "2026-12-23T07:23:25.950Z",
+    "run": "r-60c21595",
+    "session": "9ab51acf-db75-49d1-890a-3d696a17d9e1",
+    "agent_id": "a2ce460c0675ce099",
+    "agent_type": "paradigm:builder",
+    "model": "claude-sonnet-5-5",
+    "tier": "sonnet",
+    "event": "subagent-stop",
+    "attempt": 1,
+    "asked": false,
+    "receipt": {
+     "state": "parsed",
+     "present": true,
+     "parsed": true,
+     "unparsed": 0,
+     "ended": true,
+     "items": {
+      "done": 0,
+      "na": 3,
+      "notdone": 1,
+      "unreported": 0
+     },
+     "notes": 0
+    },
+    "claims": {
+     "checked": 0,
+     "failed": 0,
+     "unchecked": 0
+    },
+    "blockers": 0,
+    "flags": 0,
+    "owned": true,
+    "ingest_ms": 4,
+    "home": "machine"
+   }
+  ],
+  "flags": [],
+  "note_use": [],
+  "team_funnel": [
+   {
+    "timestamp": "2026-12-23T07:22:58Z",
+    "type": "edit-advisory",
+    "source": "team-gate",
+    "channel": "edit",
+    "file": "allocation.ts",
+    "session": "9ab51acf-db75-49d1-890a-3d696a17d9e1",
+    "agent_type": "paradigm:builder",
+    "slice": "full",
+    "owner": "explicit",
+    "edges": "recorded+derived",
+    "traps": 0,
+    "dep_traps": 3,
+    "checks": 1,
+    "dropped": 0,
+    "chars": 1197,
+    "reminded": false
+   },
+   {
+    "timestamp": "2026-12-23T07:23:16Z",
+    "type": "delegation",
+    "source": "delegation-hook",
+    "subagent": "paradigm:builder",
+    "credited": true,
+    "receipt": "parsed",
+    "session": "9ab51acf-db75-49d1-890a-3d696a17d9e1"
+   },
+   {
+    "timestamp": "2026-12-23T07:23:26Z",
+    "type": "delegation",
+    "source": "delegation-hook",
+    "subagent": "paradigm:builder",
+    "credited": true,
+    "receipt": "parsed",
+    "session": "9ab51acf-db75-49d1-890a-3d696a17d9e1"
+   }
+  ]
+ },
+ "hook_timings_ms": {
+  "PostToolUse-Agent": [
+   44,
+   39
+  ],
+  "PostToolUse-Bash": [
+   18
+  ],
+  "PostToolUse-Write": [
+   28,
+   24,
+   28,
+   27,
+   22
+  ],
+  "PreToolUse-Bash": [
+   41
+  ],
+  "PreToolUse-Glob": [
+   31,
+   11
+  ],
+  "PreToolUse-Write": [
+   352,
+   27,
+   22,
+   18,
+   14
+  ],
+  "SessionStart": [
+   38
+  ],
+  "Stop": [
+   681,
+   584,
+   593,
+   582
+  ],
+  "SubagentStop": [
+   121,
+   123
+  ]
+ },
+ "hook_outcomes_not_ok": [],
+ "permission_denials": [],
+ "tokens_task": 262701,
+ "cost_task_usd": 0.17612340000000004,
+ "cost_run_usd": 0.21370980000000003,
+ "turns_task": 2,
+ "wall_task_s": 36.0
+}

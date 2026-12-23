@@ -160,10 +160,59 @@ harness hooks did not fire. A run whose task turn gave no result is `failed`.
 | Tokens, cost, turns, wall | the task turn's `result` event | tokens are input + output + cache read + cache write over every model in `modelUsage`, so subagents are included. Cost is as reported. The run's total cost includes the record questions |
 | Models | `init`, assistant events, `SubagentStop.model` | the session's model and each subagent's, from two sources |
 
-`receipt_parse.py` is a stand-in for the product's `parseReceipt`
-(`packages/paradigm-mcp/src/utils/receipt.ts`), which was being written at the same time. It must be
-replaced by the product's parser once that is built, so the harness and the product agree on what
-parses. `receipt_parse.py --selftest` runs its cases.
+Since phase 1 the receipt is read by the product's parser, through `phase1.py` (below).
+`receipt_parse.py` is kept as a cross-check only, and `analyze.py` still uses it for its own tables;
+`phase1.py` lists every place the two differ. `receipt_parse.py --selftest` runs its cases.
+
+## Phase 1 measures (`phase1.py`), added 2026-12-23
+
+```bash
+B=~/Library/Caches/paradigm-harness-9/builds/p1-a404651e9      # a snapshot: see "Snapshot builds"
+python3 -I -B $H/phase1.py --build $B/packages/paradigm --out .paradigm/research/handoff-test-9/phase1/results <run> [<run> ...]
+```
+
+`paradigm internal receipt-ingest` has no parse-only mode, so each agent return is read three ways:
+
+| Reading | What it is |
+|---|---|
+| `in_situ` | the row the product's own SubagentStop hook wrote during the run, in `<run>/learn/machine/<project>/events/agent-runs.jsonl`, joined on `agent_id` and order |
+| `replay` | the same hook payload (from the harness's `SubagentStop` log) handed to the build again in an empty sandbox project, with a scratch `HOME`, a scratch learning home and `PARADIGM_RECEIPT_ASK=off`. The row and the flag rows written there are the product's parse of that one message |
+| `harness_parse` | `receipt_parse.py` |
+
+Per run it also keeps: every tool call of each agent (MCP calls and refused calls apart); the hook's one
+question (the `SubagentStop` block) and what it cost (assistant messages after it, their input-side
+tokens from the stream, output estimated from characters, because the stream's per-message output
+count is the first partial value); the `additionalContext` the coordinator was given by the
+`PostToolUse:Agent` hook; `blocker` and `flag` lines an agent wrote outside its `RECEIPT ... END`
+block, which the parser does not read; the product's `flags`, `note-use`, `team-funnel` rows of the
+run's sessions; and the product's own hook monitor rows (`hook-timings.jsonl`, wall ms).
+
+New `run.sh` options used by phase 1:
+
+- `--task-file <file>`: the task text, instead of a pair task.
+- `--delegate-style loose`: the main session is told which agent to use and writes the prompt itself
+  (the default, `exact`, hands the text over unchanged). Used to see what a coordinator does about
+  giving a reviewer the change.
+- `--dirty-patch <patch>`: applied after the project's one commit and left uncommitted.
+- `--reuse-run <run>`: a further session in the project, learning home, scratch `HOME`, shim and plugin
+  copy of an earlier run. The new run folder holds only its own stream, hook logs and records.
+- `--strip-receipt-form <agent>`: cuts the `## Receipt` section from that agent's definition in the
+  run's copy of the plugin. Such a run is NOT the build under test; it exists to see what the ask
+  does to a full report, because an agent that has the form sent it in every task run.
+- `--build-note <text>`: kept in `setup.json`.
+
+The instruction-file record changed in one way: a `paradigm:*` agent that answers the fixed question
+without a receipt is asked once by the product's hook, so the probe agent can stop twice. Any of its
+replies quoting the token counts, and every reply is kept (`answers_all`).
+
+## Snapshot builds
+
+When the source tree may be rebuilt during a measurement, copy the build first and point every run at
+the copy: `packages/paradigm/{dist,package.json,templates,bin,platform-ui/dist}` and `plugins/paradigm`
+into `~/Library/Caches/paradigm-harness-9/builds/<name>/`, plus the dependency closure of the package's
+`dependencies` and `optionalDependencies` into `<name>/node_modules` (workspace links copied as files,
+without their `src` and `node_modules`). A snapshot is not a git checkout, so `run.json` has no git
+head for it: say where it came from with `--build-note`.
 
 ## The falsifier
 
@@ -234,6 +283,7 @@ now refuses to launch a Paradigm arm whose project has no `.paradigm/config.yaml
 | `hook.py` | the harness's hook: logs hook input; plants the falsifier |
 | `record.py` | builds `run.json` and `instructions.json` from the raw files; can be re-run |
 | `analyze.py` | `measures.json` per run, and the tables |
-| `receipt_parse.py` | stand-in receipt parser |
+| `receipt_parse.py` | receipt parser kept as a cross-check |
+| `phase1.py` | phase 1 measures: each agent return read by the product's parser, the ask, the relay lines, hook timings |
 | `eval.sh` | held-out, existing and own-suite checks |
 | `fixed-question.txt` | the record question |

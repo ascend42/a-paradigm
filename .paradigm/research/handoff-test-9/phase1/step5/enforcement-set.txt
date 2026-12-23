@@ -1,0 +1,3 @@
+✓ Enforcement level set to balanced
+  A generated CLAUDE.md still states the old level.
+  `paradigm sync` regenerates CLAUDE.md: hand edits to that file are overwritten.

@@ -179,7 +179,13 @@ def build(run):
                      'tool_calls_in_turn': tools_used('probe_main', True)},
             'subagent': {'agent_type': sub_type or (sub_started[-1].get('agent_type') if sub_started else None),
                          'answer': sub_answer, 'answer_source': sub_source,
-                         'quotes_token': bool(sub_answer and token in sub_answer),
+                         # A paradigm:* agent that answers without a receipt is asked once by the product's SubagentStop hook
+                         # (9.0 phase 1), so one probe agent can stop twice. The record is about what the subagent was GIVEN:
+                         # any of its replies quoting the token counts, and every reply is kept.
+                         'quotes_token': any(token in (h['stdin'].get('last_assistant_message') or '') for h in sub_stops) if sub_stops
+                                         else bool(sub_answer and token in sub_answer),
+                         'stops_in_probe': len(sub_stops),
+                         'answers_all': [h['stdin'].get('last_assistant_message') for h in sub_stops],
                          'names_project_claude_md': bool(sub_answer and claude_md in sub_answer),
                          'prompt_was_exactly_the_question': bool(sub_started and (sub_started[-1].get('prompt') or '').strip() == question),
                          'prompt_given': sub_started[-1].get('prompt') if sub_started else None}},
@@ -195,7 +201,7 @@ def build(run):
     exp_servers, exp_plugins = set(setup['expected_mcp_servers']), set(setup['expected_plugins'])
     starts = hooks.get('SessionStart', [])
     which = starts[0].get('_which_paradigm') if starts else None
-    shim = os.path.join(run, 'bin', 'paradigm')
+    shim = setup.get('shim') or os.path.join(run, 'bin', 'paradigm')
     path_probe = None
     for e in events:
         if e.get('type') == 'user' and e['_phase'] == 'probe_path' and isinstance((e.get('message') or {}).get('content'), list):
