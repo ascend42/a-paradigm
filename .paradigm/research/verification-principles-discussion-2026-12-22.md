@@ -635,8 +635,9 @@ Phases, each ending in a measurement:
 Time: Claude's estimate is five to eight working days of sessions like the 8.5 ones, with wide uncertainty. Phase 3
 is the least understood and the likeliest to grow.
 
-One exception offered for the founder to decide: the phase 1 defects carry no design and hurt every session today.
-They could ship now as a patch release, 8.5.1, or wait and go out with 9.
+**The founder (2026-12-23):** publishing does not matter until it is all done. So there is no patch release in
+between either: one branch, gated phases, one release, 9.0. The phase 1 defects are fixed on that branch and reach
+the founder's own sessions through the branch's build, not through npm.
 
 ## 6. To uncover
 
