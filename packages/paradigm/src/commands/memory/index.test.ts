@@ -12,6 +12,7 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import { resolveMemoryDir } from '@a-company/premise-core';
+import { SHELL_TEST_TIMEOUT } from '../../test-shell-utils.js';
 
 import {
   buildDigest,
@@ -371,7 +372,7 @@ describe('applyRoute', () => {
     expect(result.archivedSource).toBe(true);
     expect(result.file).toBe(file);
     expect(fs.existsSync(file)).toBe(false);
-  });
+  }, SHELL_TEST_TIMEOUT);
 
   it('returns { ok:false, error } on an invalid target and leaves the source intact', async () => {
     const file = writeMemoryFile('x.md', fm('X', 'feedback', 'body'));

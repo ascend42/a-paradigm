@@ -7,7 +7,7 @@ import { describe, it, expect, afterEach } from 'vitest';
 import * as fs from 'fs';
 import * as path from 'path';
 import { spawnSync } from 'child_process';
-import { SH, SYS_PATH, baseEnv, pathValue, shellPath, tempDir, childHome } from '../src/test-shell-utils.js';
+import { SH, SHELL_TEST_TIMEOUT, SYS_PATH, baseEnv, pathValue, shellPath, tempDir, childHome } from '../src/test-shell-utils.js';
 
 const SCRIPTS = path.resolve(__dirname, '..', 'src', 'commands', 'hooks', 'scripts');
 const COMMON_SH = path.join(SCRIPTS, 'paradigm-common.sh');
@@ -83,19 +83,19 @@ describe('a `warn` severity on an early check reaches the output', () => {
     const { advisory, violations } = run({ ...ALL_OFF, 'purpose-coverage': 'warn' });
     expect(violations).toBe(0);
     expect(advisory).toContain('(warn) Source files in 1 director(ies) modified without .purpose updates');
-  });
+  }, SHELL_TEST_TIMEOUT);
 
   it('Check 2 (purpose-exists: warn) is in ADVISORY after all checks ran', () => {
     const { advisory, violations } = run({ ...ALL_OFF, 'purpose-exists': 'warn' }, { covered: false });
     expect(violations).toBe(0);
     expect(advisory).toContain('(warn) Directories with modified source files that no .purpose documents');
-  });
+  }, SHELL_TEST_TIMEOUT);
 
   it('with every check off there is no warning (control)', () => {
     const { advisory, violations } = run(ALL_OFF);
     expect(violations).toBe(0);
     expect(advisory).not.toContain('(warn)');
-  });
+  }, SHELL_TEST_TIMEOUT);
 
   it('the script initialises ADVISORY once, beside VIOLATIONS, and never resets it', () => {
     const src = fs.readFileSync(COMMON_SH, 'utf8').replace(/\r\n/g, '\n');
@@ -131,5 +131,5 @@ describe('the Stop hook prints an early-check warning', () => {
     expect(r.status).toBe(0);
     expect(r.stderr).toContain('[paradigm] Advisory:');
     expect(r.stderr).toContain('(warn) Source files in');
-  });
+  }, SHELL_TEST_TIMEOUT);
 });

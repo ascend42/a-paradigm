@@ -9,7 +9,7 @@ The command reference is [`paradigm migrate`](../commands/migrate.md).
 ## The short version
 
 ```bash
-npm install -g @a-company/paradigm@9
+npm install -g @a-company/paradigm@9.0.0
 # in Claude Code: update the plugin, then start a new session
 
 paradigm migrate --all              # a dry run across every project this machine knows

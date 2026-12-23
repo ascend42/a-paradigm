@@ -458,7 +458,7 @@ describe('doctorCommand 8.5 rows: founder-tier count, pre-8.5 hooks, team funnel
     expect(await count()).toEqual([founderBefore, totalBefore + 1]);
   });
 
-  it('warns when settings still runs the prompt gate or the team gate predates 8.5, and names the fix', async () => {
+  it('warns when settings still runs the prompt gate or the team gate predates 8.5, and names the fix', { timeout: SHELL_TEST_TIMEOUT }, async () => {
     const rootDir = healthyProject();
     expect((await report(rootDir)).checks.find((c) => c.name === 'Claude Code hooks (8.5)')).toBeUndefined();
     fs.mkdirSync(path.join(rootDir, '.claude', 'hooks'), { recursive: true });

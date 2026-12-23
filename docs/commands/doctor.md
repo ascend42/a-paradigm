@@ -102,7 +102,7 @@ Run the suggested commands to fix issues.
 Real lines from this repository, trimmed. A `⠂` row is a measurement and does not change doctor's result.
 
 ```
-  ⚠ Paradigm version               project migrated with 3.34.0, CLI is 8.5.0, 7 steps pending (learning-stores-7.12, v9-config, v9-project-notebooks, v9-protocols, sync-templates, refresh-hooks, reindex); 2 home steps pending (`paradigm migrate --home`)
+  ⚠ Paradigm version               project migrated with 3.34.0, CLI is 9.0.0, 7 steps pending (learning-stores-7.12, v9-config, v9-project-notebooks, v9-protocols, sync-templates, refresh-hooks, reindex); 2 home steps pending (`paradigm migrate --home`)
     └─ Fix: paradigm migrate   (preview with --dry-run)
   ⠂ Migration worklist             187 items left for a person or an agent (description-over-size 16, doc-needs-review 16, file-no-owner 63, flow-no-situation 78, protocol-undecided 8, prune-candidate 2, tag-invalid 4)
     └─ Fix: paradigm migrate --worklist

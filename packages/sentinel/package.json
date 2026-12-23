@@ -1,6 +1,6 @@
 {
   "name": "@a-company/sentinel",
-  "version": "3.9.2",
+  "version": "3.9.3",
   "description": "Semantic error monitoring — errors that speak your language",
   "type": "module",
   "main": "./dist/index.js",

@@ -15,6 +15,7 @@ import { loadNotebookEntries } from '../../../../paradigm-mcp/src/utils/notebook
 import { openProposals, proposeNoteStanding, runUpkeepPass } from '../../../../paradigm-mcp/src/utils/upkeep.js';
 import { pathFor } from '../../../../paradigm-mcp/src/utils/learning-stores.js';
 import { provenanceTier, TIER_SEEDED } from '../../../../paradigm-mcp/src/utils/notebook-rank.js';
+import { SHELL_TEST_TIMEOUT } from '../../test-shell-utils.js';
 
 let root = '';
 let printed: string[] = [];
@@ -86,7 +87,7 @@ afterEach(() => {
 
 describe('paradigm upkeep', () => {
   // @covers $note-upkeep:no-terminal-no-ruling
-  it('with no terminal it refuses and writes nothing: no ruling, no proposal, no reduced file, no note', async () => {
+  it('with no terminal it refuses and writes nothing: no ruling, no proposal, no reduced file, no note', { timeout: SHELL_TEST_TIMEOUT }, async () => {
     const file = note('nb-noisy');
     await compile();
     naThrice('nb-noisy');

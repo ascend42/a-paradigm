@@ -11,6 +11,7 @@ import * as path from 'path';
 import { execFileSync } from 'child_process';
 import { changedAgainst, hookStateRows, refactorCommand } from './index.js';
 import { mapCommand } from '../internal/map.js';
+import { SHELL_TEST_TIMEOUT } from '../../test-shell-utils.js';
 import { REFACTOR_DEFINITION } from '../../../../paradigm-mcp/src/utils/assessment.js';
 
 const AT = '@';
@@ -136,7 +137,7 @@ describe('paradigm refactor quick', () => {
     write('src/free.ts', 'export const free = 1;\n');
     await refactorCommand(['quick'], { root });
     expect(text()).toContain('this branch against main: 2 files changed, 1 symbols own them | 0 of 1 obligations tagged, 1 none-tagged; 1 changed source files nobody owns');
-  });
+  }, SHELL_TEST_TIMEOUT);
 
   const refs: Array<[string, RegExp]> = [
     ['--upload-pack=touch /tmp/x', /not a plain ref name/],

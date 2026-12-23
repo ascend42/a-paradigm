@@ -2,7 +2,7 @@
   "name": "paradigm",
   "displayName": "Paradigm",
   "description": "AI-native project architecture — enforcement hooks, 32 grouped MCP tools (more on demand), compliance skills",
-  "version": "3.3.0",
+  "version": "3.4.0",
   "author": {
     "name": "ascend42",
     "email": "ascend42@users.noreply.github.com"

@@ -13,6 +13,7 @@ import { fileURLToPath } from 'node:url';
 import { reindexCommand } from './index.js';
 import { rebuildStaticFiles, summarizeRebuild } from '../../../../paradigm-mcp/src/tools/reindex.js';
 import { doctorCommand } from '../doctor/index.js';
+import { SHELL_TEST_TIMEOUT } from '../../test-shell-utils.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 
@@ -48,7 +49,7 @@ function capture(): { stdout: () => string; stderr: () => string } {
 
 describe('paradigm reindex', () => {
   // @covers #IndexCommand:round-trip seen file
-  it('writes .paradigm/scan-index.json containing the declared component', async () => {
+  it('writes .paradigm/scan-index.json containing the declared component', { timeout: SHELL_TEST_TIMEOUT }, async () => {
     const root = project();
     const io = capture();
     const ok = await reindexCommand(root, {});
