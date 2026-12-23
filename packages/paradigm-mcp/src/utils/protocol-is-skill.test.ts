@@ -32,7 +32,7 @@ describe('PROTOCOL_IS_SKILL', () => {
   });
 
   it('is silent on real protocols that name paths only via target/template_from', () => {
-    const dir = path.resolve(__dirname, '../../../../.paradigm/protocols');
+    const dir = path.resolve(__dirname, '__fixtures__/real-protocols');
     const fired = fs.readdirSync(dir).filter(f => f.endsWith('.protocol'))
       .filter(f => lintProtocol(yaml.load(fs.readFileSync(path.join(dir, f), 'utf8')) as Protocol).length > 0);
     // 7.12.0 audit: these 8 name repo paths via target/template_from and used to fire.
@@ -45,7 +45,7 @@ describe('PROTOCOL_IS_SKILL', () => {
   });
 
   it('is silent on the real add-mcp-tool.protocol', () => {
-    const file = path.resolve(__dirname, '../../../../.paradigm/protocols/add-mcp-tool.protocol');
+    const file = path.resolve(__dirname, '__fixtures__/real-protocols/add-mcp-tool.protocol');
     const p = yaml.load(fs.readFileSync(file, 'utf8')) as Protocol;
     expect(lintProtocol(p)).toEqual([]);
   });
