@@ -18,6 +18,7 @@ import {
   getSymbolCounts,
   type SymbolIndex,
 } from '@a-company/premise-core';
+import { safeMkdirAt, writeStateFile } from '../../../paradigm-mcp/src/utils/safe-write.js';
 
 /**
  * Constellation star - a symbol with its relationships
@@ -192,7 +193,7 @@ export async function constellationCommand(targetPath?: string, options: Constel
     // Determine output path
     const paradigmDir = path.join(absolutePath, '.paradigm');
     if (!fs.existsSync(paradigmDir)) {
-      fs.mkdirSync(paradigmDir, { recursive: true });
+      safeMkdirAt(paradigmDir);
     }
 
     const outputPath = options.output || path.join(paradigmDir, `constellation.${format}`);
@@ -206,7 +207,7 @@ export async function constellationCommand(targetPath?: string, options: Constel
       content = JSON.stringify(constellation, null, 2);
     }
 
-    fs.writeFileSync(outputPath, content, 'utf8');
+    writeStateFile(outputPath, content);
     log.component('constellation-file').success('Constellation written', { path: outputPath, format });
 
     spinner.succeed('Constellation built');

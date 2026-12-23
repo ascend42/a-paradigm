@@ -28,7 +28,7 @@ import { loadNotebookEntriesWithPaths } from '../../../../paradigm-mcp/src/utils
 import { DEFAULT_ROSTER, formatTriggerItem, NoteWriteError, readTrigger } from '../../../../paradigm-mcp/src/utils/note-triggers.js';
 import { runSurvivalSweep } from '../../../../paradigm-mcp/src/utils/decay.js';
 import { isStandingProposal, applyRuling, openProposals, runUpkeepPass, WEAK_REVISION_EVIDENCE, type RulingChoice, type UpkeepProposal } from '../../../../paradigm-mcp/src/utils/upkeep.js';
-import { dim, error as fail, header, json as jsonOut, outSafe as out, success, warn } from '../../utils/cli-output.js';
+import { dimSafe as dim, errorSafe as fail, headerSafe as header, json as jsonOut, outSafe as out, successSafe as success, warnSafe as warn, questionSafe } from '../../utils/cli-output.js';
 import { noteEnv } from '../notebook/triggers.js';
 
 export interface UpkeepCommandOptions {
@@ -47,7 +47,7 @@ export interface UpkeepIo {
 function terminalAsk(question: string): Promise<string> {
   return new Promise((resolve) => {
     const rl = readline.createInterface({ input: process.stdin, output: process.stdout });
-    rl.question(question, (answer) => {
+    rl.question(questionSafe(question), (answer) => {
       rl.close();
       resolve(answer);
     });

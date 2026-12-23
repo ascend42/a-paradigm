@@ -14,6 +14,7 @@ import { promisify } from 'util';
 import * as fs from 'fs';
 import * as path from 'path';
 import { ModelInfo, ModelDiscoveryResult } from '../commands/team/types.js';
+import { removeStateFile, safeMkdirAt, writeStateFile } from '../../../paradigm-mcp/src/utils/safe-write.js';
 
 const execAsync = promisify(exec);
 
@@ -79,8 +80,8 @@ export class ModelDiscovery {
       // Cache it
       try {
         const dir = path.dirname(this.manifestCacheFile);
-        if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true });
-        fs.writeFileSync(this.manifestCacheFile, JSON.stringify({ ...manifest, _fetchedAt: new Date().toISOString() }, null, 2));
+        if (!fs.existsSync(dir)) safeMkdirAt(dir);
+        writeStateFile(this.manifestCacheFile, JSON.stringify({ ...manifest, _fetchedAt: new Date().toISOString() }, null, 2));
       } catch {
         // Ignore cache write errors
       }
@@ -753,9 +754,9 @@ export class ModelDiscovery {
     try {
       const dir = path.dirname(this.cacheFile);
       if (!fs.existsSync(dir)) {
-        fs.mkdirSync(dir, { recursive: true });
+        safeMkdirAt(dir);
       }
-      fs.writeFileSync(this.cacheFile, JSON.stringify(result, null, 2));
+      writeStateFile(this.cacheFile, JSON.stringify(result, null, 2));
     } catch {
       // Ignore cache write errors
     }
@@ -767,7 +768,7 @@ export class ModelDiscovery {
   clearCache(): void {
     try {
       if (fs.existsSync(this.cacheFile)) {
-        fs.unlinkSync(this.cacheFile);
+        removeStateFile(this.cacheFile);
       }
     } catch {
       // Ignore cache clear errors

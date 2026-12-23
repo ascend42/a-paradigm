@@ -33,6 +33,7 @@ import type {
   FragilityLevel,
   CoChangePattern,
 } from '../types/history.js';
+import { appendStateFile, safeMkdirAt } from './safe-write.js';
 
 const HISTORY_DIR = '.paradigm/history';
 
@@ -452,7 +453,7 @@ export async function recordHistoryEntry(
 
   // Ensure directory exists
   if (!fs.existsSync(historyPath)) {
-    fs.mkdirSync(historyPath, { recursive: true });
+    safeMkdirAt(historyPath);
   }
 
   // Collision-free id (two branches recording at once never mint the same one)
@@ -468,7 +469,7 @@ export async function recordHistoryEntry(
 
   // Append to log
   const line = JSON.stringify(fullEntry) + '\n';
-  fs.appendFileSync(logPath, line);
+  appendStateFile(logPath, line);
 
   return id;
 }

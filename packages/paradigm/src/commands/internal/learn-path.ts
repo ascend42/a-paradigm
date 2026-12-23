@@ -28,6 +28,7 @@ import {
   type LearningArtifact,
   type LearningHome,
 } from '../../../../paradigm-mcp/src/utils/learning-stores.js';
+import { relUnder, unsafeReason } from '../../../../paradigm-mcp/src/utils/safe-write.js';
 import { machineHomeOrNull, physicalRoot, sessionStateRoot, sweepSessionState } from '../../../../paradigm-mcp/src/utils/session-state.js';
 
 export interface LearnPathOptions {
@@ -49,6 +50,13 @@ export function resolveLearnPath(artifact: string, options: LearnPathOptions = {
   const home = effectiveHome(homeOf(artifact, explicit ? { home: explicit } : null, readLearningHomeConfig(root)), root);
   const p = pathFor(artifact, home, root);
   if (!path.isAbsolute(p)) throw new Error(`resolved a relative path: ${p}`);
+  // A repo-home answer is a path under a folder the repository controls: no
+  // symbolic link at any segment, or the hook would append through it (H1).
+  if (home === 'repo') {
+    const rel = relUnder(root, p);
+    const why = rel ? unsafeReason(root, rel) : 'the path is not under the root';
+    if (why) throw new Error(`refused: ${why}`);
+  }
   return p;
 }
 

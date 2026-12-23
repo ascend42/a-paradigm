@@ -33,6 +33,7 @@ import { CLI_VERSION } from '../migrate/detector.js';
 import { boundedPath } from '../migrate/safe-fs.js';
 import { archivedRuns, damageChange, readRun, REFACTOR_DIR, writeRefactorFile, type RefactorRun } from '../refactor/run.js';
 import { dim, error as fail, json as jsonOut, out, success } from '../../utils/cli-output.js';
+import { appendStateFile, safeMkdirAt, writeStateFile } from '../../../../paradigm-mcp/src/utils/safe-write.js';
 
 export const TRIAL_FINDINGS_FILE = 'trial-findings.jsonl';
 export const TRIAL_NOTE_MAX = 600;
@@ -97,9 +98,9 @@ export async function trialNoteCommand(words: string[] = [], options: TrialOptio
     return;
   }
   const file = findingsFile(root);
-  fs.mkdirSync(path.dirname(file), { recursive: true });
+  safeMkdirAt(path.dirname(file));
   const row: Finding = { timestamp: new Date().toISOString(), cliVersion: CLI_VERSION, text };
-  fs.appendFileSync(file, `${JSON.stringify(row)}\n`, { encoding: 'utf8', mode: 0o600 });
+  appendStateFile(file, `${JSON.stringify(row)}\n`, { mode: 0o600 });
   if (options.json) return jsonOut({ written: true, findings: readFindings(root).length });
   success(`Noted (${readFindings(root).length} for this project). It is kept outside the repository; \`paradigm trial report\` includes it.`);
 }
@@ -403,8 +404,8 @@ export async function trialReportCommand(options: TrialOptions = {}): Promise<vo
   let shown: string;
   if (options.out) {
     const target = path.resolve(options.out);
-    fs.mkdirSync(path.dirname(target), { recursive: true });
-    fs.writeFileSync(target, text, 'utf8');
+    safeMkdirAt(path.dirname(target));
+    writeStateFile(target, text);
     shown = target;
   } else {
     if (!boundedPath(root, TRIAL_REPORT)) {

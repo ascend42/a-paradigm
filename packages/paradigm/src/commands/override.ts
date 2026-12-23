@@ -15,6 +15,7 @@
  */
 
 import * as fs from 'fs/promises';
+import { safeMkdirAt, safeRename, writeStateFile } from '../../../paradigm-mcp/src/utils/safe-write.js';
 import * as path from 'path';
 import * as yaml from 'js-yaml';
 import { success, dim, error, out, json } from '../utils/cli-output.js';
@@ -83,13 +84,13 @@ async function archiveRemediation(
 
   // Defensive — Wave 1 .gitkeep should have created this, but fresh repos
   // or hand-removed dirs need to round-trip cleanly.
-  await fs.mkdir(path.join(cwd, ARCHIVED_DIR), { recursive: true });
+  safeMkdirAt(path.join(cwd, ARCHIVED_DIR), { root: cwd });
 
   // Write the stamped YAML back to the source path first, then rename.
   // Rename is atomic on POSIX so a mid-op crash never leaves the file in
   // both directories.
-  await fs.writeFile(sourcePath, yaml.dump(parsed), 'utf8');
-  await fs.rename(sourcePath, archivePath);
+  writeStateFile(sourcePath, yaml.dump(parsed), { root: cwd });
+  safeRename(sourcePath, archivePath, { root: cwd });
 
   const claimant =
     typeof parsed.claimant === 'string' && parsed.claimant.length > 0

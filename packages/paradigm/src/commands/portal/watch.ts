@@ -10,6 +10,7 @@ import * as yaml from 'js-yaml';
 import chalk from 'chalk';
 import ora from 'ora';
 import open from 'open';
+import { writeStateFile } from '../../../../paradigm-mcp/src/utils/safe-write.js';
 
 interface WatchOptions {
   port?: string;
@@ -166,7 +167,7 @@ export async function portalReportCommand(sessionPath?: string, options: { forma
     }
 
     if (outputPath) {
-      fs.writeFileSync(outputPath, output, 'utf-8');
+      writeStateFile(outputPath, output);
       spinner.succeed(`Report saved to ${chalk.cyan(outputPath)}`);
     } else {
       spinner.succeed('Report generated');
@@ -263,7 +264,7 @@ export async function portalExportCommand(targetPath?: string, options: ExportOp
   }
 
   if (options.output) {
-    fs.writeFileSync(options.output, output, 'utf8');
+    writeStateFile(options.output, output);
     console.log(chalk.green(`Exported portal config to ${chalk.cyan(options.output)} (${format})`));
   } else {
     console.log(output);

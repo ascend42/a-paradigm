@@ -16,6 +16,7 @@ import ora from 'ora';
 import * as yaml from 'js-yaml';
 import { getDisciplineScanPatterns } from '../../core/discipline.js';
 import type { Discipline } from '../../core/paradigm-config.js';
+import { safeMkdirAt, writeStateFile } from '../../../../paradigm-mcp/src/utils/safe-write.js';
 
 interface AutoScanOptions {
   dryRun?: boolean;
@@ -666,9 +667,9 @@ export async function autoScanCommand(targetPath: string | undefined, options: A
   for (const g of generated) {
     const dir = path.dirname(g.path);
     if (!fs.existsSync(dir)) {
-      fs.mkdirSync(dir, { recursive: true });
+      safeMkdirAt(dir);
     }
-    fs.writeFileSync(g.path, g.content);
+    writeStateFile(g.path, g.content);
   }
   
   spinner.succeed(chalk.green(`Generated ${generated.length} .purpose file(s)`));
@@ -711,7 +712,7 @@ export async function autoScanCommand(targetPath: string | undefined, options: A
         if (Object.keys(portalRoutes).length > 0) portalData.routes = portalRoutes;
 
         const portalContent = yaml.dump(portalData, { lineWidth: -1, noRefs: true });
-        fs.writeFileSync(portalPath, portalContent);
+        writeStateFile(portalPath, portalContent);
         spinner.succeed(chalk.green(`Generated portal.yaml with ${Object.keys(portalGates).length} gates and ${Object.keys(portalRoutes).length} routes`));
       } else {
         console.log(chalk.gray('\nNo gates or routes detected for portal.yaml.'));

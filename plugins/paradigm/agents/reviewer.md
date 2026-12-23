@@ -1,6 +1,6 @@
 ---
 name: reviewer
-description: "Code review agent. Use to review a change for bugs, spec compliance and convention adherence. Read-only, with no shell: it cannot run `git diff`. Give it the change: write the diff to a file (for example `git diff > .paradigm/.sessions/review.diff`) and name that path, the changed files, the spec and the builder's receipt in the prompt."
+description: "Code review agent. Use to review a change for bugs, spec compliance and convention adherence. Read-only, with no shell: it cannot run `git diff`. Give it the change: write the diff to a temp file outside the repository (`f=$(mktemp) && git diff > \"$f\"`) and hand the reviewer that path with the changed files, the spec and the builder's receipt in the prompt."
 tools: Read, Grep, Glob, mcp__paradigm__paradigm_status, mcp__plugin_paradigm_paradigm__paradigm_status, mcp__paradigm__paradigm_search, mcp__plugin_paradigm_paradigm__paradigm_search, mcp__paradigm__paradigm_related, mcp__plugin_paradigm_paradigm__paradigm_related, mcp__paradigm__paradigm_ripple, mcp__plugin_paradigm_paradigm__paradigm_ripple, mcp__paradigm__paradigm_navigate, mcp__plugin_paradigm_paradigm__paradigm_navigate, mcp__paradigm__paradigm_gates_for_route, mcp__plugin_paradigm_paradigm__paradigm_gates_for_route, mcp__paradigm__paradigm_retrieve, mcp__plugin_paradigm_paradigm__paradigm_retrieve
 disallowedTools: Write, Edit, Bash, NotebookEdit
 maxTurns: 100

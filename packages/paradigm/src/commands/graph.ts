@@ -2,6 +2,7 @@ import chalk from 'chalk';
 import * as fs from 'fs';
 import * as pathMod from 'path';
 import { out, success, dim, error as cliError } from '../utils/cli-output.js';
+import { safeMkdirAt, writeStateFile } from '../../../paradigm-mcp/src/utils/safe-write.js';
 
 interface GraphOptions {
   port?: string;
@@ -192,9 +193,9 @@ export async function graphGenerateCommand(
     const json = JSON.stringify(state, null, 2);
 
     const graphsDir = pathMod.join(projectDir, GRAPHS_DIR);
-    if (!fs.existsSync(graphsDir)) fs.mkdirSync(graphsDir, { recursive: true });
+    if (!fs.existsSync(graphsDir)) safeMkdirAt(graphsDir);
     const outPath = pathMod.join(graphsDir, `${slug}.graph.json`);
-    fs.writeFileSync(outPath, json, 'utf8');
+    writeStateFile(outPath, json);
 
     success(`Graph saved to ${outPath}`);
     dim(`${state.nodes.length} nodes, ${state.edges.length} edges, ${(json.length / 1024).toFixed(1)} KB`);

@@ -139,7 +139,7 @@ export const SHIPPED_ROLE_DEFINITIONS: Readonly<Record<string, RoleDefinition>> 
   },
   "reviewer": {
     "id": "reviewer",
-    "description": "Code review agent. Use to review a change for bugs, spec compliance and convention adherence. Read-only, with no shell: it cannot run `git diff`. Give it the change: write the diff to a file (for example `git diff > .paradigm/.sessions/review.diff`) and name that path, the changed files, the spec and the builder's receipt in the prompt.",
+    "description": "Code review agent. Use to review a change for bugs, spec compliance and convention adherence. Read-only, with no shell: it cannot run `git diff`. Give it the change: write the diff to a temp file outside the repository (`f=$(mktemp) && git diff > \"$f\"`) and hand the reviewer that path with the changed files, the spec and the builder's receipt in the prompt.",
     "purpose": "You review a change in two stages (does it do what was specified, then is the code sound) and report what you find for the builder.",
     "judges": [
       "document"
@@ -178,7 +178,7 @@ export const SHIPPED_ROLE_DEFINITIONS: Readonly<Record<string, RoleDefinition>> 
   },
   "security": {
     "id": "security",
-    "description": "Security analysis agent for authorization, authentication, input validation and vulnerability detection. Use when a task involves auth, user data or API endpoints, or to audit a change. Read-only, with no shell: to audit a change, write the diff to a file (for example `git diff > .paradigm/.sessions/review.diff`) and name that path in the prompt.",
+    "description": "Security analysis agent for authorization, authentication, input validation and vulnerability detection. Use when a task involves auth, user data or API endpoints, or to audit a change. Read-only, with no shell: to audit a change, write the diff to a temp file outside the repository (`f=$(mktemp) && git diff > \"$f\"`) and hand the agent that path in the prompt.",
     "purpose": "You audit for security problems, authorization first, and report each finding with its severity for the builder to fix.",
     "judges": [
       "access"

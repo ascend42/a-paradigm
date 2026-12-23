@@ -16,6 +16,7 @@ import * as path from 'path';
 import { out, success, error, dim, warn } from '../utils/cli-output.js';
 import { soloDeclaredFile } from '../../../paradigm-mcp/src/utils/session-state.js';
 import { appendTeamFunnelEvent, SOLO_REASONS, SoloReason } from '../core/team-funnel.js';
+import { removeStateFile, safeMkdirAt, writeStateFile } from '../../../paradigm-mcp/src/utils/safe-write.js';
 
 export function soloDeclare(reason: string, noteParts: string[] = []): void {
   const rootDir = process.cwd();
@@ -46,13 +47,9 @@ export function soloDeclare(reason: string, noteParts: string[] = []): void {
   let marked = false;
   try {
     const marker = soloDeclaredFile(rootDir);
-    fs.mkdirSync(path.dirname(marker), { recursive: true, mode: 0o700 });
-    fs.rmSync(marker, { force: true });
-    fs.writeFileSync(
-      marker,
-      JSON.stringify({ timestamp: new Date().toISOString(), reason, ...(note ? { note } : {}) }) + '\n',
-      { encoding: 'utf8', mode: 0o600, flag: 'wx' },
-    );
+    safeMkdirAt(path.dirname(marker), { mode: 0o700 });
+    removeStateFile(marker);
+    writeStateFile(marker, JSON.stringify({ timestamp: new Date().toISOString(), reason, ...(note ? { note } : {}) }) + '\n', { mode: 0o600, exclusive: true });
     marked = true;
   } catch {
     /* said below */

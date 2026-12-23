@@ -35,6 +35,7 @@ import {
   rewriteLearningRows,
   type LearningHome,
 } from './learning-stores.js';
+import { appendStateFile, safeMkdirAt } from './safe-write.js';
 
 const EVENTS_DIR = '.paradigm/events';
 const FIELD_FAILURES_FILE = 'field-failures.jsonl';
@@ -215,9 +216,9 @@ function readJsonl<T>(filePath: string): T[] {
 export function appendFieldFailure(rootDir: string, row: FieldFailureRow): boolean {
   try {
     const dir = path.join(rootDir, EVENTS_DIR);
-    fs.mkdirSync(dir, { recursive: true });
+    safeMkdirAt(dir);
     const filePath = path.join(dir, FIELD_FAILURES_FILE);
-    fs.appendFileSync(filePath, JSON.stringify(row) + '\n', 'utf8');
+    appendStateFile(filePath, JSON.stringify(row) + '\n');
     // Loid (re-review): NEVER pruned, like the exercises ledger. surviveCertification's break check, the brokeIn
     // exclusions and the reducer's durable dedupe all read it: a pruned break would stop blocking survival, let its
     // orchestration count as an exercise, and let a still-present verdict record the break again.

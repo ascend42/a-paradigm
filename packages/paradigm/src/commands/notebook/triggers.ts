@@ -44,7 +44,7 @@ import {
 } from '../../../../paradigm-mcp/src/utils/note-triggers.js';
 import { proposeNoteStanding } from '../../../../paradigm-mcp/src/utils/upkeep.js';
 import { listProjectFiles } from '../../../../paradigm-mcp/src/utils/project-files.js';
-import { dim, error, header, json as jsonOut, out, success, warn } from '../../utils/cli-output.js';
+import { dimSafe as dim, errorSafe as error, headerSafe as header, json as jsonOut, outSafe as out, successSafe as success, warnSafe as warn } from '../../utils/cli-output.js';
 
 /** The repository as the writer checks a trigger against it: the file list and the symbol index, read fresh. */
 export async function noteEnv(root: string): Promise<WriteNoteEnv> {

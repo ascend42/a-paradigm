@@ -18,6 +18,7 @@ import {
 import { listProjectFiles } from './project-files.js';
 import { log } from './mcp-logger.js';
 import { atomicWrite, relUnder } from './safe-write.js';
+import { safeMkdirAt } from './safe-write.js';
 
 /**
  * Where the scan is kept. PARADIGM_IMPORT_EDGES_FILE (an absolute path)
@@ -52,7 +53,7 @@ export function rebuildImportEdges(rootDir: string, outFile?: string): ImportEdg
   if (rel) atomicWrite(root, rel, JSON.stringify(scan.data));
   else {
     // PARADIGM_IMPORT_EDGES_FILE or `outFile` moved it out of the project: its own folder is the root.
-    fs.mkdirSync(path.dirname(file), { recursive: true });
+    safeMkdirAt(path.dirname(file));
     atomicWrite(path.dirname(file), path.basename(file), JSON.stringify(scan.data));
   }
   return { data: scan.data, reread: scan.reread, files };

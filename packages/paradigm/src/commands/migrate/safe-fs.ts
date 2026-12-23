@@ -22,7 +22,7 @@
 import * as fs from 'fs';
 import * as path from 'path';
 import * as yaml from 'js-yaml';
-import { UnsafePathError, atomicWrite as sharedAtomicWrite, boundedPath, isInside } from '../../../../paradigm-mcp/src/utils/safe-write.js';
+import { UnsafePathError, atomicWrite as sharedAtomicWrite, boundedPath, isInside, removeStateFile, writeStateFile } from '../../../../paradigm-mcp/src/utils/safe-write.js';
 
 /** A notebook entry, agent profile, habit or protocol larger than this is not a file a person wrote by hand: left alone. */
 export const DATA_FILE_MAX = 1024 * 1024;
@@ -145,10 +145,10 @@ export function backupOnce(backupDir: string, rootDir: string, rel: string): str
   }
   const dest = path.resolve(backupDir, rel);
   if (!isInside(dest, path.resolve(backupDir))) return null;
-  fs.mkdirSync(path.dirname(dest), { recursive: true });
   selfIgnore(path.dirname(backupDir));
   try {
-    fs.copyFileSync(src, dest, fs.constants.COPYFILE_EXCL);
+    // The source is a regular file under the root (lstat above, boundedPath); the copy never replaces a backup and never goes through a link (#safe-write).
+    writeStateFile(dest, fs.readFileSync(src), { exclusive: true });
   } catch (err) {
     if ((err as NodeJS.ErrnoException).code !== 'EEXIST') throw err;
   }
@@ -158,8 +158,7 @@ export function backupOnce(backupDir: string, rootDir: string, rel: string): str
 /** Make `dir` ignore everything in it, itself included: a `.gitignore` holding `*`. Written once; never overwritten. */
 export function selfIgnore(dir: string): void {
   try {
-    fs.mkdirSync(dir, { recursive: true });
-    fs.writeFileSync(path.join(dir, '.gitignore'), '# Written by Paradigm: nothing in this folder is committed.\n*\n', { encoding: 'utf8', flag: 'wx' });
+    writeStateFile(path.join(dir, '.gitignore'), '# Written by Paradigm: nothing in this folder is committed.\n*\n', { exclusive: true });
   } catch {
     /* already there, or the folder is not writable: the caller's write says so */
   }
@@ -172,8 +171,7 @@ export function removeAfterBackup(backupDir: string, rootDir: string, rel: strin
   if (!src || !dest) return false;
   try {
     if (!fs.readFileSync(dest).equals(fs.readFileSync(src))) return false;
-    fs.unlinkSync(src);
-    return true;
+    return removeStateFile(src, { root: rootDir });
   } catch {
     return false;
   }

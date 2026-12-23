@@ -115,12 +115,18 @@ describe('_pm_learn_path (hook helper)', () => {
     expect(helper(bin, moved, 'team-funnel').stdout.trim()).toBe(after.stdout.trim());
     expect(callCount(calls)).toBe(3);
 
-    // An answer outside every place Paradigm keeps state is used once and never cached:
-    // with no learning home and no HOME there is no lookup and no such place.
+    // An answer outside every place Paradigm keeps state is not used (9.0, H1): the helper
+    // returns 1 and prints nothing, so the caller skips its write. Here the learning home
+    // the child sees is not the one the stub answers under.
     const other = project();
     const before = callCount(calls);
-    expect(helper(bin, other, 'team-funnel', null).status).toBe(0);
-    expect(helper(bin, other, 'team-funnel', null).status).toBe(0);
+    const elsewhere = tempDir('paradigm-learnpath-else-');
+    dirs.push(elsewhere);
+    for (let i = 0; i < 2; i++) {
+      const refused = helper(bin, other, 'team-funnel', elsewhere);
+      expect(refused.status).toBe(1);
+      expect(refused.stdout).toBe('');
+    }
     expect(callCount(calls)).toBe(before + 2);
     expect(fs.existsSync(path.join(other, '.paradigm', '.sessions', 'learn-paths'))).toBe(false);
   });

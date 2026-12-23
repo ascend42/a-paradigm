@@ -20,7 +20,7 @@ import * as os from 'os';
 import * as path from 'path';
 import { spawnSync } from 'child_process';
 import { stateLookupFile } from '../../paradigm-mcp/src/utils/session-state.js';
-import { SH, SYS_PATH, WIN, baseEnv, learnPathStubLines, pathValue, shellPath, stubStateFile, tempDir } from '../src/test-shell-utils.js';
+import { SH, SYS_PATH, WIN, baseEnv, learnPathStubLines, pathValue, shellPath, stubStateFile, tempDir, stubStateDir } from '../src/test-shell-utils.js';
 
 const SCRIPT = path.resolve(__dirname, '..', 'src', 'commands', 'hooks', 'scripts', 'claude-code-delegation.sh');
 const STOP_SCRIPT = path.resolve(__dirname, '..', 'src', 'commands', 'hooks', 'scripts', 'claude-code-subagent-stop.sh');
@@ -57,7 +57,7 @@ let learnBin: string;
 /** A judging-state file by its pre-9.0 name `<session>.<rest>`: now `<machine home>/sessions/<session>/<rest>` (the stub answers `internal state-dir` with `state`). */
 const judge = (legacy: string): string => stubStateFile(state, legacy.slice(0, legacy.indexOf('.')), legacy.slice(legacy.indexOf('.') + 1));
 beforeEach(() => {
-  state = tempDir('paradigm-deleg-state-');
+  state = stubStateDir('paradigm-deleg-state-');
   learnBin = tempDir('paradigm-deleg-stub-');
   fs.writeFileSync(
     path.join(learnBin, 'paradigm'),
@@ -438,7 +438,7 @@ describe('claude-code-delegation.sh from a linked worktree', () => {
     // the CLI is asked where the state lives with the PROJECT ROOT, never the worktree
     const home = tempDir('paradigm-deleg-home-');
     dirs.push(home);
-    const r = spawnSync(SH, [shellPath(SCRIPT)], { input, cwd: wt, env: { ...baseEnv(), PATH: pathValue([learnBin, ...SYS_PATH]), HOME: home }, encoding: 'utf8' });
+    const r = spawnSync(SH, [shellPath(SCRIPT)], { input, cwd: wt, env: { ...baseEnv(), PATH: pathValue([learnBin, ...SYS_PATH]), HOME: home, PARADIGM_LEARNING_HOME: '' /* this test is about the lookup under HOME: no learning-home override in the child */ }, encoding: 'utf8' });
     expect(r.status).toBe(0);
     expect(fs.existsSync(judge('w1.orchestrated'))).toBe(true);
     // nothing that judges the session is written in the workspace, in either checkout

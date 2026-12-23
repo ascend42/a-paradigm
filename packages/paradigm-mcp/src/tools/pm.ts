@@ -29,6 +29,7 @@ import { execSync } from 'child_process';
 import { narrateAllGaps, type CheckResult as GapCheckResult } from '../utils/gap-narrator.js';
 import { extractDeclaredGateNames } from '../utils/compliance-checker.js';
 import { portalRoutes } from '../utils/portal-routes.js';
+import { removeStateFile, writeStateFile } from '../utils/safe-write.js';
 
 // ============================================================================
 // Constants
@@ -574,9 +575,9 @@ export function runPostflightCheck(
     if (evalResult.blocksCompletion) {
       const blocking = blockingEvaluations(evalResult.evaluations)
         .map((e) => `${e.habit.name}: ${e.reason}`);
-      fs.writeFileSync(markerPath, blocking.join('\n'), 'utf8');
+      writeStateFile(markerPath, blocking.join('\n'), { root: ctx.rootDir });
     } else if (fs.existsSync(markerPath)) {
-      fs.unlinkSync(markerPath);
+      removeStateFile(markerPath, { root: ctx.rootDir });
     }
   } catch {
     // Habits are optional

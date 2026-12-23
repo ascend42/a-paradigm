@@ -68,6 +68,7 @@ import type { AgentProfile } from '../types/agents.js';
 import type { Scenario } from './scenario-loader.js';
 import { readClassroomCertifications, type ClassroomCertRow } from './field-failures.js';
 import { discoverPacks } from '@a-company/university-core';
+import { appendStateFile, safeCopyFile, safeMkdirAt, safeRemoveDir, writeStateFile } from './safe-write.js';
 
 // ────────────────────────────────────────────────────────
 // Constants / env
@@ -279,9 +280,9 @@ export function loadSkillFromDir(dir: string, scope: SkillScope): SkillFile {
 
 /** Write the skill's SKILL.md into `skill.dir`. Returns the file path. */
 export function writeSkill(skill: SkillFile): string {
-  fs.mkdirSync(skill.dir, { recursive: true });
+  safeMkdirAt(skill.dir);
   const file = path.join(skill.dir, SKILL_FILE);
-  fs.writeFileSync(file, serializeSkill(skill), 'utf8');
+  writeStateFile(file, serializeSkill(skill));
   return file;
 }
 
@@ -534,12 +535,12 @@ export function importPackSkill(packId: string, id: string, opts: ImportPackSkil
   writeSkill(imported);
   for (const rel of files) {
     if (!isPlainFile(rel)) {
-      fs.rmSync(dest, { recursive: true, force: true });
+      safeRemoveDir(dest);
       return { ...base, ok: false, refused: 'symlink', message: `pack skill ${packId}:${id} file "${rel}" changed to a non-regular file during import — refusing` };
     }
     const to = path.join(dest, rel);
-    fs.mkdirSync(path.dirname(to), { recursive: true });
-    fs.copyFileSync(path.join(src.dir, rel), to);
+    safeMkdirAt(path.dirname(to));
+    safeCopyFile(path.join(src.dir, rel), to);
   }
   log.component('#skill-loader').info('Imported pack skill', { packId, id, scope, files: files.length });
   return { ...base, ok: true, dest, skill: imported, files, message: `imported ${packId}:${id} → ${scope} (provisional)` };
@@ -929,8 +930,8 @@ export function loadSkillCertLedger(env: SkillEnv): ClassroomCertRow[] {
 export function appendGlobalSkillCertRow(env: SkillEnv, row: ClassroomCertRow): void {
   try {
     const p = globalLedgerPath(env);
-    fs.mkdirSync(path.dirname(p), { recursive: true });
-    fs.appendFileSync(p, JSON.stringify(row) + '\n', 'utf8');
+    safeMkdirAt(path.dirname(p));
+    appendStateFile(p, JSON.stringify(row) + '\n');
   } catch (err) {
     log.component('#skill-loader').warn('failed to record global skill certification', {
       entryId: row.entryId, error: err instanceof Error ? err.message : String(err),

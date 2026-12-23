@@ -21,6 +21,7 @@
 import * as fs from 'fs';
 import * as path from 'path';
 import { execFileSync } from 'child_process';
+import { safeMkdirAt, writeStateFile } from '../../../paradigm-mcp/src/utils/safe-write.js';
 
 /** Hook-written session markers (paths relative to `.paradigm/`). */
 export const SESSION_MARKERS: readonly string[] = Object.freeze([
@@ -144,8 +145,8 @@ export function ensureSessionMarkersGitignore(paradigmDir: string, opts: { dryRu
   }
   if (after === before) return false;
   if (opts.dryRun) return true;
-  fs.mkdirSync(paradigmDir, { recursive: true });
-  fs.writeFileSync(file, after, 'utf8');
+  safeMkdirAt(paradigmDir);
+  writeStateFile(file, after);
   return true;
 }
 
@@ -254,7 +255,7 @@ export function ensureHistoryGitattributes(rootDir: string, opts: { dryRun?: boo
   }
   if (after === before) return false;
   if (opts.dryRun) return true;
-  fs.writeFileSync(file, after, 'utf8');
+  writeStateFile(file, after);
   return true;
 }
 

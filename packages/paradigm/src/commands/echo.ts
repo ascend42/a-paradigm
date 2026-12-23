@@ -9,6 +9,7 @@ import * as fs from 'fs';
 import * as path from 'path';
 import chalk from 'chalk';
 import { log } from '../utils/logger.js';
+import { safeMkdirAt, writeStateFile } from '../../../paradigm-mcp/src/utils/safe-write.js';
 
 export interface EchoOptions {
   add?: boolean;
@@ -275,7 +276,7 @@ export async function echoInitCommand(targetPath?: string, options: EchoOptions 
 
   // Ensure .paradigm directory exists
   if (!fs.existsSync(paradigmDir)) {
-    fs.mkdirSync(paradigmDir, { recursive: true });
+    safeMkdirAt(paradigmDir);
   }
 
   if (fs.existsSync(echoesPath) && !options.quiet) {
@@ -284,7 +285,7 @@ export async function echoInitCommand(targetPath?: string, options: EchoOptions 
     return;
   }
 
-  fs.writeFileSync(echoesPath, ECHOES_TEMPLATE, 'utf8');
+  writeStateFile(echoesPath, ECHOES_TEMPLATE);
 
   if (!options.quiet) {
     console.log(chalk.green('\n✓ Created .paradigm/echoes.yaml\n'));

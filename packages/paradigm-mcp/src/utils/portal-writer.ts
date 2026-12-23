@@ -6,7 +6,6 @@
  * the ParsedGateConfig normalizer strips.
  */
 
-import * as fs from 'fs';
 import * as path from 'path';
 import * as yaml from 'js-yaml';
 import { stripSymbolPrefix } from './purpose-writer.js';
@@ -17,6 +16,7 @@ import {
   WriteVerificationError,
   type WriteEnvelope,
 } from './write-and-confirm.js';
+import { writeStateFile } from './safe-write.js';
 
 // ============================================
 // Types (raw portal.yaml structure)
@@ -97,7 +97,7 @@ export function writePortalFile(filePath: string, data: RawPortalData): void {
     noRefs: true,
     sortKeys: false,
   });
-  fs.writeFileSync(filePath, content, 'utf8');
+  writeStateFile(filePath, content);
 }
 
 // ============================================

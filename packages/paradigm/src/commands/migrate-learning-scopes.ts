@@ -44,6 +44,7 @@ import {
   s1RawAuthor,
   type LearningArtifact,
 } from '../../../paradigm-mcp/src/utils/learning-stores.js';
+import { appendStateFile, safeMkdirAt, safeRename, writeStateFile } from '../../../paradigm-mcp/src/utils/safe-write.js';
 
 /** Stores whose legacy repo log is frozen (home moved to user). */
 export const FROZEN_USER_ARTIFACTS: readonly LearningArtifact[] = [
@@ -168,11 +169,11 @@ export async function migrateLearningScopes(rootDir: string, opts: MigrateScopes
           copies.push(JSON.stringify({ ...rest, author: row.author ?? me, home: 'user' }));
         }
         if (copies.length > 0) {
-          fs.mkdirSync(path.dirname(userFile), { recursive: true });
-          fs.appendFileSync(userFile, copies.join('\n') + '\n', 'utf8');
+          safeMkdirAt(path.dirname(userFile));
+          appendStateFile(userFile, copies.join('\n') + '\n');
         }
         for (const i of idx) lines[i] = JSON.stringify({ ...parse(lines[i])!, migrated: true });
-        fs.writeFileSync(repoFile, lines.join('\n') + '\n', 'utf8');
+        writeStateFile(repoFile, lines.join('\n') + '\n');
         step.status = 'done';
       };
       await consume(own, 'own-rows');
@@ -196,10 +197,10 @@ export async function migrateLearningScopes(rootDir: string, opts: MigrateScopes
       const have = new Set(readLines(repoFile).map(parse).filter((r): r is Row => !!r).map(rowKey));
       const moved = rows.filter(r => !have.has(rowKey(r))).map(r => JSON.stringify({ ...r, home: 'repo' }));
       if (moved.length > 0) {
-        fs.mkdirSync(path.dirname(repoFile), { recursive: true });
-        fs.appendFileSync(repoFile, moved.join('\n') + '\n', 'utf8');
+        safeMkdirAt(path.dirname(repoFile));
+        appendStateFile(repoFile, moved.join('\n') + '\n');
       }
-      fs.renameSync(userFile, `${userFile}.moved-to-repo`);
+      safeRename(userFile, `${userFile}.moved-to-repo`);
       step.status = 'done';
     }
   }

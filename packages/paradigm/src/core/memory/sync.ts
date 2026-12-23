@@ -50,6 +50,7 @@ import { scoreEntry } from './score.js';
 import { loadLoreEntries } from '../lore/storage.js';
 import { loadHabits } from '../habits/loader.js';
 import { loadDecisions } from '../../../../paradigm-mcp/src/utils/decision-loader.js';
+import { removeStateFile, safeCopyFile, safeRename, writeStateFile } from '../../../../paradigm-mcp/src/utils/safe-write.js';
 
 // ── constants ───────────────────────────────────────────────
 
@@ -652,16 +653,16 @@ export function writeSyncResult(result: SyncResult): WriteResult {
   const backupPath = path.join(dir, `MEMORY.md.bak-${ts}`);
 
   // Backup FIRST. If this throws, nothing has been touched.
-  fs.copyFileSync(result.memoryFile, backupPath);
+  safeCopyFile(result.memoryFile, backupPath);
 
   // Atomic replace via temp + rename.
   const tmp = path.join(dir, `.MEMORY.md.tmp-${process.pid}-${Date.now()}`);
   try {
-    fs.writeFileSync(tmp, result.after, 'utf8');
-    fs.renameSync(tmp, result.memoryFile);
+    writeStateFile(tmp, result.after);
+    safeRename(tmp, result.memoryFile);
   } catch (err) {
     try {
-      if (fs.existsSync(tmp)) fs.unlinkSync(tmp);
+      if (fs.existsSync(tmp)) removeStateFile(tmp);
     } catch {
       // best-effort cleanup
     }

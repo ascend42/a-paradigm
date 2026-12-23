@@ -25,6 +25,7 @@ import {
   type LoopIssue,
 } from '@a-company/gnomon/loops';
 import { log } from './mcp-logger.js';
+import { removeStateFile, safeMkdirAt, safeRename, writeStateFile, safeRemoveLink } from './safe-write.js';
 
 export const LOOPS_DIR = path.join('.paradigm', 'loops');
 const ID_RE = /^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$/;
@@ -167,7 +168,7 @@ export function checkedLoopsDir(rootDir: string, create = false): string | null 
   }
   if (!fs.existsSync(dir)) {
     if (!create) return null;
-    fs.mkdirSync(dir, { recursive: true });
+    safeMkdirAt(dir);
   }
   const realRoot = fs.realpathSync(rootDir);
   const realDir = fs.realpathSync(dir);
@@ -188,11 +189,11 @@ function regularFile(rootDir: string, p: string): fs.Stats | null {
 function atomicWrite(rootDir: string, p: string, text: string): void {
   regularFile(rootDir, p);
   const tmp = `${p}.tmp-${process.pid}-${Math.random().toString(36).slice(2)}`;
-  fs.writeFileSync(tmp, text, { flag: 'wx' });
+  writeStateFile(tmp, text, { exclusive: true });
   try {
-    fs.renameSync(tmp, p);
+    safeRename(tmp, p);
   } catch (e) {
-    fs.rmSync(tmp, { force: true });
+    removeStateFile(tmp);
     throw e;
   }
 }
@@ -200,8 +201,7 @@ function atomicWrite(rootDir: string, p: string, text: string): void {
 /** Remove a file or a symlink itself (unlink never follows the link). */
 function removeEntry(p: string): boolean {
   if (!lstatOrNull(p)) return false;
-  fs.unlinkSync(p);
-  return true;
+  return removeStateFile(p) || safeRemoveLink(p);
 }
 
 const readText = (rootDir: string, p: string): string | null => (regularFile(rootDir, p) ? fs.readFileSync(p, 'utf8') : null);

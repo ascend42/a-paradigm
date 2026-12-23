@@ -11,6 +11,7 @@ const LORE_DIR = '.paradigm/lore';
 const ENTRIES_DIR = 'entries';
 
 import type { LoreEntry } from '../../core/lore/types.js';
+import { writeStateFile } from '../../../../paradigm-mcp/src/utils/safe-write.js';
 
 /** Matches both .yaml and .lore lore entry files */
 function isLoreFile(filename: string): boolean {
@@ -351,7 +352,7 @@ export function createLoreRouter(projectDir: string): Router {
       entry.assessment_delta = impliedScore - entry.confidence;
     }
 
-    fs.writeFileSync(entryPath, yaml.dump(entry, { lineWidth: -1, noRefs: true }));
+    writeStateFile(entryPath, yaml.dump(entry, { lineWidth: -1, noRefs: true }));
     res.json({ success: true, entry });
   });
 
@@ -382,7 +383,7 @@ export function createLoreRouter(projectDir: string): Router {
       reviewed_at: new Date().toISOString(),
     };
 
-    fs.writeFileSync(entryPath, yaml.dump(entry, { lineWidth: -1, noRefs: true }));
+    writeStateFile(entryPath, yaml.dump(entry, { lineWidth: -1, noRefs: true }));
     res.json({ success: true, entry });
   });
 

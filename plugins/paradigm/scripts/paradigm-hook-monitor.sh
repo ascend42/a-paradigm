@@ -81,6 +81,8 @@ _pm_count() {
 _pm_sections_flush() {
   [ -n "$_PM_SECS$_PM_SEC" ] || return 0
   _pm_sf="${_PM_RING%/*}/stop-timing.jsonl"
+  # The ring's folder was accepted by _pm_learn_ok (machine home); neither it nor this file may be a link.
+  if [ -L "${_PM_RING%/*}" ] || [ -L "$_pm_sf" ]; then _PM_SECS=; _PM_SEC=; return 0; fi
   _pm_inflight=
   if [ -n "$_PM_SEC" ]; then
     _PM_SECS="$_PM_SECS${_PM_SECS:+,}\"$_PM_SEC\":$(( _pm_t - _PM_SEC_T ))"
@@ -117,7 +119,10 @@ _pm_begin() {
     command -v _pm_learn_skip >/dev/null 2>&1 && _pm_learn_skip hook-timings "$_pm_mroot" 2>/dev/null
     return 0
   }
-  mkdir -p "${_PM_RING%/*}" 2>/dev/null || { _PM_RING=; return 0; }
+  # _pm_learn_path answers only a path _pm_learn_ok accepts: the machine home, never the project (H1).
+  [ -L "${_PM_RING%/*}" ] && { _PM_RING=; return 0; }
+  [ -d "${_PM_RING%/*}" ] || mkdir -p "${_PM_RING%/*}" 2>/dev/null || { _PM_RING=; return 0; }
+  if [ -L "${_PM_RING%/*}" ] || [ -L "$_PM_RING" ]; then _PM_RING=; return 0; fi
   _PM_OUTCOME=
   _pm_now
   _PM_T0=$_pm_t

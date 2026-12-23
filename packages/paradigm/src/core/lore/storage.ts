@@ -26,6 +26,7 @@ import {
   migrateLegacyEntries as migrateLegacy,
   planLegacyMigration,
   readLoreEntriesWithLegacy,
+  oneLine,
 } from '../../../../paradigm-mcp/src/utils/lore-legacy.js';
 import {
   loadPrivateLoreEntries,
@@ -38,6 +39,7 @@ import {
   type LoreHome,
   type PrivateLoreEntry,
 } from '../../../../paradigm-mcp/src/utils/lore-home.js';
+import { safeRemoveDir } from '../../../../paradigm-mcp/src/utils/safe-write.js';
 
 const LORE_DIR = '.paradigm/lore';
 const ENTRIES_DIR = 'entries';
@@ -381,7 +383,7 @@ export async function rebuildTimeline(rootDir: string): Promise<void> {
   if (fs.existsSync(configPath)) {
     try {
       const config = yaml.load(fs.readFileSync(configPath, 'utf8')) as Record<string, unknown>;
-      project = (config.project as string) || (config.name as string) || 'unknown';
+      project = oneLine(config.project) || oneLine(config.name) || 'unknown';
     } catch {
       // Use default
     }
@@ -569,7 +571,7 @@ export async function deleteLoreEntry(rootDir: string, entryId: string): Promise
   const dateDir = path.dirname(entryPath);
   const remaining = fs.readdirSync(dateDir).filter(isLoreFile);
   if (remaining.length === 0) {
-    fs.rmdirSync(dateDir);
+    safeRemoveDir(dateDir, { emptyOnly: true });
   }
 
   await rebuildTimeline(rootDir);

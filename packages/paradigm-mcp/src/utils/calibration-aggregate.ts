@@ -16,9 +16,9 @@
  * pooled silently.
  */
 
-import * as fs from 'fs';
 import * as path from 'path';
 import { homeOf, pathFor, readLearningHomeConfig, readLearningRows, type LearningHome } from './learning-stores.js';
+import { safeMkdirAt, writeStateFile } from './safe-write.js';
 
 /** Minimum samples per (archetype, taskType) group before a band is learned. */
 export const MIN_SAMPLES = 8;
@@ -176,13 +176,13 @@ export function rebuildLearnedTable(rootDir: string): {
     const { table, groups } = aggregateActuals(lines);
 
     const learnedFile = learnedTablePath(rootDir, home);
-    fs.mkdirSync(path.dirname(learnedFile), { recursive: true });
+    safeMkdirAt(path.dirname(learnedFile));
     // A table learned from the legacy population is a labelled cold-start
     // prior, not fact (S2): `meta` tells the planner so.
     const written = population === 'legacy-repo'
       ? { meta: { population, legacyPrior: true }, ...table }
       : table;
-    fs.writeFileSync(learnedFile, JSON.stringify(written, null, 2) + '\n', 'utf8');
+    writeStateFile(learnedFile, JSON.stringify(written, null, 2) + '\n');
 
     return {
       table,

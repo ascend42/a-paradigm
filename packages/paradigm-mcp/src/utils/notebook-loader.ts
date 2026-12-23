@@ -27,6 +27,7 @@ import { DEFAULT_PRIOR, hasExternalOrigin, isExternalEntry, normalizeConcept, pr
 import { certEvidenceState } from '@a-company/premise-core';
 import { readClassroomCertifications } from './field-failures.js';
 import { log } from './mcp-logger.js';
+import { safeMkdirAt } from './safe-write.js';
 
 // Defined in notebook-rank.ts (a leaf module); re-exported so callers keep importing them from here.
 export { DEFAULT_PRIOR, normalizeConcept };
@@ -515,7 +516,7 @@ export function addNotebookEntry(
   }
 
   if (!fs.existsSync(dir)) {
-    fs.mkdirSync(dir, { recursive: true });
+    safeMkdirAt(dir);
   }
 
   // Collision guard (T-2026-06-25-012): the base id is concept-derived, so two

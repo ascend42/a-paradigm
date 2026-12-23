@@ -15,6 +15,7 @@ import { execFileSync } from 'child_process';
 import * as yaml from 'js-yaml';
 import { canonicalizeToolRef } from './tool-family.js';
 import { stampProvenance } from './provenance.js';
+import { removeStateFile, safeMkdirAt, writeStateFile } from './safe-write.js';
 import seedHabitsData from './seed-habits.json' with { type: 'json' };
 
 // ═══════════════════════════════════════════════════════════════════
@@ -448,13 +449,13 @@ export function saveHabit(rootDir: string, habit: HabitDefinition, scope: 'proje
     : path.join(rootDir, '.paradigm', 'habits');
 
   if (!fs.existsSync(baseDir)) {
-    fs.mkdirSync(baseDir, { recursive: true });
+    safeMkdirAt(baseDir);
   }
 
   stampProvenance(habit, 'habit');
   const filePath = path.join(baseDir, `${habit.id}.habit`);
   const content = yaml.dump(habit, { lineWidth: 120, noRefs: true });
-  fs.writeFileSync(filePath, content, 'utf8');
+  writeStateFile(filePath, content);
 
   // Invalidate cache so next load picks up the change
   invalidateHabitsCache(rootDir);
@@ -470,7 +471,7 @@ export function removeHabit(rootDir: string, id: string): { removed: boolean; re
   // Check project habits dir
   const projectPath = path.join(rootDir, '.paradigm', 'habits', `${id}.habit`);
   if (fs.existsSync(projectPath)) {
-    fs.unlinkSync(projectPath);
+    removeStateFile(projectPath);
     invalidateHabitsCache(rootDir);
     return { removed: true };
   }
@@ -479,7 +480,7 @@ export function removeHabit(rootDir: string, id: string): { removed: boolean; re
   const home = process.env.HOME || process.env.USERPROFILE || '~';
   const globalPath = path.join(home, '.paradigm', 'habits', `${id}.habit`);
   if (fs.existsSync(globalPath)) {
-    fs.unlinkSync(globalPath);
+    removeStateFile(globalPath);
     invalidateHabitsCache(rootDir);
     return { removed: true };
   }

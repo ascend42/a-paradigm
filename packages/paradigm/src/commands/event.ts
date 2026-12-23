@@ -9,8 +9,8 @@
  *   paradigm event emit --type compliance-violation --source stop-hook --severity error --context "Missing .purpose"
  */
 
-import * as fs from 'fs';
 import * as path from 'path';
+import { appendStateFile, safeMkdirAt } from '../../../paradigm-mcp/src/utils/safe-write.js';
 
 export interface EventEmitOptions {
   type: string;
@@ -41,8 +41,8 @@ export async function eventEmitCommand(options: EventEmitOptions) {
   };
 
   try {
-    fs.mkdirSync(eventsDir, { recursive: true });
-    fs.appendFileSync(streamFile, JSON.stringify(event) + '\n', 'utf8');
+    safeMkdirAt(eventsDir);
+    appendStateFile(streamFile, JSON.stringify(event) + '\n');
   } catch {
     // Fire-and-forget — failure is non-fatal for hooks
   }

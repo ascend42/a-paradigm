@@ -1,585 +1,110 @@
 {
-  "_about": "Every raw fs.writeFileSync / fs.appendFileSync call left in packages/paradigm-mcp/src and packages/paradigm/src (tests excluded), by file: how many, and why it is not the link-refusing writer (utils/safe-write.ts: atomicWrite, safeAppend, writeStateFile, appendStateFile). raw-write-lint.test.ts fails when a file not listed here gains one, or a listed file gains more than its count. Lower a count when you convert a call; never raise one without saying why here.",
+  "_about": "Every raw write, append, mkdir, rename, copy or delete call left in packages/paradigm-mcp/src and packages/paradigm/src (tests excluded; utils/safe-write.ts is the writer and is exempt by name), per file: how many, which of the three classes, and why, from reading that file's write sites. Classes: `home` (the target is outside any path a repository controls; the row says which home), `person-command` (a command a person runs whose plain purpose is to write those files; the row names it), `test-helper`. Anything else goes through utils/safe-write.ts. raw-write-lint.test.ts fails when a file not listed here gains a call, when a listed file holds more or fewer than its count, or when a row has another class. Convert a call, then lower the count or delete the row; never add a row for a path a hook, SessionStart, the CLI preAction, reindex, doctor, compliance-check, migrate --refresh-status, an internal verb or the MCP server can reach.",
   "files": {
-    "paradigm-mcp/src/tools/captain.ts": {
+    "paradigm-mcp/src/utils/brain/atomic.ts": {
       "count": 4,
-      "class": "left",
-      "why": "MCP writer of a file under <root>/.paradigm or the user home; NOT converted in this pass (remaining work, C)"
+      "class": "home",
+      "why": "brain home: every target is under ~/.paradigm/brains/<root hash> in the user home (or $PARADIGM_BRAIN_HOME), built by brainDir/brainFile from a validated hash and fixed file names; no path under a project root. atomicWriteFile: mkdir 0700, temp file opened \"w\" 0600, fsync, rename; callers pass brainFile paths checked by assertBrainWritePath."
     },
-    "paradigm-mcp/src/tools/enforcement.ts": {
+    "paradigm-mcp/src/utils/brain/config.ts": {
       "count": 2,
-      "class": "left",
-      "why": "MCP writer of a file under <root>/.paradigm or the user home; NOT converted in this pass (remaining work, C)"
+      "class": "home",
+      "why": "brain home: every target is under ~/.paradigm/brains/<root hash> in the user home (or $PARADIGM_BRAIN_HOME), built by brainDir/brainFile from a validated hash and fixed file names; no path under a project root. The config hash file is renamed into place and the configTampered marker removed, both by brainFile names."
     },
-    "paradigm-mcp/src/tools/graph.ts": {
-      "count": 1,
-      "class": "left",
-      "why": "MCP writer of a file under <root>/.paradigm or the user home; NOT converted in this pass (remaining work, C)"
-    },
-    "paradigm-mcp/src/tools/habits.ts": {
-      "count": 1,
-      "class": "left",
-      "why": "MCP writer of a file under <root>/.paradigm or the user home; NOT converted in this pass (remaining work, C)"
-    },
-    "paradigm-mcp/src/tools/orchestration.ts": {
-      "count": 2,
-      "class": "left",
-      "why": "MCP writer of a file under <root>/.paradigm or the user home; NOT converted in this pass (remaining work, C)"
-    },
-    "paradigm-mcp/src/tools/pipeline.ts": {
-      "count": 2,
-      "class": "left",
-      "why": "MCP writer of a file under <root>/.paradigm or the user home; NOT converted in this pass (remaining work, C)"
-    },
-    "paradigm-mcp/src/tools/pm.ts": {
-      "count": 1,
-      "class": "left",
-      "why": "MCP writer of a file under <root>/.paradigm or the user home; NOT converted in this pass (remaining work, C)"
-    },
-    "paradigm-mcp/src/tools/tags.ts": {
-      "count": 1,
-      "class": "left",
-      "why": "MCP writer of a file under <root>/.paradigm or the user home; NOT converted in this pass (remaining work, C)"
-    },
-    "paradigm-mcp/src/utils/agent-loader.ts": {
-      "count": 2,
-      "class": "left",
-      "why": "MCP writer of a file under <root>/.paradigm or the user home; NOT converted in this pass (remaining work, C)"
-    },
-    "paradigm-mcp/src/utils/agent-state.ts": {
-      "count": 2,
-      "class": "left",
-      "why": "MCP writer of a file under <root>/.paradigm or the user home; NOT converted in this pass (remaining work, C)"
-    },
-    "paradigm-mcp/src/utils/arch-loader.ts": {
-      "count": 1,
-      "class": "left",
-      "why": "MCP writer of a file under <root>/.paradigm or the user home; NOT converted in this pass (remaining work, C)"
-    },
-    "paradigm-mcp/src/utils/aspect-graph.ts": {
-      "count": 1,
-      "class": "left",
-      "why": "MCP writer of a file under <root>/.paradigm or the user home; NOT converted in this pass (remaining work, C)"
+    "paradigm-mcp/src/utils/brain/declared.ts": {
+      "count": 3,
+      "class": "home",
+      "why": "brain home: every target is under ~/.paradigm/brains/<root hash> in the user home (or $PARADIGM_BRAIN_HOME), built by brainDir/brainFile from a validated hash and fixed file names; no path under a project root. saveDeclared copies declared.yaml to backups/ beside it (both paths through assertBrainWritePath) and prunes old backups by name."
     },
     "paradigm-mcp/src/utils/brain/egress.ts": {
-      "count": 1,
-      "class": "left",
-      "why": "brain store under the brain home (PARADIGM_BRAIN_HOME), outside any repository; not converted in this pass"
+      "count": 2,
+      "class": "home",
+      "why": "brain home: every target is under ~/.paradigm/brains/<root hash> in the user home (or $PARADIGM_BRAIN_HOME), built by brainDir/brainFile from a validated hash and fixed file names; no path under a project root. The egress log: mkdir 0700 and one append, mode 0600."
     },
     "paradigm-mcp/src/utils/brain/leak-probe.ts": {
-      "count": 1,
-      "class": "left",
-      "why": "brain store under the brain home (PARADIGM_BRAIN_HOME), outside any repository; not converted in this pass"
+      "count": 2,
+      "class": "test-helper",
+      "why": "createLeakProbeCorpus writes a fixture tree (fake secrets, private and gated files) into a temp root the caller made; imported only by brain-leak-probe.test.ts and brain.test.ts."
+    },
+    "paradigm-mcp/src/utils/brain/purge.ts": {
+      "count": 5,
+      "class": "home",
+      "why": "brain home: every target is under ~/.paradigm/brains/<root hash> in the user home (or $PARADIGM_BRAIN_HOME), built by brainDir/brainFile from a validated hash and fixed file names; no path under a project root. purgeBrain removes the brain folder: it unlinks files and links itself (lstat, never followed), archives the egress log under ~/.paradigm/brains/.purged, then removes the folder."
     },
     "paradigm-mcp/src/utils/brain/suggest.ts": {
-      "count": 1,
-      "class": "left",
-      "why": "brain store under the brain home (PARADIGM_BRAIN_HOME), outside any repository; not converted in this pass"
-    },
-    "paradigm-mcp/src/utils/brief-start.ts": {
-      "count": 4,
-      "class": "left",
-      "why": "MCP writer of a file under <root>/.paradigm or the user home; NOT converted in this pass (remaining work, C)"
-    },
-    "paradigm-mcp/src/utils/calibration-aggregate.ts": {
-      "count": 1,
-      "class": "left",
-      "why": "MCP writer of a file under <root>/.paradigm or the user home; NOT converted in this pass (remaining work, C)"
-    },
-    "paradigm-mcp/src/utils/conductor-loader.ts": {
-      "count": 1,
-      "class": "left",
-      "why": "MCP writer of a file under <root>/.paradigm or the user home; NOT converted in this pass (remaining work, C)"
-    },
-    "paradigm-mcp/src/utils/decision-loader.ts": {
       "count": 2,
-      "class": "left",
-      "why": "MCP writer of a file under <root>/.paradigm or the user home; NOT converted in this pass (remaining work, C)"
+      "class": "home",
+      "why": "brain home: every target is under ~/.paradigm/brains/<root hash> in the user home (or $PARADIGM_BRAIN_HOME), built by brainDir/brainFile from a validated hash and fixed file names; no path under a project root. The suggestion log: mkdir 0700 and one append, mode 0600."
     },
-    "paradigm-mcp/src/utils/field-failures.ts": {
-      "count": 1,
-      "class": "left",
-      "why": "MCP writer of a file under <root>/.paradigm or the user home; NOT converted in this pass (remaining work, C)"
-    },
-    "paradigm-mcp/src/utils/global-store.ts": {
-      "count": 5,
-      "class": "left",
-      "why": "MCP writer of a file under <root>/.paradigm or the user home; NOT converted in this pass (remaining work, C)"
-    },
-    "paradigm-mcp/src/utils/habits-loader.ts": {
-      "count": 1,
-      "class": "left",
-      "why": "MCP writer of a file under <root>/.paradigm or the user home; NOT converted in this pass (remaining work, C)"
-    },
-    "paradigm-mcp/src/utils/history-git.ts": {
+    "paradigm/src/commands/conductor.ts": {
       "count": 2,
-      "class": "left",
-      "why": "MCP writer of a file under <root>/.paradigm or the user home; NOT converted in this pass (remaining work, C)"
-    },
-    "paradigm-mcp/src/utils/history-loader.ts": {
-      "count": 1,
-      "class": "left",
-      "why": "MCP writer of a file under <root>/.paradigm or the user home; NOT converted in this pass (remaining work, C)"
-    },
-    "paradigm-mcp/src/utils/loop-files.ts": {
-      "count": 1,
-      "class": "left",
-      "why": "MCP writer of a file under <root>/.paradigm or the user home; NOT converted in this pass (remaining work, C)"
-    },
-    "paradigm-mcp/src/utils/lore-legacy.ts": {
-      "count": 1,
-      "class": "left",
-      "why": "MCP writer of a file under <root>/.paradigm or the user home; NOT converted in this pass (remaining work, C)"
-    },
-    "paradigm-mcp/src/utils/lore-loader.ts": {
-      "count": 5,
-      "class": "left",
-      "why": "MCP writer of a file under <root>/.paradigm or the user home; NOT converted in this pass (remaining work, C)"
-    },
-    "paradigm-mcp/src/utils/note-index.ts": {
-      "count": 1,
-      "class": "left",
-      "why": "MCP writer of a file under <root>/.paradigm or the user home; NOT converted in this pass (remaining work, C)"
-    },
-    "paradigm-mcp/src/utils/note-use.ts": {
-      "count": 2,
-      "class": "left",
-      "why": "MCP writer of a file under <root>/.paradigm or the user home; NOT converted in this pass (remaining work, C)"
-    },
-    "paradigm-mcp/src/utils/personas-loader.ts": {
-      "count": 2,
-      "class": "left",
-      "why": "MCP writer of a file under <root>/.paradigm or the user home; NOT converted in this pass (remaining work, C)"
-    },
-    "paradigm-mcp/src/utils/plugin-update-checker.ts": {
-      "count": 1,
-      "class": "left",
-      "why": "MCP writer of a file under <root>/.paradigm or the user home; NOT converted in this pass (remaining work, C)"
-    },
-    "paradigm-mcp/src/utils/portal-writer.ts": {
-      "count": 1,
-      "class": "left",
-      "why": "MCP writer of a file under <root>/.paradigm or the user home; NOT converted in this pass (remaining work, C)"
-    },
-    "paradigm-mcp/src/utils/protocol-loader.ts": {
-      "count": 2,
-      "class": "left",
-      "why": "MCP writer of a file under <root>/.paradigm or the user home; NOT converted in this pass (remaining work, C)"
-    },
-    "paradigm-mcp/src/utils/purpose-writer.ts": {
-      "count": 1,
-      "class": "left",
-      "why": "MCP writer of a file under <root>/.paradigm or the user home; NOT converted in this pass (remaining work, C)"
-    },
-    "paradigm-mcp/src/utils/receipt-claims.ts": {
-      "count": 2,
-      "class": "left",
-      "why": "MCP writer of a file under <root>/.paradigm or the user home; NOT converted in this pass (remaining work, C)"
-    },
-    "paradigm-mcp/src/utils/receipt.ts": {
-      "count": 5,
-      "class": "left",
-      "why": "MCP writer of a file under <root>/.paradigm or the user home; NOT converted in this pass (remaining work, C)"
-    },
-    "paradigm-mcp/src/utils/rune-promotion.ts": {
-      "count": 1,
-      "class": "left",
-      "why": "MCP writer of a file under <root>/.paradigm or the user home; NOT converted in this pass (remaining work, C)"
-    },
-    "paradigm-mcp/src/utils/safe-write.ts": {
-      "count": 1,
-      "class": "writer",
-      "why": "the link-refusing writer itself (its temp file is made with wx)"
-    },
-    "paradigm-mcp/src/utils/scenario-loader.ts": {
-      "count": 2,
-      "class": "left",
-      "why": "MCP writer of a file under <root>/.paradigm or the user home; NOT converted in this pass (remaining work, C)"
-    },
-    "paradigm-mcp/src/utils/session-state.ts": {
-      "count": 1,
-      "class": "machine-home",
-      "why": "the sweep mark in the machine home sessions folder"
-    },
-    "paradigm-mcp/src/utils/skill-loader.ts": {
-      "count": 2,
-      "class": "left",
-      "why": "MCP writer of a file under <root>/.paradigm or the user home; NOT converted in this pass (remaining work, C)"
-    },
-    "paradigm-mcp/src/utils/skill-projector.ts": {
-      "count": 3,
-      "class": "left",
-      "why": "MCP writer of a file under <root>/.paradigm or the user home; NOT converted in this pass (remaining work, C)"
-    },
-    "paradigm-mcp/src/utils/skill-usage.ts": {
-      "count": 2,
-      "class": "left",
-      "why": "MCP writer of a file under <root>/.paradigm or the user home; NOT converted in this pass (remaining work, C)"
-    },
-    "paradigm-mcp/src/utils/syllabus-loader.ts": {
-      "count": 1,
-      "class": "left",
-      "why": "MCP writer of a file under <root>/.paradigm or the user home; NOT converted in this pass (remaining work, C)"
-    },
-    "paradigm-mcp/src/utils/symphony-loader.ts": {
-      "count": 14,
-      "class": "left",
-      "why": "MCP writer of a file under <root>/.paradigm or the user home; NOT converted in this pass (remaining work, C)"
-    },
-    "paradigm-mcp/src/utils/symphony-peers.ts": {
-      "count": 1,
-      "class": "left",
-      "why": "MCP writer of a file under <root>/.paradigm or the user home; NOT converted in this pass (remaining work, C)"
-    },
-    "paradigm-mcp/src/utils/task-loader.ts": {
-      "count": 3,
-      "class": "left",
-      "why": "MCP writer of a file under <root>/.paradigm or the user home; NOT converted in this pass (remaining work, C)"
-    },
-    "paradigm-mcp/src/utils/unique-record.ts": {
-      "count": 1,
-      "class": "left",
-      "why": "MCP writer of a file under <root>/.paradigm or the user home; NOT converted in this pass (remaining work, C)"
-    },
-    "paradigm-mcp/src/utils/wisdom-loader.ts": {
-      "count": 2,
-      "class": "left",
-      "why": "MCP writer of a file under <root>/.paradigm or the user home; NOT converted in this pass (remaining work, C)"
-    },
-    "paradigm-mcp/src/utils/write-and-confirm.ts": {
-      "count": 2,
-      "class": "left",
-      "why": "MCP writer of a file under <root>/.paradigm or the user home; NOT converted in this pass (remaining work, C)"
-    },
-    "paradigm/src/commands/agent/index.ts": {
-      "count": 2,
-      "class": "left",
-      "why": "CLI or core writer run by a person or the platform server; NOT converted in this pass (remaining work, C)"
-    },
-    "paradigm/src/commands/agent/roster.ts": {
-      "count": 1,
-      "class": "left",
-      "why": "CLI or core writer run by a person or the platform server; NOT converted in this pass (remaining work, C)"
-    },
-    "paradigm/src/commands/beacon.ts": {
-      "count": 1,
-      "class": "left",
-      "why": "CLI or core writer run by a person or the platform server; NOT converted in this pass (remaining work, C)"
-    },
-    "paradigm/src/commands/constellation.ts": {
-      "count": 1,
-      "class": "left",
-      "why": "CLI or core writer run by a person or the platform server; NOT converted in this pass (remaining work, C)"
+      "class": "home",
+      "why": "user home: `paradigm conductor --install` downloads the Conductor binary to the fixed path ~/.paradigm/conductor/bin/conductor (INSTALLED_BINARY) through a write stream and unlinks the partial file on error; no path under a project root."
     },
     "paradigm/src/commands/docs/build.ts": {
-      "count": 5,
-      "class": "left",
-      "why": "CLI command a person runs to install or generate project files (CLAUDE.md, .claude/, .git/hooks, docs); a linked instruction file is a supported layout, so these keep plain writes; not reviewed one by one"
+      "count": 10,
+      "class": "person-command",
+      "why": "`paradigm docs build`: writes the static docs site (data JSON, pages, copied UI assets) into the output folder the person names with --output or docs config (default .paradigm/docs-site). Run by a person only; no hook, reindex or MCP tool calls buildDocsSite."
     },
     "paradigm/src/commands/docs/scaffold.ts": {
       "count": 1,
-      "class": "left",
-      "why": "CLI command a person runs to install or generate project files (CLAUDE.md, .claude/, .git/hooks, docs); a linked instruction file is a supported layout, so these keep plain writes; not reviewed one by one"
-    },
-    "paradigm/src/commands/drift.ts": {
-      "count": 2,
-      "class": "left",
-      "why": "CLI or core writer run by a person or the platform server; NOT converted in this pass (remaining work, C)"
-    },
-    "paradigm/src/commands/echo.ts": {
-      "count": 1,
-      "class": "left",
-      "why": "CLI or core writer run by a person or the platform server; NOT converted in this pass (remaining work, C)"
-    },
-    "paradigm/src/commands/event.ts": {
-      "count": 1,
-      "class": "left",
-      "why": "CLI or core writer run by a person or the platform server; NOT converted in this pass (remaining work, C)"
-    },
-    "paradigm/src/commands/flow.ts": {
-      "count": 1,
-      "class": "left",
-      "why": "CLI or core writer run by a person or the platform server; NOT converted in this pass (remaining work, C)"
-    },
-    "paradigm/src/commands/graph.ts": {
-      "count": 1,
-      "class": "left",
-      "why": "CLI or core writer run by a person or the platform server; NOT converted in this pass (remaining work, C)"
-    },
-    "paradigm/src/commands/habits/index.ts": {
-      "count": 3,
-      "class": "left",
-      "why": "CLI or core writer run by a person or the platform server; NOT converted in this pass (remaining work, C)"
-    },
-    "paradigm/src/commands/history/index.ts": {
-      "count": 2,
-      "class": "left",
-      "why": "CLI or core writer run by a person or the platform server; NOT converted in this pass (remaining work, C)"
+      "class": "person-command",
+      "why": "`paradigm docs scaffold`: writes an index.md stub into each docs folder that lacks one, on the person's request. Not reached by a hook or reindex."
     },
     "paradigm/src/commands/hooks/index.ts": {
-      "count": 11,
-      "class": "left",
-      "why": "CLI command a person runs to install or generate project files (CLAUDE.md, .claude/, .git/hooks, docs); a linked instruction file is a supported layout, so these keep plain writes; not reviewed one by one"
+      "count": 21,
+      "class": "person-command",
+      "why": "`paradigm hooks install` / `paradigm hooks uninstall` (also run by `paradigm shift` and `paradigm init`): writes and removes the hook scripts in .claude/hooks, .cursor/hooks and .git/hooks, their .bak copies, .claude/settings.json and .cursor/hooks.json, and a temp folder for the script syntax check. Every write site is behind the install or uninstall action (dry-run aware); the read-only exports doctor uses write nothing."
     },
     "paradigm/src/commands/init.ts": {
-      "count": 9,
-      "class": "left",
-      "why": "CLI command a person runs to install or generate project files (CLAUDE.md, .claude/, .git/hooks, docs); a linked instruction file is a supported layout, so these keep plain writes; not reviewed one by one"
-    },
-    "paradigm/src/commands/lint.ts": {
-      "count": 4,
-      "class": "left",
-      "why": "CLI or core writer run by a person or the platform server; NOT converted in this pass (remaining work, C)"
+      "count": 16,
+      "class": "person-command",
+      "why": "`paradigm init`: creates .paradigm/ (config.yaml, specs, docs, tasks, lore, fixtures.yaml), the root .premise and .purpose, copies the bundled templates, and writes the migration report. It removes a legacy .paradigm that is a FILE only with --force. Run by a person only."
     },
     "paradigm/src/commands/mcp/setup.ts": {
-      "count": 3,
-      "class": "left",
-      "why": "CLI command a person runs to install or generate project files (CLAUDE.md, .claude/, .git/hooks, docs); a linked instruction file is a supported layout, so these keep plain writes; not reviewed one by one"
+      "count": 4,
+      "class": "person-command",
+      "why": "`paradigm mcp setup`: writes the MCP client config the person chose (.mcp.json, .cursor/mcp.json, the Claude Desktop or VS Code config in the user home) and appends .mcp.json to .gitignore. Run by a person only."
     },
     "paradigm/src/commands/mcp/switch.ts": {
       "count": 1,
-      "class": "left",
-      "why": "CLI command a person runs to install or generate project files (CLAUDE.md, .claude/, .git/hooks, docs); a linked instruction file is a supported layout, so these keep plain writes; not reviewed one by one"
-    },
-    "paradigm/src/commands/memory/index.ts": {
-      "count": 6,
-      "class": "left",
-      "why": "CLI or core writer run by a person or the platform server; NOT converted in this pass (remaining work, C)"
-    },
-    "paradigm/src/commands/migrate-decisions.ts": {
-      "count": 3,
-      "class": "left",
-      "why": "CLI or core writer run by a person or the platform server; NOT converted in this pass (remaining work, C)"
-    },
-    "paradigm/src/commands/migrate-learning-scopes.ts": {
-      "count": 3,
-      "class": "left",
-      "why": "CLI or core writer run by a person or the platform server; NOT converted in this pass (remaining work, C)"
-    },
-    "paradigm/src/commands/migrate-learning-stores.ts": {
-      "count": 3,
-      "class": "left",
-      "why": "CLI or core writer run by a person or the platform server; NOT converted in this pass (remaining work, C)"
-    },
-    "paradigm/src/commands/migrate/legacy-tool-names.ts": {
-      "count": 1,
-      "class": "left",
-      "why": "CLI or core writer run by a person or the platform server; NOT converted in this pass (remaining work, C)"
-    },
-    "paradigm/src/commands/migrate/migrations.ts": {
-      "count": 3,
-      "class": "left",
-      "why": "CLI or core writer run by a person or the platform server; NOT converted in this pass (remaining work, C)"
-    },
-    "paradigm/src/commands/migrate/safe-fs.ts": {
-      "count": 1,
-      "class": "writer",
-      "why": "the link-refusing writer itself (its temp file is made with wx)"
-    },
-    "paradigm/src/commands/portal/watch.ts": {
-      "count": 2,
-      "class": "left",
-      "why": "CLI or core writer run by a person or the platform server; NOT converted in this pass (remaining work, C)"
-    },
-    "paradigm/src/commands/premise/snapshot.ts": {
-      "count": 1,
-      "class": "left",
-      "why": "CLI or core writer run by a person or the platform server; NOT converted in this pass (remaining work, C)"
-    },
-    "paradigm/src/commands/refactor/run.ts": {
-      "count": 1,
-      "class": "left",
-      "why": "CLI or core writer run by a person or the platform server; NOT converted in this pass (remaining work, C)"
-    },
-    "paradigm/src/commands/scan/auto.ts": {
-      "count": 2,
-      "class": "left",
-      "why": "CLI or core writer run by a person or the platform server; NOT converted in this pass (remaining work, C)"
-    },
-    "paradigm/src/commands/scan/index.ts": {
-      "count": 3,
-      "class": "left",
-      "why": "CLI or core writer run by a person or the platform server; NOT converted in this pass (remaining work, C)"
-    },
-    "paradigm/src/commands/scan/navigator.ts": {
-      "count": 1,
-      "class": "left",
-      "why": "CLI or core writer run by a person or the platform server; NOT converted in this pass (remaining work, C)"
+      "class": "person-command",
+      "why": "`paradigm mcp switch`: rewrites the same MCP client config file `paradigm mcp setup` wrote, to point at another server build. Run by a person only."
     },
     "paradigm/src/commands/setup.ts": {
       "count": 4,
-      "class": "left",
-      "why": "CLI command a person runs to install or generate project files (CLAUDE.md, .claude/, .git/hooks, docs); a linked instruction file is a supported layout, so these keep plain writes; not reviewed one by one"
+      "class": "person-command",
+      "why": "`paradigm setup`: the guided first run; writes .paradigm/config.yaml, .premise, .purpose and portal.yaml when they are missing. Run by a person only."
+    },
+    "paradigm/src/commands/shift-files.ts": {
+      "count": 3,
+      "class": "person-command",
+      "why": "`paradigm shift`: ensureGuaranteedFiles makes the folders and default files a shifted project always has (from a fixed list of relative paths). Called only by shift.ts."
     },
     "paradigm/src/commands/shift.ts": {
-      "count": 13,
-      "class": "left",
-      "why": "CLI command a person runs to install or generate project files (CLAUDE.md, .claude/, .git/hooks, docs); a linked instruction file is a supported layout, so these keep plain writes; not reviewed one by one"
-    },
-    "paradigm/src/commands/solo.ts": {
-      "count": 1,
-      "class": "left",
-      "why": "CLI or core writer run by a person or the platform server; NOT converted in this pass (remaining work, C)"
-    },
-    "paradigm/src/commands/summary.ts": {
-      "count": 1,
-      "class": "left",
-      "why": "CLI or core writer run by a person or the platform server; NOT converted in this pass (remaining work, C)"
-    },
-    "paradigm/src/commands/sweep/index.ts": {
-      "count": 8,
-      "class": "left",
-      "why": "CLI or core writer run by a person or the platform server; NOT converted in this pass (remaining work, C)"
+      "count": 17,
+      "class": "person-command",
+      "why": "`paradigm shift`: the full setup; writes .paradigm/config.yaml, roster.yaml, portal.yaml, the workspace file, the lore folder and its own skip markers. Run by a person only."
     },
     "paradigm/src/commands/sync-llms.ts": {
       "count": 1,
-      "class": "left",
-      "why": "CLI command a person runs to install or generate project files (CLAUDE.md, .claude/, .git/hooks, docs); a linked instruction file is a supported layout, so these keep plain writes; not reviewed one by one"
-    },
-    "paradigm/src/commands/team/export.ts": {
-      "count": 1,
-      "class": "left",
-      "why": "CLI or core writer run by a person or the platform server; NOT converted in this pass (remaining work, C)"
-    },
-    "paradigm/src/commands/team/loader.ts": {
-      "count": 3,
-      "class": "left",
-      "why": "CLI or core writer run by a person or the platform server; NOT converted in this pass (remaining work, C)"
-    },
-    "paradigm/src/commands/thread.ts": {
-      "count": 4,
-      "class": "left",
-      "why": "CLI or core writer run by a person or the platform server; NOT converted in this pass (remaining work, C)"
-    },
-    "paradigm/src/commands/triage/index.ts": {
-      "count": 1,
-      "class": "left",
-      "why": "CLI or core writer run by a person or the platform server; NOT converted in this pass (remaining work, C)"
-    },
-    "paradigm/src/commands/trial/index.ts": {
-      "count": 2,
-      "class": "left",
-      "why": "CLI or core writer run by a person or the platform server; NOT converted in this pass (remaining work, C)"
-    },
-    "paradigm/src/commands/tutorial/index.ts": {
-      "count": 3,
-      "class": "left",
-      "why": "CLI or core writer run by a person or the platform server; NOT converted in this pass (remaining work, C)"
-    },
-    "paradigm/src/commands/university/init.ts": {
-      "count": 2,
-      "class": "left",
-      "why": "CLI or core writer run by a person or the platform server; NOT converted in this pass (remaining work, C)"
-    },
-    "paradigm/src/commands/university/migrate-plsat.ts": {
-      "count": 5,
-      "class": "left",
-      "why": "CLI or core writer run by a person or the platform server; NOT converted in this pass (remaining work, C)"
-    },
-    "paradigm/src/commands/wisdom/index.ts": {
-      "count": 5,
-      "class": "left",
-      "why": "CLI or core writer run by a person or the platform server; NOT converted in this pass (remaining work, C)"
-    },
-    "paradigm/src/commands/workspace/index.ts": {
-      "count": 1,
-      "class": "left",
-      "why": "CLI or core writer run by a person or the platform server; NOT converted in this pass (remaining work, C)"
-    },
-    "paradigm/src/core/audit-logger.ts": {
-      "count": 1,
-      "class": "left",
-      "why": "CLI or core writer run by a person or the platform server; NOT converted in this pass (remaining work, C)"
-    },
-    "paradigm/src/core/background-orchestrator.ts": {
-      "count": 2,
-      "class": "left",
-      "why": "CLI or core writer run by a person or the platform server; NOT converted in this pass (remaining work, C)"
-    },
-    "paradigm/src/core/enforcement/writer.ts": {
-      "count": 1,
-      "class": "left",
-      "why": "CLI or core writer run by a person or the platform server; NOT converted in this pass (remaining work, C)"
+      "class": "person-command",
+      "why": "`paradigm util sync-llms`: writes llms.txt at the project root (or the --output path) from the Paradigm files. Run by a person only; nothing else imports syncLlmsCommand."
     },
     "paradigm/src/core/ide-adapters/index.ts": {
-      "count": 3,
-      "class": "left",
-      "why": "CLI command a person runs to install or generate project files (CLAUDE.md, .claude/, .git/hooks, docs); a linked instruction file is a supported layout, so these keep plain writes; not reviewed one by one"
-    },
-    "paradigm/src/core/memory/sync.ts": {
-      "count": 1,
-      "class": "left",
-      "why": "CLI or core writer run by a person or the platform server; NOT converted in this pass (remaining work, C)"
-    },
-    "paradigm/src/core/migration-notices.ts": {
-      "count": 1,
-      "class": "left",
-      "why": "CLI or core writer run by a person or the platform server; NOT converted in this pass (remaining work, C)"
-    },
-    "paradigm/src/core/model-discovery.ts": {
-      "count": 2,
-      "class": "left",
-      "why": "CLI or core writer run by a person or the platform server; NOT converted in this pass (remaining work, C)"
-    },
-    "paradigm/src/core/pipeline-utils.ts": {
-      "count": 2,
-      "class": "left",
-      "why": "CLI or core writer run by a person or the platform server; NOT converted in this pass (remaining work, C)"
-    },
-    "paradigm/src/core/provider-registry.ts": {
-      "count": 1,
-      "class": "left",
-      "why": "CLI or core writer run by a person or the platform server; NOT converted in this pass (remaining work, C)"
-    },
-    "paradigm/src/core/providers/claude-code-teams.ts": {
-      "count": 1,
-      "class": "left",
-      "why": "CLI or core writer run by a person or the platform server; NOT converted in this pass (remaining work, C)"
-    },
-    "paradigm/src/core/providers/claude-code.ts": {
-      "count": 1,
-      "class": "left",
-      "why": "CLI or core writer run by a person or the platform server; NOT converted in this pass (remaining work, C)"
-    },
-    "paradigm/src/core/providers/command-consent.ts": {
-      "count": 1,
-      "class": "left",
-      "why": "CLI or core writer run by a person or the platform server; NOT converted in this pass (remaining work, C)"
-    },
-    "paradigm/src/core/providers/manual.ts": {
-      "count": 2,
-      "class": "left",
-      "why": "CLI or core writer run by a person or the platform server; NOT converted in this pass (remaining work, C)"
-    },
-    "paradigm/src/core/routing-backfill.ts": {
-      "count": 1,
-      "class": "left",
-      "why": "CLI or core writer run by a person or the platform server; NOT converted in this pass (remaining work, C)"
-    },
-    "paradigm/src/core/session-markers-gitignore.ts": {
-      "count": 2,
-      "class": "left",
-      "why": "CLI or core writer run by a person or the platform server; NOT converted in this pass (remaining work, C)"
-    },
-    "paradigm/src/lore-server/routes/lore.ts": {
-      "count": 2,
-      "class": "left",
-      "why": "CLI or core writer run by a person or the platform server; NOT converted in this pass (remaining work, C)"
-    },
-    "paradigm/src/platform-server/routes/team.ts": {
-      "count": 1,
-      "class": "left",
-      "why": "CLI or core writer run by a person or the platform server; NOT converted in this pass (remaining work, C)"
+      "count": 13,
+      "class": "person-command",
+      "why": "`paradigm sync` (also run by `paradigm init`, `paradigm shift` and `paradigm watch`): writes the instruction files each IDE reads (CLAUDE.md, AGENTS.md, .cursor/rules, .github/instructions, .windsurfrules), their backups under .paradigm/backups, and removes or renames the stale ones. doctor and summary import only detectIDE/getAdapter, which write nothing."
     },
     "paradigm/src/test-shell-utils.ts": {
-      "count": 3,
+      "count": 13,
       "class": "test-helper",
-      "why": "test fixtures in temp folders"
+      "why": "Helpers for the hook tests: temp bin folders with a stub `paradigm`, a child HOME beside the temp project, and the state lookup file SessionStart would have written. Imported only by tests."
     },
     "paradigm/src/test-utils.ts": {
-      "count": 12,
+      "count": 20,
       "class": "test-helper",
-      "why": "test fixtures in temp folders"
+      "why": "createTestProject / cleanup: builds a throwaway Paradigm project in a temp folder for tests and removes it. Imported only by tests."
     }
   }
 }

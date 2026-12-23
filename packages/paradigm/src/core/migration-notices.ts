@@ -26,6 +26,7 @@ import * as fs from 'fs';
 import * as path from 'path';
 import * as yaml from 'js-yaml';
 import chalk from 'chalk';
+import { atomicWrite, unsafeReason } from '../../../paradigm-mcp/src/utils/safe-write.js';
 
 const MIGRATION_MARKER = '.v6-0-4-migration-acknowledged';
 const SKIPPED_DIRS = new Set([
@@ -160,7 +161,7 @@ export function pendingNotices(projectRoot: string): MigrationNotice[] {
     const paradigmDir = path.join(projectRoot, '.paradigm');
     if (!fs.existsSync(paradigmDir)) return [];
     return MIGRATION_NOTICES.filter((n) => {
-      if (fs.existsSync(path.join(paradigmDir, n.marker))) return false;
+      if (markerState(projectRoot, n) === 'acknowledged') return false;
       try {
         return n.applies(projectRoot);
       } catch {
@@ -185,14 +186,30 @@ export function acknowledgeNotice(projectRoot: string, notice: MigrationNotice):
   const paradigmDir = path.join(projectRoot, '.paradigm');
   if (!fs.existsSync(paradigmDir)) return false;
   try {
-    fs.writeFileSync(
-      path.join(paradigmDir, notice.marker),
-      `Acknowledged at ${new Date().toISOString()}\n`,
-      'utf8'
-    );
+    // Through the link-refusing writer (#safe-write, H2): the CLI's preAction
+    // reaches this for any write command, in whatever folder it is run. A
+    // symbolic link at the marker or at `.paradigm` (dangling or not) is
+    // refused: nothing is created where it points.
+    atomicWrite(projectRoot, `.paradigm/${notice.marker}`, `Acknowledged at ${new Date().toISOString()}\n`);
     return true;
   } catch {
     return false;
+  }
+}
+
+/**
+ * What is at a notice's marker, by `lstat` (never following a link):
+ * `acknowledged` is a regular file; `link` is a symbolic link at the marker or
+ * at `.paradigm` (not an acknowledgement, and never written through);
+ * `absent` is anything else.
+ */
+export function markerState(projectRoot: string, notice: MigrationNotice): 'acknowledged' | 'link' | 'absent' {
+  const why = unsafeReason(projectRoot, `.paradigm/${notice.marker}`);
+  if (why) return 'link';
+  try {
+    return fs.lstatSync(path.join(projectRoot, '.paradigm', notice.marker)).isFile() ? 'acknowledged' : 'absent';
+  } catch {
+    return 'absent';
   }
 }
 
@@ -208,6 +225,8 @@ export interface EmitOptions {
   readOnly: boolean;
   /** Where the notice goes. Default: stderr, so stdout (`--json`) stays clean. */
   write?: (text: string) => void;
+  /** The notices to consider (tests). Default: the pending ones of MIGRATION_NOTICES. */
+  notices?: readonly MigrationNotice[];
 }
 
 /**
@@ -226,10 +245,17 @@ export async function checkAndEmitMigrationNotices(
   try {
     if (noticesSuppressed()) return;
     const write = options.write ?? ((text: string) => { process.stderr.write(text); });
-    for (const notice of pendingNotices(projectRoot)) {
+    const pending = options.notices
+      ? options.notices.filter((n) => fs.existsSync(path.join(projectRoot, '.paradigm')) && markerState(projectRoot, n) !== 'acknowledged')
+      : pendingNotices(projectRoot);
+    for (const notice of pending) {
       if (printedThisProcess.has(notice.id)) continue;
       printedThisProcess.add(notice.id);
-      const footer = options.readOnly
+      // A link where the marker goes: said, and nothing is written (now or by a later command).
+      const linked = markerState(projectRoot, notice) === 'link';
+      const footer = linked
+        ? chalk.dim(`Not recorded as seen: .paradigm/${notice.marker} (or .paradigm) is a symbolic link, and Paradigm does not write through one. Remove the link, or set ${NO_NOTICES_ENV}=1.`)
+        : options.readOnly
         ? chalk.dim(
             `Shown until acknowledged: run \`paradigm notices ack ${notice.id}\` (or any write command). ` +
             `${NO_NOTICES_ENV}=1 hides notices without writing.`

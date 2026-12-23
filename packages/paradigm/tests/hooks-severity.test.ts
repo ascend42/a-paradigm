@@ -9,7 +9,7 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import { spawnSync } from 'child_process';
-import { SH, SHELL_TEST_TIMEOUT, SYS_PATH, WIN, baseEnv, learnPathStubLines, pathValue, recordStateDir, shellPath, tempDir, childHome, childSessionFile, childState } from '../src/test-shell-utils.js';
+import { SH, SHELL_TEST_TIMEOUT, SYS_PATH, WIN, baseEnv, learnPathStubLines, pathValue, recordStateDir, shellPath, tempDir, childHome, childSessionFile, childState, stubStateDir } from '../src/test-shell-utils.js';
 import { legacySessionName } from '../../paradigm-mcp/src/utils/session-state.js';
 import { briefHookLine } from '../../paradigm-mcp/src/utils/brief-index.js';
 
@@ -321,7 +321,7 @@ describe('team gate: first source edit pushes the ledger slice and the team remi
   type SliceMode = 'ok' | 'not-json' | 'fails' | 'truncated' | 'log-line' | 'other-event' | 'hangs';
   function sliceBin(mode: SliceMode = 'ok'): { bin: string; state: string; calls: () => string[]; rows: () => Array<Record<string, unknown>> } {
     const bin = tempDir('paradigm-slice-bin-');
-    const state = tempDir('paradigm-slice-state-');
+    const state = stubStateDir('paradigm-slice-state-');
     dirs.push(bin, state);
     const META = `printf 'ledger-slice-meta slice=full edges=recorded+derived owner=explicit traps=1 checks=2 dropped=3 chars=77 reason=import-edges-not-built\\n'`;
     const answers: Record<SliceMode, string> = {
@@ -1231,7 +1231,7 @@ exit 0
   it('read channel: the paths that say nothing start no process, and a delivery starts only `date`', () => {
     if (WIN) return; // Git Bash needs its own tools on PATH to start at all
     const root = orchProject('fresh');
-    const state = tempDir('paradigm-read-state-');
+    const state = stubStateDir('paradigm-read-state-');
     const trip = tempDir('paradigm-tripwire-');
     dirs.push(state, trip);
     briefIndex(root, { 'src/a.ts': { text: BRIEF_A } }, ['np-1']);
@@ -1285,7 +1285,7 @@ exit 0
   const START_OK = '{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"allow","updatedInput":{"prompt":"task\\n\\n[paradigm brief r-0a1b2c3d for paradigm:builder] STUB","subagent_type":"paradigm:builder"}}}';
   function startBin(mode: StartMode): { bin: string; calls: () => string[]; inputs: () => string[] } {
     const bin = tempDir('paradigm-start-bin-');
-    const state = tempDir('paradigm-start-state-');
+    const state = stubStateDir('paradigm-start-state-');
     dirs.push(bin, state);
     const answers: Record<StartMode, string> = {
       ok: `  printf '%s\\n' '${START_OK}'\n  exit 0`,
@@ -1480,7 +1480,7 @@ exit 0
     return spawnSync(SH, [shellPath(path.join(SCRIPTS, 'claude-code-stop.sh'))], {
       input: JSON.stringify({ cwd, hook_event_name: 'Stop', ...input }),
       cwd,
-      env: { ...baseEnv(), PATH: pathValue([bin, ...SYS_PATH]), HOME: childHome(cwd) },
+      env: { ...baseEnv(), PATH: pathValue([bin, ...SYS_PATH]), HOME: childHome(cwd), PARADIGM_LEARNING_HOME: '' /* this test is about the lookup under HOME: no learning-home override in the child */ },
       encoding: 'utf8',
     });
   }
@@ -1652,7 +1652,7 @@ exit 0
     const r = spawnSync(SH, [shellPath(path.join(SCRIPTS, 'claude-code-stop.sh'))], {
       input: JSON.stringify({ cwd: root, hook_event_name: 'Stop', session_id: 'c1' }),
       cwd: root,
-      env: { ...baseEnv(), PATH: pathValue([bin, ...SYS_PATH]), HOME: childHome(root), CLAUDE_PROJECT_DIR: worktree },
+      env: { ...baseEnv(), PATH: pathValue([bin, ...SYS_PATH]), HOME: childHome(root), CLAUDE_PROJECT_DIR: worktree, PARADIGM_LEARNING_HOME: '' /* this test is about the lookup under HOME: no learning-home override in the child */ },
       encoding: 'utf8',
     });
     expect(r.status, r.stderr).toBe(2);

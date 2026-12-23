@@ -15,6 +15,7 @@ import * as crypto from 'crypto';
 import { gitDiffSinceCommit } from '../../../paradigm-mcp/src/utils/safe-git.js';
 import { resolveInsideRoot } from '../utils/path-containment.js';
 import chalk from 'chalk';
+import { writeStateFile } from '../../../paradigm-mcp/src/utils/safe-write.js';
 
 interface AnchorRow {
   id: number;
@@ -148,7 +149,7 @@ function healPurposeFile(
       : `${anchorFile}:${newStart}-${newEnd}`;
 
     if (!content.includes(oldRef)) return false;
-    fs.writeFileSync(absPath, content.replace(oldRef, newRef), 'utf8');
+    writeStateFile(absPath, content.replace(oldRef, newRef));
     return true;
   } catch {
     return false;
@@ -311,7 +312,7 @@ export async function driftCheckCommand(options: {
 
       // Save DB changes
       const data = db.export();
-      fs.writeFileSync(dbPath, Buffer.from(data));
+      writeStateFile(dbPath, Buffer.from(data));
 
     } finally {
       db.close();

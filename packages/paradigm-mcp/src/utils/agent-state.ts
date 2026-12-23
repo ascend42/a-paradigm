@@ -13,6 +13,7 @@ import * as fs from 'fs';
 import * as path from 'path';
 import * as os from 'os';
 import * as yaml from 'js-yaml';
+import { safeMkdirAt, writeStateFile } from './safe-write.js';
 
 // ────────────────────────────────────────────────────────
 // Types
@@ -88,11 +89,11 @@ export function loadAgentState(agentId: string, rootDir: string): AgentProjectSt
 export function saveAgentState(agentId: string, rootDir: string, state: AgentProjectState): void {
   const stateDir = path.join(rootDir, PROJECT_STATE_DIR);
   if (!fs.existsSync(stateDir)) {
-    fs.mkdirSync(stateDir, { recursive: true });
+    safeMkdirAt(stateDir);
   }
 
   const statePath = path.join(stateDir, `${agentId}.yaml`);
-  fs.writeFileSync(statePath, yaml.dump(state, { lineWidth: 120, noRefs: true, sortKeys: false }), 'utf8');
+  writeStateFile(statePath, yaml.dump(state, { lineWidth: 120, noRefs: true, sortKeys: false }));
 }
 
 /**
@@ -205,7 +206,7 @@ export function loadGlobalAgentState(agentId: string): GlobalAgentState | null {
 export function updateGlobalAgentState(agentId: string, projectName: string): void {
   const stateDir = path.join(globalAgentsDir(), agentId);
   if (!fs.existsSync(stateDir)) {
-    fs.mkdirSync(stateDir, { recursive: true });
+    safeMkdirAt(stateDir);
   }
 
   const statePath = path.join(stateDir, 'state.yaml');
@@ -232,7 +233,7 @@ export function updateGlobalAgentState(agentId: string, projectName: string): vo
     projectHistory: history,
   };
 
-  fs.writeFileSync(statePath, yaml.dump(state, { lineWidth: 120, noRefs: true, sortKeys: false }), 'utf8');
+  writeStateFile(statePath, yaml.dump(state, { lineWidth: 120, noRefs: true, sortKeys: false }));
 }
 
 /**

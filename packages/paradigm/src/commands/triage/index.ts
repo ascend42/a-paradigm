@@ -511,6 +511,7 @@ export async function triagePatternsSeedCommand(): Promise<void> {
 // ═══════════════════════════════════════════════════════════════════
 
 import * as fs from 'fs';
+import { writeStateFile } from '../../../../paradigm-mcp/src/utils/safe-write.js';
 
 export async function triageExportCommand(
   type: 'patterns' | 'backup',
@@ -532,7 +533,7 @@ export async function triageExportCommand(
   }
 
   const outputPath = options.output || defaultFilename;
-  fs.writeFileSync(outputPath, JSON.stringify(data, null, 2));
+  writeStateFile(outputPath, JSON.stringify(data, null, 2));
 
   console.log(chalk.green(`Exported to ${outputPath}`));
 }

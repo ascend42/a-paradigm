@@ -20,6 +20,7 @@ import {
   isPathSafeLoreId,
   migrateLegacyEntries as migrateLegacy,
   readLoreEntriesWithLegacy,
+  oneLine,
 } from './lore-legacy.js';
 import { stampProvenance } from './provenance.js';
 import {
@@ -33,6 +34,7 @@ import {
   type LoreHome,
   type PrivateLoreEntry,
 } from './lore-home.js';
+import { removeStateFile, safeMkdirAt, safeRemoveDir, writeStateFile } from './safe-write.js';
 
 const LORE_DIR = '.paradigm/lore';
 const ENTRIES_DIR = 'entries';
@@ -388,7 +390,7 @@ export async function recordLoreEntry(rootDir: string, entry: LoreEntry, opts: {
   const datePath = path.join(lorePath, ENTRIES_DIR, dateStr);
 
   if (!fs.existsSync(datePath)) {
-    fs.mkdirSync(datePath, { recursive: true });
+    safeMkdirAt(datePath, { root: rootDir });
   }
 
   // Resolve author if not set
@@ -411,7 +413,7 @@ export async function recordLoreEntry(rootDir: string, entry: LoreEntry, opts: {
 
   stampProvenance(entry, 'lore');
   const entryPath = path.join(datePath, `${entry.id}.lore`);
-  fs.writeFileSync(entryPath, yaml.dump(entry, { lineWidth: -1, noRefs: true }));
+  writeStateFile(entryPath, yaml.dump(entry, { lineWidth: -1, noRefs: true }), { root: rootDir });
 
   // Rebuild timeline
   await rebuildTimeline(rootDir);
@@ -438,7 +440,7 @@ export async function addLoreReview(
   if (!entryPath) return false;
 
   entry.review = review;
-  fs.writeFileSync(entryPath, yaml.dump(entry, { lineWidth: -1, noRefs: true }));
+  writeStateFile(entryPath, yaml.dump(entry, { lineWidth: -1, noRefs: true }), { root: rootDir });
   return true;
 }
 
@@ -486,7 +488,7 @@ export async function rebuildTimeline(rootDir: string): Promise<void> {
   if (fs.existsSync(configPath)) {
     try {
       const config = yaml.load(fs.readFileSync(configPath, 'utf8')) as Record<string, unknown>;
-      project = (config.project as string) || (config.name as string) || 'unknown';
+      project = oneLine(config.project) || oneLine(config.name) || 'unknown';
     } catch {
       // Use default
     }
@@ -501,13 +503,10 @@ export async function rebuildTimeline(rootDir: string): Promise<void> {
   };
 
   if (!fs.existsSync(lorePath)) {
-    fs.mkdirSync(lorePath, { recursive: true });
+    safeMkdirAt(lorePath, { root: rootDir });
   }
 
-  fs.writeFileSync(
-    path.join(lorePath, TIMELINE_FILE),
-    yaml.dump(timeline, { lineWidth: -1, noRefs: true })
-  );
+  writeStateFile(path.join(lorePath, TIMELINE_FILE), yaml.dump(timeline, { lineWidth: -1, noRefs: true }), { root: rootDir });
 }
 
 // ────────────────────────────────────────────────────────
@@ -563,7 +562,7 @@ export async function updateLoreEntry(
   if (partial.assessment !== undefined) entry.assessment = partial.assessment;
   if (partial.assessment_delta !== undefined) entry.assessment_delta = partial.assessment_delta;
 
-  fs.writeFileSync(entryPath, yaml.dump(entry, { lineWidth: -1, noRefs: true }));
+  writeStateFile(entryPath, yaml.dump(entry, { lineWidth: -1, noRefs: true }), { root: rootDir });
   await rebuildTimeline(rootDir);
   return true;
 }
@@ -602,7 +601,7 @@ export async function addLoreAssessment(
     entry.assessment_delta = verdictToScore(assessment.verdict) - entry.confidence;
   }
 
-  fs.writeFileSync(entryPath, yaml.dump(entry, { lineWidth: -1, noRefs: true }));
+  writeStateFile(entryPath, yaml.dump(entry, { lineWidth: -1, noRefs: true }), { root: rootDir });
   return true;
 }
 
@@ -618,13 +617,13 @@ export async function deleteLoreEntry(rootDir: string, entryId: string): Promise
   const entryPath = resolveEntryPath(rootDir, dateStr, entryId);
   if (!entryPath) return false;
 
-  fs.unlinkSync(entryPath);
+  removeStateFile(entryPath, { root: rootDir });
 
   // Clean up empty date directory
   const dateDir = path.dirname(entryPath);
   const remaining = fs.readdirSync(dateDir).filter(isLoreFile);
   if (remaining.length === 0) {
-    fs.rmdirSync(dateDir);
+    safeRemoveDir(dateDir, { root: rootDir, emptyOnly: true });
   }
 
   await rebuildTimeline(rootDir);

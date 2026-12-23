@@ -77,7 +77,7 @@
 import { randomBytes } from 'crypto';
 import * as fs from 'fs';
 import * as path from 'path';
-import { DATA_FRAMING, cleanLine, trapForPrompt } from './brief.js';
+import { DATA_FRAMING, cleanLine, trapForPrompt, looksLikeHarnessFrame } from './brief.js';
 import { isBriefPath, readBriefEntry, readBriefIndexHeader, readBriefSymbols, type BriefEntry } from './brief-index.js';
 import { obligationItemText, roleItemsFor } from './brief-role-items.js';
 import { mediumAdvisory, readMediumMap } from './medium-map.js';
@@ -87,6 +87,7 @@ import { appendLearningRows, type PathForOptions } from './learning-stores.js';
 import { ensureSessionStateDir, sessionStateFile } from './session-state.js';
 import { isTestPath } from './test-path.js';
 import { log } from './mcp-logger.js';
+import { appendStateFile, writeStateFile } from './safe-write.js';
 
 /** At most this many files' briefs in one start brief. */
 export const START_BRIEF_FILES = 3;
@@ -178,6 +179,11 @@ export function buildStartItems(run: string, agentType: string, entries: readonl
     let fresh = 0;
     for (const o of e.items.obligations) {
       if (!SAFE_LINE.test(o.text) || !SAFE_LINE.test(o.key) || obligations.some((x) => x.key === o.key)) continue;
+      // The index is rebuilt on this machine, and an entry is still checked when it is read: text that reads as the frame is withheld and counted (M4).
+      if (looksLikeHarnessFrame(o.text)) {
+        withheld++;
+        continue;
+      }
       fresh++;
       obligations.push(o);
     }
@@ -468,7 +474,7 @@ export function buildStartBrief(rootDir: string, payload: unknown, opts: StartBr
   }
   if (toolUseId) {
     try {
-      fs.closeSync(fs.openSync(path.join(stateDir, `start.${toolUseId}`), 'wx'));
+      writeStateFile(path.join(stateDir, `start.${toolUseId}`), '', { exclusive: true });
     } catch (e) {
       if ((e as NodeJS.ErrnoException).code === 'EEXIST') return null;
       return null;
@@ -493,20 +499,12 @@ export function buildStartBrief(rootDir: string, payload: unknown, opts: StartBr
   const at = opts.now ?? new Date();
   try {
     // The stash first: a run on record with no block could be bound and deliver nothing.
-    fs.writeFileSync(
-      path.join(stateDir, `start.${run}.block`),
-      `start-block 1 ${Math.floor(at.getTime() / 1000)}\n${jsonBodyNoQuote(block)}\n`,
-      { encoding: 'utf8', mode: 0o600, flag: 'wx' },
-    );
+    writeStateFile(path.join(stateDir, `start.${run}.block`), `start-block 1 ${Math.floor(at.getTime() / 1000)}\n${jsonBodyNoQuote(block)}\n`, { mode: 0o600, exclusive: true });
     if (checklist && checklist.items.length > 0) {
       const record: RunItems = { run, agentType, files, items: checklist.items, checks: checklist.checks };
-      fs.writeFileSync(runItemsFile(root, sessionId, run, opts), `${JSON.stringify(record)}\n`, { encoding: 'utf8', mode: 0o600 });
+      writeStateFile(runItemsFile(root, sessionId, run, opts), `${JSON.stringify(record)}\n`, { mode: 0o600 });
     }
-    fs.appendFileSync(
-      path.join(stateDir, 'start-briefed'),
-      files.map((f, i) => `${run} ${agentType} ${perFile[i]} ${f}\n`).join(''),
-      'utf8',
-    );
+    appendStateFile(path.join(stateDir, 'start-briefed'), files.map((f, i) => `${run} ${agentType} ${perFile[i]} ${f}\n`).join(''));
   } catch (err) {
     log.component('#brief-start').warn('Could not record the start brief', { error: (err as Error).message });
     return null;
@@ -542,7 +540,7 @@ export function buildStartBrief(rootDir: string, payload: unknown, opts: StartBr
     const queued = [safe, ...(advisory ? [advisory.slice(0, 240)] : [])].filter((l) => PENDING_SAFE.test(l));
     if (queued.length > 0) {
       try {
-        fs.appendFileSync(path.join(stateDir, 'pending'), `${queued.join('\n')}\n`, 'utf8');
+        appendStateFile(path.join(stateDir, 'pending'), `${queued.join('\n')}\n`);
       } catch (err) {
         log.component('#brief-start').warn('Could not queue the line for the coordinator', { error: (err as Error).message });
       }

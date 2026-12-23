@@ -9,6 +9,7 @@ import * as fs from 'fs';
 import * as path from 'path';
 import chalk from 'chalk';
 import * as yaml from 'js-yaml';
+import { safeMkdirAt, writeStateFile } from '../../../paradigm-mcp/src/utils/safe-write.js';
 
 export interface ThreadOptions {
   quiet?: boolean;
@@ -249,7 +250,7 @@ export async function threadSaveCommand(message: string, targetPath?: string, op
 
   // Ensure .paradigm directory exists
   if (!fs.existsSync(paradigmDir)) {
-    fs.mkdirSync(paradigmDir, { recursive: true });
+    safeMkdirAt(paradigmDir);
   }
 
   // Load existing thread or create new
@@ -274,7 +275,7 @@ export async function threadSaveCommand(message: string, targetPath?: string, op
 
   // Generate and save
   const newContent = generateThread(data);
-  fs.writeFileSync(threadPath, newContent, 'utf8');
+  writeStateFile(threadPath, newContent);
 
   if (!options.quiet) {
     console.log(chalk.green(`\n✓ Thread updated: ${message}\n`));
@@ -292,7 +293,7 @@ export async function threadTodoCommand(task: string, targetPath?: string, optio
 
   // Ensure .paradigm directory exists
   if (!fs.existsSync(paradigmDir)) {
-    fs.mkdirSync(paradigmDir, { recursive: true });
+    safeMkdirAt(paradigmDir);
   }
 
   // Load existing thread or create new
@@ -323,7 +324,7 @@ export async function threadTodoCommand(task: string, targetPath?: string, optio
 
   // Generate and save
   const newContent = generateThread(data);
-  fs.writeFileSync(threadPath, newContent, 'utf8');
+  writeStateFile(threadPath, newContent);
 
   if (!options.quiet) {
     console.log(chalk.yellow(`\n□ Loose end added: ${task}\n`));
@@ -341,7 +342,7 @@ export async function threadNoteCommand(note: string, targetPath?: string, optio
 
   // Ensure .paradigm directory exists
   if (!fs.existsSync(paradigmDir)) {
-    fs.mkdirSync(paradigmDir, { recursive: true });
+    safeMkdirAt(paradigmDir);
   }
 
   // Load existing thread or create new
@@ -361,7 +362,7 @@ export async function threadNoteCommand(note: string, targetPath?: string, optio
 
   // Generate and save
   const newContent = generateThread(data);
-  fs.writeFileSync(threadPath, newContent, 'utf8');
+  writeStateFile(threadPath, newContent);
 
   if (!options.quiet) {
     console.log(chalk.cyan(`\n📌 Breadcrumb added: ${note}\n`));
@@ -384,7 +385,7 @@ export async function threadClearCommand(targetPath?: string, options: ThreadOpt
       breadcrumbs: [],
     };
     const newContent = generateThread(data);
-    fs.writeFileSync(threadPath, newContent, 'utf8');
+    writeStateFile(threadPath, newContent);
 
     if (!options.quiet) {
       console.log(chalk.green('\n✓ Thread cleared.\n'));

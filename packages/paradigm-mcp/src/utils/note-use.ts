@@ -28,12 +28,12 @@
  *     a founder's correction by answering `na` three times.
  */
 
-import * as fs from 'fs';
 import * as path from 'path';
 import { pathFor, readLearningRows, type PathForOptions } from './learning-stores.js';
 import { NOTE_ID, noteIndexDir, readNoteManifest, readNoteStats, type NoteStat, type NoteStats, type RunDelivery } from './note-index.js';
 // Types only: receipt.ts imports this module at run time.
 import type { AgentRunRow, NoteUseRow, ReceiptNote } from './receipt.js';
+import { safeMkdirAt, safeRename, writeStateFile } from './safe-write.js';
 
 export const QUIET_WINDOW = 10;
 export const QUIET_NA = 3;
@@ -148,14 +148,14 @@ export function reduceNoteUse(rootDir: string, opts: ReduceOptions = {}): NoteSt
 
   try {
     const file = pathFor('note-stats', 'machine', root, opts);
-    fs.mkdirSync(path.dirname(file), { recursive: true });
-    fs.writeFileSync(`${file}.${process.pid}.tmp`, JSON.stringify(out) + '\n', 'utf8');
-    fs.renameSync(`${file}.${process.pid}.tmp`, file);
+    safeMkdirAt(path.dirname(file));
+    writeStateFile(`${file}.${process.pid}.tmp`, JSON.stringify(out) + '\n');
+    safeRename(`${file}.${process.pid}.tmp`, file);
     const dir = noteIndexDir(root, opts);
-    fs.mkdirSync(dir, { recursive: true });
+    safeMkdirAt(dir);
     const quiet = Object.entries(out.notes).filter(([, s]) => s.quiet).map(([id]) => id).sort();
-    fs.writeFileSync(`${path.join(dir, 'quiet')}.${process.pid}.tmp`, quiet.length > 0 ? quiet.join('\n') + '\n' : '', 'utf8');
-    fs.renameSync(`${path.join(dir, 'quiet')}.${process.pid}.tmp`, path.join(dir, 'quiet'));
+    writeStateFile(`${path.join(dir, 'quiet')}.${process.pid}.tmp`, quiet.length > 0 ? quiet.join('\n') + '\n' : '');
+    safeRename(`${path.join(dir, 'quiet')}.${process.pid}.tmp`, path.join(dir, 'quiet'));
   } catch {
     // the previous files stand
   }

@@ -53,6 +53,7 @@ components:
       - policy
     path: command-policy.ts
     traps:
+      - "READ_ONLY_COMMANDS and READ_ONLY_WHEN are defined in packages/paradigm-mcp/src/utils/read-only-commands.ts and re-exported here, because the brief shows a `paradigm ...` check command to an agent only when it is on these lists. Adding a command that writes makes agents be told to run it."
       - "READ_ONLY_WHEN holds the commands that read only for some words: `refactor` at depth quick (the word, --quick or --plan). isReadOnlyInvocation is what the preAction hook asks; isReadOnlyCommand alone does not know them. A new rule needs a harness case for each read-only form."
     checks:
       - cd packages/paradigm && npx vitest run src/__tests__/readonly-commands.test.ts
@@ -63,6 +64,10 @@ components:
       - cli
       - migration
     path: migration-notices.ts
+    traps:
+      - "acknowledgeNotice is reached from the CLI preAction for ANY write command in whatever folder it is run: the marker is written with atomicWrite and read with lstat (markerState). A symbolic link at the marker or at .paradigm is not an acknowledgement and is never written through; the notice says so. This is the only write the preAction makes."
+    checks:
+      - cd packages/paradigm && npx vitest run tests/raw-write-9.test.ts
   pipeline-types:
     description: Spec pipeline type definitions — 5 stages, 3 gate modes, pipeline state, templates
     type: model

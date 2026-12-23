@@ -107,10 +107,9 @@ export function walkRoot(root: string, maxFiles: number, opts?: BrainOptions): W
  * file is no longer the one that was walked.
  */
 export function readVerified(e: Pick<WalkEntry, 'abs' | 'ino' | 'dev'>, maxBytes: number): Buffer | 'changed' | 'too-large' {
-  const flags = fs.constants.O_RDONLY | (fs.constants.O_NOFOLLOW ?? 0);
   let fd: number;
   try {
-    fd = fs.openSync(e.abs, flags);
+    fd = fs.openSync(e.abs, fs.constants.O_RDONLY | (fs.constants.O_NOFOLLOW ?? 0));
   } catch (err) {
     const code = (err as NodeJS.ErrnoException).code;
     if (code === 'ELOOP' || code === 'EMLINK' || code === 'ENOENT') return 'changed';

@@ -68,6 +68,40 @@ export function kv(key: string, value: string) {
   out('  ' + chalk.dim(key + ':') + ' ' + value);
 }
 
+// The same printers for text that came from a repository file or an agent (N12): the message goes
+// through termSafe before the mark and the colour are added, so a file cannot move the cursor,
+// clear the screen or recolour what follows. The commands that print notes, ids, situations and
+// paths (`classroom-rule`, `repo-id`, `situation`, `upkeep`, `teach`, `notebook`) import these
+// under the plain names.
+/** success() for repository or agent text. */
+export function successSafe(message: string) {
+  success(termSafe(message));
+}
+/** warn() for repository or agent text. */
+export function warnSafe(message: string) {
+  warn(termSafe(message));
+}
+/** error() for repository or agent text. */
+export function errorSafe(message: string) {
+  error(termSafe(message));
+}
+/** dim() for repository or agent text. */
+export function dimSafe(message: string) {
+  dim(termSafe(message));
+}
+/** header() for repository or agent text. */
+export function headerSafe(message: string) {
+  header(termSafe(message));
+}
+/** kv() for repository or agent text (key and value). */
+export function kvSafe(key: string, value: string) {
+  kv(termSafe(key), termSafe(value));
+}
+/** A readline question string for repository or agent text: termSafe, line breaks kept out. */
+export function questionSafe(question: string): string {
+  return termSafe(question).replace(/[\r\n]+/g, ' ');
+}
+
 /** Print JSON to stdout (for --json flags) */
 export function json(data: unknown) {
   out(JSON.stringify(data, null, 2));

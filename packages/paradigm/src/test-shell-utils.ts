@@ -33,8 +33,10 @@ export const SYS_PATH: string[] = WIN
 
 /** Environment a Windows child needs to start at all (cmd.exe, node and Git Bash read these). Empty elsewhere. */
 export function baseEnv(): Record<string, string> {
-  if (!WIN) return {};
-  const out: Record<string, string> = {};
+  // Every hook child gets the sandboxed learning home explicitly (never the real one): the hooks believe a
+  // learn-path answer only under it (`_pm_learn_ok`), and a stub's state dir (stubStateDir) is made there.
+  const out: Record<string, string> = process.env.PARADIGM_LEARNING_HOME ? { PARADIGM_LEARNING_HOME: shellPath(process.env.PARADIGM_LEARNING_HOME) } : {};
+  if (!WIN) return out;
   for (const k of ['SystemRoot', 'windir', 'ComSpec', 'PATHEXT', 'SystemDrive', 'ProgramData', 'ProgramFiles']) {
     const v = process.env[k];
     if (v) out[k] = v;
@@ -67,6 +69,21 @@ export function nodeOnlyDir(cleanups: Array<() => void>): string {
     fs.symlinkSync(process.execPath, path.join(d, 'node'));
   }
   return d;
+}
+
+/**
+ * A folder for a stub's learning-store files (pass it to learnPathStubLines): `<learning home>/machine/<random>/events`,
+ * the one shape `_pm_learn_ok` accepts for a machine-kept log, under the sandboxed PARADIGM_LEARNING_HOME that
+ * baseEnv() hands every child. A stub that answered a path anywhere else would not be believed (9.0, H1).
+ */
+export function stubStateDir(prefix = 'stub-'): string {
+  const base = process.env.PARADIGM_LEARNING_HOME;
+  if (!base) throw new Error('stubStateDir needs the sandboxed PARADIGM_LEARNING_HOME (vitest.setup.ts)');
+  fs.mkdirSync(path.join(base, 'machine'), { recursive: true });
+  // As written, not by real path: the hooks compare the answer with $PARADIGM_LEARNING_HOME as it is spelled.
+  const dir = path.join(fs.mkdtempSync(path.join(base, 'machine', prefix)), 'events');
+  fs.mkdirSync(dir, { recursive: true });
+  return dir;
 }
 
 /**

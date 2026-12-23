@@ -37,8 +37,9 @@
  * `.habits-warned` (rewritten or removed by `paradigm compliance-check` on
  * every Stop before the hook reads them, through #safe-write; the hook reads
  * a cleaned, capped line and never a link), `.pending-review` and
- * `.session-started` (the Cursor path's edit list, which has no session id
- * and blocks nothing on its own; written only when not a link),
+ * `.session-started` (the Cursor path's edit list: no session id; its
+ * count is advisory in cursor-pretooluse.sh since 9.0 and blocks nothing;
+ * written through #safe-write or `_pm_touch_marker`, never through a link),
  * `.migrate-status` (one line, digits and version tokens only are printed),
  * `.memory-last-review` (an mtime). None of them is delivered into a prompt
  * as it is.
@@ -71,6 +72,7 @@ import * as fs from 'fs';
 import * as path from 'path';
 import { machineHomeByPath, safeHomeDir, type PathForOptions } from './learning-stores.js';
 import { atomicWrite, isInside } from './safe-write.js';
+import { safeMkdirAt, safeRemoveDir, writeStateFile } from './safe-write.js';
 
 const ID = /^[A-Za-z0-9_-]{1,80}$/;
 const SWEEP_DAYS = 7;
@@ -94,7 +96,7 @@ export function sessionStateFile(rootDir: string, sessionId: string, name: strin
 /** Create the session's folder (owner-only) and return it. Throws when it cannot be made. */
 export function ensureSessionStateDir(rootDir: string, sessionId: string, opts: PathForOptions = {}): string {
   const dir = sessionStateDir(rootDir, sessionId, opts);
-  fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
+  safeMkdirAt(dir, { mode: 0o700 });
   return dir;
 }
 
@@ -123,7 +125,7 @@ export function sweepSessionState(rootDir: string, opts: PathForOptions & { now?
     } catch { /* never swept */ }
     let names: string[];
     try { names = fs.readdirSync(base); } catch { return 0; }
-    fs.writeFileSync(mark, '', 'utf8');
+    writeStateFile(mark, '');
     for (const name of names.slice(0, 5000)) {
       if (!ID.test(name)) continue;
       const dir = path.join(base, name);
@@ -133,7 +135,7 @@ export function sweepSessionState(rootDir: string, opts: PathForOptions & { now?
         // a folder's mtime moves when a file is added or removed; look at the files too
         const newest = Math.max(st.mtimeMs, ...fs.readdirSync(dir).slice(0, 500).map((f) => { try { return fs.lstatSync(path.join(dir, f)).mtimeMs; } catch { return 0; } }));
         if (now - newest < SWEEP_DAYS * 24 * 3600 * 1000) continue;
-        fs.rmSync(dir, { recursive: true, force: true });
+        safeRemoveDir(dir);
         removed++;
       } catch { /* next */ }
     }
@@ -171,7 +173,7 @@ export function machineHomeOrNull(rootDir: string, opts: PathForOptions = {}): s
 
 /** Make a machine-home folder owner-only (0700), parents included where they are made here. Returns it. */
 export function ensurePrivateDir(dir: string): string {
-  fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
+  safeMkdirAt(dir, { mode: 0o700 });
   try {
     if ((fs.statSync(dir).mode & 0o077) !== 0) fs.chmodSync(dir, 0o700);
   } catch { /* a file system without modes */ }

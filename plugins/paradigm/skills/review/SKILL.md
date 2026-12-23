@@ -14,7 +14,7 @@ reads only, and comes back as a receipt. Do not review the diff yourself in its 
 The reviewer has no shell, so hand it the diff as a file outside the repository:
 
 ```bash
-git diff HEAD > "${TMPDIR:-/tmp}/paradigm-review.diff"
+f=$(mktemp) && git diff HEAD > "$f" && echo "$f"
 git diff --name-only HEAD
 ```
 

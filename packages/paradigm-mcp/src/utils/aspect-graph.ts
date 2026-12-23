@@ -30,6 +30,7 @@ import type {
 import { resolveAnchorPath } from './anchor-path.js';
 import { gitDiffSinceCommit } from './safe-git.js';
 import { atomicWrite } from './safe-write.js';
+import { safeMkdirAt, writeStateFile } from './safe-write.js';
 
 export type { Database };
 
@@ -243,7 +244,7 @@ export async function openAspectGraph(rootDir: string): Promise<Database> {
     db = new SQL.Database(buffer);
   } else {
     if (!fs.existsSync(dbDir)) {
-      fs.mkdirSync(dbDir, { recursive: true });
+      safeMkdirAt(dbDir);
     }
     db = new SQL.Database();
   }
@@ -1361,7 +1362,8 @@ export function healAnchorInPurposeFile(
     if (!content.includes(oldAnchor)) return false;
 
     const updated = content.replace(oldAnchor, newAnchor);
-    fs.writeFileSync(absolutePurpose, updated, 'utf8');
+    // A .purpose lives in the source tree: the checks start at the project root, so a linked folder on the way is refused (L4).
+    writeStateFile(absolutePurpose, updated, { root: rootDir });
     return true;
   } catch {
     return false;

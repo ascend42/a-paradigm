@@ -20,7 +20,7 @@
  */
 
 import * as readline from 'readline';
-import { termLine, outSafe as out, success, warn, error as fail, dim } from '../utils/cli-output.js';
+import { termLine, outSafe as out, successSafe as success, warnSafe as warn, errorSafe as fail, dimSafe as dim, questionSafe } from '../utils/cli-output.js';
 import { loadJournalEntries } from '../../../paradigm-mcp/src/utils/journal-loader.js';
 import { recordHumanRuling, recordRunRuling } from '../../../paradigm-mcp/src/utils/human-ruling.js';
 import { isSafeScenarioId, loadScenario } from '../../../paradigm-mcp/src/utils/scenario-loader.js';
@@ -44,7 +44,7 @@ export interface ClassroomRuleIo {
 function terminalConfirm(question: string): Promise<boolean> {
   return new Promise((resolve) => {
     const rl = readline.createInterface({ input: process.stdin, output: process.stdout });
-    rl.question(question, (answer) => {
+    rl.question(questionSafe(question), (answer) => {
       rl.close();
       resolve(/^y(es)?$/i.test(answer.trim()));
     });

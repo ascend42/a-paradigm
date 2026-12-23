@@ -173,8 +173,7 @@ _print_unattributed() {
 if [ -z "$MODIFIED" ]; then
   _print_unattributed
   # Clean up session markers on pass (no modifications)
-  rm -f ".paradigm/.pending-review"
-  rm -f ".paradigm/.session-started"
+  command -v _pm_rm_markers >/dev/null 2>&1 && _pm_rm_markers .pending-review .session-started
   [ -n "$STOP_FP_FILE" ] && rm -f "$STOP_FP_FILE"
   exit 0
 fi
@@ -380,11 +379,7 @@ fi
 _print_unattributed
 
 # Clean up session markers on pass
-rm -f ".paradigm/.pending-review"
-rm -f ".paradigm/.habits-blocking"
-rm -f ".paradigm/.habits-warned"
-rm -f ".paradigm/.session-started"
-rm -f ".paradigm/.purpose-paths"
+command -v _pm_rm_markers >/dev/null 2>&1 && _pm_rm_markers .pending-review .habits-blocking .habits-warned .session-started .purpose-paths
 [ -n "$STOP_FP_FILE" ] && rm -f "$STOP_FP_FILE"
 # NOTE: gate markers (orchestrated / solo-declared / team-reminded /
 # bypass-recorded, and the session's other files in the machine home) are

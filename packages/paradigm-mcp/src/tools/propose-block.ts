@@ -15,7 +15,7 @@
  * Symbol: #paradigm-propose-block
  */
 
-import * as fs from 'fs/promises';
+import { writeStateFile } from '../utils/safe-write.js';
 import * as path from 'path';
 import * as yaml from 'js-yaml';
 import type { ProjectContext } from '../utils/index-loader.js';
@@ -145,11 +145,10 @@ export async function handleProposeBlockTool(
   }
 
   const remediationsDir = path.join(ctx.rootDir, REMEDIATIONS_RELATIVE_DIR);
-  await fs.mkdir(remediationsDir, { recursive: true });
 
   const filePath = path.join(remediationsDir, `${id}.yaml`);
   const serialized = yaml.dump(remediation, { lineWidth: 100, sortKeys: false });
-  await fs.writeFile(filePath, serialized, 'utf8');
+  writeStateFile(filePath, serialized, { root: ctx.rootDir });
 
   return {
     handled: true,

@@ -37,7 +37,12 @@ function real(p: string): string | null {
 
 export function isInside(child: string, parent: string): boolean {
   const rel = path.relative(parent, child);
-  return rel === '' || (!rel.startsWith('..') && !path.isAbsolute(rel));
+  return rel === '' || (!climbs(rel) && !path.isAbsolute(rel));
+}
+
+/** True when a relative path leaves its base (`..` or `../x`); a NAME that starts with two dots (`..purpose.tmp`) does not. */
+function climbs(rel: string): boolean {
+  return rel === '..' || rel.startsWith(`..${path.sep}`) || rel.startsWith('../');
 }
 
 /**
@@ -210,11 +215,11 @@ export function relUnder(rootDir: string, absFile: string): string | null {
   const root = path.resolve(rootDir);
   const file = path.resolve(absFile);
   let rel = path.relative(root, file);
-  if (rel.startsWith('..') || path.isAbsolute(rel)) {
+  if (climbs(rel) || path.isAbsolute(rel)) {
     const rootReal = real(root);
     if (!rootReal) return null;
     rel = path.relative(rootReal, file);
-    if (rel.startsWith('..') || path.isAbsolute(rel)) return null;
+    if (climbs(rel) || path.isAbsolute(rel)) return null;
   }
   return rel === '' ? null : rel;
 }
@@ -285,6 +290,159 @@ export function removeStateFile(absFile: string, opts: { root?: string } = {}): 
   const base = opts.root && relUnder(opts.root, absFile) ? path.resolve(opts.root) : stateBaseOf(absFile);
   const rel = relUnder(base, absFile);
   return rel ? safeRemoveFile(base, rel) : false;
+}
+
+/** `{ base, rel }` for an absolute path: below `opts.root` when it is under it, else below stateBaseOf. Null when it is neither. */
+function split(absPath: string, rootDir?: string): { base: string; rel: string } | null {
+  const base = rootDir && relUnder(rootDir, absPath) ? path.resolve(rootDir) : stateBaseOf(absPath);
+  const rel = relUnder(base, absPath);
+  return rel ? { base, rel } : null;
+}
+
+/**
+ * Make a folder known by its absolute path (and its parents), refusing a
+ * symbolic link at any segment below `opts.root` (or stateBaseOf). The
+ * replacement for a raw `fs.mkdirSync(dir, { recursive: true })`. `mode`
+ * applies to the folders this call makes.
+ */
+export function safeMkdirAt(absDir: string, opts: { root?: string; mode?: number } = {}): string {
+  const base = baseFor(absDir, opts.root);
+  const rel = relUnder(base, absDir);
+  // The base itself (a project root, a home folder): there already, nothing to check below it.
+  if (!rel) return path.resolve(absDir);
+  const abs = checked(base, rel);
+  fs.mkdirSync(abs, { recursive: true, ...(opts.mode !== undefined ? { mode: opts.mode } : {}) });
+  checked(base, rel);
+  return abs;
+}
+
+/**
+ * Rename `absFrom` to `absTo`. Both ends go through the link checks (below
+ * `opts.root`, or each below its own stateBaseOf): a symbolic link at either
+ * end, or at a folder on the way to either, refuses the rename
+ * (UnsafePathError, nothing moved). The destination's folder is made when
+ * missing. The replacement for a raw `fs.renameSync`.
+ */
+export function safeRename(absFrom: string, absTo: string, opts: { root?: string } = {}): void {
+  const from = split(absFrom, opts.root);
+  const to = split(absTo, opts.root);
+  if (!from || !to) throw new UnsafePathError(`${path.basename(absFrom)} or ${path.basename(absTo)} is not under the folder it was to be renamed in: nothing was moved`);
+  baseFor(absTo, opts.root);
+  const src = checked(from.base, from.rel);
+  const dst = checked(to.base, to.rel);
+  const parentRel = path.relative(real(to.base) as string, path.dirname(dst));
+  if (parentRel !== '') safeMkdir(to.base, parentRel);
+  checked(to.base, to.rel);
+  fs.renameSync(src, dst);
+}
+
+/**
+ * Remove the folder `absDir` and everything in it, or (`emptyOnly`) only when
+ * it is empty. Never through a link: a symbolic link at the folder or at any
+ * segment between the base and it refuses (false, nothing removed), a folder
+ * that is not under `opts.root` (or is the root itself) is refused, and a
+ * link found INSIDE the folder is unlinked, never followed. A regular file at
+ * the path is removed as safeRemoveFile would. The replacement for a raw
+ * `fs.rmSync(dir, { recursive: true })` and `fs.rmdirSync`.
+ */
+export function safeRemoveDir(absDir: string, opts: { root?: string; emptyOnly?: boolean } = {}): boolean {
+  if (opts.root && !relUnder(opts.root, absDir)) return false;
+  const at = split(absDir, opts.root);
+  if (!at) return false;
+  if (unsafeReason(at.base, at.rel)) return false;
+  const abs = boundedPath(at.base, at.rel);
+  if (!abs) return false;
+  let st: fs.Stats;
+  try { st = fs.lstatSync(abs); } catch { return false; }
+  if (st.isSymbolicLink()) return false;
+  if (!st.isDirectory()) {
+    try { fs.unlinkSync(abs); return true; } catch { return false; }
+  }
+  if (opts.emptyOnly) {
+    try { fs.rmdirSync(abs); return true; } catch { return false; }
+  }
+  const walk = (dir: string): void => {
+    for (const d of fs.readdirSync(dir, { withFileTypes: true })) {
+      const p = path.join(dir, d.name);
+      // Dirent types are the entry's own (lstat): a link is unlinked, whatever it points at.
+      if (d.isDirectory() && !d.isSymbolicLink()) walk(p);
+      else fs.unlinkSync(p);
+    }
+    fs.rmdirSync(dir);
+  };
+  try {
+    walk(abs);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Copy the regular file `absFrom` to `absTo`. Refuses (UnsafePathError,
+ * nothing written) a source that is a symbolic link or is reached through one
+ * below its base, anything but a regular file, and a destination writeStateFile
+ * would refuse. The bytes are read from a descriptor opened with O_NOFOLLOW
+ * where the platform has it. The replacement for a raw `fs.copyFileSync`.
+ */
+export function safeCopyFile(absFrom: string, absTo: string, opts: { root?: string; fromRoot?: string; mode?: number } = {}): string {
+  const from = split(absFrom, opts.fromRoot ?? opts.root);
+  if (!from) throw new UnsafePathError(`${path.basename(absFrom)} is not under the folder it was to be copied from: nothing was written`);
+  const src = checked(from.base, from.rel);
+  const noFollow = typeof fs.constants.O_NOFOLLOW === 'number' ? fs.constants.O_NOFOLLOW : 0;
+  let data: Buffer;
+  const fd = fs.openSync(src, fs.constants.O_RDONLY | noFollow);
+  try {
+    if (!fs.fstatSync(fd).isFile()) throw new UnsafePathError(`${path.basename(absFrom)} is not a regular file: nothing was written`);
+    data = fs.readFileSync(fd);
+  } finally {
+    fs.closeSync(fd);
+  }
+  return writeStateFile(absTo, data, { ...(opts.root ? { root: opts.root } : {}), ...(opts.mode !== undefined ? { mode: opts.mode } : {}) });
+}
+
+/**
+ * Remove the symbolic link at `absLink` itself (never what it points at).
+ * False, removing nothing, when the path is not a link, or a folder between
+ * the base and it is one. For the sweeps that clear links a clone brought.
+ */
+export function safeRemoveLink(absLink: string, opts: { root?: string } = {}): boolean {
+  const at = split(absLink, opts.root);
+  if (!at) return false;
+  const parentRel = path.dirname(at.rel);
+  if (parentRel !== '.' && unsafeReason(at.base, parentRel)) return false;
+  const abs = path.join(real(at.base) ?? path.resolve(at.base), at.rel);
+  try {
+    if (!fs.lstatSync(abs).isSymbolicLink()) return false;
+    fs.unlinkSync(abs);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Replace the content of the file at `absFile` in place, for a caller that
+ * has already resolved the path to its real form (the providers' write
+ * guard): the file is opened with O_NOFOLLOW where the platform has it, must
+ * be a regular file with ONE link (a hard link to a file elsewhere is
+ * refused), and is truncated only after that is known. Parents are made.
+ */
+export function replaceRegularFile(absFile: string, content: string, opts: { mode?: number } = {}): void {
+  safeMkdirAt(path.dirname(absFile));
+  const { O_WRONLY, O_CREAT } = fs.constants;
+  const noFollow = typeof fs.constants.O_NOFOLLOW === 'number' ? fs.constants.O_NOFOLLOW : 0;
+  const fd = fs.openSync(absFile, O_WRONLY | O_CREAT | noFollow, opts.mode ?? 0o644);
+  try {
+    const st = fs.fstatSync(fd);
+    if (!st.isFile() || st.nlink > 1) {
+      throw new UnsafePathError('write_file refused: the target is not a regular file with a single link');
+    }
+    fs.ftruncateSync(fd, 0);
+    fs.writeSync(fd, content);
+  } finally {
+    fs.closeSync(fd);
+  }
 }
 
 const TEMP_NAME = /\.\d+\.[0-9a-f]{8}\.tmp$/;

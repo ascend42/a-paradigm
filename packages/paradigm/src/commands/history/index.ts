@@ -25,6 +25,7 @@ import {
   regenerateHistoryIndex,
 } from '../../../../paradigm-mcp/src/utils/history-loader.js';
 import type { HistoryIntent } from '../../../../paradigm-mcp/src/types/history.js';
+import { safeMkdirAt, writeStateFile } from '../../../../paradigm-mcp/src/utils/safe-write.js';
 
 const HISTORY_DIR = '.paradigm/history';
 
@@ -157,11 +158,11 @@ export async function historyInitCommand(options: { force?: boolean } = {}): Pro
     return;
   }
 
-  fs.mkdirSync(historyPath, { recursive: true });
+  safeMkdirAt(historyPath);
 
   // Create the authored log (commit history is derived from git; index.yaml is generated and git-ignored)
   if (!fs.existsSync(path.join(historyPath, 'log.jsonl')) || options.force) {
-    fs.writeFileSync(path.join(historyPath, 'log.jsonl'), '');
+    writeStateFile(path.join(historyPath, 'log.jsonl'), '');
   }
 
   // Create validation template
@@ -171,7 +172,7 @@ export async function historyInitCommand(options: { force?: boolean } = {}): Pro
     pass_rate: 0,
     by_symbol: {},
   };
-  fs.writeFileSync(path.join(historyPath, 'validation.yaml'), yaml.dump(validation, { lineWidth: -1 }));
+  writeStateFile(path.join(historyPath, 'validation.yaml'), yaml.dump(validation, { lineWidth: -1 }));
 
   console.log(chalk.green('History directory initialized!'));
   console.log(chalk.gray(`  ${historyPath}/`));

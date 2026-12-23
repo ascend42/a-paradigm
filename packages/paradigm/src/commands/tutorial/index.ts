@@ -8,6 +8,7 @@ import * as yaml from 'js-yaml';
 import chalk from 'chalk';
 import { execFileSync } from 'child_process';
 import { resolveInsideRoot } from '../../utils/path-containment.js';
+import { removeStateFile, safeMkdirAt, writeStateFile } from '../../../../paradigm-mcp/src/utils/safe-write.js';
 
 /**
  * The only commands a `command-success` checkpoint may run, mapped to argv
@@ -96,9 +97,9 @@ function saveState(rootDir: string, state: TutorialState): void {
   const statePath = path.join(rootDir, TUTORIAL_STATE_FILE);
   const stateDir = path.dirname(statePath);
   if (!fs.existsSync(stateDir)) {
-    fs.mkdirSync(stateDir, { recursive: true });
+    safeMkdirAt(stateDir);
   }
-  fs.writeFileSync(statePath, JSON.stringify(state, null, 2), 'utf8');
+  writeStateFile(statePath, JSON.stringify(state, null, 2));
 }
 
 /**
@@ -107,7 +108,7 @@ function saveState(rootDir: string, state: TutorialState): void {
 function generateDefaultCurriculum(rootDir: string): void {
   const tutorialDir = path.join(rootDir, '.paradigm/tutorial');
   if (!fs.existsSync(tutorialDir)) {
-    fs.mkdirSync(tutorialDir, { recursive: true });
+    safeMkdirAt(tutorialDir);
   }
 
   const curriculum = {
@@ -188,7 +189,7 @@ function generateDefaultCurriculum(rootDir: string): void {
 
   // Write curriculum.yaml
   const curriculumPath = path.join(tutorialDir, 'curriculum.yaml');
-  fs.writeFileSync(curriculumPath, yaml.dump(curriculum), 'utf8');
+  writeStateFile(curriculumPath, yaml.dump(curriculum));
 
   // Generate step files
   const stepFiles = [
@@ -478,7 +479,7 @@ Continue exploring ShopFlow, or start using Paradigm in your own projects!
 
   for (const stepFile of stepFiles) {
     const stepPath = path.join(tutorialDir, stepFile.file);
-    fs.writeFileSync(stepPath, stepFile.content, 'utf8');
+    writeStateFile(stepPath, stepFile.content);
   }
 }
 
@@ -812,7 +813,7 @@ export async function tutorialResetCommand(targetPath: string | undefined): Prom
 
   const statePath = path.join(rootDir, TUTORIAL_STATE_FILE);
   if (fs.existsSync(statePath)) {
-    fs.unlinkSync(statePath);
+    removeStateFile(statePath);
   }
 
   console.log(chalk.green('\n✅ Tutorial reset. Run `paradigm tutorial start` to begin again.\n'));

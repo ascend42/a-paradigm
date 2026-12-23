@@ -21,7 +21,7 @@ import * as fs from 'fs';
 import * as path from 'path';
 import * as readline from 'readline';
 import { confirmRepoId, forgetRepoIdPath, readRepoIdRegistry, repoIdSegment, repoIdStanding, resetRepoIdCache } from '../../../paradigm-mcp/src/utils/repo-id.js';
-import { error, json as jsonOut, kv, outSafe as out, success, warn } from '../utils/cli-output.js';
+import { errorSafe as error, json as jsonOut, kvSafe as kv, outSafe as out, successSafe as success, warnSafe as warn, questionSafe } from '../utils/cli-output.js';
 
 export interface RepoIdCommandOptions {
   json?: boolean;
@@ -36,7 +36,7 @@ export interface RepoIdIo {
 
 function terminalAsk(question: string): Promise<string> {
   const rl = readline.createInterface({ input: process.stdin, output: process.stdout });
-  return new Promise((resolve) => rl.question(question, (a) => { rl.close(); resolve(a); }));
+  return new Promise((resolve) => rl.question(questionSafe(question), (a) => { rl.close(); resolve(a); }));
 }
 
 export async function repoIdCommand(action: string | undefined, options: RepoIdCommandOptions = {}, io: RepoIdIo = {}, target?: string): Promise<boolean> {

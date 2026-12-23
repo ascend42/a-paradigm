@@ -21,7 +21,7 @@
 import * as path from 'path';
 import * as readline from 'readline';
 import { confirmSituation, listSituations, parseSituationTarget, SITUATION_RULINGS_FILE } from '../../../../paradigm-mcp/src/utils/situation-confirm.js';
-import { dim, error as fail, header, json as jsonOut, outSafe as out, success } from '../../utils/cli-output.js';
+import { dimSafe as dim, errorSafe as fail, headerSafe as header, json as jsonOut, outSafe as out, successSafe as success, questionSafe } from '../../utils/cli-output.js';
 
 export interface SituationListOptions {
   assumed?: boolean;
@@ -45,7 +45,7 @@ export interface SituationIo {
 function terminalAsk(question: string): Promise<string> {
   return new Promise((resolve) => {
     const rl = readline.createInterface({ input: process.stdin, output: process.stdout });
-    rl.question(question, (answer) => {
+    rl.question(questionSafe(question), (answer) => {
       rl.close();
       resolve(answer);
     });

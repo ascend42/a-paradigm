@@ -27,6 +27,7 @@ import {
   type EnforcementBoundary,
 } from '../types/data-policy.js';
 import { log } from './mcp-logger.js';
+import { appendStateFile, safeMkdirAt, safeRemoveDir, safeRename, writeStateFile } from './safe-write.js';
 
 // ────────────────────────────────────────────────────────
 // Types
@@ -313,7 +314,7 @@ const DEFAULT_TRUST: TrustConfig = {
 function migrateFromLegacyMail(): void {
   if (fs.existsSync(LEGACY_MAIL_DIR) && !fs.existsSync(SCORE_DIR)) {
     try {
-      fs.renameSync(LEGACY_MAIL_DIR, SCORE_DIR);
+      safeRename(LEGACY_MAIL_DIR, SCORE_DIR);
     } catch {
       // If rename fails (cross-device), just create fresh
     }
@@ -324,7 +325,7 @@ export function ensureScoreDirs(): void {
   migrateFromLegacyMail();
   for (const dir of [AGENTS_DIR, THREADS_DIR, FILE_REQUESTS_DIR]) {
     if (!fs.existsSync(dir)) {
-      fs.mkdirSync(dir, { recursive: true });
+      safeMkdirAt(dir);
     }
   }
 }
@@ -339,7 +340,7 @@ export function getAgentDir(agentId: string): string {
 function ensureAgentDir(agentId: string): string {
   const dir = getAgentDir(agentId);
   if (!fs.existsSync(dir)) {
-    fs.mkdirSync(dir, { recursive: true });
+    safeMkdirAt(dir);
   }
   return dir;
 }
@@ -369,9 +370,9 @@ export function readJsonlFile<T>(filePath: string): T[] {
 export function appendJsonlLine<T>(filePath: string, item: T): void {
   const dir = path.dirname(filePath);
   if (!fs.existsSync(dir)) {
-    fs.mkdirSync(dir, { recursive: true });
+    safeMkdirAt(dir);
   }
-  fs.appendFileSync(filePath, JSON.stringify(item) + '\n', 'utf-8');
+  appendStateFile(filePath, JSON.stringify(item) + '\n');
 }
 
 // ────────────────────────────────────────────────────────
@@ -425,11 +426,7 @@ export function registerAgent(
     label,
   };
 
-  fs.writeFileSync(
-    path.join(agentDir, 'identity.json'),
-    JSON.stringify(identity, null, 2),
-    'utf-8'
-  );
+  writeStateFile(path.join(agentDir, 'identity.json'), JSON.stringify(identity, null, 2));
 
   return identity;
 }
@@ -439,7 +436,7 @@ export function unregisterAgent(agentId: string): boolean {
   if (!fs.existsSync(agentDir)) return false;
 
   try {
-    fs.rmSync(agentDir, { recursive: true, force: true });
+    safeRemoveDir(agentDir);
     return true;
   } catch {
     return false;
@@ -516,7 +513,7 @@ export function markAgentPollTime(agentId: string, statusBlurb?: string): void {
     if (statusBlurb !== undefined) {
       identity.statusBlurb = statusBlurb || undefined;
     }
-    fs.writeFileSync(identityPath, JSON.stringify(identity, null, 2), 'utf-8');
+    writeStateFile(identityPath, JSON.stringify(identity, null, 2));
   } catch {
     // Best-effort
   }
@@ -529,7 +526,7 @@ export function updateAgentStatus(agentId: string, statusBlurb: string): void {
   try {
     const identity = JSON.parse(fs.readFileSync(identityPath, 'utf-8')) as AgentIdentity;
     identity.statusBlurb = statusBlurb || undefined;
-    fs.writeFileSync(identityPath, JSON.stringify(identity, null, 2), 'utf-8');
+    writeStateFile(identityPath, JSON.stringify(identity, null, 2));
   } catch {
     // Best-effort
   }
@@ -642,7 +639,7 @@ export function recordAckSize(agentId: string): void {
   try {
     const size = fs.existsSync(filePath) ? fs.statSync(filePath).size : 0;
     ensureAgentDir(agentId);
-    fs.writeFileSync(ackSizePath, JSON.stringify({ size }), 'utf-8');
+    writeStateFile(ackSizePath, JSON.stringify({ size }));
   } catch {
     // Best-effort
   }
@@ -694,7 +691,7 @@ export function readOutbox(agentId: string): SymphonyMessage[] {
 export function acknowledgeMessages(agentId: string, lastMessageId: string): void {
   const filePath = ackPath(agentId);
   ensureAgentDir(agentId);
-  fs.writeFileSync(filePath, JSON.stringify({ lastAck: lastMessageId }), 'utf-8');
+  writeStateFile(filePath, JSON.stringify({ lastAck: lastMessageId }));
 }
 
 export function readAck(agentId: string): string | null {
@@ -725,9 +722,9 @@ export function garbageCollect(agentId: string): number {
 
   // Rewrite file
   if (kept.length === 0) {
-    if (fs.existsSync(filePath)) fs.writeFileSync(filePath, '', 'utf-8');
+    if (fs.existsSync(filePath)) writeStateFile(filePath, '');
   } else {
-    fs.writeFileSync(filePath, kept.map(m => JSON.stringify(m)).join('\n') + '\n', 'utf-8');
+    writeStateFile(filePath, kept.map(m => JSON.stringify(m)).join('\n') + '\n');
   }
 
   return removed;
@@ -758,7 +755,7 @@ export function createThread(topic: string, initiator: Participant): ThreadMeta 
     messageCount: 0,
   };
 
-  fs.writeFileSync(threadPath(id), JSON.stringify(thread, null, 2), 'utf-8');
+  writeStateFile(threadPath(id), JSON.stringify(thread, null, 2));
   return thread;
 }
 
@@ -801,7 +798,7 @@ export function updateThread(threadId: string, partial: Partial<ThreadMeta>): bo
   if (!thread) return false;
 
   const updated = { ...thread, ...partial };
-  fs.writeFileSync(threadPath(threadId), JSON.stringify(updated, null, 2), 'utf-8');
+  writeStateFile(threadPath(threadId), JSON.stringify(updated, null, 2));
   return true;
 }
 
@@ -973,7 +970,7 @@ export function createFileRequest(params: {
     createdAt: new Date().toISOString(),
   };
 
-  fs.writeFileSync(fileRequestPath(requestId), JSON.stringify(record, null, 2), 'utf-8');
+  writeStateFile(fileRequestPath(requestId), JSON.stringify(record, null, 2));
   return record;
 }
 
@@ -1077,7 +1074,7 @@ export function approveFileRequest(
     record.status = 'approved';
     record.resolvedAt = new Date().toISOString();
     record.delivery = delivery;
-    fs.writeFileSync(fileRequestPath(requestId), JSON.stringify(record, null, 2), 'utf-8');
+    writeStateFile(fileRequestPath(requestId), JSON.stringify(record, null, 2));
 
     // Send delivery message to requester
     const deliveryMessage = buildMessage({
@@ -1109,7 +1106,7 @@ export function denyFileRequest(requestId: string, reason?: string): boolean {
   record.status = 'denied';
   record.resolvedAt = new Date().toISOString();
   record.denyReason = reason;
-  fs.writeFileSync(fileRequestPath(requestId), JSON.stringify(record, null, 2), 'utf-8');
+  writeStateFile(fileRequestPath(requestId), JSON.stringify(record, null, 2));
 
   // Send denial message to requester
   const denialMessage = buildMessage({
@@ -1189,11 +1186,7 @@ export function expireOldRequests(): number {
     if (age > FILE_REQUEST_TTL_MS) {
       record.status = 'expired';
       record.resolvedAt = new Date().toISOString();
-      fs.writeFileSync(
-        fileRequestPath(record.request.requestId),
-        JSON.stringify(record, null, 2),
-        'utf-8'
-      );
+      writeStateFile(fileRequestPath(record.request.requestId), JSON.stringify(record, null, 2));
       expired++;
     }
   }

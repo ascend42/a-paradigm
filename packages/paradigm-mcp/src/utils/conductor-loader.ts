@@ -16,6 +16,7 @@ import * as path from 'path';
 import { log } from './mcp-logger.js';
 import * as os from 'os';
 import { execSync, execFileSync } from 'child_process';
+import { removeStateFile, safeMkdirAt, writeStateFile } from './safe-write.js';
 
 const CONDUCTOR_DIR = path.join(os.homedir(), '.conductor');
 const SESSIONS_DIR = path.join(CONDUCTOR_DIR, 'sessions');
@@ -47,7 +48,7 @@ export interface ConductorSession {
 
 function ensureSessionsDir(): void {
   if (!fs.existsSync(SESSIONS_DIR)) {
-    fs.mkdirSync(SESSIONS_DIR, { recursive: true });
+    safeMkdirAt(SESSIONS_DIR);
   }
 }
 
@@ -68,7 +69,7 @@ export function registerConductorSession(session: Omit<ConductorSession, 'regist
   };
 
   const filePath = path.join(SESSIONS_DIR, `${session.pid}.json`);
-  fs.writeFileSync(filePath, JSON.stringify(entry, null, 2), 'utf-8');
+  writeStateFile(filePath, JSON.stringify(entry, null, 2));
 
   return entry;
 }
@@ -80,7 +81,7 @@ export function registerConductorSession(session: Omit<ConductorSession, 'regist
 export function unregisterConductorSession(pid: number): boolean {
   const filePath = path.join(SESSIONS_DIR, `${pid}.json`);
   if (fs.existsSync(filePath)) {
-    fs.unlinkSync(filePath);
+    removeStateFile(filePath);
     return true;
   }
   return false;

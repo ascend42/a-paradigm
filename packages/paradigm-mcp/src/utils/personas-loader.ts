@@ -28,6 +28,7 @@ import type {
   SentinelAssertionResult,
 } from '../types/personas.js';
 import { atomicWrite } from './safe-write.js';
+import { removeStateFile, safeMkdirAt, writeStateFile } from './safe-write.js';
 
 const PERSONAS_ROOT = '.paradigm/personas';
 const INDEX_FILE = 'index.yaml';
@@ -110,7 +111,7 @@ export async function createPersona(
   },
 ): Promise<string> {
   const personasDir = path.join(rootDir, PERSONAS_ROOT);
-  fs.mkdirSync(personasDir, { recursive: true });
+  safeMkdirAt(personasDir);
 
   const filePath = path.join(personasDir, `${data.id}.persona`);
   if (fs.existsSync(filePath)) {
@@ -132,7 +133,7 @@ export async function createPersona(
     updated: now,
   };
 
-  fs.writeFileSync(filePath, yaml.dump(persona, { indent: 2, lineWidth: 120, noRefs: true, sortKeys: false }));
+  writeStateFile(filePath, yaml.dump(persona, { indent: 2, lineWidth: 120, noRefs: true, sortKeys: false }));
   await rebuildPersonaIndex(rootDir);
   return data.id;
 }
@@ -155,7 +156,7 @@ export async function updatePersona(
     updated: new Date().toISOString(),
   };
 
-  fs.writeFileSync(filePath, yaml.dump(updated, { indent: 2, lineWidth: 120, noRefs: true, sortKeys: false }));
+  writeStateFile(filePath, yaml.dump(updated, { indent: 2, lineWidth: 120, noRefs: true, sortKeys: false }));
   await rebuildPersonaIndex(rootDir);
   return true;
 }
@@ -181,7 +182,7 @@ export async function deletePersona(rootDir: string, id: string): Promise<{ dele
     }
   }
 
-  fs.unlinkSync(filePath);
+  removeStateFile(filePath);
   await rebuildPersonaIndex(rootDir);
   return { deleted: true, warnings };
 }
@@ -501,7 +502,7 @@ async function detectSpawnCycle(rootDir: string, startId: string): Promise<strin
 
 export async function rebuildPersonaIndex(rootDir: string): Promise<PersonaIndex> {
   const personasDir = path.join(rootDir, PERSONAS_ROOT);
-  fs.mkdirSync(personasDir, { recursive: true });
+  safeMkdirAt(personasDir);
 
   const personas = await loadPersonas(rootDir);
 

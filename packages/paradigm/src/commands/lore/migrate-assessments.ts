@@ -3,6 +3,7 @@ import * as fs from 'fs';
 import * as path from 'path';
 import * as yaml from 'js-yaml';
 import { recordLore, normalizeLoreEntry, type LoreEntry, type LoreType } from '../../core/lore/index.js';
+import { safeRename } from '../../../../paradigm-mcp/src/utils/safe-write.js';
 
 interface OldAssessmentAuthor {
   type: 'human' | 'agent';
@@ -102,7 +103,7 @@ export async function loreMigrateAssessmentsCommand(options: Record<string, unkn
         } else {
           await recordLore(rootDir, entry);
           // Rename original to .migrated
-          fs.renameSync(filePath, filePath.replace('.yaml', '.migrated'));
+          safeRename(filePath, filePath.replace('.yaml', '.migrated'));
           console.log(chalk.green(`  Migrated: ${assessment.id} → ${entry.id} (arc:${assessment.arc_id})`));
         }
 

@@ -179,7 +179,7 @@ function seedFixture(opts: FixtureOptions): FixtureResult {
     fs.writeFileSync(
       stubPath,
       `#!/bin/sh
-${learnPathStubLines(path.join(binDir, 'state'))}case "$1" in
+${learnPathStubLines(path.join(binDir, 'machine', 'stub', 'events'))}case "$1" in
   compliance-check)
     cat <<'JSON'
 ${json}
@@ -231,6 +231,7 @@ esac
       const env: Record<string, string> = {
         PATH: opts.noParadigmStub ? '/usr/bin:/bin' : `${binDir}:/usr/bin:/bin`,
         HOME: childHome(rootDir),
+        PARADIGM_LEARNING_HOME: binDir,
         CWD: rootDir,
         MODIFIED: opts.modified.join('\n'),
         ...(opts.autoFix ? { PARADIGM_AUTO_FIX: '1' } : {}),
@@ -407,7 +408,7 @@ describe('paradigm-common.sh — cohort gating (v6.0.4)', () => {
     cleanups.push(fx.cleanup);
 
     // Scoped learning S2: the machine home (the stub's learn-path answer).
-    const historyPath = path.join(fx.binDir, 'state', 'compliance-history.jsonl');
+    const historyPath = path.join(fx.binDir, 'machine', 'stub', 'events', 'compliance-history.jsonl');
     const before = fs.existsSync(historyPath)
       ? fs.readFileSync(historyPath, 'utf8').split('\n').filter(Boolean).length
       : 0;

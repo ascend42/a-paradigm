@@ -1214,6 +1214,11 @@ _pm_learn_ok() {
   _pm_learn_tail "${3:-}" || return 1
   [ -L "$1" ] && return 1
   [ -L "${1%/*}" ] && return 1
+  # a machine-kept log (its rows carry session ids and timings) is never under the project root, whatever a config says
+  case "${3:-}" in
+    hook-timings|settlement-liveness|postflight-liveness|team-funnel|compliance-history|agent-runs|note-deliveries)
+      [ -n "$2" ] && case "$1" in "$2"/*) return 1 ;; esac ;;
+  esac
   # a repo-home store: exactly the artifact's file, and every segment below the root is looked at
   case "$1" in
     "$2/.paradigm"/?*)
@@ -1290,8 +1295,11 @@ _pm_learn_path() {
   _pm_lp=$($PARADIGM_BIN internal learn-path "$_pm_la" --root "$_pm_lr" 2>/dev/null) || return 1
   _pm_lp=$(_pm_slashes "$(printf '%s\n' "$_pm_lp" | sed -n 1p)")
   case $_pm_lp in /*|[A-Za-z]:/*) ;; *) return 1 ;; esac
-  # The CLI's answer is used; it is cached only when a later read would believe it.
-  if [ -n "$_pm_lc" ] && _pm_learn_ok "$_pm_lp" "$_pm_lr" "$_pm_la"; then
+  # An answer _pm_learn_ok rejects is not used (H1): a path through a symbolic
+  # link, a machine-kept log under the project, or anywhere the resolver could
+  # not have meant. The caller skips its write.
+  _pm_learn_ok "$_pm_lp" "$_pm_lr" "$_pm_la" || return 1
+  if [ -n "$_pm_lc" ]; then
     ( umask 077; mkdir -p "${_pm_lc%/*}" ) 2>/dev/null
     # keep this root's lines only (a moved repo's stale lines go) and drop any
     # line for this artifact (one that was not believed), then add ours
@@ -1334,8 +1342,43 @@ _pm_learn_skip() {
 # (the skip is counted by _pm_learn_skip).
 _pm_learn_append() {
   _pm_lf=$(_pm_learn_path "$1" "${3:-}") || { _pm_learn_skip "$1" "${3:-}"; return 1; }
-  mkdir -p "${_pm_lf%/*}" 2>/dev/null
+  # _pm_learn_path answered only what _pm_learn_ok accepts (every segment of a
+  # repo-home path looked at); the folder and the file are looked at once more here.
+  [ -L "${_pm_lf%/*}" ] && return 1
+  [ -d "${_pm_lf%/*}" ] || mkdir -p "${_pm_lf%/*}" 2>/dev/null
+  [ -L "${_pm_lf%/*}" ] && return 1
+  [ -L "$_pm_lf" ] && return 1
   printf '%s\n' "$2" >> "$_pm_lf" 2>/dev/null
+}
+
+# --- Marker files in ./.paradigm (the workspace) ---
+#
+# The only two helpers a hook may use to remove or make a file under the
+# project's .paradigm (hooks-shell-write-lint.test.ts allows no other). Both
+# look at each segment: nothing when .paradigm is a symbolic link or is not a
+# folder; names are single segments. Run from the project root. No process
+# beyond rm.
+# _pm_rm_markers <name>... — remove ./.paradigm/<name> (a link there is
+# unlinked itself; rm never follows it).
+_pm_rm_markers() {
+  [ -L .paradigm ] && return 0
+  [ -d .paradigm ] || return 0
+  for _pm_rmn in "$@"; do
+    case "$_pm_rmn" in ''|*/*|.|..) continue ;; esac
+    rm -f ".paradigm/$_pm_rmn" 2>/dev/null
+  done
+  return 0
+}
+# _pm_touch_marker <name> — make ./.paradigm/<name> when it is not there;
+# nothing when .paradigm or the name is a symbolic link.
+_pm_touch_marker() {
+  [ -L .paradigm ] && return 0
+  [ -d .paradigm ] || return 0
+  case "$1" in ''|*/*|.|..) return 0 ;; esac
+  [ -L ".paradigm/$1" ] && return 0
+  [ -e ".paradigm/$1" ] && return 0
+  : >> ".paradigm/$1" 2>/dev/null
+  return 0
 }
 
 # --- Agent returns: the roster test, receipt ingest, lines for the coordinator (9.0) ---

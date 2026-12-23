@@ -28,6 +28,7 @@ import * as fs from 'fs';
 import * as path from 'path';
 import * as yaml from 'js-yaml';
 import { resolveContained } from '../../utils/path-containment.js';
+import { replaceRegularFile } from '../../../../paradigm-mcp/src/utils/safe-write.js';
 
 /** Version-control state: refused at any depth. */
 const VCS_DIRS = new Set(['.git', '.hg', '.svn']);
@@ -299,18 +300,6 @@ export function checkWrite(
  * then replace its content.
  */
 export function writeChecked(real: string, content: string): void {
-  fs.mkdirSync(path.dirname(real), { recursive: true });
-  const { O_WRONLY, O_CREAT } = fs.constants;
-  const O_NOFOLLOW = fs.constants.O_NOFOLLOW ?? 0;
-  const fd = fs.openSync(real, O_WRONLY | O_CREAT | O_NOFOLLOW, 0o644);
-  try {
-    const st = fs.fstatSync(fd);
-    if (!st.isFile() || st.nlink > 1) {
-      throw new Error('write_file refused: the target is not a regular file with a single link');
-    }
-    fs.ftruncateSync(fd, 0);
-    fs.writeSync(fd, content);
-  } finally {
-    fs.closeSync(fd);
-  }
+  // The open, the one-link test and the truncation live with the other writers (#safe-write).
+  replaceRegularFile(real, content);
 }

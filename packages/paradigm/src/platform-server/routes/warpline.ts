@@ -58,6 +58,7 @@ import { simpleGit, type SimpleGit } from 'simple-git';
 
 import type { PlatformWsContext } from '../ws/index.js';
 import { log } from '../../../../paradigm-mcp/src/utils/mcp-logger.js';
+import { safeMkdirAt } from '../../../../paradigm-mcp/src/utils/safe-write.js';
 
 // ── Concurrency control ──────────────────────────────────────────────────────
 //
@@ -510,7 +511,7 @@ function attachLedgerWatch(ledgerPath: string, onRecord: (record: Record<string,
   };
 
   try {
-    fs.mkdirSync(dir, { recursive: true });
+    safeMkdirAt(dir);
     const watcher = fs.watch(dir, (_event, filename) => {
       if (!filename || filename === 'oracle.jsonl') fire();
     });

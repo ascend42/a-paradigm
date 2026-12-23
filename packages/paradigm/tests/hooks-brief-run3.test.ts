@@ -19,7 +19,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import * as fs from 'fs';
 import * as path from 'path';
 import { spawnSync } from 'child_process';
-import { SH, SHELL_TEST_TIMEOUT, SYS_PATH, baseEnv, childHome, learnPathStubLines, pathValue, recordStateDir, shellPath, stubLegacyFile, stubStateFile, childState, tempDir } from '../src/test-shell-utils.js';
+import { SH, SHELL_TEST_TIMEOUT, SYS_PATH, baseEnv, childHome, learnPathStubLines, pathValue, recordStateDir, shellPath, stubLegacyFile, stubStateFile, childState, tempDir, stubStateDir } from '../src/test-shell-utils.js';
 import { legacySessionName } from '../../paradigm-mcp/src/utils/session-state.js';
 import { briefHookLine } from '../../paradigm-mcp/src/utils/brief-index.js';
 
@@ -34,7 +34,7 @@ const gitIn = (cwd: string, ...args: string[]) => spawnSync('git', ['-c', 'user.
 /** A `paradigm` that answers `internal ledger-slice` (recording its arguments), `internal learn-path` and `enforcement resolve`. */
 function stub(enforcement: Record<string, string> = {}): { bin: string; calls: () => string[]; rows: () => Array<Record<string, any>> } {
   const bin = tempDir('paradigm-run3-bin-');
-  const state = tempDir('paradigm-run3-state-');
+  const state = stubStateDir('paradigm-run3-state-');
   judgeState = state;
   dirs.push(bin, state);
   fs.writeFileSync(

@@ -14,6 +14,7 @@ import * as yaml from 'js-yaml';
 import { repoPathTokens } from './skill-loader.js';
 import { stampProvenance } from './provenance.js';
 import { atomicWrite } from './safe-write.js';
+import { safeMkdirAt, writeStateFile } from './safe-write.js';
 
 const PROTOCOLS_DIR = '.paradigm/protocols';
 const INDEX_FILE = 'index.yaml';
@@ -233,7 +234,7 @@ export async function recordProtocol(
 ): Promise<string> {
   const protocolsDir = path.join(rootDir, PROTOCOLS_DIR);
   if (!fs.existsSync(protocolsDir)) {
-    fs.mkdirSync(protocolsDir, { recursive: true });
+    safeMkdirAt(protocolsDir);
   }
 
   const slug = slugify(protocol.name);
@@ -258,7 +259,7 @@ export async function recordProtocol(
 
   stampProvenance(full, 'protocol');
   const filePath = path.join(protocolsDir, `${slug}.protocol`);
-  fs.writeFileSync(filePath, yaml.dump(full, { lineWidth: -1, noRefs: true }), 'utf8');
+  writeStateFile(filePath, yaml.dump(full, { lineWidth: -1, noRefs: true }));
 
   return id;
 }
@@ -293,7 +294,7 @@ export async function updateProtocol(
 
   const slug = id.replace(/^P-/, '');
   const filePath = path.join(rootDir, PROTOCOLS_DIR, `${slug}.protocol`);
-  fs.writeFileSync(filePath, yaml.dump(protocol, { lineWidth: -1, noRefs: true }), 'utf8');
+  writeStateFile(filePath, yaml.dump(protocol, { lineWidth: -1, noRefs: true }));
   return true;
 }
 

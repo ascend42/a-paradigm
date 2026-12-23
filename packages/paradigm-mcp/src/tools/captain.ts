@@ -42,6 +42,7 @@ import type {
 } from '../types/captain.js';
 import type { Task, Claimant } from '../utils/task-loader.js';
 import { queueCoverageGapTask, PURPOSE_COVERAGE_TASK_TAG } from '../utils/purpose-coverage-queue.js';
+import { appendStateFile, removeStateFile, safeMkdirAt, writeStateFile } from '../utils/safe-write.js';
 
 // ────────────────────────────────────────────────────────
 // Tool Definitions
@@ -185,7 +186,7 @@ async function handleCaptainBrief(
   try {
     // Clear .cid-briefed marker — new session starts fresh
     if (fs.existsSync(briefedMarkerPath)) {
-      fs.unlinkSync(briefedMarkerPath);
+      removeStateFile(briefedMarkerPath);
     }
     // Write .cid-session marker
     const sessionMarker: CidSessionMarker = {
@@ -193,8 +194,8 @@ async function handleCaptainBrief(
       taskDescription: taskDescription.slice(0, 200),
       depth,
     };
-    fs.mkdirSync(paradigmDir, { recursive: true });
-    fs.writeFileSync(sessionMarkerPath, JSON.stringify(sessionMarker, null, 2), 'utf8');
+    safeMkdirAt(paradigmDir);
+    writeStateFile(sessionMarkerPath, JSON.stringify(sessionMarker, null, 2));
   } catch {
     // Session marker write is non-fatal
   }
@@ -536,7 +537,7 @@ async function handleCaptainBrief(
       depth,
       coverageScore,
     };
-    fs.writeFileSync(sessionMarkerPath, JSON.stringify(sessionMarker, null, 2), 'utf8');
+    writeStateFile(sessionMarkerPath, JSON.stringify(sessionMarker, null, 2));
   } catch {
     // Non-fatal
   }
@@ -603,8 +604,8 @@ async function handleCaptainDebrief(
 
   const appendPending = (entry: Record<string, unknown>) => {
     try {
-      fs.mkdirSync(paradigmDir, { recursive: true });
-      fs.appendFileSync(pendingReviewPath, JSON.stringify(entry) + '\n', 'utf8');
+      safeMkdirAt(paradigmDir);
+      appendStateFile(pendingReviewPath, JSON.stringify(entry) + '\n');
     } catch {
       // Pending review append is non-fatal
     }
@@ -683,8 +684,8 @@ async function handleCaptainDebrief(
       touchedFiles,
       coverageScore: scoreAfter,
     };
-    fs.mkdirSync(paradigmDir, { recursive: true });
-    fs.writeFileSync(briefedMarkerPath, JSON.stringify(marker, null, 2), 'utf8');
+    safeMkdirAt(paradigmDir);
+    writeStateFile(briefedMarkerPath, JSON.stringify(marker, null, 2));
     stopHookCleared = true;
   } catch {
     // Marker write is non-fatal

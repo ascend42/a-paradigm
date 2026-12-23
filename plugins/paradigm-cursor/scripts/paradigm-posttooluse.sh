@@ -56,7 +56,10 @@ if [ ! -f ".paradigm/.session-started" ]; then
   if [ "$PREV_PENDING" -gt 0 ] 2>/dev/null; then
     echo "[paradigm] Session started. $PREV_PENDING uncovered edit(s) from last session." >&2
   fi
-  touch ".paradigm/.session-started"
+  # Through the helper that looks at .paradigm and the name for a symbolic link (paradigm-resolve.sh).
+  _PM_CPT_DIR=$(dirname "$0")
+  command -v _pm_touch_marker >/dev/null 2>&1 || { [ -f "$_PM_CPT_DIR/paradigm-resolve.sh" ] && . "$_PM_CPT_DIR/paradigm-resolve.sh"; }
+  command -v _pm_touch_marker >/dev/null 2>&1 && _pm_touch_marker .session-started
 fi
 
 # Convert to relative path

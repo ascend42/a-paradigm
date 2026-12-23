@@ -19,6 +19,7 @@ import {
   MODEL_PRICING, AGENT_MODELS, ModelPrice,
 } from '../agent-provider.js';
 import { AgentDefinition } from '../../commands/team/types.js';
+import { safeMkdirAt, writeStateFile } from '../../../../paradigm-mcp/src/utils/safe-write.js';
 
 // ============================================================================
 // Claude Code Task Provider
@@ -78,7 +79,7 @@ export class ClaudeCodeTaskProvider implements AgentProvider {
     const taskFile = path.join(this.tasksDir, `${taskId}.yaml`);
     // Ensure tasks directory exists
     if (!fs.existsSync(this.tasksDir)) {
-      fs.mkdirSync(this.tasksDir, { recursive: true });
+      safeMkdirAt(this.tasksDir);
     }
 
     // Create task file
@@ -98,7 +99,7 @@ export class ClaudeCodeTaskProvider implements AgentProvider {
       focus: agent.focus,
     };
 
-    fs.writeFileSync(taskFile, yaml.dump(taskContent));
+    writeStateFile(taskFile, yaml.dump(taskContent));
 
     yield {
       type: 'text',

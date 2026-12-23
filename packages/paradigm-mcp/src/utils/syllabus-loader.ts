@@ -29,6 +29,7 @@ import { log } from './mcp-logger.js';
 import { loadNotebookEntries } from './notebook-loader.js';
 import type { NotebookScope } from '../types/notebooks.js';
 import { atomicWrite } from './safe-write.js';
+import { safeMkdirAt, writeStateFile } from './safe-write.js';
 
 const CURRICULUM_DIR = '.paradigm/curriculum';
 const INDEX_FILE = 'index.yaml';
@@ -177,7 +178,7 @@ export async function recordSyllabus(
 ): Promise<string> {
   const dir = path.join(rootDir, CURRICULUM_DIR);
   if (!fs.existsSync(dir)) {
-    fs.mkdirSync(dir, { recursive: true });
+    safeMkdirAt(dir);
   }
 
   const now = new Date().toISOString();
@@ -212,7 +213,7 @@ export async function recordSyllabus(
     recorded_from: syllabus.recorded_from,
   };
 
-  fs.writeFileSync(filePath, yaml.dump(full, { lineWidth: -1, noRefs: true }), 'utf8');
+  writeStateFile(filePath, yaml.dump(full, { lineWidth: -1, noRefs: true }));
   return id;
 }
 

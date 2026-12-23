@@ -32,6 +32,7 @@ import type {
   WisdomDecision,
   WisdomPreferences,
 } from '../types/wisdom.js';
+import { safeMkdirAt, writeStateFile } from './safe-write.js';
 
 // ─── Global directory ────────────────────────────────────────────────
 
@@ -41,7 +42,7 @@ import type {
 export function getGlobalDir(): string {
   const dir = path.join(os.homedir(), '.paradigm');
   if (!fs.existsSync(dir)) {
-    fs.mkdirSync(dir, { recursive: true });
+    safeMkdirAt(dir);
   }
   return dir;
 }
@@ -118,11 +119,11 @@ export function getSessionDir(rootDir: string): string {
   const hash = getProjectHash(rootDir);
   const dir = path.join(getGlobalDir(), 'sessions', hash);
   if (!fs.existsSync(dir)) {
-    fs.mkdirSync(dir, { recursive: true });
+    safeMkdirAt(dir);
   }
   const handoffsDir = path.join(dir, 'pending-handoffs');
   if (!fs.existsSync(handoffsDir)) {
-    fs.mkdirSync(handoffsDir, { recursive: true });
+    safeMkdirAt(handoffsDir);
   }
   return dir;
 }
@@ -139,7 +140,7 @@ export function writeProjectMeta(rootDir: string): void {
     path: path.resolve(rootDir),
     lastSeen: new Date().toISOString(),
   };
-  fs.writeFileSync(metaPath, JSON.stringify(meta, null, 2));
+  writeStateFile(metaPath, JSON.stringify(meta, null, 2));
 }
 
 // ─── Handoffs ────────────────────────────────────────────────────────
@@ -164,7 +165,7 @@ export interface PendingHandoff {
 export function writePendingHandoff(rootDir: string, handoff: PendingHandoff): void {
   const sessionDir = getSessionDir(rootDir);
   const filePath = path.join(sessionDir, 'pending-handoffs', `${handoff.id}.json`);
-  fs.writeFileSync(filePath, JSON.stringify(handoff, null, 2));
+  writeStateFile(filePath, JSON.stringify(handoff, null, 2));
 }
 
 /**
@@ -215,7 +216,7 @@ export function markHandoffDelivered(rootDir: string, handoffId: string): void {
     const content = fs.readFileSync(filePath, 'utf8');
     const handoff = JSON.parse(content) as PendingHandoff;
     handoff.status = 'delivered';
-    fs.writeFileSync(filePath, JSON.stringify(handoff, null, 2));
+    writeStateFile(filePath, JSON.stringify(handoff, null, 2));
   } catch {
     // Silently fail — not critical
   }
@@ -229,7 +230,7 @@ export function markHandoffDelivered(rootDir: string, handoffId: string): void {
 export function getGlobalWisdomDir(): string {
   const dir = path.join(getGlobalDir(), 'wisdom');
   if (!fs.existsSync(dir)) {
-    fs.mkdirSync(dir, { recursive: true });
+    safeMkdirAt(dir);
   }
   return dir;
 }
@@ -329,7 +330,7 @@ export function recordGlobalAntipattern(antipattern: Omit<WisdomAntipattern, 'ad
     added: new Date().toISOString(),
   });
 
-  fs.writeFileSync(filePath, yaml.dump(data, { lineWidth: -1 }));
+  writeStateFile(filePath, yaml.dump(data, { lineWidth: -1 }));
 }
 
 /**
@@ -338,7 +339,7 @@ export function recordGlobalAntipattern(antipattern: Omit<WisdomAntipattern, 'ad
 export function recordGlobalDecision(decision: WisdomDecision): void {
   const decisionsDir = path.join(getGlobalWisdomDir(), 'decisions');
   if (!fs.existsSync(decisionsDir)) {
-    fs.mkdirSync(decisionsDir, { recursive: true });
+    safeMkdirAt(decisionsDir);
   }
 
   const slug = decision.title
@@ -348,5 +349,5 @@ export function recordGlobalDecision(decision: WisdomDecision): void {
   const fileName = `${decision.id}-${slug}.yaml`;
   const filePath = path.join(decisionsDir, fileName);
 
-  fs.writeFileSync(filePath, yaml.dump(decision, { lineWidth: -1 }));
+  writeStateFile(filePath, yaml.dump(decision, { lineWidth: -1 }));
 }

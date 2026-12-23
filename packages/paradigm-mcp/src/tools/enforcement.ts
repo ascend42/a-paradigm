@@ -9,6 +9,7 @@ import * as fs from 'fs';
 import * as path from 'path';
 import * as yaml from 'js-yaml';
 import { trackToolCall } from './context.js';
+import { writeStateFile } from '../utils/safe-write.js';
 
 interface ToolContext {
   rootDir: string;
@@ -135,7 +136,7 @@ function loadConfig(rootDir: string): ConfigYaml {
 
 function saveConfig(rootDir: string, config: ConfigYaml): void {
   const configPath = path.join(rootDir, '.paradigm', 'config.yaml');
-  fs.writeFileSync(configPath, yaml.dump(config, { lineWidth: 120, noRefs: true }), 'utf8');
+  writeStateFile(configPath, yaml.dump(config, { lineWidth: 120, noRefs: true }));
 }
 
 function resolveEffective(config: ConfigYaml): Record<CheckId, CheckSeverity> & { orchestrationThreshold: number } {
@@ -361,7 +362,7 @@ export async function handleEnforcementTool(
             raw.enforcement = {};
           }
           (raw.enforcement as Record<string, unknown>).level = response;
-          fs.writeFileSync(configPath, yaml.dump(raw, { lineWidth: -1, noRefs: true, sortKeys: false }), 'utf8');
+          writeStateFile(configPath, yaml.dump(raw, { lineWidth: -1, noRefs: true, sortKeys: false }));
         }
       }
       text = JSON.stringify({ ok: true, message: `Symbol tracking enabled at "${response}". Rune is now active.`, level: response });

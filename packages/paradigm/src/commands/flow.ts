@@ -2,11 +2,11 @@
  * paradigm flow — Flow management commands
  */
 
-import * as fs from 'fs';
 import * as path from 'path';
 import chalk from 'chalk';
 import { log } from '../utils/logger.js';
 import { loadFlowsConfig, getAllFlows, generateMermaidDiagram } from '../core/flow-validator.js';
+import { writeStateFile } from '../../../paradigm-mcp/src/utils/safe-write.js';
 
 interface DiagramOptions {
   output?: string;
@@ -44,7 +44,7 @@ export async function flowDiagramCommand(flowId: string, options: DiagramOptions
 
   if (options.output) {
     const outputPath = path.resolve(rootDir, options.output);
-    fs.writeFileSync(outputPath, diagram, 'utf-8');
+    writeStateFile(outputPath, diagram);
     console.log(chalk.green(`\n✓ Diagram written to ${path.relative(rootDir, outputPath)}\n`));
   } else {
     console.log('');

@@ -16,6 +16,7 @@ import { log } from '../../utils/logger.js';
 import type { AgentListOptions, AgentShowOptions, AgentCreateOptions } from './types.js';
 // Relative, not a package import: agent-view.ts imports only agent-definition.ts (see doctor/legacy-names-audit.ts for the same pattern).
 import { agentView, agentViewLines, agentTierLine, AGENT_MIGRATE_STEP, type AgentView } from '../../../../paradigm-mcp/src/utils/agent-view.js';
+import { safeMkdirAt, writeStateFile } from '../../../../paradigm-mcp/src/utils/safe-write.js';
 
 // ============================================================================
 // Types (duplicated from paradigm-mcp to avoid cross-package import)
@@ -70,9 +71,9 @@ function loadRoster(rootDir: string): string[] | null {
 function saveRoster(rootDir: string, active: string[]): void {
   const rosterPath = path.join(rootDir, ROSTER_FILE);
   const dir = path.dirname(rosterPath);
-  if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true });
+  if (!fs.existsSync(dir)) safeMkdirAt(dir);
   const data = { version: '1.0', active: active.sort() };
-  fs.writeFileSync(rosterPath, yaml.dump(data, { lineWidth: -1, noRefs: true }), 'utf8');
+  writeStateFile(rosterPath, yaml.dump(data, { lineWidth: -1, noRefs: true }));
 }
 
 /**
@@ -303,7 +304,7 @@ export async function agentCreateCommand(id: string, options: AgentCreateOptions
 
   const dir = scope === 'global' ? GLOBAL_AGENTS_DIR : path.join(cwd, PROJECT_AGENTS_DIR);
   if (!fs.existsSync(dir)) {
-    fs.mkdirSync(dir, { recursive: true });
+    safeMkdirAt(dir);
   }
 
   const filePath = path.join(dir, `${id}${AGENT_EXT}`);
@@ -340,7 +341,7 @@ export async function agentCreateCommand(id: string, options: AgentCreateOptions
   }
 
   const content = yaml.dump(profile, { lineWidth: 120, noRefs: true, sortKeys: false });
-  fs.writeFileSync(filePath, content, 'utf-8');
+  writeStateFile(filePath, content);
 
   console.log(chalk.green(`\n  ✓ Created agent "${id}" at ${filePath}`));
   console.log('');

@@ -31,6 +31,7 @@ import { log } from './mcp-logger.js';
 import { machineHomeFor } from './learning-stores.js';
 import type { HistoryEntry, HistoryIntent } from '../types/history.js';
 import { gitEnv as sharedGitEnv, gitReadArgs } from './safe-git.js';
+import { appendStateFile, removeStateFile, safeMkdirAt, safeRename, writeStateFile } from './safe-write.js';
 
 /** Bump when the derivation of a row changes; cached rows of another version are re-derived. */
 export const HISTORY_DERIVE_VERSION = 2; // 2: narrowed .purpose fallback (only symbols whose path matches a changed file)
@@ -501,13 +502,13 @@ function readCache(file: string): CacheRead {
 
 /** Write `text` to `file` atomically (temp file + rename in the same folder). */
 export function writeFileAtomic(file: string, text: string): void {
-  fs.mkdirSync(path.dirname(file), { recursive: true });
+  safeMkdirAt(path.dirname(file));
   const tmp = `${file}.tmp-${process.pid}-${Date.now()}`;
-  fs.writeFileSync(tmp, text, 'utf8');
+  writeStateFile(tmp, text);
   try {
-    fs.renameSync(tmp, file);
+    safeRename(tmp, file);
   } catch (err) {
-    fs.rmSync(tmp, { force: true });
+    removeStateFile(tmp);
     throw err;
   }
 }
@@ -631,8 +632,8 @@ export function deriveCommitEntries(root: string, opts: DeriveOptions = {}): Der
     }
     if (cacheFile && rows.length > 0) {
       try {
-        fs.mkdirSync(path.dirname(cacheFile), { recursive: true });
-        fs.appendFileSync(cacheFile, rows.map((r) => JSON.stringify(r)).join('\n') + '\n', 'utf8');
+        safeMkdirAt(path.dirname(cacheFile));
+        appendStateFile(cacheFile, rows.map((r) => JSON.stringify(r)).join('\n') + '\n');
       } catch (err) {
         log.component('#history-git').warn('Could not write the history cache', { error: (err as Error).message });
       }

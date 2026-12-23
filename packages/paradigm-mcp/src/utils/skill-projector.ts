@@ -75,6 +75,7 @@ import type {
   ProjectedSkillMetadata,
   ProjectionMarker,
 } from '../types/skills.js';
+import { linkOnPath, safeCopyFile, safeMkdirAt, safeRemoveDir, safeRename, writeStateFile } from './safe-write.js';
 
 export const PROVISIONAL_BANNER = 'PROVISIONAL — not certified.';
 
@@ -124,15 +125,45 @@ export function renderProjectedSkillMd(skill: SkillFile, opts: { banner?: boolea
   return `---\n${yaml.dump(fm, { lineWidth: -1, noRefs: true, sortKeys: false })}---\n${body}`;
 }
 
-/** Projected tree in memory: SKILL.md + references/ assets/ scripts/ files. */
+/**
+ * The first part of a skill's source that is a symbolic link, or null: the
+ * skill folder itself, SKILL.md, a resource folder, or any file or folder
+ * below one. A projection copies these bytes into `~/.claude/skills`, so a
+ * skill file a repository shipped as a link to a private file is never read
+ * (9.0): the projection is refused and says which path.
+ */
+export function linkedSkillSource(skillDir: string, opts: { withholdScripts?: boolean } = {}): string | null {
+  try {
+    if (fs.lstatSync(skillDir).isSymbolicLink()) return '.';
+  } catch {
+    return null;
+  }
+  const rels = [SKILL_FILE, ...SKILL_RESOURCE_DIRS.filter((sub) => !(opts.withholdScripts && sub === 'scripts')), ...skillResourceFiles(skillDir, opts)];
+  for (const rel of rels) {
+    const link = linkOnPath(skillDir, rel);
+    if (link) return link;
+  }
+  const inside = symlinksUnder(skillDir).filter((rel) => SKILL_RESOURCE_DIRS.some((sub) => rel === sub || rel.startsWith(`${sub}/`)) && !(opts.withholdScripts && (rel === 'scripts' || rel.startsWith('scripts/'))));
+  return inside[0] ?? null;
+}
+
+/**
+ * Projected tree in memory: SKILL.md + references/ assets/ scripts/ files.
+ * Throws when any of them is, or is reached through, a symbolic link
+ * (linkedSkillSource): nothing is read through one.
+ */
 export function buildProjectedTree(
   skill: SkillFile,
   opts: { banner?: boolean; withholdScripts?: boolean } = {},
 ): Map<string, Buffer> {
   const files = new Map<string, Buffer>();
+  const linked = linkedSkillSource(skill.dir, { withholdScripts: opts.withholdScripts });
+  if (linked) throw new Error(`skill source "${linked}" is a symbolic link: a linked file is never copied into a projection`);
   files.set(SKILL_FILE, Buffer.from(renderProjectedSkillMd(skill, opts), 'utf8'));
   for (const rel of skillResourceFiles(skill.dir, { withholdScripts: opts.withholdScripts })) {
-    files.set(rel, fs.readFileSync(path.join(skill.dir, rel)));
+    const abs = path.join(skill.dir, rel);
+    if (!fs.lstatSync(abs).isFile()) throw new Error(`skill source "${rel}" is not a regular file: nothing was projected`);
+    files.set(rel, fs.readFileSync(abs));
   }
   return files;
 }
@@ -213,8 +244,8 @@ export function sweepStaleTemps(skillsRoot: string, now = Date.now()): string[] 
     const abs = path.join(skillsRoot, n);
     try {
       if (now - fs.lstatSync(abs).mtimeMs < STALE_TEMP_MS) continue;
-      fs.rmSync(abs, { recursive: true, force: true });
-      removed.push(n);
+      // Bounded to the skills root by real path: never through a link, never outside it.
+      if (safeRemoveDir(abs, { root: skillsRoot })) removed.push(n);
     } catch { /* ignore */ }
   }
   return removed;
@@ -223,27 +254,28 @@ export function sweepStaleTemps(skillsRoot: string, now = Date.now()): string[] 
 function commitTree(dest: string, files: Map<string, Buffer>, marker: ProjectionMarker): void {
   const parent = path.dirname(dest);
   const base = path.basename(dest);
-  fs.mkdirSync(parent, { recursive: true });
+  safeMkdirAt(parent);
   sweepStaleTemps(parent);
   const nonce = `${process.pid}-${crypto.randomBytes(4).toString('hex')}`;
   const tmp = path.join(parent, `.${base}.tmp-${nonce}`);
   try {
     for (const [rel, buf] of files) {
       const abs = path.join(tmp, rel);
-      fs.mkdirSync(path.dirname(abs), { recursive: true });
-      fs.writeFileSync(abs, buf);
+      writeStateFile(abs, buf, { root: parent });
     }
-    fs.writeFileSync(path.join(tmp, MARKER_FILE), JSON.stringify(marker, null, 2) + '\n', 'utf8');
+    writeStateFile(path.join(tmp, MARKER_FILE), JSON.stringify(marker, null, 2) + '\n', { root: parent });
+    // Every rename and recursive delete is bounded to the skills root (`parent`) by real path:
+    // a link at the projection folder, or one that leaves the root, refuses (#safe-write).
     if (fs.existsSync(dest)) {
       const old = path.join(parent, `.${base}.old-${nonce}`);
-      fs.renameSync(dest, old);
-      fs.renameSync(tmp, dest);
-      fs.rmSync(old, { recursive: true, force: true });
+      safeRename(dest, old, { root: parent });
+      safeRename(tmp, dest, { root: parent });
+      safeRemoveDir(old, { root: parent });
     } else {
-      fs.renameSync(tmp, dest);
+      safeRename(tmp, dest, { root: parent });
     }
   } catch (err) {
-    fs.rmSync(tmp, { recursive: true, force: true });
+    safeRemoveDir(tmp, { root: parent });
     throw err;
   }
 }
@@ -268,7 +300,7 @@ export interface ProjectOptions {
 }
 
 export type ProjectionRefusal =
-  | 'invalid-id' | 'id-mismatch' | 'not-found' | 'lint' | 'stale' | 'untrusted' | 'synced' | 'not-ours' | 'drifted';
+  | 'invalid-id' | 'id-mismatch' | 'not-found' | 'lint' | 'stale' | 'untrusted' | 'synced' | 'not-ours' | 'drifted' | 'symlink';
 
 export interface ProjectionResult {
   ok: boolean;
@@ -341,6 +373,8 @@ export function projectSkill(idOrSkill: string | SkillFile, opts: ProjectOptions
 
   // 5-6. build tree + marker
   const scriptsWithheld = status !== 'ok';
+  const linkedSource = linkedSkillSource(skill.dir, { withholdScripts: scriptsWithheld });
+  if (linkedSource) return refuse('symlink', `skill source "${linkedSource}" is a symbolic link: a linked file is never copied into ${dest}`, { lint, pins });
   const files = buildProjectedTree(skill, { banner, withholdScripts: scriptsWithheld });
   const contentHash = hashTreeFiles(files);
   const sourceHash = computeContentHash(skill);
@@ -536,6 +570,8 @@ export function adoptSkill(id: string, opts: AdoptOptions): AdoptResult {
 
   const { body, had } = stripBanner(parsed.body);
   const withheld = !!marker.scriptsWithheld;
+  const linkedSource = linkedSkillSource(source.dir);
+  if (linkedSource) return refuse('symlink', `skill source "${linkedSource}" is a symbolic link: nothing is archived, copied or removed through one`);
   const diff = diffTrees(buildProjectedTree(source, { banner: had, withholdScripts: withheld }), destTree);
 
   // Archive prior source.
@@ -544,11 +580,10 @@ export function adoptSkill(id: string, opts: AdoptOptions): AdoptResult {
   let archivedTo = path.join(versionsRoot, fromVersion);
   if (path.dirname(archivedTo) !== versionsRoot) return refuse('invalid-version', `bad archive path for "${fromVersion}"`);
   if (fs.existsSync(archivedTo)) archivedTo = `${archivedTo}-${Date.now()}`;
-  fs.mkdirSync(archivedTo, { recursive: true });
-  fs.copyFileSync(path.join(source.dir, SKILL_FILE), path.join(archivedTo, SKILL_FILE));
+  // Inside the skill's own folder only: no linked source, no linked destination (#safe-write).
+  safeCopyFile(path.join(source.dir, SKILL_FILE), path.join(archivedTo, SKILL_FILE), { root: source.dir });
   for (const rel of skillResourceFiles(source.dir)) {
-    fs.mkdirSync(path.dirname(path.join(archivedTo, rel)), { recursive: true });
-    fs.copyFileSync(path.join(source.dir, rel), path.join(archivedTo, rel));
+    safeCopyFile(path.join(source.dir, rel), path.join(archivedTo, rel), { root: source.dir });
   }
 
   // Un-flatten into the nested source form.
@@ -572,12 +607,10 @@ export function adoptSkill(id: string, opts: AdoptOptions): AdoptResult {
   // Mirror resource dirs from dest. scripts/ is kept from the SOURCE when the
   // projection withheld it (downstream never saw it).
   const mirrored = SKILL_RESOURCE_DIRS.filter(sub => !(withheld && sub === 'scripts'));
-  for (const sub of mirrored) fs.rmSync(path.join(source.dir, sub), { recursive: true, force: true });
+  for (const sub of mirrored) safeRemoveDir(path.join(source.dir, sub), { root: source.dir });
   for (const [rel, buf] of destTree) {
     if (!mirrored.some(sub => rel.startsWith(`${sub}/`))) continue;
-    const abs = path.join(source.dir, rel);
-    fs.mkdirSync(path.dirname(abs), { recursive: true });
-    fs.writeFileSync(abs, buf);
+    writeStateFile(path.join(source.dir, rel), buf, { root: source.dir });
   }
   writeSkill(adopted);
 

@@ -31,6 +31,7 @@ import { pathFor } from '../../../../paradigm-mcp/src/utils/learning-stores.js';
 import type { LoreHome } from '../../../../paradigm-mcp/src/utils/lore-home.js';
 import type { StoredWorklistItem } from '../migrate/types.js';
 import { atomicWrite, boundedPath, selfIgnore } from '../migrate/safe-fs.js';
+import { safeMkdirAt, writeStateFile } from '../../../../paradigm-mcp/src/utils/safe-write.js';
 
 export const REFACTOR_DIR = '.paradigm/refactor';
 export const RUN_FILE = `${REFACTOR_DIR}/run.json`;
@@ -430,9 +431,9 @@ export function archiveRun(rootDir: string, run: RefactorRun): string | null {
   try {
     const dir = pathFor('refactor-runs', 'user', rootDir);
     if (!/^[A-Za-z0-9_-]{1,80}$/.test(run.id)) return null;
-    fs.mkdirSync(dir, { recursive: true });
+    safeMkdirAt(dir);
     const file = path.join(dir, `${run.id}.json`);
-    fs.writeFileSync(file, `${JSON.stringify(run, null, 2)}\n`, { encoding: 'utf8', mode: 0o600 });
+    writeStateFile(file, `${JSON.stringify(run, null, 2)}\n`, { mode: 0o600 });
     return file;
   } catch {
     return null;

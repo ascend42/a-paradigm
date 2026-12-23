@@ -27,11 +27,12 @@ const SCRIPTS = path.resolve(__dirname, '..', 'src', 'commands', 'hooks', 'scrip
 // The last blocked violation set and the Cursor retry counter are judging state: in the machine home
 // (the stub CLI's `internal state-dir` answers <bin>/state/sessions), in the folder of a caller with
 // no session id. Never in the workspace, where an agent could write them ahead of the hook.
-const STATE = path.join('state', 'sessions', 'nosid');
+const STUB_STATE = path.join('machine', 'stub', 'events');
+const STATE = path.join(STUB_STATE, 'sessions', 'nosid');
 const OLD_MARKER = path.join('.paradigm', '.stop-block-fingerprint');
 // Scoped learning S2: the funnel row lands in the machine home, answered here by
 // the stub CLI's `internal learn-path` as <bin>/state/team-funnel.jsonl.
-const FUNNEL = path.join('state', 'team-funnel.jsonl');
+const FUNNEL = path.join(STUB_STATE, 'team-funnel.jsonl');
 
 const dirs: string[] = [];
 afterEach(() => { for (const d of dirs.splice(0)) fs.rmSync(d, { recursive: true, force: true }); });
@@ -49,7 +50,7 @@ function fixture(): Fixture {
   fs.writeFileSync(
     path.join(bin, 'paradigm'),
     `#!/bin/sh
-${learnPathStubLines(path.join(bin, 'state'))}case "$1" in
+${learnPathStubLines(path.join(bin, STUB_STATE))}case "$1" in
   compliance-check) echo '{"driftedCount":0,"healedCount":0,"usedButUndeclaredCount":0}' ;;
   internal) cat "${rmds}" ;;
 esac
@@ -59,7 +60,7 @@ exit 0
   fs.chmodSync(path.join(bin, 'paradigm'), 0o755);
   fs.mkdirSync(path.join(root, '.paradigm', 'events'), { recursive: true });
   // where SessionStart would have recorded this project's state: the folder the stub CLI answers with
-  recordStateDir(childHome(root), root, path.join(bin, 'state'));
+  recordStateDir(childHome(root), root, path.join(bin, STUB_STATE));
   const git = (...args: string[]) =>
     spawnSync('git', ['-c', 'user.email=t@t', '-c', 'user.name=t', ...args], { cwd: root, encoding: 'utf8' });
   fs.writeFileSync(path.join(root, 'README.md'), 'a\n');
@@ -82,7 +83,7 @@ function runStop(fx: Fixture, input: object, opts: { script?: string; pathTail?:
   const r = spawnSync('sh', [path.join(SCRIPTS, opts.script ?? 'claude-code-stop.sh')], {
     input: JSON.stringify(input),
     cwd: fx.root, // the hook monitor writes under $PWD/.paradigm
-    env: { PATH: `${fx.bin}:${opts.pathTail ?? '/usr/bin:/bin'}`, HOME: childHome(fx.root), ...(opts.env ?? {}) },
+    env: { PATH: `${fx.bin}:${opts.pathTail ?? '/usr/bin:/bin'}`, HOME: childHome(fx.root), PARADIGM_LEARNING_HOME: fx.bin, ...(opts.env ?? {}) },
     encoding: 'utf8',
   });
   return { status: r.status, stdout: r.stdout, stderr: r.stderr };
@@ -282,7 +283,7 @@ describe('Cursor stop hook loop guard', () => {
     const first = cursor(fx);
     expect(first.status, first.stderr).toBe(2);
     const set = fs.readFileSync(stateFile(fx.root, 'stop-fp'), 'utf8');
-    fs.rmSync(path.join(fixtureBin.get(fx.root)!, 'state', 'sessions'), { recursive: true, force: true });
+    fs.rmSync(path.join(fixtureBin.get(fx.root)!, STUB_STATE, 'sessions'), { recursive: true, force: true });
     // what an agent with write access to the workspace could leave: "3 retries done", and the set itself
     fs.writeFileSync(path.join(fx.root, '.paradigm', '.stop-hook-active'), '3\n');
     fs.writeFileSync(path.join(fx.root, OLD_MARKER), set);
@@ -297,7 +298,7 @@ describe('the Claude Code Stop hook reads no verdict state from the workspace', 
   // a session is judged on the files its own Write/Edit ledger lists
   const withSid = (fx: Fixture, sid: string, active: boolean, ledger = true) => {
     // the ledger is in the session's machine-home folder (#session-state)
-    if (ledger) fs.writeFileSync(stubLegacyFile(path.join(fx.bin, 'state'), `${sid}.touched`), 'README.md\n');
+    if (ledger) fs.writeFileSync(stubLegacyFile(path.join(fx.bin, STUB_STATE), `${sid}.touched`), 'README.md\n');
     return runStop(fx, { cwd: fx.root, hook_event_name: 'Stop', stop_hook_active: active, session_id: sid });
   };
 
@@ -306,7 +307,7 @@ describe('the Claude Code Stop hook reads no verdict state from the workspace', 
     fx.setReasons(['purpose missing for src/a']);
     // learn the set the hook computes, from a first session
     expect(withSid(fx, 'sa', false).status).toBe(2);
-    const set = fs.readFileSync(path.join(fixtureBin.get(fx.root)!, 'state', 'sessions', 'sa', 'stop-fp'), 'utf8');
+    const set = fs.readFileSync(path.join(fixtureBin.get(fx.root)!, STUB_STATE, 'sessions', 'sa', 'stop-fp'), 'utf8');
     // a second session finds that set where the hook used to keep it, in the workspace
     fs.mkdirSync(path.join(fx.root, '.paradigm', '.sessions'), { recursive: true });
     fs.writeFileSync(path.join(fx.root, '.paradigm', '.sessions', 'sb.stop-fp'), set);

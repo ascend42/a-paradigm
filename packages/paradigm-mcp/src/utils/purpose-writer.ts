@@ -26,6 +26,7 @@ import {
   type WriteEnvelope,
 } from './write-and-confirm.js';
 import { log } from './mcp-logger.js';
+import { safeMkdirAt, writeStateFile } from './safe-write.js';
 
 // ============================================
 // Symbol Prefix Utilities
@@ -101,11 +102,11 @@ export function readPurposeFile(filePath: string): PurposeFile {
 export function writePurposeFile(filePath: string, data: PurposeFile): void {
   const dir = path.dirname(filePath);
   if (!fs.existsSync(dir)) {
-    fs.mkdirSync(dir, { recursive: true });
+    safeMkdirAt(dir);
   }
 
   const content = serializePurposeFile(data);
-  fs.writeFileSync(filePath, content, 'utf8');
+  writeStateFile(filePath, content);
 }
 
 /**
@@ -127,7 +128,7 @@ export async function writePurposeFileAndConfirm(
 ): Promise<WriteEnvelope> {
   const dir = path.dirname(filePath);
   if (!fs.existsSync(dir)) {
-    fs.mkdirSync(dir, { recursive: true });
+    safeMkdirAt(dir);
   }
 
   const content = serializePurposeFile(data);

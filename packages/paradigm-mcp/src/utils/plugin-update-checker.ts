@@ -14,6 +14,7 @@ import * as path from 'path';
 import * as os from 'os';
 import * as crypto from 'crypto';
 import { exec } from 'child_process';
+import { safeMkdirAt, writeStateFile } from './safe-write.js';
 
 // ─── Types ──────────────────────────────────────────────────────────
 
@@ -71,9 +72,9 @@ function readJsonSafe<T>(filePath: string): T | null {
 function saveCheckState(state: PluginUpdateCheckState): void {
   const dir = path.dirname(CHECK_STATE_PATH);
   if (!fs.existsSync(dir)) {
-    fs.mkdirSync(dir, { recursive: true });
+    safeMkdirAt(dir);
   }
-  fs.writeFileSync(CHECK_STATE_PATH, JSON.stringify(state, null, 2));
+  writeStateFile(CHECK_STATE_PATH, JSON.stringify(state, null, 2));
 }
 
 // ─── Content Hash ───────────────────────────────────────────────────

@@ -22,6 +22,7 @@ import { provenancePromptTag } from './provenance.js';
 import type { AgentProfile } from '../types/agents.js';
 import type { SkillSummary } from '../types/skills.js';
 import { DEFAULT_PERSONALITIES, DEFAULT_ATTENTION, DEFAULT_COLLABORATION, DEFINITION_AGENT_KEYS } from '../types/agents.js';
+import { safeMkdirAt, writeStateFile } from './safe-write.js';
 
 // ────────────────────────────────────────────────────────
 // Types
@@ -78,9 +79,9 @@ export function isAgentActive(agentId: string, rootDir: string): boolean {
 export function saveProjectRoster(rootDir: string, active: string[]): void {
   const rosterPath = path.join(rootDir, ROSTER_FILE);
   const dir = path.dirname(rosterPath);
-  if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true });
+  if (!fs.existsSync(dir)) safeMkdirAt(dir);
   const data = { version: '1.0', active: active.sort() };
-  fs.writeFileSync(rosterPath, yaml.dump(data, { lineWidth: -1, noRefs: true }), 'utf8');
+  writeStateFile(rosterPath, yaml.dump(data, { lineWidth: -1, noRefs: true }));
 }
 
 /**
@@ -315,7 +316,7 @@ export function saveAgentProfile(
     : path.join(rootDir || process.cwd(), PROJECT_AGENTS_DIR);
 
   if (!fs.existsSync(dir)) {
-    fs.mkdirSync(dir, { recursive: true });
+    safeMkdirAt(dir);
   }
 
   const filePath = path.join(dir, `${agentId}${AGENT_EXT}`);
@@ -333,7 +334,7 @@ export function saveAgentProfile(
     sortKeys: false,
   });
 
-  fs.writeFileSync(filePath, content, 'utf-8');
+  writeStateFile(filePath, content);
   return filePath;
 }
 

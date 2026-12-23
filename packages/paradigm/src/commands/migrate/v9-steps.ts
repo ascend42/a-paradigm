@@ -52,6 +52,7 @@ import { loadNotebookEntriesWithPaths } from '../../../../paradigm-mcp/src/utils
 import { REMOVED_SEED_HABIT_IDS } from '../../../../paradigm-mcp/src/utils/habits-loader.js';
 import { tierFloorOf } from '../../../../paradigm-mcp/src/utils/roster.js';
 import type { NoteTrigger } from '../../../../paradigm-mcp/src/types/notebooks.js';
+import { removeStateFile, safeRemoveDir } from '../../../../paradigm-mcp/src/utils/safe-write.js';
 
 const V9 = '9.0.0';
 
@@ -808,7 +809,7 @@ const v9Protocols: MigrationStep = {
         } else {
           // The protocol could not be moved to the backup, so it is still a protocol: the note made
           // from it is taken back, or the next run would convert the same protocol again beside it (review N4).
-          try { fs.rmSync(written.filePath, { force: true }); } catch { /* reported as left */ }
+          try { removeStateFile(written.filePath); } catch { /* reported as left */ }
           left.push(item.rel);
         }
       } catch (err) {
@@ -914,7 +915,7 @@ const v9Graduation: MigrationStep = {
       for (const rel of [GRADUATION_FAILURES, SESSIONS_DIR]) {
         const dir = boundedPath(rootDir, rel);
         try {
-          if (dir && fs.lstatSync(dir).isDirectory() && fs.readdirSync(dir).length === 0) fs.rmdirSync(dir);
+          if (dir && fs.lstatSync(dir).isDirectory() && fs.readdirSync(dir).length === 0) safeRemoveDir(dir, { emptyOnly: true });
         } catch { /* not there */ }
       }
     }

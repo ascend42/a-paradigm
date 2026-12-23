@@ -21,42 +21,10 @@
 
 import type { Command } from 'commander';
 
-/**
- * Full command paths (space-separated, primary names, no aliases). Options
- * do not change the class: every option of a listed command must stay
- * read-only. A command whose options can write (`--fix`, `--output`) does
- * not belong here.
- */
-export const READ_ONLY_COMMANDS: readonly string[] = Object.freeze([
-  'status',
-  'doctor',
-  'ripple',
-  'integrity',
-  'purpose validate',
-  'portal validate',
-  'task ls',
-  'task show',
-  'lore list',
-  'lore show',
-  'notices',
-  'internal ledger-slice',
-  'internal brief',
-  'internal map',
-  'brief',
-  'relay',
-  'situation list',
-  'docs check',
-]);
-
-/**
- * Commands that are read-only for SOME invocations, decided by their words.
- * `refactor` reads only at depth `quick` (the word, `--quick` or `--plan`)
- * and for the word `status`; its other depths and words write. Each rule is
- * proven by the same test, with a case per read-only form.
- */
-export const READ_ONLY_WHEN: Readonly<Record<string, (args: readonly string[], opts: Readonly<Record<string, unknown>>) => boolean>> = Object.freeze({
-  refactor: (args, opts) => opts.quick === true || opts.plan === true || args.some((a) => typeof a === 'string' && (a.toLowerCase() === 'quick' || a.toLowerCase() === 'status')),
-});
+// The two lists live in paradigm-mcp's utils/read-only-commands.ts, so the brief's check filter (#brief,
+// which shows a `paradigm ...` check command only for a read-only verb) reads the same ones: one source.
+import { READ_ONLY_COMMANDS, READ_ONLY_WHEN } from '../../../paradigm-mcp/src/utils/read-only-commands.js';
+export { READ_ONLY_COMMANDS, READ_ONLY_WHEN };
 
 const READ_ONLY = new Set(READ_ONLY_COMMANDS);
 

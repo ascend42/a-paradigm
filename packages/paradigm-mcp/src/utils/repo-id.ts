@@ -35,6 +35,7 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import { writeStateFile } from './safe-write.js';
+import { gitEnv, gitReadArgs } from './safe-git.js';
 
 export const GNOMON_REPO_ID = /^repoId:\s*['"]?([A-Za-z0-9._:/-]{1,128})['"]?\s*$/m;
 
@@ -62,13 +63,14 @@ export function resetRepoIdCache(): void {
 
 /** git rev-parse in `cwd`, with any inherited GIT_DIR / GIT_WORK_TREE dropped (git hooks set them). */
 function revParse(cwd: string, args: string[]): string | null {
-  const env = { ...process.env };
+  // Read-only, in whatever folder was opened: no pager, no fsmonitor program or hooks folder from the repository's config (#safe-git).
+  const env = gitEnv({ ...process.env });
   delete env.GIT_DIR;
   delete env.GIT_WORK_TREE;
   delete env.GIT_INDEX_FILE;
   delete env.GIT_PREFIX;
   try {
-    return execFileSync('git', ['rev-parse', ...args], {
+    return execFileSync('git', gitReadArgs(['rev-parse', ...args]), {
       cwd,
       env,
       encoding: 'utf8',
@@ -100,7 +102,9 @@ export function mainCheckoutPathOf(root: string): string | null {
     const prefix = (lines[1] ?? '').trim().replace(/\/+$/, '');
     if (commonRaw) {
       const common = path.resolve(r, commonRaw);
-      if (path.basename(common) === '.git') {
+      // git's answer alone is not believed (M2): a `.git/commondir` a clone or an extracted archive
+      // brought can name any repository on this machine. The files are read here.
+      if (path.basename(common) === '.git' && isCheckoutOf(topOf(r, prefix), common)) {
         const main = realOr(path.dirname(common));
         result = prefix ? path.join(main, ...prefix.split('/')) : main;
       }
@@ -108,6 +112,41 @@ export function mainCheckoutPathOf(root: string): string | null {
   }
   _mainCheckoutCache.set(r, result);
   return result;
+}
+
+/** The top of the checkout `root` is in: `root` with the `prefix` git reported taken off its end (real path). */
+function topOf(root: string, prefix: string): string {
+  let top = realOr(root);
+  for (const _seg of prefix ? prefix.split('/').filter(Boolean) : []) top = path.dirname(top);
+  return top;
+}
+
+/**
+ * True when the checkout at `top` belongs to the repository whose common dir
+ * is `common`, by the repository's own files:
+ *   - `top/.git` is a real folder and IS `common` (the main worktree), or
+ *   - `top/.git` is a file, and some `<common>/worktrees/<name>/gitdir` names
+ *     that very file (a linked worktree `git worktree add` registered).
+ * Anything else (a `.git` folder with a `commondir` pointing elsewhere, a
+ * `.git` file claiming a worktree entry that names another path) is not.
+ */
+function isCheckoutOf(top: string, common: string): boolean {
+  const dotGit = path.join(top, '.git');
+  let st: fs.Stats;
+  try { st = fs.lstatSync(dotGit); } catch { return false; }
+  const commonReal = realOr(common);
+  if (st.isDirectory()) return realOr(dotGit) === commonReal;
+  if (!st.isFile()) return false;
+  let names: string[];
+  try { names = fs.readdirSync(path.join(commonReal, 'worktrees')); } catch { return false; }
+  const mine = realOr(dotGit);
+  for (const name of names.slice(0, 2000)) {
+    try {
+      const said = fs.readFileSync(path.join(commonReal, 'worktrees', name, 'gitdir'), 'utf8').trim();
+      if (said && realOr(path.resolve(path.join(commonReal, 'worktrees', name), said)) === mine) return true;
+    } catch { /* not a worktree entry */ }
+  }
+  return false;
 }
 
 function readGnomonRepoId(dir: string): string | null {
@@ -282,12 +321,33 @@ function storeParents(): string[] {
   return out;
 }
 
-/** True when a store folder written under the supplied id exists (and holds something). */
+/**
+ * True when a store folder written under the supplied id exists (and holds
+ * something). Names are compared folded to lower case (L2): on a file system
+ * that folds case, `g-ABC` and `g-abc` are one folder, so an id that differs
+ * from a known one only by case is the same id here.
+ */
 export function storeExistsFor(supplied: string): boolean {
-  const seg = suppliedIdSegment(supplied);
+  const seg = suppliedIdSegment(supplied).toLowerCase();
   return storeParents().some((p) => {
-    try { return fs.readdirSync(path.join(p, seg)).length > 0; } catch { return false; }
+    try {
+      return fs.readdirSync(p).some((name) => {
+        if (name.toLowerCase() !== seg) return false;
+        try { return fs.readdirSync(path.join(p, name)).length > 0; } catch { return false; }
+      });
+    } catch { return false; }
   });
+}
+
+/**
+ * The key of `supplied` in the registry: the key already there that equals it
+ * when both are folded to lower case, else `supplied` itself (L2). Two ids
+ * that differ only by case never get two rows.
+ */
+export function registryKeyOf(reg: { ids: Record<string, unknown> }, supplied: string): string {
+  if (Object.prototype.hasOwnProperty.call(reg.ids, supplied)) return supplied;
+  const folded = supplied.toLowerCase();
+  return Object.keys(reg.ids).find((k) => k.toLowerCase() === folded) ?? supplied;
 }
 
 /** The `g-<id>` store folders in the user home that no registered path claims (doctor). Never throws. */
@@ -355,12 +415,13 @@ export function repoIdStanding(root: string): RepoIdStanding {
     if (!reg || !file) {
       out = { ...base, state: 'unavailable', otherPaths: [] };
     } else {
-      const entry = reg.ids[supplied];
+      const key = registryKeyOf(reg, supplied);
+      const entry = reg.ids[key];
       if ((!entry || entry.paths.length === 0) && storeExistsFor(supplied)) {
         // A store under this id is already there and nobody is registered for it: not adopted by the first path to present the id (N3).
         out = { ...base, state: 'unconfirmed', otherPaths: [], storeExists: true };
       } else if (!entry || entry.paths.length === 0) {
-        reg.ids[supplied] = { paths: [{ path: realPath, via: 'first', at: new Date().toISOString() }] };
+        reg.ids[key] = { paths: [{ path: realPath, via: 'first', at: new Date().toISOString() }] };
         out = { ...base, state: writeRepoIdRegistry(file, reg) ? 'registered' : 'unavailable', otherPaths: [] };
       } else if (entry.paths.some((p) => p.path === realPath)) {
         out = { ...base, state: 'registered', otherPaths: entry.paths.filter((p) => p.path !== realPath).map((p) => p.path) };
@@ -390,7 +451,7 @@ export function confirmRepoId(root: string, now: Date = new Date()): boolean {
   const reg = readRepoIdRegistry(file);
   if (!reg) return false;
   const realPath = realKeyPath(r, main);
-  const entry = (reg.ids[supplied] ??= { paths: [] });
+  const entry = (reg.ids[registryKeyOf(reg, supplied)] ??= { paths: [] });
   const known = entry.paths.find((p) => p.path === realPath);
   if (known) known.via = 'confirmed';
   else entry.paths.push({ path: realPath, via: 'confirmed', at: now.toISOString() });

@@ -77,6 +77,7 @@ import type { BriefItemTrace } from './brief-role-items.js';
 import type { PathForOptions } from './learning-stores.js';
 import { sessionStateDir, sessionStateFile, sessionStateRoot } from './session-state.js';
 import { gitEnv, gitReadArgs } from './safe-git.js';
+import { appendStateFile, removeStateFile, safeMkdirAt, writeStateFile } from './safe-write.js';
 
 /** Why a claim failed. A closed list: these words are the only detail that reaches a prompt. */
 export const CLAIM_FAIL_CODES = ['file-missing', 'file-unchanged', 'line-missing', 'tag-missing', 'command-failed', 'wrote-source', 'extra-files'] as const;
@@ -681,11 +682,11 @@ export function readFailedClaims(file: string): string[] {
 
 function writeFailedClaims(file: string, lines: string[]): void {
   if (lines.length === 0) {
-    fs.rmSync(file, { force: true });
+    removeStateFile(file);
     return;
   }
-  fs.mkdirSync(path.dirname(file), { recursive: true, mode: 0o700 });
-  fs.writeFileSync(file, `${lines.slice(-100).join('\n')}\n`, 'utf8');
+  safeMkdirAt(path.dirname(file), { mode: 0o700 });
+  writeStateFile(file, `${lines.slice(-100).join('\n')}\n`);
 }
 
 export function recordFailedClaims(rootDir: string, sessionId: string, run: string, agentType: string, failures: readonly ClaimFailure[], opts: PathForOptions = {}): void {
@@ -737,7 +738,7 @@ export function waiveFailedClaims(rootDir: string, run: string, opts: PathForOpt
     }
     if (opts.terminal === false) {
       try {
-        fs.appendFileSync(path.join(dir, name, 'claims-waived'), `${mine.join('\n')}\n`, 'utf8');
+        appendStateFile(path.join(dir, name, 'claims-waived'), `${mine.join('\n')}\n`);
       } catch { /* the override row still says how it was waived */ }
     }
     writeFailedClaims(file, had.filter((l) => !l.startsWith(`${run} `)));

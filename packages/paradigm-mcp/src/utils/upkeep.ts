@@ -48,6 +48,7 @@ import type { AgentRunRow, FlagRow, NoteUseRow } from './receipt.js';
 import { collapseFlags, RELAY_WINDOW_DAYS } from './relay.js';
 import { createTask } from './task-loader.js';
 import { hookStateFile, writeHookState } from './session-state.js';
+import { removeStateFile } from './safe-write.js';
 
 export const RETIRE_AFTER_QUIET_DAYS = 60;
 
@@ -396,9 +397,9 @@ function moveNoteToUserHome(agent: string, noteId: string, trigger: string[], en
     home_source: 'explicit',
   }, env);
   try {
-    fs.rmSync(from);
+    if (!removeStateFile(from)) throw Object.assign(new Error('not removed'), { code: 'EPERM' });
   } catch (err) {
-    try { fs.rmSync(written.filePath, { force: true }); } catch { /* said below */ }
+    try { removeStateFile(written.filePath); } catch { /* said below */ }
     throw new NoteWriteError('the note was not moved', [`refused: the copy in this repository could not be removed (${(err as NodeJS.ErrnoException).code ?? 'error'}), so nothing was left in your home`]);
   }
   return { id: written.entry.id, lines: [...written.lines, `moved to your home (delivered in every project) as ${written.entry.id}; removed from this repository`] };

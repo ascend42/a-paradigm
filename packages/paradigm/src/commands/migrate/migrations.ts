@@ -13,6 +13,7 @@ import type { MigrationStep } from './types.js';
 import { backupFile, getTemplatesDir } from './detector.js';
 import { v9Steps } from './v9-steps.js';
 import { DESCRIPTION_OVER_SIZE, WORK_MAP_WORKLIST, descriptionOverSizeItems, workMapWorklistItems } from '../../../../paradigm-mcp/src/utils/migrate-state.js';
+import { removeStateFile, safeCopyFile, safeMkdirAt, safeRename, writeStateFile } from '../../../../paradigm-mcp/src/utils/safe-write.js';
 
 // ─── Helpers ────────────────────────────────────────────────────────
 
@@ -21,7 +22,7 @@ function dirExists(rootDir: string, ...segments: string[]): boolean {
 }
 
 function ensureDir(rootDir: string, ...segments: string[]): void {
-  fs.mkdirSync(path.join(rootDir, ...segments), { recursive: true });
+  safeMkdirAt(path.join(rootDir, ...segments));
 }
 
 function readConfig(rootDir: string): Record<string, unknown> | null {
@@ -41,7 +42,7 @@ function readConfigRaw(rootDir: string): string | null {
 }
 
 function writeConfigRaw(rootDir: string, content: string): void {
-  fs.writeFileSync(path.join(rootDir, '.paradigm', 'config.yaml'), content, 'utf8');
+  writeStateFile(path.join(rootDir, '.paradigm', 'config.yaml'), content);
 }
 
 function findUnmigratedAssessments(assessDir: string): boolean {
@@ -92,14 +93,14 @@ const legacyFileToDirectory: MigrationStep = {
     const p = path.join(rootDir, '.paradigm');
     const backup = path.join(rootDir, '.paradigm.backup');
     const content = fs.readFileSync(p, 'utf8');
-    fs.copyFileSync(p, backup);
-    fs.unlinkSync(p);
-    fs.mkdirSync(p, { recursive: true });
-    fs.mkdirSync(path.join(p, 'specs'), { recursive: true });
-    fs.mkdirSync(path.join(p, 'docs'), { recursive: true });
-    fs.mkdirSync(path.join(p, 'prompts'), { recursive: true });
+    safeCopyFile(p, backup);
+    removeStateFile(p);
+    safeMkdirAt(p);
+    safeMkdirAt(path.join(p, 'specs'));
+    safeMkdirAt(path.join(p, 'docs'));
+    safeMkdirAt(path.join(p, 'prompts'));
     // Write old content as config.yaml
-    fs.writeFileSync(path.join(p, 'config.yaml'), content, 'utf8');
+    writeStateFile(path.join(p, 'config.yaml'), content);
     return {
       status: 'applied',
       message: 'Converted .paradigm file to directory (backup at .paradigm.backup)',
@@ -125,7 +126,7 @@ const legacyScanIndexLocation: MigrationStep = {
     if (opts.dryRun) return { status: 'skipped', message: 'Would move .paradigm-scan-index.json' };
     const old = path.join(rootDir, '.paradigm-scan-index.json');
     const dest = path.join(rootDir, '.paradigm', 'scan-index.json');
-    fs.renameSync(old, dest);
+    safeRename(old, dest);
     return { status: 'applied', message: 'Moved scan index into .paradigm/', filesModified: ['.paradigm/scan-index.json'] };
   },
 };
@@ -533,8 +534,8 @@ const syncTemplates: MigrationStep = {
     if (ctx) for (const rel of plan.refresh) backupFile(ctx, rootDir, `.paradigm/${rel}`);
     for (const rel of [...plan.install, ...plan.refresh]) {
       const dest = path.join(rootDir, '.paradigm', rel);
-      fs.mkdirSync(path.dirname(dest), { recursive: true });
-      fs.writeFileSync(dest, plan.rendered[rel], 'utf8');
+      safeMkdirAt(path.dirname(dest));
+      writeStateFile(dest, plan.rendered[rel]);
       templates[rel] = sha(plan.rendered[rel]);
     }
     for (const rel of plan.unrecorded) templates[rel] = sha(fs.readFileSync(path.join(rootDir, '.paradigm', rel), 'utf8'));

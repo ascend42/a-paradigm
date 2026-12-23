@@ -1,6 +1,6 @@
 ---
 name: security
-description: "Security analysis agent for authorization, authentication, input validation and vulnerability detection. Use when a task involves auth, user data or API endpoints, or to audit a change. Read-only, with no shell: to audit a change, write the diff to a file (for example `git diff > .paradigm/.sessions/review.diff`) and name that path in the prompt."
+description: "Security analysis agent for authorization, authentication, input validation and vulnerability detection. Use when a task involves auth, user data or API endpoints, or to audit a change. Read-only, with no shell: to audit a change, write the diff to a temp file outside the repository (`f=$(mktemp) && git diff > \"$f\"`) and hand the agent that path in the prompt."
 tools: Read, Grep, Glob, mcp__paradigm__paradigm_status, mcp__plugin_paradigm_paradigm__paradigm_status, mcp__paradigm__paradigm_search, mcp__plugin_paradigm_paradigm__paradigm_search, mcp__paradigm__paradigm_related, mcp__plugin_paradigm_paradigm__paradigm_related, mcp__paradigm__paradigm_ripple, mcp__plugin_paradigm_paradigm__paradigm_ripple, mcp__paradigm__paradigm_navigate, mcp__plugin_paradigm_paradigm__paradigm_navigate, mcp__paradigm__paradigm_gates_for_route, mcp__plugin_paradigm_paradigm__paradigm_gates_for_route, mcp__paradigm__paradigm_retrieve, mcp__plugin_paradigm_paradigm__paradigm_retrieve
 disallowedTools: Write, Edit, Bash, NotebookEdit
 maxTurns: 100

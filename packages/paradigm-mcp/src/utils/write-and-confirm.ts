@@ -23,6 +23,7 @@ import * as path from 'path';
 
 import { log } from './mcp-logger.js';
 import { isStrictMode } from './strict-mode.js';
+import { removeStateFile, safeRename, writeStateFile } from './safe-write.js';
 
 /**
  * Envelope returned by writeAndConfirm. Additive fields — existing consumers
@@ -85,7 +86,7 @@ function getHmacKey(): Buffer {
     }
     const fresh = crypto.randomBytes(32);
     try {
-      fs.writeFileSync(keyPath, fresh.toString('hex'), { encoding: 'utf-8', mode: 0o600 });
+      writeStateFile(keyPath, fresh.toString('hex'), { mode: 0o600 });
     } catch {
       // Non-fatal: readonly fs or similar. Still use the fresh key in-memory.
     }
@@ -122,11 +123,11 @@ function atomicWrite(filePath: string, content: string): void {
   const tmpName = `.${path.basename(filePath)}.${process.pid}.${Date.now()}.${crypto.randomBytes(4).toString('hex')}.tmp`;
   const tmpPath = path.join(dir, tmpName);
   try {
-    fs.writeFileSync(tmpPath, content, { encoding: 'utf-8' });
-    fs.renameSync(tmpPath, filePath);
+    writeStateFile(tmpPath, content);
+    safeRename(tmpPath, filePath);
   } catch (err) {
     // Cleanup .tmp if rename failed
-    try { fs.unlinkSync(tmpPath); } catch { /* ignore */ }
+    try { removeStateFile(tmpPath); } catch { /* ignore */ }
     throw err;
   }
 }

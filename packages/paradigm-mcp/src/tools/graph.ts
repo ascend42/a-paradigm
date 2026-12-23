@@ -11,6 +11,7 @@ import { graphSliceFromRoot, type SliceMode } from '@a-company/premise-core';
 import type { ProjectContext } from '../utils/index-loader.js';
 import { trackToolCall } from './context.js';
 import { log } from '../utils/mcp-logger.js';
+import { safeMkdirAt, writeStateFile } from '../utils/safe-write.js';
 
 const GRAPHS_DIR = '.paradigm/graphs';
 
@@ -207,9 +208,9 @@ export async function handleGraphTool(
 
     // Always write to .paradigm/graphs/{slug}.graph.json
     const graphsDir = path.join(ctx.rootDir, GRAPHS_DIR);
-    if (!fs.existsSync(graphsDir)) fs.mkdirSync(graphsDir, { recursive: true });
+    if (!fs.existsSync(graphsDir)) safeMkdirAt(graphsDir);
     const outPath = path.join(graphsDir, `${slug}.graph.json`);
-    fs.writeFileSync(outPath, json, 'utf8');
+    writeStateFile(outPath, json);
 
     const summary = JSON.stringify({
       file: outPath,

@@ -7,6 +7,7 @@ import * as path from 'path';
 import chalk from 'chalk';
 import ora from 'ora';
 import { log } from '../utils/logger.js';
+import { removeStateFile, safeRemoveDir } from '../../../paradigm-mcp/src/utils/safe-write.js';
 
 interface CleanOptions {
   olderThan?: string; // "90d", "30d", etc.
@@ -120,7 +121,7 @@ export async function globalCleanCommand(options: CleanOptions) {
   let deleted = 0;
   for (const file of allOldFiles) {
     try {
-      fs.unlinkSync(file.path);
+      removeStateFile(file.path);
       deleted++;
     } catch {
       // Skip files we can't delete
@@ -150,6 +151,6 @@ function cleanEmptyDirs(dir: string): void {
   }
   // Re-check after cleaning children
   if (fs.readdirSync(dir).length === 0) {
-    try { fs.rmdirSync(dir); } catch { /* ignore */ }
+    try { safeRemoveDir(dir, { emptyOnly: true }); } catch { /* ignore */ }
   }
 }

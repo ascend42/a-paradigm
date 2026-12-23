@@ -18,6 +18,7 @@ import * as os from 'os';
 import { execSync } from 'child_process';
 import ora from 'ora';
 import { out, success, warn, error as cliError, dim, header, json as cliJson } from '../utils/cli-output.js';
+import { safeCopyFile, safeMkdirAt } from '../../../paradigm-mcp/src/utils/safe-write.js';
 
 // ============================================================================
 // Types
@@ -81,7 +82,7 @@ function copyDirRecursive(src: string, dest: string): { files: number; errors: s
     return { files, errors };
   }
 
-  fs.mkdirSync(dest, { recursive: true });
+  safeMkdirAt(dest);
 
   const entries = fs.readdirSync(src, { withFileTypes: true });
   for (const entry of entries) {
@@ -94,7 +95,7 @@ function copyDirRecursive(src: string, dest: string): { files: number; errors: s
         files += sub.files;
         errors.push(...sub.errors);
       } else {
-        fs.copyFileSync(srcPath, destPath);
+        safeCopyFile(srcPath, destPath);
         files++;
       }
     } catch (err) {
@@ -136,7 +137,7 @@ export async function promoteCommand(options: PromoteOptions): Promise<void> {
       }
       return;
     }
-    fs.mkdirSync(PARADIGM_CLI_DIR, { recursive: true });
+    safeMkdirAt(PARADIGM_CLI_DIR);
   }
 
   if (!options.json) {

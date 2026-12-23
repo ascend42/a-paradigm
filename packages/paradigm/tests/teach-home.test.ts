@@ -83,7 +83,8 @@ describe('paradigm teach --home', () => {
       expect(await teachHomeCommand({ home: 'repo', ids: ['nb-mine'] }, { isTerminal: () => false })).toBe(true);
       expect(yaml.load(fs.readFileSync(a, 'utf8'))).toMatchObject({ home: 'repo', provenance: { source: 'manual' } });
       // a person at a terminal
-      expect(await teachHomeCommand({ home: 'user', ids: ['nb-mine'] }, { isTerminal: () => true })).toBe(true);
+      // a person at a terminal is shown the note and asked, also when the id was typed (M3)
+      expect(await teachHomeCommand({ home: 'user', ids: ['nb-mine'] }, { isTerminal: () => true, print: () => {}, ask: async () => 'y' })).toBe(true);
     } finally {
       process.chdir(cwd);
       write.mockRestore();
@@ -144,13 +145,13 @@ describe('paradigm teach --home', () => {
       expect(fs.existsSync(path.join(home, '.paradigm', 'notebooks', 'kit', 'nb-seen.yaml'))).toBe(false);
       expect(asked).toHaveLength(2);
       const text = shown.join('\n');
-      // each note is shown: agent, id, context, the first 200 characters of the body, with terminal control characters removed
+      // each note is shown: agent, id, context, the whole body, with terminal control characters removed
       expect(text).toContain('kit');
       expect(text).toContain('nb-seen');
       expect(text).toContain('when [2Jpricing');
       expect(text).not.toContain('\u001b');
-      expect(text).toContain(`body ${'x'.repeat(195)}`);
-      expect(text).not.toContain('x'.repeat(196));
+      // the WHOLE body is shown (M3): a yes is to what was read
+      expect(text).toContain(`body ${'x'.repeat(400)}`);
 
       // yes to one, no to the other: one moves, and only that one carries the founder mark
       const answers: Record<string, string> = { 'nb-seen': 'y', 'nb-other': 'n' };
@@ -162,5 +163,51 @@ describe('paradigm teach --home', () => {
     } finally {
       cwd.mockRestore();
     }
+  });
+});
+
+describe('teach --home user acts on the exact note shown (9.0 review M3)', () => {
+  const cwd = process.cwd();
+  beforeEach(() => process.chdir(root));
+  afterEach(() => process.chdir(cwd));
+  const userFile = (agent: string, id: string) => path.join(home, '.paradigm', 'notebooks', agent, `${id}.yaml`);
+
+  it('one yes moves one file: a second entry with the same id in another agent folder stays', async () => {
+    const shownOnce = entry('security', 'nb-same', { home_source: 'inferred', snippet: 'the one a person reads' });
+    const other = entry('builder', 'nb-same', { home_source: 'inferred', snippet: 'another note with the same id' });
+    const asked: string[] = [];
+    await teachHomeCommand({ home: 'user' }, {
+      isTerminal: () => true, print: () => {},
+      ask: async (q: string) => { asked.push(q); return asked.length === 1 ? 'y' : 'n'; },
+    });
+    expect(asked).toHaveLength(2);
+    const moved = [shownOnce, other].filter((f) => !fs.existsSync(f));
+    expect(moved).toHaveLength(1);
+    expect([fs.existsSync(userFile('security', 'nb-same')), fs.existsSync(userFile('builder', 'nb-same'))].filter(Boolean)).toHaveLength(1);
+  });
+
+  it('the whole body is shown before the question, and a body over 2,000 characters is refused with a plain line', async () => {
+    const tail = 'THE-LAST-WORDS-OF-THE-BODY';
+    entry('security', 'nb-long-ok', { home_source: 'inferred', snippet: `${'word '.repeat(300)}${tail}` });
+    const tooLong = entry('security', 'nb-too-long', { home_source: 'inferred', snippet: `${'x'.repeat(2001)}` });
+    const shown: string[] = [];
+    const asked: string[] = [];
+    await teachHomeCommand({ home: 'user' }, { isTerminal: () => true, print: (l: string) => shown.push(l), ask: async (q: string) => { asked.push(q); return 'y'; } });
+    expect(shown.join('\n')).toContain(tail);
+    expect(asked.some((q) => q.includes('nb-too-long'))).toBe(false);
+    expect(fs.existsSync(tooLong)).toBe(true);
+    expect(shown.join('\n')).toMatch(/nb-too-long.*2,000 characters/s);
+    expect(fs.existsSync(userFile('security', 'nb-long-ok'))).toBe(true);
+  });
+
+  it('ids typed on the command line are shown and asked the same way: a no moves nothing', async () => {
+    const f = entry('security', 'nb-typed', { home_source: 'explicit', snippet: 'typed id body' });
+    const shown: string[] = [];
+    const asked: string[] = [];
+    await teachHomeCommand({ home: 'user', ids: ['nb-typed'] }, { isTerminal: () => true, print: (l: string) => shown.push(l), ask: async (q: string) => { asked.push(q); return 'n'; } });
+    expect(asked).toHaveLength(1);
+    expect(shown.join('\n')).toContain('typed id body');
+    expect(fs.existsSync(f)).toBe(true);
+    expect(fs.existsSync(userFile('security', 'nb-typed'))).toBe(false);
   });
 });

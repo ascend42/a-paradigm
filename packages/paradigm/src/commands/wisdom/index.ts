@@ -12,6 +12,7 @@ import * as fs from 'fs';
 import * as path from 'path';
 import chalk from 'chalk';
 import * as yaml from 'js-yaml';
+import { safeMkdirAt, writeStateFile } from '../../../../paradigm-mcp/src/utils/safe-write.js';
 
 interface WisdomPreferences {
   version: string;
@@ -241,8 +242,8 @@ export async function wisdomInitCommand(options: { force?: boolean } = {}): Prom
   }
 
   // Create directories
-  fs.mkdirSync(wisdomPath, { recursive: true });
-  fs.mkdirSync(path.join(wisdomPath, 'decisions'), { recursive: true });
+  safeMkdirAt(wisdomPath);
+  safeMkdirAt(path.join(wisdomPath, 'decisions'));
 
   // Create template files
   const preferencesTemplate: WisdomPreferences = {
@@ -286,18 +287,9 @@ export async function wisdomInitCommand(options: { force?: boolean } = {}): Prom
     ],
   };
 
-  fs.writeFileSync(
-    path.join(wisdomPath, 'preferences.yaml'),
-    yaml.dump(preferencesTemplate, { lineWidth: -1 })
-  );
-  fs.writeFileSync(
-    path.join(wisdomPath, 'antipatterns.yaml'),
-    yaml.dump(antipatternsTemplate, { lineWidth: -1 })
-  );
-  fs.writeFileSync(
-    path.join(wisdomPath, 'expertise.yaml'),
-    yaml.dump(expertiseTemplate, { lineWidth: -1 })
-  );
+  writeStateFile(path.join(wisdomPath, 'preferences.yaml'), yaml.dump(preferencesTemplate, { lineWidth: -1 }));
+  writeStateFile(path.join(wisdomPath, 'antipatterns.yaml'), yaml.dump(antipatternsTemplate, { lineWidth: -1 }));
+  writeStateFile(path.join(wisdomPath, 'expertise.yaml'), yaml.dump(expertiseTemplate, { lineWidth: -1 }));
 
   console.log(chalk.green('Wisdom directory initialized!'));
   console.log(chalk.gray(`  ${wisdomPath}/`));
@@ -329,7 +321,7 @@ export async function wisdomAddAntipatternCommand(options: {
     const content = fs.readFileSync(filePath, 'utf8');
     data = yaml.load(content) as typeof data;
   } else {
-    fs.mkdirSync(path.join(rootDir, WISDOM_DIR), { recursive: true });
+    safeMkdirAt(path.join(rootDir, WISDOM_DIR));
   }
 
   const antipattern: WisdomAntipattern = {
@@ -342,7 +334,7 @@ export async function wisdomAddAntipatternCommand(options: {
   };
 
   data.antipatterns.push(antipattern);
-  fs.writeFileSync(filePath, yaml.dump(data, { lineWidth: -1 }));
+  writeStateFile(filePath, yaml.dump(data, { lineWidth: -1 }));
 
   console.log(chalk.green(`Antipattern ${options.id} added!`));
 }
@@ -361,7 +353,7 @@ export async function wisdomDecideCommand(options: {
   const rootDir = process.cwd();
   const decisionsPath = path.join(rootDir, WISDOM_DIR, 'decisions');
 
-  fs.mkdirSync(decisionsPath, { recursive: true });
+  safeMkdirAt(decisionsPath);
 
   const decision: WisdomDecision = {
     id: options.id,
@@ -384,7 +376,7 @@ export async function wisdomDecideCommand(options: {
   const fileName = `${decision.id}-${slugify(decision.title)}.yaml`;
   const filePath = path.join(decisionsPath, fileName);
 
-  fs.writeFileSync(filePath, yaml.dump(decision, { lineWidth: -1 }));
+  writeStateFile(filePath, yaml.dump(decision, { lineWidth: -1 }));
 
   console.log(chalk.green(`Decision ${decision.id} created!`));
   console.log(chalk.gray(`  ${filePath}`));

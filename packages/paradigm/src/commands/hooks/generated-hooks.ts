@@ -2762,6 +2762,11 @@ _pm_learn_ok() {
   _pm_learn_tail "\${3:-}" || return 1
   [ -L "$1" ] && return 1
   [ -L "\${1%/*}" ] && return 1
+  # a machine-kept log (its rows carry session ids and timings) is never under the project root, whatever a config says
+  case "\${3:-}" in
+    hook-timings|settlement-liveness|postflight-liveness|team-funnel|compliance-history|agent-runs|note-deliveries)
+      [ -n "$2" ] && case "$1" in "$2"/*) return 1 ;; esac ;;
+  esac
   # a repo-home store: exactly the artifact's file, and every segment below the root is looked at
   case "$1" in
     "$2/.paradigm"/?*)
@@ -2838,8 +2843,11 @@ _pm_learn_path() {
   _pm_lp=$($PARADIGM_BIN internal learn-path "$_pm_la" --root "$_pm_lr" 2>/dev/null) || return 1
   _pm_lp=$(_pm_slashes "$(printf '%s\\n' "$_pm_lp" | sed -n 1p)")
   case $_pm_lp in /*|[A-Za-z]:/*) ;; *) return 1 ;; esac
-  # The CLI's answer is used; it is cached only when a later read would believe it.
-  if [ -n "$_pm_lc" ] && _pm_learn_ok "$_pm_lp" "$_pm_lr" "$_pm_la"; then
+  # An answer _pm_learn_ok rejects is not used (H1): a path through a symbolic
+  # link, a machine-kept log under the project, or anywhere the resolver could
+  # not have meant. The caller skips its write.
+  _pm_learn_ok "$_pm_lp" "$_pm_lr" "$_pm_la" || return 1
+  if [ -n "$_pm_lc" ]; then
     ( umask 077; mkdir -p "\${_pm_lc%/*}" ) 2>/dev/null
     # keep this root's lines only (a moved repo's stale lines go) and drop any
     # line for this artifact (one that was not believed), then add ours
@@ -2882,8 +2890,43 @@ _pm_learn_skip() {
 # (the skip is counted by _pm_learn_skip).
 _pm_learn_append() {
   _pm_lf=$(_pm_learn_path "$1" "\${3:-}") || { _pm_learn_skip "$1" "\${3:-}"; return 1; }
-  mkdir -p "\${_pm_lf%/*}" 2>/dev/null
+  # _pm_learn_path answered only what _pm_learn_ok accepts (every segment of a
+  # repo-home path looked at); the folder and the file are looked at once more here.
+  [ -L "\${_pm_lf%/*}" ] && return 1
+  [ -d "\${_pm_lf%/*}" ] || mkdir -p "\${_pm_lf%/*}" 2>/dev/null
+  [ -L "\${_pm_lf%/*}" ] && return 1
+  [ -L "$_pm_lf" ] && return 1
   printf '%s\\n' "$2" >> "$_pm_lf" 2>/dev/null
+}
+
+# --- Marker files in ./.paradigm (the workspace) ---
+#
+# The only two helpers a hook may use to remove or make a file under the
+# project's .paradigm (hooks-shell-write-lint.test.ts allows no other). Both
+# look at each segment: nothing when .paradigm is a symbolic link or is not a
+# folder; names are single segments. Run from the project root. No process
+# beyond rm.
+# _pm_rm_markers <name>... — remove ./.paradigm/<name> (a link there is
+# unlinked itself; rm never follows it).
+_pm_rm_markers() {
+  [ -L .paradigm ] && return 0
+  [ -d .paradigm ] || return 0
+  for _pm_rmn in "$@"; do
+    case "$_pm_rmn" in ''|*/*|.|..) continue ;; esac
+    rm -f ".paradigm/$_pm_rmn" 2>/dev/null
+  done
+  return 0
+}
+# _pm_touch_marker <name> — make ./.paradigm/<name> when it is not there;
+# nothing when .paradigm or the name is a symbolic link.
+_pm_touch_marker() {
+  [ -L .paradigm ] && return 0
+  [ -d .paradigm ] || return 0
+  case "$1" in ''|*/*|.|..) return 0 ;; esac
+  [ -L ".paradigm/$1" ] && return 0
+  [ -e ".paradigm/$1" ] && return 0
+  : >> ".paradigm/$1" 2>/dev/null
+  return 0
 }
 
 # --- Agent returns: the roster test, receipt ingest, lines for the coordinator (9.0) ---
@@ -3410,8 +3453,7 @@ _print_unattributed() {
 if [ -z "$MODIFIED" ]; then
   _print_unattributed
   # Clean up session markers on pass (no modifications)
-  rm -f ".paradigm/.pending-review"
-  rm -f ".paradigm/.session-started"
+  command -v _pm_rm_markers >/dev/null 2>&1 && _pm_rm_markers .pending-review .session-started
   [ -n "$STOP_FP_FILE" ] && rm -f "$STOP_FP_FILE"
   exit 0
 fi
@@ -3617,11 +3659,7 @@ fi
 _print_unattributed
 
 # Clean up session markers on pass
-rm -f ".paradigm/.pending-review"
-rm -f ".paradigm/.habits-blocking"
-rm -f ".paradigm/.habits-warned"
-rm -f ".paradigm/.session-started"
-rm -f ".paradigm/.purpose-paths"
+command -v _pm_rm_markers >/dev/null 2>&1 && _pm_rm_markers .pending-review .habits-blocking .habits-warned .session-started .purpose-paths
 [ -n "$STOP_FP_FILE" ] && rm -f "$STOP_FP_FILE"
 # NOTE: gate markers (orchestrated / solo-declared / team-reminded /
 # bypass-recorded, and the session's other files in the machine home) are
@@ -5834,6 +5872,8 @@ _pm_count() {
 _pm_sections_flush() {
   [ -n "$_PM_SECS$_PM_SEC" ] || return 0
   _pm_sf="\${_PM_RING%/*}/stop-timing.jsonl"
+  # The ring's folder was accepted by _pm_learn_ok (machine home); neither it nor this file may be a link.
+  if [ -L "\${_PM_RING%/*}" ] || [ -L "$_pm_sf" ]; then _PM_SECS=; _PM_SEC=; return 0; fi
   _pm_inflight=
   if [ -n "$_PM_SEC" ]; then
     _PM_SECS="$_PM_SECS\${_PM_SECS:+,}\\"$_PM_SEC\\":$(( _pm_t - _PM_SEC_T ))"
@@ -5870,7 +5910,10 @@ _pm_begin() {
     command -v _pm_learn_skip >/dev/null 2>&1 && _pm_learn_skip hook-timings "$_pm_mroot" 2>/dev/null
     return 0
   }
-  mkdir -p "\${_PM_RING%/*}" 2>/dev/null || { _PM_RING=; return 0; }
+  # _pm_learn_path answers only a path _pm_learn_ok accepts: the machine home, never the project (H1).
+  [ -L "\${_PM_RING%/*}" ] && { _PM_RING=; return 0; }
+  [ -d "\${_PM_RING%/*}" ] || mkdir -p "\${_PM_RING%/*}" 2>/dev/null || { _PM_RING=; return 0; }
+  if [ -L "\${_PM_RING%/*}" ] || [ -L "$_PM_RING" ]; then _PM_RING=; return 0; fi
   _PM_OUTCOME=
   _pm_now
   _PM_T0=$_pm_t
@@ -6070,9 +6113,7 @@ if [ "$RETRY_COUNT" -ge 3 ]; then
   # Max retries reached — allow session to end to avoid infinite loop
   echo "[paradigm] Stop hook: max retries (3) reached. Allowing session to end." >&2
   [ -n "$LOOP_GUARD_FILE" ] && rm -f "$LOOP_GUARD_FILE"
-  rm -f ".paradigm/.pending-review"
-  rm -f ".paradigm/.habits-blocking"
-  rm -f ".paradigm/.habits-warned"
+  command -v _pm_rm_markers >/dev/null 2>&1 && _pm_rm_markers .pending-review .habits-blocking .habits-warned
   exit 0
 fi
 if [ -z "$LOOP_COUNT" ] && [ -n "$LOOP_GUARD_FILE" ]; then
@@ -6085,8 +6126,7 @@ fi
 MODIFIED=$(GIT_OPTIONAL_LOCKS=0 git --no-pager -c core.fsmonitor=false -c core.hooksPath=/dev/null diff --name-only HEAD -- 2>/dev/null)
 if [ -z "$MODIFIED" ]; then
   # Clean up session markers on pass (no modifications)
-  rm -f ".paradigm/.pending-review"
-  rm -f ".paradigm/.session-started"
+  command -v _pm_rm_markers >/dev/null 2>&1 && _pm_rm_markers .pending-review .session-started
   [ -n "$STOP_FP_FILE" ] && rm -f "$STOP_FP_FILE"
   exit 0
 fi
@@ -6166,12 +6206,9 @@ if [ -n "$ADVISORY" ]; then
 fi
 
 # Clean up session markers and loop guard on pass
-rm -f ".paradigm/.pending-review"
-rm -f ".paradigm/.habits-blocking"
-rm -f ".paradigm/.habits-warned"
+command -v _pm_rm_markers >/dev/null 2>&1 && _pm_rm_markers .pending-review .habits-blocking .habits-warned
 [ -n "$LOOP_GUARD_FILE" ] && rm -f "$LOOP_GUARD_FILE"
-rm -f ".paradigm/.session-started"
-rm -f ".paradigm/.purpose-paths"
+command -v _pm_rm_markers >/dev/null 2>&1 && _pm_rm_markers .session-started .purpose-paths
 [ -n "$STOP_FP_FILE" ] && rm -f "$STOP_FP_FILE"
 # NOTE: the orchestrated and solo-declared marks (machine home), .team-prompted, .team-reminded and
 # .team-bypass-recorded are deliberately NOT cleared here — stop fires per turn; they expire by age
@@ -6211,12 +6248,11 @@ export const CURSOR_PRETOOLUSE_HOOK = `#!/bin/sh
 #
 # Hook type: preToolUse
 # Matcher: Edit|Write
-# Exit 0 = allow, Exit 2 = block with stderr message
+# Exit 0 always: the count is read from a workspace file, so it only advises (9.0).
 #
-# Graduated enforcement:
+# Graduated advice:
 #   1-2 uncovered edits → silent pass (exit 0)
-#   3-4 uncovered edits → warn via stderr (exit 0)
-#   5+  uncovered edits → BLOCK (exit 2 + stderr)
+#   3+  uncovered edits → warn via stderr (exit 0)
 
 # Read JSON from stdin (hook input)
 INPUT=$(cat)
@@ -6337,16 +6373,18 @@ elif [ "$UNCOVERED_COUNT" -le 4 ]; then
   echo "  Use: paradigm_purpose (op: init) + paradigm_purpose (op: add_component)" >&2
   exit 0
 else
-  # Block — too many uncovered edits
+  # Advisory only (9.0, L1): the count comes from .paradigm/.pending-review, a
+  # file in the workspace that the repository or an agent can write, so it
+  # never decides whether an edit goes ahead. The Stop hook still reads the
+  # working tree itself.
   echo "" >&2
-  echo "[paradigm] BLOCKED: $UNCOVERED_COUNT source files modified without .purpose coverage." >&2
-  echo "  You must update .purpose files before continuing." >&2
+  echo "[paradigm] Warning: $UNCOVERED_COUNT source files modified without .purpose coverage." >&2
+  echo "  Update .purpose files before finishing." >&2
   echo "  Steps:" >&2
   echo "    1. paradigm_purpose (op: init) — create .purpose in uncovered directories" >&2
   echo "    2. paradigm_purpose (op: add_component) — register code units" >&2
   echo "    3. paradigm_reindex — rebuild the index" >&2
-  echo "  Then retry your edit." >&2
-  exit 2
+  exit 0
 fi
 `;
 
@@ -6408,7 +6446,10 @@ if [ ! -f ".paradigm/.session-started" ]; then
   if [ "$PREV_PENDING" -gt 0 ] 2>/dev/null; then
     echo "[paradigm] Session started. $PREV_PENDING uncovered edit(s) from last session." >&2
   fi
-  touch ".paradigm/.session-started"
+  # Through the helper that looks at .paradigm and the name for a symbolic link (paradigm-resolve.sh).
+  _PM_CPT_DIR=$(dirname "$0")
+  command -v _pm_touch_marker >/dev/null 2>&1 || { [ -f "$_PM_CPT_DIR/paradigm-resolve.sh" ] && . "$_PM_CPT_DIR/paradigm-resolve.sh"; }
+  command -v _pm_touch_marker >/dev/null 2>&1 && _pm_touch_marker .session-started
 fi
 
 # Convert to relative path

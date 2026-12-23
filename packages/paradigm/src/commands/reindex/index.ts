@@ -107,6 +107,9 @@ async function rebuildLoreTimeline(rootDir: string): Promise<void> {
   try {
     const { rebuildTimeline } = await import('../../core/lore/storage.js');
     await rebuildTimeline(rootDir);
+    // M1: a legacy entry whose date is not YYYY-MM-DD, or whose dated folder is a link, is left and said.
+    const { legacyEntriesLeft } = await import('../../../../paradigm-mcp/src/utils/lore-legacy.js');
+    for (const entry of legacyEntriesLeft(rootDir)) log.command('reindex').warn('Legacy lore entry left where it is', { entry });
   } catch (e) {
     log.command('reindex').debug('Lore timeline rebuild skipped', { error: (e as Error)?.message ?? String(e) });
   }

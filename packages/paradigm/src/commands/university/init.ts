@@ -17,6 +17,7 @@ import * as fs from 'fs';
 import * as path from 'path';
 import * as yaml from 'js-yaml';
 import { out, success, warn, error, dim, header } from '../../utils/cli-output.js';
+import { safeMkdirAt, writeStateFile } from '../../../../paradigm-mcp/src/utils/safe-write.js';
 
 interface InitOptions {
   discipline?: string;
@@ -82,12 +83,8 @@ export async function universityInitCommand(options: InitOptions): Promise<void>
     };
 
     try {
-      fs.mkdirSync(subPackDir, { recursive: true });
-      fs.writeFileSync(
-        manifestPath,
-        yaml.dump(manifest, { lineWidth: -1, noRefs: true, sortKeys: false }),
-        'utf8',
-      );
+      safeMkdirAt(subPackDir);
+      writeStateFile(manifestPath, yaml.dump(manifest, { lineWidth: -1, noRefs: true, sortKeys: false }));
     } catch (err) {
       error(`failed to scaffold discipline sub-pack: ${(err as Error).message}`);
       process.exit(1);
@@ -124,12 +121,8 @@ export async function universityInitCommand(options: InitOptions): Promise<void>
   };
 
   try {
-    fs.mkdirSync(localUniDir, { recursive: true });
-    fs.writeFileSync(
-      manifestPath,
-      yaml.dump(manifest, { lineWidth: -1, noRefs: true, sortKeys: false }),
-      'utf8',
-    );
+    safeMkdirAt(localUniDir);
+    writeStateFile(manifestPath, yaml.dump(manifest, { lineWidth: -1, noRefs: true, sortKeys: false }));
   } catch (err) {
     error(`failed to scaffold project pack: ${(err as Error).message}`);
     process.exit(1);

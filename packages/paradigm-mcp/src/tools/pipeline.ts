@@ -15,6 +15,7 @@ import * as fs from 'fs';
 import * as path from 'path';
 import * as yaml from 'js-yaml';
 import type { ProjectContext } from '../utils/index-loader.js';
+import { removeStateFile, safeMkdirAt, writeStateFile } from '../utils/safe-write.js';
 
 // ── Pipeline types (local, no cross-package import) ──────────
 
@@ -95,9 +96,9 @@ function loadPipeline(projectDir: string, feature: string): PipelineState | null
 function savePipeline(projectDir: string, pipeline: PipelineState): string {
   const slug = slugify(pipeline.feature);
   const dir = path.join(projectDir, PIPELINE_DIR);
-  if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true });
+  if (!fs.existsSync(dir)) safeMkdirAt(dir);
   const filePath = path.join(dir, `${slug}.yaml`);
-  fs.writeFileSync(filePath, yaml.dump(pipeline, { lineWidth: 120 }), 'utf8');
+  writeStateFile(filePath, yaml.dump(pipeline, { lineWidth: 120 }));
   return filePath;
 }
 
@@ -146,11 +147,11 @@ function getNextStage(current: PipelineStage): PipelineStage | null {
 function archivePipeline(projectDir: string, pipeline: PipelineState): void {
   const slug = slugify(pipeline.feature);
   const completedDir = path.join(projectDir, PIPELINE_DIR, 'completed');
-  if (!fs.existsSync(completedDir)) fs.mkdirSync(completedDir, { recursive: true });
+  if (!fs.existsSync(completedDir)) safeMkdirAt(completedDir);
   const destPath = path.join(completedDir, `${slug}.yaml`);
-  fs.writeFileSync(destPath, yaml.dump(pipeline, { lineWidth: 120 }), 'utf8');
+  writeStateFile(destPath, yaml.dump(pipeline, { lineWidth: 120 }));
   const activePath = path.join(projectDir, PIPELINE_DIR, `${slug}.yaml`);
-  if (fs.existsSync(activePath)) fs.unlinkSync(activePath);
+  if (fs.existsSync(activePath)) removeStateFile(activePath);
 }
 
 // ── Tool definitions ─────────────────────────────────────────

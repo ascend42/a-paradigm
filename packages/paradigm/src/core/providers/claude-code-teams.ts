@@ -27,6 +27,7 @@ import {
 } from '../agent-provider.js';
 import { AgentDefinition } from '../../commands/team/types.js';
 import { getDefaultModel } from '../agent-prompts.js';
+import { safeMkdirAt, writeStateFile } from '../../../../paradigm-mcp/src/utils/safe-write.js';
 
 // ============================================================================
 // Claude Code Agent Teams Provider
@@ -95,7 +96,7 @@ export class ClaudeCodeTeamsProvider implements AgentProvider {
 
     // Ensure tasks directory exists
     if (!fs.existsSync(this.tasksDir)) {
-      fs.mkdirSync(this.tasksDir, { recursive: true });
+      safeMkdirAt(this.tasksDir);
     }
 
     // Build the teammate prompt
@@ -123,7 +124,7 @@ export class ClaudeCodeTeamsProvider implements AgentProvider {
       },
     };
 
-    fs.writeFileSync(taskFile, yaml.dump(taskContent));
+    writeStateFile(taskFile, yaml.dump(taskContent));
 
     yield {
       type: 'text',

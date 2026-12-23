@@ -73,9 +73,7 @@ if [ "$RETRY_COUNT" -ge 3 ]; then
   # Max retries reached — allow session to end to avoid infinite loop
   echo "[paradigm] Stop hook: max retries (3) reached. Allowing session to end." >&2
   [ -n "$LOOP_GUARD_FILE" ] && rm -f "$LOOP_GUARD_FILE"
-  rm -f ".paradigm/.pending-review"
-  rm -f ".paradigm/.habits-blocking"
-  rm -f ".paradigm/.habits-warned"
+  command -v _pm_rm_markers >/dev/null 2>&1 && _pm_rm_markers .pending-review .habits-blocking .habits-warned
   exit 0
 fi
 if [ -z "$LOOP_COUNT" ] && [ -n "$LOOP_GUARD_FILE" ]; then
@@ -88,8 +86,7 @@ fi
 MODIFIED=$(GIT_OPTIONAL_LOCKS=0 git --no-pager -c core.fsmonitor=false -c core.hooksPath=/dev/null diff --name-only HEAD -- 2>/dev/null)
 if [ -z "$MODIFIED" ]; then
   # Clean up session markers on pass (no modifications)
-  rm -f ".paradigm/.pending-review"
-  rm -f ".paradigm/.session-started"
+  command -v _pm_rm_markers >/dev/null 2>&1 && _pm_rm_markers .pending-review .session-started
   [ -n "$STOP_FP_FILE" ] && rm -f "$STOP_FP_FILE"
   exit 0
 fi
@@ -169,12 +166,9 @@ if [ -n "$ADVISORY" ]; then
 fi
 
 # Clean up session markers and loop guard on pass
-rm -f ".paradigm/.pending-review"
-rm -f ".paradigm/.habits-blocking"
-rm -f ".paradigm/.habits-warned"
+command -v _pm_rm_markers >/dev/null 2>&1 && _pm_rm_markers .pending-review .habits-blocking .habits-warned
 [ -n "$LOOP_GUARD_FILE" ] && rm -f "$LOOP_GUARD_FILE"
-rm -f ".paradigm/.session-started"
-rm -f ".paradigm/.purpose-paths"
+command -v _pm_rm_markers >/dev/null 2>&1 && _pm_rm_markers .session-started .purpose-paths
 [ -n "$STOP_FP_FILE" ] && rm -f "$STOP_FP_FILE"
 # NOTE: the orchestrated and solo-declared marks (machine home), .team-prompted, .team-reminded and
 # .team-bypass-recorded are deliberately NOT cleared here — stop fires per turn; they expire by age

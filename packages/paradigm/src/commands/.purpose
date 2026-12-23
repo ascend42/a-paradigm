@@ -141,6 +141,8 @@ components:
       - learning
     file: packages/paradigm/src/commands/teach.ts
     traps:
+      - "`--home user` acts on the exact `{agent, file}` a person was shown (confirmTeachHome opts.only), never on an id across agent folders. The whole body is printed before the question; a body over TEACH_BODY_MAX (2,000) is refused in the command and again in confirmTeachHome. Ids typed on the command line are shown and asked the same way."
+      - "classroom-rule, repo-id, situation, upkeep, teach and notebook import the printers as `warnSafe as warn`, `dimSafe as dim`, `kvSafe as kv`, `headerSafe as header` (utils/cli-output.ts) and pass every readline question through questionSafe: they print repository and agent text. Importing the plain names there brings terminal control characters back."
       - "`--home user` is refused away from a terminal (teachHomeCommand) and stamps the founder provenance through stampMine, the same function `paradigm notebook add --mine` uses (commands/notebook/triggers.ts). confirmTeachHome stamps only when its caller passes `mine: true` after checking the terminal; do not stamp anywhere else."
       - "--home user puts a note where it is delivered in every project: the trigger is validated again for the user home (validateTrigger, userHome) and the file is written with `wx`, so a different note already there is never overwritten. A refused entry stays in the repository and is reported."
     checks:

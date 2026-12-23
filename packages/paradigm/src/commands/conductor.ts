@@ -22,6 +22,7 @@ import * as os from 'node:os';
 import { fileURLToPath } from 'node:url';
 import chalk from 'chalk';
 import { log } from '../utils/logger.js';
+import { safeCopyFile, safeMkdirAt } from '../../../paradigm-mcp/src/utils/safe-write.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -166,8 +167,8 @@ function copyToInstalled(
   }
 
   const installDir = path.dirname(INSTALLED_BINARY);
-  fs.mkdirSync(installDir, { recursive: true });
-  fs.copyFileSync(src, INSTALLED_BINARY);
+  safeMkdirAt(installDir);
+  safeCopyFile(src, INSTALLED_BINARY);
   fs.chmodSync(INSTALLED_BINARY, 0o755);
 
   const size = (fs.statSync(INSTALLED_BINARY).size / (1024 * 1024)).toFixed(1);
@@ -208,7 +209,7 @@ async function downloadBinary(cmdLog: ReturnType<typeof log.command>): Promise<b
 function downloadFile(url: string, dest: string): Promise<void> {
   return new Promise((resolve, reject) => {
     const installDir = path.dirname(dest);
-    fs.mkdirSync(installDir, { recursive: true });
+    safeMkdirAt(installDir);
 
     const follow = (targetUrl: string, redirects = 0): void => {
       if (redirects > 5) {

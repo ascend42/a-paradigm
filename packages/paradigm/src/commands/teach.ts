@@ -29,7 +29,7 @@
 import * as fs from 'fs';
 import * as path from 'path';
 import * as yaml from 'js-yaml';
-import { out, success, warn, dim, json as jsonOut, termLine } from '../utils/cli-output.js';
+import { outSafe as out, successSafe as success, warnSafe as warn, dimSafe as dim, json as jsonOut, termLine, termSafe, questionSafe } from '../utils/cli-output.js';
 import { removeStateFile, writeStateFile } from '../../../paradigm-mcp/src/utils/safe-write.js';
 import { pathFor, type LearningHome } from '../../../paradigm-mcp/src/utils/learning-stores.js';
 import { isHumanTaughtInferred } from '../../../paradigm-mcp/src/utils/learning-commit-guard.js';
@@ -54,16 +54,28 @@ export interface TeachHomeIo {
   print?: (line: string) => void;
 }
 
-/** The inferred human-taught entries of the repo notebooks: what `--home user` with no ids asks about, one by one. */
-export function teachCandidates(rootDir: string): Array<{ agent: string; id: string; context: string; body: string }> {
-  const found: Array<{ agent: string; id: string; context: string; body: string }> = [];
+/** A body longer than this is not moved to the user home: a person is asked about what they were shown, and all of it. */
+export const TEACH_BODY_MAX = 2000;
+
+/** One repo notebook entry as `--home user` shows it: the exact file, so a yes moves that file and no other (M3). */
+export interface TeachCandidate { agent: string; file: string; id: string; context: string; body: string }
+
+/**
+ * The repo notebook entries `--home user` asks about, one by one: with no
+ * ids, the inferred human-taught ones; with ids, every entry that has one of
+ * them (the same id in two agent folders is two candidates, asked separately).
+ */
+export function teachCandidates(rootDir: string, ids?: string[]): TeachCandidate[] {
+  const found: TeachCandidate[] = [];
+  const wanted = ids && ids.length > 0 ? new Set(ids) : null;
   for (const { agent, file } of repoNotebookFiles(path.resolve(rootDir))) {
     try {
       const parsed = yaml.load(fs.readFileSync(file, 'utf8'));
       if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) continue;
       const entry = parsed as Entry;
-      if (!isHumanTaughtInferred(entry)) continue;
-      found.push({ agent, id: typeof entry.id === 'string' ? entry.id : path.basename(file, path.extname(file)), context: String(entry.context ?? ''), body: String(entry.snippet ?? '') });
+      const id = typeof entry.id === 'string' ? entry.id : path.basename(file, path.extname(file));
+      if (wanted ? !wanted.has(id) : !isHumanTaughtInferred(entry)) continue;
+      found.push({ agent, file, id, context: String(entry.context ?? ''), body: String(entry.snippet ?? '') });
     } catch {
       continue;
     }
@@ -74,7 +86,7 @@ export function teachCandidates(rootDir: string): Array<{ agent: string; id: str
 async function askAtTerminal(question: string): Promise<string> {
   const readline = await import('readline');
   const rl = readline.createInterface({ input: process.stdin, output: process.stdout });
-  return new Promise((resolve) => rl.question(question, (answer) => { rl.close(); resolve(answer); }));
+  return new Promise((resolve) => rl.question(questionSafe(question), (answer) => { rl.close(); resolve(answer); }));
 }
 
 export interface TeachHomeChange {
@@ -117,11 +129,18 @@ function* repoNotebookFiles(root: string): Generator<{ agent: string; file: stri
  * Confirm (`repo`) or flip (`user`) the home of repo notebook entries. Selects
  * the given ids, else every inferred human-taught entry. Returns the changes.
  */
-export function confirmTeachHome(rootDir: string, home: 'repo' | 'user', ids?: string[], env?: TeachEnv, opts: { /** The caller checked that a person is at a terminal: a note moved to the user home is marked as theirs (stampMine). */ mine?: boolean } = {}): TeachHomeChange[] {
+export function confirmTeachHome(rootDir: string, home: 'repo' | 'user', ids?: string[], env?: TeachEnv, opts: {
+  /** The caller checked that a person is at a terminal: a note moved to the user home is marked as theirs (stampMine). */
+  mine?: boolean;
+  /** Act on exactly these files (the ones a person was shown and said yes to), whatever their ids: an id is never matched across agent folders (M3). */
+  only?: ReadonlyArray<{ agent: string; file: string }>;
+} = {}): TeachHomeChange[] {
   const root = path.resolve(rootDir);
   const wanted = ids && ids.length > 0 ? new Set(ids) : null;
+  const only = opts.only ? new Set(opts.only.map((o) => `${o.agent}\0${path.resolve(o.file)}`)) : null;
   const changes: TeachHomeChange[] = [];
   for (const { agent, file } of repoNotebookFiles(root)) {
+    if (only && !only.has(`${agent}\0${path.resolve(file)}`)) continue;
     let entry: Entry;
     try {
       const parsed = yaml.load(fs.readFileSync(file, 'utf8'));
@@ -131,7 +150,12 @@ export function confirmTeachHome(rootDir: string, home: 'repo' | 'user', ids?: s
       continue;
     }
     const id = typeof entry.id === 'string' ? entry.id : path.basename(file, path.extname(file));
-    if (wanted ? !wanted.has(id) : !isHumanTaughtInferred(entry)) continue;
+    if (!only && (wanted ? !wanted.has(id) : !isHumanTaughtInferred(entry))) continue;
+    // A note moved to the user home is one a person read in full (M3): a longer body is refused, here too.
+    if (home === 'user' && String(entry.snippet ?? '').length > TEACH_BODY_MAX) {
+      changes.push({ id, agent, home, from: file, to: file, refused: `its body is over 2,000 characters, more than is shown in full before a yes. Shorten it in the repository, or keep it there with --home repo` });
+      continue;
+    }
     const dated: Entry = { ...entry, home, home_source: 'explicit', updated: new Date().toISOString() };
     const next = home === 'user' && opts.mine ? stampMine(dated) : dated;
     const body = yaml.dump(next, { lineWidth: 120, noRefs: true, sortKeys: false });
@@ -191,28 +215,37 @@ export async function teachHomeCommand(options: TeachHomeOptions, io: TeachHomeI
       // no index: a symbol trigger cannot be checked and such a note is not moved
     }
   }
-  let ids = options.ids;
-  if (options.home === 'user' && !(ids && ids.length > 0)) {
-    // No ids: every candidate is shown and asked about. Nothing moves without a yes.
+  const ids = options.ids;
+  let only: Array<{ agent: string; file: string }> | undefined;
+  if (options.home === 'user') {
+    // Every candidate is shown IN FULL and asked about, whether its id was typed or found: nothing
+    // moves without a yes, and a yes moves the one file shown (its agent folder and file name).
     const print = io.print ?? out;
     const ask = io.ask ?? askAtTerminal;
-    const yes: string[] = [];
-    for (const c of teachCandidates(process.cwd())) {
+    only = [];
+    const tooLong: TeachCandidate[] = [];
+    for (const c of teachCandidates(process.cwd(), ids)) {
       print('');
       print(`${termLine(c.agent, 80)}  ${termLine(c.id, 120)}`);
-      print(`  when: ${termLine(c.context, 200)}`);
-      print(`  body: ${termLine(c.body, 200)}`);
-      const answer = (await ask(`Move ${termLine(c.id, 120)} to your home as your own note? [y/N] `)).trim().toLowerCase();
-      if (answer === 'y' || answer === 'yes') yes.push(c.id);
+      if (c.body.length > TEACH_BODY_MAX) {
+        print(`  ${termLine(c.id, 120)} was not offered: its body is over 2,000 characters, more than is shown in full before a yes. Shorten it in the repository, or keep it there with --home repo.`);
+        tooLong.push(c);
+        continue;
+      }
+      print(`  when: ${termLine(c.context, 400)}`);
+      print('  body:');
+      // The whole body, line by line, with nothing a terminal would act on (termSafe keeps line breaks out of a line).
+      for (const line of c.body.split(/\r?\n|\r/)) print(`    ${termLine(line, TEACH_BODY_MAX)}`);
+      const answer = (await ask(termSafe(`Move ${termLine(c.id, 120)} (${termLine(c.agent, 80)}) to your home as your own note? [y/N] `))).trim().toLowerCase();
+      if (answer === 'y' || answer === 'yes') only.push({ agent: c.agent, file: c.file });
     }
-    if (yes.length === 0) {
+    if (only.length === 0) {
       if (options.json) jsonOut({ home: options.home, changes: [] });
-      else success('nothing was moved');
-      return true;
+      else success(tooLong.length > 0 ? 'nothing was moved' : ids?.length ? 'nothing was moved (no yes, or no matching repo notebook entries)' : 'nothing was moved');
+      return tooLong.length === 0;
     }
-    ids = yes;
   }
-  const changes = confirmTeachHome(process.cwd(), options.home, ids, env, { mine: options.home === 'user' });
+  const changes = confirmTeachHome(process.cwd(), options.home, ids, env, { mine: options.home === 'user', ...(only ? { only } : {}) });
   if (options.json) {
     jsonOut({ home: options.home, changes });
     return true;
@@ -223,10 +256,10 @@ export async function teachHomeCommand(options: TeachHomeOptions, io: TeachHomeI
   }
   const moved = changes.filter((c) => !c.refused);
   for (const c of moved) {
-    out(`  ${teachConfirmationLine(c.agent, c.home, 'explicit')} (${c.id})`);
-    if (c.from !== c.to) dim(`    ${c.from} -> ${c.to}`);
+    out(termSafe(`  ${teachConfirmationLine(c.agent, c.home, 'explicit')} (${c.id})`));
+    if (c.from !== c.to) dim(termSafe(`    ${c.from} -> ${c.to}`));
   }
-  for (const c of changes.filter((x) => x.refused)) warn(`  ${c.id} was not moved: ${c.refused}.`);
+  for (const c of changes.filter((x) => x.refused)) warn(termSafe(`  ${c.id} was not moved: ${c.refused}.`));
   if (moved.length > 0) success(`${moved.length} lesson(s) now ${options.home}-home, home_source: explicit`);
   return moved.length === changes.length;
 }

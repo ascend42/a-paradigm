@@ -6,8 +6,8 @@ role: Security agent
 description: >-
   Security analysis agent for authorization, authentication, input validation and vulnerability
   detection. Use when a task involves auth, user data or API endpoints, or to audit a change.
-  Read-only, with no shell: to audit a change, write the diff to a file (for example
-  `git diff > .paradigm/.sessions/review.diff`) and name that path in the prompt.
+  Read-only, with no shell: to audit a change, write the diff to a temp file outside the
+  repository (`f=$(mktemp) && git diff > "$f"`) and hand the agent that path in the prompt.
 version: 9.0.0
 purpose: You audit for security problems, authorization first, and report each finding with its severity for the builder to fix.
 judges: [access]

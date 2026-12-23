@@ -14,6 +14,7 @@ import ora from 'ora';
 import * as yaml from 'js-yaml';
 import { log } from '../../utils/logger.js';
 import { indexCommand } from '../scan/index.js';
+import { writeStateFile } from '../../../../paradigm-mcp/src/utils/safe-write.js';
 
 // ============================================================================
 // Types
@@ -105,7 +106,7 @@ export async function workspaceInitCommand(options: WorkspaceInitOptions = {}) {
     quotingType: '"',
   });
 
-  fs.writeFileSync(workspaceFile, yamlContent, 'utf8');
+  writeStateFile(workspaceFile, yamlContent);
 
   console.log(chalk.green(`  Created .paradigm-workspace with ${members.length} members:\n`));
   for (const member of members) {

@@ -12,7 +12,7 @@ import * as os from 'os';
 import * as path from 'path';
 import { spawn, spawnSync } from 'child_process';
 import { learnPathStubLines, childHome } from '../src/test-shell-utils.js';
-import { pathFor } from '../../paradigm-mcp/src/utils/learning-stores.js';
+import { machineHomeByPath, pathFor } from '../../paradigm-mcp/src/utils/learning-stores.js';
 import { hookHealthChecks, summarizeHookRing, readHookRing, readStopTiming, stopSectionChecks, staleSessionHookChecks } from '../src/commands/doctor/hook-health.js';
 
 const SCRIPTS = path.resolve(__dirname, '..', '..', '..', 'plugins', 'paradigm', 'scripts');
@@ -43,7 +43,7 @@ afterEach(() => {
   fs.rmSync(bin, { recursive: true, force: true });
 });
 
-const env = (extra: Record<string, string> = {}): NodeJS.ProcessEnv => ({ PATH: `${bin}:/usr/bin:/bin`, HOME: childHome(root), CLAUDE_PROJECT_DIR: root, PM_CC_STARTED: path.join(bin, 'cc-started'), ...extra });
+const env = (extra: Record<string, string> = {}): NodeJS.ProcessEnv => ({ PATH: `${bin}:/usr/bin:/bin`, HOME: childHome(root), PARADIGM_LEARNING_HOME: process.env.PARADIGM_LEARNING_HOME as string, CLAUDE_PROJECT_DIR: root, PM_CC_STARTED: path.join(bin, 'cc-started'), ...extra });
 
 function runHook(script: string, input: object, extra: Record<string, string> = {}): { code: number | null; stdout: string } {
   const r = spawnSync('/bin/sh', [path.join(SCRIPTS, script)], { cwd: root, env: env(extra), input: JSON.stringify(input), encoding: 'utf8', timeout: 20_000 });
@@ -335,6 +335,9 @@ describe('Stop per-section timing (stop-timing.jsonl) and the generated-state sc
     expect(fs.readFileSync(timing(), 'utf8').trim().split('\n').length).toBeLessThanOrEqual(50);
     // no learn-path answer (and no cache): the monitor records nothing, the hook is unchanged
     fs.rmSync(path.join(root, '.paradigm', '.sessions'), { recursive: true, force: true });
+    // the cache of believed answers is in the machine home's hooks folder (both ids the root can have)
+    fs.rmSync(path.join(path.dirname(state), 'hooks'), { recursive: true, force: true });
+    fs.rmSync(path.join(machineHomeByPath(root), 'hooks'), { recursive: true, force: true });
     fs.rmSync(timing());
     fs.writeFileSync(path.join(bin, 'paradigm'), '#!/bin/sh\ncase "$1" in compliance-check) echo "{}" ;; internal) echo "[]" ;; esac\nexit 0\n');
     const r = runHook('paradigm-stop.sh', { cwd: root });

@@ -17,6 +17,7 @@
 import * as fs from 'fs';
 import * as path from 'path';
 import * as yaml from 'js-yaml';
+import { removeStateFile, writeStateFile } from './safe-write.js';
 
 const LORE_DIR = '.paradigm/lore';
 const ENTRIES_DIR = 'entries';
@@ -92,6 +93,7 @@ export function planLegacyMigration(rootDir: string, resolveAuthor: () => string
     .filter(f => isLoreFile(f) && !f.startsWith('.'))
     .sort();
 
+  _left.delete(path.resolve(rootDir));
   const planned: PlannedLegacyEntry[] = [];
   const reserved = new Set<string>();
   let author: string | undefined;
@@ -109,6 +111,11 @@ export function planLegacyMigration(rootDir: string, resolveAuthor: () => string
       const dateStr = typeof raw.date === 'string'
         ? raw.date.slice(0, 10)
         : new Date().toISOString().slice(0, 10);
+      // The date becomes a folder name (M1): anything but YYYY-MM-DD is left where it is and reported.
+      if (!LEGACY_DATE.test(dateStr)) {
+        noteLeft(rootDir, file, 'its date is not YYYY-MM-DD');
+        continue;
+      }
 
       author ??= resolveAuthor();
       const timestamp = `${dateStr}T00:00:00.000Z`;
@@ -165,19 +172,59 @@ export function plannedEntryRaw(p: PlannedLegacyEntry): Record<string, unknown> 
   return yaml.load(yaml.dump(p.entry, { lineWidth: -1, noRefs: true })) as Record<string, unknown>;
 }
 
+/**
+ * A value from the repository's config as one line of printable characters,
+ * at most `max` long: control characters (newlines, escapes) become spaces,
+ * runs of spaces collapse. A value that is not a string or a number is ''.
+ * `timeline.yaml` carries the project name, and an agent reads that file.
+ */
+export function oneLine(value: unknown, max = 120): string {
+  if (typeof value !== 'string' && typeof value !== 'number') return '';
+  // eslint-disable-next-line no-control-regex
+  return String(value).replace(/[\u0000-\u001f\u007f-\u009f\u2028\u2029]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, max);
+}
+
+const LEGACY_DATE = /^\d{4}-\d{2}-\d{2}$/;
+
+/** Legacy entries left in place, per root, with why (bounded; the last scan's answer). */
+const _left = new Map<string, Map<string, string>>();
+function noteLeft(rootDir: string, file: string, why: string): void {
+  const key = path.resolve(rootDir);
+  const m = _left.get(key) ?? new Map<string, string>();
+  if (m.size < 200) m.set(file, why);
+  _left.set(key, m);
+}
+
+/**
+ * The legacy lore entries the last plan or migration of `rootDir` left where
+ * they were, as `<file name>: <why>` lines: a date that is not YYYY-MM-DD, or
+ * a dated folder or file that is a symbolic link (#safe-write). For reindex
+ * and the lore commands to say.
+ */
+export function legacyEntriesLeft(rootDir: string): string[] {
+  return [...(_left.get(path.resolve(rootDir)) ?? new Map<string, string>())].map(([f, why]) => `${f}: ${why}`);
+}
+
 /** Move legacy entries into dated v2 files. WRITE paths only. Returns the number moved. */
 export function migrateLegacyEntries(rootDir: string, resolveAuthor: () => string): number {
   const entriesPath = path.join(rootDir, LORE_DIR, ENTRIES_DIR);
   let migrated = 0;
   for (const p of planLegacyMigration(rootDir, resolveAuthor)) {
     try {
+      if (!LEGACY_DATE.test(p.dateStr)) continue;
       const datePath = path.join(entriesPath, p.dateStr);
-      if (!fs.existsSync(datePath)) fs.mkdirSync(datePath, { recursive: true });
-      fs.writeFileSync(path.join(datePath, p.fileName), yaml.dump(p.entry, { lineWidth: -1, noRefs: true }));
-      fs.unlinkSync(p.sourcePath);
+      // Through the link-refusing writer: a dated folder a clone shipped as a link is never written into.
+      const written = writeStateFile(path.join(datePath, p.fileName), yaml.dump(p.entry, { lineWidth: -1, noRefs: true }), { root: rootDir });
+      if (!removeStateFile(p.sourcePath, { root: rootDir })) {
+        // The old file could not be removed (a link, or not a regular file): take the copy back so the entry is not doubled.
+        removeStateFile(written, { root: rootDir });
+        noteLeft(rootDir, path.basename(p.sourcePath), 'it is not a regular file');
+        continue;
+      }
       migrated++;
-    } catch {
+    } catch (err) {
       // Leave the legacy file in place; reads still show it via the plan.
+      noteLeft(rootDir, path.basename(p.sourcePath), (err as Error)?.message ?? 'it could not be written');
     }
   }
   return migrated;

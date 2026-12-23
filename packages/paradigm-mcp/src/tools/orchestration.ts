@@ -24,6 +24,7 @@ import type { AgentRelay } from '../utils/agent-relay.js';
 import { learnedTablePath } from '../utils/calibration-aggregate.js';
 import { TIER_PRICING } from '../utils/model-pricing.js';
 import { appendLearningRows, homeOf, readLearningHomeConfig, type CalibrationPopulation } from '../utils/learning-stores.js';
+import { removeStateFile, safeMkdirAt, writeStateFile } from '../utils/safe-write.js';
 
 // Import task classification and cost estimation (via dynamic import to avoid circular deps)
 export type TaskClassification = {
@@ -970,8 +971,8 @@ async function handleOrchestrateInline(
       const newPath = path.join(threadsDir, `${orchestrationThread}.json`);
       const threadData = JSON.parse(fs.readFileSync(oldPath, 'utf8'));
       threadData.id = orchestrationThread;
-      fs.writeFileSync(newPath, JSON.stringify(threadData, null, 2), 'utf8');
-      if (oldPath !== newPath) fs.unlinkSync(oldPath);
+      writeStateFile(newPath, JSON.stringify(threadData, null, 2));
+      if (oldPath !== newPath) removeStateFile(oldPath);
     }
 
     // Emit task assignment notes for each agent in each stage
@@ -2730,7 +2731,7 @@ export function logOrchestration(
 
   // Ensure directory exists
   if (!fs.existsSync(orchestrationsDir)) {
-    fs.mkdirSync(orchestrationsDir, { recursive: true });
+    safeMkdirAt(orchestrationsDir);
   }
 
   const logPath = path.join(orchestrationsDir, `${orchestrationId}.yaml`);
@@ -2750,7 +2751,7 @@ export function logOrchestration(
   };
 
   try {
-    fs.writeFileSync(logPath, yaml.dump(logContent));
+    writeStateFile(logPath, yaml.dump(logContent));
   } catch {
     // Silently fail if we can't write the log
   }

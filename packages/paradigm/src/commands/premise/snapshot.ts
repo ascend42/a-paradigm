@@ -11,6 +11,7 @@ import {
   createSnapshot,
   serializePremiseFile,
 } from '@a-company/premise-core';
+import { writeStateFile } from '../../../../paradigm-mcp/src/utils/safe-write.js';
 
 export async function premiseSnapshotCommand(name: string, description?: string) {
   const cwd = process.cwd();
@@ -47,7 +48,7 @@ export async function premiseSnapshotCommand(name: string, description?: string)
     const snapshotCount = updated.snapshots?.length || 0;
 
     // Write back
-    fs.writeFileSync(premisePath, serializePremiseFile(updated));
+    writeStateFile(premisePath, serializePremiseFile(updated));
 
     spinner.succeed(`Created snapshot "${name}"`);
 

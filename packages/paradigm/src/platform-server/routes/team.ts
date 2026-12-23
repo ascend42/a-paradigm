@@ -11,6 +11,7 @@ import * as fs from 'fs';
 import * as path from 'path';
 import * as os from 'os';
 import * as yaml from 'js-yaml';
+import { writeStateFile } from '../../../../paradigm-mcp/src/utils/safe-write.js';
 
 // ── Types ────────────────────────────────────────────────────────────
 
@@ -202,7 +203,7 @@ export function createTeamRouter(_projectDir: string): Router {
       const profile = yaml.load(content) as Record<string, any>;
       profile.benched = benched;
       profile.updated = new Date().toISOString();
-      fs.writeFileSync(filePath, yaml.dump(profile, { lineWidth: 120, noRefs: true, sortKeys: false }), 'utf-8');
+      writeStateFile(filePath, yaml.dump(profile, { lineWidth: 120, noRefs: true, sortKeys: false }));
 
       res.json({ id, benched, updated: profile.updated });
     } catch (err) {

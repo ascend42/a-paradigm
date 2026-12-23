@@ -18,6 +18,7 @@ import chalk from 'chalk';
 import * as yaml from 'js-yaml';
 import { log } from '../../utils/logger.js';
 import { out, success, warn, error, header, kv, dim } from '../../utils/cli-output.js';
+import { safeMkdirAt, writeStateFile } from '../../../../paradigm-mcp/src/utils/safe-write.js';
 
 const GLOBAL_AGENTS_DIR = path.join(os.homedir(), '.paradigm', 'agents');
 const AGENT_EXT = '.agent';
@@ -56,8 +57,8 @@ function loadRoster(): RosterFile | null {
 function saveRoster(roster: RosterFile): void {
   const rosterPath = getRosterPath();
   const dir = path.dirname(rosterPath);
-  if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true });
-  fs.writeFileSync(rosterPath, yaml.dump(roster, { lineWidth: -1, noRefs: true, sortKeys: false }), 'utf-8');
+  if (!fs.existsSync(dir)) safeMkdirAt(dir);
+  writeStateFile(rosterPath, yaml.dump(roster, { lineWidth: -1, noRefs: true, sortKeys: false }));
 }
 
 function getAllAgentIds(): string[] {

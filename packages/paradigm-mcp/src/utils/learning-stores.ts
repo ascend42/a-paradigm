@@ -430,15 +430,56 @@ export function readLearningHomeConfig(root: string): LearningHomeConfig | null 
 }
 
 /**
+ * True for an artifact the machine keeps (registry default `machine`): hook
+ * timings, the team funnel, agent runs, note deliveries, compliance history,
+ * the liveness logs, note stats. Their rows carry session ids and timings.
+ */
+export function isMachineKept(artifact: LearningArtifact): boolean {
+  return ARTIFACTS[artifact].defaultHome === 'machine';
+}
+
+/** Env override for the home of machine-kept artifacts: `hook-timings=user,team-funnel=user`. */
+export const MACHINE_KEPT_HOME_ENV = 'PARADIGM_MACHINE_KEPT_HOME';
+
+/**
+ * Where the PERSON has said a machine-kept artifact lives, or null: the env
+ * override first, then `learning.default_home.<artifact>` in the person's own
+ * `~/.paradigm/config.yaml`. Only `machine` and `user` are taken: a row with
+ * a session id is never written under a project root, so `repo` is not a
+ * value here. A repository's config is not read. Never throws.
+ */
+function machineKeptOverride(artifact: LearningArtifact): LearningHome | null {
+  const take = (v: unknown): LearningHome | null => (v === 'machine' || v === 'user' ? v : null);
+  const env = process.env[MACHINE_KEPT_HOME_ENV];
+  if (env) {
+    for (const pair of env.split(',')) {
+      const [k, v] = pair.split('=').map((x) => x.trim());
+      if (k === artifact && take(v)) return take(v);
+    }
+  }
+  try {
+    return take(readLearningHomeConfig(safeHomeDir())?.learning?.default_home?.[artifact]);
+  } catch {
+    return null;
+  }
+}
+
+/**
  * The home a record of `artifact` lives in. Precedence: the entry's own `home`
  * > config `learning.default_home.<artifact>` > the registry default. Invalid
  * values at any level fall through to the next.
+ *
+ * A machine-kept artifact (isMachineKept) takes neither the entry's `home`
+ * nor the repository's config: both are repository data, and its rows carry
+ * session ids. Only the person moves one (machineKeptOverride), and never
+ * into a repository.
  */
 export function homeOf(
   artifact: LearningArtifact,
   entry?: { home?: unknown } | null,
   config?: LearningHomeConfig | null,
 ): LearningHome {
+  if (isMachineKept(artifact)) return machineKeptOverride(artifact) ?? 'machine';
   if (entry && isLearningHome(entry.home)) return entry.home;
   const configured = config?.learning?.default_home?.[artifact];
   if (isLearningHome(configured)) return configured;

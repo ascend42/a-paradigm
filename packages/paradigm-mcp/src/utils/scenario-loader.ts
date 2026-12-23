@@ -20,6 +20,7 @@ import * as fs from 'fs';
 import * as path from 'path';
 import * as yaml from 'js-yaml';
 import { atomicWrite } from './safe-write.js';
+import { safeMkdirAt, writeStateFile } from './safe-write.js';
 
 const SCENARIOS_DIR = '.paradigm/curriculum/scenarios';
 const INDEX_FILE = 'index.yaml';
@@ -192,7 +193,7 @@ export async function recordScenario(
 ): Promise<string> {
   const dir = path.join(rootDir, SCENARIOS_DIR);
   if (!fs.existsSync(dir)) {
-    fs.mkdirSync(dir, { recursive: true });
+    safeMkdirAt(dir);
   }
 
   const filePath = path.join(dir, `${scenario.id}.scenario`);
@@ -214,7 +215,7 @@ export async function recordScenario(
     ...(scenario.authored_by ? { authored_by: scenario.authored_by } : {}),
   };
 
-  fs.writeFileSync(filePath, yaml.dump(full, { lineWidth: -1, noRefs: true }), 'utf8');
+  writeStateFile(filePath, yaml.dump(full, { lineWidth: -1, noRefs: true }));
   return scenario.id;
 }
 
@@ -254,7 +255,7 @@ export async function appendScenarioOutcome(
     scenario.repeat_failures = (scenario.repeat_failures ?? 0) + 1;
   }
 
-  fs.writeFileSync(filePath, yaml.dump(scenario, { lineWidth: -1, noRefs: true }), 'utf8');
+  writeStateFile(filePath, yaml.dump(scenario, { lineWidth: -1, noRefs: true }));
   return true;
 }
 

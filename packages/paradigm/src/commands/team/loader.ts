@@ -13,6 +13,7 @@ import {
   AgentDefinition,
   ModelConfig,
 } from './types.js';
+import { safeMkdirAt, writeStateFile } from '../../../../paradigm-mcp/src/utils/safe-write.js';
 
 /**
  * Get the .paradigm directory path
@@ -82,7 +83,7 @@ export function saveAgentsManifest(rootDir: string, manifest: AgentsManifest): v
   const paradigmDir = getParadigmDir(rootDir);
 
   if (!fs.existsSync(paradigmDir)) {
-    fs.mkdirSync(paradigmDir, { recursive: true });
+    safeMkdirAt(paradigmDir);
   }
 
   // Strip empty/undefined `partners` per agent so YAML stays clean — never write `partners: null`.
@@ -105,7 +106,7 @@ export function saveAgentsManifest(rootDir: string, manifest: AgentsManifest): v
     quotingType: '"',
   });
 
-  fs.writeFileSync(agentsPath, content);
+  writeStateFile(agentsPath, content);
 }
 
 /**
@@ -176,7 +177,7 @@ export function saveTeamState(rootDir: string, state: TeamState): void {
   const paradigmDir = getParadigmDir(rootDir);
   
   if (!fs.existsSync(paradigmDir)) {
-    fs.mkdirSync(paradigmDir, { recursive: true });
+    safeMkdirAt(paradigmDir);
   }
   
   const content = yaml.dump(state, {
@@ -185,7 +186,7 @@ export function saveTeamState(rootDir: string, state: TeamState): void {
     quotingType: '"',
   });
   
-  fs.writeFileSync(statePath, content);
+  writeStateFile(statePath, content);
 }
 
 /**
@@ -213,7 +214,7 @@ export function saveHandoff(rootDir: string, handoff: Handoff): void {
   const handoffsDir = getHandoffsDir(rootDir);
   
   if (!fs.existsSync(handoffsDir)) {
-    fs.mkdirSync(handoffsDir, { recursive: true });
+    safeMkdirAt(handoffsDir);
   }
   
   const handoffPath = path.join(handoffsDir, `${handoff.id}.yaml`);
@@ -223,7 +224,7 @@ export function saveHandoff(rootDir: string, handoff: Handoff): void {
     quotingType: '"',
   });
   
-  fs.writeFileSync(handoffPath, content);
+  writeStateFile(handoffPath, content);
 }
 
 /**

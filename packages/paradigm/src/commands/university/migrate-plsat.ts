@@ -27,6 +27,7 @@ import * as path from 'path';
 import * as yaml from 'js-yaml';
 import { out, success, warn, error, dim, header } from '../../utils/cli-output.js';
 import { log } from '../../utils/logger.js';
+import { removeStateFile, safeMkdirAt, safeRemoveDir, writeStateFile } from '../../../../paradigm-mcp/src/utils/safe-write.js';
 
 // ────────────────────────────────────────────────────────────────
 // Source JSON shapes (faithful to v2.0 / v3.0 on disk)
@@ -284,9 +285,9 @@ function migrateCourse(
   const notesDir = path.join(contentDir, 'notes');
   const quizzesDir = path.join(contentDir, 'quizzes');
   const pathsDir = path.join(contentDir, 'paths');
-  fs.mkdirSync(notesDir, { recursive: true });
-  fs.mkdirSync(quizzesDir, { recursive: true });
-  fs.mkdirSync(pathsDir, { recursive: true });
+  safeMkdirAt(notesDir);
+  safeMkdirAt(quizzesDir);
+  safeMkdirAt(pathsDir);
 
   const today = new Date().toISOString().slice(0, 10);
   const pathSteps: Array<{ content: string; required: boolean; passRequired?: boolean }> = [];
@@ -327,7 +328,7 @@ function migrateCourse(
 
       const fmYaml = yaml.dump(frontmatter, { lineWidth: -1, noRefs: true, sortKeys: false });
       const body = lesson.content || '';
-      fs.writeFileSync(notePath, `---\n${fmYaml}---\n\n${body}\n`, 'utf8');
+      writeStateFile(notePath, `---\n${fmYaml}---\n\n${body}\n`);
       result.notesWritten++;
     } else {
       result.skipped.push(`notes/${noteId}.md`);
@@ -384,7 +385,7 @@ function migrateCourse(
           }),
         };
 
-        fs.writeFileSync(quizPath, yaml.dump(quiz, { lineWidth: -1, noRefs: true, sortKeys: false }), 'utf8');
+        writeStateFile(quizPath, yaml.dump(quiz, { lineWidth: -1, noRefs: true, sortKeys: false }));
         result.quizzesWritten++;
       } else {
         result.skipped.push(`quizzes/${quizId}.yaml`);
@@ -412,7 +413,7 @@ function migrateCourse(
       source: `courses/${course.id}.json`,
       steps: pathSteps,
     };
-    fs.writeFileSync(pathFile, yaml.dump(lp, { lineWidth: -1, noRefs: true, sortKeys: false }), 'utf8');
+    writeStateFile(pathFile, yaml.dump(lp, { lineWidth: -1, noRefs: true, sortKeys: false }));
     result.pathsWritten++;
   } else {
     result.skipped.push(`paths/${pathId}.yaml`);
@@ -431,7 +432,7 @@ function migratePlsat(
   result: MigrationResult,
 ): void {
   const quizzesDir = path.join(contentDir, 'quizzes');
-  fs.mkdirSync(quizzesDir, { recursive: true });
+  safeMkdirAt(quizzesDir);
 
   const versionMatch = sourceFile.match(/^v(\d+)/);
   const versionNum = versionMatch ? versionMatch[1] : String(data.version || '2').split('.')[0];
@@ -539,7 +540,7 @@ function migratePlsat(
     questions,
   };
 
-  fs.writeFileSync(quizPath, yaml.dump(quiz, { lineWidth: -1, noRefs: true, sortKeys: false }), 'utf8');
+  writeStateFile(quizPath, yaml.dump(quiz, { lineWidth: -1, noRefs: true, sortKeys: false }));
   result.plsatQuizzesWritten++;
 }
 
@@ -568,8 +569,8 @@ function writeFirstPartyManifest(targetPath: string): void {
       primary: '#6366f1',
     },
   };
-  fs.mkdirSync(path.dirname(targetPath), { recursive: true });
-  fs.writeFileSync(targetPath, yaml.dump(manifest, { lineWidth: -1, noRefs: true, sortKeys: false }), 'utf8');
+  safeMkdirAt(path.dirname(targetPath));
+  writeStateFile(targetPath, yaml.dump(manifest, { lineWidth: -1, noRefs: true, sortKeys: false }));
 }
 
 function deleteSources(contentDir: string, result: MigrationResult): void {
@@ -583,7 +584,7 @@ function deleteSources(contentDir: string, result: MigrationResult): void {
       // Step 1: delete all *.json files (the migrated source content).
       const jsonFiles = fs.readdirSync(dir).filter(f => f.endsWith('.json'));
       for (const f of jsonFiles) {
-        fs.unlinkSync(path.join(dir, f));
+        removeStateFile(path.join(dir, f));
       }
 
       // Step 2: delete any orphan .purpose files. These are Paradigm
@@ -592,7 +593,7 @@ function deleteSources(contentDir: string, result: MigrationResult): void {
       // the stop hook. (Jinx pre-mortem mitigation #1, v6.0.)
       const purposeFile = path.join(dir, '.purpose');
       if (fs.existsSync(purposeFile)) {
-        fs.unlinkSync(purposeFile);
+        removeStateFile(purposeFile);
       }
 
       // Step 3: remove the directory if empty. If something else is left
@@ -601,7 +602,7 @@ function deleteSources(contentDir: string, result: MigrationResult): void {
       // the operator can inspect.
       const remaining = fs.readdirSync(dir);
       if (remaining.length === 0) {
-        fs.rmdirSync(dir);
+        safeRemoveDir(dir, { emptyOnly: true });
       } else {
         const leftover = remaining.join(', ');
         const warnMsg = `not removing ${path.relative(process.cwd(), dir) || dir} — unexpected leftover files: ${leftover}`;

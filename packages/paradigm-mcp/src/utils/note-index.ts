@@ -89,6 +89,7 @@ import {
 } from './note-triggers.js';
 import { boundStartRun, startBriefOf } from './brief-start.js';
 import { listProjectFiles } from './project-files.js';
+import { appendStateFile, safeMkdirAt, writeStateFile } from './safe-write.js';
 
 export const NOTE_INDEX_VERSION = 1;
 export const NOTE_INDEX_FIRST_LINE = `paradigm-note-index ${NOTE_INDEX_VERSION}`;
@@ -391,7 +392,7 @@ export function compileNoteIndex(ctx: LedgerSliceContext, opts: CompileNoteIndex
   // written by the same rules as the brief index (#safe-write): no write,
   // append or delete goes through a symbolic link, a stale entry is a regular
   // file found without following one, and only listed files are removed.
-  fs.mkdirSync(dir, { recursive: true });
+  safeMkdirAt(dir);
   // `runs` is made here so the Read hook never has to start `mkdir`.
   safeMkdir(dir, 'runs');
   const stale = new Set(listRegularFiles(dir, 'a').map((f) => `a/${f}`));
@@ -440,7 +441,7 @@ export function compileNoteIndex(ctx: LedgerSliceContext, opts: CompileNoteIndex
   // read from a repository file names whatever folder the repository chooses.
   try {
     const deliveries = pathFor('note-deliveries', 'machine', root, opts);
-    fs.mkdirSync(path.dirname(deliveries), { recursive: true });
+    safeMkdirAt(path.dirname(deliveries));
     if (!writeNotePointer(root, NOTE_INDEX_FIRST_LINE, dir, deliveries, opts)) {
       log.component('#note-index').warn('The note index pointer has nowhere to be kept; the hooks deliver no notes');
     }
@@ -699,14 +700,14 @@ export function buildStartNotes(rootDir: string, payload: unknown, opts: StartNo
   // One answer per agent start: a project install and the plugin both run this hook.
   const runLog = noteRunLog(root, sessionId, agentId, opts);
   try {
-    fs.mkdirSync(path.dirname(runLog), { recursive: true });
-    fs.closeSync(fs.openSync(`${runLog}.start`, 'wx'));
+    safeMkdirAt(path.dirname(runLog));
+    writeStateFile(`${runLog}.start`, '', { exclusive: true });
   } catch (e) {
     if ((e as NodeJS.ErrnoException).code === 'EEXIST') return null;
   }
   const text = notesBlock(agentType, 'start', picked).join('\n');
   try {
-    fs.appendFileSync(runLog, picked.map((c) => `start ${c.id} ${c.kind} ${c.home === 'repo' ? 'r' : 'u'} ${c.chars}\n`).join(''), 'utf8');
+    appendStateFile(runLog, picked.map((c) => `start ${c.id} ${c.kind} ${c.home === 'repo' ? 'r' : 'u'} ${c.chars}\n`).join(''));
   } catch (err) {
     log.component('#note-index').warn('Could not record the start notes', { error: (err as Error).message });
   }

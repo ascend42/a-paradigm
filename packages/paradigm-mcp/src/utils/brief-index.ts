@@ -81,9 +81,10 @@ import { isTestPath } from './test-path.js';
 import { buildBrief, briefMetaLine, type BriefItemData, type LedgerPushMeta } from './brief.js';
 import type { LedgerSliceContext } from './ledger-slice.js';
 import { log } from './mcp-logger.js';
-import { atomicWrite, isInside, linkOnPath, listRegularFiles, safeMkdir, safeRemoveFile } from './safe-write.js';
+import { atomicWrite, isInside, linkOnPath, listRegularFiles, safeMkdir, safeRemoveFile, safeRemoveLink } from './safe-write.js';
 import { ensurePrivateDir, machineBriefDir, machineHomeOrNull, physicalRoot } from './session-state.js';
 import type { PathForOptions } from './learning-stores.js';
+import { safeRemoveDir } from './safe-write.js';
 
 /** Where the index was before 9.0's second review, root-relative. Never read; removeLegacyBriefDir removes it. */
 export const LEGACY_BRIEF_INDEX_DIR = '.paradigm/.brief';
@@ -235,7 +236,7 @@ function unlinkLinksBelow(dir: string, rel: string, max = 200_000): number {
       if (++seen > max) return;
       const p = path.join(d, e.name);
       if (e.isSymbolicLink()) {
-        try { fs.unlinkSync(p); n++; } catch { /* left: readers refuse it */ }
+        if (safeRemoveLink(p)) n++; // left when refused: readers refuse it
       } else if (e.isDirectory()) walk(p);
     }
   };
@@ -263,8 +264,7 @@ export function removeLegacyBriefDir(rootDir: string): LegacyBriefDir {
     const realRoot = fs.realpathSync(root);
     const realDir = fs.realpathSync(dir);
     if (realDir === realRoot || !isInside(realDir, realRoot)) return 'left';
-    fs.rmSync(dir, { recursive: true, force: true });
-    return 'removed';
+    return safeRemoveDir(dir, { root }) ? 'removed' : 'left';
   } catch (e) {
     log.component('#brief-index').warn('The old in-repository brief folder could not be removed', { error: (e as Error)?.message ?? String(e) });
     return 'left';
@@ -274,7 +274,7 @@ export function removeLegacyBriefDir(rootDir: string): LegacyBriefDir {
 function pruneEmptyDirs(dir: string, stopAt: string): void {
   for (let d = dir; d.startsWith(stopAt) && d !== stopAt; d = path.dirname(d)) {
     try {
-      fs.rmdirSync(d);
+      if (!safeRemoveDir(d, { emptyOnly: true })) return;
     } catch {
       return;
     }

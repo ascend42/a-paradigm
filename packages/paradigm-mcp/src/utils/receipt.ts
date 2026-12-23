@@ -90,6 +90,7 @@ import {
 import { loadWorkMap } from './work-map-store.js';
 import { noteRunLog, readRunLog } from './note-index.js';
 import { noteUseRows } from './note-use.js';
+import { appendStateFile, removeStateFile, safeMkdirAt, writeStateFile } from './safe-write.js';
 
 /** The closed code list. Its text lives in #receipt-form (one form text for every printer); these are the names this module has always exported. */
 export const RECEIPT_CODES = RECEIPT_FORM_CODES;
@@ -940,8 +941,8 @@ export function readReceiptState(file: string | null): { state: ReceiptState; ru
 function writeState(file: string | null, state: ReceiptState, run: string, asked: number, credited: boolean, why: string): void {
   if (!file) return;
   try {
-    fs.mkdirSync(path.dirname(file), { recursive: true, mode: 0o700 });
-    fs.writeFileSync(file, `${state} ${run} ${asked} ${credited ? 'credit' : 'hold'} ${why}\n`, 'utf8');
+    safeMkdirAt(path.dirname(file), { mode: 0o700 });
+    writeStateFile(file, `${state} ${run} ${asked} ${credited ? 'credit' : 'hold'} ${why}\n`);
   } catch (err) {
     log.component('#receipt-ingest').warn('Could not write the receipt state file', { error: (err as Error).message });
   }
@@ -977,7 +978,7 @@ function queuePending(root: string, sessionId: string, lines: string[], opts: Pa
   const safe = lines.filter((l) => PENDING_LINE.test(l));
   if (safe.length === 0 || !sessionId) return safe;
   try {
-    fs.appendFileSync(path.join(ensureSessionStateDir(root, sessionId, opts), 'pending'), safe.join('\n') + '\n', 'utf8');
+    appendStateFile(path.join(ensureSessionStateDir(root, sessionId, opts), 'pending'), safe.join('\n') + '\n');
   } catch (err) {
     log.component('#receipt-ingest').warn('Could not queue lines for the coordinator', { error: (err as Error).message });
   }
@@ -994,8 +995,8 @@ function creditDelegation(root: string, input: IngestInput, run: string, timesta
   try {
     const payload = { timestamp, type: 'orchestrated', verdicts: 1, source: 'delegation', subagent: input.agentType, receipt: run, ...(input.sessionId ? { session: input.sessionId } : {}) };
     const file = input.sessionId ? sessionStateFile(root, input.sessionId, 'orchestrated', opts) : sharedOrchestratedFile(root, opts);
-    fs.mkdirSync(path.dirname(file), { recursive: true, mode: 0o700 });
-    fs.writeFileSync(file, JSON.stringify(payload) + '\n', 'utf8');
+    safeMkdirAt(path.dirname(file), { mode: 0o700 });
+    writeStateFile(file, JSON.stringify(payload) + '\n');
   } catch (err) {
     log.component('#receipt-ingest').warn('Could not write the delegation credit', { error: (err as Error).message });
   }
@@ -1020,10 +1021,10 @@ function readOpenBlockers(root: string, sessionId: string, opts: PathForOptions 
 function writeOpenBlockers(root: string, sessionId: string, lines: string[], opts: PathForOptions = {}): void {
   try {
     const file = blockersFile(root, sessionId, opts);
-    if (lines.length === 0) fs.rmSync(file, { force: true });
+    if (lines.length === 0) removeStateFile(file);
     else {
-      fs.mkdirSync(path.dirname(file), { recursive: true, mode: 0o700 });
-      fs.writeFileSync(file, lines.join('\n') + '\n', 'utf8');
+      safeMkdirAt(path.dirname(file), { mode: 0o700 });
+      writeStateFile(file, lines.join('\n') + '\n');
     }
   } catch (err) {
     log.component('#receipt-ingest').warn('Could not write the open blockers of the session', { error: (err as Error).message });
@@ -1081,7 +1082,7 @@ export function ingestReceipt(rootDir: string, input: IngestInput, opts: IngestO
     if (!asyncMark) return false;
     try {
       if (!fs.existsSync(asyncMark)) return false;
-      fs.rmSync(asyncMark, { force: true });
+      removeStateFile(asyncMark);
       return true;
     } catch {
       return false;
@@ -1208,7 +1209,7 @@ export function ingestReceipt(rootDir: string, input: IngestInput, opts: IngestO
       const of = (r: NoteStatus): number => noteRows.filter((n) => n.delivered !== false && n.result === r).length;
       row.notes = { delivered: noteLog.delivered.map((d) => d.id), applied: of('applied'), na: of('na'), unreported: of('unreported') };
       try {
-        fs.appendFileSync(noteRunLog(root, input.sessionId, input.agentId, opts), 'ingested\n', 'utf8');
+        appendStateFile(noteRunLog(root, input.sessionId, input.agentId, opts), 'ingested\n');
       } catch (err) {
         log.component('#receipt-ingest').warn('Could not mark the note delivery log as ingested', { error: (err as Error).message });
       }

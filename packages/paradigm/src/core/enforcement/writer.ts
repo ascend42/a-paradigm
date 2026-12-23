@@ -10,6 +10,7 @@ import * as fs from 'fs';
 import * as path from 'path';
 import * as yaml from 'js-yaml';
 import type { CheckId, CheckSeverity, EnforcementLevel } from './types.js';
+import { writeStateFile } from '../../../../paradigm-mcp/src/utils/safe-write.js';
 
 // ═══════════════════════════════════════════════════════════════════
 // HELPERS
@@ -42,7 +43,7 @@ function writeConfig(rootDir: string, config: Record<string, unknown>): void {
     sortKeys: false,
     quotingType: "'",
   });
-  fs.writeFileSync(configPath, content, 'utf8');
+  writeStateFile(configPath, content);
 }
 
 /**

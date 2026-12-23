@@ -39,6 +39,7 @@ import { execFileSync } from 'child_process';
 import yaml from 'js-yaml';
 
 import { log } from '../../../paradigm-mcp/src/utils/mcp-logger.js';
+import { writeStateFile } from '../../../paradigm-mcp/src/utils/safe-write.js';
 
 export const ROUTING_FILE = '.paradigm/learned/routing.json';
 export const ROUTING_WINDOW_DAYS = 90;
@@ -372,8 +373,8 @@ export function buildRoutingTable(root: string): RoutingTable {
 export function writeRoutingBackfill(root: string): { table: RoutingTable; file: string } {
   const table = buildRoutingTable(root);
   const file = path.join(root, ...ROUTING_FILE.split('/'));
-  fs.mkdirSync(path.dirname(file), { recursive: true });
-  fs.writeFileSync(file, JSON.stringify(table, null, 2) + '\n', 'utf8');
+  // Reached only from `paradigm learn-routing`; under <root>/.paradigm, through the link-refusing writer (#safe-write).
+  writeStateFile(file, JSON.stringify(table, null, 2) + '\n', { root });
   log.component('#routing-backfill').info('routing backfill written', {
     areas: Object.keys(table.areas).length,
   });

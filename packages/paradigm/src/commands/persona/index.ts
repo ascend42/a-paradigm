@@ -15,6 +15,7 @@ import * as fs from 'fs';
 import * as path from 'path';
 import chalk from 'chalk';
 import * as yaml from 'js-yaml';
+import { removeStateFile } from '../../../../paradigm-mcp/src/utils/safe-write.js';
 
 // ═══════════════════════════════════════════════════════════════════
 // TYPES (minimal, matches paradigm-mcp/src/types/personas.ts)
@@ -530,6 +531,6 @@ export async function personaDeleteCommand(id: string) {
     console.log(chalk.yellow('  Deleting it will break their spawn chains.\n'));
   }
 
-  fs.unlinkSync(filePath);
+  removeStateFile(filePath);
   console.log(chalk.green(`  Deleted persona "${id}".`));
 }

@@ -15,6 +15,7 @@
  */
 
 import * as fs from 'fs/promises';
+import { writeStateFile } from '../../../paradigm-mcp/src/utils/safe-write.js';
 import * as path from 'path';
 import * as yaml from 'js-yaml';
 
@@ -67,7 +68,6 @@ export async function writeArchetypeDefaults(
 
   // Defensive mkdir — `.paradigm/` should exist when this is called from
   // `paradigm shift`, but the writer should not assume callers prepared the dir.
-  await fs.mkdir(path.dirname(authorityPath), { recursive: true });
 
   const since = new Date().toISOString();
   const data: AuthorityFile = {
@@ -96,7 +96,7 @@ export async function writeArchetypeDefaults(
   };
 
   const serialized = yaml.dump(data, { lineWidth: 100, sortKeys: false });
-  await fs.writeFile(authorityPath, serialized, 'utf8');
+  writeStateFile(authorityPath, serialized, { root: projectRoot });
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -148,9 +148,8 @@ export async function getActiveClaims(projectRoot: string): Promise<Record<strin
  */
 async function writeAuthorityFile(projectRoot: string, file: AuthorityFile): Promise<void> {
   const authorityPath = path.join(projectRoot, AUTHORITY_RELATIVE_PATH);
-  await fs.mkdir(path.dirname(authorityPath), { recursive: true });
   const serialized = yaml.dump(file, { lineWidth: 100, sortKeys: false });
-  await fs.writeFile(authorityPath, serialized, 'utf8');
+  writeStateFile(authorityPath, serialized, { root: projectRoot });
 }
 
 /**

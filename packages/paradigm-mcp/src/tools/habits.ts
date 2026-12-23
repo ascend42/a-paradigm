@@ -38,6 +38,7 @@ import {
   getComplianceByCategory,
   getPracticeEvents,
 } from '../utils/practice-store.js';
+import { removeStateFile, writeStateFile } from '../utils/safe-write.js';
 
 // ============================================================================
 // Tool Definitions
@@ -486,10 +487,10 @@ async function handleHabitsCheck(
     if (trigger === 'on-stop' && evaluation.blocksCompletion) {
       const blocking = blockingEvaluations(evaluation.evaluations)
         .map((e) => `${e.habit.name}: ${e.reason}`);
-      fs.writeFileSync(markerPath, blocking.join('\n'), 'utf8');
+      writeStateFile(markerPath, blocking.join('\n'), { root: ctx.rootDir });
     } else if (trigger === 'on-stop') {
       // Clear the marker on successful on-stop evaluation
-      if (fs.existsSync(markerPath)) fs.unlinkSync(markerPath);
+      if (fs.existsSync(markerPath)) removeStateFile(markerPath, { root: ctx.rootDir });
     }
   } catch {
     // Marker file is best-effort

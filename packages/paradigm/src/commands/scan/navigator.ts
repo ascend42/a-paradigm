@@ -13,6 +13,7 @@ import * as path from 'path';
 import * as yaml from 'js-yaml';
 import chalk from 'chalk';
 import ora from 'ora';
+import { safeMkdirAt, writeStateFile } from '../../../../paradigm-mcp/src/utils/safe-write.js';
 
 /**
  * Symbol prefix to structure category mapping
@@ -158,19 +159,15 @@ export async function generateNavigator(
 
   // Ensure directory exists
   if (!fs.existsSync(outputDir)) {
-    fs.mkdirSync(outputDir, { recursive: true });
+    safeMkdirAt(outputDir);
   }
 
-  fs.writeFileSync(
-    outputPath,
-    yaml.dump(navigatorConfig, {
+  writeStateFile(outputPath, yaml.dump(navigatorConfig, {
       indent: 2,
       lineWidth: 120,
       noRefs: true,
       sortKeys: false,
-    }),
-    'utf8'
-  );
+    }));
 
   spinner?.succeed(chalk.green('Navigator generated'));
 

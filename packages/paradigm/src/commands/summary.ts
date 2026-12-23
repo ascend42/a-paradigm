@@ -8,6 +8,7 @@ import chalk from 'chalk';
 import ora from 'ora';
 import { aggregateFromDirectory } from '@a-company/premise-core';
 import { detectIDE, getAdapter } from '../core/ide-adapters/index.js';
+import { writeStateFile } from '../../../paradigm-mcp/src/utils/safe-write.js';
 
 export async function summaryCommand() {
   const cwd = process.cwd();
@@ -142,7 +143,7 @@ export async function summaryCommand() {
   spinner.start('Writing project.md...');
   
   try {
-    fs.writeFileSync(outputPath, lines.join('\n'), 'utf8');
+    writeStateFile(outputPath, lines.join('\n'));
     spinner.succeed(chalk.green('project.md generated'));
   } catch (error) {
     spinner.fail(chalk.red('Failed to write project.md'));

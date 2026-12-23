@@ -19,6 +19,7 @@ import * as os from 'os';
 import { fileURLToPath } from 'url';
 import { log } from '../../utils/logger.js';
 import { out, success, warn, dim, error } from '../../utils/cli-output.js';
+import { safeCopyFile, safeMkdirAt } from '../../../../paradigm-mcp/src/utils/safe-write.js';
 
 const GLOBAL_AGENTS_DIR = path.join(os.homedir(), '.paradigm', 'agents');
 const AGENT_EXT = '.agent';
@@ -89,7 +90,7 @@ export async function agentSyncGlobalCommand(options: AgentSyncGlobalOptions = {
 
   // Ensure destination exists (skip mkdir under dry-run — no writes).
   if (!options.dryRun && !fs.existsSync(GLOBAL_AGENTS_DIR)) {
-    fs.mkdirSync(GLOBAL_AGENTS_DIR, { recursive: true });
+    safeMkdirAt(GLOBAL_AGENTS_DIR);
   }
 
   for (const file of bundledFiles) {
@@ -105,10 +106,10 @@ export async function agentSyncGlobalCommand(options: AgentSyncGlobalOptions = {
 
     if (exists) {
       // exists && force → overwrite
-      if (!options.dryRun) fs.copyFileSync(src, dest);
+      if (!options.dryRun) safeCopyFile(src, dest);
       overwritten.push(name);
     } else {
-      if (!options.dryRun) fs.copyFileSync(src, dest);
+      if (!options.dryRun) safeCopyFile(src, dest);
       added.push(name);
     }
   }

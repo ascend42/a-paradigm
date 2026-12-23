@@ -28,6 +28,7 @@ import {
   type HabitsConfig,
   type HabitTrigger,
 } from '../../core/habits/index.js';
+import { removeStateFile, safeMkdirAt, writeStateFile } from '../../../../paradigm-mcp/src/utils/safe-write.js';
 
 const HABITS_FILE = '.paradigm/habits.yaml';
 
@@ -91,14 +92,14 @@ function loadConfigFile(filePath: string): HabitsConfig {
 }
 
 function writeConfigFile(filePath: string, config: HabitsConfig): void {
-  fs.writeFileSync(filePath, yaml.dump(config, { lineWidth: 80, noRefs: true }), 'utf8');
+  writeStateFile(filePath, yaml.dump(config, { lineWidth: 80, noRefs: true }));
 }
 
 function ensureProjectConfig(rootDir: string): string {
   const configPath = path.join(rootDir, HABITS_FILE);
   if (!fs.existsSync(configPath)) {
     const dir = path.dirname(configPath);
-    if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true });
+    if (!fs.existsSync(dir)) safeMkdirAt(dir);
     const initial: HabitsConfig = { version: '1.0', habits: [], overrides: {} };
     writeConfigFile(configPath, initial);
   }
@@ -315,7 +316,7 @@ export async function habitsInitCommand(options: {
   // Ensure directory exists
   const dir = path.dirname(configPath);
   if (!fs.existsSync(dir)) {
-    fs.mkdirSync(dir, { recursive: true });
+    safeMkdirAt(dir);
   }
 
   const defaultConfig: HabitsConfig = {
@@ -354,7 +355,7 @@ ${yaml.dump(defaultConfig, { lineWidth: 80, noRefs: true })}
 #     enabled: false        # Disable this habit
 `;
 
-  fs.writeFileSync(configPath, content, 'utf8');
+  writeStateFile(configPath, content);
   invalidateHabitsCache(rootDir);
 
   console.log(chalk.green(`Created ${HABITS_FILE}`));
@@ -757,9 +758,9 @@ export async function habitsCheckCommand(options: {
     if (trigger === 'on-stop' && evaluation.blocksCompletion) {
       const blocking = blockingEvaluations(evaluation.evaluations)
         .map((e) => `${e.habit.name}: ${e.reason}`);
-      fs.writeFileSync(markerPath, blocking.join('\n'), 'utf8');
+      writeStateFile(markerPath, blocking.join('\n'));
     } else if (trigger === 'on-stop') {
-      if (fs.existsSync(markerPath)) fs.unlinkSync(markerPath);
+      if (fs.existsSync(markerPath)) removeStateFile(markerPath);
     }
   } catch {
     // Marker file is best-effort

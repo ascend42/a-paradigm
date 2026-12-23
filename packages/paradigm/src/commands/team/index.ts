@@ -31,6 +31,7 @@ import {
   shouldPromptForModels,
   promptForAgentModels,
 } from './configure-models.js';
+import { removeStateFile } from '../../../../paradigm-mcp/src/utils/safe-write.js';
 
 // Re-export the models command
 export { teamModelsCommand } from './configure-models.js';
@@ -901,7 +902,7 @@ export async function teamResetCommand(targetPath: string | undefined, options: 
   if (options.force && fs.existsSync(handoffsDir)) {
     const files = fs.readdirSync(handoffsDir);
     for (const file of files) {
-      fs.unlinkSync(path.join(handoffsDir, file));
+      removeStateFile(path.join(handoffsDir, file));
     }
   }
   

@@ -15,6 +15,7 @@ import * as yaml from 'js-yaml';
 import type { ProjectContext } from '../utils/index-loader.js';
 import { getSymbol, getAllSymbols } from '@a-company/premise-core';
 import { resolveAnchorPath, detectAnchorBaseMismatch } from '../utils/anchor-path.js';
+import { writeStateFile } from '../utils/safe-write.js';
 
 /**
  * Tag definition from tags.yaml
@@ -74,7 +75,7 @@ function loadTagBank(rootDir: string): TagBank | null {
 function saveTagBank(rootDir: string, tagBank: TagBank): void {
   const tagPath = path.join(rootDir, '.paradigm', 'tags.yaml');
   const content = yaml.dump(tagBank, { lineWidth: -1 });
-  fs.writeFileSync(tagPath, content, 'utf-8');
+  writeStateFile(tagPath, content);
 }
 
 /**

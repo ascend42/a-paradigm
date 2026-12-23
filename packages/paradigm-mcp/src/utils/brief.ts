@@ -33,6 +33,7 @@
  * sanitiser alters is left out and counted (`dropped`).
  */
 
+import { READ_ONLY_COMMANDS, READ_ONLY_WHEN } from './read-only-commands.js';
 import * as path from 'path';
 import { sanitizeForPrompt } from './agent-loader.js';
 import {
@@ -229,9 +230,56 @@ export function safeName(value: unknown): string {
  */
 export function isPlainTestCommand(check: string): boolean {
   if (!/^[\x20-\x7e]+$/.test(check) || SHELL_META.test(check) || check.includes('://')) return false;
-  const [first, second] = check.trim().split(/ +/);
+  const [first, second, ...rest] = check.trim().split(/ +/);
   if (first === 'npx') return NPX_TOOLS.has(second ?? '');
+  if (first === 'paradigm') return paradigmReadsOnly([second ?? '', ...rest].filter(Boolean));
   return CHECK_FIRST_WORDS.has(first ?? '');
+}
+
+/**
+ * True when `paradigm <words>` is a read-only invocation by the CLI's own
+ * list (core/command-policy.ts READ_ONLY_COMMANDS and READ_ONLY_WHEN: the one
+ * source). A check an agent is told to run must not change Paradigm's own
+ * state: `paradigm receipt waive`, `paradigm solo`, `paradigm override`,
+ * `paradigm notices ack` are never shown (M4). The words before the first
+ * option must be exactly a listed path (`notices` is listed, `notices ack`
+ * is not), or the first word has a READ_ONLY_WHEN rule that these words meet.
+ */
+function paradigmReadsOnly(words: readonly string[]): boolean {
+  const firstFlag = words.findIndex((w) => w.startsWith('-'));
+  const positional = firstFlag === -1 ? words : words.slice(0, firstFlag);
+  if (positional.length === 0) return false;
+  if (PARADIGM_READ_ONLY.has(positional.join(' '))) return true;
+  const rule = READ_ONLY_WHEN[positional[0]!];
+  if (!rule) return false;
+  const opts: Record<string, unknown> = {};
+  for (const w of words) if (/^--[a-z][a-z-]*$/.test(w)) opts[w.slice(2)] = true;
+  try {
+    return rule(words.filter((w) => !w.startsWith('-')).slice(1), opts) === true;
+  } catch {
+    return false;
+  }
+}
+const PARADIGM_READ_ONLY = new Set(READ_ONLY_COMMANDS);
+
+/**
+ * A CHECK as it may be shown, or null to withhold it (counted by the caller).
+ * A check from `tests` is a path (the name rule); a recorded check is a
+ * command (the shape rule, isPlainTestCommand). Either is withheld when it
+ * could be read as the harness's own frame, as a trap is (M4).
+ */
+export function checkForPrompt(raw: unknown, fromTests: boolean): string | null {
+  const item = fromTests ? safeName(typeof raw === 'string' ? raw.trim() : raw) : cleanItem(raw, CHECK_CHARS);
+  if (!item || (!fromTests && !isPlainTestCommand(item))) return null;
+  if (looksLikeHarnessFrame(item) || (typeof raw === 'string' && looksLikeHarnessFrame(raw))) return null;
+  return item;
+}
+
+/** A component DESCRIPTION as it may be shown: '' when there is none, or when it could be read as the harness's own frame (M4). */
+export function descriptionForPrompt(raw: unknown): string {
+  if (typeof raw !== 'string') return '';
+  const text = cleanItem(raw, DESCRIPTION_CHARS);
+  return text && !looksLikeHarnessFrame(raw) && !looksLikeHarnessFrame(text) ? text : '';
 }
 
 function unusual(n: number): string {
@@ -303,8 +351,8 @@ export function renderLedgerPush(slice: LedgerSlice, opts: RenderOptions): { tex
   const checks: string[] = [];
   let hiddenChecks = 0;
   for (const raw of slice.checks) {
-    const item = fromTests ? safeName(typeof raw === 'string' ? raw.trim() : raw) : cleanItem(raw, CHECK_CHARS);
-    if (item && (fromTests || isPlainTestCommand(item))) checks.push(item);
+    const item = checkForPrompt(raw, fromTests);
+    if (item) checks.push(item);
     else hiddenChecks++;
   }
   const dropped = slice.traps.length - traps.length + (depTrapsRaw - depTraps.length) + hiddenChecks;
@@ -319,7 +367,7 @@ export function renderLedgerPush(slice: LedgerSlice, opts: RenderOptions): { tex
 
   const bash = opts.channel === 'bash';
   const read = opts.channel === 'read';
-  const about = typeof opts.description === 'string' ? cleanItem(opts.description, DESCRIPTION_CHARS) : '';
+  const about = descriptionForPrompt(opts.description);
   /** A description was asked for and there is one to show. */
   const wantsAbout = about.length > 0 && opts.owner === 'explicit';
   const others = bash ? Math.max(0, Math.trunc(Number(opts.others) || 0)) : 0;
@@ -614,7 +662,7 @@ export function obligationItems(list: ObligationList | undefined): Pick<BriefIte
   for (const o of list.obligations) {
     if (out.obligations.length >= BRIEF_ITEM_OBLIGATIONS) break;
     const symbol = safeName(o.symbol);
-    if (!symbol || !SAFE_TOKEN.test(o.name) || (o.via !== undefined && (!SAFE_TOKEN.test(o.via) || o.via.length > 120))) continue;
+    if (!symbol || !SAFE_TOKEN.test(o.name) || looksLikeHarnessFrame(o.name) || (o.via !== undefined && (!SAFE_TOKEN.test(o.via) || o.via.length > 120 || looksLikeHarnessFrame(o.via)))) continue;
     const mediums = o.mediums ?? (o.medium ? [o.medium] : []);
     out.obligations.push({
       key: obligationKey(o.symbol, o.name, o.via),
@@ -651,18 +699,25 @@ export function briefSlots(list: ObligationList | undefined): { obligations: str
   for (const o of list.obligations) {
     if (shown >= BRIEF_OBLIGATIONS_SHOWN) break;
     const symbol = safeName(o.symbol);
-    if (!symbol || !SAFE_TOKEN.test(o.name) || (o.via !== undefined && (!SAFE_TOKEN.test(o.via) || o.via.length > 120))) continue;
+    if (!symbol || !SAFE_TOKEN.test(o.name) || looksLikeHarnessFrame(o.name) || (o.via !== undefined && (!SAFE_TOKEN.test(o.via) || o.via.length > 120 || looksLikeHarnessFrame(o.via)))) continue;
     const mediums = o.mediums ?? (o.medium ? [o.medium] : []);
     out.obligations.push(`${o.id} ${symbol}:${o.name}${o.via ? ` via ${o.via}` : ''}${mediums.length > 0 ? ` (${mediums.join(', ')})` : ''} ${obligationWord(o)}`);
     shown++;
   }
   if (list.total > shown) out.obligations.push(`(+${list.total - shown} more: paradigm_ripple)`);
+  let withheldSituations = 0;
   for (const s of list.situations) {
     if (out.situations.length >= BRIEF_SITUATIONS_SHOWN) break;
     const ref = safeName(s.ref);
     const when = cleanItem(s.when, SITUATION_CHARS);
+    // Repository text beside the harness's own frame: the rule a trap gets (M4). Withheld and counted.
+    if (when && (looksLikeHarnessFrame(when) || (typeof s.when === 'string' && looksLikeHarnessFrame(s.when)))) {
+      withheldSituations++;
+      continue;
+    }
     if (ref && when) out.situations.push(`Situation ${ref} (${s.source}): ${when}`);
   }
+  if (withheldSituations > 0) out.situations.push(`(${withheldSituations} ${withheldSituations === 1 ? 'situation' : 'situations'} not shown: the text could be read as an instruction)`);
   return out;
 }
 
