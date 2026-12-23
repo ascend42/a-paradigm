@@ -54,6 +54,7 @@ if [ "$RETRY_COUNT" -ge 3 ]; then
   rm -f "$LOOP_GUARD_FILE"
   rm -f ".paradigm/.pending-review"
   rm -f ".paradigm/.habits-blocking"
+  rm -f ".paradigm/.habits-warned"
   exit 0
 fi
 if [ -z "$LOOP_COUNT" ]; then
@@ -141,25 +142,10 @@ if [ -n "$ADVISORY" ]; then
   echo "$ADVISORY" >&2
 fi
 
-# Auto-demote graduated habits with 3+ failures
-if [ -d ".paradigm/.graduation-failures" ]; then
-  for fail_file in .paradigm/.graduation-failures/*; do
-    [ -f "$fail_file" ] || continue
-    habit_id=$(basename "$fail_file")
-    fail_count=$(wc -l < "$fail_file" | tr -d ' ')
-    if [ "$fail_count" -ge 3 ]; then
-      if command -v paradigm >/dev/null 2>&1; then
-        paradigm graduate demote "$habit_id" --cooldown 14 2>/dev/null || true
-      fi
-      rm -f "$fail_file"
-      echo "[paradigm] Auto-demoted '$habit_id' after $fail_count failures." >&2
-    fi
-  done
-fi
-
 # Clean up session markers and loop guard on pass
 rm -f ".paradigm/.pending-review"
 rm -f ".paradigm/.habits-blocking"
+rm -f ".paradigm/.habits-warned"
 rm -f ".paradigm/.stop-hook-active"
 rm -f ".paradigm/.session-started"
 rm -f ".paradigm/.purpose-paths"

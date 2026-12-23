@@ -328,7 +328,7 @@ describe('paradigm_loop kernel ops (LP7, build step 12)', () => {
 
   it('create sends op create with the compiled source hash, so the kernel attributes the file to this agent', async () => {
     const srv = server(root);
-    const res = lastJson((await srv.call('paradigm_loop_create', { yaml: GOOD_YAML })).content[0]!.text);
+    const res = lastJson((await srv.call('paradigm_loop', { op: 'create', yaml: GOOD_YAML })).content[0]!.text);
     expect(res.written).toBe(true);
     expect(sent).toHaveLength(1);
     const compiled = JSON.parse(fs.readFileSync(file('tiny.loop.json'), 'utf8'));
@@ -342,7 +342,7 @@ describe('paradigm_loop kernel ops (LP7, build step 12)', () => {
     });
     expect(await runLoopKernelOp(root, 'run', { id: 'tiny' })).toMatchObject({ needsGnomon: true, error: expect.stringMatching(/^needs Gnomon running/) });
     const srv = server(root);
-    const res = lastJson((await srv.call('paradigm_loop_create', { yaml: GOOD_YAML })).content[0]!.text);
+    const res = lastJson((await srv.call('paradigm_loop', { op: 'create', yaml: GOOD_YAML })).content[0]!.text);
     expect(res.written).toBe(true);
     expect(res.kernel).toMatchObject({ needsGnomon: true });
   });

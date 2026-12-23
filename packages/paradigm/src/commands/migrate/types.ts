@@ -92,8 +92,8 @@ export interface MigrationContext {
   state: MigrationState | null;
   cliVersion: string;
   /**
-   * Where this run's backups go: `<root>/.paradigm/backups/<cli version>-<timestamp>/`
-   * (the project's, or `~/.paradigm/backups/...` for a home step). Not created
+   * Where this run's backups go: `<root>/.paradigm/migrate-backup/<cli version>-<timestamp>/`
+   * (the project's, or `~/.paradigm/migrate-backup/...` for a home step). Not created
    * until a step calls `backupFile`; a run that changes nothing makes none.
    */
   backupDir: string;

@@ -13,8 +13,8 @@ import { createMockParadigmFiles } from '../../test-utils.js';
 
 const claude = new ClaudeAdapter();
 const plain = (): ParadigmFiles => createMockParadigmFiles({ projectName: 'wl-proj' }) as ParadigmFiles;
-const withWarpline = (mode: 'native' | 'git', meta?: ParadigmFiles['meta']): ParadigmFiles =>
-  ({ ...plain(), warpline: { mode }, ...(meta ? { meta } : {}) });
+const withWarpline = (mode: 'native' | 'git'): ParadigmFiles =>
+  ({ ...plain(), warpline: { mode } });
 
 describe('generateWarplineSection', () => {
   it('is empty without Warpline', () => {
@@ -69,20 +69,12 @@ describe('preserveWarplineBlock', () => {
 });
 
 describe('adapters', () => {
-  it('CLAUDE.md puts the block in the cacheable head, after On-Demand Guidance', () => {
+  it('CLAUDE.md carries the block once, before the footer', () => {
     const doc = claude.generate(withWarpline('native'));
-    const head = ClaudeAdapter.headOf(doc);
-    expect(head).toContain(WARPLINE_BLOCK_TEXT.native);
-    expect(head.indexOf(WARPLINE_BLOCK_BEGIN)).toBeGreaterThan(head.indexOf('## On-Demand Guidance'));
-    expect(head.indexOf(WARPLINE_BLOCK_BEGIN)).toBeLessThan(head.indexOf('## Directory Structure'));
+    expect(doc).toContain(WARPLINE_BLOCK_TEXT.native);
+    expect(doc.indexOf(WARPLINE_BLOCK_BEGIN)).toBeGreaterThan(doc.indexOf('`paradigm override <id>`'));
+    expect(doc.indexOf(WARPLINE_BLOCK_BEGIN)).toBeLessThan(doc.indexOf('to regenerate'));
     expect(doc.split(WARPLINE_BLOCK_BEGIN)).toHaveLength(2);
-  });
-
-  it('CLAUDE.md head stays byte-identical across volatile changes with the block (#cache-aligner)', () => {
-    const a = claude.generate(withWarpline('git', { paradigmVersion: 'v2.0', symbolCount: 1, currentArc: 'A' }));
-    const b = claude.generate(withWarpline('git', { paradigmVersion: 'v9.9', symbolCount: 999, currentArc: 'B' }));
-    expect(a).not.toBe(b);
-    expect(ClaudeAdapter.headOf(a)).toBe(ClaudeAdapter.headOf(b));
   });
 
   it('AGENTS.md, .windsurfrules and copilot-instructions.md carry the block only when detected', () => {
@@ -94,11 +86,6 @@ describe('adapters', () => {
       expect(gen(withWarpline('git'))).toContain(WARPLINE_BLOCK_TEXT.git);
       expect(gen(plain()).toLowerCase()).not.toContain('warpline');
     }
-  });
-
-  it('AGENTS.md places the block right after the overview', () => {
-    const doc = agentsAdapter.generate(withWarpline('native'));
-    expect(doc.indexOf(WARPLINE_BLOCK_BEGIN)).toBeLessThan(doc.indexOf('## Symbol'));
   });
 
   it('Cursor gets an alwaysApply paradigm-warpline.mdc only when detected', () => {

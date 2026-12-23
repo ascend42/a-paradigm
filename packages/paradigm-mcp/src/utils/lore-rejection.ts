@@ -1,8 +1,7 @@
 /**
  * Shared structured rejection envelope for v6.0 lore-type hard-removals.
  *
- * Both `paradigm_lore_record` and the deprecated `paradigm_assessment_record`
- * must reject `type:'decision'` payloads with the same machine-actionable
+ * The lore record op rejects `type:'decision'` payloads with a machine-actionable
  * envelope so downstream agents can auto-retry against the canonical
  * `paradigm_decision_record` tool without human intervention.
  *
@@ -30,8 +29,8 @@ export function rejectionErr(env: RejectionEnvelope): { handled: boolean; text: 
 }
 
 /**
- * Canonical envelope for `type:'decision'` rejection. Both lore and
- * assessment record-paths return this exact payload so the structured
+ * Canonical envelope for `type:'decision'` rejection. The lore record path
+ * returns this exact payload so the structured
  * `code`, `successor_tool`, `removed_in`, and `doc` fields are stable
  * across call sites. The body of the message is deliberately verbose so
  * an LLM agent reading the response cold knows WHAT happened, WHAT to

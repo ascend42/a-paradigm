@@ -1,7 +1,7 @@
 version: 2.0.0
 components:
   stop-hook-9-rules:
-    description: "9.0 changes to the Stop path. Check 1 (_purpose_updated in paradigm-common.sh) requires the covering .purpose; claude-code-stop.sh sets PM_STARTED_KNOWN so a start marker it has just created dates nothing. The compliance-check call exports PARADIGM_SESSION_ID so habits are judged on this session's files, tool calls and lore. _pm_is_project (paradigm-resolve.sh) is the hooks' project test: .paradigm/ present and the folder is not $HOME; _pm_project_root, _pm_learn_path, _pm_learn_skip and the hook monitor use it, so no hook writes session files into the home."
+    description: "9.0 changes to the Stop path. Check 1 (_purpose_updated in paradigm-common.sh) requires the covering .purpose; claude-code-stop.sh sets PM_STARTED_KNOWN so a start marker it has just created dates nothing. The compliance-check call exports PARADIGM_SESSION_ID so habits are judged on this session's files, tool calls and lore. _pm_is_project (paradigm-resolve.sh) is the hooks' project test: .paradigm/ present and the folder is not $HOME; _pm_project_root, _pm_learn_path, _pm_learn_skip and the hook monitor use it, so no hook writes session files into the home. Check 7 (lore-required) counts only lore this session recorded: an entry in the judged set, or a file under .paradigm/lore/entries (or the lore writer's marker .sessions/lore-recorded) newer than .sessions/<id>.started; with no session start, an uncommitted entry. Check 8b prints the `warn` habits compliance-check left in .paradigm/.habits-warned. Check 12 (habit graduation tracking) and the Stop hooks' auto-demote are removed: a graduated tier changed nothing."
     type: utility
     path: scripts/paradigm-common.sh
     traps:
@@ -10,6 +10,8 @@ components:
       - 'A non-zero exit of compliance-check that carries a result (the text holds "violations") is NOT a failure to run: the command exits 1 when it found a blocking habit, drift or an undeclared gate, and Checks 8, 10 and 11 read the result. Only a non-zero exit with no result is reported as failed to run.'
       - 'PARADIGM_SESSION_ID is exported inside the command substitution, not as a VAR=value prefix: $PARADIGM_BIN can be a shell function, where a prefix is not reliably exported to its child.'
       - 'cursor-*.sh and the no-resolver fallbacks still test [ -d .paradigm ] alone; they do not apply the home rule.'
+      - 'Check 7 must not go back to "any lore file under today''s date folder": another session''s entry, or one from this morning, then satisfies the check for work it never described. A lore entry kept in the private lore home is seen only through .paradigm/.sessions/lore-recorded, which the lore writer must touch on every record.'
+      - 'A warn habit reaches the Stop advisory only through .paradigm/.habits-warned (compliance.ts writes or removes it on every on-stop run). On a passing Stop the advisory is stderr at exit 0, which the model does not read: it reaches the model only when the Stop blocks for another reason.'
     checks:
       - 'cd packages/paradigm && npx vitest run tests/hooks-stop.test.ts tests/hooks-severity.test.ts tests/hooks-stop-loop-guard.test.ts'
       - 'cd packages/paradigm && node scripts/generate-hooks.mjs --check'
@@ -461,7 +463,7 @@ components:
       - "cd packages/paradigm && npx vitest run src/commands/hooks/index.test.ts"
       - "cd packages/paradigm && node scripts/generate-hooks.mjs --check"
   claude-hook-migration:
-    description: 'index.ts, project-level Claude Code installs moving to 8.5.0: `paradigm hooks install` upgrades the Paradigm-written team gate, PreToolUse Bash script, delegation hook and prompt gate in place (the previous file kept as <name>.bak), removes the retired prompt gate from .claude/settings.json, widens the team gate matcher and adds the PostToolUse Bash entry that runs the team gate (TEAM_GATE_BASH_MATCHER). claudeHookMigrationState(rootDir) reports what is still pending, including a paradigm-team-gate.sh Paradigm did not write and an install whose push does not cover Bash writes (bashChannelMissing); doctor reads it.'
+    description: 'index.ts, project-level Claude Code installs moving to 8.5.0: `paradigm hooks install` upgrades the Paradigm-written team gate, PreToolUse Bash script and delegation hook in place (the previous file kept as <name>.bak), deletes the two scripts 9.0 removed (RETIRED_CLAUDE_HOOK_SCRIPT_NAMES: the prompt gate and the navigate reminder) when Paradigm wrote them and drops their entries from .claude/settings.json keeping every other command, widens the team gate matcher and adds the PostToolUse Bash entry that runs the team gate (TEAM_GATE_BASH_MATCHER). claudeHookMigrationState(rootDir) reports what is still pending, including a paradigm-team-gate.sh Paradigm did not write and an install whose push does not cover Bash writes (bashChannelMissing); doctor reads it.'
     type: utility
     file: index.ts
     tags:

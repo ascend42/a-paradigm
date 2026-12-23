@@ -184,32 +184,6 @@ export function loadParadigmFiles(rootDir: string): ParadigmFiles | null {
     }
   }
   
-  // Load agent profiles for context contributions
-  let agents: ParadigmFiles['agents'] = undefined;
-  const agentsDir = path.join(rootDir, '.paradigm', 'agents');
-  if (fs.existsSync(agentsDir)) {
-    try {
-      const agentFiles = fs.readdirSync(agentsDir).filter(f => f.endsWith('.agent'));
-      const loaded: NonNullable<ParadigmFiles['agents']> = [];
-      for (const file of agentFiles) {
-        try {
-          const content = fs.readFileSync(path.join(agentsDir, file), 'utf8');
-          const profile = yaml.load(content) as Record<string, unknown>;
-          if (profile?.id) {
-            loaded.push({
-              id: profile.id as string,
-              role: profile.role as string | undefined,
-              context: profile.context as {
-                contributions?: Array<{ section: string; content?: string; priority: string }>;
-              } | undefined,
-            });
-          }
-        } catch { /* skip invalid */ }
-      }
-      if (loaded.length > 0) agents = loaded;
-    } catch { /* non-fatal */ }
-  }
-
   // Load workspace info if configured
   let workspace: ParadigmFiles['workspace'] = undefined;
   const rawConfig = yaml.load(fs.readFileSync(configPath, 'utf8')) as Record<string, unknown>;
@@ -241,27 +215,6 @@ export function loadParadigmFiles(rootDir: string): ParadigmFiles | null {
     lore: fs.existsSync(path.join(rootDir, '.paradigm', 'lore')),
   };
 
-  // VOLATILE display metadata (#cache-aligner) — rendered only in CLAUDE.md's
-  // trailer, never its KV-cacheable head. We populate symbolCount (changes only
-  // on real symbol add/remove — meaningful, low git-churn) and deliberately omit
-  // generatedAt (a per-sync timestamp would rewrite the trailer on every sync,
-  // producing meaningless CLAUDE.md diffs) and currentArc (no canonical source).
-  // paradigmVersion is left to its schema-version default ("v2").
-  let meta: ParadigmFiles['meta'];
-  try {
-    const scanIndexPath = path.join(rootDir, '.paradigm', 'scan-index.json');
-    if (fs.existsSync(scanIndexPath)) {
-      const idx = JSON.parse(fs.readFileSync(scanIndexPath, 'utf8')) as Record<string, unknown>;
-      let count = 0;
-      for (const k of ['components', 'features', 'flows', 'state', 'gates', 'signals', 'aspects']) {
-        const v = idx[k];
-        if (Array.isArray(v)) count += v.length;
-        else if (v && typeof v === 'object') count += Object.keys(v as object).length;
-      }
-      if (count > 0) meta = { symbolCount: count };
-    }
-  } catch { /* non-fatal — omit symbolCount */ }
-
   // Warpline (T-2026-11-12-001): file-based detection only, honours the
   // integrations.warpline.guidance opt-out.
   const warpline = detectWarpline(rootDir);
@@ -276,11 +229,9 @@ export function loadParadigmFiles(rootDir: string): ParadigmFiles | null {
     docs,
     projectName: path.basename(rootDir),
     workspace,
-    agents,
     enforcement,
     present,
     ...(warpline ? { warpline } : {}),
-    ...(meta ? { meta } : {}),
   };
 }
 
@@ -365,9 +316,11 @@ export function syncToIDE(
 }
 
 /**
- * Every adapter's current output for files a person may edit, except `self`:
- * their lines count as generated when deciding whether an old file needs a
- * backup (an AGENTS.md section heading may live on only in CLAUDE.md).
+ * Every other adapter's current output, scoped rule files included: their
+ * lines count as generated when deciding whether an old file needs a backup.
+ * Since 9.0 the project's conventions and the long commit form are written
+ * only to the scoped Cursor and Copilot files, and an 8.x CLAUDE.md, AGENTS.md
+ * or .windsurfrules carries both.
  */
 function otherGeneratedTexts(files: ParadigmFiles, self: string): string[] {
   const out: string[] = [];
@@ -375,7 +328,7 @@ function otherGeneratedTexts(files: ParadigmFiles, self: string): string[] {
     if (name === self) continue;
     try {
       if (a.multiFile && a.generateFiles) {
-        for (const f of a.generateFiles(files)) if (f.managed) out.push(f.content);
+        for (const f of a.generateFiles(files)) out.push(f.content);
       } else {
         out.push(a.generate(files));
       }
@@ -489,6 +442,18 @@ function syncMultiFileAdapter(
     writtenFiles.push(file.path);
   }
   
+  // Files this adapter owns and did not generate this time (a rule 9.0 retired,
+  // or the conventions rule of a project with no conventions): deleted, or the
+  // host keeps loading them. Each was rewritten whole on every earlier sync.
+  const generatedNames = new Set(generatedFiles.map((f) => f.path));
+  for (const name of adapter.removableFiles ?? []) {
+    if (generatedNames.has(name)) continue;
+    const stale = path.join(outputDir, name);
+    if (!fs.existsSync(stale)) continue;
+    plan?.changed.push(planRel(rootDir, stale));
+    if (!dry) fs.unlinkSync(stale);
+  }
+
   // Clean up legacy files when migrating to modern format
   if (adapter.name === 'cursor') {
     const legacyCursorrules = path.join(rootDir, '.cursorrules');

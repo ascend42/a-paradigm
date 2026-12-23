@@ -16,6 +16,17 @@ components:
     tags:
       - build
       - security
+  principles-inventory:
+    description: "`node scripts/principles-inventory.mjs` (spec measure M8): joins .paradigm/research/principles-inventory-2026-12-22.md (112 inventoried principles; its table rows give the ids) with .paradigm/research/principles-dispositions-9.0.md (one row per id: derived, checked, delivered, text or removed, with the holder and whether the work is in the branch or pending another slice) and prints the rows by disposition, the rows without one, and the rows whose work is pending. --json and --rows give the same as data. Exits 1 when an id has no disposition, a disposition is not one of the five, a disposition row names an unknown id, or an id is written twice. Reads two files and writes nothing."
+    type: utility
+    path: principles-inventory.mjs
+    traps:
+      - 'A row is given a disposition only by someone who read what holds it. An empty disposition is the honest state for an undecided row and the script is meant to fail on it.'
+    checks:
+      - 'node scripts/principles-inventory.mjs'
+    tags:
+      - measure
+      - paradigm-9
   migrate-tool-names:
     description: 'v7.13.0 (T-2026-09-26-005) reference codemod for the MCP surface cut. Parses LEGACY_TOOL_MAP out of packages/paradigm-mcp/src/tools/legacy-tool-map.ts (#legacy-tool-map, never duplicated) and rewrites renamed legacy names in agent-facing surfaces (TARGETS; EXCLUDE = CHANGELOG, lore/history/events/reviews, docs/private+specs, *.test.*, seed-habits.json). Forms: call `x_op({` → `x({op:''op'', `; wrapped `` `x_op` `` → `` `x` (op `op`) ``; bare → `x (op `op`)` (md) / `x (op: op)` (code/shell); `mcp__…__x_op` and allowed-tools/tools lines → family name (deduped). Idempotent. Dry run by default; `--write` applies. rewriteText takes optional opts (skip, quote) used by #migrate-legacy-tool-names. Guarded by packages/paradigm/src/__tests__/legacy-tool-names.test.ts.'
     type: utility

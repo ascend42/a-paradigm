@@ -202,7 +202,7 @@ export async function rosterInitCommand(options: { force?: boolean; json?: boole
     version: '1.0',
     project: projectName,
     type: projectType,
-    active: suggested.sort(),
+    active: [...suggested].sort(),
   };
 
   saveRoster(roster);
@@ -214,7 +214,7 @@ export async function rosterInitCommand(options: { force?: boolean; json?: boole
       created: true,
       project: projectName,
       type: projectType,
-      active: suggested.sort(),
+      active: [...suggested].sort(),
       count: suggested.length,
       total: allAgents.length,
     }, null, 2));

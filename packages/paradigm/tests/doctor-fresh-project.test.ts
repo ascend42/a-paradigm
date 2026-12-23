@@ -203,14 +203,8 @@ describe('generated instructions name a path only when the project has it (findi
     for (const text of [claude, agents]) {
       expect(text).not.toContain('portal.yaml');
       expect(text).not.toContain('.paradigm/lore');
+      expect(text).toContain('Where things live: `.purpose` files beside the code (the ledger), `.paradigm/config.yaml`.');
     }
-    // what each line says instead
-    expect(claude).toContain('**First session:** Call `paradigm_status` \u2192 read `.paradigm/config.yaml`\n');
-    expect(claude).toContain('- Add protected route \u2192 declare its gates with `paradigm_purpose` (op `portal_add_route`)');
-    expect(claude).toContain('**Auth requires declared gates**');
-    expect(claude).toContain('route code changed in a project with no portal file');
-    expect(claude).not.toContain('no lore entry'); // the lore check runs only where the lore folder exists
-    expect(claude).toContain('declare gates for a new route (`paradigm_purpose`, op `portal_add_route`)');
 
     fs.writeFileSync(path.join(root, 'CLAUDE.md'), claude);
     fs.writeFileSync(path.join(root, 'AGENTS.md'), agents);
@@ -218,15 +212,11 @@ describe('generated instructions name a path only when the project has it (findi
     expect(stale?.status, JSON.stringify(stale?.details)).toBe('ok');
   });
 
-  it('with both present the text names both, as before, and stale-references is ok', async () => {
+  it('with both present the text names both, and stale-references is ok', async () => {
     const root = project({ portal: true, lore: true });
     const { claude } = generate(root);
-    expect(claude).toContain('portal.yaml            \u2192 Security/auth definitions');
-    expect(claude).toContain('.paradigm/lore/        \u2192 Project timeline and history');
-    expect(claude).toContain('\u2192 check `portal.yaml`');
-    expect(claude).toContain('- Add protected route \u2192 update `portal.yaml` with gates');
-    expect(claude).toContain('**Auth requires portal.yaml**');
-    expect(claude).toContain('3+ changed source files and no lore entry (projects with .paradigm/lore/)');
+    expect(claude).toContain('`portal.yaml` (gates)');
+    expect(claude).toContain('`.paradigm/lore/` (history)');
     fs.writeFileSync(path.join(root, 'CLAUDE.md'), claude);
     const stale = (await runContextAudit(root, { quiet: true, homeDir: root })).find((r) => r.check === 'stale-references');
     expect(stale?.status, JSON.stringify(stale?.details)).toBe('ok');
@@ -235,16 +225,16 @@ describe('generated instructions name a path only when the project has it (findi
   it('each path is judged alone', () => {
     const onlyLore = generate(project({ portal: false, lore: true })).claude;
     expect(onlyLore).not.toContain('portal.yaml');
-    expect(onlyLore).toContain('.paradigm/lore/        \u2192 Project timeline and history');
+    expect(onlyLore).toContain('`.paradigm/lore/` (history)');
     const onlyPortal = generate(project({ portal: true, lore: false })).claude;
-    expect(onlyPortal).toContain('portal.yaml            \u2192 Security/auth definitions');
+    expect(onlyPortal).toContain('`portal.yaml` (gates)');
     expect(onlyPortal).not.toContain('.paradigm/lore');
   });
 
   it('a caller that does not know the project (no `present`) gets the full text', () => {
     const files = loadParadigmFiles(project({ portal: false, lore: false }))!;
     const { present: _present, ...unknown } = files;
-    expect(claudeAdapter.generate(unknown)).toContain('portal.yaml            \u2192 Security/auth definitions');
+    expect(claudeAdapter.generate(unknown)).toContain('`portal.yaml` (gates)');
   });
 });
 

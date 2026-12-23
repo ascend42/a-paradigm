@@ -964,6 +964,7 @@ export async function doctorCommand(options: DoctorOptions = {}): Promise<boolea
       const stale = claudeHookMigrationState(cwd);
       const problems = [
         ...(stale.promptGateInSettings ? ['.claude/settings.json still runs the retired prompt gate'] : []),
+        ...(stale.navigateReminderInSettings ? ['.claude/settings.json still runs the navigate reminder, removed in 9.0 (it printed where no model reads)'] : []),
         ...(stale.teamGateOutdated ? ['.claude/hooks/paradigm-team-gate.sh predates 8.5 (no ledger slice; its reminder never reaches the model)'] : []),
         ...(stale.teamGateMatcherOutdated ? ['the team gate matcher misses MultiEdit and NotebookEdit'] : []),
         ...(stale.bashChannelMissing ? ['no hook covers source files written through Bash (the PostToolUse Bash entry or its baseline script is missing), so those get no ledger slice'] : []),

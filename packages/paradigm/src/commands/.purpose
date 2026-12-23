@@ -142,13 +142,6 @@ components:
     tags:
       - feature
       - docs
-  GraduateCommand:
-    description: paradigm graduate — automation tier graduation CLI (status, promote, demote)
-    type: command-group
-    tags:
-      - feature
-      - graduation
-      - automation
   PersonaCommand:
     description: paradigm persona — actor-driven journey testing CLI (list, show, validate, coverage, run, affected, delete)
     type: command-group
@@ -199,7 +192,7 @@ components:
       - '#arch-tools'
     type: command
   paradigm-solo-cli:
-    description: paradigm solo <reason> [note] — declare a deliberate no-team session (Pillar 0 invocation funnel). Enumerated reasons (trivial|hotfix|user-directed|exploratory) + optional note; writes the .paradigm/.solo-declared marker (TTL-expired, ~4h via PARADIGM_GATE_TTL_HOURS — NOT stop-cleared, Stop fires per turn) and appends a solo-declared event to team-funnel telemetry. Resolves the gate for the first-edit team reminder (#team-invocation-gates) and the stop hook's orchestration-required check; the prompt gate it once satisfied is retired (8.5.0).
+    description: paradigm solo <reason> [note] — declare a deliberate no-team session (Pillar 0 invocation funnel). Enumerated reasons (trivial|hotfix|user-directed|exploratory) + optional note; writes the .paradigm/.solo-declared marker (TTL-expired, ~4h via PARADIGM_GATE_TTL_HOURS — NOT stop-cleared, Stop fires per turn) and appends a solo-declared event to team-funnel telemetry. Resolves the gate for the first-edit team reminder (#team-invocation-gates) and the stop hook's orchestration-required check; the prompt gate it once satisfied was retired in 8.5.0 and removed in 9.0.
     type: command
     components:
       - '#team-funnel'

@@ -34,7 +34,6 @@ const BLOCK_ON_COVERAGE = {
   'purpose-required-patterns': 'off',
   'drift-detection': 'off',
   'portal-compliance': 'off',
-  'graduation-tracking': 'off',
   'orchestration-required': 'off',
 };
 

@@ -10,7 +10,7 @@
  */
 
 import chalk from 'chalk';
-import { out, success, error, dim, header, kv, json as jsonOut } from '../utils/cli-output.js';
+import { out, success, error, header, kv, json as jsonOut } from '../utils/cli-output.js';
 import {
   CHECK_IDS,
   ENFORCEMENT_LEVELS,
@@ -82,17 +82,6 @@ export async function enforcementStatusCommand(options: { json?: boolean }) {
   out('');
 }
 
-/**
- * Printed after `enforcement set`. The generated CLAUDE.md states the level, so
- * it is now out of date; but `paradigm sync` rewrites the whole file (only the
- * Warpline block survives), so the note must not send a user with a
- * hand-written CLAUDE.md to run it blind.
- */
-export const ENFORCEMENT_SYNC_NOTE: readonly string[] = [
-  'A generated CLAUDE.md still states the old level.',
-  '`paradigm sync` regenerates CLAUDE.md: hand edits to that file are overwritten.',
-];
-
 // ═══════════════════════════════════════════════════════════════════
 // SET LEVEL
 // ═══════════════════════════════════════════════════════════════════
@@ -108,7 +97,6 @@ export async function enforcementSetCommand(level: string) {
   try {
     setEnforcementLevel(cwd, level);
     success(`Enforcement level set to ${colorLevel(level)}`);
-    for (const line of ENFORCEMENT_SYNC_NOTE) dim('  ' + line);
   } catch (e) {
     error(`Failed to set level: ${(e as Error).message}`);
     process.exitCode = 1;

@@ -12,8 +12,10 @@
  *           (paradigm-mcp must not import it), so this starts the CLI that
  *           ships in the same package, `paradigm migrate --apply --json`, and
  *           returns its report: the same code path as the command line.
- *           Project scope only: never home steps, never --all, never a commit,
- *           never a branch of its own. It refuses on the default branch unless
+ *           Project scope only: never home steps (the 9.0 home steps run only
+ *           from `paradigm migrate --home` in a terminal; a pending count is
+ *           returned as `homePending`), never --all, never a commit, never a
+ *           branch of its own. It refuses on the default branch unless
  *           `allowDefaultBranch: true`.
  */
 import { execFile } from 'child_process';
@@ -137,7 +139,14 @@ export async function handleMigrateTool(
     if (typeof report.refused === 'string') {
       return {
         handled: true,
-        text: JSON.stringify({ applied: false, refused: report.refused, fix: 'Switch to a branch and call again, or pass allowDefaultBranch: true. This tool never creates a branch or commits.' }, null, 2),
+        text: JSON.stringify({
+          applied: false,
+          refused: report.refused,
+          // The CLI also refuses a `.paradigm` that is a symbolic link or resolves outside the project: a branch does not fix that.
+          fix: /default branch/.test(report.refused)
+            ? 'Switch to a branch and call again, or pass allowDefaultBranch: true. This tool never creates a branch or commits.'
+            : 'Nothing was written. Fix what the refusal names, then call again.',
+        }, null, 2),
       };
     }
     // The index was rebuilt on disk: load it.

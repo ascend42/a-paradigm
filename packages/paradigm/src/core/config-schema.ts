@@ -122,6 +122,7 @@ const ambientSchema = z.object({
 const mcpSchema = z.object({
   tools: z.object({
     enable: z.array(z.string()).optional(),
+    // 8.x: relisted the per-op tool names 9.0 removed. Still accepted so an 8.x config validates; read by nothing.
     legacy_listing: z.boolean().optional(),
   }).passthrough().optional(),
 }).passthrough();
@@ -214,6 +215,9 @@ const KNOWN_TOP_LEVEL_KEYS = new Set([
   'orchestration',
   // read by commands/scan/index.ts (`scan` is the legacy name of `probe`)
   'scan', 'graph',
+  // 9.0: paradigm_schema is written by the v9-config migration step; mediums is read by
+  // paradigm-mcp medium-map; lore.default_home by lore-home; refactor.findings_home by `paradigm refactor`
+  'paradigm_schema', 'mediums', 'lore', 'refactor',
 ]);
 
 // ============================================================================

@@ -1,5 +1,5 @@
 ---
-description: Paradigm coding conventions
+description: Project conventions from .paradigm/config.yaml
 globs: **/*.{ts,tsx,js,jsx}
 alwaysApply: false
 ---

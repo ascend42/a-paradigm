@@ -114,8 +114,13 @@ components:
       - hooks
       - scoped-learning
   active-remediations:
-    description: Reads .paradigm/remediations/*.yaml, filters expired, outputs JSON array. Backs Stop hook Check 14 to avoid YAML parsing in bash.
+    description: "Reads .paradigm/remediations/*.yaml, filters expired, outputs JSON array. Backs Stop hook Check 14 to avoid YAML parsing in bash. isExpired compares expires_at as an instant; expires_at and created are printed as ISO strings."
     type: tool
+    path: active-remediations.ts
+    traps:
+      - "js-yaml loads an unquoted ISO timestamp as a Date and a quoted one as a string. Compare them as instants (isExpired), never with < against a string: for a Date that is always false, and an expired guard then blocked the Stop hook for ever (BUG-V6.1-EXPIRES-AT, fixed in 9.0)."
+    checks:
+      - 'cd packages/paradigm && npx vitest run src/commands/internal/active-remediations.test.ts'
     parent: '#internal-commands'
     tags:
       - feature

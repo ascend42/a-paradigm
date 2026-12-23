@@ -244,7 +244,7 @@ describe('a passing Stop leaves .orchestrated in place', () => {
 // 8.5.0: the team gate is the first-source-edit hook. It prints ONE JSON object
 // on stdout (hookSpecificOutput.additionalContext: the ledger slice from
 // `paradigm internal ledger-slice`, plus the team reminder on an unresolved
-// main thread) and nothing on stderr. The prompt gate is a no-op.
+// main thread) and nothing on stderr.
 // ---------------------------------------------------------------------------
 
 /** TEAM_REMINDER as the CLI verb defines it (read from source: importing the verb would load the MCP graph). */
@@ -859,11 +859,13 @@ exit 0
     expect(cli.rows().at(-1)).toMatchObject({ channel: 'bash', file: 'b.ts', session: 'nojq-sh', agent_type: 'paradigm:tester', reminded: false });
   });
 
-  it('prompt gate is retired: no output, whatever the prompt and the gate state', () => {
-    for (const marker of ['fresh', 'stale', 'none'] as const) {
-      const root = orchProject(marker);
-      silent(runGate('claude-code-prompt-gate.sh', root, { prompt: 'please implement the export feature for reports' }));
-      expect(fs.existsSync(path.join(root, '.paradigm', '.team-prompted'))).toBe(false);
+  it('the prompt gate and the navigate reminder are gone: no script, no plugin entry (9.0)', () => {
+    const scripts = path.resolve(__dirname, '../src/commands/hooks/scripts');
+    const plugin = path.resolve(__dirname, '../../../plugins/paradigm');
+    for (const name of ['prompt-gate', 'navigate-remind']) {
+      expect(fs.existsSync(path.join(scripts, `claude-code-${name}.sh`)), name).toBe(false);
+      expect(fs.existsSync(path.join(plugin, 'scripts', `paradigm-${name}.sh`)), name).toBe(false);
+      expect(fs.readFileSync(path.join(plugin, 'hooks', 'hooks.json'), 'utf8')).not.toContain(name);
     }
   });
 

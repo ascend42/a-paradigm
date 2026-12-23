@@ -15,7 +15,13 @@
 import * as fs from 'fs';
 import * as path from 'path';
 // Relative-path import into bundled paradigm-mcp source (same pattern as learning-stores).
-import { LEGACY_TOOL_MAP, type LegacyToolTarget } from '../../../../paradigm-mcp/src/tools/legacy-tool-map.js';
+import { LEGACY_TOOL_MAP, REMOVED_TOOL_MAP, type LegacyToolTarget } from '../../../../paradigm-mcp/src/tools/legacy-tool-map.js';
+
+/** Every old name the audit looks for: the renamed per-op names, and the per-op names of a family 9.0 removed that have a replacement. */
+const AUDITED_NAMES: Record<string, LegacyToolTarget> = {
+  ...LEGACY_TOOL_MAP,
+  ...Object.fromEntries(Object.entries(REMOVED_TOOL_MAP).filter((e): e is [string, LegacyToolTarget] => !!e[1] && !!e[1].op)),
+};
 
 export interface LegacyNameHit {
   /** Project-relative file path */
@@ -102,7 +108,7 @@ function permissionStrings(settingsFile: string): string[] {
 
 export function auditLegacyToolNames(
   rootDir: string,
-  map: Record<string, LegacyToolTarget> = LEGACY_TOOL_MAP,
+  map: Record<string, LegacyToolTarget> = AUDITED_NAMES,
 ): LegacyNameAudit {
   const entries = renamedLegacyEntries(map);
   const re = legacyRegex(Object.keys(entries));

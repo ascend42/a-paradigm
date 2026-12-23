@@ -9,7 +9,8 @@
 import { AgentDefinition } from '../commands/team/types.js';
 import { AgentModel } from './agent-provider.js';
 // Relative-path import into bundled paradigm-mcp source (same pattern as core/task-bridge.ts).
-import { roleBodyFor, SHIPPED_ROLE_IDS } from '../../../paradigm-mcp/src/utils/shipped-agents.js';
+import { roleBodyFor, roleDefinitionFor, SHIPPED_ROLE_IDS } from '../../../paradigm-mcp/src/utils/shipped-agents.js';
+import { tierFloorOf } from '../../../paradigm-mcp/src/utils/roster.js';
 
 // ============================================================================
 // Types
@@ -74,14 +75,13 @@ export interface RelayOutput {
 // The five prompt constants and the ROLE_PROMPTS table that used to be copied
 // here are gone; `roleBodyFor` gives the same text as plugins/paradigm/agents/<id>.md.
 
-const DEFAULT_MODELS: Record<string, AgentModel> = {
-  architect: 'opus',
-  security: 'opus',
-  pm: 'sonnet',
-  reviewer: 'sonnet',
-  builder: 'haiku',
-  tester: 'haiku',
-};
+/**
+ * The model a launch of a role starts at: `tier.floor` of its 9.0 definition
+ * (#shipped-agents), the one place a role's tier is written. No table here.
+ */
+function floorModel(agentName: string): AgentModel | undefined {
+  return tierFloorOf(roleDefinitionFor(agentName)) ?? undefined;
+}
 
 // ============================================================================
 // Output Format Instructions
@@ -255,7 +255,7 @@ export function buildAgentPrompt(options: AgentPromptOptions): AgentPrompt {
   const prompt = parts.join('\n');
 
   // Determine suggested model
-  const suggestedModel = model || DEFAULT_MODELS[agent.name] || 'sonnet';
+  const suggestedModel = model || floorModel(agent.name) || 'sonnet';
 
   // Build task description for Task tool
   const taskDescription = `${agent.name}: ${task.slice(0, 50)}${task.length > 50 ? '...' : ''}`;
@@ -417,7 +417,7 @@ function getSymbolType(symbol: string): string {
  * Get the default model for an agent
  */
 export function getDefaultModel(agentName: string): AgentModel {
-  return DEFAULT_MODELS[agentName] || 'sonnet';
+  return floorModel(agentName) || 'sonnet';
 }
 
 /**

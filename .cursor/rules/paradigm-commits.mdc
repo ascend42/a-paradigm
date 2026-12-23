@@ -1,5 +1,5 @@
 ---
-description: Paradigm commit conventions with Symbols: trailer - apply when creating git commits for history tracking.
+description: Paradigm commit conventions with the Symbols trailer - apply when creating git commits.
 ---
 ## Commit Messages
 
@@ -20,7 +20,7 @@ Symbols: #symbol-a, #symbol-b, !signal-c
 - **Subject**: `type(#symbol): description` — primary symbol in parens
 - **Body**: Reference affected symbols with prefixes (# $ ^ ! ~)
 - **Trailer**: `Symbols: #a, #b, !c` — machine-readable list of ALL affected symbols
-- The `Symbols:` trailer is parsed by the post-commit hook for automatic history capture
+- The `Symbols:` trailer is read from git when history is asked for; the post-commit hook only passes it to linked tasks
 
 ### Examples
 ```

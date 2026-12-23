@@ -101,8 +101,9 @@ export interface MapWaysIn {
  *   - `flow-no-situation`: a declared flow with no situation, so nothing says
  *     what it should produce;
  *   - `refusal-no-gate`: access is refused somewhere no gate symbol names. Only
- *     what a machine can see: a `requireGate('x')` / `checkGate('x')` call in
- *     TS/JS whose gate is not declared, and a portal.yaml route with no gate.
+ *     what a machine can see: a requireGate or checkGate call in TS/JS, given
+ *     a gate name as a string literal, whose gate is not declared, and a
+ *     portal.yaml route with no gate.
  *     A refusal that exists only as a test title or an assertion is not seen.
  *   - `tag-invalid`: a `@covers` or `@keeps` line that names nothing real, one
  *     item per tag, with its file and line;

@@ -28,6 +28,7 @@ export const SESSION_MARKERS: readonly string[] = Object.freeze([
   '.orchestrated',
   '.pending-review',
   '.habits-blocking',
+  '.habits-warned',
   '.session-started',
   '.solo-declared',
   '.stop-hook-active',
@@ -36,10 +37,12 @@ export const SESSION_MARKERS: readonly string[] = Object.freeze([
   '.team-reminded',
   '.team-bypass-recorded',
   '.ledger-pushed',
+  // left by the 8.x navigate reminder, removed in 9.0: nothing writes them now, a clone may still hold them
   '.nav-called',
   '.nav-reminded',
   '.cid-briefed',
   '.cid-session',
+  // left by the 8.x habit graduation tracker, removed in 9.0
   '.graduation-failures/',
   '.memory-last-review',
   // per-session hook state: Write/Edit ledger, delegation credit, last blocked set, reminders

@@ -2,9 +2,10 @@
  * MCP Tools - Actions AI can invoke on Paradigm data
  *
  * 7.13 surface cut: tools/list = 11 anchors + 21 op families (+ on-demand
- * families when enabled/activated). Every pre-7.13 name stays callable as a
- * hidden alias (see legacy-tool-map.ts); family calls resolve to the canonical
- * legacy name before dispatch, so handlers run unchanged.
+ * families when enabled/activated). Family calls resolve to the canonical
+ * per-op handler name before dispatch (legacy-tool-map.ts), so handlers run
+ * unchanged. 9.0: the pre-7.13 per-op names are no longer callable; a call to
+ * one returns an error naming the family form.
  *
  * Uses ToolRegistry for tiered tool listing and Map-based dispatch.
  * Inline tools (search, related, status, gates_for_route, plugin_check,
@@ -33,7 +34,7 @@ import {
 import { refreshContextSafely, type ProjectContext, type ReloadContextFn } from '../utils/index-loader.js';
 import { ToolRegistry, type ToolModule, type ToolDefinition, toListedTool, readMcpToolsConfig, FEATURE_DETECTORS } from '../utils/tool-registry.js';
 import { defineFamily, familyOpsFromMap, isDeprecatedAlias, compactDefinition, ANCHOR_DESC_MAX, ANCHOR_PROP_DESC_MAX, OP_ANNOTATIONS_SCHEMA, type ToolFamily, type OpAnnotationsDocument } from '../utils/tool-family.js';
-import { LEGACY_TOOL_MAP } from './legacy-tool-map.js';
+import { LEGACY_TOOL_MAP, REMOVED_TOOL_MAP } from './legacy-tool-map.js';
 import { gnomonStaged, GNOMON_STAGED_REFUSAL, STAGED_REFUSED_FAMILIES } from '../utils/gnomon-staged.js';
 import { ANCHOR_TOOLS, DEFAULT_FAMILIES, FAMILY_META, LOCAL_ONLY_OPS, ON_DEMAND, findOnDemand } from './families.js';
 import { getWisdomToolsList, handleWisdomTool } from './wisdom.js';
@@ -51,7 +52,6 @@ import { getPmToolsList, handlePmTool } from './pm.js';
 import { getReindexToolsList, handleReindexTool } from './reindex.js';
 import { getLoreToolsList, handleLoreTool } from './lore.js';
 import { getHabitsToolsList, handleHabitsTool } from './habits.js';
-import { getGraduationToolsList, handleGraduationTool } from './graduation.js';
 import { getMigrateToolsList, handleMigrateTool } from './migrate.js';
 import { getAspectGraphToolsList, handleAspectGraphTool } from './aspect-graph.js';
 import { getTasksToolsList, handleTasksTool } from './tasks.js';
@@ -77,7 +77,6 @@ import { getStreamsToolsList, handleStreamsTool } from './streams.js';
 import { getAmbientToolsList, handleAmbientTool } from './ambient.js';
 import { getEnforcementToolsList, handleEnforcementTool } from './enforcement.js';
 import { getArchToolsList, handleArchTool } from './arch.js';
-import { getAssessmentToolsList, handleAssessmentTool } from './assessment.js';
 import { getLoopsToolsList, handleLoopsTool } from './loops.js';
 import { ARCH_FILE } from '../utils/arch-loader.js';
 import { grepForReferences } from './fallback-grep.js';
@@ -87,7 +86,6 @@ import { searchWorkspace } from '../utils/workspace-loader.js';
 import { loadProtocolIndex } from '../utils/protocol-loader.js';
 import { emitAndProcess } from '../utils/nomination-engine.js';
 import { portalRoutes, type PortalRoute } from '../utils/portal-routes.js';
-import { log } from '../utils/mcp-logger.js';
 
 // ────────────────────────────────────────────────────────
 // Tool Registry Setup
@@ -99,7 +97,7 @@ import { log } from '../utils/mcp-logger.js';
  * Tiers:
  *   core     — always loaded (context, navigate, tags, purpose-portal, pm, reindex, docs)
  *   feature  — auto-detected (lore, agents, orchestration, habits, notebooks, etc.)
- *   advanced — on-demand (conductor, platform, pipeline, graduation)
+ *   advanced — on-demand (conductor, platform, pipeline)
  *
  * The registry provides tiered listing via getActiveTools() and
  * Map-based dispatch via dispatch().
@@ -344,17 +342,6 @@ export function buildRegistry(rootDir: string, reloadContext?: ReloadContextFn):
         fs.existsSync(path.join(rootDir, '.paradigm', 'scan-index.json')),
     },
     {
-      // 7.13: was never registered (dead since its introduction); now reachable
-      // as the on-demand paradigm_assessment family / hidden aliases.
-      // 8.3.0: every op is [DEPRECATED] (forwards to lore). Advanced tier, so it
-      // is active only after paradigm_tool_activate({feature:'assessment'}) and
-      // never auto-loads from `.paradigm/lore` (the old co-load detector).
-      key: 'assessment',
-      tier: 'advanced',
-      getToolsList: getAssessmentToolsList as () => ToolDefinition[],
-      handleTool: wrap(handleAssessmentTool),
-    },
-    {
       // Gnomon loops (LP1): file ops on .paradigm/loops/*.yaml; on-demand paradigm_loop family.
       key: 'loops',
       tier: 'feature',
@@ -390,12 +377,6 @@ export function buildRegistry(rootDir: string, reloadContext?: ReloadContextFn):
       tier: 'advanced',
       getToolsList: getPipelineToolsList,
       handleTool: wrap(handlePipelineTool),
-    },
-    {
-      key: 'graduation',
-      tier: 'advanced',
-      getToolsList: getGraduationToolsList,
-      handleTool: wrap(handleGraduationTool),
     },
     {
       // #migrate-tools: status (read-only) and apply (a write; it reloads the index it rebuilt)
@@ -570,7 +551,7 @@ function getInlineToolDefinitions() {
       inputSchema: {
         type: 'object',
         properties: {
-          feature: { type: 'string', description: 'sentinel, symphony, classroom, habits, persona, university, assessment, conductor, platform, pipeline, graduation, migrate, test_fixtures, brain' },
+          feature: { type: 'string', description: 'sentinel, symphony, classroom, habits, persona, university, conductor, platform, pipeline, migrate, test_fixtures, brain' },
         },
         required: ['feature'],
       },
@@ -642,12 +623,13 @@ function onDemandDefinition(surface: ToolSurface, name: string): ToolDefinition 
 
 /**
  * tools/list for the 7.13 surface: anchors + default families + on-demand
- * entries that are config-enabled or session-activated. With
- * `mcp.tools.legacy_listing: true` the pre-7.13 per-op tools are relisted too.
+ * entries that are config-enabled or session-activated. 9.0: the
+ * `mcp.tools.legacy_listing` switch that relisted the pre-7.13 per-op tools
+ * is gone with the names; the key is read by nothing.
  */
 export function listSurfaceTools(
   surface: ToolSurface,
-  registry: ToolRegistry,
+  _registry: ToolRegistry,
   rootDir: string,
   activated: ReadonlySet<string> = new Set(),
 ): ToolDefinition[] {
@@ -661,14 +643,6 @@ export function listSurfaceTools(
     } else if (!enabled.has(meta.name) && !activated.has(meta.name)) continue;
     const def = onDemandDefinition(surface, meta.name);
     if (def) out.push(def);
-  }
-  if (cfg.legacyListing) {
-    const seen = new Set(out.map(t => t.name));
-    for (const t of [...(getInlineToolDefinitions() as ToolDefinition[]), ...registry.getActiveTools()]) {
-      if (seen.has(t.name)) continue;
-      seen.add(t.name);
-      out.push(toListedTool(t));
-    }
   }
   return out;
 }
@@ -695,12 +669,41 @@ export interface RegisteredTools {
 }
 
 export type ResolvedToolCall =
-  | { canonical: string; args: Record<string, unknown>; deprecatedAlias?: string }
+  | { canonical: string; args: Record<string, unknown> }
   | { error: string };
 
+/** Human-readable family form of a per-op target, e.g. "paradigm_lore({op:'record'})". */
+function familyForm(t: { tool: string; op?: string; args?: Record<string, string> }): string {
+  const parts = [
+    ...(t.op ? [`op:'${t.op}'`] : []),
+    ...Object.entries(t.args ?? {}).map(([k, v]) => `${k}:'${v}'`),
+  ];
+  return parts.length ? `${t.tool}({${parts.join(', ')}})` : t.tool;
+}
+
 /**
- * Resolve a requested tool name to the CANONICAL LEGACY NAME the existing
- * handlers (and breadcrumbs / toolsCalled) key on.
+ * The error for a name 9.0 no longer answers to, or null when `name` is not
+ * one: a pre-7.13 per-op name (paradigm_lore_record), or a tool whose family
+ * was removed (paradigm_assessment, paradigm_graduation). It says what to call
+ * instead and how to fix the text that still holds the old name.
+ */
+export function removedToolError(name: string): string | null {
+  if (Object.prototype.hasOwnProperty.call(REMOVED_TOOL_MAP, name)) {
+    const to = REMOVED_TOOL_MAP[name];
+    return to
+      ? `${name} was removed in Paradigm 9.0. Call ${familyForm(to)} instead. \`paradigm migrate\` rewrites old names in instruction files, habits and permission lists.`
+      : `${name} was removed in Paradigm 9.0 and nothing replaces it: it changed no behaviour.`;
+  }
+  if (isDeprecatedAlias(name)) {
+    return `${name} was removed in Paradigm 9.0. Call ${familyForm(LEGACY_TOOL_MAP[name])} instead. \`paradigm migrate\` rewrites old names in instruction files, habits and permission lists.`;
+  }
+  return null;
+}
+
+/**
+ * Resolve a requested tool name to the canonical per-op handler name the
+ * handlers (and breadcrumbs / toolsCalled) key on. A removed name resolves to
+ * an error, never to a handler.
  */
 export function resolveToolCall(surface: ToolSurface, name: string, args: Record<string, unknown>): ResolvedToolCall {
   const fam = surface.families.get(name);
@@ -719,61 +722,9 @@ export function resolveToolCall(surface: ToolSurface, name: string, args: Record
       return { canonical: legacy, args: rest };
     }
   }
-  if (isDeprecatedAlias(name)) return { canonical: name, args, deprecatedAlias: name };
+  const removed = removedToolError(name);
+  if (removed) return { error: removed };
   return { canonical: name, args };
-}
-
-/** Human-readable 7.13 form of a legacy name, e.g. "paradigm_lore({op:'record'})". */
-function modernForm(legacy: string): string {
-  const t = LEGACY_TOOL_MAP[legacy];
-  if (!t) return legacy;
-  const parts = [
-    ...(t.op ? [`op:'${t.op}'`] : []),
-    ...Object.entries(t.args ?? {}).map(([k, v]) => `${k}:'${v}'`),
-  ];
-  return parts.length ? `${t.tool}({${parts.join(', ')}})` : t.tool;
-}
-
-/** Paradigm major version that removes the legacy per-op tool names. */
-export const LEGACY_REMOVAL_VERSION = '9.0';
-
-/** Legacy / deprecated names already warned about in this server process. */
-const deprecationWarned = new Set<string>();
-
-/** Test hook: forget which names were warned about. */
-export function resetDeprecationNotices(): void {
-  deprecationWarned.clear();
-}
-
-/**
- * Deprecation lines for one call (8.3.0), each at most once per name per process:
- *  - a legacy alias (`paradigm_lore_record`) → the family/op form, removed in 9.0;
- *  - any paradigm_assessment op (all [DEPRECATED], forward to lore).
- * `requested` is the name the client called; `canonical` the resolved legacy name.
- */
-export function deprecationNotices(requested: string, canonical: string): string[] {
-  const out: string[] = [];
-  if (isDeprecatedAlias(requested) && !deprecationWarned.has(requested)) {
-    deprecationWarned.add(requested);
-    const t = LEGACY_TOOL_MAP[requested];
-    const how = [
-      ...(t.op ? [`op "${t.op}"`] : []),
-      ...Object.entries(t.args ?? {}).map(([k, v]) => `${k} "${v}"`),
-    ].join(' and ');
-    const line = `${requested} is deprecated; call ${t.tool}${how ? ` with ${how}` : ''}. Old names are removed in Paradigm ${LEGACY_REMOVAL_VERSION}.`;
-    log.component('#tool-family').warn('Deprecated legacy tool name called', { tool: requested, replacement: modernForm(requested) });
-    out.push(line);
-  }
-  if (LEGACY_TOOL_MAP[canonical]?.tool === 'paradigm_assessment') {
-    const key = `assessment:${canonical}`;
-    if (!deprecationWarned.has(key)) {
-      deprecationWarned.add(key);
-      const op = LEGACY_TOOL_MAP[canonical].op;
-      log.component('#tool-family').warn('Deprecated assessment op called', { tool: canonical, op });
-      out.push(`paradigm_assessment op "${op}" is deprecated; assessments are lore entries, so call paradigm_lore (arcs are arc:* tags). paradigm_assessment is removed in Paradigm ${LEGACY_REMOVAL_VERSION}.`);
-    }
-  }
-  return out;
 }
 
 /**
@@ -863,18 +814,11 @@ export function registerTools(server: Server, getContext: () => ProjectContext, 
       const resolveError = 'error' in resolved ? resolved.error : null;
       const name = 'error' in resolved ? requestedName : resolved.canonical;
       const args = ('error' in resolved ? (rawArgs ?? {}) : resolved.args) as Record<string, any>;
-      // Aegis M2: a network/exec family refuses in the staged Gnomon mode, by its family name or a legacy per-op name
+      // Aegis M2: a network/exec family refuses in the staged Gnomon mode
       if (gnomonStaged() && (STAGED_REFUSED_FAMILIES.includes(requestedName) || STAGED_REFUSED_FAMILIES.includes(LEGACY_TOOL_MAP[name]?.tool ?? ''))) {
         return { content: [{ type: 'text', text: JSON.stringify({ error: GNOMON_STAGED_REFUSAL, tool: requestedName }) }], isError: true };
       }
       addToolBreadcrumb(name, args);
-      if (!('error' in resolved) && resolved.deprecatedAlias) {
-        getSessionTracker().addBreadcrumb(
-          'tool-deprecated-alias',
-          `Deprecated alias ${requestedName} → ${modernForm(requestedName)} (removed in ${LEGACY_REMOVAL_VERSION})`,
-          { tool: name },
-        );
-      }
       const ctx = getContext();
       // Symbol Integrity Phase 1: pick up .purpose/portal edits made outside
       // the MCP write tools (in place — same ctx object), and drop cached tool
@@ -1549,7 +1493,7 @@ export function registerTools(server: Server, getContext: () => ProjectContext, 
             const enabledByConfig = readMcpToolsConfig(ctx.rootDir).enable.some(k => findOnDemand(k)?.name === meta.name);
             const already = activatedOnDemand.has(meta.name) || enabledByConfig;
             activatedOnDemand.add(meta.name);
-            // Keep the legacy advanced-tier bookkeeping in sync (conductor/platform/pipeline/graduation).
+            // Keep the legacy advanced-tier bookkeeping in sync (conductor/platform/pipeline).
             for (const k of meta.keys ?? []) registry.activateAdvanced(k);
             if (!already) {
               // Tell the host to re-fetch tools/list (Claude Code honours list_changed).
@@ -1611,13 +1555,6 @@ export function registerTools(server: Server, getContext: () => ProjectContext, 
       }
 
       })(); // end IIFE for tool dispatch
-
-      // 8.3.0: a call through a legacy alias, or to a deprecated family, still runs and carries a
-      // deprecation notice as an extra text item (once per name per server process).
-      const notices = deprecationNotices(requestedName, name);
-      if (notices.length > 0) {
-        toolResult.content = [...(toolResult.content ?? []), ...notices.map((text) => ({ type: 'text', text }))];
-      }
 
       // Prepend the recovery preamble to the first tool response
       if (recoveryPreamble) {

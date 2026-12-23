@@ -27,15 +27,24 @@
  *                          the journal's `trigger`, so the rule keys on the
  *                          tag and home_source that promotion carries over).
  *
+ *   - private-lore         (9.0, #lore-home) a lore entry file under
+ *                          `.paradigm/lore/` that carries `home: private` (or
+ *                          user / machine): a private entry belongs in the
+ *                          user home and was put in the repository by hand.
+ *                          Lore is otherwise out of scope: this is the only
+ *                          rule a lore file is held to.
+ *
  * Changing a rule or the scope is a schema change: bump LEARNING_GUARD_SCHEMA.
  */
 
 import * as path from 'path';
 import * as yaml from 'js-yaml';
 import { listLearningStores } from './learning-stores.js';
+import { isPrivateLoreText, isRepoLorePath } from './lore-home.js';
 
 // v4: scope gains the classroom-exercises ledger (TD-2026-07-01-401).
-export const LEARNING_GUARD_SCHEMA = 'learning-guard:v4';
+// v5: a lore entry marked private is refused (#lore-home, Paradigm 9.0).
+export const LEARNING_GUARD_SCHEMA = 'learning-guard:v5';
 
 /** The PARADIGM_OVERRIDE id that lets one commit through (logged). */
 export const LEARNING_GUARD_OVERRIDE_ID = 'learning-guard';
@@ -68,7 +77,7 @@ export interface GuardViolation {
   path: string;
   /** 1-based index among the checked JSONL lines. */
   line?: number;
-  rule: 'home-not-repo' | 'machine-path' | 'human-feedback-public';
+  rule: 'home-not-repo' | 'machine-path' | 'human-feedback-public' | 'private-lore';
   detail: string;
 }
 
@@ -95,6 +104,7 @@ export function guardedLearningRels(): string[] {
 
 /** A staged path the guard reads: a learning-store data file under a `.paradigm/` folder. */
 export function isGuardedPath(relPath: string): boolean {
+  if (isRepoLorePath(relPath)) return true;
   const p = relPath.replace(/\\/g, '/');
   const idx = p.startsWith('.paradigm/') ? 0 : p.indexOf('/.paradigm/') + 1;
   if (idx === 0 && !p.startsWith('.paradigm/')) return false;
@@ -139,6 +149,10 @@ function checkObject(obj: Record<string, unknown>, file: string, line: number | 
   if (mp) out.push({ path: file, line, rule: 'machine-path', detail: `this machine's path ${mp}` });
 }
 
+/** The refusal detail for a private lore entry staged in the repository. */
+export const PRIVATE_LORE_DETAIL =
+  'a lore entry marked `home: private` is staged in the repository: private lore lives in your user home. Unstage it (git restore --staged <file>) and remove the copy';
+
 /** The refusal detail for an inferred human-taught entry in a public repository. */
 export const HUMAN_TAUGHT_INFERRED_DETAIL =
   'human-taught lesson whose home was only inferred, in a public repository: confirm this lesson belongs to the repo (paradigm teach --home repo)';
@@ -157,6 +171,10 @@ export function learningGuardViolations(files: GuardFile[], opts: GuardOptions =
   const out: GuardViolation[] = [];
   for (const f of files) {
     if (!isGuardedPath(f.path)) continue;
+    if (isRepoLorePath(f.path)) {
+      if (isPrivateLoreText(f.content)) out.push({ path: f.path, rule: 'private-lore', detail: PRIVATE_LORE_DETAIL });
+      continue;
+    }
     if (f.path.endsWith('.jsonl')) {
       const lines = f.added ?? f.content.split('\n');
       lines.forEach((raw, i) => {

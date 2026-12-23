@@ -26,6 +26,17 @@ import {
   planLegacyMigration,
   readLoreEntriesWithLegacy,
 } from '../../../../paradigm-mcp/src/utils/lore-legacy.js';
+import {
+  loadPrivateLoreEntries,
+  mergeLoreByHome,
+  privateLoreEntryPath,
+  privateLoreIds,
+  recordPrivateLoreEntry,
+  resolveLoreHome,
+  touchLoreRecorded,
+  type LoreHome,
+  type PrivateLoreEntry,
+} from '../../../../paradigm-mcp/src/utils/lore-home.js';
 
 const LORE_DIR = '.paradigm/lore';
 const ENTRIES_DIR = 'entries';
@@ -49,7 +60,8 @@ function resolveEntryPath(rootDir: string, dateStr: string, entryId: string): st
   // Fall back to .yaml (legacy)
   const yamlPath = path.join(dirPath, `${entryId}.yaml`);
   if (fs.existsSync(yamlPath)) return yamlPath;
-  return null;
+  // A private entry (#lore-home) is edited where it lives, outside the repository.
+  return privateLoreEntryPath(rootDir, entryId);
 }
 
 /**
@@ -71,6 +83,8 @@ export function captureGitContext(cwd: string): LoreEntry['git_context'] | undef
 export interface RecordLoreOptions {
   /** When true, validate that symbols_touched/symbols_created exist in .purpose files or symbol index */
   validateSymbols?: boolean;
+  /** Where the entry is recorded (#lore-home). Absent: config `lore.default_home`, else `repo`. */
+  home?: LoreHome;
 }
 
 /** Result of symbol validation during lore recording */
@@ -194,6 +208,17 @@ export async function recordLore(
     validation = validateLoreSymbols(rootDir, allSymbols);
   }
 
+  // #lore-home: a private entry is written to the user home; nothing in the repository is touched.
+  if (resolveLoreHome(rootDir, options?.home ?? entry.home) === 'private') {
+    if (!entry.author) entry.author = resolveAuthor();
+    if (!entry.git_context) entry.git_context = captureGitContext(rootDir);
+    entry.id = recordPrivateLoreEntry(rootDir, entry as unknown as PrivateLoreEntry);
+    entry.home = 'private';
+    touchLoreRecorded(rootDir);
+    return { validation };
+  }
+  delete entry.home;
+
   // Write path: settle legacy entries first so ids are allocated against the real layout.
   migrateLegacyEntries(rootDir);
 
@@ -232,6 +257,7 @@ export async function recordLore(
 
   // Rebuild timeline index
   await rebuildTimeline(rootDir);
+  touchLoreRecorded(rootDir);
 
   return { validation };
 }
@@ -286,7 +312,9 @@ export function draftLoreFromBreadcrumbs(
 export async function loadLoreEntries(rootDir: string, filter?: LoreFilter): Promise<LoreEntry[]> {
   // Read-only: legacy root-level entries are shown as they will look after
   // migration, without moving any file (write paths migrate).
-  const entries = readLoreEntriesWithLegacy(rootDir, resolveAuthor, normalizeLoreEntry, filter);
+  const repo = readLoreEntriesWithLegacy(rootDir, resolveAuthor, normalizeLoreEntry, filter);
+  // Both homes, each entry labelled with the one it was read from (#lore-home).
+  const entries = mergeLoreByHome(repo, loadPrivateLoreEntries(rootDir, normalizeLoreEntry, filter));
   return filter ? applyLoreFilter(entries, filter) : entries;
 }
 
@@ -581,5 +609,6 @@ export function generateLoreId(
   timestamp: string,
   reserved?: ReadonlySet<string>,
 ): string {
-  return allocateLoreId(rootDir, dateStr, sanitizeAuthor(author), timestamp, reserved);
+  // The private home's ids of that date are reserved too, so the two homes never share an id (#lore-home).
+  return allocateLoreId(rootDir, dateStr, sanitizeAuthor(author), timestamp, new Set([...(reserved ?? []), ...privateLoreIds(rootDir, dateStr)]));
 }

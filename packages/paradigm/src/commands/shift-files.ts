@@ -101,13 +101,6 @@ export const GUARANTEED_FILES: GuaranteedFile[] = [
     ].join('\n') + '\n',
   },
   {
-    path: '.paradigm/graduation.yaml',
-    defaultContent: [
-      'version: "1.0"',
-      'graduations: []',
-    ].join('\n') + '\n',
-  },
-  {
     path: 'portal.yaml',
     defaultContent: [
       'version: "2.0"',

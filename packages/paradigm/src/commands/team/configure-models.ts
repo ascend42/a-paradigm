@@ -15,6 +15,7 @@ import {
 import { loadAgentsManifest, saveAgentsManifest } from './loader.js';
 import type { AgentModel } from '../../core/agent-provider.js';
 import * as path from 'path';
+import { DEFAULT_ROSTER } from '../../../../paradigm-mcp/src/utils/roster.js';
 
 /**
  * Check if we should prompt for model configuration
@@ -113,7 +114,7 @@ export async function promptForAgentModels(
     return choices;
   };
 
-  for (const agent of ['architect', 'builder', 'tester', 'reviewer', 'security']) {
+  for (const agent of DEFAULT_ROSTER) {
     const rec = AGENT_MODEL_RECOMMENDATIONS[agent];
     const label = agent.charAt(0).toUpperCase() + agent.slice(1);
     const choices = buildChoices(agent);

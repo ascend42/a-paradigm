@@ -219,6 +219,36 @@ describe('compliance-check on-stop: the project block habits can block', () => {
     expect(r.blocks).toBe(false);
   });
 
+  // @covers #hook-advisory:round-trip seen file
+  it('a missed `warn` habit is left in .habits-warned for the Stop advisory, and cleared once followed (9.0)', async () => {
+    const warned = path.join(rootDir, '.paradigm', '.habits-warned');
+    const sessions = path.join(rootDir, '.paradigm', '.sessions');
+    fs.mkdirSync(sessions, { recursive: true });
+    const started = path.join(sessions, 'warn-sid.started');
+    fs.writeFileSync(started, '');
+    const before = new Date(Date.now() - 600_000);
+    fs.utimesSync(started, before, before);
+    for (const f of ['src/a.ts', 'src/b.ts', 'src/c.ts']) write(f, 'export const x = 1;\n');
+    fs.writeFileSync(path.join(sessions, 'warn-sid.touched'), 'src/a.ts\nsrc/b.ts\nsrc/c.ts\n');
+    const prev = process.env.PARADIGM_SESSION_ID;
+    process.env.PARADIGM_SESSION_ID = 'warn-sid';
+    try {
+      let r = await stop();
+      expect(r.byId['record-lore-for-significant'].result).toBe('skipped');
+      expect(r.blocks).toBe(false); // warn never blocks
+      expect(fs.readFileSync(warned, 'utf8')).toMatch(/^Record Lore[^\n]*: /);
+
+      // this session records lore: followed, and the file is gone
+      write('.paradigm/lore/entries/2026-12-23/L-now.lore', 'id: L-now\ntitle: t\n');
+      r = await stop();
+      expect(r.byId['record-lore-for-significant'].result).toBe('followed');
+      expect(fs.existsSync(warned)).toBe(false);
+    } finally {
+      if (prev === undefined) delete process.env.PARADIGM_SESSION_ID;
+      else process.env.PARADIGM_SESSION_ID = prev;
+    }
+  });
+
   it('reports how the context was scoped and what was not known', async () => {
     write('src/a.ts', 'export const a = 1;\n');
     write('src/b.ts', 'export const b = 1;\n');

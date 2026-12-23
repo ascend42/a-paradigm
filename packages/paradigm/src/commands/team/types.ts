@@ -4,7 +4,8 @@
 
 import type { AgentModel } from '../../core/agent-provider.js';
 // Relative-path import into bundled paradigm-mcp source (same pattern as core/task-bridge.ts).
-import { rolePurposeFor } from '../../../../paradigm-mcp/src/utils/shipped-agents.js';
+import { roleDefinitionFor, rolePurposeFor } from '../../../../paradigm-mcp/src/utils/shipped-agents.js';
+import { DEFAULT_ROSTER, tierFloorOf, type RosterAgent } from '../../../../paradigm-mcp/src/utils/roster.js';
 
 // ============================================================================
 // Model Discovery Types
@@ -54,19 +55,25 @@ export interface ModelDiscoveryResult {
   timestamp: string;
 }
 
+/** The model a default-roster role starts at: `tier.floor` of its definition (#shipped-agents). */
+function floorOf(id: string): AgentModel {
+  return tierFloorOf(roleDefinitionFor(id)) ?? 'sonnet';
+}
+
+const FLOOR_TIER_LABEL: Record<AgentModel, 'high' | 'medium' | 'low'> = { fable: 'high', opus: 'high', sonnet: 'medium', haiku: 'low' };
+
 /**
- * Agent model tier recommendations
+ * Agent model tier recommendations: one row per default-roster role
+ * (#default-roster), each tier read from the role's definition. No second
+ * table of names or tiers lives here.
  */
 export const AGENT_MODEL_RECOMMENDATIONS: Record<string, {
   tier: 'high' | 'medium' | 'low';
   description: string;
-}> = {
-  architect: { tier: 'high', description: 'Complex planning needs best reasoning' },
-  security: { tier: 'high', description: 'Deep security analysis' },
-  reviewer: { tier: 'medium', description: 'Balanced critique' },
-  builder: { tier: 'low', description: 'Fast implementation, lower cost' },
-  tester: { tier: 'low', description: 'Quick validation' },
-};
+}> = Object.fromEntries(DEFAULT_ROSTER.map((id) => {
+  const floor = floorOf(id);
+  return [id, { tier: FLOOR_TIER_LABEL[floor], description: `Starts at ${floor}; goes up a tier when the work asks for it` }];
+}));
 
 // ============================================================================
 // Agent Types
@@ -233,8 +240,9 @@ function purposeOf(id: string): string {
   return rolePurposeFor(id) ?? `${id} agent`;
 }
 
-// Default agent definitions with facet configuration
-export const DEFAULT_AGENTS: Record<string, Omit<AgentDefinition, 'name'>> = {
+// Default agent definitions with facet configuration: one entry per default-roster role
+// (the type holds it to #default-roster), each `defaultModel` read from the role's definition.
+export const DEFAULT_AGENTS: Record<RosterAgent, Omit<AgentDefinition, 'name'>> = {
   architect: {
     role: purposeOf('architect'),
     focus: {
@@ -246,7 +254,7 @@ export const DEFAULT_AGENTS: Record<string, Omit<AgentDefinition, 'name'>> = {
       { type: 'symbol', match: ['@*', '$*'] },
     ],
     handoff_to: ['builder', 'reviewer'],
-    defaultModel: 'opus',
+    defaultModel: floorOf('architect'),
     context: {
       include: ['specs/*.md', '.purpose', '**/.purpose', 'portal.yaml'],
       exclude: ['src/**', 'tests/**', 'node_modules/**'],
@@ -263,7 +271,7 @@ export const DEFAULT_AGENTS: Record<string, Omit<AgentDefinition, 'name'>> = {
       { type: 'handoff', from: 'architect' },
     ],
     handoff_to: ['reviewer', 'architect'],
-    defaultModel: 'haiku',
+    defaultModel: floorOf('builder'),
     context: {
       include: ['src/**', 'tests/**', '{feature}.purpose'],
       exclude: ['specs/*.md', 'node_modules/**'],
@@ -280,7 +288,7 @@ export const DEFAULT_AGENTS: Record<string, Omit<AgentDefinition, 'name'>> = {
       { type: 'handoff', from: 'builder' },
     ],
     handoff_to: ['builder', 'tester'],
-    defaultModel: 'sonnet',
+    defaultModel: floorOf('reviewer'),
     context: {
       include: ['src/**', 'specs/*.md', 'portal.yaml', '.purpose'],
       exclude: ['tests/**', 'node_modules/**'],
@@ -297,7 +305,7 @@ export const DEFAULT_AGENTS: Record<string, Omit<AgentDefinition, 'name'>> = {
       { type: 'handoff', from: 'reviewer' },
     ],
     handoff_to: ['builder', 'architect'],
-    defaultModel: 'haiku',
+    defaultModel: floorOf('tester'),
     context: {
       include: ['tests/**', '{feature}.purpose'],
       exclude: ['src/**', 'specs/**', 'node_modules/**'],
@@ -313,10 +321,26 @@ export const DEFAULT_AGENTS: Record<string, Omit<AgentDefinition, 'name'>> = {
       { type: 'keyword', match: ['security', 'audit', 'vulnerability', 'auth'] },
     ],
     handoff_to: ['builder', 'architect'],
-    defaultModel: 'opus',
+    defaultModel: floorOf('security'),
     context: {
       include: ['portal.yaml', 'src/middleware/**', 'src/auth/**'],
       exclude: ['src/routes/**', 'tests/**', 'node_modules/**'],
+    },
+  },
+  designer: {
+    role: purposeOf('designer'),
+    focus: {
+      reads: ['#components', 'src/**', '.purpose'],
+      writes: ['src/**'],
+    },
+    triggers: [
+      { type: 'keyword', match: ['ui', 'screen', 'layout', 'style', 'component', 'accessibility'] },
+    ],
+    handoff_to: ['builder', 'reviewer'],
+    defaultModel: floorOf('designer'),
+    context: {
+      include: ['src/**', '{feature}.purpose'],
+      exclude: ['tests/**', 'node_modules/**'],
     },
   },
 };

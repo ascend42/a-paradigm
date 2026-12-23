@@ -50,7 +50,10 @@ Each `--root` is scanned two levels deep for `.paradigm/config.yaml`.
 
 | Rule | Detail |
 |---|---|
-| Home steps first | Once per machine, before any project |
+| The home is never written | Its steps are checked and the row says how many are pending. Apply them yourself with `paradigm migrate --home --apply` |
+| What it found is listed first | Every project path, and what was left out and why, before any project is opened. At most 500 projects a run |
+| A config that does not read | That project is skipped and named at the end. Nothing in it is touched |
+| A `.paradigm` that is a symbolic link | That project is skipped: a migration writes only inside the folder it was asked to migrate |
 | A dirty project is skipped | Uncommitted changes to tracked files. The row says so. `--allow-dirty` migrates it anyway |
 | A new branch | `paradigm/migrate-<version>`, from the current HEAD. `--no-branch` stays on the current branch |
 | Nothing changed | The original branch is restored and the new branch removed |
@@ -79,10 +82,30 @@ paradigm migrate --home --apply
 ```
 
 - A project migrate never runs them. It says `N home steps pending: run paradigm migrate --home`.
-- They keep their state in `~/.paradigm/migrate.yaml` and their backups in `~/.paradigm/backups/<version>-<timestamp>/`.
+- `--all` never runs them either, with or without `--apply`. It reports how many are pending.
+- The command prints the home path it will read and write before it does anything.
+- They keep their state in `~/.paradigm/migrate.yaml` and their backups in `~/.paradigm/migrate-backup/<version>-<timestamp>/`.
 - Every home step leaves the home readable by the previous release, so a project still on the older CLI keeps working.
 
-This version ships no home step.
+## The 9.0 steps
+
+| Step | Where | What it changes | What it leaves |
+|---|---|---|---|
+| `v9-config` | project | Appends `paradigm_schema: '9.0'` and four comment lines to `.paradigm/config.yaml` | Every existing line. `mediums` is not added: absent means the shipped map |
+| `v9-home-agents` | home | In `~/.paradigm/agents/`: the six default profiles (`builder`, `tester`, `reviewer`, `security`, `designer`, `architect`) get the 9.0 definition fields. Every agent Paradigm ships loses `personality`, `expertise`, `transferable`, `contexts` and `behaviors`, each as a whole block, and gains `tier` from its shipped template when it has none. Shipped agents off the default roster get `benched: true`. The dry run names every file and field | `id`, `role` and `permissions` in every file. An agent Paradigm does not ship (your own). A profile you wrote for one of the six ids is left and listed. No profile is deleted, and no project's `roster.yaml` is read or written |
+| `v9-project-agents` | project | The same for the six default profiles in `.paradigm/agents/`. Nothing is benched | Every other profile, and `roster.yaml` |
+| `v9-graduation` | project | Moves `.paradigm/graduation.yaml` and `.paradigm/.graduation-failures/` to the backup: 9.0 removed habit graduation | A `graduation-tracking` line under `enforcement.checks` in your config: it is ignored, said, and left as written |
+| `v9-home-notebooks`, `v9-project-notebooks` | home, project | An untriggered note of one of the six gets a trigger derived from its own words, with `trigger_derived: true`, appended to the file | The note's text, provenance and counters, byte for byte. Notes from an outside source, retired notes, other agents' notes, and a note no trigger can be derived for |
+| `v9-home-habits`, `v9-project-habits` | home, project | Removes a copy of a seed habit 9.0 deleted, where the entry still holds the shipped text | Your own habits, an edited copy (listed), disabled stubs, and every override |
+| `v9-protocols` | project | A protocol whose steps name files or symbols that exist becomes a project note with that trigger; the protocol file moves to the backup | A protocol marked broken or deprecated, or naming nothing that exists: left in place and listed |
+
+The instruction files, the hooks and the map are the steps that were already there (`instruction-files`, `refresh-hooks`, `reindex`). `instruction-files` writes the one generated region (at most 2,500 characters) and removes editor rule files Paradigm wrote and no longer uses. `refresh-hooks` runs the hook installer's migration: the two retired hook scripts (the navigate reminder and the prompt gate) and their settings entries are removed where Paradigm wrote them, and the step shows what the installer says is out of date.
+
+To bring a benched agent back: `paradigm agent activate <id>`.
+
+Every file a step replaces or removes is copied first to `.paradigm/migrate-backup/<version>-<timestamp>/` (in the home: `~/.paradigm/migrate-backup/...`). The folder holds a `.gitignore` of its own, so a backup is never committed, and a backup is never overwritten. To go back, copy the files out of it.
+
+A step leaves a file alone, and says so, when it is a symbolic link, is over 1 MB, does not parse, or uses YAML anchors a rewrite would expand.
 
 ## What is left for a person or an agent: the worklist
 
@@ -141,7 +164,7 @@ Hook scripts and settings entries are read when a session starts, so changes to 
 | `--dry-run` | Print what would change; write nothing |
 | `--apply` | Apply without asking |
 | `--all` | Every known project (a dry run unless `--apply`) |
-| `--root <dir>` | With `--all`: also look under `<dir>`. Repeatable |
+| `--root <dir>` | The project to migrate (the default is the current folder). With `--all`: also look under `<dir>`. Repeatable |
 | `--allow-dirty` | With `--all --apply`: do not skip dirty projects |
 | `--branch` / `--no-branch` | Work on `paradigm/migrate-<version>` / stay on the current branch |
 | `--commit` | With `--all --apply`: one commit per changed project |
@@ -161,7 +184,10 @@ Hook scripts and settings entries are read when a session starts, so changes to 
 - Edit your source or test files.
 - Rewrite text you wrote: in an instruction file only the region between the `paradigm:begin` and `paradigm:end` markers is replaced; a hook script is refreshed only if Paradigm wrote it; a doc is refreshed only if it is unchanged since Paradigm wrote it.
 - Add an editor you do not use: it refreshes the instruction files, hooks and MCP config already in the project. (A project with no instruction file at all gets the default set, as `paradigm sync` does.)
-- Change a file without a backup when that file could hold your text. Backups go to `.paradigm/backups/`; a replaced hook script is kept beside the new one as `<name>.bak`.
+- Change a file without a backup when that file could hold your text. Backups go to `.paradigm/migrate-backup/` (the older `legacy-tool-names` step keeps its own under `.paradigm/backups/`); a replaced hook script is kept beside the new one as `<name>.bak`.
+- Delete a note, a habit, an agent profile or a protocol that is not in the backup first.
+- Follow a symbolic link out of the folder it was asked to migrate, or run anything a project file names.
+- Write the home from a project run or from `--all`.
 - Commit without `--commit`, or push.
 
 ## Related

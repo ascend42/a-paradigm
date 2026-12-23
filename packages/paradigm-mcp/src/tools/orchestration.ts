@@ -13,8 +13,9 @@ import * as path from 'path';
 import * as yaml from 'js-yaml';
 import type { ProjectContext } from '../utils/index-loader.js';
 import { trackToolCall } from './context.js';
-import { loadProjectRoster, isAgentActive, sanitizeForPrompt } from '../utils/agent-loader.js';
-import { roleBodyFor, SHIPPED_ROLE_IDS } from '../utils/shipped-agents.js';
+import { loadAgentProfile, loadProjectRoster, isAgentActive, sanitizeForPrompt } from '../utils/agent-loader.js';
+import { roleBodyFor, roleDefinitionFor, SHIPPED_ROLE_IDS } from '../utils/shipped-agents.js';
+import { DEFAULT_ROSTER, tierFloorOf, type TierFloorModel } from '../utils/roster.js';
 import { resolveDispatchableAgents, formatUndispatchableNote } from '../utils/agent-registry.js';
 import { handleCaptainTool } from './captain.js';
 import { log } from '../utils/mcp-logger.js';
@@ -247,80 +248,29 @@ const SYMBOL_PATTERN = /[@#$%^!?&~][a-zA-Z0-9_-]+/g;
  */
 export const PLUGIN_AGENT_ROLES = new Set(SHIPPED_ROLE_IDS);
 
-// Agent capability tier assignments
-const AGENT_TIERS: Record<string, 'tier-1' | 'tier-2' | 'tier-3'> = {
-  // Tier 1 — Decision-makers (opus)
-  architect: 'tier-1',
-  ftux: 'tier-1',
-  scholar: 'tier-1',
-  security: 'tier-1',
-  advocate: 'tier-1',
-  product: 'tier-1',
-  operations: 'tier-1',
-  sales: 'tier-1',
-  legal: 'tier-1',
-  ethicist: 'tier-1',
-  futurist: 'tier-1',
-  cartographer: 'tier-1',
-  cid: 'tier-1',
-  'agent-evaluator': 'tier-1',
-  'data-model': 'tier-1',
-  domain: 'tier-1',
-  regulatory: 'tier-1',
-  // Tier 2 — Specialists (sonnet)
-  compliance: 'tier-2',
-  reviewer: 'tier-2',
-  designer: 'tier-2',
-  copywriter: 'tier-2',
-  researcher: 'tier-2',
-  analyst: 'tier-2',
-  dx: 'tier-2',
-  qa: 'tier-2',
-  debugger: 'tier-2',
-  performance: 'tier-2',
-  creative: 'tier-2',
-  pm: 'tier-2',
-  narrator: 'tier-2',
-  e2e: 'tier-2',
-  educator: 'tier-2',
-  community: 'tier-2',
-  'content-intel': 'tier-2',
-  ai: 'tier-2',
-  mediator: 'tier-2',
-  presenter: 'tier-2',
-  mentor: 'tier-2',
-  trainer: 'tier-2',
-  a11y: 'tier-2',
-  seo: 'tier-2',
-  swift: 'tier-2',
-  forms: 'tier-2',
-  geo: 'tier-2',
-  // Tier 3 — Implementers (haiku)
-  builder: 'tier-3',
-  tester: 'tier-3',
-  documentor: 'tier-3',
-  sysadmin: 'tier-3',
-  archivist: 'tier-3',
-  release: 'tier-3',
-  devops: 'tier-3',
-  dba: 'tier-3',
-  dataeng: 'tier-3',
-  integrator: 'tier-3',
-  network: 'tier-3',
-  streaming: 'tier-3',
-  mobile: 'tier-3',
-  gamedev: 'tier-3',
-  '3d': 'tier-3',
-  i18n: 'tier-3',
-  translator: 'tier-3',
-  forge: 'tier-3',
-  secretary: 'tier-3',
-  reverser: 'tier-3',
-  audio: 'tier-3',
-  finance: 'tier-3',
-  offline: 'tier-3',
-  'report-gen': 'tier-3',
+/**
+ * The capability tier of an agent, for the config `model-resolution` map and
+ * the cost estimate. 9.0: there is no table here. A role's floor is
+ * `tier.floor` in its definition: the shipped definition for the default
+ * roster (#shipped-agents), or the installed profile's own `tier` for any
+ * other agent (every bundled template carries one). An agent with neither is
+ * tier-2. The floor is where a launch starts; the brief asks for the next
+ * tier when the work needs it (spec E6).
+ */
+const FLOOR_TIER: Record<TierFloorModel, 'tier-1' | 'tier-2' | 'tier-3'> = {
+  fable: 'tier-1',
+  opus: 'tier-1',
+  sonnet: 'tier-2',
+  haiku: 'tier-3',
 };
+
+export function agentTier(agentName: string, rootDir?: string): 'tier-1' | 'tier-2' | 'tier-3' {
+  let floor = tierFloorOf(roleDefinitionFor(agentName));
+  if (!floor && rootDir) {
+    try { floor = tierFloorOf(loadAgentProfile(rootDir, agentName)); } catch { /* no profile: the default */ }
+  }
+  return floor ? FLOOR_TIER[floor] : 'tier-2';
+}
 
 const DEFAULT_TIER_MODELS: Record<string, string> = {
   'tier-1': 'opus',
@@ -330,7 +280,7 @@ const DEFAULT_TIER_MODELS: Record<string, string> = {
 
 /**
  * Resolve the model for an agent using tier-based config.
- * Resolution: config.yaml model-resolution → agent modelTier → AGENT_TIERS → fallback sonnet
+ * Resolution: config.yaml model-resolution → agent modelTier → the definition's tier floor (agentTier) → fallback sonnet
  */
 function resolveModelForAgent(agentName: string, rootDir: string, agentDef?: { defaultModel?: string; modelTier?: string }): string {
   // 1. Check config.yaml model-resolution block
@@ -340,7 +290,7 @@ function resolveModelForAgent(agentName: string, rootDir: string, agentDef?: { d
       const config = yaml.load(fs.readFileSync(configPath, 'utf8')) as Record<string, unknown>;
       const resolution = config?.['model-resolution'] as Record<string, string> | undefined;
       if (resolution) {
-        const tier = (agentDef?.modelTier as string) || AGENT_TIERS[agentName] || 'tier-2';
+        const tier = (agentDef?.modelTier as string) || agentTier(agentName, rootDir);
         if (resolution[tier]) return resolution[tier];
       }
     }
@@ -349,8 +299,8 @@ function resolveModelForAgent(agentName: string, rootDir: string, agentDef?: { d
   // 2. Agent's own defaultModel (backward compat)
   if (agentDef?.defaultModel) return agentDef.defaultModel;
 
-  // 3. Hardcoded tier defaults
-  const tier = AGENT_TIERS[agentName] || 'tier-2';
+  // 3. The definition's tier floor
+  const tier = agentTier(agentName, rootDir);
   return DEFAULT_TIER_MODELS[tier] || 'sonnet';
 }
 
@@ -634,8 +584,8 @@ Examples:
         properties: {
           agent: {
             type: 'string',
-            enum: ['advocate', 'architect', 'builder', 'cartographer', 'compliance', 'ftux', 'scholar', 'swift', 'tester', 'reviewer', 'security', 'documentor'],
-            description: 'The agent role to get prompt for',
+            // 9.0: no fixed list of twelve. Any agent on the project's roster; the default roster is the one list in utils/roster.ts.
+            description: `The agent role to get the prompt for: one on the project's roster (default: ${DEFAULT_ROSTER.join(', ')})`,
           },
           task: {
             type: 'string',
@@ -862,7 +812,7 @@ async function handleOrchestrateInline(
   // Load .agent profiles with full ambient context for enrichment (non-fatal)
   let agentProfiles: Map<string, { enrichment: string; nickname?: string; description?: string; roleBody?: string }> = new Map();
   try {
-    const { loadAgentProfile, buildProfileEnrichment } = await import('../utils/agent-loader.js');
+    const { buildProfileEnrichment } = await import('../utils/agent-loader.js');
     const { loadDecisions } = await import('../utils/decision-loader.js');
     const { loadJournalEntries } = await import('../utils/journal-loader.js');
     const { loadNominations } = await import('../utils/nomination-engine.js');
@@ -1551,7 +1501,7 @@ async function handleAgentPrompt(
   let nickname: string | undefined;
   let roleBody: string | undefined;
   try {
-    const { loadAgentProfile, buildProfileEnrichment } = await import('../utils/agent-loader.js');
+    const { buildProfileEnrichment } = await import('../utils/agent-loader.js');
     const { loadDecisions } = await import('../utils/decision-loader.js');
     const { loadJournalEntries } = await import('../utils/journal-loader.js');
     const { loadNominations } = await import('../utils/nomination-engine.js');
@@ -2081,7 +2031,10 @@ export function planAgentSequence(
   // Read-only-analyst families (analysis/audit/design/research/documentation)
   // make no code changes → no documentor pass. See T-002.
   const isReadOnly = classification ? isReadOnlyFamily(classification.type) : false;
-  const skipDocumentor = isReadOnly || !hasCodeAgents;
+  // 9.0: the documentor is on the bench. The stage is added only where the
+  // project has one to dispatch; otherwise the covering .purpose is the
+  // builder's own receipt item and no agent outside the roster is suggested.
+  const skipDocumentor = isReadOnly || !hasCodeAgents || !agents['documentor'];
 
   let documentorAdded = false;
   if (!skipDocumentor) {
@@ -2269,7 +2222,7 @@ handoff_context: |
 This structured output helps track progress and pass context between agents.`);
 
   const prompt = parts.join('\n');
-  const model = agent.defaultModel || DEFAULT_TIER_MODELS[AGENT_TIERS[agent.name] || 'tier-2'] || 'sonnet';
+  const model = agent.defaultModel || DEFAULT_TIER_MODELS[agentTier(agent.name)] || 'sonnet';
 
   // Build attribution prefix: "[nickname (role)]" or "[role]"
   const attribution = options.nickname
@@ -2579,7 +2532,7 @@ function generateCostPreviewLocal(
   for (const stage of plan.stages) {
     for (const agentStep of stage.agents) {
       const base = AGENT_BASE_TOKENS[agentStep.name] || { input: 5000, output: 3000 };
-      const model = DEFAULT_TIER_MODELS[AGENT_TIERS[agentStep.name] || 'tier-2'] || 'sonnet';
+      const model = DEFAULT_TIER_MODELS[agentTier(agentStep.name)] || 'sonnet';
       const pricing = MODEL_PRICING[model];
 
       const input = Math.round(base.input * complexityMultiplier);
@@ -2602,7 +2555,7 @@ function generateCostPreviewLocal(
   // Calculate baseline (full team)
   let baselineCost = 0;
   for (const [agent, base] of Object.entries(AGENT_BASE_TOKENS)) {
-    const model = DEFAULT_TIER_MODELS[AGENT_TIERS[agent] || 'tier-2'] || 'sonnet';
+    const model = DEFAULT_TIER_MODELS[agentTier(agent)] || 'sonnet';
     const pricing = MODEL_PRICING[model];
     baselineCost += (base.input / 1_000_000) * pricing.input + (base.output / 1_000_000) * pricing.output;
   }

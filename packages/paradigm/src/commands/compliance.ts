@@ -280,6 +280,23 @@ async function runHabitsCheck(
       // Marker file is best-effort
     }
 
+    // Write/clear .habits-warned: the `warn` habits this Stop found missed.
+    // Until 9.0 a warn result went only into the JSON and the practice events,
+    // which no hook reads, so `warn` reached nobody. The Stop hook now prints
+    // these lines in its advisory (paradigm-common.sh, after Check 8).
+    const warnedPath = path.join(rootDir, '.paradigm', '.habits-warned');
+    try {
+      const warned = trigger === 'on-stop'
+        ? evaluation.evaluations
+          .filter((e) => e.habit.severity === 'warn' && (e.result === 'skipped' || e.result === 'partial'))
+          .map((e) => `${e.habit.name}: ${e.reason}`.replace(/\s+/g, ' ').slice(0, 240))
+        : [];
+      if (warned.length > 0) fs.writeFileSync(warnedPath, warned.join('\n'), 'utf8');
+      else if (trigger === 'on-stop' && fs.existsSync(warnedPath)) fs.unlinkSync(warnedPath);
+    } catch {
+      // Marker file is best-effort
+    }
+
     return {
       trigger,
       evaluation: {

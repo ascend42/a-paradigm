@@ -99,12 +99,7 @@ paradigm sync --all
 | Windsurf | `.windsurfrules` |
 | Claude | `CLAUDE.md` |
 
-**Cursor orchestration rules:**
-
-When syncing to Cursor, Paradigm generates `paradigm-orchestration.mdc` which instructs AI agents to use multi-agent orchestration for complex tasks. This file:
-- Lists available agents from `agents.yaml`
-- Defines when to use `paradigm_orchestrate_inline`
-- Provides workflow guidance for spawning subagents
+**What loads in every session:** each target's always-loaded text is at most 2,500 characters. For Cursor that is `paradigm-core.mdc` (and `paradigm-warpline.mdc` in a Warpline project); the other rule files load by glob or on request. Sync deletes the rule files earlier versions wrote and 9.0 does not, `paradigm-orchestration.mdc` among them.
 
 ---
 

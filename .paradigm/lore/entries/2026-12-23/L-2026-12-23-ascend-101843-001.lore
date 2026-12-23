@@ -1,0 +1,50 @@
+id: L-2026-12-23-ascend-101843-001
+type: agent-session
+timestamp: '2026-12-23T10:18:43.675Z'
+author: ascend
+agent:
+  provider: anthropic
+  model: claude-opus-4-6
+title: Paradigm 9.0 phases 1 to 4 built on feat/paradigm-9; phase 5 started
+summary: 'Phases 1 to 4 of Paradigm 9.0 are built, verified and committed on feat/paradigm-9 (not pushed, not published). Phase 1: receipts and the relay. Phase 2: the brief on first read and at agent launch. Phase 3: the two-way map between symbols and checks (situations, ways in, the @covers/@keeps tag, obligationsFor), prune candidates, paradigm situation confirm, paradigm refactor <scope> quick. Phase 4: notes with triggers and a record of use, paradigm upkeep, generated agent definitions, the checklist brief, claims checking with a Stop hold and waiver, the medium map. Handoff run 3 (78 runs): delivery before the write worked in 56 of 56 runs; pair 1 was at the ceiling for every ledger arm so the stop condition could not be decided; pair 2 favoured the start brief 8 of 8 against 5 of 8 at 4 runs a cell. Decision: stop condition not applied; re-measured at the end of phase 4. A sample of 60 of 265 test files: 54 tie to an obligation, 8% of cases are prune candidates, 31% take their expected answer from the code. First damage statement on this repo: 1,892 of 1,929 obligations have no tagged check. Last full verification: six suites, 4,270 tests pass; home notebooks and agents byte-identical.'
+symbols_touched:
+  - '#work-map'
+  - '#check-tags'
+  - '#obligations'
+  - '#assessment'
+  - '#refactor-command'
+  - '#note-triggers'
+  - '#note-index'
+  - '#upkeep'
+  - '#agent-definition'
+  - '#receipt-claims'
+  - '#brief-start'
+  - '#brief-index'
+  - '#receipt-ingest'
+  - '#handoff-harness'
+learnings:
+  - 'A comparison where the control arm reaches the rule by pull cannot test delivery timing: builders read their task folder''s .purpose before writing in 78 of 78 runs.'
+  - Component round-trip read loosely qualifies 57 of 60 test files; the tag must name where the outcome was seen.
+  - Remove unused-note decay before the applied counters, or every stale note decays to zero.
+  - Three builders plus a measurement push machine load past 100 and shell tests time out; verify on a quiet machine before committing.
+verification:
+  status: pass
+  details:
+    suites: purpose-core 113, premise-core 311, sentinel 9, university 10, paradigm-mcp 1734, paradigm 2093 passed
+    typecheck: exit 0
+tags:
+  - paradigm-9
+  - arc
+linked_tasks:
+  - T-2026-12-23-001
+linked_commits:
+  - a404651e9
+  - d57e67bd2
+  - '828028884'
+  - 943da8a2f
+  - 929adfc43
+  - eb5a9be7e
+git_context:
+  ref: 4d26f60a949fb2c09ba167115a1d344202b506c6
+  branch: feat/paradigm-9
+  dirty: true

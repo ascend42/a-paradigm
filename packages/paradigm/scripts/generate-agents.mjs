@@ -34,8 +34,22 @@ const REPO_ROOT = join(PKG_ROOT, '..', '..');
 const TEMPLATES_DIR = join(PKG_ROOT, 'templates', 'agents');
 const BODY_SOURCE = join(REPO_ROOT, 'packages', 'paradigm-mcp', 'src', 'utils', 'agent-definition.ts');
 
-/** The default roster (spec E2). Kept equal to DEFAULT_ROSTER in note-triggers.ts by a test. */
-export const ROSTER = ['architect', 'builder', 'designer', 'reviewer', 'security', 'tester'];
+/** The one roster list (#default-roster). A script cannot import TypeScript, so the array literal is parsed, as scripts/migrate-tool-names.mjs parses its map. */
+const ROSTER_SOURCE = join(REPO_ROOT, 'packages', 'paradigm-mcp', 'src', 'utils', 'roster.ts');
+
+function readRoster() {
+  const text = readFileSync(ROSTER_SOURCE, 'utf8');
+  const m = text.match(/export const DEFAULT_ROSTER = \[([^\]]*)\] as const;/);
+  if (!m) throw new Error(`DEFAULT_ROSTER not found in ${ROSTER_SOURCE}`);
+  const ids = [...m[1].matchAll(/'([a-z][a-z0-9-]*)'/g)].map((x) => x[1]);
+  if (ids.length === 0 || ids.length !== m[1].split(',').filter((x) => x.trim()).length) {
+    throw new Error(`DEFAULT_ROSTER in ${ROSTER_SOURCE} must be one line of single-quoted ids`);
+  }
+  return ids.sort();
+}
+
+/** The default roster (spec E2), sorted so the generated files do not depend on the order it is written in. */
+export const ROSTER = readRoster();
 
 /** The fields of a template that become the definition. A value the reader changes or drops is an error here, never a silent cut. */
 const LIST_FIELDS = ['judges', 'observe', 'rules', 'tools', 'paradigm_tools'];

@@ -19,7 +19,3 @@ export interface AgentCreateOptions {
   denyPaths?: string;
 }
 
-export interface AgentSyncOptions {
-  dryRun?: boolean;
-  json?: boolean;
-}

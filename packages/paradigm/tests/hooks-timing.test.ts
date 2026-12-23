@@ -146,10 +146,8 @@ describe('plugin hooks close their pipes within budget', () => {
   const cases: Array<[string, string, object]> = [
     ['SessionStart', 'paradigm-session-start.sh', { hook_event_name: 'SessionStart', source: 'startup' }],
     ['PreToolUse Bash', 'paradigm-precommit.sh', { hook_event_name: 'PreToolUse', tool_name: 'Bash', tool_input: { command: 'ls' } }],
-    ['PreToolUse Glob', 'paradigm-navigate-remind.sh', { hook_event_name: 'PreToolUse', tool_name: 'Glob', tool_input: { pattern: '*' } }],
     // a first source edit inside the project: the gate calls `paradigm internal ledger-slice` (asserted below)
     ['PreToolUse Write', 'paradigm-team-gate.sh', { hook_event_name: 'PreToolUse', tool_name: 'Write', tool_input: { file_path: 'packages/p0/src/a.ts' } }],
-    ['UserPromptSubmit', 'paradigm-prompt-gate.sh', { hook_event_name: 'UserPromptSubmit', prompt: 'implement a feature' }],
     ['PostToolUse Write', 'paradigm-postwrite.sh', { hook_event_name: 'PostToolUse', tool_name: 'Write' }],
     // the shell channel of the ledger push, in order: the baseline before a session's first command, ...
     ['PreToolUse Bash (baseline)', 'paradigm-precommit.sh', { hook_event_name: 'PreToolUse', tool_name: 'Bash', session_id: 'sh-timing', tool_input: { command: 'ls' } }],

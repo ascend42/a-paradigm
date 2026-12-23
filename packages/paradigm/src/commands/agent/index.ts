@@ -5,7 +5,6 @@
  *   paradigm agent list    — List all agent profiles
  *   paradigm agent show    — Show full agent profile
  *   paradigm agent create  — Create a new .agent file
- *   paradigm agent sync    — Bootstrap expertise from project lore
  */
 
 import * as fs from 'fs';
@@ -14,7 +13,7 @@ import * as os from 'os';
 import chalk from 'chalk';
 import * as yaml from 'js-yaml';
 import { log } from '../../utils/logger.js';
-import type { AgentListOptions, AgentShowOptions, AgentCreateOptions, AgentSyncOptions } from './types.js';
+import type { AgentListOptions, AgentShowOptions, AgentCreateOptions } from './types.js';
 
 // ============================================================================
 // Types (duplicated from paradigm-mcp to avoid cross-package import)
@@ -269,7 +268,7 @@ export async function agentShowCommand(id: string, options: AgentShowOptions = {
     }
     console.log('');
   } else {
-    console.log(chalk.gray('  No expertise recorded. Run `paradigm agent sync` to bootstrap from lore.\n'));
+    console.log(chalk.gray('  No expertise recorded.\n'));
   }
 
   // Transferable patterns
@@ -361,122 +360,9 @@ export async function agentCreateCommand(id: string, options: AgentCreateOptions
   fs.writeFileSync(filePath, content, 'utf-8');
 
   console.log(chalk.green(`\n  ✓ Created agent "${id}" at ${filePath}`));
-  console.log(chalk.gray(`  Run \`paradigm agent sync\` to bootstrap expertise from lore.\n`));
+  console.log('');
 
   tracker.success(`Created agent ${id}`);
-}
-
-// ============================================================================
-// paradigm agent sync
-// ============================================================================
-
-export async function agentSyncCommand(id: string, options: AgentSyncOptions = {}) {
-  const cwd = process.cwd();
-  const tracker = log.command('agent-sync').start(`Syncing expertise for ${id}`, { cwd });
-
-  // Load lore entries
-  const lorePath = path.join(cwd, '.paradigm', 'lore', 'entries');
-  if (!fs.existsSync(lorePath)) {
-    console.log(chalk.yellow('\n  No lore directory found. Nothing to sync from.\n'));
-    tracker.error('No lore found');
-    return;
-  }
-
-  // Load or create profile
-  let profile = loadProfile(cwd, id);
-  // Scope chosen at auto-create time; the save step must honour it rather than
-  // re-deriving scope from files that do not exist yet for a new agent.
-  let createdScope: 'global' | 'project' | undefined;
-  if (!profile) {
-    if (options.dryRun) {
-      console.log(chalk.yellow(`\n  Agent "${id}" not found. Would create with --no-dry-run.\n`));
-      tracker.success('Dry run — would create');
-      return;
-    }
-    // Auto-create in the project: the expertise comes from this project's lore.
-    createdScope = 'project';
-
-    const now = new Date().toISOString();
-    const personality = DEFAULT_PERSONALITIES[id] || { style: 'deliberate', risk: 'balanced', verbosity: 'concise' };
-    profile = {
-      id, role: `${id.charAt(0).toUpperCase() + id.slice(1)} agent`,
-      description: `Persistent identity for the ${id} agent role`,
-      version: '1.0.0', personality, expertise: [], transferable: [], contexts: {},
-      created: now, updated: now,
-    };
-  }
-
-  // Scan lore entries
-  const expertise = profile.expertise || [];
-  let entriesProcessed = 0;
-  const symbolsUpdated = new Set<string>();
-
-  const loreEntries = scanLoreDir(lorePath);
-  for (const entry of loreEntries) {
-    if (!entry.symbols_touched || entry.symbols_touched.length === 0) continue;
-    entriesProcessed++;
-
-    for (const symbol of entry.symbols_touched) {
-      symbolsUpdated.add(symbol);
-      const existing = expertise.find(e => e.symbol === symbol);
-      if (existing) {
-        existing.sessions++;
-        existing.lastTouch = entry.timestamp || existing.lastTouch;
-        if (entry.confidence != null) {
-          existing.confidence = 0.7 * existing.confidence + 0.3 * entry.confidence;
-        }
-      } else {
-        expertise.push({
-          symbol,
-          confidence: entry.confidence ?? 0.5,
-          sessions: 1,
-          lastTouch: entry.timestamp || new Date().toISOString(),
-        });
-      }
-    }
-  }
-
-  profile.expertise = expertise;
-
-  if (options.json) {
-    console.log(JSON.stringify({
-      agentId: id,
-      entriesProcessed,
-      symbolsUpdated: symbolsUpdated.size,
-      dryRun: !!options.dryRun,
-      topExpertise: expertise.sort((a, b) => b.confidence - a.confidence).slice(0, 10),
-    }, null, 2));
-  } else {
-    console.log(chalk.blue(`\n  Syncing expertise for "${id}" from ${entriesProcessed} lore entries...`));
-    console.log(`  ${chalk.green('✓')} ${symbolsUpdated.size} symbols updated`);
-    console.log(`  ${chalk.green('✓')} ${entriesProcessed} entries processed`);
-
-    if (expertise.length > 0) {
-      console.log(`\n  Top expertise:`);
-      for (const e of expertise.sort((a, b) => b.confidence - a.confidence).slice(0, 5)) {
-        console.log(`    ${e.symbol}: ${(e.confidence * 100).toFixed(0)}% (${e.sessions} sessions)`);
-      }
-    }
-  }
-
-  if (!options.dryRun) {
-    profile.updated = new Date().toISOString();
-    const projectPath = path.join(cwd, PROJECT_AGENTS_DIR, `${id}${AGENT_EXT}`);
-    const globalPath = path.join(GLOBAL_AGENTS_DIR, `${id}${AGENT_EXT}`);
-    const scope = createdScope ?? (fs.existsSync(projectPath) ? 'project' : 'global');
-    const dir = scope === 'global' ? GLOBAL_AGENTS_DIR : path.join(cwd, PROJECT_AGENTS_DIR);
-    if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true });
-    const filePath = scope === 'global' ? globalPath : projectPath;
-    fs.writeFileSync(filePath, yaml.dump(profile, { lineWidth: 120, noRefs: true, sortKeys: false }), 'utf-8');
-
-    if (!options.json) {
-      console.log(chalk.green(`\n  ✓ Saved to ${filePath}\n`));
-    }
-  } else if (!options.json) {
-    console.log(chalk.yellow('\n  Dry run — no changes written.\n'));
-  }
-
-  tracker.success(`Synced ${symbolsUpdated.size} symbols from ${entriesProcessed} entries`);
 }
 
 // ============================================================================
@@ -711,42 +597,4 @@ function summarize(p: AgentProfile) {
     projectContexts: Object.keys(p.contexts || {}),
     transferableCount: (p.transferable || []).length,
   };
-}
-
-interface LoreEntryMinimal {
-  symbols_touched: string[];
-  confidence?: number;
-  timestamp: string;
-}
-
-function scanLoreDir(lorePath: string): LoreEntryMinimal[] {
-  const entries: LoreEntryMinimal[] = [];
-
-  try {
-    // Look for date directories
-    const items = fs.readdirSync(lorePath, { withFileTypes: true });
-    for (const item of items) {
-      if (!item.isDirectory()) continue;
-
-      const dayDir = path.join(lorePath, item.name);
-      try {
-        const files = fs.readdirSync(dayDir).filter(f => f.endsWith('.yaml') || f.endsWith('.yml'));
-        for (const file of files) {
-          try {
-            const content = fs.readFileSync(path.join(dayDir, file), 'utf-8');
-            const data = yaml.load(content) as Record<string, unknown>;
-            if (data?.symbols_touched && Array.isArray(data.symbols_touched)) {
-              entries.push({
-                symbols_touched: data.symbols_touched as string[],
-                confidence: typeof data.confidence === 'number' ? data.confidence : undefined,
-                timestamp: (data.timestamp as string) || item.name,
-              });
-            }
-          } catch { /* skip invalid */ }
-        }
-      } catch { /* skip dir read error */ }
-    }
-  } catch { /* no lore */ }
-
-  return entries;
 }

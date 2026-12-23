@@ -57,7 +57,7 @@ export interface DerivedWayIn {
   gates?: string[];
 }
 
-/** A `requireGate('name')` or `checkGate('name')` call in source: code that refuses access by a named gate. */
+/** A call to requireGate or checkGate with a gate name as a string literal: code that refuses access by a named gate. */
 export interface GateCall {
   /** `^name`. */
   gate: string;

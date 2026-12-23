@@ -18,9 +18,10 @@ import * as fs from 'fs';
 import * as path from 'path';
 import chalk from 'chalk';
 import type { MigrateOptions, StepReport, StoredWorklistItem } from './types.js';
-import { CLI_VERSION, homeRoot, loadMigrationState, stepsFor } from './detector.js';
+import { BACKUP_DIR, CLI_VERSION, homeRoot, loadMigrationState, stepsFor } from './detector.js';
+import { paradigmDirProblem } from './safe-fs.js';
 import { migrateRoot, type MigrateResult, type RunOptions } from './runner.js';
-import { migrateAll, type AllResult } from './all.js';
+import { discoverProjects, migrateAll, type AllResult } from './all.js';
 import { createBranch, gitState, migrateBranchName, porcelain, restoreBranch } from './git.js';
 import { promptBatch, unionWorklist } from './worklist.js';
 import { dim, error, header, json as jsonOut, kv, out, success, warn } from '../../utils/cli-output.js';
@@ -32,8 +33,21 @@ export async function migrateCommand(given: MigrateOptions & { sync?: boolean } 
   if (options.all) return allMode(options);
 
   const scope = options.home ? 'home' : 'project';
-  const root = options.home ? homeRoot() : process.cwd();
+  // Without --all, `--root <dir>` names the one project to migrate (the default is the current folder).
+  const root = options.home ? homeRoot() : options.root && options.root.length > 0 ? path.resolve(options.root[0]) : process.cwd();
   const run: RunOptions = { ...options, scope };
+
+  const blocked = paradigmDirProblem(root);
+  if (blocked) {
+    process.exitCode = 1;
+    if (options.json) jsonOut({ root, cliVersion: CLI_VERSION, refused: blocked });
+    else if (!options.quiet && !options.refreshStatus) error(`Not migrated: ${blocked}.`);
+    return;
+  }
+  // The home path is said before anything reads it: these steps touch one folder shared by every project.
+  if (scope === 'home' && !options.json && !options.quiet && !options.refreshStatus) {
+    out(`Home steps read and write only ${path.join(root, '.paradigm')} (backups under ${path.join(root, BACKUP_DIR)}).`);
+  }
 
   if (scope === 'project') {
     const paradigmDir = path.join(root, '.paradigm');
@@ -292,7 +306,16 @@ async function listMode(root: string, run: RunOptions): Promise<void> {
 // ─── --all ──────────────────────────────────────────────────────────
 
 async function allMode(options: MigrateOptions): Promise<void> {
-  const result = await migrateAll(options);
+  // What will be looked at is listed before any project is opened.
+  const discovery = discoverProjects({ roots: options.root });
+  if (!options.json) {
+    out(`paradigm migrate --all: ${plural(discovery.projects.length, 'project')} found (from this machine's session records${options.root?.length ? ` and under ${options.root.join(', ')}` : ''}).`);
+    for (const p of discovery.projects) dim(`  ${p.path}`);
+    for (const s of discovery.skipped) dim(`  left out: ${s.path} (${s.reason})`);
+    out(`The home (${path.join(homeRoot(), '.paradigm')}) is checked and never written by --all.`);
+    out('');
+  }
+  const result = await migrateAll({ ...options, discovery });
   if (result.errors > 0) process.exitCode = 1;
   if (options.json) {
     return jsonOut({
@@ -318,7 +341,7 @@ function printAll(result: AllResult, options: MigrateOptions): void {
   table([
     ['Project', 'Config', 'Migrated with', 'Pending', 'Result'],
     ['~/.paradigm (home)', '-', '-', String(result.home.pending),
-      `${result.home.result}; would consider ${plural(inv.agents, 'agent file')}, ${plural(inv.notebookEntries, 'notebook entry').replace('entrys', 'entries')}, ${plural(inv.habits, 'habit')}`],
+      `${result.home.result}; holds ${plural(inv.agents, 'agent file')}, ${plural(inv.notebookEntries, 'notebook entry').replace('entrys', 'entries')}, ${plural(inv.habits, 'habit')}`],
     ...result.rows.map((r) => [r.project, r.configVersion, r.migratedWith ?? 'never', String(r.pending), r.result]),
   ]);
   if (options.verbose) {
@@ -332,6 +355,11 @@ function printAll(result: AllResult, options: MigrateOptions): void {
   if (result.skipped.length > 0) {
     out('');
     dim(`  Left out: ${result.skipped.map((s) => `${path.basename(s.path)} (${s.reason})`).join(', ')}`);
+  }
+  const unread = result.rows.filter((r) => r.outcome === 'skipped' && r.result.includes('config.yaml'));
+  if (unread.length > 0) {
+    out('');
+    warn(`${plural(unread.length, 'project')} skipped because the config could not be read: ${unread.map((r) => r.project).join(', ')}. Fix .paradigm/config.yaml there (\`paradigm doctor\` names the problem) and run again.`);
   }
   out('');
   const count = (o: string) => result.rows.filter((r) => r.outcome === o).length;

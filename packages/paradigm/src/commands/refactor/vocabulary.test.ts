@@ -73,8 +73,9 @@ describe('parseRefactorWords', () => {
     const help = vocabularyHelp().join('\n');
     for (const w of [...SCOPE_WORDS, ...DEPTH_WORDS, ...OTHER_WORDS]) expect(help).toContain(`  ${w.word}`);
     for (const w of RESERVED_WORDS) expect(help).toContain(w);
-    expect(DEPTH_WORDS.filter((w) => w.runs).map((w) => w.word)).toEqual(['quick']);
-    expect(SCOPE_WORDS.filter((w) => !w.runs).map((w) => w.word)).toEqual(['home']);
-    expect(help.split('\n').filter((l) => l.includes('[not in this version]'))).toHaveLength(6);
+    // every word runs in 9.0; only the reserved ones are named and not built
+    expect(DEPTH_WORDS.filter((w) => w.runs).map((w) => w.word)).toEqual(['quick', 'default', 'deep']);
+    expect([...SCOPE_WORDS, ...OTHER_WORDS].filter((w) => !w.runs)).toEqual([]);
+    expect(help.split('\n').filter((l) => l.includes('[not in this version]'))).toHaveLength(0);
   });
 });

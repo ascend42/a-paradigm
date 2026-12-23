@@ -3,6 +3,7 @@
 /.orchestrated
 /.pending-review
 /.habits-blocking
+/.habits-warned
 /.session-started
 /.solo-declared
 /.stop-hook-active
@@ -21,6 +22,7 @@
 /events/hook-timings.jsonl
 /events/stop-timing.jsonl
 /.hook-health-warned
+/.migrate-status
 # generated state: rebuilt by `paradigm reindex` / the MCP server, never committed.
 # machine telemetry below now goes to the machine home; legacy repo learning logs
 # (verdicts, nominations, ...) are frozen, still read, and not listed: new rows go to the user home

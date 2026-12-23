@@ -36,7 +36,7 @@ export const COMMON_HOOK = `#!/bin/sh
 #   9. Purpose-required patterns from config.yaml
 #  10. Aspect drift detection with auto-heal (from unified compliance-check)
 #  11. Portal gate implementation compliance (from unified compliance-check)
-#  12. Graduation failure tracking (auto-demotion)
+#  12. (removed in 9.0: habit graduation tracking; a graduated tier changed nothing)
 #  13. Orchestration required for complex tasks
 #  14. Active remediations from agent-authored .paradigm/remediations/ (v6.1)
 #  15. Native memory hygiene nudge (advisory only, TD-2026-09-19-110)
@@ -767,14 +767,25 @@ if [ "$_SEV" != "off" ] && [ "$SOURCE_COUNT" -ge 3 ] && [ -d ".paradigm/lore" ];
     esac
   done
 
-  # Also check for recent lore on disk (covers MCP-written entries not yet staged)
+  # A lore entry this session wrote to disk without Write/Edit (the MCP tool
+  # writes it, so it is in no ledger). 9.0: it must be newer than this
+  # session's start marker (.sessions/<id>.started). Until 9.0 any file under
+  # today's date folder counted, so another session's entry, or one from this
+  # morning, satisfied the check for work it never described.
+  # .sessions/lore-recorded is touched by the lore writer on every record, so
+  # an entry kept in the private lore home (outside the repo) counts too.
+  # No session start (older hosts, Cursor): the judged set is the whole tree's
+  # uncommitted changes, so an uncommitted lore entry is the same scope.
   if [ "$LORE_RECORDED" = false ]; then
-    TODAY=$(date -u +"%Y-%m-%d")
-    if [ -d ".paradigm/lore/entries/$TODAY" ]; then
-      ENTRY_COUNT=$(find ".paradigm/lore/entries/$TODAY" \\( -name "*.yaml" -o -name "*.lore" \\) 2>/dev/null | head -1)
-      if [ -n "$ENTRY_COUNT" ]; then
-        LORE_RECORDED=true
-      fi
+    _LORE_SINCE=""
+    if [ -n "\${PM_SID:-}" ] && [ -f ".paradigm/.sessions/$PM_SID.started" ]; then
+      _LORE_SINCE=".paradigm/.sessions/$PM_SID.started"
+    fi
+    if [ -n "$_LORE_SINCE" ]; then
+      _LORE_NEW=$(find .paradigm/lore/entries .paradigm/.sessions/lore-recorded -type f \\( -name "*.yaml" -o -name "*.lore" -o -name "lore-recorded" \\) -newer "$_LORE_SINCE" 2>/dev/null | head -1)
+      [ -n "$_LORE_NEW" ] && LORE_RECORDED=true
+    elif [ -n "$(git status --porcelain --untracked-files=all -- .paradigm/lore/entries 2>/dev/null | head -1)" ]; then
+      LORE_RECORDED=true
     fi
   fi
 
@@ -905,6 +916,17 @@ if [ -n "$COMPLIANCE_RESULT" ]; then
       ADVISORY="$ADVISORY
   - (warn) Blocking habit(s) not satisfied: $HABITS_BLOCKING"
     fi
+  fi
+
+  # --- Check 8b: \`warn\` habits this Stop found missed ---
+  # compliance-check leaves them in .paradigm/.habits-warned (one line each,
+  # written fresh or removed on every on-stop run). Until 9.0 nothing read a
+  # warn result, so the level reached nobody.
+  if [ "$_SEV" != "off" ] && [ -s ".paradigm/.habits-warned" ]; then
+    HABITS_WARNED=$(head -5 ".paradigm/.habits-warned" | sed 's/^/    /')
+    ADVISORY="$ADVISORY
+  - (warn) Habit(s) not followed:
+$HABITS_WARNED"
   fi
 
   # --- Check 10: Aspect drift (from unified result) ---
@@ -1095,55 +1117,6 @@ if [ "$_SEV" != "off" ] && [ -f "$CONFIG_FILE" ]; then
   fi
 fi
 
-_pm_mark check12-graduation
-# --- Check 12: Graduation failure tracking ---
-# When violations occur for graduated habits, record failures for auto-demotion.
-_SEV=$(_check_severity "graduation-tracking" "warn")
-if [ "$_SEV" != "off" ] && [ "$VIOLATION_COUNT" -gt 0 ] && [ -f ".paradigm/graduation.yaml" ]; then
-  GRAD_FAILURES_DIR=".paradigm/.graduation-failures"
-  mkdir -p "$GRAD_FAILURES_DIR" 2>/dev/null
-
-  # Map violations to graduated habit IDs
-  # Check 1/2/5 → purpose-coverage, Check 3/11 → gates-for-routes, Check 7 → record-lore-for-significant
-  NOW=$(date -u +%Y-%m-%dT%H:%M:%SZ 2>/dev/null || date +%Y-%m-%dT%H:%M:%SZ)
-
-  # Purpose coverage violations → purpose-coverage habit
-  if echo "$VIOLATIONS" | grep -q "source file.*without .purpose\\|missing .purpose\\|purpose.*stale" 2>/dev/null; then
-    if grep -q "purpose-coverage" ".paradigm/graduation.yaml" 2>/dev/null && grep -A1 "purpose-coverage" ".paradigm/graduation.yaml" | grep -q "tier: hook" 2>/dev/null; then
-      echo "$NOW" >> "$GRAD_FAILURES_DIR/purpose-coverage"
-    fi
-  fi
-
-  # Portal gate violations → gates-for-routes habit
-  if echo "$VIOLATIONS" | grep -q "portal.yaml\\|gate.*undeclared\\|gate.*not declared" 2>/dev/null; then
-    if grep -q "gates-for-routes" ".paradigm/graduation.yaml" 2>/dev/null && grep -A1 "gates-for-routes" ".paradigm/graduation.yaml" | grep -q "tier: hook" 2>/dev/null; then
-      echo "$NOW" >> "$GRAD_FAILURES_DIR/gates-for-routes"
-    fi
-  fi
-
-  # Lore entry violations → record-lore-for-significant habit
-  if echo "$VIOLATIONS" | grep -q "lore entry expected\\|no lore" 2>/dev/null; then
-    if grep -q "record-lore-for-significant" ".paradigm/graduation.yaml" 2>/dev/null && grep -A1 "record-lore-for-significant" ".paradigm/graduation.yaml" | grep -q "tier: hook" 2>/dev/null; then
-      echo "$NOW" >> "$GRAD_FAILURES_DIR/record-lore-for-significant"
-    fi
-  fi
-
-  # Count recent failures and emit advisory if approaching demotion threshold
-  for fail_file in "$GRAD_FAILURES_DIR"/*; do
-    [ -f "$fail_file" ] || continue
-    habit_id=$(basename "$fail_file")
-    fail_count=$(wc -l < "$fail_file" | tr -d ' ')
-    if [ "$fail_count" -ge 3 ]; then
-      ADVISORY="$ADVISORY
-  - Graduated habit '$habit_id' has $fail_count failures — auto-demotion triggered.
-    Run paradigm_graduation (op: status) to review tier changes."
-    elif [ "$fail_count" -ge 2 ]; then
-      ADVISORY="$ADVISORY
-  - Graduated habit '$habit_id' has $fail_count failures (demotion at 3).
-    Fix the underlying issue or it will be demoted to habit tier."
-    fi
-  done
-fi
 
 _pm_mark check13-orchestration
 # --- Check 13: Orchestration required for complex tasks (magnitude-based) ---
@@ -2856,26 +2829,10 @@ if [ -n "$ADVISORY" ]; then
 fi
 _print_unattributed
 
-# Auto-demote graduated habits with 3+ failures
-# NOTE: Could be absorbed into compliance-check command in a future iteration.
-if [ -d ".paradigm/.graduation-failures" ]; then
-  for fail_file in .paradigm/.graduation-failures/*; do
-    [ -f "$fail_file" ] || continue
-    habit_id=$(basename "$fail_file")
-    fail_count=$(wc -l < "$fail_file" | tr -d ' ')
-    if [ "$fail_count" -ge 3 ]; then
-      if [ "$PARADIGM_AVAILABLE" = "true" ]; then
-        $PARADIGM_BIN graduate demote "$habit_id" --cooldown 14 2>/dev/null || true
-      fi
-      rm -f "$fail_file"
-      echo "[paradigm] Auto-demoted '$habit_id' after $fail_count failures." >&2
-    fi
-  done
-fi
-
 # Clean up session markers on pass
 rm -f ".paradigm/.pending-review"
 rm -f ".paradigm/.habits-blocking"
+rm -f ".paradigm/.habits-warned"
 rm -f ".paradigm/.session-started"
 rm -f ".paradigm/.purpose-paths"
 rm -f "$STOP_FP_FILE"
@@ -3042,105 +2999,6 @@ _pm_bash_files "$AGENT_ID"
 _pm_push_spent "$PM_MARK" "$PUSH_MAX" && exit 0
 _pm_bash_capture "$AGENT_ID" "$CWD" >/dev/null 2>&1
 
-exit 0
-`;
-
-export const CLAUDE_CODE_NAVIGATE_REMIND_HOOK = `#!/bin/sh
-# Paradigm Claude Code PreToolUse — Navigation Reminder
-# Fires before Glob/Grep tool calls to inject scan-index context and prompt
-# paradigm_navigate usage before broad file searches.
-# Installed by: paradigm hooks install --claude-code
-#
-# Hook type: PreToolUse (matcher: Glob|Grep)
-# Exit 0 = always allows (advisory only — never blocks)
-#
-# Advisory model: lightweight context injection that fires once per session.
-# Unlike a pure text reminder, this reads the scan-index $meta and surfaces
-# the symbol counts directly — agents can act on the context immediately
-# without a separate tool call.
-# Uses a session marker (.paradigm/.nav-reminded) to fire at most once.
-
-# Read JSON from stdin (hook input)
-# Hook self-monitoring (#hook-monitor, fail open): wall time + outcome -> .paradigm/events/hook-timings.jsonl
-case "$0" in */*) _PM_DIR=\${0%/*} ;; *) _PM_DIR=. ;; esac
-[ -f "$_PM_DIR/paradigm-hook-monitor.sh" ] && . "$_PM_DIR/paradigm-hook-monitor.sh" && _pm_begin PreToolUse-Glob 5000 2000
-
-INPUT=$(cat)
-
-# Extract cwd from input
-if command -v jq >/dev/null 2>&1; then
-  CWD=$(echo "$INPUT" | jq -r '.cwd // empty' 2>/dev/null)
-else
-  CWD=$(echo "$INPUT" | grep -o '"cwd"[[:space:]]*:[[:space:]]*"[^"]*"' | sed 's/.*"cwd"[[:space:]]*:[[:space:]]*"//' | sed 's/"$//')
-fi
-
-if [ -z "$CWD" ]; then
-  CWD="$(pwd)"
-fi
-
-# Not a paradigm project — pass
-if [ ! -d "$CWD/.paradigm" ]; then
-  exit 0
-fi
-
-# Only remind once per session
-MARKER="$CWD/.paradigm/.nav-reminded"
-if [ -f "$MARKER" ]; then
-  exit 0
-fi
-
-# Extract tool name to check we're in a search/read context
-if command -v jq >/dev/null 2>&1; then
-  TOOL_NAME=$(echo "$INPUT" | jq -r '.tool_name // empty' 2>/dev/null)
-else
-  TOOL_NAME=$(echo "$INPUT" | grep -o '"tool_name"[[:space:]]*:[[:space:]]*"[^"]*"' | head -1 | sed 's/.*"tool_name"[[:space:]]*:[[:space:]]*"//' | sed 's/"$//')
-fi
-
-# Only fire for broad exploration tools (Glob/Grep) — not targeted Read calls
-case "$TOOL_NAME" in
-  Glob|Grep) ;;
-  *) exit 0 ;;
-esac
-
-# Mark as reminded so this only fires once per session
-touch "$MARKER" 2>/dev/null
-
-# Read scan-index $meta for symbol counts (optional — graceful fallback)
-SCAN_INDEX="$CWD/.paradigm/scan-index.json"
-SYMBOL_SUMMARY=""
-if [ -f "$SCAN_INDEX" ] && command -v jq >/dev/null 2>&1; then
-  COMP_COUNT=$(jq '(.components // {}) | length' "$SCAN_INDEX" 2>/dev/null)
-  FEAT_COUNT=$(jq '(.features // {}) | length' "$SCAN_INDEX" 2>/dev/null)
-  FLOW_COUNT=$(jq '(.flows // {}) | length' "$SCAN_INDEX" 2>/dev/null)
-  GATE_COUNT=$(jq '(.gates // {}) | length' "$SCAN_INDEX" 2>/dev/null)
-  if [ -n "$COMP_COUNT" ] && [ -n "$FEAT_COUNT" ]; then
-    SYMBOL_SUMMARY=" ($COMP_COUNT components, $FEAT_COUNT features, $FLOW_COUNT flows, $GATE_COUNT gates indexed)"
-  fi
-fi
-
-# Emit context injection (non-blocking)
-echo "" >&2
-echo "[paradigm] Context available — use paradigm_navigate before searching.$SYMBOL_SUMMARY" >&2
-echo "  paradigm_navigate({ intent: \\"context\\", task: \\"<your task>\\" })" >&2
-echo "  Returns relevant .purpose files, symbols, and file paths — skips blind Glob/Grep." >&2
-echo "  Scan index: $SCAN_INDEX" >&2
-echo "  Navigator:  $CWD/.paradigm/navigator.yaml" >&2
-
-exit 0
-`;
-
-export const CLAUDE_CODE_PROMPT_GATE_HOOK = `#!/bin/sh
-# Paradigm Claude Code UserPromptSubmit — retired in 8.5.0 (kept as a no-op).
-# It used to classify each prompt and inject a team-orchestration directive.
-# The reminder now goes out with the ledger slice on the session's first source
-# edit (paradigm-team-gate.sh, PreToolUse), and no \`eligible\` row is written.
-# The file stays because settings.json / hooks.json entries written by older
-# versions still call it; \`paradigm hooks install\` removes those entries.
-#
-# Hook type: UserPromptSubmit
-# Exit 0 = always; no output.
-
-cat >/dev/null 2>&1
 exit 0
 `;
 
@@ -5239,6 +5097,7 @@ if [ "$RETRY_COUNT" -ge 3 ]; then
   rm -f "$LOOP_GUARD_FILE"
   rm -f ".paradigm/.pending-review"
   rm -f ".paradigm/.habits-blocking"
+  rm -f ".paradigm/.habits-warned"
   exit 0
 fi
 if [ -z "$LOOP_COUNT" ]; then
@@ -5326,25 +5185,10 @@ if [ -n "$ADVISORY" ]; then
   echo "$ADVISORY" >&2
 fi
 
-# Auto-demote graduated habits with 3+ failures
-if [ -d ".paradigm/.graduation-failures" ]; then
-  for fail_file in .paradigm/.graduation-failures/*; do
-    [ -f "$fail_file" ] || continue
-    habit_id=$(basename "$fail_file")
-    fail_count=$(wc -l < "$fail_file" | tr -d ' ')
-    if [ "$fail_count" -ge 3 ]; then
-      if command -v paradigm >/dev/null 2>&1; then
-        paradigm graduate demote "$habit_id" --cooldown 14 2>/dev/null || true
-      fi
-      rm -f "$fail_file"
-      echo "[paradigm] Auto-demoted '$habit_id' after $fail_count failures." >&2
-    fi
-  done
-fi
-
 # Clean up session markers and loop guard on pass
 rm -f ".paradigm/.pending-review"
 rm -f ".paradigm/.habits-blocking"
+rm -f ".paradigm/.habits-warned"
 rm -f ".paradigm/.stop-hook-active"
 rm -f ".paradigm/.session-started"
 rm -f ".paradigm/.purpose-paths"

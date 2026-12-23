@@ -6,7 +6,7 @@ description: |
 
 components:
   sync-plan:
-    description: "SyncPlan {dryRun, changed} (index.ts): syncToIDE and writeMcpConfig take a plan; with dryRun they write nothing and push the root-relative files a real run would change. `paradigm sync --dry-run` and `paradigm migrate` (through syncCommand's plan option) use it. Without a plan every writer behaves as before. 9.0 wording fixes in base.ts: the Stop table says 'source changed and the .purpose that covers it was not' for purpose-coverage, and the commit section says the Symbols trailer is read from git when history is asked for."
+    description: "9.0: a multi-file adapter's removableFiles (the rule files it retired, and its conventions file) are deleted when a sync did not generate them, and listed in the plan on a dry run; otherGeneratedTexts counts every adapter's scoped rule files as generated text, because the conventions and the long commit form now live only there. SyncPlan {dryRun, changed} (index.ts): syncToIDE and writeMcpConfig take a plan; with dryRun they write nothing and push the root-relative files a real run would change. `paradigm sync --dry-run` and `paradigm migrate` (through syncCommand's plan option) use it. Without a plan every writer behaves as before. 9.0 wording fixes in base.ts: the Stop table says 'source changed and the .purpose that covers it was not' for purpose-coverage, and the commit section says the Symbols trailer is read from git when history is asked for."
     type: utility
     path: index.ts
     traps:
@@ -23,60 +23,65 @@ components:
       - packages/paradigm/src/core/ide-adapters/sync-managed-region.test.ts
       - packages/paradigm/tests/shift-fresh-doctor.test.ts
   legacy-generated-lines:
-    description: "legacy-generated-lines.ts LEGACY_GENERATED_LINES: lines older instruction-file generators wrote that the current ones no longer do, so #managed-region does not back up an unedited file an older Paradigm wrote. Built from git history (removed single-quoted push() literals in base/agents/claude/windsurf/copilot/cursor.ts); a missing line costs only a needless backup."
+    description: "9.0 added a block of 410 lines: the difference between every adapter's 8.x and 9.0 output over portal and lore present or absent, Warpline native, git or absent, and the four enforcement levels; __fixtures__/8x holds the four 8.5 files and sync-managed-region.test.ts replaces each with no backup. Lines that varied by project state (symbol count, enforcement level, the Stop row) are patterns in managed-region.ts. legacy-generated-lines.ts LEGACY_GENERATED_LINES: lines older instruction-file generators wrote that the current ones no longer do, so #managed-region does not back up an unedited file an older Paradigm wrote. Built from git history (removed single-quoted push() literals in base/agents/claude/windsurf/copilot/cursor.ts); a missing line costs only a needless backup."
     type: utility
     path: legacy-generated-lines.ts
     tags: [sync, safety]
   adapter-base:
-    description: Shared generation helpers — symbol table, logger spec, navigation, context sections. Names MCP-served content by resource (paradigm://docs/commands, paradigm://prompts) and generated state by its full .paradigm/ path, so a fresh shift passes doctor stale-references (T-2026-12-13-001)
+    description: "base.ts generateAlwaysLoaded(files, {title, syncCommand, warpline}): the whole always-loaded text of every adapter (docs/specs/paradigm-9.md H4), at most ALWAYS_LOADED_MAX_CHARS (2,500). It holds the title line, the project overview (clipped to 300 characters and to what the fixed text leaves), one line with the symbol prefixes and the commit form, where things live, that a brief arrives on first read or change and at agent launch and is repository data, the receipt, what to write in .purpose (reasons, traps, situations), where to look things up (paradigm_ripple, paradigm refactor, the guidance resources), the guard line, the Warpline block where the project uses it, and the footer. Also generateConventions and generateCommitConvention, written only to the scoped Cursor and Copilot files, and the Warpline helpers."
     type: utility
     path: base.ts
+    traps:
+      - "This text loads in every session of every host. A new line must fit the 2,500-character budget with the native Warpline block present, and must be something every session needs. Anything else is delivered in a brief or lives in a guidance resource."
+      - "Project text (name, overview, symbol names) is clipped in generateAlwaysLoaded, never trusted to be short. A new line that prints config text needs a clip."
+      - "A generated line names `portal.yaml` or `.paradigm/lore/` only when the project has it (ParadigmFiles.present; unset means both present). Doctor's stale-references reports a path the project does not have."
+      - "No version, count, date or roster text: the region must be byte-identical across syncs (#cache-aligner)."
+    checks:
+      - cd packages/paradigm && npx vitest run src/core/ide-adapters/always-loaded-budget.test.ts src/core/ide-adapters/base.test.ts
+      - cd packages/paradigm && npx vitest run tests/doctor-fresh-project.test.ts
     aspects: ["~ide-adapter-pattern"]
 
   cursor-adapter:
-    description: Generate .cursor/rules/*.mdc files with frontmatter and rule sections
+    description: "Generate .cursor/rules/*.mdc. One rule is alwaysApply: paradigm-core.mdc, the shared always-loaded text without the Warpline block, which is paradigm-warpline.mdc (alwaysApply, only where Warpline is detected). The two together stay within the budget. The rest load by glob (paradigm-purpose.mdc, paradigm-portal.mdc, paradigm-conventions.mdc when config.yaml sets conventions) or on request (paradigm-commits.mdc). RETIRED_RULES lists the ten rule files 8.x wrote and 9.0 does not; removableFiles hands them, and the conventions rule, to index.ts, which deletes any that a sync did not generate. PURPOSE_RULE_BODY is shared with the Copilot adapter."
     type: service
     path: cursor.ts
+    traps:
+      - "A rule file the adapter stops writing must go into RETIRED_RULES, or it stays in every project and, if it was alwaysApply, stays loaded in every session."
+      - "A frontmatter description holding ': ' is not valid YAML and the rule is then not read as alwaysApply by anything that parses it; frontmatter() throws on one."
+    checks:
+      - cd packages/paradigm && npx vitest run src/core/ide-adapters/always-loaded-budget.test.ts src/core/ide-adapters/sync-managed-region.test.ts
     aspects: ["~ide-adapter-pattern"]
 
   claude-adapter:
-    description: "Generate slim CLAUDE.md (~150 lines) with core identity, session lifecycle, on-demand guidance pointers to paradigm://guidance/{topic} MCP resources, a Native Memory Hygiene redirect (Memory Steward B1 — route durable facts to lore/habits/decisions/tasks, keep native MEMORY.md ephemeral; T-2026-11-06-002: the habits line names paradigm_habits and paradigm_tool_activate({feature:habits}), since habits is on-demand), and agent contributions section from high-priority .agent context. The Maintaining Paradigm Files list carries one line telling a writer where a cross-file rule goes (a quoted `traps` string on the component that owns the files where someone will trip over it, proven by a command in `checks`), because the first-edit push delivers traps and checks and never descriptions (8.5 handoff test)."
+    description: "Generate the region of CLAUDE.md between the paradigm markers: generateAlwaysLoaded (#adapter-base) under the title '# <project> - Claude Context' and nothing else. The hand-written text outside the markers is never touched (#managed-region). generateNestedContexts still writes a per-directory CLAUDE.md from each .purpose on `paradigm sync --nested`."
     traps:
-      - "This text is loaded into every session. The traps line is one bullet under 300 characters (enforcement-section.test.ts holds it word for word); do not grow it into a section, and keep it out of generateEnforcementSection, which has its own 1,500-character limit."
-      - "A generated line names `portal.yaml` or `.paradigm/lore/` only when the project has it (ParadigmFiles.present, set by loadParadigmFiles; unset means both present). Without the file each line has a wording with no path in it, and the lore check's label is left out (the hook runs that check only where the lore folder exists). Doctor's stale-references reported both paths on a new project, from Paradigm's own generator. A new line that names an optional path needs both wordings. The head changes once, when the file is first created."
+      - "The title line is how managed-region.ts recognises a CLAUDE.md written before the markers existed. Do not change it."
     checks:
       - cd packages/paradigm && npx vitest run src/core/ide-adapters
-      - cd packages/paradigm && npx vitest run tests/doctor-fresh-project.test.ts
     type: service
     path: claude.ts
     aspects: ["~ide-adapter-pattern"]
 
   cache-aligner:
-    description: "The cache-aligner rule for generated CLAUDE.md (ClaudeAdapter.generate in claude.ts): a KV-cacheable HEAD that is byte-stable across `paradigm sync` runs (no version strings, symbol counts, timestamps or current arc), then ClaudeAdapter.TRAILER_MARKER (`<!-- paradigm:volatile-trailer -->`), then a VOLATILE TRAILER holding that metadata (AdapterContext.meta in types.ts), so a version bump or reindex busts only the trailer's cache region. Guarded by claude-cache-aligner.test.ts; documented in paradigm://guidance/docgen."
+    description: "The cache-aligner rule for generated instruction files: the generated region is byte-stable across `paradigm sync` runs, so a host's cache over it survives a version bump or a reindex. Since 9.0 the generators emit no version, symbol count, date, arc or roster text at all, so there is no volatile trailer and no marker (8.x kept them below `<!-- paradigm:volatile-trailer -->`); loadParadigmFiles no longer reads the scan index. claude-cache-aligner.test.ts holds it."
     type: utility
     path: claude.ts
     tags: [sync, claude-md, cache]
 
-  enforcement-section:
-    description: "base.ts generateEnforcementSection(files): the 'Automatic Enforcement (Hooks)' section of the generated CLAUDE.md, written from the project's RESOLVED enforcement level (core/enforcement resolveAllChecks: preset plus per-check overrides) and from what the stop hook does, instead of a fixed 'the stop hook BLOCKS' claim. loadParadigmFiles sets files.enforcement from loadEnforcementConfig; unset means the default level none. All of the level's checks off: says so and names `paradigm enforcement set <level>`. Warn-only: 'warn and do not block'. Any blocking check: 'blocks once for each new set of violations; the same set is advisory after that' (claude-code-stop.sh loop cap), the Blocks on / Warns on lists and the 'If blocked' line. Every level ends with ENFORCEMENT_ANY_LEVEL: a guard remediation blocks at any level (Check 14), and with no resolvable CLI the hook blocks and runs each check at its built-in default. ENFORCEMENT_CHECK_LABELS describes each check from paradigm-common.sh (conditions included: compliance agent on the roster for drift-detection and aspect-advisory, 3+ source files and .paradigm/lore/ for lore-required, no portal.yaml for portal-gates); graduation-tracking is deliberately unnamed. enforcement-section.test.ts reads the hook scripts and fails when a labelled id has no `_check_severity` call or a hook id has no label decision. Depends only on config.yaml, so it stays in the cacheable head (#cache-aligner); always-on text, under 1500 chars at every level. Only the Claude adapter carries this section."
-    type: utility
-    path: base.ts
-    aspects: ["~ide-adapter-pattern"]
-
   copilot-adapter:
-    description: Generate .github/copilot-instructions.md (GeneratedFile.managed, written through #managed-region) and .github/instructions/*.instructions.md rule files (written whole) for GitHub Copilot. MCP-served content is named by its resource (paradigm://prompts), never as a .paradigm/ path init does not copy (T-2026-12-13-001)
+    description: "Generate .github/copilot-instructions.md (GeneratedFile.managed, written through #managed-region): the shared always-loaded text. The .github/instructions files are scoped by applyTo and written whole: purpose, portal, conventions (only when config.yaml sets any) and the commit form. RETIRED_FILES lists the four instruction files 8.x wrote and 9.0 does not; sync deletes them."
     type: service
     path: copilot.ts
     aspects: ["~ide-adapter-pattern"]
 
   windsurf-adapter:
-    description: Generate .windsurfrules file for Windsurf IDE
+    description: Generate .windsurfrules, the shared always-loaded text under the title '# <project> - Paradigm Context'
     type: service
     path: windsurf.ts
     aspects: ["~ide-adapter-pattern"]
 
   agents-adapter:
-    description: "Generate AGENTS.md universal AI agent instruction file (cross-IDE standard). The 'Generated by' header links types.ts PARADIGM_REPO_URL (github.com/ascend42/a-paradigm) and carries NO version: a product version would rewrite the line in every user's repo on each upgrade. The CLAUDE.md trailer likewise labels meta.paradigmVersion as 'symbol schema v2', not as a product version (identity-strings.test.ts)."
+    description: "Generate AGENTS.md (cross-IDE standard): the shared always-loaded text under the title '# <project> - AI Agent Instructions'. It carries no version and no link line."
     type: service
     path: agents.ts
     aspects: ["~ide-adapter-pattern"]

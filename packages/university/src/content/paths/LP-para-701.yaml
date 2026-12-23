@@ -42,11 +42,6 @@ steps:
   - content: Q-para-701-model-tier-resolution
     required: true
     passRequired: true
-  - content: N-para-701-orchestration-enforcement
-    required: true
-  - content: Q-para-701-orchestration-enforcement
-    required: true
-    passRequired: true
   - content: N-para-701-symphony-visibility
     required: true
   - content: Q-para-701-symphony-visibility

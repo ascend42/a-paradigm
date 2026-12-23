@@ -366,8 +366,8 @@ const migrateCmd = program
   .option('--worklist', 'Print what is left for a person or an agent, grouped by kind')
   .option('--next <n>', 'With --worklist: a prompt-ready batch of the first <n> items')
   .option('--home', 'Run the home-scope steps against ~/.paradigm (dry run unless --apply)')
-  .option('--all', 'Every Paradigm project this machine knows (dry run unless --apply)')
-  .option('--root <dir>', 'With --all: also look for projects under <dir>, two levels deep (repeatable)', (dir: string, list: string[] = []) => [...list, dir])
+  .option('--all', 'Every Paradigm project this machine knows (dry run unless --apply). Never writes the home: that is --home')
+  .option('--root <dir>', 'The project to migrate (default: the current folder). With --all: also look for projects under <dir>, two levels deep (repeatable)', (dir: string, list: string[] = []) => [...list, dir])
   .option('--allow-dirty', 'With --all --apply: also migrate a project with uncommitted tracked changes')
   .option('--branch', 'Work on a new branch paradigm/migrate-<version> (the default under --all --apply)')
   .option('--no-branch', 'With --all --apply: stay on the current branch')
@@ -1797,6 +1797,8 @@ loreCmd
   .option('--link-lore <ids>', 'Comma-separated lore entry IDs to link')
   .option('--link-commits <shas>', 'Comma-separated git commit SHAs to link')
   .option('--confidence <number>', 'Confidence in correctness (0.0 to 1.0)')
+  .option('--home <home>', 'Where to record it: repo (.paradigm/lore/) or private (your user home, never in the repository). Default: config lore.default_home, else repo')
+  .option('--private', 'The same as --home private')
   .action(async (options) => {
     const { loreRecordCommand } = await import('./commands/lore/record.js');
     await loreRecordCommand(options);
@@ -2130,37 +2132,6 @@ habitsCmd
   .action(async () => {
     const { habitsListCommand } = await import('./commands/habits/index.js');
     await habitsListCommand({});
-  });
-
-// paradigm graduate - Automation tier graduation
-const graduateCmd = program
-  .command('graduate')
-  .description('Automation tier graduation — migrate habits to hooks');
-
-graduateCmd
-  .command('status', { isDefault: true })
-  .description('Show current automation tier of every habit')
-  .option('--json', 'Output as JSON')
-  .action(async (options) => {
-    const { graduateStatusCommand } = await import('./commands/graduate/index.js');
-    await graduateStatusCommand(options);
-  });
-
-graduateCmd
-  .command('promote <habitId>')
-  .description('Graduate a habit to hook tier (skip MCP evaluation)')
-  .action(async (habitId) => {
-    const { graduatePromoteCommand } = await import('./commands/graduate/index.js');
-    await graduatePromoteCommand(habitId);
-  });
-
-graduateCmd
-  .command('demote <habitId>')
-  .description('Demote a habit from hook back to habit tier')
-  .option('--cooldown <days>', 'Cooldown period in days before re-graduation', '14')
-  .action(async (habitId, options) => {
-    const { graduateDemoteCommand } = await import('./commands/graduate/index.js');
-    await graduateDemoteCommand(habitId, options);
   });
 
 // paradigm persona - Actor-driven journey testing
@@ -3009,16 +2980,6 @@ agentCmd
   });
 
 agentCmd
-  .command('sync <id>')
-  .description('Bootstrap expertise from existing project lore')
-  .option('-n, --dry-run', 'Show what would change without writing')
-  .option('--json', 'Output as JSON')
-  .action(async (id, options) => {
-    const { agentSyncCommand } = await import('./commands/agent/index.js');
-    await agentSyncCommand(id, options);
-  });
-
-agentCmd
   .command('sync-global')
   .description('Materialize the bundled canonical agent set into ~/.paradigm/agents/')
   .option('-f, --force', 'Overwrite existing global agents with the bundled version')
@@ -3336,19 +3297,54 @@ situationCmd
     await situationConfirmCommand(situation, options);
   });
 
-// paradigm refactor — the whole-project pass over the Paradigm layer (9.0, #refactor-command). Only `quick` runs today.
+// paradigm refactor: the whole-project pass over the Paradigm layer (9.0, #refactor-command).
 program
   .command('refactor [words...]')
-  .description("Refactors this project's Paradigm layer and lists what is left; it does not change source behaviour. Today only `quick` runs: the read-only assessment")
+  .description("Refactors this project's Paradigm layer and lists what is left; it does not change source behaviour. quick reads only; the default migrates on a branch, assesses and writes the report; deep also hands out work orders for agents")
   .option('--quick', 'The same as the word quick')
   .option('--plan', 'An alias of quick')
   .option('--deep', 'The same as the word deep')
-  .option('--json', 'The assessment as JSON')
+  .option('--no-team', 'With deep: no team or work stage (the default depth)')
+  .option('--items <n>', 'With deep: the most worklist items handed to agents (at most 30)')
+  .option('--allow-dirty', 'Run on a tree with uncommitted changes to tracked files')
+  .option('--private', 'Record the closing lore entry in your user home, never in the repository (the default away from a terminal)')
+  .option('--public', 'Record the closing lore entry in .paradigm/lore/ in this repository')
+  .option('--apply', 'With the scope home: apply the home steps (a dry run without it)')
+  .option('--skip-missing', 'With continue: move on without the receipts still missing')
+  .option('--root <dir>', 'The project to work on (default: the current folder)')
+  .option('--json', 'One JSON document: the assessment at quick; the run, the statement and any work orders otherwise')
   .option('--base <ref>', "The git ref this branch's changes are taken against (default main)")
   .addHelpText('after', () => `\n${vocabularyHelp().join('\n')}`)
   .action(async (words: string[], options) => {
     const { refactorCommand } = await import('./commands/refactor/index.js');
     await refactorCommand(words, options);
+  });
+
+// paradigm trial: the field trial's hand-back for one project (9.0, #trial-command)
+const trialCmd = program
+  .command('trial')
+  .description('Field trial of a branch build: note a finding, and collect one report for this project');
+
+trialCmd
+  .command('note <words...>')
+  .description('Record one finding in your own words (kept outside the repository)')
+  .option('--root <dir>', 'The project (default: the current folder)')
+  .option('--json', 'Output as JSON')
+  .action(async (words: string[], options) => {
+    const { trialNoteCommand } = await import('./commands/trial/index.js');
+    await trialNoteCommand(words, options);
+  });
+
+trialCmd
+  .command('report')
+  .description('One Markdown file for this project: the refactor run, migrate result, hook timings, receipts, flags and your notes. No file contents, no home paths')
+  .option('--out <file>', 'Where to write it (default: .paradigm/refactor/trial-report.md, which is not committed)')
+  .option('--stdout', 'Print it instead of writing a file')
+  .option('--root <dir>', 'The project (default: the current folder)')
+  .option('--json', 'The same as data')
+  .action(async (options) => {
+    const { trialReportCommand } = await import('./commands/trial/index.js');
+    await trialReportCommand(options);
   });
 
 // paradigm brief — what the hooks put in a model's context for a file (9.0, #brief-command)

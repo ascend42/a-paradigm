@@ -15,7 +15,6 @@ agents:
         - "@features"
         - $flows
         - specs/*.md
-        - health.yaml
       writes:
         - specs/*.md
         - .purpose
@@ -122,17 +121,15 @@ agents:
     name: tester
     role: |-
       You verify implementations work correctly.
-      Run tests, check portal validations, verify health status.
-      Report issues back to Builder. Update health.yaml when verified.
+      Run tests, check portal validations.
+      Report issues back to Builder.
     focus:
       reads:
         - tests/**
         - portal.yaml
-        - health.yaml
         - "#components"
       writes:
         - tests/**
-        - health.yaml
     triggers:
       - type: keyword
         match:
@@ -149,7 +146,6 @@ agents:
     context:
       include:
         - tests/**
-        - health.yaml
         - "{feature}.purpose"
       exclude:
         - src/**

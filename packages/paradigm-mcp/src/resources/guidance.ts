@@ -705,28 +705,24 @@ busts the whole project's prompt cache.
 
 ## The rule
 
-**Keep volatile content OUT of the cacheable head. Put it in a TRAILER at the
-very bottom, below a stable marker.**
+**A generated instruction file holds nothing volatile.** Its text depends only
+on \`.paradigm/config.yaml\` and on which optional paths exist (\`portal.yaml\`,
+\`.paradigm/lore/\`, \`.warpline/\`). No version string, symbol count,
+timestamp, roster text or "current arc".
 
-- **Cacheable HEAD (byte-stable across syncs):** project name, the symbol-system
-  legend, conventions, commit convention, onboarding/enforcement/guidance
-  sections, config-driven directory structure. Nothing here may depend on a
-  version string, a symbol count, a timestamp, the roster, or the current arc.
-- **Volatile TRAILER (may change every sync):** version string, symbol counts,
-  generation timestamp, "current arc"/status, project overview prose, and
-  roster-dependent agent contributions.
-
-The two regions are separated by \`<!-- paradigm:volatile-trailer -->\` (an HTML
-comment — invisible when rendered, exact when split). \`ClaudeAdapter.headOf()\`
-returns everything above it; that head must be identical when only volatile
-inputs (\`files.meta.paradigmVersion\`, \`files.meta.symbolCount\`, …) change.
+Until 9.0 volatile values sat in a trailer below a marker
+(\`<!-- paradigm:volatile-trailer -->\`). 9.0 generates none of them, so there
+is no trailer: the whole region between the \`paradigm:begin\` and
+\`paradigm:end\` markers is byte-stable across syncs.
 
 ## When editing a generator (\`packages/paradigm/src/core/ide-adapters/\`)
 
-- Never emit a version/count/date/arc above \`TRAILER_MARKER\`.
-- Relocate volatile content to the trailer — do NOT drop it.
-- New volatile display values go through \`ParadigmFiles.meta\`, rendered in the
-  trailer only.`,
+- The always-loaded text is \`generateAlwaysLoaded()\` in \`base.ts\`, at most
+  2,500 characters per adapter (\`always-loaded-budget.test.ts\`). A new line
+  must fit, and must be something every session needs. Anything else is
+  delivered in a brief or lives in a guidance resource.
+- Never emit a version, count, date or arc.
+- A line you retire goes into \`legacy-generated-lines.ts\`.`,
   },
 
 };

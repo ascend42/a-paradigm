@@ -20,6 +20,7 @@ import {
   type LoreFilter,
   type LoreAssessment,
 } from '../utils/lore-loader.js';
+import { readLoreHome, resolveLoreHome } from '../utils/lore-home.js';
 import { getComplianceRate, getComplianceByCategory } from '../utils/practice-store.js';
 import { getSessionTracker } from '../utils/session-tracker.js';
 import { detectProtocolSuggestion } from '../utils/protocol-loader.js';
@@ -257,6 +258,11 @@ export function getLoreToolsList() {
             type: 'string',
             enum: ['work-log', 'journal', 'decision', 'auto'],
             description: 'Knowledge stream classification. "auto" classifies based on content. Default: stores in lore (backward compatible).',
+          },
+          home: {
+            type: 'string',
+            enum: ['repo', 'private'],
+            description: 'repo: in the repository. private: your user home, never in the repository. Default: config lore.default_home, else repo.',
           },
         },
         required: ['title', 'summary', 'symbols_touched'],
@@ -588,21 +594,19 @@ export async function handleLoreTool(
         confidence: confidence != null && confidence >= 0 && confidence <= 1 ? confidence : undefined,
       };
 
-      const id = await recordLoreEntry(ctx.rootDir, entry);
+      // #lore-home. A value that is neither home is refused, never guessed at: a typo must not publish a private entry.
+      if (args.home !== undefined && readLoreHome(args.home) === null) {
+        return { handled: true, text: JSON.stringify({ success: false, error: 'home must be "repo" or "private"; nothing was recorded' }) };
+      }
+      const loreHome = resolveLoreHome(ctx.rootDir, args.home);
+      const id = await recordLoreEntry(ctx.rootDir, entry, { home: loreHome });
       getSessionTracker().setLastLoreEntryId(id);
-
-      // Auto-update agent expertise from lore
-      try {
-        const agentId = process.env.PARADIGM_AGENT_ID;
-        if (agentId && symbols_touched && symbols_touched.length > 0) {
-          const { updateExpertiseFromLore } = await import('../utils/agent-loader.js');
-          updateExpertiseFromLore(ctx.rootDir, agentId, {
-            symbols_touched,
-            confidence: confidence != null && confidence >= 0 && confidence <= 1 ? confidence : undefined,
-          });
-        }
-      } catch {
-        // Agent expertise update is optional
+      if (loreHome === 'private') {
+        // Nothing of a private entry is copied anywhere in the repository: no work log, journal or decision routing, no protocol suggestion.
+        return {
+          handled: true,
+          text: JSON.stringify({ success: true, id, type, title, home: 'private', message: 'Lore entry recorded in your user home (private). It is not in the repository.' }),
+        };
       }
 
       // Detect protocol-worthy session
@@ -677,6 +681,7 @@ export async function handleLoreTool(
           id,
           type,
           title,
+          home: 'repo',
           message: 'Lore entry recorded successfully',
           ...(streamRouted ? { stream: streamRouted } : {}),
           ...(protocol_suggestion ? { protocol_suggestion } : {}),
@@ -795,20 +800,6 @@ export async function handleLoreTool(
       };
 
       const success = await addLoreAssessment(ctx.rootDir, id, assessment);
-
-      // Auto-update agent expertise from assessment
-      try {
-        const agentId = process.env.PARADIGM_AGENT_ID;
-        if (agentId && success && entryToAssess.symbols_touched?.length) {
-          const { updateExpertiseFromAssessment } = await import('../utils/agent-loader.js');
-          updateExpertiseFromAssessment(ctx.rootDir, agentId, {
-            symbols_touched: entryToAssess.symbols_touched,
-            verdict,
-          });
-        }
-      } catch {
-        // Agent expertise update is optional
-      }
 
       // Compute delta for response
       const impliedScore = verdict === 'correct' ? 1.0 : verdict === 'partial' ? 0.5 : 0.0;
@@ -1040,6 +1031,8 @@ function classifyStream(args: Record<string, unknown>): string {
 function summarizeEntry(entry: LoreEntry) {
   return {
     id: entry.id,
+    // #lore-home: `private` entries live in the user home and are never in the repository.
+    home: entry.home ?? 'repo',
     type: entry.type,
     title: entry.title,
     summary: entry.summary,

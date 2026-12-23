@@ -61,7 +61,6 @@ const ALL_OFF = {
   'purpose-required-patterns': 'off',
   'drift-detection': 'off',
   'portal-compliance': 'off',
-  'graduation-tracking': 'off',
   'orchestration-required': 'off',
 };
 

@@ -344,26 +344,10 @@ if [ -n "$ADVISORY" ]; then
 fi
 _print_unattributed
 
-# Auto-demote graduated habits with 3+ failures
-# NOTE: Could be absorbed into compliance-check command in a future iteration.
-if [ -d ".paradigm/.graduation-failures" ]; then
-  for fail_file in .paradigm/.graduation-failures/*; do
-    [ -f "$fail_file" ] || continue
-    habit_id=$(basename "$fail_file")
-    fail_count=$(wc -l < "$fail_file" | tr -d ' ')
-    if [ "$fail_count" -ge 3 ]; then
-      if [ "$PARADIGM_AVAILABLE" = "true" ]; then
-        $PARADIGM_BIN graduate demote "$habit_id" --cooldown 14 2>/dev/null || true
-      fi
-      rm -f "$fail_file"
-      echo "[paradigm] Auto-demoted '$habit_id' after $fail_count failures." >&2
-    fi
-  done
-fi
-
 # Clean up session markers on pass
 rm -f ".paradigm/.pending-review"
 rm -f ".paradigm/.habits-blocking"
+rm -f ".paradigm/.habits-warned"
 rm -f ".paradigm/.session-started"
 rm -f ".paradigm/.purpose-paths"
 rm -f "$STOP_FP_FILE"

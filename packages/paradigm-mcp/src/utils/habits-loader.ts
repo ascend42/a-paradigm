@@ -179,8 +179,7 @@ export const SEED_HABITS: readonly HabitDefinition[] = seedHabitsData as HabitDe
 /**
  * Seed habits removed in 9.0 (spec section H): each passed on a constant,
  * could never fail, was only checked after the tool it asks for had been
- * called, or named a removed tool. An override or a graduation that still
- * names one is ignored.
+ * called, or named a removed tool. An override that still names one is ignored.
  */
 export const REMOVED_SEED_HABIT_IDS: readonly string[] = [
   'explore-before-implement',
@@ -486,37 +485,18 @@ export function removeHabit(rootDir: string, id: string): { removed: boolean; re
 // EVALUATOR
 // ═══════════════════════════════════════════════════════════════════
 
-/**
- * Count of habits skipped because they are graduated to hooks.
- * Set during evaluateHabits() and read by callers for reporting.
- */
-export let lastGraduatedSkipCount = 0;
-
 export function evaluateHabits(
   habits: HabitDefinition[],
   trigger: HabitTrigger,
   context: EvaluationContext,
   platform?: string,
-  rootDir?: string
+  /** Unused since 9.0 (it once looked up graduation state); kept so callers need not change. */
+  _rootDir?: string
 ): EvaluationResult {
   let activeHabits = getHabitsByTrigger(habits, trigger);
   if (platform) {
     activeHabits = activeHabits.filter((h) => !h.platforms || h.platforms.includes(platform));
   }
-
-  // Skip habits that have been graduated to hooks (zero context cost)
-  let graduatedCount = 0;
-  if (rootDir) {
-    try {
-      const { isGraduated } = require('./graduation-store.js');
-      const beforeCount = activeHabits.length;
-      activeHabits = activeHabits.filter((h) => !isGraduated(rootDir, h.id));
-      graduatedCount = beforeCount - activeHabits.length;
-    } catch {
-      // graduation-store not available — evaluate all habits
-    }
-  }
-  lastGraduatedSkipCount = graduatedCount;
 
   const evaluations: HabitEvaluation[] = activeHabits.map((h) => evaluateHabit(h, context));
 

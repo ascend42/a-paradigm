@@ -117,22 +117,6 @@ function extractBreadcrumbInfo(toolName: string, args: Record<string, unknown>):
       return { summary: `Listed tasks (status: ${args.status || 'open'})` };
     case 'paradigm_task_update':
       return { summary: `Updated task ${args.id}` };
-    case 'paradigm_assessment_record':
-      return {
-        summary: `Assessment: ${(args.title as string || '').slice(0, 60)} → ${args.arc_id}`,
-        symbol: Array.isArray(args.symbols) ? (args.symbols as string[])[0] : undefined,
-      };
-    case 'paradigm_assessment_list':
-      return { summary: args.arc_id ? `Listed entries in ${args.arc_id}` : 'Listed assessment arcs' };
-    case 'paradigm_assessment_search':
-      return {
-        summary: `Searched assessments${args.symbol ? ` for ${args.symbol}` : ''}`,
-        symbol: args.symbol as string | undefined,
-      };
-    case 'paradigm_assessment_arc_create':
-      return { summary: `Created arc: ${args.id}` };
-    case 'paradigm_assessment_arc_close':
-      return { summary: `Closed arc: ${args.arc_id}` };
     default: {
       // Generic fallback: strip paradigm_ prefix, pick first meaningful arg
       const shortName = toolName.replace(/^paradigm_/, '');

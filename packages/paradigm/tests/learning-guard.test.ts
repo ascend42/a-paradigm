@@ -46,7 +46,7 @@ afterEach(() => {
 });
 
 describe('guard scope (registry learning stores only)', () => {
-  it('guards learning stores; never decisions, lore, specs, docs, config, remediations, research, graphs or indexes', () => {
+  it('guards learning stores; never decisions, specs, docs, config, remediations, research, graphs or indexes; lore only for the private-entry rule', () => {
     for (const p of [
       '.paradigm/events/verdicts.jsonl', '.paradigm/events/overrides.jsonl', '.paradigm/events/nominations.jsonl',
       '.paradigm/events/team-funnel.jsonl', '.paradigm/events/settlement-liveness.jsonl', '.paradigm/notebooks/a/b.yaml',
@@ -56,11 +56,15 @@ describe('guard scope (registry learning stores only)', () => {
       '.paradigm/events/classroom-exercises.jsonl', '.paradigm/events/classroom-certifications.jsonl',
     ]) expect(isGuardedPath(p), p).toBe(true);
     for (const p of [
-      '.paradigm/decisions/TD-1.yaml', '.paradigm/lore/entries/2026-01-01/L-1.yaml', '.paradigm/specs/a.yaml',
+      '.paradigm/decisions/TD-1.yaml', '.paradigm/lore/timeline.txt', '.paradigm/specs/a.yaml',
       '.paradigm/docs/a.yaml', '.paradigm/config.yaml', '.paradigm/remediations/r.yaml', '.paradigm/research/r.json',
       '.paradigm/graphs/g.json', '.paradigm/scan-index.json', '.paradigm/events/stream.jsonl', '.paradigm/notebooks/a.md',
       'src/a.ts',
     ]) expect(isGuardedPath(p), p).toBe(false);
+    // 9.0 (#lore-home): a lore entry file is read, for one rule only (a `home: private` entry staged by hand)
+    expect(isGuardedPath('.paradigm/lore/entries/2026-01-01/L-1.yaml')).toBe(true);
+    expect(isGuardedPath('.paradigm/lore/entries/2026-01-01/L-1.lore')).toBe(true);
+    expect(guardedLearningRels()).not.toContain('lore');
     expect(guardedLearningRels()).not.toContain('decisions');
     expect(guardedLearningRels()).toContain('events/classroom-exercises.jsonl');
   });
@@ -121,11 +125,21 @@ describe.skipIf(!hasGit)('learning-guard on staged files (git)', () => {
   });
 
   it('staging lore, decision and graph files that hold /Users/ (and this machine\'s) paths passes', () => {
-    stage('.paradigm/lore/entries/2026-10-28/L-1.yaml', `id: L-1\nfiles: [/Users/jane/x.ts, ${HOME}/y.ts]\nhome: user\n`);
+    stage('.paradigm/lore/entries/2026-10-28/L-1.yaml', `id: L-1\nfiles: [/Users/jane/x.ts, ${HOME}/y.ts]\n`);
     stage('.paradigm/decisions/TD-1.yaml', `id: TD-1\nnote: ${HOME}/notes\n`);
     stage('.paradigm/graphs/g.json', JSON.stringify({ p: `${HOME}/a`, home: 'machine' }));
-    expect(stagedGuardFiles(root)).toEqual([]);
+    // the lore entry is read (for the private-entry rule) and passes: its paths are not judged
+    expect(stagedGuardFiles(root).map(f => f.path)).toEqual(['.paradigm/lore/entries/2026-10-28/L-1.yaml']);
     expect(runLearningGuard(root, stagedGuardFiles(root))).toEqual([]);
+  });
+
+  // @covers #lore-home:private-never-in-repo seen record
+  it('9.0: a lore entry marked private that was copied into the repository and staged is refused', () => {
+    stage('.paradigm/lore/entries/2026-12-23/L-2026-12-23-t-100000-001.lore', 'id: L-2026-12-23-t-100000-001\nhome: private\ntitle: what was found\nsummary: weaknesses\n');
+    stage('.paradigm/lore/entries/2026-12-23/L-2026-12-23-t-100000-002.lore', 'id: L-2026-12-23-t-100000-002\ntitle: public\nsummary: fine\n');
+    const violations = runLearningGuard(root, stagedGuardFiles(root));
+    expect(violations.map(v => [v.path, v.rule])).toEqual([['.paradigm/lore/entries/2026-12-23/L-2026-12-23-t-100000-001.lore', 'private-lore']]);
+    expect(violations[0].detail).toContain('private lore lives in your user home');
   });
 
   it('a legacy JSONL holding an old path passes when an unrelated line is added', () => {

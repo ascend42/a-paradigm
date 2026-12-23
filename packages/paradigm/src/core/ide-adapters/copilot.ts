@@ -1,25 +1,19 @@
 /**
  * GitHub Copilot IDE Adapter
- * Generates .github/instructions/*.instructions.md files (modern format)
- * 
- * The modern Copilot format uses multiple instruction files with YAML frontmatter
- * for scoping via `applyTo` glob patterns. This is more efficient than a single
- * copilot-instructions.md file because instructions only apply to matching files.
+ * Generates .github/copilot-instructions.md and .github/instructions/*.instructions.md
+ *
+ * 9.0 (docs/specs/paradigm-9.md H4): copilot-instructions.md is read in every
+ * session, so it holds the shared always-loaded text (base.ts) and nothing
+ * else. The instruction files are scoped by `applyTo` and load only for
+ * matching files. The files 8.x wrote and 9.0 does not are in RETIRED_FILES;
+ * sync deletes them.
  */
 
 import * as fs from 'fs';
 import * as path from 'path';
 import type { IDEAdapter, ParadigmFiles, GeneratedFile } from './types.js';
-import {
-  generateOverview,
-  generateSymbolSystem,
-  generateLoggingRules,
-  generateConventions,
-  generateUpdateRules,
-  generateCommandsReference,
-  generateCommitConvention,
-  generateWarplineSection,
-} from './base.js';
+import { generateAlwaysLoaded, generateConventions, generateCommitConvention } from './base.js';
+import { PURPOSE_RULE_BODY } from './cursor.js';
 
 /**
  * Generate YAML frontmatter for .instructions.md files
@@ -49,6 +43,20 @@ export class CopilotAdapter implements IDEAdapter {
   readonly outputPath = '.github/instructions';
   readonly multiFile = true;
 
+  /**
+   * Instruction files 8.x generated and 9.0 does not. Each was rewritten whole
+   * on every sync, so none holds a person's text; sync deletes them.
+   */
+  static readonly RETIRED_FILES: readonly string[] = [
+    'paradigm-symbols.instructions.md',
+    'paradigm-logging.instructions.md',
+    'paradigm-commands.instructions.md',
+    'paradigm-agent-hints.instructions.md',
+  ];
+
+  /** Deleted by sync when this run did not generate them: the retired files, and the conventions file of a project with no conventions. */
+  readonly removableFiles: readonly string[] = [...CopilotAdapter.RETIRED_FILES, 'paradigm-conventions.instructions.md'];
+
   detect(rootDir: string): boolean {
     // Check for existing copilot instructions (modern)
     if (fs.existsSync(path.join(rootDir, '.github', 'instructions'))) {
@@ -73,161 +81,50 @@ export class CopilotAdapter implements IDEAdapter {
   }
 
   /**
-   * Generate multiple .instructions.md files for the modern Copilot format
+   * Generate copilot-instructions.md (always applies) and the scoped instruction files
    */
   generateFiles(files: ParadigmFiles): GeneratedFile[] {
-    const { config, projectName } = files;
+    const { config } = files;
     const generatedFiles: GeneratedFile[] = [];
 
-    // 1. Core instructions (no frontmatter = applies globally via copilot-instructions.md)
-    // Note: We generate this as the main copilot-instructions.md for always-apply rules
+    // 1. Always applies: the shared always-loaded text
     generatedFiles.push({
       path: '../copilot-instructions.md', // Goes to .github/copilot-instructions.md
-      content: this.generateCoreInstructions(projectName, config, generateWarplineSection(files)),
+      content: generateAlwaysLoaded(files, {
+        title: (name) => `# Copilot Instructions for ${name}`,
+        syncCommand: 'paradigm sync copilot',
+      }),
       managed: true, // people edit this one: #managed-region
     });
 
-    // 2. Symbol system (TypeScript/JavaScript)
-    generatedFiles.push({
-      path: 'paradigm-symbols.instructions.md',
-      content: this.generateSymbolInstructions(config),
-    });
-
-    // 3. Logging instructions (TypeScript/JavaScript)
-    const loggingContent = generateLoggingRules(config);
-    if (loggingContent) {
-      generatedFiles.push({
-        path: 'paradigm-logging.instructions.md',
-        content: this.generateLoggingInstructions(config),
-      });
-    }
-
-    // 4. Purpose file instructions
+    // 2. Purpose files
     generatedFiles.push({
       path: 'paradigm-purpose.instructions.md',
-      content: this.generatePurposeInstructions(),
+      content: frontmatter('**/.purpose') + PURPOSE_RULE_BODY,
     });
 
-    // 5. Portal instructions
+    // 3. Portal
     generatedFiles.push({
       path: 'paradigm-portal.instructions.md',
       content: this.generatePortalInstructions(),
     });
 
-    // 6. Conventions (TypeScript/JavaScript)
-    generatedFiles.push({
-      path: 'paradigm-conventions.instructions.md',
-      content: this.generateConventionsInstructions(config),
-    });
+    // 4. The project's own conventions, only where the project set any
+    const conventions = generateConventions(config);
+    if (conventions) {
+      generatedFiles.push({
+        path: 'paradigm-conventions.instructions.md',
+        content: frontmatter('**/*.ts,**/*.tsx,**/*.js,**/*.jsx') + `# Paradigm Conventions\n\n${conventions}\n`,
+      });
+    }
 
-    // 7. Commands reference (no glob - general reference)
-    generatedFiles.push({
-      path: 'paradigm-commands.instructions.md',
-      content: this.generateCommandsInstructions(),
-    });
-
-    // 8. Agent Hints (when to query CLI)
-    generatedFiles.push({
-      path: 'paradigm-agent-hints.instructions.md',
-      content: this.generateAgentHintsInstructions(),
-    });
-
-    // 9. Commit conventions
+    // 5. Commit form
     generatedFiles.push({
       path: 'paradigm-commits.instructions.md',
-      content: this.generateCommitsInstructions(),
+      content: `# Paradigm Commit Conventions\n\n${generateCommitConvention()}\n`,
     });
 
     return generatedFiles;
-  }
-
-  /**
-   * Core instructions - always applies (via copilot-instructions.md)
-   */
-  private generateCoreInstructions(projectName: string, config: ParadigmFiles['config'], warplineSection = ''): string {
-    const overview = generateOverview(config);
-    // Warpline block (T-2026-11-12-001) — '' unless the project uses Warpline
-    const warpline = warplineSection ? `${warplineSection}\n` : '';
-
-    return `# Copilot Instructions for ${projectName}
-
-This file provides context for GitHub Copilot. Generated by Paradigm.
-
-${overview}
-
-${warpline}${generateUpdateRules(config)}
-
----
-
-## Additional Context
-
-For detailed specifications, reference these files:
-
-- \`.paradigm/specs/symbols.md\` - Complete symbol reference
-- \`.paradigm/specs/logger.md\` - Logging specification
-- \`.paradigm/specs/probe.md\` - Visual discovery protocol
-- \`.paradigm/docs/\` - Documentation and troubleshooting
-- \`paradigm://prompts\` - Pre-written task prompts (MCP resource)
-
-*Generated by Paradigm. Run \`paradigm sync copilot\` to regenerate.*
-`;
-  }
-
-  /**
-   * Symbol system instructions
-   */
-  private generateSymbolInstructions(config: ParadigmFiles['config']): string {
-    return frontmatter('**/*.ts,**/*.tsx,**/*.js,**/*.jsx') +
-      `# Paradigm Symbol System
-
-${generateSymbolSystem(config)}
-`;
-  }
-
-  /**
-   * Logging instructions
-   */
-  private generateLoggingInstructions(config: ParadigmFiles['config']): string {
-    return frontmatter('**/*.ts,**/*.tsx,**/*.js,**/*.jsx') +
-      `# Paradigm Logging
-
-${generateLoggingRules(config)}
-`;
-  }
-
-  /**
-   * Purpose file instructions
-   */
-  private generatePurposeInstructions(): string {
-    return frontmatter('**/.purpose') +
-      `# Purpose Files
-
-Purpose files (\`.purpose\`) define the context for directories.
-
-## Format
-
-\`\`\`yaml
-# Directory context
-description: What this directory contains and why
-
-# Components (# symbol) — all documented code units
-components:
-  component-name:
-    description: What this component does
-    tags: [feature]                # Classification via tag bank
-    gates: [^gate1, ^gate2]       # Required gates
-    signals: [!signal1]           # Events emitted
-    used-by: [#other-component]
-\`\`\`
-
-## Symbol References (v2)
-
-- Reference components: \`#component-name\`
-- Reference flows: \`$flow-name\`
-- Reference gates: \`^gate-name\`
-- Reference signals: \`!signal-name\`
-- Reference aspects: \`~aspect-name\`
-`;
   }
 
   /**
@@ -286,108 +183,6 @@ gate.allow('Access granted');
 `;
   }
 
-  /**
-   * Conventions instructions
-   */
-  private generateConventionsInstructions(config: ParadigmFiles['config']): string {
-    return frontmatter('**/*.ts,**/*.tsx,**/*.js,**/*.jsx') +
-      `# Paradigm Conventions
-
-${generateConventions(config)}
-`;
-  }
-
-  /**
-   * Commands reference instructions
-   */
-  private generateCommandsInstructions(): string {
-    // No frontmatter = requires manual selection or reference
-    return `# Paradigm CLI Commands
-
-${generateCommandsReference()}
-`;
-  }
-
-  /**
-   * Agent Hints instructions - when to query CLI
-   */
-  private generateAgentHintsInstructions(): string {
-    // No frontmatter = always available for reference
-    return `# Agent CLI Queries (Token-Efficient)
-
-Instead of reading large context files, query Paradigm CLI on-demand for fresh, precise data.
-
-## When to Query
-
-| Before doing this... | Run this command |
-|---------------------|------------------|
-| Modifying a symbol | \`paradigm ripple #symbol --json\` |
-| Debugging an error | \`paradigm util echo ERROR_CODE --json\` |
-| Starting a session | \`paradigm util thread --json\` |
-| Understanding relationships | \`paradigm util constellation\` |
-| Getting oriented | \`paradigm util beacon --json\` |
-
-## Query Patterns
-
-### Before Changing Code
-
-\`\`\`bash
-# See what depends on what you're changing
-paradigm ripple #checkout --json
-
-# Output includes: upstream deps, downstream effects, flow membership
-\`\`\`
-
-### When Debugging
-
-\`\`\`bash
-# Look up error context
-paradigm util echo AUTH_REQUIRED --json
-
-# Then check ripple effects of the related symbol
-paradigm ripple ^authenticated --json
-\`\`\`
-
-### Starting Work
-
-\`\`\`bash
-# Check previous session context
-paradigm util thread --json
-
-# Quick orientation
-paradigm util beacon --json
-\`\`\`
-
-### Querying Constellation
-
-\`\`\`bash
-# Get specific symbol
-jq '.stars["#checkout"]' .paradigm/constellation.json
-
-# Find what requires a gate
-jq '[.stars | to_entries[] | select(.value.gates[]? == "^authenticated") | .key]' .paradigm/constellation.json
-
-# List all flows
-jq '.orbits | keys' .paradigm/constellation.json
-\`\`\`
-
-## Benefits
-
-- **Fresh data**: Always current, not stale from file generation
-- **Precise**: Only get the data you need
-- **Token-efficient**: ~100 tokens per query vs ~2000 upfront
-`;
-  }
-  /**
-   * Commit conventions instructions
-   */
-  private generateCommitsInstructions(): string {
-    // No frontmatter = always available for reference
-    return `# Paradigm Commit Conventions
-
-${generateCommitConvention()}
-`;
-  }
 }
 
 export const copilotAdapter = new CopilotAdapter();

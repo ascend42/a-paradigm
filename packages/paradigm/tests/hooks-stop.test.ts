@@ -992,3 +992,87 @@ describe('hooks pass by the home folder', () => {
     expect(fs.readdirSync(path.join(home, '.paradigm'))).toEqual(['agents']);
   });
 });
+
+// ---------------------------------------------------------------------------
+// 9.0: Check 7 (lore-required) is scoped to this session.
+// Until 9.0 any lore file under today's UTC date folder satisfied it, whoever
+// wrote it and whenever.
+// ---------------------------------------------------------------------------
+// @covers #stop-hook-9-rules:round-trip seen output
+describe('Check 7 counts only lore this session recorded (9.0)', () => {
+  const SID = 'lore-sid-1';
+  const cleanups: Array<() => void> = [];
+  afterEach(() => { for (const c of cleanups.splice(0)) c(); });
+
+  /** Three changed source files with their .purpose, in a session whose start marker has the given age. */
+  function sessionFixture(startedSecondsAgo: number): { rootDir: string; run: () => ReturnType<typeof parseHookOutput> } {
+    const fx = seedFixture({
+      rosterCompliance: false,
+      purposes: { 'src/.purpose': 'version: 2.0.0\ncomponents:\n  foo:\n    description: bar\n' },
+      sources: { 'src/a.ts': 'export const a = 1;\n', 'src/b.ts': 'export const b = 2;\n', 'src/c.ts': 'export const c = 3;\n' },
+      modified: ['src/a.ts', 'src/b.ts', 'src/c.ts', 'src/.purpose'],
+    });
+    cleanups.push(fx.cleanup);
+    const sessions = path.join(fx.rootDir, '.paradigm', '.sessions');
+    fs.mkdirSync(sessions, { recursive: true });
+    const started = path.join(sessions, `${SID}.started`);
+    fs.writeFileSync(started, '');
+    const at = new Date(Date.now() - startedSecondsAgo * 1000);
+    fs.utimesSync(started, at, at);
+    const run = (): ReturnType<typeof parseHookOutput> => {
+      const script = `set +e\ncd "${fx.rootDir}"\n. "${COMMON_SH}"\necho "===VIOLATION_COUNT==="\necho "$VIOLATION_COUNT"\necho "===VIOLATIONS==="\necho "$VIOLATIONS"\necho "===ADVISORY==="\necho "$ADVISORY"\necho "===HAS_COMPLIANCE_CLAIMANT==="\necho "$HAS_COMPLIANCE_CLAIMANT"\n`;
+      const r = spawnSync('bash', ['-c', script], {
+        env: { PATH: `${fx.binDir}:/usr/bin:/bin`, HOME: childHome(fx.rootDir), CWD: fx.rootDir, MODIFIED: ['src/a.ts', 'src/b.ts', 'src/c.ts', 'src/.purpose'].join('\n'), PM_SID: SID },
+        encoding: 'utf8',
+      });
+      return parseHookOutput(r.stdout);
+    };
+    return { rootDir: fx.rootDir, run };
+  }
+
+  /** A lore entry under today's date folder, with its modification time `secondsAgo` in the past. */
+  function loreEntry(rootDir: string, secondsAgo: number): void {
+    const dir = path.join(rootDir, '.paradigm', 'lore', 'entries', new Date().toISOString().slice(0, 10));
+    fs.mkdirSync(dir, { recursive: true });
+    const file = path.join(dir, 'L-earlier.lore');
+    fs.writeFileSync(file, 'id: L-earlier\ntitle: another session\n');
+    const at = new Date(Date.now() - secondsAgo * 1000);
+    fs.utimesSync(file, at, at);
+  }
+
+  it("an entry another session wrote earlier today does not satisfy it", () => {
+    const fx = sessionFixture(600);
+    loreEntry(fx.rootDir, 3600); // an hour ago, before this session started
+    expect(fx.run().violations).toContain('no lore entry');
+  });
+
+  it('an entry written after this session started satisfies it', () => {
+    const fx = sessionFixture(600);
+    loreEntry(fx.rootDir, 60);
+    expect(fx.run().violations).not.toContain('no lore entry');
+  });
+
+  // @covers #hook-advisory:round-trip seen output
+  it('a missed warn habit left by compliance-check is printed in the advisory (Check 8b)', () => {
+    const fx = sessionFixture(600);
+    loreEntry(fx.rootDir, 60);
+    fs.writeFileSync(path.join(fx.rootDir, '.paradigm', '.habits-warned'), 'Record Lore for Significant Changes: 3 source files modified, no lore entry\n');
+    const out = fx.run();
+    expect(out.advisory).toContain('(warn) Habit(s) not followed:');
+    expect(out.advisory).toContain('Record Lore for Significant Changes: 3 source files modified, no lore entry');
+    expect(out.violations).not.toContain('Record Lore');
+  });
+
+  it('the lore writer\'s marker counts, so an entry kept outside the repo is seen', () => {
+    const fx = sessionFixture(600);
+    fs.writeFileSync(path.join(fx.rootDir, '.paradigm', '.sessions', 'lore-recorded'), '');
+    expect(fx.run().violations).not.toContain('no lore entry');
+    // a marker from before the session does not
+    const old = sessionFixture(600);
+    const marker = path.join(old.rootDir, '.paradigm', '.sessions', 'lore-recorded');
+    fs.writeFileSync(marker, '');
+    const at = new Date(Date.now() - 3600 * 1000);
+    fs.utimesSync(marker, at, at);
+    expect(old.run().violations).toContain('no lore entry');
+  });
+});

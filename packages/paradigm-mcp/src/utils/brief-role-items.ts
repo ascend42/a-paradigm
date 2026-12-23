@@ -4,8 +4,9 @@
  *
  * One small table, read by the brief builder (#brief-start), by the claims
  * check (#receipt-claims, which judges a `done` line by its item's trace
- * type) and by whoever generates the agent definitions. It imports nothing:
- * a definition generator can read it without loading the MCP server.
+ * type) and by whoever generates the agent definitions. It imports only
+ * roster.ts (the roster list, itself import-free): a definition generator can
+ * read it without loading the MCP server.
  *
  * An item is one line a small model can answer with a status word and a piece
  * of evidence. Its id is `c<n>`, unique within the role. Its `trace` says what
@@ -22,6 +23,7 @@
  * builder is not asked for the checks that prove its own work, and the tester
  * is handed obligations, not a list of test targets.
  */
+import { DEFAULT_ROSTER, type RosterAgent } from './roster.js';
 
 export type BriefItemTrace = 'command' | 'file' | 'diff' | 'no-source' | 'purpose' | 'claim';
 
@@ -33,9 +35,9 @@ export interface RoleItem {
   text: string;
 }
 
-/** The six default-roster roles (spec E2). */
-export const BRIEF_ROLES = ['builder', 'tester', 'reviewer', 'security', 'designer', 'architect'] as const;
-export type BriefRole = (typeof BRIEF_ROLES)[number];
+/** The default-roster roles (spec E2): the one list in roster.ts (#default-roster), which imports nothing. */
+export const BRIEF_ROLES = DEFAULT_ROSTER;
+export type BriefRole = RosterAgent;
 
 export const ROLE_ITEMS: Readonly<Record<BriefRole, readonly RoleItem[]>> = Object.freeze({
   builder: [

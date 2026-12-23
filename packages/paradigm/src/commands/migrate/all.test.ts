@@ -352,7 +352,8 @@ describe('--all is a dry run; --all --apply follows the rules for other reposito
     expect((await run({ apply: true, registry: fakeRegistry().map((s) => ({ ...s, apply: async () => ({ status: 'skipped' as const, message: 'x' }) })) })).errors).toBe(0);
   });
 
-  it('runs home steps once, first, and only when applying', async () => {
+  // @covers #migrate-all:round-trip seen file
+  it('never writes the home: its steps are checked and reported with the command that applies them', async () => {
     const order: string[] = [];
     const homeStep: MigrationStep = {
       id: 'fake-home', introducedIn: '9.0.0', scope: 'home', description: 'home', category: 'agent', auto: true,
@@ -369,14 +370,41 @@ describe('--all is a dry run; --all --apply follows the rules for other reposito
       : s));
     project('alpha');
     project('beta');
+    const homeBefore = treeHash(path.join(home, '.paradigm'));
     const dry = await run({ registry });
-    expect(dry.home).toMatchObject({ steps: 1, pending: 1, result: 'would apply 1' });
+    expect(dry.home).toMatchObject({ steps: 1, pending: 1 });
+    expect(dry.home.result).toContain('not applied from --all: 1 pending. Run: paradigm migrate --home');
     expect(order).toEqual([]);
-    expect(fs.existsSync(path.join(home, '.paradigm', 'home-done'))).toBe(false);
 
     const applied = await run({ apply: true, registry });
-    expect(order).toEqual(['home', 'alpha', 'beta']);
-    expect(applied.home.result).toContain('migrated');
-    expect(loadMigrationState(home)?.applied.map((a) => a.id)).toEqual(['fake-home']);
+    // the projects were migrated; the home step never ran and the home holds nothing new
+    expect(order).toEqual(['alpha', 'beta']);
+    expect(applied.home.result).toContain('not applied from --all');
+    expect(applied.home.pending).toBe(1);
+    expect(fs.existsSync(path.join(home, '.paradigm', 'home-done'))).toBe(false);
+    expect(loadMigrationState(home)).toBeNull();
+    expect(treeHash(path.join(home, '.paradigm'))).toEqual(homeBefore);
+  });
+
+  // @covers #migrate-all:round-trip seen file
+  it('a project whose config cannot be read, or whose .paradigm is a link, is skipped and reported; the rest are migrated', async () => {
+    project('alpha');
+    const broken = project('broken');
+    fs.writeFileSync(path.join(broken, '.paradigm', 'config.yaml'), 'version: [unclosed\n  project: {');
+    git(broken, 'commit', '-qam', 'break the config');
+    const listy = project('listy');
+    fs.writeFileSync(path.join(listy, '.paradigm', 'config.yaml'), '- just\n- a list\n');
+    git(listy, 'commit', '-qam', 'not a mapping');
+    project('zeta');
+    const brokenBefore = treeHash(broken);
+    const dry = await run();
+    expect(dry.rows.map((r) => [r.project, r.outcome])).toEqual([['alpha', 'would-apply'], ['broken', 'skipped'], ['listy', 'skipped'], ['zeta', 'would-apply']]);
+    expect(dry.rows[1].result).toMatch(/^skipped: \.paradigm\/config\.yaml could not be read/);
+    expect(dry.rows[2].result).toBe('skipped: .paradigm/config.yaml is not a YAML mapping');
+    const applied = await run({ apply: true });
+    expect(applied.rows.map((r) => [r.project, r.outcome])).toEqual([['alpha', 'migrated'], ['broken', 'skipped'], ['listy', 'skipped'], ['zeta', 'migrated']]);
+    expect(applied.errors).toBe(0);
+    expect(treeHash(broken)).toEqual(brokenBefore);
+    expect(git(broken, 'rev-parse', '--abbrev-ref', 'HEAD')).toBe('main');
   });
 });

@@ -14,6 +14,7 @@ import { fileURLToPath } from 'node:url';
 import type { MigrationState, MigrationStep, MigrationScope, MigrationContext, DetectionResult } from './types.js';
 import { migrations } from './migrations.js';
 import { loadMigrationState as loadSharedState } from '../../../../paradigm-mcp/src/utils/migrate-state.js';
+import { backupOnce } from './safe-fs.js';
 
 const require = createRequire(import.meta.url);
 
@@ -86,23 +87,24 @@ export interface DetectOptions {
   scope?: MigrationScope;
 }
 
-/** `<root>/.paradigm/backups/<cli version>-<timestamp>`: one folder per run, made only when a step backs something up. */
+/** The folder a run's backups go under, relative to the root. It ignores itself in git (#migrate-safe-fs selfIgnore). */
+export const BACKUP_DIR = '.paradigm/migrate-backup';
+
+/** `<root>/.paradigm/migrate-backup/<cli version>-<timestamp>`: one folder per run, made only when a step backs something up. */
 export function backupDirFor(rootDir: string, now: Date = new Date()): string {
-  return path.join(rootDir, '.paradigm', 'backups', `${CLI_VERSION}-${now.toISOString().replace(/[:.]/g, '-')}`);
+  return path.join(rootDir, BACKUP_DIR, `${CLI_VERSION}-${now.toISOString().replace(/[:.]/g, '-')}`);
 }
 
 /**
  * Copy `<root>/<rel>` into the run's backup folder before a step changes it.
- * Returns the backup path, or null when the file does not exist. A step must
- * call this before writing over or removing any file it did not just create.
+ * Returns the backup path, or null when the file does not exist (or is not a
+ * regular file under the root). A step must call this before writing over or
+ * removing any file it did not just create. A backup is never overwritten:
+ * when two steps of one run back up the same file, the first copy (the
+ * original) is the one kept.
  */
 export function backupFile(ctx: MigrationContext, rootDir: string, rel: string): string | null {
-  const src = path.join(rootDir, rel);
-  if (!fs.existsSync(src) || !fs.statSync(src).isFile()) return null;
-  const dest = path.join(ctx.backupDir, rel);
-  fs.mkdirSync(path.dirname(dest), { recursive: true });
-  fs.copyFileSync(src, dest);
-  return dest;
+  return backupOnce(ctx.backupDir, rootDir, rel);
 }
 
 export function contextFor(rootDir: string, scope: MigrationScope, appliedThisRun: string[] = []): MigrationContext {

@@ -339,35 +339,40 @@ describe('loadAllAgentProfiles', () => {
 // ────────────────────────────────────────────────────────
 
 describe('buildProfileEnrichment', () => {
-  it('includes personality section', () => {
+  // @covers #agent-loader:round-trip seen output
+  it('prints no personality, no expertise confidence and no transferable success rate, for any agent (9.0)', () => {
+    const profile = makeProfile({
+      personality: { style: 'opinionated', risk: 'moderate', verbosity: 'thorough' },
+      expertise: [
+        { symbol: '#auth', confidence: 0.95, sessions: 0, lastTouch: '' },
+        { symbol: '#db', confidence: 0.3, sessions: 12, lastTouch: '' },
+      ],
+      transferable: [{ id: 'portal-gate-pattern', description: 'd', successRate: 1, sessions: 0 }] as never,
+    });
+    for (const symbols of [[], ['#auth']]) {
+      const text = buildProfileEnrichment(profile, symbols);
+      for (const gone of ['Agent Identity', '**Style:**', 'opinionated', 'Your Expertise', 'confidence', '#auth', '#db', 'Transferable Patterns', '% success', 'portal-gate-pattern']) {
+        expect(text, gone).not.toContain(gone);
+      }
+    }
+  });
+
+  it('keeps notes and certified skills, and says so when the profile failed its integrity check', () => {
     const profile = makeProfile();
-    const text = buildProfileEnrichment(profile, []);
-    expect(text).toContain('Agent Identity');
-    expect(text).toContain('deliberate');
-  });
-
-  it('includes relevant expertise', () => {
-    const profile = makeProfile({
-      expertise: [
-        { symbol: '#auth', confidence: 0.9, sessions: 5, lastTouch: '' },
-        { symbol: '#db', confidence: 0.3, sessions: 1, lastTouch: '' },
-      ],
-    });
-    const text = buildProfileEnrichment(profile, ['#auth']);
-    expect(text).toContain('#auth');
-    expect(text).not.toContain('#db');
-  });
-
-  it('includes all expertise when relevantSymbols is empty', () => {
-    const profile = makeProfile({
-      expertise: [
-        { symbol: '#auth', confidence: 0.9, sessions: 5, lastTouch: '' },
-        { symbol: '#db', confidence: 0.3, sessions: 1, lastTouch: '' },
-      ],
-    });
-    const text = buildProfileEnrichment(profile, []);
-    expect(text).toContain('#auth');
-    expect(text).toContain('#db');
+    const text = buildProfileEnrichment(
+      profile,
+      [],
+      [{ context: 'JWT auth pattern', snippet: 'verify before decode', concepts: ['auth'] }],
+      undefined,
+      undefined,
+      [{ name: 'gate-audit', role: 'checklist', trust: 'certified', status: 'ok', steward: 'security', description: 'Audit gates', path: 'skills/gate-audit/SKILL.md' }] as never,
+    );
+    expect(text).toContain('Relevant Notebook Entries');
+    expect(text).toContain('JWT auth pattern');
+    expect(text).toContain('## Your Skills');
+    expect(text).toContain('gate-audit');
+    (profile as unknown as Record<string, unknown>).__integrityStatus = 'invalid';
+    expect(buildProfileEnrichment(profile, [])).toContain('failed integrity verification');
   });
 
   it('includes notebook entries when provided', () => {
@@ -429,16 +434,10 @@ describe('normalizeAgentProfile', () => {
     fs.writeFileSync(path.join(tmpDir, '.paradigm', 'agents', 'legacy-agent.agent'), content, 'utf-8');
     const loaded = loadAgentProfile(tmpDir, 'legacy-agent');
     expect(loaded).not.toBeNull();
+    expect((loaded!.transferable[0] as { id?: string }).id).toBe('legacy-pattern');
     const text = buildProfileEnrichment(loaded!, []);
-    expect(text).toContain('legacy-pattern: 100% success');
     expect(text).not.toContain('undefined');
-    expect(text).not.toContain('learned in');
-  });
-
-  it('renders a non-canonical personality style verbatim', () => {
-    const profile = makeProfile({ personality: { style: 'opinionated', risk: 'moderate', verbosity: 'thorough' } });
-    const text = buildProfileEnrichment(profile, []);
-    expect(text).toContain('**Style:** opinionated');
+    expect(text).not.toContain('% success'); // 9.0: a pattern's self-declared success rate is not printed
   });
 
   it('does not disturb integrityHash verification', () => {

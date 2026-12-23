@@ -152,11 +152,6 @@ export async function handleNavigateTool(
       const { skip: _skip, ...concise } = byPath;
       text = JSON.stringify(concise, null, 2);
     }
-    try {
-      fs.writeFileSync(path.join(ctx.rootDir, '.paradigm', '.nav-called'), new Date().toISOString(), 'utf8');
-    } catch {
-      // advisory sentinel, as below
-    }
     return { handled: true, text };
   }
 
@@ -263,15 +258,6 @@ export async function handleNavigateTool(
     } catch {
       // Fall through with full text if parse fails
     }
-  }
-
-  // Write session sentinel so the PreToolUse navigate-remind hook stays silent
-  // after navigate has been called at least once this session.
-  try {
-    const sentinelPath = path.join(ctx.rootDir, '.paradigm', '.nav-called');
-    fs.writeFileSync(sentinelPath, new Date().toISOString(), 'utf8');
-  } catch {
-    // Non-fatal — sentinel is advisory only
   }
 
   return {

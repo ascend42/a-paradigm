@@ -173,13 +173,30 @@ components:
       - symphony
       - networking
   agent-loader:
-    description: "CRUD for .agent identity files — load/save profiles, expertise queries, auto-update from lore, merge with agents.yaml, sync from lore history, permission checking (path/tool), integrity hash computation/verification, integrity status at load time, prompt sanitization, permission constraint extraction, permission enforcement facade. v7.9.1 normalizeAgentProfile runs after every profile yaml.load — legacy transferable[].pattern becomes id (explicit id wins; pattern removed; migrated to id on next save), no other defaults injected (learnedIn/appliedIn stay optional; enrichment omits learned-in when absent); never touches id/role/permissions so integrityHash is unaffected. Skills Phase 1 (v7.10.0): buildProfileEnrichment takes a 6th optional skills?: SkillSummary[] (stays pure; callers resolve via #skill-loader resolveAgentSkills) and renders a '## Your Skills' section after Transferable Patterns — certified+ok for every agent, non-certified only to the steward (labelled), stale/invalid omitted; AgentProfile.skills is excluded from integrityHash"
+    description: "9.0: buildProfileEnrichment prints no personality, no expertise confidence and no transferable success rate for any agent (self-minted evidence, spec L4); it keeps notebook notes, certified skills, recent work, attention, collaboration and the ambient sections. updateExpertiseFromLore, updateExpertiseFromAssessment and syncExpertiseFromLore are removed, with the two calls in tools/lore.ts, so nothing writes expertise or contexts into a profile. Before 9.0: CRUD for .agent identity files — load/save profiles, expertise queries, merge with agents.yaml, permission checking (path/tool), integrity hash computation/verification, integrity status at load time, prompt sanitization, permission constraint extraction, permission enforcement facade. v7.9.1 normalizeAgentProfile runs after every profile yaml.load — legacy transferable[].pattern becomes id (explicit id wins; pattern removed; migrated to id on next save), no other defaults injected (learnedIn/appliedIn stay optional; enrichment omits learned-in when absent); never touches id/role/permissions so integrityHash is unaffected. Skills Phase 1 (v7.10.0): buildProfileEnrichment takes a 6th optional skills?: SkillSummary[] (stays pure; callers resolve via #skill-loader resolveAgentSkills) and renders a '## Your Skills' section after Transferable Patterns — certified+ok for every agent, non-certified only to the steward (labelled), stale/invalid omitted; AgentProfile.skills is excluded from integrityHash"
     type: loader
+    path: agent-loader.ts
+    traps:
+      - 'Do not print a number an agent gave itself (a confidence, a success rate, a session count it raised by recording lore) into a prompt. A note with its provenance, a certified skill and a permission constraint are what something else stands behind.'
+    checks:
+      - 'cd packages/paradigm-mcp && npx vitest run src/utils/agent-loader.test.ts'
     tags:
       - feature
       - agent-identity
       - permissions
       - security
+  default-roster:
+    description: "roster.ts: the one list of the default roster (spec E2, L9): builder, tester, reviewer, security, designer, architect. note-triggers.ts re-exports DEFAULT_ROSTER, brief-role-items.ts BRIEF_ROLES is the same object, packages/paradigm/scripts/generate-agents.mjs parses the array literal, and the CLI reads it for what `paradigm shift` and `paradigm agent roster init` write (core/project-type.ts ROSTER_SUGGESTIONS, every project type), shift's core agent set, the default agents manifest and model recommendations (commands/team/types.ts) and `paradigm team models`. tierFloorOf(raw) reads `tier.floor` from a definition or a raw profile; a role's model floor is written only in its definition, and tools/orchestration.ts agentTier, core/agent-prompts.ts getDefaultModel and DEFAULT_AGENTS[].defaultModel all read it there. Until 9.0 the roster was three arrays held equal by a test, the tiers a 68-row table (AGENT_TIERS) and two DEFAULT_MODELS tables that disagreed with the templates (architect and security: opus in the tables, floor sonnet in the definitions). Every other agent is on the bench: installable on request, handed nothing until activated; each bundled template carries its own tier floor."
+    type: utility
+    path: roster.ts
+    traps:
+      - 'Keep DEFAULT_ROSTER one line of single-quoted ids: generate-agents.mjs reads it with a regular expression and fails on any other shape.'
+      - 'A second array of the six, or a table of agent names to models, anywhere else is the fault this file removed. roster.test.ts scans the files that used to hold one.'
+      - 'roster.ts imports nothing: a hook-time command and the generator load it alone.'
+    checks:
+      - 'cd packages/paradigm-mcp && npx vitest run src/utils/roster.test.ts src/utils/agent-definition.test.ts'
+      - 'cd packages/paradigm && npx vitest run src/core/default-roster.test.ts && node scripts/generate-agents.mjs --check'
+    tags: [feature, agent-identity, orchestration]
   agent-registry:
     description: 'v7.9.1 (TD-2026-09-26-846) resolveDispatchableAgents(rootDir, opts?) — roster.yaml + loaded .agent profiles are authoritative for dispatch; .paradigm/agents.yaml is an optional overlay (role/focus/triggers/handoff_to/defaultModel/context/protocol override profile-derived values) and emits a one-time deprecation warning. Candidates = roster ids, else union(profile ids, agents.yaml ids). Benched profiles and roster members with neither profile nor agents.yaml entry are REPORTED as undispatchable, never dropped. Profile-derived definition: role = agents.yaml › the role''s 9.0 definition body (#shipped-agents roleBodyFor, for the default six or a profile with a `purpose`) › profile.role; focus.reads = attention.paths; triggers = attention.concepts (keyword) + attention.symbols (symbol), tagged derived: true; handoff_to = partners › collaboration.with. Returns the parsed agents.yaml (manifest) for reuse and the orchestration block (default_mode, budget). Never deletes agents.yaml.'
     type: loader
@@ -374,7 +391,7 @@ components:
       - tool-loading
       - mcp
   compliance-checker:
-    description: Shared compliance checking logic — purpose coverage, portal gates, aspect anchors, code quality
+    description: Shared compliance checking logic (checkSpecCompliance, extractDeclaredGateNames) for purpose coverage, portal gates and aspect anchors. 9.0 removed checkCodeQuality (eval, secret and console.log line matching), which only its own test called.
     type: service
     tags:
       - feature
@@ -386,27 +403,6 @@ components:
     tags:
       - feature
       - docs
-  graduation-types:
-    description: Type definitions for the automation tier graduation system — GraduationState, GraduationConfig, GraduationTier, NON_GRADUATABLE_CHECK_TYPES
-    type: types
-    tags:
-      - feature
-      - graduation
-      - automation
-  graduation-store:
-    description: YAML read/write for .paradigm/graduation.yaml — state accessors, mutations, 30s cache
-    type: store
-    tags:
-      - feature
-      - graduation
-      - persistence
-  graduation-engine:
-    description: Core graduation logic — eligibility checking against practice events, graduate/demote actions, failure tracking
-    type: engine
-    tags:
-      - feature
-      - graduation
-      - automation
   aspect-fingerprint:
     description: 'Phase 3 content fingerprint search — Levenshtein distance, sliding window, structural hashing, cross-file search for relocated anchors. detectFileRename runs git log through #safe-git (argv, no shell), because the anchor path comes from a .purpose file.'
     type: engine
@@ -600,6 +596,7 @@ components:
     file: packages/paradigm-mcp/src/utils/learning-stores.ts
     traps:
       - "9.0 note artifacts: note-deliveries (machine; written by the hooks at hand-over, with the session id), note-stats (machine; the reducer's derived JSON file) and upkeep-queue (user, per repo; proposals and rulings). The compiled note index is not an artifact: it is a folder under machineHomeFor(root), found by #note-index."
+      - "9.0 artifacts `lore` (repo by default; its user home is the private lore of #lore-home) and `refactor-runs` (user; the closed run records of `paradigm refactor`). Lore's repo home is written by the lore loaders directly, as before; only the private home goes through pathFor."
       - "9.0 artifacts: agent-runs (machine), note-use and flags (user). agent-runs holds the host session id and is the only one of the three that may; do not give it a repo or user default. note-use and flags default to the user home so a hook never dirties the tree when an agent returns."
   repo-id:
     description: 'repoIdOf(root): the id per-repo user and machine learning stores are keyed by (S2). .gnomon/project.yaml repoId (root, else the main checkout), else path: + 16 hex of sha256 of the realpath of the MAIN CHECKOUT (git rev-parse --path-format=absolute --git-common-dir, relative form for git < 2.31) plus the root''s prefix, so every linked worktree shares its main checkout''s id and a subfolder project keeps its own. Never the root commit (template repos and forks share one). For a plain checkout it equals gnomon''s repoIdOf (parity test in scoped-learning.test.ts); gnomon does not resolve worktrees yet. repoIdSegment makes it one filesystem-safe segment prefixed h- (hash) or g- (gnomon). mainCheckoutPathOf is cached per root for the process.'
@@ -608,6 +605,27 @@ components:
       - learning
       - scoped-learning
     file: packages/paradigm-mcp/src/utils/repo-id.ts
+  lore-home:
+    description: "Where a lore entry lives (9.0). repo is <root>/.paradigm/lore/ as before; private is the same layout in the user home, per repository (learning artifact `lore`, pathFor('lore', 'user', root)). resolveLoreHome: the caller's home, else config lore.default_home (repo | private), else repo. recordPrivateLoreEntry writes the entry with `home: private` in its file and touches nothing in the repository (no timeline rebuild). loadPrivateLoreEntries and mergeLoreByHome give readers one list, each entry labelled with the home it was READ from; privateLoreEntryPath lets update, review, assess and delete find a private entry where it lives; privateLoreIds reserves private ids so the two homes never share one. isRepoLorePath and isPrivateLoreText are what #learning-commit-guard refuses a staged private entry with. Both lore implementations (lore-loader.ts here and the CLI's core/lore/storage.ts) call these and build no private path themselves."
+    type: utility
+    path: lore-home.ts
+    tags: [lore, scoped-learning, privacy]
+    traps:
+      - "privateLoreDir asserts the folder is NOT under the repository root on every call, also for a root with no repo home (pathFor skips its guard there). A learning home pointed inside the project must make a private record fail, never land in the tree."
+      - "A private record must copy nothing into the repository: the lore tool returns before stream routing (work log, journal, decision), the protocol suggestion and the expertise update when the home is private. Add nothing after recordLoreEntry in that branch."
+      - "The label a reader shows is the place the file was read from, never the `home` key in it. The key exists so a private entry copied into the repository by hand is recognised and refused at commit."
+      - "The shipped default is repo, so an upgrade changes where nothing is written. Do not change the default here; a project sets lore.default_home."
+      - "Every record, in either home, must end with touchLoreRecorded(root): the Stop hook's lore check (paradigm-common.sh, Check 7) is session-scoped and reads .paradigm/.sessions/lore-recorded. Without the touch a private entry is not seen and a lore-required: block project is blocked for an entry that exists. The marker holds a time and nothing of the entry."
+    checks:
+      - cd packages/paradigm-mcp && npx vitest run src/utils/lore-home.test.ts
+      - cd packages/paradigm && npx vitest run tests/learning-guard.test.ts src/commands/refactor/run.test.ts
+    situations:
+      - id: private-never-in-repo
+        when: "A lore entry is recorded with home private (by the tool, the CLI or paradigm refactor close) in a git repository."
+        expect:
+          - { medium: file, text: "The entry file is under the user home for that repository; no file under the repository root holds any of its text, and .paradigm/lore/ is not created or changed." }
+          - { medium: record, text: "Readers list it labelled private; a copy of it staged under .paradigm/lore/ is refused by the pre-commit guard with rule private-lore." }
+        source: assumed
   learning-commit-guard:
     description: 'Scoped learning S2 pre-commit guard (learning-commit-guard.ts, schema learning-guard:v3), shaped like warpline stake-guard. Scope: learning stores only, from the registry (listLearningStores pipeline/knowledge rows, project scope, minus decisions, protocols, skills and the event stream) plus agent-state/ and learned/; never decisions, lore, specs, docs, config, remediations, research, graphs or indexes. Only added content is judged: JSONL added lines (git diff --cached -U0), YAML/JSON new files or entries not in HEAD. Rules: home-not-repo (home user/machine), machine-path (this machine''s own home, learning home and state dir only) and, with learning.visibility public (default), human-feedback-public: S3 keys it on an added entry tagged human-taught with home_source inferred (repo notebooks never carry the journal trigger), refused with "confirm this lesson belongs to the repo (paradigm teach --home repo)"; explicit entries pass. PARADIGM_OVERRIDE=learning-guard is the logged escape.'
     type: utility
@@ -615,6 +633,8 @@ components:
       - scoped-learning
       - guard
     file: packages/paradigm-mcp/src/utils/learning-commit-guard.ts
+    traps:
+      - "Schema learning-guard:v5 (9.0): a lore entry file under .paradigm/lore/ is read for ONE rule, private-lore (its text says home: private, user or machine). Lore is otherwise still out of scope: its paths and other fields are never judged, so do not route a lore file into checkObject."
   teach-home:
     description: 'Scoped learning S3 (teach-home.ts). inferTeachHome(text) reads a lesson''s home from the human''s words: location words name it explicitly ("for this repo" / "in this project" -> repo; "for me" / "everywhere" / "every project" -> user); a named repo symbol (# $ ^ ! ~) or repo path alone only infers repo; bare "here" and "always" are ignored; words on both sides or none give null. resolveJournalHome gives the home and home_source, or { ask: "This repo or just you?" } when the words do not settle it OR when only an inferred repo home is left in a public repo (visibility unset = public), so teach never causes a commit-time refusal; the guard then catches only entries that never went through teach. teachConfirmationLine always names the home picked. Used by paradigm_journal record (args home, home_source, taught_text); promotion copies home_source to the notebook entry, and a class sign-off (paradigm_classroom promote home / homeConfirmed) records explicit.'
     type: utility

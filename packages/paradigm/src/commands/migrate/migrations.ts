@@ -11,6 +11,7 @@ import * as yaml from 'js-yaml';
 import { createHash } from 'node:crypto';
 import type { MigrationStep } from './types.js';
 import { backupFile, getTemplatesDir } from './detector.js';
+import { v9Steps } from './v9-steps.js';
 import { DESCRIPTION_OVER_SIZE, WORK_MAP_WORKLIST, descriptionOverSizeItems, workMapWorklistItems } from '../../../../paradigm-mcp/src/utils/migrate-state.js';
 
 // ─── Helpers ────────────────────────────────────────────────────────
@@ -619,6 +620,17 @@ async function runHookInstall(rootDir: string, dryRun: boolean, created = false)
   return plan.changed;
 }
 
+/** What the installer says is out of date in this project's Claude Code hook entries, one line each. Read-only. */
+async function staleHookEntries(rootDir: string): Promise<string[]> {
+  try {
+    const { claudeHookMigrationState } = await import('../hooks/index.js');
+    const state = claudeHookMigrationState(rootDir) as unknown as Record<string, boolean>;
+    return Object.keys(state).filter((k) => state[k] === true).sort().map((k) => `installer state: ${k}${k === 'teamGateForeign' ? ' (a hook Paradigm did not write: left alone)' : ''}`);
+  } catch {
+    return [];
+  }
+}
+
 const refreshHooks: MigrationStep = {
   id: 'refresh-hooks',
   introducedIn: 'evergreen',
@@ -633,9 +645,11 @@ const refreshHooks: MigrationStep = {
         return { needed: false, reason: 'No Paradigm hooks in this project: it was created without them (`paradigm hooks install` adds them)' };
       }
       const changed = await runHookInstall(rootDir, true, created);
+      // The installer's own account of what predates the current channels (#hooks-install claudeHookMigrationState).
+      const stale = await staleHookEntries(rootDir);
       return changed.length > 0
-        ? { needed: true, reason: `${changed.length} hook file(s) out of date`, details: changed }
-        : { needed: false, reason: 'Hooks are current' };
+        ? { needed: true, reason: `${changed.length} hook file(s) out of date`, details: [...changed, ...stale] }
+        : { needed: false, reason: 'Hooks are current', ...(stale.length ? { details: stale } : {}) };
     } catch (err) {
       return { needed: false, reason: `Hooks not checked: ${(err as Error).message}` };
     }
@@ -718,7 +732,8 @@ const instructionFiles: MigrationStep = {
 };
 
 // `.brief/index` (9.0) is the compiled brief index the Read hook looks briefs up in.
-const GENERATED_INDEX_FILES = ['scan-index.json', 'navigator.yaml', 'import-edges.json', '.brief/index'];
+// `map.json` (9.0, #work-map) is the two-way map between symbols and checks: a project without one gets it built here.
+const GENERATED_INDEX_FILES = ['scan-index.json', 'navigator.yaml', 'import-edges.json', 'map.json', '.brief/index'];
 
 const reindexStep: MigrationStep = {
   id: 'reindex',
@@ -910,6 +925,9 @@ export const migrations: MigrationStep[] = [
 
   // 7.15.2
   loreLegacyEntries,
+
+  // 9.0.0 (#migrate-v9-steps): config, agents, notebooks, habits, protocols; home and project scope
+  ...v9Steps,
 
   // Evergreen
   legacyToolNames,

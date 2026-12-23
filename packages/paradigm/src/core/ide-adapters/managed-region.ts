@@ -106,6 +106,10 @@ const GENERATED_LINE_RES: readonly RegExp[] = [
   /^\| `paradigm [^`]*` \|/,
   /^(`{3,}|~{3,})[\w-]*$/,
   /^(-{3,}|\*{3,}|_{3,})$/,
+  // 8.x lines whose text varied by project state (the trailer's counts, the enforcement level and its Stop row)
+  /^- \*\*(Symbols indexed|Generated):\*\* /,
+  /^Enforcement level: `/,
+  /^\| \*\*Stop\*\* \| /,
 ];
 
 /**

@@ -45,7 +45,7 @@ When your team is comfortable with Paradigm, upgrade to balanced. This is where 
 
 - **Blocks on:** `purpose-coverage` (must have purpose files), `habits-blocking` (must follow habits)
 - **Warns on:** `purpose-exists`, `portal-gates`, `aspect-anchors`, `purpose-freshness`, `lore-required`, `purpose-required-patterns`, `drift-detection`, `portal-compliance`, `orchestration-required`
-- **Off:** `aspect-advisory`, `graduation-tracking`
+- **Off:** `aspect-advisory`
 
 Balanced catches problems early without being oppressive. The stop hook blocks on missing purpose files but lets you work freely otherwise.
 
@@ -54,7 +54,7 @@ Balanced catches problems early without being oppressive. The stop hook blocks o
 Healthcare, finance, legal — domains where compliance is not optional. Strict blocks on nearly everything:
 
 - **Blocks on:** `purpose-coverage`, `purpose-exists`, `portal-gates`, `aspect-anchors`, `lore-required`, `habits-blocking`, `purpose-required-patterns`, `drift-detection`, `portal-compliance`, `orchestration-required`
-- **Warns on:** `purpose-freshness`, `aspect-advisory`, `graduation-tracking`
+- **Warns on:** `purpose-freshness`, `aspect-advisory`
 
 With strict enforcement, you cannot commit without purpose files, portal gates, lore records, and passing drift checks. This ensures every change is documented and traceable.
 
@@ -94,7 +94,6 @@ Per-check overrides take precedence over the preset. This lets you start with a 
 | `purpose-required-patterns` | Required patterns (flows, gates) are present |
 | `drift-detection` | Aspect anchor code has not drifted |
 | `portal-compliance` | Portal.yaml matches actual route definitions |
-| `graduation-tracking` | Habits are graduating through automation tiers |
 | `orchestration-required` | Complex tasks use multi-agent orchestration |
 
 ## Progression Strategy

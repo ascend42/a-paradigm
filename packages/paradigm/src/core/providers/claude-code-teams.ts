@@ -26,18 +26,7 @@ import {
   MODEL_PRICING, AGENT_MODELS, ModelPrice,
 } from '../agent-provider.js';
 import { AgentDefinition } from '../../commands/team/types.js';
-
-// ============================================================================
-// Constants
-// ============================================================================
-
-const DEFAULT_MODELS: Record<string, AgentModel> = {
-  architect: 'opus',
-  security: 'opus',
-  reviewer: 'sonnet',
-  builder: 'haiku',
-  tester: 'haiku',
-};
+import { getDefaultModel } from '../agent-prompts.js';
 
 // ============================================================================
 // Claude Code Agent Teams Provider
@@ -111,7 +100,7 @@ export class ClaudeCodeTeamsProvider implements AgentProvider {
 
     // Build the teammate prompt
     const teammatePrompt = this.buildTeammatePrompt(agent, options);
-    const model = options.model || DEFAULT_MODELS[agent.name] || 'sonnet';
+    const model = options.model || getDefaultModel(agent.name) || 'sonnet';
 
     // Create task file for the teammate
     const taskContent = {

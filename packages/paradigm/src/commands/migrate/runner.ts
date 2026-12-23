@@ -28,7 +28,8 @@ import type {
   StoredWorklistItem,
   WorklistItem,
 } from './types.js';
-import { CLI_PACKAGE_JSON, CLI_VERSION, backupDirFor, homeRoot, loadMigrationState, stepsFor } from './detector.js';
+import { BACKUP_DIR, CLI_PACKAGE_JSON, CLI_VERSION, backupDirFor, homeRoot, loadMigrationState, stepsFor } from './detector.js';
+import { paradigmDirProblem } from './safe-fs.js';
 import { countByKind, derivedItems, liveStoredItems, mergeEmitted } from './worklist.js';
 import { isManagedIgnore } from '../../core/session-markers-gitignore.js';
 import { storedWorklist, writeMigrateStatusCache } from '../../../../paradigm-mcp/src/utils/migrate-state.js';
@@ -96,7 +97,8 @@ async function muted<T>(verbose: boolean, fn: () => Promise<T>): Promise<T> {
 
 // ─── What changed on disk ───────────────────────────────────────────
 
-const SKIP_DIRS = new Set(['node_modules', 'backups', '.sessions', 'worktrees', 'sentinel', '.git']);
+// `migrate-backup` and `refactor` ignore themselves in git: a backup and the refactor report are never "files changed".
+const SKIP_DIRS = new Set(['node_modules', 'backups', 'migrate-backup', 'refactor', '.brief', '.sessions', 'worktrees', 'sentinel', '.git']);
 const PROJECT_WATCH = ['.paradigm', '.claude', '.cursor', '.github'];
 const HOME_WATCH = ['.paradigm/agents', '.paradigm/notebooks', '.paradigm/protocols', '.paradigm/habits'];
 
@@ -152,7 +154,7 @@ function diffSnapshots(before: Map<string, string>, after: Map<string, string>):
 }
 
 function listBackups(rootDir: string): string[] {
-  try { return fs.readdirSync(path.join(rootDir, '.paradigm', 'backups')).sort(); } catch { return []; }
+  try { return fs.readdirSync(path.join(rootDir, BACKUP_DIR)).filter((n) => n !== '.gitignore').sort(); } catch { return []; }
 }
 
 function unique(list: string[]): string[] {
@@ -168,6 +170,19 @@ function unique(list: string[]): string[] {
  */
 export async function migrateRoot(rootDir: string, options: RunOptions = {}): Promise<MigrateResult> {
   const scope: MigrationScope = options.scope ?? 'project';
+  // A `.paradigm` that is a symbolic link, or resolves outside the root, is not
+  // migrated and not read: every write would land somewhere the caller did not name.
+  const problem = paradigmDirProblem(rootDir);
+  if (problem) {
+    return {
+      report: {
+        root: rootDir, scope, dryRun: true, configVersion: 'unknown', cliVersion: CLI_VERSION, migratedWith: null, pending: 0, steps: [],
+        filesChanged: [], filesLeft: [], backups: [], worklist: { total: 0, byKind: {}, stored: 0, derived: 0 }, homePending: 0,
+        refused: problem, errors: 0, upToDate: false,
+      },
+      worklist: [],
+    };
+  }
   const steps = stepsFor(scope, options.registry);
   const applying = options.apply === true && !options.dryRun && !options.status && !options.refreshStatus;
   const verbose = options.verbose === true && !options.json;
@@ -314,7 +329,7 @@ export async function migrateRoot(rootDir: string, options: RunOptions = {}): Pr
     const onDisk = diffSnapshots(before, snapshot(rootDir, scope));
     // Steps also report what the snapshot cannot see (git hooks live in .git/).
     filesChanged = unique([...onDisk, ...stepFiles.filter((f) => f.startsWith('git hook ') || f.includes(' (untracked'))]);
-    backups = listBackups(rootDir).filter((b) => !backupsBefore.includes(b)).map((b) => `.paradigm/backups/${b}`);
+    backups = listBackups(rootDir).filter((b) => !backupsBefore.includes(b)).map((b) => `${BACKUP_DIR}/${b}`);
   } else {
     filesChanged = unique([...stepFiles, ...(stateChanges ? ['.paradigm/migrate.yaml'] : [])]);
   }

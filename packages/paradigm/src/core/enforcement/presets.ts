@@ -28,7 +28,6 @@ const STRICT: Record<CheckId, CheckSeverity> = {
   'purpose-required-patterns': 'block',
   'drift-detection':           'block',
   'portal-compliance':         'block',
-  'graduation-tracking':       'warn',
   'orchestration-required':    'block',
   'receipt-claims':            'block',
 };
@@ -45,7 +44,6 @@ const BALANCED: Record<CheckId, CheckSeverity> = {
   'purpose-required-patterns': 'warn',
   'drift-detection':           'warn',
   'portal-compliance':         'warn',
-  'graduation-tracking':       'off',
   'orchestration-required':    'warn',
   'receipt-claims':            'block',
 };
@@ -62,7 +60,6 @@ const MINIMAL: Record<CheckId, CheckSeverity> = {
   'purpose-required-patterns': 'off',
   'drift-detection':           'off',
   'portal-compliance':         'off',
-  'graduation-tracking':       'off',
   'orchestration-required':    'off',
   'receipt-claims':            'off',
 };
@@ -79,7 +76,6 @@ const NONE: Record<CheckId, CheckSeverity> = {
   'purpose-required-patterns': 'off',
   'drift-detection':           'off',
   'portal-compliance':         'off',
-  'graduation-tracking':       'off',
   'orchestration-required':    'off',
   'receipt-claims':            'off',
 };

@@ -8,7 +8,6 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import { syncCommand } from './sync.js';
-import { ClaudeAdapter } from '../core/ide-adapters/claude.js';
 import { WARPLINE_BLOCK_BEGIN, WARPLINE_BLOCK_END } from '../core/ide-adapters/types.js';
 import { measureAlwaysOn } from '../core/always-on-budget.js';
 import { createTempProject } from '../test-utils.js';
@@ -95,7 +94,6 @@ describe('sync with Warpline', () => {
     const doc = read('CLAUDE.md');
     expect(doc).toContain(custom);
     expect(doc.split(WARPLINE_BLOCK_BEGIN)).toHaveLength(2);
-    expect(ClaudeAdapter.headOf(doc)).toContain(custom);
   });
 
   it('(4) removing .warpline drops the block and deletes the Cursor rule on the next sync', async () => {
@@ -136,13 +134,13 @@ describe('sync with Warpline', () => {
     expect(budget.census.some((e) => e.label === 'AGENTS.md Warpline block (Warpline-owned)')).toBe(true);
   });
 
-  it('two syncs give byte-identical CLAUDE.md heads with the block (#cache-aligner)', async () => {
+  it('two syncs give a byte-identical CLAUDE.md with the block (#cache-aligner)', async () => {
     fs.mkdirSync(path.join(rootDir, '.warpline'));
     fs.mkdirSync(path.join(rootDir, '.git'));
     await syncCommand('claude', { mcp: false, quiet: true });
-    const first = ClaudeAdapter.headOf(read('CLAUDE.md'));
+    const first = read('CLAUDE.md');
     await syncCommand('claude', { mcp: false, quiet: true, force: true });
     expect(first).toContain(WARPLINE_BLOCK_BEGIN);
-    expect(ClaudeAdapter.headOf(read('CLAUDE.md'))).toBe(first);
+    expect(read('CLAUDE.md')).toBe(first);
   });
 });

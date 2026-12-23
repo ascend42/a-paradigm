@@ -49,12 +49,12 @@ export const READ_ONLY_COMMANDS: readonly string[] = Object.freeze([
 
 /**
  * Commands that are read-only for SOME invocations, decided by their words.
- * `refactor` reads only at depth `quick` (the word, `--quick` or `--plan`);
- * its other depths will write. Each rule is proven by the same test, with a
- * case per read-only form.
+ * `refactor` reads only at depth `quick` (the word, `--quick` or `--plan`)
+ * and for the word `status`; its other depths and words write. Each rule is
+ * proven by the same test, with a case per read-only form.
  */
 export const READ_ONLY_WHEN: Readonly<Record<string, (args: readonly string[], opts: Readonly<Record<string, unknown>>) => boolean>> = Object.freeze({
-  refactor: (args, opts) => opts.quick === true || opts.plan === true || args.some((a) => typeof a === 'string' && a.toLowerCase() === 'quick'),
+  refactor: (args, opts) => opts.quick === true || opts.plan === true || args.some((a) => typeof a === 'string' && (a.toLowerCase() === 'quick' || a.toLowerCase() === 'status')),
 });
 
 const READ_ONLY = new Set(READ_ONLY_COMMANDS);

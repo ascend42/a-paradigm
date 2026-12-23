@@ -51,7 +51,8 @@ export async function loreListCommand(options: Record<string, unknown>): Promise
       : chalk.gray('·');
     const reviewStr = entry.review ? chalk.yellow('★'.repeat(entry.review.quality) + '☆'.repeat(5 - entry.review.quality)) : '';
 
-    console.log(`  ${chalk.gray(entry.id)} ${colorFn(entryType.padEnd(14))} ${verifyIcon} ${chalk.white(entry.title)}`);
+    const homeMark = entry.home === 'private' ? chalk.magenta(' [private]') : '';
+    console.log(`  ${chalk.gray(entry.id)} ${colorFn(entryType.padEnd(14))} ${verifyIcon} ${chalk.white(entry.title)}${homeMark}`);
     console.log(`  ${chalk.gray(dateStr + ' ' + timeStr)}  ${authorIcon} ${chalk.gray(entry.author)}  ${(entry.symbols_touched || []).map(s => chalk.cyan(s)).join(' ')} ${reviewStr}`);
     console.log();
   }

@@ -21,7 +21,6 @@ const {
   agentListCommand,
   agentShowCommand,
   agentCreateCommand,
-  agentSyncCommand,
   agentRosterCommand,
   agentBenchCommand,
   agentActivateCommand,
@@ -185,73 +184,6 @@ describe('agent show', () => {
     logSpy.mockClear();
     await agentShowCommand('builder');
     expect(out()).toContain('No expertise recorded');
-  });
-});
-
-describe('agent sync', () => {
-  it('errors when the project has no lore', async () => {
-    await agentSyncCommand('builder');
-    expect(out()).toContain('No lore directory found');
-    expect(fs.existsSync(projectAgent('builder'))).toBe(false);
-  });
-
-  it('dry run on a missing agent writes nothing', async () => {
-    writeLore('2026-01-01', 'a.yaml', { symbols_touched: ['#a'] });
-    await agentSyncCommand('builder', { dryRun: true });
-    expect(out()).toContain('Would create');
-    expect(fs.existsSync(projectAgent('builder'))).toBe(false);
-  });
-
-  it('builds expertise from lore, blending confidence on repeat symbols', async () => {
-    writeLore('2026-01-01', 'a.yaml', { symbols_touched: ['#a', '#b'], confidence: 0.8, timestamp: '2026-01-01T10:00:00Z' });
-    writeLore('2026-01-02', 'b.yml', { symbols_touched: ['#a'], confidence: 0.4 });
-    writeLore('2026-01-02', 'empty.yaml', { symbols_touched: [] });
-    writeLore('2026-01-03', 'bad.yaml', { title: 'no symbols' });
-    fs.writeFileSync(path.join(root, '.paradigm', 'lore', 'entries', 'stray.yaml'), 'ignored: true');
-
-    await agentCreateCommand('builder');
-    await agentSyncCommand('builder', { json: true });
-    const res = lastJson();
-    expect(res).toMatchObject({ agentId: 'builder', entriesProcessed: 2, symbolsUpdated: 2, dryRun: false });
-
-    const p = readAgent(projectAgent('builder'));
-    const a = p.expertise.find((e: any) => e.symbol === '#a');
-    expect(a.sessions).toBe(2);
-    expect(a.confidence).toBeCloseTo(0.7 * 0.8 + 0.3 * 0.4);
-    expect(a.lastTouch).toBe('2026-01-02'); // falls back to the day directory
-    expect(p.expertise.find((e: any) => e.symbol === '#b').confidence).toBe(0.8);
-  });
-
-  it('auto-creates a missing agent and --dry-run leaves the saved file untouched', async () => {
-    writeLore('2026-01-01', 'a.yaml', { symbols_touched: ['#x'] });
-    await agentSyncCommand('newbie');
-    expect(out()).toContain('1 symbols updated');
-    const saved = projectAgent('newbie');
-    expect(readAgent(saved).expertise).toEqual([expect.objectContaining({ symbol: '#x', confidence: 0.5, sessions: 1 })]);
-
-    const before = fs.readFileSync(saved, 'utf8');
-    logSpy.mockClear();
-    await agentSyncCommand('newbie', { dryRun: true });
-    expect(out()).toContain('Dry run');
-    expect(fs.readFileSync(saved, 'utf8')).toBe(before);
-  });
-
-  // Regression agent-sync-autocreate-scope: the save step once re-derived scope
-  // from whether the project file existed (never, for a new agent) and wrote
-  // the auto-created profile to ~/.paradigm/agents.
-  it('agent-sync-autocreate-scope: auto-created agent is saved in the project it was created for', async () => {
-    writeLore('2026-01-01', 'a.yaml', { symbols_touched: ['#x'] });
-    await agentSyncCommand('newbie');
-    expect(fs.existsSync(projectAgent('newbie'))).toBe(true);
-    expect(fs.existsSync(path.join(globalDir, 'newbie.agent'))).toBe(false);
-  });
-
-  it('syncs a global-only agent back into the global file', async () => {
-    writeGlobal('architect');
-    writeLore('2026-01-01', 'a.yaml', { symbols_touched: ['#g'] });
-    await agentSyncCommand('architect');
-    expect(readAgent(path.join(globalDir, 'architect.agent')).expertise[0].symbol).toBe('#g');
-    expect(fs.existsSync(projectAgent('architect'))).toBe(false);
   });
 });
 

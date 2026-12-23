@@ -54,7 +54,11 @@ components:
       - mcp
       - tool-surface
   legacy-deprecation-notice:
-    description: '8.3.0 deprecationNotices(requested, canonical) in index.ts — a call through a legacy alias (paradigm_lore_record) still runs and its result gains one extra text content item: "paradigm_lore_record is deprecated; call paradigm_lore with op "record". Old names are removed in Paradigm 9.0." Any paradigm_assessment op adds "paradigm_assessment op "<op>" is deprecated; … call paradigm_lore …". Each notice at most once per name per server process (resetDeprecationNotices for tests); logged via log.component(''#tool-family'').warn. LEGACY_REMOVAL_VERSION = 9.0 (also in the tool-deprecated-alias breadcrumb).'
+    description: '9.0 removedToolError(name) in index.ts: a pre-7.13 per-op name (paradigm_lore_record) or a tool whose family 9.0 removed (paradigm_assessment, paradigm_graduation; legacy-tool-map.ts REMOVED_TOOL_MAP) is not callable. resolveToolCall returns an error that names the family form to call and says `paradigm migrate` rewrites old names; the handler does not run. A name nothing replaces says so. The 8.3 to 8.5 deprecation notices, the tool-deprecated-alias breadcrumb and the mcp.tools.legacy_listing switch are gone. legacy-tool-map.ts stays as the op list of each family, the per-op handler key, and the rename table the migrate rewrite and the doctor row read.'
+    traps:
+      - 'LEGACY_TOOL_MAP keys are registered handler names (tools-list-budget.test.ts holds it). A removed family goes into REMOVED_TOOL_MAP, never left there.'
+    checks:
+      - 'cd packages/paradigm-mcp && npx vitest run src/tools/legacy-deprecation.test.ts src/tools/tools-list-budget.test.ts'
     type: service
     parent: '#ToolHandlers'
     tests:
@@ -64,7 +68,7 @@ components:
       - mcp
       - tool-surface
   tool-surface:
-    description: '7.13 MCP surface (families.ts + buildToolSurface/listSurfaceTools/resolveToolCall in index.ts) — tools/list = 11 anchors + 21 op families; 12 on-demand tools listed only via config.yaml mcp.tools.enable or paradigm_tool_activate (sends notifications/tools/list_changed); mcp.tools.legacy_listing relists the per-op surface. Calls resolve to the CANONICAL LEGACY NAME before dispatch so handlers, breadcrumbs and toolsCalled are unchanged; deprecated alias calls write a tool-deprecated-alias breadcrumb. paradigm_status reports detected on-demand features as hints, in concise mode too (T-2026-11-06-002: an agent told to use habits learns how to list it). paradigm_status adds warpline: {mode, start: ''warpline orient'', synced} only when the project is versioned by Warpline (#warpline-status, T-2026-11-12-001), in concise mode too. Budget test: ≤40 tools, <8000 tokens (full tools/list JSON; no op-annotations _meta). registerTools returns { opAnnotations } — since TD-2026-10-27-833 a CONSTANT buildOpAnnotationsDocument over EVERY family, built once from code (never the project config or the listing) — which src/index.ts hands to registerResources for paradigm://tool-annotations. LOCAL_ONLY_OPS (families.ts) names the reviewed read ops that touch only local state; buildToolSurface stamps openWorldHint false on each (a non-read or unknown op there throws), so Gnomon classes them read. fallback-grep.ts runs rg/grep through execFileSync with an argv and fixed strings (no shell string: a quote, backtick or $(...) in a symbol is never run). tools-list-fixture.test.ts (golden input for the a-gnomon capability-index, https://github.com/ascend42/a-gnomon): the live worst-case STAGED tools/list (full tools, names and schemas) and the paradigm://tool-annotations document must equal Paradigm''s own copies in src/tools/__fixtures__/ (paradigm-tools-list.json, paradigm-tool-annotations.json); PARADIGM_TOOLS_FIXTURE=write regenerates them there. Since the Gnomon split (PR-A1) it never reads or writes packages/gnomon: each repo keeps its own copy, and Gnomon regenerates its fixtures from the pinned @a-company/paradigm bundle.'
+    description: '7.13 MCP surface (families.ts + buildToolSurface/listSurfaceTools/resolveToolCall in index.ts) — tools/list = 11 anchors + 21 op families; 12 on-demand tools listed only via config.yaml mcp.tools.enable or paradigm_tool_activate (sends notifications/tools/list_changed); Family calls resolve to the per-op handler name before dispatch so handlers, breadcrumbs and toolsCalled are unchanged; since 9.0 a call by a per-op name is refused (#legacy-deprecation-notice). paradigm_status reports detected on-demand features as hints, in concise mode too (T-2026-11-06-002: an agent told to use habits learns how to list it). paradigm_status adds warpline: {mode, start: ''warpline orient'', synced} only when the project is versioned by Warpline (#warpline-status, T-2026-11-12-001), in concise mode too. Budget test: ≤40 tools, <8000 tokens (full tools/list JSON; no op-annotations _meta). registerTools returns { opAnnotations } — since TD-2026-10-27-833 a CONSTANT buildOpAnnotationsDocument over EVERY family, built once from code (never the project config or the listing) — which src/index.ts hands to registerResources for paradigm://tool-annotations. LOCAL_ONLY_OPS (families.ts) names the reviewed read ops that touch only local state; buildToolSurface stamps openWorldHint false on each (a non-read or unknown op there throws), so Gnomon classes them read. fallback-grep.ts runs rg/grep through execFileSync with an argv and fixed strings (no shell string: a quote, backtick or $(...) in a symbol is never run). tools-list-fixture.test.ts (golden input for the a-gnomon capability-index, https://github.com/ascend42/a-gnomon): the live worst-case STAGED tools/list (full tools, names and schemas) and the paradigm://tool-annotations document must equal Paradigm''s own copies in src/tools/__fixtures__/ (paradigm-tools-list.json, paradigm-tool-annotations.json); PARADIGM_TOOLS_FIXTURE=write regenerates them there. Since the Gnomon split (PR-A1) it never reads or writes packages/gnomon: each repo keeps its own copy, and Gnomon regenerates its fixtures from the pinned @a-company/paradigm bundle.'
     type: service
     parent: '#ToolHandlers'
     tests:
@@ -200,36 +204,12 @@ components:
       - integration
       - symphony
       - sentinel
-  graduation-check:
-    description: 'paradigm_graduate_check: check habit graduation eligibility with compliance data and reasoning'
-    type: tool
-    parent: '#ToolHandlers'
-    tags:
-      - feature
-      - graduation
-      - mcp
-  graduation-status:
-    description: 'paradigm_graduate_status: show automation tier map (hook/habit/mcp) with savings estimate'
-    type: tool
-    parent: '#ToolHandlers'
-    tags:
-      - feature
-      - graduation
-      - mcp
   lore-record:
     description: 'paradigm_lore_record: record a lore entry. v6.0 hard-rejects type:''decision'' with a structured envelope (code:lore_type_decision_removed, successor_tool:paradigm_decision_record) — shared with assessment-record via utils/lore-rejection.ts.'
     type: tool
     parent: '#LoreTools'
     tags:
       - feature
-      - lore
-      - mcp
-  assessment-record:
-    description: '[DEPRECATED] paradigm_assessment_record: thin wrapper around lore. 8.3.0: the assessment registry module is advanced tier (no .paradigm/lore co-load detector) — active and listed only after paradigm_tool_activate({feature:''assessment''}) or mcp.tools.enable; every op returns a deprecation notice once per process; removed in 9.0. v6.0 also hard-rejects type:''decision'' here (back-door closure) using the same shared rejection envelope as paradigm_lore_record.'
-    type: tool
-    parent: '#LoreTools'
-    tags:
-      - deprecated
       - lore
       - mcp
   lore-assess:

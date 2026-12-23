@@ -22,6 +22,17 @@ import {
   readLoreEntriesWithLegacy,
 } from './lore-legacy.js';
 import { stampProvenance } from './provenance.js';
+import {
+  loadPrivateLoreEntries,
+  mergeLoreByHome,
+  privateLoreEntryPath,
+  privateLoreIds,
+  recordPrivateLoreEntry,
+  resolveLoreHome,
+  touchLoreRecorded,
+  type LoreHome,
+  type PrivateLoreEntry,
+} from './lore-home.js';
 
 const LORE_DIR = '.paradigm/lore';
 const ENTRIES_DIR = 'entries';
@@ -64,6 +75,12 @@ export type KnowledgeStream = 'work-log' | 'journal' | 'decision' | 'auto';
 
 export interface LoreEntry {
   id: string;
+  /**
+   * Where the entry lives (9.0, #lore-home): `repo` is `.paradigm/lore/`,
+   * `private` is the user home, per repository. Set by readers from the place
+   * the file was read; stored only in a private entry's file.
+   */
+  home?: LoreHome;
   type?: LoreType;
   timestamp: string;
   duration_minutes?: number;
@@ -267,7 +284,8 @@ function resolveEntryPath(rootDir: string, dateStr: string, entryId: string): st
   if (fs.existsSync(lorePath)) return lorePath;
   const yamlPath = path.join(dirPath, `${entryId}.yaml`);
   if (fs.existsSync(yamlPath)) return yamlPath;
-  return null;
+  // A private entry (#lore-home) is edited where it lives, outside the repository.
+  return privateLoreEntryPath(rootDir, entryId);
 }
 
 // ────────────────────────────────────────────────────────
@@ -280,7 +298,9 @@ function resolveEntryPath(rootDir: string, dateStr: string, entryId: string): st
 export async function loadLoreEntries(rootDir: string, filter?: LoreFilter): Promise<LoreEntry[]> {
   // Read-only: legacy root-level entries are shown as they will look after
   // migration, without moving any file (write paths migrate).
-  const entries = readLoreEntriesWithLegacy(rootDir, resolveAuthor, normalizeLoreEntry, filter);
+  const repo = readLoreEntriesWithLegacy(rootDir, resolveAuthor, normalizeLoreEntry, filter);
+  // Both homes, each entry labelled with the one it was read from (#lore-home).
+  const entries = mergeLoreByHome(repo, loadPrivateLoreEntries(rootDir, normalizeLoreEntry, filter));
   return filter ? applyFilter(entries, filter) : entries;
 }
 
@@ -350,7 +370,17 @@ function captureGitContext(cwd: string): LoreEntry['git_context'] | undefined {
 /**
  * Record a new lore entry
  */
-export async function recordLoreEntry(rootDir: string, entry: LoreEntry): Promise<string> {
+export async function recordLoreEntry(rootDir: string, entry: LoreEntry, opts: { home?: LoreHome } = {}): Promise<string> {
+  // #lore-home: a private entry is written to the user home and nothing in the repository is touched.
+  if (resolveLoreHome(rootDir, opts.home ?? entry.home) === 'private') {
+    if (!entry.author) entry.author = resolveAuthor();
+    if (!entry.git_context) entry.git_context = captureGitContext(rootDir);
+    stampProvenance(entry, 'lore');
+    const privateId = recordPrivateLoreEntry(rootDir, entry as unknown as PrivateLoreEntry);
+    touchLoreRecorded(rootDir);
+    return privateId;
+  }
+  delete entry.home;
   migrateLegacyEntries(rootDir); // write path
   const lorePath = path.join(rootDir, LORE_DIR);
   const dateStr = entry.timestamp.slice(0, 10);
@@ -385,6 +415,7 @@ export async function recordLoreEntry(rootDir: string, entry: LoreEntry): Promis
 
   // Rebuild timeline
   await rebuildTimeline(rootDir);
+  touchLoreRecorded(rootDir);
 
   return entry.id;
 }
@@ -672,5 +703,6 @@ function applyFilter(entries: LoreEntry[], filter: LoreFilter): LoreEntry[] {
 }
 
 function generateLoreId(rootDir: string, dateStr: string, author: string, timestamp: string): string {
-  return allocateLoreId(rootDir, dateStr, sanitizeAuthor(author), timestamp);
+  // The private home's ids of that date are reserved, so the two homes never share an id (#lore-home).
+  return allocateLoreId(rootDir, dateStr, sanitizeAuthor(author), timestamp, privateLoreIds(rootDir, dateStr));
 }

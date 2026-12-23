@@ -8,8 +8,8 @@
  * and "refactor tests --deep" are the same call. Adding a word is one entry
  * here.
  *
- * `runs` says what this version executes. Only `quick` runs today; the other
- * depths and `home` are named so nothing else takes the word.
+ * `runs` says what this version executes. Every word here runs; `home deep`
+ * and the reserved words are named so nothing else takes them.
  */
 
 import * as fs from 'fs';
@@ -34,7 +34,7 @@ export const SCOPE_WORDS: readonly (VocabularyWord & { word: RefactorScopeWord }
   { word: 'tests', meaning: 'the checks: the tag, what each discharges, verifies against preserves, prune candidates, what is not run', runs: true },
   { word: 'docs', meaning: 'docs and generated instructions: names of things that no longer exist, always-loaded size', runs: true },
   { word: 'agents', meaning: 'agent definitions in the repository, project notes, their triggers and record of use', runs: true },
-  { word: 'home', meaning: 'the user home (roster, notebooks, habits); never implied by project', runs: false },
+  { word: 'home', meaning: 'the user home (agents, notebooks, habits): `paradigm migrate --home`, a dry run unless --apply; never implied by project', runs: true },
 ]);
 
 /** A path (`packages/x`) or a symbol (`#component`, `$flow`) narrows the same passes to that area. */
@@ -45,15 +45,15 @@ export const SCOPE_OTHER: readonly VocabularyWord[] = Object.freeze([
 
 export const DEPTH_WORDS: readonly (VocabularyWord & { word: RefactorDepth })[] = Object.freeze([
   { word: 'quick', meaning: 'the mechanical assessment, printed. Reads only; no model; seconds', runs: true, also: ['--quick', '--plan'] },
-  { word: 'default', meaning: 'migrate on a branch, the assessment, the report file and the worklist (when no depth word is given)', runs: false },
-  { word: 'deep', meaning: 'the default, then the team assesses by medium and works a bounded batch of the worklist', runs: false, also: ['--deep'] },
+  { word: 'default', meaning: 'migrate on a branch, the assessment, the report file and the worklist, then close (when no depth word is given)', runs: true },
+  { word: 'deep', meaning: 'the default, then work orders for the team to assess by medium and to work a bounded batch of the worklist; your session launches the agents', runs: true, also: ['--deep'] },
 ]);
 
 /** Words that are neither a scope nor a depth. */
 export const OTHER_WORDS: readonly VocabularyWord[] = Object.freeze([
-  { word: 'status', meaning: 'what changed since the last run and where it stopped', runs: false },
-  { word: 'continue', meaning: 'resume at the recorded stage', runs: false },
-  { word: 'close', meaning: 'compute the damage and write the run record', runs: false },
+  { word: 'status', meaning: 'the change against the first statement and where the run stopped. Reads only', runs: true },
+  { word: 'continue', meaning: 'resume at the recorded stage; after a hand-out, read the receipts and move on', runs: true },
+  { word: 'close', meaning: 'the closing statement and one lore entry, in the home chosen at the start', runs: true },
 ]);
 
 /** Named so they are not taken; not built. */

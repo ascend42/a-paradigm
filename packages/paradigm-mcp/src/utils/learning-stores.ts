@@ -310,11 +310,11 @@ export const LEARNING_HOMES: readonly LearningHome[] = ['repo', 'user', 'machine
 export type LearningArtifact =
   // repo by default
   | 'notebooks' | 'decisions' | 'wisdom' | 'habits' | 'agent-state' | 'overrides'
-  | 'classroom-certifications' | 'classroom-exercises' | 'notebook-refs'
+  | 'classroom-certifications' | 'classroom-exercises' | 'notebook-refs' | 'lore'
   // user by default
   | 'journals' | 'verdicts' | 'provisional-mined' | 'nominations' | 'debates'
   | 'promotion-decisions' | 'estimate-actuals' | 'learned-token-estimates'
-  | 'note-use' | 'flags' | 'upkeep-queue'
+  | 'note-use' | 'flags' | 'upkeep-queue' | 'refactor-runs'
   // machine by default
   | 'hook-timings' | 'settlement-liveness' | 'postflight-liveness' | 'team-funnel' | 'compliance-history'
   | 'agent-runs' | 'note-deliveries' | 'note-stats';
@@ -375,6 +375,15 @@ export const ARTIFACTS: Readonly<Record<LearningArtifact, ArtifactSpec>> = {
   'note-deliveries': { defaultHome: 'machine', rel: ['events', 'note-deliveries.jsonl'] },
   'note-stats': { defaultHome: 'machine', rel: ['note-stats.json'] },
   'upkeep-queue': { defaultHome: 'user', rel: ['events', 'upkeep-queue.jsonl'] },
+  // Paradigm 9.0 (#lore-home): lore has two homes. `repo` is `.paradigm/lore/`
+  // as before (public in a public repository). `user` is the same layout per
+  // repo in the user home, for entries a person records as private; it never
+  // enters the repository. The default home of a new entry is config
+  // `lore.default_home` (repo | private), read by utils/lore-home.ts.
+  'lore': { defaultHome: 'repo', rel: ['lore'] },
+  // #refactor-run: the closed run records of `paradigm refactor`, one file per
+  // run. They list a project's weaknesses, so they live in the user home.
+  'refactor-runs': { defaultHome: 'user', rel: ['refactor'] },
 };
 
 /** Registry row id → artifact, for the `home` column of listLearningStores. */
@@ -959,7 +968,7 @@ function newestMtime(p: string, isDir: boolean): number {
   }
 }
 
-const isDataFile = (f: string) => isYaml(f) || f.endsWith('.json') || f.endsWith('.jsonl') || f.endsWith('.habit');
+const isDataFile = (f: string) => isYaml(f) || f.endsWith('.json') || f.endsWith('.jsonl') || f.endsWith('.habit') || f.endsWith('.lore');
 
 /** Per-artifact counts of `.paradigm/.sessions/learn-path-skips` (tab-separated, artifact in column 2). */
 export function learnPathSkipCounts(root: string): Record<string, number> {

@@ -123,7 +123,7 @@ describe('calibration population tags', () => {
     expect(stats.legacy?.population).toBe('legacy-prior');
   });
 
-  it('ambient learn note, graduation suggestion and Neverland metrics carry the population; notebooks counted per home', async () => {
+  it('ambient learn note and Neverland metrics carry the population; notebooks counted per home', async () => {
     const base = { agent: 'kit', relevance: 1, urgency: 'low', type: 'observation', brief: 'b', surfaced: true, timestamp: new Date().toISOString() };
     appendLearningRows('nominations', root, Array.from({ length: 10 }, (_, i) => ({ ...base, id: `u${i}`, engaged: true, response: 'accepted' })));
     const agents = path.join(root, '.paradigm', 'agents');
@@ -138,12 +138,6 @@ describe('calibration population tags', () => {
     const learn = JSON.parse((await handleAmbientTool('paradigm_ambient_learn', { agent: 'kit', dry_run: true }, { rootDir: root } as never)).text);
     expect(learn.note).toContain('[population: user]');
     expect(learn.stats.population).toBe('user');
-
-    const { checkAmbientGraduationCandidates } = await import('./graduation-engine.js');
-    const { loadAllAgentProfiles } = await import('./agent-loader.js');
-    const grad = checkAmbientGraduationCandidates(root, { getNominationStats, loadAllAgentProfiles }).find(c => c.agentId === 'kit')!;
-    expect(grad.population).toBe('user');
-    expect(grad.suggestion).toContain('[population: user]');
 
     const { getNeverlandMetrics } = await import('./nomination-engine.js');
     const m = getNeverlandMetrics(root);

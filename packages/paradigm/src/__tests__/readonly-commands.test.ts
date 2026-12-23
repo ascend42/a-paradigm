@@ -85,7 +85,7 @@ const READ_ONLY_CASES: Case[] = [
   { argv: ['relay', '--days', '7'] },
   { argv: ['situation', 'list'] },
   { argv: ['situation', 'list', '--assumed', '--json'] },
-  // `refactor` reads only at depth quick (READ_ONLY_WHEN); the other depths do not run yet and are not listed.
+  // `refactor` reads only at depth quick and for `status` (READ_ONLY_WHEN); the other depths write and are not listed.
   // The cases below start the real CLI:
   // @covers $paradigm-refactor:quick-writes-nothing via cli:refactor
   { argv: ['refactor', 'quick'], as: 'refactor quick' },
@@ -95,6 +95,8 @@ const READ_ONLY_CASES: Case[] = [
   { argv: ['refactor', 'src', 'quick'], as: 'refactor quick' },
   { argv: ['refactor', '#thing', 'quick', '--json'], as: 'refactor quick' },
   { argv: ['refactor', '../outside', 'quick'], as: 'refactor quick' }, // refused: exit 1
+  // @covers $paradigm-refactor:status-reads-only via cli:refactor
+  { argv: ['refactor', 'status'], as: 'refactor quick' },
   { argv: ['internal', 'map', '--untagged', '--for', '#thing'] },
   { argv: ['internal', 'map', '--untagged', '--json'] },
 ];
@@ -219,6 +221,9 @@ describe('read-only command policy', () => {
     expect(rule(['tests'], {})).toBe(false);
     expect(rule(['deep'], { deep: true })).toBe(false);
     expect(rule(['quickly'], {})).toBe(false);
+    expect(rule(['status'], {})).toBe(true);
+    expect(rule(['continue'], {})).toBe(false);
+    expect(rule(['close'], {})).toBe(false);
   });
 
   for (const c of READ_ONLY_CASES) {

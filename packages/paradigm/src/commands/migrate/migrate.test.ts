@@ -240,9 +240,9 @@ describe('step order and versions', () => {
     const ordered = stepsFor('project').map((s) => s.id);
     expect(ordered).toEqual(migrations.filter((m) => (m.scope ?? 'project') === 'project').map((m) => m.id));
     expect(ordered.slice(-4)).toEqual(['reindex', 'instruction-files', 'description-over-size', 'work-map']);
-    // nothing registered for 9.0 yet, and no home step
-    expect(migrations.some((m) => m.introducedIn.startsWith('9.'))).toBe(false);
-    expect(stepsFor('home')).toEqual([]);
+    // the 9.0 steps (#migrate-v9-steps), in the spec's run order, project and home scope apart
+    expect(migrations.filter((m) => m.introducedIn === '9.0.0' && (m.scope ?? 'project') === 'project').map((m) => m.id)).toEqual(['v9-config', 'v9-project-agents', 'v9-project-notebooks', 'v9-project-habits', 'v9-graduation', 'v9-protocols']);
+    expect(stepsFor('home').map((s) => s.id)).toEqual(['v9-home-agents', 'v9-home-notebooks', 'v9-home-habits']);
   });
 
   it('a failing step is reported and the run goes on', async () => {
@@ -482,9 +482,9 @@ describe('home-scope steps', () => {
     // state in the home, never in a project
     expect(loadMigrationState(home)?.applied.map((a) => a.id)).toEqual(['fake-home-agents']);
     expect(treeHash(root)).toEqual(projectBefore);
-    // backups under ~/.paradigm/backups/<version>-<timestamp>/, holding the files as they were
+    // backups under ~/.paradigm/migrate-backup/<version>-<timestamp>/, holding the files as they were
     expect(applied.backups).toHaveLength(1);
-    expect(applied.backups[0]).toMatch(new RegExp(`^\\.paradigm/backups/${CLI_VERSION.replace(/\./g, '\\.')}-\\d{4}-`));
+    expect(applied.backups[0]).toMatch(new RegExp(`^\\.paradigm/migrate-backup/${CLI_VERSION.replace(/\./g, '\\.')}-\\d{4}-`));
     const backedUp = fs.readFileSync(path.join(home, applied.backups[0], '.paradigm', 'agents', 'fixture-agent.agent'), 'utf8');
     expect(backedUp).not.toContain('definition:');
 
@@ -495,20 +495,26 @@ describe('home-scope steps', () => {
     expect(notes.map((n) => n.snippet)).toEqual(['home note']);
     expect(notes[0].confidence).toBe(0.9);
 
-    const backupsAfter = fs.readdirSync(path.join(home, '.paradigm', 'backups'));
+    const backupsAfter = fs.readdirSync(path.join(home, '.paradigm', 'migrate-backup'));
     const stateAfter = treeHash(home);
     const second = (await migrateRoot(home, { scope: 'home', apply: true, registry })).report;
     expect(second.pending).toBe(0);
     expect(second.backups).toEqual([]);
-    expect(fs.readdirSync(path.join(home, '.paradigm', 'backups'))).toEqual(backupsAfter);
+    expect(fs.readdirSync(path.join(home, '.paradigm', 'migrate-backup'))).toEqual(backupsAfter);
     expect(treeHash(home)).toEqual(stateAfter);
   });
 
-  it('with no home step registered, --home writes nothing at all', async () => {
+  it('with no home step registered, --home writes nothing at all; with the shipped ones and a home that needs none, only the version record', async () => {
     const homeBefore = treeHash(home);
+    const none = (await migrateRoot(home, { scope: 'home', apply: true, registry: [] })).report;
+    expect(none.steps).toEqual([]);
+    expect(treeHash(home)).toEqual(homeBefore);
+    // the fixture agent is not one of the six and its note has no derivable trigger: nothing to migrate
     const report = (await migrateRoot(home, { scope: 'home', apply: true })).report;
     expect(report.steps).toEqual([]);
-    expect(treeHash(home)).toEqual(homeBefore);
+    expect(report.backups).toEqual([]);
+    const { '.paradigm/migrate.yaml': _state, ...rest } = treeHash(home);
+    expect(rest).toEqual(homeBefore);
   });
 });
 

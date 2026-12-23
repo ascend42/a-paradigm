@@ -1,8 +1,9 @@
 // @covers #refactor-command:round-trip seen output
-// `paradigm refactor`: only quick runs, it prints the assessment and writes
-// nothing; every other form is refused with one plain line and a non-zero
-// exit. The command function is called directly (behind cli:refactor); the
-// real entry is proven in src/__tests__/readonly-commands.test.ts.
+// `paradigm refactor quick` prints the assessment and writes nothing; a form
+// that cannot run is refused with one plain line and a non-zero exit. The
+// depths that write are in run.test.ts. The command function is called
+// directly (behind cli:refactor); the real entry is proven in
+// src/__tests__/readonly-commands.test.ts.
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import * as fs from 'fs';
 import * as os from 'os';
@@ -152,18 +153,16 @@ describe('paradigm refactor quick', () => {
   });
 });
 
-describe('paradigm refactor, what does not run', () => {
+describe('paradigm refactor, what is refused', () => {
   const refused: Array<[string, string[], Record<string, boolean>, RegExp]> = [
-    ['the default depth', [], {}, /paradigm refactor project does not run in this version\. Nothing was written\./],
-    ['the default depth of a scope', ['tests'], {}, /paradigm refactor tests does not run in this version/],
-    ['deep', ['deep'], {}, /paradigm refactor project deep does not run in this version/],
-    ['--deep', ['ledger'], { deep: true }, /paradigm refactor ledger deep does not run in this version/],
-    ['home', ['home', 'quick'], {}, /paradigm refactor home does not run in this version/],
-    ['status', ['status'], {}, /paradigm refactor status does not run in this version/],
-    ['continue', ['continue'], {}, /paradigm refactor continue does not run in this version/],
+    ['home deep', ['home', 'deep'], {}, /paradigm refactor home deep is reserved/],
+    ['continue with no run', ['continue'], {}, /paradigm refactor continue: no run is recorded in this project\. Nothing was written\./],
+    ['close with no run', ['close'], {}, /paradigm refactor close: no run is recorded in this project/],
+    ['--private with --public', [], { private: true, public: true }, /Give --private or --public, not both/],
     ['a word nobody knows', ['everything', 'quick'], {}, /`everything` is not a scope word/],
     ['a path outside the project', ['../..', 'quick'], {}, /is not a scope word/],
     ['a symbol nobody declared', ['#ghost', 'quick'], {}, /#ghost is not a declared symbol here\. Nothing was written\./],
+    ['a symbol nobody declared, at the default depth', ['#ghost'], {}, /#ghost is not a declared symbol here\. Nothing was written\./],
   ];
   it.each(refused)('%s exits non-zero with a plain line, not a stack, and writes nothing', async (_name, words, flags, message) => {
     const before = snapshot();
@@ -175,12 +174,15 @@ describe('paradigm refactor, what does not run', () => {
     expect(snapshot()).toBe(before);
   });
 
-  // @covers $paradigm-refactor:default-depth-says-so behind cli:refactor
-  it('says what the default depth and deep will do', async () => {
-    await refactorCommand([], { root });
+  // @covers $paradigm-refactor:status-reads-only behind cli:refactor
+  it('status with no run says so, names the two ways to start, and writes nothing', async () => {
+    const before = snapshot();
+    await refactorCommand(['status'], { root });
+    expect(process.exitCode).toBeUndefined();
     expect(text()).toContain(REFACTOR_DEFINITION);
-    expect(text()).toContain('It will: migrate on a branch, the assessment, the report file and the worklist');
-    expect(text()).toContain('Today: paradigm refactor project quick');
+    expect(text()).toContain('No refactor run is recorded in this project.');
+    expect(text()).toContain('paradigm refactor quick');
+    expect(snapshot()).toBe(before);
   });
 });
 

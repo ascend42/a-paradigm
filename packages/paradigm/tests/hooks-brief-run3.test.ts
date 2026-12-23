@@ -316,7 +316,7 @@ describe('A8 and A9 in the read row', () => {
 
 describe('the Stop hold for a failed receipt claim', () => {
   const ALL_OFF = Object.fromEntries(['purpose-coverage', 'purpose-exists', 'portal-gates', 'aspect-anchors', 'purpose-freshness', 'aspect-advisory', 'lore-required', 'habits-blocking',
-    'purpose-required-patterns', 'drift-detection', 'portal-compliance', 'graduation-tracking', 'orchestration-required'].map((id) => [id, 'off']));
+    'purpose-required-patterns', 'drift-detection', 'portal-compliance', 'orchestration-required'].map((id) => [id, 'off']));
   const SID = 'stop-1';
   const LINE = 'r-0a1b2c3d paradigm:builder c1 file-unchanged fulfil.ts';
   function fixture(severity: string) {

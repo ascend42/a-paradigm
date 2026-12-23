@@ -10,7 +10,12 @@
  * slow and would find vendored copies and scratch folders.
  *
  * `--all` alone is a dry run. `--all --apply` writes into other repositories,
- * so: home steps run first, once; a project with uncommitted changes to
+ * so: the home is NEVER written from here (its steps are checked and reported
+ * with the command that applies them, `paradigm migrate --home --apply`); a
+ * project whose `.paradigm/config.yaml` cannot be read, or whose `.paradigm`
+ * is a symbolic link, is skipped and reported; discovery is bounded
+ * (DISCOVERY_MAX projects, SCAN_DIR_MAX folders per `--root`) and listed
+ * before anything runs; a project with uncommitted changes to
  * tracked files is skipped (unless --allow-dirty), except when the only such
  * changes are Paradigm's own session-written files (event logs, the work log,
  * breadcrumbs: isSessionWritten in git.ts), which are left as they are and
@@ -41,6 +46,10 @@ export interface Discovery {
   /** Candidates left out, with the reason (missing paths are not listed: a stale record is not news). */
   skipped: { path: string; reason: string }[];
 }
+
+/** The most projects one `--all` run takes on, and the most folders one `--root` scan opens. Past either, the rest is reported as left out. */
+export const DISCOVERY_MAX = 500;
+export const SCAN_DIR_MAX = 5000;
 
 function real(p: string): string | null {
   try { return fs.realpathSync.native(p); } catch { return null; }
@@ -78,12 +87,14 @@ function worktreeMain(dir: string): string | null {
 /** Directories under `root` (itself, its children, their children) that hold `.paradigm/config.yaml`. */
 function scanRoot(root: string): string[] {
   const found: string[] = [];
+  let opened = 0;
   const visit = (dir: string, depth: number): void => {
     if (isProject(dir)) found.push(dir);
-    if (depth === 0) return;
+    if (depth === 0 || ++opened > SCAN_DIR_MAX) return;
     let entries: fs.Dirent[];
     try { entries = fs.readdirSync(dir, { withFileTypes: true }); } catch { return; }
     for (const e of entries) {
+      // isDirectory() is false for a symbolic link: a scan never follows one out of the folder it was given.
       if (!e.isDirectory() || e.name === 'node_modules' || e.name.startsWith('.')) continue;
       visit(path.join(dir, e.name), depth - 1);
     }
@@ -145,6 +156,7 @@ export function discoverProjects(opts: { roots?: string[]; home?: string; tempDi
     projects.push(project);
   }
   projects.sort((a, b) => (a.name.toLowerCase() < b.name.toLowerCase() ? -1 : a.name.toLowerCase() > b.name.toLowerCase() ? 1 : a.path < b.path ? -1 : 1));
+  for (const extra of projects.splice(DISCOVERY_MAX)) skipped.push({ path: extra.path, reason: `over the ${DISCOVERY_MAX} projects one run takes on` });
   return { projects, skipped };
 }
 
@@ -193,7 +205,24 @@ export interface AllResult {
   errors: number;
 }
 
+/** Why a project's config cannot be read, or null when it reads as a YAML mapping. Read-only; the file is data, never executed. */
+export function configProblem(projectPath: string): string | null {
+  const file = path.join(projectPath, '.paradigm', 'config.yaml');
+  try {
+    const st = fs.lstatSync(file);
+    if (st.isSymbolicLink()) return '.paradigm/config.yaml is a symbolic link';
+    if (st.size > 1024 * 1024) return '.paradigm/config.yaml is over 1 MB';
+    const doc = yaml.load(fs.readFileSync(file, 'utf8'));
+    if (!doc || typeof doc !== 'object' || Array.isArray(doc)) return '.paradigm/config.yaml is not a YAML mapping';
+    return null;
+  } catch (err) {
+    return `.paradigm/config.yaml could not be read (${String((err as Error).message).split('\n')[0].slice(0, 80)})`;
+  }
+}
+
 export interface AllOptions extends RunOptions {
+  /** A discovery the caller already made (the CLI lists it before the run starts). */
+  discovery?: Discovery;
   /** Test seam: the home folder (default: the user's). */
   homeDir?: string;
   /** Test seam: what counts as a temp directory (default: the OS temp folders). Test fixtures live under the OS temp folder. */
@@ -215,6 +244,7 @@ async function applyOne(project: DiscoveredProject, options: AllOptions): Promis
   const before = gitState(project.path);
   const preview = (await migrateRoot(project.path, { ...options, apply: false, status: true, json: true })).report;
   const row = { ...base, configVersion: preview.configVersion, migratedWith: preview.migratedWith, pending: preview.pending };
+  if (preview.refused) return { ...row, result: `skipped: ${preview.refused}`, outcome: 'skipped', report: preview };
   if (preview.pending === 0 && preview.migratedWith === CLI_VERSION) {
     return { ...row, result: 'up to date', outcome: 'up-to-date', report: preview };
   }
@@ -272,7 +302,7 @@ async function applyOne(project: DiscoveredProject, options: AllOptions): Promis
 export async function migrateAll(options: AllOptions = {}): Promise<AllResult> {
   const home = options.homeDir ?? homeRoot();
   const applying = options.apply === true && !options.dryRun;
-  const discovery = discoverProjects({ roots: options.root, home, tempDirs: options.tempDirs });
+  const discovery = options.discovery ?? discoverProjects({ roots: options.root, home, tempDirs: options.tempDirs });
   const registry: readonly MigrationStep[] | undefined = options.registry;
   const homeSteps = stepsFor('home', registry).length;
   const result: AllResult = {
@@ -284,16 +314,20 @@ export async function migrateAll(options: AllOptions = {}): Promise<AllResult> {
     errors: 0,
   };
 
-  // Home steps first, once per machine (never from a single project migrate).
+  // The home is checked and reported, NEVER written from --all: `~/.paradigm` is shared by every
+  // project on the machine, so its steps run only when a person asks for them by name.
   if (homeSteps > 0) {
     try {
-      const report = (await migrateRoot(home, { ...options, scope: 'home', apply: applying, dryRun: !applying, json: true, only: undefined, category: undefined })).report;
+      const report = (await migrateRoot(home, { ...options, scope: 'home', apply: false, dryRun: true, json: true, only: undefined, category: undefined })).report;
       result.home.report = report;
       result.home.pending = report.pending;
       if (report.errors > 0) result.errors++;
-      result.home.result = report.errors > 0
-        ? `error: ${report.steps.filter((s) => s.status === 'error').map((s) => s.id).join(', ')} failed`
-        : report.pending === 0 ? 'up to date' : applying ? `migrated: ${describe(report)}` : `would apply ${report.steps.filter((s) => s.status === 'would-apply').length}`;
+      const would = report.steps.filter((s) => s.status === 'would-apply').length;
+      result.home.result = report.refused
+        ? `skipped: ${report.refused}`
+        : report.errors > 0
+          ? `error: ${report.steps.filter((s) => s.status === 'error').map((s) => s.id).join(', ')} failed`
+          : report.pending === 0 ? 'up to date' : `not applied from --all: ${would} pending. Run: paradigm migrate --home (a dry run), then --home --apply`;
     } catch (err) {
       result.errors++;
       result.home.result = `error: ${(err as Error).message}`;
@@ -302,6 +336,11 @@ export async function migrateAll(options: AllOptions = {}): Promise<AllResult> {
 
   for (const project of discovery.projects) {
     try {
+      const unreadable = configProblem(project.path);
+      if (unreadable) {
+        result.rows.push({ project: project.name, path: project.path, configVersion: 'unknown', migratedWith: null, pending: 0, outcome: 'skipped', result: `skipped: ${unreadable}` });
+        continue;
+      }
       if (applying) {
         const row = await applyOne(project, options);
         if (row.outcome === 'error') result.errors++;
@@ -309,6 +348,10 @@ export async function migrateAll(options: AllOptions = {}): Promise<AllResult> {
         continue;
       }
       const report = (await migrateRoot(project.path, { ...options, apply: false, dryRun: true, json: true })).report;
+      if (report.refused) {
+        result.rows.push({ project: project.name, path: project.path, configVersion: 'unknown', migratedWith: null, pending: 0, outcome: 'skipped', result: `skipped: ${report.refused}`, report });
+        continue;
+      }
       const git = gitState(project.path);
       const would = report.steps.filter((s) => s.status === 'would-apply').length;
       const manual = report.steps.filter((s) => s.status === 'manual').length;

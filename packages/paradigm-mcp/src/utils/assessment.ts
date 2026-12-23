@@ -1049,7 +1049,7 @@ export function formatAssessment(a: Assessment): string[] {
 
   const items = Object.values(a.worklist).reduce((sum, n) => sum + n, 0);
   lines.push('');
-  lines.push('A DEFAULT RUN WOULD  (not built in this version)');
+  lines.push('A DEFAULT RUN WOULD  (paradigm refactor, with no depth word)');
   lines.push('- run `paradigm migrate` on a branch, then this assessment again');
   lines.push('- write the report to .paradigm/refactor/report.md and report.json (gitignored)');
   lines.push(`- list the ${fmt(items)} derived worklist items (${Object.entries(a.worklist).map(([k, n]) => `${k} ${fmt(n)}`).join(', ') || 'none'}); today: paradigm migrate --worklist`);

@@ -322,6 +322,9 @@ export function extractNestedDeclaredGates(rootDir: string, gateFiles: string[] 
  * gate checks (checkGate, requireGate, @Gate), skipping test files and fixture
  * folders (isTestOrFixturePath): a gate named in a test is not a gate in use.
  */
+/** A line that is only a comment: `//`, the start of a block comment, or a `*` continuation line. */
+const COMMENT_ONLY_LINE = /^\s*(?:\/\/|\/\*|\*)/;
+
 export function findGateReferences(rootDir: string, gateFilesArg?: string[], projectFilesArg?: ProjectFileList): GateReference[] {
   const references: GateReference[] = [];
   const projectFiles = projectFilesArg ?? listProjectFiles(rootDir);
@@ -376,6 +379,8 @@ export function findGateReferences(rootDir: string, gateFilesArg?: string[], pro
         // A gate string in a test file or a fixture is an input to a test, not a gate
         // the project uses (the shared rule: paradigm-mcp utils/test-path.ts).
         if (isTestOrFixturePath(rel)) continue;
+        // A call written in a comment (a doc line showing the form) is not a gate in use.
+        if (COMMENT_ONLY_LINE.test(context)) continue;
         const gateMatch = context.match(new RegExp(pattern));
         if (gateMatch && gateMatch[1]) {
           const gateName = gateMatch[1].startsWith('^') ? gateMatch[1].slice(1) : gateMatch[1];

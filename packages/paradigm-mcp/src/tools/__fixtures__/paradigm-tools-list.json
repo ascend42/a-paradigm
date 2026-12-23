@@ -280,7 +280,7 @@
         "properties": {
           "feature": {
             "type": "string",
-            "description": "sentinel, symphony, classroom, habits, persona, university, assessment, conduct…"
+            "description": "sentinel, symphony, classroom, habits, persona, university, conductor, platform…"
           }
         },
         "required": [
@@ -380,7 +380,7 @@
     },
     {
       "name": "paradigm_lore",
-      "description": "Project lore: session records, timeline, assessments, calibration. Ops (*=required): assess(id*,verdict*,notes), calibration(symbol,tag,author,dateFrom,dateTo,groupBy), delete(id*,confirm*), get(id*), record(title*,summary*,symbols_touched*,type,symbols_created,files_created,files_modified,lines_added,lines_removed,commit,duration_minutes,decisions[{id*,decision*,rationale*}],errors_encountered[{description*,resolution*,time_to_fix}],learnings,verification{status,details},tags,meta,body,linked_lore,linked_tasks,linked_commits,confidence,stream), search(symbol,author,hasAgent,authorType,type,tag,hasBody,dateFrom,dateTo,tags,hasReview,hasConfidence,hasAssessment,limit,offset), timeline(limit), update(id*,title,summary,type,symbols_touched,symbols_created,files_created,files_modified,lines_added,lines_removed,commit,duration_minutes,learnings,verification{status,details},tags,confidence).",
+      "description": "Project lore: session records, timeline, assessments, calibration. Ops (*=required): assess(id*,verdict*,notes), calibration(symbol,tag,author,dateFrom,dateTo,groupBy), delete(id*,confirm*), get(id*), record(title*,summary*,symbols_touched*,type,symbols_created,files_created,files_modified,lines_added,lines_removed,commit,duration_minutes,decisions[{id*,decision*,rationale*}],errors_encountered[{description*,resolution*,time_to_fix}],learnings,verification{status,details},tags,meta,body,linked_lore,linked_tasks,linked_commits,confidence,stream,home), search(symbol,author,hasAgent,authorType,type,tag,hasBody,dateFrom,dateTo,tags,hasReview,hasConfidence,hasAssessment,limit,offset), timeline(limit), update(id*,title,summary,type,symbols_touched,symbols_created,files_created,files_modified,lines_added,lines_removed,commit,duration_minutes,learnings,verification{status,details},tags,confidence).",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -557,6 +557,13 @@
               "journal",
               "decision",
               "auto"
+            ]
+          },
+          "home": {
+            "type": "string",
+            "enum": [
+              "repo",
+              "private"
             ]
           },
           "hasAgent": {
@@ -1496,21 +1503,7 @@
             ]
           },
           "agent": {
-            "type": "string",
-            "enum": [
-              "advocate",
-              "architect",
-              "builder",
-              "cartographer",
-              "compliance",
-              "ftux",
-              "scholar",
-              "swift",
-              "tester",
-              "reviewer",
-              "security",
-              "documentor"
-            ]
+            "type": "string"
           },
           "task": {
             "type": "string"

@@ -34,13 +34,17 @@ import type { NotebookEntry, NotebookProvenance, NoteTrigger, NoteTriggerKind } 
 import { hasRepoHome } from './learning-stores.js';
 import { addNotebookEntry, isSafeNotebookAgentId, loadNotebookEntriesWithPaths } from './notebook-loader.js';
 import { isExternalEntry } from './notebook-rank.js';
+import { DEFAULT_ROSTER, type RosterAgent } from './roster.js';
 import { isTestPath } from './test-path.js';
 
 // ── The roster ──
 
-/** The agent types that receive notes in 9.0 (Loid memo 6). Every other agent stays installable and is handed nothing. */
-export const DEFAULT_ROSTER = ['builder', 'tester', 'reviewer', 'security', 'designer', 'architect'] as const;
-export type RosterAgent = (typeof DEFAULT_ROSTER)[number];
+/**
+ * The agent types that receive notes in 9.0 (Loid memo 6). Every other agent
+ * stays installable and is handed nothing. The list itself lives in roster.ts
+ * (#default-roster), the one source; it is re-exported here for its readers.
+ */
+export { DEFAULT_ROSTER, type RosterAgent };
 
 /**
  * The notebook an agent type reads its notes from, or null when the type is

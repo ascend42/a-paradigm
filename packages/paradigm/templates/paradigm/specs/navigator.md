@@ -174,22 +174,6 @@ The navigator teaches AI tools an efficient exploration pattern:
 2. Read suggested files in order
 3. Skip patterns in the `skip` array
 
-## Integration with IDE Adapters
-
-### CLAUDE.md
-
-Includes "Paradigm Navigation" section with:
-- Exploration protocol
-- Task recipes
-- MCP tool examples
-
-### Cursor (.cursor/rules/paradigm-navigator.mdc)
-
-Generates navigation rule file with:
-- Protocol instructions
-- MCP tool usage
-- Task recipes
-
 ## Cost Optimization
 
 | Approach | Token Cost |

@@ -531,32 +531,6 @@
         "destructiveHint": false
       }
     },
-    "paradigm_assessment": {
-      "arc_close": {
-        "readOnlyHint": false,
-        "destructiveHint": false
-      },
-      "arc_create": {
-        "readOnlyHint": false,
-        "destructiveHint": false
-      },
-      "get": {
-        "readOnlyHint": true,
-        "destructiveHint": false
-      },
-      "list": {
-        "readOnlyHint": true,
-        "destructiveHint": false
-      },
-      "record": {
-        "readOnlyHint": false,
-        "destructiveHint": false
-      },
-      "search": {
-        "readOnlyHint": true,
-        "destructiveHint": false
-      }
-    },
     "paradigm_pipeline": {
       "abort": {
         "readOnlyHint": false,
@@ -587,7 +561,6 @@
         "destructiveHint": false
       }
     },
-    "paradigm_graduation": {},
     "paradigm_migrate": {
       "apply": {
         "readOnlyHint": false,

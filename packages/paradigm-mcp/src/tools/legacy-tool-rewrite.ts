@@ -12,10 +12,13 @@
  * `form: 'dotted'` writes `paradigm_lore.record` instead (YAML-safe; habits and
  * #tool-family canonicalizeToolRef accept it).
  *
+ * 9.0 also rewrites the per-op names of a removed family that has a replacement
+ * (paradigm_assessment_record → paradigm_lore({op:'record'})).
+ *
  * Idempotent: the output contains no renamed legacy name. NO runtime imports
  * beyond the legacy map — keep this file importable standalone.
  */
-import { LEGACY_TOOL_MAP, type LegacyToolTarget } from './legacy-tool-map.js';
+import { LEGACY_TOOL_MAP, REMOVED_TOOL_MAP, type LegacyToolTarget } from './legacy-tool-map.js';
 
 export interface LegacyRewriteOptions {
   /** 'call' (default): family({op:'x'}); 'dotted': family.x */
@@ -38,9 +41,21 @@ export function renamedLegacyTools(map: Record<string, LegacyToolTarget> = LEGAC
 }
 
 let cached: { re: RegExp; entries: Record<string, LegacyToolTarget> } | null = null;
+/**
+ * The per-op names of a family 9.0 removed that have a replacement
+ * (paradigm_assessment_record → paradigm_lore record). The bare family name
+ * and a name nothing replaces are left for a person: there is no one text to
+ * put in their place.
+ */
+function removedWithReplacement(): Record<string, LegacyToolTarget> {
+  const out: Record<string, LegacyToolTarget> = {};
+  for (const [k, t] of Object.entries(REMOVED_TOOL_MAP)) if (t && t.op) out[k] = t;
+  return out;
+}
+
 function matcher(): { re: RegExp; entries: Record<string, LegacyToolTarget> } {
   if (!cached) {
-    const entries = renamedLegacyTools();
+    const entries = { ...renamedLegacyTools(), ...removedWithReplacement() };
     const alt = Object.keys(entries).sort((a, b) => b.length - a.length).join('|');
     // `_` allowed before the name so `mcp__<server>__<name>` permission strings match.
     // Groups: 1 = name, 2 = call opener `(` + `{` (args follow), 3 = empty call `()`/`({})`.

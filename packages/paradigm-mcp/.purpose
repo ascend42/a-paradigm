@@ -50,24 +50,11 @@ components:
       - '#WorkspaceLoader'
       - '#LoreTools'
       - '#HabitsTools'
-      - '#GraduationTools'
       - '#GraphTools'
       - '#ConductorTools'
       - '#SymphonyTools'
       - '#UniversityTools'
       - '#ClassroomTools'
-  GraduationTools:
-    description: Automation tier graduation tools (graduate_check, graduate_status) — data-driven migration from habits to hooks
-    type: tool
-    anchors:
-      - src/tools/graduation.ts:1
-      - src/utils/graduation-engine.ts:1
-      - src/utils/graduation-store.ts:1
-      - src/utils/graduation-types.ts:1
-    tags:
-      - mcp
-      - graduation
-      - automation
   SymphonyTools:
     description: 'The Score: agent-to-agent messaging tools (poll, send, status, thread, file requests) with Sentinel event bridge'
     type: tool

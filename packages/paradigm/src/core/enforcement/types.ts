@@ -40,7 +40,6 @@ export const CHECK_IDS = [
   'purpose-required-patterns',
   'drift-detection',
   'portal-compliance',
-  'graduation-tracking',
   'orchestration-required',
   'receipt-claims',
 ] as const;

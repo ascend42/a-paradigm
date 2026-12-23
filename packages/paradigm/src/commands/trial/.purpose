@@ -1,0 +1,23 @@
+version: 2.0.0
+description: "`paradigm trial`: the field trial's hand-back for one project. A note in the person's words, and one Markdown report built from records Paradigm already keeps."
+components:
+  trial-command:
+    description: "`paradigm trial note \"<text>\"` appends one finding, flattened to one line and capped, to this project's machine home (trial-findings.jsonl), outside the repository. `paradigm trial report` collects, for this project only, the last refactor run (#refactor-run: the damage before and after, the migrate steps and the second-run result, the team and work stages), the migrate status (#migrate-state), hook timings, receipt counts and the relay's flags (#relay), and the findings, into one Markdown file: .paradigm/refactor/trial-report.md by default (a folder that ignores itself in git), or --out, --stdout, --json. It reads only, apart from that one file. The kit a person installs is built by #trial-pack."
+    type: command
+    path: index.ts
+    components:
+      - '#refactor-run'
+      - '#relay'
+    tags: [cli, trial]
+    traps:
+      - "The report is carried to another machine. It may hold counts, step ids, repository-relative paths and the person's own notes. It must never hold a file's contents, a note's or lore entry's text, a flag's free text, a session id, or an absolute path under the home folder."
+      - "Every line goes through scrubHome, and the file is not written when a home path is still in it. A new section that prints a string from a record must print it through a token pattern or a number, never raw."
+      - "It reports this project only. Reading another project's records from here would put one project's findings in another's report."
+    checks:
+      - cd packages/paradigm && npx vitest run src/commands/trial/trial.test.ts
+    situations:
+      - id: report-holds-no-contents
+        when: "A person runs paradigm trial report in a project whose records hold a session id, a flag whose free text names a path under their home, and a note naming such a path."
+        expect:
+          - { medium: file, text: "One Markdown file is written with the run, migrate, hook, receipt, flag and finding sections. It holds no session id, no flag free text and no source file content, and every home path reads as ~." }
+        source: assumed

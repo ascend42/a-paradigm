@@ -249,22 +249,49 @@ describe('hooksInstallCommand - Claude Code 8.5 migration', () => {
     return { hooksDir, settingsPath };
   }
 
-  it('rewrites the team gate, prompt gate and delegation scripts in place, without --force', async () => {
-    const { hooksDir } = install84();
-    const { hooksInstallCommand } = await importHooks();
-    const { CLAUDE_CODE_TEAM_GATE_HOOK, CLAUDE_CODE_PROMPT_GATE_HOOK, CLAUDE_CODE_DELEGATION_HOOK } = await import('./generated-hooks.js');
+  it('rewrites the team gate and delegation scripts in place, without --force, and deletes the retired prompt gate and navigate reminder', async () => {
+    const { hooksDir, settingsPath } = install84();
+    // an 8.x navigate reminder: the script and its Glob|Grep entry, beside a hook of the user's on the same matcher
+    fs.writeFileSync(path.join(hooksDir, 'paradigm-navigate-remind.sh'), '#!/bin/sh\n# Paradigm Claude Code PreToolUse Hook — Navigate Reminder\nexit 0\n');
+    const before = JSON.parse(fs.readFileSync(settingsPath, 'utf8'));
+    before.hooks.PreToolUse.push({ matcher: 'Glob|Grep', hooks: [hookCmd('paradigm-navigate-remind.sh'), { type: 'command', command: 'my-grep-audit.sh' }] });
+    fs.writeFileSync(settingsPath, JSON.stringify(before, null, 2));
+
+    const { hooksInstallCommand, claudeHookMigrationState } = await importHooks();
+    expect(claudeHookMigrationState(rootDir)).toMatchObject({ promptGateInSettings: true, navigateReminderInSettings: true });
+    const generated = await import('./generated-hooks.js');
+    const { CLAUDE_CODE_TEAM_GATE_HOOK, CLAUDE_CODE_DELEGATION_HOOK } = generated;
     await hooksInstallCommand({ claudeCode: true });
 
     expect(fs.readFileSync(path.join(hooksDir, 'paradigm-team-gate.sh'), 'utf8')).toBe(CLAUDE_CODE_TEAM_GATE_HOOK);
-    expect(fs.readFileSync(path.join(hooksDir, 'paradigm-prompt-gate.sh'), 'utf8')).toBe(CLAUDE_CODE_PROMPT_GATE_HOOK);
     expect(fs.readFileSync(path.join(hooksDir, 'paradigm-delegation.sh'), 'utf8')).toBe(CLAUDE_CODE_DELEGATION_HOOK);
     expectExecutable(path.join(hooksDir, 'paradigm-team-gate.sh'));
-    // the shipped prompt gate is a no-op: it reads stdin and prints nothing
-    expect(CLAUDE_CODE_PROMPT_GATE_HOOK).not.toMatch(/\becho\b|\bprintf\b|_pm_/);
+    // 9.0: neither retired script is shipped, and an installed copy Paradigm wrote is deleted
+    expect(Object.keys(generated)).not.toContain('CLAUDE_CODE_PROMPT_GATE_HOOK');
+    expect(Object.keys(generated)).not.toContain('CLAUDE_CODE_NAVIGATE_REMIND_HOOK');
+    expect(fs.existsSync(path.join(hooksDir, 'paradigm-prompt-gate.sh'))).toBe(false);
+    expect(fs.existsSync(path.join(hooksDir, 'paradigm-navigate-remind.sh'))).toBe(false);
+    const settings = JSON.parse(fs.readFileSync(settingsPath, 'utf8'));
+    expect(JSON.stringify(settings.hooks)).not.toContain('paradigm-navigate-remind.sh');
+    expect(JSON.stringify(settings.hooks)).not.toContain('paradigm-prompt-gate.sh');
+    expect(settings.hooks.PreToolUse).toContainEqual({ matcher: 'Glob|Grep', hooks: [{ type: 'command', command: 'my-grep-audit.sh' }] });
+    expect(claudeHookMigrationState(rootDir)).toMatchObject({ promptGateInSettings: false, navigateReminderInSettings: false });
     expect(CLAUDE_CODE_TEAM_GATE_HOOK).toContain('internal ledger-slice');
     expect(CLAUDE_CODE_TEAM_GATE_HOOK).not.toMatch(/>&2/);
     // any other existing script still needs --force, as before
     expect(fs.readFileSync(path.join(hooksDir, 'paradigm-stop.sh'), 'utf8')).toContain('# old');
+  });
+
+  it('leaves a retired-name script Paradigm did not write, with its settings entry', async () => {
+    const hooksDir = path.join(rootDir, '.claude', 'hooks');
+    fs.mkdirSync(hooksDir, { recursive: true });
+    fs.writeFileSync(path.join(hooksDir, 'paradigm-navigate-remind.sh'), '#!/bin/sh\n# mine\nexit 0\n');
+    fs.writeFileSync(path.join(rootDir, '.claude', 'settings.json'), JSON.stringify({ hooks: { PreToolUse: [{ matcher: 'Glob', hooks: [hookCmd('paradigm-navigate-remind.sh')] }] } }));
+    const { hooksInstallCommand } = await importHooks();
+    await hooksInstallCommand({ claudeCode: true });
+    expect(fs.readFileSync(path.join(hooksDir, 'paradigm-navigate-remind.sh'), 'utf8')).toBe('#!/bin/sh\n# mine\nexit 0\n');
+    const settings = JSON.parse(fs.readFileSync(path.join(rootDir, '.claude', 'settings.json'), 'utf8'));
+    expect(JSON.stringify(settings.hooks.PreToolUse)).toContain('paradigm-navigate-remind.sh');
   });
 
   it('leaves a same-named script Paradigm did not write, and does not install the retired prompt gate afresh', async () => {
@@ -294,7 +321,6 @@ describe('hooksInstallCommand - Claude Code 8.5 migration', () => {
     await hooksInstallCommand({ claudeCode: true });
     expect(fs.readFileSync(path.join(hooksDir, 'paradigm-team-gate.sh.bak'), 'utf8')).toBe(OLD_TEAM_GATE);
     expect(fs.readFileSync(path.join(hooksDir, 'paradigm-delegation.sh.bak'), 'utf8')).toBe(OLD_DELEGATION);
-    expect(fs.readFileSync(path.join(hooksDir, 'paradigm-prompt-gate.sh.bak'), 'utf8')).toBe(OLD_PROMPT_GATE);
     expect(fs.readFileSync(path.join(hooksDir, 'paradigm-common.sh.bak'), 'utf8')).toContain('with a local edit');
     // a script that was left alone, or written for the first time, has no backup
     expect(fs.existsSync(path.join(hooksDir, 'paradigm-stop.sh.bak'))).toBe(false);
@@ -440,11 +466,11 @@ describe('hooksInstallCommand - Claude Code 8.5 migration', () => {
 
   it('claudeHookMigrationState names what a pre-8.5 install still needs (shared with doctor), and install clears it', async () => {
     const { hooksInstallCommand, claudeHookMigrationState } = await importHooks();
-    expect(claudeHookMigrationState(rootDir)).toEqual({ promptGateInSettings: false, teamGateOutdated: false, teamGateMatcherOutdated: false, teamGateForeign: false, bashChannelMissing: false, readChannelMissing: false, notesChannelMissing: false });
+    expect(claudeHookMigrationState(rootDir)).toEqual({ promptGateInSettings: false, navigateReminderInSettings: false, teamGateOutdated: false, teamGateMatcherOutdated: false, teamGateForeign: false, bashChannelMissing: false, readChannelMissing: false, notesChannelMissing: false });
     install84();
-    expect(claudeHookMigrationState(rootDir)).toEqual({ promptGateInSettings: true, teamGateOutdated: true, teamGateMatcherOutdated: true, teamGateForeign: false, bashChannelMissing: true, readChannelMissing: true, notesChannelMissing: true });
+    expect(claudeHookMigrationState(rootDir)).toEqual({ promptGateInSettings: true, navigateReminderInSettings: false, teamGateOutdated: true, teamGateMatcherOutdated: true, teamGateForeign: false, bashChannelMissing: true, readChannelMissing: true, notesChannelMissing: true });
     await hooksInstallCommand({ claudeCode: true });
-    expect(claudeHookMigrationState(rootDir)).toEqual({ promptGateInSettings: false, teamGateOutdated: false, teamGateMatcherOutdated: false, teamGateForeign: false, bashChannelMissing: false, readChannelMissing: false, notesChannelMissing: false });
+    expect(claudeHookMigrationState(rootDir)).toEqual({ promptGateInSettings: false, navigateReminderInSettings: false, teamGateOutdated: false, teamGateMatcherOutdated: false, teamGateForeign: false, bashChannelMissing: false, readChannelMissing: false, notesChannelMissing: false });
   });
 
   it('the shell channel: PostToolUse Bash runs the team gate, an install without it is reported, and install adds it', async () => {
@@ -494,7 +520,7 @@ describe('hooksInstallCommand - Claude Code 8.5 migration', () => {
     expect(fs.readFileSync(path.join(hooksDir, 'paradigm-team-gate.sh'), 'utf8')).toBe(CLAUDE_CODE_TEAM_GATE_HOOK);
     expect(fs.readFileSync(path.join(hooksDir, 'paradigm-precommit.sh'), 'utf8')).toBe(CLAUDE_CODE_PRECOMMIT_HOOK);
     expect(fs.readFileSync(path.join(hooksDir, 'paradigm-precommit.sh.bak'), 'utf8')).toBe(OLD_PRECOMMIT);
-    expect(claudeHookMigrationState(rootDir)).toEqual({ promptGateInSettings: false, teamGateOutdated: false, teamGateMatcherOutdated: false, teamGateForeign: false, bashChannelMissing: false, readChannelMissing: false, notesChannelMissing: false });
+    expect(claudeHookMigrationState(rootDir)).toEqual({ promptGateInSettings: false, navigateReminderInSettings: false, teamGateOutdated: false, teamGateMatcherOutdated: false, teamGateForeign: false, bashChannelMissing: false, readChannelMissing: false, notesChannelMissing: false });
 
     // an entry someone re-pointed at another tool is corrected in place
     const settings = read();

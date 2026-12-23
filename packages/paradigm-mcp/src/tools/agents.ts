@@ -223,7 +223,7 @@ export async function handleAgentTool(
           })),
           count: results.length,
           ...(results.length === 0 ? {
-            note: `No agents have recorded expertise on ${symbol}. Run \`paradigm agent sync\` to bootstrap from lore history.`,
+            note: `No agent profile lists ${symbol}. Since 9.0 profiles are not updated from lore; search lore for who touched it (paradigm_lore, op search).`,
           } : {}),
         }, null, 2),
       };

@@ -200,7 +200,7 @@ Three storage tiers existed pre-v6.0 for decision-shaped content:
 
 This was the **three-way fracture**: identical payloads landing in three stores, with no canonical truth and no consolidated search. v6.0 hard-picked store (3) as the canonical home and made the corrections asymmetric:
 
-- **Lore was hard-removed.** `paradigm_lore({op:'record', type:'decision'})` and `paradigm_assessment({op:'record', type:'decision'})` now return a structured rejection envelope: `code: 'lore_type_decision_removed'`, `successor_tool: 'paradigm_decision (op `record`)'`, `removed_in: '6.0.0'`. CLI side: storage-layer guard at `recordLore()` throws the same migration message. Both surfaces point at the canonical successor in the same words.
+- **Lore was hard-removed.** `paradigm_lore({op:'record', type:'decision'})` returns a structured rejection envelope (`paradigm_assessment`, which returned the same one, was removed in 9.0): `code: 'lore_type_decision_removed'`, `successor_tool: 'paradigm_decision (op `record`)'`, `removed_in: '6.0.0'`. CLI side: storage-layer guard at `recordLore()` throws the same migration message. Both surfaces point at the canonical successor in the same words.
 
 - **Wisdom was soft-deprecated.** `paradigm_wisdom({op:'record', type:'decision'})` still writes to disk in v6.0 with a deprecation warning. Per the D3 lock: lore was the documented three-way fracture offender (hard-remove justified); wisdom was the documented ADR path that earned a longer grace. Hard-error ships in a later minor.
 
@@ -209,7 +209,6 @@ What to use instead:
 | You used to write | Use now |
 |---|---|
 | `paradigm_lore({op:'record', type:'decision'})` | `paradigm_decision (op `record`)(...)` |
-| `paradigm_assessment({op:'record', type:'decision'})` | `paradigm_decision (op `record`)(...)` |
 | `paradigm_wisdom({op:'record', type:'decision'})` | `paradigm_decision (op `record`)(...)` (still writes; slated to hard-error in a future minor) |
 | Manual `.paradigm/decisions/TD-*.yaml` write | `paradigm_decision (op `record`)(...)` (gives you the companion lore for free) |
 | Narrative-only reference to a decision | `paradigm_lore({op:'record', type:'insight', references:{decision_id:'TD-...'}})` |

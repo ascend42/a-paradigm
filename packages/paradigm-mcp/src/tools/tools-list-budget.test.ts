@@ -192,51 +192,39 @@ describe('family + alias dispatch', () => {
     .replace(/"bytes": \d+/g, '"bytes": <n>')
     .replace(/(alpha|beta)/g, '<x>');
 
-  it('every map key dispatches while hidden and is absent from tools/list', async () => {
+  it('no per-op name is listed, and none dispatches (9.0)', async () => {
     const listed = new Set((await h.list()).map(t => t.name as string));
     for (const legacy of Object.keys(LEGACY_TOOL_MAP)) {
       const target = LEGACY_TOOL_MAP[legacy];
       if (target.tool === legacy) continue; // anchor / name-collision (paradigm_tags)
       expect(listed.has(legacy), legacy).toBe(false);
     }
-    // Spot-dispatch hidden aliases across tiers (core, feature, on-demand, advanced).
+    // Across tiers (core, feature, on-demand, advanced): each is refused with the family form named.
     for (const legacy of ['paradigm_lore_search', 'paradigm_task_list', 'paradigm_tags_suggest', 'paradigm_sentinel_stats', 'paradigm_conductor_list', 'paradigm_docs_manifest']) {
-      const res = await h.call(legacy, { query: 'x' }).catch((e: Error) => ({ content: [{ text: `THREW ${e.message}` }] }));
-      expect(res.content[0].text, legacy).not.toMatch(/Unknown tool/);
+      const res = await h.call(legacy, { query: 'x' });
+      expect(res.isError, legacy).toBe(true);
+      expect(res.content[0].text, legacy).toMatch(/was removed in Paradigm 9\.0\. Call paradigm_[a-z_]+\(\{op:'/);
     }
   });
 
-  it('deprecated alias writes a deprecation breadcrumb', async () => {
-    await h.call('paradigm_lore_search', { query: 'none' });
-    const crumbs = getSessionTracker().getBreadcrumbs(5);
-    expect(crumbs.some(c => c.action === 'tool-deprecated-alias' && /paradigm_lore\(\{op:'search'\}\)/.test(c.summary))).toBe(true);
-  });
-
-  it('lore record/search: legacy and family produce identical output; toolsCalled gets legacy name', async () => {
+  it('lore record/search through the family: toolsCalled gets the per-op handler name', async () => {
     const rec = { title: 'alpha', summary: 'summary alpha', type: 'agent-session', symbols_touched: ['#src'] };
-    const a = await h.call('paradigm_lore_record', rec);
+    const a = await h.call('paradigm_lore', { op: 'record', ...rec });
     const b = await h.call('paradigm_lore', { op: 'record', ...rec, title: 'beta', summary: 'summary beta' });
     expect(lastTool()).toBe('paradigm_lore_record');
     expect(norm(b.content[0].text)).toBe(norm(a.content[0].text));
 
-    const s1 = await h.call('paradigm_lore_search', { query: 'summary' });
-    const s2 = await h.call('paradigm_lore', { op: 'search', query: 'summary' });
+    await h.call('paradigm_lore', { op: 'search', query: 'summary' });
     expect(lastTool()).toBe('paradigm_lore_search');
-    expect(s2.content[0].text).toBe(s1.content[0].text);
   });
 
-  it('purpose add_component: legacy and family identical', async () => {
-    const a = await h.call('paradigm_purpose_add_component', { purposeFile: 'src/.purpose', id: 'alpha', description: 'd' });
-    const b = await h.call('paradigm_purpose', { op: 'add_component', purposeFile: 'src/.purpose', id: 'beta', description: 'd' });
+  it('purpose add_component and task create through the family', async () => {
+    const a = await h.call('paradigm_purpose', { op: 'add_component', purposeFile: 'src/.purpose', id: 'alpha', description: 'd' });
+    expect(a.isError).toBeFalsy();
     expect(lastTool()).toBe('paradigm_purpose_add_component');
-    expect(norm(b.content[0].text)).toBe(norm(a.content[0].text));
-  });
-
-  it('task create: legacy and family identical', async () => {
-    const a = await h.call('paradigm_task_create', { blurb: 'alpha task' });
-    const b = await h.call('paradigm_task', { op: 'create', blurb: 'beta task' });
+    const t = await h.call('paradigm_task', { op: 'create', blurb: 'beta task' });
+    expect(t.isError).toBeFalsy();
     expect(lastTool()).toBe('paradigm_task_create');
-    expect(norm(b.content[0].text)).toBe(norm(a.content[0].text));
   });
 
   it('op validation: unknown op and missing required params echo the op params', async () => {
@@ -268,8 +256,8 @@ describe('family + alias dispatch', () => {
   });
 });
 
-describe('config: mcp.tools.enable + legacy_listing', () => {
-  it('enable lists on-demand tools; legacy_listing relists the pre-7.13 surface', async () => {
+describe('config: mcp.tools.enable', () => {
+  it('enable lists on-demand tools; the 8.x legacy_listing switch relists nothing', async () => {
     const root = fs.mkdtempSync(path.join(os.tmpdir(), 'budget-cfg-'));
     try {
       fs.mkdirSync(path.join(root, '.paradigm', 'lore'), { recursive: true });
@@ -281,13 +269,11 @@ describe('config: mcp.tools.enable + legacy_listing', () => {
       expect(names).toContain('paradigm_test_fixtures');
       expect(names).not.toContain('paradigm_lore_record');
 
+      // 9.0: the 8.x switch that relisted the per-op names is ignored
       fs.writeFileSync(cfg, 'mcp:\n  tools:\n    legacy_listing: true\n');
-      const withLegacy = await list();
-      const legacyNames = withLegacy.map(t => t.name);
-      expect(legacyNames).toContain('paradigm_lore');
-      expect(legacyNames).toContain('paradigm_lore_record');
-      expect(new Set(legacyNames).size).toBe(legacyNames.length);
-      expect(JSON.stringify(withLegacy)).not.toContain('"aliases"');
+      const names9 = (await list()).map(t => t.name);
+      expect(names9).toContain('paradigm_lore');
+      expect(names9).not.toContain('paradigm_lore_record');
     } finally {
       fs.rmSync(root, { recursive: true, force: true });
     }

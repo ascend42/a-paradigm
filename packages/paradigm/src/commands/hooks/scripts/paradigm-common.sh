@@ -30,7 +30,7 @@
 #   9. Purpose-required patterns from config.yaml
 #  10. Aspect drift detection with auto-heal (from unified compliance-check)
 #  11. Portal gate implementation compliance (from unified compliance-check)
-#  12. Graduation failure tracking (auto-demotion)
+#  12. (removed in 9.0: habit graduation tracking; a graduated tier changed nothing)
 #  13. Orchestration required for complex tasks
 #  14. Active remediations from agent-authored .paradigm/remediations/ (v6.1)
 #  15. Native memory hygiene nudge (advisory only, TD-2026-09-19-110)
@@ -761,14 +761,25 @@ if [ "$_SEV" != "off" ] && [ "$SOURCE_COUNT" -ge 3 ] && [ -d ".paradigm/lore" ];
     esac
   done
 
-  # Also check for recent lore on disk (covers MCP-written entries not yet staged)
+  # A lore entry this session wrote to disk without Write/Edit (the MCP tool
+  # writes it, so it is in no ledger). 9.0: it must be newer than this
+  # session's start marker (.sessions/<id>.started). Until 9.0 any file under
+  # today's date folder counted, so another session's entry, or one from this
+  # morning, satisfied the check for work it never described.
+  # .sessions/lore-recorded is touched by the lore writer on every record, so
+  # an entry kept in the private lore home (outside the repo) counts too.
+  # No session start (older hosts, Cursor): the judged set is the whole tree's
+  # uncommitted changes, so an uncommitted lore entry is the same scope.
   if [ "$LORE_RECORDED" = false ]; then
-    TODAY=$(date -u +"%Y-%m-%d")
-    if [ -d ".paradigm/lore/entries/$TODAY" ]; then
-      ENTRY_COUNT=$(find ".paradigm/lore/entries/$TODAY" \( -name "*.yaml" -o -name "*.lore" \) 2>/dev/null | head -1)
-      if [ -n "$ENTRY_COUNT" ]; then
-        LORE_RECORDED=true
-      fi
+    _LORE_SINCE=""
+    if [ -n "${PM_SID:-}" ] && [ -f ".paradigm/.sessions/$PM_SID.started" ]; then
+      _LORE_SINCE=".paradigm/.sessions/$PM_SID.started"
+    fi
+    if [ -n "$_LORE_SINCE" ]; then
+      _LORE_NEW=$(find .paradigm/lore/entries .paradigm/.sessions/lore-recorded -type f \( -name "*.yaml" -o -name "*.lore" -o -name "lore-recorded" \) -newer "$_LORE_SINCE" 2>/dev/null | head -1)
+      [ -n "$_LORE_NEW" ] && LORE_RECORDED=true
+    elif [ -n "$(git status --porcelain --untracked-files=all -- .paradigm/lore/entries 2>/dev/null | head -1)" ]; then
+      LORE_RECORDED=true
     fi
   fi
 
@@ -899,6 +910,17 @@ if [ -n "$COMPLIANCE_RESULT" ]; then
       ADVISORY="$ADVISORY
   - (warn) Blocking habit(s) not satisfied: $HABITS_BLOCKING"
     fi
+  fi
+
+  # --- Check 8b: `warn` habits this Stop found missed ---
+  # compliance-check leaves them in .paradigm/.habits-warned (one line each,
+  # written fresh or removed on every on-stop run). Until 9.0 nothing read a
+  # warn result, so the level reached nobody.
+  if [ "$_SEV" != "off" ] && [ -s ".paradigm/.habits-warned" ]; then
+    HABITS_WARNED=$(head -5 ".paradigm/.habits-warned" | sed 's/^/    /')
+    ADVISORY="$ADVISORY
+  - (warn) Habit(s) not followed:
+$HABITS_WARNED"
   fi
 
   # --- Check 10: Aspect drift (from unified result) ---
@@ -1089,55 +1111,6 @@ if [ "$_SEV" != "off" ] && [ -f "$CONFIG_FILE" ]; then
   fi
 fi
 
-_pm_mark check12-graduation
-# --- Check 12: Graduation failure tracking ---
-# When violations occur for graduated habits, record failures for auto-demotion.
-_SEV=$(_check_severity "graduation-tracking" "warn")
-if [ "$_SEV" != "off" ] && [ "$VIOLATION_COUNT" -gt 0 ] && [ -f ".paradigm/graduation.yaml" ]; then
-  GRAD_FAILURES_DIR=".paradigm/.graduation-failures"
-  mkdir -p "$GRAD_FAILURES_DIR" 2>/dev/null
-
-  # Map violations to graduated habit IDs
-  # Check 1/2/5 → purpose-coverage, Check 3/11 → gates-for-routes, Check 7 → record-lore-for-significant
-  NOW=$(date -u +%Y-%m-%dT%H:%M:%SZ 2>/dev/null || date +%Y-%m-%dT%H:%M:%SZ)
-
-  # Purpose coverage violations → purpose-coverage habit
-  if echo "$VIOLATIONS" | grep -q "source file.*without .purpose\|missing .purpose\|purpose.*stale" 2>/dev/null; then
-    if grep -q "purpose-coverage" ".paradigm/graduation.yaml" 2>/dev/null && grep -A1 "purpose-coverage" ".paradigm/graduation.yaml" | grep -q "tier: hook" 2>/dev/null; then
-      echo "$NOW" >> "$GRAD_FAILURES_DIR/purpose-coverage"
-    fi
-  fi
-
-  # Portal gate violations → gates-for-routes habit
-  if echo "$VIOLATIONS" | grep -q "portal.yaml\|gate.*undeclared\|gate.*not declared" 2>/dev/null; then
-    if grep -q "gates-for-routes" ".paradigm/graduation.yaml" 2>/dev/null && grep -A1 "gates-for-routes" ".paradigm/graduation.yaml" | grep -q "tier: hook" 2>/dev/null; then
-      echo "$NOW" >> "$GRAD_FAILURES_DIR/gates-for-routes"
-    fi
-  fi
-
-  # Lore entry violations → record-lore-for-significant habit
-  if echo "$VIOLATIONS" | grep -q "lore entry expected\|no lore" 2>/dev/null; then
-    if grep -q "record-lore-for-significant" ".paradigm/graduation.yaml" 2>/dev/null && grep -A1 "record-lore-for-significant" ".paradigm/graduation.yaml" | grep -q "tier: hook" 2>/dev/null; then
-      echo "$NOW" >> "$GRAD_FAILURES_DIR/record-lore-for-significant"
-    fi
-  fi
-
-  # Count recent failures and emit advisory if approaching demotion threshold
-  for fail_file in "$GRAD_FAILURES_DIR"/*; do
-    [ -f "$fail_file" ] || continue
-    habit_id=$(basename "$fail_file")
-    fail_count=$(wc -l < "$fail_file" | tr -d ' ')
-    if [ "$fail_count" -ge 3 ]; then
-      ADVISORY="$ADVISORY
-  - Graduated habit '$habit_id' has $fail_count failures — auto-demotion triggered.
-    Run paradigm_graduation (op: status) to review tier changes."
-    elif [ "$fail_count" -ge 2 ]; then
-      ADVISORY="$ADVISORY
-  - Graduated habit '$habit_id' has $fail_count failures (demotion at 3).
-    Fix the underlying issue or it will be demoted to habit tier."
-    fi
-  done
-fi
 
 _pm_mark check13-orchestration
 # --- Check 13: Orchestration required for complex tasks (magnitude-based) ---
