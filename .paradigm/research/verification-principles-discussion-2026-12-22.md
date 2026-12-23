@@ -544,6 +544,67 @@ have the project's generated instructions in context. Consequences:
 This is the fifth case in two days of a check reporting something it had not measured (section 4), and the second
 time the measuring setup itself was the cause.
 
+## 5e. What Paradigm 9 could be (Claude's proposal, 2026-12-23; not ruled)
+
+The founder asked: given the shape things are in, what is the version 9 that rectifies the core system for the
+future?
+
+**In one sentence.** Paradigm 9 stops telling agents what to do and starts handing each agent what it needs and
+checking what comes back: nothing counts as a principle unless something derives it, checks it, or delivers it at
+the moment it matters.
+
+**Six parts.**
+
+1. *A ledger that is derived and checked, with agents writing only what a machine cannot.* 8.5 derived the edges.
+   9 derives the rest of the map: which files a component owns, the ways in, and which checks cover which symbol,
+   from the code and one tag on each check. Agents write the reasons, the situations and the traps, inside a size
+   limit, as current truth.
+2. *Outcomes and obligations.* A situation in plain words, with its expected result and where that expectation came
+   from, lives on a flow. The symbols a change touches give its obligations, per medium. Each check names the
+   obligations it discharges and says whether it verifies or only preserves. "Not run" is never "passed". A check
+   that discharges nothing and guards no intricate logic can be deleted.
+3. *Agents defined by the medium they judge, handed a brief and returning a receipt.* The brief is built by machine
+   per task. The receipt has a fixed form. A hook checks it when the agent returns. One definition per role, tools
+   that match its protocol, the agent chosen by evidence, and an honest way up to a higher tier.
+4. *Notes that are triggered, judged and kept.* Each note has a trigger and a context. It is handed to its agent
+   when the trigger matches, the agent records whether it applied, and that record is what revises and retires
+   notes. The founder's corrections come first.
+5. *A relay that collects.* A blocker is raised at once. A drawback is logged, identical ones counted, and assessed
+   later.
+6. *Proof as part of a release.* Each claim about effect (fewer tokens, lower tiers working, fewer tests) is
+   measured with the handoff harness, with the instruction files each run was given on record.
+
+**What 9 removes.** A major version is where breaking changes belong, so 9 is defined as much by what goes:
+
+- principle text that nothing holds: most of the 52 text-only rules, and the ceremony lines ("call ripple first",
+  "search protocols first") once delivery replaces them;
+- checks that cannot fire or cannot be acted on: the two block habits that never block, the three that always read
+  skipped, the gates warning that reads test fixtures;
+- duplicates: three wordings of the reviewer, two habit seed lists, role prompts beside agent definitions;
+- the protocol store as a separate thing (folded into the ledger and notes), the dead references, and the legacy
+  tool names already scheduled to go in 9.0.
+
+**What 9 does not do.** More tests, more always-loaded text, more prompts to the founder, new personas, or gates
+that wait on a person.
+
+**What is not solved yet and would decide whether 9 works.**
+
+- Delivery before the write. In 8.5 the push arrives after the first write is composed.
+- The ledger is thin: half the components name no file. Derivation has to carry most of the map, or the briefs are
+  empty.
+- A receipt is self-report. Its worth is in the claims that can be checked.
+- Every hook costs time on every action, most on slow machines.
+- Whether lower tiers really hold up is unmeasured.
+
+**A path, so 9 is not one leap.**
+
+- *8.6:* deliver before the write; give agents the tools their protocols name; check a receipt on return; fix or
+  delete the checks that cannot fire. Small, and each is measurable.
+- *8.7:* situations and obligations, the tag on a check and the two-way map, derived ways in; notes with triggers,
+  delivered by agent and file.
+- *9.0:* the removals above, and the schema changes that break old files, once 8.6 and 8.7 have shown the
+  replacements work.
+
 ## 6. To uncover
 
 Open. Listed so none is lost; order is the founder's to set.
