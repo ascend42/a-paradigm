@@ -48,6 +48,10 @@ program.hook('preAction', async (_thisCommand, actionCommand) => {
     const { commandPath, isReadOnlyCommand } = await import('./core/command-policy.js');
     const cmdPath = commandPath(actionCommand);
     if (cmdPath === 'notices' || cmdPath.startsWith('notices ')) return;
+    // The home folder is never a project (#project-root): ~/.paradigm is the
+    // machine home, so nothing project-scoped is checked or written there.
+    const { isUserHomeDir } = await import('../../paradigm-mcp/src/utils/project-root.js');
+    if (isUserHomeDir(process.cwd())) return;
     const { checkAndEmitMigrationNotices } = await import('./core/migration-notices.js');
     await checkAndEmitMigrationNotices(process.cwd(), { readOnly: isReadOnlyCommand(cmdPath) });
   } catch {
@@ -2754,6 +2758,20 @@ program
     if (!ok) process.exitCode = 1;
   });
 
+// paradigm classroom rule — the recorded human ruling the gated promotion needs (#human-ruling)
+program
+  .command('classroom')
+  .description('The Classroom: the human side of the gated learning term')
+  .command('rule <agent> <journalIds...>')
+  .description('Record your "promote" ruling for journal entries, at a terminal. paradigm_classroom op promote refuses an entry with no ruling. Shows each entry and asks once; no flag skips the question.')
+  .option('--allow-refined', 'Let the agent store a reworded form instead of the entry\'s own text')
+  .option('--term <name>', 'The class term this ruling belongs to')
+  .action(async (agent: string, journalIds: string[], options) => {
+    const { classroomRuleCommand } = await import('./commands/classroom-rule.js');
+    const ok = await classroomRuleCommand(process.cwd(), { agent, journalIds, allowRefined: options.allowRefined, term: options.term });
+    if (!ok) process.exitCode = 1;
+  });
+
 // paradigm learn routing --backfill — cold-start the routing store from git history
 const learnCmd = program
   .command('learn')
@@ -3195,6 +3213,28 @@ internalCmd
   .action(async (options) => {
     const { ledgerSliceCommand } = await import('./commands/internal/ledger-slice.js');
     await ledgerSliceCommand(options);
+  });
+
+internalCmd
+  .command('receipt-ingest', { hidden: true })
+  .description('Read the receipt at the end of an agent reply from a hook payload and record it (SubagentStop, SubagentHandback, Agent hooks)')
+  .option('--root <dir>', 'Project root (default: cwd)')
+  .option('--input <file>', 'File holding the hook stdin object (default: stdin)')
+  .option('--event <event>', 'subagent-stop, handback or post-agent (default: read from the object)')
+  .action(async (options) => {
+    const { receiptIngestCommand } = await import('./commands/internal/receipt-ingest.js');
+    await receiptIngestCommand(options);
+  });
+
+// paradigm relay — what agents flagged in their receipts (9.0, #relay)
+program
+  .command('relay')
+  .description('Show what agents flagged in their receipts, collected by code and target')
+  .option('--json', 'Output as JSON')
+  .option('--days <n>', 'Window in days (default 30)')
+  .action(async (options) => {
+    const { relayCommand } = await import('./commands/relay/index.js');
+    await relayCommand(options);
   });
 
 // paradigm override — public CLI to clear active soft-block remediations (v6.1 Wave 3)

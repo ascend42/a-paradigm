@@ -17,9 +17,27 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Knowing a project is behind.** A project records the CLI version it was last migrated with. `paradigm doctor` shows a row, and a session start prints one line, only when steps are pending.
 - **`paradigm_migrate`,** an on-demand MCP tool: `status` (read-only) and `apply`.
 
+- **Agents return a receipt, and it is read.** Each Paradigm agent definition ends with a short fixed form: what it was asked to do, each item done, not applicable or not done, with evidence; any blocker; any flags for later. A hook reads it when the agent stops. A Paradigm agent that sends none is asked once. Agents Paradigm does not own are never asked or blocked.
+- **A relay for what agents report.** A blocker reaches the coordinating session at once, as an agent type, a code and a target. Drawbacks are logged, and identical ones are counted together. `paradigm relay` prints them; `paradigm doctor` shows "Relay" and "Receipt liveness" rows; a session start prints one line when there is something new.
+- **`paradigm classroom rule <agent> <ids...>`:** your ruling, typed in a terminal during a class term, that lets a journal entry be promoted.
+
 ### Changed
 - **`paradigm migrate` no longer overwrites a generated doc that may hold your text.** It records a hash of each doc it installs and refreshes a doc only while it still matches.
 - **`--no-sync` on `paradigm migrate` is honoured.** It was accepted and ignored.
+- **The Paradigm agents can run the tools their instructions name.** Their tool lists excluded every Paradigm tool, so steps such as "call ripple" could not run. Each now lists the tools it needs under both install names; the read-only roles get read-only tools. Steps that could never run and one false statement were removed, and the definitions are about half as long.
+- **A delegation is credited on the agent's reply, not on its launch.** A background agent's launch notice used to count as a reply.
+- **Habits: one list, and no check reports a constant.** Fourteen built-in habits that could not fire, or tested only a file name, are removed. A habit marked `block` can now block, and the two in this repository fire on a real condition. A habit that cannot know its answer reports `unknown`.
+- **The `.purpose` rule requires the file that covers the changed code.** Updating any other Paradigm file used to satisfy it. A `.purpose` written through the MCP tool now clears the block.
+- **Promotion needs your ruling.** `paradigm_classroom_promote` refuses without a ruling recorded by `paradigm classroom rule`.
+- **In a folder that is not a Paradigm project, the MCP server starts and does nothing.** Each tool answers that the folder is not a project. It used to index the folder and let write tools create `.paradigm/` there; run `paradigm shift` instead.
+
+### Fixed
+- **Your home folder is never treated as a project.** Started in a folder with no `.paradigm/`, the server walked up to the home folder and wrote session files into `~/.paradigm`.
+- **The gates warning no longer reads test files and fixtures.** It reported fixture strings as gates used but not declared, on every run.
+- **`paradigm_agent` op `prompt` writes nothing.** It is a read-only operation.
+- **A project notebook entry cannot replace one of your own corrections** with the same id. Other entries are still overridden by the project, as documented.
+- **`paradigm migrate --all` no longer skips a project for its own session logs.**
+- Journal entries are validated and capped where they are stored, and text carried into prompts can no longer close a code fence.
 
 ## [8.5.0] — 2026-12-21
 

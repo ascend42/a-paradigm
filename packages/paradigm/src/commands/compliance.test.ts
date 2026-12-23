@@ -115,3 +115,123 @@ describe('SectionTimer', () => {
     expect(timer.sections.map((s) => s.section)).toEqual(['boom', 'async-boom', 'ok']);
   });
 });
+
+// 9.0 slice 1.5 (inventory H20, H21, contradiction 8): this repository's two
+// `block` habits, read from its own definition files, on the Stop path.
+describe('compliance-check on-stop: the project block habits can block', () => {
+  const repo = path.resolve(__dirname, '..', '..', '..', '..');
+  const { execFileSync } = require('child_process') as typeof import('child_process');
+  const git = (...args: string[]) => execFileSync('git', args, { cwd: rootDir, stdio: ['ignore', 'pipe', 'ignore'] });
+  const pkg = (version: string, license = 'MIT') => `{\n  "name": "x",\n  "version": "${version}",\n  "license": "${license}"\n}\n`;
+  const write = (rel: string, body: string) => {
+    fs.mkdirSync(path.dirname(path.join(rootDir, rel)), { recursive: true });
+    fs.writeFileSync(path.join(rootDir, rel), body);
+  };
+  const CLI = 'packages/paradigm/package.json';
+  const MCP = 'packages/paradigm-mcp/package.json';
+  const PLUGIN = 'plugins/paradigm/.claude-plugin/plugin.json';
+
+  beforeEach(() => {
+    fs.mkdirSync(path.join(rootDir, '.paradigm', 'habits'), { recursive: true });
+    fs.copyFileSync(path.join(repo, '.paradigm', 'habits.yaml'), path.join(rootDir, '.paradigm', 'habits.yaml'));
+    fs.copyFileSync(
+      path.join(repo, '.paradigm', 'habits', 'release-version-bump.habit'),
+      path.join(rootDir, '.paradigm', 'habits', 'release-version-bump.habit'),
+    );
+    write(CLI, pkg('1.0.0'));
+    write(MCP, pkg('1.0.0'));
+    write(PLUGIN, pkg('1.0.0'));
+    git('init', '-q');
+    git('config', 'user.email', 't@example.com');
+    git('config', 'user.name', 't');
+    git('config', 'commit.gpgsign', 'false');
+    git('add', '-A');
+    git('commit', '-q', '-m', 'init');
+  });
+
+  async function stop(): Promise<{ blocks: boolean; marker: string | null; byId: Record<string, { result: string; reason: string }>; violations: string[] }> {
+    printed = [];
+    const { clearHabitsCache } = await import('../core/habits/index.js');
+    clearHabitsCache();
+    await complianceCheckCommand({ json: true, trigger: 'on-stop' });
+    const res = jsonResult() as {
+      violations: string[];
+      habits: { evaluation: { blocksCompletion: boolean }; habits: Array<{ id: string; result: string; reason: string }> };
+    };
+    const markerPath = path.join(rootDir, '.paradigm', '.habits-blocking');
+    return {
+      blocks: res.habits.evaluation.blocksCompletion,
+      marker: fs.existsSync(markerPath) ? fs.readFileSync(markerPath, 'utf8') : null,
+      byId: Object.fromEntries(res.habits.habits.map((h) => [h.id, { result: h.result, reason: h.reason }])),
+      violations: res.violations,
+    };
+  }
+
+  it('sync-plugin-version: blocks when the CLI version line changed and plugin.json did not; not otherwise', async () => {
+    // a source edit only: neither habit applies
+    write('src/a.ts', 'export const a = 1;\n');
+    let r = await stop();
+    expect(r.byId['sync-plugin-version'].result).toBe('followed');
+    expect(r.byId['sync-plugin-version'].reason).toMatch(/Not applicable/);
+    expect(r.byId['release-version-bump'].result).toBe('followed');
+    expect(r.blocks).toBe(false);
+    expect(r.marker).toBeNull();
+
+    // package.json changed on another line: still does not apply
+    write(CLI, pkg('1.0.0', 'ISC'));
+    r = await stop();
+    expect(r.byId['sync-plugin-version'].result).toBe('followed');
+    expect(r.blocks).toBe(false);
+
+    // the version line changed, plugin.json untouched: blocks, with something to act on
+    write(CLI, pkg('1.0.1'));
+    r = await stop();
+    expect(r.byId['sync-plugin-version'].result).toBe('skipped');
+    expect(r.blocks).toBe(true);
+    expect(r.marker).toContain('Sync Claude Plugin Version');
+    expect(r.marker).toContain(PLUGIN);
+    expect(r.violations.join('\n')).toContain('Blocking habit not satisfied: Sync Claude Plugin Version');
+
+    // plugin.json touched on another line only: the versions still disagree
+    write(PLUGIN, pkg('1.0.0', 'ISC'));
+    expect((await stop()).blocks).toBe(true);
+
+    // both version lines changed: passes and the marker is cleared
+    write(PLUGIN, pkg('1.0.1'));
+    r = await stop();
+    expect(r.byId['sync-plugin-version'].result).toBe('followed');
+    expect(r.blocks).toBe(false);
+    expect(r.marker).toBeNull();
+  });
+
+  it('release-version-bump: blocks when another package version changed and the CLI version did not', async () => {
+    write(MCP, pkg('1.0.1'));
+    let r = await stop();
+    expect(r.byId['release-version-bump'].result).toBe('skipped');
+    expect(r.byId['sync-plugin-version'].result).toBe('followed'); // the CLI version did not change
+    expect(r.blocks).toBe(true);
+    expect(r.marker).toContain('Bump Package Versions');
+
+    write(CLI, pkg('1.0.1'));
+    write(PLUGIN, pkg('1.0.1'));
+    r = await stop();
+    expect(r.byId['release-version-bump'].result).toBe('followed');
+    expect(r.blocks).toBe(false);
+  });
+
+  it('reports how the context was scoped and what was not known', async () => {
+    write('src/a.ts', 'export const a = 1;\n');
+    write('src/b.ts', 'export const b = 1;\n');
+    write('src/c.ts', 'export const c = 1;\n');
+    printed = [];
+    await complianceCheckCommand({ json: true, trigger: 'on-stop' });
+    const habits = (jsonResult() as { habits: { session: { id: string | null; filesScope: string; notKnown: string[] }; habits: Array<{ id: string; result: string }> } }).habits;
+    expect(habits.session.id).toBeNull();
+    expect(habits.session.filesScope).toBe('tree');
+    expect(habits.session.notKnown.join(' ')).toMatch(/tools: no session start/);
+    // No session: tool calls and lore are not known, so neither habit is called skipped or followed.
+    const byId = Object.fromEntries(habits.habits.map((h) => [h.id, h.result]));
+    expect(byId['confidence-on-decisions']).toBe('unknown');
+    expect(byId['record-lore-for-significant']).toBe('unknown');
+  });
+});

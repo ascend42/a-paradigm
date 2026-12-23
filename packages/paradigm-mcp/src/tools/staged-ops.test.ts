@@ -67,8 +67,9 @@ const ARGS: Readonly<Record<string, Record<string, unknown>>> = {
   'paradigm_agent.prompt': { agent: NB_AGENT, task: 'work on #staged-concept' },
 };
 /**
- * The one repo write a listed op is known to make: `paradigm_agent.prompt` appends a notebook-refs receipt row when it
- * delivers an entry (it predates the op's read-only classing and is kept by ruling). It rewrites no entry file.
+ * `paradigm_agent.prompt` used to append a notebook-refs receipt row when it delivered an entry: the one write a listed
+ * op was allowed. Since 9.0 it writes nothing (delivery and use are recorded by receipt ingest), so there is no
+ * exception left: the file must not exist after the call.
  */
 const RECEIPT = path.join('.paradigm', 'events', 'notebook-refs.jsonl');
 let nbEntryFile = '';
@@ -138,17 +139,14 @@ describe('LOCAL_ONLY_OPS write nothing (staged mode)', () => {
         await new Promise((r) => setTimeout(r, 300)); // a background write the op started must land inside its window
         const repoAfter = treeHash(repo);
         if (`${fam}.${op}` === 'paradigm_agent.prompt') {
-          // The delivery really happened: the snippet is in the prompt and the receipt row names the entry...
+          // The delivery really happened (ranking and the external drop still run): the snippet is in the prompt...
           expect(JSON.stringify(result)).toContain(NB_SNIPPET);
-          const rows = fs.readFileSync(path.join(repo, RECEIPT), 'utf8').trim().split('\n').map((l) => JSON.parse(l) as { agentId: string; notebookEntryIds: string[] });
-          expect(rows).toHaveLength(1);
-          expect(rows[0]!.agentId).toBe(NB_AGENT);
-          // ...and the entry file (like everything else in the repo) is byte-identical: the receipt is the only write.
+          // ...and nothing was written for it: no receipt row, and the entry file is byte-identical. No path is
+          // removed from the comparison below; the op is held to the same rule as every other listed op.
+          expect(fs.existsSync(path.join(repo, RECEIPT))).toBe(false);
           const entryRel = path.relative(repo, nbEntryFile);
           expect(entryRel.startsWith('..')).toBe(false);
           expect(repoAfter[entryRel]).toBe(repoBefore[entryRel]);
-          delete repoAfter[RECEIPT];
-          delete repoAfter[`${path.dirname(RECEIPT)}/`];
         }
         expect(repoAfter, `${fam}.${op} changed the repo`).toEqual(repoBefore);
         expect(treeHash(home, TRAIL), `${fam}.${op} changed HOME`).toEqual(homeBefore);

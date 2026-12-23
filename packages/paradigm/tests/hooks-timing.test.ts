@@ -9,6 +9,7 @@
  * repo full of .purpose files with anchors): the layout that made the old
  * `find`-based discovery + per-line-fork Check 4 take 30 s+.
  */
+import { childHome } from '../src/test-shell-utils.js';
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import * as fs from 'fs';
 import * as os from 'os';
@@ -40,7 +41,7 @@ function runHook(script: string, input: object, extraEnv: Record<string, string>
     const start = Date.now();
     const ch = spawn('/bin/sh', [path.join(PLUGIN_SCRIPTS, script)], {
       cwd: root,
-      env: { PATH: `${binDir}:/usr/bin:/bin`, HOME: root, ...extraEnv },
+      env: { PATH: `${binDir}:/usr/bin:/bin`, HOME: childHome(root), ...extraEnv },
       stdio: ['pipe', 'pipe', 'pipe'],
     });
     let stderr = '';
@@ -138,6 +139,10 @@ describe('plugin hooks close their pipes within budget', () => {
     ['PostToolUse Bash (push spent)', 'paradigm-team-gate.sh', { hook_event_name: 'PostToolUse', tool_name: 'Bash', session_id: 'sh-timing', tool_input: { command: 'ls' }, tool_response: {} }],
     ['PostToolUse Skill', 'paradigm-skill-used.sh', { hook_event_name: 'PostToolUse', tool_name: 'Skill', tool_input: { skill: 'pdg-x' } }],
     ['PostToolUse Agent', 'paradigm-delegation.sh', { hook_event_name: 'PostToolUse', tool_name: 'Agent', tool_input: { subagent_type: 'paradigm:architect' }, tool_response: 'ok' }],
+    // the receipt hook: a team agent's stop goes to the CLI (the stub answers at once), any other agent leaves before it
+    ['SubagentStop', 'paradigm-subagent-stop.sh', { hook_event_name: 'SubagentStop', agent_id: 'a1', agent_type: 'paradigm:builder', model: 'claude-haiku-5-5', stop_hook_active: false, last_assistant_message: 'done' }],
+    ['SubagentStop (not a team agent)', 'paradigm-subagent-stop.sh', { hook_event_name: 'SubagentStop', agent_id: 'a2', agent_type: 'Explore', stop_hook_active: false, last_assistant_message: 'done' }],
+    ['PreToolUse SubagentHandback', 'paradigm-subagent-stop.sh', { hook_event_name: 'PreToolUse', tool_name: 'SubagentHandback', agent_id: 'a1', agent_type: 'paradigm:builder', tool_input: { message: 'report' } }],
   ];
   for (const [label, script, input] of cases) {
     it(`${label}: exits and closes the pipe within budget`, async () => {

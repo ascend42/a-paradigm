@@ -54,7 +54,14 @@ export interface GlobalAgentState {
 // ────────────────────────────────────────────────────────
 
 const PROJECT_STATE_DIR = '.paradigm/agent-state';
-const GLOBAL_AGENTS_DIR = path.join(os.homedir(), '.paradigm', 'agents');
+/**
+ * The user-home agents folder, resolved on every call: a constant captured at
+ * import would keep pointing at whatever home the process had when this module
+ * first loaded (a test that sets HOME afterwards would write into the real one).
+ */
+function globalAgentsDir(): string {
+  return path.join(os.homedir(), '.paradigm', 'agents');
+}
 
 // ────────────────────────────────────────────────────────
 // Project State (per-project)
@@ -181,7 +188,7 @@ export function addProjectPattern(agentId: string, rootDir: string, pattern: str
  * Load agent's global state (career stats across all projects).
  */
 export function loadGlobalAgentState(agentId: string): GlobalAgentState | null {
-  const statePath = path.join(GLOBAL_AGENTS_DIR, agentId, 'state.yaml');
+  const statePath = path.join(globalAgentsDir(), agentId, 'state.yaml');
   if (!fs.existsSync(statePath)) return null;
 
   try {
@@ -196,7 +203,7 @@ export function loadGlobalAgentState(agentId: string): GlobalAgentState | null {
  * Update global state when an agent works on a project.
  */
 export function updateGlobalAgentState(agentId: string, projectName: string): void {
-  const stateDir = path.join(GLOBAL_AGENTS_DIR, agentId);
+  const stateDir = path.join(globalAgentsDir(), agentId);
   if (!fs.existsSync(stateDir)) {
     fs.mkdirSync(stateDir, { recursive: true });
   }

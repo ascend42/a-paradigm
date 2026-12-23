@@ -1491,12 +1491,8 @@ async function handleAgentPrompt(
   const task = args.task as string;
   const handoffContext = args.handoffContext as string | undefined;
   const previousAgent = args.previousAgent as string | undefined;
-  // The Classroom (TD-2026-06-19-007): the attribution join key. Prefer a
-  // caller-supplied id (so a single-agent prompt issued inside a larger
-  // orchestration shares its key); otherwise mint a fresh one so the notebook
-  // application receipt is never written keyless.
-  const orchestrationId = (args.orchestrationId as string | undefined)
-    ?? `orch-${Date.now().toString(36)}-${Math.random().toString(36).substring(2, 6)}`;
+  // `args.orchestrationId` is accepted and unused since 9.0: this op writes no
+  // receipt row, so it has no join key to stamp (receipt ingest keys the run).
 
   // Resolve dispatchable agents (roster + .agent profiles authoritative;
   // agents.yaml is an optional overlay — TD-2026-09-26-846)
@@ -1575,18 +1571,17 @@ async function handleAgentPrompt(
         .map(n => ({ urgency: n.urgency, brief: n.brief }));
 
       // Notebook entries for the task's symbols: external dropped, ranked by
-      // provenance tier, top 5, receipt written under this orchestrationId.
-      // `paradigm_agent` op `prompt` is classed read-only (LOCAL_ONLY_OPS), so
-      // it never counts: `count: false` keeps every entry file untouched.
+      // provenance tier, top 5. `paradigm_agent` op `prompt` is classed
+      // read-only (LOCAL_ONLY_OPS) and writes NOTHING: no receipt row, no entry
+      // file (9.0, spec F3). Delivery and use are recorded by receipt ingest
+      // when the agent's reply comes back, never by this lookup.
       let notebookEntries: Array<{ context: string; snippet: string; concepts: string[]; provenance_label?: string }> | undefined;
       try {
         const symbolConcepts = symbols.map(s => s.replace(/^[#$^!~@&%?]/, '').toLowerCase());
         const delivered = deliverNotebookEntries(agentName, ctx.rootDir, {
           concepts: symbolConcepts,
           limit: 5,
-          via: 'orchestration',
-          orchestrationId,
-          count: false,
+          via: 'prompt',
         });
         if (delivered.length > 0) {
           notebookEntries = delivered.map(e => labelProvenance({

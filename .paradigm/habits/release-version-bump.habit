@@ -1,18 +1,26 @@
 id: release-version-bump
 name: Bump Package Versions
 description: >-
-  Ensure package versions are bumped before session ends. Versioning rules:
-  @a-company/paradigm — always bumps on every release.
-  @a-company/paradigm-mcp — bumps when CLI or MCP tools change.
-  @a-company/sentinel — bumps only on sentinel changes.
-  @a-company/university — bumps only on university content changes.
-  Lore packages — bump only on lore changes.
+  A release always bumps @a-company/paradigm. When the version line of any
+  packages/*/package.json changes (a release is being cut), the version line of
+  packages/paradigm/package.json must change in the same session. Does not apply
+  when no package version line changed. The other rules are for the person
+  cutting the release and are not checked:
+  @a-company/paradigm-mcp bumps when CLI or MCP tools change;
+  @a-company/sentinel bumps only on sentinel changes;
+  @a-company/university bumps only on university content changes;
+  lore packages bump only on lore changes.
 category: verification
 trigger: on-stop
 severity: block
 check:
   type: file-modified
   params:
+    when:
+      patterns:
+        - "packages/*/package.json"
+      linePattern: '^\s*"version"\s*:'
     patterns:
-      - "package.json"
+      - packages/paradigm/package.json
+    linePattern: '^\s*"version"\s*:'
 enabled: true

@@ -25,11 +25,12 @@ import { Server } from '@modelcontextprotocol/sdk/server/index.js';
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
 import { loadProjectContext, type ProjectContext } from './utils/index-loader.js';
 import { registerResources } from './resources/index.js';
-import { registerTools } from './tools/index.js';
+import { registerTools, NOT_A_PROJECT_MESSAGE } from './tools/index.js';
 import { SERVER_INSTRUCTIONS } from './tools/families.js';
 import { rebuildStaticFiles } from './tools/reindex.js';
 import { getSessionTracker } from './utils/session-tracker.js';
 import { resolveProjectRoot } from './utils/global-store.js';
+import { isProjectRoot } from './utils/project-root.js';
 import { autoRegisterWithConductor } from './utils/conductor-loader.js';
 import { gnomonStaged } from './utils/gnomon-staged.js';
 import { log } from './utils/mcp-logger.js';
@@ -49,6 +50,13 @@ setUniversityCoreLogger({
 // resolveProjectRoot). This anchors on the nearest `.paradigm/` (or an explicit
 // PARADIGM_PROJECT_DIR / CLAUDE_PROJECT_DIR) so recovery is stable.
 const projectDir = resolveProjectRoot(process.argv[2]);
+// Whether that folder is a Paradigm project (#project-root): it holds
+// `.paradigm/` and is not the user's home (`~/.paradigm` is the machine home).
+// When it is not, an ordinary folder and the home take the SAME path: the
+// server starts, loads and indexes nothing, registers nothing project-scoped,
+// writes nothing, and every tool call and resource read answers
+// NOT_A_PROJECT_MESSAGE.
+const projectIsInitialised = isProjectRoot(projectDir);
 
 // Server state
 let context: ProjectContext | null = null;
@@ -57,6 +65,7 @@ let context: ProjectContext | null = null;
  * Get current project context (lazy load)
  */
 function getContext(): ProjectContext {
+  if (!projectIsInitialised) throw new Error(NOT_A_PROJECT_MESSAGE);
   if (!context) {
     throw new Error('Project context not loaded');
   }
@@ -71,6 +80,7 @@ function getContext(): ProjectContext {
  * (paradigm_reindex rebuilds them itself, once, from the returned context).
  */
 async function reloadContext(opts?: { rebuildStatic?: boolean }): Promise<ProjectContext> {
+  if (!projectIsInitialised) throw new Error(NOT_A_PROJECT_MESSAGE);
   const fresh = await loadProjectContext(projectDir);
   context = fresh;
   if (opts?.rebuildStatic !== false) {
@@ -89,18 +99,24 @@ async function main() {
   // Load project context
   log.component('#paradigm-mcp').info('Loading project', { projectDir });
 
-  try {
-    context = await loadProjectContext(projectDir);
-    getSessionTracker().setRootDir(context.rootDir);
-    log.component('#paradigm-mcp').info('Project loaded', { symbols: context.aggregation.symbols.length, project: context.projectName });
-  } catch (error) {
-    log.component('#paradigm-mcp').error('Error loading project', { error: (error as Error).message });
-    process.exit(1);
+  if (projectIsInitialised) {
+    try {
+      context = await loadProjectContext(projectDir);
+      getSessionTracker().setRootDir(context.rootDir);
+      log.component('#paradigm-mcp').info('Project loaded', { symbols: context.aggregation.symbols.length, project: context.projectName });
+    } catch (error) {
+      log.component('#paradigm-mcp').error('Error loading project', { error: (error as Error).message });
+      process.exit(1);
+    }
+  } else {
+    // Nothing is scanned (the home would be the whole disk a person owns) and nothing is written.
+    log.component('#paradigm-mcp').info('No Paradigm project here: tools answer with one line', { projectDir });
   }
 
   // Auto-register with Conductor (fire-and-forget, never blocks startup). Never in the staged Gnomon mode
   // (TD-2026-10-27-833): it runs ps/osascript and writes the global dir.
-  if (!gnomonStaged()) autoRegisterWithConductor(projectDir);
+  // Only for a real project: a folder with no .paradigm/ registers nothing.
+  if (!gnomonStaged() && projectIsInitialised) autoRegisterWithConductor(projectDir);
 
   // Create MCP server
   const server = new Server(
@@ -119,7 +135,7 @@ async function main() {
   );
 
   // Register resources and tools
-  const tools = registerTools(server, getContext, reloadContext);
+  const tools = registerTools(server, getContext, reloadContext, projectIsInitialised ? {} : { noProjectRoot: projectDir });
   registerResources(server, getContext, { opAnnotations: tools.opAnnotations });
 
   // Handle errors

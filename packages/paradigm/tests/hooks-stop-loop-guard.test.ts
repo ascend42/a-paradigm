@@ -17,7 +17,7 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import { spawnSync } from 'child_process';
-import { learnPathStubLines } from '../src/test-shell-utils.js';
+import { learnPathStubLines, childHome } from '../src/test-shell-utils.js';
 
 const SCRIPTS = path.resolve(__dirname, '..', 'src', 'commands', 'hooks', 'scripts');
 const MARKER = path.join('.paradigm', '.stop-block-fingerprint');
@@ -72,7 +72,7 @@ function runStop(fx: Fixture, input: object, opts: { script?: string; pathTail?:
   const r = spawnSync('sh', [path.join(SCRIPTS, opts.script ?? 'claude-code-stop.sh')], {
     input: JSON.stringify(input),
     cwd: fx.root, // the hook monitor writes under $PWD/.paradigm
-    env: { PATH: `${fx.bin}:${opts.pathTail ?? '/usr/bin:/bin'}`, HOME: fx.root, ...(opts.env ?? {}) },
+    env: { PATH: `${fx.bin}:${opts.pathTail ?? '/usr/bin:/bin'}`, HOME: childHome(fx.root), ...(opts.env ?? {}) },
     encoding: 'utf8',
   });
   return { status: r.status, stdout: r.stdout, stderr: r.stderr };

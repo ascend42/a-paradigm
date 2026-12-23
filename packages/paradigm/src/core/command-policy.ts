@@ -40,6 +40,7 @@ export const READ_ONLY_COMMANDS: readonly string[] = Object.freeze([
   'lore show',
   'notices',
   'internal ledger-slice',
+  'relay',
 ]);
 
 const READ_ONLY = new Set(READ_ONLY_COMMANDS);

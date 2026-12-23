@@ -46,6 +46,22 @@ components:
       - "TEAM_REMINDER is Loid's reviewed wording and is repeated in scripts/claude-code-team-gate.sh; change both or hooks-severity.test.ts fails."
     checks:
       - cd packages/paradigm && npx vitest run src/commands/ripple.test.ts src/__tests__/readonly-commands.test.ts tests/hooks-severity.test.ts
+  receipt-ingest-command:
+    description: "`paradigm internal receipt-ingest [--event subagent-stop|handback|post-agent] [--input <file>] [--root <dir>]` hands one hook payload to #receipt-ingest. Called by the SubagentStop hook, by the same script on PreToolUse for SubagentHandback, and by the delegation hook when no stop event was ingested. stdout is empty or one line: for SubagentStop the hook JSON {decision: block, reason} that asks once for a missing receipt; for post-agent `receipt-state <state> <credit|hold>`. Exit 1 when the input is not JSON or the root is not a Paradigm project; the hook then records the run as unread."
+    type: tool
+    parent: '#internal-commands'
+    path: receipt-ingest.ts
+    tags:
+      - internal
+      - hooks
+      - receipt
+    traps:
+      - "stdout is read by a shell script and reaches a model. It prints fixed words only: nothing an agent wrote. The SubagentStop hook prints the line only when it is exactly the block shape."
+      - "It writes (run rows, state files), so it is not in READ_ONLY_COMMANDS and must not be added."
+      - "PARADIGM_RECEIPT_ASK=off records a missing receipt and never asks."
+    checks:
+      - "cd packages/paradigm-mcp && npx vitest run src/utils/receipt.test.ts"
+      - "cd packages/paradigm && npx vitest run tests/hooks-delegation.test.ts"
   learning-guard-command:
     description: 'Scoped learning S2. `paradigm internal learning-guard --staged`, run by the git pre-commit hook `paradigm hooks install` writes: reads what the commit adds to learning-store files (#learning-commit-guard) and exits 1 ONLY on a real violation, with the refusal line on stderr; 2 on an internal error. The hook blocks only on exit 1 with that line and fails open on anything else (a crash, a YAML error, an older CLI). PARADIGM_OVERRIDE=learning-guard lets the commit through and logs an override row.'
     type: tool

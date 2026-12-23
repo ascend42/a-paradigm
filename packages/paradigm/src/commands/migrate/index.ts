@@ -104,7 +104,7 @@ export async function migrateCommand(given: MigrateOptions & { sync?: boolean } 
   let refused: string | null = null;
   if (git?.repo && (trial || options.refuseDefaultBranch) && git.branch && git.branch === git.defaultBranch && !options.branch) {
     refused = `on the default branch (${git.branch}): switch to a branch first, or pass --branch to work on ${migrateBranchName(CLI_VERSION)}`;
-  } else if (git?.repo && trial && git.dirty) {
+  } else if (git?.repo && trial && git.dirty && !git.dirtyOnlySessionLogs) {
     refused = 'uncommitted changes to tracked files (PARADIGM_TRIAL=1 needs a clean tree): commit or stash them first';
   }
   if (refused) {

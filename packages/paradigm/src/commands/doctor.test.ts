@@ -4,6 +4,7 @@ import * as os from 'os';
 import * as path from 'path';
 import { doctorCommand } from './doctor/index.js';
 import { createTempProject } from '../test-utils.js';
+import { appendLearningRows } from '../../../paradigm-mcp/src/utils/learning-stores.js';
 
 let cleanup: (() => void) | undefined;
 // Isolate from the real ~/.claude (always-on census, hook health): HOME and
@@ -431,6 +432,69 @@ describe('doctorCommand 8.5 rows: founder-tier count, pre-8.5 hooks, team funnel
     expect(legacy!.message).toMatch(/^eligible 1 · first edits 2 /);
     expect(legacy!.message).toContain('bypass 2');
     expect(legacy).toMatchObject({ status: 'warn', fix: 'Delegate large changes to a team agent with the Agent tool, or declare `paradigm solo <reason>`' });
+  });
+});
+
+describe('doctorCommand 9.0 rows: Relay and Receipt liveness (#relay)', () => {
+  type Row = { name: string; status: string; message: string; fix?: string; measure?: boolean };
+  async function report(rootDir: string): Promise<{ healthy: boolean; checks: Row[] }> {
+    const lines: string[] = [];
+    vi.spyOn(process.stdout, 'write').mockImplementation((chunk: unknown) => { lines.push(String(chunk)); return true; });
+    await doctorCommand({ json: true, rootDir, homeDir: fakeHome });
+    vi.restoreAllMocks();
+    return JSON.parse(lines.join(''));
+  }
+  const now = new Date().toISOString();
+  const run = (id: string, state: 'parsed' | 'none', tier = 'haiku') => ({
+    timestamp: now, run: id, session: 'sess-1', agent_type: 'paradigm:builder', tier, event: 'subagent-stop', attempt: 1, asked: false,
+    receipt: { state, present: state === 'parsed', parsed: state === 'parsed', unparsed: 0 }, blockers: 0, flags: 0,
+  });
+
+  it('with no agent returns both rows are info, and nothing else about doctor changes', async () => {
+    const rootDir = healthyProject();
+    const r = await report(rootDir);
+    expect(r.checks.find((c) => c.name === 'Relay')).toEqual({ name: 'Relay', status: 'info', message: 'no flags from agent receipts in 30 days', measure: true });
+    expect(r.checks.find((c) => c.name === 'Receipt liveness')).toEqual({ name: 'Receipt liveness', status: 'info', message: 'no returns from Paradigm agents recorded in 30 days', measure: true });
+    expect(r.healthy).toBe(true);
+  });
+
+  it('agent returns with no receipt parsed is a FAIL line that does not flip the result; one parsed receipt clears it', async () => {
+    const rootDir = healthyProject();
+    appendLearningRows('agent-runs', rootDir, [run('r-00000001', 'none'), run('r-00000002', 'none', 'sonnet')]);
+    // a team agent Paradigm does not own was never given the form: its returns are not counted
+    appendLearningRows('agent-runs', rootDir, [{ ...run('r-00000009', 'none'), agent_type: 'atelier-mika', owned: false }]);
+    const failing = await report(rootDir);
+    const row = failing.checks.find((c) => c.name === 'Receipt liveness')!;
+    expect(row).toMatchObject({ status: 'warn', measure: true });
+    expect(row.message).toBe('FAIL: 0 of 2 Paradigm agent returns carried a parsed receipt (30d) · none 2 · unread 0 · asked once 0 · by tier: haiku 0/1, sonnet 0/1');
+    expect(row.fix).toContain('paradigm hooks install --claude-code');
+    expect(failing.healthy).toBe(true); // a measurement never fails the check
+
+    appendLearningRows('agent-runs', rootDir, [run('r-00000003', 'parsed')]);
+    const live = (await report(rootDir)).checks.find((c) => c.name === 'Receipt liveness')!;
+    expect(live).toMatchObject({ status: 'ok', measure: true });
+    expect(live.message).toMatch(/^1 of 3 Paradigm agent returns carried a parsed receipt \(30d\)/);
+  });
+
+  it('the Relay row collapses flags on code and target, counts blockers, and never prints what an agent wrote', async () => {
+    const rootDir = healthyProject();
+    const flag = (runId: string, over: Record<string, unknown> = {}) => ({
+      timestamp: now, run: runId, agent_type: 'paradigm:builder', code: 'tool-missing', target: 'paradigm_ripple', text: 'SECRET-WORDING one', severity: 'drawback', ...over,
+    });
+    appendLearningRows('flags', rootDir, [flag('r-00000001'), flag('r-00000002', { agent_type: 'paradigm:tester', text: 'SECRET-WORDING two' })]);
+    const quiet = await report(rootDir);
+    expect(quiet.checks.find((c) => c.name === 'Relay')).toEqual({
+      name: 'Relay', status: 'ok', measure: true,
+      message: '1 open key (2 flags, 30d) · top: tool-missing paradigm_ripple x2 (builder, tester) · blockers in 7d: 0 · raised 3+ times across 2+ sessions: 0',
+    });
+    appendLearningRows('flags', rootDir, [flag('r-00000003', { code: 'cannot-observe', target: 'ui', severity: 'blocker' })]);
+    const loud = await report(rootDir);
+    expect(loud.checks.find((c) => c.name === 'Relay')).toMatchObject({ status: 'warn', measure: true, fix: 'paradigm relay' });
+    expect(loud.checks.find((c) => c.name === 'Relay')!.message).toContain('blockers in 7d: 1');
+    expect(JSON.stringify(loud)).not.toContain('SECRET-WORDING');
+    expect(loud.healthy).toBe(true);
+    // rows live in the user and machine homes: doctor read them and the repo holds none
+    expect(fs.existsSync(path.join(rootDir, '.paradigm', 'events', 'flags.jsonl'))).toBe(false);
   });
 });
 

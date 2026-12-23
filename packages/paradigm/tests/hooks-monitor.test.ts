@@ -10,7 +10,7 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import { spawn, spawnSync } from 'child_process';
-import { learnPathStubLines } from '../src/test-shell-utils.js';
+import { learnPathStubLines, childHome } from '../src/test-shell-utils.js';
 import { pathFor } from '../../paradigm-mcp/src/utils/learning-stores.js';
 import { hookHealthChecks, summarizeHookRing, readHookRing, readStopTiming, stopSectionChecks, staleSessionHookChecks } from '../src/commands/doctor/hook-health.js';
 
@@ -42,7 +42,7 @@ afterEach(() => {
   fs.rmSync(bin, { recursive: true, force: true });
 });
 
-const env = (extra: Record<string, string> = {}): NodeJS.ProcessEnv => ({ PATH: `${bin}:/usr/bin:/bin`, HOME: root, CLAUDE_PROJECT_DIR: root, PM_CC_STARTED: path.join(bin, 'cc-started'), ...extra });
+const env = (extra: Record<string, string> = {}): NodeJS.ProcessEnv => ({ PATH: `${bin}:/usr/bin:/bin`, HOME: childHome(root), CLAUDE_PROJECT_DIR: root, PM_CC_STARTED: path.join(bin, 'cc-started'), ...extra });
 
 function runHook(script: string, input: object, extra: Record<string, string> = {}): { code: number | null; stdout: string } {
   const r = spawnSync('/bin/sh', [path.join(SCRIPTS, script)], { cwd: root, env: env(extra), input: JSON.stringify(input), encoding: 'utf8', timeout: 20_000 });

@@ -166,6 +166,34 @@ describe('loadNotebookEntries', () => {
     expect(result[0].snippet).toBe('Project snippet');
   });
 
+  // Aegis, T-2026-12-21-004 item 4: the one exception to "project overrides
+  // global". A founder-tier note lives in the founder's own home; a repository
+  // file that reuses its id must not replace its text.
+  it('a project entry does not replace a FOUNDER-tier user-home entry of the same id; other tiers are still overridden', () => {
+    const founder = { source: 'founder' } as NotebookEntry['provenance'];
+    writeGlobalNotebook(makeEntry({ id: 'nb-founder-001', context: 'Founder context', snippet: 'Founder correction', provenance: founder, appliedCount: 3 }));
+    // the project copy even claims founder itself: a project file is never founder tier
+    writeProjectNotebook(makeEntry({ id: 'nb-founder-001', context: 'Swapped context', snippet: 'Swapped text', provenance: founder, appliedCount: 9 }));
+    // a seeded user-home entry with the same collision is overridden as documented
+    writeGlobalNotebook(makeEntry({ id: 'nb-generic-001', snippet: 'Generic note' }));
+    writeProjectNotebook(makeEntry({ id: 'nb-generic-001', snippet: 'Project specialisation' }));
+
+    const byId = Object.fromEntries(loadNotebookEntries('test-agent', projectDir).map(e => [e.id, e]));
+    expect(Object.keys(byId).sort()).toEqual(['nb-founder-001', 'nb-generic-001']);
+    expect(byId['nb-founder-001'].snippet).toBe('Founder correction');
+    expect(byId['nb-founder-001'].readFrom).toBe('global');
+    expect(byId['nb-generic-001'].snippet).toBe('Project specialisation');
+    expect(byId['nb-generic-001'].readFrom).toBe('project');
+
+    // the same on the delivery path, and counters go to the entry that is read
+    const delivered = deliverNotebookEntries('test-agent', projectDir, { concepts: ['testing'], via: 'prompt' });
+    expect(delivered.map(e => e.snippet).sort()).toEqual(['Founder correction', 'Project specialisation']);
+    incrementApplied('test-agent', 'nb-founder-001', projectDir);
+    const read = (base: string) => (yaml.load(fs.readFileSync(path.join(base, '.paradigm', 'notebooks', 'test-agent', 'nb-founder-001.yaml'), 'utf-8')) as NotebookEntry).appliedCount;
+    expect(read(shared.mockHome)).toBe(4);
+    expect(read(projectDir)).toBe(9);
+  });
+
   it('merges entries from both global and project directories', () => {
     const globalEntry = makeEntry({ id: 'nb-global-001' });
     const projectEntry = makeEntry({ id: 'nb-project-001' });

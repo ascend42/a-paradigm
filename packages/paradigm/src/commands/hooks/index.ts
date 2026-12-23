@@ -27,6 +27,7 @@ import {
   CLAUDE_CODE_TEAM_GATE_HOOK,
   CLAUDE_CODE_SKILL_USED_HOOK,
   CLAUDE_CODE_DELEGATION_HOOK,
+  CLAUDE_CODE_SUBAGENT_STOP_HOOK,
   CLAUDE_CODE_SESSION_START_HOOK,
   CURSOR_SESSION_START_HOOK,
   CURSOR_STOP_HOOK,
@@ -303,8 +304,11 @@ function isParadigmCursorHook(content: string): boolean {
   return /^#!\/bin\/(ba)?sh\r?\n# (Paradigm Cursor |Legacy afterFileEdit hook — replaced by paradigm-posttooluse\.sh)/.test(content);
 }
 
+/** PreToolUse matcher for the receipt hook in auto mode: the tool a subagent hands its report back with. */
+export const RECEIPT_HANDBACK_MATCHER = 'SubagentHandback';
+
 /** Every file `paradigm hooks install` writes into `.claude/hooks/`: the three sourced libraries, then the hook scripts. */
-export const CLAUDE_HOOK_SCRIPT_NAMES = ['paradigm-common.sh', 'paradigm-resolve.sh', 'paradigm-hook-monitor.sh', 'paradigm-stop.sh', 'paradigm-precommit.sh', 'paradigm-postwrite.sh', 'paradigm-navigate-remind.sh', 'paradigm-prompt-gate.sh', 'paradigm-team-gate.sh', 'paradigm-skill-used.sh', 'paradigm-delegation.sh', 'paradigm-session-start.sh'] as const;
+export const CLAUDE_HOOK_SCRIPT_NAMES = ['paradigm-common.sh', 'paradigm-resolve.sh', 'paradigm-hook-monitor.sh', 'paradigm-stop.sh', 'paradigm-precommit.sh', 'paradigm-postwrite.sh', 'paradigm-navigate-remind.sh', 'paradigm-prompt-gate.sh', 'paradigm-team-gate.sh', 'paradigm-skill-used.sh', 'paradigm-delegation.sh', 'paradigm-subagent-stop.sh', 'paradigm-session-start.sh'] as const;
 
 /** A hook script or one of the sourced libraries (paradigm-common.sh, paradigm-resolve.sh, the hook monitor), by its header. */
 function isParadigmHookFile(content: string): boolean {
@@ -613,6 +617,7 @@ export async function hooksInstallCommand(options: {
       { name: 'claude-code-team-gate', content: CLAUDE_CODE_TEAM_GATE_HOOK },
       { name: 'claude-code-skill-used', content: CLAUDE_CODE_SKILL_USED_HOOK },
       { name: 'claude-code-delegation', content: CLAUDE_CODE_DELEGATION_HOOK },
+      { name: 'claude-code-subagent-stop', content: CLAUDE_CODE_SUBAGENT_STOP_HOOK },
       { name: 'claude-code-session-start', content: CLAUDE_CODE_SESSION_START_HOOK },
       { name: 'cursor-session-start', content: CURSOR_SESSION_START_HOOK },
       { name: 'cursor-stop', content: CURSOR_STOP_HOOK },
@@ -821,6 +826,8 @@ async function installClaudeCodeHooks(rootDir: string, force?: boolean, run: { d
     { name: 'paradigm-team-gate.sh', content: CLAUDE_CODE_TEAM_GATE_HOOK, upgrade: true },
     { name: 'paradigm-skill-used.sh', content: CLAUDE_CODE_SKILL_USED_HOOK },
     { name: 'paradigm-delegation.sh', content: CLAUDE_CODE_DELEGATION_HOOK, upgrade: true },
+    // 9.0: the delegation hook credits on a parsed receipt, and this script is what ingests it
+    { name: 'paradigm-subagent-stop.sh', content: CLAUDE_CODE_SUBAGENT_STOP_HOOK, upgrade: true },
     { name: 'paradigm-session-start.sh', content: CLAUDE_CODE_SESSION_START_HOOK, upgrade: true },
   ];
 
@@ -1015,6 +1022,27 @@ async function installClaudeCodeHooks(rootDir: string, force?: boolean, run: { d
     });
   }
   hooks.PostToolUse = postToolUseHooks;
+
+  // SubagentStop — the receipt at the end of an agent's reply (#receipt-ingest).
+  // The delegation hook above credits only on a parsed receipt, so the two are
+  // installed together. No matcher: the script itself leaves for an agent that
+  // is not a team agent.
+  const receiptHook = {
+    type: 'command',
+    command: `bash "$CLAUDE_PROJECT_DIR/.claude/hooks/paradigm-subagent-stop.sh"`,
+    timeout: 15,
+  };
+  const subagentStopHooks = (hooks.SubagentStop || []) as Array<Record<string, unknown>>;
+  if (!subagentStopHooks.some((h) => JSON.stringify(h).includes('paradigm-subagent-stop.sh'))) {
+    subagentStopHooks.push({ hooks: [receiptHook] });
+  }
+  hooks.SubagentStop = subagentStopHooks;
+  // PreToolUse `SubagentHandback` — auto mode: the report travels in that tool
+  // call. The same script reads it there; it never denies the call.
+  if (!preToolUseHooks.some((h) => h.matcher === RECEIPT_HANDBACK_MATCHER && JSON.stringify(h).includes('paradigm-subagent-stop.sh'))) {
+    preToolUseHooks.push({ matcher: RECEIPT_HANDBACK_MATCHER, hooks: [receiptHook] });
+  }
+  hooks.PreToolUse = preToolUseHooks;
 
   settings.hooks = hooks;
 

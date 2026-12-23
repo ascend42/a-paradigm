@@ -71,6 +71,17 @@ components:
       - In --json mode nothing else may reach stdout; the operation trackers here and in context-audit.ts are skipped.
     checks:
       - cd packages/paradigm && npx vitest run src/commands/doctor.test.ts src/__tests__/readonly-commands.test.ts
+  doctor-relay-rows:
+    description: "paradigm doctor prints two rows from relayDoctorRows (paradigm-mcp utils/relay.ts, #relay). Relay: the open flag keys of the last 30 days, the top three as `<code> <target> x<count> (<agent types>)`, the blocker lines of the last 7 days and the keys raised 3 or more times across 2 or more sessions; warn when either of the last two is above zero. Receipt liveness: returns of Paradigm-owned agents (paradigm:*) against parsed receipts, by tier, leaving out team agents that were never given the form; returns above zero with none parsed is a warn row whose text starts FAIL. With no data each is an info row. Both carry measure: true."
+    type: utility
+    path: index.ts
+    tags: [doctor, relay, receipt]
+    traps:
+      - "Both rows are measurements: a warn is shown and left out of the warning count and of what doctorCommand returns. A FAIL line that counted would turn every project unhealthy on its first agent run without a receipt."
+      - "doctor is read-only: the rows are read from the machine and user homes, and the SessionStart cache is not refreshed here."
+      - "The rows never carry a flag's free text; the test plants a marker word in it and asserts the JSON report does not hold it."
+    checks:
+      - "cd packages/paradigm && npx vitest run src/commands/doctor.test.ts src/__tests__/readonly-commands.test.ts"
   doctor-team-funnel:
     description: 'paradigm doctor''s "Team funnel (30d)" line, from core/team-funnel summarizeTeamFunnel: first edits (subagent rows apart, and how many of all first edits came through the shell channel when any did), reminders, credited delegations, orchestrated, solo, bypass, invocation per session (team sessions over first-edit sessions), the pre-8.5 event-count rate, and the legible rate. `eligible` is printed only while the window still holds legacy prompt-gate rows. It warns when bypasses outnumber orchestrations plus credited delegations.'
     type: utility

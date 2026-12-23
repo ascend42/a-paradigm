@@ -7,7 +7,7 @@ import { describe, it, expect, afterEach } from 'vitest';
 import * as fs from 'fs';
 import * as path from 'path';
 import { spawnSync } from 'child_process';
-import { SH, SYS_PATH, baseEnv, pathValue, shellPath, tempDir } from '../src/test-shell-utils.js';
+import { SH, SYS_PATH, baseEnv, pathValue, shellPath, tempDir, childHome } from '../src/test-shell-utils.js';
 
 const SCRIPTS = path.resolve(__dirname, '..', 'src', 'commands', 'hooks', 'scripts');
 const COMMON_SH = path.join(SCRIPTS, 'paradigm-common.sh');
@@ -72,7 +72,7 @@ function run(map: Record<string, string>, opts: { covered?: boolean } = {}): { a
   const script = `SCRIPT_DIR="${shellPath(SCRIPTS)}"; cd "${shellPath(root)}"; MODIFIED="src/a.ts"; . "${shellPath(COMMON_SH)}" >/dev/null 2>&1
 echo "VC=$VIOLATION_COUNT"; echo "$ADVISORY"`;
   const r = spawnSync(SH, ['-c', script], {
-    env: { ...baseEnv(), PATH: pathValue([bin, ...SYS_PATH]), HOME: root },
+    env: { ...baseEnv(), PATH: pathValue([bin, ...SYS_PATH]), HOME: childHome(root) },
     encoding: 'utf8',
   });
   const out = r.stdout.replace(/\r\n/g, '\n');
@@ -123,7 +123,7 @@ describe('the Stop hook prints an early-check warning', () => {
     const r = spawnSync(SH, [shellPath(path.join(SCRIPTS, 'claude-code-stop.sh'))], {
       input: JSON.stringify({ stop_hook_active: false }),
       cwd: root,
-      env: { ...baseEnv(), PATH: pathValue([bin, ...SYS_PATH]), HOME: root, CLAUDE_PROJECT_DIR: root },
+      env: { ...baseEnv(), PATH: pathValue([bin, ...SYS_PATH]), HOME: childHome(root), CLAUDE_PROJECT_DIR: root },
       encoding: 'utf8',
       timeout: 20_000,
     });

@@ -107,6 +107,11 @@ $MODIFIED_ALL
 EOF_MODIFIED
   MODIFIED=${MODIFIED%"$_NL"}
   UNATTRIBUTED=${UNATTRIBUTED%"$_NL"}
+  # Whether the start marker predates this run: Check 1 dates an unattributed
+  # .purpose change by it (paradigm-common.sh), and a marker created below
+  # would date nothing.
+  PM_STARTED_KNOWN=false
+  [ -f "$STARTED" ] && PM_STARTED_KNOWN=true
   # From now on the session has a known start.
   if [ ! -f "$STARTED" ]; then
     mkdir -p ".paradigm/.sessions" 2>/dev/null

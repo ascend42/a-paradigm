@@ -10,7 +10,7 @@ import { describe, it, expect, afterEach } from 'vitest';
 import * as fs from 'fs';
 import * as path from 'path';
 import { spawnSync } from 'child_process';
-import { SH, SYS_PATH, baseEnv, pathValue, shellPath, tempDir } from '../src/test-shell-utils.js';
+import { SH, SYS_PATH, baseEnv, pathValue, shellPath, tempDir, childHome } from '../src/test-shell-utils.js';
 
 const SCRIPTS = path.resolve(__dirname, '..', 'src', 'commands', 'hooks', 'scripts');
 const DOC_LINE = 'Help: See .paradigm/docs/troubleshooting.md for step-by-step resolution guides.';
@@ -88,7 +88,7 @@ function runHook(script: string, input: unknown, withDoc: boolean): { status: nu
   const r = spawnSync(SH, [shellPath(path.join(SCRIPTS, script))], {
     input: JSON.stringify(input),
     cwd: root,
-    env: { ...baseEnv(), PATH: pathValue([bin, ...SYS_PATH]), HOME: root, CLAUDE_PROJECT_DIR: root },
+    env: { ...baseEnv(), PATH: pathValue([bin, ...SYS_PATH]), HOME: childHome(root), CLAUDE_PROJECT_DIR: root },
     encoding: 'utf8',
     timeout: 20_000,
   });

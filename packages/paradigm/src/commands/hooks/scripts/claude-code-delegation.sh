@@ -1,10 +1,25 @@
 #!/bin/sh
 # Paradigm Claude Code PostToolUse — Agent delegation credit (!delegation-recorded)
-# Fires after the host `Agent` (formerly `Task`) tool runs. When the delegated
-# subagent is a team agent — a `paradigm:*` plugin agent, a project agent in
+# Fires after the host `Agent` (formerly `Task`) tool runs. Since 9.0 a
+# delegation to a team agent — a `paradigm:*` plugin agent, a project agent in
 # <root>/.claude/agents, or a user-global agent in ~/.claude/agents (by file
-# name <type>.md or `name:` frontmatter) — and it returned a non-empty
-# response, the orchestration gate is satisfied (TD-2026-10-28-956):
+# name <type>.md or `name:` frontmatter) — is credited on the agent's real
+# reply, never on a launch acknowledgement. A `paradigm:*` agent (its
+# definition carries the receipt form) needs a RECEIPT parsed from that reply
+# (#receipt-ingest); any other team agent needs a non-empty reply with no
+# blocker line, and is never asked for a receipt:
+#   - foreground: the SubagentStop hook (paradigm-subagent-stop.sh) has already
+#     ingested the reply and left <session>.<agent_id>.receipt in
+#     .paradigm/.sessions; this hook reads it. `parsed` with no blocker credits.
+#   - no such file (a host that delivers no SubagentStop, or that hook is not
+#     installed): the reply in tool_response is handed to
+#     `paradigm internal receipt-ingest --event post-agent` here. Still no
+#     parsed receipt: the row says `uncredited-no-receipt`.
+#   - background: tool_response is the launch acknowledgement
+#     (`status: async_launched`), which is not a reply. Nothing is credited
+#     here; a <session>.<agent_id>.async mark tells the ingest to write the
+#     credited row when the agent stops.
+# The credit is the orchestration gate's marker (TD-2026-10-28-956):
 #   - with a session id: <root>/.paradigm/.sessions/<session_id>.orchestrated,
 #     which lasts for that session only;
 #   - without one: <root>/.paradigm/.orchestrated (same JSON payload shape as
@@ -13,12 +28,18 @@
 #     (PARADIGM_GATE_TTL_HOURS, default 4h).
 # The Stop hook (Check 13) and the team gate read both, at the
 # project root (paradigm-resolve.sh). Every delegation, credited or not, is
-# appended to the machine-home team-funnel.jsonl (_pm_learn_append) for Loid's invocation-rate
-# calibration.
+# appended to the machine-home team-funnel.jsonl (_pm_learn_append) with a
+# `receipt` field (parsed | none | uncredited-no-receipt | launched) for Loid's
+# invocation-rate calibration.
+#
+# It is also the one hook of an agent's return that can reach the coordinator:
+# lines the ingest queued (a blocker, a missing receipt, a request for a higher
+# tier) are printed here, once, as additionalContext (_pm_pending_deliver).
 # Installed by: paradigm hooks install --claude-code
 #
 # Hook type: PostToolUse (matcher: Agent|Task)
-# Contract: NEVER fails loudly — always exit 0, no stdout/stderr output.
+# Contract: NEVER fails loudly — always exit 0, no stderr. stdout is empty, or
+# one hook JSON object when a line is owed to the coordinator.
 
 # Hook self-monitoring (#hook-monitor, fail open): wall time + outcome -> .paradigm/events/hook-timings.jsonl
 case "$0" in */*) _PM_DIR=${0%/*} ;; *) _PM_DIR=. ;; esac
@@ -31,6 +52,8 @@ INPUT=$(cat 2>/dev/null)
 if command -v jq >/dev/null 2>&1; then
   CWD=$(printf '%s' "$INPUT" | jq -r '.cwd // empty' 2>/dev/null)
   SUBAGENT=$(printf '%s' "$INPUT" | jq -r '.tool_input.subagent_type // empty' 2>/dev/null)
+  STATUS=$(printf '%s' "$INPUT" | jq -r '.tool_response | if type == "object" then (.status // "") else "" end' 2>/dev/null)
+  AGENT_ID=$(printf '%s' "$INPUT" | jq -r '.tool_response | if type == "object" then (.agentId // "") else "" end' 2>/dev/null)
   HAS_RESPONSE=$(printf '%s' "$INPUT" | jq -r '
     (.tool_response // null) as $r
     | if $r == null then "false"
@@ -42,6 +65,10 @@ else
   exec 3>&2 2>/dev/null
   CWD=$(printf '%s' "$INPUT" | grep -oE '"cwd"[[:space:]]*:[[:space:]]*"([^"\\]|\\.)*"' | head -n 1 | sed -E 's/^"cwd"[[:space:]]*:[[:space:]]*"//; s/"$//')
   SUBAGENT=$(printf '%s' "$INPUT" | grep -oE '"subagent_type"[[:space:]]*:[[:space:]]*"([^"\\]|\\.)*"' | head -n 1 | sed -E 's/^"subagent_type"[[:space:]]*:[[:space:]]*"//; s/"$//')
+  # A reply is a JSON string, where a quote is written \", so its text cannot fake these keys.
+  STATUS=""
+  printf '%s' "$INPUT" | grep -q '"status"[[:space:]]*:[[:space:]]*"async_launched"' && STATUS=async_launched
+  AGENT_ID=$(printf '%s' "$INPUT" | grep -oE '"agentId"[[:space:]]*:[[:space:]]*"[A-Za-z0-9_-]*"' | head -n 1 | sed -E 's/^"agentId"[[:space:]]*:[[:space:]]*"//; s/"$//')
   HAS_RESPONSE=false
   if printf '%s' "$INPUT" | grep -q '"tool_response"[[:space:]]*:'; then
     if ! printf '%s' "$INPUT" | grep -q '"tool_response"[[:space:]]*:[[:space:]]*\(null\|""\|{[[:space:]]*}\|\[[[:space:]]*\]\)'; then
@@ -65,30 +92,55 @@ _pm_session_id "$INPUT" 2>/dev/null
 SUBAGENT=$(printf '%s' "$SUBAGENT" | tr -cd 'a-zA-Z0-9:._-' | head -c 80)
 [ -n "$SUBAGENT" ] || exit 0
 
-# _agent_defined <dir> — <dir>/<type>.md exists, or an agent file there
-# declares `name: <type>` in its frontmatter.
-_agent_defined() {
-  [ -d "$1" ] || return 1
-  [ -f "$1/$SUBAGENT.md" ] && return 0
-  # Fixed-string match on the frontmatter value: `.` in a name is literal.
-  sed -n 's/^name:[[:space:]]*//p' "$1"/*.md 2>/dev/null | tr -d "\"'\r" | sed 's/[[:space:]]*$//' | grep -qxF -- "$SUBAGENT"
-}
+AGENT_ID=$(printf '%s' "$AGENT_ID" | tr -cd 'A-Za-z0-9_-' | head -c 80)
 
 # Team agent? paradigm:* plugin agents, a project agent (<root>/.claude/agents)
 # or a user-global agent (~/.claude/agents, e.g. atelier-mika).
+command -v _pm_is_roster_agent >/dev/null 2>&1 || exit 0
 IS_ROSTER=false
-case "$SUBAGENT" in
-  paradigm:?*) IS_ROSTER=true ;;
-  .*|*:*) ;;
-  *)
-    if _agent_defined "$CWD/.claude/agents" || { [ -n "$HOME" ] && _agent_defined "$HOME/.claude/agents"; }; then
-      IS_ROSTER=true
-    fi
-    ;;
-esac
+_pm_is_roster_agent "$SUBAGENT" "$CWD" && IS_ROSTER=true
 
+# A Paradigm-owned agent (`paradigm:*`, the ones whose definition carries the
+# receipt form) is credited on a parsed receipt with no blocker. Any other
+# team agent is credited when its real reply is non-empty and it sent no
+# blocker: the ingest judged that at its stop (the state file's fourth word),
+# and where the ingest could not run, the foreground reply here is that reply.
+# RECEIPT is what the funnel row says.
+OWNED=false
+case "$SUBAGENT" in paradigm:?*) OWNED=true ;; esac
 CREDITED=false
-[ "$IS_ROSTER" = "true" ] && [ "$HAS_RESPONSE" = "true" ] && CREDITED=true
+RECEIPT=""
+if [ "$IS_ROSTER" = "true" ]; then
+  if [ "$STATUS" = "async_launched" ]; then
+    # A launch acknowledgement, not a reply. The stop event decides the credit.
+    RECEIPT=launched
+    if [ -n "$AGENT_ID" ]; then
+      mkdir -p "$CWD/.paradigm/.sessions" 2>/dev/null
+      { : > "$CWD/.paradigm/.sessions/${PM_SID:-nosid}.$AGENT_ID.async"; } 2>/dev/null
+    fi
+  elif [ "$HAS_RESPONSE" = "true" ]; then
+    if _pm_receipt_state "$AGENT_ID"; then
+      RECEIPT=none
+      [ "$PM_RS" = "parsed" ] && RECEIPT=parsed
+      [ "$PM_RS_CREDIT" = "credit" ] && CREDITED=true
+      # the stop hook could not run the ingest: nothing judged the reply
+      [ "$PM_RS" = "unread" ] && [ "$OWNED" = "false" ] && CREDITED=true
+    else
+      # No stop event was ingested for this run: read the reply here.
+      RECEIPT=uncredited-no-receipt
+      [ "$OWNED" = "false" ] && RECEIPT=none
+      if _pm_receipt_ingest post-agent "$INPUT"; then
+        case "$PM_RI_OUT" in
+          'receipt-state parsed credit') RECEIPT=parsed; CREDITED=true ;;
+          'receipt-state parsed hold') RECEIPT=parsed ;;
+          'receipt-state none credit'|'receipt-state unparsed credit') CREDITED=true ;;
+        esac
+      elif [ "$OWNED" = "false" ]; then
+        CREDITED=true
+      fi
+    fi
+  fi
+fi
 
 TS=$(date -u +"%Y-%m-%dT%H:%M:%SZ")
 
@@ -108,6 +160,12 @@ fi
 # written to the machine-home log only.
 _SESSION_FIELD=""
 [ -n "$PM_SID" ] && _SESSION_FIELD=",\"session\":\"$PM_SID\""
-_pm_learn_append team-funnel "$(printf '{"timestamp":"%s","type":"delegation","source":"delegation-hook","subagent":"%s","credited":%s%s}' "$TS" "$SUBAGENT" "$CREDITED" "$_SESSION_FIELD")" || true
+_RECEIPT_FIELD=""
+[ -n "$RECEIPT" ] && _RECEIPT_FIELD=",\"receipt\":\"$RECEIPT\""
+_pm_learn_append team-funnel "$(printf '{"timestamp":"%s","type":"delegation","source":"delegation-hook","subagent":"%s","credited":%s%s%s}' "$TS" "$SUBAGENT" "$CREDITED" "$_RECEIPT_FIELD" "$_SESSION_FIELD")" || true
+
+# What the ingest queued for the coordinator (a blocker, a missing receipt):
+# this is the hook whose additionalContext reaches it.
+_pm_pending_deliver "$INPUT" PostToolUse 2>/dev/null
 
 exit 0

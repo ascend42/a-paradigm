@@ -25,6 +25,7 @@ export const LEGACY_GENERATED_LINES: ReadonlySet<string> = new Set([
   "# Validate all flows",
   "# Validate specific flow",
   "## Additional Context",
+  "- The `Symbols:` trailer is parsed by the post-commit hook for automatic history capture",
   "## Agent Contributions",
   "## Agent Onboarding",
   "## Automatic Enforcement (Claude Code Hooks)",

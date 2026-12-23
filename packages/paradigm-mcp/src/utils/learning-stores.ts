@@ -252,6 +252,14 @@ export function listLearningStores(rootDir: string, opts: LearningStoreOptions =
       count: () => countJsonl(ev('team-funnel.jsonl')) },
     { id: 'compliance-history', class: 'pipeline', path: ev('compliance-history.jsonl'), scope: 'project', owner: '#compliance-checker',
       count: () => countJsonl(ev('compliance-history.jsonl')) },
+    // Paradigm 9.0: receipt ingest and the relay. Never written to these repo
+    // paths by default (machine and user homes); listed so the census names them.
+    { id: 'agent-runs', class: 'pipeline', path: ev('agent-runs.jsonl'), scope: 'project', owner: '#receipt-ingest',
+      count: () => countJsonl(ev('agent-runs.jsonl')) },
+    { id: 'note-use', class: 'pipeline', path: ev('note-use.jsonl'), scope: 'project', owner: '#receipt-ingest',
+      count: () => countJsonl(ev('note-use.jsonl')) },
+    { id: 'flags', class: 'pipeline', path: ev('flags.jsonl'), scope: 'project', owner: '#relay',
+      count: () => countJsonl(ev('flags.jsonl')) },
 
     // ── policy (D3: habits are hook policy, not a learning store) ──
     { id: 'habits', class: 'policy', path: p('habits'), scope: 'project', owner: '#habits',
@@ -301,8 +309,10 @@ export type LearningArtifact =
   // user by default
   | 'journals' | 'verdicts' | 'provisional-mined' | 'nominations' | 'debates'
   | 'promotion-decisions' | 'estimate-actuals' | 'learned-token-estimates'
+  | 'note-use' | 'flags'
   // machine by default
-  | 'hook-timings' | 'settlement-liveness' | 'postflight-liveness' | 'team-funnel' | 'compliance-history';
+  | 'hook-timings' | 'settlement-liveness' | 'postflight-liveness' | 'team-funnel' | 'compliance-history'
+  | 'agent-runs';
 
 interface ArtifactSpec {
   defaultHome: LearningHome;
@@ -344,6 +354,14 @@ export const ARTIFACTS: Readonly<Record<LearningArtifact, ArtifactSpec>> = {
   'postflight-liveness': { defaultHome: 'machine', rel: ['events', 'postflight-liveness.jsonl'] },
   'team-funnel': { defaultHome: 'machine', rel: ['events', 'team-funnel.jsonl'] },
   'compliance-history': { defaultHome: 'machine', rel: ['events', 'compliance-history.jsonl'] },
+  // Paradigm 9.0 (#receipt-ingest, #relay): what agents report in their receipts.
+  // agent-runs carries the host session id, so it is machine-only and is the
+  // only one of the three that may. note-use and flags are joined to it by the
+  // random run id; they default to the user home so a hook never dirties the
+  // tree on an agent return, and config may flip either to `repo`.
+  'agent-runs': { defaultHome: 'machine', rel: ['events', 'agent-runs.jsonl'] },
+  'note-use': { defaultHome: 'user', rel: ['events', 'note-use.jsonl'] },
+  'flags': { defaultHome: 'user', rel: ['events', 'flags.jsonl'] },
 };
 
 /** Registry row id → artifact, for the `home` column of listLearningStores. */
@@ -356,6 +374,7 @@ const REGISTRY_ARTIFACT: Record<string, LearningArtifact> = {
   'postflight-liveness': 'postflight-liveness', 'habits': 'habits', 'verdicts': 'verdicts',
   'overrides': 'overrides', 'provisional-mined': 'provisional-mined', 'estimate-actuals': 'estimate-actuals',
   'team-funnel': 'team-funnel', 'compliance-history': 'compliance-history',
+  'agent-runs': 'agent-runs', 'note-use': 'note-use', 'flags': 'flags',
 };
 
 export function isLearningHome(v: unknown): v is LearningHome {

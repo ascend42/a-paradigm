@@ -52,14 +52,14 @@ describe('generateEnforcementSection', () => {
     const out = at('minimal');
     expect(out).toContain('Enforcement level: `minimal`');
     expect(out).toContain('**warn and do not block**');
-    expect(out).toContain('Warns on: source changed and no Paradigm file updated');
+    expect(out).toContain('Warns on: source changed and the .purpose that covers it was not');
     expect(out).not.toContain('Blocks on');
   });
 
   it('balanced: lists what blocks and what warns', () => {
     const out = at('balanced');
     expect(out).toContain('Enforcement level: `balanced`');
-    expect(out).toContain('Blocks on: source changed and no Paradigm file updated; unmet blocking habits.');
+    expect(out).toContain('Blocks on: source changed and the .purpose that covers it was not; unmet blocking habits.');
     expect(out).toContain('Warns on: ');
     expect(out).toContain('**If blocked:**');
   });

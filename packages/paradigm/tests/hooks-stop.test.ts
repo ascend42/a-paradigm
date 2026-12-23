@@ -30,7 +30,7 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import { spawnSync, type SpawnSyncReturns } from 'child_process';
-import { learnPathStubLines } from '../src/test-shell-utils.js';
+import { learnPathStubLines, childHome } from '../src/test-shell-utils.js';
 
 // ---------------------------------------------------------------------------
 // Fixture helpers
@@ -224,7 +224,7 @@ esac
       // stub binDir prepended to PATH so the shell finds our fake paradigm.
       const env: Record<string, string> = {
         PATH: opts.noParadigmStub ? '/usr/bin:/bin' : `${binDir}:/usr/bin:/bin`,
-        HOME: rootDir,
+        HOME: childHome(rootDir),
         CWD: rootDir,
         MODIFIED: opts.modified.join('\n'),
         ...(opts.autoFix ? { PARADIGM_AUTO_FIX: '1' } : {}),
@@ -589,5 +589,231 @@ describe('paradigm-common.sh — cohort gating (v6.0.4)', () => {
     // Lore-required (Check 7) message contains "no lore entry".
     expect(parsed.violations).toContain('no lore entry');
     expect(parsed.violationCount).toBeGreaterThanOrEqual(1);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// 9.0 slice 1.6 (spec H2 row 1; inventory G5 and contradiction 19).
+// Check 1 requires the .purpose that covers the changed source. It used to
+// pass when ANY Paradigm file was in the judged set.
+// ---------------------------------------------------------------------------
+describe('Check 1 requires the covering .purpose', () => {
+  const cleanups: Array<() => void> = [];
+  afterEach(() => { while (cleanups.length) cleanups.pop()!(); });
+  const PKG = 'description: The pkg package.\ncomponents:\n  pkg-cli:\n    description: CLI in src/cli/a.ts.\n';
+  const OK_JSON = '{"driftedCount":0,"healedCount":0,"usedButUndeclaredCount":0}';
+
+  it('another Paradigm file in the change set does not satisfy it (lore, portal.yaml, a different .purpose)', () => {
+    for (const other of ['.paradigm/lore/entries/2026-12-23/L-1.yaml', 'portal.yaml', 'other/.purpose']) {
+      const fx = seedFixture({
+        rosterCompliance: false,
+        complianceJson: OK_JSON,
+        purposes: { 'pkg/.purpose': PKG, 'other/.purpose': PKG },
+        sources: { 'pkg/src/cli/a.ts': 'export {};\n', [other]: 'x: 1\n' },
+        modified: ['pkg/src/cli/a.ts', other],
+        coverageTsv: 'pkg/src/cli\tcovered\tpkg/.purpose\n',
+      });
+      cleanups.push(fx.cleanup);
+      const parsed = parseHookOutput(fx.run().stdout);
+      expect(parsed.violations, other).toContain('without updating the .purpose that covers them');
+      expect(parsed.violations, other).toContain('pkg/src/cli -> pkg/.purpose');
+    }
+  });
+
+  it('names each directory once with the file to update, and counts directories', () => {
+    const fx = seedFixture({
+      rosterCompliance: false,
+      complianceJson: OK_JSON,
+      purposes: { 'pkg/.purpose': PKG, 'lib/.purpose': PKG },
+      sources: { 'pkg/src/a.ts': 'export {};\n', 'pkg/src/b.ts': 'export {};\n', 'pkg/src/sub/c.ts': 'export {};\n', 'lib/d.ts': 'export {};\n' },
+      modified: ['pkg/src/a.ts', 'pkg/src/b.ts', 'pkg/src/sub/c.ts', 'lib/d.ts', 'lib/.purpose'],
+      coverageTsv: 'pkg/src\tcovered\tpkg/.purpose\npkg/src/sub\tcovered\tpkg/.purpose\nlib\tcovered\tlib/.purpose\n',
+    });
+    cleanups.push(fx.cleanup);
+    const v = parseHookOutput(fx.run().stdout).violations;
+    expect(v).toContain('in 2 director(ies)');
+    expect(v.split('pkg/src -> pkg/.purpose')).toHaveLength(2);
+    expect(v).toContain('pkg/src/sub -> pkg/.purpose');
+    expect(v).not.toContain('lib ->'); // its covering .purpose was updated
+  });
+});
+
+// The whole Claude Code Stop hook in a real repository, with a session ledger.
+// PARADIGM_HOOK_SCRIPTS_DIR runs the same scenarios against another copy of
+// the scripts: that is how item 19 was settled against the 8.5 scripts.
+describe('Stop hook: a .purpose written outside the Write/Edit ledger clears the block (inventory item 19)', () => {
+  const SCRIPTS_DIR = process.env.PARADIGM_HOOK_SCRIPTS_DIR || path.dirname(COMMON_SH);
+  const SHELL = process.platform === 'win32' ? process.env.PARADIGM_TEST_BASH || 'C:\\Program Files\\Git\\bin\\bash.exe' : 'sh';
+  const posix = (p: string) => (process.platform === 'win32' ? p.replace(/\\/g, '/') : p);
+  const dirs: string[] = [];
+  afterEach(() => { for (const d of dirs.splice(0)) fs.rmSync(d, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 }); });
+
+  const git = (cwd: string, ...args: string[]) =>
+    spawnSync('git', ['-c', 'user.email=t@t', '-c', 'user.name=t', '-c', 'commit.gpgsign=false', ...args], { cwd, encoding: 'utf8' });
+
+  function repo(): { root: string; bin: string } {
+    const root = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'paradigm-item19-')));
+    const bin = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'paradigm-item19-bin-')));
+    dirs.push(root, bin);
+    fs.writeFileSync(
+      path.join(bin, 'paradigm'),
+      `#!/bin/sh
+case "$1" in
+  compliance-check) echo '{"driftedCount":0,"healedCount":0,"usedButUndeclaredCount":0}' ;;
+  internal) echo '[]' ;;
+esac
+exit 0
+`,
+    );
+    fs.chmodSync(path.join(bin, 'paradigm'), 0o755);
+    fs.mkdirSync(path.join(root, '.paradigm', 'events'), { recursive: true });
+    fs.writeFileSync(path.join(root, '.paradigm', 'config.yaml'), 'version: "1.0"\n');
+    fs.writeFileSync(path.join(root, '.paradigm', '.gitignore'), '/.sessions/\n/events/\n');
+    fs.mkdirSync(path.join(root, 'src', 'cart'), { recursive: true });
+    fs.writeFileSync(path.join(root, 'src', 'cart', 'cart.ts'), 'export const total = 1;\n');
+    fs.writeFileSync(path.join(root, 'src', '.purpose'), 'version: 2.0.0\ncomponents:\n  cart:\n    description: Cart totals.\n    path: cart/cart.ts\n');
+    git(root, 'init', '-q');
+    git(root, 'add', '-A');
+    git(root, 'commit', '-qm', 'init');
+    return { root, bin };
+  }
+
+  /** A session that started ten minutes ago and edited `files` through Write/Edit. */
+  function session(root: string, sid: string, files: string[]): void {
+    const dir = path.join(root, '.paradigm', '.sessions');
+    fs.mkdirSync(dir, { recursive: true });
+    fs.writeFileSync(path.join(dir, `${sid}.touched`), files.map((f) => `${f}\n`).join(''));
+    fs.writeFileSync(path.join(dir, `${sid}.started`), '');
+    const at = new Date(Date.now() - 10 * 60 * 1000);
+    fs.utimesSync(path.join(dir, `${sid}.started`), at, at);
+  }
+
+  function stop(root: string, bin: string, sid: string) {
+    const systemPath = (process.env.PATH || '').split(path.delimiter);
+    return spawnSync(SHELL, [posix(path.join(SCRIPTS_DIR, 'claude-code-stop.sh'))], {
+      input: JSON.stringify({ cwd: root, hook_event_name: 'Stop', session_id: sid, stop_hook_active: false }),
+      cwd: root,
+      env: { ...process.env, PATH: [bin, ...systemPath].join(path.delimiter), HOME: childHome(root), CLAUDE_PROJECT_DIR: '' } as NodeJS.ProcessEnv,
+      encoding: 'utf8',
+    });
+  }
+
+  /** Write src/.purpose through the MCP tool the block message recommends. No hook sees this write. */
+  async function mcpAddComponent(root: string, args: Record<string, unknown>): Promise<void> {
+    const { handlePurposePortalTool } = await import('../../paradigm-mcp/src/tools/purpose-portal.js');
+    const { loadProjectContext } = await import('../../paradigm-mcp/src/utils/index-loader.js');
+    const ctx = await loadProjectContext(root);
+    const before = fs.readFileSync(path.join(root, 'src', '.purpose'), 'utf8');
+    const res = await handlePurposePortalTool('paradigm_purpose_add_component', { purposeFile: 'src/.purpose', ...args }, ctx, async () => {});
+    expect(res?.text, 'the MCP tool answered').toBeTruthy();
+    expect(fs.readFileSync(path.join(root, 'src', '.purpose'), 'utf8'), 'the MCP tool wrote the file').not.toBe(before);
+  }
+
+  it('source edited through Write/Edit, .purpose untouched: blocks and names the file', () => {
+    const { root, bin } = repo();
+    fs.writeFileSync(path.join(root, 'src', 'cart', 'cart.ts'), 'export const total = 2;\n');
+    session(root, 's1', ['src/cart/cart.ts']);
+    const r = stop(root, bin, 's1');
+    expect(r.status, r.stderr).toBe(2);
+    expect(r.stderr).toContain('src/cart -> src/.purpose');
+  });
+
+  it('the covering .purpose written through the MCP tool (not in the ledger) clears the block', async () => {
+    const { root, bin } = repo();
+    fs.writeFileSync(path.join(root, 'src', 'cart', 'cart.ts'), 'export const total = 2;\n');
+    session(root, 's2', ['src/cart/cart.ts']);
+    expect(stop(root, bin, 's2').status).toBe(2);
+
+    await mcpAddComponent(root, { id: 'cart', description: 'Cart totals, doubled.' });
+    expect(fs.readFileSync(path.join(root, '.paradigm', '.sessions', 's2.touched'), 'utf8')).toBe('src/cart/cart.ts\n'); // still not in the ledger
+
+    const r = stop(root, bin, 's2');
+    expect(r.status, r.stderr).toBe(0);
+    // Cleared, not merely "already reported": no violation is listed at all.
+    expect(r.stderr).not.toContain('violation(s)');
+    expect(r.stderr).not.toContain('src/cart');
+  });
+
+  it('the same in a session that was never blocked: the MCP-written .purpose is seen on the first Stop', async () => {
+    const { root, bin } = repo();
+    fs.writeFileSync(path.join(root, 'src', 'cart', 'cart.ts'), 'export const total = 2;\n');
+    session(root, 's2b', ['src/cart/cart.ts']);
+    await mcpAddComponent(root, { id: 'cart', description: 'Cart totals, doubled.' });
+    const r = stop(root, bin, 's2b');
+    expect(r.status, r.stderr).toBe(0);
+    expect(r.stderr).not.toContain('violation(s)');
+  });
+
+  it('an uncommitted .purpose change that predates the session does not count', () => {
+    const { root, bin } = repo();
+    const purpose = path.join(root, 'src', '.purpose');
+    fs.appendFileSync(purpose, '# left over from an earlier session\n');
+    const old = new Date(Date.now() - 60 * 60 * 1000);
+    fs.utimesSync(purpose, old, old);
+    fs.writeFileSync(path.join(root, 'src', 'cart', 'cart.ts'), 'export const total = 2;\n');
+    session(root, 's3', ['src/cart/cart.ts']);
+    const r = stop(root, bin, 's3');
+    expect(r.status, r.stderr).toBe(2);
+    expect(r.stderr).toContain('src/cart -> src/.purpose');
+  });
+
+  it('a new, untracked covering .purpose written outside the ledger counts', () => {
+    const { root, bin } = repo();
+    fs.mkdirSync(path.join(root, 'lib'), { recursive: true });
+    fs.writeFileSync(path.join(root, 'lib', 'util.ts'), 'export const u = 1;\n');
+    git(root, 'add', '-A');
+    git(root, 'commit', '-qm', 'lib');
+    fs.writeFileSync(path.join(root, 'lib', 'util.ts'), 'export const u = 2;\n');
+    session(root, 's4', ['lib/util.ts']);
+    // nothing covers lib yet: that is Check 2's block
+    expect(stop(root, bin, 's4').stderr).toContain('no .purpose documents them');
+    fs.writeFileSync(path.join(root, 'lib', '.purpose'), 'version: 2.0.0\ncomponents:\n  util:\n    description: Helpers.\n    path: util.ts\n');
+    const r = stop(root, bin, 's4');
+    expect(r.status, r.stderr).toBe(0);
+    expect(r.stderr).not.toContain('violation(s)');
+  });
+
+  it('still one block per set of violations: the same set is advisory on the next turn', () => {
+    const { root, bin } = repo();
+    fs.writeFileSync(path.join(root, 'src', 'cart', 'cart.ts'), 'export const total = 2;\n');
+    session(root, 's5', ['src/cart/cart.ts']);
+    expect(stop(root, bin, 's5').status).toBe(2);
+    const again = stop(root, bin, 's5');
+    expect(again.status, again.stderr).toBe(0);
+    expect(again.stderr).toContain('already reported this session');
+  });
+});
+
+// #project-root in the hooks: a session started in the home folder must not get
+// session files under ~/.paradigm (the machine home is not a project).
+describe('hooks pass by the home folder', () => {
+  const SCRIPTS_DIR = path.dirname(COMMON_SH);
+  const SHELL = process.platform === 'win32' ? process.env.PARADIGM_TEST_BASH || 'C:\\Program Files\\Git\\bin\\bash.exe' : 'sh';
+  const posix = (p: string) => (process.platform === 'win32' ? p.replace(/\\/g, '/') : p);
+  let home = '';
+  afterEach(() => fs.rmSync(home, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 }));
+
+  function postwrite(cwd: string, file: string) {
+    return spawnSync(SHELL, [posix(path.join(SCRIPTS_DIR, 'claude-code-postwrite.sh'))], {
+      input: JSON.stringify({ session_id: 's-home', cwd, tool_name: 'Edit', tool_input: { file_path: file } }),
+      cwd,
+      env: { ...process.env, HOME: home, USERPROFILE: home, CLAUDE_PROJECT_DIR: '' } as NodeJS.ProcessEnv,
+      encoding: 'utf8',
+    });
+  }
+
+  it('postwrite in the home writes no ledger there; in a project below the home it does', () => {
+    home = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'paradigm-hook-home-')));
+    fs.mkdirSync(path.join(home, '.paradigm', 'agents'), { recursive: true });
+    fs.writeFileSync(path.join(home, 'notes.txt'), 'a\n');
+    expect(postwrite(home, path.join(home, 'notes.txt')).status).toBe(0);
+    expect(fs.readdirSync(path.join(home, '.paradigm'))).toEqual(['agents']);
+
+    const proj = path.join(home, 'code', 'app');
+    fs.mkdirSync(path.join(proj, '.paradigm'), { recursive: true });
+    fs.writeFileSync(path.join(proj, 'a.ts'), 'export {};\n');
+    expect(postwrite(proj, path.join(proj, 'a.ts')).status).toBe(0);
+    expect(fs.readFileSync(path.join(proj, '.paradigm', '.sessions', 's-home.touched'), 'utf8')).toBe('a.ts\n');
+    expect(fs.readdirSync(path.join(home, '.paradigm'))).toEqual(['agents']);
   });
 });

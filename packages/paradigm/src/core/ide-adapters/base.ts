@@ -366,7 +366,7 @@ export function generateCommitConvention(): string {
   lines.push('- **Subject**: `type(#symbol): description` — primary symbol in parens');
   lines.push('- **Body**: Reference affected symbols with prefixes (# $ ^ ! ~)');
   lines.push('- **Trailer**: `Symbols: #a, #b, !c` — machine-readable list of ALL affected symbols');
-  lines.push('- The `Symbols:` trailer is parsed by the post-commit hook for automatic history capture');
+  lines.push('- The `Symbols:` trailer is read from git when history is asked for; the post-commit hook only passes it to linked tasks');
   lines.push('');
   lines.push('### Examples');
   lines.push('```');
@@ -711,7 +711,7 @@ export function generateFooter(): string {
  * it is not something the hook blocks or warns "on".
  */
 export const ENFORCEMENT_CHECK_LABELS: Partial<Record<CheckId, string>> = {
-  'purpose-coverage': 'source changed and no Paradigm file updated',
+  'purpose-coverage': 'source changed and the .purpose that covers it was not',
   'purpose-exists': 'changed source directories no .purpose documents',
   'portal-gates': 'route code changed in a project with no portal.yaml',
   'aspect-anchors': 'aspect anchors naming files that do not exist',

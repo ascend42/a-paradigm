@@ -32,6 +32,7 @@ import { loadJournalEntries } from './journal-loader.js';
 import { addNotebookEntry, normalizeConcept, notebookPrior } from './notebook-loader.js';
 import { hasExternalOrigin, isExternalEntry } from './notebook-rank.js';
 import { appendClassroomCertification } from './field-failures.js';
+import { findHumanRuling, missingRulingMessage } from './human-ruling.js';
 import { deriveLessonEvidence, evidenceStrength, ledgerEvidenceResolver } from './lesson-evidence.js';
 import type { EvidenceStrength, NotebookEntry } from '../types/notebooks.js';
 import { log } from './mcp-logger.js';
@@ -1310,6 +1311,8 @@ export function gatedPromoteJournalEntry(
   journalId: string;
   notebookId?: string;
   reason?: string;
+  /** Set with `promoted: false` when the caller must do something else first (a missing human ruling). */
+  error?: string;
   home?: LearningHome;
   home_source?: HomeSource;
   evidenceStrength?: EvidenceStrength;
@@ -1344,6 +1347,25 @@ export function gatedPromoteJournalEntry(
       journalId,
       notebookId: entry.promoted_to_notebook,
       reason: 'already promoted',
+    };
+  }
+
+  // The gate, in code: a person ruled on THIS entry at a terminal (#human-ruling).
+  // Without the recorded ruling nothing is written: no notebook entry, no
+  // certification, no mark on the journal.
+  const ruling = findHumanRuling(rootDir, agentId, journalId);
+  if (!ruling) {
+    log.component('#nomination-engine').warn('gated promotion refused: no human ruling', { agentId, journalId });
+    return { promoted: false, journalId, reason: 'no human ruling', error: missingRulingMessage(agentId, journalId) };
+  }
+  if (opts.refinedForm && !ruling.allowRefined) {
+    return {
+      promoted: false,
+      journalId,
+      reason: 'ruling does not allow a refined form',
+      error:
+        `The ruling for ${agentId} / ${journalId} covers the journal entry's own text. To store a refined form, ` +
+        `the person rules again with: paradigm classroom rule ${agentId} ${journalId} --allow-refined`,
     };
   }
 

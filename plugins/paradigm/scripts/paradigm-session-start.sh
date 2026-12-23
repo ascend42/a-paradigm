@@ -9,6 +9,8 @@
 # fresh clone (no generated scan-index.json / navigator.yaml) starts a detached
 # `paradigm reindex` rebuild, and prints one line when `paradigm migrate` has
 # steps pending for the installed CLI (read from a cache; see _pm_migrate_notice).
+# One more line when agents raised blockers or a flag keeps coming up (#relay;
+# read from a cache too, see _pm_relay_notice).
 #
 # Hook type: SessionStart. Contract: always exit 0; fail open.
 
@@ -89,6 +91,35 @@ _pm_migrate_notice() {
 }
 _pm_migrate_notice
 
+# The relay (#relay): ONE line, under 200 characters, when agents raised
+# blockers in the last 7 days or a flag has been raised 3 or more times across
+# 2 or more sessions, and that has not been said at a session start yet.
+# Receipt ingest keeps the two counts in .paradigm/.sessions/relay-status
+# (`<blockers> <keys at the threshold>`), so this reads two small files with
+# shell builtins and starts no process. "Not said yet" is the counts differing
+# from .paradigm/.sessions/relay-noticed, written when the line is printed; both
+# files are swept with the session files after 7 days untouched, which is the
+# blocker window. This stdout reaches the model and the cache is a plain file
+# any process can write, so only digits-only counts are ever printed.
+_pm_relay_notice() {
+  _rc="$ROOT/.paradigm/.sessions/relay-status"
+  [ -f "$_rc" ] || return 0
+  _rb=""; _rk=""; _rx=""
+  read -r _rb _rk _rx < "$_rc" 2>/dev/null
+  case "$_rb" in ''|*[!0-9]*) return 0 ;; esac
+  case "$_rk" in ''|*[!0-9]*) return 0 ;; esac
+  [ "${#_rb}" -le 6 ] && [ "${#_rk}" -le 6 ] || return 0
+  [ "$_rb" -gt 0 ] || [ "$_rk" -gt 0 ] || return 0
+  _rn="$ROOT/.paradigm/.sessions/relay-noticed"
+  _rl=""
+  [ -f "$_rn" ] && IFS= read -r _rl < "$_rn" 2>/dev/null
+  [ "$_rl" = "$_rb $_rk" ] && return 0
+  command -v _pm_once >/dev/null 2>&1 && { _pm_once relay-notice || return 0; }
+  { printf '%s %s\n' "$_rb" "$_rk" > "$_rn"; } 2>/dev/null
+  printf '%s\n' "Paradigm relay: agents raised $_rb blocker(s) in the last 7 days; $_rk flag(s) have come up 3 or more times. Run: paradigm relay"
+}
+_pm_relay_notice
+
 # The ring lives in the machine home (scoped learning S2, _pm_learn_path).
 RING=
 command -v _pm_learn_path >/dev/null 2>&1 && RING=$(_pm_learn_path hook-timings "$ROOT" 2>/dev/null)
@@ -112,7 +143,7 @@ NOW=$_pm_t
 # (Aegis M-A) no ring text reaches stdout except numbers printed with %d and
 # hook names from this exact allowlist; a record with any other `hook` value
 # is dropped whole. Keep in sync with HOOK_NAMES in doctor/hook-health.ts.
-HOOK_ALLOW="SessionStart Stop PreToolUse-Bash PreToolUse-Glob PreToolUse-Write UserPromptSubmit PostToolUse-Write PostToolUse-Skill PostToolUse-Agent PostToolUse-Bash"
+HOOK_ALLOW="SessionStart Stop PreToolUse-Bash PreToolUse-Glob PreToolUse-Write UserPromptSubmit PostToolUse-Write PostToolUse-Skill PostToolUse-Agent PostToolUse-Bash SubagentStop PreToolUse-Handback"
 
 # One awk pass: per hook, killed and over-budget counts after SINCE, earliest time, total lines.
 SUMMARY=$(awk -v now="$NOW" -v since="$SINCE" -v grace=5000 -v allow="$HOOK_ALLOW" '

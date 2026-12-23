@@ -1474,6 +1474,19 @@ export async function doctorCommand(options: DoctorOptions = {}): Promise<boolea
     }
   }
 
+  // Relay and Receipt liveness (9.0, #relay): what agents flagged in their
+  // receipts, and whether receipts are being read at all. Measurements: agent
+  // returns with no receipt parsed is shown as a FAIL line and never changes
+  // what doctor returns. Read-only.
+  if (!contextOnly && fs.existsSync(path.join(cwd, '.paradigm'))) {
+    try {
+      const { relayDoctorRows } = await import('../../../../paradigm-mcp/src/utils/relay.js');
+      results.push(...relayDoctorRows(cwd).map((row) => ({ ...row, measure: true })));
+    } catch (err) {
+      results.push({ name: 'Relay', status: 'info', message: `relay not read: ${(err as Error).message}` });
+    }
+  }
+
   // Founder-tier notebook entries (8.5.0, #notebook-rank): the entries ranked
   // first in every agent prompt. A measurement: the tier is minted only by a
   // file in the user's own home, so an unexpected count is worth a look.

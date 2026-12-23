@@ -159,7 +159,7 @@ features:
       - '#probe-handler'
       - '#image-processor'
   sync-command:
-    description: 'Generate IDE instruction files from .paradigm/ config (CLAUDE.md, .cursorrules, etc.). After a successful claude / cursor / agents sync (single or --all), prints one warn() line per regenerated always-on surface over the #always-on-budget cap (context.always-on-max-chars), keyed by the resolved adapter name (lowercased), so a mixed-case target still warns; measures only, never changes what is generated or its section order (#cache-aligner head stays byte-stable). With no [ide] and no --all it syncs resolveSyncTargets (the targets already in the project, or every shift target when none), writes their MCP configs, and fails like a single-target sync when one target fails (T-2026-12-13-002; sync-targets.test.ts).'
+    description: 'Generate IDE instruction files from .paradigm/ config (CLAUDE.md, .cursorrules, etc.). After a successful claude / cursor / agents sync (single or --all), prints one warn() line per regenerated always-on surface over the #always-on-budget cap (context.always-on-max-chars), keyed by the resolved adapter name (lowercased), so a mixed-case target still warns; measures only, never changes what is generated or its section order (#cache-aligner head stays byte-stable). With no [ide] and no --all it syncs resolveSyncTargets (the targets already in the project, or every shift target when none), writes their MCP configs, and fails like a single-target sync when one target fails (T-2026-12-13-002; sync-targets.test.ts). syncCommand takes plan (SyncPlan) and --dry-run: with either, nothing is written and plan.changed lists what a real run would change (instruction files, MCP configs, .paradigm/.gitignore, .gitattributes, files it would untrack); `paradigm migrate` calls it this way.'
     type: command
     flows:
       - $sync-flow
@@ -453,7 +453,7 @@ components:
       - 'A step check() must report exactly what apply() would change, by running the same command function in dry-run mode with a plan; a looser check makes the second run non-empty.'
       - 'A home step must leave ~/.paradigm readable by the previous release (it may add keys and move files to the backup). The rule is written on HomeStepRule in types.ts.'
   migrate-all:
-    description: "`paradigm migrate --all`: discoverProjects reads the records the MCP server leaves (~/.paradigm/sessions/<hash>/_project-meta.json; the learning home keys projects by a hash and stores no path) plus any --root folder scanned two levels deep, de-duplicated by real path, without temp directories, node_modules, the home itself or worktrees of a listed project. migrateAll runs #migration-runner in each. Alone it is a dry run. With --apply: home steps first, a dirty project skipped, work on a new branch paradigm/migrate-<version> restored when nothing changed, a commit only with --commit."
+    description: "`paradigm migrate --all`: discoverProjects reads the records the MCP server leaves (~/.paradigm/sessions/<hash>/_project-meta.json; the learning home keys projects by a hash and stores no path) plus any --root folder scanned two levels deep, de-duplicated by real path, without temp directories, node_modules, the home itself or worktrees of a listed project. migrateAll runs #migration-runner in each. Alone it is a dry run. With --apply: home steps first, a dirty project skipped (one whose only uncommitted tracked changes are session-written files, isSessionWritten in git.ts, counts as clean and is reported as `clean (session logs changed)`; those files are left alone and never committed), work on a new branch paradigm/migrate-<version> restored when nothing changed, a commit only with --commit."
     type: engine
     path: src/commands/migrate/all.ts
     traps:
@@ -468,13 +468,13 @@ components:
     type: model
     path: src/commands/migrate/types.ts
     traps:
-      - 'The agent loader fixes its global directory when the module is imported, so a test that creates a global agent after pointing HOME at a sandbox still writes to the real home. Write home fixtures through the project path with the sandbox as root.'
+      - 'Both vitest setups point HOME at an empty temp folder before any module loads, and the MCP agent loader resolves ~/.paradigm/agents per call. commands/agent/index.ts, roster.ts and sync-global.ts still fix the folder at import: fine under the sandbox, wrong for a test that changes HOME afterwards.'
   migrate-worklist:
     description: "What migrate cannot do itself, as { id, kind, target, why, role?, file? }. Derived items come from a step's derive() on every read and are never stored. Items a step emits from apply() are stored in <root>/.paradigm/migrate.yaml (committed) with the step id and dropped as soon as the step's stillNeeded() returns false. `paradigm migrate --worklist` (grouped by kind, --next <n> for a prompt-ready batch, --json) and doctor show the union."
     type: utility
     path: src/commands/migrate/worklist.ts
   migrate-git:
-    description: "The git side of a migration: gitState (branch, default branch, dirty tracked files, whether the dirt is only under .paradigm/), createBranch, restoreBranch, and commitFiles for --commit (stages only the files given). There is no push."
+    description: "The git side of a migration: gitState (branch, default branch, dirty tracked files, whether the dirt is only under .paradigm/), createBranch, restoreBranch, isSessionWritten (event logs, the work log, breadcrumbs, hook markers and rebuilt indexes under any .paradigm/), dirtyOnlySessionLogs and sessionLogPaths, and commitFiles for --commit (commits the given files by path, so nothing else in the index goes with them). There is no push."
     type: utility
     path: src/commands/migrate/git.ts
     traps:

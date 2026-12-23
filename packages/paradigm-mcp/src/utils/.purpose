@@ -2,6 +2,60 @@ version: 2.0.0
 description: |
   Utility modules for the MCP server — loaders, caches, and data access.
 components:
+  home-safety-9:
+    description: "9.0 home-safety rules across the loaders. agent-loader.ts and agent-state.ts resolve ~/.paradigm/agents on every call (globalAgentsDir), not once at import. SessionTracker.setRootDir accepts only a project root (#project-root); otherwise the tracker has no root and writes nothing. resolveProjectRoot (#global-store) passes over the home in its walk and never returns it from an explicit candidate. loadEntriesWithPaths (#notebook-loader): a project notebook entry still overrides a user-home entry of the same id, except when the user-home entry is founder tier (provenanceTier with its real readFrom); then the founder entry is kept, the project entry is left out and one warning names the id. sanitizeForPrompt (#agent-loader) turns runs of three or more backticks or tildes into three single quotes, because a snippet is rendered inside a code fence. paradigm_agent op prompt delivers notebook entries with via prompt: ranking and the external drop run, nothing is written."
+    type: module
+    path: src/utils/agent-loader.ts
+    traps:
+      - 'Project overrides global on the same notebook id is documented behaviour (university note and quiz 701) and lets a project specialise a generic note. Only a founder-tier user-home entry is protected: a pull request could otherwise swap the text of the founder''s own correction by reusing its id. Do not widen the exception to every collision.'
+      - 'A constant like path.join(os.homedir(), ...) at module scope captures whichever home the process had at first import. Both vitest setups sandbox HOME before any module loads, but a per-call lookup is the rule for new code.'
+      - 'The first-edit hook verb drops a trap or check that sanitizeForPrompt alters (packages/paradigm/src/commands/internal/ledger-slice.ts), so a trap containing a code fence is no longer pushed.'
+    checks:
+      - 'cd packages/paradigm-mcp && npx vitest run src/utils/agent-loader.test.ts src/utils/notebook-loader.test.ts src/tools/staged-ops.test.ts src/utils/resolve-project-root.test.ts'
+  test-path:
+    description: "test-path.ts: the one rule for 'is this a test file or test data'. isTestPath (test folders, .test./.spec. names, Go/Python/JVM test names), isFixturePath (fixtures, fixture, __fixtures__ folders) and isTestOrFixturePath. No imports, so the CLI's gates scan loads it without the ledger slice. ledger-slice.ts re-exports isTestPath."
+    type: utility
+    path: src/utils/test-path.ts
+    traps:
+      - 'One rule for the slice, the first-edit hook verb and the portal gates scan (packages/paradigm/src/core/portal-compliance.ts findGateReferences). Do not write a second pattern in any of them; the shell copy _pm_is_test_path in paradigm-resolve.sh is the only other one.'
+    checks:
+      - 'cd packages/paradigm && npx vitest run tests/portal-compliance.test.ts'
+      - 'cd packages/paradigm-mcp && npx vitest run src/tools/ripple-slice.test.ts'
+  project-root:
+    description: "project-root.ts: the one rule for 'is this folder a Paradigm project'. isProjectRoot(dir): it holds .paradigm/ and is not the user's home. isUserHomeDir(dir): the home, an ancestor of it, ~/.paradigm or a folder inside it. findProjectRoot(start): the nearest project root at or above start, passing over the home, or null. ~/.paradigm is the machine home; its presence never makes the home a project. Used by resolveProjectRoot (#global-store), SessionTracker.setRootDir, the server's start-up (index.ts) and the CLI's preAction hook. With no project root the server still starts, for the home and for an ordinary folder alike: it loads and indexes nothing, and registerTools runs with noProjectRoot, so tools are listed and every call answers NOT_A_PROJECT_MESSAGE before any context, breadcrumb or handler; resource reads answer the same line."
+    type: utility
+    path: src/utils/project-root.ts
+    traps:
+      - 'The server must not exit when started in the home: many sessions open there and an exit shows as a failed server every time. No tool is exempt from the one-line answer today: every handler takes the project context.'
+      - 'With no project root, project-scoped writes (breadcrumbs, checkpoints, the session work log, Conductor registration) are skipped. They are never redirected to the home: a server started in an empty folder below the home once rotated ~/.paradigm/session-breadcrumbs.json over session-breadcrumbs.prev.json.'
+      - 'The hooks apply the same rule in shell: _pm_is_project in packages/paradigm/src/commands/hooks/scripts/paradigm-resolve.sh. A test that runs a hook must give the child a HOME that is not its project root (childHome in packages/paradigm/src/test-shell-utils.ts), or the hook passes the project by.'
+    checks:
+      - 'cd packages/paradigm-mcp && npx vitest run src/utils/resolve-project-root.test.ts'
+    tests:
+      - src/utils/resolve-project-root.test.ts
+  human-ruling:
+    description: "human-ruling.ts: the recorded human ruling a gated promotion needs. recordHumanRuling(root, {agent, journalId, allowRefined?, term?}) appends {kind: human-ruling, ruling: promote, via: terminal, ruledBy, ts} to the promotion-decisions store in the USER home; findHumanRuling reads that physical file only. gatedPromoteJournalEntry (#nomination-engine) refuses without a ruling for that agent and journal id, and refuses a refinedForm unless the ruling was given with allowRefined. The only writer is `paradigm classroom rule` (packages/paradigm/src/commands/classroom-rule.ts), which needs a terminal and a typed yes."
+    type: utility
+    path: src/utils/human-ruling.ts
+    traps:
+      - 'No MCP tool may call recordHumanRuling: an agent would then certify its own promotion. A row in the repository copy of promotion-decisions.jsonl is never a ruling, whatever home it claims.'
+      - 'It is a file on the same machine: an agent with a shell could forge the row. The check raises promotion from one tool call to forging a record in the user home; it is not a cryptographic gate.'
+    checks:
+      - 'cd packages/paradigm-mcp && npx vitest run src/tools/classroom-scenario-run.test.ts'
+      - 'cd packages/paradigm && npx vitest run src/commands/classroom-rule.test.ts'
+  habits-loader:
+    description: "habits-loader.ts: loads habits (seed list, then ~/.paradigm/habits.yaml and habits/*.habit, then the project's) and evaluates them. SEED_HABITS comes from seed-habits.json beside it: the ONE seed list, which the CLI loader and `paradigm habits` import (5 habits since 9.0; REMOVED_SEED_HABIT_IDS names the 15 removed). evaluateHabits answers followed, skipped, partial or unknown per habit; a `block` habit that is skipped blocks on every trigger (blockingEvaluations is the one rule for the summary and for .habits-blocking). file-modified takes `when` (a precondition: patterns plus an optional linePattern) and `linePattern`, answered from the diff by makeGitLineProbe; matchesPattern is contains-or-basename, or a whole-path glob when the pattern has a star."
+    type: engine
+    path: src/utils/habits-loader.ts
+    traps:
+      - 'A context field left undefined means not known, and the checks that read it answer unknown. Never pass [] or false to mean the caller did not look: that made three habits read skipped on every Stop and let others pass on a constant.'
+      - 'unknown never blocks and is never recorded as a practice event (sentinel accepts only followed, skipped, partial). Every caller filters it out before recording.'
+      - 'paradigm-mcp must not import from packages/paradigm; the CLI imports this module. The seed list therefore lives here, not in packages/paradigm/src/core/habits/.'
+    checks:
+      - 'cd packages/paradigm-mcp && npx vitest run src/utils/habits-loader.test.ts'
+      - 'cd packages/paradigm && npx vitest run tests/habits-command.test.ts src/commands/compliance.test.ts'
+    tests:
+      - src/utils/habits-loader.test.ts
   unique-record:
     description: 'unique-record.ts writeUniqueRecord(dir, idFor, contentFor, ext): writes a NEW record file and never overwrites one. The file is created exclusively (flag wx), so a taken id is detected by the filesystem, across processes too. Suffix order: a random 3-digit suffix (the historical id shape), then the following suffixes in order until all 999 are tried, then a random 6-digit suffix (readers match the suffix as \d+). Used by recordJournalEntry (LJ-<date>-<hhmmss>-<n>: two entries in one second used to collide about once in 999 and the second replaced the first), recordDecision (TD-<date>-<n>) and recordWorkLog (WL-<agent>-<date>-<n>), whose id space was 999 per DAY. Not yet covered: writeCompanionLoreEntry in decision-loader.ts (second + 3 digits, .lore file), and the ms + 4-digit ids in event-stream.ts and nomination-engine.ts.'
     type: utility
@@ -326,7 +380,7 @@ components:
   journal-loader:
     description: 'Learning Journal CRUD: record, search and stats for agent learnings. Agent-private YAML in ~/.paradigm/agents/{id}/journal/. normalizeJournalProvenance validates the provenance envelope a tool caller supplies (source a string, trust certified, provisional or external, sourceSet a list of strings; any spelling of external is stored as the exact word) and externalConfidenceCap gives the confidence ceiling for an external candidate from its tier tag (tier:A 0.6, tier:B 0.45, otherwise 0.3).'
     traps:
-      - 'recordJournalEntry itself does not validate or clamp; the paradigm_journal record handler does. A direct caller that writes an external entry must apply both.'
+      - 'recordJournalEntry validates and clamps itself (normalizeJournalEntryInput): a plain agent id, a known trigger, non-empty capped insight, confidences inside 0..1, the provenance envelope normalized and an external entry held to its tier ceiling. It throws on an entry it cannot store; callers that must not fail wrap it.'
       - 'loadJournalEntries applies limit before a caller can filter, so drop external entries first and slice afterwards.'
     type: loader
     tags:
@@ -482,6 +536,8 @@ components:
       - learning
       - scoped-learning
     file: packages/paradigm-mcp/src/utils/learning-stores.ts
+    traps:
+      - "9.0 artifacts: agent-runs (machine), note-use and flags (user). agent-runs holds the host session id and is the only one of the three that may; do not give it a repo or user default. note-use and flags default to the user home so a hook never dirties the tree when an agent returns."
   repo-id:
     description: 'repoIdOf(root): the id per-repo user and machine learning stores are keyed by (S2). .gnomon/project.yaml repoId (root, else the main checkout), else path: + 16 hex of sha256 of the realpath of the MAIN CHECKOUT (git rev-parse --path-format=absolute --git-common-dir, relative form for git < 2.31) plus the root''s prefix, so every linked worktree shares its main checkout''s id and a subfolder project keeps its own. Never the root commit (template repos and forks share one). For a plain checkout it equals gnomon''s repoIdOf (parity test in scoped-learning.test.ts); gnomon does not resolve worktrees yet. repoIdSegment makes it one filesystem-safe segment prefixed h- (hash) or g- (gnomon). mainCheckoutPathOf is cached per root for the process.'
     type: utility
@@ -678,6 +734,38 @@ components:
     tags: [history]
     tests:
       - src/utils/history-git.test.ts
+  receipt-ingest:
+    description: "The receipt an agent ends its reply with, and the one writer behind an agent's return (Paradigm 9.0 phase 1). parseReceipt reads the last `RECEIPT <run id or -->` block of a text: lines `item <id> done|na|notdone <text>`, `note <id> applied|na <text>`, `blocker <code> <target> <text>`, `flag <code> <target> <text>`, closed by END. It is tolerant (any case, bullets, backticks, bold, a missing END) and counts the lines it could not read. ingestReceipt takes a hook payload already reduced by hookPayloadToInput (SubagentStop last_assistant_message, PreToolUse SubagentHandback tool_input.message, or PostToolUse Agent tool_response) and writes: one agent-runs row (machine home), note-use and flags rows (user home, per repo), the per-run state file .paradigm/.sessions/<session>.<agent_id>.receipt, the delegation credit on a parsed receipt with no blocker, and the lines owed to the coordinator in <session>.pending. A SubagentStop reply with no receipt is recorded as none and, for a Paradigm-owned agent only, answered once with RECEIPT_ASK_TEXT as a block."
+    type: utility
+    path: receipt.ts
+    tags: [agents, receipt, telemetry, security]
+    traps:
+      - "Only an agent whose definition Paradigm owns is asked for a receipt, needs a parsed one for credit and counts in receipt liveness: today that is the `paradigm:` prefix (isParadigmOwnedAgent in receipt.ts; `paradigm:?*` in the two shell hooks). Any other team agent, such as atelier-mika, has its own protocol: it is never blocked, its row says owned false, its reply is still scanned and a blocker in it still relayed, and it is credited on a non-empty real reply with no blocker. Phase 4's generated project and home agents add a marker line to this test; keep the three places in step."
+      - "Everything an agent wrote is an injection path. Free text is stored stripped of invisible characters and capped at 120 (cleanReceiptText) and is never returned in IngestResult.output or .pending, which reach a model. Those carry fixed words, the agent type, the run id, a code from RECEIPT_CODES and one target token (cleanTarget: no space, 40 characters). Do not add agent text to either."
+      - "The session id is written to agent-runs (machine home) and to file names under .paradigm/.sessions only. note-use and flags join on the random run id. A note's reason is dropped when note-use is configured into the repo home."
+      - "Paradigm's own cap on the question is one per agent run: the state file's third field, or stop_hook_active when that file could not be written. The host has no cap on SubagentStop blocks; removing either test can loop an agent."
+      - "A block at SubagentStop replaces the report the coordinator receives, so RECEIPT_ASK_TEXT asks for the full report again. The hand-back event never asks and never denies: a denied hand-back loses the report."
+      - "The transcript file is never read: in auto mode it has no final text block. An async_launched tool_response is a launch acknowledgement, not a reply, and hookPayloadToInput returns null for it."
+      - "The state file is one line, `<state> <run> <asked> <credit|hold>`, read by the shell with `read` (_pm_receipt_state in paradigm-resolve.sh). Changing the order breaks the delegation hook."
+      - "The run id is minted here per agent run. The id an agent writes on its RECEIPT line is stored as claimed_run and not trusted as a join key until the brief hook hands ids out (phase 2)."
+      - "Claims are not judged in phase 1: every done item is counted in claims.unchecked, so no reader can present it as verified."
+    checks:
+      - "cd packages/paradigm-mcp && npx vitest run src/utils/receipt.test.ts"
+  relay:
+    description: "What agents flagged in their receipts, collected. collapseFlags groups flag rows on (code, target) with a count, the agent types, distinct sessions (joined through agent-runs by run id) and first and last seen; relaySummary gives the open keys of the last 30 days, blocker lines of the last 7 and the keys raised 3 or more times across 2 or more sessions. receiptLiveness counts the returns of Paradigm-owned agents (paradigm:*) and their parsed receipts by tier, one per run (a run asked once has two rows; the last wins). relayDoctorRows builds doctor's Relay and Receipt liveness rows. refreshRelayStatus, called by receipt ingest, rewrites the two-number cache .paradigm/.sessions/relay-status the SessionStart hook reads."
+    type: utility
+    path: relay.ts
+    tags: [agents, relay, telemetry, doctor]
+    traps:
+      - "A flag's free text is stored and never shown: no function here returns it, so `paradigm relay`, doctor and the hooks cannot carry agent prose into a prompt. Keys collapse on code and target only, never on the text."
+      - "Everything here is read-only except refreshRelayStatus. `paradigm relay` and doctor are in READ_ONLY_COMMANDS and must not call it."
+      - "relay-status is one line of two digit strings, `<blockers in 7 days> <keys at the threshold>`, parsed by the SessionStart hook with shell `read`."
+      - "relay.ts imports types only from receipt.ts, which imports refreshRelayStatus from here at run time. A value import in this direction makes a cycle."
+      - "Receipt liveness leaves out agents Paradigm does not own (a row with owned false, or with no owned field and an agent type outside paradigm:*): they were never given the form, and hundreds of their returns would read as a failure."
+      - "Returns above zero with no parsed receipt is a warn row whose text starts FAIL. Doctor marks both rows as measurements, so neither changes its result."
+    checks:
+      - "cd packages/paradigm-mcp && npx vitest run src/utils/relay.test.ts"
+      - "cd packages/paradigm && npx vitest run src/commands/doctor.test.ts"
 signals:
   skill-used:
     description: A skill use was appended to .paradigm/events/skill-usage.jsonl (log channel in utils/skill-usage.ts; fed by the skill-used PostToolUse hook and `paradigm skill`)

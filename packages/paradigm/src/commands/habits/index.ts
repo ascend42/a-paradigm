@@ -10,7 +10,6 @@
 
 import * as fs from 'fs';
 import * as path from 'path';
-import { execSync } from 'child_process';
 import chalk from 'chalk';
 import * as yaml from 'js-yaml';
 import {
@@ -20,16 +19,18 @@ import {
   evaluateHabits,
   buildEvaluationContext,
   HABIT_CHECK_TYPES,
+  SEED_HABITS,
+  blockingEvaluations,
+  readSessionFacts,
   type HabitDefinition,
   type HabitsConfig,
   type HabitTrigger,
 } from '../../core/habits/index.js';
-import seedHabitsData from '../../core/habits/seed-habits.json' with { type: 'json' };
 
 const HABITS_FILE = '.paradigm/habits.yaml';
 
 // The same seed list the loader merges, so every built-in habit can be edited.
-const SEED_HABIT_IDS = new Set((seedHabitsData as Array<{ id: string }>).map((h) => h.id));
+const SEED_HABIT_IDS = new Set(SEED_HABITS.map((h) => h.id));
 
 const VALID_CATEGORIES = ['discovery', 'verification', 'testing', 'documentation', 'collaboration', 'security'] as const;
 const VALID_TRIGGERS = ['preflight', 'postflight', 'on-stop', 'on-commit'] as const;
@@ -318,11 +319,7 @@ export async function habitsInitCommand(options: {
   const defaultConfig: HabitsConfig = {
     version: '1.0',
     habits: [],
-    overrides: {
-      'verify-before-done': {
-        severity: 'warn',
-      },
-    },
+    overrides: {},
   };
 
   const content = `# Paradigm Habits Configuration
@@ -344,14 +341,14 @@ ${yaml.dump(defaultConfig, { lineWidth: 80, noRefs: true })}
 #     check:
 #       type: tool-called
 #       params:
-#         tools: [paradigm_pm (op: postflight)]
+#         tools: [paradigm_lore (op: record)]
 #     enabled: true
 #
 # Override seed habits:
 # overrides:
-#   verify-before-done:
+#   record-lore-for-significant:
 #     severity: block      # Upgrade to blocking
-#   check-fragility:
+#   hot-mode-incident:
 #     enabled: false        # Disable this habit
 `;
 
@@ -676,27 +673,17 @@ export async function habitsCheckCommand(options: {
     return;
   }
 
-  // Parse --files and --symbols
+  // Session facts read from disk (ledger, breadcrumbs, lore): see core/habits/session-context.ts.
+  // --files overrides the changed-file list; a fact that cannot be read stays undefined.
+  const facts = readSessionFacts(rootDir);
   const filesModified = options.files
     ? options.files.split(',').map((f) => f.trim()).filter(Boolean)
-    : getGitModifiedFiles(rootDir);
+    : facts.filesModified;
 
+  // Without --symbols the touched symbols are not known (not: none).
   const symbolsTouched = options.symbols
     ? options.symbols.split(',').map((s) => s.trim()).filter(Boolean)
-    : [];
-
-  // Check if git working tree is clean
-  let gitClean: boolean | undefined;
-  try {
-    const status = execSync('git status --porcelain', {
-      cwd: rootDir,
-      encoding: 'utf8',
-      timeout: 5000,
-    });
-    gitClean = status.trim() === '';
-  } catch {
-    // Git not available
-  }
+    : undefined;
 
   // Check portal.yaml
   const portalPath = path.join(rootDir, 'portal.yaml');
@@ -711,15 +698,17 @@ export async function habitsCheckCommand(options: {
     }
   }
 
-  // Build evaluation context
+  // taskAddsRoutes, commitMessage, hasFlowCoverage and aspectAnchorsValid are
+  // not known to this command: the checks that read them answer `unknown`.
   const evalContext = buildEvaluationContext({
-    toolsCalled: [],  // CLI has no session breadcrumbs
+    toolsCalled: facts.toolsCalled,
+    toolsCalledComplete: facts.toolsCalledComplete,
     filesModified,
     symbolsTouched,
-    loreRecorded: false,
+    loreRecorded: facts.loreRecorded,
     hasPortalRoutes,
-    taskAddsRoutes: false,
-    gitClean,
+    gitClean: facts.gitClean,
+    lineChanged: facts.lineChanged,
   });
 
   // Evaluate
@@ -736,13 +725,14 @@ export async function habitsCheckCommand(options: {
         await storage.ensureReady();
 
         for (const e of evaluation.evaluations) {
+          if (e.result === 'unknown') continue; // not an observation of practice
           storage.recordPracticeEvent({
             habitId: e.habit.id,
             habitCategory: e.habit.category,
             result: e.result,
             engineer: 'agent',
             sessionId: `cli-${Date.now().toString(36)}`,
-            symbolsTouched,
+            symbolsTouched: symbolsTouched ?? [],
             filesModified,
             notes: e.reason,
           });
@@ -758,8 +748,7 @@ export async function habitsCheckCommand(options: {
   const markerPath = path.join(rootDir, '.paradigm', '.habits-blocking');
   try {
     if (trigger === 'on-stop' && evaluation.blocksCompletion) {
-      const blocking = evaluation.evaluations
-        .filter((e) => e.result === 'skipped' && e.habit.severity === 'block')
+      const blocking = blockingEvaluations(evaluation.evaluations)
         .map((e) => `${e.habit.name}: ${e.reason}`);
       fs.writeFileSync(markerPath, blocking.join('\n'), 'utf8');
     } else if (trigger === 'on-stop') {
@@ -778,9 +767,11 @@ export async function habitsCheckCommand(options: {
         followed: evaluation.summary.followed,
         skipped: evaluation.summary.skipped,
         partial: evaluation.summary.partial,
+        unknown: evaluation.summary.unknown,
         blockingViolations: evaluation.summary.blockingViolations,
         blocksCompletion: evaluation.blocksCompletion,
       },
+      notKnown: facts.notKnown,
       habits: evaluation.evaluations.map((e) => ({
         id: e.habit.id,
         name: e.habit.name,
@@ -802,19 +793,6 @@ export async function habitsCheckCommand(options: {
   }
 }
 
-function getGitModifiedFiles(rootDir: string): string[] {
-  try {
-    const output = execSync('git diff --name-only HEAD', {
-      cwd: rootDir,
-      encoding: 'utf8',
-      timeout: 5000,
-    });
-    return output.trim().split('\n').filter(Boolean);
-  } catch {
-    return [];
-  }
-}
-
 function printHumanReadableResults(
   evaluation: ReturnType<typeof evaluateHabits>,
   recordedCount: number
@@ -828,7 +806,9 @@ function printHumanReadableResults(
       ? chalk.green('PASS')
       : e.result === 'skipped'
         ? (e.habit.severity === 'block' ? chalk.red('BLOCK') : chalk.yellow('SKIP'))
-        : chalk.gray('PART');
+        : e.result === 'unknown'
+          ? chalk.gray('UNKN')
+          : chalk.gray('PART');
 
     const severity = e.habit.severity === 'block'
       ? chalk.red(e.habit.severity)
@@ -841,7 +821,7 @@ function printHumanReadableResults(
   }
 
   console.log();
-  console.log(chalk.white(`  Summary: ${summary.followed} followed, ${summary.skipped} skipped, ${summary.partial} partial`));
+  console.log(chalk.white(`  Summary: ${summary.followed} followed, ${summary.skipped} skipped, ${summary.partial} partial, ${summary.unknown} unknown`));
 
   if (summary.blockingViolations > 0) {
     console.log(chalk.red(`  ${summary.blockingViolations} blocking violation(s) — exit code 1`));

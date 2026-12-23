@@ -21,7 +21,7 @@ import * as yaml from 'js-yaml';
 import type { NotebookEntry, NotebookProvenance, NotebookScope } from '../types/notebooks.js';
 import { assertHomePlacement, effectiveHome, hasRepoHome, isLearningHome, pathFor, type LearningHome } from './learning-stores.js';
 import { stampProvenance } from './provenance.js';
-import { DEFAULT_PRIOR, hasExternalOrigin, isExternalEntry, normalizeConcept, rankNotebookEntries } from './notebook-rank.js';
+import { DEFAULT_PRIOR, hasExternalOrigin, isExternalEntry, normalizeConcept, provenanceTier, rankNotebookEntries, TIER_FOUNDER } from './notebook-rank.js';
 import { certEvidenceState } from '@a-company/premise-core';
 import { readClassroomCertifications } from './field-failures.js';
 import { getNotebookReferences, recordNotebookReference } from './session-work-log.js';
@@ -142,8 +142,9 @@ export function loadNotebookEntries(
 }
 
 /**
- * Every entry an agent has (global, then project overriding the same id), plus
- * the file each one was read from. Counter and revision writes go to that
+ * Every entry an agent has (user home, then project overriding the same id,
+ * except a founder-tier user-home entry, which is kept), plus the file each
+ * one was read from. Counter and revision writes go to that
  * file: an entry's filename need not match the `id` inside it.
  */
 function loadEntriesWithPaths(
@@ -161,12 +162,35 @@ function loadEntriesWithPaths(
   const globalDir = path.join(globalNotebooksDir(), agentId);
   loadEntriesFromDir(globalDir, entries, 'user', 'global', paths);
 
-  // Load project entries (override global with same id)
+  // Load project entries: a project entry overrides a user-home entry of the
+  // same id, so a project can specialise a generic note. One exception (Aegis,
+  // T-2026-12-21-004 item 4): a FOUNDER-tier user-home entry is never replaced.
+  // That tier is minted only by the founder editing a file in their own home;
+  // anyone who can merge to the repository could otherwise swap the text of the
+  // founder's own correction by reusing its id. The founder entry is kept, the
+  // project entry is left out of the read, and one warning names the id.
   const projectDir = path.join(rootDir, PROJECT_NOTEBOOKS_DIR, agentId);
   // With no repo home (root is the home dir, or not a git repo) a project dir
   // is user data, and may BE the global dir (review F4).
   if (path.resolve(projectDir) !== path.resolve(globalDir)) {
-    loadEntriesFromDir(projectDir, entries, hasRepoHome(rootDir) ? 'repo' : 'user', 'project', paths);
+    const projectEntries = new Map<string, NotebookEntry>();
+    const projectPaths = new Map<string, string>();
+    loadEntriesFromDir(projectDir, projectEntries, hasRepoHome(rootDir) ? 'repo' : 'user', 'project', projectPaths);
+    for (const [id, entry] of projectEntries) {
+      const userEntry = entries.get(id);
+      // provenanceTier reads the entry's real readFrom ('global' here), so a
+      // founder claim made by a project file is never founder tier.
+      if (userEntry && provenanceTier(userEntry) === TIER_FOUNDER) {
+        log.component('#notebook-loader').warn('project notebook entry has the id of a founder-tier user-home entry; the founder entry is kept', {
+          agentId,
+          id: String(id).slice(0, 120),
+        });
+        continue;
+      }
+      entries.set(id, entry);
+      const file = projectPaths.get(id);
+      if (file) paths.set(id, file);
+    }
   }
   return { entries, paths };
 }
@@ -304,15 +328,17 @@ export interface DeliverNotebookOptions {
   /**
    * - 'orchestration': the snippets are placed in an agent prompt. Requires `orchestrationId`.
    * - 'tool': the entries are returned from `paradigm_notebook`. A lookup; nothing is written.
+   * - 'prompt': the snippets go into the prompt `paradigm_agent` op `prompt` returns. That op is
+   *   classed read-only, so nothing is written: no receipt row, no entry file. Receipt ingest
+   *   records delivery and use when the agent's reply comes back.
    */
-  via: 'orchestration' | 'tool';
+  via: 'orchestration' | 'tool' | 'prompt';
   /** The attribution join key. Counting happens only under one. */
   orchestrationId?: string;
   /**
    * Whether a fresh delivery also rewrites each entry's file (`appliedCount`,
-   * `lastAppliedAt`, `updated`). Default true. Pass false from a caller classed
-   * read-only (`paradigm_agent` op `prompt`): the receipt row is still written,
-   * and no entry file is touched.
+   * `lastAppliedAt`, `updated`). Default true. With false the receipt row is
+   * still written and no entry file is touched.
    */
   count?: boolean;
 }
@@ -328,8 +354,9 @@ export interface DeliverNotebookOptions {
  *   the same agent under the same id writes nothing.
  * - the same with `count: false`: the receipt row only. No entry file is opened
  *   for writing, so the caller stays read-only in effect on notebook entries.
- * - via 'tool': nothing. A notebook search is read-only: no receipt row and no
- *   entry file write, so the tool stays a lookup that needs no approval.
+ * - via 'tool' or 'prompt': nothing. A notebook search and `paradigm_agent` op
+ *   `prompt` are read-only: no receipt row and no entry file write, so both
+ *   stay lookups that need no approval.
  * - via 'orchestration' without an `orchestrationId`: nothing.
  *
  * Recording is best-effort and never throws; the entries are returned either way.

@@ -11,7 +11,6 @@
 
 import * as fs from 'fs';
 import * as path from 'path';
-import { execSync } from 'child_process';
 import chalk from 'chalk';
 import * as yaml from 'js-yaml';
 import { out, header, kv } from '../utils/cli-output.js';
@@ -20,6 +19,8 @@ import {
   loadHabits,
   evaluateHabits,
   buildEvaluationContext,
+  blockingEvaluations,
+  readSessionFacts,
   type HabitTrigger,
 } from '../core/habits/index.js';
 
@@ -34,9 +35,12 @@ interface HabitsResult {
     followed: number;
     skipped: number;
     partial: number;
+    unknown: number;
     blockingViolations: number;
     blocksCompletion: boolean;
   };
+  /** How the habit context was scoped, and each fact that could not be read. */
+  session: { id: string | null; filesScope: 'session' | 'tree'; notKnown: string[] };
   habits: Array<{
     id: string;
     name: string;
@@ -197,31 +201,11 @@ async function runHabitsCheck(
   try {
     const habits = timer.timeSync('habits.load', () => loadHabits(rootDir));
 
-    // Get modified files from git
-    let filesModified: string[] = [];
-    try {
-      const output = timer.timeSync('habits.git-diff', () => execSync('git diff --name-only HEAD', {
-        cwd: rootDir,
-        encoding: 'utf8',
-        timeout: 5000,
-      }));
-      filesModified = output.trim().split('\n').filter(Boolean);
-    } catch {
-      // Git not available
-    }
-
-    // Check git clean status
-    let gitClean: boolean | undefined;
-    try {
-      const status = timer.timeSync('habits.git-status', () => execSync('git status --porcelain', {
-        cwd: rootDir,
-        encoding: 'utf8',
-        timeout: 5000,
-      }));
-      gitClean = status.trim() === '';
-    } catch {
-      // Git not available
-    }
+    // What the session left on disk (ledger, breadcrumbs, lore entries): the
+    // Stop hook exports PARADIGM_SESSION_ID. A fact that cannot be read stays
+    // undefined and the habits that need it answer `unknown`.
+    const facts = timer.timeSync('habits.session-facts', () => readSessionFacts(rootDir));
+    const filesModified = facts.filesModified;
 
     // Check portal.yaml for routes
     const portalPath = path.join(rootDir, 'portal.yaml');
@@ -236,14 +220,17 @@ async function runHabitsCheck(
       }
     }
 
+    // Not fed on this path, so not passed: symbolsTouched (deriving it needs
+    // the index, too slow for the Stop budget), taskAddsRoutes (no task here),
+    // commitMessage, hasFlowCoverage, aspectAnchorsValid.
     const evalContext = buildEvaluationContext({
-      toolsCalled: [],
+      toolsCalled: facts.toolsCalled,
+      toolsCalledComplete: facts.toolsCalledComplete,
       filesModified,
-      symbolsTouched: [],
-      loreRecorded: false,
+      loreRecorded: facts.loreRecorded,
       hasPortalRoutes,
-      taskAddsRoutes: false,
-      gitClean,
+      gitClean: facts.gitClean,
+      lineChanged: facts.lineChanged,
     });
 
     const evaluation = timer.timeSync('habits.evaluate', () => evaluateHabits(habits, trigger, evalContext));
@@ -259,6 +246,7 @@ async function runHabitsCheck(
           const storage = new SentinelStorage(sentinelDir);
 
           for (const e of evaluation.evaluations) {
+            if (e.result === 'unknown') continue; // not an observation of practice
             storage.recordPracticeEvent({
               habitId: e.habit.id,
               habitCategory: e.habit.category,
@@ -282,8 +270,7 @@ async function runHabitsCheck(
     const markerPath = path.join(rootDir, '.paradigm', '.habits-blocking');
     try {
       if (trigger === 'on-stop' && evaluation.blocksCompletion) {
-        const blocking = evaluation.evaluations
-          .filter((e) => e.result === 'skipped' && e.habit.severity === 'block')
+        const blocking = blockingEvaluations(evaluation.evaluations)
           .map((e) => `${e.habit.name}: ${e.reason}`);
         fs.writeFileSync(markerPath, blocking.join('\n'), 'utf8');
       } else if (trigger === 'on-stop') {
@@ -300,9 +287,11 @@ async function runHabitsCheck(
         followed: evaluation.summary.followed,
         skipped: evaluation.summary.skipped,
         partial: evaluation.summary.partial,
+        unknown: evaluation.summary.unknown,
         blockingViolations: evaluation.summary.blockingViolations,
         blocksCompletion: evaluation.blocksCompletion,
       },
+      session: { id: facts.sessionId ?? null, filesScope: facts.filesScope, notKnown: facts.notKnown },
       habits: evaluation.evaluations.map((e) => ({
         id: e.habit.id,
         name: e.habit.name,

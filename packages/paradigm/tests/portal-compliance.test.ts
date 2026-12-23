@@ -508,3 +508,46 @@ describe('gate reference scan scope (stop-hook false positives, 2026-10-18)', ()
     expect(report.usedButUndeclared).toEqual(['missing-gate']);
   });
 });
+
+describe('gates scan skips test files and fixtures (9.0 slice 1.4, inventory G16)', () => {
+  const rootPortal = 'version: "2.0"\ngates:\n  real:\n    description: x\n    prizes: []\n';
+  const write = (rel: string, body: string) => {
+    fs.mkdirSync(path.dirname(path.join(tmpDir, rel)), { recursive: true });
+    fs.writeFileSync(path.join(tmpDir, rel), body);
+  };
+  const hasCodeScanner = (): boolean => {
+    for (const bin of ['rg', 'grep']) {
+      try {
+        execFileSync(bin, ['--version'], { stdio: 'ignore' });
+        return true;
+      } catch {
+        // try the next one
+      }
+    }
+    return false;
+  };
+  const call = (fn: string, gate: string) => `${fn}('${gate}');\n`;
+
+  it('a gate string in a test file or a fixture folder is not a gate in use; the same string in source is', async () => {
+    write('portal.yaml', rootPortal);
+    write('src/admin.ts', call('requireGate', 'source-gate'));
+    write('src/admin.test.ts', call('requireGate', 'test-file-gate'));
+    write('tests/routes.ts', call('checkGate', 'tests-dir-gate'));
+    write('src/__tests__/guard.ts', call('requireGate', 'dunder-tests-gate'));
+    write('src/fixtures/sample.ts', call('requireGate', 'fixture-gate'));
+    write('src/__fixtures__/sample.ts', call('checkGate', 'dunder-fixture-gate'));
+    if (!hasCodeScanner()) return;
+    const report = await checkPortalCompliance(tmpDir);
+    expect(report.usedButUndeclared).toEqual(['source-gate']);
+    expect(report.status).toBe('violations');
+  });
+
+  it('with only test and fixture uses the report is clean', async () => {
+    write('portal.yaml', rootPortal);
+    write('.purpose', 'components:\n  a:\n    gates: [^real]\n');
+    write('src/admin.spec.ts', call('requireGate', 'spec-gate'));
+    write('test/fixtures/app.ts', call('requireGate', 'nested-fixture-gate'));
+    const report = await checkPortalCompliance(tmpDir);
+    expect(report.usedButUndeclared).toEqual([]);
+  });
+});

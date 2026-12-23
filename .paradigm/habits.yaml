@@ -3,22 +3,25 @@ habits:
   - id: sync-plugin-version
     name: Sync Claude Plugin Version
     description: >-
-      When packages/paradigm/package.json is modified, plugins/paradigm/.claude-plugin/plugin.json
-      must also be updated to match the new version. The plugin version must always match the
-      paradigm CLI version.
+      When the version line of packages/paradigm/package.json changes, the version line of
+      plugins/paradigm/.claude-plugin/plugin.json must change in the same session. The plugin
+      version must always match the paradigm CLI version. Does not apply when the CLI version
+      line is untouched.
     category: verification
     trigger: on-stop
     severity: block
     check:
       type: file-modified
       params:
+        when:
+          patterns:
+            - packages/paradigm/package.json
+          linePattern: '^\s*"version"\s*:'
         patterns:
           - plugins/paradigm/.claude-plugin/plugin.json
+        linePattern: '^\s*"version"\s*:'
     enabled: true
     platforms:
       - claude
       - cursor
       - cli
-overrides:
-  verify-before-done:
-    severity: warn

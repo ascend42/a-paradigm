@@ -11,7 +11,10 @@
  *
  * `--all` alone is a dry run. `--all --apply` writes into other repositories,
  * so: home steps run first, once; a project with uncommitted changes to
- * tracked files is skipped (unless --allow-dirty); in a git repository the
+ * tracked files is skipped (unless --allow-dirty), except when the only such
+ * changes are Paradigm's own session-written files (event logs, the work log,
+ * breadcrumbs: isSessionWritten in git.ts), which are left as they are and
+ * never committed; in a git repository the
  * work happens on a new branch `paradigm/migrate-<cli version>` (unless
  * --no-branch), and the original branch is restored when nothing changed;
  * nothing is committed without --commit; nothing is ever pushed. A project
@@ -203,6 +206,9 @@ function describe(report: MigrateReport): string {
   return [`${applied} step${applied === 1 ? '' : 's'}`, `${report.filesChanged.length} file${report.filesChanged.length === 1 ? '' : 's'}`, ...(manual ? [`${manual} manual`] : [])].join(', ');
 }
 
+/** How the table names a tree whose only uncommitted tracked changes are Paradigm's session-written files. */
+export const SESSION_LOGS_NOTE = 'clean (session logs changed)';
+
 /** Migrate one project of an `--all --apply` run, with the branch and commit rules. Throws only what migrateRoot throws. */
 async function applyOne(project: DiscoveredProject, options: AllOptions): Promise<AllRow> {
   const base = { project: project.name, path: project.path };
@@ -212,7 +218,11 @@ async function applyOne(project: DiscoveredProject, options: AllOptions): Promis
   if (preview.pending === 0 && preview.migratedWith === CLI_VERSION) {
     return { ...row, result: 'up to date', outcome: 'up-to-date', report: preview };
   }
-  if (before.repo && before.dirty && !options.allowDirty) {
+  // Only Paradigm's own session-written files changed (event logs, the work
+  // log, breadcrumbs): not work in progress, so the project is migrated. Those
+  // files are left as they are and never go into the migration commit.
+  const sessionLogsOnly = before.repo && before.dirty && before.dirtyOnlySessionLogs;
+  if (before.repo && before.dirty && !sessionLogsOnly && !options.allowDirty) {
     const where = before.dirtyOnlyParadigm ? ', all under .paradigm/' : '';
     return { ...row, result: `skipped: uncommitted changes to tracked files${where} (commit them, or pass --allow-dirty)`, outcome: 'skipped', report: preview };
   }
@@ -236,7 +246,11 @@ async function applyOne(project: DiscoveredProject, options: AllOptions): Promis
   const where = !before.repo ? ' (not a git repository)' : created && changed ? ` on ${branchName}` : before.branch ? ` on ${before.branch}` : '';
   let note = '';
   if (options.commit && before.repo && changed) {
-    const files = report.filesChanged.filter((f) => !f.startsWith('git hook ')).map((f) => f.replace(/ \((removed|untracked, kept on disk)\)$/, ''));
+    const leave = new Set(before.sessionLogPaths);
+    const files = report.filesChanged
+      .filter((f) => !f.startsWith('git hook '))
+      .map((f) => f.replace(/ \((removed|untracked, kept on disk)\)$/, ''))
+      .filter((f) => !leave.has(f));
     const done = commitFiles(project.path, files, commitMessage(CLI_VERSION, report.steps.filter((s) => s.status === 'applied').map((s) => `${s.id}: ${s.message}`)));
     note = 'error' in done ? `; commit failed: ${done.error}` : done.commit ? `; committed ${done.commit}` : '; nothing to commit';
   } else if (before.repo && changed) {
@@ -246,8 +260,9 @@ async function applyOne(project: DiscoveredProject, options: AllOptions): Promis
     const failed = report.steps.filter((s) => s.status === 'error').map((s) => s.id).join(', ');
     return { ...row, result: `error: ${failed} failed (${describe(report)}${where}${note})`, outcome: 'error', report };
   }
-  if (!changed) return { ...row, result: 'up to date (nothing changed)', outcome: 'up-to-date', report };
-  return { ...row, result: `migrated${where}: ${describe(report)}${note}`, outcome: 'migrated', report };
+  const tree = sessionLogsOnly ? `; ${SESSION_LOGS_NOTE}` : '';
+  if (!changed) return { ...row, result: `up to date (nothing changed)${tree}`, outcome: 'up-to-date', report };
+  return { ...row, result: `migrated${where}: ${describe(report)}${note}${tree}`, outcome: 'migrated', report };
 }
 
 /**
@@ -297,7 +312,11 @@ export async function migrateAll(options: AllOptions = {}): Promise<AllResult> {
       const git = gitState(project.path);
       const would = report.steps.filter((s) => s.status === 'would-apply').length;
       const manual = report.steps.filter((s) => s.status === 'manual').length;
-      const dirty = git.repo && git.dirty ? `; dirty${git.dirtyOnlyParadigm ? ' (only .paradigm/ files)' : ''}: --apply would skip it` : '';
+      const dirty = !(git.repo && git.dirty)
+        ? ''
+        : git.dirtyOnlySessionLogs
+          ? `; ${SESSION_LOGS_NOTE}`
+          : `; dirty${git.dirtyOnlyParadigm ? ' (only .paradigm/ files)' : ''}: --apply would skip it`;
       result.rows.push({
         project: project.name,
         path: project.path,

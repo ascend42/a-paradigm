@@ -9,6 +9,7 @@
  * - Session breadcrumbs for continuity across sessions
  */
 
+import { isProjectRoot } from './project-root.js';
 import * as fs from 'fs';
 import * as path from 'path';
 import { execSync } from 'child_process';
@@ -170,6 +171,14 @@ export class SessionTracker {
    * Set the project root directory (for persisting breadcrumbs)
    */
   setRootDir(rootDir: string): void {
+    // Only a real project gets session files (#project-root). A folder with no
+    // `.paradigm/`, or the user's home (where `.paradigm` is the machine home),
+    // gets none: breadcrumbs, checkpoints and the work log are skipped, never
+    // written into the home. Every write below is gated on this.rootDir.
+    if (!isProjectRoot(rootDir)) {
+      this.rootDir = null;
+      return;
+    }
     this.rootDir = rootDir;
     // Preserve the PRIOR session's breadcrumbs ONCE per process, before this
     // (freshly-empty) session overwrites BREADCRUMBS_FILE — otherwise

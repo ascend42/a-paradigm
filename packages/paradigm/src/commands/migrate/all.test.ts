@@ -240,21 +240,68 @@ describe('--all is a dry run; --all --apply follows the rules for other reposito
     expect(fs.existsSync(path.join(clean, 'migrated.txt'))).toBe(true);
     expect(result.errors).toBe(0); // a skip is not an error
 
-    // dirt that is only Paradigm's own tracked files is still dirt, and the row says so
-    const logs = project('logs-only');
-    w(logs, '.paradigm/events/stream.jsonl', '{}\n');
+    // dirt under .paradigm/ that is a record a person commits (lore, here) is still dirt, and the row says so
+    const logs = project('records-only');
+    w(logs, '.paradigm/lore/entries/2026-12-01/L-1.yaml', 'id: L-1\n');
     git(logs, 'add', '-A');
-    git(logs, 'commit', '-qm', 'log');
-    w(logs, '.paradigm/events/stream.jsonl', '{}\n{}\n');
-    expect((await run()).rows.find((r) => r.project === 'logs-only')?.result).toBe('would apply 1; dirty (only .paradigm/ files): --apply would skip it');
+    git(logs, 'commit', '-qm', 'lore');
+    w(logs, '.paradigm/lore/entries/2026-12-01/L-1.yaml', 'id: L-1\ntitle: edited\n');
+    expect((await run()).rows.find((r) => r.project === 'records-only')?.result).toBe('would apply 1; dirty (only .paradigm/ files): --apply would skip it');
     expect((await run()).rows.find((r) => r.project === 'dirty')?.result).toBe('would apply 1; dirty: --apply would skip it');
-    const skippedLogs = (await run({ apply: true })).rows.find((r) => r.project === 'logs-only');
+    const skippedLogs = (await run({ apply: true })).rows.find((r) => r.project === 'records-only');
     expect(skippedLogs?.result).toContain('all under .paradigm/');
     expect(fs.existsSync(path.join(logs, 'migrated.txt'))).toBe(false);
 
     const allowed = await run({ apply: true, allowDirty: true });
     expect(allowed.rows.find((r) => r.project === 'dirty')?.outcome).toBe('migrated');
     expect(fs.readFileSync(path.join(dirty, 'src.ts'), 'utf8')).toBe('export const a = 2;\n');
+  });
+
+  it('a project whose only uncommitted tracked changes are session-written files is migrated; those files are untouched and never committed', async () => {
+    const p = project('session-logs');
+    const SESSION = ['.paradigm/events/stream.jsonl', '.paradigm/work-log/2026-12-01/WL-1.yaml', '.paradigm/session-breadcrumbs.json', '.paradigm/session-checkpoint.json', 'pkg/.paradigm/events/promotion-decisions.jsonl'];
+    for (const f of SESSION) w(p, f, 'one\n');
+    git(p, 'add', '-A', '-f');
+    git(p, 'commit', '-qm', 'tracked session files');
+    for (const f of SESSION) w(p, f, 'one\ntwo\n');
+    git(p, 'add', '.paradigm/events/stream.jsonl'); // one of them is even staged
+
+    expect((await run()).rows.find((r) => r.project === 'session-logs')?.result).toBe('would apply 1; clean (session logs changed)');
+
+    const row = (await run({ apply: true, commit: true })).rows.find((r) => r.project === 'session-logs')!;
+    expect(row.outcome).toBe('migrated');
+    expect(row.result).toContain('clean (session logs changed)');
+    expect(fs.existsSync(path.join(p, 'migrated.txt'))).toBe(true);
+    // untouched on disk
+    for (const f of SESSION) expect(fs.readFileSync(path.join(p, f), 'utf8'), f).toBe('one\ntwo\n');
+    // not in the migration commit, and still uncommitted afterwards
+    const committed = git(p, 'show', '--name-only', '--format=', 'HEAD').split('\n').filter(Boolean);
+    expect(committed).toContain('migrated.txt');
+    for (const f of SESSION) expect(committed, f).not.toContain(f);
+    const stillDirty = git(p, 'status', '--porcelain', '--untracked-files=no').split('\n').map((l) => l.slice(3)).sort();
+    expect(stillDirty).toEqual([...SESSION].sort());
+
+    // one real change beside the logs and it is dirty again
+    const mixed = project('logs-and-source');
+    w(mixed, '.paradigm/events/stream.jsonl', 'one\n');
+    git(mixed, 'add', '-A', '-f');
+    git(mixed, 'commit', '-qm', 'log');
+    w(mixed, '.paradigm/events/stream.jsonl', 'one\ntwo\n');
+    fs.writeFileSync(path.join(mixed, 'src.ts'), 'export const a = 3;\n');
+    expect((await run({ apply: true })).rows.find((r) => r.project === 'logs-and-source')?.outcome).toBe('skipped');
+  });
+
+  it('isSessionWritten: logs, markers and rebuilt indexes; never lore, tasks, config or source', async () => {
+    const { isSessionWritten } = await import('./git.js');
+    for (const f of ['.paradigm/events/stream.jsonl', '.paradigm/work-log/2026-12-21/x.yaml', '.paradigm/session-breadcrumbs.json', '.paradigm/session-breadcrumbs.prev.json',
+      '.paradigm/session-checkpoint.json', '.paradigm/.sessions/abc.touched', '.paradigm/.habits-blocking', '.paradigm/scan-index.json', '.paradigm/navigator.yaml',
+      '.paradigm/sentinel/sentinel.db', '.paradigm/lore/timeline.yaml', 'packages/a/.paradigm/events/x.jsonl', '.paradigm/import-edges.json.12.tmp']) {
+      expect(isSessionWritten(f), f).toBe(true);
+    }
+    for (const f of ['.paradigm/lore/entries/2026-12-01/L-1.yaml', '.paradigm/tasks/index.yaml', '.paradigm/config.yaml', '.paradigm/habits.yaml', '.paradigm/notebooks/a/nb-1.yaml',
+      '.paradigm/decisions/TD-1.yaml', 'src/events/stream.jsonl', 'events/stream.jsonl', '.paradigm', '.paradigm/', '.paradigm/session-breadcrumbs.json.bak']) {
+      expect(isSessionWritten(f), f).toBe(false);
+    }
   });
 
   it('restores the original branch when the migration changed nothing, and --no-branch stays put', async () => {

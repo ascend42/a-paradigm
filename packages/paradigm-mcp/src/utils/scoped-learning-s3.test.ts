@@ -30,6 +30,14 @@ import { autoPromoteJournalEntries, gatedPromoteJournalEntry } from './nominatio
 import { loadNotebookEntries } from './notebook-loader.js';
 import type { ProjectContext } from './index-loader.js';
 import { learningGuardViolations } from './learning-commit-guard.js';
+import { recordHumanRuling } from './human-ruling.js';
+// 9.0 slice 1.7: a gated promotion needs a recorded human ruling (#human-ruling).
+// These tests are about what happens after the ruling, so each promotion is ruled first.
+const ruledPromote: typeof gatedPromoteJournalEntry = (root, agent, journalId, opts) => {
+  recordHumanRuling(root, { agent, journalId, allowRefined: Boolean(opts?.refinedForm) });
+  return gatedPromoteJournalEntry(root, agent, journalId, opts);
+};
+
 
 const mockHome = shared.mockHome;
 let root: string;
@@ -195,12 +203,12 @@ describe('home_source carried to the notebook', () => {
     const mk = (tag: string) => recordJournalEntry('kit', {
       trigger: 'pattern_discovered', insight: tag, confidence_after: 0.9, project: 'p', transferable: false, tags: [tag], home_source: 'inferred',
     });
-    const flipped = gatedPromoteJournalEntry(root, 'kit', mk('flip-me').id, { home: 'user' });
+    const flipped = ruledPromote(root, 'kit', mk('flip-me').id, { home: 'user' });
     expect(flipped).toMatchObject({ promoted: true, home: 'user', home_source: 'explicit' });
     expect(fs.existsSync(path.join(mockHome, '.paradigm', 'notebooks', 'kit'))).toBe(true);
-    const confirmed = gatedPromoteJournalEntry(root, 'kit', mk('keep-me').id, { homeConfirmed: true });
+    const confirmed = ruledPromote(root, 'kit', mk('keep-me').id, { homeConfirmed: true });
     expect(confirmed).toMatchObject({ home: 'repo', home_source: 'explicit' });
-    const plain = gatedPromoteJournalEntry(root, 'kit', mk('plain').id);
+    const plain = ruledPromote(root, 'kit', mk('plain').id);
     expect(plain).toMatchObject({ home: 'repo', home_source: 'inferred' });
   });
 });

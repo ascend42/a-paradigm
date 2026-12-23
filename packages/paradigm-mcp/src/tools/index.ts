@@ -806,14 +806,33 @@ export function listToolDefinitions(rootDir: string = process.cwd()): ToolDefini
   return out;
 }
 
-export function registerTools(server: Server, getContext: () => ProjectContext, reloadContext?: ReloadContextFn): RegisteredTools {
+/**
+ * What every tool answers when the server runs in a folder that is not a
+ * Paradigm project (#project-root): no `.paradigm/` at or above it, or the
+ * user's home, where `.paradigm` is the machine home.
+ */
+export const NOT_A_PROJECT_MESSAGE =
+  'This folder is not a Paradigm project. Run `paradigm shift` in a project folder, or open the session there.';
+
+export interface RegisterToolsOptions {
+  /**
+   * Set when the server has no project: the folder it was started in. Tools
+   * are listed as usual and every call answers NOT_A_PROJECT_MESSAGE before
+   * anything is read or written (no context, no breadcrumb, no handler). One
+   * path for an ordinary folder with no `.paradigm/` and for the home.
+   */
+  noProjectRoot?: string;
+}
+
+export function registerTools(server: Server, getContext: () => ProjectContext, reloadContext?: ReloadContextFn, opts: RegisterToolsOptions = {}): RegisteredTools {
   // Build the tool registry with all modules organized by tier
-  const ctx0 = getContext();
+  const noProject = opts.noProjectRoot !== undefined;
+  const ctx0 = noProject ? { rootDir: opts.noProjectRoot as string } : getContext();
   const registry = buildRegistry(ctx0.rootDir, reloadContext);
   const surface = buildToolSurface(registry);
   // Config-enabled on-demand features (mcp.tools.enable) also activate their advanced-tier
   // registry module, so an advanced module (e.g. assessment) is active only when asked for.
-  for (const k of readMcpToolsConfig(ctx0.rootDir).enable) {
+  for (const k of noProject ? [] : readMcpToolsConfig(ctx0.rootDir).enable) {
     for (const key of findOnDemand(k)?.keys ?? []) registry.activateAdvanced(key);
   }
   /** On-demand tools activated this session via paradigm_tool_activate */
@@ -823,7 +842,7 @@ export function registerTools(server: Server, getContext: () => ProjectContext, 
   server.setRequestHandler(
     ListToolsRequestSchema,
     async () => {
-      const tools = listSurfaceTools(surface, registry, getContext().rootDir, activatedOnDemand);
+      const tools = listSurfaceTools(surface, registry, noProject ? ctx0.rootDir : getContext().rootDir, activatedOnDemand);
       // Aegis M2: the staged Gnomon mode never lists a network/exec family
       return { tools: gnomonStaged() ? tools.filter((t) => !STAGED_REFUSED_FAMILIES.includes(t.name)) : tools };
     }
@@ -834,6 +853,10 @@ export function registerTools(server: Server, getContext: () => ProjectContext, 
     CallToolRequestSchema,
     async (request) => {
       const { name: requestedName, arguments: rawArgs } = request.params;
+      // No project: one clear line, before any context, breadcrumb or handler.
+      if (noProject) {
+        return { content: [{ type: 'text', text: NOT_A_PROJECT_MESSAGE }], isError: true };
+      }
       // 7.13: resolve family/anchor/alias → canonical legacy name. Breadcrumbs,
       // toolsCalled and post-dispatch events all key on the canonical name.
       const resolved = resolveToolCall(surface, requestedName, (rawArgs ?? {}) as Record<string, unknown>);

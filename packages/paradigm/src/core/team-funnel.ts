@@ -16,8 +16,16 @@
  *                       before an edit (`edit`) or after a Bash command that
  *                       wrote the file (`bash`). Before 8.5.0 it meant "an unresolved
  *                       session edited source" and carried only `file`.
- *  - `delegation`     — delegation hook: the Agent tool ran; `credited` when
- *                       the subagent is a team agent that answered
+ *  - `delegation`     — delegation hook: the Agent tool ran. Since 9.0
+ *                       `credited` is judged on the real reply: a `paradigm:*`
+ *                       agent's must carry a parsed RECEIPT with no blocker
+ *                       (#receipt-ingest); any other team agent's must be
+ *                       non-empty with no blocker line. `receipt` says what
+ *                       was found. Before 9.0 a non-empty response
+ *                       was enough, which a background launch acknowledgement
+ *                       satisfied. A background agent's credited row is written
+ *                       by receipt ingest when the agent stops (source
+ *                       `receipt-ingest`); its launch row says `launched`.
  *  - `orchestrated`   — paradigm_orchestrate_inline actually ran
  *  - `solo-declared`  — `paradigm solo <reason>` made bypass a legible choice
  *  - `bypass`         — stop hook found magnitude ≥ threshold with neither
@@ -79,8 +87,15 @@ export interface TeamFunnelEvent {
   reminded?: boolean;
   /** delegation: the Agent tool's subagent_type */
   subagent?: string;
-  /** delegation: a team agent that returned a response */
+  /** delegation: a `paradigm:*` agent whose reply carried a parsed receipt with no blocker, or any other team agent whose real reply was non-empty with no blocker (before 9.0: that returned a response) */
   credited?: boolean;
+  /**
+   * delegation (9.0), team agents only: `parsed`; `none` (the stop event found
+   * no receipt, even after asking once); `uncredited-no-receipt` (no stop event
+   * was ingested and the reply itself carried none); `launched` (a background
+   * launch acknowledgement, not a reply). Absent on pre-9.0 rows.
+   */
+  receipt?: 'parsed' | 'none' | 'uncredited-no-receipt' | 'launched';
   /** solo-declared: the structured reason enum */
   reason?: SoloReason;
   /** solo-declared: optional free-text note (Loid clusters these) */

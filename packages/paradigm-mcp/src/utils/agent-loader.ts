@@ -38,7 +38,14 @@ export type IntegrityStatus = 'valid' | 'invalid' | 'missing';
 // Constants
 // ────────────────────────────────────────────────────────
 
-const GLOBAL_AGENTS_DIR = path.join(os.homedir(), '.paradigm', 'agents');
+/**
+ * The user-home agents folder, resolved on every call: a constant captured at
+ * import would keep pointing at whatever home the process had when this module
+ * first loaded (a test that sets HOME afterwards would write into the real one).
+ */
+function globalAgentsDir(): string {
+  return path.join(os.homedir(), '.paradigm', 'agents');
+}
 const PROJECT_AGENTS_DIR = '.paradigm/agents';
 const AGENT_EXT = '.agent';
 const ROSTER_FILE = '.paradigm/roster.yaml';
@@ -114,9 +121,9 @@ export function saveProjectRoster(rootDir: string, active: string[]): void {
  * List all global agent IDs (without loading full profiles).
  */
 export function listAllGlobalAgentIds(): string[] {
-  if (!fs.existsSync(GLOBAL_AGENTS_DIR)) return [];
+  if (!fs.existsSync(globalAgentsDir())) return [];
   try {
-    return fs.readdirSync(GLOBAL_AGENTS_DIR)
+    return fs.readdirSync(globalAgentsDir())
       .filter(f => f.endsWith(AGENT_EXT))
       .map(f => f.replace(AGENT_EXT, ''));
   } catch { return []; }
@@ -177,7 +184,7 @@ export function loadAgentProfile(rootDir: string, agentId: string): AgentProfile
   }
 
   // Try global
-  const globalPath = path.join(GLOBAL_AGENTS_DIR, `${agentId}${AGENT_EXT}`);
+  const globalPath = path.join(globalAgentsDir(), `${agentId}${AGENT_EXT}`);
   if (fs.existsSync(globalPath)) {
     try {
       const content = fs.readFileSync(globalPath, 'utf-8');
@@ -243,13 +250,13 @@ export function loadAllAgentProfiles(rootDir: string): AgentProfile[] {
   const profiles = new Map<string, AgentProfile>();
 
   // Load global profiles first
-  if (fs.existsSync(GLOBAL_AGENTS_DIR)) {
+  if (fs.existsSync(globalAgentsDir())) {
     try {
-      const files = fs.readdirSync(GLOBAL_AGENTS_DIR)
+      const files = fs.readdirSync(globalAgentsDir())
         .filter(f => f.endsWith(AGENT_EXT));
       for (const file of files) {
         try {
-          const content = fs.readFileSync(path.join(GLOBAL_AGENTS_DIR, file), 'utf-8');
+          const content = fs.readFileSync(path.join(globalAgentsDir(), file), 'utf-8');
           const profile = normalizeAgentProfile(yaml.load(content));
           if (profile?.id) {
             const status = determineIntegrityStatus(profile);
@@ -315,7 +322,7 @@ export function saveAgentProfile(
   rootDir?: string
 ): string {
   const dir = scope === 'global'
-    ? GLOBAL_AGENTS_DIR
+    ? globalAgentsDir()
     : path.join(rootDir || process.cwd(), PROJECT_AGENTS_DIR);
 
   if (!fs.existsSync(dir)) {
@@ -877,6 +884,12 @@ export function sanitizeForPrompt(value: string, opts?: { maxLength?: number }):
     /^\s*(Ignore all previous|You are now|SYSTEM:|ASSISTANT:|USER:|\[SYSTEM\]|<\/?system>)/gim,
     ''
   );
+
+  // Neutralise code fences: a run of three or more backticks or tildes would
+  // close the fence (or open one) around text a prompt embeds, letting the
+  // rest of the value read as instructions outside its block. Inline code
+  // (one or two backticks) is left alone.
+  sanitized = sanitized.replace(/`{3,}|~{3,}/g, "'''");
 
   // Trim any resulting leading/trailing whitespace
   sanitized = sanitized.trim();

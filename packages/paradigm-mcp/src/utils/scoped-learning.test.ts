@@ -44,6 +44,14 @@ import { learnedTablePath, rebuildLearnedTable } from './calibration-aggregate.j
 import { loadLearnedTokenTable } from '../tools/orchestration.js';
 import { readClassroomCertifications } from './field-failures.js';
 import type { JournalEntry } from '../types/knowledge-streams.js';
+import { recordHumanRuling } from './human-ruling.js';
+// 9.0 slice 1.7: a gated promotion needs a recorded human ruling (#human-ruling).
+// These tests are about what happens after the ruling, so each promotion is ruled first.
+const ruledPromote: typeof gatedPromoteJournalEntry = (root, agent, journalId, opts) => {
+  recordHumanRuling(root, { agent, journalId, allowRefined: Boolean(opts?.refinedForm) });
+  return gatedPromoteJournalEntry(root, agent, journalId, opts);
+};
+
 
 const mockHome = shared.mockHome;
 let root: string;
@@ -169,7 +177,7 @@ describe('promotion carries the journal home', () => {
   it('teach with transferable:false produces a repo notebook, cert and decision row', () => {
     const j = journal('kit', { transferable: false, tags: ['repo-only-thing'] });
     expect(promotionHomeOf(j)).toBe('repo');
-    const res = gatedPromoteJournalEntry(root, 'kit', j.id, { certifiedBy: 'peer' });
+    const res = ruledPromote(root, 'kit', j.id, { certifiedBy: 'peer' });
     expect(res.promoted).toBe(true);
     const repoDir = path.join(root, '.paradigm', 'notebooks', 'kit');
     expect(fs.readdirSync(repoDir).some(f => f.startsWith(res.notebookId!))).toBe(true);
@@ -200,7 +208,7 @@ describe('promotion carries the journal home', () => {
 describe('classroom metrics see every home (F1)', () => {
   it('counts a transferable:true promotion cert from the user home in the tool rollup', async () => {
     const j = journal('kit', { transferable: true, tags: ['portable-cert'] });
-    gatedPromoteJournalEntry(root, 'kit', j.id, { certifiedBy: 'peer' });
+    ruledPromote(root, 'kit', j.id, { certifiedBy: 'peer' });
     expect(fs.existsSync(events('classroom-certifications.jsonl'))).toBe(false);
     const { handleClassroomTool } = await import('../tools/classroom.js');
     const out = await handleClassroomTool('paradigm_classroom_status', {}, { rootDir: root } as never);
@@ -313,7 +321,7 @@ describe('no repo home (F4)', () => {
     // the mocked os.homedir() IS the root here
     const j = journal('kit', { transferable: false, tags: ['home-root-thing'] });
     expect(hasRepoHome(mockHome)).toBe(false);
-    const res = gatedPromoteJournalEntry(mockHome, 'kit', j.id, { certifiedBy: 'peer' });
+    const res = ruledPromote(mockHome, 'kit', j.id, { certifiedBy: 'peer' });
     expect(res.promoted).toBe(true);
     const nb = loadNotebookEntries('kit', mockHome).find(e => e.id === res.notebookId);
     expect(nb?.home).toBe('user');

@@ -396,7 +396,7 @@ export async function handleAmbientTool(
         if (journalEntries.length > 0) {
           parts.push('## Transferable Insights');
           for (const j of journalEntries) {
-            parts.push(`- ${provenancePromptTag(j)}[${j.trigger}] ${sanitizeForPrompt(String(j.insight ?? ''), { maxLength: 150 })}`);
+            parts.push(`- ${provenancePromptTag(j)}[${sanitizeForPrompt(String(j.trigger ?? ''), { maxLength: 100 })}] ${sanitizeForPrompt(String(j.insight ?? ''), { maxLength: 150 })}`);
           }
           parts.push('');
         }
@@ -411,7 +411,7 @@ export async function handleAmbientTool(
         if (nominations.length > 0) {
           parts.push('## Pending Nominations');
           for (const n of nominations) {
-            parts.push(`- [${n.urgency}] ${sanitizeForPrompt(String(n.brief ?? ''))}`);
+            parts.push(`- [${sanitizeForPrompt(String(n.urgency ?? ''), { maxLength: 50 })}] ${sanitizeForPrompt(String(n.brief ?? ''))}`);
           }
           parts.push('');
         }

@@ -32,6 +32,23 @@ components:
       - '#paradigm-hooks'
       - '#paradigm-mcp-launch'
     tags: [plugin, claude-code, hooks]
+  agent-definitions:
+    description: "The five bundled subagent definitions (architect, builder, reviewer, security, tester), hand-edited until phase 4 of Paradigm 9.0 generates them. Each `tools:` line names a built-in tool and every Paradigm tool the text tells the agent to call, explicitly and under both install names (mcp__paradigm__ and mcp__plugin_paradigm_paradigm__). The read-only roles (architect, reviewer, security) hold the seven read-only anchors and no op family; the builder adds paradigm_purpose and paradigm_reindex. The reviewer and security have no shell, so their descriptions tell the coordinator to hand them a diff file. Each ends with the pre-printed RECEIPT form and that role's core items c1 to c4."
+    type: config
+    paths:
+      - agents/architect.md
+      - agents/builder.md
+      - agents/reviewer.md
+      - agents/security.md
+      - agents/tester.md
+    tags: [plugin, agents, receipt]
+    traps:
+      - "A tools list in which nothing resolves refuses to launch; a name that does not resolve is ignored when another does. Keep a built-in tool in every list and both install names for every Paradigm tool."
+      - "An allowlist cannot name an op, and a family's annotations are the union of its ops. A read-only role gets no family, only tools that are readOnlyHint in the tools-list fixture."
+      - "The form's two help lines and the code list must equal RECEIPT_FORM_HELP in packages/paradigm-mcp/src/utils/receipt.ts; the test compares them."
+      - "A tool the text names in backticks must be in that file's tools line: the test reads both."
+    checks:
+      - "cd packages/paradigm-mcp && npx vitest run src/tools/orchestration-native-subagent.test.ts"
   paradigm-mcp-launch:
     description: |
       Starts the plugin's MCP server (.mcp.json runs `node scripts/paradigm-mcp-launch.cjs <project>`).

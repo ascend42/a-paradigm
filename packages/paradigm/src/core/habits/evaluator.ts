@@ -8,5 +8,10 @@
 export {
   evaluateHabits,
   buildEvaluationContext,
+  blockingEvaluations,
+  makeGitLineProbe,
+  matchesPattern,
   HABIT_CHECK_TYPES,
+  SEED_HABITS,
+  REMOVED_SEED_HABIT_IDS,
 } from '../../../../paradigm-mcp/src/utils/habits-loader.js';

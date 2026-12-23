@@ -1,6 +1,24 @@
 version: 2.0.0
 description: CLI command implementations for the paradigm binary
 components:
+  classroom-rule-command:
+    description: "paradigm classroom rule <agent> <journalIds...> [--allow-refined] [--term <name>] (classroom-rule.ts): the only writer of the human ruling paradigm_classroom op promote needs (#human-ruling). It runs only when stdin and stdout are terminals, prints each journal entry, asks once for a typed y, then records one ruling per entry. No flag skips the question."
+    type: command
+    path: classroom-rule.ts
+    traps:
+      - 'Do not add a --yes flag or accept the answer from an argument: the terminal and the typed answer are the whole check. An agent shell tool has no terminal, so it cannot record a ruling.'
+    checks:
+      - 'cd packages/paradigm && npx vitest run src/commands/classroom-rule.test.ts'
+    tests:
+      - classroom-rule.test.ts
+  compliance-habits-context:
+    description: "compliance.ts runHabitsCheck: the habit half of `paradigm compliance-check`. It feeds the evaluator from readSessionFacts (#habits-session-context) instead of empty constants, records only judged results as practice events, writes .paradigm/.habits-blocking from blockingEvaluations, and adds habits.session {id, filesScope, notKnown} and evaluation.unknown to the JSON."
+    type: utility
+    path: compliance.ts
+    traps:
+      - 'The Stop hook reads only .habits-blocking and three counters from the JSON by grep; keep driftedCount, healedCount and usedButUndeclaredCount as plain numbers.'
+    checks:
+      - 'cd packages/paradigm && npx vitest run src/commands/compliance.test.ts'
   lint-command:
     description: >-
       paradigm lint (lint.ts): validates .purpose files with purpose-core (YAML, schema, semantic warnings), with
@@ -12,7 +30,7 @@ components:
   habits-command:
     description: >-
       paradigm habits (habits/index.ts): list, status, init, add, edit, remove, enable/disable and check. Seed ids come
-      from core/habits/seed-habits.json, the list the loader merges, so every seed habit can be overridden. status and
+      from SEED_HABITS (paradigm-mcp utils/habits-loader.ts), the list the loader merges, so every seed habit can be overridden. status and
       check --record open .paradigm/sentinel/sentinel.db and call ensureReady() first. add and edit accept the check
       types in HABIT_CHECK_TYPES (paradigm-mcp utils/habits-loader.ts), the same list the evaluator switches on and the
       built-in habits use, so the CLI cannot reject a type a seed habit has. Tests:

@@ -137,6 +137,34 @@ describe('team-funnel', () => {
     expect(s.legibleRate).toBe(0);
   });
 
+  it('9.0 delegation rows: only a parsed receipt is a credit; a background launch and a reply with no receipt are not', () => {
+    const now = new Date().toISOString();
+    const filePath = path.join(dir, FUNNEL);
+    fs.mkdirSync(path.dirname(filePath), { recursive: true });
+    const edit = (session: string) => `{"timestamp":"${now}","type":"edit-advisory","source":"team-gate","file":"a.ts","session":"${session}","slice":"full","reminded":true}`;
+    fs.writeFileSync(filePath, [
+      edit('fg'), edit('bg'), edit('bg-none'), edit('old-host'), edit('blocked'),
+      // foreground: the delegation hook read the stop event's state
+      `{"timestamp":"${now}","type":"delegation","source":"delegation-hook","subagent":"paradigm:builder","credited":true,"receipt":"parsed","session":"fg"}`,
+      // background: a launch acknowledgement, then the credited row from receipt ingest at the stop
+      `{"timestamp":"${now}","type":"delegation","source":"delegation-hook","subagent":"paradigm:builder","credited":false,"receipt":"launched","session":"bg"}`,
+      `{"timestamp":"${now}","type":"delegation","source":"receipt-ingest","subagent":"paradigm:builder","credited":true,"receipt":"parsed","session":"bg"}`,
+      // background, and the agent never gave a receipt: the launch row is all there is
+      `{"timestamp":"${now}","type":"delegation","source":"delegation-hook","subagent":"paradigm:tester","credited":false,"receipt":"launched","session":"bg-none"}`,
+      `{"timestamp":"${now}","type":"delegation","source":"delegation-hook","subagent":"paradigm:tester","credited":false,"receipt":"uncredited-no-receipt","session":"old-host"}`,
+      // a parsed receipt that carried a blocker holds the credit
+      `{"timestamp":"${now}","type":"delegation","source":"delegation-hook","subagent":"paradigm:tester","credited":false,"receipt":"parsed","session":"blocked"}`,
+    ].join('\n') + '\n');
+
+    const events = readTeamFunnelEvents(dir);
+    expect(events.filter((e) => e.type === 'delegation').map((e) => e.receipt)).toEqual(['parsed', 'launched', 'parsed', 'launched', 'uncredited-no-receipt', 'parsed']);
+    const s = summarizeTeamFunnel(dir);
+    expect(s.delegations).toBe(2);
+    expect(s.firstEditSessions).toBe(5);
+    expect(s.teamSessions).toBe(2); // fg and bg
+    expect(s.sessionInvocationRate).toBeCloseTo(2 / 5);
+  });
+
   it('`channel` splits first edits: seen before an edit, or after a Bash command wrote the file', () => {
     appendTeamFunnelEvent(dir, { type: 'edit-advisory', source: 'team-gate', channel: 'edit', file: 'a.ts', session: 's1', slice: 'full', reminded: true });
     appendTeamFunnelEvent(dir, { type: 'edit-advisory', source: 'team-gate', channel: 'bash', file: 'b.ts', session: 's2', slice: 'full', dep_traps: 2, reminded: true });

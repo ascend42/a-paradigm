@@ -21,7 +21,7 @@ import * as path from 'path';
 import { spawnSync } from 'child_process';
 import {
   BASH, SH, SYS_PATH, SHELL_TEST_TIMEOUT, baseEnv, msysPath, nodeOnlyDir, pathValue, realPath, shellPath, tempDir,
-} from '../src/test-shell-utils.js';
+ childHome } from '../src/test-shell-utils.js';
 
 const SCRIPTS = path.resolve(__dirname, '..', 'src', 'commands', 'hooks', 'scripts');
 const COMMON_SH = path.join(SCRIPTS, 'paradigm-common.sh');

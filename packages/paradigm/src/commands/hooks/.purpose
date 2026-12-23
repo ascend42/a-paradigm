@@ -1,5 +1,26 @@
 version: 2.0.0
 components:
+  stop-hook-9-rules:
+    description: "9.0 changes to the Stop path. Check 1 (_purpose_updated in paradigm-common.sh) requires the covering .purpose; claude-code-stop.sh sets PM_STARTED_KNOWN so a start marker it has just created dates nothing. The compliance-check call exports PARADIGM_SESSION_ID so habits are judged on this session's files, tool calls and lore. _pm_is_project (paradigm-resolve.sh) is the hooks' project test: .paradigm/ present and the folder is not $HOME; _pm_project_root, _pm_learn_path, _pm_learn_skip and the hook monitor use it, so no hook writes session files into the home."
+    type: utility
+    path: scripts/paradigm-common.sh
+    traps:
+      - 'git diff --name-only HEAD does not list untracked files: a brand-new source file is not judged by Check 1 or 2, while a brand-new .purpose is counted through git ls-files --others.'
+      - 'PARADIGM_SESSION_ID is exported inside the command substitution, not as a VAR=value prefix: $PARADIGM_BIN can be a shell function, where a prefix is not reliably exported to its child.'
+      - 'cursor-*.sh and the no-resolver fallbacks still test [ -d .paradigm ] alone; they do not apply the home rule.'
+    checks:
+      - 'cd packages/paradigm && npx vitest run tests/hooks-stop.test.ts tests/hooks-severity.test.ts tests/hooks-stop-loop-guard.test.ts'
+      - 'cd packages/paradigm && node scripts/generate-hooks.mjs --check'
+    tests:
+      - ../../../tests/hooks-stop.test.ts
+  hooks-install-plan:
+    description: "installHooks options added for `paradigm migrate` (index.ts): plan (HookInstallPlan {changed}) makes the installers run without writing and list exactly what a real run would change, git hooks included; upgrade refreshes every script Paradigm wrote (Claude Code and Cursor), not only the ones marked upgrade, and leaves a script someone else wrote alone."
+    type: utility
+    path: index.ts
+    traps:
+      - 'With a plan the installer itself runs in dry mode, so the list cannot drift from what install does. Do not compute the list separately.'
+    checks:
+      - 'cd packages/paradigm && npx vitest run src/commands/hooks/index.test.ts src/commands/migrate'
   hook-help-pointer:
     description: "The 'Help:' line that ends a blocked Stop (scripts/claude-code-stop.sh and scripts/cursor-stop.sh). It names .paradigm/docs/troubleshooting.md only when that file exists under the project root ($CWD); otherwise it names `paradigm doctor` and `paradigm doctor --explain`, which every install has. Never print a pointer to a file without testing for it first. Same rule as #doctor-fix-commands."
     type: utility
@@ -22,23 +43,66 @@ components:
       - hooks
       - skills
   delegation-hook:
-    description: 'Claude Code PostToolUse hook (matcher: Agent|Task) — scripts/claude-code-delegation.sh, copied to the plugin as paradigm-delegation.sh and installed by `paradigm hooks install --claude-code`. Credits Agent-tool delegation to the orchestration gates (TD-2026-10-28-956): when tool_input.subagent_type is a team agent (`paradigm:*`, a project agent in <root>/.claude/agents, or a user-global agent in ~/.claude/agents such as atelier-mika; matched by <type>.md or `name:` frontmatter) AND tool_response is non-empty, writes only <root>/.paradigm/.sessions/<session_id>.orchestrated (lasts for that session) when the input has a session id, else <root>/.paradigm/.orchestrated with the #orchestration-marker payload shape (source delegation, plus subagent; honoured by age). Frontmatter names are matched as fixed strings. Markers go to the project root (#paradigm-resolve _pm_project_root), never a linked worktree. Always appends a delegation row (credited true|false, plus `session` when the input has a session id, so the row joins the first-edit row of the team gate) to the machine-home team-funnel.jsonl. Subagent string sanitized to [a-zA-Z0-9:._-]. jq with grep fallback; fail open, always exit 0, no output. Hook-monitor label PostToolUse-Agent.'
+    description: "Claude Code PostToolUse hook (matcher: Agent|Task): scripts/claude-code-delegation.sh, copied to the plugin as paradigm-delegation.sh and installed by `paradigm hooks install --claude-code`. It credits an Agent-tool delegation to the orchestration gates (TD-2026-10-28-956). Since 9.0 a delegation to a team agent (`paradigm:*`, a project agent in <root>/.claude/agents, a user-global agent in ~/.claude/agents; _pm_is_roster_agent in #paradigm-resolve) is credited on its real reply, never on a launch acknowledgement. A `paradigm:*` agent, whose definition carries the receipt form, needs a receipt parsed from the reply with no blocker (#receipt-ingest). Any other team agent needs a non-empty reply with no blocker line and is never asked for a receipt. Foreground: it reads the state the SubagentStop hook left in .paradigm/.sessions/<session>.<agent_id>.receipt. No state (a host with no SubagentStop, or that hook not installed): it hands tool_response to `paradigm internal receipt-ingest --event post-agent`; still nothing parsed is `uncredited-no-receipt` for a `paradigm:*` agent, and where the ingest cannot run at all the foreground reply credits any other team agent. Background: tool_response is the launch acknowledgement (status async_launched), which is not a reply; nothing is credited and a <session>.<agent_id>.async mark tells the ingest to write the credited row when the agent stops. The credit is <root>/.paradigm/.sessions/<session_id>.orchestrated, or <root>/.paradigm/.orchestrated without a session id (the #orchestration-marker payload, source delegation). Every delegation appends a row to the machine-home team-funnel.jsonl with credited and receipt (parsed, none, uncredited-no-receipt, launched). It is also the one hook of an agent's return whose additionalContext reaches the coordinator: lines the ingest queued in <session>.pending are printed here once (_pm_pending_deliver). Subagent string reduced to [a-zA-Z0-9:._-]. jq with a grep fallback; fail open, always exit 0. Hook-monitor label PostToolUse-Agent."
     type: hook
     file: scripts/claude-code-delegation.sh
     components:
       - '#team-funnel'
       - '#orchestration-marker'
+      - '#receipt-ingest'
+    traps:
+      - "tool_response.status async_launched is a launch acknowledgement, fired at launch. Never credit it: before 9.0 it satisfied the non-empty test and 945 of 1,006 delegations were credited that way."
+      - "The state file's fourth word decides the credit (credit or hold), whatever the first says: a parsed receipt that carries a blocker is parsed and not credited, and a team agent Paradigm does not own is `none ... credit` after a non-empty reply."
+      - "stdout is empty unless a queued line is delivered, and then it is one hook JSON object built by _pm_pending_deliver. Nothing else may print there."
+      - "The wait for the fallback ingest (6 s) must stay inside this hook's 10 s timeout; installed settings entries keep that timeout."
+    checks:
+      - "cd packages/paradigm && npx vitest run tests/hooks-delegation.test.ts"
     signals:
       - '!delegation-recorded'
     tags:
       - hooks
       - orchestration
       - team-funnel
+      - receipt
+  subagent-stop-hook:
+    description: "Claude Code SubagentStop hook, and PreToolUse hook for SubagentHandback: scripts/claude-code-subagent-stop.sh, copied to the plugin as paradigm-subagent-stop.sh and installed by `paradigm hooks install --claude-code` together with the delegation hook. For a team agent it hands its stdin to `paradigm internal receipt-ingest` (#receipt-ingest), which reads the receipt at the end of last_assistant_message (SubagentStop, foreground and background) or of tool_input.message (the hand-back call, auto mode). An agent that is not a team agent leaves before the hook monitor and before any CLI start. A missing receipt is asked for once, from a `paradigm:*` agent only (any other team agent is never blocked): the CLI prints {decision: block, reason} and the script prints that line only when it has exactly that shape. On the hand-back event it prints nothing and never denies. When the CLI is missing, fails or is not done in PARADIGM_RECEIPT_INGEST_S seconds (default 6), the stop goes ahead and the run is recorded as `receipt: unread` from the shell (an agent-runs row, the state file, and for a `paradigm:*` agent one line for the coordinator). Hook-monitor labels SubagentStop and PreToolUse-Handback."
+    type: hook
+    path: scripts/claude-code-subagent-stop.sh
+    components:
+      - '#receipt-ingest'
+      - '#paradigm-resolve'
+    tags: [hooks, receipt, agents]
+    traps:
+      - "The script never quotes or parses what an agent wrote: the payload goes to the CLI in a file and only the CLI's fixed line comes back. Do not read last_assistant_message in shell."
+      - "Never deny or block on PreToolUse for SubagentHandback: in the spike a denied hand-back ended with the report lost. The only gate is the SubagentStop block."
+      - "The host puts no cap on SubagentStop blocks (8 in a row were allowed). The cap of one is Paradigm's, kept by the CLI in the state file and by stop_hook_active."
+      - "Always exit 0. A block travels in the JSON on stdout; exit 2 would also block, with stderr as the text."
+      - "The CLI's stdin is /dev/null and its stdout a file: a background child holding the hook's pipes stalls the stop until the timeout (tests/hooks-timing.test.ts)."
+    checks:
+      - "cd packages/paradigm && npx vitest run tests/hooks-delegation.test.ts tests/hooks-timing.test.ts src/commands/hooks/index.test.ts"
+  relay-notices:
+    description: "How the relay (#relay) reaches a session without starting a process. SessionStart (scripts/claude-code-session-start.sh, _pm_relay_notice): one line under 200 characters when .paradigm/.sessions/relay-status, kept by receipt ingest, says agents raised blockers in the last 7 days or a flag has come up 3 or more times across 2 or more sessions, and those counts differ from the ones last announced (.paradigm/.sessions/relay-noticed). The coordinator's next command: PreToolUse Bash (scripts/claude-code-precommit.sh) and PostToolUse Agent (scripts/claude-code-delegation.sh) call _pm_pending_deliver, which prints the lines queued in <session>.pending once as additionalContext, on the main thread only. A foreground agent's blocker therefore arrives with its result; a background agent's arrives on the coordinator's next Bash or Agent call."
+    type: hook
+    paths:
+      - scripts/claude-code-session-start.sh
+      - scripts/claude-code-precommit.sh
+    components:
+      - '#relay'
+      - '#paradigm-resolve'
+    tags: [hooks, relay]
+    traps:
+      - "Both texts reach a model and both sources are plain files any process can write. The SessionStart line prints two digit strings and fixed words only. A queued line is printed only when every character is in the set _pm_pending_deliver checks (no quote, no backslash), because the shell splices it into JSON with printf."
+      - "With nothing queued the Bash hook must stay at one file test: it runs before every Bash command. _pm_pending_deliver uses the quick readers and starts a process only when it has a file to claim."
+      - "Inside a subagent the hook input carries agent_id and nothing is delivered: a coordinator's line must not land in another agent's context."
+      - "There is no UserPromptSubmit hook (retired in 8.5), so a background agent's line waits for the coordinator's next Bash or Agent call; a coordinator that only reads files and stops does not get it. Delivery at Stop is left for phase 4."
+    checks:
+      - "cd packages/paradigm && npx vitest run tests/hooks-severity.test.ts tests/hooks-delegation.test.ts"
   precommit-hooks:
     description: 'The two scripts that kept the name of the retired pre-commit hooks, because existing settings.json / hooks.json entries call them. scripts/cursor-precommit.sh (beforeShellExecution) is a no-op that drains stdin and exits 0. scripts/claude-code-precommit.sh (PreToolUse Bash) now takes the baseline for the shell channel of the ledger push ($first-edit-ledger-push): before a session''s or a subagent''s first Bash command it records which source files are already modified or untracked (_pm_bash_capture in #paradigm-resolve), so the PostToolUse Bash hook pushes only for a file a command wrote. Neither rebuilds or stages the index any more (T-2026-10-28-002): those files are gitignored (#session-markers-gitignore).'
     type: hook
     file: scripts/claude-code-precommit.sh
     traps:
+      - "Since 9.0 claude-code-precommit.sh first calls _pm_pending_deliver (#relay-notices): its stdout is one hook JSON object when a line is queued for the coordinator, and empty otherwise. It carries no permission decision. The call sits before the PARADIGM_LEDGER_PUSH=off exit so that switch does not silence a blocker."
       - "claude-code-precommit.sh runs before EVERY Bash call. Once the baseline exists or the push is spent it must leave on one file test with builtins only (_pm_quick_ids, _pm_quick_state), before the hook monitor starts; hooks-severity.test.ts runs it on a PATH that holds only cat."
       - "It never prints and always exits 0: any stdout on PreToolUse would be read as hook output for the command."
       - "The baseline must be taken BEFORE the first command runs. Taken after it (what the PostToolUse hook does when this script is an older copy), a file that first command wrote is in the baseline and never gets a slice."
@@ -158,6 +222,7 @@ components:
       - git
   paradigm-resolve:
     traps:
+      - "9.0 agent-return helpers, at the end of the file: _pm_is_roster_agent (the team-agent test the delegation and SubagentStop hooks share), _pm_receipt_state (reads the one-line state file `<state> <run> <asked> <credit|hold>` with `read`), _pm_receipt_ingest (runs `paradigm internal receipt-ingest` with the payload in a file, its stdin /dev/null and its stdout a file, and stops it after PARADIGM_RECEIPT_INGEST_S seconds, default 6) and _pm_pending_deliver. The last splices lines from a plain file into hook JSON with printf: it must keep its character check (no quote, no backslash) and its main-thread test, and print for PreToolUse and PostToolUse only."
       - "_pm_once claims its marker with noclobber (set -C), so of two hooks running side by side exactly one gets status 0. When the marker cannot be written at all it returns 0 every time: a reminder said twice, never lost."
       - "_pm_rel tries (file, root) pairs through _pm_rel_try with two arguments. Do not join them with a separator character; a path may contain any."
       - "Windows: a path reaches _pm_rel as C:\\x, C:/x or /c/x, with the drive letter in either case, and PM_ROOT is /c/x (pwd) or C:/x (CLAUDE_PROJECT_DIR). A file whose folder does not exist yet has no physical form, so it is matched against `pwd -W` alone, the drive letter compared without case. hooks-severity.test.ts runs these forms on every platform with a stand-in for pwd -W."
@@ -283,7 +348,11 @@ components:
       modified source directory; _covering_purpose reads the tab-separated
       answer. Covered = own .purpose or an ancestor that documents the dir;
       placeholder stubs never count. Check 1 flags a covered dir whose
-      covering .purpose was not updated; Check 2 flags dirs no .purpose
+      covering .purpose is not among the changed files (9.0: another Paradigm file
+      in the change set no longer satisfies it; the message lists `dir -> .purpose`).
+      The covering .purpose also counts when it is changed against HEAD or new and
+      untracked outside the Write/Edit ledger (written by the MCP tool or the
+      shell) and, when the session start is known, written since it; Check 2 flags dirs no .purpose
       documents. When the CLI cannot answer (missing, or an older CLI) it falls
       back to the nearest-.purpose walk; the coverage_shared counter records
       which rule ran. Under PARADIGM_AUTO_FIX=1 the same call adds --queue
@@ -348,6 +417,17 @@ components:
     checks:
       - cd packages/paradigm && npx vitest run tests/hooks-severity.test.ts tests/hooks-timing.test.ts src/commands/hooks/index.test.ts
       - node packages/paradigm/scripts/generate-hooks.mjs --check
+  receipt-hook-install:
+    description: "index.ts: `paradigm hooks install --claude-code` writes .claude/hooks/paradigm-subagent-stop.sh (#subagent-stop-hook) and adds two settings entries that run it: SubagentStop with no matcher, and PreToolUse with matcher SubagentHandback (RECEIPT_HANDBACK_MATCHER), timeout 15. Both are added once and kept on reinstall. The script is in CLAUDE_HOOK_SCRIPT_NAMES, so the cleanup that runs when the plugin takes over removes the file and its entries. plugins/paradigm/hooks/hooks.json holds the same two entries for the plugin install."
+    type: utility
+    path: index.ts
+    tags: [hooks, receipt, install]
+    traps:
+      - "The delegation hook credits only on a parsed receipt, and the script that ingests one is this one. Installing or upgrading the delegation script without the SubagentStop entry leaves every foreground delegation to the slower fallback (the reply read from tool_response) and every background delegation uncredited."
+      - "scripts/claude-code-subagent-stop.sh must be listed in HOOKS and PLUGIN_COPIES of packages/paradigm/scripts/generate-hooks.mjs; generated-hooks.ts and the plugin copy come from there."
+    checks:
+      - "cd packages/paradigm && npx vitest run src/commands/hooks/index.test.ts"
+      - "cd packages/paradigm && node scripts/generate-hooks.mjs --check"
   claude-hook-migration:
     description: 'index.ts, project-level Claude Code installs moving to 8.5.0: `paradigm hooks install` upgrades the Paradigm-written team gate, PreToolUse Bash script, delegation hook and prompt gate in place (the previous file kept as <name>.bak), removes the retired prompt gate from .claude/settings.json, widens the team gate matcher and adds the PostToolUse Bash entry that runs the team gate (TEAM_GATE_BASH_MATCHER). claudeHookMigrationState(rootDir) reports what is still pending, including a paradigm-team-gate.sh Paradigm did not write and an install whose push does not cover Bash writes (bashChannelMissing); doctor reads it.'
     type: utility
@@ -436,10 +516,69 @@ flows:
         action: "Append one edit-advisory row to the machine-home team-funnel.jsonl: channel (edit or bash), session, agent_type, slice (full, none or unavailable), owner, edges, traps, dep_traps, checks, dropped, edge_reason, chars, reminded."
     tags: [hooks, ledger, team-funnel]
 
+  $brief-receipt-cycle:
+    description: "An agent's return, from its last message to the record. Phase 1 of 9.0 builds the receipt half: the brief that hands an agent its items and a run id arrives in phase 2, and until then the form is the one printed at the end of each agent definition (#agent-definitions) and the run id is minted at ingest."
+    steps:
+      - component: '#subagent-stop-hook'
+        action: "SubagentStop fires for a team agent, foreground or background. In auto mode PreToolUse on SubagentHandback fires first and the same script hands tool_input.message over."
+      - component: '#receipt-ingest-command'
+        action: "`paradigm internal receipt-ingest --event <e> --root <root> --input <file>`, waited for at most 6 s. It reads the hook payload, never the transcript."
+      - component: '#receipt-ingest'
+        action: "parseReceipt reads the last RECEIPT block. Parsed: an agent-runs row (machine home), note-use and flags rows (user home), state `parsed`, and the delegation credit unless a blocker line holds it. Not parsed at SubagentStop, first time, from a `paradigm:*` agent: state `none`, and the answer is one block that asks for the full report again with the form. Not parsed the second time: recorded, and one line is queued for the coordinator. Any other team agent with no receipt: recorded as none with owned false, never blocked, credited when its reply is non-empty."
+      - component: '#subagent-stop-hook'
+        action: "Print the CLI's line when it is exactly {decision: block, reason}; print nothing otherwise. CLI missing, failed or stopped: record `receipt: unread` from the shell and let the stop go ahead."
+      - component: '#delegation-hook'
+        action: "PostToolUse on Agent, foreground: read the state file, credit a parsed receipt with no blocker, append the delegation row with `receipt`, and print the queued lines to the coordinator. Background: the launch acknowledgement is recorded as `launched` and the credited row is written by the ingest when the agent stops."
+    situations:
+      - id: no-receipt-asked-once
+        source: "spike r06, r07 and r16, .paradigm/research/paradigm-9-phase1-spikes-2026-12-23.md"
+        description: "A reply with no receipt is blocked once with text that asks for the whole report again; the second reply goes through whatever it holds."
+      - id: unowned-agent-never-blocked
+        source: "coordinator ruling 2026-12-23: atelier-mika was delegated to 256 times in 30 days and has its own review-file protocol"
+        description: "A team agent whose definition Paradigm does not own returns with no receipt: no block, a run row with owned false, credit on its non-empty reply, and no gap line."
+      - id: background-launch-is-not-a-reply
+        source: "spike r05; Loid's memo section 8 item 5"
+        description: "PostToolUse on Agent fires at launch for a background agent with status async_launched. It is recorded as launched and never credited."
+      - id: auto-mode-hand-back
+        source: "spike r15 and r17"
+        description: "In auto mode the report travels in a SubagentHandback call. It is read on PreToolUse and never denied; the stop that follows adds nothing when a receipt was already parsed."
+    tags: [hooks, receipt, agents]
+  $relay-flag:
+    description: "A blocker or a flag an agent wrote in its receipt, from the receipt to the person or coordinator who should see it."
+    steps:
+      - component: '#receipt-ingest'
+        action: "A `blocker` or `flag` line becomes a flags row (user home): code from the closed list, a target token, text capped at 120 and never shown, severity blocker or drawback. A blocker also queues one line for the coordinator in <session>.pending and holds the delegation credit; `blocker needs-tier` queues the line that names the next tier."
+      - component: '#relay'
+        action: "refreshRelayStatus rewrites .paradigm/.sessions/relay-status: blocker lines in 7 days, and keys raised 3 or more times across 2 or more sessions. Rows collapse on (code, target), never on the text."
+      - component: '#relay-notices'
+        action: "The queued line reaches the coordinator once: with a foreground agent's result (PostToolUse on Agent), or on its next Bash or Agent call for a background agent. The next SessionStart prints one line when the two counts have not been announced yet."
+      - component: '#relay-command'
+        action: "`paradigm relay` prints one line per key with its count, agent types and first and last seen; doctor's Relay row gives the open keys, the top three and the blockers of the last 7 days."
+    situations:
+      - id: same-flag-two-wordings
+        source: "Loid's memo section 5: the 8.5 tool reports came in a dozen wordings and were never collected"
+        description: "Two runs flag `tool-missing paradigm_ripple` with different text: one key, count 2."
+      - id: instruction-shaped-flag-text
+        source: "spec section K, agent text as an injection path"
+        description: "A flag whose text reads as an instruction, or holds invisible characters, is stored capped and stripped and appears in no line a model reads."
+    tags: [hooks, relay, agents]
+
 signals:
   delegation-recorded:
-    description: A roster-agent delegation (PostToolUse Agent|Task) was credited by the delegation hook (scripts/claude-code-delegation.sh)
-    emitters: ['#delegation-hook']
+    description: "A team-agent delegation (PostToolUse Agent|Task) was recorded by the delegation hook (scripts/claude-code-delegation.sh) as a team-funnel row; since 9.0 it is credited only on a parsed receipt with no blocker"
+    emitters: ['#delegation-hook', '#receipt-ingest']
+  receipt-ingested:
+    description: An agent return was read and its run row appended to agent-runs.jsonl in the machine home (receipt state parsed, unparsed, none or unread)
+    emitters: ['#receipt-ingest', '#subagent-stop-hook']
+  receipt-gap:
+    description: A Paradigm-owned agent (paradigm:*) returned no receipt after being asked once, or its receipt could not be read; one line is queued for the coordinator
+    emitters: ['#receipt-ingest', '#subagent-stop-hook']
+  flag-raised:
+    description: A flag line in a receipt was appended to flags.jsonl in the user home with severity drawback
+    emitters: ['#receipt-ingest']
+  blocker-raised:
+    description: A blocker line in a receipt was appended to flags.jsonl with severity blocker, the delegation credit was held and one line was queued for the coordinator
+    emitters: ['#receipt-ingest']
 
 aspects:
   ~stop-hook-8-compliance-checks:

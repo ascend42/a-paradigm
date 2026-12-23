@@ -192,7 +192,7 @@ export function getClassroomToolsList() {
     {
       name: 'paradigm_classroom_promote',
       description:
-        'Gated promotion of a SINGLE journal entry to the notebook (TD-2026-06-25-044, the "two-loops" resolution). This is the gated `/class` sign-off path: a human ruling IS the gate, so there is NO confidence-0.8 threshold. Writes a `pending` certification stamped certifiedBy: peer|quorum (NOT the legacy `gate`). Checks the journal entry\'s optional `evidence` against the ledgers and returns `evidenceStrength` plus a `warnings` list when it is none or confounded-only (advisory: never refuses). ~100 tokens.',
+        'Gated promotion of a SINGLE journal entry to the notebook (TD-2026-06-25-044, the "two-loops" resolution). This is the gated `/class` sign-off path: a human ruling IS the gate, so there is NO confidence-0.8 threshold. The ruling must be on record: the person runs `paradigm classroom rule <agent> <journalId>` at a terminal first; without that row this refuses and writes nothing (`refinedForm` needs a ruling given with --allow-refined). Writes a `pending` certification stamped certifiedBy: peer|quorum (NOT the legacy `gate`). Checks the journal entry\'s optional `evidence` against the ledgers and returns `evidenceStrength` plus a `warnings` list when it is none or confounded-only (advisory: never refuses). ~100 tokens.',
       inputSchema: {
         type: 'object',
         properties: {

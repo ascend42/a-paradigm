@@ -43,6 +43,14 @@ import { provenanceTier } from './notebook-rank.js';
 import { readLearningRows } from './learning-stores.js';
 import { readClassroomCertifications } from './field-failures.js';
 import type { JournalEntry } from '../types/knowledge-streams.js';
+import { recordHumanRuling } from './human-ruling.js';
+// 9.0 slice 1.7: a gated promotion needs a recorded human ruling (#human-ruling).
+// These tests are about what happens after the ruling, so each promotion is ruled first.
+const ruledPromote: typeof gatedPromoteJournalEntry = (root, agent, journalId, opts) => {
+  recordHumanRuling(root, { agent, journalId, allowRefined: Boolean(opts?.refinedForm) });
+  return gatedPromoteJournalEntry(root, agent, journalId, opts);
+};
+
 
 const mockHome = shared.mockHome;
 
@@ -307,7 +315,7 @@ describe('novel-concept fallback (no prior ⇒ absolute novelBar 0.8)', () => {
       provenance: { source: 'external', trust: 'external', sourceSet: ['https://example.com/a'] },
     });
 
-    expect(gatedPromoteJournalEntry(rootDir, 'kit', j.id, { certifiedBy: 'peer' }).promoted).toBe(true);
+    expect(ruledPromote(rootDir, 'kit', j.id, { certifiedBy: 'peer' }).promoted).toBe(true);
     const [nb] = loadNotebookEntries('kit', rootDir, { concepts: ['foraged-gated'] });
     expect(nb.provenance).toMatchObject({ source: 'lore', loreEntryId: j.id, origin: 'external', sourceSet: ['https://example.com/a'] });
     expect(nb.provenance.trust).toBeUndefined();

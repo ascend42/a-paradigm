@@ -104,6 +104,8 @@ _pm_begin() {
   [ -d "${CLAUDE_PROJECT_DIR:-$PWD}/.paradigm" ] || return 0
   command -v _pm_learn_path >/dev/null 2>&1 || { [ -f "${_PM_DIR:-.}/paradigm-resolve.sh" ] && . "${_PM_DIR:-.}/paradigm-resolve.sh"; } 2>/dev/null
   command -v _pm_learn_path >/dev/null 2>&1 || return 0
+  # The home folder is not a project (~/.paradigm is the machine home): no timing rows, no cache there.
+  command -v _pm_is_project >/dev/null 2>&1 && { _pm_is_project "${CLAUDE_PROJECT_DIR:-$PWD}" || return 0; }
   # The project root (a linked worktree resolves to its main checkout), so the
   # learn-path cache and the skip counter live with the root's session state.
   _pm_mroot=${CLAUDE_PROJECT_DIR:-$PWD}

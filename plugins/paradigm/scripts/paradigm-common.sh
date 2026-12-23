@@ -19,7 +19,7 @@
 #   AUTO_FIX_COUNT  — Number of auto-fixes applied
 #
 # Checks:
-#   1. Source files modified without .purpose updates (threshold: 2+)
+#   1. Source directories modified without an update to the .purpose that covers them
 #   2. Modified source directories missing .purpose files entirely
 #   3. Route-like patterns added without portal.yaml updates
 #   4. Aspect anchor files that no longer exist
@@ -353,12 +353,48 @@ _covering_purpose() {
 
 _pm_mark check1-purpose-coverage
 # --- Check 1: Source files modified without .purpose updates ---
-# Per directory: flag a directory whose source files were modified when the
-# .purpose that covers it (shared rule above) was not updated. Directories that
-# nothing covers are Check 2's.
+# Per directory: a directory whose source files were modified must have the
+# .purpose that covers it (shared rule above) among the changed files. Updating
+# some other Paradigm file (lore, an event log, portal.yaml, another .purpose)
+# does not satisfy it. Content is not judged. Directories that nothing covers
+# are Check 2's.
+#
+# "Changed" for the covering .purpose is wider than the judged set: the judged
+# set ($MODIFIED) holds only files in the session's Write/Edit ledger, and a
+# .purpose written through the MCP tool the block message recommends
+# (paradigm_purpose add_component, ...) or through the shell is not in it. So
+# the covering .purpose also counts when the working tree has it changed
+# against HEAD, or new and untracked, and (when the session's start is known)
+# it was written since the session started.
 SOURCE_COUNT=0
 PARADIGM_COUNT=0
 UNCOVERED_SOURCE_DIRS=""
+
+# Changed tracked files in the whole tree: the Claude Code hook sets
+# MODIFIED_ALL; other callers judge the whole tree already.
+_PM_TREE_MODIFIED=${MODIFIED_ALL:-$MODIFIED}
+# The session start marker, when it existed before this run (the Claude Code
+# hook sets PM_STARTED_KNOWN; a marker the hook created a moment ago dates
+# nothing).
+_PM_STARTED_REF=""
+if [ "${PM_STARTED_KNOWN:-false}" = "true" ] && [ -n "${STARTED:-}" ] && [ -f "$STARTED" ]; then
+  _PM_STARTED_REF=$STARTED
+fi
+
+# _purpose_updated <covering .purpose> — true when it is among the changed files.
+_purpose_updated() {
+  _is_modified "$1" && return 0
+  [ -f "$1" ] || return 1
+  case "$_NL$_PM_TREE_MODIFIED$_NL" in
+    *"$_NL$1$_NL"*) ;;
+    *)
+      # Not a tracked change: new and untracked (never committed) still counts.
+      [ -n "$(git ls-files --others --exclude-standard -- "$1" 2>/dev/null)" ] || return 1
+      ;;
+  esac
+  [ -z "$_PM_STARTED_REF" ] && return 0
+  [ -n "$(find "$1" -prune -newer "$_PM_STARTED_REF" 2>/dev/null)" ]
+}
 
 _pm_lines_on "$MODIFIED"
 
@@ -370,54 +406,41 @@ for file in $MODIFIED; do _pm_lines_off
     .warpline/*|*/.paradigm/*|*/.warpline/*|*.md|*.lock|*.log|.gitignore|.env*|*.json) ;;
     *)
       SOURCE_COUNT=$((SOURCE_COUNT + 1))
-      # Check if this file's directory has a covering .purpose that was modified
       _parent "$file"; src_dir=$_PD
       _covering_purpose "$src_dir"; covering=$_CP
-      # If there IS a covering .purpose, check if it was modified too
-      if [ -n "$covering" ]; then
-        purpose_was_modified=false
-        _pm_lines_on "$MODIFIED"
-        for mod_file in $MODIFIED; do _pm_lines_off
-          if [ "$mod_file" = "$covering" ]; then
-            purpose_was_modified=true
-            break
-          fi
-        done
-        if [ "$purpose_was_modified" = false ]; then
-          # Deduplicate by directory
-          case "$UNCOVERED_SOURCE_DIRS" in
-            *"$src_dir"*) ;;
-            *) UNCOVERED_SOURCE_DIRS="$UNCOVERED_SOURCE_DIRS $src_dir" ;;
-          esac
-        fi
-      else
-        # No .purpose at all — already caught by Check 2
-        :
+      # No covering .purpose at all is Check 2's.
+      if [ -n "$covering" ] && ! _purpose_updated "$covering"; then
+        # One line per directory, naming the file to update.
+        case "$_NL$UNCOVERED_SOURCE_DIRS$_NL" in
+          *"$_NL$src_dir -> $covering$_NL"*) ;;
+          *) UNCOVERED_SOURCE_DIRS="${UNCOVERED_SOURCE_DIRS:+$UNCOVERED_SOURCE_DIRS$_NL}$src_dir -> $covering" ;;
+        esac
       fi
       ;;
   esac
 done
 
 _pm_count source "$SOURCE_COUNT"
-# Only flag if there are uncovered directories AND zero paradigm files were touched
 _SEV=$(_check_severity "purpose-coverage" "block")
-if [ "$_SEV" != "off" ] && [ -n "$UNCOVERED_SOURCE_DIRS" ] && [ "$PARADIGM_COUNT" -eq 0 ]; then
-  # Count uncovered dirs
+if [ "$_SEV" != "off" ] && [ -n "$UNCOVERED_SOURCE_DIRS" ]; then
   UNCOVERED_DIR_COUNT=0
+  _UNCOVERED_LIST=""
   _pm_lines_on "$UNCOVERED_SOURCE_DIRS"
   for _d in $UNCOVERED_SOURCE_DIRS; do _pm_lines_off
     UNCOVERED_DIR_COUNT=$((UNCOVERED_DIR_COUNT + 1))
+    _UNCOVERED_LIST="$_UNCOVERED_LIST
+      $_d"
   done
   if [ "$_SEV" = "block" ]; then
     VIOLATIONS="$VIOLATIONS
-  - You modified source files in $UNCOVERED_DIR_COUNT director(ies) without updating their .purpose files:
-   $UNCOVERED_SOURCE_DIRS
-    Update the nearest .purpose file for each modified code area."
+  - You modified source files in $UNCOVERED_DIR_COUNT director(ies) without updating the .purpose that covers them
+    (directory -> the .purpose to update):$_UNCOVERED_LIST
+    Update each named .purpose for what changed (paradigm_purpose, or edit the file). Another Paradigm file does not count."
     VIOLATION_COUNT=$((VIOLATION_COUNT + 1))
   else
     ADVISORY="$ADVISORY
-  - (warn) Source files in $UNCOVERED_DIR_COUNT director(ies) modified without .purpose updates:
-   $UNCOVERED_SOURCE_DIRS"
+  - (warn) Source files in $UNCOVERED_DIR_COUNT director(ies) modified without .purpose updates
+    (directory -> the .purpose to update):$_UNCOVERED_LIST"
   fi
 fi
 
@@ -811,7 +834,13 @@ if [ "$PARADIGM_GENERATED_ONLY" = "true" ]; then
   # the full pass (pending verdicts wait in their durable store until then).
   :
 elif [ "$PARADIGM_AVAILABLE" = "true" ]; then
-  COMPLIANCE_RESULT=$($PARADIGM_BIN compliance-check --json --auto-heal --learn --trigger on-stop 2>/dev/null)
+  # PARADIGM_SESSION_ID scopes the habit context to this session: its ledger,
+  # the files changed since it started, the tool calls and lore recorded since
+  # (core/habits/session-context.ts). Empty for a host with no session id; the
+  # habits that need a session fact then answer `unknown`.
+  # Exported inside the substitution's subshell: $PARADIGM_BIN may be a shell
+  # function, where a VAR=value prefix is not reliably exported to its child.
+  COMPLIANCE_RESULT=$(PARADIGM_SESSION_ID="${PM_SID:-}"; export PARADIGM_SESSION_ID; $PARADIGM_BIN compliance-check --json --auto-heal --learn --trigger on-stop 2>/dev/null)
   COMPLIANCE_EXIT=$?
 else
   # No binary available at all — mark as unavailable, not as silent success.

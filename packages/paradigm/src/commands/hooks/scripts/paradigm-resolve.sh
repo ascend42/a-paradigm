@@ -117,11 +117,28 @@ _pm_slashes() {
 #   Limit: the Cursor stop hook takes workspace_roots[0] as its root and does
 #   not use this, so a Cursor workspace opened on a linked worktree is judged
 #   as its own project.
+# _pm_is_project <dir> — <dir> holds .paradigm/ and is not the user's home.
+# ~/.paradigm is the machine home (agents, notebooks, sessions): its presence
+# never makes the home folder a project, so no hook writes session files there.
+# The same rule as the MCP server's isProjectRoot (paradigm-mcp utils/project-root.ts).
+_pm_is_project() {
+  [ -d "$1/.paradigm" ] || return 1
+  [ -n "${HOME:-}" ] || return 0
+  _pm_ip_home=$(_pm_slashes "$HOME")
+  _pm_ip_home=${_pm_ip_home%/}
+  [ -n "$_pm_ip_home" ] || return 0
+  [ "${1%/}" = "$_pm_ip_home" ] && return 1
+  # the same folder by another name (a symlinked home, /var -> /private/var)
+  _pm_ip_a=$(CDPATH= cd -- "$1" 2>/dev/null && pwd -P) || return 0
+  _pm_ip_b=$(CDPATH= cd -- "$_pm_ip_home" 2>/dev/null && pwd -P) || return 0
+  [ "$_pm_ip_a" != "$_pm_ip_b" ]
+}
+
 _pm_project_root() {
   PM_ROOT=""
   _pm_cpd=$(_pm_slashes "${CLAUDE_PROJECT_DIR:-}")
   _pm_cpd=${_pm_cpd%/}
-  if [ -n "$_pm_cpd" ] && [ -d "$_pm_cpd/.paradigm" ]; then
+  if [ -n "$_pm_cpd" ] && _pm_is_project "$_pm_cpd"; then
     PM_ROOT=$_pm_cpd
     return 0
   fi
@@ -145,7 +162,7 @@ _pm_project_root() {
           _pm_d=$_pm_m
           _pm_rest=${_pm_pfx%/}
           while :; do
-            if [ -d "$_pm_d/.paradigm" ]; then
+            if _pm_is_project "$_pm_d"; then
               PM_ROOT=$_pm_d
               return 0
             fi
@@ -158,7 +175,7 @@ _pm_project_root() {
         ;;
     esac
   fi
-  if [ -d "$_pm_c/.paradigm" ]; then
+  if _pm_is_project "$_pm_c"; then
     PM_ROOT=$(CDPATH= cd -- "$_pm_c" 2>/dev/null && pwd) || PM_ROOT=$_pm_c
     return 0
   fi
@@ -623,7 +640,7 @@ _pm_learn_path() {
   _pm_lr=${2:-${PM_ROOT:-${CLAUDE_PROJECT_DIR:-$PWD}}}
   _pm_lr=$(_pm_slashes "$_pm_lr")
   _pm_lr=$(CDPATH= cd -P -- "$_pm_lr" 2>/dev/null && pwd -P) || return 1
-  [ -d "$_pm_lr/.paradigm" ] || return 1
+  _pm_is_project "$_pm_lr" || return 1
   _pm_tab=$(printf '\t')
   _pm_lc="$_pm_lr/.paradigm/.sessions/learn-paths"
   _pm_lk="$_pm_lr$_pm_tab${PARADIGM_LEARNING_HOME:-}$_pm_tab"
@@ -656,7 +673,7 @@ _pm_learn_path() {
 _pm_learn_skip() {
   _pm_ksr=${2:-${PM_ROOT:-${CLAUDE_PROJECT_DIR:-$PWD}}}
   _pm_ksr=$(_pm_slashes "$_pm_ksr")
-  [ -d "$_pm_ksr/.paradigm" ] || return 0
+  _pm_is_project "$_pm_ksr" || return 0
   mkdir -p "$_pm_ksr/.paradigm/.sessions" 2>/dev/null || return 0
   _pm_ksf="$_pm_ksr/.paradigm/.sessions/learn-path-skips"
   printf '%s\t%s\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ 2>/dev/null)" "$1" >> "$_pm_ksf" 2>/dev/null
@@ -671,4 +688,141 @@ _pm_learn_append() {
   _pm_lf=$(_pm_learn_path "$1" "${3:-}") || { _pm_learn_skip "$1" "${3:-}"; return 1; }
   mkdir -p "${_pm_lf%/*}" 2>/dev/null
   printf '%s\n' "$2" >> "$_pm_lf" 2>/dev/null
+}
+
+# --- Agent returns: the roster test, receipt ingest, lines for the coordinator (9.0) ---
+#
+# _pm_is_roster_agent <type> <root> — a team agent: a `paradigm:*` plugin
+# agent, a project agent (<root>/.claude/agents) or a user-global one
+# (~/.claude/agents, e.g. atelier-mika), by file name <type>.md or a `name:`
+# frontmatter value (matched as a fixed string: `.` in a name is literal).
+# <type> must already be reduced to [A-Za-z0-9:._-]. A `paradigm:*` type
+# costs no process.
+_pm_agent_defined() { # <dir> <type>
+  [ -d "$1" ] || return 1
+  [ -f "$1/$2.md" ] && return 0
+  sed -n 's/^name:[[:space:]]*//p' "$1"/*.md 2>/dev/null | tr -d "\"'\r" | sed 's/[[:space:]]*$//' | grep -qxF -- "$2"
+}
+_pm_is_roster_agent() {
+  case "$1" in
+    paradigm:?*) return 0 ;;
+    ''|.*|*:*) return 1 ;;
+  esac
+  _pm_agent_defined "$2/.claude/agents" "$1" && return 0
+  [ -n "${HOME:-}" ] && _pm_agent_defined "$HOME/.claude/agents" "$1" && return 0
+  return 1
+}
+
+# _pm_receipt_state <agent_id> — sets PM_RS to the state receipt ingest left
+# for this agent run (parsed | unparsed | none | unread) and PM_RS_CREDIT to
+# `credit` or `hold` (a parsed receipt carrying a blocker holds the credit),
+# read from <root>/.paradigm/.sessions/<session>.<agent_id>.receipt, whose one
+# line is `<state> <run> <asked> <credit>`, with builtins.
+# Status 1 (PM_RS empty) when there is none: no stop event was ingested.
+# Needs PM_ROOT; PM_SID may be empty (the file is then named nosid.<agent_id>).
+_pm_receipt_state() {
+  PM_RS=""
+  PM_RS_CREDIT=""
+  [ -n "$1" ] && [ -n "$PM_ROOT" ] || return 1
+  _pm_rsf="$PM_ROOT/.paradigm/.sessions/${PM_SID:-nosid}.$1.receipt"
+  [ -f "$_pm_rsf" ] || return 1
+  read -r PM_RS _pm_rsrun _pm_rsasked PM_RS_CREDIT _pm_rsx < "$_pm_rsf" 2>/dev/null
+  case "$PM_RS" in parsed|unparsed|none|unread) return 0 ;; esac
+  PM_RS=""
+  return 1
+}
+
+# _pm_receipt_ingest <event> <hook stdin json> — hands the payload to
+# `paradigm internal receipt-ingest` (event: subagent-stop | handback |
+# post-agent) and waits for it at most PARADIGM_RECEIPT_INGEST_S seconds
+# (default 6), then stops it. Sets PM_RI_OUT to line 1 of its stdout (the
+# SubagentStop block; `receipt-state <state> <credit|hold>` for post-agent;
+# or empty). Status 0 when the CLI ran and exited 0; 1 when
+# it cannot be found, failed or was stopped: the caller records `unread`.
+# The payload travels in a file under .paradigm/.sessions (gitignored), removed
+# before this returns; the CLI's stdin is /dev/null so a hook pipe is never
+# held open. Needs PM_ROOT.
+_pm_receipt_ingest() {
+  PM_RI_OUT=""
+  [ -n "$PM_ROOT" ] || return 1
+  _pm_resolve_paradigm "$PM_ROOT" || return 1
+  _pm_rid="$PM_ROOT/.paradigm/.sessions"
+  mkdir -p "$_pm_rid" 2>/dev/null || return 1
+  _pm_rin="$_pm_rid/.receipt-in.$$"
+  PM_RI_TMP="$_pm_rid/.receipt-out.$$"
+  ( umask 077; printf '%s' "$2" > "$_pm_rin" ) 2>/dev/null || return 1
+  set -- internal receipt-ingest --event "$1" --root "$PM_ROOT" --input "$_pm_rin"
+  # node itself is the background job for the project copy, so stopping the
+  # job stops the CLI and not just a subshell around it.
+  if [ "$PARADIGM_BIN" = "_pm_paradigm_local" ]; then
+    node "$_PM_LOCAL_PARADIGM" "$@" </dev/null >"$PM_RI_TMP" 2>/dev/null &
+  else
+    $PARADIGM_BIN "$@" </dev/null >"$PM_RI_TMP" 2>/dev/null &
+  fi
+  _pm_rpid=$!
+  _pm_rlim=${PARADIGM_RECEIPT_INGEST_S:-6}
+  case "$_pm_rlim" in ''|*[!0-9]*) _pm_rlim=6 ;; esac
+  _pm_rt0=${SECONDS:-}
+  case "$_pm_rt0" in ''|*[!0-9]*) _pm_rt0=$(date +%s 2>/dev/null); _pm_rclock=date ;; *) _pm_rclock=shell ;; esac
+  _pm_rrc=124
+  while :; do
+    if ! kill -0 "$_pm_rpid" 2>/dev/null; then
+      wait "$_pm_rpid" 2>/dev/null
+      _pm_rrc=$?
+      break
+    fi
+    if [ "$_pm_rclock" = shell ]; then _pm_rt=$SECONDS; else _pm_rt=$(date +%s 2>/dev/null); fi
+    [ $(( ${_pm_rt:-0} - ${_pm_rt0:-0} )) -lt "$_pm_rlim" ] || break
+    sleep 0.1 2>/dev/null || sleep 1
+  done
+  if [ "$_pm_rrc" = "124" ]; then
+    kill "$_pm_rpid" 2>/dev/null
+    wait "$_pm_rpid" 2>/dev/null
+  elif [ "$_pm_rrc" = "0" ]; then
+    IFS= read -r PM_RI_OUT < "$PM_RI_TMP" 2>/dev/null
+    case "$PM_RI_OUT" in *"$(printf '\r')") PM_RI_OUT=${PM_RI_OUT%?} ;; esac
+  fi
+  rm -f "$_pm_rin" "$PM_RI_TMP" 2>/dev/null
+  [ "$_pm_rrc" = "0" ]
+}
+
+# _pm_pending_deliver <hook stdin json> <EventName> — prints, once, the lines
+# receipt ingest queued for the coordinator in
+# <root>/.paradigm/.sessions/<session>.pending (a blocker, a missing receipt, a
+# request for a higher tier) as one hook JSON object carrying
+# additionalContext, and removes the file. Main thread only: inside a subagent
+# (the input carries agent_id) it does nothing, so a line never lands in
+# another agent's context. With nothing pending it costs no process (the quick
+# readers above). The file is claimed with one `mv`, so of two hooks running
+# side by side exactly one prints.
+# The lines are built by the CLI from fixed words, an agent type, a run id, a
+# code and a target token, never from an agent's free text. They are checked
+# again here against the same character set (no quote, no backslash) and any
+# other line is dropped, because this text is spliced into JSON by printf and
+# reaches the model. At most 6 lines are printed.
+# Status 0 when something was printed.
+_pm_pending_deliver() {
+  case "$2" in PreToolUse|PostToolUse) ;; *) return 1 ;; esac
+  _pm_quick_ids "$1" || return 1
+  [ -z "$PM_QAID" ] || return 1
+  if ! _pm_quick_state pending; then
+    # a caller that already resolved the root (the hook ran from another folder)
+    PM_QF="${PM_ROOT:-}/.paradigm/.sessions/$PM_QSID.pending"
+    [ -n "${PM_ROOT:-}" ] && [ -f "$PM_QF" ] || return 1
+  fi
+  _pm_pf="$PM_QF.$$"
+  mv -f "$PM_QF" "$_pm_pf" 2>/dev/null || return 1
+  _pm_pt=""
+  _pm_pn=0
+  while IFS= read -r _pm_pl || [ -n "$_pm_pl" ]; do
+    case "$_pm_pl" in ''|*[!A-Za-z0-9\ .,:\;\(\)#\$^!~_/@=+-]*) continue ;; esac
+    [ "${#_pm_pl}" -le 240 ] || continue
+    _pm_pn=$(( _pm_pn + 1 ))
+    [ "$_pm_pn" -le 6 ] || continue
+    _pm_pt="$_pm_pt\\n$_pm_pl"
+  done < "$_pm_pf" 2>/dev/null
+  rm -f "$_pm_pf" 2>/dev/null
+  [ -n "$_pm_pt" ] || return 1
+  [ "$_pm_pn" -gt 6 ] && _pm_pt="$_pm_pt\\nand $(( _pm_pn - 6 )) more. Run: paradigm relay"
+  printf '{"hookSpecificOutput":{"hookEventName":"%s","additionalContext":"%s%s"}}\n' "$2" "Paradigm relay, from agent receipts (agent types, run ids, codes and targets only):" "$_pm_pt"
 }

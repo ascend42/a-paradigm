@@ -20,6 +20,8 @@ import {
   loadHabits,
   evaluateHabits,
   buildEvaluationContext,
+  blockingEvaluations,
+  makeGitLineProbe,
 } from '../utils/habits-loader.js';
 import { getComplianceRate } from '../utils/practice-store.js';
 import { getSessionTracker } from '../utils/session-tracker.js';
@@ -227,6 +229,7 @@ async function runPreflightCheck(task: string, ctx: ProjectContext) {
     followed: number;
     skipped: number;
     partial: number;
+    unknown: number;
     results: Array<{ id: string; name: string; severity: string; result: string; reason: string }>;
   } | null = null;
   let recentCompliance: { rate: number; total: number } | null = null;
@@ -237,6 +240,7 @@ async function runPreflightCheck(task: string, ctx: ProjectContext) {
     const stats = tracker.getStats();
     const toolsCalled = [...new Set(stats.toolCalls.map((tc) => tc.toolName))];
 
+    // Preflight: nothing is modified yet and no lore can exist for this task.
     const evalContext = buildEvaluationContext({
       toolsCalled,
       filesModified: [],
@@ -253,6 +257,7 @@ async function runPreflightCheck(task: string, ctx: ProjectContext) {
       followed: evalResult.summary.followed,
       skipped: evalResult.summary.skipped,
       partial: evalResult.summary.partial,
+      unknown: evalResult.summary.unknown,
       results: evalResult.evaluations.map((e) => ({
         id: e.habit.id,
         name: e.habit.name,
@@ -507,6 +512,7 @@ export function runPostflightCheck(
     followed: number;
     skipped: number;
     partial: number;
+    unknown: number;
     blockingViolations: number;
     results: Array<{ id: string; name: string; severity: string; result: string; reason: string }>;
   } | null = null;
@@ -516,7 +522,9 @@ export function runPostflightCheck(
     const tracker = getSessionTracker();
     const stats = tracker.getStats();
     const toolsCalled = [...new Set(stats.toolCalls.map((tc) => tc.toolName))];
-    const loreRecorded = toolsCalled.includes('paradigm_lore_record');
+    // True when the lore tool ran in this server process; otherwise not known
+    // (the CLI or another session may have recorded it), so left undefined.
+    const loreRecorded = toolsCalled.includes('paradigm_lore_record') ? true : undefined;
 
     let gitClean: boolean | undefined;
     try {
@@ -536,8 +544,11 @@ export function runPostflightCheck(
       symbolsTouched,
       loreRecorded,
       hasPortalRoutes: portalRoutes(ctx.gateConfig).length > 0, // T-2026-10-22-002
-      taskAddsRoutes: false,
+      // Postflight has no task description: whether routes were added is not
+      // known here, so it is left out and gates-declared answers `unknown`.
       gitClean,
+      aspectAnchorsValid: checkAspectAnchors(ctx.index, symbolsTouched, ctx.rootDir).length === 0,
+      lineChanged: makeGitLineProbe(ctx.rootDir),
     });
 
     const evalResult = evaluateHabits(habits, 'postflight', evalContext, undefined, ctx.rootDir);
@@ -547,6 +558,7 @@ export function runPostflightCheck(
       followed: evalResult.summary.followed,
       skipped: evalResult.summary.skipped,
       partial: evalResult.summary.partial,
+      unknown: evalResult.summary.unknown,
       blockingViolations: evalResult.summary.blockingViolations,
       results: evalResult.evaluations.map((e) => ({
         id: e.habit.id,
@@ -560,8 +572,7 @@ export function runPostflightCheck(
     // Write .habits-blocking if blocking violations found
     const markerPath = path.join(ctx.rootDir, '.paradigm', '.habits-blocking');
     if (evalResult.blocksCompletion) {
-      const blocking = evalResult.evaluations
-        .filter((e) => e.result === 'skipped' && e.habit.severity === 'block')
+      const blocking = blockingEvaluations(evalResult.evaluations)
         .map((e) => `${e.habit.name}: ${e.reason}`);
       fs.writeFileSync(markerPath, blocking.join('\n'), 'utf8');
     } else if (fs.existsSync(markerPath)) {

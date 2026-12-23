@@ -114,6 +114,43 @@ describe('hooksInstallCommand - Claude Code', () => {
     expectExecutable(script);
   });
 
+  it('registers the receipt hook on SubagentStop and on PreToolUse SubagentHandback, once', async () => {
+    const { hooksInstallCommand, CLAUDE_HOOK_SCRIPT_NAMES, RECEIPT_HANDBACK_MATCHER } = await importHooks();
+    await hooksInstallCommand({ claudeCode: true });
+    await hooksInstallCommand({ claudeCode: true }); // idempotent
+    await hooksInstallCommand({ claudeCode: true, force: true });
+    const read = () => JSON.parse(fs.readFileSync(path.join(rootDir, '.claude', 'settings.json'), 'utf8')) as { hooks: Record<string, Array<{ matcher?: string; hooks: Array<{ command: string; timeout: number }> }>> };
+    const settings = read();
+    const command = 'bash "$CLAUDE_PROJECT_DIR/.claude/hooks/paradigm-subagent-stop.sh"';
+    // SubagentStop has no matcher: the script itself leaves for an agent that is not a team agent
+    expect(settings.hooks.SubagentStop).toEqual([{ hooks: [{ type: 'command', command, timeout: 15 }] }]);
+    const handback = settings.hooks.PreToolUse.filter((h) => JSON.stringify(h).includes('paradigm-subagent-stop.sh'));
+    expect(handback).toEqual([{ matcher: 'SubagentHandback', hooks: [{ type: 'command', command, timeout: 15 }] }]);
+    expect(RECEIPT_HANDBACK_MATCHER).toBe('SubagentHandback');
+    // the delegation hook credits on a parsed receipt, so the two scripts are installed together
+    const script = path.join(rootDir, '.claude', 'hooks', 'paradigm-subagent-stop.sh');
+    expect(fs.readFileSync(script, 'utf8')).toMatch(/^#!\/bin\/sh\n# Paradigm Claude Code SubagentStop /);
+    expectExecutable(script);
+    expect(fs.existsSync(path.join(rootDir, '.claude', 'hooks', 'paradigm-delegation.sh'))).toBe(true);
+
+    // the list that drives the plugin's cleanup of project-level copies and their settings entries
+    expect(CLAUDE_HOOK_SCRIPT_NAMES).toContain('paradigm-subagent-stop.sh');
+  });
+
+  it('the plugin hooks.json runs the receipt hook on SubagentStop and before SubagentHandback, and ships the script', () => {
+    const here = path.dirname(fileURLToPath(import.meta.url));
+    const plugin = path.resolve(here, '..', '..', '..', '..', '..', 'plugins', 'paradigm');
+    const pluginHooks = JSON.parse(fs.readFileSync(path.join(plugin, 'hooks', 'hooks.json'), 'utf8'));
+    const entry = { type: 'command', command: '${CLAUDE_PLUGIN_ROOT}/scripts/paradigm-subagent-stop.sh', timeout: 15 };
+    expect(pluginHooks.hooks.SubagentStop).toEqual([{ hooks: [entry] }]);
+    expect((pluginHooks.hooks.PreToolUse as Array<{ matcher: string }>).filter((h) => h.matcher === 'SubagentHandback')).toEqual([{ matcher: 'SubagentHandback', hooks: [entry] }]);
+    expect(fs.existsSync(path.join(plugin, 'scripts', 'paradigm-subagent-stop.sh'))).toBe(true);
+    // every script hooks.json names exists in the plugin
+    for (const m of JSON.stringify(pluginHooks).matchAll(/scripts\/([a-z-]+\.sh)/g)) {
+      expect(fs.existsSync(path.join(plugin, 'scripts', m[1])), m[1]).toBe(true);
+    }
+  });
+
   it('merges with existing Claude settings (non-destructive)', async () => {
     // Create existing settings
     const claudeDir = path.join(rootDir, '.claude');

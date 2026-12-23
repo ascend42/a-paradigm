@@ -20,6 +20,7 @@
  * ledgerImpact: direct component dependents, and flows or gates.
  */
 
+import { isTestPath } from './test-path.js';
 import * as path from 'path';
 import {
   resolveSymbol,
@@ -263,24 +264,8 @@ function isScannableFile(file: string): boolean {
   return dot > file.lastIndexOf('/') && IMPORT_EDGE_EXTENSIONS.includes(file.slice(dot));
 }
 
-const TEST_PATH_RE = new RegExp(
-  [
-    '(?:^|/)(?:tests?|__tests__|__mocks__|e2e)/', // a test folder anywhere in the path
-    '\\.(?:test|spec)\\.[^./]+$', // store.test.ts, view.spec.jsx
-    '_test\\.[^./]+$', // store_test.go, store_test.py
-    '(?:^|/)test_[^/]+\\.py$', // test_store.py
-    '[a-z0-9]Tests?\\.(?:java|kt|kts|swift|cs|scala|groovy)$', // StoreTest.java, StoreTests.swift
-  ].join('|'),
-);
-
-/**
- * Whether a path (root-relative or absolute, either slash) is a test file.
- * The one rule for the slice (importer order, the dependents `impact` counts,
- * `testFile`) and for the first-edit hook, which pushes nothing for one.
- */
-export function isTestPath(file: string): boolean {
-  return TEST_PATH_RE.test(file.replace(/\\/g, '/'));
-}
+// The test-path rule lives in ./test-path.ts (no imports) so the CLI's gates scan shares it.
+export { isTestPath };
 
 function fmt(n: number): string {
   return n.toLocaleString('en-US');

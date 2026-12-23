@@ -91,3 +91,24 @@ export const SHELL_TEST_TIMEOUT = WIN ? 180_000 : 30_000;
 /** An MSYS-style path for colon-separated shell lists (CDPATH): /c/Users/x on Windows, unchanged elsewhere. */
 export const msysPath = (p: string): string =>
   WIN ? p.replace(/^([A-Za-z]):[\\/]/, (_m, d: string) => `/${d.toLowerCase()}/`).replace(/\\/g, '/') : p;
+
+const childHomes = new Set<string>();
+process.on('exit', () => {
+  for (const d of childHomes) {
+    try { fs.rmSync(d, { recursive: true, force: true }); } catch { /* best effort */ }
+  }
+});
+
+/**
+ * A HOME for a hook child process: an empty folder beside the project, never
+ * the project itself. A hook treats a folder equal to $HOME as "not a project"
+ * (~/.paradigm is the machine home, #project-root), so a test that set HOME to
+ * its project root would have every hook pass it by. One home per project,
+ * removed when the test process exits.
+ */
+export function childHome(projectRoot: string): string {
+  const dir = `${projectRoot.replace(/[\\/]+$/, '')}-home`;
+  fs.mkdirSync(dir, { recursive: true });
+  childHomes.add(dir);
+  return dir;
+}

@@ -9,6 +9,46 @@
  * migration never pushes.
  */
 import { execFileSync } from 'child_process';
+import { GENERATED_STATE, SESSION_MARKERS } from '../../core/session-markers-gitignore.js';
+
+/**
+ * Files Paradigm's own hooks and MCP server write into a repository during a
+ * session (paths relative to a `.paradigm/` folder). A tracked change to one of
+ * these is not the user's work in progress: it is a log that moved. Built from
+ * what the writers actually touch:
+ *   - events/            every event log (stream.jsonl, session-log, the
+ *                        classroom and promotion instruments, hook timings)
+ *   - work-log/          the session work log
+ *   - session-breadcrumbs.json, session-breadcrumbs.prev.json,
+ *     session-checkpoint.json   the MCP session tracker
+ *   - sentinel/          the practice-event store the Stop check appends to
+ *   - aspect-graph.db    rewritten by aspect lookups
+ *   - SESSION_MARKERS and GENERATED_STATE (session-markers-gitignore.ts): hook
+ *     markers and rebuilt indexes; ignored in a synced project, but still
+ *     tracked in one that has not been synced since they were added.
+ * Not here, on purpose: lore entries, tasks, decisions, notebooks, agent state,
+ * config and anything outside `.paradigm/`. Those are records a person commits.
+ */
+const SESSION_WRITTEN_PREFIXES = ['events/', 'work-log/', 'sentinel/'];
+const SESSION_WRITTEN_FILES = ['session-breadcrumbs.json', 'session-breadcrumbs.prev.json', 'session-checkpoint.json', 'aspect-graph.db'];
+
+function globToRegExp(glob: string): RegExp {
+  return new RegExp(`^${glob.split('*').map((part) => part.replace(/[.+?^${}()|[\]\\]/g, '\\$&')).join('[^/]*')}$`);
+}
+const LISTED = [...SESSION_MARKERS, ...GENERATED_STATE];
+const LISTED_DIRS = LISTED.filter((m) => m.endsWith('/'));
+const LISTED_FILES = LISTED.filter((m) => !m.endsWith('/')).map(globToRegExp);
+
+/** Whether a repository-relative path is one Paradigm's hooks or MCP server write during a session. */
+export function isSessionWritten(file: string): boolean {
+  const f = file.replace(/\\/g, '/');
+  const at = f.startsWith('.paradigm/') ? 0 : f.lastIndexOf('/.paradigm/') + 1;
+  if (at === 0 && !f.startsWith('.paradigm/')) return false;
+  const rel = f.slice(at + '.paradigm/'.length);
+  if (!rel) return false;
+  if (SESSION_WRITTEN_PREFIXES.some((p) => rel.startsWith(p)) || LISTED_DIRS.some((p) => rel.startsWith(p))) return true;
+  return SESSION_WRITTEN_FILES.includes(rel) || LISTED_FILES.some((re) => re.test(rel));
+}
 
 function git(cwd: string, args: string[]): string {
   // trimEnd only: the first column of `status --porcelain` is a space for an unstaged change.
@@ -29,12 +69,20 @@ export interface GitState {
   dirty: boolean;
   /** True when every one of those changes is under a `.paradigm/` folder (event logs, lore): still dirty, and worth saying. */
   dirtyOnlyParadigm: boolean;
+  /**
+   * True when every one of those changes is a file Paradigm's hooks or MCP
+   * server write during a session (isSessionWritten). Such a project is treated
+   * as clean: it is migrated, and these files are neither touched nor committed.
+   */
+  dirtyOnlySessionLogs: boolean;
+  /** The changed session-written files (repository-relative), whatever else is dirty. */
+  sessionLogPaths: string[];
   defaultBranch: string | null;
 }
 
 export function gitState(root: string): GitState {
   if (tryGit(root, ['rev-parse', '--is-inside-work-tree']) !== 'true') {
-    return { repo: false, branch: null, head: null, dirty: false, dirtyOnlyParadigm: false, defaultBranch: null };
+    return { repo: false, branch: null, head: null, dirty: false, dirtyOnlyParadigm: false, dirtyOnlySessionLogs: false, sessionLogPaths: [], defaultBranch: null };
   }
   const branch = tryGit(root, ['symbolic-ref', '--quiet', '--short', 'HEAD']);
   const head = tryGit(root, ['rev-parse', '--verify', '--quiet', 'HEAD']);
@@ -50,7 +98,10 @@ export function gitState(root: string): GitState {
   const dirty = status === null ? true : status.length > 0;
   const paths = (status ?? '').split('\n').filter(Boolean).map((l) => l.slice(3).replace(/^"|"$/g, ''));
   const dirtyOnlyParadigm = dirty && paths.length > 0 && paths.every((p) => p.split(' -> ').every((x) => x.startsWith('.paradigm/') || x.includes('/.paradigm/')));
-  return { repo: true, branch: branch || null, head: head || null, dirty, dirtyOnlyParadigm, defaultBranch };
+  const each = paths.flatMap((p) => p.split(' -> '));
+  const sessionLogPaths = each.filter(isSessionWritten);
+  const dirtyOnlySessionLogs = dirty && each.length > 0 && sessionLogPaths.length === each.length;
+  return { repo: true, branch: branch || null, head: head || null, dirty, dirtyOnlyParadigm, dirtyOnlySessionLogs, sessionLogPaths, defaultBranch };
 }
 
 /** The work tree as git sees it (tracked and untracked changes), to tell whether a migration changed anything. */
@@ -95,16 +146,20 @@ export function restoreBranch(root: string, original: GitState, created: string)
 
 /**
  * One commit of exactly `files` (paths relative to `root`; a removed file is
- * staged as a removal). Files git ignores are skipped. Runs the repository's
+ * staged as a removal), by path, so nothing else in the index goes with it.
+ * Files git ignores are skipped. Runs the repository's
  * own commit hooks. Returns the new commit, `null` when there was nothing to
  * commit, or an error text. Never pushes.
  */
 export function commitFiles(root: string, files: string[], message: string): { commit: string | null } | { error: string } {
+  if (files.length === 0) return { commit: null };
   for (const file of files) tryGit(root, ['add', '-A', '--', file]);
-  const staged = tryGit(root, ['diff', '--cached', '--name-only']);
-  if (!staged) return { commit: null };
+  // Only these paths: whatever else sits in the index (a session log someone
+  // staged, the user's own staged work) is not swept into the migration commit.
+  const staged = (tryGit(root, ['diff', '--cached', '--name-only', '--', ...files]) ?? '').split('\n').filter(Boolean);
+  if (staged.length === 0) return { commit: null };
   try {
-    git(root, ['commit', '--quiet', '-m', message]);
+    git(root, ['commit', '--quiet', '-m', message, '--', ...staged]);
     return { commit: tryGit(root, ['rev-parse', '--short', 'HEAD']) };
   } catch (err) {
     return { error: firstLine(err) };

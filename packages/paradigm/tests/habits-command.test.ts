@@ -18,7 +18,7 @@ import {
   habitsCheckCommand,
 } from '../src/commands/habits/index.js';
 import { clearHabitsCache, HABIT_CHECK_TYPES } from '../src/core/habits/index.js';
-import seedHabits from '../src/core/habits/seed-habits.json' with { type: 'json' };
+import { SEED_HABITS as seedHabits } from '../src/core/habits/index.js';
 
 let root: string;
 let home: string;
@@ -41,6 +41,18 @@ function habitsFile(): string {
 
 function readConfig(file = habitsFile()): any {
   return yaml.load(fs.readFileSync(file, 'utf8'));
+}
+
+/** A host session the Stop hook would name: .sessions/<id>.started dated in the past, id in the env. Returns its start (ms). */
+function startSession(id: string): number {
+  const dir = path.join(root, '.paradigm', '.sessions');
+  fs.mkdirSync(dir, { recursive: true });
+  const file = path.join(dir, `${id}.started`);
+  fs.writeFileSync(file, '');
+  const at = Date.now() - 10 * 60 * 1000;
+  fs.utimesSync(file, new Date(at), new Date(at));
+  process.env.PARADIGM_SESSION_ID = id;
+  return fs.statSync(file).mtimeMs;
 }
 
 const CUSTOM = {
@@ -73,17 +85,19 @@ afterEach(() => {
   if (origUserProfile === undefined) delete process.env.USERPROFILE;
   else process.env.USERPROFILE = origUserProfile;
   process.exitCode = undefined;
+  delete process.env.PARADIGM_SESSION_ID;
   fs.rmSync(root, { recursive: true, force: true });
   fs.rmSync(home, { recursive: true, force: true });
 });
 
 describe('paradigm habits init', () => {
-  it('writes habits.yaml with the verify-before-done override and counts every seed habit', async () => {
+  it('writes habits.yaml with no override (none names a removed habit) and counts every seed habit', async () => {
     await habitsInitCommand({});
     const cfg = readConfig();
     expect(cfg.version).toBe('1.0');
     expect(cfg.habits).toEqual([]);
-    expect(cfg.overrides['verify-before-done']).toEqual({ severity: 'warn' });
+    expect(cfg.overrides).toEqual({});
+    expect(fs.readFileSync(habitsFile(), 'utf8')).not.toMatch(/verify-before-done|check-fragility/);
     expect(text()).toContain(`${seedHabits.length} seed habits are active by default.`);
   });
 
@@ -106,27 +120,27 @@ describe('paradigm habits list', () => {
   });
 
   it('filters by trigger and category', async () => {
-    await habitsListCommand({ json: true, trigger: 'preflight', category: 'discovery' });
+    await habitsListCommand({ json: true, trigger: 'on-stop', category: 'documentation' });
     const list = jsonOut();
     expect(list.length).toBeGreaterThan(0);
-    expect(list.every((h: any) => h.trigger === 'preflight' && h.category === 'discovery')).toBe(true);
+    expect(list.every((h: any) => h.trigger === 'on-stop' && h.category === 'documentation')).toBe(true);
   });
 
   it('groups by trigger in text mode and names the config source', async () => {
     await habitsListCommand({});
     let t = text();
     expect(t).toMatch(/Habits \(\d+ active, 0 disabled\)/);
-    expect(t).toContain('preflight:');
+    expect(t).toContain('postflight:');
     expect(t).toContain('on-stop:');
     expect(t).toContain('using seed habits only');
 
     await habitsInitCommand({});
-    await habitsToggleCommand('check-fragility', 'disable');
+    await habitsToggleCommand('hot-mode-incident', 'disable');
     out = [];
     await habitsListCommand({});
     t = text();
     expect(t).toMatch(/Habits \(\d+ active, 1 disabled\)/);
-    expect(t).toContain('OFF check-fragility');
+    expect(t).toContain('OFF hot-mode-incident');
     expect(t).toContain('Config: .paradigm/habits.yaml');
   });
 });
@@ -208,9 +222,9 @@ describe('paradigm habits add', () => {
     await habitsAddCommand(CUSTOM);
     out = [];
     await habitsAddCommand(CUSTOM);
-    await habitsAddCommand({ ...CUSTOM, id: 'check-fragility' });
+    await habitsAddCommand({ ...CUSTOM, id: 'hot-mode-incident' });
     expect(text()).toContain('Habit "run-the-tests" already exists.');
-    expect(text()).toContain('Habit "check-fragility" already exists.');
+    expect(text()).toContain('Habit "hot-mode-incident" already exists.');
     expect(readConfig().habits).toHaveLength(1);
   });
 
@@ -238,17 +252,17 @@ describe('paradigm habits edit', () => {
   });
 
   it('seed habit: writes a severity/enabled override, creating habits.yaml if needed', async () => {
-    await habitsEditCommand('check-fragility', { severity: 'block', enabled: 'false' });
-    expect(readConfig().overrides['check-fragility']).toEqual({ severity: 'block', enabled: false });
+    await habitsEditCommand('hot-mode-incident', { severity: 'block', enabled: 'false' });
+    expect(readConfig().overrides['hot-mode-incident']).toEqual({ severity: 'block', enabled: false });
     out = [];
     await habitsListCommand({ json: true });
-    const h = jsonOut().find((x: any) => x.id === 'check-fragility');
+    const h = jsonOut().find((x: any) => x.id === 'hot-mode-incident');
     expect(h).toMatchObject({ severity: 'block', enabled: false });
   });
 
   it('seed habit: refuses other fields and an empty edit', async () => {
-    await habitsEditCommand('check-fragility', { name: 'Renamed' });
-    await habitsEditCommand('check-fragility', {});
+    await habitsEditCommand('hot-mode-incident', { name: 'Renamed' });
+    await habitsEditCommand('hot-mode-incident', {});
     expect(text()).toContain('is a seed habit. Only --severity and --enabled can be changed.');
     expect(text()).toContain('No changes specified.');
     expect(fs.existsSync(habitsFile())).toBe(false);
@@ -297,11 +311,11 @@ describe('paradigm habits remove / enable / disable', () => {
     await habitsAddCommand(CUSTOM);
     out = [];
     await habitsRemoveCommand('ghost', {});
-    await habitsRemoveCommand('check-fragility', { yes: true });
+    await habitsRemoveCommand('hot-mode-incident', { yes: true });
     await habitsRemoveCommand('run-the-tests', {});
     let t = text();
     expect(t).toContain('Habit not found: ghost');
-    expect(t).toContain('"check-fragility" is a seed habit and cannot be removed.');
+    expect(t).toContain('"hot-mode-incident" is a seed habit and cannot be removed.');
     expect(t).toContain('Will remove habit: Run the tests (run-the-tests)');
     expect(readConfig().habits).toHaveLength(1);
 
@@ -313,16 +327,16 @@ describe('paradigm habits remove / enable / disable', () => {
   it('toggle: seed habits get an enabled override, custom habits flip in place', async () => {
     await habitsInitCommand({});
     await habitsAddCommand(CUSTOM);
-    await habitsToggleCommand('ripple-before-modify', 'disable');
+    await habitsToggleCommand('gates-for-routes', 'disable');
     await habitsToggleCommand('run-the-tests', 'disable');
     let cfg = readConfig();
-    expect(cfg.overrides['ripple-before-modify']).toEqual({ enabled: false });
+    expect(cfg.overrides['gates-for-routes']).toEqual({ enabled: false });
     expect(cfg.habits[0].enabled).toBe(false);
 
-    await habitsToggleCommand('ripple-before-modify', 'enable');
+    await habitsToggleCommand('gates-for-routes', 'enable');
     await habitsToggleCommand('run-the-tests', 'enable');
     cfg = readConfig();
-    expect(cfg.overrides['ripple-before-modify']).toEqual({ enabled: true });
+    expect(cfg.overrides['gates-for-routes']).toEqual({ enabled: true });
     expect(cfg.habits[0].enabled).toBe(true);
 
     await habitsToggleCommand('ghost', 'enable');
@@ -375,11 +389,11 @@ describe('paradigm habits status', () => {
 
 describe('paradigm habits check', () => {
   it('--json evaluates the trigger with the given files and symbols', async () => {
-    await habitsCheckCommand({ trigger: 'preflight', json: true, files: 'src/a.ts', symbols: '#a' });
+    await habitsCheckCommand({ trigger: 'postflight', json: true, files: 'src/a.ts', symbols: '#a' });
     const res = jsonOut();
-    expect(res.trigger).toBe('preflight');
-    const preflight = seedHabits.filter((h) => h.trigger === 'preflight').map((h) => h.id).sort();
-    expect(res.habits.map((h: any) => h.id).sort()).toEqual(preflight);
+    expect(res.trigger).toBe('postflight');
+    const postflight = seedHabits.filter((h) => h.trigger === 'postflight').map((h) => h.id).sort();
+    expect(res.habits.map((h: any) => h.id).sort()).toEqual(postflight);
     expect(res.evaluation.total).toBe(res.habits.length);
     expect(res.recorded).toBe(0);
     expect(process.exitCode).toBeUndefined();
@@ -388,6 +402,7 @@ describe('paradigm habits check', () => {
   it('on-stop with a skipped blocking habit writes .habits-blocking and sets exit code 1', async () => {
     await habitsInitCommand({});
     await habitsAddCommand(CUSTOM);
+    startSession('s1'); // a known session with no MCP breadcrumbs: no tool was called
     out = [];
     await habitsCheckCommand({ trigger: 'on-stop', files: 'src/a.ts' });
     const t = text();
@@ -405,16 +420,82 @@ describe('paradigm habits check', () => {
     expect(process.exitCode).toBeUndefined();
   });
 
-  it('--record writes one practice event per evaluation into the sentinel store', async () => {
+  it('--record writes one practice event per judged evaluation into the sentinel store; unknown is never recorded', async () => {
     fs.mkdirSync(path.join(root, '.paradigm', 'sentinel'), { recursive: true });
-    await habitsCheckCommand({ trigger: 'preflight', record: true, json: true, files: 'src/a.ts' });
+    startSession('s1');
+    await habitsCheckCommand({ trigger: 'on-stop', record: true, json: true, files: 'src/a.ts' });
     const res = jsonOut();
     expect(res.recorded).toBe(res.habits.length);
     expect(res.recorded).toBeGreaterThan(0);
+    expect(res.evaluation.unknown).toBe(0);
+
+    // Postflight: gates-for-routes reads a task this command does not have.
+    out = [];
+    await habitsCheckCommand({ trigger: 'postflight', record: true, json: true, files: 'src/a.ts' });
+    const post = jsonOut();
+    expect(post.habits.find((h: any) => h.id === 'gates-for-routes').result).toBe('unknown');
+    expect(post.recorded).toBe(post.habits.filter((h: any) => h.result !== 'unknown').length);
+    const total = res.recorded + post.recorded;
 
     out = [];
     await habitsStatusCommand({ json: true, period: 'all' });
-    expect(jsonOut().practice.total).toBe(res.recorded);
+    expect(jsonOut().practice.total).toBe(total);
+  });
+
+  it('without a session the tool record is not known: a tool-called block habit reads unknown and does not block', async () => {
+    await habitsInitCommand({});
+    await habitsAddCommand(CUSTOM);
+    out = [];
+    await habitsCheckCommand({ trigger: 'on-stop', files: 'src/a.ts', json: true });
+    const res = jsonOut();
+    const h = res.habits.find((x: any) => x.id === 'run-the-tests');
+    expect(h.result).toBe('unknown');
+    expect(res.evaluation.blocksCompletion).toBe(false);
+    expect(res.notKnown.join(' ')).toMatch(/tools: no session start/);
+    expect(process.exitCode).toBeUndefined();
+    expect(fs.existsSync(path.join(root, '.paradigm', '.habits-blocking'))).toBe(false);
+  });
+
+  it('with a session: tools come from the breadcrumbs since its start, lore from entries written since', async () => {
+    await habitsInitCommand({});
+    await habitsAddCommand(CUSTOM);
+    const started = startSession('s2');
+    const crumbs = (list: Array<{ tool: string; at: number }>) =>
+      fs.writeFileSync(
+        path.join(root, '.paradigm', 'session-breadcrumbs.json'),
+        JSON.stringify({ sessionId: 'x', breadcrumbs: list.map((c) => ({ timestamp: c.at, action: 'tool-call', tool: c.tool, summary: '' })) }),
+      );
+    const files = 'src/a.ts,src/b.ts,src/c.ts';
+    const result = async (id: string) => {
+      out = [];
+      process.exitCode = undefined;
+      await habitsCheckCommand({ trigger: 'on-stop', files, json: true });
+      return jsonOut().habits.find((x: any) => x.id === id).result;
+    };
+
+    // A call from before the session does not count; no lore entry since the start.
+    crumbs([{ tool: 'run_tests', at: started - 60_000 }]);
+    expect(await result('run-the-tests')).toBe('skipped');
+    expect(await result('record-lore-for-significant')).toBe('skipped');
+
+    // The same call inside the session does.
+    crumbs([{ tool: 'run_tests', at: started + 1 }]);
+    expect(await result('run-the-tests')).toBe('followed');
+
+    // A lore entry written after the start is this session's.
+    const day = path.join(root, '.paradigm', 'lore', 'entries', new Date().toISOString().slice(0, 10));
+    fs.mkdirSync(day, { recursive: true });
+    fs.writeFileSync(path.join(day, 'L-1.yaml'), 'id: L-1\n');
+    fs.utimesSync(path.join(day, 'L-1.yaml'), new Date(started + 5000), new Date(started + 5000));
+    expect(await result('record-lore-for-significant')).toBe('followed');
+
+    // One written before it is not.
+    fs.utimesSync(path.join(day, 'L-1.yaml'), new Date(started - 60_000), new Date(started - 60_000));
+    expect(await result('record-lore-for-significant')).toBe('skipped');
+
+    // At the 50-entry cap with nothing older than the session left, "not called" is not known.
+    crumbs(Array.from({ length: 50 }, (_, i) => ({ tool: 'paradigm_status', at: started + 10 + i })));
+    expect(await result('run-the-tests')).toBe('unknown');
   });
 
   it('flags a portal.yaml with routes to the gates habit', async () => {

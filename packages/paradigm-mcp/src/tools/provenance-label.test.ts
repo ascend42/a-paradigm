@@ -237,7 +237,7 @@ describe('a tainted entry keeps its label, framed as data, on the paths into age
     expect(text.slice(nb, nb + 200)).toContain(PROVENANCE_PROMPT_TAG);
   });
 
-  it('orchestration: paradigm_agent_prompt writes a receipt and no entry file; execute mode counts once per orchestrationId', async () => {
+  it('orchestration: paradigm_agent_prompt writes nothing (no receipt, no entry file); execute mode counts once per orchestrationId', async () => {
     seed();
     const dir = path.join(repo, '.paradigm', 'notebooks', 'builder');
     const file = path.join(dir, 'nb-builder-fetched.yaml');
@@ -249,20 +249,23 @@ describe('a tainted entry keeps its label, framed as data, on the paths into age
     const before = snapshot();
 
     // Single-agent path (paradigm_agent op prompt, read-only): the snippet is
-    // delivered and receipted once, and every entry file is byte-identical.
+    // delivered, every entry file is byte-identical, and NO receipt row is
+    // written, with or without a caller-supplied orchestrationId (9.0: delivery
+    // and use are recorded by receipt ingest, not by this lookup).
     const single = await handleOrchestrationTool('paradigm_agent_prompt', prompt, ctx());
-    await handleOrchestrationTool('paradigm_agent_prompt', prompt, ctx());
+    await handleOrchestrationTool('paradigm_agent_prompt', { agent: 'builder', task: 'build the thing' }, ctx());
     expect(single.text).toContain('### fetched snippet');
     expect(snapshot()).toEqual(before);
     expect(applied()).toBe(0);
-    expect(receipts().map(r => [r.orchestrationId, r.notebookEntryIds])).toEqual([['orch-one', [entryId]]]);
+    expect(receipts()).toEqual([]);
+    expect(entryId).toBeTruthy();
 
     // Execute path mints its own id and counts: one application.
     const r = await handleOrchestrationTool('paradigm_orchestrate_inline',
       { task: 'build the thing', mode: 'execute', agents: ['builder'] }, ctx());
     expect(r.text).toContain('### fetched snippet');
     expect(applied()).toBe(1);
-    expect(receipts()).toHaveLength(2);
+    expect(receipts()).toHaveLength(1);
   });
 
   it('orchestration: an external journal entry is never injected as an insight (external firewall)', async () => {
