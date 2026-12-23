@@ -1,0 +1,35 @@
+context: 'When the task is: Add a CLI command with subcommands'
+snippet: >-
+  Create a top-level paradigm command with multiple subcommands in a directory
+
+
+  Steps:
+
+  1. create packages/paradigm/src/commands/{name}/index.ts (modelled on packages/paradigm/src/commands/team/index.ts):
+  Export function that registers the parent command and all subcommands with Commander/yargs
+
+  2. create packages/paradigm/src/commands/{name}/{subcommand}.ts (modelled on
+  packages/paradigm/src/commands/team/spawn.ts): One file per subcommand. Export a function that takes the parent
+  command and adds .command()
+
+  3. modify packages/paradigm/src/index.ts: Import and register the new command group
+
+  4. verify: Run: cd packages/paradigm && npm run build && node dist/index.js {name} --help
+provenance:
+  source: protocol
+  createdBy: paradigm-migrate
+concepts:
+  - protocol-add-command-with-subcommands
+tags:
+  - from-protocol
+trigger:
+  - file: packages/paradigm/src/commands/team/index.ts
+  - file: packages/paradigm/src/commands/team/spawn.ts
+  - file: packages/paradigm/src/index.ts
+id: nb-builder-protocol-add-command-with-subcommands
+scope: platform-specific
+home: repo
+publishable: true
+created: '2026-12-23T19:51:17.204Z'
+updated: '2026-12-23T19:51:17.204Z'
+trigger_derived: true

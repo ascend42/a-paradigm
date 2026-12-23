@@ -1,0 +1,43 @@
+context: 'When the task is: Add an MCP tool with status integration'
+snippet: >-
+  Create an MCP tool that also surfaces data in paradigm_status output
+
+
+  Steps:
+
+  1. create packages/paradigm-mcp/src/utils/{name}-loader.ts (modelled on
+  packages/paradigm-mcp/src/utils/protocol-loader.ts): Types, CRUD, any index/health summary function that status can
+  call
+
+  2. create packages/paradigm-mcp/src/tools/{name}.ts (modelled on packages/paradigm-mcp/src/tools/protocols.ts):
+  getXxxToolsList() + handleXxxTool(). Include a health/summary function the status tool can import.
+
+  3. modify packages/paradigm-mcp/src/tools/index.ts: Import getXxxToolsList, handleXxxTool, and the health/summary
+  loader function
+
+  4. modify packages/paradigm-mcp/src/tools/index.ts: Add ...getXxxToolsList()
+
+  5. modify packages/paradigm-mcp/src/tools/index.ts: Add startsWith handler block
+
+  6. modify packages/paradigm-mcp/src/tools/index.ts: Import and call the health/summary function, add result to status
+  JSON output
+
+  7. verify: Run: cd packages/paradigm-mcp && npm run build
+provenance:
+  source: protocol
+  createdBy: paradigm-migrate
+concepts:
+  - protocol-add-mcp-tool-with-status
+tags:
+  - from-protocol
+trigger:
+  - file: packages/paradigm-mcp/src/tools/protocols.ts
+  - file: packages/paradigm-mcp/src/utils/protocol-loader.ts
+  - file: packages/paradigm-mcp/src/tools/index.ts
+id: nb-builder-protocol-add-mcp-tool-with-status
+scope: platform-specific
+home: repo
+publishable: true
+created: '2026-12-23T19:51:17.315Z'
+updated: '2026-12-23T19:51:17.315Z'
+trigger_derived: true

@@ -23,3 +23,6 @@ id: nb-local-security-mn53xycb
 appliedCount: 0
 created: '2026-03-24T21:09:17.722Z'
 updated: '2026-03-24T21:09:17.722Z'
+trigger:
+  - symbol: ^local-only
+trigger_derived: true

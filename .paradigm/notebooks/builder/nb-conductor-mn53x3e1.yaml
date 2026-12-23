@@ -25,3 +25,6 @@ appliedCount: 7
 created: '2026-03-24T21:08:37.609Z'
 updated: '2026-07-15T07:46:32.742Z'
 lastAppliedAt: '2026-07-15T07:46:32.742Z'
+trigger:
+  - file: packages/conductor/Package.swift
+trigger_derived: true

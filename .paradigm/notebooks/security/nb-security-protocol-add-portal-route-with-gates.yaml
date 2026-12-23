@@ -1,0 +1,33 @@
+context: 'When the task is: Add a protected API route with gates'
+snippet: >-
+  Add an API route to portal.yaml with gate enforcement and implement the gate checks
+
+
+  Steps:
+
+  1. run: Call MCP tool with the route path and method to get gate suggestions
+
+  2. modify portal.yaml: Add: 'METHOD /api/{resource}': [^gate1, ^gate2]
+
+  3. modify portal.yaml: Add any new gates that don't exist yet (with description, type, check, prizes)
+
+  4. modify: Implement the gate checks in the project's middleware or route handler. Location varies by project — check
+  existing gate implementations or auth middleware. Return 403 for unauthorized access.
+
+  5. verify: Test: unauthorized request returns 403. Run paradigm portal check for compliance.
+provenance:
+  source: protocol
+  createdBy: paradigm-migrate
+concepts:
+  - protocol-add-portal-route-with-gates
+tags:
+  - from-protocol
+trigger:
+  - file: portal.yaml
+id: nb-security-protocol-add-portal-route-with-gates
+scope: platform-specific
+home: repo
+publishable: true
+created: '2026-12-23T19:51:17.375Z'
+updated: '2026-12-23T19:51:17.375Z'
+trigger_derived: true

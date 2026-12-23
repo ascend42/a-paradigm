@@ -1,0 +1,31 @@
+context: 'When the task is: Add a TypeScript type definition'
+snippet: >-
+  Create a new type file in paradigm-mcp/src/types/ for shared data structures
+
+
+  Steps:
+
+  1. create packages/paradigm-mcp/src/types/{name}.ts (modelled on packages/paradigm-mcp/src/types/personas.ts): Export
+  interfaces and types. Use JSDoc comments on each field. Types are often duplicated in the loader to avoid
+  cross-package deps — the types/ file is for public API.
+
+  2. modify packages/paradigm-mcp/src/types/index.ts: Add: export * from './{name}.js';
+
+  3. verify: Run: cd packages/paradigm-mcp && npm run build
+provenance:
+  source: protocol
+  createdBy: paradigm-migrate
+concepts:
+  - protocol-add-paradigm-type
+tags:
+  - from-protocol
+trigger:
+  - file: packages/paradigm-mcp/src/types/personas.ts
+  - file: packages/paradigm-mcp/src/types/index.ts
+id: nb-builder-protocol-add-paradigm-type
+scope: platform-specific
+home: repo
+publishable: true
+created: '2026-12-23T19:51:17.371Z'
+updated: '2026-12-23T19:51:17.371Z'
+trigger_derived: true

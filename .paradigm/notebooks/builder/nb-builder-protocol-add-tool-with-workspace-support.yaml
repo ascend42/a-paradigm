@@ -1,0 +1,37 @@
+context: 'When the task is: Add a workspace-aware MCP tool'
+snippet: >-
+  Create an MCP tool that queries across sibling projects via includeWorkspace param
+
+
+  Steps:
+
+  1. create packages/paradigm-mcp/src/tools/{name}.ts (modelled on packages/paradigm-mcp/src/tools/protocols.ts): Add
+  includeWorkspace boolean param to inputSchema. Default false.
+
+  2. modify packages/paradigm-mcp/src/utils/workspace-loader.ts: Add a workspace query function (e.g., xxxWorkspace)
+  that iterates ctx.workspace.siblingIndices
+
+  3. modify packages/paradigm-mcp/src/tools/index.ts: Register tools, import workspace query function
+
+  4. modify packages/paradigm-mcp/src/tools/{name}.ts: When includeWorkspace=true and ctx.workspace exists, call
+  workspace query function. Prefix cross-project results with {memberName}/.
+
+  5. verify: Test with and without workspace configured. Graceful degradation when no workspace.
+provenance:
+  source: protocol
+  createdBy: paradigm-migrate
+concepts:
+  - protocol-add-tool-with-workspace-support
+tags:
+  - from-protocol
+trigger:
+  - file: packages/paradigm-mcp/src/utils/workspace-loader.ts
+  - file: packages/paradigm-mcp/src/tools/protocols.ts
+  - file: packages/paradigm-mcp/src/tools/index.ts
+id: nb-builder-protocol-add-tool-with-workspace-support
+scope: platform-specific
+home: repo
+publishable: true
+created: '2026-12-23T19:51:17.563Z'
+updated: '2026-12-23T19:51:17.563Z'
+trigger_derived: true

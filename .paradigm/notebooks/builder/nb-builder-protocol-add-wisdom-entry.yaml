@@ -1,0 +1,32 @@
+context: 'When the task is: Add a wisdom entry'
+snippet: >-
+  Record an antipattern or architectural decision in .paradigm/wisdom/
+
+
+  Steps:
+
+  1. modify .paradigm/wisdom/antipatterns.yaml: For antipatterns, add to the YAML array: - id: AP-{number} symbols:
+  ["#affected-symbol"] description: "What NOT to do" reason: "Why it's bad" alternative: "What to do instead" added:
+  "YYYY-MM-DD"
+
+  2. create .paradigm/wisdom/decisions/{id}.yaml: For architectural decisions, create a new file: id: D-{number} title:
+  "Decision title" date: "YYYY-MM-DD" status: accepted|superseded context: "Why this decision was needed" decision:
+  "What was decided" consequences: ["positive and negative effects"] symbols: ["#affected-symbol"]
+
+  3. verify: Call paradigm_wisdom (op `context`) to verify the entry is discoverable
+provenance:
+  source: protocol
+  createdBy: paradigm-migrate
+concepts:
+  - protocol-add-wisdom-entry
+tags:
+  - from-protocol
+trigger:
+  - file: .paradigm/wisdom/antipatterns.yaml
+id: nb-builder-protocol-add-wisdom-entry
+scope: platform-specific
+home: repo
+publishable: true
+created: '2026-12-23T19:51:17.574Z'
+updated: '2026-12-23T19:51:17.574Z'
+trigger_derived: true

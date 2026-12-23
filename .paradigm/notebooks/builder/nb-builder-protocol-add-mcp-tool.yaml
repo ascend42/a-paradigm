@@ -1,0 +1,43 @@
+context: 'When the task is: Add a new MCP tool'
+snippet: >-
+  Create a new MCP tool with its loader, register in index.ts, and wire up dispatch
+
+
+  Steps:
+
+  1. create packages/paradigm-mcp/src/utils/{name}-loader.ts (modelled on
+  packages/paradigm-mcp/src/utils/lore-loader.ts): Define types, CRUD functions, directory constants. Types duplicated
+  in loader to avoid cross-package deps.
+
+  2. create packages/paradigm-mcp/src/tools/{name}.ts (modelled on packages/paradigm-mcp/src/tools/lore.ts): Export
+  getXxxToolsList() and handleXxxTool(). Each tool has name, description, inputSchema, annotations. Handler is a switch
+  statement returning { text, handled }.
+
+  3. modify packages/paradigm-mcp/src/tools/index.ts: Add: import { getXxxToolsList, handleXxxTool } from './xxx.js';
+
+  4. modify packages/paradigm-mcp/src/tools/index.ts: Add: ...getXxxToolsList(),
+
+  5. modify packages/paradigm-mcp/src/tools/index.ts: Add startsWith handler block: if
+  (name.startsWith('paradigm_xxx_')) { ... }
+
+  6. verify: Run: cd packages/paradigm-mcp && npm run build
+
+  7. verify: Run: cd packages/paradigm && npm run build
+provenance:
+  source: protocol
+  createdBy: paradigm-migrate
+concepts:
+  - protocol-add-mcp-tool
+tags:
+  - from-protocol
+trigger:
+  - file: packages/paradigm-mcp/src/tools/lore.ts
+  - file: packages/paradigm-mcp/src/utils/lore-loader.ts
+  - file: packages/paradigm-mcp/src/tools/index.ts
+id: nb-builder-protocol-add-mcp-tool
+scope: platform-specific
+home: repo
+publishable: true
+created: '2026-12-23T19:51:17.349Z'
+updated: '2026-12-23T19:51:17.349Z'
+trigger_derived: true

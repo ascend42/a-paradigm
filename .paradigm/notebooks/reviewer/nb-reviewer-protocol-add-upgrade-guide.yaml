@@ -1,0 +1,27 @@
+context: 'When the task is: Add an upgrade guide'
+snippet: >-
+  Write a version migration guide with breaking changes, before/after examples, and migration steps
+
+
+  Steps:
+
+  1. create docs/guides/{feature}-upgrade.md (modelled on docs/guides/v6-migration.md): Include: version range (from →
+  to), breaking changes list, step-by-step migration, before/after code examples, verification steps
+
+  2. verify: Ensure all breaking changes are documented with concrete migration paths
+provenance:
+  source: protocol
+  createdBy: paradigm-migrate
+concepts:
+  - protocol-add-upgrade-guide
+tags:
+  - from-protocol
+trigger:
+  - file: docs/guides/v6-migration.md
+id: nb-reviewer-protocol-add-upgrade-guide
+scope: project-specific
+home: repo
+publishable: true
+created: '2026-12-23T19:51:17.566Z'
+updated: '2026-12-23T19:51:17.566Z'
+trigger_derived: true

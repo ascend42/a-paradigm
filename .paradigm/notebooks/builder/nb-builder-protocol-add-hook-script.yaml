@@ -1,0 +1,35 @@
+context: 'When the task is: Add a Claude Code hook script'
+snippet: >-
+  Create a hook script (Stop, PreToolUse, or PostToolUse) for paradigm compliance enforcement
+
+
+  Steps:
+
+  1. create plugins/paradigm/scripts/{name}.sh (modelled on plugins/paradigm/scripts/paradigm-postwrite.sh): Shell
+  script. Source paradigm-common.sh for shared functions. Use exit 0 for pass, exit 1 for block. Output messages to
+  stderr.
+
+  2. modify plugins/paradigm/hooks/hooks.json: Add hook entry: { "type": "Stop|PreToolUse|PostToolUse", "matcher": "tool
+  pattern or *", "command": "bash plugins/paradigm/scripts/{name}.sh" }
+
+  3. modify plugins/paradigm/scripts/paradigm-common.sh: Add any reusable validation functions the new hook needs
+
+  4. verify: Test: trigger the hook condition and verify it blocks/advises correctly
+provenance:
+  source: protocol
+  createdBy: paradigm-migrate
+concepts:
+  - protocol-add-hook-script
+tags:
+  - from-protocol
+trigger:
+  - file: plugins/paradigm/scripts/paradigm-stop.sh
+  - file: plugins/paradigm/scripts/paradigm-postwrite.sh
+  - file: plugins/paradigm/hooks/hooks.json
+id: nb-builder-protocol-add-hook-script
+scope: platform-specific
+home: repo
+publishable: true
+created: '2026-12-23T19:51:17.214Z'
+updated: '2026-12-23T19:51:17.214Z'
+trigger_derived: true

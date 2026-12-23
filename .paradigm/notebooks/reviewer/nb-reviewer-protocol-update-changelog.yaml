@@ -1,0 +1,35 @@
+context: 'When the task is: Update changelog and version'
+snippet: >-
+  Update CHANGELOG.md with new entry and bump version numbers in relevant packages
+
+
+  Steps:
+
+  1. modify CHANGELOG.md: Add new version heading [X.Y.Z] — YYYY-MM-DD with Added/Changed/Fixed sections. No
+  [Unreleased] on main.
+
+  2. modify packages/paradigm/package.json: @a-company/paradigm always bumps on every release
+
+  3. modify packages/paradigm-mcp/package.json: Bump when CLI or MCP tools change
+
+  4. modify plugins/paradigm/.claude-plugin/plugin.json: Keep in sync with paradigm version
+
+  5. verify: Ensure version numbers are consistent across all bumped packages
+provenance:
+  source: protocol
+  createdBy: paradigm-migrate
+concepts:
+  - protocol-update-changelog
+tags:
+  - from-protocol
+trigger:
+  - file: CHANGELOG.md
+  - file: packages/paradigm/package.json
+  - file: packages/paradigm-mcp/package.json
+id: nb-reviewer-protocol-update-changelog
+scope: platform-specific
+home: repo
+publishable: true
+created: '2026-12-23T19:51:17.629Z'
+updated: '2026-12-23T19:51:17.629Z'
+trigger_derived: true

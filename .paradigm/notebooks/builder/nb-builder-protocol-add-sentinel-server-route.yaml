@@ -1,0 +1,34 @@
+context: 'When the task is: Add a Sentinel server API route'
+snippet: >-
+  Add an Express router to the Sentinel server for a new resource
+
+
+  Steps:
+
+  1. create packages/sentinel/src/server/routes/{name}.ts (modelled on packages/sentinel/src/server/routes/schemas.ts):
+  Export an Express Router. Define GET/POST/PUT/DELETE handlers. Use storage layer for persistence.
+
+  2. modify packages/sentinel/src/server/index.ts: Import the new router and register with app.use('/api/{name}',
+  router)
+
+  3. modify portal.yaml: Add gate enforcement for the new routes if auth is required
+
+  4. verify: Run sentinel server, test endpoints with curl or the Sentinel UI
+provenance:
+  source: protocol
+  createdBy: paradigm-migrate
+concepts:
+  - protocol-add-sentinel-server-route
+tags:
+  - from-protocol
+trigger:
+  - file: packages/sentinel/src/server/routes/schemas.ts
+  - file: packages/sentinel/src/server/index.ts
+  - file: portal.yaml
+id: nb-builder-protocol-add-sentinel-server-route
+scope: platform-specific
+home: repo
+publishable: true
+created: '2026-12-23T19:51:17.430Z'
+updated: '2026-12-23T19:51:17.430Z'
+trigger_derived: true

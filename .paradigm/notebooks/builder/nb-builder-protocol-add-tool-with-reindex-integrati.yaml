@@ -1,0 +1,42 @@
+context: 'When the task is: Add an MCP tool with reindex integration'
+snippet: >-
+  Create an MCP tool that coordinates with paradigm_reindex — materializes data during reindex and clears cache
+
+
+  Steps:
+
+  1. create packages/paradigm-mcp/src/utils/{name}-loader.ts (modelled on
+  packages/paradigm-mcp/src/utils/protocol-loader.ts): Must export a rebuildXxxIndex(rootDir) function that reindex.ts
+  can call
+
+  2. create packages/paradigm-mcp/src/tools/{name}.ts (modelled on packages/paradigm-mcp/src/tools/protocols.ts):
+  Standard tool pattern
+
+  3. modify packages/paradigm-mcp/src/tools/index.ts: Register tools as usual
+
+  4. modify packages/paradigm-mcp/src/tools/reindex.ts: Import rebuildXxxIndex from the loader
+
+  5. modify packages/paradigm-mcp/src/tools/reindex.ts: Add numbered step calling rebuildXxxIndex(), wrap in try/catch
+  (non-fatal), push to filesWritten
+
+  6. modify packages/paradigm-mcp/src/tools/reindex.ts: Add optional field for the new index stats
+
+  7. verify: Run: cd packages/paradigm-mcp && npm run build
+provenance:
+  source: protocol
+  createdBy: paradigm-migrate
+concepts:
+  - protocol-add-tool-with-reindex-integration
+tags:
+  - from-protocol
+trigger:
+  - file: packages/paradigm-mcp/src/tools/reindex.ts
+  - file: packages/paradigm-mcp/src/utils/protocol-loader.ts
+  - file: packages/paradigm-mcp/src/tools/protocols.ts
+id: nb-builder-protocol-add-tool-with-reindex-integrati
+scope: platform-specific
+home: repo
+publishable: true
+created: '2026-12-23T19:51:17.518Z'
+updated: '2026-12-23T19:51:17.518Z'
+trigger_derived: true

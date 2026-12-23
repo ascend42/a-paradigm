@@ -1,0 +1,33 @@
+context: 'When the task is: Add a Sentinel event schema'
+snippet: >-
+  Register a new event schema with Sentinel declaring scope, event types, fields, and causality
+
+
+  Steps:
+
+  1. create packages/sentinel/src/schema/{name}.ts (modelled on packages/sentinel/src/schema/builtin-paradigm.ts):
+  Export an EventSchemaDeclaration with scope, eventTypes, causality, and visualization hints. Types defined in
+  packages/sentinel/src/schema/types.ts.
+
+  2. modify packages/sentinel/src/schema/types.ts: Add any new EventTypeDeclaration field types or ScopeDeclaration
+  extensions
+
+  3. verify: Register schema via POST /api/schemas or import as builtin seed. Check it appears in Sentinel UI schema
+  list.
+provenance:
+  source: protocol
+  createdBy: paradigm-migrate
+concepts:
+  - protocol-add-sentinel-event-schema
+tags:
+  - from-protocol
+trigger:
+  - file: packages/sentinel/src/schema/builtin-paradigm.ts
+  - file: packages/sentinel/src/schema/types.ts
+id: nb-builder-protocol-add-sentinel-event-schema
+scope: platform-specific
+home: repo
+publishable: true
+created: '2026-12-23T19:51:17.403Z'
+updated: '2026-12-23T19:51:17.403Z'
+trigger_derived: true

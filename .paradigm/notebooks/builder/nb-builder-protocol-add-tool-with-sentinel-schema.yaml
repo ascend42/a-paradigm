@@ -1,0 +1,31 @@
+context: 'When the task is: Add an MCP tool for Sentinel data'
+snippet: >-
+  Create an MCP tool that queries Sentinel event storage via its schema system
+
+
+  Steps:
+
+  1. modify packages/paradigm-mcp/src/tools/sentinel.ts: Add new tool definition with name, description, inputSchema,
+  annotations
+
+  2. modify packages/paradigm-mcp/src/tools/sentinel.ts: Add case for the new tool name. Sentinel tools share a single
+  handler file.
+
+  3. verify: Run: cd packages/paradigm-mcp && npm run build
+provenance:
+  source: protocol
+  createdBy: paradigm-migrate
+concepts:
+  - protocol-add-tool-with-sentinel-schema
+tags:
+  - from-protocol
+trigger:
+  - file: packages/paradigm-mcp/src/tools/sentinel.ts
+  - symbol: '#sentinel-tools'
+id: nb-builder-protocol-add-tool-with-sentinel-schema
+scope: platform-specific
+home: repo
+publishable: true
+created: '2026-12-23T19:51:17.530Z'
+updated: '2026-12-23T19:51:17.530Z'
+trigger_derived: true

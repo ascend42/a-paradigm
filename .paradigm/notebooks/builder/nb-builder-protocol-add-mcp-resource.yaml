@@ -1,0 +1,31 @@
+context: 'When the task is: Add an MCP resource'
+snippet: >-
+  Add an on-demand content resource served via paradigm:// URI scheme
+
+
+  Steps:
+
+  1. create packages/paradigm-mcp/src/resources/{name}.ts (modelled on packages/paradigm-mcp/src/resources/prompts.ts):
+  Export a function that returns content for the paradigm://{name} URI. Return markdown or structured text.
+
+  2. modify packages/paradigm-mcp/src/resources/index.ts: Import and register the new resource handler. Add to the
+  resource URI list.
+
+  3. verify: Test via MCP client: read paradigm://{name} resource
+provenance:
+  source: protocol
+  createdBy: paradigm-migrate
+concepts:
+  - protocol-add-mcp-resource
+tags:
+  - from-protocol
+trigger:
+  - file: packages/paradigm-mcp/src/resources/prompts.ts
+  - file: packages/paradigm-mcp/src/resources/index.ts
+id: nb-builder-protocol-add-mcp-resource
+scope: platform-specific
+home: repo
+publishable: true
+created: '2026-12-23T19:51:17.282Z'
+updated: '2026-12-23T19:51:17.282Z'
+trigger_derived: true

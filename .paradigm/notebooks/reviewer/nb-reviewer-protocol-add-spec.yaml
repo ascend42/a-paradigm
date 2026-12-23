@@ -1,0 +1,27 @@
+context: 'When the task is: Add a new spec'
+snippet: >-
+  Write a feature specification document in docs/specs/
+
+
+  Steps:
+
+  1. create docs/specs/{name}.md (modelled on docs/specs/protocols.md): H1 title, Problem section, Storage/Schema, MCP
+  Tools table, Implementation phases, Verification steps
+
+  2. verify: Ensure spec covers: problem, schema, tools, phases, verification
+provenance:
+  source: protocol
+  createdBy: paradigm-migrate
+concepts:
+  - protocol-add-spec
+tags:
+  - from-protocol
+trigger:
+  - file: docs/specs/protocols.md
+id: nb-reviewer-protocol-add-spec
+scope: platform-specific
+home: repo
+publishable: true
+created: '2026-12-23T19:51:17.443Z'
+updated: '2026-12-23T19:51:17.443Z'
+trigger_derived: true
