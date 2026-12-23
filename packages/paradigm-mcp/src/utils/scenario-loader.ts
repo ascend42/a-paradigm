@@ -193,7 +193,7 @@ export async function recordScenario(
 ): Promise<string> {
   const dir = path.join(rootDir, SCENARIOS_DIR);
   if (!fs.existsSync(dir)) {
-    safeMkdirAt(dir);
+    safeMkdirAt(dir, { root: rootDir });
   }
 
   const filePath = path.join(dir, `${scenario.id}.scenario`);
@@ -215,7 +215,7 @@ export async function recordScenario(
     ...(scenario.authored_by ? { authored_by: scenario.authored_by } : {}),
   };
 
-  writeStateFile(filePath, yaml.dump(full, { lineWidth: -1, noRefs: true }));
+  writeStateFile(filePath, yaml.dump(full, { lineWidth: -1, noRefs: true }), { root: rootDir });
   return scenario.id;
 }
 
@@ -255,7 +255,7 @@ export async function appendScenarioOutcome(
     scenario.repeat_failures = (scenario.repeat_failures ?? 0) + 1;
   }
 
-  writeStateFile(filePath, yaml.dump(scenario, { lineWidth: -1, noRefs: true }));
+  writeStateFile(filePath, yaml.dump(scenario, { lineWidth: -1, noRefs: true }), { root: rootDir });
   return true;
 }
 

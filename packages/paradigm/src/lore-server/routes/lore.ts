@@ -352,7 +352,7 @@ export function createLoreRouter(projectDir: string): Router {
       entry.assessment_delta = impliedScore - entry.confidence;
     }
 
-    writeStateFile(entryPath, yaml.dump(entry, { lineWidth: -1, noRefs: true }));
+    writeStateFile(entryPath, yaml.dump(entry, { lineWidth: -1, noRefs: true }), { root: projectDir });
     res.json({ success: true, entry });
   });
 
@@ -383,7 +383,7 @@ export function createLoreRouter(projectDir: string): Router {
       reviewed_at: new Date().toISOString(),
     };
 
-    writeStateFile(entryPath, yaml.dump(entry, { lineWidth: -1, noRefs: true }));
+    writeStateFile(entryPath, yaml.dump(entry, { lineWidth: -1, noRefs: true }), { root: projectDir });
     res.json({ success: true, entry });
   });
 

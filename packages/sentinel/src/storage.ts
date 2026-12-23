@@ -78,8 +78,44 @@ export class SentinelStorage {
   private incidentCounter: number = 0;
   private initialized: boolean = false;
 
-  constructor(dbPath?: string) {
+  private guard: (() => string | null) | null;
+
+  /**
+   * `opts.guard` is the caller's own check of the database path (Paradigm
+   * passes its link check against the project root): a string is the reason
+   * the file may not be opened, null lets it through. It runs before the file
+   * is opened and before every save.
+   */
+  constructor(dbPath?: string, opts: { guard?: () => string | null } = {}) {
     this.dbPath = dbPath || this.getDefaultDbPath();
+    this.guard = opts.guard ?? null;
+  }
+
+  /**
+   * Why the database may not be opened or saved, or null. The database sits
+   * in a folder a clone can bring (`<project>/.paradigm/sentinel/`), so it is
+   * never reached through a symbolic link: at the file, at its folder, or at
+   * a `.paradigm` folder directly above that. The injected guard is asked first.
+   */
+  private refusal(): string | null {
+    const injected = this.guard ? this.guard() : null;
+    if (injected) return injected;
+    const dir = path.dirname(this.dbPath);
+    const above = path.dirname(dir);
+    const probes = [this.dbPath, dir, ...(path.basename(above) === '.paradigm' ? [above] : [])];
+    for (const p of probes) {
+      try {
+        if (fs.lstatSync(p).isSymbolicLink()) return `${path.basename(p)} is a symbolic link`;
+      } catch {
+        // not there: nothing to follow
+      }
+    }
+    return null;
+  }
+
+  private assertOpenable(): void {
+    const why = this.refusal();
+    if (why) throw new Error(`sentinel.db was not opened: ${why}`);
   }
 
   private getDefaultDbPath(): string {
@@ -290,9 +326,19 @@ export class SentinelStorage {
 
   private save(): void {
     if (!this.db) return;
+    this.assertOpenable();
     const data = this.db.export();
     const buffer = Buffer.from(data);
-    fs.writeFileSync(this.dbPath, buffer);
+    // A temp file made with `wx` beside the database, then a rename: a link planted at the
+    // database's name after the check is replaced by the rename, never written through.
+    const tmp = `${this.dbPath}.${process.pid}.${randomUUID().substring(0, 8)}.tmp`;
+    try {
+      fs.writeFileSync(tmp, buffer, { flag: 'wx' });
+      fs.renameSync(tmp, this.dbPath);
+    } catch (err) {
+      try { fs.unlinkSync(tmp); } catch { /* never made */ }
+      throw err;
+    }
   }
 
   // ─── Incidents ───────────────────────────────────────────────────
@@ -351,6 +397,7 @@ export class SentinelStorage {
     // For synchronous initialization, SQL must already be loaded
     // Call ensureReady() before using storage methods
     if (!this.db && SQL) {
+      this.assertOpenable();
       // Ensure directory exists
       const dir = path.dirname(this.dbPath);
       if (!fs.existsSync(dir)) {

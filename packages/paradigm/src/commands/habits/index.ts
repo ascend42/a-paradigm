@@ -92,14 +92,15 @@ function loadConfigFile(filePath: string): HabitsConfig {
 }
 
 function writeConfigFile(filePath: string, config: HabitsConfig): void {
-  writeStateFile(filePath, yaml.dump(config, { lineWidth: 80, noRefs: true }));
+  // The project's habits file (under the folder the command runs in) or the global one in the Paradigm home.
+  writeStateFile(filePath, yaml.dump(config, { lineWidth: 80, noRefs: true }), { root: process.cwd() });
 }
 
 function ensureProjectConfig(rootDir: string): string {
   const configPath = path.join(rootDir, HABITS_FILE);
   if (!fs.existsSync(configPath)) {
     const dir = path.dirname(configPath);
-    if (!fs.existsSync(dir)) safeMkdirAt(dir);
+    if (!fs.existsSync(dir)) safeMkdirAt(dir, { root: rootDir });
     const initial: HabitsConfig = { version: '1.0', habits: [], overrides: {} };
     writeConfigFile(configPath, initial);
   }
@@ -206,10 +207,11 @@ export async function habitsStatusCommand(options: {
   } | null = null;
 
   try {
-    const { SentinelStorage } = await import('@a-company/sentinel');
     const sentinelDir = path.join(rootDir, '.paradigm', 'sentinel');
     if (fs.existsSync(sentinelDir)) {
-      const storage = new SentinelStorage(path.join(sentinelDir, 'sentinel.db'));
+      // Refused (the catch below reports no data) when the folder or the file is a symbolic link (#safe-write).
+      const { openProjectSentinel } = await import('../../../../paradigm-mcp/src/utils/practice-store.js');
+      const storage = openProjectSentinel(rootDir);
       await storage.ensureReady();
       const period = options.period || '30d';
       const days = parseInt(period.replace('d', ''), 10) || 30;
@@ -316,7 +318,7 @@ export async function habitsInitCommand(options: {
   // Ensure directory exists
   const dir = path.dirname(configPath);
   if (!fs.existsSync(dir)) {
-    safeMkdirAt(dir);
+    safeMkdirAt(dir, { root: rootDir });
   }
 
   const defaultConfig: HabitsConfig = {
@@ -355,7 +357,7 @@ ${yaml.dump(defaultConfig, { lineWidth: 80, noRefs: true })}
 #     enabled: false        # Disable this habit
 `;
 
-  writeStateFile(configPath, content);
+  writeStateFile(configPath, content, { root: rootDir });
   invalidateHabitsCache(rootDir);
 
   console.log(chalk.green(`Created ${HABITS_FILE}`));
@@ -728,8 +730,8 @@ export async function habitsCheckCommand(options: {
     try {
       const sentinelDir = path.join(rootDir, '.paradigm', 'sentinel');
       if (fs.existsSync(sentinelDir)) {
-        const { SentinelStorage } = await import('@a-company/sentinel');
-        const storage = new SentinelStorage(path.join(sentinelDir, 'sentinel.db'));
+        const { openProjectSentinel } = await import('../../../../paradigm-mcp/src/utils/practice-store.js');
+        const storage = openProjectSentinel(rootDir);
         await storage.ensureReady();
 
         for (const e of evaluation.evaluations) {
@@ -747,8 +749,11 @@ export async function habitsCheckCommand(options: {
           recordedCount++;
         }
       }
-    } catch {
-      // Recording is best-effort
+    } catch (err) {
+      // Recording is best-effort; a refused path is said in one line.
+      const why = err instanceof Error ? err.message : '';
+      if (why.startsWith('sentinel.db was not opened')) process.stderr.write(`paradigm: ${why}; practice events were not recorded\n`);
+      recordedCount = 0;
     }
   }
 
@@ -758,9 +763,9 @@ export async function habitsCheckCommand(options: {
     if (trigger === 'on-stop' && evaluation.blocksCompletion) {
       const blocking = blockingEvaluations(evaluation.evaluations)
         .map((e) => `${e.habit.name}: ${e.reason}`);
-      writeStateFile(markerPath, blocking.join('\n'));
+      writeStateFile(markerPath, blocking.join('\n'), { root: rootDir });
     } else if (trigger === 'on-stop') {
-      if (fs.existsSync(markerPath)) removeStateFile(markerPath);
+      if (fs.existsSync(markerPath)) removeStateFile(markerPath, { root: rootDir });
     }
   } catch {
     // Marker file is best-effort

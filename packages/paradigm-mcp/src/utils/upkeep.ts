@@ -397,7 +397,7 @@ function moveNoteToUserHome(agent: string, noteId: string, trigger: string[], en
     home_source: 'explicit',
   }, env);
   try {
-    if (!removeStateFile(from)) throw Object.assign(new Error('not removed'), { code: 'EPERM' });
+    if (!removeStateFile(from, { root: env.rootDir })) throw Object.assign(new Error('not removed'), { code: 'EPERM' });
   } catch (err) {
     try { removeStateFile(written.filePath); } catch { /* said below */ }
     throw new NoteWriteError('the note was not moved', [`refused: the copy in this repository could not be removed (${(err as NodeJS.ErrnoException).code ?? 'error'}), so nothing was left in your home`]);

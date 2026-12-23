@@ -83,7 +83,7 @@ export function saveAgentsManifest(rootDir: string, manifest: AgentsManifest): v
   const paradigmDir = getParadigmDir(rootDir);
 
   if (!fs.existsSync(paradigmDir)) {
-    safeMkdirAt(paradigmDir);
+    safeMkdirAt(paradigmDir, { root: rootDir });
   }
 
   // Strip empty/undefined `partners` per agent so YAML stays clean — never write `partners: null`.
@@ -106,7 +106,7 @@ export function saveAgentsManifest(rootDir: string, manifest: AgentsManifest): v
     quotingType: '"',
   });
 
-  writeStateFile(agentsPath, content);
+  writeStateFile(agentsPath, content, { root: rootDir });
 }
 
 /**
@@ -177,7 +177,7 @@ export function saveTeamState(rootDir: string, state: TeamState): void {
   const paradigmDir = getParadigmDir(rootDir);
   
   if (!fs.existsSync(paradigmDir)) {
-    safeMkdirAt(paradigmDir);
+    safeMkdirAt(paradigmDir, { root: rootDir });
   }
   
   const content = yaml.dump(state, {
@@ -186,7 +186,7 @@ export function saveTeamState(rootDir: string, state: TeamState): void {
     quotingType: '"',
   });
   
-  writeStateFile(statePath, content);
+  writeStateFile(statePath, content, { root: rootDir });
 }
 
 /**
@@ -214,7 +214,7 @@ export function saveHandoff(rootDir: string, handoff: Handoff): void {
   const handoffsDir = getHandoffsDir(rootDir);
   
   if (!fs.existsSync(handoffsDir)) {
-    safeMkdirAt(handoffsDir);
+    safeMkdirAt(handoffsDir, { root: rootDir });
   }
   
   const handoffPath = path.join(handoffsDir, `${handoff.id}.yaml`);
@@ -224,7 +224,7 @@ export function saveHandoff(rootDir: string, handoff: Handoff): void {
     quotingType: '"',
   });
   
-  writeStateFile(handoffPath, content);
+  writeStateFile(handoffPath, content, { root: rootDir });
 }
 
 /**

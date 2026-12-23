@@ -516,7 +516,7 @@ export function addNotebookEntry(
   }
 
   if (!fs.existsSync(dir)) {
-    safeMkdirAt(dir);
+    safeMkdirAt(dir, { root: rootDir });
   }
 
   // Collision guard (T-2026-06-25-012): the base id is concept-derived, so two
@@ -588,7 +588,7 @@ export function addNotebookEntry(
   });
 
   // A repo notebook or the user home: never through a symbolic link (#safe-write, N2).
-  writeStateFile(filePath, content);
+  writeStateFile(filePath, content, { root: rootDir });
 
   return { entry: fullEntry, filePath };
 }

@@ -89,11 +89,11 @@ export function loadAgentState(agentId: string, rootDir: string): AgentProjectSt
 export function saveAgentState(agentId: string, rootDir: string, state: AgentProjectState): void {
   const stateDir = path.join(rootDir, PROJECT_STATE_DIR);
   if (!fs.existsSync(stateDir)) {
-    safeMkdirAt(stateDir);
+    safeMkdirAt(stateDir, { root: rootDir });
   }
 
   const statePath = path.join(stateDir, `${agentId}.yaml`);
-  writeStateFile(statePath, yaml.dump(state, { lineWidth: 120, noRefs: true, sortKeys: false }));
+  writeStateFile(statePath, yaml.dump(state, { lineWidth: 120, noRefs: true, sortKeys: false }), { root: rootDir });
 }
 
 /**

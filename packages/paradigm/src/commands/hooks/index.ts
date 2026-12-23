@@ -11,6 +11,7 @@
  */
 
 import * as fs from 'fs';
+import { gitRead } from '../../../../paradigm-mcp/src/utils/safe-git.js';
 import * as path from 'path';
 import * as os from 'os';
 import { execFileSync } from 'child_process';
@@ -35,6 +36,7 @@ import {
   CURSOR_POSTTOOLUSE_HOOK,
 } from './generated-hooks.js';
 import { error as printError, dim } from '../../utils/cli-output.js';
+import { atomicWriteAt, relUnder, removeStateFile, safeRemoveDir, unsafeReason } from '../../../../paradigm-mcp/src/utils/safe-write.js';
 import { GIT_HOOK_VERSION, HISTORY_FREE_POST_COMMIT_VERSION, foreignManagedBlocks, gitHookBackupDir, gitHookState, gitHookVersion, gitHooksDir, hooksDirInWorkTree, type GitHookName } from './git-hook-state.js';
 
 /**
@@ -150,7 +152,7 @@ function compareVersions(a: string, b: string): number {
  * Remove paradigm project-level Claude Code hooks (scripts + settings.json entries).
  * Called when the plugin is handling hooks instead.
  */
-function cleanupProjectClaudeCodeHooks(rootDir: string, dryRun = false): { cleaned: boolean; removed: string[]; kept: string[] } {
+function cleanupProjectClaudeCodeHooks(rootDir: string, dryRun = false, plan?: HookInstallPlan): { cleaned: boolean; removed: string[]; kept: string[] } {
   const removed: string[] = [];
   // Files under one of our names that Paradigm did not write: never deleted,
   // and the settings entries that run them are left alone too.
@@ -159,24 +161,29 @@ function cleanupProjectClaudeCodeHooks(rootDir: string, dryRun = false): { clean
   // Remove hook scripts: the exact names Paradigm installs, and only a file
   // that opens with a Paradigm header.
   const claudeHooksDir = path.join(rootDir, '.claude', 'hooks');
-  if (fs.existsSync(claudeHooksDir)) {
+  if (fs.existsSync(claudeHooksDir) && !leftBecause(plan, rootDir, claudeHooksDir, '.claude/hooks')) {
     for (const hookName of [...CLAUDE_HOOK_SCRIPT_NAMES, ...RETIRED_CLAUDE_HOOK_SCRIPT_NAMES]) {
       const hookPath = path.join(claudeHooksDir, hookName);
       if (!fs.existsSync(hookPath)) continue;
+      // A linked script is never read as ours, and never removed through.
+      if (leftBecause(plan, rootDir, hookPath, `.claude/hooks/${hookName}`)) {
+        kept.push(hookName);
+        continue;
+      }
       let content = '';
       try { content = fs.readFileSync(hookPath, 'utf8'); } catch { /* unreadable: not ours to delete */ }
       if (!isParadigmHookFile(content)) {
         kept.push(hookName);
         continue;
       }
-      if (!dryRun) fs.unlinkSync(hookPath);
+      if (!dryRun) removeStateFile(hookPath, { root: rootDir });
       removed.push(hookName);
     }
     // Remove hooks dir if empty
     try {
       const remaining = fs.readdirSync(claudeHooksDir);
       if (!dryRun && remaining.length === 0) {
-        fs.rmdirSync(claudeHooksDir);
+        safeRemoveDir(claudeHooksDir, { root: rootDir, emptyOnly: true });
       }
     } catch {
       // Not critical
@@ -185,7 +192,7 @@ function cleanupProjectClaudeCodeHooks(rootDir: string, dryRun = false): { clean
 
   // Remove paradigm hook entries from settings.json
   const settingsPath = path.join(rootDir, '.claude', 'settings.json');
-  if (fs.existsSync(settingsPath)) {
+  if (fs.existsSync(settingsPath) && !leftBecause(plan, rootDir, settingsPath, '.claude/settings.json')) {
     try {
       const settings = JSON.parse(fs.readFileSync(settingsPath, 'utf8'));
       const hooks = settings.hooks as Record<string, unknown[]> | undefined;
@@ -218,7 +225,7 @@ function cleanupProjectClaudeCodeHooks(rootDir: string, dryRun = false): { clean
           } else {
             settings.hooks = hooks;
           }
-          if (!dryRun) fs.writeFileSync(settingsPath, JSON.stringify(settings, null, 2) + '\n', 'utf8');
+          if (!dryRun) atomicWriteAt(rootDir, settingsPath, JSON.stringify(settings, null, 2) + '\n');
           removed.push('settings.json hooks');
         }
       }
@@ -228,6 +235,36 @@ function cleanupProjectClaudeCodeHooks(rootDir: string, dryRun = false): { clean
   }
 
   return { cleaned: removed.length > 0, removed, kept };
+}
+
+/**
+ * Why the hook file or folder at `abs` may not be written, renamed, made
+ * executable or removed, or null when it may (#safe-write). Every file this
+ * command touches sits in the project a clone brought (`.claude/`, `.cursor/`)
+ * or in its git dir, so a symbolic link at the target or at any folder between
+ * `base` and it refuses the operation: the target is left, named in the plan
+ * and on the terminal, and the command goes on with the others. `base` is the
+ * project root, or the hooks folder itself when git keeps it outside the root.
+ */
+function leftBecause(plan: { refused?: string[] } | undefined, base: string, abs: string, label: string): string | null {
+  const rel = relUnder(base, abs);
+  const why = rel ? unsafeReason(base, rel) : 'it is not under the folder it belongs in';
+  if (!why) return null;
+  const line = `${label}: left (${why})`;
+  if (plan) {
+    plan.refused ??= [];
+    if (!plan.refused.includes(line)) plan.refused.push(line);
+  }
+  console.log(chalk.yellow(`  ${label}: left as is (${why})`));
+  return why;
+}
+
+/** The folder the link checks start from for a git hooks dir, and how its files are named in reports. */
+function gitHookBase(rootDir: string, hooksDir: string): { base: string; label: (name: string) => string } {
+  const rel = relUnder(rootDir, hooksDir);
+  return rel
+    ? { base: rootDir, label: (name) => `${rel.split(path.sep).join('/')}/${name}` }
+    : { base: hooksDir, label: (name) => `git hook ${name}` };
 }
 
 /**
@@ -545,10 +582,13 @@ function installGitHook(
   hooksDir: string,
   name: GitHookName,
   body: string,
-  opts: { force?: boolean; dryRun?: boolean; backupDir?: string; plan?: HookInstallPlan },
+  opts: { force?: boolean; dryRun?: boolean; backupDir?: string; plan?: HookInstallPlan; rootDir?: string },
   installed: string[],
 ): void {
   const hookPath = path.join(hooksDir, name);
+  // Checked before the hook is read: a linked hook file (or hooks folder) is left, in a dry run too.
+  const at = gitHookBase(opts.rootDir ?? hooksDir, hooksDir);
+  if (leftBecause(opts.plan, at.base, hookPath, at.label(name))) return;
   const content = fs.existsSync(hookPath) ? fs.readFileSync(hookPath, 'utf8') : null;
   const state = gitHookState(content, name);
   const upgrade = !opts.force && state === 'outdated' && content !== null;
@@ -573,7 +613,6 @@ function installGitHook(
     }
     return;
   }
-  fs.mkdirSync(hooksDir, { recursive: true });
   // Blocks another tool appended (Warpline's `# >>> warpline auto-seal >>>`)
   // survive the rewrite byte for byte, in the layout that tool writes
   // (body, blank line, block), so its own install still finds and refreshes it.
@@ -598,12 +637,13 @@ function installGitHook(
   // Backups live in the git dir (never the work tree, where core.hooksPath may point).
   const backupDir = opts.backupDir ?? hooksDir;
   if (backup && content !== null) {
-    fs.mkdirSync(backupDir, { recursive: true });
-    fs.writeFileSync(path.join(backupDir, backup), content);
+    const backupAt = gitHookBase(opts.rootDir ?? backupDir, backupDir);
+    if (leftBecause(opts.plan, backupAt.base, path.join(backupDir, backup), `${at.label(name)} (its backup ${backup})`)) return;
+    atomicWriteAt(backupAt.base, path.join(backupDir, backup), content);
     if (backupDir !== hooksDir) backup = path.join(path.relative(hooksDir, backupDir), backup);
   }
-  fs.writeFileSync(hookPath, out);
-  fs.chmodSync(hookPath, '755');
+  // A temp file made 0755 beside the hook, then a rename: the mode is never set on a final path.
+  atomicWriteAt(at.base, hookPath, out, { mode: 0o755 });
   if (content !== out) opts.plan?.changed.push(`git hook ${name}`);
   const keptNote = kept > 0 ? `; kept ${kept} block(s) other tools manage` : '';
   installed.push(upgrade
@@ -630,6 +670,12 @@ function readGitHookAt(hooksDir: string, name: GitHookName): string | null {
  */
 export interface HookInstallPlan {
   changed: string[];
+  /**
+   * Targets left alone because the path is, or is reached through, a symbolic
+   * link: `<path>: left (<reason>)`, one line each. Filled in a dry run too.
+   * The install goes on with the other targets.
+   */
+  refused?: string[];
 }
 
 export async function hooksInstallCommand(options: {
@@ -725,13 +771,13 @@ export async function hooksInstallCommand(options: {
     const installed: string[] = [];
 
     if (!workTreeBlocked && (installAllGit || options.postCommit)) {
-      installGitHook(hooksDir, 'post-commit', POST_COMMIT_HOOK, { force: options.force, dryRun, backupDir, plan }, installed);
+      installGitHook(hooksDir, 'post-commit', POST_COMMIT_HOOK, { force: options.force, dryRun, backupDir, plan, rootDir }, installed);
     }
     if (!workTreeBlocked && (installAllGit || options.prePush)) {
-      installGitHook(hooksDir, 'pre-push', PRE_PUSH_HOOK, { force: options.force, dryRun, backupDir, plan }, installed);
+      installGitHook(hooksDir, 'pre-push', PRE_PUSH_HOOK, { force: options.force, dryRun, backupDir, plan, rootDir }, installed);
     }
     if (installAllGit) {
-      installGitHook(hooksDir, 'pre-commit', PRE_COMMIT_HOOK, { force: options.force, dryRun, backupDir, plan }, installed);
+      installGitHook(hooksDir, 'pre-commit', PRE_COMMIT_HOOK, { force: options.force, dryRun, backupDir, plan, rootDir }, installed);
     }
 
     if (!dryRun && installed.length > 0) {
@@ -742,7 +788,7 @@ export async function hooksInstallCommand(options: {
     // tracked index.yaml and the log.jsonl merge driver come from `paradigm sync`.
     if (!dryRun && fs.existsSync(path.join(rootDir, '.paradigm'))) {
       try {
-        const tracked = execFileSync('git', ['--no-optional-locks', 'ls-files', '--', '.paradigm/history/index.yaml'], {
+        const tracked = gitRead(['--no-optional-locks', 'ls-files', '--', '.paradigm/history/index.yaml'], {
           cwd: rootDir, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'],
         }).trim();
         if (tracked) {
@@ -801,7 +847,7 @@ async function installClaudeCodeHooks(rootDir: string, force?: boolean, run: { d
     console.log(chalk.cyan(`  Paradigm plugin v${plugin.cacheVersion} is active — hooks are managed by the plugin.`));
 
     // Clean up any stale project-level hooks that would shadow the plugin
-    const { cleaned, removed, kept } = cleanupProjectClaudeCodeHooks(rootDir, dry);
+    const { cleaned, removed, kept } = cleanupProjectClaudeCodeHooks(rootDir, dry, run.plan);
     for (const r of removed) changed(r === 'settings.json hooks' ? '.claude/settings.json' : `.claude/hooks/${r}`);
     if (cleaned) {
       console.log(chalk.green(`  Cleaned up stale project hooks: ${removed.join(', ')}`));
@@ -842,23 +888,29 @@ async function installClaudeCodeHooks(rootDir: string, force?: boolean, run: { d
   }
 
   const claudeHooksDir = path.join(rootDir, '.claude', 'hooks');
-  if (!dry) fs.mkdirSync(claudeHooksDir, { recursive: true });
+  // The scripts and the settings entries that run them go together: when either place is, or sits behind, a
+  // symbolic link, both are left (named in the plan) and nothing of this surface is written.
+  const hooksLeft = leftBecause(run.plan, rootDir, claudeHooksDir, '.claude/hooks');
+  const settingsLeft = leftBecause(run.plan, rootDir, path.join(rootDir, '.claude', 'settings.json'), '.claude/settings.json');
+  if (hooksLeft || settingsLeft) return;
 
   const installed: string[] = [];
   const backedUp: string[] = [];
   /** Write one file into .claude/hooks/. An existing copy that differs is kept beside it as <name>.bak first. */
   const writeHookFile = (name: string, content: string): void => {
     const dest = path.join(claudeHooksDir, name);
+    if (leftBecause(run.plan, rootDir, dest, `.claude/hooks/${name}`)) return;
     let previous: string | null = null;
     try { previous = fs.readFileSync(dest, 'utf8'); } catch { /* absent */ }
     if (previous !== content) changed(`.claude/hooks/${name}`);
     if (dry) return;
     if (previous !== null && previous !== content) {
-      fs.writeFileSync(`${dest}.bak`, previous, 'utf8');
+      if (leftBecause(run.plan, rootDir, `${dest}.bak`, `.claude/hooks/${name}.bak`)) return;
+      atomicWriteAt(rootDir, `${dest}.bak`, previous);
       backedUp.push(`${name}.bak`);
     }
-    fs.writeFileSync(dest, content, 'utf8');
-    fs.chmodSync(dest, '755');
+    // A temp file made 0755 beside the script, then a rename: the mode is never set on a final path.
+    atomicWriteAt(rootDir, dest, content, { mode: 0o755 });
   };
 
   // Always write the shared compliance library alongside hook scripts
@@ -901,8 +953,9 @@ async function installClaudeCodeHooks(rootDir: string, force?: boolean, run: { d
       console.log(chalk.yellow(`  ${name}: Paradigm no longer uses this name and did not write this file; left as is`));
       continue;
     }
+    if (leftBecause(run.plan, rootDir, destPath, `.claude/hooks/${name}`)) continue;
     run.plan?.changed.push(path.relative(rootDir, destPath).split(path.sep).join('/'));
-    if (!run.dryRun) fs.unlinkSync(destPath);
+    if (!run.dryRun) removeStateFile(destPath, { root: rootDir });
     installed.push(`${name} (removed: retired in 9.0)`);
   }
 
@@ -1151,7 +1204,7 @@ async function installClaudeCodeHooks(rootDir: string, force?: boolean, run: { d
   try { settingsBefore = fs.readFileSync(settingsPath, 'utf8'); } catch { /* absent */ }
   if (settingsBefore !== settingsText) changed('.claude/settings.json');
   if (dry) return;
-  fs.writeFileSync(settingsPath, settingsText, 'utf8');
+  atomicWriteAt(rootDir, settingsPath, settingsText);
 
   if (installed.length > 0) {
     console.log(chalk.green(`Claude Code hooks installed: ${installed.join(', ')}`));
@@ -1169,19 +1222,26 @@ async function installCursorHooks(rootDir: string, force?: boolean, run: { dryRu
   const dry = run.dryRun === true;
   const changed = (rel: string): void => { if (run.plan && !run.plan.changed.includes(rel)) run.plan.changed.push(rel); };
   const cursorHooksDir = path.join(rootDir, '.cursor', 'hooks');
-  if (!dry) fs.mkdirSync(cursorHooksDir, { recursive: true });
+  // As for Claude Code: the scripts and hooks.json go together, and a linked one leaves both.
+  const hooksLeft = leftBecause(run.plan, rootDir, cursorHooksDir, '.cursor/hooks');
+  const jsonLeft = leftBecause(run.plan, rootDir, path.join(rootDir, '.cursor', 'hooks.json'), '.cursor/hooks.json');
+  if (hooksLeft || jsonLeft) return;
 
   const installed: string[] = [];
   /** Write one script into .cursor/hooks/, recording it when the bytes differ. `keep` saves the old copy as <name>.bak. */
   const writeScript = (name: string, content: string, keep = false): void => {
     const dest = path.join(cursorHooksDir, name);
+    if (leftBecause(run.plan, rootDir, dest, `.cursor/hooks/${name}`)) return;
     let previous: string | null = null;
     try { previous = fs.readFileSync(dest, 'utf8'); } catch { /* absent */ }
     if (previous !== content) changed(`.cursor/hooks/${name}`);
     if (dry) return;
-    if (keep && previous !== null && previous !== content) fs.writeFileSync(`${dest}.bak`, previous, 'utf8');
-    fs.writeFileSync(dest, content, 'utf8');
-    fs.chmodSync(dest, '755');
+    if (keep && previous !== null && previous !== content) {
+      if (leftBecause(run.plan, rootDir, `${dest}.bak`, `.cursor/hooks/${name}.bak`)) return;
+      atomicWriteAt(rootDir, `${dest}.bak`, previous);
+    }
+    // A temp file made 0755 beside the script, then a rename: the mode is never set on a final path.
+    atomicWriteAt(rootDir, dest, content, { mode: 0o755 });
   };
 
   // Always write the shared compliance library alongside hook scripts
@@ -1329,7 +1389,7 @@ async function installCursorHooks(rootDir: string, force?: boolean, run: { dryRu
   try { hooksJsonBefore = fs.readFileSync(hooksJsonPath, 'utf8'); } catch { /* absent */ }
   if (hooksJsonBefore !== hooksJsonText) changed('.cursor/hooks.json');
   if (dry) return;
-  fs.writeFileSync(hooksJsonPath, hooksJsonText, 'utf8');
+  atomicWriteAt(rootDir, hooksJsonPath, hooksJsonText);
 
   if (installed.length > 0) {
     console.log(chalk.green(`Cursor hooks installed: ${installed.join(', ')}`));
@@ -1357,16 +1417,19 @@ export async function hooksUninstallCommand(options: { cursor?: boolean; dryRun?
       return;
     }
     const removed: string[] = [];
+    const at = gitHookBase(rootDir, hooksDir);
 
     for (const hookName of ['post-commit', 'pre-push', 'pre-commit']) {
       const hookPath = path.join(hooksDir, hookName);
+      // A linked hook is never read as ours and never removed (the link is left, and said).
+      if (leftBecause(undefined, at.base, hookPath, at.label(hookName))) continue;
       if (fs.existsSync(hookPath)) {
         const content = fs.readFileSync(hookPath, 'utf8');
         if (content.includes('paradigm')) {
           if (dryRun) {
             console.log(chalk.gray(`  Would remove: ${hookPath}`));
-          } else {
-            fs.unlinkSync(hookPath);
+          } else if (!removeStateFile(hookPath, { root: at.base })) {
+            continue;
           }
           removed.push(hookName);
         }
@@ -1391,11 +1454,12 @@ export async function hooksUninstallCommand(options: { cursor?: boolean; dryRun?
 
     for (const hookName of ['paradigm-session-start.sh', 'paradigm-stop.sh', 'paradigm-precommit.sh', 'paradigm-postwrite.sh', 'paradigm-pretooluse.sh', 'paradigm-posttooluse.sh']) {
       const hookPath = path.join(cursorHooksDir, hookName);
+      if (leftBecause(undefined, rootDir, hookPath, `.cursor/hooks/${hookName}`)) continue;
       if (fs.existsSync(hookPath)) {
         if (dryRun) {
           console.log(chalk.gray(`  Would remove: ${hookPath}`));
-        } else {
-          fs.unlinkSync(hookPath);
+        } else if (!removeStateFile(hookPath, { root: rootDir })) {
+          continue;
         }
         cursorRemoved.push(hookName);
       }
@@ -1403,7 +1467,7 @@ export async function hooksUninstallCommand(options: { cursor?: boolean; dryRun?
 
     // Remove paradigm entries from .cursor/hooks.json
     const hooksJsonPath = path.join(rootDir, '.cursor', 'hooks.json');
-    if (fs.existsSync(hooksJsonPath)) {
+    if (fs.existsSync(hooksJsonPath) && !leftBecause(undefined, rootDir, hooksJsonPath, '.cursor/hooks.json')) {
       if (dryRun) {
         console.log(chalk.gray(`  Would clean paradigm entries from: ${hooksJsonPath}`));
       } else {
@@ -1423,7 +1487,7 @@ export async function hooksUninstallCommand(options: { cursor?: boolean; dryRun?
           }
 
           hooksConfig.hooks = hooks;
-          fs.writeFileSync(hooksJsonPath, JSON.stringify(hooksConfig, null, 2) + '\n', 'utf8');
+          atomicWriteAt(rootDir, hooksJsonPath, JSON.stringify(hooksConfig, null, 2) + '\n');
         } catch {
           // Ignore parse errors
         }

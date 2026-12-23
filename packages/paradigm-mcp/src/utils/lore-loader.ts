@@ -11,10 +11,10 @@
  */
 
 import * as fs from 'fs';
+import { gitRead } from './safe-git.js';
 import * as path from 'path';
 import * as os from 'os';
 import * as yaml from 'js-yaml';
-import { execSync } from 'child_process';
 import {
   allocateLoreId,
   isPathSafeLoreId,
@@ -250,7 +250,7 @@ function resolveAuthor(): string {
   if (envAuthor) return sanitizeAuthor(envAuthor);
 
   try {
-    const gitName = execSync('git config user.name', { encoding: 'utf-8', timeout: 3000 }).trim();
+    const gitName = gitRead(['config', 'user.name'], { encoding: 'utf-8', timeout: 3000 }).trim();
     if (gitName) return sanitizeAuthor(gitName);
   } catch {
     // git not available
@@ -356,9 +356,9 @@ export async function loadLoreTimeline(rootDir: string): Promise<LoreTimeline | 
 
 function captureGitContext(cwd: string): LoreEntry['git_context'] | undefined {
   try {
-    const ref = execSync('git rev-parse HEAD', { cwd, encoding: 'utf8', stdio: ['pipe', 'pipe', 'pipe'] }).trim();
-    const branch = execSync('git rev-parse --abbrev-ref HEAD', { cwd, encoding: 'utf8', stdio: ['pipe', 'pipe', 'pipe'] }).trim();
-    const status = execSync('git status --porcelain', { cwd, encoding: 'utf8', stdio: ['pipe', 'pipe', 'pipe'] }).trim();
+    const ref = gitRead(['rev-parse', 'HEAD'], { cwd, encoding: 'utf8', stdio: ['pipe', 'pipe', 'pipe'] }).trim();
+    const branch = gitRead(['rev-parse', '--abbrev-ref', 'HEAD'], { cwd, encoding: 'utf8', stdio: ['pipe', 'pipe', 'pipe'] }).trim();
+    const status = gitRead(['status', '--porcelain'], { cwd, encoding: 'utf8', stdio: ['pipe', 'pipe', 'pipe'] }).trim();
     return { ref, branch, dirty: status.length > 0 };
   } catch {
     return undefined;

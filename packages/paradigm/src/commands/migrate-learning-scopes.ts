@@ -169,11 +169,11 @@ export async function migrateLearningScopes(rootDir: string, opts: MigrateScopes
           copies.push(JSON.stringify({ ...rest, author: row.author ?? me, home: 'user' }));
         }
         if (copies.length > 0) {
-          safeMkdirAt(path.dirname(userFile));
-          appendStateFile(userFile, copies.join('\n') + '\n');
+          safeMkdirAt(path.dirname(userFile), { root: rootDir });
+          appendStateFile(userFile, copies.join('\n') + '\n', { root: rootDir });
         }
         for (const i of idx) lines[i] = JSON.stringify({ ...parse(lines[i])!, migrated: true });
-        writeStateFile(repoFile, lines.join('\n') + '\n');
+        writeStateFile(repoFile, lines.join('\n') + '\n', { root: rootDir });
         step.status = 'done';
       };
       await consume(own, 'own-rows');
@@ -197,10 +197,10 @@ export async function migrateLearningScopes(rootDir: string, opts: MigrateScopes
       const have = new Set(readLines(repoFile).map(parse).filter((r): r is Row => !!r).map(rowKey));
       const moved = rows.filter(r => !have.has(rowKey(r))).map(r => JSON.stringify({ ...r, home: 'repo' }));
       if (moved.length > 0) {
-        safeMkdirAt(path.dirname(repoFile));
-        appendStateFile(repoFile, moved.join('\n') + '\n');
+        safeMkdirAt(path.dirname(repoFile), { root: rootDir });
+        appendStateFile(repoFile, moved.join('\n') + '\n', { root: rootDir });
       }
-      safeRename(userFile, `${userFile}.moved-to-repo`);
+      safeRename(userFile, `${userFile}.moved-to-repo`, { root: rootDir });
       step.status = 'done';
     }
   }

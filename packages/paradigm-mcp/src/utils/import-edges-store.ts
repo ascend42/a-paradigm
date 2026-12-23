@@ -53,7 +53,7 @@ export function rebuildImportEdges(rootDir: string, outFile?: string): ImportEdg
   if (rel) atomicWrite(root, rel, JSON.stringify(scan.data));
   else {
     // PARADIGM_IMPORT_EDGES_FILE or `outFile` moved it out of the project: its own folder is the root.
-    safeMkdirAt(path.dirname(file));
+    safeMkdirAt(path.dirname(file), { root: rootDir });
     atomicWrite(path.dirname(file), path.basename(file), JSON.stringify(scan.data));
   }
   return { data: scan.data, reread: scan.reread, files };

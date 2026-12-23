@@ -19,8 +19,8 @@
  * conflict (T-2026-11-06-001).
  */
 import * as fs from 'fs';
+import { gitRead, gitWrite } from '../../../paradigm-mcp/src/utils/safe-git.js';
 import * as path from 'path';
-import { execFileSync } from 'child_process';
 import { safeMkdirAt, writeStateFile } from '../../../paradigm-mcp/src/utils/safe-write.js';
 
 /** Hook-written session markers (paths relative to `.paradigm/`). */
@@ -145,8 +145,8 @@ export function ensureSessionMarkersGitignore(paradigmDir: string, opts: { dryRu
   }
   if (after === before) return false;
   if (opts.dryRun) return true;
-  safeMkdirAt(paradigmDir);
-  writeStateFile(file, after);
+  safeMkdirAt(paradigmDir, { root: path.dirname(path.resolve(paradigmDir)) });
+  writeStateFile(file, after, { root: path.dirname(path.resolve(paradigmDir)) });
   return true;
 }
 
@@ -187,7 +187,7 @@ export function isManagedIgnore(rel: string): boolean {
 export function untrackGeneratedState(rootDir: string, opts: { dryRun?: boolean } = {}): string[] {
   let tracked: string;
   try {
-    tracked = execFileSync('git', ['-c', 'core.quotePath=false', 'ls-files', '-z', '--', '.paradigm', ':(glob)**/.paradigm/**'], {
+    tracked = gitRead(['-c', 'core.quotePath=false', 'ls-files', '-z', '--', '.paradigm', ':(glob)**/.paradigm/**'], {
       cwd: rootDir,
       encoding: 'utf8',
       stdio: ['ignore', 'pipe', 'ignore'],
@@ -214,7 +214,7 @@ export function untrackGeneratedState(rootDir: string, opts: { dryRun?: boolean 
   for (const dir of nested) ensureSessionMarkersGitignore(path.join(rootDir, dir, '.paradigm'), opts);
   if (opts.dryRun) return files;
   for (let i = 0; i < files.length; i += 200) {
-    execFileSync('git', ['rm', '--cached', '--quiet', '--', ...files.slice(i, i + 200)], {
+    gitWrite(['rm', '--cached', '--quiet', '--', ...files.slice(i, i + 200)], {
       cwd: rootDir,
       stdio: 'ignore',
     });
@@ -255,7 +255,7 @@ export function ensureHistoryGitattributes(rootDir: string, opts: { dryRun?: boo
   }
   if (after === before) return false;
   if (opts.dryRun) return true;
-  writeStateFile(file, after);
+  writeStateFile(file, after, { root: rootDir });
   return true;
 }
 

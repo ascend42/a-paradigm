@@ -117,17 +117,18 @@ export function computeHashHint(content: string | Buffer): string {
  * then renames into place. Ensures either the old content or the new
  * content is observable — never a partial write.
  */
-function atomicWrite(filePath: string, content: string): void {
+function atomicWrite(filePath: string, content: string, root?: string): void {
+  const at = root ? { root } : {};
   const dir = path.dirname(filePath);
   // Collision-resistant .tmp name to survive concurrent writers
   const tmpName = `.${path.basename(filePath)}.${process.pid}.${Date.now()}.${crypto.randomBytes(4).toString('hex')}.tmp`;
   const tmpPath = path.join(dir, tmpName);
   try {
-    writeStateFile(tmpPath, content);
-    safeRename(tmpPath, filePath);
+    writeStateFile(tmpPath, content, at);
+    safeRename(tmpPath, filePath, at);
   } catch (err) {
     // Cleanup .tmp if rename failed
-    try { removeStateFile(tmpPath); } catch { /* ignore */ }
+    try { removeStateFile(tmpPath, at); } catch { /* ignore */ }
     throw err;
   }
 }
@@ -150,8 +151,10 @@ export async function writeAndConfirm(
   filePath: string,
   content: string,
   verify: (readBack: string) => boolean,
+  root?: string,
 ): Promise<WriteEnvelope> {
-  atomicWrite(filePath, content);
+  // `root`: the project root, required for a file under a project (#safe-write).
+  atomicWrite(filePath, content, root);
 
   let readBack: string;
   try {

@@ -23,9 +23,9 @@
  */
 
 import * as fs from 'fs';
+import { gitRead } from '../../../../paradigm-mcp/src/utils/safe-git.js';
 import { sessionStateFile, sessionStateRoot } from '../../../../paradigm-mcp/src/utils/session-state.js';
 import * as path from 'path';
-import { execFileSync } from 'child_process';
 import { breadcrumbBase } from '../../../../paradigm-mcp/src/utils/gnomon-staged.js';
 import { makeGitLineProbe } from './evaluator.js';
 
@@ -51,7 +51,7 @@ export interface SessionFacts {
 
 function git(rootDir: string, args: string[]): string | undefined {
   try {
-    return execFileSync('git', ['-c', 'core.quotePath=false', ...args], {
+    return gitRead(['-c', 'core.quotePath=false', ...args], {
       cwd: rootDir,
       encoding: 'utf8',
       timeout: 5000,

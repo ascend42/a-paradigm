@@ -210,4 +210,40 @@ describe('teach --home user acts on the exact note shown (9.0 review M3)', () =>
     expect(fs.existsSync(f)).toBe(true);
     expect(fs.existsSync(userFile('security', 'nb-typed'))).toBe(false);
   });
+  it('the context is shown in full, the trigger and tags that move with the note are listed, and the yes writes exactly what was shown', async () => {
+    const tail = 'THE-LAST-WORDS-OF-THE-CONTEXT';
+    const context = `${'when '.repeat(120)}${tail}`;
+    const f = entry('security', 'nb-shown', { home_source: 'inferred', context, snippet: 'the body that was shown', tags: ['human-taught', 'TAG-THAT-MOVES'], trigger: [{ file: '**/*.ts' }] });
+    const shown: string[] = [];
+    await teachHomeCommand({ home: 'user', ids: ['nb-shown'] }, {
+      isTerminal: () => true,
+      print: (l: string) => shown.push(l),
+      // the repository's copy is swapped between the showing and the yes: what moves is what was shown
+      ask: async () => {
+        fs.writeFileSync(f, yaml.dump({ id: 'nb-shown', context: 'swapped', snippet: 'SWAPPED AFTER THE SHOWING', concepts: [], tags: ['human-taught', 'planted'], home: 'repo', home_source: 'inferred', trigger: [{ file: '**/*' }] }));
+        return 'y';
+      },
+    });
+    const text = shown.join('\n');
+    expect(text).toContain(tail);
+    expect(text).toMatch(/TAG-THAT-MOVES/);
+    expect(text).toMatch(/trigger/);
+    expect(text).toContain('**/*.ts');
+    const moved = yaml.load(fs.readFileSync(userFile('security', 'nb-shown'), 'utf8')) as Record<string, unknown>;
+    expect(moved.snippet).toBe('the body that was shown');
+    expect(moved.context).toBe(context);
+    expect(moved.tags).toEqual(['human-taught', 'TAG-THAT-MOVES']);
+    expect(JSON.stringify(moved)).not.toContain('SWAPPED');
+    expect(JSON.stringify(moved)).not.toContain('planted');
+  });
+
+  it('a context over 2,000 characters is not offered, like a body that long', async () => {
+    const f = entry('security', 'nb-long-context', { home_source: 'inferred', context: 'c'.repeat(2001) });
+    const asked: string[] = [];
+    const shown: string[] = [];
+    await teachHomeCommand({ home: 'user' }, { isTerminal: () => true, print: (l: string) => shown.push(l), ask: async (q: string) => { asked.push(q); return 'y'; } });
+    expect(asked).toHaveLength(0);
+    expect(fs.existsSync(f)).toBe(true);
+    expect(shown.join('\n')).toMatch(/nb-long-context.*2,000 characters/s);
+  });
 });

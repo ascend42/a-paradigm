@@ -397,27 +397,29 @@ describe('H1, N9, N11: an index is this machine\'s own when it is in the machine
 });
 
 describe('N2 and N14: state files known by an absolute path, and temp files left behind', () => {
-  it('writeStateFile and appendStateFile refuse a link at the file or at any folder from .paradigm down, in a repository and in a home', () => {
-    expect(stateBaseOf(path.join(root, '.paradigm', 'events', 'x.jsonl'))).toBe(root);
-    expect(stateBaseOf(path.join(victim, '.paradigm', 'projects', 'g-1', 'events', 'x.jsonl'))).toBe(victim);
-    expect(stateBaseOf(path.join(victim, 'Library', 'Application Support', 'paradigm', 'state', 'h-1', 'x'))).toBe(path.join(victim, 'Library', 'Application Support'));
+  it('writeStateFile and appendStateFile, given the project root, refuse a link at the file or at any folder below the root', () => {
+    // nothing is inferred from folder names: a project path belongs to no Paradigm home
+    expect(stateBaseOf(path.join(root, '.paradigm', 'events', 'x.jsonl'))).toBeNull();
+    expect(stateBaseOf(path.join(victim, '.paradigm', 'projects', 'g-1', 'events', 'x.jsonl'))).toBeNull();
+    expect(stateBaseOf(path.join(victim, 'Library', 'Application Support', 'paradigm', 'state', 'h-1', 'x'))).toBeNull();
+    const at = { root };
     const target = path.join(victim, 'notes.txt');
     link(target, '.paradigm/session-breadcrumbs.json');
-    expect(() => writeStateFile(path.join(root, '.paradigm', 'session-breadcrumbs.json'), 'x')).toThrow(UnsafePathError);
+    expect(() => writeStateFile(path.join(root, '.paradigm', 'session-breadcrumbs.json'), 'x', at)).toThrow(UnsafePathError);
     link(victim, '.paradigm/events');
     const before = snapshot(victim);
-    expect(() => appendStateFile(path.join(root, '.paradigm', 'events', 'stream.jsonl'), 'x\n')).toThrow(UnsafePathError);
+    expect(() => appendStateFile(path.join(root, '.paradigm', 'events', 'stream.jsonl'), 'x\n', at)).toThrow(UnsafePathError);
     expect(snapshot(victim)).toEqual(before);
     // with real folders it writes, appends, and keeps the mode asked for
     const file = path.join(root, '.paradigm', 'real', 'a.jsonl');
-    appendStateFile(file, 'one\n', { mode: 0o600 });
-    appendStateFile(file, 'two\n');
+    appendStateFile(file, 'one\n', { ...at, mode: 0o600 });
+    appendStateFile(file, 'two\n', at);
     expect(fs.readFileSync(file, 'utf8')).toBe('one\ntwo\n');
-    writeStateFile(file, 'three\n');
+    writeStateFile(file, 'three\n', at);
     expect(fs.readFileSync(file, 'utf8')).toBe('three\n');
-    expect(() => writeStateFile(file, 'four\n', { exclusive: true })).toThrow(/EEXIST/);
-    expect(removeStateFile(file)).toBe(true);
-    expect(removeStateFile(path.join(root, '.paradigm', 'session-breadcrumbs.json'))).toBe(false); // a link is never removed
+    expect(() => writeStateFile(file, 'four\n', { ...at, exclusive: true })).toThrow(/EEXIST/);
+    expect(removeStateFile(file, at)).toBe(true);
+    expect(removeStateFile(path.join(root, '.paradigm', 'session-breadcrumbs.json'), at)).toBe(false); // a link is never removed
   });
   it('temp files of an interrupted write older than a day are swept; a young one, a file of another name and a link are left', () => {
     const dir = path.join(root, '.paradigm');

@@ -4,18 +4,18 @@
  */
 
 import chalk from 'chalk';
+import { gitRead } from '../../../../paradigm-mcp/src/utils/safe-git.js';
 import * as path from 'path';
 import { saveNote, saveQuiz, rebuildUniversityIndex } from '../../core/university/index.js';
 import type { UniversityFrontmatter, UniversityQuiz, Difficulty } from '../../core/university/types.js';
 import { resolvePackContext, readPackSections, type SelectorOptions } from './selectors.js';
-import { execSync } from 'child_process';
 import * as os from 'os';
 
 const UNIVERSITY_DIR = '.paradigm/university';
 
 function resolveAuthor(): string {
   try {
-    return execSync('git config user.name', { encoding: 'utf-8', timeout: 3000 }).trim()
+    return gitRead(['config', 'user.name'], { encoding: 'utf-8', timeout: 3000 }).trim()
       .toLowerCase().replace(/[^a-z0-9-]/g, '-').replace(/-+/g, '-').slice(0, 20) || 'unknown';
   } catch {
     try { return os.userInfo().username; } catch { return 'unknown'; }

@@ -86,7 +86,7 @@ export function recordHumanRuling(
     home: 'user',
   };
   const file = rulingFile(rootDir);
-  appendStateFile(file, JSON.stringify(row) + '\n');
+  appendStateFile(file, JSON.stringify(row) + '\n', { root: rootDir });
   return row;
 }
 
@@ -165,7 +165,7 @@ export function recordRunRuling(
     home: 'user',
   };
   const file = rulingFile(rootDir);
-  appendStateFile(file, JSON.stringify(row) + '\n');
+  appendStateFile(file, JSON.stringify(row) + '\n', { root: rootDir });
   return row;
 }
 

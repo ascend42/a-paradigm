@@ -236,7 +236,7 @@ function unlinkLinksBelow(dir: string, rel: string, max = 200_000): number {
       if (++seen > max) return;
       const p = path.join(d, e.name);
       if (e.isSymbolicLink()) {
-        if (safeRemoveLink(p)) n++; // left when refused: readers refuse it
+        if (safeRemoveLink(p, { root: dir })) n++; // left when refused: readers refuse it
       } else if (e.isDirectory()) walk(p);
     }
   };
@@ -274,7 +274,7 @@ export function removeLegacyBriefDir(rootDir: string): LegacyBriefDir {
 function pruneEmptyDirs(dir: string, stopAt: string): void {
   for (let d = dir; d.startsWith(stopAt) && d !== stopAt; d = path.dirname(d)) {
     try {
-      if (!safeRemoveDir(d, { emptyOnly: true })) return;
+      if (!safeRemoveDir(d, { root: stopAt, emptyOnly: true })) return;
     } catch {
       return;
     }

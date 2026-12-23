@@ -9,9 +9,9 @@
  */
 
 import * as fs from 'fs';
+import { gitRead } from '../utils/safe-git.js';
 import * as path from 'path';
 import * as yaml from 'js-yaml';
-import { execSync } from 'child_process';
 import type { ProjectContext } from '../utils/index-loader.js';
 import { trackToolCall } from './context.js';
 import { getSessionTracker } from '../utils/session-tracker.js';
@@ -426,7 +426,7 @@ async function handleHabitsCheck(
   // Check if working tree is clean (for git-clean habit)
   let gitClean: boolean | undefined;
   try {
-    const status = execSync('git status --porcelain', {
+    const status = gitRead(['status', '--porcelain'], {
       cwd: ctx.rootDir,
       encoding: 'utf8',
       timeout: 5000,

@@ -119,11 +119,11 @@ export function getSessionDir(rootDir: string): string {
   const hash = getProjectHash(rootDir);
   const dir = path.join(getGlobalDir(), 'sessions', hash);
   if (!fs.existsSync(dir)) {
-    safeMkdirAt(dir);
+    safeMkdirAt(dir, { root: rootDir });
   }
   const handoffsDir = path.join(dir, 'pending-handoffs');
   if (!fs.existsSync(handoffsDir)) {
-    safeMkdirAt(handoffsDir);
+    safeMkdirAt(handoffsDir, { root: rootDir });
   }
   return dir;
 }
@@ -140,7 +140,7 @@ export function writeProjectMeta(rootDir: string): void {
     path: path.resolve(rootDir),
     lastSeen: new Date().toISOString(),
   };
-  writeStateFile(metaPath, JSON.stringify(meta, null, 2));
+  writeStateFile(metaPath, JSON.stringify(meta, null, 2), { root: rootDir });
 }
 
 // ─── Handoffs ────────────────────────────────────────────────────────
@@ -165,7 +165,7 @@ export interface PendingHandoff {
 export function writePendingHandoff(rootDir: string, handoff: PendingHandoff): void {
   const sessionDir = getSessionDir(rootDir);
   const filePath = path.join(sessionDir, 'pending-handoffs', `${handoff.id}.json`);
-  writeStateFile(filePath, JSON.stringify(handoff, null, 2));
+  writeStateFile(filePath, JSON.stringify(handoff, null, 2), { root: rootDir });
 }
 
 /**
@@ -216,7 +216,7 @@ export function markHandoffDelivered(rootDir: string, handoffId: string): void {
     const content = fs.readFileSync(filePath, 'utf8');
     const handoff = JSON.parse(content) as PendingHandoff;
     handoff.status = 'delivered';
-    writeStateFile(filePath, JSON.stringify(handoff, null, 2));
+    writeStateFile(filePath, JSON.stringify(handoff, null, 2), { root: rootDir });
   } catch {
     // Silently fail — not critical
   }

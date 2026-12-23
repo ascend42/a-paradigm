@@ -43,7 +43,7 @@ function writeConfig(rootDir: string, config: Record<string, unknown>): void {
     sortKeys: false,
     quotingType: "'",
   });
-  writeStateFile(configPath, content);
+  writeStateFile(configPath, content, { root: rootDir });
 }
 
 /**

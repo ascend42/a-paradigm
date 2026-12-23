@@ -7,6 +7,7 @@
  * content hash (`gnomon loop trust`, LP2).
  */
 import * as path from 'path';
+import { gitSpawnRead } from '../../../../paradigm-mcp/src/utils/safe-git.js';
 import { out, success, warn, error, dim, header, kv, json } from '../../utils/cli-output.js';
 import {
   defaultTemplateFlow,
@@ -205,8 +206,7 @@ export async function runLoopBuiltin(name: string, root: string, args: Record<st
   const errorOf = (r: unknown): string | null => (r && typeof r === 'object' && typeof (r as { error?: unknown }).error === 'string' ? (r as { error: string }).error : null);
   try {
     if (name === 'git.clean') {
-      const { spawnSync } = await import('child_process');
-      const g = spawnSync('git', ['-c', 'core.fsmonitor=false', 'status', '--porcelain'], { cwd: root, encoding: 'utf8' });
+      const g = gitSpawnRead(['-c', 'core.fsmonitor=false', 'status', '--porcelain'], { cwd: root, encoding: 'utf8' });
       if (g.status !== 0) return { builtin: name, ok: false, passed: 0, failed: 0, error: `git status failed: ${(g.stderr || String(g.error ?? '')).trim().slice(0, 300)}` };
       const lines = g.stdout.split('\n').filter(Boolean);
       return done(lines.length ? 0 : 1, lines.length, { dirty: lines });

@@ -151,7 +151,8 @@ export function writeAllowCommandsSetting(
   configPath: string = userConfigPath(),
   workingDirectory?: string,
 ): void {
-  safeMkdirAt(path.dirname(configPath), { mode: 0o700 });
+  // The config folder (`~/.paradigm`, the person's own) is the base, by its real path: it may itself be a link.
+  safeMkdirAt(path.dirname(configPath), { root: path.dirname(configPath), mode: 0o700 });
   // A symlinked config is updated at its target, not replaced by a file.
   let target = configPath;
   let isLink = false;
@@ -180,10 +181,10 @@ export function writeAllowCommandsSetting(
   config['agent-provider'] = section;
   const tmp = path.join(dir, `.config.yaml.${process.pid}.${Date.now()}.${Math.random().toString(36).slice(2)}.tmp`);
   try {
-    writeStateFile(tmp, yaml.dump(config, { lineWidth: -1, noRefs: true }), { mode: 0o600, exclusive: true });
-    safeRename(tmp, target);
+    writeStateFile(tmp, yaml.dump(config, { lineWidth: -1, noRefs: true }), { root: dir, mode: 0o600, exclusive: true });
+    safeRename(tmp, target, { root: dir });
   } catch (error) {
-    removeStateFile(tmp);
+    removeStateFile(tmp, { root: dir });
     throw error;
   }
 }

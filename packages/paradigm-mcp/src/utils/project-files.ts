@@ -22,8 +22,7 @@
 
 import * as fs from 'fs';
 import * as path from 'path';
-import { execFileSync } from 'child_process';
-import { gitEnv as sharedGitEnv, gitReadArgs } from './safe-git.js';
+import { gitEnv as sharedGitEnv, gitRead } from './safe-git.js';
 
 /** Why the directory walk was used instead of git. */
 export type WalkReason =
@@ -158,7 +157,7 @@ function gitList(rootDir: string): GitAnswer {
   //    ignored, 1 when none is. --no-index asks about the patterns alone, so a
   //    tracked root .purpose does not mask a pattern that hides new ones.
   try {
-    execFileSync('git', gitReadArgs(['check-ignore', '--no-index', '--', ...IGNORE_PROBES]), options);
+    gitRead(['check-ignore', '--no-index', '--', ...IGNORE_PROBES], options);
     return { files: null, reason: 'gate-files-ignored' };
   } catch (err) {
     if ((err as { status?: number | null }).status !== 1) return { files: null, reason: classifyGitError(err) };
@@ -171,7 +170,7 @@ function gitList(rootDir: string): GitAnswer {
   let stdout: string;
   try {
     // Read-only, in a folder that may have just been cloned: no fsmonitor program, no hooks, no pager (#safe-git).
-    stdout = execFileSync('git', gitReadArgs(['ls-files', '-c', '-o', '-d', '-t', '-s', '--exclude-standard', '-z']), options);
+    stdout = gitRead(['ls-files', '-c', '-o', '-d', '-t', '-s', '--exclude-standard', '-z'], options);
   } catch (err) {
     return { files: null, reason: classifyGitError(err) };
   }

@@ -121,7 +121,7 @@ describe('write deny-list', () => {
     fs.writeFileSync(target, 'keep');
     const p = path.join(work, 'late.txt');
     fs.symlinkSync(target, p);
-    expect(() => writeChecked(p, 'pwn')).toThrow();
+    expect(() => writeChecked(p, 'pwn', path.dirname(p))).toThrow();
     expect(fs.readFileSync(target, 'utf-8')).toBe('keep');
   });
 
@@ -129,7 +129,7 @@ describe('write deny-list', () => {
     const a = path.join(work, 'a.txt');
     fs.writeFileSync(a, 'keep');
     fs.linkSync(a, path.join(work, 'b.txt'));
-    expect(() => writeChecked(a, 'pwn')).toThrow();
+    expect(() => writeChecked(a, 'pwn', path.dirname(a))).toThrow();
     expect(fs.readFileSync(a, 'utf-8')).toBe('keep');
   });
 });

@@ -227,6 +227,9 @@ export async function syncCommand(ide: string | undefined, options: SyncOptions)
       if (mcpResult.success) {
         if (!quiet) console.log(chalk.green(`\n  ✓ ${mcpResult.message}`));
         log.component('mcp-config').success('MCP config generated', { ide: finalTargetIde, path: mcpResult.path });
+      } else if (!quiet && mcpResult.path) {
+        // a refused path (a linked .mcp.json) is said, not passed over
+        console.log(chalk.yellow(`\n  ! ${mcpResult.message}`));
       }
     }
 

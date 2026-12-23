@@ -232,8 +232,11 @@ async function runHabitsCheck(
       try {
         const sentinelDir = path.join(rootDir, '.paradigm', 'sentinel');
         if (fs.existsSync(sentinelDir)) {
-          const { SentinelStorage } = await import('@a-company/sentinel');
-          const storage = new SentinelStorage(sentinelDir);
+          // The database FILE, opened before use (until 9.0 the folder was passed and nothing was ever
+          // recorded here); refused when the folder or the file is a symbolic link (#safe-write).
+          const { openProjectSentinel } = await import('../../../paradigm-mcp/src/utils/practice-store.js');
+          const storage = openProjectSentinel(rootDir);
+          await storage.ensureReady();
 
           for (const e of evaluation.evaluations) {
             if (e.result === 'unknown') continue; // not an observation of practice
@@ -250,8 +253,11 @@ async function runHabitsCheck(
             recordedCount++;
           }
         }
-      } catch {
-        // Recording is best-effort
+      } catch (err) {
+        // Recording is best-effort; a refused path is said in one line on stderr (stdout is the hook's JSON).
+        const why = err instanceof Error ? err.message : '';
+        if (why.startsWith('sentinel.db was not opened')) process.stderr.write(`paradigm: ${why}; practice events were not recorded\n`);
+        recordedCount = 0;
       }
     }
     timer.record('habits.sentinel-record', performance.now() - recordStart);

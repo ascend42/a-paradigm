@@ -653,16 +653,17 @@ export function writeSyncResult(result: SyncResult): WriteResult {
   const backupPath = path.join(dir, `MEMORY.md.bak-${ts}`);
 
   // Backup FIRST. If this throws, nothing has been touched.
-  safeCopyFile(result.memoryFile, backupPath);
+  // The native memory folder is the person's own (under ~/.claude): it is the base, by its real path.
+  safeCopyFile(result.memoryFile, backupPath, { root: dir });
 
   // Atomic replace via temp + rename.
   const tmp = path.join(dir, `.MEMORY.md.tmp-${process.pid}-${Date.now()}`);
   try {
-    writeStateFile(tmp, result.after);
-    safeRename(tmp, result.memoryFile);
+    writeStateFile(tmp, result.after, { root: dir });
+    safeRename(tmp, result.memoryFile, { root: dir });
   } catch (err) {
     try {
-      if (fs.existsSync(tmp)) removeStateFile(tmp);
+      if (fs.existsSync(tmp)) removeStateFile(tmp, { root: dir });
     } catch {
       // best-effort cleanup
     }

@@ -10,6 +10,7 @@ import * as fs from 'fs';
 import * as path from 'path';
 import type { Tool } from '@modelcontextprotocol/sdk/types.js';
 import type { ProjectContext } from '../utils/index-loader.js';
+import { UnsafePathError } from '../utils/safe-write.js';
 import {
   resolvePurposeFilePath,
   readPurposeFile,
@@ -686,6 +687,21 @@ export async function handlePurposePortalTool(
   ctx: ProjectContext,
   reloadContext: () => Promise<void>,
 ): Promise<{ handled: boolean; text: string }> {
+  try {
+    return await dispatchPurposePortalTool(name, args, ctx, reloadContext);
+  } catch (err) {
+    // A path outside the project, or one behind a symbolic link (#safe-write): said as the tool's error, nothing written.
+    if (err instanceof UnsafePathError) return { handled: true, text: JSON.stringify({ error: err.message }) };
+    throw err;
+  }
+}
+
+async function dispatchPurposePortalTool(
+  name: string,
+  args: Record<string, unknown>,
+  ctx: ProjectContext,
+  reloadContext: () => Promise<void>,
+): Promise<{ handled: boolean; text: string }> {
   switch (name) {
     case 'paradigm_purpose_init':
       return handlePurposeInit(args, ctx, reloadContext);
@@ -758,7 +774,7 @@ async function handlePurposeInit(
 
   if (context !== undefined) data.context = context;
 
-  writePurposeFile(filePath, data);
+  writePurposeFile(filePath, data, ctx.rootDir);
   await reloadContext();
 
   return ok({
@@ -859,6 +875,7 @@ async function handleAddComponent(
 
   // v5.38.0: atomic write + read-back verify with WriteEnvelope fields.
   const envelope = await writePurposeFileAndConfirm(
+    ctx.rootDir,
     filePath,
     data,
     (parsed) => {
@@ -949,7 +966,7 @@ async function handleAddAspect(
     ...(enforcement && { enforcement }),
   };
 
-  writePurposeFile(filePath, data);
+  writePurposeFile(filePath, data, ctx.rootDir);
 
   // Verify the aspect persisted (defense against silent no-op)
   const verifyAspects = readPurposeFile(filePath).aspects;
@@ -1000,7 +1017,7 @@ async function handleAddSignal(
     ...(signalData && { data: signalData }),
   };
 
-  writePurposeFile(filePath, fileData);
+  writePurposeFile(filePath, fileData, ctx.rootDir);
 
   // Verify the signal persisted (defense against silent no-op)
   const verifySignals = readPurposeFile(filePath).signals;
@@ -1112,7 +1129,7 @@ async function handleAddFlow(
   flows[bareId] = flowDef;
   data.flows = flows;
 
-  writePurposeFile(filePath, data);
+  writePurposeFile(filePath, data, ctx.rootDir);
 
   // Verify the flow persisted (defense against silent no-op)
   const verifyFlows = normalizeFlowsToRecord(readPurposeFile(filePath).flows);
@@ -1158,7 +1175,7 @@ async function handleAddGate(
     ...(signals && { signals: signals.map(s => ensurePrefix(s, '!')) }),
   };
 
-  writePurposeFile(filePath, data);
+  writePurposeFile(filePath, data, ctx.rootDir);
 
   // Verify the gate persisted (defense against silent no-op)
   const verifyGates = readPurposeFile(filePath).gates;
@@ -1205,7 +1222,7 @@ async function handleAddState(
 
   data.states[bareId] = stateDef as PurposeFile['states'] extends Record<string, infer V> ? V : never;
 
-  writePurposeFile(filePath, data);
+  writePurposeFile(filePath, data, ctx.rootDir);
 
   // Verify the state persisted (defense against silent no-op)
   const verifyStates = readPurposeFile(filePath).states;
@@ -1279,6 +1296,7 @@ async function handleLink(
 
   // v5.38.0: atomic write + read-back verify with WriteEnvelope fields.
   const envelope = await writePurposeFileAndConfirm(
+    ctx.rootDir,
     filePath,
     data,
     (parsed) => {
@@ -1354,6 +1372,7 @@ async function handleRemove(
   // v5.38.0: atomic write + read-back verify. Verify expects the id NOT to
   // appear in the target section after the write.
   const envelope = await writePurposeFileAndConfirm(
+    ctx.rootDir,
     filePath,
     data,
     (parsed) => {

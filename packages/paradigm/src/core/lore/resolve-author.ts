@@ -8,7 +8,7 @@
  * 4. 'unknown' fallback
  */
 
-import { execSync } from 'child_process';
+import { gitRead } from '../../../../paradigm-mcp/src/utils/safe-git.js';
 import * as os from 'os';
 
 /**
@@ -34,7 +34,7 @@ export function resolveAuthor(): string {
 
   // 2. Git config
   try {
-    const gitName = execSync('git config user.name', { encoding: 'utf-8', timeout: 3000 }).trim();
+    const gitName = gitRead(['config', 'user.name'], { encoding: 'utf-8', timeout: 3000 }).trim();
     if (gitName) return sanitizeAuthor(gitName);
   } catch {
     // git not available or not in a repo

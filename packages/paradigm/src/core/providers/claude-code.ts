@@ -29,8 +29,10 @@ export class ClaudeCodeTaskProvider implements AgentProvider {
   readonly name = 'claude-code';
 
   private tasksDir: string;
+  private projectRoot: string;
 
   constructor(rootDir: string = process.cwd()) {
+    this.projectRoot = rootDir;
     this.tasksDir = path.join(rootDir, '.paradigm', 'tasks');
   }
 
@@ -79,7 +81,7 @@ export class ClaudeCodeTaskProvider implements AgentProvider {
     const taskFile = path.join(this.tasksDir, `${taskId}.yaml`);
     // Ensure tasks directory exists
     if (!fs.existsSync(this.tasksDir)) {
-      safeMkdirAt(this.tasksDir);
+      safeMkdirAt(this.tasksDir, { root: this.projectRoot });
     }
 
     // Create task file
@@ -99,7 +101,7 @@ export class ClaudeCodeTaskProvider implements AgentProvider {
       focus: agent.focus,
     };
 
-    writeStateFile(taskFile, yaml.dump(taskContent));
+    writeStateFile(taskFile, yaml.dump(taskContent), { root: this.projectRoot });
 
     yield {
       type: 'text',

@@ -159,7 +159,7 @@ export async function generateNavigator(
 
   // Ensure directory exists
   if (!fs.existsSync(outputDir)) {
-    safeMkdirAt(outputDir);
+    safeMkdirAt(outputDir, { root: rootDir });
   }
 
   writeStateFile(outputPath, yaml.dump(navigatorConfig, {
@@ -167,7 +167,7 @@ export async function generateNavigator(
       lineWidth: 120,
       noRefs: true,
       sortKeys: false,
-    }));
+    }), { root: rootDir });
 
   spinner?.succeed(chalk.green('Navigator generated'));
 

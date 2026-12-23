@@ -106,10 +106,10 @@ export async function agentSyncGlobalCommand(options: AgentSyncGlobalOptions = {
 
     if (exists) {
       // exists && force → overwrite
-      if (!options.dryRun) safeCopyFile(src, dest);
+      if (!options.dryRun) safeCopyFile(src, dest, { fromRoot: path.dirname(src) });
       overwritten.push(name);
     } else {
-      if (!options.dryRun) safeCopyFile(src, dest);
+      if (!options.dryRun) safeCopyFile(src, dest, { fromRoot: path.dirname(src) });
       added.push(name);
     }
   }

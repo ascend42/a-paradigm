@@ -148,7 +148,7 @@ export function recordPrivateLoreEntry(rootDir: string, entry: PrivateLoreEntry,
   assertHomePlacement('user', file, path.resolve(rootDir));
   // The repository's git state names a branch and a commit, nothing private; the home marker is what the guard keys on.
   const stored = { ...entry, home: 'private' as const };
-  writeStateFile(file, yaml.dump(stored, { lineWidth: -1, noRefs: true }), { mode: 0o600 });
+  writeStateFile(file, yaml.dump(stored, { lineWidth: -1, noRefs: true }), { root: rootDir, mode: 0o600 });
   return entry.id;
 }
 

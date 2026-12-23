@@ -1,4 +1,4 @@
-// @keeps no hook script removes, makes, moves, copies or redirects into a path built from the project root or its .paradigm folder, except inside the two helpers that test each segment for a symbolic link
+// @keeps no hook script, source or plugin copy, removes, makes, moves, copies or redirects into a path built from the project root or its .paradigm folder, except inside the two link-testing helpers
 /**
  * The shell half of the raw-write lint (9.0, third review, L8 and THE RULE).
  * A hook runs in whatever folder was opened, and a clone can ship `.paradigm`
@@ -14,12 +14,37 @@
  *
  * Everything else a hook writes is in the machine home, at a path a variable
  * holds (`$PM_MH`, `$PM_SS`, a learn-path answer `_pm_learn_ok` accepted).
+ *
+ * Fourth check: the same scan runs over `plugins/<plugin>/scripts/*.sh` (the
+ * copies people run, and the scripts only a plugin has), and each plugin's
+ * paradigm-resolve.sh must hold the two helpers byte for byte as the source
+ * does. Not seen by this lint: a target held in a variable the script built
+ * itself (the two known ones, cursor-posttooluse.sh and paradigm-common.sh's
+ * session marker block, test `-L` by hand).
  */
 import { describe, expect, it } from 'vitest';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 
 const SCRIPTS = path.resolve(__dirname, '..', 'src', 'commands', 'hooks', 'scripts');
+const PLUGINS = path.resolve(__dirname, '..', '..', '..', 'plugins');
+
+/** Every folder of hook scripts: the source folder and each plugin's `scripts`. */
+function scriptDirs(): Array<{ label: string; dir: string }> {
+  const out = [{ label: 'src/commands/hooks/scripts', dir: SCRIPTS }];
+  for (const plugin of fs.readdirSync(PLUGINS).sort()) {
+    const dir = path.join(PLUGINS, plugin, 'scripts');
+    if (fs.existsSync(dir)) out.push({ label: `plugins/${plugin}/scripts`, dir });
+  }
+  return out;
+}
+
+/** The text of a helper function, from its `name() {` line to its closing brace. */
+function helperBody(script: string, name: string): string | null {
+  const at = script.indexOf(`${name}() {`);
+  if (at < 0) return null;
+  return script.slice(at, script.indexOf('\n}\n', at) + 3);
+}
 const HELPERS = ['_pm_rm_markers', '_pm_touch_marker'];
 const PROJECT = String.raw`(?:\.paradigm/|\$\{?(?:ROOT|PM_ROOT|CWD|CLAUDE_PROJECT_DIR|PWD)\b)`;
 const WORD = String.raw`(?:"[^"]*"|'[^']*'|[^\s;|&)]+)`;
@@ -73,12 +98,29 @@ describe('hook scripts: writes under the project', () => {
     expect(projectWrites('_pm_rm_markers() {\n  rm -f ".paradigm/$_pm_rmn" 2>/dev/null\n}\nrm -f ".paradigm/x"')).toEqual([{ line: 4, text: 'rm -f ".paradigm/x"' }]);
   });
 
-  it('no hook script writes under the project outside the two helpers', () => {
+  it('no hook script, in the source folder or in a plugin, writes under the project outside the two helpers', () => {
     const found: string[] = [];
-    for (const name of fs.readdirSync(SCRIPTS).filter((n) => n.endsWith('.sh')).sort()) {
-      for (const hit of projectWrites(fs.readFileSync(path.join(SCRIPTS, name), 'utf8'))) found.push(`${name}:${hit.line}: ${hit.text}`);
+    const dirs = scriptDirs();
+    expect(dirs.map((d) => d.label)).toEqual(expect.arrayContaining(['src/commands/hooks/scripts', 'plugins/paradigm/scripts', 'plugins/paradigm-cursor/scripts']));
+    for (const { label, dir } of dirs) {
+      for (const name of fs.readdirSync(dir).filter((n) => n.endsWith('.sh')).sort()) {
+        for (const hit of projectWrites(fs.readFileSync(path.join(dir, name), 'utf8'))) found.push(`${label}/${name}:${hit.line}: ${hit.text}`);
+      }
     }
     expect(found).toEqual([]);
+  });
+
+  it('each plugin copy of paradigm-resolve.sh holds the two helpers exactly as the source does', () => {
+    const source = fs.readFileSync(path.join(SCRIPTS, 'paradigm-resolve.sh'), 'utf8');
+    for (const { label, dir } of scriptDirs().slice(1)) {
+      const file = path.join(dir, 'paradigm-resolve.sh');
+      expect(fs.existsSync(file), `${label}/paradigm-resolve.sh`).toBe(true);
+      const copy = fs.readFileSync(file, 'utf8');
+      for (const h of HELPERS) {
+        expect(helperBody(source, h), h).not.toBeNull();
+        expect(helperBody(copy, h), `${label}: ${h}`).toBe(helperBody(source, h));
+      }
+    }
   });
 
   it('the helpers exist, test .paradigm for a link first, and take single-segment names only', () => {

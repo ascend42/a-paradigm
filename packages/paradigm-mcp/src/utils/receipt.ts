@@ -978,7 +978,7 @@ function queuePending(root: string, sessionId: string, lines: string[], opts: Pa
   const safe = lines.filter((l) => PENDING_LINE.test(l));
   if (safe.length === 0 || !sessionId) return safe;
   try {
-    appendStateFile(path.join(ensureSessionStateDir(root, sessionId, opts), 'pending'), safe.join('\n') + '\n');
+    appendStateFile(path.join(ensureSessionStateDir(root, sessionId, opts), 'pending'), safe.join('\n') + '\n', { root: root });
   } catch (err) {
     log.component('#receipt-ingest').warn('Could not queue lines for the coordinator', { error: (err as Error).message });
   }
@@ -995,8 +995,8 @@ function creditDelegation(root: string, input: IngestInput, run: string, timesta
   try {
     const payload = { timestamp, type: 'orchestrated', verdicts: 1, source: 'delegation', subagent: input.agentType, receipt: run, ...(input.sessionId ? { session: input.sessionId } : {}) };
     const file = input.sessionId ? sessionStateFile(root, input.sessionId, 'orchestrated', opts) : sharedOrchestratedFile(root, opts);
-    safeMkdirAt(path.dirname(file), { mode: 0o700 });
-    writeStateFile(file, JSON.stringify(payload) + '\n');
+    safeMkdirAt(path.dirname(file), { root: root, mode: 0o700 });
+    writeStateFile(file, JSON.stringify(payload) + '\n', { root: root });
   } catch (err) {
     log.component('#receipt-ingest').warn('Could not write the delegation credit', { error: (err as Error).message });
   }
@@ -1021,10 +1021,10 @@ function readOpenBlockers(root: string, sessionId: string, opts: PathForOptions 
 function writeOpenBlockers(root: string, sessionId: string, lines: string[], opts: PathForOptions = {}): void {
   try {
     const file = blockersFile(root, sessionId, opts);
-    if (lines.length === 0) removeStateFile(file);
+    if (lines.length === 0) removeStateFile(file, { root: root });
     else {
-      safeMkdirAt(path.dirname(file), { mode: 0o700 });
-      writeStateFile(file, lines.join('\n') + '\n');
+      safeMkdirAt(path.dirname(file), { root: root, mode: 0o700 });
+      writeStateFile(file, lines.join('\n') + '\n', { root: root });
     }
   } catch (err) {
     log.component('#receipt-ingest').warn('Could not write the open blockers of the session', { error: (err as Error).message });
@@ -1082,7 +1082,7 @@ export function ingestReceipt(rootDir: string, input: IngestInput, opts: IngestO
     if (!asyncMark) return false;
     try {
       if (!fs.existsSync(asyncMark)) return false;
-      removeStateFile(asyncMark);
+      removeStateFile(asyncMark, { root: rootDir });
       return true;
     } catch {
       return false;
@@ -1209,7 +1209,7 @@ export function ingestReceipt(rootDir: string, input: IngestInput, opts: IngestO
       const of = (r: NoteStatus): number => noteRows.filter((n) => n.delivered !== false && n.result === r).length;
       row.notes = { delivered: noteLog.delivered.map((d) => d.id), applied: of('applied'), na: of('na'), unreported: of('unreported') };
       try {
-        appendStateFile(noteRunLog(root, input.sessionId, input.agentId, opts), 'ingested\n');
+        appendStateFile(noteRunLog(root, input.sessionId, input.agentId, opts), 'ingested\n', { root: rootDir });
       } catch (err) {
         log.component('#receipt-ingest').warn('Could not mark the note delivery log as ingested', { error: (err as Error).message });
       }

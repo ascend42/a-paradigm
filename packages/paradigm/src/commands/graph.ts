@@ -193,9 +193,9 @@ export async function graphGenerateCommand(
     const json = JSON.stringify(state, null, 2);
 
     const graphsDir = pathMod.join(projectDir, GRAPHS_DIR);
-    if (!fs.existsSync(graphsDir)) safeMkdirAt(graphsDir);
+    if (!fs.existsSync(graphsDir)) safeMkdirAt(graphsDir, { root: projectDir });
     const outPath = pathMod.join(graphsDir, `${slug}.graph.json`);
-    writeStateFile(outPath, json);
+    writeStateFile(outPath, json, { root: projectDir });
 
     success(`Graph saved to ${outPath}`);
     dim(`${state.nodes.length} nodes, ${state.edges.length} edges, ${(json.length / 1024).toFixed(1)} KB`);

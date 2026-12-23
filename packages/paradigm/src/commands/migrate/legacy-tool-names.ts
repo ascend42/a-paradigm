@@ -148,10 +148,10 @@ export function migrateLegacyToolNames(rootDir: string, opts: { dryRun?: boolean
   for (const c of changes) {
     const src = path.join(rootDir, c.file);
     const dest = path.join(backupDir, c.file);
-    safeMkdirAt(path.dirname(dest));
-    safeCopyFile(src, dest);
+    safeMkdirAt(path.dirname(dest), { root: rootDir });
+    safeCopyFile(src, dest, { root: rootDir });
   }
-  for (const c of changes) writeStateFile(path.join(rootDir, c.file), c.next);
+  for (const c of changes) writeStateFile(path.join(rootDir, c.file), c.next, { root: rootDir });
   return { changes, backupDir: path.relative(rootDir, backupDir).split(path.sep).join('/'), dryRun: false };
 }
 

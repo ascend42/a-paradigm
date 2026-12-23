@@ -41,8 +41,8 @@ export async function eventEmitCommand(options: EventEmitOptions) {
   };
 
   try {
-    safeMkdirAt(eventsDir);
-    appendStateFile(streamFile, JSON.stringify(event) + '\n');
+    safeMkdirAt(eventsDir, { root: cwd });
+    appendStateFile(streamFile, JSON.stringify(event) + '\n', { root: cwd });
   } catch {
     // Fire-and-forget — failure is non-fatal for hooks
   }

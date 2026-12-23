@@ -96,7 +96,7 @@ export function sessionStateFile(rootDir: string, sessionId: string, name: strin
 /** Create the session's folder (owner-only) and return it. Throws when it cannot be made. */
 export function ensureSessionStateDir(rootDir: string, sessionId: string, opts: PathForOptions = {}): string {
   const dir = sessionStateDir(rootDir, sessionId, opts);
-  safeMkdirAt(dir, { mode: 0o700 });
+  safeMkdirAt(dir, { root: rootDir, mode: 0o700 });
   return dir;
 }
 
@@ -125,7 +125,7 @@ export function sweepSessionState(rootDir: string, opts: PathForOptions & { now?
     } catch { /* never swept */ }
     let names: string[];
     try { names = fs.readdirSync(base); } catch { return 0; }
-    writeStateFile(mark, '');
+    writeStateFile(mark, '', { root: rootDir });
     for (const name of names.slice(0, 5000)) {
       if (!ID.test(name)) continue;
       const dir = path.join(base, name);
@@ -135,7 +135,7 @@ export function sweepSessionState(rootDir: string, opts: PathForOptions & { now?
         // a folder's mtime moves when a file is added or removed; look at the files too
         const newest = Math.max(st.mtimeMs, ...fs.readdirSync(dir).slice(0, 500).map((f) => { try { return fs.lstatSync(path.join(dir, f)).mtimeMs; } catch { return 0; } }));
         if (now - newest < SWEEP_DAYS * 24 * 3600 * 1000) continue;
-        safeRemoveDir(dir);
+        safeRemoveDir(dir, { root: rootDir });
         removed++;
       } catch { /* next */ }
     }

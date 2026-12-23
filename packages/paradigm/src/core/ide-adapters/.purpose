@@ -10,6 +10,8 @@ components:
     type: utility
     path: index.ts
     traps:
+      - 'Every instruction, rule and MCP config file is written with planWrite (atomicWriteAt with the project root) after `refusal`: a CLAUDE.md, AGENTS.md, .windsurfrules, .cursor/rules, .github/..., .mcp.json or .cursor/mcp.json that is, or sits behind, a symbolic link is left and named in plan.refused (migrate lists it under files left), and the other targets are still written. A linked target is checked BEFORE it is read, so it is never merged from. No fs.writeFileSync, mkdirSync, unlinkSync or renameSync here: paradigm_migrate apply reaches this file.'
+      - 'resolveSyncTargets counts a target as present by lstat, so a dangling link at CLAUDE.md is a target that is then left and reported, not silently skipped.'
       - 'A generated line that is retired goes into legacy-generated-lines.ts, or an old instruction file is treated as hand-edited and backed up for nothing.'
     checks:
       - 'cd packages/paradigm && npx vitest run src/core/ide-adapters src/commands/migrate'

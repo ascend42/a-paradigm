@@ -14,6 +14,8 @@
  * exactly one place (university-core) and are never redefined here.
  */
 
+// The core writes through an injected writer: wire the safe one before any save reaches it.
+import '../../../../paradigm-mcp/src/utils/university-core-writer.js';
 import {
   resolveContentBase as coreResolveContentBase,
   countPackEntries as coreCountPackEntries,

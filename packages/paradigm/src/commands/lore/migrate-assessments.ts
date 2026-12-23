@@ -103,7 +103,7 @@ export async function loreMigrateAssessmentsCommand(options: Record<string, unkn
         } else {
           await recordLore(rootDir, entry);
           // Rename original to .migrated
-          safeRename(filePath, filePath.replace('.yaml', '.migrated'));
+          safeRename(filePath, filePath.replace('.yaml', '.migrated'), { root: rootDir });
           console.log(chalk.green(`  Migrated: ${assessment.id} → ${entry.id} (arc:${assessment.arc_id})`));
         }
 

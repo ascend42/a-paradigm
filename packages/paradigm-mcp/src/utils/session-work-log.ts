@@ -103,7 +103,7 @@ export function appendSessionWorkEntry(rootDir: string, entry: SessionWorkEntry)
     }
 
     const line = JSON.stringify(entry) + '\n';
-    appendStateFile(filePath, line);
+    appendStateFile(filePath, line, { root: rootDir });
   } catch {
     // Non-fatal — work log is advisory
   }
@@ -118,7 +118,7 @@ export function clearSessionWorkLog(rootDir: string): void {
   try {
     const filePath = path.join(breadcrumbBase(rootDir), SESSION_LOG_FILE);
     if (fs.existsSync(filePath)) {
-      writeStateFile(filePath, '');
+      writeStateFile(filePath, '', { root: rootDir });
     }
   } catch {
     // Non-fatal
@@ -146,7 +146,7 @@ export function recordActivityMetric(rootDir: string, metric: Omit<ActivityMetri
     };
 
     const line = JSON.stringify(entry) + '\n';
-    appendStateFile(filePath, line);
+    appendStateFile(filePath, line, { root: rootDir });
   } catch {
     // Non-fatal — metrics are advisory
   }
@@ -221,7 +221,7 @@ export function clearActivityMetrics(rootDir: string): void {
   try {
     const filePath = path.join(rootDir, SESSION_METRICS_FILE);
     if (fs.existsSync(filePath)) {
-      writeStateFile(filePath, '');
+      writeStateFile(filePath, '', { root: rootDir });
     }
   } catch {
     // Non-fatal

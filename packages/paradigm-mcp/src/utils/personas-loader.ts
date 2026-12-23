@@ -111,7 +111,7 @@ export async function createPersona(
   },
 ): Promise<string> {
   const personasDir = path.join(rootDir, PERSONAS_ROOT);
-  safeMkdirAt(personasDir);
+  safeMkdirAt(personasDir, { root: rootDir });
 
   const filePath = path.join(personasDir, `${data.id}.persona`);
   if (fs.existsSync(filePath)) {
@@ -133,7 +133,7 @@ export async function createPersona(
     updated: now,
   };
 
-  writeStateFile(filePath, yaml.dump(persona, { indent: 2, lineWidth: 120, noRefs: true, sortKeys: false }));
+  writeStateFile(filePath, yaml.dump(persona, { indent: 2, lineWidth: 120, noRefs: true, sortKeys: false }), { root: rootDir });
   await rebuildPersonaIndex(rootDir);
   return data.id;
 }
@@ -156,7 +156,7 @@ export async function updatePersona(
     updated: new Date().toISOString(),
   };
 
-  writeStateFile(filePath, yaml.dump(updated, { indent: 2, lineWidth: 120, noRefs: true, sortKeys: false }));
+  writeStateFile(filePath, yaml.dump(updated, { indent: 2, lineWidth: 120, noRefs: true, sortKeys: false }), { root: rootDir });
   await rebuildPersonaIndex(rootDir);
   return true;
 }
@@ -182,7 +182,7 @@ export async function deletePersona(rootDir: string, id: string): Promise<{ dele
     }
   }
 
-  removeStateFile(filePath);
+  removeStateFile(filePath, { root: rootDir });
   await rebuildPersonaIndex(rootDir);
   return { deleted: true, warnings };
 }
@@ -502,7 +502,7 @@ async function detectSpawnCycle(rootDir: string, startId: string): Promise<strin
 
 export async function rebuildPersonaIndex(rootDir: string): Promise<PersonaIndex> {
   const personasDir = path.join(rootDir, PERSONAS_ROOT);
-  safeMkdirAt(personasDir);
+  safeMkdirAt(personasDir, { root: rootDir });
 
   const personas = await loadPersonas(rootDir);
 

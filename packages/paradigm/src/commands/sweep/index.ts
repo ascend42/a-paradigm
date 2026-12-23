@@ -244,7 +244,7 @@ function checkOrphanedSymbols(
             // Only add marker if not already present
             if (!content.includes(`# orphan-detected:`) || !content.includes(symbol)) {
               content += `\n# orphan-detected: ${todayISO()} — ${symbol} has 0 cross-references\n`;
-              writeStateFile(purposePath, content);
+              writeStateFile(purposePath, content, { root: _rootDir });
               fixedCount++;
               results.push({
                 check: 'orphaned-symbols', category: 'orphaned', status: 'fixed',
@@ -324,7 +324,7 @@ function checkStalePurpose(
           let content = fs.readFileSync(pf, 'utf8');
           if (!content.includes('# stale-since:')) {
             content += `\n# stale-since: ${todayISO()} — code in ${newestCodeFile} is ${staleDays} days newer\n`;
-            writeStateFile(pf, content);
+            writeStateFile(pf, content, { root: rootDir });
             results.push({
               check: 'stale-purpose', category: 'stale', status: 'fixed',
               file: relPath,
@@ -435,7 +435,7 @@ async function checkPhantomGates(
             }
           }
 
-          writeStateFile(portalPath, yaml.dump(freshPortal, { lineWidth: -1, noRefs: true }));
+          writeStateFile(portalPath, yaml.dump(freshPortal, { lineWidth: -1, noRefs: true }), { root: rootDir });
           results.push({
             check: 'phantom-gates', category: 'phantom', status: 'fixed',
             symbol, file: 'portal.yaml',
@@ -521,7 +521,7 @@ async function checkDeadSignals(
             let content = fs.readFileSync(purposePath, 'utf8');
             if (!content.includes(`# dead-signal: ${symbol}`)) {
               content += `\n# dead-signal: ${symbol} — no handler/listener found (${todayISO()})\n`;
-              writeStateFile(purposePath, content);
+              writeStateFile(purposePath, content, { root: rootDir });
               results.push({
                 check: 'dead-signals', category: 'dead', status: 'fixed',
                 symbol, file: purposePath,
@@ -588,7 +588,7 @@ function checkBrokenFlows(
               let content = fs.readFileSync(purposePath, 'utf8');
               if (!content.includes(`# broken: ${step.symbol}`)) {
                 content += `\n# broken: ${step.symbol} not found — ${flowId} step ${step.id} (${todayISO()})\n`;
-                writeStateFile(purposePath, content);
+                writeStateFile(purposePath, content, { root: rootDir });
                 results.push({
                   check: 'broken-flows', category: 'broken', status: 'fixed',
                   symbol: step.symbol, file: flow.definedIn,
@@ -708,7 +708,7 @@ function checkLoreRot(
             if (!tags.includes('stale')) {
               const updatedTags = [...tags, 'stale'];
               entry.tags = updatedTags;
-              writeStateFile(filePath, yaml.dump(entry, { lineWidth: -1, noRefs: true }));
+              writeStateFile(filePath, yaml.dump(entry, { lineWidth: -1, noRefs: true }), { root: rootDir });
               results.push({
                 check: 'lore-rot', category: 'lore-rot', status: 'fixed',
                 symbol: entryId, file: filePath,
@@ -831,7 +831,7 @@ function checkTagOrphans(
             }
           }
           if (removed) {
-            writeStateFile(tagsPath, yaml.dump(freshData, { lineWidth: -1, noRefs: true }));
+            writeStateFile(tagsPath, yaml.dump(freshData, { lineWidth: -1, noRefs: true }), { root: rootDir });
             results.push({
               check: 'tag-orphans', category: 'tag-orphan', status: 'fixed',
               symbol: tag, file: 'tags.yaml',
@@ -1000,7 +1000,7 @@ function checkCoverageDecay(
               `  tags: []`,
               ``,
             ].join('\n');
-            writeStateFile(purposePath, skeleton);
+            writeStateFile(purposePath, skeleton, { root: rootDir });
             generatedCount++;
           } catch {
             // skip directories we can't write to

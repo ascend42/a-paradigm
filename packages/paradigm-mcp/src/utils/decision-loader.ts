@@ -52,6 +52,8 @@ export function recordDecision(
       full = stampProvenance({ id, timestamp: now.toISOString(), ...entry }, 'decision');
       return yaml.dump(full, { lineWidth: 120, noRefs: true });
     },
+    '.yaml',
+    rootDir,
   );
 
   return full;
@@ -86,7 +88,7 @@ export function updateDecision(
 
   const dir = path.join(rootDir, DECISIONS_DIR);
   const filePath = path.join(dir, `${id}.yaml`);
-  writeStateFile(filePath, yaml.dump(updated, { lineWidth: 120, noRefs: true }));
+  writeStateFile(filePath, yaml.dump(updated, { lineWidth: 120, noRefs: true }), { root: rootDir });
 
   return updated;
 }
@@ -160,9 +162,9 @@ export function writeCompanionLoreEntry(rootDir: string, decisionId: string): st
     }, 'lore');
 
     const loreEntriesDir = path.join(rootDir, LORE_DIR, 'entries', today);
-    safeMkdirAt(loreEntriesDir);
+    safeMkdirAt(loreEntriesDir, { root: rootDir });
     const filePath = path.join(loreEntriesDir, `${loreId}.lore`);
-    writeStateFile(filePath, yaml.dump(loreEntry, { lineWidth: 120, noRefs: true }));
+    writeStateFile(filePath, yaml.dump(loreEntry, { lineWidth: 120, noRefs: true }), { root: rootDir });
 
     return loreId;
   } catch (err) {

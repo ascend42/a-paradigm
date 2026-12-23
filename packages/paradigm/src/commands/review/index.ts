@@ -16,9 +16,10 @@
  */
 
 import * as fs from 'fs';
+import { gitRead } from '../../../../paradigm-mcp/src/utils/safe-git.js';
 import * as path from 'path';
 import chalk from 'chalk';
-import { execSync, execFileSync } from 'child_process';
+import { execFileSync } from 'child_process';
 import * as yaml from 'js-yaml';
 import {
   aggregateFromDirectory,
@@ -95,13 +96,13 @@ export async function reviewCommand(options: ReviewOptions = {}) {
       filesModified = prFiles.split('\n').filter(Boolean);
     } else {
       // Staged + unstaged changes mode
-      const staged = execSync('git diff --cached --name-only', {
+      const staged = gitRead(['diff', '--cached', '--name-only'], {
         cwd,
         encoding: 'utf8',
         timeout: 5000,
       }).trim();
 
-      const unstaged = execSync('git diff --name-only', {
+      const unstaged = gitRead(['diff', '--name-only'], {
         cwd,
         encoding: 'utf8',
         timeout: 5000,

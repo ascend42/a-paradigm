@@ -13,8 +13,8 @@
  * Never throws; git runs through execFileSync with no shell.
  */
 import * as fs from 'fs';
+import { gitRead } from '../../../../paradigm-mcp/src/utils/safe-git.js';
 import * as path from 'path';
-import { execFileSync } from 'child_process';
 import { gitHookState, gitHookVersion, HISTORY_FREE_POST_COMMIT_VERSION } from '../hooks/git-hook-state.js';
 import { hasHistoryGitattributes } from '../../core/session-markers-gitignore.js';
 
@@ -29,7 +29,7 @@ export const HISTORY_MIGRATION_FIX = 'paradigm sync && paradigm hooks install (t
 
 function git(rootDir: string, args: string[]): string | null {
   try {
-    return execFileSync('git', ['--no-optional-locks', ...args], { cwd: rootDir, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], shell: false, timeout: 5000 });
+    return gitRead(['--no-optional-locks', ...args], { cwd: rootDir, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], shell: false, timeout: 5000 });
   } catch {
     return null;
   }

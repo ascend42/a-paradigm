@@ -299,7 +299,7 @@ export function checkWrite(
  * truncation until the file is confirmed to be a regular file with one link),
  * then replace its content.
  */
-export function writeChecked(real: string, content: string): void {
+export function writeChecked(real: string, content: string, root: string): void {
   // The open, the one-link test and the truncation live with the other writers (#safe-write).
-  replaceRegularFile(real, content);
+  replaceRegularFile(real, content, { root });
 }

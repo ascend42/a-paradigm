@@ -7,6 +7,7 @@
  */
 
 import * as fs from 'fs';
+import { gitRead } from '../utils/safe-git.js';
 import * as path from 'path';
 import {
   searchSymbols,
@@ -25,7 +26,6 @@ import {
 } from '../utils/habits-loader.js';
 import { getComplianceRate } from '../utils/practice-store.js';
 import { getSessionTracker } from '../utils/session-tracker.js';
-import { execSync } from 'child_process';
 import { narrateAllGaps, type CheckResult as GapCheckResult } from '../utils/gap-narrator.js';
 import { extractDeclaredGateNames } from '../utils/compliance-checker.js';
 import { portalRoutes } from '../utils/portal-routes.js';
@@ -529,7 +529,7 @@ export function runPostflightCheck(
 
     let gitClean: boolean | undefined;
     try {
-      const gitStatus = execSync('git status --porcelain', {
+      const gitStatus = gitRead(['status', '--porcelain'], {
         cwd: ctx.rootDir,
         encoding: 'utf8',
         timeout: 5000,

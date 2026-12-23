@@ -250,7 +250,7 @@ export async function threadSaveCommand(message: string, targetPath?: string, op
 
   // Ensure .paradigm directory exists
   if (!fs.existsSync(paradigmDir)) {
-    safeMkdirAt(paradigmDir);
+    safeMkdirAt(paradigmDir, { root: cwd });
   }
 
   // Load existing thread or create new
@@ -275,7 +275,7 @@ export async function threadSaveCommand(message: string, targetPath?: string, op
 
   // Generate and save
   const newContent = generateThread(data);
-  writeStateFile(threadPath, newContent);
+  writeStateFile(threadPath, newContent, { root: cwd });
 
   if (!options.quiet) {
     console.log(chalk.green(`\n✓ Thread updated: ${message}\n`));
@@ -293,7 +293,7 @@ export async function threadTodoCommand(task: string, targetPath?: string, optio
 
   // Ensure .paradigm directory exists
   if (!fs.existsSync(paradigmDir)) {
-    safeMkdirAt(paradigmDir);
+    safeMkdirAt(paradigmDir, { root: cwd });
   }
 
   // Load existing thread or create new
@@ -324,7 +324,7 @@ export async function threadTodoCommand(task: string, targetPath?: string, optio
 
   // Generate and save
   const newContent = generateThread(data);
-  writeStateFile(threadPath, newContent);
+  writeStateFile(threadPath, newContent, { root: cwd });
 
   if (!options.quiet) {
     console.log(chalk.yellow(`\n□ Loose end added: ${task}\n`));
@@ -342,7 +342,7 @@ export async function threadNoteCommand(note: string, targetPath?: string, optio
 
   // Ensure .paradigm directory exists
   if (!fs.existsSync(paradigmDir)) {
-    safeMkdirAt(paradigmDir);
+    safeMkdirAt(paradigmDir, { root: cwd });
   }
 
   // Load existing thread or create new
@@ -362,7 +362,7 @@ export async function threadNoteCommand(note: string, targetPath?: string, optio
 
   // Generate and save
   const newContent = generateThread(data);
-  writeStateFile(threadPath, newContent);
+  writeStateFile(threadPath, newContent, { root: cwd });
 
   if (!options.quiet) {
     console.log(chalk.cyan(`\n📌 Breadcrumb added: ${note}\n`));
@@ -385,7 +385,7 @@ export async function threadClearCommand(targetPath?: string, options: ThreadOpt
       breadcrumbs: [],
     };
     const newContent = generateThread(data);
-    writeStateFile(threadPath, newContent);
+    writeStateFile(threadPath, newContent, { root: cwd });
 
     if (!options.quiet) {
       console.log(chalk.green('\n✓ Thread cleared.\n'));

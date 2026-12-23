@@ -13,7 +13,7 @@
  * Certification is GLOBAL (founder resolution); `project` is recorded.
  */
 
-import { execSync } from 'child_process';
+import { gitRead } from '../../../../paradigm-mcp/src/utils/safe-git.js';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
@@ -32,7 +32,7 @@ import {
   loadSkillCertLedger,
   appendGlobalSkillCertRow,
   isValidSkillId,
-  type ToolLike,
+  type ToolLike, skillRootFor,
 } from '../../../../paradigm-mcp/src/utils/skill-loader.js';
 import type { SkillFile } from '../../../../paradigm-mcp/src/types/skills.js';
 import { loadScenarios, type Scenario } from '../../../../paradigm-mcp/src/utils/scenario-loader.js';
@@ -90,7 +90,7 @@ export function previewSkillScripts(skill: SkillFile, maxLines = 20): SkillScrip
 /** Founder identity = git user.name (falls back to the OS username). */
 export function founderName(): string {
   try {
-    const name = execSync('git config user.name', { encoding: 'utf-8', timeout: 3000 }).trim();
+    const name = gitRead(['config', 'user.name'], { encoding: 'utf-8', timeout: 3000 }).trim();
     if (name) return name;
   } catch {
     // git missing / unconfigured
@@ -185,7 +185,7 @@ export async function skillCertifyCommand(
   }
 
   const certified = applyCertification(skill, final.certification);
-  const file = writeSkill(certified);
+  const file = writeSkill(certified, skillRootFor(certified, process.cwd()));
   const row = buildSkillCertRow(certified, final.certification);
   // Both ledgers: project classroom certs + the global skill ledger that
   // isCertificationValid cross-checks from any project.

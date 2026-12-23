@@ -19,7 +19,7 @@
  *     which §1.4 accepts.
  *   - `normalizeSections` — REIMPLEMENTED with the original body verbatim
  *     (§1.5 Option B), backed by the copied `pack-schema.ts` (zod only).
- *   - `discoverPacks` + npm-pointer scan + cache — MOVED nearly verbatim
+ *   - `discoverPacks` + npm-pointer scan — MOVED nearly verbatim
  *     (they only use fs/path + loadPackManifest).
  *   - `resolveEntryAddress` — MOVED verbatim (pure string logic).
  *   - `PackLoadError` — MOVED verbatim.
@@ -27,8 +27,8 @@
  * Security contract preserved:
  *   - Manifest-parse failures surface as classifier-only errors — never leaks
  *     file contents, pack internals, or fs paths beyond caller-supplied dirs.
- *   - Discovery cache at `.paradigm/cache/packs.json` keyed by node_modules
- *     mtime so `npm install` invalidates it.
+ *   - No discovery cache: nothing is written under the project, and a
+ *     `.paradigm/cache/packs.json` a repository ships is never read.
  *   - Direct deps only; does NOT walk transitive deps.
  */
 
@@ -50,7 +50,6 @@ import { getUniversityCoreLogger } from './logger.js';
 
 const FIRST_PARTY_PACKAGE_NAME = '@a-company/university';
 const LOCAL_UNIVERSITY_DIR = '.paradigm/university';
-const CACHE_REL_PATH = '.paradigm/cache/packs.json';
 
 /**
  * Error classes emitted by pack-discovery. Classifier strings only — never file
@@ -283,30 +282,16 @@ export function safeLoadPackId(packRoot: string): string | null {
 // Discovery
 // ─────────────────────────────────────────────────────────────
 
-interface PackCacheFile {
-  version: 1;
-  node_modules_mtime_ms?: number;
-  local_university_mtime_ms?: number;
-  packs: Array<{
-    manifest: PackManifest;
-    rootDir: string;
-    source: PackLocation['source'];
-    parentPackId?: string;
-  }>;
-}
-
 /**
  * Discover packs from three sources. Returns merged list in precedence
  * order (first-party → npm → local). Caller may apply id-collision policy;
  * this function does NOT dedupe by id (that's a resolution concern).
  */
 export function discoverPacks(projectRoot: string): PackLocation[] {
-  // Try cache fast path. skillDirs are never cached — they are re-resolved
-  // (and re-validated against the filesystem) on every discovery.
-  const cached = tryReadCache(projectRoot);
-  if (cached) {
-    return cached.map(withSkillDirs);
-  }
+  // No cache (9.0, fourth security check N1): discovery reads the folders every
+  // time. It measured 8 ms cold and under 1 ms warm on the Paradigm repository,
+  // and the cache it replaced was a file under the project that a clone could
+  // ship (its `rootDir` values directed discovery) or replace with a link.
   return discoverPacksUncached(projectRoot).map(withSkillDirs);
 }
 
@@ -507,9 +492,6 @@ function discoverPacksUncached(projectRoot: string): PackLocation[] {
     }
   }
 
-  // Persist cache (best-effort — cache failures never block discovery)
-  tryWriteCache(projectRoot, packs);
-
   return packs;
 }
 
@@ -660,83 +642,4 @@ export function resolveEntryAddress(address: string, context: AddressContext): R
   }
 
   return { packId: context.activePack, entryId };
-}
-
-// ─────────────────────────────────────────────────────────────
-// Cache
-// ─────────────────────────────────────────────────────────────
-
-function getNodeModulesMtimeMs(projectRoot: string): number | undefined {
-  try {
-    const s = fs.statSync(path.join(projectRoot, 'node_modules'));
-    return s.mtime.getTime();
-  } catch {
-    return undefined;
-  }
-}
-
-function getLocalUniversityMtimeMs(projectRoot: string): number | undefined {
-  try {
-    const s = fs.statSync(path.join(projectRoot, LOCAL_UNIVERSITY_DIR));
-    return s.mtime.getTime();
-  } catch {
-    return undefined;
-  }
-}
-
-/**
- * TD-2026-10-27-833 (Aegis H2): when the Paradigm MCP runs staged for a Gnomon local session
- * (PARADIGM_GNOMON_STAGED=1) the discovery cache is neither read nor written: a read op must not write into the
- * repo's .paradigm/, and a cache a model planted there must not steer discovery.
- */
-const stagedNoCache = (): boolean => process.env.PARADIGM_GNOMON_STAGED === '1';
-
-function tryReadCache(projectRoot: string): PackLocation[] | null {
-  if (stagedNoCache()) return null;
-  const cachePath = path.join(projectRoot, CACHE_REL_PATH);
-  if (!fs.existsSync(cachePath)) return null;
-
-  let cached: PackCacheFile;
-  try {
-    cached = JSON.parse(fs.readFileSync(cachePath, 'utf8'));
-  } catch {
-    return null;
-  }
-
-  if (cached.version !== 1 || !Array.isArray(cached.packs)) return null;
-
-  // Compare mtime keys — if either changed, invalidate
-  const nmMtime = getNodeModulesMtimeMs(projectRoot);
-  const luMtime = getLocalUniversityMtimeMs(projectRoot);
-  if (cached.node_modules_mtime_ms !== nmMtime) return null;
-  if (cached.local_university_mtime_ms !== luMtime) return null;
-
-  return cached.packs.map(p => ({
-    manifest: p.manifest,
-    rootDir: p.rootDir,
-    source: p.source,
-    ...(p.parentPackId ? { parentPackId: p.parentPackId } : {}),
-  }));
-}
-
-function tryWriteCache(projectRoot: string, packs: PackLocation[]): void {
-  if (stagedNoCache()) return;
-  const cachePath = path.join(projectRoot, CACHE_REL_PATH);
-  try {
-    fs.mkdirSync(path.dirname(cachePath), { recursive: true });
-    const body: PackCacheFile = {
-      version: 1,
-      node_modules_mtime_ms: getNodeModulesMtimeMs(projectRoot),
-      local_university_mtime_ms: getLocalUniversityMtimeMs(projectRoot),
-      packs: packs.map(p => ({
-        manifest: p.manifest,
-        rootDir: p.rootDir,
-        source: p.source,
-        ...(p.parentPackId ? { parentPackId: p.parentPackId } : {}),
-      })),
-    };
-    fs.writeFileSync(cachePath, JSON.stringify(body, null, 2), 'utf8');
-  } catch {
-    // cache is best-effort — never block discovery on cache failure
-  }
 }

@@ -79,9 +79,9 @@ export function isAgentActive(agentId: string, rootDir: string): boolean {
 export function saveProjectRoster(rootDir: string, active: string[]): void {
   const rosterPath = path.join(rootDir, ROSTER_FILE);
   const dir = path.dirname(rosterPath);
-  if (!fs.existsSync(dir)) safeMkdirAt(dir);
+  if (!fs.existsSync(dir)) safeMkdirAt(dir, { root: rootDir });
   const data = { version: '1.0', active: active.sort() };
-  writeStateFile(rosterPath, yaml.dump(data, { lineWidth: -1, noRefs: true }));
+  writeStateFile(rosterPath, yaml.dump(data, { lineWidth: -1, noRefs: true }), { root: rootDir });
 }
 
 /**
@@ -316,7 +316,7 @@ export function saveAgentProfile(
     : path.join(rootDir || process.cwd(), PROJECT_AGENTS_DIR);
 
   if (!fs.existsSync(dir)) {
-    safeMkdirAt(dir);
+    safeMkdirAt(dir, { root: rootDir });
   }
 
   const filePath = path.join(dir, `${agentId}${AGENT_EXT}`);
@@ -334,7 +334,7 @@ export function saveAgentProfile(
     sortKeys: false,
   });
 
-  writeStateFile(filePath, content);
+  writeStateFile(filePath, content, { root: rootDir });
   return filePath;
 }
 

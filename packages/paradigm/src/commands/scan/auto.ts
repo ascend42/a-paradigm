@@ -667,9 +667,9 @@ export async function autoScanCommand(targetPath: string | undefined, options: A
   for (const g of generated) {
     const dir = path.dirname(g.path);
     if (!fs.existsSync(dir)) {
-      safeMkdirAt(dir);
+      safeMkdirAt(dir, { root: rootDir });
     }
-    writeStateFile(g.path, g.content);
+    writeStateFile(g.path, g.content, { root: rootDir });
   }
   
   spinner.succeed(chalk.green(`Generated ${generated.length} .purpose file(s)`));
@@ -712,7 +712,7 @@ export async function autoScanCommand(targetPath: string | undefined, options: A
         if (Object.keys(portalRoutes).length > 0) portalData.routes = portalRoutes;
 
         const portalContent = yaml.dump(portalData, { lineWidth: -1, noRefs: true });
-        writeStateFile(portalPath, portalContent);
+        writeStateFile(portalPath, portalContent, { root: rootDir });
         spinner.succeed(chalk.green(`Generated portal.yaml with ${Object.keys(portalGates).length} gates and ${Object.keys(portalRoutes).length} routes`));
       } else {
         console.log(chalk.gray('\nNo gates or routes detected for portal.yaml.'));

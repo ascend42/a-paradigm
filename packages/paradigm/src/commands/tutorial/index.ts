@@ -97,9 +97,9 @@ function saveState(rootDir: string, state: TutorialState): void {
   const statePath = path.join(rootDir, TUTORIAL_STATE_FILE);
   const stateDir = path.dirname(statePath);
   if (!fs.existsSync(stateDir)) {
-    safeMkdirAt(stateDir);
+    safeMkdirAt(stateDir, { root: rootDir });
   }
-  writeStateFile(statePath, JSON.stringify(state, null, 2));
+  writeStateFile(statePath, JSON.stringify(state, null, 2), { root: rootDir });
 }
 
 /**
@@ -108,7 +108,7 @@ function saveState(rootDir: string, state: TutorialState): void {
 function generateDefaultCurriculum(rootDir: string): void {
   const tutorialDir = path.join(rootDir, '.paradigm/tutorial');
   if (!fs.existsSync(tutorialDir)) {
-    safeMkdirAt(tutorialDir);
+    safeMkdirAt(tutorialDir, { root: rootDir });
   }
 
   const curriculum = {
@@ -189,7 +189,7 @@ function generateDefaultCurriculum(rootDir: string): void {
 
   // Write curriculum.yaml
   const curriculumPath = path.join(tutorialDir, 'curriculum.yaml');
-  writeStateFile(curriculumPath, yaml.dump(curriculum));
+  writeStateFile(curriculumPath, yaml.dump(curriculum), { root: rootDir });
 
   // Generate step files
   const stepFiles = [
@@ -479,7 +479,7 @@ Continue exploring ShopFlow, or start using Paradigm in your own projects!
 
   for (const stepFile of stepFiles) {
     const stepPath = path.join(tutorialDir, stepFile.file);
-    writeStateFile(stepPath, stepFile.content);
+    writeStateFile(stepPath, stepFile.content, { root: rootDir });
   }
 }
 
@@ -813,7 +813,7 @@ export async function tutorialResetCommand(targetPath: string | undefined): Prom
 
   const statePath = path.join(rootDir, TUTORIAL_STATE_FILE);
   if (fs.existsSync(statePath)) {
-    removeStateFile(statePath);
+    removeStateFile(statePath, { root: rootDir });
   }
 
   console.log(chalk.green('\n✅ Tutorial reset. Run `paradigm tutorial start` to begin again.\n'));

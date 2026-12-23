@@ -55,6 +55,8 @@ export function recordWorkLog(rootDir: string, entry: Omit<WorkLogEntry, 'id' | 
       full = { id, timestamp: now.toISOString(), ...entry };
       return yaml.dump(full, { lineWidth: 120, noRefs: true });
     },
+    '.yaml',
+    rootDir,
   );
 
   return full;

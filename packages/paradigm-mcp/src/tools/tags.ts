@@ -75,7 +75,7 @@ function loadTagBank(rootDir: string): TagBank | null {
 function saveTagBank(rootDir: string, tagBank: TagBank): void {
   const tagPath = path.join(rootDir, '.paradigm', 'tags.yaml');
   const content = yaml.dump(tagBank, { lineWidth: -1 });
-  writeStateFile(tagPath, content);
+  writeStateFile(tagPath, content, { root: rootDir });
 }
 
 /**

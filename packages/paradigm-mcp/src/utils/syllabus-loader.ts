@@ -178,7 +178,7 @@ export async function recordSyllabus(
 ): Promise<string> {
   const dir = path.join(rootDir, CURRICULUM_DIR);
   if (!fs.existsSync(dir)) {
-    safeMkdirAt(dir);
+    safeMkdirAt(dir, { root: rootDir });
   }
 
   const now = new Date().toISOString();
@@ -213,7 +213,7 @@ export async function recordSyllabus(
     recorded_from: syllabus.recorded_from,
   };
 
-  writeStateFile(filePath, yaml.dump(full, { lineWidth: -1, noRefs: true }));
+  writeStateFile(filePath, yaml.dump(full, { lineWidth: -1, noRefs: true }), { root: rootDir });
   return id;
 }
 

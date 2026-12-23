@@ -10,8 +10,8 @@
  */
 
 import * as fs from 'fs';
+import { gitRead } from './safe-git.js';
 import * as path from 'path';
-import { execFileSync } from 'child_process';
 import * as yaml from 'js-yaml';
 import { canonicalizeToolRef } from './tool-family.js';
 import { stampProvenance } from './provenance.js';
@@ -449,13 +449,13 @@ export function saveHabit(rootDir: string, habit: HabitDefinition, scope: 'proje
     : path.join(rootDir, '.paradigm', 'habits');
 
   if (!fs.existsSync(baseDir)) {
-    safeMkdirAt(baseDir);
+    safeMkdirAt(baseDir, { root: rootDir });
   }
 
   stampProvenance(habit, 'habit');
   const filePath = path.join(baseDir, `${habit.id}.habit`);
   const content = yaml.dump(habit, { lineWidth: 120, noRefs: true });
-  writeStateFile(filePath, content);
+  writeStateFile(filePath, content, { root: rootDir });
 
   // Invalidate cache so next load picks up the change
   invalidateHabitsCache(rootDir);
@@ -471,7 +471,7 @@ export function removeHabit(rootDir: string, id: string): { removed: boolean; re
   // Check project habits dir
   const projectPath = path.join(rootDir, '.paradigm', 'habits', `${id}.habit`);
   if (fs.existsSync(projectPath)) {
-    removeStateFile(projectPath);
+    removeStateFile(projectPath, { root: rootDir });
     invalidateHabitsCache(rootDir);
     return { removed: true };
   }
@@ -480,7 +480,7 @@ export function removeHabit(rootDir: string, id: string): { removed: boolean; re
   const home = process.env.HOME || process.env.USERPROFILE || '~';
   const globalPath = path.join(home, '.paradigm', 'habits', `${id}.habit`);
   if (fs.existsSync(globalPath)) {
-    removeStateFile(globalPath);
+    removeStateFile(globalPath, { root: rootDir });
     invalidateHabitsCache(rootDir);
     return { removed: true };
   }
@@ -892,7 +892,7 @@ export function makeGitLineProbe(rootDir: string): (file: string, linePattern: s
     if (cache.has(file)) return cache.get(file);
     let lines: string[] | undefined;
     try {
-      const out = execFileSync('git', ['-c', 'core.quotePath=false', 'diff', '--no-color', '-U0', 'HEAD', '--', file], {
+      const out = gitRead(['-c', 'core.quotePath=false', 'diff', '--no-color', '-U0', 'HEAD', '--', file], {
         cwd: rootDir,
         encoding: 'utf8',
         timeout: 5000,
@@ -904,7 +904,7 @@ export function makeGitLineProbe(rootDir: string): (file: string, linePattern: s
         .map((l) => l.slice(1));
       if (lines.length === 0) {
         // Not in the tracked diff: an untracked file is all additions.
-        const tracked = execFileSync('git', ['ls-files', '--', file], {
+        const tracked = gitRead(['ls-files', '--', file], {
           cwd: rootDir, encoding: 'utf8', timeout: 5000, stdio: ['ignore', 'pipe', 'ignore'],
         }).trim();
         const abs = path.join(rootDir, file);

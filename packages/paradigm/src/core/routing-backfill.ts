@@ -34,8 +34,8 @@
  */
 
 import * as fs from 'fs';
+import { gitRead } from '../../../paradigm-mcp/src/utils/safe-git.js';
 import * as path from 'path';
-import { execFileSync } from 'child_process';
 import yaml from 'js-yaml';
 
 import { log } from '../../../paradigm-mcp/src/utils/mcp-logger.js';
@@ -107,7 +107,7 @@ const SECTION_PREFIX: Record<string, string> = {
 const SKIP_DIRS = new Set(['node_modules', '.git', 'dist', 'build', '.worktrees']);
 
 function git(root: string, args: string[]): string {
-  return execFileSync('git', ['-C', root, ...args], {
+  return gitRead(['-C', root, ...args], {
     encoding: 'utf8',
     maxBuffer: 256 * 1024 * 1024,
     stdio: ['ignore', 'pipe', 'ignore'],

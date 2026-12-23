@@ -96,9 +96,9 @@ function loadPipeline(projectDir: string, feature: string): PipelineState | null
 function savePipeline(projectDir: string, pipeline: PipelineState): string {
   const slug = slugify(pipeline.feature);
   const dir = path.join(projectDir, PIPELINE_DIR);
-  if (!fs.existsSync(dir)) safeMkdirAt(dir);
+  if (!fs.existsSync(dir)) safeMkdirAt(dir, { root: projectDir });
   const filePath = path.join(dir, `${slug}.yaml`);
-  writeStateFile(filePath, yaml.dump(pipeline, { lineWidth: 120 }));
+  writeStateFile(filePath, yaml.dump(pipeline, { lineWidth: 120 }), { root: projectDir });
   return filePath;
 }
 
@@ -147,11 +147,11 @@ function getNextStage(current: PipelineStage): PipelineStage | null {
 function archivePipeline(projectDir: string, pipeline: PipelineState): void {
   const slug = slugify(pipeline.feature);
   const completedDir = path.join(projectDir, PIPELINE_DIR, 'completed');
-  if (!fs.existsSync(completedDir)) safeMkdirAt(completedDir);
+  if (!fs.existsSync(completedDir)) safeMkdirAt(completedDir, { root: projectDir });
   const destPath = path.join(completedDir, `${slug}.yaml`);
-  writeStateFile(destPath, yaml.dump(pipeline, { lineWidth: 120 }));
+  writeStateFile(destPath, yaml.dump(pipeline, { lineWidth: 120 }), { root: projectDir });
   const activePath = path.join(projectDir, PIPELINE_DIR, `${slug}.yaml`);
-  if (fs.existsSync(activePath)) removeStateFile(activePath);
+  if (fs.existsSync(activePath)) removeStateFile(activePath, { root: projectDir });
 }
 
 // ── Tool definitions ─────────────────────────────────────────

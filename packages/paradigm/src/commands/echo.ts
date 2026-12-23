@@ -276,7 +276,7 @@ export async function echoInitCommand(targetPath?: string, options: EchoOptions 
 
   // Ensure .paradigm directory exists
   if (!fs.existsSync(paradigmDir)) {
-    safeMkdirAt(paradigmDir);
+    safeMkdirAt(paradigmDir, { root: cwd });
   }
 
   if (fs.existsSync(echoesPath) && !options.quiet) {
@@ -285,7 +285,7 @@ export async function echoInitCommand(targetPath?: string, options: EchoOptions 
     return;
   }
 
-  writeStateFile(echoesPath, ECHOES_TEMPLATE);
+  writeStateFile(echoesPath, ECHOES_TEMPLATE, { root: cwd });
 
   if (!options.quiet) {
     console.log(chalk.green('\n✓ Created .paradigm/echoes.yaml\n'));

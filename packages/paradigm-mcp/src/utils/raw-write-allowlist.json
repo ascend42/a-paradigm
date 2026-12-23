@@ -1,5 +1,5 @@
 {
-  "_about": "Every raw write, append, mkdir, rename, copy or delete call left in packages/paradigm-mcp/src and packages/paradigm/src (tests excluded; utils/safe-write.ts is the writer and is exempt by name), per file: how many, which of the three classes, and why, from reading that file's write sites. Classes: `home` (the target is outside any path a repository controls; the row says which home), `person-command` (a command a person runs whose plain purpose is to write those files; the row names it), `test-helper`. Anything else goes through utils/safe-write.ts. raw-write-lint.test.ts fails when a file not listed here gains a call, when a listed file holds more or fewer than its count, or when a row has another class. Convert a call, then lower the count or delete the row; never add a row for a path a hook, SessionStart, the CLI preAction, reindex, doctor, compliance-check, migrate --refresh-status, an internal verb or the MCP server can reach.",
+  "_about": "Every raw write, append, mkdir, rename, copy, chmod, utimes, writing open or delete call left in packages/paradigm/src, packages/paradigm-mcp/src, the @a-company packages they import at run time (sentinel, university-core, purpose-core, premise-core, portal-core, probe-core, paradigm-logger: all inlined into the published CLI) and plugins/paradigm/scripts (tests excluded; utils/safe-write.ts is the writer and is exempt by name), per file: how many, which class, and why, from reading that file's write sites. Classes: `home` (the target is outside any path a repository controls; the row says which home), `person-command` (a command a person runs whose plain purpose is to write those files, reachable from no MCP tool, hook, migrate, refactor, reindex or doctor; the row names it), `test-helper`, `guarded-writer` (a package that cannot import safe-write.ts refuses links itself; the row names its test), `unreached` (an exported writer neither the CLI nor the MCP server calls; the row lists the names and the lint fails when one is used). Anything else goes through utils/safe-write.ts. raw-write-lint.test.ts fails when a file not listed here gains a call, when a listed file holds more or fewer than its count, or when a row has another class. Convert a call, then lower the count or delete the row; never add a row for a path a hook, SessionStart, the CLI preAction, reindex, doctor, compliance-check, migrate, refactor, an internal verb or the MCP server can reach.",
   "files": {
     "paradigm-mcp/src/utils/brain/atomic.ts": {
       "count": 4,
@@ -37,9 +37,9 @@
       "why": "brain home: every target is under ~/.paradigm/brains/<root hash> in the user home (or $PARADIGM_BRAIN_HOME), built by brainDir/brainFile from a validated hash and fixed file names; no path under a project root. The suggestion log: mkdir 0700 and one append, mode 0600."
     },
     "paradigm/src/commands/conductor.ts": {
-      "count": 2,
+      "count": 4,
       "class": "home",
-      "why": "user home: `paradigm conductor --install` downloads the Conductor binary to the fixed path ~/.paradigm/conductor/bin/conductor (INSTALLED_BINARY) through a write stream and unlinks the partial file on error; no path under a project root."
+      "why": "user home: `paradigm conductor --install` downloads the Conductor binary to the fixed path ~/.paradigm/conductor/bin/conductor (INSTALLED_BINARY) through a write stream and unlinks the partial file on error; no path under a project root. The two chmod calls set 0755 on that same installed binary under ~/.paradigm/conductor/bin in the user home."
     },
     "paradigm/src/commands/docs/build.ts": {
       "count": 10,
@@ -52,9 +52,9 @@
       "why": "`paradigm docs scaffold`: writes an index.md stub into each docs folder that lacks one, on the person's request. Not reached by a hook or reindex."
     },
     "paradigm/src/commands/hooks/index.ts": {
-      "count": 21,
-      "class": "person-command",
-      "why": "`paradigm hooks install` / `paradigm hooks uninstall` (also run by `paradigm shift` and `paradigm init`): writes and removes the hook scripts in .claude/hooks, .cursor/hooks and .git/hooks, their .bak copies, .claude/settings.json and .cursor/hooks.json, and a temp folder for the script syntax check. Every write site is behind the install or uninstall action (dry-run aware); the read-only exports doctor uses write nothing."
+      "count": 2,
+      "class": "home",
+      "why": "system temp: validateBashSyntax writes the hook script it is about to install into a fresh folder made by mkdtemp under the system temp folder (0700, a new name each time), runs `bash -n` on it and removes that folder. Every write this file makes under a project or a git dir (hook scripts, settings.json, hooks.json, git hooks, their backups and removals) goes through atomicWriteAt / removeStateFile / safeRemoveDir with the root."
     },
     "paradigm/src/commands/init.ts": {
       "count": 16,
@@ -91,11 +91,6 @@
       "class": "person-command",
       "why": "`paradigm util sync-llms`: writes llms.txt at the project root (or the --output path) from the Paradigm files. Run by a person only; nothing else imports syncLlmsCommand."
     },
-    "paradigm/src/core/ide-adapters/index.ts": {
-      "count": 13,
-      "class": "person-command",
-      "why": "`paradigm sync` (also run by `paradigm init`, `paradigm shift` and `paradigm watch`): writes the instruction files each IDE reads (CLAUDE.md, AGENTS.md, .cursor/rules, .github/instructions, .windsurfrules), their backups under .paradigm/backups, and removes or renames the stale ones. doctor and summary import only detectIDE/getAdapter, which write nothing."
-    },
     "paradigm/src/test-shell-utils.ts": {
       "count": 13,
       "class": "test-helper",
@@ -105,6 +100,66 @@
       "count": 20,
       "class": "test-helper",
       "why": "createTestProject / cleanup: builds a throwaway Paradigm project in a temp folder for tests and removes it. Imported only by tests."
+    },
+    "paradigm-mcp/src/utils/brief-index.ts": {
+      "count": 1,
+      "class": "home",
+      "why": "machine home: one utimes on the brief index header that atomicWrite has just renamed into place in the brief index folder of the machine home state directory (a regular file this process made); it sets the header's time to when the build started."
+    },
+    "paradigm-mcp/src/utils/session-state.ts": {
+      "count": 1,
+      "class": "home",
+      "why": "machine home: one chmod 0700 on the per-project session state folder of the machine home (the OS state directory), after an lstat found it a real folder owned by this user with wider permissions."
+    },
+    "sentinel/src/config.ts": {
+      "count": 1,
+      "class": "person-command",
+      "why": "`sentinel init` (the standalone sentinel bin, run by a person) writes .sentinel.yaml in the folder it was run in; writeConfig is imported by packages/sentinel/src/cli/commands.ts only, never by the CLI or the MCP server."
+    },
+    "sentinel/src/server/loaders/symbols.ts": {
+      "count": 3,
+      "class": "person-command",
+      "why": "`sentinel serve` (the standalone sentinel server a person starts) saves a symbol edit made in its web page: updateSymbol is imported by the server's routes/symbols.ts only, never by the CLI or the MCP server."
+    },
+    "sentinel/src/storage.ts": {
+      "count": 4,
+      "class": "guarded-writer",
+      "why": "sentinel.db: the storage refuses a symbolic link at the file, its folder and a .paradigm folder above it (plus the guard Paradigm injects, unsafeReason against the project root) before the open and before every save; the save is a temp file made with wx beside the database, then a rename. Held by `packages/sentinel/src/storage-links.test.ts`."
+    },
+    "university-core/src/__tests__/test-writer.ts": {
+      "count": 2,
+      "class": "test-helper",
+      "why": "the writer university-core's own tests inject (vitest setupFiles): the package writes only through an injected writer and cannot import safe-write.ts; every path is in a temp folder the tests made."
+    },
+    "premise/core/src/import-edges.ts": {
+      "count": 3,
+      "class": "unreached",
+      "unreached": [
+        "writeImportEdgeFile",
+        "refreshImportEdges"
+      ],
+      "why": "writeImportEdgeFile (mkdir, temp file, rename) and refreshImportEdges, which calls it, are exported for premise-core's own tests; the MCP server writes import-edges.json itself through atomicWrite."
+    },
+    "premise/core/src/spill.ts": {
+      "count": 2,
+      "class": "unreached",
+      "unreached": [
+        "spillLargeOutput"
+      ],
+      "why": "spillLargeOutput (mkdir and one write under .paradigm/spill) is exported but called by neither package; the MCP server only reads a spilled result (retrieveSpilled)."
+    },
+    "premise/core/src/work-map.ts": {
+      "count": 3,
+      "class": "unreached",
+      "unreached": [
+        "writeMapFile"
+      ],
+      "why": "writeMapFile (mkdir, temp file, rename) is exported for premise-core's own tests; the MCP server writes the work map itself through atomicWrite."
+    },
+    "../plugins/paradigm/scripts/paradigm-mcp-launch.cjs": {
+      "count": 3,
+      "class": "home",
+      "why": "system temp or user home: the folder npx runs in, made 0700 under the system temp folder (per user id) or $XDG_CACHE_HOME/paradigm in the user home, checked with lstat for owner and mode before use, and the fixed package.json written inside it; never a path under the project."
     }
   }
 }

@@ -8,6 +8,7 @@
  */
 
 import type { ProjectContext } from '../utils/index-loader.js';
+import { gitRead } from '../utils/safe-git.js';
 import {
   loadLoreEntries,
   loadLoreEntry,
@@ -27,7 +28,6 @@ import { detectProtocolSuggestion } from '../utils/protocol-loader.js';
 import { log } from '../utils/mcp-logger.js';
 import { rejectionErr, DECISION_REMOVED_ENVELOPE } from '../utils/lore-rejection.js';
 import { labelProvenance } from '../utils/provenance.js';
-import { execSync } from 'child_process';
 import * as os from 'os';
 
 /** Resolve the human author for MCP-recorded entries */
@@ -36,7 +36,7 @@ function resolveAuthorForMcp(): string {
   if (envAuthor) return sanitize(envAuthor);
 
   try {
-    const gitName = execSync('git config user.name', { encoding: 'utf-8', timeout: 3000 }).trim();
+    const gitName = gitRead(['config', 'user.name'], { encoding: 'utf-8', timeout: 3000 }).trim();
     if (gitName) return sanitize(gitName);
   } catch {}
 

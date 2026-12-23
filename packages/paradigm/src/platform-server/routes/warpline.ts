@@ -511,7 +511,8 @@ function attachLedgerWatch(ledgerPath: string, onRecord: (record: Record<string,
   };
 
   try {
-    safeMkdirAt(dir);
+    // The ledger's own folder is the base (the route resolved it from the project it serves).
+    safeMkdirAt(dir, { root: dir });
     const watcher = fs.watch(dir, (_event, filename) => {
       if (!filename || filename === 'oracle.jsonl') fire();
     });

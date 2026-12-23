@@ -11,10 +11,11 @@
  */
 
 import * as fs from 'fs';
+import { gitRead } from '../../../../paradigm-mcp/src/utils/safe-git.js';
 import * as path from 'path';
 import * as yaml from 'js-yaml';
 import { removeStateFile, writeStateFile } from '../../../../paradigm-mcp/src/utils/safe-write.js';
-import { execSync, execFileSync } from 'child_process';
+import { execFileSync } from 'child_process';
 import type { LoreEntry, LoreFilter, LoreTimeline, LoreAssessment } from './types.js';
 import { applyLoreFilter } from './filter.js';
 import { normalizeLoreEntry } from './normalize.js';
@@ -73,9 +74,9 @@ function resolveEntryPath(rootDir: string, dateStr: string, entryId: string): st
  */
 export function captureGitContext(cwd: string): LoreEntry['git_context'] | undefined {
   try {
-    const ref = execSync('git rev-parse HEAD', { cwd, encoding: 'utf8', stdio: ['pipe', 'pipe', 'pipe'] }).trim();
-    const branch = execSync('git rev-parse --abbrev-ref HEAD', { cwd, encoding: 'utf8', stdio: ['pipe', 'pipe', 'pipe'] }).trim();
-    const status = execSync('git status --porcelain', { cwd, encoding: 'utf8', stdio: ['pipe', 'pipe', 'pipe'] }).trim();
+    const ref = gitRead(['rev-parse', 'HEAD'], { cwd, encoding: 'utf8', stdio: ['pipe', 'pipe', 'pipe'] }).trim();
+    const branch = gitRead(['rev-parse', '--abbrev-ref', 'HEAD'], { cwd, encoding: 'utf8', stdio: ['pipe', 'pipe', 'pipe'] }).trim();
+    const status = gitRead(['status', '--porcelain'], { cwd, encoding: 'utf8', stdio: ['pipe', 'pipe', 'pipe'] }).trim();
     return { ref, branch, dirty: status.length > 0 };
   } catch {
     return undefined;
@@ -571,7 +572,7 @@ export async function deleteLoreEntry(rootDir: string, entryId: string): Promise
   const dateDir = path.dirname(entryPath);
   const remaining = fs.readdirSync(dateDir).filter(isLoreFile);
   if (remaining.length === 0) {
-    safeRemoveDir(dateDir, { emptyOnly: true });
+    safeRemoveDir(dateDir, { root: rootDir, emptyOnly: true });
   }
 
   await rebuildTimeline(rootDir);

@@ -49,7 +49,7 @@ export function emitEvent(rootDir: string, event: Omit<StreamEvent, 'id' | 'time
     const streamPath = safeAppend(rootDir, `${EVENTS_DIR}/${STREAM_FILE}`, JSON.stringify(full) + '\n');
 
     // Prune if over limit
-    pruneIfNeeded(streamPath);
+    pruneIfNeeded(streamPath, rootDir);
   } catch {
     // File write failure is non-fatal — memory stream still works
   }
@@ -57,7 +57,7 @@ export function emitEvent(rootDir: string, event: Omit<StreamEvent, 'id' | 'time
   return full;
 }
 
-function pruneIfNeeded(streamPath: string) {
+function pruneIfNeeded(streamPath: string, rootDir: string) {
   try {
     const stat = fs.statSync(streamPath);
     // Prune if file exceeds ~500KB (rough estimate of 1000 events)
@@ -66,7 +66,7 @@ function pruneIfNeeded(streamPath: string) {
       const lines = content.trim().split('\n');
       if (lines.length > DEFAULT_MAX_EVENTS) {
         const kept = lines.slice(-DEFAULT_MAX_EVENTS);
-        writeStateFile(streamPath, kept.join('\n') + '\n');
+        writeStateFile(streamPath, kept.join('\n') + '\n', { root: rootDir });
       }
     }
   } catch {

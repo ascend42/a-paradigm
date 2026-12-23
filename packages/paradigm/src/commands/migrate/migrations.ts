@@ -22,7 +22,7 @@ function dirExists(rootDir: string, ...segments: string[]): boolean {
 }
 
 function ensureDir(rootDir: string, ...segments: string[]): void {
-  safeMkdirAt(path.join(rootDir, ...segments));
+  safeMkdirAt(path.join(rootDir, ...segments), { root: rootDir });
 }
 
 function readConfig(rootDir: string): Record<string, unknown> | null {
@@ -42,7 +42,7 @@ function readConfigRaw(rootDir: string): string | null {
 }
 
 function writeConfigRaw(rootDir: string, content: string): void {
-  writeStateFile(path.join(rootDir, '.paradigm', 'config.yaml'), content);
+  writeStateFile(path.join(rootDir, '.paradigm', 'config.yaml'), content, { root: rootDir });
 }
 
 function findUnmigratedAssessments(assessDir: string): boolean {
@@ -93,14 +93,14 @@ const legacyFileToDirectory: MigrationStep = {
     const p = path.join(rootDir, '.paradigm');
     const backup = path.join(rootDir, '.paradigm.backup');
     const content = fs.readFileSync(p, 'utf8');
-    safeCopyFile(p, backup);
-    removeStateFile(p);
-    safeMkdirAt(p);
-    safeMkdirAt(path.join(p, 'specs'));
-    safeMkdirAt(path.join(p, 'docs'));
-    safeMkdirAt(path.join(p, 'prompts'));
+    safeCopyFile(p, backup, { root: rootDir });
+    removeStateFile(p, { root: rootDir });
+    safeMkdirAt(p, { root: rootDir });
+    safeMkdirAt(path.join(p, 'specs'), { root: rootDir });
+    safeMkdirAt(path.join(p, 'docs'), { root: rootDir });
+    safeMkdirAt(path.join(p, 'prompts'), { root: rootDir });
     // Write old content as config.yaml
-    writeStateFile(path.join(p, 'config.yaml'), content);
+    writeStateFile(path.join(p, 'config.yaml'), content, { root: rootDir });
     return {
       status: 'applied',
       message: 'Converted .paradigm file to directory (backup at .paradigm.backup)',
@@ -126,7 +126,7 @@ const legacyScanIndexLocation: MigrationStep = {
     if (opts.dryRun) return { status: 'skipped', message: 'Would move .paradigm-scan-index.json' };
     const old = path.join(rootDir, '.paradigm-scan-index.json');
     const dest = path.join(rootDir, '.paradigm', 'scan-index.json');
-    safeRename(old, dest);
+    safeRename(old, dest, { root: rootDir });
     return { status: 'applied', message: 'Moved scan index into .paradigm/', filesModified: ['.paradigm/scan-index.json'] };
   },
 };
@@ -534,8 +534,8 @@ const syncTemplates: MigrationStep = {
     if (ctx) for (const rel of plan.refresh) backupFile(ctx, rootDir, `.paradigm/${rel}`);
     for (const rel of [...plan.install, ...plan.refresh]) {
       const dest = path.join(rootDir, '.paradigm', rel);
-      safeMkdirAt(path.dirname(dest));
-      writeStateFile(dest, plan.rendered[rel]);
+      safeMkdirAt(path.dirname(dest), { root: rootDir });
+      writeStateFile(dest, plan.rendered[rel], { root: rootDir });
       templates[rel] = sha(plan.rendered[rel]);
     }
     for (const rel of plan.unrecorded) templates[rel] = sha(fs.readFileSync(path.join(rootDir, '.paradigm', rel), 'utf8'));
@@ -607,9 +607,10 @@ function surfacesFor(rootDir: string, created: boolean): { git: boolean; claudeC
   return { git: hasParadigmGitHook(rootDir), claudeCode: claude, cursor: s.cursor };
 }
 
-async function runHookInstall(rootDir: string, dryRun: boolean, created = false): Promise<string[]> {
+async function runHookInstall(rootDir: string, dryRun: boolean, created = false): Promise<{ changed: string[]; refused: string[] }> {
   const { hooksInstallCommand } = await import('../hooks/index.js');
-  const plan = { changed: [] as string[] };
+  // `refused`: hook files that are, or sit behind, a symbolic link. They are left, named with the reason (#safe-write).
+  const plan = { changed: [] as string[], refused: [] as string[] };
   const surfaces = surfacesFor(rootDir, created);
   await inDir(rootDir, async () => {
     // One call per surface: a combined call stops at "not a git repository" before the editors.
@@ -618,7 +619,7 @@ async function runHookInstall(rootDir: string, dryRun: boolean, created = false)
     if (surfaces.claudeCode) await hooksInstallCommand({ claudeCode: true, dryRun, upgrade: true, plan });
     if (surfaces.cursor) await hooksInstallCommand({ cursor: true, dryRun, upgrade: true, plan });
   });
-  return plan.changed;
+  return { changed: plan.changed, refused: plan.refused };
 }
 
 /** What the installer says is out of date in this project's Claude Code hook entries, one line each. Read-only. */
@@ -645,43 +646,55 @@ const refreshHooks: MigrationStep = {
       if (created && !s.git && !s.claudeCode && !s.cursor) {
         return { needed: false, reason: 'No Paradigm hooks in this project: it was created without them (`paradigm hooks install` adds them)' };
       }
-      const changed = await runHookInstall(rootDir, true, created);
+      const { changed, refused } = await runHookInstall(rootDir, true, created);
       // The installer's own account of what predates the current channels (#hooks-install claudeHookMigrationState).
       const stale = await staleHookEntries(rootDir);
       return changed.length > 0
-        ? { needed: true, reason: `${changed.length} hook file(s) out of date`, details: [...changed, ...stale] }
-        : { needed: false, reason: 'Hooks are current', ...(stale.length ? { details: stale } : {}) };
+        ? { needed: true, reason: `${changed.length} hook file(s) out of date`, details: [...changed, ...stale, ...refused] }
+        : { needed: false, reason: refused.length ? `Hooks are current; ${refused.length} left (a symbolic link)` : 'Hooks are current', ...(stale.length || refused.length ? { details: [...stale, ...refused] } : {}) };
     } catch (err) {
       return { needed: false, reason: `Hooks not checked: ${(err as Error).message}` };
     }
   },
   async apply(rootDir, opts, ctx) {
     try {
-      const changed = await runHookInstall(rootDir, opts.dryRun === true, Boolean(ctx?.state?.created));
-      if (opts.dryRun) return { status: 'skipped', message: `Would refresh ${changed.length} hook file(s)`, filesModified: changed };
+      const { changed, refused } = await runHookInstall(rootDir, opts.dryRun === true, Boolean(ctx?.state?.created));
+      const left = refused.length ? { filesLeft: refused } : {};
+      const leftNote = refused.length ? `; left ${refused.length} (a symbolic link)` : '';
+      if (opts.dryRun) return { status: 'skipped', message: `Would refresh ${changed.length} hook file(s)${leftNote}`, filesModified: changed, ...left };
       return changed.length > 0
-        ? { status: 'applied', message: `Refreshed ${changed.length} hook file(s); they take effect in the next session`, filesModified: changed }
-        : { status: 'skipped', message: 'Hooks are current' };
+        ? { status: 'applied', message: `Refreshed ${changed.length} hook file(s)${leftNote}; they take effect in the next session`, filesModified: changed, ...left }
+        : { status: 'skipped', message: `Hooks are current${leftNote}`, ...left };
     } catch (err) {
       return { status: 'error', message: `Hook install failed: ${(err as Error).message}` };
     }
   },
 };
 
-async function runInstructionSync(rootDir: string, dryRun: boolean): Promise<string[]> {
+async function runInstructionSync(rootDir: string, dryRun: boolean): Promise<{ changed: string[]; refused: string[] }> {
   const { syncCommand } = await import('../sync.js');
   const { resolveSyncTargets, writeMcpConfig } = await import('../../core/ide-adapters/index.js');
-  const plan = { dryRun, changed: [] as string[] };
+  // `refused`: targets that are, or sit behind, a symbolic link. They are left, named with the reason, and the rest is written (#safe-write).
+  const plan = { dryRun, changed: [] as string[], refused: [] as string[] };
   await inDir(rootDir, async () => {
     // The bare `paradigm sync`: the targets already in the project. MCP config
     // files are refreshed where one exists; migration never adds one.
-    await syncCommand(undefined, { quiet: true, mcp: false, plan });
+    try {
+      await syncCommand(undefined, { quiet: true, mcp: false, plan });
+    } catch (err) {
+      // sync visits every target and then fails when one was not written. A target left because it is a
+      // symbolic link is in `plan.refused` and is reported as left; any other failure is still an error.
+      const parts = (err as Error).message.split('; ').filter((part) => !plan.refused.some((line) => part.includes(line.slice(line.indexOf(': left (') + 8, -1))));
+      if (plan.refused.length === 0 || parts.length > 0) throw err;
+    }
     const mcpFiles: Record<string, string> = { claude: '.mcp.json', cursor: '.cursor/mcp.json' };
     for (const name of resolveSyncTargets(rootDir)) {
-      if (mcpFiles[name] && fs.existsSync(path.join(rootDir, mcpFiles[name]))) writeMcpConfig(rootDir, name, plan);
+      let there = true;
+      try { if (mcpFiles[name]) fs.lstatSync(path.join(rootDir, mcpFiles[name])); } catch { there = false; }
+      if (mcpFiles[name] && there) writeMcpConfig(rootDir, name, plan);
     }
   });
-  return plan.changed;
+  return { changed: plan.changed, refused: plan.refused };
 }
 
 async function configLoads(rootDir: string): Promise<boolean> {
@@ -701,21 +714,23 @@ const instructionFiles: MigrationStep = {
     // sync needs the config; a file that does not parse is a person's to fix (see derive below), not a failed run.
     if (!(await configLoads(rootDir))) return { needed: false, reason: '.paradigm/config.yaml could not be read: instruction files not regenerated' };
     try {
-      const changed = await runInstructionSync(rootDir, true);
+      const { changed, refused } = await runInstructionSync(rootDir, true);
       return changed.length > 0
-        ? { needed: true, reason: `${changed.length} generated file(s) out of date`, details: changed }
-        : { needed: false, reason: 'Instruction files are current' };
+        ? { needed: true, reason: `${changed.length} generated file(s) out of date`, details: [...changed, ...refused] }
+        : { needed: false, reason: refused.length ? `Instruction files are current; ${refused.length} left (a symbolic link)` : 'Instruction files are current', ...(refused.length ? { details: refused } : {}) };
     } catch (err) {
       return { needed: true, reason: `sync cannot run: ${(err as Error).message}` };
     }
   },
   async apply(rootDir, opts) {
     try {
-      const changed = await runInstructionSync(rootDir, opts.dryRun === true);
-      if (opts.dryRun) return { status: 'skipped', message: `Would regenerate ${changed.length} file(s)`, filesModified: changed };
+      const { changed, refused } = await runInstructionSync(rootDir, opts.dryRun === true);
+      const left = refused.length ? { filesLeft: refused } : {};
+      const leftNote = refused.length ? `; left ${refused.length} (a symbolic link)` : '';
+      if (opts.dryRun) return { status: 'skipped', message: `Would regenerate ${changed.length} file(s)${leftNote}`, filesModified: changed, ...left };
       return changed.length > 0
-        ? { status: 'applied', message: `Regenerated ${changed.length} file(s)`, filesModified: changed }
-        : { status: 'skipped', message: 'Instruction files are current' };
+        ? { status: 'applied', message: `Regenerated ${changed.length} file(s)${leftNote}`, filesModified: changed, ...left }
+        : { status: 'skipped', message: `Instruction files are current${leftNote}`, ...left };
     } catch (err) {
       return { status: 'error', message: `sync failed: ${(err as Error).message}` };
     }

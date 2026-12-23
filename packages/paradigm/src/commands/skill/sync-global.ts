@@ -59,7 +59,8 @@ function copyDir(src: string, dest: string): void {
     const s = path.join(src, entry.name);
     const d = path.join(dest, entry.name);
     if (entry.isDirectory()) copyDir(s, d);
-    else if (entry.isFile()) safeCopyFile(s, d);
+    // The source is a skill this package ships (its own folder is the base); the destination is in the Paradigm home.
+    else if (entry.isFile()) safeCopyFile(s, d, { fromRoot: src });
   }
 }
 

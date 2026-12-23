@@ -44,7 +44,7 @@ export async function flowDiagramCommand(flowId: string, options: DiagramOptions
 
   if (options.output) {
     const outputPath = path.resolve(rootDir, options.output);
-    writeStateFile(outputPath, diagram);
+    writeStateFile(outputPath, diagram, { root: rootDir });
     console.log(chalk.green(`\n✓ Diagram written to ${path.relative(rootDir, outputPath)}\n`));
   } else {
     console.log('');

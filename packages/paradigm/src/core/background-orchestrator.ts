@@ -238,7 +238,7 @@ export class BackgroundOrchestrator {
         if (artifact.action === 'created') {
           const filePath = path.join(this.rootDir, artifact.path);
           if (fs.existsSync(filePath)) {
-            removeStateFile(filePath);
+            removeStateFile(filePath, { root: this.rootDir });
           }
         }
         // For modified files, would need git to revert
@@ -339,7 +339,7 @@ export class BackgroundOrchestrator {
             status: orch.status,
             completed: orch.completed,
             task: orch.task,
-          }));
+          }), { root: this.rootDir });
           break;
 
         case 'webhook':
@@ -355,7 +355,7 @@ export class BackgroundOrchestrator {
 
   private ensureOrchestrationDir(): void {
     if (!fs.existsSync(this.orchestrationsDir)) {
-      safeMkdirAt(this.orchestrationsDir);
+      safeMkdirAt(this.orchestrationsDir, { root: this.rootDir });
     }
   }
 
@@ -368,7 +368,7 @@ export class BackgroundOrchestrator {
 
   private saveOrchestration(orch: BackgroundOrchestration): void {
     const metaFile = path.join(this.orchestrationsDir, `${orch.id}.yaml`);
-    writeStateFile(metaFile, yaml.dump(orch));
+    writeStateFile(metaFile, yaml.dump(orch), { root: this.rootDir });
   }
 
   private spawnOrchestration(

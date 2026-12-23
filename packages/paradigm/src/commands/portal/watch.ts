@@ -167,7 +167,8 @@ export async function portalReportCommand(sessionPath?: string, options: { forma
     }
 
     if (outputPath) {
-      writeStateFile(outputPath, output);
+      // A file the person named with --output: its own folder is the base.
+      writeStateFile(outputPath, output, { root: path.dirname(path.resolve(outputPath)) });
       spinner.succeed(`Report saved to ${chalk.cyan(outputPath)}`);
     } else {
       spinner.succeed('Report generated');
@@ -264,7 +265,7 @@ export async function portalExportCommand(targetPath?: string, options: ExportOp
   }
 
   if (options.output) {
-    writeStateFile(options.output, output);
+    writeStateFile(options.output, output, { root: rootDir });
     console.log(chalk.green(`Exported portal config to ${chalk.cyan(options.output)} (${format})`));
   } else {
     console.log(output);

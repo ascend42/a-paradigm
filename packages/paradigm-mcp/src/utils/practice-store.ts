@@ -7,12 +7,29 @@
 
 import * as path from 'path';
 import { SentinelStorage } from '@a-company/sentinel';
+import { unsafeReason } from './safe-write.js';
 import type {
   PracticeEvent,
   PracticeEventInput,
   PracticeEventQuery,
   PracticeCategory,
 } from '@a-company/sentinel';
+
+/** The project's practice database, relative to its root. */
+export const SENTINEL_DB_REL = '.paradigm/sentinel/sentinel.db';
+
+/**
+ * The project's `sentinel.db`, not yet opened. `.paradigm/sentinel/` arrives
+ * with a clone, so the storage is given #safe-write's check of the folder and
+ * the file against the project root: `ensureReady()` (and every later save)
+ * throws `sentinel.db was not opened: <reason>` when either is a symbolic link
+ * or leaves the root, and nothing is read, made or written.
+ */
+export function openProjectSentinel(rootDir: string): SentinelStorage {
+  return new SentinelStorage(path.join(rootDir, ...SENTINEL_DB_REL.split('/')), {
+    guard: () => unsafeReason(rootDir, SENTINEL_DB_REL),
+  });
+}
 
 let storageInstance: SentinelStorage | null = null;
 let storageInitialized = false;
@@ -22,9 +39,10 @@ let storageInitialized = false;
  */
 async function getStorage(rootDir: string): Promise<SentinelStorage> {
   if (!storageInstance) {
-    const dbPath = path.join(rootDir, '.paradigm', 'sentinel', 'sentinel.db');
-    storageInstance = new SentinelStorage(dbPath);
-    await storageInstance.ensureReady();
+    const storage = openProjectSentinel(rootDir);
+    // Kept only once it opened: a refused path is refused again on the next call, never half-kept.
+    await storage.ensureReady();
+    storageInstance = storage;
     storageInitialized = true;
   } else if (!storageInitialized) {
     await storageInstance.ensureReady();

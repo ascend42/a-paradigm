@@ -31,7 +31,7 @@ import {
   appendGlobalSkillCertRow,
   listSkillScripts,
   isCertificationValid,
-  type SkillEnv,
+  type SkillEnv, skillRootFor,
 } from './skill-loader.js';
 import { appendClassroomCertification } from './field-failures.js';
 import {
@@ -108,7 +108,7 @@ function certify(id: string, opts: { ledger?: boolean } = {}): SkillFile {
     contentHash: computeContentHash({ ...s, metadata: { paradigm: { ...s.metadata.paradigm, trust: 'certified' as const } } }),
   };
   const certified = applyCertification(s, cert);
-  writeSkill(certified);
+  writeSkill(certified, skillRootFor(certified, root));
   if (opts.ledger !== false) appendClassroomCertification(root, buildSkillCertRow(certified, cert));
   return resolveSkill(id, env)!;
 }
@@ -504,7 +504,7 @@ describe('evaluateCertification', () => {
     expect(r.entryId).toBe(key);
     expect(r.certification).toMatchObject({ approvedBy: 'matt', project: 'proj', scenarios: ['sc-1'] });
     const certified = applyCertification(s, r.certification!);
-    writeSkill(certified);
+    writeSkill(certified, skillRootFor(certified, root));
     const reloaded = resolveSkill('demo-skill', env)!;
     expect(reloaded.metadata.paradigm.trust).toBe('certified');
     const row = buildSkillCertRow(reloaded, r.certification!);

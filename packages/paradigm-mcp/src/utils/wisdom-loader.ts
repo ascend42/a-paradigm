@@ -330,7 +330,7 @@ export async function recordAntipattern(
 
   // Ensure directory exists
   if (!fs.existsSync(wisdomPath)) {
-    safeMkdirAt(wisdomPath);
+    safeMkdirAt(wisdomPath, { root: rootDir });
   }
 
   let data: WisdomAntipatterns = { version: '1.0', antipatterns: [] };
@@ -357,7 +357,7 @@ export async function recordAntipattern(
     added: new Date().toISOString(),
   });
 
-  writeStateFile(filePath, yaml.dump(data, { lineWidth: -1 }));
+  writeStateFile(filePath, yaml.dump(data, { lineWidth: -1 }), { root: rootDir });
 
   // Invalidate cache so next query gets fresh data
   invalidateWisdomCache(rootDir);
@@ -377,13 +377,13 @@ export async function recordDecision(
 
   // Ensure directory exists
   if (!fs.existsSync(decisionsPath)) {
-    safeMkdirAt(decisionsPath);
+    safeMkdirAt(decisionsPath, { root: rootDir });
   }
 
   const fileName = `${decision.id}-${slugify(decision.title)}.yaml`;
   const filePath = path.join(decisionsPath, fileName);
 
-  writeStateFile(filePath, yaml.dump(decision, { lineWidth: -1 }));
+  writeStateFile(filePath, yaml.dump(decision, { lineWidth: -1 }), { root: rootDir });
 
   // Invalidate cache so next query gets fresh data
   invalidateWisdomCache(rootDir);

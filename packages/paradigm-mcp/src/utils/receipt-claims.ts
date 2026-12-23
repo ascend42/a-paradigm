@@ -67,7 +67,6 @@
  * report may present an unverifiable claim as verified.
  */
 
-import { execFileSync } from 'child_process';
 import * as fs from 'fs';
 import * as path from 'path';
 import * as yaml from 'js-yaml';
@@ -76,7 +75,7 @@ import { isTestPath } from './test-path.js';
 import type { BriefItemTrace } from './brief-role-items.js';
 import type { PathForOptions } from './learning-stores.js';
 import { sessionStateDir, sessionStateFile, sessionStateRoot } from './session-state.js';
-import { gitEnv, gitReadArgs } from './safe-git.js';
+import { gitEnv, gitRead } from './safe-git.js';
 import { appendStateFile, removeStateFile, safeMkdirAt, writeStateFile } from './safe-write.js';
 
 /** Why a claim failed. A closed list: these words are the only detail that reaches a prompt. */
@@ -263,7 +262,7 @@ interface Changed {
 function git(root: string, args: string[]): string | null {
   try {
     // Read-only calls in whatever folder the run was in: #safe-git's flags and environment (no fsmonitor program, no hooks, no pager).
-    return execFileSync('git', gitReadArgs(['-c', 'core.quotePath=false', '-C', root, ...args]), {
+    return gitRead(['-c', 'core.quotePath=false', '-C', root, ...args], {
       encoding: 'utf8', timeout: GIT_TIMEOUT_MS, maxBuffer: 8 * 1024 * 1024, stdio: ['ignore', 'pipe', 'ignore'], env: gitEnv(),
     });
   } catch {
@@ -738,7 +737,7 @@ export function waiveFailedClaims(rootDir: string, run: string, opts: PathForOpt
     }
     if (opts.terminal === false) {
       try {
-        appendStateFile(path.join(dir, name, 'claims-waived'), `${mine.join('\n')}\n`);
+        appendStateFile(path.join(dir, name, 'claims-waived'), `${mine.join('\n')}\n`, { root: rootDir });
       } catch { /* the override row still says how it was waived */ }
     }
     writeFailedClaims(file, had.filter((l) => !l.startsWith(`${run} `)));

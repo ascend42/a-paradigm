@@ -7,8 +7,8 @@
  */
 
 import * as fs from 'fs';
+import { gitRead } from '../utils/safe-git.js';
 import * as os from 'os';
-import { execFileSync } from 'child_process';
 import * as path from 'path';
 import * as yaml from 'js-yaml';
 import type { ProjectContext } from '../utils/index-loader.js';
@@ -971,8 +971,8 @@ async function handleOrchestrateInline(
       const newPath = path.join(threadsDir, `${orchestrationThread}.json`);
       const threadData = JSON.parse(fs.readFileSync(oldPath, 'utf8'));
       threadData.id = orchestrationThread;
-      writeStateFile(newPath, JSON.stringify(threadData, null, 2));
-      if (oldPath !== newPath) removeStateFile(oldPath);
+      writeStateFile(newPath, JSON.stringify(threadData, null, 2), { root: ctx.rootDir });
+      if (oldPath !== newPath) removeStateFile(oldPath, { root: ctx.rootDir });
     }
 
     // Emit task assignment notes for each agent in each stage
@@ -2693,7 +2693,7 @@ export async function emitTaskDag(
  *     keeps baseCommit and omits only `dirty`.
  */
 export function readRepoState(rootDir: string): { baseCommit?: string; dirty?: boolean } {
-  const git = (args: string[]): string => execFileSync('git', args, {
+  const git = (args: string[]): string => gitRead(args, {
     cwd: rootDir,
     encoding: 'utf8',
     timeout: 3000,
@@ -2731,7 +2731,7 @@ export function logOrchestration(
 
   // Ensure directory exists
   if (!fs.existsSync(orchestrationsDir)) {
-    safeMkdirAt(orchestrationsDir);
+    safeMkdirAt(orchestrationsDir, { root: rootDir });
   }
 
   const logPath = path.join(orchestrationsDir, `${orchestrationId}.yaml`);
@@ -2751,7 +2751,7 @@ export function logOrchestration(
   };
 
   try {
-    writeStateFile(logPath, yaml.dump(logContent));
+    writeStateFile(logPath, yaml.dump(logContent), { root: rootDir });
   } catch {
     // Silently fail if we can't write the log
   }

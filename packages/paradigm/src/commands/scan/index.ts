@@ -46,7 +46,7 @@ export async function indexCommand(targetPath: string | undefined, options: Inde
     outputPath = path.join(rootDir, '.paradigm', 'scan-index.json');
     // Ensure directory exists
     if (!fs.existsSync(path.dirname(outputPath))) {
-      safeMkdirAt(path.dirname(outputPath));
+      safeMkdirAt(path.dirname(outputPath), { root: rootDir });
     }
   }
 
@@ -137,7 +137,7 @@ export async function indexCommand(targetPath: string | undefined, options: Inde
 
   // Write index
   try {
-    writeStateFile(outputPath, serializeScanIndex(index));
+    writeStateFile(outputPath, serializeScanIndex(index), { root: rootDir });
     spinner.succeed(chalk.green('Scan index generated'));
   } catch (err) {
     spinner.fail(chalk.red('Failed to write scan index'));
@@ -152,7 +152,7 @@ export async function indexCommand(targetPath: string | undefined, options: Inde
   const flowIndex = await generateFlowIndex(rootDir, aggregation.purposeFiles, { quiet: options.quiet });
   if (flowIndex && Object.keys(flowIndex.flows).length > 0) {
     const flowIndexPath = path.join(rootDir, '.paradigm', 'flow-index.json');
-    writeStateFile(flowIndexPath, JSON.stringify(flowIndex, null, 2));
+    writeStateFile(flowIndexPath, JSON.stringify(flowIndex, null, 2), { root: rootDir });
     if (!options.quiet) {
       spinner.succeed(chalk.green(`Flow index generated (${Object.keys(flowIndex.flows).length} flows)`));
     }
@@ -164,9 +164,9 @@ export async function indexCommand(targetPath: string | undefined, options: Inde
     try {
       const graphState = cliBuildGraphState(rootDir);
       const graphsDir = path.join(rootDir, '.paradigm', 'graphs');
-      if (!fs.existsSync(graphsDir)) safeMkdirAt(graphsDir);
+      if (!fs.existsSync(graphsDir)) safeMkdirAt(graphsDir, { root: rootDir });
       const graphPath = path.join(graphsDir, 'auto.graph.json');
-      writeStateFile(graphPath, JSON.stringify(graphState, null, 2));
+      writeStateFile(graphPath, JSON.stringify(graphState, null, 2), { root: rootDir });
       if (!options.quiet) {
         spinner.succeed(chalk.green(`Symbol graph updated (${graphState.nodes.length} nodes)`));
       }

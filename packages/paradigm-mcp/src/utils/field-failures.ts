@@ -216,9 +216,9 @@ function readJsonl<T>(filePath: string): T[] {
 export function appendFieldFailure(rootDir: string, row: FieldFailureRow): boolean {
   try {
     const dir = path.join(rootDir, EVENTS_DIR);
-    safeMkdirAt(dir);
+    safeMkdirAt(dir, { root: rootDir });
     const filePath = path.join(dir, FIELD_FAILURES_FILE);
-    appendStateFile(filePath, JSON.stringify(row) + '\n');
+    appendStateFile(filePath, JSON.stringify(row) + '\n', { root: rootDir });
     // Loid (re-review): NEVER pruned, like the exercises ledger. surviveCertification's break check, the brokeIn
     // exclusions and the reducer's durable dedupe all read it: a pruned break would stop blocking survival, let its
     // orchestration count as an exercise, and let a still-present verdict record the break again.

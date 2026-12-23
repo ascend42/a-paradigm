@@ -48,7 +48,7 @@ export async function premiseSnapshotCommand(name: string, description?: string)
     const snapshotCount = updated.snapshots?.length || 0;
 
     // Write back
-    writeStateFile(premisePath, serializePremiseFile(updated));
+    writeStateFile(premisePath, serializePremiseFile(updated), { root: cwd });
 
     spinner.succeed(`Created snapshot "${name}"`);
 

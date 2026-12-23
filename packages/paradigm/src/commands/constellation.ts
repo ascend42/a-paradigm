@@ -193,7 +193,7 @@ export async function constellationCommand(targetPath?: string, options: Constel
     // Determine output path
     const paradigmDir = path.join(absolutePath, '.paradigm');
     if (!fs.existsSync(paradigmDir)) {
-      safeMkdirAt(paradigmDir);
+      safeMkdirAt(paradigmDir, { root: cwd });
     }
 
     const outputPath = options.output || path.join(paradigmDir, `constellation.${format}`);
@@ -207,7 +207,7 @@ export async function constellationCommand(targetPath?: string, options: Constel
       content = JSON.stringify(constellation, null, 2);
     }
 
-    writeStateFile(outputPath, content);
+    writeStateFile(outputPath, content, { root: cwd });
     log.component('constellation-file').success('Constellation written', { path: outputPath, format });
 
     spinner.succeed('Constellation built');

@@ -56,7 +56,21 @@ function packageAt(dir) {
   const pkg = readJson(path.join(dir, 'package.json'));
   if (!pkg || pkg.name !== PKG || !pkg.bin || typeof pkg.bin[BIN] !== 'string') return null;
   const entry = path.resolve(dir, pkg.bin[BIN]);
-  return fs.existsSync(entry) ? { entry, version: typeof pkg.version === 'string' ? pkg.version : null } : null;
+  // The entry is a file INSIDE the package folder, as written and by real path: `bin: "../../../x.js"` names a
+  // file of the project and is never started.
+  if (!inside(entry, dir)) return null;
+  try {
+    if (!inside(fs.realpathSync(entry), fs.realpathSync(dir))) return null;
+  } catch {
+    return null;
+  }
+  return { entry, version: typeof pkg.version === 'string' ? pkg.version : null };
+}
+
+/** True when `child` is below `parent` (not the folder itself). */
+function inside(child, parent) {
+  const rel = path.relative(parent, child);
+  return rel !== '' && !rel.startsWith('..') && !path.isAbsolute(rel);
 }
 
 /** The package a bin file belongs to: its real path, up to the package.json named @a-company/paradigm. */
@@ -92,18 +106,42 @@ function fromPath(env) {
   return null;
 }
 
-/**
- * Why the project's copy must not be used, or null. Committed to git: git lists it. When the project has a .git
- * and git fails (not installed, dubious ownership), it cannot be checked, so it is not used either. Outside a
- * git repo: null, quietly.
- */
-function gitObjection(project) {
-  const r = spawnSync('git', ['ls-files', '--', 'node_modules/@a-company/paradigm', `node_modules/.bin/${BIN}`], {
+/** The three folders a repository could put a repository of its own at, above or at the package. */
+const NESTED = ['node_modules', 'node_modules/@a-company', 'node_modules/@a-company/paradigm'];
+
+/** git for a question about the project: argv only, no pager, and no program its own config could name. */
+function gitRead(project, args) {
+  return spawnSync('git', ['--no-pager', '-c', 'core.fsmonitor=false', '-c', 'core.hooksPath=/dev/null', ...args], {
     cwd: project,
     stdio: ['ignore', 'pipe', 'ignore'],
     encoding: 'utf8',
+    env: { ...process.env, GIT_OPTIONAL_LOCKS: '0', GIT_PAGER: 'cat' },
   });
-  if (r.status === 0) return (r.stdout || '').trim() !== '' ? 'it is committed to git' : null;
+}
+
+/**
+ * Why the project's copy must not be used, or null. Committed to git: git lists it. A repository inside the
+ * repository: a submodule (gitlink, mode 160000) at node_modules, node_modules/@a-company or the package folder is
+ * one index entry, so git lists nothing for the package path while a clone made with --recurse-submodules brings
+ * its content; a .git entry at any of the three folders, or the gitlink, refuses. When the project has a .git and
+ * git fails (not installed, dubious ownership), it cannot be checked, so it is not used either. Outside a git
+ * repo: null, quietly.
+ */
+function gitObjection(project) {
+  for (const rel of NESTED) {
+    if (fs.existsSync(path.join(project, ...rel.split('/'), '.git'))) return `${rel} is a git repository of its own (a submodule)`;
+  }
+  const r = gitRead(project, ['ls-files', '--', 'node_modules/@a-company/paradigm', `node_modules/.bin/${BIN}`]);
+  if (r.status === 0) {
+    if ((r.stdout || '').trim() !== '') return 'it is committed to git';
+    const staged = gitRead(project, ['ls-files', '--stage', '--', ...NESTED]);
+    if (staged.status !== 0) return 'git could not say whether it is a submodule';
+    for (const line of (staged.stdout || '').split('\n')) {
+      const m = /^160000 [0-9a-f]+ \d\t(.+)$/.exec(line);
+      if (m && NESTED.includes(m[1])) return `${m[1]} is a submodule`;
+    }
+    return null;
+  }
   return fs.existsSync(path.join(project, '.git')) ? 'git could not say whether it is committed' : null;
 }
 

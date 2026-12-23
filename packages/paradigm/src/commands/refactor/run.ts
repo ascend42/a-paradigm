@@ -413,7 +413,7 @@ export function readRun(rootDir: string): RefactorRun | null {
 export function writeRefactorFile(rootDir: string, rel: string, text: string): void {
   const dir = boundedPath(rootDir, REFACTOR_DIR);
   if (!dir) throw new Error(`${REFACTOR_DIR} resolves outside this project`);
-  selfIgnore(dir);
+  selfIgnore(dir, rootDir);
   atomicWrite(rootDir, rel, text);
 }
 
@@ -431,9 +431,9 @@ export function archiveRun(rootDir: string, run: RefactorRun): string | null {
   try {
     const dir = pathFor('refactor-runs', 'user', rootDir);
     if (!/^[A-Za-z0-9_-]{1,80}$/.test(run.id)) return null;
-    safeMkdirAt(dir);
+    safeMkdirAt(dir, { root: rootDir });
     const file = path.join(dir, `${run.id}.json`);
-    writeStateFile(file, `${JSON.stringify(run, null, 2)}\n`, { mode: 0o600 });
+    writeStateFile(file, `${JSON.stringify(run, null, 2)}\n`, { root: rootDir, mode: 0o600 });
     return file;
   } catch {
     return null;

@@ -8,7 +8,7 @@
  * that is not a plain hex object name.
  */
 
-import { execFileSync } from 'child_process';
+import { execFileSync, spawnSync } from 'child_process';
 import { log } from './mcp-logger.js';
 
 /** A full or abbreviated git object name: 7 to 64 lowercase hex characters. */
@@ -116,4 +116,66 @@ export function gitRenameLog(rootDir: string, filePath: string): string | null {
   } catch {
     return null;
   }
+}
+
+/** Options a git call may pass on to the child process (argv only, never a shell). */
+export interface GitCallOptions {
+  cwd?: string;
+  timeout?: number;
+  maxBuffer?: number;
+  input?: string | Buffer;
+  encoding?: BufferEncoding;
+  env?: NodeJS.ProcessEnv;
+  stdio?: import('child_process').StdioOptions;
+  shell?: false;
+  windowsHide?: boolean;
+  /**
+   * Leave `core.hooksPath` as the repository has it. Only for the one question
+   * that asks git where its hooks are (`rev-parse --git-path hooks`): with the
+   * override the answer would be /dev/null. `core.fsmonitor` stays off.
+   */
+  keepHooksPath?: boolean;
+}
+
+function readArgv(args: readonly string[], opts: GitCallOptions): string[] {
+  // `rev-parse --git-path hooks` asks where the repository's hooks are: answered as the repository has it, wherever it is asked.
+  const asksHooksPath = args.includes('--git-path') && args.includes('hooks');
+  return opts.keepHooksPath || asksHooksPath ? ['--no-pager', '-c', 'core.fsmonitor=false', ...args] : gitReadArgs(args);
+}
+
+function childOptions(opts: GitCallOptions): Omit<GitCallOptions, 'keepHooksPath' | 'encoding'> {
+  const { keepHooksPath: _keep, encoding: _enc, env, ...rest } = opts;
+  return { ...rest, shell: false, env: gitEnv(env) };
+}
+
+/**
+ * THE read-only git call (fourth check, N5): `git` with an argv array, no
+ * shell, `gitReadArgs` first (no pager, `core.fsmonitor=false`,
+ * `core.hooksPath=/dev/null`) and `gitEnv`. Returns stdout as text; throws on
+ * a non-zero exit, as execFileSync does. Every status, ls-files, diff, log,
+ * rev-parse, config and check-ignore the CLI and the MCP server make goes
+ * through this (git-spawn-lint.test.ts fails on a direct call elsewhere).
+ */
+export function gitRead(args: readonly string[], opts: GitCallOptions = {}): string {
+  return execFileSync('git', readArgv(args, opts), { stdio: ['ignore', 'pipe', 'ignore'], ...childOptions(opts), encoding: 'utf8' });
+}
+
+/** gitRead, with stdout as bytes (object contents). */
+export function gitReadBuffer(args: readonly string[], opts: GitCallOptions = {}): Buffer {
+  return execFileSync('git', readArgv(args, opts), { stdio: ['ignore', 'pipe', 'ignore'], ...childOptions(opts) }) as Buffer;
+}
+
+/** gitRead for a caller that wants the exit status instead of a throw: the spawnSync result, stdout and stderr as text. */
+export function gitSpawnRead(args: readonly string[], opts: GitCallOptions = {}): import('child_process').SpawnSyncReturns<string> {
+  return spawnSync('git', readArgv(args, opts), { ...childOptions(opts), encoding: 'utf8' });
+}
+
+/**
+ * A git call that changes the index or the repository on the person's behalf
+ * (`rm --cached` of generated state). It keeps the person's hooks, as
+ * `commitFiles` in the CLI's migrate/git.ts does, so `core.hooksPath` is not
+ * overridden; `gitEnv` applies, and `core.fsmonitor=false` is passed.
+ */
+export function gitWrite(args: readonly string[], opts: GitCallOptions = {}): string {
+  return execFileSync('git', ['--no-pager', '-c', 'core.fsmonitor=false', ...args], { stdio: ['ignore', 'pipe', 'pipe'], ...childOptions(opts), encoding: 'utf8' });
 }

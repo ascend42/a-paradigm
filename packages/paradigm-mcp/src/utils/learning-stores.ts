@@ -23,7 +23,7 @@
  */
 
 import { createHash } from 'crypto';
-import { execFileSync } from 'child_process';
+import { gitRead } from './safe-git.js';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
@@ -748,10 +748,10 @@ function parseJsonl<T>(file: string): T[] {
 }
 
 /** Trim a JSONL file to its last `maxLines` rows. Non-fatal. */
-export function pruneJsonl(file: string, maxLines: number): void {
+export function pruneJsonl(file: string, maxLines: number, root?: string): void {
   try {
     const lines = fs.readFileSync(file, 'utf8').split('\n').filter(l => l.trim());
-    if (lines.length > maxLines) writeStateFile(file, lines.slice(-maxLines).join('\n') + '\n');
+    if (lines.length > maxLines) writeStateFile(file, lines.slice(-maxLines).join('\n') + '\n', root ? { root } : {});
   } catch {
     /* non-fatal */
   }
@@ -784,7 +784,7 @@ export function appendLearningRows<T extends object>(
   if (rows.length === 0) return file;
   // Repo home, user home or machine home: never through a symbolic link at any folder below the home's base (#safe-write, N2).
   appendStateFile(file, rows.map(r => JSON.stringify({ ...r, home })).join('\n') + '\n', home === 'repo' ? { root: path.resolve(root) } : {});
-  if (opts.maxLines) pruneJsonl(file, opts.maxLines);
+  if (opts.maxLines) pruneJsonl(file, opts.maxLines, home === 'repo' ? path.resolve(root) : undefined);
   return file;
 }
 
@@ -873,7 +873,7 @@ export function rewriteLearningRows<T extends object>(
           return line;
         }
       });
-      if (fileChanged && !opts.dryRun) writeStateFile(loc.file, updated.join('\n') + '\n');
+      if (fileChanged && !opts.dryRun) writeStateFile(loc.file, updated.join('\n') + '\n', { root: root });
     } catch {
       /* non-fatal */
     }
@@ -916,7 +916,7 @@ const hash12 = (v: string): string => createHash('sha256').update(v).digest('hex
 
 function gitUserEmail(cwd: string | undefined): string | null {
   try {
-    const out = execFileSync('git', ['config', '--get', 'user.email'], {
+    const out = gitRead(['config', '--get', 'user.email'], {
       cwd: cwd ?? process.cwd(),
       encoding: 'utf8',
       timeout: 5000,

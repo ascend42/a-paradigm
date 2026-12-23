@@ -145,10 +145,10 @@ export function backupOnce(backupDir: string, rootDir: string, rel: string): str
   }
   const dest = path.resolve(backupDir, rel);
   if (!isInside(dest, path.resolve(backupDir))) return null;
-  selfIgnore(path.dirname(backupDir));
+  selfIgnore(path.dirname(backupDir), rootDir);
   try {
     // The source is a regular file under the root (lstat above, boundedPath); the copy never replaces a backup and never goes through a link (#safe-write).
-    writeStateFile(dest, fs.readFileSync(src), { exclusive: true });
+    writeStateFile(dest, fs.readFileSync(src), { root: rootDir, exclusive: true });
   } catch (err) {
     if ((err as NodeJS.ErrnoException).code !== 'EEXIST') throw err;
   }
@@ -156,9 +156,9 @@ export function backupOnce(backupDir: string, rootDir: string, rel: string): str
 }
 
 /** Make `dir` ignore everything in it, itself included: a `.gitignore` holding `*`. Written once; never overwritten. */
-export function selfIgnore(dir: string): void {
+export function selfIgnore(dir: string, rootDir: string): void {
   try {
-    writeStateFile(path.join(dir, '.gitignore'), '# Written by Paradigm: nothing in this folder is committed.\n*\n', { exclusive: true });
+    writeStateFile(path.join(dir, '.gitignore'), '# Written by Paradigm: nothing in this folder is committed.\n*\n', { root: rootDir, exclusive: true });
   } catch {
     /* already there, or the folder is not writable: the caller's write says so */
   }

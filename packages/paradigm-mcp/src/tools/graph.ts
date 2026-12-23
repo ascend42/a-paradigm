@@ -208,9 +208,9 @@ export async function handleGraphTool(
 
     // Always write to .paradigm/graphs/{slug}.graph.json
     const graphsDir = path.join(ctx.rootDir, GRAPHS_DIR);
-    if (!fs.existsSync(graphsDir)) safeMkdirAt(graphsDir);
+    if (!fs.existsSync(graphsDir)) safeMkdirAt(graphsDir, { root: ctx.rootDir });
     const outPath = path.join(graphsDir, `${slug}.graph.json`);
-    writeStateFile(outPath, json);
+    writeStateFile(outPath, json, { root: ctx.rootDir });
 
     const summary = JSON.stringify({
       file: outPath,

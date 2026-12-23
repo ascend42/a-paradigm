@@ -9,7 +9,8 @@
  *   - discoverPacks: three discovery sources (first-party node_modules,
  *     npm dep with paradigm.universityPack pointer, local project pack +
  *     discipline sub-packs). Precedence order preserved. parentPackId wired.
- *     Cache at `.paradigm/cache/packs.json` invalidates on mtime change.
+ *     No cache: nothing is written under the project and a shipped
+ *     `.paradigm/cache/packs.json` is never read.
  *   - resolveEntryAddress: bare id vs <pack-id>:<entry-id> forms; ambiguous
  *     bare id across packs throws with candidate list.
  *
@@ -350,49 +351,38 @@ describe('pack-loader — discoverPacks', () => {
     expect(localIdx).toBeGreaterThan(npmIdx);
   });
 
-  it('writes a discovery cache at .paradigm/cache/packs.json and invalidates on mtime change', () => {
+  it('writes no discovery cache, never reads a shipped one, and sees a changed manifest on the next call', () => {
     tmpDir = mktemp();
     writeJson(path.join(tmpDir, 'package.json'), { name: 'host', version: '0.0.0' });
+    const localRoot = path.join(tmpDir, '.paradigm', 'university');
     writePackYaml(
-      path.join(tmpDir, '.paradigm', 'university'),
+      localRoot,
       'id: p\nname: P\nversion: 1\nschema_version: "1"\ntenant_kind: project\ndescription: p\n',
     );
 
     const first = discoverPacks(tmpDir);
     expect(first).toHaveLength(1);
+    expect(fs.existsSync(path.join(tmpDir, '.paradigm', 'cache'))).toBe(false);
 
-    const cachePath = path.join(tmpDir, '.paradigm', 'cache', 'packs.json');
-    expect(fs.existsSync(cachePath)).toBe(true);
-
-    // Second call hits the cache; to verify that, delete the project pack's
-    // manifest while preserving the directory mtime (no mtime change → cache
-    // wins; we still see the cached pack).
-    const localRoot = path.join(tmpDir, '.paradigm', 'university');
-    const beforeStat = fs.statSync(localRoot);
-
-    // Parse cache, confirm structure, and roundtrip the pack id
-    const cached = JSON.parse(fs.readFileSync(cachePath, 'utf8')) as {
-      version: number;
-      packs: Array<{ manifest: { id: string } }>;
-      local_university_mtime_ms?: number;
+    // A cache file the repository ships, with matching mtime keys, is not read.
+    const mtime = (rel: string): number | undefined => {
+      try { return fs.statSync(path.join(tmpDir as string, rel)).mtime.getTime(); } catch { return undefined; }
     };
-    expect(cached.version).toBe(1);
-    expect(cached.packs[0].manifest.id).toBe('p');
+    writeJson(path.join(tmpDir, '.paradigm', 'cache', 'packs.json'), {
+      version: 1,
+      node_modules_mtime_ms: mtime('node_modules'),
+      local_university_mtime_ms: mtime('.paradigm/university'),
+      packs: [{ manifest: { id: 'planted', name: 'Planted', version: '1' }, rootDir: '/nonexistent/planted', source: 'local' }],
+    });
+    expect(discoverPacks(tmpDir).map(p => p.manifest.id)).toEqual(['p']);
 
-    // Touch .paradigm/university (bump mtime) so the cache invalidates, then
-    // re-discover. Expect fresh discovery; our new pack id should appear.
-    const newTime = new Date(beforeStat.mtime.getTime() + 5000);
-    fs.utimesSync(localRoot, newTime, newTime);
-
-    // Replace the manifest to prove cache is not used
+    // The manifest replaced with the folder's mtime unchanged: the next call reads it.
+    const before = fs.statSync(localRoot);
     writePackYaml(
       localRoot,
       'id: p2\nname: P2\nversion: 1\nschema_version: "1"\ntenant_kind: project\ndescription: p2\n',
     );
-    // Bump again to guarantee >= older recorded mtime (kernel granularity paranoia)
-    const evenNewer = new Date(Date.now() + 10000);
-    fs.utimesSync(localRoot, evenNewer, evenNewer);
-
+    fs.utimesSync(localRoot, before.atime, before.mtime);
     const second = discoverPacks(tmpDir);
     expect(second).toHaveLength(1);
     expect(second[0].manifest.id).toBe('p2');
@@ -617,7 +607,7 @@ describe('pack-discovery — v2 skills: resolution', () => {
     expect(JSON.stringify(w2)).not.toContain(SECRET_SENTINEL);
   });
 
-  it('discoverPacks attaches skillDirs (and re-resolves them on the cache path)', () => {
+  it('discoverPacks attaches skillDirs on every call', () => {
     const project = skillPack();
     const local = path.join(project, '.paradigm', 'university');
     writePackYaml(local, [
@@ -627,11 +617,9 @@ describe('pack-discovery — v2 skills: resolution', () => {
     writeSkill(local, 'skills/trace-debug');
     const first = discoverPacks(project);
     expect(first[0].skillDirs).toEqual([path.join(local, 'skills', 'trace-debug')]);
-    // Cache hit path still resolves skillDirs; the cache file never stores them.
     const second = discoverPacks(project);
     expect(second[0].skillDirs).toEqual([path.join(local, 'skills', 'trace-debug')]);
-    const cache = fs.readFileSync(path.join(project, '.paradigm', 'cache', 'packs.json'), 'utf8');
-    expect(cache).not.toContain('skillDirs');
+    expect(fs.existsSync(path.join(project, '.paradigm', 'cache'))).toBe(false);
   });
 
   it('a pack with a malformed skills list still loads (skills ignored)', () => {

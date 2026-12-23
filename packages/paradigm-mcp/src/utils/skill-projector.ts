@@ -67,7 +67,7 @@ import {
   type LintIssue,
   type LintOptions,
   type PinReport,
-  type ToolLike,
+  type ToolLike, skillRootFor,
 } from './skill-loader.js';
 import type {
   SkillFile,
@@ -75,7 +75,7 @@ import type {
   ProjectedSkillMetadata,
   ProjectionMarker,
 } from '../types/skills.js';
-import { linkOnPath, safeCopyFile, safeMkdirAt, safeRemoveDir, safeRename, writeStateFile } from './safe-write.js';
+import { UnsafePathError, linkOnPath, relUnder, safeCopyFile, safeMkdirAt, safeRemoveDir, safeRename, unsafeReason, writeStateFile } from './safe-write.js';
 
 export const PROVISIONAL_BANNER = 'PROVISIONAL — not certified.';
 
@@ -251,10 +251,18 @@ export function sweepStaleTemps(skillsRoot: string, now = Date.now()): string[] 
   return removed;
 }
 
-function commitTree(dest: string, files: Map<string, Buffer>, marker: ProjectionMarker): void {
+function commitTree(dest: string, files: Map<string, Buffer>, marker: ProjectionMarker, projectRoot?: string): void {
   const parent = path.dirname(dest);
   const base = path.basename(dest);
-  safeMkdirAt(parent);
+  // The skills root is the base, taken by its real path: a person's `~/.claude/skills` that is itself a
+  // symbolic link works (L8), and a link BELOW it is refused. A project's `.claude/skills` arrives with a
+  // clone, so for that target every segment from the project root down is checked first.
+  if (projectRoot) {
+    const rel = relUnder(projectRoot, parent);
+    const why = rel ? unsafeReason(projectRoot, rel) : 'the skills folder is not under the project';
+    if (why) throw new UnsafePathError(`${why}: nothing was projected`);
+  }
+  safeMkdirAt(parent, { root: projectRoot ?? parent });
   sweepStaleTemps(parent);
   const nonce = `${process.pid}-${crypto.randomBytes(4).toString('hex')}`;
   const tmp = path.join(parent, `.${base}.tmp-${nonce}`);
@@ -406,7 +414,7 @@ export function projectSkill(idOrSkill: string | SkillFile, opts: ProjectOptions
   }
   if (opts.dryRun) return { ...base, ok: true, dryRun: true, marker, message: `would project ${id} → ${dest}` };
 
-  commitTree(dest, files, marker);
+  commitTree(dest, files, marker, target === 'project' ? env.rootDir : undefined);
   log.component('#skill-projector').info('Skill projected', { skillId: id, version: meta.version, dest, banner });
   return { ...base, ok: true, marker, message: `projected ${id}@${meta.version} → ${dest}` };
 }
@@ -612,7 +620,7 @@ export function adoptSkill(id: string, opts: AdoptOptions): AdoptResult {
     if (!mirrored.some(sub => rel.startsWith(`${sub}/`))) continue;
     writeStateFile(path.join(source.dir, rel), buf, { root: source.dir });
   }
-  writeSkill(adopted);
+  writeSkill(adopted, skillRootFor(adopted, env.rootDir));
 
   const common = { skillId: id, dest, fromVersion, toVersion, archivedTo, diff, frontmatterDiff, skill: adopted };
 
@@ -638,7 +646,7 @@ export function adoptSkill(id: string, opts: AdoptOptions): AdoptResult {
     scriptsWithheld: true,
     generatedAt: (opts.now ?? new Date()).toISOString(),
   };
-  commitTree(dest, files, newMarker);
+  commitTree(dest, files, newMarker, target === 'project' ? env.rootDir : undefined);
   log.component('#skill-projector').info('Skill adopted', { skillId: id, fromVersion, toVersion, archivedTo });
   return {
     ...common, ok: true, marker: newMarker, lint, reprojected: true,

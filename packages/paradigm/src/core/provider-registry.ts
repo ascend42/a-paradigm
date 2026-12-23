@@ -144,10 +144,10 @@ export async function setConfiguredProvider(
   // Ensure directory exists
   const paradigmDir = path.dirname(configPath);
   if (!fs.existsSync(paradigmDir)) {
-    safeMkdirAt(paradigmDir);
+    safeMkdirAt(paradigmDir, { root: rootDir });
   }
 
-  writeStateFile(configPath, yaml.dump(config));
+  writeStateFile(configPath, yaml.dump(config), { root: rootDir });
 }
 
 /**

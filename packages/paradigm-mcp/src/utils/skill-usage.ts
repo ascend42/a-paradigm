@@ -34,13 +34,13 @@ const MAX_ENTRIES = 500;
 export function appendSkillUsage(rootDir: string, row: SkillUsageRow): void {
   try {
     const dir = path.join(rootDir, EVENTS_DIR);
-    safeMkdirAt(dir);
+    safeMkdirAt(dir, { root: rootDir });
     const filePath = path.join(dir, SKILL_USAGE_FILE);
     const full: SkillUsageRow = { ...row, entryId: row.entryId ?? skillKey(row.skillId, row.version) };
-    appendStateFile(filePath, JSON.stringify(full) + '\n');
+    appendStateFile(filePath, JSON.stringify(full) + '\n', { root: rootDir });
     const lines = fs.readFileSync(filePath, 'utf8').trim().split('\n').filter(l => l.trim());
     if (lines.length > MAX_ENTRIES) {
-      writeStateFile(filePath, lines.slice(-MAX_ENTRIES).join('\n') + '\n');
+      writeStateFile(filePath, lines.slice(-MAX_ENTRIES).join('\n') + '\n', { root: rootDir });
     }
     log.signal('!skill-used').info('Skill used', { skillId: row.skillId, version: row.version, host: row.host });
   } catch (err) {

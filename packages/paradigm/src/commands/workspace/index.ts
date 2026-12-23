@@ -106,7 +106,7 @@ export async function workspaceInitCommand(options: WorkspaceInitOptions = {}) {
     quotingType: '"',
   });
 
-  writeStateFile(workspaceFile, yamlContent);
+  writeStateFile(workspaceFile, yamlContent, { root: cwd });
 
   console.log(chalk.green(`  Created .paradigm-workspace with ${members.length} members:\n`));
   for (const member of members) {

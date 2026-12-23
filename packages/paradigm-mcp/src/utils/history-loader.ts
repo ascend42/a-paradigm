@@ -14,8 +14,8 @@
  */
 
 import * as fs from 'fs';
+import { gitRead } from './safe-git.js';
 import * as path from 'path';
-import { execFileSync } from 'child_process';
 import { randomBytes } from 'crypto';
 import * as yaml from 'js-yaml';
 import { log } from './mcp-logger.js';
@@ -81,7 +81,7 @@ export function currentHistoryStamp(rootDir: string): HistoryStamp {
 /** Size and mtime of `git rev-parse --git-path shallow` ("" when not shallow), so `fetch --unshallow` invalidates the index. */
 function shallowFileStamp(rootDir: string): string {
   try {
-    const rel = execFileSync('git', ['--no-optional-locks', 'rev-parse', '--git-path', 'shallow'], {
+    const rel = gitRead(['--no-optional-locks', 'rev-parse', '--git-path', 'shallow'], {
       cwd: rootDir, env: historyGitEnv(), encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], shell: false, timeout: 5000,
     }).trim();
     const st = fs.statSync(path.resolve(rootDir, rel));
@@ -110,7 +110,7 @@ export function isHistoryContextFresh(rootDir: string, history: HistoryContext |
  */
 export function canWriteHistoryIndex(rootDir: string, opts: { timeout?: number } = {}): boolean {
   try {
-    execFileSync('git', ['--no-optional-locks', 'check-ignore', '-q', '--', `${HISTORY_DIR}/index.yaml`], {
+    gitRead(['--no-optional-locks', 'check-ignore', '-q', '--', `${HISTORY_DIR}/index.yaml`], {
       cwd: rootDir,
       env: historyGitEnv(), // a v3 pre-push calls `history reindex` inside a hook, with GIT_DIR set
       stdio: ['ignore', 'ignore', 'pipe'],
@@ -166,7 +166,7 @@ function rebuildHistoryIndex(rootDir: string): HistoryIndex {
   if (merged.shallow) index.shallow = true;
   if (merged.complete && canWriteHistoryIndex(rootDir)) {
     try {
-      writeFileAtomic(path.join(rootDir, HISTORY_DIR, 'index.yaml'), yaml.dump(index, { lineWidth: -1 }));
+      writeFileAtomic(path.join(rootDir, HISTORY_DIR, 'index.yaml'), yaml.dump(index, { lineWidth: -1 }), rootDir);
     } catch (error) {
       log.component('#history-loader').warn('Could not write index.yaml', { error: (error as Error).message });
     }
@@ -453,7 +453,7 @@ export async function recordHistoryEntry(
 
   // Ensure directory exists
   if (!fs.existsSync(historyPath)) {
-    safeMkdirAt(historyPath);
+    safeMkdirAt(historyPath, { root: rootDir });
   }
 
   // Collision-free id (two branches recording at once never mint the same one)
@@ -469,7 +469,7 @@ export async function recordHistoryEntry(
 
   // Append to log
   const line = JSON.stringify(fullEntry) + '\n';
-  appendStateFile(logPath, line);
+  appendStateFile(logPath, line, { root: rootDir });
 
   return id;
 }

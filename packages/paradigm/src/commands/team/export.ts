@@ -59,7 +59,7 @@ export async function teamExportCommand(
 
   // Output
   if (options.output) {
-    writeStateFile(options.output, output);
+    writeStateFile(options.output, output, { root: rootDir });
     console.log(chalk.green(`✓ Exported to ${options.output}`));
   } else {
     console.log(output);

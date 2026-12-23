@@ -148,14 +148,14 @@ export function reduceNoteUse(rootDir: string, opts: ReduceOptions = {}): NoteSt
 
   try {
     const file = pathFor('note-stats', 'machine', root, opts);
-    safeMkdirAt(path.dirname(file));
-    writeStateFile(`${file}.${process.pid}.tmp`, JSON.stringify(out) + '\n');
-    safeRename(`${file}.${process.pid}.tmp`, file);
+    safeMkdirAt(path.dirname(file), { root: rootDir });
+    writeStateFile(`${file}.${process.pid}.tmp`, JSON.stringify(out) + '\n', { root: rootDir });
+    safeRename(`${file}.${process.pid}.tmp`, file, { root: rootDir });
     const dir = noteIndexDir(root, opts);
-    safeMkdirAt(dir);
+    safeMkdirAt(dir, { root: rootDir });
     const quiet = Object.entries(out.notes).filter(([, s]) => s.quiet).map(([id]) => id).sort();
-    writeStateFile(`${path.join(dir, 'quiet')}.${process.pid}.tmp`, quiet.length > 0 ? quiet.join('\n') + '\n' : '');
-    safeRename(`${path.join(dir, 'quiet')}.${process.pid}.tmp`, path.join(dir, 'quiet'));
+    writeStateFile(`${path.join(dir, 'quiet')}.${process.pid}.tmp`, quiet.length > 0 ? quiet.join('\n') + '\n' : '', { root: rootDir });
+    safeRename(`${path.join(dir, 'quiet')}.${process.pid}.tmp`, path.join(dir, 'quiet'), { root: rootDir });
   } catch {
     // the previous files stand
   }

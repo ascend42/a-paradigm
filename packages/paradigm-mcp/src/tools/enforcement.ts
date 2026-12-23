@@ -136,7 +136,7 @@ function loadConfig(rootDir: string): ConfigYaml {
 
 function saveConfig(rootDir: string, config: ConfigYaml): void {
   const configPath = path.join(rootDir, '.paradigm', 'config.yaml');
-  writeStateFile(configPath, yaml.dump(config, { lineWidth: 120, noRefs: true }));
+  writeStateFile(configPath, yaml.dump(config, { lineWidth: 120, noRefs: true }), { root: rootDir });
 }
 
 function resolveEffective(config: ConfigYaml): Record<CheckId, CheckSeverity> & { orchestrationThreshold: number } {
@@ -362,7 +362,7 @@ export async function handleEnforcementTool(
             raw.enforcement = {};
           }
           (raw.enforcement as Record<string, unknown>).level = response;
-          writeStateFile(configPath, yaml.dump(raw, { lineWidth: -1, noRefs: true, sortKeys: false }));
+          writeStateFile(configPath, yaml.dump(raw, { lineWidth: -1, noRefs: true, sortKeys: false }), { root: ctx.rootDir });
         }
       }
       text = JSON.stringify({ ok: true, message: `Symbol tracking enabled at "${response}". Rune is now active.`, level: response });

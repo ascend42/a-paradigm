@@ -75,9 +75,11 @@ export interface OrchestrationSummary {
 
 export class AuditLogger {
   private logsDir: string;
+  private rootDir: string;
   private currentLog: OrchestrationLog | null = null;
 
   constructor(_rootDir: string) {
+    this.rootDir = _rootDir;
     this.logsDir = path.join(_rootDir, '.paradigm', 'orchestrations');
   }
 
@@ -171,7 +173,7 @@ export class AuditLogger {
       quotingType: '"',
     });
 
-    writeStateFile(filepath, content);
+    writeStateFile(filepath, content, { root: this.rootDir });
   }
 
   // ==========================================================================
@@ -390,7 +392,7 @@ export class AuditLogger {
 
   private ensureLogsDir(): void {
     if (!fs.existsSync(this.logsDir)) {
-      safeMkdirAt(this.logsDir);
+      safeMkdirAt(this.logsDir, { root: this.rootDir });
     }
   }
 

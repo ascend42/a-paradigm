@@ -37,8 +37,10 @@ export class ClaudeCodeTeamsProvider implements AgentProvider {
   readonly name = 'claude-code-teams';
 
   private tasksDir: string;
+  private projectRoot: string;
 
   constructor(rootDir: string = process.cwd()) {
+    this.projectRoot = rootDir;
     this.tasksDir = path.join(rootDir, '.paradigm', 'tasks', 'teams');
   }
 
@@ -96,7 +98,7 @@ export class ClaudeCodeTeamsProvider implements AgentProvider {
 
     // Ensure tasks directory exists
     if (!fs.existsSync(this.tasksDir)) {
-      safeMkdirAt(this.tasksDir);
+      safeMkdirAt(this.tasksDir, { root: this.projectRoot });
     }
 
     // Build the teammate prompt
@@ -124,7 +126,7 @@ export class ClaudeCodeTeamsProvider implements AgentProvider {
       },
     };
 
-    writeStateFile(taskFile, yaml.dump(taskContent));
+    writeStateFile(taskFile, yaml.dump(taskContent), { root: this.projectRoot });
 
     yield {
       type: 'text',

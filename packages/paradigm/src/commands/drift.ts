@@ -149,7 +149,7 @@ function healPurposeFile(
       : `${anchorFile}:${newStart}-${newEnd}`;
 
     if (!content.includes(oldRef)) return false;
-    writeStateFile(absPath, content.replace(oldRef, newRef));
+    writeStateFile(absPath, content.replace(oldRef, newRef), { root: rootDir });
     return true;
   } catch {
     return false;
@@ -312,7 +312,7 @@ export async function driftCheckCommand(options: {
 
       // Save DB changes
       const data = db.export();
-      writeStateFile(dbPath, Buffer.from(data));
+      writeStateFile(dbPath, Buffer.from(data), { root: rootDir });
 
     } finally {
       db.close();

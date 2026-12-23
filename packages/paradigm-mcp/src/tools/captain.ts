@@ -186,7 +186,7 @@ async function handleCaptainBrief(
   try {
     // Clear .cid-briefed marker — new session starts fresh
     if (fs.existsSync(briefedMarkerPath)) {
-      removeStateFile(briefedMarkerPath);
+      removeStateFile(briefedMarkerPath, { root: ctx.rootDir });
     }
     // Write .cid-session marker
     const sessionMarker: CidSessionMarker = {
@@ -194,8 +194,8 @@ async function handleCaptainBrief(
       taskDescription: taskDescription.slice(0, 200),
       depth,
     };
-    safeMkdirAt(paradigmDir);
-    writeStateFile(sessionMarkerPath, JSON.stringify(sessionMarker, null, 2));
+    safeMkdirAt(paradigmDir, { root: ctx.rootDir });
+    writeStateFile(sessionMarkerPath, JSON.stringify(sessionMarker, null, 2), { root: ctx.rootDir });
   } catch {
     // Session marker write is non-fatal
   }
@@ -537,7 +537,7 @@ async function handleCaptainBrief(
       depth,
       coverageScore,
     };
-    writeStateFile(sessionMarkerPath, JSON.stringify(sessionMarker, null, 2));
+    writeStateFile(sessionMarkerPath, JSON.stringify(sessionMarker, null, 2), { root: ctx.rootDir });
   } catch {
     // Non-fatal
   }
@@ -604,8 +604,8 @@ async function handleCaptainDebrief(
 
   const appendPending = (entry: Record<string, unknown>) => {
     try {
-      safeMkdirAt(paradigmDir);
-      appendStateFile(pendingReviewPath, JSON.stringify(entry) + '\n');
+      safeMkdirAt(paradigmDir, { root: ctx.rootDir });
+      appendStateFile(pendingReviewPath, JSON.stringify(entry) + '\n', { root: ctx.rootDir });
     } catch {
       // Pending review append is non-fatal
     }
@@ -684,8 +684,8 @@ async function handleCaptainDebrief(
       touchedFiles,
       coverageScore: scoreAfter,
     };
-    safeMkdirAt(paradigmDir);
-    writeStateFile(briefedMarkerPath, JSON.stringify(marker, null, 2));
+    safeMkdirAt(paradigmDir, { root: ctx.rootDir });
+    writeStateFile(briefedMarkerPath, JSON.stringify(marker, null, 2), { root: ctx.rootDir });
     stopHookCleared = true;
   } catch {
     // Marker write is non-fatal

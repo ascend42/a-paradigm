@@ -83,8 +83,8 @@ export async function universityInitCommand(options: InitOptions): Promise<void>
     };
 
     try {
-      safeMkdirAt(subPackDir);
-      writeStateFile(manifestPath, yaml.dump(manifest, { lineWidth: -1, noRefs: true, sortKeys: false }));
+      safeMkdirAt(subPackDir, { root: cwd });
+      writeStateFile(manifestPath, yaml.dump(manifest, { lineWidth: -1, noRefs: true, sortKeys: false }), { root: cwd });
     } catch (err) {
       error(`failed to scaffold discipline sub-pack: ${(err as Error).message}`);
       process.exit(1);
@@ -121,8 +121,8 @@ export async function universityInitCommand(options: InitOptions): Promise<void>
   };
 
   try {
-    safeMkdirAt(localUniDir);
-    writeStateFile(manifestPath, yaml.dump(manifest, { lineWidth: -1, noRefs: true, sortKeys: false }));
+    safeMkdirAt(localUniDir, { root: cwd });
+    writeStateFile(manifestPath, yaml.dump(manifest, { lineWidth: -1, noRefs: true, sortKeys: false }), { root: cwd });
   } catch (err) {
     error(`failed to scaffold project pack: ${(err as Error).message}`);
     process.exit(1);

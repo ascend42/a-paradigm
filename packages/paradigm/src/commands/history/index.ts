@@ -158,11 +158,11 @@ export async function historyInitCommand(options: { force?: boolean } = {}): Pro
     return;
   }
 
-  safeMkdirAt(historyPath);
+  safeMkdirAt(historyPath, { root: rootDir });
 
   // Create the authored log (commit history is derived from git; index.yaml is generated and git-ignored)
   if (!fs.existsSync(path.join(historyPath, 'log.jsonl')) || options.force) {
-    writeStateFile(path.join(historyPath, 'log.jsonl'), '');
+    writeStateFile(path.join(historyPath, 'log.jsonl'), '', { root: rootDir });
   }
 
   // Create validation template
@@ -172,7 +172,7 @@ export async function historyInitCommand(options: { force?: boolean } = {}): Pro
     pass_rate: 0,
     by_symbol: {},
   };
-  writeStateFile(path.join(historyPath, 'validation.yaml'), yaml.dump(validation, { lineWidth: -1 }));
+  writeStateFile(path.join(historyPath, 'validation.yaml'), yaml.dump(validation, { lineWidth: -1 }), { root: rootDir });
 
   console.log(chalk.green('History directory initialized!'));
   console.log(chalk.gray(`  ${historyPath}/`));

@@ -392,7 +392,7 @@ export function compileNoteIndex(ctx: LedgerSliceContext, opts: CompileNoteIndex
   // written by the same rules as the brief index (#safe-write): no write,
   // append or delete goes through a symbolic link, a stale entry is a regular
   // file found without following one, and only listed files are removed.
-  safeMkdirAt(dir);
+  safeMkdirAt(dir, { root: ctx.rootDir });
   // `runs` is made here so the Read hook never has to start `mkdir`.
   safeMkdir(dir, 'runs');
   const stale = new Set(listRegularFiles(dir, 'a').map((f) => `a/${f}`));
@@ -441,7 +441,7 @@ export function compileNoteIndex(ctx: LedgerSliceContext, opts: CompileNoteIndex
   // read from a repository file names whatever folder the repository chooses.
   try {
     const deliveries = pathFor('note-deliveries', 'machine', root, opts);
-    safeMkdirAt(path.dirname(deliveries));
+    safeMkdirAt(path.dirname(deliveries), { root: ctx.rootDir });
     if (!writeNotePointer(root, NOTE_INDEX_FIRST_LINE, dir, deliveries, opts)) {
       log.component('#note-index').warn('The note index pointer has nowhere to be kept; the hooks deliver no notes');
     }
@@ -700,14 +700,14 @@ export function buildStartNotes(rootDir: string, payload: unknown, opts: StartNo
   // One answer per agent start: a project install and the plugin both run this hook.
   const runLog = noteRunLog(root, sessionId, agentId, opts);
   try {
-    safeMkdirAt(path.dirname(runLog));
-    writeStateFile(`${runLog}.start`, '', { exclusive: true });
+    safeMkdirAt(path.dirname(runLog), { root: rootDir });
+    writeStateFile(`${runLog}.start`, '', { root: rootDir, exclusive: true });
   } catch (e) {
     if ((e as NodeJS.ErrnoException).code === 'EEXIST') return null;
   }
   const text = notesBlock(agentType, 'start', picked).join('\n');
   try {
-    appendStateFile(runLog, picked.map((c) => `start ${c.id} ${c.kind} ${c.home === 'repo' ? 'r' : 'u'} ${c.chars}\n`).join(''));
+    appendStateFile(runLog, picked.map((c) => `start ${c.id} ${c.kind} ${c.home === 'repo' ? 'r' : 'u'} ${c.chars}\n`).join(''), { root: rootDir });
   } catch (err) {
     log.component('#note-index').warn('Could not record the start notes', { error: (err as Error).message });
   }

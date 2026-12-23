@@ -60,7 +60,7 @@ export function situationPrint(s: Pick<Situation, 'when' | 'expect'>): string {
 /** Append one ruling. The caller (`paradigm situation confirm`) has checked that a person is at a terminal. */
 export function recordSituationRuling(rootDir: string, row: SituationRulingRow, opts: PathForOptions = {}): void {
   const file = situationRulingsFile(rootDir, opts);
-  appendStateFile(file, `${JSON.stringify(row)}\n`, { mode: 0o600 });
+  appendStateFile(file, `${JSON.stringify(row)}\n`, { root: rootDir, mode: 0o600 });
 }
 
 /**

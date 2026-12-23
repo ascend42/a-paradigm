@@ -809,7 +809,7 @@ const v9Protocols: MigrationStep = {
         } else {
           // The protocol could not be moved to the backup, so it is still a protocol: the note made
           // from it is taken back, or the next run would convert the same protocol again beside it (review N4).
-          try { removeStateFile(written.filePath); } catch { /* reported as left */ }
+          try { removeStateFile(written.filePath, { root: rootDir }); } catch { /* reported as left */ }
           left.push(item.rel);
         }
       } catch (err) {
@@ -915,7 +915,7 @@ const v9Graduation: MigrationStep = {
       for (const rel of [GRADUATION_FAILURES, SESSIONS_DIR]) {
         const dir = boundedPath(rootDir, rel);
         try {
-          if (dir && fs.lstatSync(dir).isDirectory() && fs.readdirSync(dir).length === 0) safeRemoveDir(dir, { emptyOnly: true });
+          if (dir && fs.lstatSync(dir).isDirectory() && fs.readdirSync(dir).length === 0) safeRemoveDir(dir, { root: rootDir, emptyOnly: true });
         } catch { /* not there */ }
       }
     }

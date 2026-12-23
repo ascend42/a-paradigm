@@ -8,8 +8,8 @@
  */
 
 import * as fs from 'fs';
+import { gitRead } from '../../../../paradigm-mcp/src/utils/safe-git.js';
 import * as path from 'path';
-import { execFileSync } from 'child_process';
 
 /** Bump together with the `paradigm-hook-version:` marker in the git hook bodies (hooks/index.ts). */
 export const GIT_HOOK_VERSION = 4;
@@ -77,9 +77,8 @@ export function gitHooksDir(rootDir: string): string | null {
     delete env.GIT_DIR;
     delete env.GIT_WORK_TREE;
     delete env.GIT_INDEX_FILE;
-    const out = execFileSync('git', ['rev-parse', '--git-path', 'hooks'], {
-      cwd: rootDir, env, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], shell: false, timeout: 5000,
-    }).trim();
+    const out = gitRead(['rev-parse', '--git-path', 'hooks'], {
+      cwd: rootDir, env, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], shell: false, timeout: 5000, keepHooksPath: true }).trim();
     if (out) return path.resolve(rootDir, out);
   } catch { /* not a work tree git understands */ }
   try {
@@ -94,7 +93,7 @@ function revParse(rootDir: string, args: string[]): string | null {
     delete env.GIT_DIR;
     delete env.GIT_WORK_TREE;
     delete env.GIT_INDEX_FILE;
-    const out = execFileSync('git', ['rev-parse', ...args], {
+    const out = gitRead(['rev-parse', ...args], {
       cwd: rootDir, env, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], shell: false, timeout: 5000,
     }).trim();
     return out || null;

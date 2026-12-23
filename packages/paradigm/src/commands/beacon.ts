@@ -316,11 +316,11 @@ export async function beaconCommand(targetPath?: string, options: BeaconOptions 
 
     // Ensure .paradigm directory exists
     if (!fs.existsSync(paradigmDir)) {
-      safeMkdirAt(paradigmDir);
+      safeMkdirAt(paradigmDir, { root: cwd });
     }
 
     // Write beacon
-    writeStateFile(beaconPath, beaconContent);
+    writeStateFile(beaconPath, beaconContent, { root: cwd });
     log.component('beacon-file').success('Beacon file written', { path: beaconPath });
 
     spinner?.succeed('Beacon generated');

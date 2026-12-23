@@ -1500,7 +1500,7 @@ exit 0
     expect(fs.existsSync(path.join(worktree, '.paradigm', '.sessions'))).toBe(false);
   });
 
-  it('only ledger files count; the rest is advisory', () => {
+  it('only ledger files count; the rest is advisory', { timeout: SHELL_TEST_TIMEOUT }, () => {
     const { root, bin } = repo();
     fs.writeFileSync(path.join(root, 'README.md'), 'b\n'); // edited by Bash / another session
     ledger(root, 's2', ['NOTES.md']); // this session touched NOTES.md, which is unchanged

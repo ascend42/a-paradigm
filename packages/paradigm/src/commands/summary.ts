@@ -143,7 +143,7 @@ export async function summaryCommand() {
   spinner.start('Writing project.md...');
   
   try {
-    writeStateFile(outputPath, lines.join('\n'));
+    writeStateFile(outputPath, lines.join('\n'), { root: cwd });
     spinner.succeed(chalk.green('project.md generated'));
   } catch (error) {
     spinner.fail(chalk.red('Failed to write project.md'));

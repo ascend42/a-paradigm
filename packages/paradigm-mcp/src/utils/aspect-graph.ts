@@ -14,7 +14,6 @@
 import * as fs from 'fs';
 import * as path from 'path';
 import * as crypto from 'crypto';
-import { execSync } from 'child_process';
 import initSqlJs, { type Database, type SqlValue } from 'sql.js';
 import type { SymbolEntry, SymbolIndex } from '@a-company/premise-core';
 import { resolveSectionAnchorLines } from '@a-company/premise-core';
@@ -28,7 +27,7 @@ import type {
   DriftResult,
 } from '../types/aspect-graph.js';
 import { resolveAnchorPath } from './anchor-path.js';
-import { gitDiffSinceCommit } from './safe-git.js';
+import { gitDiffSinceCommit, gitRead } from './safe-git.js';
 import { atomicWrite } from './safe-write.js';
 import { safeMkdirAt, writeStateFile } from './safe-write.js';
 
@@ -244,7 +243,7 @@ export async function openAspectGraph(rootDir: string): Promise<Database> {
     db = new SQL.Database(buffer);
   } else {
     if (!fs.existsSync(dbDir)) {
-      safeMkdirAt(dbDir);
+      safeMkdirAt(dbDir, { root: rootDir });
     }
     db = new SQL.Database();
   }
@@ -316,7 +315,7 @@ export function materializeAspects(db: Database, symbols: SymbolEntry[], rootDir
   // Record current git HEAD for Layer 2 drift detection
   let headCommit: string | null = null;
   try {
-    headCommit = execSync('git rev-parse HEAD', { cwd: rootDir, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim();
+    headCommit = gitRead(['rev-parse', 'HEAD'], { cwd: rootDir, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim();
   } catch {
     // Not a git repo or git not available — skip Layer 2 support
   }

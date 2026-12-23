@@ -30,12 +30,11 @@
  */
 
 import { createHash } from 'crypto';
-import { execFileSync } from 'child_process';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import { writeStateFile } from './safe-write.js';
-import { gitEnv, gitReadArgs } from './safe-git.js';
+import { gitEnv, gitRead } from './safe-git.js';
 
 export const GNOMON_REPO_ID = /^repoId:\s*['"]?([A-Za-z0-9._:/-]{1,128})['"]?\s*$/m;
 
@@ -70,7 +69,7 @@ function revParse(cwd: string, args: string[]): string | null {
   delete env.GIT_INDEX_FILE;
   delete env.GIT_PREFIX;
   try {
-    return execFileSync('git', gitReadArgs(['rev-parse', ...args]), {
+    return gitRead(['rev-parse', ...args], {
       cwd,
       env,
       encoding: 'utf8',
@@ -237,6 +236,17 @@ export function repoIdRegistryFile(): string | null {
   }
 }
 
+/**
+ * The registry's id map: an object with NO prototype (L1 of the fourth check).
+ * An id is a name a repository supplies, and `constructor`, `toString` or
+ * `__proto__` are names like any other: on a plain object a lookup for one
+ * finds Object's own member (a function, with no `paths`), which crashed the
+ * standing check and could have let a second folder in.
+ */
+function emptyIds(): RepoIdRegistry['ids'] {
+  return Object.create(null) as RepoIdRegistry['ids'];
+}
+
 /** Read strictly (a file on disk): ids of the supplied shape, absolute paths, a closed `via`. Null when unreadable; empty when absent. */
 export function readRepoIdRegistry(file: string | null = repoIdRegistryFile()): RepoIdRegistry | null {
   if (!file) return null;
@@ -245,11 +255,11 @@ export function readRepoIdRegistry(file: string | null = repoIdRegistryFile()): 
     if (fs.lstatSync(file).isSymbolicLink()) return null;
     raw = fs.readFileSync(file, 'utf8');
   } catch (e) {
-    return (e as NodeJS.ErrnoException).code === 'ENOENT' ? { version: 1, ids: {} } : null;
+    return (e as NodeJS.ErrnoException).code === 'ENOENT' ? { version: 1, ids: emptyIds() } : null;
   }
   try {
     const parsed = JSON.parse(raw) as { ids?: unknown };
-    const out: RepoIdRegistry = { version: 1, ids: {} };
+    const out: RepoIdRegistry = { version: 1, ids: emptyIds() };
     const ids = parsed && typeof parsed.ids === 'object' && parsed.ids && !Array.isArray(parsed.ids) ? (parsed.ids as Record<string, unknown>) : {};
     for (const [id, v] of Object.entries(ids)) {
       if (!/^[A-Za-z0-9._:/-]{1,128}$/.test(id)) continue;

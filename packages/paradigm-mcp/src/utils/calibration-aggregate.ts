@@ -176,13 +176,13 @@ export function rebuildLearnedTable(rootDir: string): {
     const { table, groups } = aggregateActuals(lines);
 
     const learnedFile = learnedTablePath(rootDir, home);
-    safeMkdirAt(path.dirname(learnedFile));
+    safeMkdirAt(path.dirname(learnedFile), { root: rootDir });
     // A table learned from the legacy population is a labelled cold-start
     // prior, not fact (S2): `meta` tells the planner so.
     const written = population === 'legacy-repo'
       ? { meta: { population, legacyPrior: true }, ...table }
       : table;
-    writeStateFile(learnedFile, JSON.stringify(written, null, 2) + '\n');
+    writeStateFile(learnedFile, JSON.stringify(written, null, 2) + '\n', { root: rootDir });
 
     return {
       table,

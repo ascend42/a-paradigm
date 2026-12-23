@@ -20,6 +20,7 @@
  * `boundedPath`, `isInside` and `atomicWrite` from here for the CLI.
  */
 import * as fs from 'fs';
+import * as os from 'os';
 import * as path from 'path';
 import { randomBytes } from 'node:crypto';
 
@@ -125,24 +126,59 @@ export function safeMkdir(rootDir: string, rel: string): string {
 
 /**
  * Write `data` to `<root>/<rel>`: a temp file created with `wx` beside it,
- * then a rename. Refuses (UnsafePathError, nothing written) a path that
+ * then a rename. `mode`, when given, is the exact mode of the result (set on
+ * the temp file before the rename). Refuses (UnsafePathError, nothing written) a path that
  * leaves the root and a symbolic link at the target or any folder between
  * the root and it. Returns the absolute path.
  */
-export function atomicWrite(rootDir: string, rel: string, data: string | Uint8Array, opts: { mode?: number } = {}): string {
+export function atomicWrite(rootDir: string, rel: string, data: string | Uint8Array, opts: { mode?: number; exclusive?: boolean } = {}): string {
   const abs = checked(rootDir, rel);
   const parentRel = path.relative(real(rootDir) as string, path.dirname(abs));
   if (parentRel !== '') safeMkdir(rootDir, parentRel);
   checked(rootDir, rel);
   const tmp = `${abs}.${process.pid}.${randomBytes(4).toString('hex')}.tmp`;
   try {
-    fs.writeFileSync(tmp, data, { ...(typeof data === 'string' ? { encoding: 'utf8' as const } : {}), flag: 'wx', ...(opts.mode !== undefined ? { mode: opts.mode } : {}) });
-    fs.renameSync(tmp, abs);
+    const fd = fs.openSync(tmp, 'wx', opts.mode ?? 0o666);
+    try {
+      fs.writeFileSync(fd, data, typeof data === 'string' ? { encoding: 'utf8' as const } : {});
+      // An asked-for mode is set on the temp file's own descriptor (the umask does not narrow it), before
+      // the rename: a mode is never applied to a final path, which could have become a link.
+      if (opts.mode !== undefined) fs.fchmodSync(fd, opts.mode);
+    } finally {
+      fs.closeSync(fd);
+    }
+    if (opts.exclusive) placeExclusive(tmp, abs);
+    else fs.renameSync(tmp, abs);
   } catch (err) {
     try { fs.unlinkSync(tmp); } catch { /* never made */ }
     throw err;
   }
   return abs;
+}
+
+/**
+ * Put the finished temp file at `abs` only when nothing is there (L7 of the
+ * third look). A hard link is the test and the placement in one step: it
+ * fails with EEXIST when any entry, a symbolic link included, has the name,
+ * and it never replaces one, so two writers racing for a name cannot both
+ * win and the loser overwrites nothing. Where the file system has no hard
+ * links (EPERM, ENOTSUP, ENOSYS, EOPNOTSUPP, EXDEV, EMLINK: some FAT and
+ * network mounts), it falls back to looking (lstat) and then renaming, which
+ * leaves a small window between the two.
+ */
+function placeExclusive(tmp: string, abs: string): void {
+  try {
+    fs.linkSync(tmp, abs);
+    fs.unlinkSync(tmp);
+    return;
+  } catch (err) {
+    const code = (err as NodeJS.ErrnoException).code ?? '';
+    if (!['EPERM', 'ENOTSUP', 'ENOSYS', 'EOPNOTSUPP', 'EXDEV', 'EMLINK'].includes(code)) throw err;
+  }
+  let there = true;
+  try { fs.lstatSync(abs); } catch { there = false; }
+  if (there) throw Object.assign(new Error(`EEXIST: file already exists, ${path.basename(abs)}`), { code: 'EEXIST' });
+  fs.renameSync(tmp, abs);
 }
 
 /** Append `text` to `<root>/<rel>` (creating it), with atomicWrite's refusals. The file is opened with O_NOFOLLOW where the platform has it. */
@@ -225,7 +261,7 @@ export function relUnder(rootDir: string, absFile: string): string | null {
 }
 
 /** atomicWrite for a caller that holds an absolute path: `absFile` must be under `rootDir`. */
-export function atomicWriteAt(rootDir: string, absFile: string, data: string | Uint8Array, opts: { mode?: number } = {}): string {
+export function atomicWriteAt(rootDir: string, absFile: string, data: string | Uint8Array, opts: { mode?: number; exclusive?: boolean } = {}): string {
   const rel = relUnder(rootDir, absFile);
   if (!rel) throw new UnsafePathError(`${path.basename(absFile)} is not under the root it was to be written in: nothing was written`);
   return atomicWrite(rootDir, rel, data, opts);
@@ -239,70 +275,141 @@ export function safeAppendAt(rootDir: string, absFile: string, text: string, opt
 }
 
 /**
- * The folder the link checks start from for a Paradigm state file known only
- * by its absolute path: the parent of the LAST `.paradigm` segment on the path
- * (`<root>` for `<root>/.paradigm/events/x`, the home folder for
- * `~/.paradigm/projects/<id>/x`), else the parent of the last `paradigm`
- * segment (the OS state folder of the machine home), else the file's own
- * folder (then only the file itself is checked). Everything from that folder
- * down to the file is refused when it is a symbolic link.
+ * The person's own Paradigm home folders, the only places a write may go with
+ * no `root` given: `$PARADIGM_LEARNING_HOME` (when absolute), `~/.paradigm`,
+ * and the OS state folder the machine home lives in (macOS
+ * `~/Library/Application Support/paradigm/state`, Linux `$XDG_STATE_HOME/
+ * paradigm` or `~/.local/state/paradigm`, Windows `%LOCALAPPDATA%\paradigm\
+ * state`). Read at call time, so a changed HOME is honoured.
  */
-export function stateBaseOf(absFile: string): string {
+export function paradigmHomes(): string[] {
+  const out: string[] = [...HOMES_AT_START];
+  const env = process.env;
+  if (env.PARADIGM_LEARNING_HOME && path.isAbsolute(env.PARADIGM_LEARNING_HOME)) out.push(path.resolve(env.PARADIGM_LEARNING_HOME));
+  let home = '';
+  try { home = os.homedir(); } catch { /* no home: only the override applies */ }
+  if (home && path.isAbsolute(home)) {
+    out.push(path.join(home, '.paradigm'));
+    if (process.platform === 'darwin') out.push(path.join(home, 'Library', 'Application Support', 'paradigm', 'state'));
+    else if (process.platform === 'win32') out.push(path.join(env.LOCALAPPDATA && path.isAbsolute(env.LOCALAPPDATA) ? env.LOCALAPPDATA : path.join(home, 'AppData', 'Local'), 'paradigm', 'state'));
+    else out.push(path.join(env.XDG_STATE_HOME && path.isAbsolute(env.XDG_STATE_HOME) ? env.XDG_STATE_HOME : path.join(home, '.local', 'state'), 'paradigm'));
+  } else if (process.platform === 'win32' && env.LOCALAPPDATA && path.isAbsolute(env.LOCALAPPDATA)) {
+    out.push(path.join(env.LOCALAPPDATA, 'paradigm', 'state'));
+  }
+  return out;
+}
+
+/** The homes as this process started with them: a module that built its paths at load time still names its own home. */
+const HOMES_AT_START: string[] = [];
+HOMES_AT_START.push(...paradigmHomes());
+
+/**
+ * The Paradigm home folder `absFile` is in (or is), or null when it is in
+ * none. That folder is the base the link checks start from, and it is used by
+ * its real path: a `~/.paradigm` (or `$PARADIGM_LEARNING_HOME`) that is itself
+ * a symbolic link, as a person may set up, works, while a link at any segment
+ * BELOW it is refused. Nothing is inferred from folder names for any other
+ * path: a write under a project is given its root by the caller.
+ */
+export function stateBaseOf(absFile: string): string | null {
   const abs = path.resolve(absFile);
-  const parts = abs.split(path.sep);
-  let at = parts.lastIndexOf('.paradigm');
-  if (at < 1) at = parts.lastIndexOf('paradigm');
-  if (at < 1 || at >= parts.length - 1) return path.dirname(abs);
-  return parts.slice(0, at).join(path.sep) || path.sep;
+  for (const home of paradigmHomes()) {
+    if (abs === home || relUnder(home, abs)) return home;
+    // the path may be written through the real form of a linked home
+    const homeReal = real(home);
+    if (homeReal && (abs === homeReal || relUnder(homeReal, abs))) return homeReal;
+  }
+  return null;
+}
+
+/** Make a base folder that does not exist yet (a home on first use), through the checked mkdir from its deepest existing parent. */
+function ensureBase(base: string): void {
+  if (real(base)) return;
+  let parent = path.dirname(base);
+  while (!real(parent)) {
+    const up = path.dirname(parent);
+    if (up === parent) throw new UnsafePathError(`${base} has no folder above it that exists: nothing was written`);
+    parent = up;
+  }
+  safeMkdir(parent, path.relative(parent, base));
+}
+
+/**
+ * The base for a path known by its absolute form: `rootDir` when the path is
+ * under it, else the Paradigm home it is in. Null when it is neither: there
+ * is then no folder to start the link checks from, and nothing is guessed.
+ */
+function baseOrNull(absFile: string, rootDir?: string): string | null {
+  if (rootDir && (relUnder(rootDir, absFile) || path.resolve(rootDir) === path.resolve(absFile))) return path.resolve(rootDir);
+  return stateBaseOf(absFile);
+}
+
+function noBase(absFile: string): UnsafePathError {
+  return new UnsafePathError(`${path.basename(absFile)}: no root was given and the path is outside the Paradigm home (pass { root }): nothing was written`);
 }
 
 function baseFor(absFile: string, rootDir?: string): string {
-  const base = rootDir && relUnder(rootDir, absFile) ? path.resolve(rootDir) : stateBaseOf(absFile);
+  const base = baseOrNull(absFile, rootDir);
+  if (!base) throw noBase(absFile);
   // The folders ABOVE the base are the person's own (a home folder, an OS state folder): made when missing.
-  if (!real(base)) fs.mkdirSync(base, { recursive: true });
+  ensureBase(base);
+  return base;
+}
+
+/** For the removers, which answer false for a refused path: in a test run a missing root is a programming error and throws. */
+function baseForRemoval(absPath: string, rootDir?: string): string | null {
+  const base = baseOrNull(absPath, rootDir);
+  // A path outside the root the caller gave is a refusal (false). No root at all is the caller's mistake.
+  if (!base && !rootDir && (process.env.VITEST || process.env.NODE_ENV === 'test')) throw noBase(absPath);
   return base;
 }
 
 /**
- * Write a Paradigm state file known by its absolute path: atomicWrite below
- * stateBaseOf (or below `opts.root` when the file is under it). `exclusive`
+ * Write a file known by its absolute path: atomicWrite below `opts.root`,
+ * which is REQUIRED for a path under a project (the project root), or below
+ * the Paradigm home the path is in when no root is given (stateBaseOf). A
+ * path that is under neither is refused (UnsafePathError). `exclusive`
  * refuses a file that is already there (EEXIST), as `flag: 'wx'` did.
- * The replacement for a raw `fs.writeFileSync` on any path under a project's
- * `.paradigm`, the user home or the machine home.
+ * The replacement for a raw `fs.writeFileSync`.
  */
 export function writeStateFile(absFile: string, data: string | Uint8Array, opts: { root?: string; mode?: number; exclusive?: boolean } = {}): string {
-  const base = baseFor(absFile, opts.root);
   if (opts.exclusive) {
+    // The cheap answer first (a taken name is the common case for a writer trying ids in turn); the
+    // placement below is what decides, in one step.
     let there = true;
     try { fs.lstatSync(path.resolve(absFile)); } catch { there = false; }
     if (there) throw Object.assign(new Error(`EEXIST: file already exists, ${path.basename(absFile)}`), { code: 'EEXIST' });
   }
-  return atomicWriteAt(base, absFile, data, opts.mode !== undefined ? { mode: opts.mode } : {});
+  const base = baseFor(absFile, opts.root);
+  return atomicWriteAt(base, absFile, data, { ...(opts.mode !== undefined ? { mode: opts.mode } : {}), ...(opts.exclusive ? { exclusive: true } : {}) });
 }
 
-/** Append to a Paradigm state file known by its absolute path: safeAppend below stateBaseOf (or `opts.root`). The replacement for a raw `fs.appendFileSync`. */
+/** Append to a file known by its absolute path: safeAppend below `opts.root` (required under a project) or the Paradigm home it is in. The replacement for a raw `fs.appendFileSync`. */
 export function appendStateFile(absFile: string, text: string, opts: { root?: string; mode?: number } = {}): string {
   return safeAppendAt(baseFor(absFile, opts.root), absFile, text, opts.mode !== undefined ? { mode: opts.mode } : {});
 }
 
-/** Remove a Paradigm state file known by its absolute path (a regular file only; never a link, never a folder). */
+/** Remove a state file known by its absolute path (a regular file only; never a link, never a folder). False when refused, absent, or under neither `opts.root` nor a Paradigm home. */
 export function removeStateFile(absFile: string, opts: { root?: string } = {}): boolean {
-  const base = opts.root && relUnder(opts.root, absFile) ? path.resolve(opts.root) : stateBaseOf(absFile);
+  const base = baseForRemoval(absFile, opts.root);
+  if (!base) return false;
   const rel = relUnder(base, absFile);
   return rel ? safeRemoveFile(base, rel) : false;
 }
 
-/** `{ base, rel }` for an absolute path: below `opts.root` when it is under it, else below stateBaseOf. Null when it is neither. */
+/** `{ base, rel }` for an absolute path: below `opts.root` when it is under it, else below the Paradigm home it is in. Null when it is neither. */
 function split(absPath: string, rootDir?: string): { base: string; rel: string } | null {
-  const base = rootDir && relUnder(rootDir, absPath) ? path.resolve(rootDir) : stateBaseOf(absPath);
+  const base = baseForRemoval(absPath, rootDir);
+  if (!base) return null;
   const rel = relUnder(base, absPath);
   return rel ? { base, rel } : null;
 }
 
 /**
  * Make a folder known by its absolute path (and its parents), refusing a
- * symbolic link at any segment below `opts.root` (or stateBaseOf). The
- * replacement for a raw `fs.mkdirSync(dir, { recursive: true })`. `mode`
+ * symbolic link at any segment below `opts.root` (required for a folder
+ * under a project) or below the Paradigm home it is in. The replacement for
+ * a raw `fs.mkdirSync(dir, { recursive: true })`. `mode`
  * applies to the folders this call makes.
  */
 export function safeMkdirAt(absDir: string, opts: { root?: string; mode?: number } = {}): string {
@@ -340,13 +447,12 @@ export function safeRename(absFrom: string, absTo: string, opts: { root?: string
  * Remove the folder `absDir` and everything in it, or (`emptyOnly`) only when
  * it is empty. Never through a link: a symbolic link at the folder or at any
  * segment between the base and it refuses (false, nothing removed), a folder
- * that is not under `opts.root` (or is the root itself) is refused, and a
+ * that is under neither `opts.root` nor a Paradigm home (or is the base itself) is refused, and a
  * link found INSIDE the folder is unlinked, never followed. A regular file at
  * the path is removed as safeRemoveFile would. The replacement for a raw
  * `fs.rmSync(dir, { recursive: true })` and `fs.rmdirSync`.
  */
 export function safeRemoveDir(absDir: string, opts: { root?: string; emptyOnly?: boolean } = {}): boolean {
-  if (opts.root && !relUnder(opts.root, absDir)) return false;
   const at = split(absDir, opts.root);
   if (!at) return false;
   if (unsafeReason(at.base, at.rel)) return false;
@@ -428,8 +534,11 @@ export function safeRemoveLink(absLink: string, opts: { root?: string } = {}): b
  * be a regular file with ONE link (a hard link to a file elsewhere is
  * refused), and is truncated only after that is known. Parents are made.
  */
-export function replaceRegularFile(absFile: string, content: string, opts: { mode?: number } = {}): void {
-  safeMkdirAt(path.dirname(absFile));
+export function replaceRegularFile(absFile: string, content: string, opts: { root: string; mode?: number }): void {
+  // L4: the caller has resolved `absFile` to its real form under `opts.root` (the write guard's working
+  // directory). The parents are made through the checked mkdir below that root; the file itself is opened
+  // O_NOFOLLOW and must be a regular file with one link, so a swap after the caller's check is refused here.
+  safeMkdirAt(path.dirname(absFile), { root: opts.root });
   const { O_WRONLY, O_CREAT } = fs.constants;
   const noFollow = typeof fs.constants.O_NOFOLLOW === 'number' ? fs.constants.O_NOFOLLOW : 0;
   const fd = fs.openSync(absFile, O_WRONLY | O_CREAT | noFollow, opts.mode ?? 0o644);

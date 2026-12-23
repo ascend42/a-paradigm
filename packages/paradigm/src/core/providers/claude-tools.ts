@@ -195,7 +195,7 @@ export async function executeTool(
         log.component('claude-provider').debug('write_file refused', { path: String(input.path), reason: verdict.reason });
         return `Error: ${verdict.reason}`;
       }
-      writeChecked(verdict.real, content);
+      writeChecked(verdict.real, content, root);
       if (verdict.review) {
         ctx.reviewWrites?.add(verdict.review);
         log.component('claude-provider').debug('write_file wrote a file to review', { file: verdict.review });
@@ -310,9 +310,11 @@ export function recordCommand(
     ...(entry.refused ? { refused: entry.refused } : {}),
   });
   try {
-    safeMkdirAt(path.dirname(ctx.commandLogPath), { mode: 0o700 });
+    // `<home>/.paradigm/logs/<project hash>/agent-commands.jsonl` (commandLogPathFor): the `.paradigm` folder, two up, is the base.
+    const logBase = path.resolve(path.dirname(ctx.commandLogPath), '..', '..');
+    safeMkdirAt(path.dirname(ctx.commandLogPath), { root: logBase, mode: 0o700 });
     // O_APPEND | O_CREAT | O_NOFOLLOW, and no link at any folder on the way (#safe-write).
-    appendStateFile(ctx.commandLogPath, `${JSON.stringify(entry)}\n`, { mode: 0o600 });
+    appendStateFile(ctx.commandLogPath, `${JSON.stringify(entry)}\n`, { root: logBase, mode: 0o600 });
   } catch {
     // The log must not break the agent run.
   }

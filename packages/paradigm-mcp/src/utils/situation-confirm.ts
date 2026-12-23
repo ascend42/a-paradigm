@@ -229,6 +229,7 @@ export async function confirmSituation(
     item.situations = next;
     try {
       await writePurposeFileAndConfirm(
+        root,
         entry.filePath,
         data,
         (parsed) => {

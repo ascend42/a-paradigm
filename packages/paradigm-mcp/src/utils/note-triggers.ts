@@ -25,7 +25,7 @@
  *     existing entries. It writes nothing.
  */
 
-import { execFileSync } from 'child_process';
+import { gitRead } from './safe-git.js';
 import * as fs from 'fs';
 import * as path from 'path';
 import * as yaml from 'js-yaml';
@@ -246,7 +246,7 @@ const UNTRACKED_READ_BYTES = 64 * 1024;
 
 function git(root: string, args: string[]): string | null {
   try {
-    return execFileSync('git', ['-C', root, ...args], { encoding: 'utf8', timeout: GIT_TIMEOUT_MS, maxBuffer: DIFF_MAX_BYTES, stdio: ['ignore', 'pipe', 'ignore'] });
+    return gitRead(['-C', root, ...args], { encoding: 'utf8', timeout: GIT_TIMEOUT_MS, maxBuffer: DIFF_MAX_BYTES, stdio: ['ignore', 'pipe', 'ignore'] });
   } catch {
     return null;
   }
@@ -740,7 +740,7 @@ export function reviseNote(agentId: string, noteId: string, change: ReviseNoteCh
     lines.push('retired: kept on disk, never pushed');
   }
   stored.updated = new Date().toISOString();
-  writeStateFile(filePath, yaml.dump(stored, { lineWidth: 120, noRefs: true, sortKeys: false }));
+  writeStateFile(filePath, yaml.dump(stored, { lineWidth: 120, noRefs: true, sortKeys: false }), { root: env.rootDir });
   return { entry: { ...stored, home: loaded.home, readFrom: loaded.readFrom }, filePath, trigger: report, lines };
 }
 

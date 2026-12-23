@@ -12,10 +12,11 @@
  */
 
 import * as fs from 'fs';
+import { gitRead } from './safe-git.js';
 import * as path from 'path';
 import { log } from './mcp-logger.js';
 import * as os from 'os';
-import { execSync, execFileSync } from 'child_process';
+import { execFileSync } from 'child_process';
 import { removeStateFile, safeMkdirAt, writeStateFile } from './safe-write.js';
 
 const CONDUCTOR_DIR = path.join(os.homedir(), '.conductor');
@@ -170,7 +171,7 @@ export function detectTerminalBundleId(): string | undefined {
  */
 export function detectGitBranch(cwd: string): string | undefined {
   try {
-    return execSync('git rev-parse --abbrev-ref HEAD', {
+    return gitRead(['rev-parse', '--abbrev-ref', 'HEAD'], {
       cwd,
       encoding: 'utf-8',
       timeout: 3000,

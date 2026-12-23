@@ -474,7 +474,7 @@ export function buildStartBrief(rootDir: string, payload: unknown, opts: StartBr
   }
   if (toolUseId) {
     try {
-      writeStateFile(path.join(stateDir, `start.${toolUseId}`), '', { exclusive: true });
+      writeStateFile(path.join(stateDir, `start.${toolUseId}`), '', { root: rootDir, exclusive: true });
     } catch (e) {
       if ((e as NodeJS.ErrnoException).code === 'EEXIST') return null;
       return null;
@@ -499,12 +499,12 @@ export function buildStartBrief(rootDir: string, payload: unknown, opts: StartBr
   const at = opts.now ?? new Date();
   try {
     // The stash first: a run on record with no block could be bound and deliver nothing.
-    writeStateFile(path.join(stateDir, `start.${run}.block`), `start-block 1 ${Math.floor(at.getTime() / 1000)}\n${jsonBodyNoQuote(block)}\n`, { mode: 0o600, exclusive: true });
+    writeStateFile(path.join(stateDir, `start.${run}.block`), `start-block 1 ${Math.floor(at.getTime() / 1000)}\n${jsonBodyNoQuote(block)}\n`, { root: rootDir, mode: 0o600, exclusive: true });
     if (checklist && checklist.items.length > 0) {
       const record: RunItems = { run, agentType, files, items: checklist.items, checks: checklist.checks };
-      writeStateFile(runItemsFile(root, sessionId, run, opts), `${JSON.stringify(record)}\n`, { mode: 0o600 });
+      writeStateFile(runItemsFile(root, sessionId, run, opts), `${JSON.stringify(record)}\n`, { root: rootDir, mode: 0o600 });
     }
-    appendStateFile(path.join(stateDir, 'start-briefed'), files.map((f, i) => `${run} ${agentType} ${perFile[i]} ${f}\n`).join(''));
+    appendStateFile(path.join(stateDir, 'start-briefed'), files.map((f, i) => `${run} ${agentType} ${perFile[i]} ${f}\n`).join(''), { root: rootDir });
   } catch (err) {
     log.component('#brief-start').warn('Could not record the start brief', { error: (err as Error).message });
     return null;
@@ -540,7 +540,7 @@ export function buildStartBrief(rootDir: string, payload: unknown, opts: StartBr
     const queued = [safe, ...(advisory ? [advisory.slice(0, 240)] : [])].filter((l) => PENDING_SAFE.test(l));
     if (queued.length > 0) {
       try {
-        appendStateFile(path.join(stateDir, 'pending'), `${queued.join('\n')}\n`);
+        appendStateFile(path.join(stateDir, 'pending'), `${queued.join('\n')}\n`, { root: rootDir });
       } catch (err) {
         log.component('#brief-start').warn('Could not queue the line for the coordinator', { error: (err as Error).message });
       }

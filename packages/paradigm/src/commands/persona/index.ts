@@ -531,6 +531,6 @@ export async function personaDeleteCommand(id: string) {
     console.log(chalk.yellow('  Deleting it will break their spawn chains.\n'));
   }
 
-  removeStateFile(filePath);
+  removeStateFile(filePath, { root: cwd });
   console.log(chalk.green(`  Deleted persona "${id}".`));
 }

@@ -6,7 +6,7 @@
  * a handoff is recommended.
  */
 
-import { execSync } from 'child_process';
+import { gitRead } from '../utils/safe-git.js';
 import type { ProjectContext } from '../utils/index-loader.js';
 import {
   getSessionTracker,
@@ -680,7 +680,7 @@ function loadRecoveryData(rootDir: string): RecoveryData {
  */
 function detectCurrentBranch(rootDir: string): string | undefined {
   try {
-    const branch = execSync('git rev-parse --abbrev-ref HEAD', {
+    const branch = gitRead(['rev-parse', '--abbrev-ref', 'HEAD'], {
       cwd: rootDir,
       encoding: 'utf8',
       stdio: ['ignore', 'pipe', 'ignore'],

@@ -488,7 +488,7 @@ export async function createTask(
   const now = new Date();
   const dateStr = now.toISOString().slice(0, 10);
   const datePath = path.join(rootDir, TASKS_ROOT, ENTRIES_DIR, dateStr);
-  safeMkdirAt(datePath);
+  safeMkdirAt(datePath, { root: rootDir });
 
   const id = generateTaskId(rootDir, dateStr);
 
@@ -512,7 +512,7 @@ export async function createTask(
   normalizeTask(entry);
   stampProvenance(entry, 'task');
 
-  writeStateFile(path.join(datePath, `${id}.yaml`), yaml.dump(pruneUndefined(entry), { lineWidth: -1, noRefs: true }));
+  writeStateFile(path.join(datePath, `${id}.yaml`), yaml.dump(pruneUndefined(entry), { lineWidth: -1, noRefs: true }), { root: rootDir });
   await rebuildTaskIndex(rootDir);
   return id;
 }
@@ -555,7 +555,7 @@ export async function updateTask(rootDir: string, taskId: string, partial: Parti
 
   const updated: Task = { ...task, ...safePartial };
 
-  writeStateFile(taskPath, yaml.dump(pruneUndefined(updated), { lineWidth: -1, noRefs: true }));
+  writeStateFile(taskPath, yaml.dump(pruneUndefined(updated), { lineWidth: -1, noRefs: true }), { root: rootDir });
   await rebuildTaskIndex(rootDir);
 
   // §2: settlement trigger. When a task reaches terminal AND has a parent, check
@@ -684,8 +684,8 @@ export async function rebuildTaskIndex(rootDir: string): Promise<TaskIndex> {
     roots,
     last_updated: new Date().toISOString(),
   };
-  safeMkdirAt(tasksRootPath);
-  writeStateFile(path.join(tasksRootPath, INDEX_FILE), yaml.dump(index, { lineWidth: -1, noRefs: true }));
+  safeMkdirAt(tasksRootPath, { root: rootDir });
+  writeStateFile(path.join(tasksRootPath, INDEX_FILE), yaml.dump(index, { lineWidth: -1, noRefs: true }), { root: rootDir });
   return index;
 }
 

@@ -82,7 +82,7 @@ function copyDirRecursive(src: string, dest: string): { files: number; errors: s
     return { files, errors };
   }
 
-  safeMkdirAt(dest);
+  safeMkdirAt(dest, { root: PARADIGM_CLI_DIR });
 
   const entries = fs.readdirSync(src, { withFileTypes: true });
   for (const entry of entries) {
@@ -95,7 +95,7 @@ function copyDirRecursive(src: string, dest: string): { files: number; errors: s
         files += sub.files;
         errors.push(...sub.errors);
       } else {
-        safeCopyFile(srcPath, destPath);
+        safeCopyFile(srcPath, destPath, { root: PARADIGM_CLI_DIR, fromRoot: src });
         files++;
       }
     } catch (err) {
@@ -137,7 +137,7 @@ export async function promoteCommand(options: PromoteOptions): Promise<void> {
       }
       return;
     }
-    safeMkdirAt(PARADIGM_CLI_DIR);
+    safeMkdirAt(PARADIGM_CLI_DIR, { root: PARADIGM_CLI_DIR });
   }
 
   if (!options.json) {

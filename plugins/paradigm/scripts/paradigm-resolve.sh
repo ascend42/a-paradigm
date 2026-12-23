@@ -59,11 +59,25 @@ _pm_local_paradigm_entry() {
   _pm_pkg="$_pm_root/node_modules/@a-company/paradigm/package.json"
   [ -f "$_pm_pkg" ] || return 1
   command -v node >/dev/null 2>&1 || return 1
+  # The entry is `bin` of that package.json, and it must be a file INSIDE the
+  # package folder (as written and by real path): `bin: "../../../x.js"` names
+  # a file of the repository and is refused.
   # Committed to git: never run it. With a .git at the root and git failing
   # (not installed, dubious ownership) it cannot be checked: not run either.
   # Outside a git repo: fine, quietly.
+  # A repository inside the repository: never run it either. A submodule (a
+  # gitlink, mode 160000) at node_modules, node_modules/@a-company or the
+  # package folder is ONE index entry, so the ls-files below prints nothing
+  # for the package path while a clone made with --recurse-submodules brings
+  # its content. A .git entry at any of the three folders (a submodule that is
+  # checked out, or a repository copied in) refuses; so does the gitlink.
+  for _pm_gl in node_modules node_modules/@a-company node_modules/@a-company/paradigm; do
+    [ -e "$_pm_root/$_pm_gl/.git" ] && return 1
+  done
   if _pm_tracked=$(git -C "$_pm_root" ls-files -- node_modules/@a-company/paradigm node_modules/.bin/paradigm 2>/dev/null); then
     [ -z "$_pm_tracked" ] || return 1
+    _pm_links=$(git -C "$_pm_root" ls-files --stage -- node_modules node_modules/@a-company node_modules/@a-company/paradigm 2>/dev/null | grep -c -E '^160000 [0-9a-f]+ [0-9][[:space:]]+(node_modules|node_modules/@a-company|node_modules/@a-company/paradigm)$')
+    [ "${_pm_links:-0}" = "0" ] || return 1
   elif [ -e "$_pm_root/.git" ]; then
     return 1
   fi
@@ -73,7 +87,11 @@ const f = process.argv[1];
 const p = JSON.parse(fs.readFileSync(f, "utf8"));
 const b = typeof p.bin === "string" ? p.bin : p.bin && p.bin.paradigm;
 if (p.name !== "@a-company/paradigm" || typeof b !== "string") process.exit(1);
-process.stdout.write(path.resolve(path.dirname(f), b));
+const d = path.dirname(f), e = path.resolve(d, b);
+const inside = (x, y) => { const r = path.relative(y, x); return r !== "" && !r.startsWith("..") && !path.isAbsolute(r); };
+if (!inside(e, d)) process.exit(1);
+try { if (!inside(fs.realpathSync(e), fs.realpathSync(d))) process.exit(1); } catch (_) { process.exit(1); }
+process.stdout.write(e);
 ' "$_pm_pkg" 2>/dev/null) || { _PM_LOCAL_PARADIGM=""; return 1; }
   [ -f "$_PM_LOCAL_PARADIGM" ]
 }

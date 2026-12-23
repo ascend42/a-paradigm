@@ -71,7 +71,7 @@ export interface ToolModule {
 /** True when any discovered pack has entries or ships skills. Never throws. */
 export function detectUniversityPacks(rootDir: string): boolean {
   try {
-    // Discovery writes a cache under .paradigm/ — only probe Paradigm projects.
+    // Only probe Paradigm projects (discovery itself writes nothing).
     if (!fs.existsSync(path.join(rootDir, '.paradigm'))) return false;
     if (discoverPacks(rootDir).some(p => countPackEntries(p.rootDir) > 0 || (p.skillDirs?.length ?? 0) > 0)) {
       return true;

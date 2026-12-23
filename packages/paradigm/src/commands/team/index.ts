@@ -902,7 +902,7 @@ export async function teamResetCommand(targetPath: string | undefined, options: 
   if (options.force && fs.existsSync(handoffsDir)) {
     const files = fs.readdirSync(handoffsDir);
     for (const file of files) {
-      removeStateFile(path.join(handoffsDir, file));
+      removeStateFile(path.join(handoffsDir, file), { root: rootDir });
     }
   }
   

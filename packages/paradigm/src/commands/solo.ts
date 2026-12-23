@@ -47,9 +47,9 @@ export function soloDeclare(reason: string, noteParts: string[] = []): void {
   let marked = false;
   try {
     const marker = soloDeclaredFile(rootDir);
-    safeMkdirAt(path.dirname(marker), { mode: 0o700 });
-    removeStateFile(marker);
-    writeStateFile(marker, JSON.stringify({ timestamp: new Date().toISOString(), reason, ...(note ? { note } : {}) }) + '\n', { mode: 0o600, exclusive: true });
+    safeMkdirAt(path.dirname(marker), { root: rootDir, mode: 0o700 });
+    removeStateFile(marker, { root: rootDir });
+    writeStateFile(marker, JSON.stringify({ timestamp: new Date().toISOString(), reason, ...(note ? { note } : {}) }) + '\n', { root: rootDir, mode: 0o600, exclusive: true });
     marked = true;
   } catch {
     /* said below */

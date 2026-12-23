@@ -34,12 +34,15 @@ export function writeUniqueRecord(
   idFor: (suffix: string) => string,
   contentFor: (id: string) => string,
   ext = '.yaml',
+  root?: string,
 ): string {
-  safeMkdirAt(dir);
+  // `root`: the project root when `dir` is under a project; left out only for a folder in the Paradigm home.
+  const at = root ? { root } : {};
+  safeMkdirAt(dir, at);
   const tryWrite = (suffix: string): string | null => {
     const id = idFor(suffix);
     try {
-      writeStateFile(path.join(dir, `${id}${ext}`), contentFor(id), { exclusive: true });
+      writeStateFile(path.join(dir, `${id}${ext}`), contentFor(id), { ...at, exclusive: true });
       return id;
     } catch (e) {
       if (isExists(e)) return null;

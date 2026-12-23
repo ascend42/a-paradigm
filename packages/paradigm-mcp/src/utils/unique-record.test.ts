@@ -43,7 +43,7 @@ describe('writeUniqueRecord', () => {
   it('never overwrites: the same random draw gives the next free suffix', () => {
     vi.spyOn(Math, 'random').mockReturnValue(0.5); // always the same first suffix
     const dir = path.join(root, 'records');
-    const ids = [1, 2, 3].map((n) => writeUniqueRecord(dir, (s) => `R-${s}`, () => `body ${n}\n`));
+    const ids = [1, 2, 3].map((n) => writeUniqueRecord(dir, (s) => `R-${s}`, () => `body ${n}\n`, '.yaml', dir));
     expect(new Set(ids).size).toBe(3);
     expect(ids).toEqual(['R-500', 'R-501', 'R-502']);
     expect(ids.map((id) => fs.readFileSync(path.join(dir, `${id}.yaml`), 'utf8'))).toEqual(['body 1\n', 'body 2\n', 'body 3\n']);
@@ -53,7 +53,7 @@ describe('writeUniqueRecord', () => {
     const dir = path.join(root, 'full');
     fs.mkdirSync(dir, { recursive: true });
     for (let n = 1; n <= 999; n++) fs.writeFileSync(path.join(dir, `R-${String(n).padStart(3, '0')}.yaml`), 'old\n');
-    const id = writeUniqueRecord(dir, (s) => `R-${s}`, () => 'new\n');
+    const id = writeUniqueRecord(dir, (s) => `R-${s}`, () => 'new\n', '.yaml', dir);
     expect(id).toMatch(/^R-\d{6}$/);
     expect(fs.readdirSync(dir)).toHaveLength(1000);
     expect(fs.readFileSync(path.join(dir, 'R-500.yaml'), 'utf8')).toBe('old\n');

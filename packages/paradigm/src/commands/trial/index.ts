@@ -98,9 +98,9 @@ export async function trialNoteCommand(words: string[] = [], options: TrialOptio
     return;
   }
   const file = findingsFile(root);
-  safeMkdirAt(path.dirname(file));
+  safeMkdirAt(path.dirname(file), { root: root });
   const row: Finding = { timestamp: new Date().toISOString(), cliVersion: CLI_VERSION, text };
-  appendStateFile(file, `${JSON.stringify(row)}\n`, { mode: 0o600 });
+  appendStateFile(file, `${JSON.stringify(row)}\n`, { root: root, mode: 0o600 });
   if (options.json) return jsonOut({ written: true, findings: readFindings(root).length });
   success(`Noted (${readFindings(root).length} for this project). It is kept outside the repository; \`paradigm trial report\` includes it.`);
 }
@@ -404,8 +404,9 @@ export async function trialReportCommand(options: TrialOptions = {}): Promise<vo
   let shown: string;
   if (options.out) {
     const target = path.resolve(options.out);
-    safeMkdirAt(path.dirname(target));
-    writeStateFile(target, text);
+    // A file the person named with --out: its own folder is the base.
+    safeMkdirAt(path.dirname(target), { root: path.dirname(target) });
+    writeStateFile(target, text, { root: path.dirname(target) });
     shown = target;
   } else {
     if (!boundedPath(root, TRIAL_REPORT)) {

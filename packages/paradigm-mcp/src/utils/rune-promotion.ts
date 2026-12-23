@@ -86,7 +86,7 @@ export function recordPromotion(rootDir: string, response: PromotionResponse): v
 
   rune.promotion = promo;
   raw.rune = rune;
-  writeStateFile(p, yaml.dump(raw, { lineWidth: -1, noRefs: true, sortKeys: false, quotingType: "'" }));
+  writeStateFile(p, yaml.dump(raw, { lineWidth: -1, noRefs: true, sortKeys: false, quotingType: "'" }), { root: rootDir });
 }
 
 export function shouldPromote(rootDir: string, signals: PromotionSignal[]): boolean {

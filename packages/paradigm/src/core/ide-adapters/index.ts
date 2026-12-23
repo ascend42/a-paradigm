@@ -25,6 +25,7 @@ import { detectWarpline } from '../warpline-detect.js';
 import { mergeManagedRegion } from './managed-region.js';
 import { loadEnforcementConfig } from '../enforcement/loader.js';
 import { CursorAdapter } from './cursor.js';
+import { atomicWriteAt, relUnder, removeStateFile, safeRename, unsafeReason } from '../../../../paradigm-mcp/src/utils/safe-write.js';
 
 // Export types
 export type { 
@@ -244,21 +245,62 @@ export function loadParadigmFiles(rootDir: string): ParadigmFiles | null {
 export interface SyncPlan {
   dryRun: boolean;
   changed: string[];
+  /**
+   * Targets left alone because the path is, or is reached through, a symbolic
+   * link (or leaves the project): `<path>: left (<reason>)`, one line each.
+   * Filled in a dry run too. The run goes on with the other targets.
+   */
+  refused?: string[];
 }
 
 function planRel(rootDir: string, abs: string): string {
   return path.relative(rootDir, abs).split(path.sep).join('/');
 }
 
-/** Write `content` unless it is already on disk; records the path in the plan and skips the write in a dry run. */
-function planWrite(plan: SyncPlan | undefined, rootDir: string, abs: string, content: string, always = false): void {
+/**
+ * Why the file or folder at `abs` may not be written, renamed or removed, or
+ * null when it may (#safe-write): the instruction and config files sit in the
+ * project a clone brought, so a symbolic link at the target or at any folder
+ * between the project root and it refuses the operation. A refusal is recorded
+ * in the plan, named by its project-relative path.
+ */
+function refusal(plan: SyncPlan | undefined, rootDir: string, abs: string): string | null {
+  const rel = relUnder(rootDir, abs);
+  const why = rel ? unsafeReason(rootDir, rel) : 'it is not under the project folder';
+  if (!why) return null;
+  if (plan) {
+    const line = `${planRel(rootDir, abs)}: left (${why})`;
+    plan.refused ??= [];
+    if (!plan.refused.includes(line)) plan.refused.push(line);
+  }
+  return why;
+}
+
+/**
+ * Write `content` unless it is already on disk; records the path in the plan
+ * and skips the write in a dry run. A refused path (see `refusal`) is left:
+ * the reason is returned and nothing is written; null means done.
+ */
+function planWrite(plan: SyncPlan | undefined, rootDir: string, abs: string, content: string, always = false): string | null {
+  const why = refusal(plan, rootDir, abs);
+  if (why) return why;
   let before: string | null = null;
   try { before = fs.readFileSync(abs, 'utf8'); } catch { /* absent */ }
   if (before !== content && plan && !plan.changed.includes(planRel(rootDir, abs))) plan.changed.push(planRel(rootDir, abs));
-  if (plan?.dryRun) return;
-  if (before === content && !always) return;
-  fs.mkdirSync(path.dirname(abs), { recursive: true });
-  fs.writeFileSync(abs, content, 'utf8');
+  if (plan?.dryRun) return null;
+  if (before === content && !always) return null;
+  // A temp file beside the target, then a rename; the folders on the way are made by the checked mkdir.
+  atomicWriteAt(rootDir, abs, content);
+  return null;
+}
+
+/** Remove a regular file the adapters own; a refused path is left (the reason is returned). */
+function planRemove(plan: SyncPlan | undefined, rootDir: string, abs: string): string | null {
+  const why = refusal(plan, rootDir, abs);
+  if (why) return why;
+  plan?.changed.push(planRel(rootDir, abs));
+  if (!plan?.dryRun) removeStateFile(abs, { root: rootDir });
+  return null;
 }
 
 /**
@@ -357,7 +399,9 @@ function writeManagedFile(
 ): { backupNote: string } | { error: string } {
   const outputPath = path.join(rootDir, relPath);
   const display = path.relative(rootDir, outputPath).split(path.sep).join('/');
-  if (!plan?.dryRun) fs.mkdirSync(path.dirname(outputPath), { recursive: true });
+  // Checked before the file is read: a linked target is neither merged from nor written to.
+  const linked = refusal(plan, rootDir, outputPath);
+  if (linked) return { error: `Left ${display} unchanged: ${linked}` };
   const existing = fs.existsSync(outputPath) ? fs.readFileSync(outputPath, 'utf8') : null;
   const merged = mergeManagedRegion(existing, generated, { alsoGenerated: () => otherGeneratedTexts(files, self) });
   if (merged.error !== undefined || merged.content === undefined) {
@@ -369,13 +413,13 @@ function writeManagedFile(
     const stamp = new Date().toISOString().replace(/[-:]/g, '').replace(/\..*$/, '').replace('T', '-');
     const backupDir = path.join(rootDir, '.paradigm', 'backups');
     const backupPath = path.join(backupDir, `${path.basename(outputPath)}.${stamp}.bak`);
-    if (!plan?.dryRun) {
-      fs.mkdirSync(backupDir, { recursive: true });
-      fs.writeFileSync(backupPath, existing, 'utf8');
-    }
+    const noBackup = refusal(plan, rootDir, backupPath);
+    if (noBackup) return { error: `Left ${display} unchanged: its backup could not be saved (${noBackup})` };
+    if (!plan?.dryRun) atomicWriteAt(rootDir, backupPath, existing);
     backupNote = ` (previous version saved to ${path.relative(rootDir, backupPath)}; move anything you wrote by hand outside the paradigm markers)`;
   }
-  planWrite(plan, rootDir, outputPath, merged.content);
+  const why = planWrite(plan, rootDir, outputPath, merged.content);
+  if (why) return { error: `Left ${display} unchanged: ${why}` };
   return { backupNote };
 }
 
@@ -383,9 +427,10 @@ function writeManagedFile(
 function removeStaleWarplineRule(rootDir: string, files: ParadigmFiles, plan?: SyncPlan): void {
   if (files.warpline) return;
   const stale = path.join(rootDir, cursorAdapter.outputPath, CursorAdapter.WARPLINE_RULE);
-  if (!fs.existsSync(stale)) return;
-  plan?.changed.push(planRel(rootDir, stale));
-  if (!plan?.dryRun) fs.unlinkSync(stale);
+  let there = true;
+  try { fs.lstatSync(stale); } catch { there = false; }
+  if (!there) return;
+  planRemove(plan, rootDir, stale);
 }
 
 /**
@@ -400,12 +445,7 @@ function syncMultiFileAdapter(
 ): SyncResult {
   const outputDir = path.join(rootDir, adapter.outputPath);
   const dry = plan?.dryRun === true;
-  
-  // Ensure output directory exists
-  if (!dry && !fs.existsSync(outputDir)) {
-    fs.mkdirSync(outputDir, { recursive: true });
-  }
-  
+
   // Generate files (pass rootDir for adapters that need to load additional config)
   const generatedFiles = adapter.generateFiles!(files, rootDir);
   
@@ -422,12 +462,6 @@ function syncMultiFileAdapter(
       filePath = path.join(outputDir, file.path);
     }
     
-    // Ensure parent directory exists
-    const parentDir = path.dirname(filePath);
-    if (!dry && !fs.existsSync(parentDir)) {
-      fs.mkdirSync(parentDir, { recursive: true });
-    }
-    
     if (file.managed) {
       // A file a person may edit (.github/copilot-instructions.md): same merge rules as single-file adapters.
       const written = writeManagedFile(rootDir, path.relative(rootDir, filePath), file.content, files, adapter.name, plan);
@@ -437,7 +471,12 @@ function syncMultiFileAdapter(
       }
       backupNotes.push(written.backupNote);
     } else {
-      planWrite(plan, rootDir, filePath, file.content, true);
+      // One refused file (a linked rules folder) is named and left; the others are still written.
+      const why = planWrite(plan, rootDir, filePath, file.content, true);
+      if (why) {
+        refused.push(`Left ${planRel(rootDir, filePath)} unchanged: ${why}`);
+        continue;
+      }
     }
     writtenFiles.push(file.path);
   }
@@ -449,9 +488,11 @@ function syncMultiFileAdapter(
   for (const name of adapter.removableFiles ?? []) {
     if (generatedNames.has(name)) continue;
     const stale = path.join(outputDir, name);
-    if (!fs.existsSync(stale)) continue;
-    plan?.changed.push(planRel(rootDir, stale));
-    if (!dry) fs.unlinkSync(stale);
+    let there = true;
+    try { fs.lstatSync(stale); } catch { there = false; }
+    if (!there) continue;
+    const why = planRemove(plan, rootDir, stale);
+    if (why) refused.push(`Left ${planRel(rootDir, stale)} in place: ${why}`);
   }
 
   // Clean up legacy files when migrating to modern format
@@ -460,9 +501,12 @@ function syncMultiFileAdapter(
     if (fs.existsSync(legacyCursorrules)) {
       // Rename to .cursorrules.bak for safety
       const backupPath = path.join(rootDir, '.cursorrules.bak');
-      if (!fs.existsSync(backupPath)) {
+      const why = refusal(plan, rootDir, legacyCursorrules) ?? refusal(plan, rootDir, backupPath);
+      if (why) {
+        refused.push(`Left .cursorrules in place: ${why}`);
+      } else if (!fs.existsSync(backupPath)) {
         plan?.changed.push('.cursorrules', '.cursorrules.bak');
-        if (!dry) fs.renameSync(legacyCursorrules, backupPath);
+        if (!dry) safeRename(legacyCursorrules, backupPath, { root: rootDir });
       }
     }
   }
@@ -511,9 +555,11 @@ const TARGET_OUTPUTS: Record<string, string[]> = {
  * (detectIDE chose Cursor first, and never claude or agents).
  */
 export function resolveSyncTargets(rootDir: string): string[] {
-  const present = DEFAULT_SYNC_TARGETS.filter((name) =>
-    (TARGET_OUTPUTS[name] ?? []).some((rel) => fs.existsSync(path.join(rootDir, rel))),
-  );
+  // lstat: a target whose file is a symbolic link (dangling or not) is in use; sync then leaves it and says so.
+  const there = (rel: string): boolean => {
+    try { fs.lstatSync(path.join(rootDir, rel)); return true; } catch { return false; }
+  };
+  const present = DEFAULT_SYNC_TARGETS.filter((name) => (TARGET_OUTPUTS[name] ?? []).some(there));
   return present.length > 0 ? present : [...DEFAULT_SYNC_TARGETS];
 }
 
@@ -574,10 +620,10 @@ export function writeMcpConfig(
   }
 
   try {
-    // Ensure directory exists
-    const parentDir = path.dirname(configPath);
-    if (!plan?.dryRun && !fs.existsSync(parentDir)) {
-      fs.mkdirSync(parentDir, { recursive: true });
+    // Checked before the file is read: a linked config is neither merged from nor written to.
+    const linked = refusal(plan, rootDir, configPath);
+    if (linked) {
+      return { success: false, path: configPath, message: `Left ${path.relative(rootDir, configPath)} unchanged: ${linked}` };
     }
 
     // Merge with existing config if present
@@ -611,7 +657,10 @@ export function writeMcpConfig(
       }
     }
 
-    planWrite(plan, rootDir, configPath, JSON.stringify(mergedConfig, null, 2), true);
+    const why = planWrite(plan, rootDir, configPath, JSON.stringify(mergedConfig, null, 2), true);
+    if (why) {
+      return { success: false, path: configPath, message: `Left ${path.relative(rootDir, configPath)} unchanged: ${why}` };
+    }
 
     return {
       success: true,
@@ -648,22 +697,19 @@ export function writeNestedContexts(
   try {
     const generatedFiles = adapter.generateNestedContexts(rootDir, files);
 
+    const left: string[] = [];
+    let written = 0;
     for (const file of generatedFiles) {
       const filePath = path.join(rootDir, file.path);
-
-      // Ensure parent directory exists
-      const parentDir = path.dirname(filePath);
-      if (!fs.existsSync(parentDir)) {
-        fs.mkdirSync(parentDir, { recursive: true });
-      }
-
-      fs.writeFileSync(filePath, file.content, 'utf8');
+      const why = planWrite(undefined, rootDir, filePath, file.content, true);
+      if (why) left.push(`${file.path} (${why})`);
+      else written++;
     }
 
     return {
-      success: true,
-      count: generatedFiles.length,
-      message: `Generated ${generatedFiles.length} nested context files`,
+      success: left.length === 0,
+      count: written,
+      message: `Generated ${written} nested context files${left.length ? `; left ${left.join(', ')}` : ''}`,
     };
   } catch (error) {
     return {

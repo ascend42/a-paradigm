@@ -518,7 +518,7 @@ export async function rebuildStaticFiles(
   let universityStats: RebuildResult['universityStats'];
   try {
     const uniDir = path.join(rootDir, '.paradigm', 'university');
-    // The index writer is university-core's (no Paradigm dependency): checked here, before it runs.
+    // university-core writes the index through the injected safe writer; checked here too, so the refusal is logged with its reason.
     const uniProblem = unsafeReason(rootDir, '.paradigm/university/index.yaml');
     if (uniProblem) {
       log.component('#reindex').warn('University index not rebuilt: nothing was written', { why: uniProblem });

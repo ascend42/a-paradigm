@@ -426,7 +426,7 @@ export function registerAgent(
     label,
   };
 
-  writeStateFile(path.join(agentDir, 'identity.json'), JSON.stringify(identity, null, 2));
+  writeStateFile(path.join(agentDir, 'identity.json'), JSON.stringify(identity, null, 2), { root: projectDir });
 
   return identity;
 }
@@ -1074,7 +1074,7 @@ export function approveFileRequest(
     record.status = 'approved';
     record.resolvedAt = new Date().toISOString();
     record.delivery = delivery;
-    writeStateFile(fileRequestPath(requestId), JSON.stringify(record, null, 2));
+    writeStateFile(fileRequestPath(requestId), JSON.stringify(record, null, 2), { root: projectDir });
 
     // Send delivery message to requester
     const deliveryMessage = buildMessage({

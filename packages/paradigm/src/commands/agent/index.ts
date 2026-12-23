@@ -71,9 +71,9 @@ function loadRoster(rootDir: string): string[] | null {
 function saveRoster(rootDir: string, active: string[]): void {
   const rosterPath = path.join(rootDir, ROSTER_FILE);
   const dir = path.dirname(rosterPath);
-  if (!fs.existsSync(dir)) safeMkdirAt(dir);
+  if (!fs.existsSync(dir)) safeMkdirAt(dir, { root: rootDir });
   const data = { version: '1.0', active: active.sort() };
-  writeStateFile(rosterPath, yaml.dump(data, { lineWidth: -1, noRefs: true }));
+  writeStateFile(rosterPath, yaml.dump(data, { lineWidth: -1, noRefs: true }), { root: rootDir });
 }
 
 /**
@@ -304,7 +304,7 @@ export async function agentCreateCommand(id: string, options: AgentCreateOptions
 
   const dir = scope === 'global' ? GLOBAL_AGENTS_DIR : path.join(cwd, PROJECT_AGENTS_DIR);
   if (!fs.existsSync(dir)) {
-    safeMkdirAt(dir);
+    safeMkdirAt(dir, { root: cwd });
   }
 
   const filePath = path.join(dir, `${id}${AGENT_EXT}`);
@@ -341,7 +341,7 @@ export async function agentCreateCommand(id: string, options: AgentCreateOptions
   }
 
   const content = yaml.dump(profile, { lineWidth: 120, noRefs: true, sortKeys: false });
-  writeStateFile(filePath, content);
+  writeStateFile(filePath, content, { root: cwd });
 
   console.log(chalk.green(`\n  ✓ Created agent "${id}" at ${filePath}`));
   console.log('');

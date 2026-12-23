@@ -32,7 +32,6 @@
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
-import { execFileSync } from 'child_process';
 import {
   buildAssessment,
   formatAssessment,
@@ -80,7 +79,7 @@ import { computeWorkMap } from '../../../../paradigm-mcp/src/utils/work-map-stor
 import { aggregateFromDirectory } from '@a-company/premise-core';
 import { mediumOfFile } from '../../../../paradigm-mcp/src/utils/note-triggers.js';
 import type { Assessment } from '../../../../paradigm-mcp/src/utils/assessment.js';
-import { gitEnv, gitReadArgs } from '../../../../paradigm-mcp/src/utils/safe-git.js';
+import { gitEnv, gitRead } from '../../../../paradigm-mcp/src/utils/safe-git.js';
 
 export interface RefactorCommandOptions extends RefactorFlags {
   json?: boolean;
@@ -119,7 +118,7 @@ export function changedAgainst(rootDir: string, base: string): NonNullable<Asses
   if (!REF_RE.test(base) || base.includes('..')) return { base: base.slice(0, 40), error: 'the base is not a plain ref name' };
   const run = (cwd: string, args: string[], input?: string): string =>
     // Every call here is read-only (rev-parse, diff, ls-tree, hash-object): #safe-git's flags and environment.
-    execFileSync('git', gitReadArgs(args), {
+    gitRead(args, {
       cwd,
       encoding: 'utf8',
       timeout: 10_000,

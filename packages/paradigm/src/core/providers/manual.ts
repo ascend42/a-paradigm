@@ -70,7 +70,7 @@ export class ManualProvider implements AgentProvider {
     // Ensure directories exist
     for (const dir of [handoffsDir, tasksDir]) {
       if (!fs.existsSync(dir)) {
-        safeMkdirAt(dir);
+        safeMkdirAt(dir, { root: this.rootDir });
       }
     }
 
@@ -98,11 +98,11 @@ export class ManualProvider implements AgentProvider {
       },
     };
 
-    writeStateFile(handoffFile, yaml.dump(handoff));
+    writeStateFile(handoffFile, yaml.dump(handoff), { root: this.rootDir });
 
     // Create detailed task file (human-readable)
     const taskContent = this.buildTaskFile(agent, options, handoffId);
-    writeStateFile(taskFile, taskContent);
+    writeStateFile(taskFile, taskContent, { root: this.rootDir });
 
     yield {
       type: 'text',

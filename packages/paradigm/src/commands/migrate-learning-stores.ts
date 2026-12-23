@@ -145,8 +145,8 @@ export function findStaleUniversityHabits(rootDir: string): string[] {
 function copyInto(rootDir: string, backupDir: string, rel: string): void {
   const src = path.join(rootDir, rel);
   const dst = path.join(backupDir, 'originals', rel);
-  safeMkdirAt(path.dirname(dst));
-  safeCopyFile(src, dst);
+  safeMkdirAt(path.dirname(dst), { root: rootDir });
+  safeCopyFile(src, dst, { root: rootDir });
 }
 
 /**
@@ -227,7 +227,7 @@ export function migrateLearningStores(
       wisdomSummary = `would migrate ${wisdomFiles.length} legacy wisdom decision(s) → .paradigm/decisions/ and remove the dir`;
     } else if (backupOk) {
       const decisionsDir = path.join(root, DECISIONS_REL);
-      safeMkdirAt(decisionsDir);
+      safeMkdirAt(decisionsDir, { root: rootDir });
       const already = loadAlreadyMigrated(decisionsDir);
       const dm: DecisionMigrationResult = {
         wisdomConverted: 0, wisdomSkipped: 0, loreConverted: 0, loreSkipped: 0,
@@ -240,11 +240,11 @@ export function migrateLearningStores(
       for (const f of listYaml(wisdomDir)) {
         try {
           const wd = yaml.load(fs.readFileSync(path.join(wisdomDir, f), 'utf8')) as { id?: string } | null;
-          if (wd?.id && already.wisdomIds.has(wd.id)) removeStateFile(path.join(wisdomDir, f));
+          if (wd?.id && already.wisdomIds.has(wd.id)) removeStateFile(path.join(wisdomDir, f), { root: rootDir });
         } catch { /* leave it; reported below */ }
       }
       try {
-        if (fs.existsSync(wisdomDir) && fs.readdirSync(wisdomDir).length === 0) safeRemoveDir(wisdomDir, { emptyOnly: true });
+        if (fs.existsSync(wisdomDir) && fs.readdirSync(wisdomDir).length === 0) safeRemoveDir(wisdomDir, { root: rootDir, emptyOnly: true });
       } catch { /* non-fatal */ }
       const left = fs.existsSync(wisdomDir) ? fs.readdirSync(wisdomDir).length : 0;
       wisdomSummary = `migrated ${dm.wisdomConverted}, already-migrated ${dm.wisdomSkipped}` +
@@ -261,13 +261,13 @@ export function migrateLearningStores(
     if (dryRun) {
       nomSummary = `would move ${boilerplate.length}/${nominationRows.length} unengaged "Work completed" nomination(s) to the backup dir`;
     } else if (backupOk && backupDir) {
-      safeMkdirAt(backupDir);
-      writeStateFile(path.join(backupDir, 'nominations-boilerplate.jsonl'), boilerplate.map(r => r.line).join('\n') + '\n');
+      safeMkdirAt(backupDir, { root: rootDir });
+      writeStateFile(path.join(backupDir, 'nominations-boilerplate.jsonl'), boilerplate.map(r => r.line).join('\n') + '\n', { root: rootDir });
       const keep = nominationRows.filter(r => !isBoilerplateNomination(r.parsed)).map(r => r.line);
       // Atomic rewrite: a crash mid-write must never truncate the live stream.
       const tmp = `${nominationsPath}.tmp-${process.pid}`;
-      writeStateFile(tmp, keep.length > 0 ? keep.join('\n') + '\n' : '');
-      safeRename(tmp, nominationsPath);
+      writeStateFile(tmp, keep.length > 0 ? keep.join('\n') + '\n' : '', { root: rootDir });
+      safeRename(tmp, nominationsPath, { root: rootDir });
       nomSummary = `moved ${boilerplate.length} boilerplate nomination(s); ${keep.length} kept`;
     } else {
       nomSummary = 'skipped — backup failed';
@@ -291,7 +291,7 @@ export function migrateLearningStores(
     } else if (backupOk) {
       for (const f of staleHabits) {
         try {
-          removeStateFile(path.join(root, HABITS_REL, f));
+          removeStateFile(path.join(root, HABITS_REL, f), { root: rootDir });
         } catch (err) {
           warnings.push(`habit remove failed: ${f} — ${(err as Error).message}`);
         }
@@ -306,8 +306,8 @@ export function migrateLearningStores(
   // Step 5 — marker
   const writeMarker = !markerExists || hasWork;
   if (writeMarker && !dryRun && backupOk) {
-    safeMkdirAt(path.dirname(markerPath));
-    writeStateFile(markerPath, JSON.stringify({ migration: 'learning-stores', version: '7.12.0', ts: new Date().toISOString(), backupDir: result.backupDir ?? null }) + '\n');
+    safeMkdirAt(path.dirname(markerPath), { root: rootDir });
+    writeStateFile(markerPath, JSON.stringify({ migration: 'learning-stores', version: '7.12.0', ts: new Date().toISOString(), backupDir: result.backupDir ?? null }) + '\n', { root: rootDir });
   }
   steps.push({
     step: 5,

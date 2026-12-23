@@ -234,7 +234,7 @@ export async function recordProtocol(
 ): Promise<string> {
   const protocolsDir = path.join(rootDir, PROTOCOLS_DIR);
   if (!fs.existsSync(protocolsDir)) {
-    safeMkdirAt(protocolsDir);
+    safeMkdirAt(protocolsDir, { root: rootDir });
   }
 
   const slug = slugify(protocol.name);
@@ -259,7 +259,7 @@ export async function recordProtocol(
 
   stampProvenance(full, 'protocol');
   const filePath = path.join(protocolsDir, `${slug}.protocol`);
-  writeStateFile(filePath, yaml.dump(full, { lineWidth: -1, noRefs: true }));
+  writeStateFile(filePath, yaml.dump(full, { lineWidth: -1, noRefs: true }), { root: rootDir });
 
   return id;
 }
@@ -294,7 +294,7 @@ export async function updateProtocol(
 
   const slug = id.replace(/^P-/, '');
   const filePath = path.join(rootDir, PROTOCOLS_DIR, `${slug}.protocol`);
-  writeStateFile(filePath, yaml.dump(protocol, { lineWidth: -1, noRefs: true }));
+  writeStateFile(filePath, yaml.dump(protocol, { lineWidth: -1, noRefs: true }), { root: rootDir });
   return true;
 }
 

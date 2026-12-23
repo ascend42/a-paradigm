@@ -168,7 +168,8 @@ function copyToInstalled(
 
   const installDir = path.dirname(INSTALLED_BINARY);
   safeMkdirAt(installDir);
-  safeCopyFile(src, INSTALLED_BINARY);
+  // The source is the binary this package ships (its own folder is the base); the destination is in the Paradigm home.
+  safeCopyFile(src, INSTALLED_BINARY, { fromRoot: path.dirname(src) });
   fs.chmodSync(INSTALLED_BINARY, 0o755);
 
   const size = (fs.statSync(INSTALLED_BINARY).size / (1024 * 1024)).toFixed(1);

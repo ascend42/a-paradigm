@@ -242,8 +242,8 @@ export async function wisdomInitCommand(options: { force?: boolean } = {}): Prom
   }
 
   // Create directories
-  safeMkdirAt(wisdomPath);
-  safeMkdirAt(path.join(wisdomPath, 'decisions'));
+  safeMkdirAt(wisdomPath, { root: rootDir });
+  safeMkdirAt(path.join(wisdomPath, 'decisions'), { root: rootDir });
 
   // Create template files
   const preferencesTemplate: WisdomPreferences = {
@@ -287,9 +287,9 @@ export async function wisdomInitCommand(options: { force?: boolean } = {}): Prom
     ],
   };
 
-  writeStateFile(path.join(wisdomPath, 'preferences.yaml'), yaml.dump(preferencesTemplate, { lineWidth: -1 }));
-  writeStateFile(path.join(wisdomPath, 'antipatterns.yaml'), yaml.dump(antipatternsTemplate, { lineWidth: -1 }));
-  writeStateFile(path.join(wisdomPath, 'expertise.yaml'), yaml.dump(expertiseTemplate, { lineWidth: -1 }));
+  writeStateFile(path.join(wisdomPath, 'preferences.yaml'), yaml.dump(preferencesTemplate, { lineWidth: -1 }), { root: rootDir });
+  writeStateFile(path.join(wisdomPath, 'antipatterns.yaml'), yaml.dump(antipatternsTemplate, { lineWidth: -1 }), { root: rootDir });
+  writeStateFile(path.join(wisdomPath, 'expertise.yaml'), yaml.dump(expertiseTemplate, { lineWidth: -1 }), { root: rootDir });
 
   console.log(chalk.green('Wisdom directory initialized!'));
   console.log(chalk.gray(`  ${wisdomPath}/`));
@@ -321,7 +321,7 @@ export async function wisdomAddAntipatternCommand(options: {
     const content = fs.readFileSync(filePath, 'utf8');
     data = yaml.load(content) as typeof data;
   } else {
-    safeMkdirAt(path.join(rootDir, WISDOM_DIR));
+    safeMkdirAt(path.join(rootDir, WISDOM_DIR), { root: rootDir });
   }
 
   const antipattern: WisdomAntipattern = {
@@ -334,7 +334,7 @@ export async function wisdomAddAntipatternCommand(options: {
   };
 
   data.antipatterns.push(antipattern);
-  writeStateFile(filePath, yaml.dump(data, { lineWidth: -1 }));
+  writeStateFile(filePath, yaml.dump(data, { lineWidth: -1 }), { root: rootDir });
 
   console.log(chalk.green(`Antipattern ${options.id} added!`));
 }
@@ -353,7 +353,7 @@ export async function wisdomDecideCommand(options: {
   const rootDir = process.cwd();
   const decisionsPath = path.join(rootDir, WISDOM_DIR, 'decisions');
 
-  safeMkdirAt(decisionsPath);
+  safeMkdirAt(decisionsPath, { root: rootDir });
 
   const decision: WisdomDecision = {
     id: options.id,
@@ -376,7 +376,7 @@ export async function wisdomDecideCommand(options: {
   const fileName = `${decision.id}-${slugify(decision.title)}.yaml`;
   const filePath = path.join(decisionsPath, fileName);
 
-  writeStateFile(filePath, yaml.dump(decision, { lineWidth: -1 }));
+  writeStateFile(filePath, yaml.dump(decision, { lineWidth: -1 }), { root: rootDir });
 
   console.log(chalk.green(`Decision ${decision.id} created!`));
   console.log(chalk.gray(`  ${filePath}`));

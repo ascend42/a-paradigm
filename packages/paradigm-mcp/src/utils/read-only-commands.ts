@@ -37,10 +37,22 @@ export const READ_ONLY_COMMANDS: readonly string[] = Object.freeze([
 
 /**
  * Commands that are read-only for SOME invocations, decided by their words.
- * `refactor` reads only at depth `quick` (the word, `--quick` or `--plan`)
- * and for the word `status`; its other depths and words write. Each rule is
- * proven by the same test, with a case per read-only form.
+ * `refactor` reads only when its words are exactly `quick` with at most one
+ * scope word beside it (either order; `--quick` or `--plan` stands for the
+ * word), or `status` alone, and never with `--apply` or a word that writes
+ * (`close`, `continue`, `default`, `deep`): `refactor close quick` closes a
+ * run, so "some word is quick" is not the test (L5 of the fourth check).
+ * Each rule is proven by the same test, with a case per read-only form.
  */
+const REFACTOR_WRITE_WORDS: ReadonlySet<string> = new Set(['close', 'continue', 'default', 'deep', 'apply', 'status']);
 export const READ_ONLY_WHEN: Readonly<Record<string, (args: readonly string[], opts: Readonly<Record<string, unknown>>) => boolean>> = Object.freeze({
-  refactor: (args, opts) => opts.quick === true || opts.plan === true || args.some((a) => typeof a === 'string' && (a.toLowerCase() === 'quick' || a.toLowerCase() === 'status')),
+  refactor: (args, opts) => {
+    if (opts.apply === true || opts.deep === true) return false;
+    const words = args.filter((a): a is string => typeof a === 'string').map((a) => a.toLowerCase());
+    if (words.length === 1 && words[0] === 'status') return true;
+    const scope = words.filter((w) => w !== 'quick');
+    const quickWords = words.length - scope.length;
+    const quick = quickWords === 1 || (quickWords === 0 && (opts.quick === true || opts.plan === true));
+    return quick && scope.length <= 1 && !scope.some((w) => REFACTOR_WRITE_WORDS.has(w));
+  },
 });
