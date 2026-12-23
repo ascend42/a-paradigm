@@ -17,6 +17,7 @@ import * as path from 'path';
 import { execFileSync } from 'child_process';
 import { refactorCommand } from './index.js';
 import {
+  ORDER_TOKEN,
   TEAM_ITEMS_MAX,
   TEAM_LAUNCH_MAX,
   WORK_ITEMS_MAX,
@@ -26,6 +27,7 @@ import {
   damageNumbers,
   matchReceipts,
   readRun,
+  writeRun,
   refactorBranchName,
   teamOrders,
   workOrders,
@@ -95,10 +97,12 @@ function loreFiles(dir: string): string[] {
   return out;
 }
 /** The receipt row an agent's return leaves in agent-runs (#receipt-ingest), as the coordinator's session would. */
-function receipt(role: string, items = 3): void {
+/** A parsed receipt on record. With a stage, it echoes the id of that stage's order for the role, as the agent was told to; without, it is some other work of the session. */
+function receipt(role: string, items = 3, stage?: 'team' | 'work'): void {
+  const order = stage ? readRun(root)?.stages[stage]?.orders.find((o) => o.role === role)?.token : undefined;
   appendLearningRows('agent-runs', root, [{
     timestamp: new Date(Date.now() + 1000).toISOString(), run: `r-${role}-${Math.random().toString(36).slice(2, 8)}`, agent_type: `paradigm:${role}`, tier: 'sonnet', event: 'SubagentStop', attempt: 1, asked: false,
-    receipt: { state: 'parsed', present: true, parsed: true, unparsed: 0, ended: true, items: { done: items, na: 0, notdone: 0, unreported: 0 }, notes: 0 },
+    receipt: { state: 'parsed', present: true, parsed: true, unparsed: 0, ended: true, ...(order ? { order } : {}), items: { done: items, na: 0, notdone: 0, unreported: 0 }, notes: 0 },
   }]);
 }
 
@@ -330,8 +334,10 @@ describe('deep: work orders for the session to launch', () => {
     expect(readRun(root)?.stage).toBe('team');
 
     // two agents return; the third never does
-    receipt('architect', 4);
-    receipt('tester', 2);
+    // a reviewer the session ran for other work returns first: the right role, no order id. It answers nothing.
+    receipt('reviewer', 9);
+    receipt('architect', 4, 'team');
+    receipt('tester', 2, 'team');
     printed = [];
     await refactorCommand(['continue'], { root });
     expect(text()).toContain('waiting for 1 receipt');
@@ -349,8 +355,8 @@ describe('deep: work orders for the session to launch', () => {
 
     // the agents do the work on the branch and return receipts; continue reads them and closes
     write('tests/bad.test.ts', `import { orders } from '../src/orders';\n// ${AT}covers #orders:round-trip seen record\nit('x', () => { orders; });\n`);
-    receipt('builder', 2);
-    receipt('tester', 1);
+    receipt('builder', 2, 'work');
+    receipt('tester', 1, 'work');
     printed = [];
     await refactorCommand(['continue'], { root });
     const run = readRun(root);
@@ -360,6 +366,42 @@ describe('deep: work orders for the session to launch', () => {
     expect(text()).toMatch(/tests\.invalid-tags +1 -> 0/);
     expect(loreFiles(privateLoreDir(root))).toHaveLength(1);
     expect(run?.stages.close?.damage['tests.invalid-tags']).toBe(0);
+  }, 180_000);
+
+  it('continue on a stage handed out before orders carried an id says no receipt can answer it, exits non-zero with the way out, and never waits', async () => {
+    await refactorCommand(['deep'], { root, json: true });
+    // the run record as an earlier build wrote it: orders with no id of their own
+    const old = readRun(root)!;
+    for (const o of old.stages.team!.orders) delete (o as { token?: string }).token;
+    writeRun(root, old);
+    // receipts of the right roles come back, as that build's prompts asked for them: with no order id
+    receipt('architect', 4);
+    receipt('tester', 2);
+    receipt('reviewer', 1);
+    for (const json of [false, true]) {
+      printed = [];
+      process.exitCode = undefined;
+      await refactorCommand(['continue'], { root, json });
+      expect(process.exitCode).toBe(1);
+      expect(text()).toContain('no receipt can answer them and waiting will never end');
+      expect(text()).toContain('Start the run again: paradigm refactor close && paradigm refactor project deep');
+      expect(text()).not.toContain('run `paradigm refactor continue` again when');
+      if (json) expect(JSON.parse(text())).toMatchObject({ stage: 'team', unanswerable: ['team-1', 'team-2', 'team-3'] });
+    }
+    expect(readRun(root)?.stage).toBe('team');
+    // status says the same, and does not tell anyone to start agents and continue
+    printed = [];
+    process.exitCode = undefined;
+    await refactorCommand(['status'], { root, json: true });
+    const st = JSON.parse(text());
+    expect(st.next[0]).toContain('waiting will never end. Start the run again: paradigm refactor close && paradigm refactor project deep');
+    // the other way out still works
+    printed = [];
+    process.exitCode = undefined;
+    await refactorCommand(['continue'], { root, json: true, skipMissing: true });
+    expect(process.exitCode ?? 0).toBe(0);
+    expect(readRun(root)?.stages.team?.movedOnWithout).toEqual(['team-1', 'team-2', 'team-3']);
+    process.exitCode = undefined;
   }, 180_000);
 
   it('--no-team is the default depth', async () => {
@@ -438,17 +480,29 @@ describe('the pieces', () => {
     expect(workOrders({ assessment: a, worklist: worklist.filter((w) => w.kind === 'prune-candidate'), rolesPresent: [] }).orders).toEqual([]);
   });
 
-  it('receipts: each order takes one parsed receipt of its role, returned after the hand-out, and none twice', () => {
-    const o = (id: string, role: string) => ({ id, stage: 'team' as const, role, agent: `paradigm:${role}`, prompt: '', items: [], files: [], obligations: [] });
-    const handout: StageHandout = { at: '2026-12-23T10:00:00.000Z', orders: [o('team-1', 'architect'), o('team-2', 'tester'), o('team-3', 'tester')], received: {}, judgments: 0 };
+  // @keeps a refactor order is answered only by a receipt that echoes its id; a receipt of the right role from other work answers nothing (review I3)
+  it('receipts: each order takes the one parsed receipt that echoes its id, returned after the hand-out, and none twice', async () => {
+    const o = (id: string, role: string, token: string) => ({ id, stage: 'team' as const, role, agent: `paradigm:${role}`, token, prompt: '', items: [], files: [], obligations: [] });
+    const handout: StageHandout = { at: '2026-12-23T10:00:00.000Z', orders: [o('team-1', 'architect', 'ro-00000001'), o('team-2', 'tester', 'ro-00000002'), o('team-3', 'tester', 'ro-00000003')], received: {}, judgments: 0 };
     const m = matchReceipts(handout, [
-      { run: 'old', role: 'architect', timestamp: '2026-12-23T09:00:00.000Z', items: 9 },
-      { run: 'a', role: 'tester', timestamp: '2026-12-23T10:05:00.000Z', items: 2 },
-      { run: 'b', role: 'builder', timestamp: '2026-12-23T10:06:00.000Z', items: 5 },
+      { run: 'old', role: 'architect', timestamp: '2026-12-23T09:00:00.000Z', items: 9, order: 'ro-00000001' },
+      // a tester the session ran for other work: the right role, after the hand-out, no order id. It used to take team-2.
+      { run: 'other', role: 'tester', timestamp: '2026-12-23T10:02:00.000Z', items: 7 },
+      { run: 'a', role: 'tester', timestamp: '2026-12-23T10:05:00.000Z', items: 2, order: 'ro-00000002' },
+      // the id of an order of another role, and an id nobody was handed
+      { run: 'b', role: 'builder', timestamp: '2026-12-23T10:06:00.000Z', items: 5, order: 'ro-00000003' },
+      { run: 'c', role: 'tester', timestamp: '2026-12-23T10:07:00.000Z', items: 5, order: 'ro-0000dead' },
     ]);
     expect(m.received).toEqual({ 'team-2': 'a' });
     expect(m.judgments).toBe(2);
     expect(m.waiting.map((w) => w.id)).toEqual(['team-1', 'team-3']);
+    // every order carries its id in the prompt line, for the agent to write back
+    const made = teamOrders({ assessment: await buildAssessment(root, { kind: 'project' }), worklist: [], rolesPresent: ['tester'] });
+    for (const order of made) {
+      expect(order.token).toMatch(ORDER_TOKEN);
+      expect(order.prompt.endsWith(`Put this line in your receipt, as it is: order ${order.token}`)).toBe(true);
+    }
+    expect(new Set(made.map((x) => x.token)).size).toBe(made.length);
     // counted once: the same receipts again add nothing
     const again = matchReceipts({ ...handout, received: m.received, judgments: m.judgments }, [{ run: 'a', role: 'tester', timestamp: '2026-12-23T10:05:00.000Z', items: 2 }]);
     expect(again.judgments).toBe(2);

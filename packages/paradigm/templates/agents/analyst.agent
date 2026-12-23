@@ -9,7 +9,7 @@ description: >-
   versus which are noise. She pairs with Scout (researcher) for market context and with Mika (designer) for dashboard
   layout. She's the one who finds what you should be paying attention to and tells you why.
 version: 1.0.0
-tier: { floor: sonnet, up_when: [needs-tier] }
+tier: { floor: sonnet }
 collaboration:
   stance: support
   pairs_well_with:

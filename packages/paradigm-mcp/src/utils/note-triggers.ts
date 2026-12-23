@@ -294,13 +294,33 @@ export const SITUATIONS: readonly SituationSpec[] = Object.freeze([
 
 export const SITUATION_IDS: readonly string[] = SITUATIONS.map((s) => s.id);
 
+/** Folders whose files are tool state or build output, never the work a note is about. */
+const NOT_WORK = /(^|\/)(\.paradigm|\.warpline|\.gnomon|\.git|\.claude|\.cursor|node_modules|dist|build|coverage)\//;
+
+/**
+ * A changed file that counts as work: a plain root-relative path that is not
+ * Paradigm's own state (`.paradigm/**`, which hooks and tools write while a
+ * session runs), another tool's state, or build output. Without this a
+ * session whose only "change" is an event log starts every agent with its
+ * `medium:program` notes (Loid's 9.0 review, I2).
+ */
+export function isWorkPath(rel: string): boolean {
+  const p = String(rel ?? '').replace(/\\/g, '/').replace(/^\.\//, '');
+  if (!p || p.startsWith('/') || p.endsWith('/')) return false;
+  if (p.split('/').some((seg) => seg === '' || seg === '.' || seg === '..')) return false;
+  return !NOT_WORK.test(p);
+}
+
 /**
  * The registry situations true of a working state, and the mediums of its
  * changed files. `rules` are the project's file-class rules (#medium-map):
  * with them a file's medium is the project's, without them the shipped default.
+ * Only work files count ({@link isWorkPath}): tool state and build output
+ * detect nothing and have no medium.
  */
 export function detectWork(given: WorkState, rules?: readonly MediumFileRule[]): { situations: Set<string>; mediums: Set<Medium> } {
-  const state: WorkState = rules && rules.length > 0 ? { ...given, mediumRules: rules } : given;
+  const work: WorkState = { ...given, changed: given.changed.filter((f) => isWorkPath(f.path)) };
+  const state: WorkState = rules && rules.length > 0 ? { ...work, mediumRules: rules } : work;
   const situations = new Set<string>();
   for (const spec of SITUATIONS) {
     try {
@@ -495,6 +515,8 @@ export interface WriteNoteInput {
   home_source?: NotebookEntry['home_source'];
   /** The checkable-lesson cue a gated promotion carries from the journal entry. */
   cue?: string;
+  /** Fields derived from the entry's id, computed inside the writer before its one write (addNotebookEntry `derive`). */
+  derive?: (entry: NotebookEntry) => Partial<Pick<NotebookEntry, 'evidence'>> | undefined;
 }
 
 export interface WriteNoteResult {
@@ -507,6 +529,9 @@ export interface WriteNoteResult {
 }
 
 export type WriteNoteEnv = Omit<TriggerEnv, 'userHome'>;
+
+/** What the writer says about a note for an agent that is not on the default roster: activating the agent does not change it. */
+export const NOT_HANDED_OVER = `written; not handed over: only ${DEFAULT_ROSTER.join(', ')} receive notes in 9.0`;
 
 function reportLines(report: TriggerReport): string[] {
   return report.report.map((r) => `${r.ok ? 'ok     ' : 'refused'} ${r.kind}:${r.value}  ${r.says}`);
@@ -555,7 +580,8 @@ export function writeNote(input: WriteNoteInput, env: WriteNoteEnv): WriteNoteRe
       context,
       snippet: String(input.snippet ?? ''),
       provenance,
-      confidence: typeof input.confidence === 'number' && Number.isFinite(input.confidence) ? input.confidence : 0.7,
+      // Stored only when a caller gave one: no default is invented (it used to be 0.7), and nothing orders by it.
+      ...(typeof input.confidence === 'number' && Number.isFinite(input.confidence) ? { confidence: input.confidence } : {}),
       concepts: Array.isArray(input.concepts) ? input.concepts.map(String) : [],
       tags: Array.isArray(input.tags) ? input.tags.map(String) : [],
       ...(report ? { trigger: report.items } : {}),
@@ -568,18 +594,19 @@ export function writeNote(input: WriteNoteInput, env: WriteNoteEnv): WriteNoteRe
     },
     input.scope,
     env.rootDir,
+    input.derive,
   );
-  return {
-    entry,
-    filePath,
-    trigger: report,
-    lines: report ? reportLines(report) : ['untriggered: the note is found by search and is never pushed. Add a trigger to have it handed over.'],
-  };
+  const lines = report ? reportLines(report) : ['untriggered: the note is found by search and is never pushed. Add a trigger to have it handed over.'];
+  // Said plainly, whatever its trigger: the index compiles notes for the default roster only (#note-index).
+  if (!(DEFAULT_ROSTER as readonly string[]).includes(input.agentId)) lines.push(NOT_HANDED_OVER);
+  return { entry, filePath, trigger: report, lines };
 }
 
 export interface ReviseNoteChange {
   /** Replace the trigger. Validated like a new note's; confirms it (`trigger_derived` is cleared). */
   trigger?: unknown;
+  /** With `trigger`: replace the context line (an untriggered note's context is often longer than a triggered note may carry). */
+  context?: string;
   /** Keep the trigger as it is and clear `trigger_derived`. */
   confirmTrigger?: boolean;
   /** Replace the body. */
@@ -590,8 +617,9 @@ export interface ReviseNoteChange {
 
 /**
  * Revise an existing note in place, through the same checks as writeNote.
- * Called by `paradigm upkeep` when a person accepts a proposal, and by
- * nothing else. The entry is found by the `id` inside its file. Every other
+ * Called by `paradigm upkeep` when a person accepts a proposal and by
+ * `paradigm notebook trigger` (a person giving an existing note a trigger),
+ * both CLI commands; no MCP tool calls it. The entry is found by the `id` inside its file. Every other
  * field of the file is kept as it was. Throws NoteWriteError on a refusal.
  */
 export function reviseNote(agentId: string, noteId: string, change: ReviseNoteChange, env: WriteNoteEnv): WriteNoteResult {
@@ -605,11 +633,12 @@ export function reviseNote(agentId: string, noteId: string, change: ReviseNoteCh
   if (change.trigger !== undefined) {
     const refusals: string[] = [];
     if (isExternalEntry(stored)) refusals.push('refused trigger: an external (un-promoted) entry is never pushed, so it cannot carry a trigger');
-    refusals.push(...checkContext(oneLine(stored.context)));
+    const context = oneLine(typeof change.context === 'string' ? change.context : stored.context);
+    refusals.push(...checkContext(context));
     report = validateTrigger(change.trigger, { ...env, userHome: loaded.readFrom !== 'project' || !hasRepoHome(env.rootDir) });
     if (!report.ok || refusals.length > 0) throw new NoteWriteError('the note was not changed', [...reportLines(report), ...refusals]);
     stored.trigger = report.items;
-    stored.context = oneLine(stored.context);
+    stored.context = context;
     delete stored.trigger_derived;
     lines.push(...reportLines(report));
   } else if (change.confirmTrigger) {
@@ -731,7 +760,10 @@ export function proposeTriggers(env: WriteNoteEnv, opts: { agents?: readonly str
           .filter((s) => s.n > 0)
           .sort((a, b) => b.n - a.n);
         // Two mediums named equally often: the words do not say which, so nothing is proposed.
-        if (scores.length > 0 && (scores.length === 1 || scores[0].n > scores[1].n)) {
+        // `program` is never proposed from words: it is the medium of every file with no other,
+        // so a derived `medium:program` note would start with nearly every run. Its words still
+        // count against the others, so a note about tests is not pushed into another medium.
+        if (scores.length > 0 && scores[0].medium !== 'program' && (scores.length === 1 || scores[0].n > scores[1].n)) {
           propose.push({ medium: scores[0].medium });
           by = 'keyword';
         }

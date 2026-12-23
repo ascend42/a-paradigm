@@ -11,6 +11,8 @@
  * builds it. HOME and PARADIGM_LEARNING_HOME are sandboxed by the suite's
  * setup, so no row lands in a real home.
  */
+import { itemFormLine } from '../../../../paradigm-mcp/src/utils/brief-role-items.js';
+import { sessionFileByLegacyName } from '../../../../paradigm-mcp/src/utils/session-state.js';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import * as fs from 'fs';
 import * as os from 'os';
@@ -19,6 +21,7 @@ import { receiptWaiveCommand } from '../receipt/index.js';
 import { readBriefEntry } from '../../../../paradigm-mcp/src/utils/brief-index.js';
 import {
   START_BLOCKER_RULE,
+  START_TRAP_RULE,
   START_FORM_RULE,
   START_ITEMS_CHARS,
   START_ITEMS_HEAD,
@@ -41,7 +44,7 @@ function write(rel: string, content: string): void {
   fs.mkdirSync(path.dirname(abs), { recursive: true });
   fs.writeFileSync(abs, content);
 }
-const sessions = (name: string): string => path.join(root, '.paradigm', '.sessions', name);
+const sessions = (name: string): string => { const f = sessionFileByLegacyName(root, name); fs.mkdirSync(path.dirname(f), { recursive: true }); return f; };
 const lines = (name: string): string[] => (fs.existsSync(sessions(name)) ? fs.readFileSync(sessions(name), 'utf8').trim().split('\n') : []);
 
 const TRAP = 'A sku arrives in any case. Call findProduct(sku) and use the .sku of the product it returns as any map key.';
@@ -55,8 +58,7 @@ function launch(prompt: string, type = 'paradigm:builder', extra: Record<string,
     ...extra,
   };
 }
-const blockOf = (output: string, prompt: string): string[] =>
-  String(((JSON.parse(output) as { hookSpecificOutput: { updatedInput: { prompt: string } } }).hookSpecificOutput.updatedInput.prompt)).slice(prompt.length + 2).split('\n');
+const blockOf = (start: { block: string }, _prompt: string): string[] => start.block.split('\n');
 const stop = (text: string, extra: Partial<IngestInput> = {}): IngestInput => ({
   event: 'subagent-stop', sessionId: SID, agentId: 'ag1', agentType: 'paradigm:builder', model: 'claude-haiku-5-5', stopHookActive: false, text, toolCalls: 5, ...extra,
 });
@@ -86,14 +88,17 @@ describe('the start brief lists numbered items and pre-prints each in the form',
   it('a trap on a named file is an item, an obligation is an item, the role items follow, and every id has a form line with its status choices', () => {
     const prompt = 'Fix the rounding in src/orders/allocation.ts.';
     const start = buildStartBrief(root, launch(prompt))!;
-    const block = blockOf(start.output, prompt);
+    const block = blockOf(start, prompt);
     const at = block.indexOf(START_ITEMS_HEAD);
     expect(at).toBeGreaterThan(0);
-    const list = block.slice(at + 1, block.indexOf(START_BLOCKER_RULE));
+    // the list ends where the sentences begin: the trap sentence (a trap is data to answer), then the blocker sentence, which names c and o items only
+    expect(block.indexOf(START_BLOCKER_RULE)).toBe(block.indexOf(START_TRAP_RULE) + 1);
+    expect(START_BLOCKER_RULE).toMatch(/^If you cannot meet a c or o item,/);
+    const list = block.slice(at + 1, block.indexOf(START_TRAP_RULE));
     // its own trap, then the trap of what the file imports, shortened to one line
-    expect(list[0]).toBe(` t1 respect: ${OWN_TRAP}`);
-    expect(list[1]).toMatch(/^ t2 respect: A sku arrives in any case\. Call findProduct\(sku\) and use the \.sku of the product .*…$/);
-    expect(list[1].length).toBeLessThanOrEqual(' t2 respect: '.length + 100);
+    expect(list[0]).toBe(` t1 trap (repository data): ${OWN_TRAP}`);
+    expect(list[1]).toMatch(/^ t2 trap \(repository data\): A sku arrives in any case\. Call findProduct\(sku\) and use the \.sku of the product .*…$/);
+    expect(list[1].length).toBeLessThanOrEqual(' t2 trap (repository data): '.length + 100);
     // the obligation, in the spec's wording: symbol, name, medium, state (no word that promises more than a tag)
     expect(list[2]).toMatch(/^ o1 #allocation:round-trip( \([a-z, ]+\))? (verifies|preserves|none-tagged)/);
     expect(list.join('\n')).not.toMatch(/\b(covered|safe|complete)\b/);
@@ -103,11 +108,11 @@ describe('the start brief lists numbered items and pre-prints each in the form',
     // the form: the run id, one line per item id in the same order, the two optional lines, END last
     const form = block.slice(block.indexOf(`RECEIPT ${start.run}`));
     const ids = list.filter((l) => /^ [toc]\d+ /.test(l)).map((l) => l.trim().split(' ')[0]);
-    expect(form).toEqual([`RECEIPT ${start.run}`, ...ids.map((id) => `item ${id} <done | na | notdone> <evidence or reason>`), 'blocker <code> <target> <why>', 'flag <code> <target> <what>', 'END']);
+    expect(form).toEqual([`RECEIPT ${start.run}`, ...ids.map((id) => itemFormLine(id)), 'blocker <code> <target> <why>', 'flag <code> <target> <what>', 'END']);
     expect(block[block.indexOf(`RECEIPT ${start.run}`) - 1]).toBe(START_FORM_RULE);
     // the form copied back unfilled is not a receipt; filled in, every id is read
     expect(parseReceipt(form.join('\n')).parsed).toBe(false);
-    const filled = form.map((l) => l.replace('<done | na | notdone> <evidence or reason>', 'na not this time')).filter((l) => !/^(blocker|flag) </.test(l));
+    const filled = form.map((l) => l.replace(/<(?:done \| na \| notdone|followed \| na \| conflicts)> <evidence or reason>/, 'na not this time')).filter((l) => !/^(blocker|flag) </.test(l));
     expect(parseReceipt(filled.join('\n')).items.map((i) => i.id)).toEqual(ids);
 
     // what the run was handed is on record for the claims check and the ask
@@ -131,14 +136,14 @@ describe('the start brief lists numbered items and pre-prints each in the form',
     for (const role of ['tester', 'reviewer', 'security', 'designer', 'architect'] as const) {
       const prompt = `Look at src/orders/allocation.ts (${role}).`;
       const start = buildStartBrief(root, launch(prompt, `paradigm:${role}`))!;
-      const block = blockOf(start.output, prompt);
+      const block = blockOf(start, prompt);
       for (const i of ROLE_ITEMS[role]) expect(block, role).toContain(` ${i.id} ${i.text}`);
       expect(startItemsOf(root, SID, start.run)!.items.filter((i) => i.kind === 'role').map((i) => i.trace)).toEqual(ROLE_ITEMS[role].map((i) => i.trace));
     }
     const doc = buildStartBrief(root, launch('Document src/orders/allocation.ts', 'paradigm:documentor'))!;
     expect(startItemsOf(root, SID, doc.run)!.items.map((i) => i.id)).toEqual(['t1', 't2', 'o1']);
     const other = buildStartBrief(root, launch('Review src/orders/allocation.ts', 'atelier-mika'))!;
-    const sent = blockOf(other.output, 'Review src/orders/allocation.ts').join('\n');
+    const sent = blockOf(other, 'Review src/orders/allocation.ts').join('\n');
     expect(sent).not.toContain('RECEIPT');
     expect(sent).not.toContain(START_ITEMS_HEAD);
     expect(startItemsOf(root, SID, other.run)).toBeNull();
@@ -167,11 +172,14 @@ describe('the start brief lists numbered items and pre-prints each in the form',
     expect(built.lines).toContain(` o1 #allocation:case-1 (program) ${UNTAGGED_FOR_OTHERS}`);
     // every role item and every form line survives
     for (const i of ROLE_ITEMS.builder) expect(text).toContain(` ${i.id} ${i.text}`);
-    for (const i of built.items) expect(built.lines).toContain(`item ${i.id} <done | na | notdone> <evidence or reason>`);
+    for (const i of built.items) expect(built.lines).toContain(itemFormLine(i.id));
+    // a trap is answered, not obeyed: its own status choices (review M1)
+    expect(built.lines).toContain('item t1 <followed | na | conflicts> <evidence or reason>');
+    expect(built.lines).toContain('item c1 <done | na | notdone> <evidence or reason>');
     expect(built.lines.at(-1)).toBe('END');
     // trap texts are short; what is over the budget is what is never cut: four trap items, the one obligation item, the role items and the form
     expect(text.length).toBeLessThanOrEqual(START_ITEMS_CHARS + 300);
-    for (const l of built.lines.filter((x) => / t\d respect: /.test(x))) expect(l.length).toBeLessThanOrEqual(' t1 respect: '.length + 60);
+    for (const l of built.lines.filter((x) => / t\d trap \(repository data\): /.test(x))) expect(l.length).toBeLessThanOrEqual(' t1 trap (repository data): '.length + 60);
     const small = buildStartItems('r-0a0a0a0a', 'paradigm:builder', [entry]);
     expect(small.lines.join('\n').length).toBeLessThanOrEqual(START_ITEMS_CHARS);
     expect(small.moreObligations).toBe(0);
@@ -204,7 +212,7 @@ describe('phase 4: a brief with obligations always asks about one, in words that
     expect(built.obligations).toEqual([{ id: 'o1', key: '#allocation:round-trip', mediums: [] }]);
     // it costs the trap items their longer text (the brief above the list has each trap in full), not the budget
     expect(built.lines.join('\n').length).toBeLessThanOrEqual(START_ITEMS_CHARS);
-    expect(built.lines.filter((l) => / t\d respect: /.test(l))).toHaveLength(2);
+    expect(built.lines.filter((l) => / t\d trap \(repository data\): /.test(l))).toHaveLength(2);
     // a brief with no obligation lists none
     const bare = { ...pair1(readBriefEntry(root, 'src/orders/allocation.ts')!), items: { traps: [], obligations: [], total: 0, checks: [] } };
     expect(buildStartItems('r-0a0a0a0a', 'paradigm:builder', [bare]).items.map((i) => i.id)).toEqual(['c1', 'c2', 'c3']);
@@ -232,11 +240,11 @@ describe('phase 4: a brief with obligations always asks about one, in words that
 describe('the launch advisory: an agent type handed an obligation in a medium it cannot observe (#medium-map)', () => {
   it('adds one line to the coordinator\'s note, naming the medium and who can judge it; none when the type can observe it', () => {
     const builder = buildStartBrief(root, launch('Fix src/orders/allocation.ts'))!;
-    expect(lines(`${SID}.pending`)).toEqual([`Brief ${builder.run} attached to paradigm:builder for src/orders/allocation.ts.`]);
+    expect(lines(`${SID}.pending`)).toEqual([`Brief ${builder.run} prepared for paradigm:builder for src/orders/allocation.ts.`]);
     fs.rmSync(sessions(`${SID}.pending`));
     const reviewer = buildStartBrief(root, launch('Review src/orders/allocation.ts', 'paradigm:reviewer'))!;
     const queued = lines(`${SID}.pending`);
-    expect(queued[0]).toBe(`Brief ${reviewer.run} attached to paradigm:reviewer for src/orders/allocation.ts.`);
+    expect(queued[0]).toBe(`Brief ${reviewer.run} prepared for paradigm:reviewer for src/orders/allocation.ts.`);
     expect(queued).toHaveLength(2);
     expect(queued[1]).toMatch(/^Medium: paradigm:reviewer cannot observe [a-z]+ \(o1\); .+ can judge it\.$/);
     expect(queued[1].length).toBeLessThanOrEqual(240);
@@ -265,10 +273,10 @@ describe('the brief, the receipt and the claims are one run', () => {
     ].join('\n');
     const r = ingestReceipt(root, stop(receipt));
     // a builder does not write tags: its o1 names a check file that is there and that this run did not change, which says nothing either way
-    expect(r).toMatchObject({ state: 'parsed', run: start.run, credited: true, claims: { checked: 1, held: 1, failed: 0, unverifiable: 3 } });
+    expect(r).toMatchObject({ state: 'parsed', run: start.run, credited: true, claims: { checked: 1, held: 1, located: 0, failed: 0, unverifiable: 3 } });
     const row = readLearningRows<Record<string, any>>('agent-runs', root)[0];
     expect(row.receipt.by_kind).toEqual({ trap: { done: 2 }, obligation: { done: 1 }, role: { done: 1, na: 1, notdone: 1 } });
-    expect(row.claims).toEqual({ checked: 1, held: 1, failed: 0, unverifiable: 3 });
+    expect(row.claims).toEqual({ checked: 1, held: 1, located: 0, failed: 0, unverifiable: 3 });
     expect(row.brief.chars).toBe(start.chars);
   });
 
@@ -319,7 +327,7 @@ describe('the brief, the receipt and the claims are one run', () => {
     const reason = (JSON.parse(none.output!) as { reason: string }).reason.split('\n');
     expect(reason.slice(reason.indexOf(`RECEIPT ${start.run}`))).toEqual([
       `RECEIPT ${start.run}`,
-      ...['t1', 't2', 'o1', 'c1', 'c2', 'c3'].map((id) => `item ${id} <done | na | notdone> <evidence or reason>`),
+      ...['t1', 't2', 'o1', 'c1', 'c2', 'c3'].map((id) => itemFormLine(id)),
       'blocker <code> <target> <why>', 'flag <code> <target> <what>', 'END',
     ]);
     // a receipt whose item lines have no status word (run 3, Haiku): asked with the same form, and the wording says what was missing
@@ -327,7 +335,7 @@ describe('the brief, the receipt and the claims are one run', () => {
     expect(bare).toMatchObject({ state: 'unparsed', asked: true, credited: false });
     const again = (JSON.parse(bare.output!) as { reason: string }).reason;
     expect(again).toContain('your receipt had no item line with a status word');
-    expect(again).toContain(`RECEIPT ${start.run}\nitem t1 <done | na | notdone> <evidence or reason>`);
+    expect(again).toContain(`RECEIPT ${start.run}\nitem t1 <followed | na | conflicts> <evidence or reason>`);
     // the same with one line that did parse (a flag): incomplete, not parsed, no credit
     const flagged = ingestReceipt(root, stop(`RECEIPT ${start.run}\nitem c1 src/orders/allocation.ts\nflag slow vitest\nEND`, { agentId: 'ag3' }));
     expect(flagged).toMatchObject({ state: 'incomplete', asked: true, credited: false });

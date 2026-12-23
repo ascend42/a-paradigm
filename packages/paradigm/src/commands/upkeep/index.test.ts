@@ -12,7 +12,9 @@ import { upkeepCommand } from './index.js';
 import { appendLearningRows, readLearningRows, resetLearningStoreCaches } from '../../../../paradigm-mcp/src/utils/learning-stores.js';
 import { compileNoteIndex, notesForFile, readQuietIds } from '../../../../paradigm-mcp/src/utils/note-index.js';
 import { loadNotebookEntries } from '../../../../paradigm-mcp/src/utils/notebook-loader.js';
-import { openProposals, runUpkeepPass } from '../../../../paradigm-mcp/src/utils/upkeep.js';
+import { openProposals, proposeNoteStanding, runUpkeepPass } from '../../../../paradigm-mcp/src/utils/upkeep.js';
+import { pathFor } from '../../../../paradigm-mcp/src/utils/learning-stores.js';
+import { provenanceTier, TIER_SEEDED } from '../../../../paradigm-mcp/src/utils/notebook-rank.js';
 
 let root = '';
 let printed: string[] = [];
@@ -76,6 +78,8 @@ beforeEach(() => {
 afterEach(() => {
   vi.restoreAllMocks();
   process.exitCode = undefined;
+  // a note a test moved to the (sandbox) user home must not reach the next test
+  try { fs.rmSync(path.join(pathFor('notebooks', 'user', root), 'builder'), { recursive: true, force: true }); } catch { /* no home */ }
   fs.rmSync(root, { recursive: true, force: true });
   fs.rmSync(process.env.PARADIGM_LEARNING_HOME!, { recursive: true, force: true });
 });
@@ -165,6 +169,66 @@ describe('paradigm upkeep', () => {
     expect(await upkeepCommand({ root }, answers().io)).toBe(0);
     expect(printed.join('\n')).toContain('No proposal waits for a ruling.');
     expect([...readQuietIds(root)]).toEqual([]);
+  });
+
+  it('accepting a held note that asked for the home MOVES it there through the validating writer; a trigger that does not hold moves nothing', async () => {
+    // what the MCP add tool leaves for `scope: global` with a trigger: an untriggered project note and one proposal
+    const file = note('nb-held', { context: 'When stock is reserved', snippet: 'Reserve inside the transaction.', trigger: undefined, provenance: { source: 'manual', createdBy: 'builder' } });
+    proposeNoteStanding(root, { agent: 'builder', note: 'nb-held', scope: 'global', trigger: [`file:${FILE}`] });
+    const homeDir = path.join(pathFor('notebooks', 'user', root), 'builder');
+    const inHome = (): string[] => (fs.existsSync(homeDir) ? fs.readdirSync(homeDir) : []);
+
+    // a trigger that matches nothing: refused by the writer, nothing moved, the proposal stays
+    const bad = answers('t', 'file:src/nowhere/*.ts');
+    expect(await upkeepCommand({ root }, bad.io)).toBe(0);
+    expect(bad.asked[0]).toContain('move it to your home');
+    expect(printed.join('\n')).toContain('the proposal stays in the queue');
+    expect(fs.existsSync(file)).toBe(true);
+    expect(inHome()).toEqual([]);
+    expect(openProposals(root)).toHaveLength(1);
+
+    // accepted with the trigger it asked for (an empty answer takes the prefill)
+    printed = [];
+    expect(await upkeepCommand({ root }, answers('t', '').io)).toBe(1);
+    const shown = printed.join('\n');
+    expect(shown).toMatch(/ok {5} file:src\/orders\/allocation\.ts/);
+    expect(shown).toContain('moved to your home (delivered in every project) as ');
+    expect(shown).not.toContain('paradigm teach --home user');
+    expect(fs.existsSync(file)).toBe(false); // gone from the repository
+    expect(loadNotebookEntries('builder', root).filter((e) => e.readFrom === 'project')).toEqual([]);
+    expect(inHome()).toHaveLength(1);
+    const moved = loadNotebookEntries('builder', root)[0];
+    expect(moved).toMatchObject({ context: 'When stock is reserved', snippet: 'Reserve inside the transaction.', trigger: [{ file: FILE }], home_source: 'explicit' });
+    // still an agent's note: accepted is not the same as written by a person
+    expect(moved.provenance).toMatchObject({ source: 'manual', createdBy: 'builder' });
+    expect(provenanceTier(moved)).toBe(TIER_SEEDED);
+    expect(openProposals(root)).toEqual([]);
+    expect(readLearningRows<Record<string, unknown>>('upkeep-queue', root).filter((r) => r.type === 'ruling')).toEqual([
+      expect.objectContaining({ ruling: 'trigger-set', wrote: moved.id, reset_notes: [moved.id] }),
+    ]);
+  });
+
+  it('keeping a held home note leaves it in the repository, untriggered', async () => {
+    const file = note('nb-held-2', { trigger: undefined });
+    proposeNoteStanding(root, { agent: 'builder', note: 'nb-held-2', scope: 'global', trigger: [`file:${FILE}`] });
+    expect(await upkeepCommand({ root }, answers('k').io)).toBe(1);
+    expect(fs.existsSync(file)).toBe(true);
+    expect(JSON.parse(fs.readFileSync(file, 'utf8')).trigger).toBeUndefined();
+    expect(fs.existsSync(path.join(pathFor('notebooks', 'user', root), 'builder'))).toBe(false);
+  });
+
+  it('a body revision raised from one failed run is shown as weak evidence, in words, before the numbers', async () => {
+    note('nb-one');
+    await compile();
+    appendLearningRows('agent-runs', root, [{ timestamp: '2026-12-10T00:00:00.000Z', run: 'r-fail', agent_type: 'paradigm:builder', event: 'subagent-stop', claims: { checked: 2, held: 1, located: 0, failed: 1, unverifiable: 0 } }]);
+    appendLearningRows('note-use', root, [{ timestamp: '2026-12-10T00:00:00.000Z', run: 'r-fail', note: 'nb-one', agent: 'paradigm:builder', result: 'applied' }]);
+    const a = answers('s');
+    await upkeepCommand({ root }, a.io);
+    const text = printed.join('\n');
+    expect(text).toContain('body-revision: nb-one');
+    expect(text).toContain('weak evidence: a run that applied only this note had a failed receipt claim: this does not show the note is wrong');
+    expect(text.indexOf('weak evidence')).toBeLessThan(text.indexOf('failed_claims 1'));
+    expect(text).not.toMatch(/strength weak/);
   });
 
   it('retire, and an answer that is not offered counts as skip', async () => {

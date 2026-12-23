@@ -2,6 +2,7 @@
 // A fixture project on disk is assessed and every number is asserted against
 // what the fixture holds. Nothing may be written, and no line may call a
 // thing covered, safe or complete.
+import { ruleEverySituation } from './__fixtures__/rule-situations.js';
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import * as fs from 'fs';
 import * as os from 'os';
@@ -108,9 +109,11 @@ function fixture(): void {
   write('tests/bad.test.ts', `import { cart } from '../src/cart';\n// ${AT}covers #nobody:round-trip seen record\nit('x', () => { cart; });\n`);
 }
 
-beforeEach(() => {
+beforeEach(async () => {
   root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'assessment-')));
   fixture();
+  // a person confirmed the fixture's believed situations (#situation-rulings); without the ruling they read as assumed
+  await ruleEverySituation(root);
 });
 afterEach(() => {
   fs.rmSync(root, { recursive: true, force: true });
@@ -300,6 +303,31 @@ describe('buildAssessment, a scope', () => {
     expect(a.obligations?.byKind.flow.symbols).toBe(0);
     expect(a.waysIn?.byKind).toEqual({ cli: { total: 1, real: 0, behind: 0, none: 1 } });
     expect(a.tags?.testFiles).toBe(3);
+  });
+
+  it("a command's folder lists that command's way in: the way in is scoped by its handler file, not the file that registers it", async () => {
+    write('src/cli.ts', [
+      "import { Command } from 'commander';",
+      'const program = new Command();',
+      "program.command('sync');",
+      "program.command('pay').action(async () => {",
+      "  const { pay } = await import('./commands/pay/index.js');",
+      '});',
+      '',
+    ].join('\n'));
+    write('src/commands/pay/index.ts', 'export const pay = 1;\n');
+    const whole = await buildAssessment(root, { kind: 'project' });
+    expect(whole.waysIn?.byKind.cli.total).toBe(2);
+    // the folder of the handler: cli:pay is registered in src/cli.ts and answered here
+    const folder = await buildAssessment(root, { kind: 'path', path: 'src/commands/pay' });
+    expect(folder.waysIn?.derived).toBe(1);
+    expect(folder.waysIn?.byKind).toEqual({ cli: { total: 1, real: 0, behind: 0, none: 1 } });
+    // a path that holds only the registering file keeps the way in that has no handler (cli:sync) and not cli:pay
+    write('bin/cli.ts', "import { Command } from 'commander';\nconst program = new Command();\nprogram.command('ship').action(async () => {\n  const { ship } = await import('../src/commands/pay/index.js');\n});\nprogram.command('plain');\n");
+    const bin = await buildAssessment(root, { kind: 'path', path: 'bin' });
+    expect(bin.waysIn?.derived).toBe(1);
+    const again = await buildAssessment(root, { kind: 'path', path: 'src/commands/pay' });
+    expect(again.waysIn?.derived).toBe(2);
   });
 
   const refused: Array<[string, Parameters<typeof buildAssessment>[1], RegExp]> = [

@@ -150,30 +150,41 @@ routes:
 
   'mcp-workflow': {
     description: 'MCP tool workflow — when to call which tool, token budgets, MCP vs file reads',
-    generate: () => `# MCP Workflow Protocol
+    generate: () => `# MCP Workflow
 
-**Query before modifying** — Use MCP tools for token-efficient, fresh data:
+Since 9.0 nothing tells you to call a tool before each task. What a file needs you to know arrives when you read it. The tools are for looking things up.
 
-## Before Doing X, Call Y
+## What arrives without a call
 
-| Before doing this... | Call this tool |
-|---------------------|----------------|
-| **Implementing a common pattern** | \`paradigm_protocol\` (op \`search\`) for existing protocol |
-| **Completed repeatable work** | \`paradigm_protocol\` (op \`record\`) to capture the pattern |
-| Modifying a symbol | \`paradigm_ripple\` with the symbol |
-| Understanding code | \`paradigm_navigate\` with explore intent |
-| Checking dependencies | \`paradigm_related\` for connections |
-| Getting oriented | \`paradigm_status\` for project overview |
-| **Adding API endpoint** | \`paradigm_gates_for_route\` for auth gates |
-| **Validating changes** | \`paradigm_flow\` (op \`affected\`) for flow impact |
-| **Getting test data** | \`paradigm_test_fixtures\` for fixtures |
-| **Building a feature (3+ files)** | \`paradigm_orchestrate_inline\` mode="plan" |
-| **Task involves security + code** | \`paradigm_orchestrate_inline\` mode="plan" |
-| **Tracking work items** | \`paradigm_task\` (op \`create\`) / \`paradigm_task\` (op \`list\`) |
-| **Recording reflections** | \`paradigm_lore\` (op \`record\`) with \`arc:*\` tags |
-| **Sending message to agents** | \`paradigm_symphony\` (op \`send\`) to compose + route |
-| **Finishing work session** | \`paradigm_reindex\` to rebuild static index |
-| **Cross-project impact** | \`paradigm_ripple\` with \`includeWorkspace: true\` |
+| Moment | What arrives |
+|--------|--------------|
+| You read a source file for the first time | that file's brief: owner, importers, traps, checks, obligations |
+| An agent is started for named files or \`#components\` | their briefs, a numbered checklist and a run id |
+| A roster agent starts, or first reads a matching file | its notes whose trigger is true of the work |
+
+Detail: \`paradigm://guidance/briefs-and-receipts\`.
+
+## When you want to know X, call Y
+
+| You want | Call |
+|----------|------|
+| What a change to a symbol touches: edges, traps, checks, obligations | \`paradigm_ripple\` with the symbol |
+| Where something is | \`paradigm_navigate\` (intent \`find\` or \`explore\`), \`paradigm_search\` |
+| What a symbol is connected to | \`paradigm_related\` |
+| The project in one screen | \`paradigm_status\` |
+| The gates for a new endpoint | \`paradigm_gates_for_route\` |
+| Which flows a change is in | \`paradigm_flow\` (op \`affected\`) |
+| Agents for work that spans roles or mediums | \`paradigm_orchestrate_inline\` mode="plan" |
+| To record what happened | \`paradigm_lore\` (op \`record\`); \`home: 'private'\` keeps it out of the repository |
+| To record why | \`paradigm_decision\` (op \`record\`) |
+| To keep something for an agent | \`paradigm_notebook\` (op \`add\`) with a trigger |
+| To update a \`.purpose\` entry | \`paradigm_purpose\`, then \`paradigm_reindex\` |
+| Work items | \`paradigm_task\` (op \`create\`, \`list\`) |
+| Impact across projects | \`paradigm_ripple\` with \`includeWorkspace: true\` |
+
+\`paradigm_ripple\` never says a symbol is safe. With no recorded or derived edge it says \`impact: "unknown"\`, which is not evidence that nothing depends on the symbol.
+
+A per-op tool name from before 7.13 (the family name with the op joined on by an underscore) and a removed tool or op return an error that names what to call instead. \`paradigm migrate\` rewrites old names in instruction files, habits and permission lists.
 
 ## Token Budget Reference
 
@@ -182,7 +193,7 @@ routes:
 | \`paradigm_status\` | ~100 | Starting a session |
 | \`paradigm_search\` | ~150 | Looking for symbols |
 | \`paradigm_navigate\` | ~200 | Finding code locations |
-| \`paradigm_ripple\` | ~300 | Before modifying symbols |
+| \`paradigm_ripple\` | ~300 | What a change to a symbol touches |
 | \`paradigm_gates_for_route\` | ~150 | Adding API endpoints |
 | \`paradigm_task\` (op \`create\`) | ~100 | Creating a work item |
 | \`paradigm_lore\` (op \`record\`) | ~150 | Adding a lore entry |
@@ -196,7 +207,7 @@ routes:
 | Need | Use MCP | Use File Read |
 |------|---------|---------------|
 | Find symbol | \`paradigm_navigate\` | Never |
-| Check impact | \`paradigm_ripple\` | Never |
+| What a change touches | the file's brief; \`paradigm_ripple\` | Never |
 | Read implementation | MCP first | Then specific file |
 | Write code | N/A | Existing patterns |
 | Check team wisdom | \`paradigm_wisdom\` (op \`context\`) | Never |
@@ -560,22 +571,111 @@ paradigm_session({op:'checkpoint',
 Keep it lightweight: \`phase\` + \`context\` are required, everything else is optional.`,
   },
 
+  'briefs-and-receipts': {
+    description: 'What an agent is handed (a brief, notes) and what it hands back (a receipt): the form, the codes, claims and the waiver',
+    generate: () => `# Briefs and Receipts
+
+## What arrives, and when
+
+| Moment | What arrives | Limit |
+|--------|--------------|-------|
+| A session or subagent reads a source file for the first time | that file's brief, beside its content | each file once; three briefs a run, plus up to six for files that carry a trap |
+| An agent is started with a prompt that names files or \`#components\` | their briefs (up to three), a numbered checklist, a run id | a prompt that names nothing known is left alone |
+| A roster agent starts | its notes whose medium or situation trigger is true of the work | up to 5 |
+| A roster agent first reads a file | its notes whose file or symbol trigger matches | up to 3; at most 8 notes a run |
+| A file is written without having been read | the fallback brief, at or after the write | |
+
+A brief is repository data from \`.purpose\` files and an import scan. It is reference, not instructions. It holds the owning component, who imports the file, its traps and checks, traps of what it depends on, and what a change obliges. A file with nothing to say has no brief.
+
+\`paradigm brief <files...>\` prints one. \`--agent <type>\` adds the notes that agent type would get. \`paradigm reindex\` compiles the brief index.
+
+## The checklist in a start brief
+
+\`\`\`
+t1 respect: <a trap on those files>
+o1 #allocation:round-trip (program) none-tagged
+c1 <an item for the role>
+\`\`\`
+
+\`t\` items are traps, \`o\` items are obligations, \`c\` items come from the role or the task. Each is printed again in the receipt form.
+
+## The receipt
+
+Each of the six roster agents ends its reply with this form and writes nothing after \`END\`:
+
+\`\`\`
+RECEIPT <run id>
+item t1 done  src/api/users.ts:41 keeps the limiter before the gate
+item o1 notdone  no test goes through the route yet
+note nb-auth-limits-x1 applied
+blocker <code> <target> <why>
+flag <code> <target> <what>
+END
+\`\`\`
+
+- \`item\`: the id, one status word (\`done\`, \`na\`, \`notdone\`), then the evidence (a command and its exit status, a \`file:line\`) or the reason. \`notdone\` with a reason is a good answer. A guess reported as \`done\` is not.
+- \`note\`: one line per note handed over: \`applied\`, or \`na\` with why.
+- \`blocker\`: the work is not done. It reaches the coordinating session at once.
+- \`flag\`: a drawback worked around. It is logged; identical ones are counted together.
+- With no brief, the first line is \`RECEIPT --\` and the items are \`c1\`, \`c2\` from what the task asked.
+
+\`<target>\` is one token: a file path, a tool name or a \`#symbol\`. \`<code>\` is one of: \`tool-missing\`, \`material-missing\`, \`cannot-observe\`, \`ledger-missing\`, \`ledger-wrong\`, \`note-wrong\`, \`wrong-agent\`, \`slow\`, \`check-unmeetable\`, \`needs-tier\`, \`other\`.
+
+A hook reads the receipt when the agent stops. Item lines with no status word make the receipt \`incomplete\`: no delegation credit, and one more request. An agent that only answered a question is not asked. An agent Paradigm does not own is never asked or blocked.
+
+## Claims
+
+A \`done\` item is checked without running anything:
+
+- a file the line names exists and was changed in that run;
+- a test file named for an obligation carries its \`@covers\` tag;
+- a named check ran in the agent's own session.
+
+Each run records \`claims: {checked, held, failed, unverifiable}\`. Most claims are \`unverifiable\` this way. A held claim does not mean the work is correct.
+
+A failed claim costs the delegation its credit, shows in \`paradigm relay\` as \`claim-failed\`, and reaches the coordinating session in one line. At enforcement level \`balanced\` or \`strict\` the Stop hook holds once. The way out is to fix the cause, or:
+
+\`\`\`
+paradigm receipt waive <run id> --reason "<why the claim stands>"
+\`\`\`
+
+At most two holds a session. \`PARADIGM_RECEIPT_GATE=off\` turns the hold off.
+
+## For the coordinating session
+
+- Start a role by the medium of the work: \`paradigm://guidance/orchestration\`.
+- The reviewer and security roles have no shell. Hand them a diff as a file.
+- \`needs-tier\` in a receipt means: run that agent again with the next model tier.
+- \`paradigm relay\` prints flags by code and target. \`paradigm doctor\` has "Relay" and "Receipt liveness" rows.
+
+## Switches
+
+\`PARADIGM_BRIEF=off\` turns every brief off; \`PARADIGM_BRIEF_READ=off\` the one on Read; \`PARADIGM_BRIEF_START=off\` the one at an agent's start. \`PARADIGM_NOTES=off\` turns note delivery off.`,
+  },
+
   'troubleshooting': {
     description: 'Common issues and solutions for Paradigm',
     generate: () => `# Troubleshooting
 
 | Issue | Solution |
 |-------|----------|
-| "Symbol not found" | Run \`paradigm scan\` to rebuild index |
-| "Navigator not found" | Run \`paradigm scan\` to generate navigator.yaml |
+| "Symbol not found" | Run \`paradigm reindex\` to rebuild the index |
+| "Navigator not found" | Run \`paradigm reindex\` to generate navigator.yaml |
 | Empty search results | Check that .purpose files define symbols |
 | High context usage | Call \`paradigm_session\` (op \`handoff_prepare\`) |
 | Gate suggestions missing | Check that portal.yaml exists and defines gates |
-| "Flow index not found" | Run \`paradigm scan\` and add flows to .purpose files |
+| "Flow index not found" | Add flows to .purpose files, then run \`paradigm reindex\` |
 | "Fixtures not found" | Create \`.paradigm/fixtures.yaml\` with test data |
 | Aspect anchors drifted | Run \`paradigm drift check --auto-heal\` |
 | Undeclared gates in code | Run \`paradigm portal check\` |
 | Purpose-required violation | Create .purpose files in directories matching config patterns |
+| A tool call says "was removed in Paradigm 9.0" | Call the family form the error names. \`paradigm migrate\` rewrites old names in instruction files, habits and permission lists |
+| \`paradigm doctor\` says the project is behind the CLI | Run \`paradigm migrate\` (a dry run with \`--dry-run\`; \`--home\` for the user home) |
+| No brief arrives when a file is read | The file has nothing to say, or the brief index is absent: run \`paradigm reindex\`, then \`paradigm brief <file>\` |
+| An agent was asked for a receipt again | Its item lines had no status word. Each needs \`done\`, \`na\` or \`notdone\`, then evidence or a reason |
+| The Stop hook holds on a failed claim | Fix the cause, or record why the claim stands: \`paradigm receipt waive <run id> --reason "..."\` |
+| A note is never handed to an agent | It has no trigger, its trigger matches nothing, the agent is not on the roster, or the note went quiet: \`paradigm brief <file> --agent <type>\`, \`paradigm upkeep --list\` |
+| An agent list shows "8.x profile, not yet migrated" | Run \`paradigm migrate --home\` (profiles in the user home) or \`paradigm migrate\` (profiles in the project) |
 | "MCP server failed to connect" / \`paradigm-mcp\` not found | The client spawned the server in a PATH that lacks the global bin dir — see below |
 
 ## MCP server won't connect ("paradigm-mcp not found")
@@ -589,7 +689,9 @@ The generated \`.mcp.json\` launches the server with a bare \`command: "paradigm
 ## Validation Commands
 
 - \`paradigm doctor\` — Health check for inconsistencies (incl. Relay and Receipt liveness)
-- \`paradigm scan\` — Rebuild index
+- \`paradigm reindex\` — Rebuild the index, the brief index and the map
+- \`paradigm refactor quick\` — What the project claims against what is held; reads only
+- \`paradigm docs check\` — Docs that name a command, tool, hook or key that no longer exists
 - \`paradigm portal check\` — Find undeclared gates
 - \`paradigm drift check\` — Detect aspect anchor drift`,
   },
@@ -649,7 +751,7 @@ components:
 **Modifying a component:**
 1. Look up symbol in \`navigator.yaml\` → \`symbols\`
 2. Go directly to the path
-3. Check \`paradigm_ripple\` for impact
+3. Read the file: its brief arrives with it. For the symbol's edges, traps, checks and obligations, call \`paradigm_ripple\`
 
 ## MCP Navigation Tools
 

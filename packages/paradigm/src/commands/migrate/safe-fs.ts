@@ -11,7 +11,9 @@
  *     functions), and a document whose anchors expand past YAML_NODE_MAX
  *     nodes is refused (`loadYamlData`): an alias bomb is small on disk and
  *     huge once dumped;
- *   - a write is a temp file in the same folder, then a rename;
+ *   - a write is a temp file in the same folder, then a rename, and a
+ *     symbolic link at any folder on the way refuses it (the writer is
+ *     paradigm-mcp's #safe-write, shared with reindex and the hooks' caches);
  *   - a backup never overwrites (`backupOnce`): the first copy of a file in a
  *     run is the original, and that is the one kept.
  *
@@ -20,7 +22,7 @@
 import * as fs from 'fs';
 import * as path from 'path';
 import * as yaml from 'js-yaml';
-import { randomBytes } from 'node:crypto';
+import { UnsafePathError, atomicWrite as sharedAtomicWrite, boundedPath, isInside } from '../../../../paradigm-mcp/src/utils/safe-write.js';
 
 /** A notebook entry, agent profile, habit or protocol larger than this is not a file a person wrote by hand: left alone. */
 export const DATA_FILE_MAX = 1024 * 1024;
@@ -31,37 +33,9 @@ function real(p: string): string | null {
   try { return fs.realpathSync.native(p); } catch { return null; }
 }
 
-export function isInside(child: string, parent: string): boolean {
-  const rel = path.relative(parent, child);
-  return rel === '' || (!rel.startsWith('..') && !path.isAbsolute(rel));
-}
-
-/**
- * `<root>/<rel>` as an absolute path, or null when it would leave the root:
- * `rel` is absolute or climbs out, or a folder on the way (the deepest one
- * that exists) resolves, through a symbolic link, to somewhere outside the
- * real root. The file itself need not exist.
- */
-export function boundedPath(rootDir: string, rel: string): string | null {
-  if (typeof rel !== 'string' || rel.length === 0 || rel.length > 2000 || rel.includes('\0') || path.isAbsolute(rel)) return null;
-  const rootReal = real(rootDir);
-  if (!rootReal) return null;
-  const abs = path.resolve(rootReal, rel);
-  if (!isInside(abs, rootReal)) return null;
-  // The deepest existing ancestor decides: everything below it does not exist yet.
-  let probe = abs;
-  for (;;) {
-    const r = real(probe);
-    if (r) {
-      if (!isInside(r, rootReal)) return null;
-      break;
-    }
-    const parent = path.dirname(probe);
-    if (parent === probe) return null;
-    probe = parent;
-  }
-  return abs;
-}
+// The path rules and the writer are shared with paradigm-mcp (#safe-write):
+// reindex, the migration state and the hooks' caches use the same ones.
+export { isInside, boundedPath };
 
 /** Why `<root>/.paradigm` cannot be migrated in place, or null when it can. */
 export function paradigmDirProblem(rootDir: string): string | null {
@@ -134,30 +108,23 @@ export function loadYamlData(text: string): YamlData {
 }
 
 /**
- * Write `text` to `<root>/<rel>`: a temp file beside it, then a rename, so a
- * reader never sees half a file and a crash leaves the old one. Refuses a
- * path that leaves the root and a target that is a symbolic link.
+ * Write `text` to `<root>/<rel>`: a temp file beside it (created with `wx`),
+ * then a rename, so a reader never sees half a file and a crash leaves the
+ * old one. Refuses a path that leaves the root, and a symbolic link at the
+ * target or at any folder between the root and it (#safe-write).
  */
 export function atomicWrite(rootDir: string, rel: string, text: string): string {
-  const abs = boundedPath(rootDir, rel);
-  if (!abs) throw new Error(`${rel} resolves outside the folder being migrated`);
   try {
-    if (fs.lstatSync(abs).isSymbolicLink()) throw new Error(`${rel} is a symbolic link: not written through`);
+    return sharedAtomicWrite(rootDir, rel, text);
   } catch (err) {
-    if ((err as NodeJS.ErrnoException).code !== 'ENOENT') throw err;
-  }
-  fs.mkdirSync(path.dirname(abs), { recursive: true });
-  // The folder may have been made through a link a moment ago: check again where it really is.
-  if (!boundedPath(rootDir, rel)) throw new Error(`${rel} resolves outside the folder being migrated`);
-  const tmp = `${abs}.${process.pid}.${randomBytes(4).toString('hex')}.tmp`;
-  try {
-    fs.writeFileSync(tmp, text, { encoding: 'utf8', flag: 'wx' });
-    fs.renameSync(tmp, abs);
-  } catch (err) {
-    try { fs.unlinkSync(tmp); } catch { /* never made */ }
+    if (err instanceof UnsafePathError) {
+      // The words this function has always used: "outside" when the path leaves the root (through a link or not), else the link.
+      const why = err.message.replace(/: nothing was written$/, '');
+      if (!boundedPath(rootDir, rel)) throw new Error(`${rel} resolves outside the folder being migrated (${why})`);
+      throw new Error(`${rel}: ${why}: not written through`);
+    }
     throw err;
   }
-  return abs;
 }
 
 /**

@@ -52,14 +52,18 @@ const pluginSrc = path.join(repoRoot, 'plugins', 'paradigm');
 const shown = (p) => (p.startsWith(os.homedir() + path.sep) ? `~${p.slice(os.homedir().length)}` : p);
 
 const commands = [
-  `# Paradigm ${version}: a trial build, not published.`,
+  `# Paradigm ${version}: a trial build. It is UNPUBLISHED: it is not on npm, nobody else has run it,`,
+  '# and it has not been through a release. Try it on a project you can restore.',
   '',
   '# 1. Install the CLI globally from the tarball (a fixed snapshot):',
   `npm i -g ${shown(path.join(out, tarball))}`,
   `paradigm --version        # ${version}`,
   '',
-  '# 2. Once per machine, look at the home steps, then apply them (each file is backed up first):',
+  '# 2. Once per machine. The first command is a DRY RUN: it changes nothing and lists every file in your',
+  '#    home (~/.paradigm, ~/.claude) the second would change. READ that list before going on. This build is',
+  '#    unpublished and --apply writes to your home; each file is backed up first, and step "Going back" says where.',
   'paradigm migrate --home',
+  '#    only after reading it:',
   'paradigm migrate --home --apply',
   '',
   '# 3. In the project to try it in, start a session with the trial plugin (this session only):',

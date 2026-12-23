@@ -2,22 +2,23 @@
  * Agent Identity MCP Tools — query and manage persistent agent profiles
  *
  * Tools:
- * - paradigm_agent_list: List all agent profiles with top expertise
- * - paradigm_agent_expertise: Find best agents for a symbol
- * - paradigm_agent_get: Get full agent profile detail
+ * - paradigm_agent_list: the roster's agents, each as its 9.0 view (#agent-view)
+ * - paradigm_agent_get: one agent's 9.0 view, permissions and integrity
+ * (paradigm_agent_expertise was removed in 9.0: nothing scores an agent per symbol.)
  */
 
 import type { ProjectContext } from '../utils/index-loader.js';
 import {
   loadAllAgentProfiles,
   resolveAgent,
-  queryExpertise,
+  agentProfileFile,
   verifyIntegrity,
   loadProjectRoster,
   saveProjectRoster,
-  listAllGlobalAgentIds,
+  listUnbenchedAgentIds,
 } from '../utils/agent-loader.js';
 import { loadAllAgentStates } from '../utils/agent-state.js';
+import { agentView } from '../utils/agent-view.js';
 
 /**
  * Get list of agent identity tools with safety annotations
@@ -27,7 +28,7 @@ export function getAgentToolsList() {
     {
       name: 'paradigm_agent_list',
       description:
-        'List all agent identity profiles with top expertise areas. Shows agents from both global (~/.paradigm/agents/) and project (.paradigm/agents/) scopes. Returns profile summaries with personality and top symbols. ~150 tokens.',
+        'List the agents on this project\'s roster. For each: purpose, judges, observe, writes, tier and model, roster or bench, and where its .agent file lives. An 8.x profile is listed with shape "8.x" and `paradigm migrate` as the next step. ~150 tokens.',
       inputSchema: {
         type: 'object',
         properties: {
@@ -44,33 +45,9 @@ export function getAgentToolsList() {
       },
     },
     {
-      name: 'paradigm_agent_expertise',
-      description:
-        'Find which agents are best qualified to work on a specific symbol. Returns agents ranked by confidence score from their expertise history. Use for symbol-to-agent routing. ~100 tokens.',
-      inputSchema: {
-        type: 'object',
-        properties: {
-          symbol: {
-            type: 'string',
-            description: 'Symbol to query (e.g., "#auth-middleware", "$checkout-flow")',
-          },
-          response_format: {
-            type: 'string',
-            enum: ['concise', 'detailed'],
-            description: 'Response detail level. "concise" returns only top agent (default: "detailed")',
-          },
-        },
-        required: ['symbol'],
-      },
-      annotations: {
-        readOnlyHint: true,
-        destructiveHint: false,
-      },
-    },
-    {
       name: 'paradigm_agent_get',
       description:
-        'Get full agent profile including personality, expertise table, transferable patterns, and per-project contexts. ~200 tokens.',
+        'Get one agent\'s 9.0 definition: purpose, judges, observe, writes, tier and model, tools, roster or bench, where its .agent file lives, permissions and integrity. An 8.x profile returns shape "8.x" and `paradigm migrate` as the next step. ~200 tokens.',
       inputSchema: {
         type: 'object',
         properties: {
@@ -167,64 +144,15 @@ export async function handleAgentTool(
           agents: activeProfiles.map(p => {
             const state = stateMap.get(p.id);
             return {
-            id: p.id,
-            role: p.role,
-            nickname: p.nickname,
-            personality: p.personality,
-            ...(state ? {
-              lastSession: state.lastSession?.summary?.slice(0, 100),
-              lastSessionAge: state.lastSession?.date,
-              pendingWork: state.pendingWork?.length || 0,
-              sessionsOnProject: state.sessionsOnProject || 0,
-            } : {}),
-            topExpertise: (p.expertise || [])
-              .sort((a, b) => b.confidence - a.confidence)
-              .slice(0, 5)
-              .map(e => ({
-                symbol: e.symbol,
-                confidence: parseFloat(e.confidence.toFixed(2)),
-                sessions: e.sessions,
-              })),
-            projectContexts: Object.keys(p.contexts || {}),
-            transferableCount: (p.transferable || []).length,
-            ...(p.attention?.threshold != null ? { threshold: p.attention.threshold } : {}),
-          }}),
-        }, null, 2),
-      };
-    }
-
-    case 'paradigm_agent_expertise': {
-      const symbol = args.symbol as string;
-      const expertiseResponseFormat = args.response_format as 'concise' | 'detailed' | undefined;
-      const results = queryExpertise(ctx.rootDir, symbol);
-
-      if (expertiseResponseFormat === 'concise') {
-        return {
-          handled: true,
-          text: JSON.stringify({
-            symbol,
-            topAgent: results.length > 0 ? {
-              id: results[0].agentId,
-              confidence: parseFloat(results[0].entry.confidence.toFixed(2)),
-            } : null,
-          }, null, 2),
-        };
-      }
-
-      return {
-        handled: true,
-        text: JSON.stringify({
-          symbol,
-          agents: results.map(r => ({
-            agentId: r.agentId,
-            confidence: parseFloat(r.entry.confidence.toFixed(2)),
-            sessions: r.entry.sessions,
-            lastTouch: r.entry.lastTouch,
-          })),
-          count: results.length,
-          ...(results.length === 0 ? {
-            note: `No agent profile lists ${symbol}. Since 9.0 profiles are not updated from lore; search lore for who touched it (paradigm_lore, op search).`,
-          } : {}),
+              ...agentView(p, { roster, ...agentProfileFile(ctx.rootDir, p.id) }),
+              ...(state ? {
+                lastSession: state.lastSession?.summary?.slice(0, 100),
+                lastSessionAge: state.lastSession?.date,
+                pendingWork: state.pendingWork?.length || 0,
+                sessionsOnProject: state.sessionsOnProject || 0,
+              } : {}),
+            };
+          }),
         }, null, 2),
       };
     }
@@ -258,29 +186,7 @@ export async function handleAgentTool(
       return {
         handled: true,
         text: JSON.stringify({
-          id: profile.id,
-          role: profile.role,
-          description: profile.description,
-          version: profile.version,
-          personality: profile.personality,
-          expertise: (profile.expertise || [])
-            .sort((a, b) => b.confidence - a.confidence)
-            .map(e => ({
-              symbol: e.symbol,
-              confidence: parseFloat(e.confidence.toFixed(2)),
-              sessions: e.sessions,
-              lastTouch: e.lastTouch,
-            })),
-          transferable: (profile.transferable || []).map(p => ({
-            id: p.id,
-            description: p.description,
-            learnedIn: p.learnedIn,
-            appliedIn: p.appliedIn,
-            successRate: p.successRate,
-          })),
-          contexts: profile.contexts,
-          created: profile.created,
-          updated: profile.updated,
+          ...agentView(profile, { roster: loadProjectRoster(ctx.rootDir), ...agentProfileFile(ctx.rootDir, profile.id) }),
           ...(profile.permissions ? { permissions: profile.permissions } : {}),
           integrity: integrityStatus,
         }, null, 2),
@@ -305,8 +211,8 @@ export async function handleAgentTool(
       if (currentRoster) {
         currentRoster = currentRoster.filter(id => id !== benchId);
       } else {
-        // No roster yet — create one with all agents MINUS this one
-        currentRoster = listAllGlobalAgentIds().filter(id => id !== benchId);
+        // No roster yet: create one with every agent the project dispatches now (benched home profiles are not among them) MINUS this one
+        currentRoster = listUnbenchedAgentIds(ctx.rootDir).filter(id => id !== benchId);
       }
       saveProjectRoster(ctx.rootDir, currentRoster);
 
@@ -342,10 +248,13 @@ export async function handleAgentTool(
           activateRoster.push(activateId);
           saveProjectRoster(ctx.rootDir, activateRoster);
         }
-      } else {
-        // No roster = all active already; create roster with all + this one explicitly
-        // (no-op in practice, but makes roster explicit)
+      } else if (activateProfile.benched === true) {
+        // No roster and a profile marked `benched: true` (the home migration's marker): the roster entry is what
+        // brings it back, so write a first roster of what the project dispatches now plus this one.
+        activateRoster = [...new Set([...listUnbenchedAgentIds(ctx.rootDir), activateId])];
+        saveProjectRoster(ctx.rootDir, activateRoster);
       }
+      // No roster and not benched: every unbenched agent is active already, nothing to write.
 
       return {
         handled: true,

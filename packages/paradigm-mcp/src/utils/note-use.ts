@@ -122,18 +122,13 @@ export function reduceNoteUse(rootDir: string, opts: ReduceOptions = {}): NoteSt
     const applied10 = last.filter((r) => r.result === 'applied').length;
     const naRuns = new Set(naRows.map((r) => r.run)).size;
     let quiet = false;
-    if (meta?.tier !== 2 && applied10 === 0) {
+    // A note the manifest does not list is never made quiet: with no row there is no tier to read, and a
+    // founder note must not go quiet because a manifest was missing or stale (review I4).
+    if (meta && meta.tier !== 2 && applied10 === 0) {
       quiet = meta?.derived === true ? naRows.length >= QUIET_NA_DERIVED : naRows.length >= QUIET_NA && naRuns >= QUIET_NA_RUNS;
     }
-    let held = 0;
-    let checked = 0;
-    for (const r of list) {
-      if (r.result !== 'applied') continue;
-      const run = runs.get(r.run);
-      if (!run || !(run.claims?.checked > 0)) continue;
-      checked++;
-      if (run.claims.failed === 0 && !(run.blockers > 0)) held++;
-    }
+    // No held-rate is derived (Loid's 9.0 review, I3): a run's claims passing says nothing about one
+    // note it applied, and `held` once counted "the file exists". Nothing orders notes by it.
     const stat: NoteStat = {
       agent: meta?.agent ?? String(list[list.length - 1].agent ?? '').replace(/^paradigm:/, ''),
       deliveries: list.length,
@@ -142,7 +137,6 @@ export function reduceNoteUse(rootDir: string, opts: ReduceOptions = {}): NoteSt
       unreported: list.filter((r) => r.result === 'unreported').length,
       na_runs: naRuns,
       ...(typeof list[list.length - 1].timestamp === 'string' ? { last_delivered: list[list.length - 1].timestamp } : {}),
-      ...(checked > 0 ? { held_rate: held / checked } : {}),
       quiet,
     };
     if (quiet) {

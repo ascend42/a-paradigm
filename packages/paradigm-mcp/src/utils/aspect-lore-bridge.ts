@@ -57,7 +57,9 @@ export async function materializeLoreLinks(db: Database, rootDir: string): Promi
   db.run('DELETE FROM lore_links');
 
   // Load all lore entries from disk
-  const loreEntries = await loadLoreEntries(rootDir);
+  // Repo entries only: aspect-graph.db is a file in the repository, and the id of a PRIVATE entry
+  // (#lore-home) carries its author and time. A private entry is never linked here (review L5).
+  const loreEntries = (await loadLoreEntries(rootDir)).filter((e) => e.home !== 'private');
   if (loreEntries.length === 0) {
     return 0;
   }

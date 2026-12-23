@@ -5,7 +5,7 @@ description: >-
   macOS config, dotfiles, Homebrew, shell optimization, Docker, local dev stack management. The agent who sets up your
   machine so everything just works. Knows your specific stack and maintains environment parity across all projects.
 version: 1.0.0
-tier: { floor: haiku, up_when: [needs-tier] }
+tier: { floor: haiku }
 collaboration:
   stance: support
   pairs_well_with:

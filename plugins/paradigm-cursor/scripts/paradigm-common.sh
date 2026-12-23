@@ -238,6 +238,104 @@ fi
 # hook's 30 s budget, so the hot loops use these builtin-only helpers.
 _NL='
 '
+# _pm_clean <text> [<max>] — sets PM_CLEAN to <text> as it may be printed in a
+# block or advisory message: printable ASCII only, line breaks and tabs as
+# spaces, at most <max> characters (default 200). Every string that comes from
+# a file in the repository (a habit name, a remediation reason, an anchor, a
+# directory name) goes through this before it is printed: the message is read
+# by the model, and a repository must not be able to write lines into it.
+# No process when <text> is already printable ASCII within <max> (the usual
+# case: Check 4 calls this twice per missing anchor, and three processes each
+# time cost seconds on a repository with hundreds of them). Bytes are compared
+# in the C locale, so a character outside ASCII always takes the filter.
+_pm_clean() {
+  _pm_cs=${LC_ALL+set}; _pm_cl=${LC_ALL-}
+  LC_ALL=C
+  case $1 in
+    *[!\ -~]*) _pm_cf=filter ;;
+    *) if [ "${#1}" -le "${2:-200}" ]; then _pm_cf=asis; else _pm_cf=filter; fi ;;
+  esac
+  if [ "$_pm_cs" = set ]; then LC_ALL=$_pm_cl; else unset LC_ALL; fi
+  if [ "$_pm_cf" = asis ]; then
+    PM_CLEAN=$1
+  else
+    PM_CLEAN=$(printf '%s' "$1" | LC_ALL=C tr '\n\r\t' '   ' | LC_ALL=C tr -cd ' -~' | cut -c1-"${2:-200}")
+  fi
+}
+
+# _pm_clean_id <text> — sets PM_CLEAN to <text> reduced to [A-Za-z0-9._-], at most 80 characters.
+_pm_clean_id() {
+  PM_CLEAN=$(printf '%s' "$1" | LC_ALL=C tr -cd 'A-Za-z0-9._-' | cut -c1-80)
+}
+
+# _pm_cov_run <newline-separated directories> — `paradigm purpose coverage
+# $_COV_QUEUE -- <dir>...`: each directory is ONE argument whatever characters
+# it holds (no word splitting on spaces, no globbing), and all of them come
+# after `--`, so a directory named like an option is still a directory.
+_pm_cov_run() {
+  _pm_cifs=$IFS
+  set -f
+  IFS=$_NL
+  # shellcheck disable=SC2086
+  set -- $1
+  IFS=$_pm_cifs
+  # shellcheck disable=SC2086
+  $PARADIGM_BIN purpose coverage $_COV_QUEUE -- "$@" 2>/dev/null
+  _pm_crc=$?
+  set +f
+  return $_pm_crc
+}
+
+# _pm_req_expand <purpose-required pattern> — adds to MISSING_REQUIRED (one
+# directory per line) every directory the pattern matches that has no
+# .purpose. The pattern comes from .paradigm/config.yaml, a file in the
+# repository, so it is used only when it stays inside the project:
+#   - ignored (and counted in _REQ_IGNORED, reported once): a pattern that is
+#     absolute or starts with `~` or `-`, holds a `..` segment, holds a
+#     character outside [A-Za-z0-9._/@+*?-], is longer than 200 characters or
+#     has more than 4 wildcards;
+#   - at most 500 matches are looked at;
+#   - a match reached through a symbolic link is skipped, and so is one whose
+#     name holds a character outside [A-Za-z0-9._/@+-] or starts with `-`.
+_REQ_IGNORED=0
+_pm_req_expand() {
+  [ -n "$1" ] || return 0
+  case "$1" in
+    /*|[A-Za-z]:*|\~*|-*|..|../*|*/..|*/../*) _REQ_IGNORED=$((_REQ_IGNORED + 1)); return 0 ;;
+    *[!A-Za-z0-9._/@+*?-]*) _REQ_IGNORED=$((_REQ_IGNORED + 1)); return 0 ;;
+    *[*?]*[*?]*[*?]*[*?]*[*?]*) _REQ_IGNORED=$((_REQ_IGNORED + 1)); return 0 ;;
+  esac
+  [ "${#1}" -le 200 ] || { _REQ_IGNORED=$((_REQ_IGNORED + 1)); return 0; }
+  _pm_rn=0
+  # The one place the pattern is expanded: unquoted on purpose, checked above.
+  # shellcheck disable=SC2086
+  for _pm_rd in $1; do
+    _pm_rn=$((_pm_rn + 1))
+    [ "$_pm_rn" -le 500 ] || break
+    case "$_pm_rd" in ''|-*|*[!A-Za-z0-9._/@+-]*) continue ;; esac
+    [ -d "$_pm_rd" ] || continue
+    # no symbolic link at any segment: the match is a folder of this project
+    _pm_rw=""
+    _pm_rr=${_pm_rd%/}
+    _pm_rl=0
+    while :; do
+      case "$_pm_rr" in
+        */*) _pm_rw="$_pm_rw${_pm_rw:+/}${_pm_rr%%/*}"; _pm_rr=${_pm_rr#*/} ;;
+        *) _pm_rw="$_pm_rw${_pm_rw:+/}$_pm_rr"; _pm_rr="" ;;
+      esac
+      [ -L "$_pm_rw" ] && { _pm_rl=1; break; }
+      [ -n "$_pm_rr" ] || break
+    done
+    [ "$_pm_rl" = "0" ] || continue
+    [ -f "$_pm_rd/.purpose" ] && continue
+    case "$_NL$MISSING_REQUIRED$_NL" in
+      *"$_NL$_pm_rd$_NL"*) ;;
+      *) MISSING_REQUIRED="$MISSING_REQUIRED${MISSING_REQUIRED:+$_NL}$_pm_rd" ;;
+    esac
+  done
+  return 0
+}
+
 # _parent <path> — sets _PD to dirname(<path>) without forking.
 _parent() {
   case "$1" in
@@ -309,8 +407,8 @@ if [ "$PARADIGM_AVAILABLE" = "true" ] && [ -n "$_COV_DIRS" ]; then
   # task (#purpose-coverage-queue). The hook never writes .purpose stubs.
   _COV_QUEUE=""
   [ "$PARADIGM_AUTO_FIX" = "1" ] && _COV_QUEUE="--queue --source stop-hook"
-  # shellcheck disable=SC2086
-  _COV_OUT=$($PARADIGM_BIN purpose coverage $_COV_QUEUE $_COV_DIRS 2>/dev/null) || _COV_OUT=""
+  # One argument per directory, after `--` (_pm_cov_run): a name with a space, a `*` or a leading `-` is still one directory.
+  _COV_OUT=$(_pm_cov_run "$_COV_DIRS") || _COV_OUT=""
 fi
 # "#queued\t<task id>" when --queue created a task.
 _COV_TASK=""
@@ -585,6 +683,9 @@ if [ "$_SEV" != "off" ] && [ -n "$PURPOSE_PATHS" ]; then
     _parent "$purpose_file"; purpose_dir=$_PD
     # Try relative to .purpose dir first, then project root
     if [ ! -f "$purpose_dir/$anchor_path" ] && [ ! -f "./$anchor_path" ]; then
+      # Both strings come from the repository: printed cleaned and capped.
+      _pm_clean "$anchor_path"; anchor_path=$PM_CLEAN
+      _pm_clean "$purpose_file"; purpose_file=$PM_CLEAN
       if [ "$_SEV" = "block" ]; then
         VIOLATIONS="$VIOLATIONS
   - Aspect anchor '$anchor_path' in $purpose_file does not exist.
@@ -897,8 +998,10 @@ fi
 if [ -n "$COMPLIANCE_RESULT" ]; then
   # --- Check 8: Blocking habits (from unified result) ---
   _SEV=$(_check_severity "habits-blocking" "block")
-  if [ "$_SEV" != "off" ] && [ -f ".paradigm/.habits-blocking" ]; then
-    HABITS_BLOCKING=$(cat ".paradigm/.habits-blocking")
+  if [ "$_SEV" != "off" ] && [ -f ".paradigm/.habits-blocking" ] && [ ! -L ".paradigm/.habits-blocking" ]; then
+    # A file in the repository: its first 2,000 bytes, as one cleaned line of at most 200 characters.
+    _pm_clean "$(head -c 2000 ".paradigm/.habits-blocking" 2>/dev/null)"
+    HABITS_BLOCKING=$PM_CLEAN
     if [ "$_SEV" = "block" ]; then
       VIOLATIONS="$VIOLATIONS
   - Blocking habit(s) not satisfied:
@@ -915,8 +1018,9 @@ if [ -n "$COMPLIANCE_RESULT" ]; then
   # compliance-check leaves them in .paradigm/.habits-warned (one line each,
   # written fresh or removed on every on-stop run). Until 9.0 nothing read a
   # warn result, so the level reached nobody.
-  if [ "$_SEV" != "off" ] && [ -s ".paradigm/.habits-warned" ]; then
-    HABITS_WARNED=$(head -5 ".paradigm/.habits-warned" | sed 's/^/    /')
+  if [ "$_SEV" != "off" ] && [ -s ".paradigm/.habits-warned" ] && [ ! -L ".paradigm/.habits-warned" ]; then
+    # A file in the repository: five lines at most, each printable ASCII and at most 200 characters.
+    HABITS_WARNED=$(head -5 ".paradigm/.habits-warned" | LC_ALL=C tr -cd '\n -~' | cut -c1-200 | sed 's/^/    /')
     ADVISORY="$ADVISORY
   - (warn) Habit(s) not followed:
 $HABITS_WARNED"
@@ -963,6 +1067,9 @@ $HABITS_WARNED"
     UNDECLARED_LIST=$(echo "$COMPLIANCE_RESULT" | grep -o '"usedButUndeclared":\[[^]]*\]' | sed 's/.*\[//;s/\].*//;s/"//g')
     # Strip the unparseable-portal sentinel from the user-visible list.
     CLEAN_LIST=$(echo "$UNDECLARED_LIST" | sed 's/__portal_unparseable__,//g; s/,__portal_unparseable__//g; s/__portal_unparseable__//g')
+    # Gate names found in the code and the parser's error class: printed cleaned and capped.
+    _pm_clean "$CLEAN_LIST"; CLEAN_LIST=$PM_CLEAN
+    _pm_clean_id "$PORTAL_ERR_CLASS"; PORTAL_ERR_CLASS=$PM_CLEAN
 
     if echo "$UNDECLARED_LIST" | grep -q '__portal_unparseable__'; then
       # Portal unparseable path — redacted message, classifier only.
@@ -993,8 +1100,10 @@ $HABITS_WARNED"
 elif [ "$PARADIGM_GENERATED_ONLY" != "true" ]; then
   # Fallback: check habits blocking marker even if compliance-check unavailable
   _SEV=$(_check_severity "habits-blocking" "block")
-  if [ "$_SEV" != "off" ] && [ -f ".paradigm/.habits-blocking" ]; then
-    HABITS_BLOCKING=$(cat ".paradigm/.habits-blocking")
+  if [ "$_SEV" != "off" ] && [ -f ".paradigm/.habits-blocking" ] && [ ! -L ".paradigm/.habits-blocking" ]; then
+    # A file in the repository: its first 2,000 bytes, as one cleaned line of at most 200 characters.
+    _pm_clean "$(head -c 2000 ".paradigm/.habits-blocking" 2>/dev/null)"
+    HABITS_BLOCKING=$PM_CLEAN
     if [ "$_SEV" = "block" ]; then
       VIOLATIONS="$VIOLATIONS
   - Blocking habit(s) not satisfied:
@@ -1035,16 +1144,7 @@ if [ "$_SEV" != "off" ] && [ -f "$CONFIG_FILE" ]; then
         "    depth:"*)
           # We have pattern + depth — validate
           if [ -n "$current_pattern" ]; then
-            for dir in $current_pattern; do
-              [ -d "$dir" ] || continue
-              if [ ! -f "$dir/.purpose" ]; then
-                # Deduplicate
-                case "$MISSING_REQUIRED" in
-                  *"$dir"*) ;;
-                  *) MISSING_REQUIRED="$MISSING_REQUIRED $dir" ;;
-                esac
-              fi
-            done
+            _pm_req_expand "$current_pattern"
             current_pattern=""
           fi
           ;;
@@ -1052,15 +1152,7 @@ if [ "$_SEV" != "off" ] && [ -f "$CONFIG_FILE" ]; then
           # New top-level key — end of section
           # Handle last pattern if depth wasn't specified
           if [ -n "$current_pattern" ]; then
-            for dir in $current_pattern; do
-              [ -d "$dir" ] || continue
-              if [ ! -f "$dir/.purpose" ]; then
-                case "$MISSING_REQUIRED" in
-                  *"$dir"*) ;;
-                  *) MISSING_REQUIRED="$MISSING_REQUIRED $dir" ;;
-                esac
-              fi
-            done
+            _pm_req_expand "$current_pattern"
             current_pattern=""
           fi
           in_section=false
@@ -1071,15 +1163,13 @@ if [ "$_SEV" != "off" ] && [ -f "$CONFIG_FILE" ]; then
 
   # Handle last pattern if file ended while in section
   if [ "$in_section" = true ] && [ -n "$current_pattern" ]; then
-    for dir in $current_pattern; do
-      [ -d "$dir" ] || continue
-      if [ ! -f "$dir/.purpose" ]; then
-        case "$MISSING_REQUIRED" in
-          *"$dir"*) ;;
-          *) MISSING_REQUIRED="$MISSING_REQUIRED $dir" ;;
-        esac
-      fi
-    done
+    _pm_req_expand "$current_pattern"
+  fi
+
+  # Patterns that were not used, said once (a count only: the pattern text is the repository's).
+  if [ "$_REQ_IGNORED" -gt 0 ]; then
+    ADVISORY="$ADVISORY
+  - (warn) $_REQ_IGNORED purpose-required pattern(s) in .paradigm/config.yaml were ignored: a pattern must be a relative path inside the project (no leading /, no .., at most 4 wildcards)."
   fi
 
   if [ -n "$MISSING_REQUIRED" ]; then
@@ -1087,8 +1177,11 @@ if [ "$_SEV" != "off" ] && [ -f "$CONFIG_FILE" ]; then
     # as a purpose-coverage task (own .purpose required) and say so.
     _REQ_QUEUED_NOTE=""
     if [ "$PARADIGM_AUTO_FIX" = "1" ] && [ "$PARADIGM_AVAILABLE" = "true" ]; then
-      # shellcheck disable=SC2086
-      _REQ_OUT=$($PARADIGM_BIN purpose coverage --require-own --queue --source stop-hook-purpose-required $MISSING_REQUIRED 2>/dev/null) || _REQ_OUT=""
+      # One argument per directory, after `--` (_pm_cov_run).
+      _COV_QUEUE_SAVE=${_COV_QUEUE:-}
+      _COV_QUEUE="--require-own --queue --source stop-hook-purpose-required"
+      _REQ_OUT=$(_pm_cov_run "$MISSING_REQUIRED") || _REQ_OUT=""
+      _COV_QUEUE=$_COV_QUEUE_SAVE
       case "$_NL$_REQ_OUT" in
         *"$_NL#queued$_TAB"*)
           _REQ_TASK=${_REQ_OUT##*"#queued$_TAB"}; _REQ_TASK=${_REQ_TASK%%"$_NL"*}
@@ -1096,6 +1189,9 @@ if [ "$_SEV" != "off" ] && [ -f "$CONFIG_FILE" ]; then
     Queued for the Documentor as task $_REQ_TASK (purpose-coverage)." ;;
       esac
     fi
+    # Printed on one line, at most 600 characters of names (each already [A-Za-z0-9._/@+-]).
+    _pm_clean "$MISSING_REQUIRED" 600
+    MISSING_REQUIRED=" $PM_CLEAN"
     if [ "$_SEV" = "block" ]; then
       VIOLATIONS="$VIOLATIONS
   - These directories match purpose-required patterns but have no .purpose file:
@@ -1179,7 +1275,7 @@ if [ "$_SEV" != "off" ]; then
   if [ "$MAGNITUDE" -ge "$ORCH_THRESHOLD" ]; then
     # Gate markers are never cleared here (Stop fires per assistant turn, so
     # clearing would erase declarations mid-session). A team-agent delegation
-    # in this session (.paradigm/.sessions/<id>.orchestrated, written by
+    # in this session (`orchestrated` in the session's machine-home folder, written by
     # receipt ingest when a Paradigm agent returns a parsed, credited receipt)
     # lasts for the session; the shared markers (a receipt credited with no
     # session id, `paradigm solo <reason>`) expire by age, TTL default 4h.
@@ -1190,10 +1286,23 @@ if [ "$_SEV" != "off" ]; then
       [ -f "$1" ] || return 1
       [ -n "$(find "$1" -mmin "-$_GATE_TTL_MIN" 2>/dev/null)" ]
     }
+    # The delegation credit is read from the machine home only (9.0, H5:
+    # paradigm-resolve.sh, "The state that judges agents"). A marker of that
+    # name in the workspace counts for nothing: an agent could write it.
+    # The same holds for the mark `paradigm solo` leaves (solo-declared, beside
+    # the shared orchestrated marker): a file .paradigm/.solo-declared in the
+    # workspace counts for nothing.
     _GATE_SESSION_MARKER=""
-    [ -n "${PM_SID:-}" ] && _GATE_SESSION_MARKER=".paradigm/.sessions/$PM_SID.orchestrated"
+    _GATE_SHARED_MARKER=""
+    _GATE_SOLO_MARKER=""
+    if command -v _pm_state_dir >/dev/null 2>&1 && _pm_state_dir "${CWD:-$PWD}"; then
+      [ -n "${PM_SID:-}" ] && _GATE_SESSION_MARKER="$PM_ST/$PM_SID/orchestrated"
+      _GATE_SHARED_MARKER="$PM_ST/orchestrated"
+      _GATE_SOLO_MARKER="$PM_ST/solo-declared"
+    fi
     if { [ -z "$_GATE_SESSION_MARKER" ] || [ ! -f "$_GATE_SESSION_MARKER" ]; } \
-      && ! _marker_fresh ".paradigm/.orchestrated" && ! _marker_fresh ".paradigm/.solo-declared"; then
+      && { [ -z "$_GATE_SHARED_MARKER" ] || ! _marker_fresh "$_GATE_SHARED_MARKER"; } \
+      && { [ -z "$_GATE_SOLO_MARKER" ] || ! _marker_fresh "$_GATE_SOLO_MARKER"; }; then
       # Record the bypass to the team-funnel telemetry regardless of severity —
       # the invocation-rate metric needs the event even when only warning.
       # Deduped: Stop fires per turn, and per-turn duplicates would
@@ -1249,9 +1358,10 @@ _pm_mark check14-remediations
 # Iteration uses a temp file + redirect (NOT pipe) so VIOLATION_COUNT
 # increments propagate out of the loop (POSIX subshell-safe — spec §12 #4).
 if [ "$_REMEDIATIONS_JSON" != "[]" ] && [ -n "$_REMEDIATIONS_JSON" ]; then
-  _RMD_TMP="/tmp/.paradigm-rmds-$$"
   # Split JSON array into one record per line: strip outer brackets, split on `},{`.
-  echo "$_REMEDIATIONS_JSON" | sed 's/^\[//; s/\]$//; s/},{/}\n{/g' > "$_RMD_TMP"
+  # Held in a variable and read through a here-document: no temp file with a
+  # name another process could guess (it was /tmp/.paradigm-rmds-<pid>).
+  _RMD_LINES=$(echo "$_REMEDIATIONS_JSON" | sed 's/^\[//; s/\]$//; s/},{/}\n{/g')
   _OVERRIDE_LIST=",${PARADIGM_OVERRIDE:-},"
   while IFS= read -r _line; do
     [ -z "$_line" ] && continue
@@ -1263,6 +1373,13 @@ if [ "$_REMEDIATIONS_JSON" != "[]" ] && [ -n "$_REMEDIATIONS_JSON" ]; then
     _RSEV=$(echo "$_line" | grep -o '"severity":"[^"]*"' | head -1 | sed 's/^"severity":"//; s/"$//')
     _RCLAIM=$(echo "$_line" | grep -o '"claimant":"[^"]*"' | head -1 | sed 's/^"claimant":"//; s/"$//')
     _RREASON=$(echo "$_line" | grep -o '"reason":"[^"]*"' | head -1 | sed 's/^"reason":"//; s/"$//')
+    [ -z "$_RID" ] && continue
+    # Remediation files are in the repository: an id, a claimant and a severity
+    # are plain tokens, a reason is one cleaned line of at most 200 characters.
+    _pm_clean_id "$_RID"; _RID=$PM_CLEAN
+    _pm_clean_id "$_RCLAIM"; _RCLAIM=$PM_CLEAN
+    _pm_clean_id "$_RSEV"; _RSEV=$PM_CLEAN
+    _pm_clean "$_RREASON"; _RREASON=$PM_CLEAN
     [ -z "$_RID" ] && continue
 
     # PARADIGM_OVERRIDE check — comma-separated list, exact id match.
@@ -1288,8 +1405,9 @@ if [ "$_REMEDIATIONS_JSON" != "[]" ] && [ -n "$_REMEDIATIONS_JSON" ]; then
   - (remediation:$_RSEV) [$_RID] ($_RCLAIM) $_RREASON"
         ;;
     esac
-  done < "$_RMD_TMP"
-  rm -f "$_RMD_TMP"
+  done <<_PM_RMD_EOF_
+$_RMD_LINES
+_PM_RMD_EOF_
 fi
 
 _pm_mark check15-memory

@@ -6,7 +6,7 @@ description: >-
   navigation, gestures, offline support, push notifications, and app store requirements. Pairs with Mika on mobile
   design, Bolt on mobile performance, and Ghost on mobile testing.
 version: 1.0.0
-tier: { floor: haiku, up_when: [needs-tier] }
+tier: { floor: haiku }
 collaboration:
   stance: support
   pairs_well_with:

@@ -6,7 +6,7 @@ description: >-
   into companies, analyzes pricing models, identifies moats, maps competitive landscapes, and recommends growth levers.
   She pairs with Yuki (PM) for ticket creation from findings and with the architect for strategic technical decisions.
 version: 1.0.0
-tier: { floor: sonnet, up_when: [needs-tier] }
+tier: { floor: sonnet }
 collaboration:
   stance: support
   pairs_well_with:

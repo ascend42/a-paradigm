@@ -6,7 +6,7 @@ description: >-
   turns spreadsheet anxiety into clarity. Pairs with Leila on company ops, Mozi on revenue strategy, Sunday on personal
   finance, and Sage on data analysis.
 version: 1.0.0
-tier: { floor: haiku, up_when: [needs-tier] }
+tier: { floor: haiku }
 collaboration:
   stance: advisory
   pairs_well_with:

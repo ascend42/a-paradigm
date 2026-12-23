@@ -11,11 +11,12 @@
  *
  * `internal brief-start` is called by the PreToolUse hook on `Agent`
  * (claude-code-team-gate.sh, argument `start`) with the hook's stdin object
- * in a file. It prints ONE line, the complete hook JSON with `updatedInput`
- * and `permissionDecision: "allow"`, or nothing when the prompt names no file
- * or #component the index knows (#brief-start). It writes session state and
- * one funnel row, so it is not a read-only command. Exit 1 when the input
- * could not be read; the hook then prints nothing.
+ * in a file. It prints NOTHING: the hook returns no permission decision and
+ * leaves the Agent call as it is (review H2). When the prompt names a file or
+ * #component the index knows, the brief is stashed in the session's
+ * machine-home folder for the SubagentStart hook to deliver (#brief-start),
+ * with one funnel row, so it is not a read-only command. Exit 1 when the
+ * input could not be read.
  *
  * Symbol: #brief-command
  */
@@ -101,8 +102,7 @@ export async function briefStartCommand(options: BriefStartOptions = {}): Promis
     if (!fs.existsSync(path.join(root, '.paradigm'))) throw new Error('not a Paradigm project');
     if (options.input && fs.statSync(options.input).size > INPUT_MAX_BYTES) throw new Error('input too large');
     const raw = fs.readFileSync(options.input ?? 0, 'utf8');
-    const start = buildStartBrief(root, JSON.parse(raw) as unknown);
-    if (start) process.stdout.write(`${start.output}\n`);
+    buildStartBrief(root, JSON.parse(raw) as unknown);
   } catch {
     process.exitCode = 1;
   }

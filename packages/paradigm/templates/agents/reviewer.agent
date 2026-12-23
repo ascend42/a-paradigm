@@ -21,8 +21,7 @@ rules:
   - Give each finding a `file:line` and mark it blocking, improvement or note. Say PASS or FAIL for each stage.
 tools: [Read, Grep, Glob]
 paradigm_tools: [status, search, related, ripple, navigate, gates_for_route, retrieve]
-tier: { floor: sonnet, up_when: [needs-tier, impact-high] }
-receipt_checked_by: coordinator
+tier: { floor: sonnet }
 max_turns: 100
 attention:
   symbols: ['#*', '^*', '!*', '~*']

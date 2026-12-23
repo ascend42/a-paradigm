@@ -22,6 +22,7 @@
  * Everything here is deterministic given its inputs; only readRun, writeRun
  * and archiveRun touch the disk.
  */
+import { randomBytes } from 'crypto';
 import * as fs from 'fs';
 import * as path from 'path';
 import type { Assessment } from '../../../../paradigm-mcp/src/utils/assessment.js';
@@ -62,6 +63,12 @@ export interface WorkOrder {
   role: string;
   /** The agent type to launch (`paradigm:tester`). */
   agent: string;
+  /**
+   * The order's own id, `ro-` and 8 random hex characters, printed in the prompt line for the agent to
+   * write back as `order <id>` in its receipt. `continue` credits an order only to a receipt that
+   * carries it (review I3): never to any receipt of the right role returned in the meantime.
+   */
+  token: string;
   /** One line to start the agent with; the launch hook attaches the brief. */
   prompt: string;
   items: OrderItem[];
@@ -264,9 +271,19 @@ function obligationsFor(a: Assessment, files: readonly string[], targets: readon
   return [...out].sort().slice(0, 20);
 }
 
+/** An order id as this module mints it and receipt ingest reads it. */
+export const ORDER_TOKEN = /^ro-[0-9a-f]{8}$/;
+/** The sentence that ends every order's prompt line. */
+export const orderEchoRule = (token: string): string => `Put this line in your receipt, as it is: order ${token}`;
+
 function order(stage: 'team' | 'work', n: number, role: string, prompt: string, items: OrderItem[], a: Assessment): WorkOrder {
   const files = [...new Set(items.map((i) => i.file).filter((f): f is string => typeof f === 'string'))].sort();
-  return { id: `${stage}-${n}`, stage, role, agent: `paradigm:${role}`, prompt, items, files, obligations: obligationsFor(a, files, items.map((i) => i.target)) };
+  const token = `ro-${randomBytes(4).toString('hex')}`;
+  return {
+    id: `${stage}-${n}`, stage, role, agent: `paradigm:${role}`, token,
+    prompt: `${prompt} ${orderEchoRule(token)}`,
+    items, files, obligations: obligationsFor(a, files, items.map((i) => i.target)),
+  };
 }
 
 /**
@@ -342,12 +359,18 @@ export interface ReceiptSeen {
   timestamp: string;
   /** Item lines it carried. */
   items: number;
+  /** The order id the receipt echoed (`order ro-…`), when it carried one. */
+  order?: string;
 }
 
 /**
  * Match the parsed receipts returned since a stage was handed out to its
- * orders: each order takes the earliest unused receipt from an agent of its
- * role. Pure. Returns the orders answered and the ones still waiting.
+ * orders: each order takes the earliest unused receipt that ECHOES ITS ID
+ * (`order ro-…`) from an agent of its role. A receipt of the right role that
+ * does not carry the id is another agent's work and answers nothing (review
+ * I3: any builder receipt returned after the hand-out used to count). An order
+ * with no id (a run record written before 9.0's review) is never answered.
+ * Pure. Returns the orders answered and the ones still waiting.
  */
 export function matchReceipts(handout: StageHandout, receipts: readonly ReceiptSeen[]): { received: Record<string, string>; judgments: number; waiting: WorkOrder[] } {
   const received: Record<string, string> = { ...handout.received };
@@ -356,7 +379,7 @@ export function matchReceipts(handout: StageHandout, receipts: readonly ReceiptS
   const pool = receipts.filter((r) => r.timestamp >= handout.at).sort((x, y) => (x.timestamp < y.timestamp ? -1 : 1));
   for (const o of handout.orders) {
     if (received[o.id]) continue;
-    const hit = pool.find((r) => r.role === o.role && !used.has(r.run));
+    const hit = ORDER_TOKEN.test(o.token ?? '') ? pool.find((r) => r.order === o.token && r.role === o.role && !used.has(r.run)) : undefined;
     if (!hit) continue;
     received[o.id] = hit.run;
     used.add(hit.run);

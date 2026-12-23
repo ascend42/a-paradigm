@@ -97,6 +97,41 @@ Checking Paradigm setup...
 Run the suggested commands to fix issues.
 ```
 
+## Rows added in 8.5 and 9.0
+
+Real lines from this repository, trimmed. A `⠂` row is a measurement and does not change doctor's result.
+
+```
+  ⚠ Paradigm version               project migrated with 3.34.0, CLI is 8.5.0, 7 steps pending (learning-stores-7.12, v9-config, v9-project-notebooks, v9-protocols, sync-templates, refresh-hooks, reindex); 2 home steps pending (`paradigm migrate --home`)
+    └─ Fix: paradigm migrate   (preview with --dry-run)
+  ⠂ Migration worklist             187 items left for a person or an agent (description-over-size 16, doc-needs-review 16, file-no-owner 63, flow-no-situation 78, protocol-undecided 8, prune-candidate 2, tag-invalid 4)
+    └─ Fix: paradigm migrate --worklist
+  ⚠ Ledger description size        1,188 components; median 214 chars, p90 1,267; 16 over 4,000
+  ✓ Ledger paths                   All 745 declared paths exist
+  ⚠ Ledger edges                   562 of 1,188 components name no file, so derived edges and the first-edit slice reach them only by folder
+  ✓ Work map                       map.json has not been built, so ownership, ways in, obligations and tags are unknown
+    └─ Fix: run paradigm reindex
+  ⠂ Relay                          no flags from agent receipts in 30 days
+  ⠂ Receipt liveness               no returns from Paradigm agents recorded in 30 days
+  ✓ Medium judges                  5 mediums in use (program 1295, record 26, file 20, message 155, access 44); each has a judge on the roster
+```
+
+| Row | What it tells you |
+|---|---|
+| Paradigm version | the CLI version the project was last migrated with, and the steps pending. The fix is `paradigm migrate` |
+| Migration worklist | what a command cannot do, left for a person or an agent |
+| Ledger description size, paths, edges | how much of the ledger a brief can use |
+| Work map | counts from `.paradigm/map.json`: ownership, ways in, obligations and tags |
+| Relay | flags agents raised in their receipts, by code |
+| Receipt liveness | how many returns from Paradigm agents carried a parsed receipt |
+| Medium judges | mediums your situations use that no agent on the roster can judge |
+| Upkeep | proposals about notes that wait for a ruling, when there are any |
+| Legacy tool names | old tool names left in instruction files or permission lists. `paradigm migrate` rewrites them |
+
+The 8.x "Learning liveness" row is gone: the learning loop it measured was removed in 9.0. "Receipt liveness" replaced it.
+
+`paradigm doctor --json` prints the whole report as one JSON document. `paradigm doctor --explain` explains each issue.
+
 ## Check Details
 
 ### Directory Structure

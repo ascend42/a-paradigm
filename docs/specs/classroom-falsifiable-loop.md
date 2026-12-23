@@ -1,5 +1,7 @@
 # The Falsifiable Classroom Loop — Design Arc
 
+**Status:** partly superseded by Paradigm 9.0 (2026-12-23). Delivery of notes into prompts, the counters and automatic promotion are removed; the Classroom remains as a gated term a person runs. See [paradigm-9.md](./paradigm-9.md).
+
 > **Status:** design (not built). **Team:** Loid (lead — semantics + falsifiability contract), Arky (architecture + file plan), Cid (capture-widening + liveness). Orchestration `orch-mr2gqojz-jjh4`.
 > **Consumes:** decision `TD-2026-06-26-881` (Classroom × registry — accepted). **Anchor task:** `T-2026-06-13-004` (v7 TEETH). **Correction task:** `T-2026-07-01-016`.
 > **Goal:** make agents *measurably* better at **micro** (per-project, the moat) and **macro** (population/registry prior) scales, by replacing the two fabricated signals with measured signal — and making a dead loop **detectably** different from a healthy one.

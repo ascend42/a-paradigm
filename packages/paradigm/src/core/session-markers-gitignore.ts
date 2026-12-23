@@ -82,6 +82,9 @@ export const GENERATED_STATE: readonly string[] = Object.freeze([
   'map.json.*.tmp',
   'navigator.yaml',
   'manifest.consistency.json',
+  // the MCP server's record of tool calls in this session: per machine, per session, never history
+  // (review B2: it is also the one repository file a tool argument could reach)
+  'session-breadcrumbs.json',
   'session-breadcrumbs.prev.json',
   // Machine-churn event logs only: per-machine hook, liveness and gate
   // telemetry. team-funnel.jsonl is machine-only too (founder ruling, Loid:

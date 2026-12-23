@@ -29,7 +29,8 @@ import type {
   WorklistItem,
 } from './types.js';
 import { BACKUP_DIR, CLI_PACKAGE_JSON, CLI_VERSION, backupDirFor, homeRoot, loadMigrationState, stepsFor } from './detector.js';
-import { paradigmDirProblem } from './safe-fs.js';
+import { atomicWrite, paradigmDirProblem } from './safe-fs.js';
+import { migrationStateProblem } from '../../../../paradigm-mcp/src/utils/migrate-state.js';
 import { countByKind, derivedItems, liveStoredItems, mergeEmitted } from './worklist.js';
 import { isManagedIgnore } from '../../core/session-markers-gitignore.js';
 import { storedWorklist, writeMigrateStatusCache } from '../../../../paradigm-mcp/src/utils/migrate-state.js';
@@ -53,8 +54,6 @@ export interface MigrateResult {
  * changes when its content does.
  */
 export function saveMigrationState(rootDir: string, state: MigrationState): void {
-  const p = path.join(rootDir, '.paradigm', 'migrate.yaml');
-  fs.mkdirSync(path.dirname(p), { recursive: true });
   state.cliVersion = CLI_VERSION;
   state.lastMigrated = new Date().toISOString();
   const doc: Record<string, unknown> = {
@@ -68,7 +67,8 @@ export function saveMigrationState(rootDir: string, state: MigrationState): void
     doc.templates = Object.fromEntries(Object.entries(state.templates).sort(([a], [b]) => (a < b ? -1 : 1)));
   }
   if (state.worklist && state.worklist.length > 0) doc.worklist = state.worklist;
-  fs.writeFileSync(p, yaml.dump(doc, { indent: 2, lineWidth: 160, noRefs: true, sortKeys: false, quotingType: '"' }), 'utf8');
+  // Temp file then rename, and never through a symbolic link (#safe-write): a run that dies leaves the old state whole.
+  atomicWrite(rootDir, '.paradigm/migrate.yaml', yaml.dump(doc, { indent: 2, lineWidth: 160, noRefs: true, sortKeys: false, quotingType: '"' }));
 }
 
 /**
@@ -172,7 +172,9 @@ export async function migrateRoot(rootDir: string, options: RunOptions = {}): Pr
   const scope: MigrationScope = options.scope ?? 'project';
   // A `.paradigm` that is a symbolic link, or resolves outside the root, is not
   // migrated and not read: every write would land somewhere the caller did not name.
-  const problem = paradigmDirProblem(rootDir);
+  // A migrate.yaml that is there and cannot be read is not a first run (Judge
+  // N3): the run stops and says so, before any step looks at the tree.
+  const problem = paradigmDirProblem(rootDir) ?? migrationStateProblem(rootDir);
   if (problem) {
     return {
       report: {

@@ -21,6 +21,7 @@ components:
       - 'Annotated read-only, yet the first call saves the generated import scan (.paradigm/import-edges.json, gitignored) when it is absent, as the background static rebuild saves the other index files. Staged for Gnomon it scans in memory, and paradigm loop passes buildEdges memory. It must never write a source or .purpose file.'
       - 'No token figure belongs in the description or the Cursor rules table until the baseline script has measured one on this version.'
       - 'captain.ts marks a symbol fragile when impact is high. Impact is set by ledgerImpact in utils/ledger-slice.ts; do not add a second threshold here.'
+      - "The tool description says what ripple returns (edges, importing files, traps, checks, obligations) and that it never says a change is safe. It does not open with an order to call it before every change, and it stays under ANCHOR_DESC_MAX (400). After editing it, rewrite the fixture: PARADIGM_TOOLS_FIXTURE=write npx vitest run src/tools/tools-list-fixture.test.ts."
     checks:
       - 'cd packages/paradigm-mcp && npx vitest run src/tools/ripple-slice.test.ts src/tools/symbol-resolution.test.ts src/tools/tools-list-fixture.test.ts'
   fallback-grep:
@@ -57,6 +58,7 @@ components:
     description: '9.0 removedToolError(name) in index.ts: a pre-7.13 per-op name (paradigm_lore_record) or a tool whose family 9.0 removed (paradigm_assessment, paradigm_graduation; legacy-tool-map.ts REMOVED_TOOL_MAP) is not callable. resolveToolCall returns an error that names the family form to call and says `paradigm migrate` rewrites old names; the handler does not run. A name nothing replaces says so. The 8.3 to 8.5 deprecation notices, the tool-deprecated-alias breadcrumb and the mcp.tools.legacy_listing switch are gone. legacy-tool-map.ts stays as the op list of each family, the per-op handler key, and the rename table the migrate rewrite and the doctor row read.'
     traps:
       - 'LEGACY_TOOL_MAP keys are registered handler names (tools-list-budget.test.ts holds it). A removed family goes into REMOVED_TOOL_MAP, never left there.'
+      - 'A single op removed from a family that stays (paradigm_agent op expertise, the paradigm_ambient learning ops) goes in three places: REMOVED_TOOL_MAP under its old per-op name, LOCAL_ONLY_OPS in families.ts loses it, and REMOVED_OPS in packages/paradigm/src/commands/docs-check/check.ts gains it so `paradigm docs check` finds docs that still name it. Then regenerate both fixtures.'
     checks:
       - 'cd packages/paradigm-mcp && npx vitest run src/tools/legacy-deprecation.test.ts src/tools/tools-list-budget.test.ts'
     type: service
@@ -212,6 +214,9 @@ components:
       - feature
       - lore
       - mcp
+    traps:
+      - "A lore record may be private. Its tool breadcrumb is the fixed words 'Recorded a lore entry' (context.ts extractBreadcrumbInfo) and, for a private record, its stream event carries no title and no symbols (index.ts emitPostDispatchEvents). The breadcrumb FALLBACK names the tool only: a tool with no case of its own never has an argument's text written to .paradigm/session-breadcrumbs.json."
+      - "paradigm_notebook op add cannot give a note standing (notebooks.ts): asked for a trigger or scope global, the note is stored untriggered in the project and a proposal is queued for `paradigm upkeep`. The result says so in `notice`."
   lore-assess:
     description: 'paradigm_lore_assess: record human assessment verdict (correct/partial/incorrect) on a lore entry, auto-compute calibration delta'
     type: tool

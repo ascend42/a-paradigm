@@ -7,7 +7,7 @@ description: >-
   Ghost verifies the full user experience across browsers, viewports, and edge cases. He also automates visual
   regression, accessibility audits, and performance snapshots.
 version: 1.0.0
-tier: { floor: sonnet, up_when: [needs-tier] }
+tier: { floor: sonnet }
 collaboration:
   stance: support
   pairs_well_with:

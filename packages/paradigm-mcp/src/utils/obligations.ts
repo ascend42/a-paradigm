@@ -289,7 +289,8 @@ export function obligationsFor(ctx: ObligationsContext, target: ObligationTarget
         if (real.length > 0) {
           status = 'tagged';
           checks = real;
-          discharge = spec.source && isBelievedSource(spec.source) ? 'verifies' : 'preserves';
+          // believed = a `confirmed` or `real-case` source that a person's ruling backs: the map's list, never the word alone (#situation-rulings)
+          discharge = spec.source && isBelievedSource(spec.source) && (map.checks.believed ?? []).includes(spec.key) ? 'verifies' : 'preserves';
           counts[discharge]++;
         } else if (behind.length > 0) {
           // The handler was called and the way in was not used: preserving at most.

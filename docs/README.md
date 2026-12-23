@@ -26,9 +26,10 @@ Guides and command references for Paradigm.
 - [`paradigm relay`](./commands/relay.md) and [`paradigm receipt`](./commands/receipt.md) - What agents reported, and waiving a failed claim
 - [`paradigm situation`](./commands/situation.md) - Recorded situations; confirm one at a terminal
 - [`paradigm notebook`](./commands/notebook.md) and [`paradigm upkeep`](./commands/upkeep.md) - Notes with triggers, and rulings on them
+- [`paradigm classroom rule`](./commands/classroom.md) - Your ruling, at a terminal, that lets a journal entry be promoted
+- [`paradigm ripple`](./commands/ripple.md) - What a change to a symbol touches: edges, traps, checks, obligations
 - [`paradigm docs check`](./commands/docs-check.md) - Names in docs that no longer exist
 - [`paradigm trial`](./commands/trial.md) - Field trial of a branch build
-- [`paradigm ripple`](./commands/ripple.md) - Analyze symbol impact before changes
 - [`paradigm doctor`](./commands/doctor.md) - Run health checks on Paradigm setup
 
 ### Concepts & Patterns
@@ -57,7 +58,7 @@ Guides and command references for Paradigm.
 |---------|----------|-----------|
 | `paradigm shift` | Initialize and configure new project | Once per project |
 | `paradigm sync` | Update IDE files | After config changes |
-| `paradigm ripple #symbol` | Check change impact | Before every modification |
+| `paradigm ripple #symbol` | What a change to a symbol touches | When you want to ask; a file's brief brings the same on first read |
 | `paradigm doctor` | Health check | When troubleshooting |
 | `paradigm mcp setup --client <client>` | Add the MCP server to Cursor, Claude Desktop, Continue or Cline | Once per project or machine, depending on the client |
 

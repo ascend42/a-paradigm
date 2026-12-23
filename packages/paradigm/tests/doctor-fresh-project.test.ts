@@ -100,7 +100,7 @@ describe('a fresh `paradigm init` is current: it was never "never migrated" (fin
     expect(Object.keys(state.templates ?? {}).length).toBeGreaterThan(0);
   });
 
-  // @covers #doctor-handler:entry via cli:doctor
+  // @covers #doctor-claude-hooks-migration:entry via cli:doctor
   // @covers #migrate-created:fresh-init-is-current
   it('doctor: the Paradigm version row is ok, with 0 steps pending and no "never"', () => {
     const out = run(['doctor']);

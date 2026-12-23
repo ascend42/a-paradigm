@@ -267,7 +267,7 @@ describe('the fixture home, 8.5 shape (paradigm migrate --home)', () => {
     const details = Object.fromEntries(report.steps.map((s) => [s.id, s.details ?? []]));
     // agents: every file, and every field it would remove
     expect(details['v9-home-agents']).toEqual(expect.arrayContaining([
-      '.paradigm/agents/builder.agent: remove personality (3 entries), behaviors (2 entries), transferable (1 entry), expertise (1 entry), contexts (0 entries); add purpose, judges, observe, writes, rules, tools, paradigm_tools, tier, receipt_checked_by, max_turns, model; replace description, version (id, role and permissions are not changed; the whole file is backed up first; comments are not carried over)',
+      '.paradigm/agents/builder.agent: remove personality (3 entries), behaviors (2 entries), transferable (1 entry), expertise (1 entry), contexts (0 entries); add purpose, judges, observe, writes, rules, tools, paradigm_tools, tier, max_turns, model; replace description, version (id, role and permissions are not changed; the whole file is backed up first; comments are not carried over)',
       expect.stringMatching(/^\.paradigm\/agents\/tester\.agent: remove personality/),
       '.paradigm/agents/advocate.agent: remove personality (3 entries), behaviors (2 entries), transferable (1 entry), expertise (1 entry), contexts (0 entries); add tier, benched: true (id, role and permissions are not changed; the whole file is backed up first; comments are not carried over)',
       "1 agent off the default roster (builder, tester, reviewer, security, designer, architect) would be benched, not deleted: `paradigm agent activate <id>` brings one back. A project's own roster.yaml is not touched",
@@ -275,11 +275,12 @@ describe('the fixture home, 8.5 shape (paradigm migrate --home)', () => {
       'Left: .paradigm/agents/reviewer.agent (written by hand)',
     ]));
     // notebooks: ids and triggers, never a note's text
-    expect(details['v9-home-notebooks'][0]).toBe('4 notes of the default roster read; 0 already triggered; 1 external or retired (not touched); 1 with no derivable trigger (left untriggered)');
+    expect(details['v9-home-notebooks'][0]).toBe('4 notes of the default roster read; 0 already triggered; 1 external or retired (not touched); 2 with no derivable trigger (left untriggered)');
     expect(details['v9-home-notebooks']).toEqual(expect.arrayContaining([
-      '.paradigm/notebooks/builder/nb-builder-vitest.yaml: add trigger medium:program with trigger_derived: true (from a keyword); nothing else in the file changes',
       '.paradigm/notebooks/builder/nb-builder-founder.yaml: add trigger medium:rendered with trigger_derived: true (from a keyword); nothing else in the file changes',
     ]));
+    // `medium:program` is never derived from a note's words (it is the medium of every file with no other): the vitest note stays untriggered
+    expect(details['v9-home-notebooks'].join('\n')).not.toMatch(/medium:program|nb-builder-vitest/);
     expect(details['v9-home-notebooks'].join('\n')).not.toContain('FOUNDER TEXT');
     // habits
     expect(details['v9-home-habits']).toEqual(expect.arrayContaining([
@@ -288,7 +289,7 @@ describe('the fixture home, 8.5 shape (paradigm migrate --home)', () => {
       'Kept, and since 9.0 a `block` habit can block at Stop: .paradigm/habits.yaml: my-own-habit',
       'Left: .paradigm/habits.yaml (ripple-before-modify is a habit 9.0 removed, but this copy was edited)',
     ]));
-    expect(report.filesChanged).toEqual(expect.arrayContaining(['.paradigm/agents/builder.agent', '.paradigm/notebooks/builder/nb-builder-vitest.yaml', '.paradigm/habits.yaml', '.paradigm/habits/university-onboarded.habit (removed)']));
+    expect(report.filesChanged).toEqual(expect.arrayContaining(['.paradigm/agents/builder.agent', '.paradigm/notebooks/builder/nb-builder-founder.yaml', '.paradigm/habits.yaml', '.paradigm/habits/university-onboarded.habit (removed)']));
     // what needs a person: the hand-written profile and the edited habit
     expect(report.worklist.byKind).toEqual({ 'agent-hand-edited': 1, 'habit-edited': 1 });
   });
@@ -318,10 +319,13 @@ describe('the fixture home, 8.5 shape (paradigm migrate --home)', () => {
     for (const gone of ['personality', 'behaviors', 'expertise', 'transferable', 'contexts']) expect(builder, gone).not.toHaveProperty(gone);
     // id, role and permissions are what the integrity hash covers: never changed
     expect(builder).toMatchObject({ id: 'builder', nickname: 'Kit', role: 'Builder agent', benched: false, created: '2026-03-20T22:21:05.717Z', collaboration: { stance: 'supportive' } });
-    expect(builder.tier).toEqual({ floor: 'haiku', up_when: ['needs-tier', 'ledger-unknown', 'impact-high'] });
+    // `tier.up_when` and `receipt_checked_by` are read by nothing and no longer written
+    expect(builder.tier).toEqual({ floor: 'haiku' });
+    expect(builder).not.toHaveProperty('receipt_checked_by');
     // a shipped agent off the roster: benched, given the tier of its bundled template, not deleted, not given a definition
     const advocate = yaml.load(read(home, '.paradigm/agents/advocate.agent')) as Record<string, unknown>;
-    expect(advocate).toMatchObject({ id: 'advocate', role: 'Advocate agent', benched: true, tier: { floor: expect.stringMatching(/^(haiku|sonnet|opus|fable)$/), up_when: expect.arrayContaining(['needs-tier']) } });
+    expect(advocate).toMatchObject({ id: 'advocate', role: 'Advocate agent', benched: true, tier: { floor: expect.stringMatching(/^(haiku|sonnet|opus|fable)$/) } });
+    expect(advocate.tier).not.toHaveProperty('up_when');
     expect(advocate).not.toHaveProperty('expertise');
     expect(advocate).not.toHaveProperty('purpose');
     // never deleted, never rewritten: the hand-written profile and the one Paradigm does not ship
@@ -564,7 +568,10 @@ describe('each 9.0 step alone', () => {
     const guarded = judgeAgentFile('builder', agent85('builder', 'Kit').replace('role: Builder agent', 'role: My wording of the role\npermissions: { paths: [src] }'));
     expect(guarded.kind === 'reduce' && guarded.next).toMatchObject({ id: 'builder', role: 'My wording of the role', permissions: { paths: ['src'] } });
     // a shipped agent off the roster: tier from its bundled template; benched only when asked (the home)
-    expect(bundledTierOf('advocate')?.up_when).toContain('needs-tier');
+    expect(bundledTierOf('advocate')).toEqual({ floor: expect.stringMatching(/^(haiku|sonnet|opus|fable)$/) });
+    // a tier a person's file already has, `up_when` and all, is left as written
+    const kept = judgeAgentFile('advocate', `${agent85('advocate', 'Jinx')}tier: { floor: opus, up_when: [needs-tier, my-own] }\n`, { bench: true });
+    expect(kept.kind === 'reduce' && kept.next.tier).toEqual({ floor: 'opus', up_when: ['needs-tier', 'my-own'] });
     expect(bundledTierOf('no-such-agent')).toBeNull();
     const bench = judgeAgentFile('advocate', agent85('advocate', 'Jinx'), { bench: true });
     expect(bench.kind === 'reduce' && bench.next.benched).toBe(true);
@@ -576,9 +583,23 @@ describe('each 9.0 step alone', () => {
     expect(judgeAgentFile('my-own', agent85('my-own', 'Mine'), { bench: true })).toEqual({ kind: 'custom' });
   });
 
+  it('agents: an 8.5 profile with `benched: false` is counted among the benched, not only one with no flag', async () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'v9-bench-count-'));
+    try {
+      w(dir, '.paradigm/agents/advocate.agent', agent85('advocate', 'Jinx'));
+      w(dir, '.paradigm/agents/debugger.agent', agent85('debugger', 'Bug').replace('benched: false\n', ''));
+      const { report } = await migrateRoot(dir, { scope: 'home', dryRun: true });
+      const details = report.steps.find((s) => s.id === 'v9-home-agents')?.details ?? [];
+      expect(details.filter((d) => /off the default roster/.test(d))).toEqual([expect.stringMatching(/^2 agents off the default roster /)]);
+      expect(details.find((d) => d.startsWith('.paradigm/agents/advocate.agent'))).toContain('replace benched: false with benched: true');
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
   // @keeps a person's own model value in a profile is never replaced by the shipped one
-  it('agents: model comes from the shipped definition for builder and tester only, and only when the file has none', () => {
-    for (const [id, nick] of [['builder', 'Kit'], ['tester', 'Tess']] as const) {
+  it('agents: model comes from the shipped definition for the builder only, and only when the file has none', () => {
+    for (const [id, nick] of [['builder', 'Kit']] as const) {
       const filled = judgeAgentFile(id, agent85(id, nick));
       expect(filled.kind === 'reduce' && filled.next.model).toBe('haiku');
       expect(filled.kind === 'reduce' && filled.added).toContain('model');
@@ -586,9 +607,11 @@ describe('each 9.0 step alone', () => {
       expect(own.kind === 'reduce' && own.next.model).toBe('opus');
       expect(own.kind === 'reduce' && [...own.added, ...own.replaced]).not.toContain('model');
     }
-    // the other four of the default roster ship no model: none is added
-    const reviewer = judgeAgentFile('reviewer', agent85('reviewer', 'Rev'));
-    expect(reviewer.kind === 'reduce' && 'model' in reviewer.next).toBe(false);
+    // the other five of the default roster ship no model: none is added. The tester is one of them: the measurement covered builder runs only.
+    for (const [id, nick] of [['reviewer', 'Rev'], ['tester', 'Tess']] as const) {
+      const none = judgeAgentFile(id, agent85(id, nick));
+      expect(none.kind === 'reduce' && 'model' in none.next).toBe(false);
+    }
     // an agent off the roster keeps what it has and gains none
     const bench = judgeAgentFile('advocate', agent85('advocate', 'Jinx'), { bench: true });
     expect(bench.kind === 'reduce' && 'model' in bench.next).toBe(false);
@@ -671,7 +694,8 @@ describe('hostile fixtures', () => {
 
   it('a 5 MB notebook entry is left, not read into a rewrite', async () => {
     makeHome(home);
-    const big = note85('nb-builder-big', 'Writing vitest tests', 'x'.repeat(5 * 1024 * 1024));
+    // its words derive a trigger (medium:rendered), so the step would rewrite it if it could be read
+    const big = note85('nb-builder-big', 'Styling a react component with tailwind css', 'x'.repeat(5 * 1024 * 1024));
     w(home, '.paradigm/notebooks/builder/nb-builder-big.yaml', big);
     expect(readDataFile(home, '.paradigm/notebooks/builder/nb-builder-big.yaml')).toMatchObject({ ok: false, reason: 'too-large' });
     const report = (await migrateRoot(home, { scope: 'home', apply: true, only: ['v9-home-notebooks'] })).report;
@@ -679,7 +703,8 @@ describe('hostile fixtures', () => {
     expect(report.filesLeft).toContain('.paradigm/notebooks/builder/nb-builder-big.yaml');
     expect(read(home, '.paradigm/notebooks/builder/nb-builder-big.yaml')).toBe(big);
     // the ordinary note beside it was still migrated
-    expect(read(home, '.paradigm/notebooks/builder/nb-builder-vitest.yaml')).toContain('trigger_derived: true');
+    expect(read(home, '.paradigm/notebooks/builder/nb-builder-founder.yaml')).toContain('trigger_derived: true');
+    expect(read(home, '.paradigm/notebooks/builder/nb-builder-vitest.yaml')).not.toContain('trigger');
   }, 60_000);
 
   it('an agent file with YAML anchors is left, and an alias bomb is refused before anything expands it', async () => {
@@ -718,6 +743,35 @@ describe('hostile fixtures', () => {
     fs.symlinkSync(path.join(base, 'secret.ts'), path.join(root, '.paradigm/protocols/linked.protocol'));
     const again = await migrateRoot(root, { dryRun: true, registry: v9Steps, only: ['v9-protocols'] });
     expect(again.report.errors).toBe(0);
+  }, 60_000);
+
+  // Keeps: a protocol that could not be moved to the backup is still a protocol: the note made from it is taken back, so a second run does not convert it again beside the first (review N4)
+  it.skipIf(process.platform === 'win32' || process.getuid?.() === 0)('a protocol that cannot be removed after its note was written leaves no note behind', async () => {
+    makeProject(root);
+    const protocols = path.join(root, '.paradigm', 'protocols');
+    const notes = (): string[] => {
+      const dir = path.join(root, '.paradigm', 'notebooks');
+      const out: string[] = [];
+      if (!fs.existsSync(dir)) return out;
+      for (const agent of fs.readdirSync(dir)) for (const f of fs.readdirSync(path.join(dir, agent))) if (fs.readFileSync(path.join(dir, agent, f), 'utf8').includes('source: protocol')) out.push(`${agent}/${f}`);
+      return out.sort();
+    };
+    const before = notes();
+    // the folder is read-only: the protocol's backup is written (elsewhere), its removal fails
+    fs.chmodSync(protocols, 0o555);
+    try {
+      const report = (await migrateRoot(root, { apply: true, registry: v9Steps, only: ['v9-protocols'] })).report;
+      expect(report.errors).toBe(0);
+    } finally {
+      fs.chmodSync(protocols, 0o755);
+    }
+    expect(fs.existsSync(path.join(protocols, 'add-cart-rule.protocol'))).toBe(true);
+    // before the fix one note was left here, and the next run wrote the protocol's note again
+    expect(notes()).toEqual(before);
+    // with the folder writable the same step converts it, once
+    await migrateRoot(root, { apply: true, registry: v9Steps, only: ['v9-protocols'] });
+    expect(fs.existsSync(path.join(protocols, 'add-cart-rule.protocol'))).toBe(false);
+    expect(notes().length).toBe(before.length + 1);
   }, 60_000);
 
   it('a backup never overwrites: the first copy of a file in a run is the one kept', () => {

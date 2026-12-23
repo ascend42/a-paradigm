@@ -28,6 +28,7 @@ import * as yaml from 'js-yaml';
 import { log } from './mcp-logger.js';
 import { loadNotebookEntries } from './notebook-loader.js';
 import type { NotebookScope } from '../types/notebooks.js';
+import { atomicWrite } from './safe-write.js';
 
 const CURRICULUM_DIR = '.paradigm/curriculum';
 const INDEX_FILE = 'index.yaml';
@@ -327,7 +328,8 @@ export async function rebuildSyllabusIndex(rootDir: string): Promise<SyllabusInd
       syllabus.status = validation.status;
       const filePath = path.join(rootDir, CURRICULUM_DIR, `${syllabus.agent}.syllabus`);
       if (fs.existsSync(filePath)) {
-        fs.writeFileSync(filePath, yaml.dump(syllabus, { lineWidth: -1, noRefs: true }), 'utf8');
+        // Rebuilt by reindex in whatever folder was opened: never through a symbolic link (#safe-write).
+        atomicWrite(rootDir, `${CURRICULUM_DIR}/${syllabus.agent}.syllabus`, yaml.dump(syllabus, { lineWidth: -1, noRefs: true }));
       }
     }
 
@@ -355,14 +357,8 @@ export async function rebuildSyllabusIndex(rootDir: string): Promise<SyllabusInd
     health: { total: syllabi.length, current, stale, broken, expired },
   };
 
-  const dir = path.join(rootDir, CURRICULUM_DIR);
   if (syllabi.length > 0) {
-    if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true });
-    fs.writeFileSync(
-      path.join(dir, INDEX_FILE),
-      yaml.dump(index, { lineWidth: -1, noRefs: true }),
-      'utf8',
-    );
+    atomicWrite(rootDir, `${CURRICULUM_DIR}/${INDEX_FILE}`, yaml.dump(index, { lineWidth: -1, noRefs: true }));
   }
 
   if (broken > 0 || expired > 0) {

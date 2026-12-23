@@ -40,7 +40,7 @@ export function getRippleToolsList(): ToolDefinition[] {
       name: 'paradigm_ripple',
       description:
         // tools/list cuts a description at ANCHOR_DESC_MAX (400): keep this under it.
-        'IMPORTANT: Call BEFORE modifying any symbol. Returns its dependents (recorded in .purpose files and derived from TS/JS imports), importing files, traps and checks. impact "unknown" means no edge was recorded or derived, which is not evidence that nothing depends on it. Lists are capped; summary has full counts. Changes no source; may save the generated import scan (.paradigm/import-edges.json).',
+        'Returns what the repository records about a symbol: its edges (recorded in .purpose files and derived from TS/JS imports), importing files, traps, checks and obligations. Never says a change is safe: impact "unknown" means no edge was recorded or derived, not that nothing depends on it. Lists are capped; summary has full counts. Changes no source; may save the import scan under .paradigm/.',
       inputSchema: {
         type: 'object',
         properties: {

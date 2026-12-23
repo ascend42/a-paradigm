@@ -170,8 +170,10 @@ Migration worklist   189 items left for a person or an agent (description-over-s
 1. `paradigm doctor`: the "Paradigm version" row should be ok.
 2. In a session: `paradigm refactor quick` for a first read. It writes nothing.
 3. `paradigm upkeep --list`: proposals about notes the migration raised. Rule on them at a terminal with `paradigm upkeep`.
-4. If this project's docs name Paradigm commands or tools: `paradigm docs check`.
-5. Review the branch and merge it yourself.
+4. If the project names itself (`repoId` in `.gnomon/project.yaml`) and you have it in more than one folder: `paradigm doctor` shows a "repo id" row for a folder whose name another folder already holds. That folder keeps its own records, shared with nothing, until you run `paradigm repo-id confirm` there at a terminal. `paradigm repo-id` shows the name in use.
+5. If the project already has situations marked `confirmed` or `real-case`: run `paradigm situation confirm` on each once. A source word in a `.purpose` file is a claim; what counts is your ruling, kept in your home for that repository.
+6. If this project's docs name Paradigm commands or tools: `paradigm docs check`.
+7. Review the branch and merge it yourself.
 
 ## What a migration never does
 

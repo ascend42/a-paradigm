@@ -47,7 +47,7 @@ export function resetSession() {
 /**
  * Extract breadcrumb info (summary + symbol) from a tool call's arguments.
  */
-function extractBreadcrumbInfo(toolName: string, args: Record<string, unknown>): { summary: string; symbol?: string } {
+export function extractBreadcrumbInfo(toolName: string, args: Record<string, unknown>): { summary: string; symbol?: string } {
   switch (toolName) {
     case 'paradigm_search':
       return {
@@ -117,14 +117,20 @@ function extractBreadcrumbInfo(toolName: string, args: Record<string, unknown>):
       return { summary: `Listed tasks (status: ${args.status || 'open'})` };
     case 'paradigm_task_update':
       return { summary: `Updated task ${args.id}` };
+    // A lore entry may be PRIVATE (#lore-home: it lives in the user home and nothing of it may
+    // reach the repository). The breadcrumb file is in the repository, so a lore write is
+    // recorded in fixed words: never the title, the summary or any other argument (review B2).
+    case 'paradigm_lore_record':
+      return { summary: 'Recorded a lore entry' };
+    case 'paradigm_lore_update':
+      return { summary: 'Updated a lore entry' };
     default: {
-      // Generic fallback: strip paradigm_ prefix, pick first meaningful arg
+      // The fallback names the tool and nothing else. It used to add the first string argument,
+      // which put the text of any tool without a case above (a private lore title, a note) into
+      // .paradigm/session-breadcrumbs.json. A `symbol` argument is kept when it is a symbol id.
       const shortName = toolName.replace(/^paradigm_/, '');
-      const firstArg = Object.values(args).find(v => typeof v === 'string' && v.length > 0) as string | undefined;
-      return {
-        summary: firstArg ? `${shortName}: ${firstArg.slice(0, 60)}` : shortName,
-        symbol: (args.symbol as string) || undefined,
-      };
+      const symbol = typeof args.symbol === 'string' && /^[#$^!~]?[A-Za-z0-9][A-Za-z0-9._/-]{0,80}$/.test(args.symbol) ? args.symbol : undefined;
+      return { summary: shortName, symbol };
     }
   }
 }

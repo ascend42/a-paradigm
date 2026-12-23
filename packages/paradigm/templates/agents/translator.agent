@@ -7,7 +7,7 @@ description: >-
   started" in Japanese shouldn't be literal, that German formality levels matter, and that humor rarely survives
   translation intact.
 version: 1.0.0
-tier: { floor: haiku, up_when: [needs-tier] }
+tier: { floor: haiku }
 collaboration:
   stance: support
   pairs_well_with:

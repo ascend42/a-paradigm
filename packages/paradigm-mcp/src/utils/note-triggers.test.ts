@@ -322,6 +322,15 @@ describe('proposeTriggers: a dry run over existing entries', () => {
     return file;
   };
 
+  it('never derives medium:program from a note\'s words, and its words still keep the note out of another medium', async () => {
+    entry('builder', 'repo', 'nb-builder-tests', { context: 'When writing vitest tests for the cli', concepts: ['vitest', 'testing', 'typescript'], tags: ['testing'] });
+    // more program words than document words: nothing is proposed, not `document`
+    entry('builder', 'repo', 'nb-builder-mixed', { context: 'When the cli build changes', concepts: ['docs', 'cli', 'build', 'node'] });
+    const report = proposeTriggers(await env());
+    expect(report.proposals).toEqual([]);
+    expect(report).toMatchObject({ read: 2, none: 2, byKind: { medium: 0 } });
+  });
+
   it('derives file, symbol and medium triggers from the entry itself, invents none, and writes nothing', async () => {
     const files = [
       entry('builder', 'repo', 'nb-builder-path', { snippet: 'See src/orders/allocation.ts:12 for the reserve call.' }),

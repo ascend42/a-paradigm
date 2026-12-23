@@ -19,11 +19,9 @@ rules:
   - For each failure, say what failed, how to reproduce it, and whether the test or the code looks wrong.
 tools: [Read, Grep, Glob, Edit, Write, Bash]
 paradigm_tools: [status, search, related, ripple, navigate, gates_for_route, retrieve]
-tier: { floor: haiku, up_when: [needs-tier, ledger-unknown, impact-high] }
-receipt_checked_by: reviewer
+tier: { floor: haiku }
 max_turns: 200
-# L1 (phase 4 measurement): runs on the lower tier. The other four roles carry no model line and inherit.
-model: haiku
+# No model line: the phase 4 measurement covered builder runs only, so the tester inherits the session's model until a tester pair is measured.
 attention:
   symbols: ['#*-test', '#*-spec']
   concepts: [test, unit test, integration test, mock, stub, fixture, assertion, coverage, vitest, jest, regression]

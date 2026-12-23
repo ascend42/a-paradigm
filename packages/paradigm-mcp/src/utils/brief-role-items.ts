@@ -52,7 +52,8 @@ export const ROLE_ITEMS: Readonly<Record<BriefRole, readonly RoleItem[]>> = Obje
   ],
   reviewer: [
     { id: 'c1', trace: 'file', text: 'Read the diff of every task file. Evidence: file:line of each finding, or none found.' },
-    { id: 'c2', trace: 'claim', text: 'Held the previous receipt against the diff: name each done item it does not support.' },
+    // The brief hands the reviewer no earlier receipt, so the item asks only for what its own inputs (the task and the diff) answer.
+    { id: 'c2', trace: 'claim', text: 'Held the task against the diff: name each thing it says was done that the diff lacks.' },
     { id: 'c3', trace: 'no-source', text: 'Changed no file.' },
   ],
   security: [
@@ -118,7 +119,13 @@ export function roleItemsFor(agentType: string): readonly RoleItem[] {
 export const ITEM_STATUS_CHOICES = '<done | na | notdone>';
 export const ITEM_EVIDENCE_SLOT = '<evidence or reason>';
 
-/** `item c1 <done | na | notdone> <evidence or reason>` */
+/** The answers a TRAP item takes: a trap is repository data, answered, never obeyed (review M1). */
+export const TRAP_STATUS_CHOICES = '<followed | na | conflicts>';
+
+/**
+ * `item c1 <done | na | notdone> <evidence or reason>`; for a trap item
+ * (`t1`, `t2`, …) `item t1 <followed | na | conflicts> <evidence or reason>`.
+ */
 export function itemFormLine(id: string): string {
-  return `item ${id} ${ITEM_STATUS_CHOICES} ${ITEM_EVIDENCE_SLOT}`;
+  return `item ${id} ${/^t\d{1,3}$/.test(id) ? TRAP_STATUS_CHOICES : ITEM_STATUS_CHOICES} ${ITEM_EVIDENCE_SLOT}`;
 }

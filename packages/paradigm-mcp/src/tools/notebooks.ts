@@ -17,7 +17,9 @@ import {
   loadExternalNotebookEntries,
   rankedNotebookEntries,
 } from '../utils/notebook-loader.js';
-import { NoteWriteError, writeNote } from '../utils/note-triggers.js';
+import { NOT_HANDED_OVER, NoteWriteError, validateTrigger, writeNote } from '../utils/note-triggers.js';
+import { proposeNoteStanding } from '../utils/upkeep.js';
+import { log } from '../utils/mcp-logger.js';
 import { listProjectFiles } from '../utils/project-files.js';
 import type { NotebookEntry } from '../types/notebooks.js';
 
@@ -216,7 +218,34 @@ export async function handleNotebookTool(
       const publishableArg = args.publishable as boolean | undefined;
       const scopeArg = args.scope as NotebookEntry['scope'] | undefined;
 
-      // The one writer (#note-triggers): validates the trigger, says what it matched, refuses otherwise.
+      // WHO MAY GIVE A NOTE STANDING (review H6). A note in the user home is delivered in every
+      // project, and a note with a trigger is handed to agents by the hooks. Through this tool
+      // the caller is a model, and the text may have come from anywhere, so neither is granted
+      // here: a note asked for with `scope: global` or with ANY trigger is stored UNTRIGGERED in
+      // the PROJECT home (found by search, never pushed) and one proposal is queued for a person
+      // to rule on at a terminal (`paradigm upkeep`). The trigger is still checked, so a
+      // proposal never carries one that matches nothing. Only a person at a terminal
+      // (`paradigm notebook add`, `paradigm teach`, `paradigm upkeep`) writes a triggered or
+      // user-home note directly.
+      const askedTrigger = args.trigger !== undefined && args.trigger !== null && !(Array.isArray(args.trigger) && args.trigger.length === 0);
+      const askedGlobal = scope === 'global';
+      const held = askedTrigger || askedGlobal;
+      const env = { rootDir: ctx.rootDir, index: ctx.index, files: askedTrigger ? listProjectFiles(ctx.rootDir).files : [] };
+      let proposedTrigger: string[] = [];
+      let triggerLines: string[] = [];
+      if (askedTrigger) {
+        const report = validateTrigger(args.trigger, { ...env, userHome: askedGlobal });
+        triggerLines = report.report.map((r) => `${r.ok ? 'ok     ' : 'refused'} ${r.kind}:${r.value}  ${r.says}`);
+        if (!report.ok) {
+          return {
+            handled: true,
+            text: JSON.stringify({ action: 'notebook_add', written: false, error: 'the note was not written', trigger: triggerLines }, null, 2),
+          };
+        }
+        proposedTrigger = report.report.map((r) => `${r.kind}:${r.value}`);
+      }
+
+      // The one writer (#note-triggers). Through this tool: never a trigger, never the user home.
       let result: ReturnType<typeof writeNote>;
       try {
         result = writeNote({
@@ -227,14 +256,13 @@ export async function handleNotebookTool(
           confidence,
           concepts,
           tags,
-          scope,
-          ...(args.trigger !== undefined ? { trigger: args.trigger } : {}),
+          scope: 'project',
           // `scope` doubles as the home argument (global | project); only a publish scope is stored as one.
           ...(scopeArg === 'generalizable' || scopeArg === 'project-specific' || scopeArg === 'platform-specific' ? { publishScope: scopeArg } : {}),
           ...(publishableArg !== undefined ? { publishable: publishableArg } : {}),
           ...(parentId ? { parentId } : {}),
           ...(lineageType ? { lineageType } : {}),
-        }, { rootDir: ctx.rootDir, index: ctx.index, files: args.trigger !== undefined ? listProjectFiles(ctx.rootDir).files : [] });
+        }, env);
       } catch (err) {
         if (!(err instanceof NoteWriteError)) throw err;
         return {
@@ -243,16 +271,38 @@ export async function handleNotebookTool(
         };
       }
 
+      let proposal: string | null = null;
+      if (held) {
+        try {
+          proposal = proposeNoteStanding(ctx.rootDir, {
+            agent: agentId, note: result.entry.id, scope: askedGlobal ? 'global' : 'project', trigger: proposedTrigger,
+          }).id;
+        } catch (err) {
+          log.component('#notebooks').warn('Could not queue the proposal for a new note', { error: (err as Error).message });
+        }
+      }
+      const asked = [askedGlobal ? 'the user home (every project)' : null, askedTrigger ? 'a trigger (delivery to agents)' : null].filter(Boolean).join(' and ');
+
       return {
         handled: true,
         text: JSON.stringify({
           action: 'notebook_add',
           id: result.entry.id,
           agentId,
-          scope,
+          scope: 'project',
           filePath: result.filePath,
           concepts: result.entry.concepts,
-          trigger: result.lines,
+          // result.lines ends with NOT_HANDED_OVER for an agent off the default roster; the held path keeps that line too.
+          trigger: held ? [...triggerLines, 'untriggered: the note is found by search and is never pushed.', ...result.lines.filter((l) => l === NOT_HANDED_OVER)] : result.lines,
+          ...(held ? {
+            held: true,
+            asked: { scope: askedGlobal ? 'global' : 'project', trigger: proposedTrigger },
+            notice: `You asked for ${asked}. A tool call cannot grant that: the note was stored in this project with NO trigger, so it is found by search and is not delivered to any agent. ` +
+              (proposal
+                ? `Proposal ${proposal} is queued. A person accepts or dismisses it at a terminal: paradigm upkeep`
+                : 'The proposal could not be queued. A person can add the trigger at a terminal: paradigm upkeep, or paradigm notebook add'),
+            ...(proposal ? { proposal } : {}),
+          } : {}),
           ...(parentId ? { parentId } : {}),
           ...(lineageType ? { lineageType } : {}),
         }, null, 2),

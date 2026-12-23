@@ -1,4 +1,4 @@
-// @covers #reindex-command:entry behind cli:reindex
+// @covers #IndexCommand:entry behind cli:reindex
 /**
  * `paradigm reindex` rebuilds the symbol index from the command line with the
  * same implementation as the MCP tool `paradigm_reindex`, and doctor names it
@@ -84,7 +84,8 @@ describe('paradigm reindex', () => {
     expect(io.stdout()).toContain('.paradigm/.brief/index');
     const header = fs.readFileSync(path.join(root, '.paradigm', '.brief', 'index'), 'utf8').split('\n');
     expect(header[0]).toBe('paradigm-brief-index 1');
-    expect(header[3]).toBe('entries 2 full 1 none 1'); // b.ts imports within its own folder ledger: the one line
+    expect(header[2]).toMatch(/^nonce [0-9a-f]{32}$/); // the nonce #brief-trust keeps for this root outside the repository
+    expect(header[4]).toBe('entries 2 full 1 none 1'); // b.ts imports within its own folder ledger: the one line
     // a.ts is imported by b.ts: that is something to say; the entry holds one finished hook line
     const entry = fs.readFileSync(path.join(root, '.paradigm', '.brief', 'f', 'src', 'a.ts.b'), 'utf8').split('\n');
     expect(entry[0]).toMatch(/^brief-entry 1 kind=full /);

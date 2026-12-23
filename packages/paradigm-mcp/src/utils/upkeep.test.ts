@@ -146,7 +146,7 @@ describe('proposals', () => {
     use('nb-two-b', 'applied', 'r-double');
     failed('r-double');
     const proposed = pass().proposed;
-    expect(proposed).toEqual([expect.objectContaining({ kind: 'body-revision', note: 'nb-one', agent: 'builder', evidence: { run: 'r-single', failed_claims: 1, checked_claims: 2, applied_in_run: 1 } })]);
+    expect(proposed).toEqual([expect.objectContaining({ kind: 'body-revision', note: 'nb-one', agent: 'builder', evidence: { strength: 'weak', run: 'r-single', failed_claims: 1, checked_claims: 2, applied_in_run: 1 } })]);
   });
 
   // @covers $note-upkeep:recurring-flag-becomes-a-proposal

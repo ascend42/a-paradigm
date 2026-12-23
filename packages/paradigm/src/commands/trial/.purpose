@@ -10,6 +10,7 @@ components:
       - '#relay'
     tags: [cli, trial]
     traps:
+      - "trialCounts prints numbers under keys from closed lists only (channel, result, trigger kind, claim code, tier, receipt state, the six agent types); anything else is counted as `other`. Never print a field of a row as it is: note ids, agent names off the six, reasons and file paths in those rows are not for the report."
       - "The report is carried to another machine. It may hold counts, step ids, repository-relative paths and the person's own notes. It must never hold a file's contents, a note's or lore entry's text, a flag's free text, a session id, or an absolute path under the home folder."
       - "Every line goes through scrubHome, and the file is not written when a home path is still in it. A new section that prints a string from a record must print it through a token pattern or a number, never raw."
       - "It reports this project only. Reading another project's records from here would put one project's findings in another's report."

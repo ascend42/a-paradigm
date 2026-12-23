@@ -30,7 +30,6 @@ import { assertHomePlacement, pathFor, type PathForOptions } from './learning-st
 import { isLoreFile, isPathSafeLoreId } from './lore-legacy.js';
 
 export type LoreHome = 'repo' | 'private';
-export const LORE_HOMES: readonly LoreHome[] = ['repo', 'private'];
 
 const ENTRIES_DIR = 'entries';
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;

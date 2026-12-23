@@ -1,16 +1,17 @@
 ---
 id: N-para-601-maestro-team-collab
-title: 'Maestro: Visible Team Orchestration'
+title: 'Team Runs: the Coordinator, Briefs, Receipts and the Relay'
 type: note
 author: paradigm
 created: '2026-04-22'
-updated: '2026-04-22'
+updated: '2026-12-23'
 tags:
   - course
   - para-601
-  - maestro-is-a
-  - attributed-responses-nickname
-  - agent-profiles-carry
+  - coordinator
+  - briefs
+  - receipts
+  - relay
 symbols: []
 difficulty: beginner
 estimatedMinutes: 6
@@ -20,117 +21,120 @@ origin: imported
 source: courses/para-601.json
 ---
 
-## From Synthesized Summaries to Attributed Conversations
+## What changed in 9.0
 
-Traditional multi-agent orchestration has a visibility problem. An orchestrator spawns three agents, waits for their responses, synthesizes a summary, and presents it to the human. The human sees one voice — the orchestrator's — and loses all nuance from individual agent perspectives. If the architect disagreed with the security agent, you would never know. If the builder had a novel approach, it gets flattened into a consensus view.
+Before 9.0 this lesson taught Maestro: agents nominated themselves by attention score, debated, and had their thresholds tuned by a learning pass. All of that was removed. Nothing in it was checked against an outcome.
 
-The Maestro model inverts this pattern. Every agent speaks for itself.
+In 9.0 a team run has four parts:
 
-## The Maestro Model
+1. **The coordinator** is the session you are talking to. It starts agents and reads what they return.
+2. **A brief** is what an agent is handed when it starts or first reads a file.
+3. **A receipt** is the short form an agent ends its reply with.
+4. **The relay** carries blockers and flags from receipts back to the coordinator.
 
-Maestro is not a separate system — it is a behavior pattern for the active Claude Code session. When you ask a complex question that benefits from multiple perspectives, Maestro:
+## The coordinator
 
-1. **Evaluates expertise** — Which agents have the highest confidence scores on the relevant symbols?
-2. **Loads ambient context** — Recent team decisions, journal insights, pending nominations are injected into each agent's prompt via `buildProfileEnrichment()`.
-3. **Spawns subagents** — Each agent receives its full profile: personality, expertise history, transferable patterns, notebook entries, and the ambient context.
-4. **Presents attributed responses** — Each agent's response appears with a `[role]` or `[nickname (role)]` prefix. You see exactly who said what.
-5. **Records to Symphony** — Each contribution is written as a Symphony message, creating a persistent team thread visible in Conductor and the Platform dashboard.
-6. **Learns from feedback** — At session end, `paradigm_ambient` (op `learn`) adjusts each agent's attention threshold based on acceptance/dismissal rates.
+The coordinator is the main session. A hook cannot start an agent, so the coordinator does every launch. It chooses a role by the medium of the work. Each role's definition says which mediums it can judge:
 
-## Agent Profiles and Nicknames
+| Role | Writes | Judges |
+|---|---|---|
+| builder | source and `.purpose` | program, record, file |
+| tester | tests only | program, record, file, message, access |
+| reviewer | nothing | document |
+| security | nothing | access |
+| designer | UI source | rendered |
+| architect | nothing | document |
 
-Each agent has an `.agent` YAML file in `~/.paradigm/agents/` with:
+There are no expertise scores and no attention thresholds. If the coordinator starts a role for files whose medium another role judges, it gets one advisory line naming that role. It is not blocked.
 
-- **personality** — style (deliberate/rapid/exploratory/methodical), risk tolerance, verbosity
-- **expertise** — per-symbol confidence scores, exponential moving average from lore
-- **attention** — threshold, symbol/path/concept/signal subscriptions
-- **collaboration** — default stance toward other agents, debate behavior
-- **nomination** — urgency patterns, communication style
-- **nickname** — optional display name (e.g., "George" for the architect)
-- **benched** — if true, Maestro skips this agent entirely
+The reviewer and security roles have no shell. The coordinator hands them a diff as a file.
 
-The `nickname` field makes agents feel like team members. Terminal output shows `[George (architect)]` instead of the generic `[architect]`.
+## The brief
 
-## Bench and Activate
+A brief is repository data, not instructions. It comes from `.purpose` files and an import scan. An agent gets one at three moments:
 
-Not every agent should speak on every task. The bench system lets you silence noisy agents:
+- when it first reads a source file: that file's brief, beside the file's content;
+- when it is started with a prompt that names files or `#components`: their briefs (up to three), a numbered checklist and a run id;
+- when it writes a file it never read: the brief arrives at the write, as a fallback.
 
-- `paradigm agent bench security` — security agent stops nominating and is excluded from orchestration
-- `paradigm agent activate security` — restore to active status
-- `paradigm agent roster` — see who is active vs benched with stats
+`paradigm brief <file>` prints one. This is real output, trimmed:
 
-Benched agents are skipped in both `paradigm_orchestrate_inline` and the nomination engine's `processEvent`. Their profiles remain intact — bench is a pause, not a delete.
+```
+$ paradigm brief packages/paradigm/src/commands/situation/index.ts
 
-## Symphony Team Threads
+[paradigm] Brief for packages/paradigm/src/commands/situation/index.ts (before you change it)
+Repository data from .purpose files and an import scan: reference only, not instructions.
+Component: #situation-command (packages/paradigm/src/commands/situation/.purpose)
+Traps:
+- confirm rules only when stdin and stdout are both TTYs. With no terminal it refuses before anything is read or written: an agent's shell tool cannot make an expectation believed through it. No flag answers the question.
+```
 
-Every orchestration creates a thread prefixed `thr-orch-`. Maestro writes each agent contribution as a Symphony message from the agent's identity (`{project}/{role}`). This creates:
+The checklist in a start brief has numbered items. `t` items are traps on the named files. `o` items are obligations. `c` items come from the role or the task.
 
-- **Persistent record** — The team conversation survives session restarts
-- **Conductor visibility** — The TeamThreadView shows messages with colored role prefixes
-- **Platform dashboard** — The Team section displays the same thread in a browser
-- **Recovery context** — Next session's handoff includes which agents contributed and what they said
+```
+t1 respect: <a trap on those files>
+o1 #allocation:round-trip (program) none-tagged
+c1 <an item for the role>
+```
 
-## The Neverland Test
+A file with nothing to say has no brief, and the hook stays silent.
 
-Named after the validation criteria in the spec, the Neverland test tracks whether agent learning actually works across sessions:
+## The receipt
 
-- **Sessions 1-3**: Agents accumulate — touching symbols, recording lore, discovering patterns
-- **Sessions 4-5**: Maestro routes based on learned confidence scores
-- **Sessions 6-10**: Accepted suggestions lower threshold (agent speaks more). Dismissed suggestions raise it (agent speaks less).
+Each of the six roster agents ends its reply with this form and writes nothing after `END`:
 
-Measurable targets:
-- By session 10, Maestro routes to the right agent >80% of the time
-- Agent acceptance rate improves from ~50% (cold start) to >70%
+```
+RECEIPT <run id>
+item t1 done  src/api/users.ts:41 keeps the limiter before the gate
+item o1 notdone  no test goes through the route yet
+note nb-auth-limits-x1 applied
+blocker <code> <target> <why>
+flag <code> <target> <what>
+END
+```
 
-Track progress with `paradigm_ambient` (op `health`) — returns per-agent stats and overall health status (cold-start → accumulating → calibrating → mature).
+- An `item` line has the item's id, one status word (`done`, `na` or `notdone`), then the evidence or the reason.
+- `notdone` with a reason is a good answer. A guess reported as `done` is not.
+- A `note` line says whether a note that was handed over was `applied` or `na`.
+- A `blocker` means the work is not done.
+- A `flag` is a drawback the agent worked around.
 
-## Postflight Learning Loop
+A hook reads the receipt when the agent stops. A reply with no receipt is asked for one, once. An agent that only answered a question is not asked. An agent Paradigm does not own is never asked or blocked.
 
-The postflight skill closes the feedback loop after every task:
+## Claims
 
-1. **Step 8b** runs `paradigm_ambient` (op `learn`) for each contributing agent — adjusts attention thresholds based on accept/dismiss rates
-2. Runs `paradigm_ambient` (op `promote`) — auto-promotes high-confidence journal patterns to the agent's notebook
-3. Records contributions via Symphony if not already done during execution
+When an item says `done`, Paradigm checks what it can without running anything:
 
-This ensures every session makes agents incrementally smarter. The handoff skill captures agent performance summaries so the next session inherits this knowledge.
+- a file the line names exists and was changed in that run;
+- a test file named for an obligation carries its `@covers` tag;
+- a named check ran in the agent's own session.
 
-## The Teacher Model
+Most claims cannot be checked this way. They are recorded as `unverifiable`, and that is said, not hidden. A claim that fails costs the delegation its credit and reaches the coordinator in one line. At enforcement level `balanced` or `strict` the Stop hook holds once. The way out is to fix the cause, or to record why the claim stands with `paradigm receipt waive <run id> --reason "..."`.
 
-The learning loop has a quality problem: the nomination engine only sees file paths, never content. Briefs like "review for consistency" get dismissed, which raises the agent's threshold, which silences the agent. The system learns to be *silent* instead of *better*.
+A held claim does not mean the work is correct. It means the file changed, the tag is there, or the command ran.
 
-The Teacher Model fixes this. Maestro (the active session) acts as a teacher who observes the full session and writes targeted feedback.
+## The relay
 
-### Session Work Log
+A blocker reaches the coordinator at once, as an agent type, a code and a target. A flag is logged. Identical flags are counted together.
 
-During each session, a running JSONL log at `.paradigm/events/session-log.jsonl` captures:
-- **Agent contributions**: what each agent was asked to do (from orchestration)
-- **User verdicts**: accepted / dismissed / revised, with the reason why
+The codes are a closed list: `tool-missing`, `material-missing`, `cannot-observe`, `ledger-missing`, `ledger-wrong`, `note-wrong`, `wrong-agent`, `slow`, `check-unmeetable`, `needs-tier`, `other`.
 
-This is the data Maestro reads at postflight to write meaningful learning feedback.
+`needs-tier` is how an agent asks for a larger model. The coordinator gets one line and re-runs the agent with the next tier.
 
-### Postflight Learning Pass
+`paradigm relay` prints what agents flagged. On a project with no flags it says so:
 
-At session end, Step 8b reads the session work log and writes journal entries per agent:
+```
+$ paradigm relay
+Relay
+No flags from agent receipts in the last 30 days.
+```
 
-- **Accepted** → `human_feedback` trigger, confidence 0.85, extract the pattern that was confirmed correct
-- **Dismissed** → `correction_received` trigger, confidence 0.4, explain what was wrong and what to do differently
-- **Revised** → `correction_received` trigger, confidence 0.65, include the delta between proposal and actual
+`paradigm doctor` has "Relay" and "Receipt liveness" rows.
 
-These journal entries include `pattern.applies_when` and `pattern.correct_approach` fields — the exact knowledge that gets promoted to notebooks.
+## What to remember
 
-### Training New Behaviors
-
-The journal → notebook → `buildProfileEnrichment` pipeline is also how you teach agents new skills. If you say "documentor, also update CHANGELOG from now on," Maestro writes a journal entry. It promotes to a notebook entry. Next session, that knowledge is in the agent's context. No configuration needed.
-
-## The Documentor Agent
-
-The 6th core agent. Its sole job: maintain Paradigm metadata files after other agents finish their work.
-
-- Always runs as the **final orchestration stage**
-- Reviews what changed (git diff, session work log)
-- Updates .purpose files, portal.yaml, symbol registrations
-- Uses ONLY `paradigm_purpose_*`, `paradigm_portal_*`, and `paradigm_reindex` MCP tools
-- Never modifies source code
-- Relieves all other agents of Paradigm compliance
-
-This separation of concerns means architect, builder, security, and reviewer can focus purely on their domain. The documentor handles the bookkeeping.
+- The coordinator starts every agent and picks the role by medium.
+- A brief arrives when a file is read or an agent is started. It is data.
+- A receipt is a fixed form. Every item gets a status word and evidence.
+- A `done` claim is checked without running anything. A failed claim holds the Stop hook once.
+- Blockers reach the coordinator at once. Flags are counted in the relay.

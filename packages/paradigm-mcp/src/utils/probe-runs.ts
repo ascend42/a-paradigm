@@ -46,6 +46,10 @@ import { appendScenarioOutcome, isSafeScenarioId, loadScenario, type Scenario } 
 import { loadNotebookEntries } from './notebook-loader.js';
 import { runSurvivalSweep } from './decay.js';
 import { proposeProbeRevision } from './upkeep.js';
+import { findRunRuling, missingRunRulingMessage } from './human-ruling.js';
+
+/** Why a run the caller called confirmed did not count: no person recorded the confirmation. */
+export const NO_RUN_RULING = 'no terminal confirmation: recorded unconfirmed';
 
 export interface ProbeRunInput {
   scenarioId: string;
@@ -54,7 +58,12 @@ export interface ProbeRunInput {
   /** Who ran the probe. Must not be the learner. */
   assessor: string;
   result: 'held' | 'broke';
-  /** True only after the human confirmed the result. Unconfirmed runs (drills) never count. */
+  /**
+   * What the CALLER says: true when it believes a person confirmed the result. It is not taken as
+   * the confirmation (9.0, Loid I5): a run counts as confirmed only when a person recorded a
+   * run-ruling row for it at a terminal (`paradigm classroom confirm-run`, #human-ruling).
+   * Otherwise it is recorded unconfirmed, like a drill, and flips no certification.
+   */
   humanConfirmed: boolean;
   /** The class term the human started. A confirmed run without one (or with 'ad-hoc') counts nothing. */
   term?: string;
@@ -70,6 +79,8 @@ export interface ProbeRunResult {
   counted: boolean;
   /** Why the run did not count (absent when it did). */
   refusedReason?: string;
+  /** Set when the caller called the run confirmed and no person had: what a person does next. */
+  next?: string;
   /** The outcome row landed on the scenario. */
   outcomeRecorded: boolean;
   /** The bound cert flipped to survived on this run. */
@@ -209,11 +220,21 @@ export async function recordProbeRun(rootDir: string, input: ProbeRunInput): Pro
   const orchestrationId = scenarioRunId(scenario.id);
   const term = typeof input.term === 'string' ? input.term.trim() : '';
 
+  // The confirmation is a person's row, never the caller's word.
+  // `ruled`: a person confirmed this scenario, entry and result at some time. `confirmed`: they did
+  // so for the certification now under test (at or after it was written), which is what counts.
+  const claimed = input.humanConfirmed === true;
+  const q = { scenarioId: scenario.id, entryId: input.entryId, result: input.result, term };
+  const ruled = claimed && findRunRuling(rootDir, q) !== null;
+  const confirmed = ruled && (cert ? findRunRuling(rootDir, { ...q, since: cert.ts }) !== null : true);
   let refusedReason: string | undefined;
-  if (input.humanConfirmed !== true) refusedReason = 'not human-confirmed: drills never count';
+  if (!claimed) refusedReason = 'not human-confirmed: drills never count';
+  else if (!ruled) refusedReason = NO_RUN_RULING;
   else if (!term || term === NO_TERM) refusedReason = 'no class term';
   else if (!cert) refusedReason = 'no pending certification for this entry';
   else refusedReason = refusalFor(input, scenario, probe.agent, cert, now.getTime(), rootDir);
+  // a confirmation given before this certification existed confirms nothing about it
+  if (!refusedReason && !confirmed) refusedReason = NO_RUN_RULING;
   // Loid F4: idempotency is judged BEFORE the outcome row, so that row says so.
   if (!refusedReason && cert && writeHome) {
     if (input.result === 'held'
@@ -237,7 +258,7 @@ export async function recordProbeRun(rootDir: string, input: ProbeRunInput): Pro
     agent: probe.agent,
     result: input.result === 'held' ? 'survived' : 'broke',
     assessor: input.assessor,
-    human_confirmed: input.humanConfirmed === true,
+    human_confirmed: confirmed,
     at: nowIso,
     learning_ref: input.entryId,
     ...(refusedReason ? { refused: refusedReason } : {}),
@@ -252,6 +273,7 @@ export async function recordProbeRun(rootDir: string, input: ProbeRunInput): Pro
     outcomeRecorded,
     ...(writeHome ? { certHome: writeHome } : {}),
     ...(notes.length ? { notes } : {}),
+    ...(claimed && !confirmed ? { next: missingRunRulingMessage(scenario.id, input.entryId, input.result, term && term !== NO_TERM ? term : undefined) } : {}),
   };
   if (refusedReason || !cert || !writeHome) {
     log.component('#probe-runs').info('scenario run recorded, not counted', {

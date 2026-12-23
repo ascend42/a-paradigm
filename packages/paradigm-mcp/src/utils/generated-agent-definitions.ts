@@ -44,13 +44,8 @@ export const SHIPPED_ROLE_DEFINITIONS: Readonly<Record<string, RoleDefinition>> 
     ],
     "nickname": "Arky",
     "tier": {
-      "floor": "sonnet",
-      "up_when": [
-        "needs-tier",
-        "impact-high"
-      ]
+      "floor": "sonnet"
     },
-    "receipt_checked_by": "reviewer",
     "max_turns": 100
   },
   "builder": {
@@ -95,14 +90,8 @@ export const SHIPPED_ROLE_DEFINITIONS: Readonly<Record<string, RoleDefinition>> 
     ],
     "nickname": "Kit",
     "tier": {
-      "floor": "haiku",
-      "up_when": [
-        "needs-tier",
-        "ledger-unknown",
-        "impact-high"
-      ]
+      "floor": "haiku"
     },
-    "receipt_checked_by": "reviewer",
     "max_turns": 200,
     "model": "haiku"
   },
@@ -144,13 +133,8 @@ export const SHIPPED_ROLE_DEFINITIONS: Readonly<Record<string, RoleDefinition>> 
     ],
     "nickname": "Mika",
     "tier": {
-      "floor": "sonnet",
-      "up_when": [
-        "needs-tier",
-        "impact-high"
-      ]
+      "floor": "sonnet"
     },
-    "receipt_checked_by": "reviewer",
     "max_turns": 200
   },
   "reviewer": {
@@ -188,13 +172,8 @@ export const SHIPPED_ROLE_DEFINITIONS: Readonly<Record<string, RoleDefinition>> 
     "nickname": "Judge",
     "change_arrives": "diff-file",
     "tier": {
-      "floor": "sonnet",
-      "up_when": [
-        "needs-tier",
-        "impact-high"
-      ]
+      "floor": "sonnet"
     },
-    "receipt_checked_by": "coordinator",
     "max_turns": 100
   },
   "security": {
@@ -233,13 +212,8 @@ export const SHIPPED_ROLE_DEFINITIONS: Readonly<Record<string, RoleDefinition>> 
     "nickname": "Aegis",
     "change_arrives": "diff-file",
     "tier": {
-      "floor": "sonnet",
-      "up_when": [
-        "needs-tier",
-        "impact-high"
-      ]
+      "floor": "sonnet"
     },
-    "receipt_checked_by": "coordinator",
     "max_turns": 100
   },
   "tester": {
@@ -284,15 +258,8 @@ export const SHIPPED_ROLE_DEFINITIONS: Readonly<Record<string, RoleDefinition>> 
     ],
     "nickname": "Probe",
     "tier": {
-      "floor": "haiku",
-      "up_when": [
-        "needs-tier",
-        "ledger-unknown",
-        "impact-high"
-      ]
+      "floor": "haiku"
     },
-    "receipt_checked_by": "reviewer",
-    "max_turns": 200,
-    "model": "haiku"
+    "max_turns": 200
   }
 };

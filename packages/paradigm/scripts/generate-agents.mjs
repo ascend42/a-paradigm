@@ -107,7 +107,7 @@ for (const id of ROSTER) {
       fail(`${templatePath}: \`${field}\` does not survive reading (a value is unknown, repeated, too long, or over the limit).\n  written: ${JSON.stringify(given)}\n  read:    ${JSON.stringify(def[field])}`);
     }
   }
-  for (const field of ['purpose', 'writes', 'change_arrives', 'receipt_checked_by', 'max_turns', 'model']) {
+  for (const field of ['purpose', 'writes', 'change_arrives', 'max_turns', 'model']) {
     if (raw[field] !== undefined && raw[field] !== def[field]) fail(`${templatePath}: \`${field}\` does not survive reading (${JSON.stringify(raw[field])} was read as ${JSON.stringify(def[field])})`);
   }
   if (raw.tier !== undefined && JSON.stringify(raw.tier) !== JSON.stringify(def.tier)) fail(`${templatePath}: \`tier\` does not survive reading`);

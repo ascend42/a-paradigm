@@ -1,5 +1,7 @@
 # The Classroom — Agent Learning Model (spec)
 
+**Status:** partly superseded by Paradigm 9.0 (2026-12-23). Delivery of notes into prompts, the counters and automatic promotion are removed. The Classroom remains as a gated term a person runs: `paradigm classroom rule` is the ruling that lets a journal entry be promoted. See [paradigm-9.md](./paradigm-9.md).
+
 > Decision: **TD-2026-06-19-007** · Companion lore: L-2026-06-19-ascend-053642-110
 > Architecture authors: Loid (forge, learning-loop core) + Cid (captain, artifacts/process)
 > Status: **architecture locked, pre-build.** Loid owns the learning-loop core; Cid owns syllabus/roster/process.

@@ -20,7 +20,7 @@ description: >-
   pattern he cannot demonstrate fired, and refuses to let a thin or contradictory agent definition
   ship as if it were complete.
 version: 1.0.0
-tier: { floor: opus, up_when: [needs-tier] }
+tier: { floor: opus }
 collaboration:
   stance: advisory
   pairs_well_with:

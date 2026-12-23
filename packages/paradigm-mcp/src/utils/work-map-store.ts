@@ -7,13 +7,13 @@
  * obligationsFor and the doctor row build and read the map the same way.
  */
 
+import { ruledSituations } from './situation-rulings.js';
 import * as fs from 'fs';
 import * as path from 'path';
 import {
   MAP_FILE,
   buildWorkMap,
   readMapFile,
-  writeMapFile,
   type ImportEdgeFile,
   type MapFile,
   type SymbolEntry,
@@ -22,6 +22,7 @@ import { listProjectFiles } from './project-files.js';
 import { loadImportEdges } from './import-edges-store.js';
 import { isFixturePath, isTestPath } from './test-path.js';
 import { log } from './mcp-logger.js';
+import { atomicWrite } from './safe-write.js';
 
 /** What a map is built from: the aggregation's symbols and .purpose paths. */
 export interface WorkMapSource {
@@ -65,13 +66,16 @@ export function computeWorkMap(
     isTest: isTestPath,
     isFixture: isFixturePath,
     imports,
+    // A `confirmed` or `real-case` source counts only with a person's ruling behind it (#situation-rulings).
+    ruledSituation: ruledSituations(root),
   }).map;
 }
 
 /** Build the map and write it to `.paradigm/map.json`. */
 export function rebuildWorkMap(src: WorkMapSource, files?: readonly string[]): MapFile {
   const map = computeWorkMap(src, files);
-  writeMapFile(src.rootDir, map, workMapPath(src.rootDir));
+  // Written through #safe-write (temp file, then rename): a symbolic link at `.paradigm` or at map.json refuses the write.
+  atomicWrite(path.resolve(src.rootDir), MAP_FILE, JSON.stringify(map));
   return map;
 }
 

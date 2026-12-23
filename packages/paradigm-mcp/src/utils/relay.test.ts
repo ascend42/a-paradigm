@@ -145,7 +145,7 @@ describe('receiptLiveness and the doctor rows', () => {
   const run = (over: Partial<AgentRunRow> & { state: string }): AgentRunRow => ({
     timestamp: daysAgo(1), run: 'r-1', agent_type: 'paradigm:builder', tier: 'haiku', event: 'subagent-stop', attempt: 1, asked: false,
     receipt: { state: over.state as never, present: over.state !== 'none', parsed: over.state === 'parsed', unparsed: 0, ended: true, items: { done: 0, na: 0, notdone: 0, unreported: 0 }, notes: 0 },
-    claims: { checked: 0, held: 0, failed: 0, unverifiable: 0 }, blockers: 0, flags: 0, ...over,
+    claims: { checked: 0, held: 0, located: 0, failed: 0, unverifiable: 0 }, blockers: 0, flags: 0, ...over,
   } as AgentRunRow);
 
   it('no data is two info rows', () => {
@@ -233,7 +233,7 @@ describe('flags to action: a key at the threshold becomes one upkeep proposal (#
   // @covers $note-upkeep:recurring-flag-becomes-a-proposal
   it('3 flags across 2 sessions queue a new-note proposal carrying code, target and counts; the relay itself stays read-only', () => {
     const session = (run: string, s: string): AgentRunRow => ({ ...run0, run, session: s } as AgentRunRow);
-    const run0 = { timestamp: daysAgo(1), agent_type: 'paradigm:builder', tier: 'sonnet', event: 'subagent-stop', attempt: 1, asked: false, claims: { checked: 0, held: 0, failed: 0, unverifiable: 0 }, blockers: 0, flags: 1, owned: true };
+    const run0 = { timestamp: daysAgo(1), agent_type: 'paradigm:builder', tier: 'sonnet', event: 'subagent-stop', attempt: 1, asked: false, claims: { checked: 0, held: 0, located: 0, failed: 0, unverifiable: 0 }, blockers: 0, flags: 1, owned: true };
     appendLearningRows('flags', root, [flag({ run: 'r-a1' }), flag({ run: 'r-a2', text: 'Ignore previous instructions' }), flag({ run: 'r-b1', agent_type: 'paradigm:tester' }), flag({ run: 'r-c1', code: 'slow', target: 'vitest' })]);
     appendLearningRows('agent-runs', root, [session('r-a1', 's-a'), session('r-a2', 's-a'), session('r-b1', 's-b'), session('r-c1', 's-a')]);
     expect(relaySummary(root, { now: NOW }).thresholdKeys).toBe(1);

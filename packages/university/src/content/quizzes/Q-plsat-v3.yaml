@@ -1,9 +1,9 @@
 id: Q-plsat-v3
 title: The PLSAT — Paradigm Licensure Standardized Assessment Test
-description: 99 questions. 90 minutes. 90% to pass. Good luck, scholar.
+description: 129 questions. 90 minutes. 90% to pass. Good luck, scholar.
 author: paradigm
 created: '2026-04-22'
-updated: '2026-04-22'
+updated: '2026-12-23'
 tags:
   - plsat
   - certification
@@ -11,7 +11,7 @@ symbols: []
 difficulty: advanced
 passThreshold: 0.9
 timeLimit: 5400
-totalSlots: 133
+totalSlots: 126
 exam:
   kind: proctored
 category: paradigm-core
@@ -1170,76 +1170,6 @@ questions:
     explanation: Sentinel groups by symbolic similarity with a 0.6 threshold. The three `#payment-processor` + TypeError incidents share both component and error type — high similarity, one group. The `#payment-processor` + NetworkError shares the component but differs in error type — enough divergence for a separate group. The `#auth-service` + TypeError shares error type with group 1 but differs in component — separate group. Three distinct (component, error type) clusters yield 3 groups.
     slot: slot-053
     section: para-501
-  - id: plsat-054
-    scenario: A production error just occurred. You want to record it, check for known fixes, resolve it, and then create a new pattern so future occurrences are handled faster.
-    question: What is the correct Sentinel tool sequence?
-    choices:
-      A: '`sentinel_add_pattern` → `sentinel_record` → `sentinel_resolve`'
-      B: '`sentinel_triage` → `sentinel_record` → `sentinel_resolve` → `sentinel_add_pattern`'
-      C: '`sentinel_record` → `sentinel_triage` → fix → `sentinel_resolve` → `sentinel_add_pattern`'
-      D: '`sentinel_record` → `sentinel_add_pattern` → `sentinel_resolve`'
-      E: '`sentinel_patterns` → `sentinel_record` → `sentinel_add_pattern` → `sentinel_resolve`'
-    correct: C
-    explanation: 'The correct lifecycle is: (1) `sentinel_record` — create the incident with error details and symbolic context. (2) `sentinel_triage` — view the incident with matched patterns and suggested resolutions. (3) Fix the issue using the context from triage. (4) `sentinel_resolve` — close the incident with the fix commit. (5) `sentinel_add_pattern` — capture the fix as a reusable pattern. You must record before you can triage, fix before you can resolve, and resolve before creating a pattern from the resolution.'
-    slot: slot-054
-    section: para-501
-  - id: plsat-055
-    scenario: 'You are configuring habits for your project. You want to ensure that agents always call `paradigm_ripple` before modifying symbols, and you want this enforced at the start of every task. The seed habit `ripple-before-modify` exists with `trigger: preflight` and `severity: advisory`.'
-    question: Which trigger ensures the habit is evaluated before implementation begins?
-    choices:
-      A: '`on-stop` — checks compliance at the end of the session'
-      B: '`on-commit` — checks before changes are committed'
-      C: '`preflight` — evaluated before starting implementation'
-      D: '`postflight` — evaluated after completing implementation'
-      E: '`pre-write` — evaluated before each file edit'
-    correct: C
-    explanation: The `preflight` trigger evaluates habits before implementation begins — this is when discovery checks like `paradigm_ripple` should run. `postflight` is too late (implementation already happened), `on-stop` is the end of the session, and `on-commit` is at commit time. There is no `pre-write` trigger — the four triggers are preflight, postflight, on-commit, and on-stop.
-    slot: slot-055
-    section: para-501
-  - id: plsat-056
-    scenario: 'A project overrides the seed habit `verify-before-done` (originally `severity: warn`) to `severity: block` in `.paradigm/habits.yaml`. An agent finishes implementing a feature but does not call `paradigm_pm` (op `postflight`). The stop hook runs.'
-    question: What happens?
-    choices:
-      A: A warning is logged but the session completes — `warn` is the seed severity
-      B: The session is blocked — the project override to `block` means the stop hook treats this as a blocking violation
-      C: Nothing — habit severity only affects habit check output, not the stop hook
-      D: The override is ignored because seed habits cannot be overridden
-      E: The session completes but the next session receives a mandatory reminder
-    correct: B
-    explanation: 'Project overrides in `.paradigm/habits.yaml` take precedence over seed defaults. The three-layer merge (seed → global → project) means the project''s `severity: block` override replaces the seed''s `severity: warn`. When the stop hook evaluates on-stop habits, it finds a blocking violation because `verify-before-done` was not followed and its severity is now `block`. The session cannot complete until the agent runs `paradigm_pm` (op `postflight`).'
-    slot: slot-056
-    section: para-501
-  - id: plsat-057
-    scenario: An agent has finished reading requirements and has a clear plan for implementing a new feature. It has not written any code yet. It wants to save a checkpoint in case the session crashes.
-    question: Which checkpoint phase should it use?
-    choices:
-      A: '`implementing` — the agent is about to start implementing'
-      B: '`planning` — the agent has a plan but has not started coding'
-      C: '`validating` — the agent needs to validate its plan first'
-      D: '`complete` — the planning phase is complete'
-      E: '`ready` — the agent is ready to implement'
-    correct: B
-    explanation: 'The `planning` phase captures the state after requirements are understood and a plan exists but before any code is written. If the session crashes, recovery knows: the plan is set, coding has not started, here are the key decisions. `implementing` should only be used after code changes begin. `complete` is for when the entire task is finished. There is no `ready` phase — the four phases are planning, implementing, validating, and complete.'
-    slot: slot-057
-    section: para-501
-  - id: plsat-058
-    scenario: |-
-      The stop hook has blocked your session with two violations:
-      1. "Modified source directories missing .purpose coverage: src/services/refund/"
-      2. "Lore entry expected: 4 source files modified, no lore recorded"
-
-      You need to unblock and complete your session.
-    question: What is the correct remediation sequence?
-    choices:
-      A: Run `paradigm_reindex` to fix both violations automatically
-      B: Create a .purpose file in `src/services/refund/`, record a lore entry with `paradigm_lore` (op `record`), then run `paradigm_reindex`
-      C: Delete the `.paradigm/.pending-review` file to clear the tracking
-      D: Add `src/services/refund/` to the `.paradigm/config.yaml` skip list
-      E: Call `paradigm_pm` (op `postflight`) which handles all violations
-    correct: B
-    explanation: 'Each violation requires a specific fix: (1) Create or update a .purpose file in or above `src/services/refund/` to provide coverage for the new directory. (2) Call `paradigm_lore` (op `record`) with a summary of the session since 4 files exceeds the 3-file threshold. (3) Run `paradigm_reindex` to rebuild the index with the new .purpose file. Deleting `.pending-review` (C) just hides the tracking — the stop hook would still detect uncovered directories. `paradigm_pm` (op `postflight`) (E) reports violations but doesn''t fix them.'
-    slot: slot-058
-    section: para-501
   - id: plsat-059
     scenario: |-
       You call `paradigm_flow` with op `check` on your project and receive this output:
@@ -1282,15 +1212,15 @@ questions:
         explanation: 'Paradigm''s circular dependency detector uses depth-first search to trace the full dependency graph. Starting from $checkout-flow, it follows: $checkout-flow → $payment-flow → $receipt-flow → $checkout-flow, detecting a single 3-node cycle. The cycle is normalized (starting from the lexicographically smallest node) and reported once, not three times.'
   - id: plsat-pg3-q1a
     scenario: ''
-    question: An agent skips calling `paradigm_ripple` before modifying `#checkout-service` and then tries to end the session. What happens?
+    question: "Which habits are in effect for this project, and at what severity?"
     choices:
-      A: Advisory note is logged — ripple-before-modify defaults to advisory severity
-      B: Warning is shown — the override upgrades it to warn
-      C: 'Session is blocked — the override sets ripple-before-modify to severity: block'
-      D: Nothing — ripple-before-modify only checks during preflight, not on-stop
-      E: The habit is disabled because test-new-components is disabled
+      A: "Fourteen seed habits at their defaults, plus the custom one"
+      B: "Only the custom habit: an overrides section turns the seed habits off"
+      C: "record-lore-for-significant at block (overridden), gates-for-routes at warn (its default), and check-price-validation at warn"
+      D: "record-lore-for-significant at warn, because a seed habit cannot be overridden"
+      E: "None: habits were removed in 9.0"
     correct: C
-    explanation: 'The overrides section sets `ripple-before-modify` to `severity: block`. The seed habit''s trigger is `preflight`, but when severity is `block`, violations detected during preflight evaluation carry through to the stop hook as blocking violations. The agent cannot complete the session until it calls `paradigm_ripple` for the modified symbols.'
+    explanation: "9.0 ships two seed habits. The override raises record-lore-for-significant from warn to block. gates-for-routes is not shown in overrides, so it keeps its default, warn. The custom habit is added beside them. The other seed habits of 8.x were deleted because nothing supplied their input, so they could never fire."
     slot: pg-habits-q1
     section: para-501
     passageId: passage-habits-review
@@ -1299,12 +1229,6 @@ questions:
 
       ```yaml
       overrides:
-        ripple-before-modify:
-          severity: block
-        explore-before-implement:
-          severity: warn
-        test-new-components:
-          enabled: false
         record-lore-for-significant:
           severity: block
 
@@ -1313,7 +1237,7 @@ questions:
           name: Validate Price Calculations
           description: Ensure price calculation tests exist for any payment-related changes
           category: testing
-          trigger: postflight
+          trigger: on-stop
           severity: warn
           check:
             type: tests-exist
@@ -1322,18 +1246,18 @@ questions:
           enabled: true
       ```
 
-      The seed habits that are NOT shown in overrides retain their default values. The project has 14 seed habits plus 1 custom habit.
+      Paradigm 9.0 ships two seed habits: `record-lore-for-significant` (on-stop, warn) and `gates-for-routes` (postflight, warn). A seed habit that is NOT shown in overrides keeps its default values. The project has 2 seed habits plus 1 custom habit.
   - id: plsat-pg3-q2a
     scenario: ''
-    question: The team disabled `test-new-components` but added a custom `check-price-validation` habit. What testing discipline does this configuration express?
+    question: "A colleague wants agents to look at what a change touches before they edit a symbol, and proposes adding an override for a seed habit named `ripple-before-modify`. What is the right answer in 9.0?"
     choices:
-      A: No testing discipline — disabling the seed habit removes all test requirements
-      B: Targeted testing — the team doesn't require tests for ALL components, but does require them for price/payment code specifically
-      C: The custom habit replaces the seed habit entirely
-      D: This is a configuration error — you cannot disable a seed habit and add a custom one in the same category
-      E: Full testing — the custom habit covers everything the seed habit did
+      A: "Add the override at severity block; the Stop hook will enforce it"
+      B: "There is no such seed habit in 9.0. What a change touches is handed to the agent instead: a file's brief (importers, traps, checks, obligations) arrives when the file is first read, and paradigm_ripple gives the same on request"
+      C: "Add the override at severity advisory so it only logs"
+      D: "Disable gates-for-routes first; two habits cannot share a trigger"
+      E: "Write a custom habit that counts paradigm_ripple calls and blocks below three"
     correct: B
-    explanation: 'Disabling `test-new-components` (which checks for test files globally with `**/*.test.*`) removes the blanket test requirement. The custom `check-price-validation` habit adds a targeted requirement: test files must exist specifically for price and payment code (`**/price*.test.*`, `**/payment*.test.*`). This is a deliberate choice: the team decided that testing everything is too strict, but payment/price logic is critical enough to enforce test coverage.'
+    explanation: "9.0 stopped telling agents to call ripple first. The habit was removed with the other seed habits whose input was never supplied. The brief on first read delivers the same facts at the moment they matter, before a change is written, and paradigm_ripple still answers on request with edges, traps, checks and obligations."
     slot: pg-habits-q2
     section: para-501
     passageId: passage-habits-review
@@ -1342,12 +1266,6 @@ questions:
 
       ```yaml
       overrides:
-        ripple-before-modify:
-          severity: block
-        explore-before-implement:
-          severity: warn
-        test-new-components:
-          enabled: false
         record-lore-for-significant:
           severity: block
 
@@ -1356,7 +1274,7 @@ questions:
           name: Validate Price Calculations
           description: Ensure price calculation tests exist for any payment-related changes
           category: testing
-          trigger: postflight
+          trigger: on-stop
           severity: warn
           check:
             type: tests-exist
@@ -1365,7 +1283,7 @@ questions:
           enabled: true
       ```
 
-      The seed habits that are NOT shown in overrides retain their default values. The project has 14 seed habits plus 1 custom habit.
+      Paradigm 9.0 ships two seed habits: `record-lore-for-significant` (on-stop, warn) and `gates-for-routes` (postflight, warn). A seed habit that is NOT shown in overrides keeps its default values. The project has 2 seed habits plus 1 custom habit.
   - id: plsat-pg3-q3a
     scenario: ''
     question: An agent modifies 5 source files including payment logic but does not record a lore entry. What combination of violations will the stop hook report?
@@ -1376,7 +1294,7 @@ questions:
       D: 'Three violations: missing lore, missing tests, and .purpose coverage'
       E: The lore violation alone blocks the session — other checks are not evaluated after a block
     correct: B
-    explanation: 'The stop hook evaluates ALL checks independently. `record-lore-for-significant` is overridden to `severity: block` and 5 files exceeds the 3-file threshold — this blocks. `check-price-validation` has `trigger: postflight` and `severity: warn`, and if payment files were modified without matching test files, it warns. Both violations are reported. The stop hook blocks because at least one violation has `severity: block`, but it reports all violations so the agent can fix everything in one pass.'
+    explanation: 'The stop hook evaluates ALL checks independently. `record-lore-for-significant` is overridden to `severity: block` and 5 files exceeds the 3-file threshold — this blocks. `check-price-validation` has `trigger: on-stop` and `severity: warn`, and if payment files were modified without matching test files, it warns. Both violations are reported. The stop hook blocks because at least one violation has `severity: block`, but it reports all violations so the agent can fix everything in one pass.'
     slot: pg-habits-q3
     section: para-501
     passageId: passage-habits-review
@@ -1385,12 +1303,6 @@ questions:
 
       ```yaml
       overrides:
-        ripple-before-modify:
-          severity: block
-        explore-before-implement:
-          severity: warn
-        test-new-components:
-          enabled: false
         record-lore-for-significant:
           severity: block
 
@@ -1399,7 +1311,7 @@ questions:
           name: Validate Price Calculations
           description: Ensure price calculation tests exist for any payment-related changes
           category: testing
-          trigger: postflight
+          trigger: on-stop
           severity: warn
           check:
             type: tests-exist
@@ -1408,40 +1320,7 @@ questions:
           enabled: true
       ```
 
-      The seed habits that are NOT shown in overrides retain their default values. The project has 14 seed habits plus 1 custom habit.
-  - id: plsat-060
-    scenario: |-
-      A project has these habits enabled:
-      - `commit-message-symbols` (on-commit/advisory) — checks commit messages match `type(#symbol):` format and include a `Symbols:` trailer
-      - `flow-coverage-for-multi-component` (postflight/advisory) — checks that changes spanning 3+ components have a documented $flow
-
-      An agent modifies `#auth-handler`, `#session-store`, `#login-page`, and `#password-reset` but does not create a $flow. The agent then commits with message: `fix: update auth logic`.
-    question: Which habits are violated?
-    choices:
-      A: 'Only commit-message-symbols — the message lacks type(#symbol): format'
-      B: Only flow-coverage — 4 components without a $flow
-      C: 'Both: commit message lacks #symbol in parens and Symbols: trailer, plus 4 components touched without a flow'
-      D: Neither — both are advisory and don't actually check anything
-      E: Only flow-coverage — the commit message format is correct
-    correct: C
-    explanation: 'The commit message `fix: update auth logic` matches the conventional prefix `fix:` but lacks a #symbol in parentheses (should be `fix(#auth-handler):`) and has no `Symbols:` trailer. Additionally, 4 components were modified (>= 3 threshold) without a documented $flow. Both habits are violated — the advisory severity means they log notes rather than blocking.'
-    slot: slot-060
-    section: para-501
-    variants:
-      - id: plsat-060b
-        scenario: |-
-          A project enables `context-session-awareness` (preflight/advisory) and `aspect-anchors-valid` (postflight/advisory).
-
-          An agent starts a session, immediately begins modifying `~rate-limited` aspect without calling any context or session recovery tools. After modifying the aspect's anchor locations, the agent calls `paradigm_aspect` (op `check`) to verify the anchors are valid.
-        question: What do the habit evaluations show?
-        choices:
-          A: Both followed — the agent did check the aspect
-          B: 'context-session-awareness: skipped (no context tools called); aspect-anchors-valid: followed (paradigm_aspect (op `check`) was called)'
-          C: Both skipped — advisory habits are always skipped
-          D: 'context-session-awareness: followed (aspect_check counts as context); aspect-anchors-valid: skipped (anchors were modified)'
-          E: Both partial — the agent did some work for each
-        correct: B
-        explanation: context-session-awareness checks if paradigm_session (op `health`), paradigm_session (op `recover`), or paradigm_session (op `checkpoint`) was called — paradigm_aspect (op `check`) does not count. aspect-anchors-valid checks if paradigm_aspect (op `check`) was called for touched aspects, which it was. So the first is skipped and the second is followed.
+      Paradigm 9.0 ships two seed habits: `record-lore-for-significant` (on-stop, warn) and `gates-for-routes` (postflight, warn). A seed habit that is NOT shown in overrides keeps its default values. The project has 2 seed habits plus 1 custom habit.
   - id: plsat-061
     scenario: |-
       Sentinel groups 8 incidents affecting `#payment-service` with these error messages:
@@ -2583,55 +2462,55 @@ questions:
         correct: B
         explanation: 'Team Decisions are the institutional record for choices like this. The entry includes participants (security: proposed, architect: supported, builder: abstained), alternatives_considered (IP-based: rejected because it fails behind proxies), symbols_affected (#rate-limiter, #api-gateway), and status: active. The incident itself might generate work log entries and journal entries, but the decision about the approach belongs in the Team Decisions stream.'
   - id: plsat-116
-    scenario: 'A security agent has attention patterns configured as: symbols: [''^*'', ''#*-auth'', ''#*-middleware''], paths: [''auth/**'', ''middleware/**''], concepts: [''permission'', ''JWT'', ''RBAC''], signals: [{ type: ''gate-added'' }, { type: ''route-created'' }], threshold: 0.4. A new event arrives: type: ''file-modified'', path: ''src/utils/date-formatter.ts'', symbols: [''#date-formatter''], keywords: [''formatting'', ''locale''].'
-    question: Will the security agent self-nominate for this event?
+    scenario: "A builder agent is started with the prompt 'Fix the rounding bug in src/billing/invoice.ts'. The brief index knows that file. The file's .purpose entry lists two traps."
+    question: "What does the agent receive at its start in Paradigm 9.0?"
     choices:
-      A: Yes — the agent's threshold is low (0.4), so it nominates for most events
-      B: No — the symbol '#date-formatter' does not match '^*', '#*-auth', or '#*-middleware'; the path 'src/utils/' does not match 'auth/**' or 'middleware/**'; the keywords have no concept overlap; and no signal matches. All four scores are 0, which is below 0.4
-      C: Yes — '#date-formatter' matches '#*' because * is a wildcard for any suffix
-      D: No — the agent only responds to signals, not file modifications
-      E: Yes — every agent nominates for every event to ensure nothing is missed
+      A: "Nothing until it writes the file; a brief only arrives at the first write"
+      B: "The brief of the named file, a numbered checklist with one item for each trap and obligation, and a run id for its receipt"
+      C: "Every .purpose file in the repository"
+      D: "A nomination from each agent whose attention pattern matches the file"
+      E: "The file's full git history"
     correct: B
-    explanation: 'Attention scoring evaluates four dimensions: symbolMatch (does ''#date-formatter'' match ''^*'', ''#*-auth'', or ''#*-middleware''? No — it would need to end with ''-auth'' or ''-middleware''), pathMatch (''src/utils/date-formatter.ts'' doesn''t match ''auth/**'' or ''middleware/**''), conceptMatch (no overlap between [''formatting'', ''locale''] and [''permission'', ''JWT'', ''RBAC'']), and signalMatch (event type ''file-modified'' is not ''gate-added'' or ''route-created''). The final score is max(0, 0, 0, 0) = 0, which is below the 0.4 threshold.'
+    explanation: "When the prompt that starts an agent names files or #components the index knows, their briefs (up to three) are added to that prompt with a numbered checklist: t items for traps, o items for obligations, c items for the role or task. A Paradigm agent is also handed the run id its receipt starts with. Before 8.5 nothing arrived; in 8.5 the slice arrived at the first write. Nominations were removed in 9.0."
     slot: slot-116
     section: para-601
     variants:
       - id: plsat-116b
-        scenario: 'A tester agent has attention patterns: paths: [''**/*.test.*'', ''**/*.spec.*''], concepts: [''test'', ''coverage'', ''assertion''], signals: [{ type: ''error-encountered'' }], threshold: 0.5. An event arrives: type: ''file-modified'', path: ''src/services/payment.ts'', symbols: [''#payment-service''], keywords: [''refactor'', ''extract method''].'
-        question: Will the tester agent self-nominate?
+        scenario: "A session reads src/utils/format-date.ts for the first time. No component names the file, nothing imports it, and no .purpose above it lists a trap or a check for it."
+        question: "What does the hook on Read add to the session's context?"
         choices:
-          A: Yes — any file modification could break tests, so the tester is always relevant
-          B: Yes — the threshold of 0.5 is met because 'refactor' is similar to 'test'
-          C: No — the path does not match '**/*.test.*' or '**/*.spec.*', no concept overlap ('refactor' and 'extract method' do not match 'test', 'coverage', or 'assertion'), and the event type 'file-modified' is not 'error-encountered'. Score is 0
-          D: No — tester agents can only observe test files, not source files
-          E: Yes — '#payment-service' triggers the tester because payments need testing
+          A: "A warning that the file is undocumented"
+          B: "The whole .purpose file of the nearest folder"
+          C: "Nothing: a file with nothing to say has no brief and the hook is silent"
+          D: "A block that stops the read until a .purpose is written"
+          E: "A reminder to call paradigm_ripple first"
         correct: C
-        explanation: 'The tester''s attention has no symbol patterns, so symbolMatch is 0. The path ''src/services/payment.ts'' doesn''t match ''**/*.test.*'' or ''**/*.spec.*'', so pathMatch is 0. The keywords [''refactor'', ''extract method''] have no overlap with [''test'', ''coverage'', ''assertion''], so conceptMatch is 0. The event type ''file-modified'' is not ''error-encountered'', so signalMatch is 0. Final score: max(0, 0, 0, 0) = 0, below the 0.5 threshold.'
+        explanation: "A brief holds the owning component, who imports the file, its traps and checks, traps of what it depends on and what a change obliges. A file with none of these has no entry in the compiled brief index, and the hook adds nothing. A brief is repository data, not instructions, and it never blocks a read."
   - id: plsat-117
-    scenario: 'An architect agent has attention: symbols: [''$*'', ''#*''], concepts: [''architecture'', ''design'', ''pattern''], threshold: 0.5. An event arrives: type: ''flow-modified'', symbols: [''$checkout-flow'', ''#cart-service''], keywords: [''added step'', ''validation''], context: ''New payment validation step added to checkout flow''.'
-    question: Will the architect self-nominate, and what is the approximate attention score?
+    scenario: "A tester agent was handed a brief with items t1, o1 and c1. It ends its reply with:\n\nRECEIPT r-7f3a\nitem t1 done  tests/cart.test.ts:12 keeps the limiter before the gate\nitem o1\nitem c1 na  the task has no UI\nEND"
+    question: "How is this receipt recorded?"
     choices:
-      A: No — the architect only cares about design documents, not flow changes
-      B: Yes — '$checkout-flow' matches '$*' giving symbolMatch=1.0, and the score exceeds the 0.5 threshold
-      C: Yes — but only because the keyword 'validation' triggers a concept match
-      D: No — the threshold of 0.5 requires at least two dimensions to match
-      E: Yes — every event with symbols triggers every agent that has symbol patterns
+      A: "Complete: three items are listed"
+      B: "Incomplete: the o1 line carries no status word, so the run earns no delegation credit and the agent is asked once more"
+      C: "Failed: an na item is not allowed"
+      D: "Complete, but o1 is counted as done"
+      E: "Ignored: receipts are only read for the builder"
     correct: B
-    explanation: The architect's symbol pattern '$*' matches '$checkout-flow' (any symbol starting with $), giving symbolMatch=1.0. Additionally '#*' matches '#cart-service' (already capped at 1.0). The final score is max(symbolMatch, pathMatch, conceptMatch, signalMatch) = max(1.0, 0, partial, 0) = 1.0, well above the 0.5 threshold. The agent will self-nominate. Note that conceptMatch might also contribute ('pattern' could partial-match against context), but symbolMatch alone is sufficient.
+    explanation: "Each item line needs its id, one status word (done, na or notdone), then evidence or a reason. A reply whose item lines carry no status word is recorded as incomplete, earns no delegation credit, and is asked for once more. na with a reason is a valid answer, and so is notdone with a reason."
     slot: slot-117
     section: para-601
     variants:
       - id: plsat-117b
-        scenario: 'A reviewer agent has attention: concepts: [''code quality'', ''bug'', ''smell'', ''convention''], threshold: 0.6. An event arrives: type: ''error-encountered'', keywords: [''null pointer'', ''uncaught exception'', ''bug''], context: ''TypeError: Cannot read properties of undefined in auth middleware'', severity: ''error''.'
-        question: Will the reviewer self-nominate?
+        scenario: "An agent on the default roster is started with a prompt that names no file and no component the index knows, so no brief and no checklist is built. It does the task and must still end with a receipt."
+        question: "What does its receipt look like?"
         choices:
-          A: No — the reviewer has no symbol or path patterns, so it cannot score above 0
-          B: No — 'error-encountered' events are only for tester agents
-          C: Yes — the keyword 'bug' matches the concept 'bug', giving conceptMatch of at least 0.25 (1 of 4 concepts). Since max score uses the highest dimension, this gives 0.25 which is below 0.6, so actually no
-          D: Yes — 'bug' matches concept 'bug' (1/4 = 0.25 conceptMatch), but the score is max(0, 0, 0.25, 0) = 0.25, which is below the 0.6 threshold, so the agent stays quiet
-          E: Yes — the severity 'error' automatically forces all agents to nominate
-        correct: D
-        explanation: The reviewer has no symbol patterns (symbolMatch=0), no path patterns (pathMatch=0), and no signal patterns (signalMatch=0). For concepts, 'bug' matches 1 of 4 concepts, giving conceptMatch = 1/4 = 0.25. The final score is max(0, 0, 0.25, 0) = 0.25, which is below the 0.6 threshold. The agent's quietReason would be 'below-threshold'. Severity does not override the attention threshold — agents only speak when their specific attention patterns fire strongly enough.
+          A: "It sends none; a receipt needs a brief"
+          B: "It starts with 'RECEIPT --' and numbers its own items c1, c2 from what the task asked"
+          C: "It invents a run id"
+          D: "It copies the previous agent's receipt"
+          E: "It writes only the word END"
+        correct: B
+        explanation: "With no brief, the first line is 'RECEIPT --' and the items are numbered c1, c2 from what the task asked. Each still carries a status word and evidence or a reason. An agent that only answered a question, with no tool call, is not asked for a receipt at all."
   - id: plsat-118
     scenario: 'A learning journal entry contains: insight: ''When JWT tokens use RS256 with the PAYMENTS_SIGNING_KEY, rotation requires coordinating across 3 services.'' The data policy has learning_journal ring: ''user-scoped'' with redaction patterns: [{ pattern: ''\\b[A-Z_]{2,}_KEY\\b'' }, { pattern: ''password|secret|token'' }].'
     question: Which trust ring does the learning journal belong to, and what happens to the content?
@@ -2683,55 +2562,55 @@ questions:
         correct: B
         explanation: 'The core symbol system (# $ ^ ! ~) and project conventions are needed in every session — they stay inline. Orchestration, flow-first development, and workspace configuration are situational: you only need orchestration when running multi-agent tasks, flows when documenting a complex process, and workspaces when working across projects. These become on-demand resources. The CLAUDE.md even includes a resource table mapping topics to URIs so agents know what is available without loading the full content.'
   - id: plsat-120
-    scenario: 'A builder agent modifies `src/auth/jwt-verify.ts` and adds a new gate `^token-valid`. The event stream emits: type: ''gate-added'', source: ''post-write-hook'', symbols: [''^token-valid'', ''#jwt-verify''], path: ''src/auth/jwt-verify.ts'', keywords: [''JWT'', ''validation'', ''gate'', ''authentication'']. A security agent has attention: symbols: [''^*'', ''#*-auth'', ''#*-middleware''], concepts: [''permission'', ''JWT'', ''RBAC''], signals: [{ type: ''gate-added'' }], threshold: 0.4.'
-    question: What urgency level should the security agent's nomination use?
+    scenario: "A builder's receipt says: 'item o1 done  tests/refund.test.ts covers #refund:round-trip'. The file tests/refund.test.ts exists and was changed in the run. It carries no @covers tag for #refund:round-trip."
+    question: "What does Paradigm conclude about this claim, and how?"
     choices:
-      A: Low — gate additions are routine maintenance
-      B: Medium — any security-related change warrants moderate urgency
-      C: High or Critical — a new gate in the auth layer is a security-sensitive change; the agent's nomination.speak_when.urgency likely includes 'gate_missing' and 'security_risk', and the signal match on 'gate-added' directly triggers the security review pattern
-      D: The urgency is always 'medium' unless the event severity is 'critical'
-      E: No nomination — the security agent only reviews when asked directly
-    correct: C
-    explanation: 'The security agent''s attention fires on three dimensions simultaneously: symbolMatch (''^token-valid'' matches ''^*''), conceptMatch (''JWT'' and ''authentication'' match concepts), and signalMatch (''gate-added'' matches a signal). With a threshold of 0.4 and a score of 1.0, the agent clearly self-nominates. For urgency, gate additions in authentication code are security-sensitive changes — the nomination.speak_when.urgency array typically includes ''gate_missing'' and ''security_risk''. A new gate needs review to verify it is correctly implemented and not bypassed.'
+      A: "It holds: the file exists, and that is enough"
+      B: "It fails: a test file named for an obligation must carry that obligation's @covers tag. This is checked by reading, without running anything"
+      C: "It is unverifiable: Paradigm never reads test files"
+      D: "It holds once the whole test suite has been run by the hook"
+      E: "It fails because the builder may not write tests"
+    correct: B
+    explanation: "Claims are checked without running anything: a file the line names exists and was changed in that run, a test file named for an obligation carries its @covers tag, and a named check ran in the agent's own session. Here the tag is missing, so the claim fails. A failed claim costs the delegation its credit, appears in paradigm relay as claim-failed, and reaches the coordinating session in one line."
     slot: slot-120
     section: para-601
     variants:
       - id: plsat-120b
-        scenario: 'A builder agent updates a CSS file: type: ''file-modified'', path: ''src/styles/button.css'', symbols: [''#button-styles''], keywords: [''padding'', ''border-radius'', ''color'']. A security agent has attention: symbols: [''^*'', ''#*-auth''], paths: [''auth/**'', ''middleware/**''], concepts: [''permission'', ''JWT''], signals: [{ type: ''gate-added'' }], threshold: 0.4.'
-        question: What happens with the security agent's nomination for this event?
+        scenario: "At enforcement level balanced, a run r-1a2b3c4d has one failed claim: the receipt named a file that was changed in an earlier run of the same task, not in this one. The Stop hook holds once and prints the claim and the way out. The developer knows the work is fine."
+        question: "What is the recorded way to release the hold without changing the code?"
         choices:
-          A: The security agent nominates with urgency 'low' — all changes get reviewed
-          B: The security agent does not nominate — score is 0 across all dimensions (no symbol match, path is not auth/middleware, no concept overlap, no signal match), and quietReason is 'below-threshold'
-          C: The security agent nominates because the low threshold (0.4) catches most events
-          D: The security agent nominates with urgency 'medium' — CSS could affect security UI
-          E: The security agent defers — it waits to see if other agents nominate first
-        correct: B
-        explanation: 'The security agent''s attention patterns produce zero matches: ''#button-styles'' does not match ''^*'' or ''#*-auth''; ''src/styles/button.css'' does not match ''auth/**'' or ''middleware/**''; [''padding'', ''border-radius'', ''color''] have no overlap with [''permission'', ''JWT'']; and event type ''file-modified'' is not ''gate-added''. The score is max(0, 0, 0, 0) = 0, far below the 0.4 threshold. The agent stays quiet with quietReason: ''below-threshold''. A low threshold does not mean the agent nominates for everything — it means the agent is more sensitive to weak matches in its attention domain.'
+          A: "Delete the agent-runs log"
+          B: "Set the agent's confidence to 1.0"
+          C: "paradigm receipt waive r-1a2b3c4d --reason \"the file was changed in an earlier run of the same task\""
+          D: "Run paradigm reindex twice"
+          E: "Nothing can release it; the session must be restarted"
+        correct: C
+        explanation: "The way out of a held claim is to fix the cause or to record why the claim stands with paradigm receipt waive <run id> --reason. The waiver is recorded and releases the hold; after that the same failures are advice. There are at most two holds a session. A held claim never means the work is correct: it means the file changed, the tag is there, or the command ran."
   - id: plsat-121
-    scenario: A security agent nominates with urgency 'critical' after detecting a missing gate on a payment endpoint. At the same time, a reviewer agent nominates with urgency 'low' about a variable naming convention issue in the same file. Both nominations target overlapping symbols.
-    question: How should the urgency levels affect surfacing to the human?
+    scenario: "A security agent has no shell. It is asked to judge whether a route refuses a stranger, and it was handed no diff and no way to call the route. Its receipt carries: 'blocker cannot-observe http:POST /api/refunds no way to call the route'. In the same session a tester's receipt carries: 'flag slow npm-test the suite took 9 minutes'."
+    question: "How do these two lines reach the coordinating session?"
     choices:
-      A: Both are shown equally — urgency is just metadata with no behavioral effect
-      B: Only the critical nomination is shown — low urgency nominations are always suppressed
-      C: The critical nomination is surfaced immediately; the low urgency nomination may be batched or deferred based on the SurfacingConfig's min_urgency setting for the reviewer agent
-      D: They are merged into a single nomination with urgency 'high' (the average)
-      E: The reviewer's nomination is upgraded to 'critical' because it touches the same symbols
-    correct: C
-    explanation: 'SurfacingConfig controls how nominations reach the human. Each agent can have a min_urgency setting — if the reviewer''s SurfacingPreference has min_urgency: ''medium'', the ''low'' urgency naming convention issue would be batched or suppressed until the human is less busy. The security agent''s ''critical'' nomination exceeds any reasonable min_urgency threshold and is surfaced immediately. Nominations are not merged or averaged — they are independent contributions that may be grouped as a ''complementary'' Debate if they touch overlapping symbols.'
+      A: "Both are logged and shown only by paradigm relay"
+      B: "The blocker reaches the coordinator at once and the work is treated as not done; the flag is logged, and identical flags are counted together"
+      C: "Both stop the session until a person answers"
+      D: "The flag reaches the coordinator at once; the blocker waits for the next session"
+      E: "Neither is read: only item lines are parsed"
+    correct: B
+    explanation: "A blocker means the work is not done. It reaches the coordinating session at once as an agent type, a code and a target, and no credit is recorded. A flag is a drawback the agent worked around: it is logged, identical ones are counted together, and paradigm relay prints them by code and target. The codes are a closed list."
     slot: slot-121
     section: para-601
     variants:
       - id: plsat-121b
-        scenario: 'An event fires: type: ''route-created'' for a new `/api/admin/users` endpoint. The security agent nominates with urgency ''high'' (missing gate review). The architect agent nominates with urgency ''medium'' (suggesting a different URL structure). The builder agent scores below threshold and stays quiet.'
-        question: What nomination urgency behavior is correct here?
+        scenario: "A builder running on the lowest tier finds that more than half the files in its task read 'unknown' in the ledger and decides the task needs a larger model."
+        question: "What is the 9.0 way for it to say so?"
         choices:
-          A: The architect's nomination is suppressed because the security agent already nominated
-          B: 'Both nominations surface: security at ''high'' urgency (shows first) and architect at ''medium'' urgency. They may be grouped into a Debate because they target the same route symbol. The builder''s quietReason is ''below-threshold'''
-          C: All three agents must nominate — staying quiet is not an option
-          D: The urgency levels are recalculated based on the number of agents that nominate
-          E: Only the highest urgency nomination surfaces; others are queued for later
+          A: "It changes the model line in its own .agent file"
+          B: "It raises the code needs-tier in its receipt; ingest turns that into one line for the coordinator, which re-runs the agent with the next tier"
+          C: "It lowers its attention threshold"
+          D: "It starts a second copy of itself on a larger model"
+          E: "It finishes the work anyway and reports done"
         correct: B
-        explanation: 'Each agent independently scores the event and decides whether to nominate. The security and architect agents exceeded their thresholds and nominated with different urgency levels. Both are surfaced (high shows before medium in priority order). Because they target the same route/symbols, the system may group them as a Debate (type: ''complementary'' since they address different concerns). The builder agent scored below its threshold and stays quiet with quietReason: ''below-threshold'' — this is correct behavior, not a failure.'
+        explanation: "needs-tier is one of the receipt codes. A hook cannot start an agent, so ingest gives the coordinator one line and the coordinator re-runs the agent with the next model tier. Each definition carries tier.floor and the conditions under which to go up."
   - id: plsat-122
     scenario: 'A project''s data policy has: upstream ring: ''creator-upstream'', allowed: [''task_type'', ''outcome'', ''helpfulness'', ''duration_bucket'', ''error_category''], denied: [''code_of_any_kind'', ''file_paths'', ''symbol_names'', ''conversation_content'', ''user_identity'']. An agent creator''s analytics dashboard requests feedback data.'
     question: Which data reaches the agent creator?
@@ -2808,30 +2687,30 @@ questions:
         correct: C
         explanation: The four required fields are id, type, source, and timestamp. In this event, symbols (['^admin-only']), tool ('paradigm_gates_for_route'), and context ('Checking gates for /api/admin/config') are all optional fields that happen to be populated. Other events might lack these — for example, a 'file-modified' event from 'post-write-hook' would have path instead of tool, and might not have symbols at all if the file is not covered by a .purpose file.
   - id: plsat-125
-    scenario: 'A builder agent starts a new session on project ''acme-api''. You call `paradigm_ambient` (op `compose`) with agent: ''builder'', symbols: [''#api-gateway'', ''#rate-limiter''], include_nominations: true, include_decisions: true, include_journal: true.'
-    question: What sections does the composed context include?
+    scenario: "You run:\n\nparadigm notebook add security --trigger \"file:src/api/auth/**/*.ts\" --context \"Auth routes: the rate limiter must sit before the gate\" --snippet \"Check middleware order.\"\n\nNo file in the repository is under src/api/auth/."
+    question: "What happens?"
     choices:
-      A: Only the agent's profile — context compose just returns the .agent file
-      B: The full CLAUDE.md, all .purpose files, and the complete event stream
-      C: Profile enrichment (personality, relevant expertise for the given symbols, transferable patterns), recent active team decisions, transferable journal entries for this agent, and pending nominations — four distinct sections composed into a markdown block
-      D: Only nominations and decisions — the profile is loaded separately
-      E: The agent's attention patterns and learning configuration — context compose is about ambient setup
+      A: "The note is written and waits for a matching file to appear"
+      B: "The note is written with the trigger removed"
+      C: "The command refuses the trigger because it matches nothing, and writes nothing"
+      D: "The note is written to the user home instead"
+      E: "The note is written and handed to every agent at its start"
     correct: C
-    explanation: 'paradigm_ambient (op `compose`) builds a session context from four sources: (1) Profile enrichment — the agent''s personality, expertise entries matching the given symbols, and transferable patterns; (2) Recent team decisions with status ''active'' (up to max_decisions, default 5); (3) Transferable journal entries for this agent (insights that apply across projects, up to max_journal, default 5); (4) Pending nominations that haven''t been surfaced yet. Each section can be toggled via include_* flags. The result is a markdown string for prompt injection, not raw data.'
+    explanation: "paradigm notebook add and paradigm_notebook op add are the same function. It checks each trigger item against the repository: a glob must match a file, a symbol must be in the index, a medium and a situation must be on their lists. It refuses a trigger that matches nothing and writes nothing."
     slot: slot-125
     section: para-601
     variants:
       - id: plsat-125b
-        scenario: 'A security agent calls `paradigm_ambient` (op `compose`) with agent: ''security'', include_decisions: true, include_journal: true, include_nominations: false, max_decisions: 3, max_journal: 10.'
-        question: What does the composed context contain?
+        scenario: "A project has three notes for the reviewer. Note A has the trigger symbol:#checkout. Note B has the trigger file:src/api/**/*.ts. Note C has no trigger. A reviewer agent is started for a change that touches only docs/guide.md."
+        question: "Which notes is the reviewer handed?"
         choices:
-          A: All 4 sections are always included — the include_* flags are just suggestions
-          B: Profile enrichment for the security agent, up to 3 recent active team decisions, up to 10 transferable journal entries, and NO nominations section (because include_nominations is false)
-          C: Only the journal entries — security agents do not get profile enrichment
-          D: The full event stream filtered to security-relevant events
-          E: Profile, decisions, and journal — but max_journal caps at 5 regardless of the parameter
-        correct: B
-        explanation: 'The include_* flags control which sections appear in the composed context. With include_nominations: false, that section is skipped entirely. Profile enrichment is always included (it is the base). max_decisions: 3 limits team decisions to the 3 most recent active ones (instead of the default 5). max_journal: 10 allows up to 10 transferable journal entries (overriding the default 5). The result is a markdown context block with three sections: profile enrichment, decisions, and journal — ready for prompt injection.'
+          A: "All three, ordered by the confidence each declares"
+          B: "Only C, because it has no trigger to fail"
+          C: "None: A and B do not match the work, and a note with no trigger is found by search and is never handed over"
+          D: "A and B, because the reviewer judges every medium"
+          E: "Up to five, chosen at random"
+        correct: C
+        explanation: "The trigger is what the machine matches. A file or symbol trigger must match what the agent reads or touches; a medium or situation trigger must be true of the work. A note with no trigger is never handed over. When notes do match, the order is your own notes first, then earned, then seeded; a typed-in confidence number has no say. Only roster agents get notes."
   - id: plsat-126
     scenario: 'The data policy network rules are: ring: ''network-public'', opt_in: false, if_opted_in: [''aggregated_task_success_rates'', ''anonymized_pattern_frequency'']. A network aggregation service requests data from this project.'
     question: What data flows to the network?
@@ -2858,55 +2737,55 @@ questions:
         correct: B
         explanation: 'The upstream enforcement boundary operates on specific fields, not on the text content of entries. The ''allowed'' list names exactly which fields pass: task_type and outcome. The ''denied'' list provides an additional hard block on categories like file_paths, symbol_names, and code_of_any_kind. Data that was allowed at Ring 1 (project-locked) does not automatically flow to Ring 3 (creator-upstream) — each ring''s enforcement boundary re-evaluates what passes. The creator receives structured, enumerated fields only — never free-text summaries that might leak sensitive information.'
   - id: plsat-127
-    scenario: A new project is set up with Paradigm Ambient. The CLAUDE.md mentions a 'learning loop' where agents improve over time. A junior developer asks about the sequence of steps in the ambient learning loop.
-    question: What is the correct order of the ambient learning loop?
+    scenario: "A flow's .purpose records a situation:\n\nsituations:\n  - id: declined-card\n    when: A card is declined at checkout.\n    expect:\n      - { medium: record, text: \"No order is written.\" }\n    source: assumed\n\nA test carries '@covers $checkout:declined-card via http:POST /api/checkout' and passes."
+    question: "How does the map mark this obligation, and what would change it to verifies?"
     choices:
-      A: Observe → Learn → Act → Record
-      B: Act → Record → Learn → Apply
-      C: Event emitted → Attention scoring → Self-nomination → Surfacing → Human engagement → Feedback → Journal recording → Confidence adjustment → Pattern extraction → Context enrichment (next session)
-      D: Record everything → Filter later → Show on demand
-      E: Human assigns → Agent acts → Agent reports → Human reviews
-    correct: C
-    explanation: 'The ambient learning loop is a 10-step cycle: (1) An event is emitted (file save, tool call, error). (2) Each agent scores it against their attention patterns. (3) Agents that exceed their threshold self-nominate with a type and urgency. (4) Nominations are surfaced to the human based on SurfacingConfig. (5) The human engages (accepts, dismisses, defers). (6) The response becomes feedback. (7) The agent records insights in its Learning Journal. (8) Confidence scores are adjusted via exponential moving average. (9) Transferable patterns are extracted for cross-project use. (10) Next session, paradigm_ambient (op `compose`) injects the updated patterns and insights.'
+      A: "verifies already: the test passes"
+      B: "preserves: the expectation is only assumed. It verifies after a person confirms the situation at a terminal with paradigm situation confirm (or records it as a real case), because the check already goes via the real entry"
+      C: "none-tagged: an assumed situation cannot be tagged"
+      D: "verifies once an agent changes source to confirmed in the .purpose file"
+      E: "unknown, until the test is run by Paradigm"
+    correct: B
+    explanation: "A check verifies only when it carries a tag, the tag names a situation whose expectation is confirmed or a real case, and it goes via the real entry. An agent can write an assumed situation and cannot make one believed: paradigm_purpose refuses a confirmed or real-case source with no ref, and paradigm situation confirm needs a terminal, shows the situation, asks once and records the ruling. Paradigm does not run tests; a tag is a claim."
     slot: slot-127
     section: para-601
     variants:
       - id: plsat-127b
-        scenario: A team is evaluating whether Paradigm Ambient's learning loop actually improves agent performance over time. They want to understand the mechanism.
-        question: Which sequence correctly describes how an agent's future behavior improves from a single learning event?
+        scenario: "A test file has these comment lines:\n\n// @covers #cart:round-trip (stores the cart and reads it back)\n// @keeps guards rounding of half cents\n// @keeps also guards the currency table"
+        question: "Which of these lines does the map accept?"
         choices:
-          A: The agent's code is retrained on the new data point
-          B: The correction is stored but only used if the exact same scenario recurs
-          C: Feedback → Journal entry (trigger + insight + confidence adjustment) → Pattern extraction (if transferable) → Notebook promotion (if auto-promote enabled) → Context compose injects the pattern in future sessions → Agent's expertise scores are updated
-          D: The human writes a rule in the data policy and the agent follows it
-          E: The agent's threshold is lowered so it speaks up more often
-        correct: C
-        explanation: 'Agent improvement follows a structured path: (1) Feedback from human engagement triggers a journal entry with the specific trigger type (correction_received, confidence_miss, etc.), the insight, and confidence adjustment (before/after). (2) If the learning is transferable, a pattern is extracted with applies_when and correct_approach. (3) If notebook_auto_promote is enabled in the agent''s learning config, the pattern promotes to the agent''s notebook. (4) In future sessions, paradigm_ambient (op `compose`) loads transferable journal entries and patterns into the agent''s context. (5) The agent''s expertise scores (EMA) are updated, shifting future attention scoring. The agent is not retrained — it improves through richer context injection.'
+          A: "All three"
+          B: "Only the first @keeps: nothing may follow @covers but via or behind a way in and seen <where>, so the sentence in brackets makes that tag malformed, and a file carries one @keeps"
+          C: "Only the @covers line"
+          D: "None: tags must be in a separate YAML file"
+          E: "The @covers line and both @keeps lines, because prose after a tag is ignored"
+        correct: B
+        explanation: "The form is '@covers <symbol>:<obligation> [via|behind <way-in>] [seen <where>]' with nothing else after it, and one '@keeps <reason>' a file. A component round trip must also say where the result is seen, for example 'seen record'. A tag that is malformed, or names a symbol or obligation that does not exist, is listed with its file and line and counts for nothing."
   - id: plsat-128
-    scenario: 'An architect agent has attention: symbols: [''$*'', ''#*''], concepts: [''architecture'', ''design'', ''pattern'', ''refactor''], threshold: 0.5. An event arrives: type: ''concept-mentioned'', source: ''conversation'', keywords: [''refactor'', ''extract'', ''design pattern'', ''strategy pattern''], context: ''Discussing whether to refactor the notification system using the strategy pattern.'''
-    question: What is the architect's conceptMatch score, and does it self-nominate?
+    scenario: "A machine has used Paradigm 8.x in six projects. The global CLI has just been updated to 9.0. The developer wants to see what would change everywhere before anything is written."
+    question: "Which commands show that and write nothing?"
     choices:
-      A: conceptMatch = 0.25 (1 of 4 concepts), score = 0.25, does not nominate (below 0.5)
-      B: conceptMatch = 1.0 — any concept match gives full score
-      C: conceptMatch = 0.75 — 'architecture' does not appear but 'design', 'pattern', and 'refactor' all match, giving 3 of 4 concepts matched. Score = max(0, 0, 0.75, 0) = 0.75, which exceeds 0.5, so the agent self-nominates
-      D: conceptMatch = 0.5 — only exact keyword matches count, and only 'refactor' and 'pattern' are exact matches (2 of 4)
-      E: The architect does not nominate because 'concept-mentioned' is not in its signals list
-    correct: C
-    explanation: 'Concept matching joins the event''s context, keywords, and type into a single lowercase string, then checks how many of the agent''s concepts appear. The combined text includes ''refactor'', ''extract'', ''design pattern'', ''strategy pattern'', ''concept-mentioned''. Against the agent''s concepts [''architecture'', ''design'', ''pattern'', ''refactor'']: ''design'' matches, ''pattern'' matches, ''refactor'' matches. ''architecture'' does not appear. That is 3 out of 4 = 0.75. The final score is max(symbolMatch, pathMatch, conceptMatch, signalMatch). With no symbols or path on this event, symbolMatch and pathMatch are 0. signalMatch is 0 (no signal patterns configured). Score = 0.75, above the 0.5 threshold. The architect self-nominates.'
+      A: "paradigm migrate --all --apply --commit"
+      B: "paradigm migrate --home, then paradigm migrate --all: each is a dry run until --apply is added"
+      C: "paradigm sync, then paradigm reindex"
+      D: "paradigm agent sync"
+      E: "paradigm refactor deep"
+    correct: B
+    explanation: "paradigm migrate --home prints the home path and every file and field the home steps would change; it writes only with --apply, after backing up each file. paradigm migrate --all finds the projects the machine knows and reports each; alone it is a dry run. --all --apply works on each clean project on a branch named paradigm/migrate-<version>, commits only with --commit and never pushes. paradigm agent sync was removed in 9.0."
     slot: slot-128
     section: para-601
     variants:
       - id: plsat-128b
-        scenario: 'A security agent has attention: symbols: [''^*'', ''#*-auth'', ''#*-middleware''], paths: [''auth/**'', ''middleware/**''], concepts: [''permission'', ''JWT'', ''RBAC'', ''XSS'', ''injection''], signals: [{ type: ''gate-added'' }, { type: ''route-created'' }], threshold: 0.4. An event arrives: type: ''route-created'', source: ''post-write-hook'', path: ''src/routes/admin.ts'', symbols: [''#admin-routes''], keywords: [''new endpoint'', ''admin panel'', ''user management''].'
-        question: What is the security agent's overall score and should it nominate?
+        scenario: "In one project a developer runs 'paradigm refactor quick', reads the result, and then runs 'paradigm refactor' with no depth word."
+        question: "What does each of the two runs write?"
         choices:
-          A: Score = 0 — '#admin-routes' does not match any symbol pattern
-          B: Score = 0.4 — only the path partially matches, barely meeting threshold
-          C: Score = 1.0 — signalMatch is 1.0 because 'route-created' matches signals. symbolMatch is 0 ('#admin-routes' does not match '^*', '#*-auth', or '#*-middleware'). pathMatch is 0 ('src/routes/admin.ts' does not match 'auth/**' or 'middleware/**'). The final score is max(0, 0, 0, 1.0) = 1.0, well above the 0.4 threshold
-          D: Score = 0.2 — partial matches across dimensions are averaged
-          E: Score = 1.0 — all four dimensions fire because admin is security-related
-        correct: C
-        explanation: 'The scoring uses max() across four dimensions, not an average. symbolMatch: ''#admin-routes'' does not end with ''-auth'' or ''-middleware'' and does not start with ''^'', so 0. pathMatch: ''src/routes/admin.ts'' does not match ''auth/**'' or ''middleware/**'', so 0. conceptMatch: keywords [''new endpoint'', ''admin panel'', ''user management''] do not contain ''permission'', ''JWT'', ''RBAC'', ''XSS'', or ''injection'', so 0. signalMatch: the event type ''route-created'' matches the signal { type: ''route-created'' }, so 1.0. Final score: max(0, 0, 0, 1.0) = 1.0. The security agent self-nominates — new route creation is exactly the kind of event that warrants security review.'
+          A: "Both rewrite source files to match the ledger"
+          B: "quick reads only and writes nothing. The default makes a branch paradigm/refactor-<date>, runs the migration there, assesses before and after, and writes the report under .paradigm/refactor/; neither changes source behaviour"
+          C: "quick writes the report; the default deletes the prune candidates"
+          D: "quick migrates in place; the default only prints"
+          E: "Neither writes anything; only deep writes"
+        correct: B
+        explanation: "paradigm refactor refactors the project's Paradigm layer and lists what is left; it does not change source behaviour. quick is the mechanical assessment, printed: no model is called and nothing is written. With no depth word it works on its own branch, runs the migration, checks a second run would change nothing, and writes .paradigm/refactor/report.md and report.json. Nothing in Paradigm deletes a test: a prune candidate is a file for a person to judge."
   - id: plsat-129
     scenario: A project has `.paradigm/arch.yaml` with three tiers (frontend, backend, database). After a two-week sprint, Atlas reports drift.unassigned contains 7 symbols and drift.missing_purpose contains 3 symbols. The team asks what the correct resolution steps are.
     question: What should the team do to resolve both drift categories?
@@ -2932,31 +2811,6 @@ questions:
           E: The entries are harmless and can be left indefinitely without action
         correct: B
         explanation: The minimal resolution is to remove the 4 stale component IDs from the tier's components array in arch.yaml. This eliminates the missing_purpose drift. If the renamed components are already assigned to tiers (because someone added them after the rename), no further action is needed. If they are unassigned, adding them to the correct tier's components array in the same edit is efficient. Creating stub components would be the wrong approach — it papering over stale map entries rather than updating the map.
-  - id: plsat-130
-    scenario: A project uses `paradigm_orchestrate_inline` with mode="plan". The task is "review the current architectural layer structure and identify components that need tier reassignment." Atlas is on the project roster. At what point in the orchestration pipeline does Atlas fire?
-    question: When does Atlas (cartographer) run in a standard post-build orchestration pipeline?
-    choices:
-      A: Atlas runs in stage 1, before the architect, to map the territory before planning begins
-      B: Atlas runs in parallel with the builder during implementation
-      C: Atlas runs after the Builder stage completes and before or alongside the Documentor — he checks whether newly built components have been assigned to architectural tiers
-      D: Atlas always runs last, after the Documentor completes .purpose updates
-      E: Atlas only fires when the user explicitly adds "cartographer" to the agent list in paradigm_orchestrate_inline
-    correct: C
-    explanation: In the standard orchestration pipeline, Atlas fires after the Builder stage. The Builder produces new components; Atlas checks whether those components are assigned to tiers in arch.yaml. The Documentor runs to update .purpose files. Atlas and the Documentor are both post-Builder agents — Atlas focuses on tier-level architectural drift while the Documentor handles symbol-level coverage. Atlas does not run before the architect (he has no planning role) and does not require explicit invocation when he is on the roster and arch.yaml exists.
-    slot: slot-130
-    section: para-701
-    variants:
-      - id: plsat-130b
-        scenario: A developer is building a small utility library. There is no .paradigm/arch.yaml. They call paradigm_orchestrate_inline with mode="plan". Will Atlas appear in the orchestration plan?
-        question: Does Atlas participate in orchestration when arch.yaml does not exist?
-        choices:
-          A: Yes — Atlas always participates because architectural oversight is always valuable
-          B: Yes — Atlas participates and creates arch.yaml as its first action
-          C: No — Atlas's attention patterns include .paradigm/arch.yaml as a path pattern. Without the file, his attention scoring for this task is near-zero and he will not be nominated
-          D: No — Atlas is a tier-1 agent and tier-1 agents are excluded from small library projects
-          E: Yes — Atlas participates but produces an empty drift report when arch.yaml is missing
-        correct: C
-        explanation: Atlas's attention configuration includes `.paradigm/arch.yaml` as a path pattern and architectural concepts as concept triggers. When arch.yaml does not exist, the path match contributes zero to his attention score. For a small utility library task with no architectural keywords in the task description, his conceptMatch is also likely below threshold. His attention threshold is 0.35 — low enough to catch architectural tasks, but the complete absence of arch.yaml means the task has no architectural mapping signals. He will not self-nominate and will not appear in the plan.
   - id: plsat-131
     scenario: A developer generates a Mermaid diagram using `paradigm_graph` (op `arch_diagram`) and notices that some tier edges show no label, while others show labels like "REST API" and "message queue." They want to add labels to the unlabeled edges.
     question: How do Mermaid edge labels get added to arch.yaml links, and what field controls them?

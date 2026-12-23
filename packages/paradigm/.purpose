@@ -500,6 +500,8 @@ components:
       - "v9-protocols does not rebuild protocols/index.yaml: rebuildProtocolIndex re-validates every protocol and rewrites its `status`, which would change the files this step leaves for a person."
       - "A versioned step runs once per root. What it could not decide must be a derive() item computed on read, not something a later run of the step will pick up."
       - "Home steps must read nothing outside <home>/.paradigm: the home has no project, so the note environment there is an empty file list and an empty index (homeNoteEnv). Do not call aggregateFromDirectory on the home folder."
+      - "The agents step writes `tier: { floor }` only and no `receipt_checked_by`. A tier or `up_when` a person's file already has is left as written."
+      - "A benching is `benched` in `added` OR in `replaced`: an 8.5 profile carries `benched: false`, which is a replace. Count both, or the dry run undercounts."
     checks:
       - cd packages/paradigm && npx vitest run src/commands/migrate/v9-steps.test.ts
     situations:
@@ -515,6 +517,8 @@ components:
     path: src/commands/migrate/safe-fs.ts
     tags: [migrate, security]
     traps:
+      - "boundedPath, isInside and atomicWrite are paradigm-mcp's #safe-write (packages/paradigm-mcp/src/utils/safe-write.ts), re-exported: one writer for both packages. atomicWrite refuses a symbolic link at the target and at every folder between the root and it. Do not give this file its own writer again."
+      - "The runner refuses when .paradigm/migrate.yaml is there and cannot be read (migrationStateProblem in paradigm-mcp utils/migrate-state.ts). An unreadable state file read as a first run would apply every step again and then replace the file. Check: cd packages/paradigm && npx vitest run src/commands/migrate/state-safety.test.ts"
       - "Nothing here, and no step, may execute or import anything a project file names. YAML is loaded as data with js-yaml's default schema."
       - "A step that would re-dump a file must leave it when loadYamlData says it uses anchors: a dump writes every alias out in full, which is how an alias bomb becomes a large file."
     checks:

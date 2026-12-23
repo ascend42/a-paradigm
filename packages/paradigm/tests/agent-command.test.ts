@@ -50,6 +50,16 @@ function writeGlobal(id: string, extra: Record<string, unknown> = {}) {
   }));
 }
 
+/** The 9.0 fields of a definition (a one-sentence `purpose` makes a profile one). */
+const DEFINITION = {
+  purpose: 'You design the structure of a change.',
+  judges: ['document', 'file'],
+  observe: ['reading the plan', 'reading the files it names'],
+  writes: 'paradigm-files',
+  tier: { floor: 'sonnet' },
+  model: 'sonnet',
+};
+
 function writeLore(day: string, file: string, data: object) {
   const dir = path.join(root, '.paradigm', 'lore', 'entries', day);
   fs.mkdirSync(dir, { recursive: true });
@@ -75,16 +85,22 @@ afterAll(() => {
 });
 
 describe('agent create', () => {
-  it('writes a project .agent with role defaults and the known personality', async () => {
+  it('writes a project .agent in the 9.0 shape: a definition from the start, with no 8.x field', async () => {
     await agentCreateCommand('tester');
     const p = readAgent(projectAgent('tester'));
+    expect(Object.keys(p)).toEqual(['id', 'role', 'description', 'version', 'purpose', 'observe', 'writes', 'rules', 'tools', 'tier']);
     expect(p).toMatchObject({
-      id: 'tester', role: 'Tester agent', version: '1.0.0',
-      personality: { style: 'methodical', risk: 'conservative', verbosity: 'concise' },
-      expertise: [], contexts: {},
+      id: 'tester', role: 'Tester agent', version: '9.0.0', writes: 'none', rules: [],
+      tools: ['Read', 'Grep', 'Glob'], tier: { floor: 'sonnet' },
     });
+    expect(p.purpose).toMatch(/^You /);
     expect(p.permissions).toBeUndefined();
     expect(out()).toContain('Created agent "tester"');
+    // it is not "8.x, not yet migrated" the moment it is made
+    logSpy.mockClear();
+    await agentShowCommand('tester', { json: true });
+    expect(lastJson()).toMatchObject({ id: 'tester', shape: '9.0', writes: 'none' });
+    expect(lastJson()).not.toHaveProperty('next_step');
   });
 
   it('--global writes under HOME, with --role, --description and --deny-paths', async () => {
@@ -92,7 +108,7 @@ describe('agent create', () => {
     const p = readAgent(path.join(globalDir, 'custom.agent'));
     expect(p.role).toBe('Custom role');
     expect(p.description).toBe('Mine');
-    expect(p.personality.style).toBe('deliberate'); // unknown id falls back
+    expect(p.personality).toBeUndefined();
     expect(p.permissions).toEqual({ paths: { deny: ['secrets/**', '.env'] } });
     expect(fs.existsSync(projectAgent('custom'))).toBe(false);
   });
@@ -129,17 +145,63 @@ describe('agent list', () => {
     expect(lastJson().agents.map((a: any) => a.id)).toEqual(['builder']);
   });
 
-  it('plain output shows top expertise and marks partners that are not installed', async () => {
+  it('plain output shows what a 9.0 definition holds, and marks partners that are not installed', async () => {
     writeGlobal('architect', {
+      ...DEFINITION,
       expertise: [{ symbol: '#a', confidence: 0.9, sessions: 2, lastTouch: 't' }],
       partners: [{ id: 'builder' }, { id: 'ghost' }],
     });
-    writeGlobal('builder');
+    fs.mkdirSync(path.join(root, '.paradigm'), { recursive: true });
+    fs.writeFileSync(path.join(root, '.paradigm', 'roster.yaml'), yaml.dump({ version: '1.0', active: ['builder'] }));
+    writeGlobal('builder', { ...DEFINITION, model: undefined });
     await agentListCommand();
     const text = out();
-    expect(text).toContain('#a (90%)');
+    expect(text).toContain('You design the structure of a change.');
+    expect(text).toContain('Judges: document, file | Writes: paradigm-files | Tier: sonnet floor, runs on sonnet');
+    expect(text).toContain("Tier: sonnet floor, inherits the session's model");
+    expect(text).toContain('On the bench | ~/.paradigm/agents/architect.agent');
+    expect(text).toContain('On the roster | ~/.paradigm/agents/builder.agent');
     expect(text).toMatch(/Partners: builder, ghost/);
     expect(text).toContain('not installed');
+    // the 8.x fields are gone from the display
+    expect(text).not.toMatch(/Style:|Risk:|Verbosity:|Top expertise|#a \(90%\)|Projects:/);
+    expect(text).not.toContain('not yet migrated');
+  });
+
+  it('an 8.x profile still lists, labelled as not yet migrated with paradigm migrate as the next step', async () => {
+    writeGlobal('architect', { expertise: [{ symbol: '#a', confidence: 0.9, sessions: 2, lastTouch: 't' }] });
+    // a hand-broken profile: wrong shapes everywhere a field is read
+    writeGlobal('odd', { role: 7, personality: 'x', expertise: 'none', judges: 'program', tier: 'high', partners: null });
+    await agentListCommand();
+    const text = out();
+    expect(text).toContain('8.x profile, not yet migrated');
+    expect(text).toContain('Run `paradigm migrate`');
+    expect(text).not.toMatch(/Style:|Top expertise/);
+
+    logSpy.mockClear();
+    await agentListCommand({ json: true });
+    const arch = lastJson().agents.find((a: any) => a.id === 'architect');
+    expect(arch).toMatchObject({ shape: '8.x', standing: 'roster', scope: 'global', file: '~/.paradigm/agents/architect.agent' });
+    expect(arch.next_step).toContain('paradigm migrate');
+    expect(arch).not.toHaveProperty('personality');
+    expect(arch).not.toHaveProperty('topExpertise');
+  });
+});
+
+describe('agent list, a bundled bench profile', () => {
+  it('a profile with no purpose and no 8.x field is not called unmigrated', async () => {
+    fs.mkdirSync(globalDir, { recursive: true });
+    fs.writeFileSync(path.join(globalDir, 'advocate.agent'), yaml.dump({ id: 'advocate', nickname: 'Jinx', role: 'Advocate', description: 'Argues.', version: '1.0.0', tier: { floor: 'opus' }, benched: true }));
+    await agentListCommand();
+    const text = out();
+    expect(text).toContain("No 9.0 definition | Tier: opus floor, inherits the session's model");
+    expect(text).toContain('On the bench | ~/.paradigm/agents/advocate.agent');
+    expect(text).not.toContain('not yet migrated');
+    expect(text).not.toContain('paradigm migrate');
+    logSpy.mockClear();
+    await agentShowCommand('advocate');
+    expect(out()).toContain('Shape: a profile with no 9.0 definition');
+    expect(out()).toContain('Standing: bench');
   });
 });
 
@@ -151,9 +213,10 @@ describe('agent show', () => {
     expect(out()).toContain('Agent "nobody" not found');
   });
 
-  it('prints the full profile: partners, expertise, patterns, contexts, permissions', async () => {
+  it('prints a 9.0 definition: purpose, judges, observe, writes, tier, standing, file, partners, permissions', async () => {
     writeGlobal('reviewer', { partners: [{ id: 'architect' }] });
     writeGlobal('architect', {
+      ...DEFINITION,
       partners: [{ id: 'reviewer', relation: 'pairs' }, { id: 'builder' }, { id: 'ghost' }],
       expertise: Array.from({ length: 22 }, (_, i) => ({ symbol: `#s${i}`, confidence: i / 100, sessions: i, lastTouch: '2026-01-01T00:00:00Z' })),
       transferable: [{ id: 'tp1', description: 'Pattern one', learnedIn: 'p1', appliedIn: ['p2'], successRate: 0.75 }],
@@ -163,28 +226,43 @@ describe('agent show', () => {
     writeGlobal('builder');
 
     await agentShowCommand('architect', { json: true });
-    expect(lastJson().id).toBe('architect');
+    expect(lastJson()).toMatchObject({
+      id: 'architect', shape: '9.0', purpose: 'You design the structure of a change.',
+      judges: ['document', 'file'], observe: ['reading the plan', 'reading the files it names'], writes: 'paradigm-files',
+      tier: { floor: 'sonnet' }, model: 'sonnet', standing: 'roster',
+      file: '~/.paradigm/agents/architect.agent', scope: 'global',
+    });
+    expect(lastJson()).not.toHaveProperty('expertise');
+    expect(lastJson()).not.toHaveProperty('personality');
 
     logSpy.mockClear();
     await agentShowCommand('architect');
     const text = out();
+    expect(text).toContain('Purpose: You design the structure of a change.');
+    expect(text).toContain('Judges: document, file');
+    expect(text).toContain('Observes by: reading the plan; reading the files it names');
+    expect(text).toContain('Writes: paradigm-files');
+    expect(text).toContain('Tier: sonnet floor, runs on sonnet');
+    expect(text).not.toContain('Receipt checked by');
+    expect(text).toContain('Standing: roster');
+    expect(text).toContain('File: ~/.paradigm/agents/architect.agent (global)');
     expect(text).toMatch(/reviewer .*reciprocal/);
     expect(text).toMatch(/builder .*pending/);
     expect(text).toMatch(/ghost .*not installed/);
-    expect(text).toContain('Expertise (22 symbols)');
-    expect(text).toContain('... and 2 more');
-    expect(text).toContain('tp1: 75% success');
-    expect(text).toContain('myproj: 3 sessions, last active 2026-02-02');
-    expect(text).toContain('Model: opus');
     expect(text).toContain('Deny:');
     expect(text).toContain('Requires approval: push');
+    expect(text).not.toMatch(/Expertise|Personality|Style:|tp1|myproj|Transferable|Project Contexts/);
   });
 
-  it('suggests sync when there is no expertise', async () => {
-    await agentCreateCommand('builder');
+  it('an 8.x profile shows without crashing, labelled, with paradigm migrate as the next step', async () => {
+    fs.mkdirSync(path.dirname(projectAgent('builder')), { recursive: true });
+    fs.writeFileSync(projectAgent('builder'), yaml.dump({ id: 'builder', role: 'Builder agent', description: 'Builds.', version: '1.0.0', personality: { style: 'rapid', risk: 'balanced', verbosity: 'concise' }, expertise: [], transferable: [], contexts: {} }));
     logSpy.mockClear();
     await agentShowCommand('builder');
-    expect(out()).toContain('No expertise recorded');
+    const text = out();
+    expect(text).toContain('Shape: 8.x profile. Not yet migrated to 9.0. Run `paradigm migrate`');
+    expect(text).toContain('File: .paradigm/agents/builder.agent (project)');
+    expect(text).not.toMatch(/No expertise recorded|Personality|Style:/);
   });
 });
 
@@ -201,7 +279,9 @@ describe('agent roster, bench and activate', () => {
     expect(res.active.map((a: any) => a.id).sort()).toEqual(['architect', 'builder', 'tester']);
     expect(res.benched).toEqual([]);
     const arch = res.active.find((a: any) => a.id === 'architect');
-    expect(arch).toMatchObject({ nickname: 'Arky', threshold: 0.4, expertiseCount: 1 });
+    expect(arch).toMatchObject({ nickname: 'Arky', shape: '8.x', benched: false });
+    expect(arch.next_step).toContain('paradigm migrate');
+    expect(arch).not.toHaveProperty('expertiseCount');
   });
 
   it('bench with no roster writes one with every global agent except the benched one', async () => {
@@ -214,7 +294,8 @@ describe('agent roster, bench and activate', () => {
     await agentRosterCommand();
     expect(out()).toContain('Benched');
     expect(out()).toContain('(Arky)');
-    expect(out()).toContain('thr: 0.40');
+    expect(out()).toContain('8.x profile, not yet migrated: paradigm migrate');
+    expect(out()).not.toMatch(/thr:|symbols/);
   });
 
   it('activate adds back to the roster once, and creates a roster when none exists', async () => {
@@ -227,6 +308,25 @@ describe('agent roster, bench and activate', () => {
     await agentCreateCommand('local');
     await agentActivateCommand('local');
     expect(roster()).toEqual(['architect', 'builder', 'local', 'tester']);
+  });
+
+  it('a home profile marked benched is brought back by activate, and a first roster never takes the other benched agents with it', async () => {
+    writeGlobal('advocate', { benched: true });
+    writeGlobal('debugger', { benched: true });
+    await agentRosterCommand({ json: true });
+    expect(lastJson().benched.map((a: any) => a.id).sort()).toEqual(['advocate', 'debugger']);
+    expect(lastJson().active.map((a: any) => a.id).sort()).toEqual(['architect', 'builder', 'tester']);
+
+    await agentActivateCommand('advocate');
+    expect(roster()).toEqual(['advocate', 'architect', 'builder', 'tester']);
+    logSpy.mockClear();
+    await agentRosterCommand({ json: true });
+    expect(lastJson().active.map((a: any) => a.id)).toContain('advocate');
+    expect(lastJson().benched.map((a: any) => a.id)).toEqual(['debugger']);
+
+    fs.rmSync(path.join(root, '.paradigm', 'roster.yaml'));
+    await agentBenchCommand('tester');
+    expect(roster()).toEqual(['architect', 'builder']);
   });
 
   it('bench and activate refuse an unknown agent and write no roster', async () => {

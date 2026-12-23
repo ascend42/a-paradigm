@@ -80,7 +80,7 @@ describe('a fresh paradigm shift passes its own doctor', () => {
     expect(fs.readFileSync(path.join(root, 'CLAUDE.md'), 'utf8')).toBe(text);
   }, 120_000);
 
-  // @covers #doctor-handler:entry via cli:doctor
+  // @covers #doctor-claude-hooks-migration:entry via cli:doctor
   it('doctor reports none of the setup findings', () => {
     const out = run(['doctor']);
     const text = `${out.stdout}\n${out.stderr}`;

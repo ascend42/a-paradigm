@@ -124,7 +124,8 @@ export async function situationConfirmCommand(target: string, options: Situation
   const result = await confirmSituation(root, target, { ref, realCase: options.realCase });
   if (!result.ok) return refuse(result.error);
   if (result.unchanged) {
-    out(`${result.target} already reads ${result.to} with that ref. Nothing was written.`);
+    // The file already said so (an agent or an earlier version wrote the word). What counts is the ruling, and that is now on record (#situation-rulings).
+    out(`${result.target} already reads ${result.to} with that ref, so the file was not changed. Your ruling is recorded in your home: the map now counts it as ${result.to}.`);
   } else {
     success(`${result.target}: ${result.from} -> ${result.to}, in ${result.purposeFile}`);
     dim(`Recorded in ${SITUATION_RULINGS_FILE}`);

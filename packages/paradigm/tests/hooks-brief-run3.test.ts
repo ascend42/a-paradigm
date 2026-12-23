@@ -19,7 +19,8 @@ import { afterEach, describe, expect, it } from 'vitest';
 import * as fs from 'fs';
 import * as path from 'path';
 import { spawnSync } from 'child_process';
-import { SH, SHELL_TEST_TIMEOUT, SYS_PATH, baseEnv, childHome, learnPathStubLines, pathValue, shellPath, tempDir } from '../src/test-shell-utils.js';
+import { SH, SHELL_TEST_TIMEOUT, SYS_PATH, baseEnv, childHome, learnPathStubLines, pathValue, recordStateDir, shellPath, stubStateFile, tempDir } from '../src/test-shell-utils.js';
+import { legacySessionName } from '../../paradigm-mcp/src/utils/session-state.js';
 import { briefHookLine } from '../../paradigm-mcp/src/utils/brief-index.js';
 
 const SCRIPTS = path.resolve(__dirname, '..', 'src', 'commands', 'hooks', 'scripts');
@@ -34,6 +35,7 @@ const gitIn = (cwd: string, ...args: string[]) => spawnSync('git', ['-c', 'user.
 function stub(enforcement: Record<string, string> = {}): { bin: string; calls: () => string[]; rows: () => Array<Record<string, any>> } {
   const bin = tempDir('paradigm-run3-bin-');
   const state = tempDir('paradigm-run3-state-');
+  judgeState = state;
   dirs.push(bin, state);
   fs.writeFileSync(
     path.join(bin, 'paradigm'),
@@ -73,7 +75,11 @@ function project(files: string[]): string {
   dirs.push(root);
   fs.mkdirSync(path.join(root, '.paradigm', 'events'), { recursive: true });
   fs.mkdirSync(path.join(root, '.paradigm', '.sessions'), { recursive: true });
-  fs.writeFileSync(path.join(root, '.paradigm', '.orchestrated'), '{"type":"orchestrated","verdicts":1,"source":"delegation"}');
+  // the gate's credit is read from the machine home only: a marker in the workspace counts for nothing (#session-state)
+  if (judgeState) {
+    fs.mkdirSync(path.join(judgeState, 'sessions'), { recursive: true });
+    fs.writeFileSync(path.join(judgeState, 'sessions', 'orchestrated'), '{"type":"orchestrated","verdicts":1,"source":"delegation"}');
+  }
   fs.writeFileSync(path.join(root, '.gitignore'), '.paradigm/\n');
   for (const rel of files) {
     const file = path.join(root, ...rel.split('/'));
@@ -85,6 +91,8 @@ function project(files: string[]): string {
   gitIn(root, 'init', '-q');
   gitIn(root, 'add', '-A');
   gitIn(root, 'commit', '-qm', 'init');
+  // what SessionStart records, so the quick readers find the state with builtins
+  if (judgeState) recordStateDir(childHome(root), root, judgeState);
   return root;
 }
 
@@ -127,7 +135,13 @@ const silent = (r: Gate): void => {
   expect(r.stdout).toBe('');
   expect(r.stderr).toBe('');
 };
-const marker = (root: string, name: string): string => path.join(root, '.paradigm', '.sessions', name);
+/** The machine-home state dir of the last stub made: the stub answers `internal state-dir` with it. */
+let judgeState = '';
+/** A session file by its pre-9.0 name: the ones that judge agents live in the machine home now (#session-state). */
+const marker = (root: string, name: string): string => {
+  const n = legacySessionName(name);
+  return n.moved ? stubStateFile(judgeState, n.session, n.rest) : path.join(root, '.paradigm', '.sessions', name);
+};
 const log = (root: string, name: string): string[] => (fs.existsSync(marker(root, name)) ? fs.readFileSync(marker(root, name), 'utf8').trim().split('\n') : []);
 
 const read = (root: string, rel: string, sid: string, bin: string, env?: Record<string, string>): Gate =>

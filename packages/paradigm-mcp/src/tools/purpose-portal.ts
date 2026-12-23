@@ -33,6 +33,8 @@ import {
   findPurposeFiles,
   readTrapsAndChecks,
   checkSituationsForWrite,
+  readSituations,
+  type Situation,
 } from '@a-company/purpose-core';
 import { declaredPathsOf } from '@a-company/premise-core';
 import type {
@@ -172,7 +174,7 @@ const purposeAddComponentTool: Tool = {
         type: 'array',
         items: { type: 'object' },
         description:
-          'Concrete cases, each { id (kebab-case), when (plain words, at most 240 chars), expect: [{ medium: program|record|file|rendered|message|document|access, text }] (1 to 4), source?: assumed|real-case|confirmed, ref? }. Write assumed unless ref names the real record (real-case) or quotes the person (confirmed); either without ref is refused. [] removes.',
+          'Concrete cases, each { id (kebab-case), when (plain words, at most 240 chars), expect: [{ medium: program|record|file|rendered|message|document|access, text }] (1 to 4), source?: assumed }. This tool writes assumed only: confirmed and real-case are a person\'s ruling (`paradigm situation confirm`, at a terminal) and are refused here on a new or changed case. A case passed back with the same when and expect keeps the source it has. [] removes.',
       },
       ways_in: {
         type: 'array',
@@ -842,7 +844,9 @@ async function handleAddComponent(
     else delete item.checks;
   }
   if (situations !== undefined && situations !== null) {
-    if (cases.situations.length > 0) item.situations = cases.situations;
+    const standing = situationsAsAnAgentMayWrite(cases.situations, item.situations);
+    if (!standing.ok) return err(`${standing.error} Nothing was written.`);
+    if (standing.situations.length > 0) item.situations = standing.situations;
     else delete item.situations;
   }
   if (waysIn !== undefined && waysIn !== null) {
@@ -1018,6 +1022,47 @@ async function handleAddSignal(
 
 // --- 5. paradigm_purpose_add_flow ---
 
+/**
+ * The situations an MCP write may store (review M3 / I6). `confirmed` and
+ * `real-case` say a PERSON stands behind an expectation, and a check tagged to
+ * such a situation verifies. A model calling this tool cannot grant that:
+ *   - a NEW situation, or one whose `when` or `expect` differs from what the
+ *     file holds, is accepted only as `assumed`;
+ *   - a situation passed back with the same `when` and `expect` keeps the
+ *     source and ref the file already has, whatever the call says (so a
+ *     rewrite of the list neither mints nor strips a ruling).
+ * The ruling itself is `paradigm situation confirm`, at a terminal.
+ */
+function situationsAsAnAgentMayWrite(
+  given: readonly Situation[],
+  existing: unknown,
+): { ok: true; situations: Situation[] } | { ok: false; error: string } {
+  // What the file holds, read as a reader reads it (so `source` is always one of the three words).
+  const had = new Map(readSituations({ situations: existing }).situations.map((s) => [s.id, s]));
+  const words = (s: Situation): string => JSON.stringify([s.when, s.expect.map((e) => [e.medium, e.text])]);
+  const out: Situation[] = [];
+  const refused: string[] = [];
+  for (const g of given) {
+    const old = had.get(g.id);
+    if (old && words(old) === words(g)) {
+      const { ref: _ref, ...rest } = g;
+      out.push({ ...rest, source: old.source, ...(old.ref !== undefined ? { ref: old.ref } : {}) });
+    } else if (g.source !== 'assumed') {
+      refused.push(g.id);
+    } else {
+      out.push(g);
+    }
+  }
+  if (refused.length > 0) {
+    return {
+      ok: false,
+      error: `This tool writes a new or changed situation as assumed only (${refused.join(', ')}: source ${refused.length === 1 ? 'is' : 'are'} not assumed). ` +
+        'confirmed and real-case are a person\'s ruling: write the case as assumed, then a person runs `paradigm situation confirm <symbol>/<id> --ref "<what confirms it>"` at a terminal.',
+    };
+  }
+  return { ok: true, situations: out };
+}
+
 async function handleAddFlow(
   args: Record<string, unknown>,
   ctx: ProjectContext,
@@ -1054,7 +1099,12 @@ async function handleAddFlow(
   // A flow written again keeps the situations and ways in it had, unless new
   // ones are passed ([] removes).
   const before = flows[bareId] as FlowDefinition | undefined;
-  const keptSituations = situations !== undefined && situations !== null ? cases.situations : before?.situations;
+  let keptSituations: FlowDefinition['situations'] = before?.situations;
+  if (situations !== undefined && situations !== null) {
+    const standing = situationsAsAnAgentMayWrite(cases.situations, before?.situations);
+    if (!standing.ok) return err(`${standing.error} Nothing was written.`);
+    keptSituations = standing.situations;
+  }
   const keptWaysIn = waysIn !== undefined && waysIn !== null ? cases.waysIn : before?.ways_in;
   if (Array.isArray(keptWaysIn) && keptWaysIn.length > 0) flowDef.ways_in = keptWaysIn;
   if (Array.isArray(keptSituations) && keptSituations.length > 0) flowDef.situations = keptSituations;

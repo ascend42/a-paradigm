@@ -8,6 +8,7 @@
  * to ensure isolation.
  */
 
+import { recordHumanRuling } from './human-ruling.js';
 import { describe, it, expect, beforeEach, afterEach, afterAll, vi } from 'vitest';
 import * as fs from 'fs';
 import * as path from 'path';
@@ -42,7 +43,7 @@ import {
   normalizeConcept,
   rankedNotebookEntries,
 } from './notebook-loader.js';
-import { isExternalEntry, provenanceTier, rankNotebookEntries, TIER_EARNED } from './notebook-rank.js';
+import { isExternalEntry, provenanceTier, rankNotebookEntries, TIER_EARNED, TIER_SEEDED } from './notebook-rank.js';
 import { appendClassroomCertification } from './field-failures.js';
 
 import type { NotebookEntry } from '../types/notebooks.js';
@@ -810,7 +811,7 @@ describe('rankNotebookEntries', () => {
     expect(ranked.map(e => e.id)).toEqual(['nb-founder', 'nb-earned', 'nb-bundled', 'nb-unknown']);
   });
 
-  it('reads a missing confidence as 0.5, sorts anything under 0.5 last, and never returns an external entry', () => {
+  it('a stored confidence (missing, low, high or not a number) moves nothing: tier, then id here; an external entry is never returned', () => {
     const noConfidence = makeEntry({ id: 'nb-none', provenance: src('lore', { loreEntryId: 'LJ-2' }) });
     delete (noConfidence as Partial<NotebookEntry>).confidence;
     const ranked = rankNotebookEntries([
@@ -821,7 +822,9 @@ describe('rankNotebookEntries', () => {
       makeEntry({ id: 'nb-earned-text', confidence: 'high' as never, provenance: src('lore', { loreEntryId: 'LJ-4' }) }),
       makeEntry({ id: 'nb-seeded', confidence: 0.9, provenance: src('manual') }),
     ]);
-    expect(ranked.map(e => e.id)).toEqual(['nb-earned-high', 'nb-earned-text', 'nb-none', 'nb-seeded', 'nb-low-founder']);
+    // The founder's 0.45 used to send it behind every other entry, and the earned tier was sorted by the number
+    // a journal gave itself. Old files that carry the field still load; the remaining keys rank them.
+    expect(ranked.map(e => e.id)).toEqual(['nb-low-founder', 'nb-earned-high', 'nb-earned-text', 'nb-none', 'nb-seeded']);
   });
 
   it('orders a seeded tier by matched task concepts, then newest created; applied and updated stamps do not count', () => {
@@ -926,7 +929,7 @@ describe('external firewall and tier hardening (Aegis review, slice 7)', () => {
     expect(order()).toEqual(['nb-foraged', 'nb-homegrown']);
   });
 
-  it('a held foraged entry sorts after every other seeded entry, ahead of the under-0.5 band', () => {
+  it('a held foraged entry sorts after every other seeded entry, and a stored confidence under 0.5 puts no entry behind it', () => {
     const gated = { source: 'lore', loreEntryId: 'LJ-2026-06-25-1' } as never;
     const ranked = rankNotebookEntries([
       // Newest, best concept match and highest confidence: none of it lifts a held entry.
@@ -935,7 +938,8 @@ describe('external firewall and tier hardening (Aegis review, slice 7)', () => {
       makeEntry({ id: 'nb-old-seeded', concepts: ['other'], created: '2024-01-01T00:00:00.000Z' }),
       makeEntry({ id: 'nb-seeded', concepts: ['auth'], created: '2025-01-01T00:00:00.000Z' }),
     ], { concepts: ['auth', 'jwt'] });
-    expect(ranked.map(e => e.id)).toEqual(['nb-seeded', 'nb-old-seeded', 'nb-held', 'nb-low']);
+    // concept matches, then newest: nb-low's typed 0.4 no longer sends it to the back (9.0, Loid I8)
+    expect(ranked.map(e => e.id)).toEqual(['nb-low', 'nb-seeded', 'nb-old-seeded', 'nb-held']);
   });
 
   it('skips a symlinked file, refuses an unsafe agent id, and survives malformed fields', () => {
@@ -989,6 +993,10 @@ describe('9.0 note shape', () => {
     writeProjectNotebook(makeEntry({ id: 'nb-seeded-q', concepts: ['queue'], appliedCount: 30, confidence: 0.99, provenance: { source: 'journal-auto-promote' } }));
     const before = fs.readFileSync(file, 'utf8');
 
+    // A project file's `LJ-` claim alone is seeded (review M2): anyone who can write in the repository could make it.
+    expect(provenanceTier(loadNotebookEntries('test-agent', projectDir).find((e) => e.id === 'nb-auto')!)).toBe(TIER_SEEDED);
+    // The person's ruling for that journal entry is in the user home: with it the promotion is earned.
+    recordHumanRuling(projectDir, { agent: 'test-agent', journalId: 'LJ-2026-03-01-001' });
     const loaded = loadNotebookEntries('test-agent', projectDir).find((e) => e.id === 'nb-auto')!;
     expect(loaded).toMatchObject({ appliedCount: 4, appliedAndBrokeCount: 1, lineageType: 'refine', provenance: { loreEntryId: 'LJ-2026-03-01-001' } });
     expect(loaded.refinement?.exceptions).toHaveLength(1);

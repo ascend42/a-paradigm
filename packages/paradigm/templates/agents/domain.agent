@@ -23,7 +23,7 @@ description: >-
   the domain has real behavior, and refuses to invent terminology the domain experts would not
   recognize.
 version: 1.0.0
-tier: { floor: opus, up_when: [needs-tier] }
+tier: { floor: opus }
 collaboration:
   stance: lead
   pairs_well_with:

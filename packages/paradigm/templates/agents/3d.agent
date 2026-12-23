@@ -7,7 +7,7 @@ description: >-
   (Meshy, Tripo, Rodin, Point-E) and how to clean up their output for production use. He pairs with Pixel (gamedev) for
   game assets and with Prism (creative) for brand-aligned 3D visuals.
 version: 1.0.0
-tier: { floor: haiku, up_when: [needs-tier] }
+tier: { floor: haiku }
 collaboration:
   stance: support
   pairs_well_with:

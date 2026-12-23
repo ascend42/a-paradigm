@@ -49,6 +49,8 @@ Nothing is committed, pushed or merged. Review the branch and merge it yourself.
 
 A run is continued and closed only from its own branch.
 
+A receipt answers an order only when it carries that order's id (`order ro-…`, printed in the prompt line). A run whose stage was handed out by a build from before orders had ids can never be answered: `continue` says so, exits non-zero and names the way out, `paradigm refactor close` and then the run again (`--skip-missing` also moves on). It does not wait.
+
 ## The docs scope
 
 `paradigm refactor docs quick` runs [`paradigm docs check`](./docs-check.md) and prints its count: names in the project's docs that no longer exist. `paradigm refactor quick` (the project scope) prints the same line. Hand-edited generated docs and the always-loaded size are listed under "NOT LOOKED AT".

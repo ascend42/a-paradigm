@@ -147,7 +147,8 @@ export interface MapStats {
     /** Of those, flows with none derived through their steps either. */
     flowsNoneDerived: number;
   };
-  situations: { total: number; confirmed: number; realCase: number; assumed: number; ignored: number; flows: number; flowsWithNone: number };
+  /** `claimed`: situations written `confirmed` or `real-case` with no ruling behind them; they are counted in `assumed`. Absent when none, or when the builder had no ruling records. */
+  situations: { total: number; confirmed: number; realCase: number; assumed: number; ignored: number; flows: number; flowsWithNone: number; claimed?: number };
   obligations: { total: number; verifies: number; preserves: number; noneTagged: number };
   tags: { testFiles: number; taggedFiles: number; valid: number; invalid: number; keeps: number; skippedFiles: number };
   /** Obligations with a way in whose only tagged checks call the handler directly (`behind`). Counted inside `preserves`. */
@@ -180,6 +181,14 @@ export interface MapFile {
     byFile: Record<string, CheckFileEntry & { role: CheckRole }>;
     /** Tags that name nothing real, with file and line. At most MAP_INVALID_TAG_CAP. */
     invalid: InvalidCheckTag[];
+    /**
+     * The obligation keys whose expectation is BELIEVED: a situation whose source is `confirmed` or
+     * `real-case` AND, when the builder was given `ruledSituation`, that a person's ruling backs.
+     * A check tagged to one of these verifies; every other tagged check preserves. Readers that
+     * decide verifies/preserves from a spec read this list, never the `source` word alone.
+     * Absent in a map built before this field existed: nothing is believed until it is rebuilt.
+     */
+    believed?: string[];
   };
   worklist: WorklistItem[];
   /**
@@ -342,6 +351,8 @@ export interface DerivedOwnership {
   components: Record<string, ComponentOwnership>;
   /** The component(s) a file belongs to, explicit or by name. Empty for a folder-only file. */
   componentsOf(file: string): string[];
+  /** The ONE component a way in answered by this file belongs to: `owners[file].symbol`, explicit or by name. Null for a folder-only file. */
+  ownerOf(file: string): string | null;
 }
 
 /**
@@ -428,6 +439,10 @@ export function deriveOwnership(
       const o = owners[file];
       return o && o.how !== 'folder' ? [o.symbol, ...(o.also ?? [])] : [];
     },
+    ownerOf: (file) => {
+      const o = owners[file];
+      return o && o.how !== 'folder' ? o.symbol : null;
+    },
   };
 }
 
@@ -451,6 +466,15 @@ export interface BuildWorkMapInput {
    * code, so none is listed as a prune candidate and the count says why.
    */
   imports?: Readonly<Record<string, readonly string[]>> | null;
+  /**
+   * Whether a person's ruling backs this situation's `confirmed` or `real-case` source (the caller
+   * reads its ruling records, which live outside the repository). A `.purpose` file is a file anyone
+   * who can write in the repository can edit, so the word alone is a claim: with this given, a
+   * believed source with no ruling is counted and treated as `assumed` (`stats.situations.claimed`
+   * says how many). Not given (a caller with no ruling records, such as this package's own tests):
+   * the source is taken as written.
+   */
+  ruledSituation?: (symbol: string, situation: Situation) => boolean;
   now?: Date;
 }
 
@@ -534,8 +558,11 @@ export function buildWorkMap(input: BuildWorkMapInput): WorkMapBuild {
   for (const w of waysInScan.found) {
     // The file that answers the way in (a route's handler, a command's imported action, a hook script's source)
     // decides the owner when a component owns it; otherwise the file that declares or registers it does, as before.
-    const answering = w.handler ? owned.componentsOf(w.handler) : [];
-    for (const symbol of answering.length > 0 ? answering : owned.componentsOf(w.file)) attach(symbol, w.id);
+    // A way in belongs to ONE component: the first owner of that file by the ownership precedence (`owners[file].symbol`).
+    // Every other component that also lists the file (`also`) does not get the obligation: eleven components naming
+    // one command file made `cli:doctor` eleven obligations.
+    const owner = (w.handler ? owned.ownerOf(w.handler) : null) ?? owned.ownerOf(w.file);
+    if (owner) attach(owner, w.id);
     for (const gate of w.gates ?? []) attach(gate, w.id);
   }
 
@@ -543,7 +570,9 @@ export function buildWorkMap(input: BuildWorkMapInput): WorkMapBuild {
   const bySymbol = new Map<string, SymbolEntry>();
   let recordedCount = 0;
   let symbolsRecorded = 0;
-  const situationStats = { total: 0, confirmed: 0, realCase: 0, assumed: 0, ignored: 0, flows: 0, flowsWithNone: 0 };
+  const situationStats: MapStats['situations'] = { total: 0, confirmed: 0, realCase: 0, assumed: 0, ignored: 0, flows: 0, flowsWithNone: 0 };
+  /** `<symbol>\0<situation id>` of each situation that claims a believed source no ruling backs. */
+  const claimedOnly = new Set<string>();
   const flowStats = { flows: 0, flowsNoneRecorded: 0, flowsNoneDerived: 0 };
   const declared = input.symbols.filter((s) => s.declared !== false);
   for (const entry of declared) bySymbol.set(entry.symbol, entry);
@@ -581,7 +610,12 @@ export function buildWorkMap(input: BuildWorkMapInput): WorkMapBuild {
       situationStats.total += read.situations.length;
       situationStats.ignored += read.ignored.length;
       for (const s of read.situations) {
-        if (s.source === 'confirmed') situationStats.confirmed++;
+        if (isBelievedSource(s.source) && input.ruledSituation && !input.ruledSituation(entry.symbol, s)) {
+          // claimed, not ruled: read as assumed
+          claimedOnly.add(`${entry.symbol}\0${s.id}`);
+          situationStats.assumed++;
+          situationStats.claimed = (situationStats.claimed ?? 0) + 1;
+        } else if (s.source === 'confirmed') situationStats.confirmed++;
         else if (s.source === 'real-case') situationStats.realCase++;
         else situationStats.assumed++;
       }
@@ -601,7 +635,7 @@ export function buildWorkMap(input: BuildWorkMapInput): WorkMapBuild {
     if (specs.length === 0) continue;
     specsOf.set(entry.symbol, specs);
     obligationTotal += specs.length;
-    for (const s of specs) if (s.source && isBelievedSource(s.source)) believed.add(s.key);
+    for (const s of specs) if (s.source && isBelievedSource(s.source) && !claimedOnly.has(`${s.symbol}\0${s.name}`)) believed.add(s.key);
   }
   const targets = new Map<string, TagTarget>();
   const scan = scanCheckTags(root, testFiles);
@@ -786,7 +820,7 @@ export function buildWorkMap(input: BuildWorkMapInput): WorkMapBuild {
     waysIn,
     waysInFound: waysInScan.found,
     waysInNotScanned: waysInScan.notScanned,
-    checks: { byObligation: validated.byObligation, behind: validated.behind, byFile, invalid: validated.invalid },
+    checks: { byObligation: validated.byObligation, behind: validated.behind, byFile, invalid: validated.invalid, believed: [...believed].sort() },
     worklist: worklistAll.slice(0, MAP_WORKLIST_CAP),
     prune,
     stats: {

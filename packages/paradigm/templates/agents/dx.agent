@@ -6,7 +6,7 @@ description: >-
   documentation. He thinks like a developer consuming the API — if it's confusing, it's wrong. He pairs with architect
   on API surface design, with Wren (copywriter) on documentation prose, and with security on OAuth/auth flows.
 version: 1.0.0
-tier: { floor: sonnet, up_when: [needs-tier] }
+tier: { floor: sonnet }
 collaboration:
   stance: support
   pairs_well_with:

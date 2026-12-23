@@ -14,8 +14,7 @@ A Paradigm agent is a short definition in a `.agent` file plus a notebook of not
 | `writes` | what it may change: source, `tests-only`, or nothing |
 | `rules` | a few rules that hold for every task |
 | `tools`, `paradigm_tools` | the tools it is given |
-| `tier` | its starting model (`floor`) and when to go up |
-| `receipt_checked_by` | which role re-checks its receipt |
+| `tier` | its starting model (`floor`). The way up is the agent's own `blocker needs-tier`, which the coordinator is told about |
 
 9.0 removed `personality`, `expertise`, `transferable`, `contexts` and `behaviors` from the six default definitions and from the bundled bench templates. Those were numbers and prose an agent gave itself, and nothing checked them. An agent prompt no longer prints confidence or success rates.
 
@@ -219,8 +218,7 @@ rules:
   - You are handed obligations and situations. A check for one observes its outcome in the medium it names, not a return value alone.
 tools: [Read, Grep, Glob, Edit, Write, Bash]
 paradigm_tools: [status, search, related, ripple, navigate, gates_for_route, retrieve]
-tier: { floor: haiku, up_when: [needs-tier, ledger-unknown, impact-high] }
-receipt_checked_by: reviewer
+tier: { floor: haiku }
 ```
 
 `permissions` (section 6) and `partners` (section 11) are still read. A definition holds no checklist: the items an agent answers arrive in its brief.

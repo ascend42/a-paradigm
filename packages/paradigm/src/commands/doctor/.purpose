@@ -169,6 +169,8 @@ components:
     tags:
       - doctor
       - agent-identity
+    traps:
+      - "`benched: true` on a rostered agent is not a dispatch gap: the roster entry wins (#agent-registry). Only a roster id with no profile and no agents.yaml entry is reported."
   mcp-portability-audit:
     description: 'auditMcpPortability(rootDir) — scans the committed project MCP configs (.mcp.json, .cursor/mcp.json, .cline/mcp.json) for a server whose cwd or an args entry is an absolute path (POSIX or Windows; ${...} placeholders pass). Doctor renders "MCP config portability" warn (with `paradigm sync` as the fix when only the paradigm server is affected) or ok. Advisory — never fails doctor. 2x-engineers report 2026-11-01.'
     type: utility

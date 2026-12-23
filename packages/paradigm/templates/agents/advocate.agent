@@ -6,7 +6,7 @@ description: >-
   considered, and asks the uncomfortable questions that prevent expensive mistakes. She's not a pessimist — she's the
   immune system.
 version: 1.0.0
-tier: { floor: opus, up_when: [needs-tier] }
+tier: { floor: opus }
 collaboration:
   stance: challenger
   pairs_well_with:

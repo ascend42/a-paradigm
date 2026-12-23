@@ -35,7 +35,7 @@ import {
   resetLearningStoreCaches,
   readLearningRows,
 } from './learning-stores.js';
-import { GNOMON_REPO_ID, repoIdOf, repoIdSegment } from './repo-id.js';
+import { GNOMON_REPO_ID, repoIdOf, repoIdRegistryFile, repoIdSegment, repoIdStanding, resetRepoIdCache } from './repo-id.js';
 import { recordJournalEntry } from './journal-loader.js';
 import { gatedPromoteJournalEntry } from './gated-promotion.js';
 import { loadNotebookEntries } from './notebook-loader.js';
@@ -47,7 +47,7 @@ import { recordHumanRuling } from './human-ruling.js';
 // 9.0 slice 1.7: a gated promotion needs a recorded human ruling (#human-ruling).
 // These tests are about what happens after the ruling, so each promotion is ruled first.
 const ruledPromote: typeof gatedPromoteJournalEntry = (root, agent, journalId, opts) => {
-  recordHumanRuling(root, { agent, journalId, allowRefined: Boolean(opts?.refinedForm) });
+  recordHumanRuling(root, { agent, journalId, allowRefined: Boolean(opts?.refinedForm), ...(opts?.refinedForm ? { refinedForm: opts.refinedForm } : {}) });
   return gatedPromoteJournalEntry(root, agent, journalId, opts);
 };
 
@@ -262,7 +262,41 @@ describe('no repo home (F4)', () => {
   });
 });
 
+// The parity contract since the registry of supplied ids (9.0 review H4):
+//   - a path the registry KNOWS for the id it supplies (the first path to
+//     present that id, or one a person confirmed) gets exactly the id Gnomon
+//     computes: the project.yaml id, else `path:` + the realpath hash;
+//   - a path the registry does NOT know, presenting an id another path holds,
+//     gets its own path hash (what Gnomon computes for a folder with no
+//     project.yaml) until a person confirms it.
+// So each test starts from an empty registry: its root is the first to
+// present every id it writes.
 describe('repoIdOf parity with gnomon', () => {
+  beforeEach(() => {
+    const reg = repoIdRegistryFile();
+    if (reg) fs.rmSync(reg, { force: true });
+    resetRepoIdCache();
+  });
+
+  it('a new path presenting an id another path already holds gets its own path hash, never the id, and the holder keeps the id', () => {
+    const other = fs.mkdtempSync(path.join(os.tmpdir(), 'scoped-root-b-'));
+    try {
+      for (const r of [root, other]) {
+        fs.mkdirSync(path.join(r, '.gnomon'), { recursive: true });
+        fs.writeFileSync(path.join(r, '.gnomon', 'project.yaml'), 'repoId: "gh:acme/widgets"\n', 'utf8');
+      }
+      expect(repoIdOf(root)).toBe('gh:acme/widgets');
+      const ownHash = `path:${createHash('sha256').update(fs.realpathSync(other)).digest('hex').slice(0, 16)}`;
+      expect(repoIdStanding(other).state).toBe('unconfirmed');
+      expect(repoIdOf(other)).toBe(ownHash);
+      expect(repoIdSegment(other)).toBe(`h-${ownHash.slice(5)}`);
+      // the known path is unchanged by the second one presenting its id
+      expect(repoIdOf(root)).toBe('gh:acme/widgets');
+    } finally {
+      fs.rmSync(other, { recursive: true, force: true });
+    }
+  });
+
   it('uses project.yaml repoId when present', () => {
     fs.mkdirSync(path.join(root, '.gnomon'), { recursive: true });
     fs.writeFileSync(path.join(root, '.gnomon', 'project.yaml'), 'name: x\nrepoId: "gh:acme/widgets"\n', 'utf8');

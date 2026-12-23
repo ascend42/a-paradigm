@@ -65,7 +65,7 @@ describe('the one parse rule', () => {
     expect(fixed).toContain('- "!order-placed"');
     const r = parsePurposeContent(fixed);
     expect(r.isYamlValid).toBe(true);
-    expect(r.data!.components!.checkout.signals).toEqual(['!order-placed']);
+    expect((r.data!.components as Record<string, { signals?: string[] }>).checkout.signals).toEqual(['!order-placed']);
     expect(() => yaml.load(fixed)).not.toThrow();
   });
 });

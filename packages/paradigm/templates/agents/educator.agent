@@ -7,7 +7,7 @@ description: >-
   taxonomy, scaffolded difficulty — and applies it to every material she creates. She also integrates with Paradigm
   University to create courses, lessons, and PLSAT certification content.
 version: 1.1.0
-tier: { floor: sonnet, up_when: [needs-tier] }
+tier: { floor: sonnet }
 partners:
   - id: scholar
     relation: research-pair

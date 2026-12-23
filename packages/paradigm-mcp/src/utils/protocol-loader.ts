@@ -13,6 +13,7 @@ import * as path from 'path';
 import * as yaml from 'js-yaml';
 import { repoPathTokens } from './skill-loader.js';
 import { stampProvenance } from './provenance.js';
+import { atomicWrite } from './safe-write.js';
 
 const PROTOCOLS_DIR = '.paradigm/protocols';
 const INDEX_FILE = 'index.yaml';
@@ -437,13 +438,9 @@ export async function rebuildProtocolIndex(rootDir: string): Promise<ProtocolInd
     },
   };
 
-  const protocolsDir = path.join(rootDir, PROTOCOLS_DIR);
   if (protocols.length > 0) {
-    if (!fs.existsSync(protocolsDir)) {
-      fs.mkdirSync(protocolsDir, { recursive: true });
-    }
-    const indexPath = path.join(protocolsDir, INDEX_FILE);
-    fs.writeFileSync(indexPath, yaml.dump(index, { lineWidth: -1, noRefs: true }), 'utf8');
+    // Rebuilt by reindex in whatever folder was opened: never through a symbolic link (#safe-write).
+    atomicWrite(rootDir, `${PROTOCOLS_DIR}/${INDEX_FILE}`, yaml.dump(index, { lineWidth: -1, noRefs: true }));
   }
 
   return index;

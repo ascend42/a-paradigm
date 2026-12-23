@@ -31,7 +31,6 @@ export interface LegacyToolTarget {
 export const LEGACY_TOOL_MAP: Record<string, LegacyToolTarget> = {
   paradigm_agent_activate: { tool: 'paradigm_agent', op: 'activate' },
   paradigm_agent_bench: { tool: 'paradigm_agent', op: 'bench' },
-  paradigm_agent_expertise: { tool: 'paradigm_agent', op: 'expertise' },
   paradigm_agent_get: { tool: 'paradigm_agent', op: 'get' },
   paradigm_agent_list: { tool: 'paradigm_agent', op: 'list' },
   paradigm_agent_prompt: { tool: 'paradigm_agent', op: 'prompt' },
@@ -235,6 +234,9 @@ export const LEGACY_TOOL_COUNT = Object.keys(LEGACY_TOOL_MAP).length;
  *     paradigm_notebook op `promote`: a note is written by paradigm_notebook op
  *     `add`, which validates its trigger; a journal entry becomes a note only
  *     through paradigm_classroom op `promote`, under a person's ruling.
+ *   - paradigm_agent op `expertise`: it ranked agents by a per-symbol
+ *     confidence score that nothing has written since 9.0 stopped updating
+ *     profiles from lore. Work is routed by medium (`judges`), not by score.
  */
 export const REMOVED_TOOL_MAP: Record<string, LegacyToolTarget | null> = {
   paradigm_assessment_arc_close: { tool: 'paradigm_lore', op: 'update' },
@@ -254,4 +256,5 @@ export const REMOVED_TOOL_MAP: Record<string, LegacyToolTarget | null> = {
   paradigm_ambient_nominations: null,
   paradigm_ambient_promote: null,
   paradigm_notebook_promote: null,
+  paradigm_agent_expertise: null,
 };

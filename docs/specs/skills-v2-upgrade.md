@@ -1,5 +1,7 @@
 # Skills v2 Upgrade — Design Spec
 
+**Status:** superseded by Paradigm 9.0 (2026-12-23). The `preflight` and `ripple` skills are deleted, `review` is a launcher for the reviewer agent, and `postflight`, `team`, `agents`, `protocol`, `doctor` and `health` are rewritten. See [paradigm-9.md](./paradigm-9.md).
+
 > **Branch:** `skills-v2-upgrade`
 > **Date:** 2026-03-05
 > **Status:** Design phase

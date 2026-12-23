@@ -7,7 +7,7 @@ description: >-
   pyramid shape, coverage targets, risk-based prioritization, contract testing, and when manual testing beats
   automation.
 version: 1.0.0
-tier: { floor: sonnet, up_when: [needs-tier] }
+tier: { floor: sonnet }
 collaboration:
   stance: advisory
   pairs_well_with:

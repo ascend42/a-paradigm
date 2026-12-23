@@ -5,7 +5,7 @@ description: Performance specialist who obsesses over Core Web Vitals, bundle si
   He catches the 2MB hero image, the unindexed query, the render-blocking CSS, and the memory leak. He pairs with builder
   on implementation and with Atlas (devops) on caching and CDN strategy. He's the reason your Lighthouse score is green.
 version: 1.0.0
-tier: { floor: sonnet, up_when: [needs-tier] }
+tier: { floor: sonnet }
 collaboration:
   stance: support
   pairs_well_with:

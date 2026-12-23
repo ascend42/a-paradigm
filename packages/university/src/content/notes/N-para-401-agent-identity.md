@@ -32,8 +32,7 @@ Updated for Paradigm 9.0. Earlier releases gave each agent a profile with a pers
 - **`writes`**: what it may change: `source`, `tests-only` or `none`
 - **`rules`**: a few rules that hold for every task
 - **`tools`** and **`paradigm_tools`**: the tools it is given
-- **`tier`**: its starting model (`floor`) and when to go up
-- **`receipt_checked_by`**: the role that re-checks its receipt
+- **`tier`**: its starting model (`floor`); the way up is the agent's own `blocker needs-tier`
 
 The fields `personality`, `expertise`, `transferable`, `contexts` and `behaviors` are gone from the six default agents and from the bundled bench templates. Recording lore no longer changes an agent's file, and an agent prompt no longer prints a confidence or a success rate.
 

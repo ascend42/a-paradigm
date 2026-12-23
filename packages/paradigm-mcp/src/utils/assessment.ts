@@ -43,6 +43,7 @@ import {
   type PruneReason,
   type SymbolEntry,
 } from '@a-company/premise-core';
+import { ruledSituations } from './situation-rulings.js';
 import { isBelievedSource, readSituations, readTrapsAndChecks, type ExpectationSource } from '@a-company/purpose-core';
 import { ledgerReport, type LedgerReportRow } from './ledger-report.js';
 import { obligationsFor } from './obligations.js';
@@ -195,6 +196,8 @@ export interface Assessment {
     assumed: number;
     /** Values a reader skipped or read down. */
     ignored: number;
+    /** Written `confirmed` or `real-case` with no person's ruling behind them (#situation-rulings): counted in `assumed`. */
+    claimed?: number;
     list: Array<{ target: string; source: ExpectationSource }>;
   };
   tags?: {
@@ -703,7 +706,7 @@ export async function buildAssessment(rootDir: string, scope: AssessmentScope = 
       const behind = !real && (map.checks.behind[spec.key] ?? []).length > 0;
       for (const c of [kind, totals]) {
         c.total++;
-        if (real && spec.source && isBelievedSource(spec.source)) c.verifies++;
+        if (real && spec.source && isBelievedSource(spec.source) && (map.checks.believed ?? []).includes(spec.key)) c.verifies++;
         else if (real || behind) {
           c.preserves++;
           if (behind) c.handlerOnly++;
@@ -757,7 +760,10 @@ export async function buildAssessment(rootDir: string, scope: AssessmentScope = 
     const checks = zeroState();
     let derived = 0;
     for (const w of map.waysInFound) {
-      if (!fileIn(w.file)) continue;
+      // A way in belongs where it is answered: the handler file when a line shows one
+      // (a command's action, a route's router), else the file that registers it. So
+      // `refactor <a command's folder>` lists that command's way in.
+      if (!fileIn(w.handler ?? w.file)) continue;
       derived++;
       const k = (kinds[w.kind] ??= zeroState());
       const state = viaState.get(w.id) ?? 'none';
@@ -808,16 +814,24 @@ export async function buildAssessment(rootDir: string, scope: AssessmentScope = 
   }
   if (has('situations')) {
     const sit: NonNullable<Assessment['situations']> = { total: 0, confirmed: 0, realCase: 0, assumed: 0, ignored: 0, list: [] };
+    // A believed source counts only with a ruling in the user home behind it; without one it is a claim, read as assumed.
+    const ruled = ruledSituations(root);
+    const claimedTargets: string[] = [];
     for (const entry of entries) {
       if (entry.type !== 'component' && entry.type !== 'flow') continue;
       const read = readSituations(entry.data);
       sit.ignored += read.ignored.length;
       for (const x of read.situations) {
         sit.total++;
-        if (x.source === 'confirmed') sit.confirmed++;
+        const claimedOnly = isBelievedSource(x.source) && !ruled(entry.symbol, x);
+        if (claimedOnly) {
+          sit.assumed++;
+          sit.claimed = (sit.claimed ?? 0) + 1;
+          claimedTargets.push(`${entry.symbol}/${x.id}`);
+        } else if (x.source === 'confirmed') sit.confirmed++;
         else if (x.source === 'real-case') sit.realCase++;
         else sit.assumed++;
-        sit.list.push({ target: `${entry.symbol}/${x.id}`, source: x.source });
+        sit.list.push({ target: `${entry.symbol}/${x.id}`, source: claimedOnly ? 'assumed' : x.source });
       }
     }
     out.situations = sit;
@@ -828,6 +842,14 @@ export async function buildAssessment(rootDir: string, scope: AssessmentScope = 
       line: `situations: ${fmt(sit.assumed)} of ${fmt(sit.total)} rest on an assumed expectation, so a check tagged to one preserves and does not verify`,
       role: 'architect',
       ...(sit.list.find((x) => x.source === 'assumed') ? { first: sit.list.find((x) => x.source === 'assumed')!.target } : {}),
+    });
+    gap({
+      id: 'situations-claimed',
+      count: sit.claimed ?? 0,
+      of: sit.total,
+      line: `situations: ${fmt(sit.claimed ?? 0)} claimed, not ruled: written confirmed or real-case with no ruling by a person, so read as assumed (a person runs \`paradigm situation confirm\`)`,
+      role: 'architect',
+      ...(claimedTargets[0] ? { first: claimedTargets[0] } : {}),
     });
     gap({ id: 'situations-unreadable', count: sit.ignored, of: sit.ignored, line: `situations: ${fmt(sit.ignored)} value${sit.ignored === 1 ? '' : 's'} a reader skipped or read as assumed (\`paradigm situation list\` names each)`, role: 'builder' });
   }

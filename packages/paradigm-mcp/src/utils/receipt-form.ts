@@ -15,7 +15,7 @@
  * may import them.
  */
 
-import { ITEM_EVIDENCE_SLOT, ITEM_STATUS_CHOICES, itemFormLine } from './brief-role-items.js';
+import { itemFormLine } from './brief-role-items.js';
 
 /** The closed list of codes a `blocker` or `flag` line may carry. */
 export const RECEIPT_FORM_CODES = [
@@ -58,9 +58,6 @@ export const RECEIPT_FORM_CODE_LINES: string[] = RECEIPT_FORM_CODES.map((c) => `
  * defined once, in #brief-role-items (`itemFormLine`), and taken from there.
  */
 export const receiptItemLine: (id: string) => string = itemFormLine;
-
-/** What follows an item's id on a printed form line. */
-export const RECEIPT_ITEM_BLANK = `${ITEM_STATUS_CHOICES} ${ITEM_EVIDENCE_SLOT}`;
 
 /** The item line of a form that has no item list of its own. */
 export const RECEIPT_ITEM_LINE = receiptItemLine('c1');

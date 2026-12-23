@@ -5,6 +5,7 @@
  * (tests/hooks-severity.test.ts).
  */
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { ruleEverySituation } from './__fixtures__/rule-situations.js';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
@@ -23,6 +24,7 @@ import {
   readBriefSymbols,
 } from './brief-index.js';
 import { DATA_FRAMING } from './brief.js';
+import { notePointerPath } from './brief-trust.js';
 import { rebuildImportEdges } from './import-edges-store.js';
 import { rebuildStaticFiles } from '../tools/reindex.js';
 import type { LedgerSliceContext } from './ledger-slice.js';
@@ -265,6 +267,7 @@ describe('reindex builds the brief index', () => {
       `${fs.readFileSync(path.join(root, 'src/orders/.purpose'), 'utf8').trimEnd()}\nflows:\n  allocate-order:\n    description: An order takes stock.\n    steps: ['#allocation']\n    situations:\n      - id: other-spelling\n        when: A hold placed as tea-eg is read as TEA-EG.\n        expect:\n          - { medium: record, text: One hold, under the catalog spelling. }\n        source: real-case\n        ref: T-2026-12-01-003\n`,
     );
     write('tests/allocation.test.ts', `// ${AT}covers $allocate-order:other-spelling\nit('finds the hold', () => {});\n`);
+    await ruleEverySituation(root); // the real-case source is a person's ruling (#situation-rulings)
     const result = await rebuildStaticFiles(root);
     expect(result.filesWritten.indexOf('.paradigm/map.json')).toBeGreaterThan(result.filesWritten.indexOf('.paradigm/import-edges.json'));
     expect(result.filesWritten.indexOf('.paradigm/.brief/index')).toBeGreaterThan(result.filesWritten.indexOf('.paradigm/map.json'));
@@ -294,8 +297,9 @@ describe('reindex and the notes slot', () => {
     const stored = readBriefEntry(root, 'src/orders/allocation.ts')!;
     expect(stored.text).not.toContain('nb-builder-holds');
     expect(stored.text).not.toContain('catalog spelling first');
-    // the pointer sits beside the brief index and holds two paths, no note text
-    const pointer = fs.readFileSync(path.join(root, '.paradigm', '.brief', 'notes-at'), 'utf8');
+    // the pointer is kept in the machine state folder (#brief-trust), never in the repository, and holds two paths, no note text
+    expect(fs.existsSync(path.join(root, '.paradigm', '.brief', 'notes-at'))).toBe(false);
+    const pointer = fs.readFileSync(notePointerPath(root) as string, 'utf8');
     expect(pointer.split('\n')[0]).toBe('paradigm-note-index 1');
     expect(pointer).not.toContain('catalog spelling');
   });

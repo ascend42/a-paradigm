@@ -63,20 +63,20 @@ if [ "$_PM_REINDEX" = true ]; then
 fi
 
 # The brief index is generated on this machine and holds text the Read hook
-# prints into the model's context as it is. An index that git tracks came with
-# the repository, so it is not trusted: the Read and start channels deliver
-# only in a session that has <session>.brief-ok, written here after one
-# `git ls-files` shows nothing tracked under .paradigm/.brief (outside git
-# there is nothing to check). A session id cannot be committed, so a clone
-# cannot bring this marker with it. One git call per session start.
+# prints into the model's context as it is. An index that came with the
+# repository is not trusted, whether git tracks it or not (a clone can ship an
+# ignored-looking folder, and outside git there is nothing to ask): the Read
+# and start channels deliver only in a session that has <session>.brief-ok,
+# written here when _pm_brief_trust (paradigm-resolve.sh) holds: none of
+# .paradigm, .paradigm/.brief and .paradigm/.brief/f is a symbolic link, the
+# header names this folder's real path, and the header's nonce is the one
+# `paradigm reindex` keeps for that path in the machine state folder, outside
+# the repository. A session id cannot be committed, so a clone cannot bring
+# the marker with it. No process when the index has no record; one subshell
+# when the project was opened through a symbolic link. A session that starts
+# before the index exists gets the marker from the Read hook (_pm_brief_ok).
 if [ -n "${PM_SID:-}" ] && command -v _pm_session_file >/dev/null 2>&1; then
-  _pm_bok=true
-  if _pm_btr=$(git -C "$ROOT" ls-files -- .paradigm/.brief 2>/dev/null); then
-    [ -z "$_pm_btr" ] || _pm_bok=false
-  elif [ -e "$ROOT/.git" ]; then
-    _pm_bok=false
-  fi
-  if [ "$_pm_bok" = true ]; then
+  if command -v _pm_brief_trust >/dev/null 2>&1 && _pm_brief_trust "$ROOT"; then
     mkdir -p "$ROOT/.paradigm/.sessions" 2>/dev/null
     { : > "$ROOT/.paradigm/.sessions/$PM_SID.brief-ok"; } 2>/dev/null
   fi

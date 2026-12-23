@@ -7,6 +7,7 @@
  * is built the way `paradigm reindex` builds it, and the obligation list is
  * read back from `.paradigm/map.json`.
  */
+import { ruleEverySituation } from './__fixtures__/rule-situations.js';
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import * as fs from 'node:fs';
 import * as os from 'node:os';
@@ -107,6 +108,7 @@ afterEach(async () => {
 describe("the founder's example: a profile edit", () => {
   it('is eight obligations, not eighty, each with its state', async () => {
     profileProject();
+    await ruleEverySituation(root); // a person confirmed the fixture's believed situations (#situation-rulings)
     const ctx = await loadProjectContext(root);
     rebuildWorkMap(ctx);
     expect(readMapFile(root)).not.toBeNull();
@@ -149,6 +151,7 @@ describe("the founder's example: a profile edit", () => {
 
   it('gives a changed file its owner, what the owner names, and the flows through it', async () => {
     profileProject();
+    await ruleEverySituation(root); // a person confirmed the fixture's believed situations (#situation-rulings)
     const ctx = await loadProjectContext(root);
     rebuildWorkMap(ctx);
     const list = obligationsFor(ctx, { files: ['src/profile-store.ts'] });
@@ -164,6 +167,7 @@ describe("the founder's example: a profile edit", () => {
 
   it('reads the map the other way: a test file gives the obligations it claims', async () => {
     profileProject();
+    await ruleEverySituation(root); // a person confirmed the fixture's believed situations (#situation-rulings)
     const ctx = await loadProjectContext(root);
     rebuildWorkMap(ctx);
     const list = obligationsFor(ctx, { files: ['tests/profile-edit.test.ts'] });
@@ -173,6 +177,7 @@ describe("the founder's example: a profile edit", () => {
 
   it('says so when it cannot say: no owner, no map, no such symbol', async () => {
     profileProject();
+    await ruleEverySituation(root); // a person confirmed the fixture's believed situations (#situation-rulings)
     const ctx = await loadProjectContext(root);
     // No map yet: the fourth state, never a guess.
     const absent = obligationsFor(ctx, { symbol: '^profile-owner' });
@@ -198,6 +203,7 @@ describe("the founder's example: a profile edit", () => {
 
   it('marks a way in reached only behind its handler, and counts it as preserving at most', async () => {
     profileProject();
+    await ruleEverySituation(root); // a person confirmed the fixture's believed situations (#situation-rulings)
     write('tests/profile-ui.test.ts', `// ${AT}covers $profile-edit:late-correction behind ui:/settings/profile\nit('calls the save handler', () => {});\n`);
     const ctx = await loadProjectContext(root);
     rebuildWorkMap(ctx);
@@ -216,6 +222,7 @@ describe("the founder's example: a profile edit", () => {
 
   it('never says covered, safe or complete: in the list, the slice, ripple, the brief or the doctor row', async () => {
     profileProject();
+    await ruleEverySituation(root); // a person confirmed the fixture's believed situations (#situation-rulings)
     const ctx = await loadProjectContext(root);
     rebuildImportEdges(root);
     rebuildWorkMap(ctx);
@@ -237,6 +244,7 @@ describe("the founder's example: a profile edit", () => {
 describe('the slice, ripple and the brief carry the list', () => {
   it('adds obligations to the slice and to paradigm_ripple, and keeps every 8.5 key', async () => {
     profileProject();
+    await ruleEverySituation(root); // a person confirmed the fixture's believed situations (#situation-rulings)
     const ctx = await loadProjectContext(root);
     rebuildImportEdges(root);
     rebuildWorkMap(ctx);
@@ -256,6 +264,7 @@ describe('the slice, ripple and the brief carry the list', () => {
 
   it('builds an absent map when the slice may write, and reports unknown when it may not', async () => {
     profileProject();
+    await ruleEverySituation(root); // a person confirmed the fixture's believed situations (#situation-rulings)
     const ctx = await loadProjectContext(root);
     rebuildImportEdges(root);
     const readOnly = buildLedgerSlice(ctx, { file: 'src/profile-store.ts' }, { buildEdges: false });
@@ -272,6 +281,7 @@ describe('the slice, ripple and the brief carry the list', () => {
 
   it('fills the brief slots inside the same budget, and leaves the 8.5 text alone when there is no map', async () => {
     profileProject();
+    await ruleEverySituation(root); // a person confirmed the fixture's believed situations (#situation-rulings)
     const ctx = await loadProjectContext(root);
     rebuildImportEdges(root);
     const before = buildBrief(ctx, { file: 'src/profile-store.ts', teamReminder: true })!;
@@ -302,6 +312,7 @@ describe('the slice, ripple and the brief carry the list', () => {
 
   it('cuts the situation before a trap and obligations last when the budget is small', async () => {
     profileProject();
+    await ruleEverySituation(root); // a person confirmed the fixture's believed situations (#situation-rulings)
     const ctx = await loadProjectContext(root);
     rebuildImportEdges(root);
     rebuildWorkMap(ctx);
@@ -330,6 +341,7 @@ describe('the slice, ripple and the brief carry the list', () => {
 
   it('a file nobody owns keeps its one line and gets no obligations', async () => {
     profileProject();
+    await ruleEverySituation(root); // a person confirmed the fixture's believed situations (#situation-rulings)
     const ctx = await loadProjectContext(root);
     rebuildImportEdges(root);
     rebuildWorkMap(ctx);
@@ -340,6 +352,7 @@ describe('the slice, ripple and the brief carry the list', () => {
 
   it('a situation whose text reads as an instruction is left out of the brief', async () => {
     profileProject();
+    await ruleEverySituation(root); // a person confirmed the fixture's believed situations (#situation-rulings)
     write(
       'src/.purpose',
       fs.readFileSync(path.join(root, 'src/.purpose'), 'utf8').replace(
@@ -359,6 +372,7 @@ describe('the slice, ripple and the brief carry the list', () => {
 describe('the doctor row', () => {
   it('counts the map, and says it is not built when it is not', async () => {
     profileProject();
+    await ruleEverySituation(root); // a person confirmed the fixture's believed situations (#situation-rulings)
     const ctx = await loadProjectContext(root);
     const absent = await ledgerReport(root);
     expect(absent.map).toEqual({ state: 'absent' });
@@ -392,6 +406,7 @@ describe('the doctor row', () => {
 
   it('builds in memory only when asked, and writes nothing', async () => {
     profileProject();
+    await ruleEverySituation(root); // a person confirmed the fixture's believed situations (#situation-rulings)
     const report = await ledgerReport(root, { buildMap: 'memory' });
     expect(report.map.state).toBe('built');
     expect(report.map.stats!.obligations.total).toBe(10);
@@ -402,6 +417,7 @@ describe('the doctor row', () => {
 describe('the map store', () => {
   it('reads a map as it is, and treats one of the wrong shape as absent', async () => {
     profileProject();
+    await ruleEverySituation(root); // a person confirmed the fixture's believed situations (#situation-rulings)
     const ctx = await loadProjectContext(root);
     expect(loadWorkMap(ctx)).toBeNull();
     const map = rebuildWorkMap(ctx);
@@ -423,6 +439,7 @@ describe('paradigm_purpose writes situations and ways in', () => {
 
   it('writes an assumed situation and a way in, and keeps them when the flow is written again', async () => {
     profileProject();
+    await ruleEverySituation(root); // a person confirmed the fixture's believed situations (#situation-rulings)
     const first = await call('paradigm_purpose_add_flow', {
       id: 'profile-edit',
       description: 'A signed-in person changes their profile.',
@@ -458,6 +475,7 @@ describe('paradigm_purpose writes situations and ways in', () => {
   ];
   it.each(refused)('refuses %s and writes nothing', async (_name, args, message) => {
     profileProject();
+    await ruleEverySituation(root); // a person confirmed the fixture's believed situations (#situation-rulings)
     const before = fs.readFileSync(path.join(root, 'src/.purpose'), 'utf8');
     for (const [tool, base] of [
       ['paradigm_purpose_add_flow', { id: 'profile-edit', description: 'x' }],
@@ -470,14 +488,23 @@ describe('paradigm_purpose writes situations and ways in', () => {
     expect(fs.readFileSync(path.join(root, 'src/.purpose'), 'utf8')).toBe(before);
   });
 
-  it('accepts a believed source that names what it rests on, on a flow and on a component', async () => {
+  // @keeps the MCP writer never mints a believed source: a new or changed situation is written as assumed only, and confirmed or real-case is a person's ruling (review M3 / I6)
+  it('refuses a believed source on a new situation even with a ref, on a flow and on a component, and writes it as assumed', async () => {
     profileProject();
-    const believed = { ...situation, source: 'confirmed', ref: 'Founder, 2026-12-23: "saving twice must not write two history lines"' };
-    expect((await call('paradigm_purpose_add_flow', { id: 'profile-edit', description: 'x', situations: [believed] })).error).toBeUndefined();
-    expect(readSituations(flowOnDisk()).situations[0]).toMatchObject({ source: 'confirmed', ref: believed.ref });
-    expect((await call('paradigm_purpose_add_component', { id: 'profile-store', description: 'x', situations: [believed], ways_in: 'job:nightly-sync' })).error).toBeUndefined();
-    const store = (parsePurposeFile(path.join(root, 'src/.purpose')).data as any).components['profile-store'];
-    expect(readSituations(store).situations[0].source).toBe('confirmed');
-    expect(readWaysIn(store).waysIn).toEqual(['job:nightly-sync']);
+    const before = fs.readFileSync(path.join(root, 'src/.purpose'), 'utf8');
+    const believed = { ...situation, id: 'saved-twice-again', source: 'confirmed', ref: 'Founder, 2026-12-23: "saving twice must not write two history lines"' };
+    // it was accepted before: a model typing the word and a ref made its own tagged checks verify
+    for (const answer of [
+      await call('paradigm_purpose_add_flow', { id: 'profile-edit', description: 'x', situations: [believed] }),
+      await call('paradigm_purpose_add_component', { id: 'profile-store', description: 'x', situations: [{ ...believed, source: 'real-case', ref: 'T-2026-12-01-003' }], ways_in: 'job:nightly-sync' }),
+    ]) {
+      expect(answer.error).toMatch(/assumed only/);
+      expect(answer.error).toMatch(/paradigm situation confirm/);
+      expect(answer.error).toMatch(/Nothing was written/);
+    }
+    expect(fs.readFileSync(path.join(root, 'src/.purpose'), 'utf8')).toBe(before);
+    const { source: _s, ref: _r, ...plain } = believed;
+    expect((await call('paradigm_purpose_add_flow', { id: 'profile-edit', description: 'x', situations: [plain] })).error).toBeUndefined();
+    expect(readSituations(flowOnDisk()).situations[0]).toMatchObject({ id: 'saved-twice-again', source: 'assumed' });
   });
 });

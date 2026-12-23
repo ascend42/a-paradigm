@@ -268,6 +268,29 @@ describe('the map file', () => {
     expect(JSON.stringify(map)).not.toMatch(/\b(covered|safe|complete)\b/);
   });
 
+  it('gives a way in to ONE component, the explicit owner of the handler file, not to every component that lists the file', async () => {
+    write('package.json', JSON.stringify({ name: 'acme' }));
+    write('.purpose', [
+      'components:',
+      '  cli: { description: Registers the commands, path: src/cli.ts }',
+      '  doctor: { description: The doctor command, path: src/commands/doctor.ts }',
+      '  doctor-rows: { description: Its rows, files: [src/commands/doctor.ts, src/commands/rows.ts] }',
+      '  doctor-audit: { description: One audit it prints, files: [src/commands/doctor.ts] }',
+      '',
+    ].join('\n'));
+    write('src/cli.ts', "import 'commander';\nprogram.command('doctor').action(async () => {\n  await import('./commands/doctor.js');\n});\n");
+    write('src/commands/doctor.ts', 'export const doctor = 1;\n');
+    write('src/commands/rows.ts', 'export const rows = 1;\n');
+    const map = await build();
+    const owner = map.owners['src/commands/doctor.ts'];
+    expect(owner.how).toBe('explicit');
+    expect([owner.symbol, ...(owner.also ?? [])].sort()).toEqual(['#doctor', '#doctor-audit', '#doctor-rows']);
+    const holders = ['#cli', '#doctor', '#doctor-rows', '#doctor-audit'].filter((sym) => (map.waysIn[sym]?.derived ?? []).includes('cli:doctor'));
+    expect(holders).toEqual([owner.symbol]);
+    // four round trips and one entry: with three components naming the file it used to be three entries
+    expect(map.stats.obligations.total).toBe(5);
+  });
+
   it('gives a way in to the component that owns the file answering it, and to the route\'s gates', async () => {
     write('package.json', JSON.stringify({ name: 'acme' }));
     write('portal.yaml', 'version: "1.0"\ngates:\n  reader:\n    description: May read tasks\nroutes:\n  GET /api/tasks: [^reader]\n');

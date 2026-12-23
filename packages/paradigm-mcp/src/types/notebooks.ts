@@ -143,8 +143,12 @@ export interface NotebookEntry {
     /** ISO timestamp of the latest revision. */
     revisedAt: string;
   };
-  /** Confidence score 0.0-1.0 */
-  confidence: number;
+  /**
+   * A number its author typed (0.0-1.0). Optional since 9.0: nothing writes a
+   * default, a gated promotion does not copy the journal's own number, and no
+   * ordering reads it. A file that carries one still loads.
+   */
+  confidence?: number;
   /** Concept tags for retrieval (e.g., ["auth", "middleware", "jwt"]) */
   concepts: string[];
   /** Classification tags */

@@ -15,6 +15,8 @@ export interface AgentShowOptions {
 export interface AgentCreateOptions {
   role?: string;
   description?: string;
+  /** The one sentence that says what the role is for (9.0 `purpose`). */
+  purpose?: string;
   global?: boolean;
   denyPaths?: string;
 }

@@ -30,6 +30,7 @@ import * as yaml from 'js-yaml';
 import { log } from './mcp-logger.js';
 import { machineHomeFor } from './learning-stores.js';
 import type { HistoryEntry, HistoryIntent } from '../types/history.js';
+import { gitEnv as sharedGitEnv, gitReadArgs } from './safe-git.js';
 
 /** Bump when the derivation of a row changes; cached rows of another version are re-derived. */
 export const HISTORY_DERIVE_VERSION = 2; // 2: narrowed .purpose fallback (only symbols whose path matches a changed file)
@@ -102,12 +103,13 @@ export function historyGitEnv(): NodeJS.ProcessEnv {
   delete env.GIT_PREFIX;
   env.GIT_TERMINAL_PROMPT = '0';
   env.GIT_NO_LAZY_FETCH = '1';
-  return env;
+  return sharedGitEnv(env);
 }
 const gitEnv = historyGitEnv;
 
 function git(root: string, args: readonly string[], input?: string | Buffer): string {
-  return execFileSync('git', ['--no-optional-locks', '-c', 'core.quotePath=false', ...args], {
+  // Read-only (log, rev-list, cat-file): #safe-git's flags first.
+  return execFileSync('git', gitReadArgs(['--no-optional-locks', '-c', 'core.quotePath=false', ...args]), {
     cwd: root,
     env: gitEnv(),
     encoding: 'utf8',

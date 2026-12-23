@@ -120,7 +120,7 @@ export interface UndispatchableAgent {
    * - no-profile: on the roster but no .agent profile and no agents.yaml entry
    * - not-on-roster: reserved — paradigm_agent_prompt handles an off-roster
    *   request earlier (roster warning) so the resolver never emits it today
-   * - benched: profile has `benched: true`
+   * - benched: profile has `benched: true` and the project has no roster (a roster entry wins over the flag)
    * - unknown-override: requested (override / classification) but neither on
    *   the roster nor known to any profile / agents.yaml
    */
@@ -773,7 +773,7 @@ async function handleOrchestrateInline(
             // (9.0, spec F2 and F6). A note reaches the agent through its trigger:
             // in the start brief and at the first read of a matching file
             // (#note-index), and its use is recorded by receipt ingest (#note-use).
-            let enrichment = buildProfileEnrichment(profile, symbols, undefined, {
+            let enrichment = buildProfileEnrichment(profile, symbols, {
               recentDecisions,
             }, agentProjectState ? {
               lastSession: agentProjectState.lastSession,
@@ -1337,7 +1337,7 @@ async function handleAgentPrompt(
       warning: `Agent "${agentName}" cannot be dispatched (${undispatchableEntry.reason})`,
       reason: undispatchableEntry.reason,
       suggestion: undispatchableEntry.reason === 'benched'
-        ? `The .agent profile for "${agentName}" has \`benched: true\` — remove that flag to dispatch it`
+        ? `"${agentName}" is benched on this machine and this project has no roster entry for it. Run \`paradigm agent activate ${agentName}\` (or paradigm_agent op activate): the project's roster entry brings it back`
         : `No .agent profile found for "${agentName}" — run \`paradigm agent sync-global\` or remove it from .paradigm/roster.yaml`,
       ...(resolvedForPrompt.deprecation ? { deprecation: resolvedForPrompt.deprecation } : {}),
     }, null, 2);
@@ -1383,7 +1383,7 @@ async function handleAgentPrompt(
       // No notes, journal entries or nominations are placed in the prompt (9.0,
       // spec F2 and F6): a note reaches the agent through its trigger. This op
       // is classed read-only (LOCAL_ONLY_OPS) and writes nothing.
-      let enrichment = buildProfileEnrichment(profile, symbols, undefined, {
+      let enrichment = buildProfileEnrichment(profile, symbols, {
         recentDecisions,
       }, undefined, await resolveSkillsForEnrichment(profile, ctx.rootDir));
 

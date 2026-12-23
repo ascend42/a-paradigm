@@ -10,7 +10,7 @@ description: >-
   .purpose stubs), and writes the session debrief. Cid is the reason the system is both
   utilized and maintained.
 version: 1.0.0
-tier: { floor: opus, up_when: [needs-tier] }
+tier: { floor: opus }
 protected: true
 
 collaboration:

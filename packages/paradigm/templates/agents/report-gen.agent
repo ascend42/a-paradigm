@@ -26,7 +26,7 @@ description: >-
   to generate a huge report fully in memory when it can stream, and refuses to ship a report whose
   cross-references and page numbers break when the data changes.
 version: 1.0.0
-tier: { floor: haiku, up_when: [needs-tier] }
+tier: { floor: haiku }
 collaboration:
   stance: support
   pairs_well_with:

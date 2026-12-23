@@ -317,8 +317,8 @@ Do, instead of, and why. Where the reason is measured, the measurement is named.
 **P2. Ask what it affects before a change that is not trivial.** (Level 2)
 - Do: say "what does this affect?" before the change.
 - Instead of: finding out from a failing test.
-- Why: the instructions Paradigm generates for your agent ask for it before each task, and there is a skill for it, `/paradigm:ripple`.
-- Evidence: `packages/paradigm/src/core/ide-adapters/claude.ts:110`. A caution we owe you: until 7.15.0, ripple could report {{paradigm.ripple-false-safe}} for a gate in use. Update before you rely on it.
+- Why: Paradigm hands the answer over without being asked. A file's brief reaches the agent when it first reads the file: who imports it, its traps and checks, and what a change obliges. `paradigm ripple` gives the same for a symbol when you ask.
+- Evidence: `paradigm brief <file>` prints a file's brief; `paradigm ripple '#<symbol>'` prints a symbol's. A caution we owe you: until 7.15.0, ripple could report {{paradigm.ripple-false-safe}} for a gate in use. It now returns edges, traps, checks and obligations, says so when it has no edges, and never calls a symbol safe. Update before you rely on it.
 
 **P3. Turn enforcement on deliberately.** (Level 2)
 - Do: choose a level with `paradigm enforcement set`.

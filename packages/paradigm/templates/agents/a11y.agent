@@ -6,7 +6,7 @@ description: >-
   knows ARIA patterns inside out, understands cognitive accessibility and neurodivergent-friendly design. She doesn't
   just check contrast — she navigates the entire app with a keyboard and screen reader.
 version: 1.0.0
-tier: { floor: sonnet, up_when: [needs-tier] }
+tier: { floor: sonnet }
 collaboration:
   stance: advisory
   pairs_well_with:

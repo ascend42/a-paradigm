@@ -6,7 +6,7 @@ description: >-
   Hunt launches, App Store descriptions, investor updates, internal comms. Different from Wren (microcopy inside
   product) — Ink writes about the product to the outside world.
 version: 1.0.0
-tier: { floor: sonnet, up_when: [needs-tier] }
+tier: { floor: sonnet }
 collaboration:
   stance: support
   pairs_well_with:

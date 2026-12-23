@@ -7,7 +7,7 @@ description: >-
   Scholar produces source material; Sheila shapes it into learning experiences. Every claim Scholar makes carries a
   path:line or URL citation. Scholar never writes source code, .purpose files, or portal.yaml.
 version: 1.0.0
-tier: { floor: opus, up_when: [needs-tier] }
+tier: { floor: opus }
 partners:
   - id: educator
     relation: research-pair

@@ -7,7 +7,7 @@ description: >-
   tools (Unity, Godot, RPG Maker, Unreal basics). He pairs with Mika (designer) on visual style and UX, and with Bolt
   (performance) on frame-rate-critical optimization.
 version: 1.0.0
-tier: { floor: haiku, up_when: [needs-tier] }
+tier: { floor: haiku }
 collaboration:
   stance: lead
   pairs_well_with:

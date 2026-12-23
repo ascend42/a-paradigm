@@ -31,6 +31,7 @@ import { rebuildImportEdges } from '../utils/import-edges-store.js';
 import { rebuildWorkMap } from '../utils/work-map-store.js';
 import type { MapStats } from '@a-company/premise-core';
 import { compileBriefIndex, type BriefIndexBuild } from '../utils/brief-index.js';
+import { atomicWrite, safeMkdir, unsafeReason } from '../utils/safe-write.js';
 import { compileNoteIndex, type NoteIndexBuild } from '../utils/note-index.js';
 import { runUpkeepPass } from '../utils/upkeep.js';
 import {
@@ -168,6 +169,8 @@ export function summarizeRebuild(result: RebuildResult): Record<string, unknown>
         full: result.briefIndexStats.full,
         written: result.briefIndexStats.written,
         ms: result.briefIndexStats.ms,
+        // Nothing was written or removed, and the hooks deliver no briefs: say why.
+        ...(result.briefIndexStats.refused ? { refused: `brief index refused: ${result.briefIndexStats.refused}` } : {}),
       },
     } : {}),
     ...(issues > 0 ? { issues } : {}),
@@ -319,10 +322,15 @@ export async function rebuildStaticFiles(
   }
 
   // Ensure .paradigm directory exists
-  const paradigmDir = path.join(rootDir, '.paradigm');
-  if (!fs.existsSync(paradigmDir)) {
-    fs.mkdirSync(paradigmDir, { recursive: true });
+  // Every generated file below is written through #safe-write. A `.paradigm`
+  // that is a symbolic link (or resolves outside this folder) came with the
+  // repository: nothing is written through it.
+  const paradigmProblem = unsafeReason(rootDir, '.paradigm');
+  if (paradigmProblem) {
+    log.component('#reindex').warn('Reindex refused: nothing was written', { why: paradigmProblem });
+    throw new Error(`reindex refused: ${paradigmProblem}. Nothing was written.`);
   }
+  safeMkdir(rootDir, '.paradigm');
 
   // v5.38.0: scan portal.yaml for transformation classes (non-content).
   auditPortalTransformations(rootDir, tracker);
@@ -338,26 +346,19 @@ export async function rebuildStaticFiles(
     },
     { projectName },
   );
-  const scanIndexPath = path.join(paradigmDir, 'scan-index.json');
-  fs.writeFileSync(scanIndexPath, serializeScanIndex(scanIndex), 'utf8');
+  atomicWrite(rootDir, '.paradigm/scan-index.json', serializeScanIndex(scanIndex));
   filesWritten.push('.paradigm/scan-index.json');
 
   // 3. Generate and write navigator.yaml
   const navigatorData = buildNavigatorData(rootDir, aggregation);
-  const navigatorPath = path.join(paradigmDir, 'navigator.yaml');
-  fs.writeFileSync(
-    navigatorPath,
-    yaml.dump(navigatorData, { indent: 2, lineWidth: 120, noRefs: true, sortKeys: false }),
-    'utf8',
-  );
+  atomicWrite(rootDir, '.paradigm/navigator.yaml', yaml.dump(navigatorData, { indent: 2, lineWidth: 120, noRefs: true, sortKeys: false }));
   filesWritten.push('.paradigm/navigator.yaml');
 
   // 4. Generate and write flow-index.json
   const flowIndex = generateFlowIndex(rootDir, aggregation.purposeFiles);
   let flowCount = 0;
   if (flowIndex && Object.keys(flowIndex.flows).length > 0) {
-    const flowIndexPath = path.join(paradigmDir, 'flow-index.json');
-    fs.writeFileSync(flowIndexPath, JSON.stringify(flowIndex, null, 2), 'utf8');
+    atomicWrite(rootDir, '.paradigm/flow-index.json', JSON.stringify(flowIndex, null, 2));
     filesWritten.push('.paradigm/flow-index.json');
     flowCount = Object.keys(flowIndex.flows).length;
   }
@@ -399,7 +400,7 @@ export async function rebuildStaticFiles(
       { rootDir, index: ctx?.index ?? buildSymbolIndex(aggregation), aggregation },
       importEdgeFiles ? { files: importEdgeFiles } : {},
     );
-    filesWritten.push('.paradigm/.brief/index');
+    if (!briefIndexStats.refused) filesWritten.push('.paradigm/.brief/index');
   } catch (e) {
     log.component('#reindex').warn('The brief index could not be compiled; the Read hook stays silent', {
       error: (e as Error)?.message ?? String(e),
@@ -505,7 +506,11 @@ export async function rebuildStaticFiles(
   let universityStats: RebuildResult['universityStats'];
   try {
     const uniDir = path.join(rootDir, '.paradigm', 'university');
-    if (fs.existsSync(uniDir)) {
+    // The index writer is university-core's (no Paradigm dependency): checked here, before it runs.
+    const uniProblem = unsafeReason(rootDir, '.paradigm/university/index.yaml');
+    if (uniProblem) {
+      log.component('#reindex').warn('University index not rebuilt: nothing was written', { why: uniProblem });
+    } else if (fs.existsSync(uniDir)) {
       const uniIndex = rebuildUniversityIndex(rootDir);
       if (uniIndex.totalContent > 0 || uniIndex.diplomaCount > 0) {
         universityStats = {
@@ -588,8 +593,7 @@ export async function rebuildStaticFiles(
   // Write the manifest even if empty — downstream consumers (stop hook,
   // paradigm doctor) rely on its presence as a signal that reindex ran.
   try {
-    const manifestPath = path.join(paradigmDir, 'manifest.consistency.json');
-    fs.writeFileSync(manifestPath, JSON.stringify(consistency, null, 2), 'utf-8');
+    atomicWrite(rootDir, '.paradigm/manifest.consistency.json', JSON.stringify(consistency, null, 2));
     filesWritten.push('.paradigm/manifest.consistency.json');
   } catch {
     // Non-fatal; log only.

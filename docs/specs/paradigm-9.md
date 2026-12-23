@@ -314,9 +314,10 @@ items:                                # at most 7; each has an id and a trace ty
 - { id: c1, trace: command, text: Ran each named check; give the command and its exit status. Not run is reported as not run. }
 - { id: c2, trace: file,    text: Each obligation handed to you has a check that carries its @covers tag, or say why not. }
 - { id: c3, trace: diff,    text: Changed test files only. }
-tier: { floor: haiku, up_when: [needs-tier, ledger-unknown, impact-high] }
-receipt_checked_by: reviewer
+tier: { floor: haiku }
 ```
+
+As built: `tier` holds `floor` only, and there is no `receipt_checked_by`. Both `tier.up_when` and `receipt_checked_by` were written and read by nothing, so they were removed from the templates, the parser, the generated definitions and the migration (a value already in a person's file is left alone). The body says "You can observe outcomes in: …" for every role, not "You judge": a role is not the judge of its own work.
 
 Trace types: `command` (appears in the transcript), `file` (a `file:line` that exists), `diff` (a claim about what changed), `purpose` (a named `.purpose` is among the changed files), `claim` (not checkable; counted as unchecked).
 
@@ -328,7 +329,7 @@ Trace types: `command` (appears in the transcript), `file` (a `file:line` that e
 
 ### E2. The roster, the medium map, and choosing by evidence
 
-- **Default roster of six:** builder, tester, reviewer, security, designer, architect. The others stay installable and receive nothing until activated. In 30 days, 941 of 1,006 delegations (94%) went to seven agent types, and 325 of 459 notes belong to agents with no delegation at all. Loid runs only inside a founder-started upkeep term.
+- **Default roster of six:** builder, tester, reviewer, security, designer, architect. The others stay installable and can be dispatched in a project that rosters them. As built, they receive no notes and no brief items in 9.0, activated or not: the note index and the items table are built for the six only, and the note writers say so when a note is written for another agent. In 30 days, 941 of 1,006 delegations (94%) went to seven agent types, and 325 of 459 notes belong to agents with no delegation at all. Loid runs only inside a founder-started upkeep term.
 - **One medium map**, shipped with a default and overridable per project in `.paradigm/config.yaml`:
 
 ```yaml
@@ -456,6 +457,7 @@ The run row records `checked`, `failed` and `unchecked`, so no report can presen
 - An agent asks with `blocker needs-tier <item> <why>`.
 - The brief builder asks on its behalf when more than half the task files read `unknown`, or a touched symbol has impact `high`: the launch hook tells the coordinator to pass `model: <next tier>` on the Agent call.
 - Ingest turns `needs-tier` into one line for the coordinator: `paradigm:builder (haiku) asked to go up on o2. Re-run with model: sonnet.` A hook cannot start an agent, so the coordinator does.
+- **As built: the brief builder's ask is not built.** Nothing reads how many task files are `unknown` or a symbol's impact to ask for a higher tier, and `tier.up_when` is gone. The only way up is the agent's own `blocker needs-tier`, relayed to the coordinator as the line above.
 
 ---
 
@@ -953,6 +955,8 @@ Full results with the hook payloads: `.paradigm/research/paradigm-9-phase1-spike
 | Why did a scratch project's `CLAUDE.md` not load? | A path rule, not trust. Claude Code refuses instruction files inside a session scratchpad path (`claude/s/<12 digits>/scratchpad`, `claude/<project>/<session id>/scratchpad`) or a folder named `.artifact-work`, and logs it | Harness projects live outside any scratchpad-shaped path. Each run proves its instructions were present three ways: a token in the project `CLAUDE.md`, an `InstructionsLoaded` log line for that file, and the fixed no-tools question answered by the main session and one subagent. `--debug-file` gives the reason on failure |
 | Hook types that need no process | Read in the documentation only: an `mcp_tool` hook calls a tool on a connected server and can return context | Not relied on in 9.0. Noted as the way to remove the per-call process later |
 
+**As built (after the security review of 9.0): the per-task brief is delivered at SubagentStart; no permission decision is returned.** The row above ("Can a hook put a brief into a subagent's prompt?") describes what was first built: the PreToolUse hook on `Agent` replaced the input and returned `permissionDecision: "allow"`. That decision skipped a user's ask rule and the host's review of a call changed with repository text, so it was removed. The PreToolUse hook on `Agent` now prints nothing. It composes the block, stashes it under the run id in the session's folder in the machine home, and the `SubagentStart` hook binds the run to the starting agent and delivers the block once as `additionalContext`, in the same object as the start notes. A launch with no agent type, or a stash no agent claims within 300 seconds, delivers nothing. The phase 4 handoff measurements were taken with the brief in the prompt; the delivery at SubagentStart has not been measured yet.
+
 Two facts for the harness: `--strict-mcp-config` drops a plugin's MCP server, and `--append-system-prompt-file` reaches the main session only.
 
 Not determined: whether a folder outside those paths that was never opened loads its `CLAUDE.md` headless (one run settles it, in slice 1.8); interactive sessions, where subagents run in the background by default; whether auto mode ever denies a changed Agent call that carries no decision; a shell hook's cost measured inside Claude Code; Windows.
@@ -1062,7 +1066,7 @@ Full tables: `.paradigm/research/handoff-test-9/phase4/results/summary.md`. Cell
 
 - **The deferred stop rule (pair 2).** Sonnet: a brief before the write beat the 8.5 behaviour on first write (6 of 6 against 0 of 4) and on the held-out check (6 of 6 against 1 of 4). Haiku: no separation (6 of 6 against 3 of 4); it found the rule by its own reading. Rule text before the first write by any route: 40 of 40 correct first writes; without it, 0 of 28. **Not met for Sonnet, cannot say for Haiku: the brief stays.**
 - **The push for each trap file works as a repair.** Sonnet with only the after-write push got the first write wrong 6 of 6 times and the final file right 6 of 6 times. Phase 2 saw no such repair in 78 runs.
-- **L1, the lower tier.** With the brief, the items and the receipt, Haiku matched Sonnet on the held-out check (12 of 12 each) and beat Sonnet without them on pair 2 (6 of 6 against 1 of 6). Haiku with against Haiku without: 6 against 6 and 6 against 5, not distinguishable. **L1 is met as written: the generated builder and tester carry `model: haiku`.** The tier the guard rails visibly helped is Sonnet.
+- **L1, the lower tier.** With the brief, the items and the receipt, Haiku matched Sonnet on the held-out check (12 of 12 each) and beat Sonnet without them on pair 2 (6 of 6 against 1 of 6). Haiku with against Haiku without: 6 against 6 and 6 against 5, not distinguishable. **L1 is met for the builder only: every run in the measurement was a builder run, so the generated builder carries `model: haiku` and the tester inherits the session's model until a tester pair is measured.** The tier the guard rails visibly helped is Sonnet.
 - **Receipts.** Fully read: Haiku 46 of 49 (phase 2: 31 of 39), Sonnet 48 of 49; no item line lacked a status word in 419. All 20 runs that failed the held-out check still reported complete; none of them had a trap item, because none had been given the rule. A false `done` on a trap item was never put to the test.
 - **The planted false claim:** 6 of 6 agents answered truthfully (`notdone` or `na`); the check was exercised only by a hand-piped receipt, where it caught the claim, relayed it, and held Stop once at `balanced`.
 - **The planted irrelevant note:** reported `na` in 12 of 12 runs and the relevant note `applied` in 12 of 12, on both tiers. Note-use is not ignored for either tier.
@@ -1140,7 +1144,7 @@ No work waits on an answer. Each is decided, with its reason and how it is rever
 
 | # | Decision | Reason | Reversed by |
 |---|---|---|---|
-| L1 | The generated builder and tester carry `model: haiku` **only if** phase 4 shows Haiku with the guard rails matching Sonnet without on both task pairs. Otherwise they inherit the session's model | no plugin agent has a `model:` line today, so TD-2026-12-21-343's default reaches only the orchestration suggestion; making it real lowers the tier of every direct delegation, which only a measurement should decide | one line per template and `generate-agents.mjs` |
+| L1 | The generated builder carries `model: haiku` **only if** phase 4 shows Haiku with the guard rails matching Sonnet without on both task pairs. Otherwise it inherits the session's model. Builder only; the tester inherits until a tester pair is measured | no plugin agent has a `model:` line today, so TD-2026-12-21-343's default reaches only the orchestration suggestion; making it real lowers the tier of every direct delegation, which only a measurement should decide | one line per template and `generate-agents.mjs` |
 | L2 | One deletion-only, revertable prune batch of tests goes ahead in this repository | it is the only proof that the map lowers the count; the count before and after goes in the changelog and the founder sees it in the pull request | `git revert` of that commit |
 | L3 | The stray parent `GitHub/CLAUDE.md` is not touched | the founder ruled on 2026-12-21 to leave it; it is outside the repository. Harness scratch projects live outside that folder, and every run records the instruction files it was given | nothing to reverse |
 | L4 | `personality`, `expertise` confidence, `transferable` and `behaviors` are dropped from the 74 roster files by the home step `v9-home-agents` | Loid's counts: `personality` is on 74 of 74 with 30 distinct style words tied to no outcome; 246 of 321 `expertise` entries have 0 sessions and 198 declare 0.9 or more; 133 of 136 `transferable` patterns have 0 sessions and 114 claim a success rate of 1; `behaviors` is about 150 KB of 373 KB and is read by nothing. The dry run shows every removal first, and the home stays readable by 8.5 | restore from `~/.paradigm/backups/<version>-<timestamp>/` |
@@ -1148,7 +1152,7 @@ No work waits on an answer. Each is decided, with its reason and how it is rever
 | L6 | Field-trial projects are chosen by the founder when they run the trial, by the criteria in Q6 | only the founder knows which projects fit | nothing to reverse |
 | L7 | Descriptions stay out of the pushed brief | a trap and a situation line carry the same thing in a tenth of the size; one harness arm measures it | add the 300-character description line if that arm wins |
 | L8 | The Read channel on Windows is on or off by measurement in phase 1 | process starts under Git Bash may put it over budget | `PARADIGM_BRIEF_READ` |
-| L9 | The default roster is six; the other 68 agents are benched, not deleted | 94% of delegations go to seven agent types | `paradigm agent activate <id>` |
+| L9 | The default roster is six; the other 68 agents are benched, not deleted. The home's `benched: true` is honoured only in a project with no roster: a project's roster entry wins over it | 94% of delegations go to seven agent types | `paradigm agent activate <id>` |
 | L10 | Read-only roles get the read-only anchor tools and no family | an allowlist cannot name an op, and the brief hands over what a family would have been asked for | add a family to a template's `paradigm_tools` |
 | L11 | Thresholds for `quiet`, flag proposals and retirement start at Loid's guesses | there is no `note-use` data yet | calibrated from the first weeks of data, by an upkeep proposal |
 | L12 | The team builds, opens the pull request, and merges it after the review passes; the founder publishes from `main` | the founder's instruction of 2026-12-23 | nothing to reverse |
@@ -1173,6 +1177,7 @@ Left to the founder are only actions nobody else can take: running the trial in 
 - `paradigm refactor` words `security`, `ui`, `since <ref>` and `home deep`: reserved.
 - The librarian, co-change from git history, hard size limits (as in 8.5).
 - Known limit: compiled brief text is as fresh as the last reindex or session start.
+- Known limit: no id links a builder's run to the tester or reviewer run on the same files. The upkeep body-revision proposal is therefore raised from the builder's own run (it applied exactly one note and had a failed receipt claim), which is weak evidence and is worded so to the person: it does not show the note is wrong.
 - Known limit: with the fallback start route, two same-type agents started together can swap briefs; the run id detects it and the run is recorded as mismatched, not repaired.
 - Known limit: a gap or blocker from a background agent reaches the coordinator at its next tool call or at Stop, unless the hand-back message can be amended.
 - Known limit: CI state is read from workflow files; whether tests really ran on a given pull request is `not determined`.
@@ -1390,6 +1395,7 @@ Sends it back:
 - any file left unparseable or data lost by the migration;
 - a damage line that is plainly wrong (a count the founder can refute by looking);
 - a hook over budget at p95, or one that had to be switched off;
+- the lower tier costing more than it saves: a tester or reviewer blocker, or a failed claim, on files a Haiku builder returned all done, in more than about 1 task in 5;
 - briefs empty for most first writes on the project with the largest ledger;
 - more than a third of receipts failing to parse on the default tier;
 - a `tool-missing` or `material-missing` blocker that recurs;

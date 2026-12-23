@@ -21,6 +21,7 @@
 
 // TD-2026-10-27-833 (Aegis M1): FIRST, so the staged-mode fs guard is installed before any other module evaluates
 import './staged-guard-first.js';
+import { hardenGitEnv } from './utils/safe-git.js';
 import { Server } from '@modelcontextprotocol/sdk/server/index.js';
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
 import { loadProjectContext, type ProjectContext } from './utils/index-loader.js';
@@ -96,6 +97,8 @@ async function reloadContext(opts?: { rebuildStatic?: boolean }): Promise<Projec
  * Main entry point
  */
 async function main() {
+  // Every git child this server starts, from any module: no fsmonitor program from the repository's config, no pager, no optional locks (#safe-git).
+  hardenGitEnv();
   // Load project context
   log.component('#paradigm-mcp').info('Loading project', { projectDir });
 

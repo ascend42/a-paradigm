@@ -96,8 +96,8 @@ describe('the six generated definitions, as they are on disk', () => {
         expect(def.front.description as string).not.toMatch(/\n/);
         expect(typeof def.front.tools).toBe('string');
         expect(Number.isInteger(def.front.maxTurns)).toBe(true);
-        // L1 (phase 4, decided): the builder and the tester run on the lower tier; the other four inherit the session's model
-        expect(def.front.model).toBe(role === 'builder' || role === 'tester' ? 'haiku' : undefined);
+        // L1 (phase 4, decided): the builder runs on the lower tier, the role the measurement covered; the other five, the tester among them, inherit the session's model
+        expect(def.front.model).toBe(role === 'builder' ? 'haiku' : undefined);
       });
 
       it('names every Paradigm tool under BOTH install names, beside a built-in that always resolves', () => {
@@ -199,6 +199,28 @@ describe('the six generated definitions, as they are on disk', () => {
       expect(onDisk(role).body).toContain('`blocker material-missing diff`');
     }
     for (const role of ['architect', 'builder', 'designer', 'tester']) expect(onDisk(role).body).not.toContain('## Seeing the change');
+  });
+
+  it('the no-diff blocker applies only to a task that is a change, so security\'s area audit is not told to stop', () => {
+    const bullets = SEEING_THE_CHANGE.filter((l) => l.startsWith('- '));
+    expect(bullets).toHaveLength(2);
+    for (const b of bullets) expect(b.startsWith('- The task is a change and names ')).toBe(true);
+    expect(SEEING_THE_CHANGE.join('\n')).toContain('A task that names an area to examine and no change needs no diff.');
+    expect(onDisk('security').body).toContain('An audit of a whole area is not a change and needs no diff');
+  });
+
+  it('a role is told where it can observe an outcome, never that it judges one', () => {
+    for (const role of SIX) {
+      expect(onDisk(role).body).toMatch(/^- You can observe outcomes in: [a-z, ]+\.$/m);
+      expect(onDisk(role).body).not.toMatch(/You judge/);
+    }
+    expect(onDisk('builder').body).toContain('- You can observe outcomes in: program, record, file.');
+  });
+
+  it('the reviewer\'s brief item asks for nothing the brief does not hand over', () => {
+    const c2 = ROLE_ITEMS.reviewer.find((i) => i.id === 'c2')!;
+    expect(c2.text).not.toMatch(/previous receipt/);
+    expect(c2.text).toBe('Held the task against the diff: name each thing it says was done that the diff lacks.');
   });
 
   it('a template keeps only keys something reads, and none of the fields 9.0 dropped', () => {
@@ -322,7 +344,9 @@ describe('readRoleDefinition: tolerant, and nothing reaches a body unflattened',
     expect(def.paradigm_tools).toEqual(['ripple', 'reindex']);
     expect(def.change_arrives).toBeUndefined();
     expect(def.tier).toBeUndefined();
-    expect(def.receipt_checked_by).toBeUndefined();
+    // read by nothing, so not read: `receipt_checked_by`, and `tier.up_when` (the only way up is the agent's own `blocker needs-tier`)
+    expect(def).not.toHaveProperty('receipt_checked_by');
+    expect(readRoleDefinition({ id: 'tester', purpose: 'You test.', tier: { floor: 'haiku', up_when: ['needs-tier'] }, receipt_checked_by: 'reviewer' })!.tier).toEqual({ floor: 'haiku' });
     expect(def.max_turns).toBeUndefined();
     expect(def.model).toBeUndefined();
     expect(def.description).toBe('You test.');

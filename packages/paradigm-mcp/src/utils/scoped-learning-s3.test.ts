@@ -32,7 +32,7 @@ import { recordHumanRuling } from './human-ruling.js';
 // 9.0 slice 1.7: a gated promotion needs a recorded human ruling (#human-ruling).
 // These tests are about what happens after the ruling, so each promotion is ruled first.
 const ruledPromote: typeof gatedPromoteJournalEntry = (root, agent, journalId, opts) => {
-  recordHumanRuling(root, { agent, journalId, allowRefined: Boolean(opts?.refinedForm) });
+  recordHumanRuling(root, { agent, journalId, allowRefined: Boolean(opts?.refinedForm), ...(opts?.refinedForm ? { refinedForm: opts.refinedForm } : {}) });
   return gatedPromoteJournalEntry(root, agent, journalId, opts);
 };
 

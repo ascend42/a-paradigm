@@ -53,6 +53,7 @@ import {
   damageChange,
   damageNumbers,
   matchReceipts,
+  ORDER_TOKEN,
   newRunId,
   readRun,
   refactorBranchName,
@@ -79,6 +80,7 @@ import { computeWorkMap } from '../../../../paradigm-mcp/src/utils/work-map-stor
 import { aggregateFromDirectory } from '@a-company/premise-core';
 import { mediumOfFile } from '../../../../paradigm-mcp/src/utils/note-triggers.js';
 import type { Assessment } from '../../../../paradigm-mcp/src/utils/assessment.js';
+import { gitEnv, gitReadArgs } from '../../../../paradigm-mcp/src/utils/safe-git.js';
 
 export interface RefactorCommandOptions extends RefactorFlags {
   json?: boolean;
@@ -116,12 +118,13 @@ const REF_RE = /^[A-Za-z0-9][A-Za-z0-9._/-]{0,99}$/;
 export function changedAgainst(rootDir: string, base: string): NonNullable<AssessmentGiven['changed']> {
   if (!REF_RE.test(base) || base.includes('..')) return { base: base.slice(0, 40), error: 'the base is not a plain ref name' };
   const run = (cwd: string, args: string[], input?: string): string =>
-    execFileSync('git', args, {
+    // Every call here is read-only (rev-parse, diff, ls-tree, hash-object): #safe-git's flags and environment.
+    execFileSync('git', gitReadArgs(args), {
       cwd,
       encoding: 'utf8',
       timeout: 10_000,
       stdio: [input === undefined ? 'ignore' : 'pipe', 'pipe', 'ignore'],
-      env: { ...process.env, GIT_OPTIONAL_LOCKS: '0' },
+      env: gitEnv(),
       maxBuffer: 64 * 1024 * 1024,
       ...(input === undefined ? {} : { input }),
     });
@@ -262,7 +265,7 @@ function rolesPresent(root: string, a: Assessment): string[] {
 
 /** Parsed receipts returned since `at`, one per agent run (the last return of a run). Read-only. */
 function receiptsSince(root: string, at: string): ReceiptSeen[] {
-  interface Row { timestamp?: unknown; run?: unknown; agent_type?: unknown; receipt?: { state?: unknown; items?: Record<string, unknown> } }
+  interface Row { timestamp?: unknown; run?: unknown; agent_type?: unknown; receipt?: { state?: unknown; order?: unknown; items?: Record<string, unknown> } }
   let rows: Row[] = [];
   try { rows = readLearningRows<Row>('agent-runs', root); } catch { return []; }
   const byRun = new Map<string, ReceiptSeen>();
@@ -272,7 +275,8 @@ function receiptsSince(root: string, at: string): ReceiptSeen[] {
     const n = (k: string): number => (typeof it[k] === 'number' ? (it[k] as number) : 0);
     const role = String(r.agent_type ?? '').replace(/^paradigm:/, '');
     if (!/^[a-z][a-z0-9-]{0,39}$/.test(role)) continue;
-    byRun.set(r.run, { run: r.run, role, timestamp: r.timestamp, items: n('done') + n('na') + n('notdone') });
+    const order = typeof r.receipt.order === 'string' && /^ro-[0-9a-f]{8}$/.test(r.receipt.order) ? r.receipt.order : undefined;
+    byRun.set(r.run, { run: r.run, role, timestamp: r.timestamp, items: n('done') + n('na') + n('notdone'), ...(order ? { order } : {}) });
   }
   return [...byRun.values()];
 }
@@ -604,6 +608,30 @@ function waitingMessage(run: RefactorRun, stage: 'team' | 'work', waiting: reado
   printOrders(stage === 'team' ? 'TEAM (still to run)' : 'WORK (still to run)', waiting);
 }
 
+/**
+ * Orders a build before 9.0's review handed out carry no id of their own, and a
+ * receipt is matched to an order by that id alone (matchReceipts), so no receipt
+ * can ever answer them. Waiting would never end: say so, exit non-zero, and give
+ * the way out. `--skip-missing` still moves on without them.
+ */
+function unanswerable(waiting: readonly WorkOrder[]): WorkOrder[] {
+  return waiting.filter((o) => !ORDER_TOKEN.test(o.token ?? ''));
+}
+
+function unanswerableMessage(run: RefactorRun, stage: 'team' | 'work', stale: readonly WorkOrder[], options: RefactorCommandOptions): void {
+  const again = `paradigm refactor close && paradigm refactor ${run.scope.label} ${run.depth}`;
+  const message = `The ${stage} stage of run ${run.id} was handed out by an earlier build, before an order carried its own id: ${stale.map((o) => `${o.id} (${o.agent})`).join(', ')}. A receipt is matched to an order by that id, so no receipt can answer ${stale.length === 1 ? 'it' : 'them'} and waiting will never end.`;
+  const next = [`Start the run again: ${again}`, 'Or move on without them: paradigm refactor continue --skip-missing'];
+  process.exitCode = 1;
+  if (options.json) {
+    jsonOut({ run: run.id, stage: run.stage, refused: message, unanswerable: stale.map((o) => o.id), next });
+    return;
+  }
+  out(REFACTOR_DEFINITION);
+  fail(message);
+  for (const n of next) dim(n);
+}
+
 async function continueRun(root: string, run: RefactorRun, options: RefactorCommandOptions): Promise<void> {
   const wrong = branchProblem(root, run);
   if (wrong) return refuse(wrong, options);
@@ -621,6 +649,7 @@ async function continueRun(root: string, run: RefactorRun, options: RefactorComm
   if (run.stage === 'team' && run.stages.team) {
     const waiting = settle(root, run.stages.team);
     writeRun(root, run);
+    if (!options.skipMissing && unanswerable(waiting).length > 0) return unanswerableMessage(run, 'team', unanswerable(waiting), options);
     if (waiting.length > 0 && !options.skipMissing) return waitingMessage(run, 'team', waiting, options);
     if (waiting.length > 0) run.stages.team.movedOnWithout = waiting.map((o) => o.id);
     let a: Assessment;
@@ -631,6 +660,7 @@ async function continueRun(root: string, run: RefactorRun, options: RefactorComm
   if (run.stage === 'work' && run.stages.work) {
     const waiting = settle(root, run.stages.work);
     writeRun(root, run);
+    if (!options.skipMissing && unanswerable(waiting).length > 0) return unanswerableMessage(run, 'work', unanswerable(waiting), options);
     if (waiting.length > 0 && !options.skipMissing) return waitingMessage(run, 'work', waiting, options);
     if (waiting.length > 0) run.stages.work.movedOnWithout = waiting.map((o) => o.id);
   }
@@ -664,7 +694,9 @@ async function statusMode(root: string, options: RefactorCommandOptions): Promis
   const next: string[] =
     run.stage === 'closed' ? ['The run is closed. A new one: paradigm refactor']
       : run.stage === 'team' || run.stage === 'work'
-        ? [waiting.length > 0 ? `Waiting for ${waiting.length} receipt${waiting.length === 1 ? '' : 's'}: ${waiting.map((o) => `${o.id} (${o.agent})`).join(', ')}. Start them, then: paradigm refactor continue` : 'Every receipt is in: paradigm refactor continue']
+        ? unanswerable(waiting).length > 0
+          ? [`This stage was handed out before an order carried its own id, so no receipt can answer ${unanswerable(waiting).map((o) => o.id).join(', ')}: waiting will never end. Start the run again: paradigm refactor close && paradigm refactor ${run.scope.label} ${run.depth}`]
+          : [waiting.length > 0 ? `Waiting for ${waiting.length} receipt${waiting.length === 1 ? '' : 's'}: ${waiting.map((o) => `${o.id} (${o.agent})`).join(', ')}. Start them, then: paradigm refactor continue` : 'Every receipt is in: paradigm refactor continue']
         : ['paradigm refactor continue'];
   if (options.json) {
     return jsonOut({ run: run.id, stage: run.stage, scope: run.scope, depth: run.depth, branch: run.git.branch, started: run.started, first: run.first, now, change, worklist: a.worklist, waiting: waiting.map((o) => o.id), next });

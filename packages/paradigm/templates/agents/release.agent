@@ -6,7 +6,7 @@ description: >-
   decisions. Different from Atlas (who handles infra) and Yuki (who tracks tickets). Ship decides WHEN and HOW things go
   out. Pairs with Atlas on deployment, Ink on release notes, Ghost on release verification.
 version: 1.0.0
-tier: { floor: haiku, up_when: [needs-tier] }
+tier: { floor: haiku }
 collaboration:
   stance: lead
   pairs_well_with:

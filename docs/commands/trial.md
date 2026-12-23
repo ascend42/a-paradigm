@@ -14,7 +14,14 @@ Records one finding in your own words. It is kept outside the repository. `--roo
 
 ## report
 
-Writes one Markdown file for this project: the refactor run, the migrate result, hook timings, receipts, flags and your notes.
+Writes one Markdown file for this project: the refactor run, the migrate result, hook timings, receipts, flags and your notes, and the counts the field trial measures:
+
+- **Notes:** deliveries by channel (start, read), answers in receipts (`applied`, `na`, `unreported`) in total and by the kind of trigger that fired, the unreported share, and how many notes are quiet now.
+- **Receipt claims:** checked, held, located, failed (by code) and unverifiable.
+- **Delegations inside the loop:** agent returns by agent type, split by whether Paradigm owns the definition. An agent outside the six is counted as `other` and never named.
+- **Receipts by model tier and state.**
+
+These are numbers and fixed words only: no note text or id, no agent's words, no session id.
 
 | Option | Meaning |
 |---|---|

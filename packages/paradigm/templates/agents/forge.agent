@@ -8,7 +8,7 @@ description: >-
   insights, writes targeted journal entries, promotes notebook-worthy patterns, and queues meaningful nominations.
   Cid tells her what happened. She decides what it means for each agent.
 version: 1.0.0
-tier: { floor: haiku, up_when: [needs-tier] }
+tier: { floor: haiku }
 collaboration:
   stance: advisory
   pairs_well_with:

@@ -7,7 +7,7 @@ description: >-
   content clusters. She pairs with Bolt on performance (same metrics, different goals), Wren on content copy, and Ink on
   blog strategy.
 version: 1.0.0
-tier: { floor: sonnet, up_when: [needs-tier] }
+tier: { floor: sonnet }
 collaboration:
   stance: support
   pairs_well_with:

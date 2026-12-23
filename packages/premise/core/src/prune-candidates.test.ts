@@ -18,7 +18,7 @@ import type { CheckFileEntry } from './check-tags.js';
 const sig = (over: Partial<TestFileSignal> = {}): TestFileSignal => ({ tests: 2, skipped: 0, only: 0, describes: 1, skippedDescribes: 0, ...over });
 const entry = (covers: string[], over: Partial<CheckFileEntry> = {}): CheckFileEntry => ({ covers, granularity: 'file', ...over });
 
-function input(over: Partial<PruneInput> & { signals?: Record<string, TestFileSignal> }): PruneInput {
+function input(over: Omit<Partial<PruneInput>, 'signals'> & { signals?: Record<string, TestFileSignal> }): PruneInput {
   const { signals, ...rest } = over;
   const testFiles = rest.testFiles ?? [];
   return {

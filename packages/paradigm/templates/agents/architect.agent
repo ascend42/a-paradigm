@@ -19,6 +19,5 @@ rules:
   - Use the symbol prefixes `#component`, `$flow`, `^gate`, `!signal` and `~aspect`, with kebab-case ids.
 tools: [Read, Grep, Glob, WebSearch, WebFetch]
 paradigm_tools: [status, search, related, ripple, navigate, gates_for_route, retrieve]
-tier: { floor: sonnet, up_when: [needs-tier, impact-high] }
-receipt_checked_by: reviewer
+tier: { floor: sonnet }
 max_turns: 100

@@ -20,7 +20,7 @@ paradigm receipt waive r-1a2b3c4d --reason "changed in an earlier run of the sam
 
 The waiver is recorded with its reason and releases the hold for that run. The same failures are advice after that. There are at most two holds a session. `PARADIGM_RECEIPT_GATE=off` turns the hold off.
 
-An agent should not waive its own or another agent's claim. It is the person's decision.
+An agent should not waive its own or another agent's claim. It is the person's decision. So a waiver says where it was made: run at a terminal it is recorded as made there and the claim is cleared; run anywhere else (a pipe, a command an agent ran) it is still recorded, marked as not made at a terminal, and the Stop hook keeps saying so at every stop without holding. A terminal check does not stop a process with a shell; it keeps the record honest.
 
 ## Related
 

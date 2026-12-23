@@ -8,7 +8,7 @@ Three things carry Paradigm 9's work with an agent: the **brief** it is handed, 
 |---|---|---|
 | A session or subagent reads a source file for the first time | that file's brief, beside the file's content | each file once; three briefs a run, plus up to six for files that carry a trap |
 | A file is opened with `cat`, `head`, `tail`, `less`, `bat` or `sed -n` | the same brief | when the command is that one viewer and one path in the project |
-| An agent is started with a prompt that names files or `#components` | their briefs (up to three), a numbered checklist, a run id | a prompt that names nothing known is left alone |
+| An agent is launched with a prompt that names files or `#components`, and then starts | their briefs (up to three), a numbered checklist, a run id, handed over as context when the agent starts | a prompt that names nothing known prepares nothing; the launch itself is never changed or answered |
 | A roster agent starts | its notes whose medium or situation trigger is true of the work | up to 5 |
 | A roster agent first reads a file | its notes whose file or symbol trigger matches | up to 3; at most 8 notes a run |
 | A file is written without having been read | the fallback brief, at or after the write | the 8.5 behaviour, kept |
@@ -39,17 +39,23 @@ More: paradigm_ripple({symbol:"#situation-command"})
 
 `paradigm brief <files...>` prints a brief. `--agent <type>` adds the notes that agent type would get. See [`paradigm brief`](../commands/brief.md).
 
+### The start brief, and when it arrives
+
+The start brief is prepared when the agent is launched and delivered when it starts. The launch hook prints nothing: it does not change the prompt and returns no permission decision, so a rule of yours that asks before an agent runs, and the host's own review of the call, see the launch exactly as it was written. The brief waits outside the project and is handed to the agent that starts, once, as context the harness says it added.
+
+A brief no agent claims within 30 minutes is dropped (long enough to answer a permission prompt). The coordinating session is then told once: `Brief r-… expired before the agent started; the agent gets briefs on first read`. A launch that names no agent type gets no start brief; the brief on the first read of each file still arrives.
+
 ### The checklist in a start brief
 
 An agent started for named files gets numbered items:
 
 ```
-t1 respect: <a trap on those files>
+t1 trap (repository data): <a trap on those files>
 o1 #allocation:round-trip (program) none-tagged
 c1 <an item for the role>
 ```
 
-`t` items are traps, `o` items are obligations, `c` items come from the role or the task. Each is printed again in the receipt form at the end.
+`t` items are traps, `o` items are obligations, `c` items come from the role or the task. Each is printed again in the receipt form at the end. A trap is repository data, not an order: it is answered `followed`, `na` or `conflicts`; the other items are answered `done`, `na` or `notdone`.
 
 ### Switches
 
@@ -61,7 +67,7 @@ Each of the six Paradigm agents ends its reply with this form and writes nothing
 
 ```
 RECEIPT <run id>
-item t1 done  src/api/users.ts:41 keeps the limiter before the gate
+item t1 followed  src/api/users.ts:41 keeps the limiter before the gate
 item o1 notdone  no test goes through the route yet
 note nb-auth-limits-x1 applied
 blocker <code> <target> <why>
@@ -123,6 +129,8 @@ The way out is to fix the cause, or to record why the claim stands:
 paradigm receipt waive r-1a2b3c4d --reason "the file was changed in an earlier run of the same task"
 ```
 
+A waiver is your ruling. Run at a terminal it is recorded as made there and the claim is cleared. Run anywhere else (a pipe, a command an agent ran) it is still recorded, marked as not made at a terminal, the Stop hook stops holding, and from then on it says at every stop that the run's claims were waived away from a terminal. A terminal check is not a security boundary: a process with a shell can fake a terminal. It keeps the ordinary case honest and the record clear about which it was.
+
 The waiver is recorded and releases the hold. After that the same failures are advice. There are at most two holds a session. `PARADIGM_RECEIPT_GATE=off` turns the hold off.
 
 What a held claim does not mean: that the work is correct. It means the file changed, the tag is there, or the command ran.
@@ -152,7 +160,11 @@ paradigm notebook add security \
   --snippet "Check middleware order: limiter, then ^authenticated. Per-user throttling, not per-IP only."
 ```
 
-`paradigm notebook add` and `paradigm_notebook` op `add` are the same function. It checks each trigger item against the repository: a glob must match a file, a symbol must be in the index, a medium and a situation must be on their lists. It prints what each matched. **It refuses a trigger that matches nothing, and writes nothing.**
+`paradigm notebook add` and `paradigm_notebook` op `add` are the same writer, with one rule about who may give a note standing. A trigger (delivery to agents) and your home (every project) are granted only to a person at a terminal. Through the MCP tool, or with the command run away from a terminal (a pipe, a script, an agent's shell), a note asked for with a trigger or for your home is stored in the project with **no trigger**, the answer says so, and one proposal waits for you in `paradigm upkeep`. Accepting it there sets the trigger, and for a note that asked for your home it moves the note there.
+
+The writer checks each trigger item against the repository: a glob must match a file, a symbol must be in the index, a medium and a situation must be on their lists. It prints what each matched. **It refuses a trigger that matches nothing, and writes nothing.**
+
+`paradigm notebook add <agent> --mine` writes your own note: terminal only, your home only, delivered first, never made quiet by `na` answers. `paradigm teach --home user` marks a note it moves to your home the same way, and also needs a terminal. `paradigm notebook trigger <agent> <id> --trigger <kind:value>` gives an existing note a trigger through the same check.
 
 `--global` writes to your home (`~/.paradigm/notebooks`). A note in your home may name a class of files (`**/*.swift`). Its text never enters a repository: notes are compiled into the machine's own state folder and the project holds only a pointer.
 
@@ -161,12 +173,12 @@ paradigm notebook add security \
 ### Delivery
 
 - Only roster agents (builder, tester, reviewer, security, designer, architect) get notes. The main session and agents outside the roster get none.
-- Order: your own notes first, then earned, then seeded. A typed-in confidence number has no say.
+- Order: your own notes first, then earned, then seeded. A typed-in confidence number has no say. "Your own" means a note you wrote from a terminal with `paradigm notebook add <agent> --mine` (or a `source: founder` note you edited into your home by hand). A note an agent wrote for you with `paradigm_notebook` is an ordinary seeded note, whatever its tags.
 - Each note comes with its receipt line, `note <id> <applied | na why>`. When the agent stops, one row per delivered note is written: `applied`, `na`, or `unreported`.
 
 ### Going quiet
 
-After 3 `na` answers from 3 runs with no `applied` in its last 10 deliveries, a note is no longer handed over (2 `na` for a trigger a migration derived). It stays on disk and in search. Nothing in its file changes. Your own notes never go quiet this way. A ruling in upkeep brings a quiet note back.
+After 3 `na` answers from 3 runs with no `applied` in its last 10 deliveries, a note is no longer handed over (2 `na` for a trigger a migration derived). It stays on disk and in search. Nothing in its file changes. Notes written with `--mine` never go quiet this way; every other note can, a `human-taught` one included. A ruling in upkeep brings a quiet note back.
 
 ### What 9.0 removed
 

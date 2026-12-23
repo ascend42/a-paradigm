@@ -15,7 +15,9 @@
  *     down, the writer refuses, so a list with a malformed member is not
  *     written to until it is fixed;
  *   - the file is written through #purpose-writer and read back;
- *   - one row is appended to `.paradigm/events/situation-rulings.jsonl`.
+ *   - one row is appended to `.paradigm/events/situation-rulings.jsonl` (a log
+ *     in the repository), and one to the ruling file in the USER home
+ *     (#situation-rulings), which is the one the map believes.
  *
  * Who may call it is the caller's rule: the CLI command asks for a terminal
  * (`paradigm situation confirm`). Nothing here prompts.
@@ -42,6 +44,7 @@ import {
 } from '@a-company/purpose-core';
 import { readPurposeFile, stripSymbolPrefix, writePurposeFileAndConfirm } from './purpose-writer.js';
 import { computeWorkMap } from './work-map-store.js';
+import { recordSituationRuling, situationPrint } from './situation-rulings.js';
 
 /** Where rulings are recorded, relative to the root. One JSON object per line. */
 export const SITUATION_RULINGS_FILE = '.paradigm/events/situation-rulings.jsonl';
@@ -248,6 +251,14 @@ export async function confirmSituation(
     const file = path.join(root, SITUATION_RULINGS_FILE);
     fs.mkdirSync(path.dirname(file), { recursive: true });
     fs.appendFileSync(file, `${JSON.stringify(row)}\n`, 'utf8');
+  }
+  // The ruling that COUNTS is the row in the user home (#situation-rulings): the map reads a
+  // believed source with no such row as assumed. Written every time, so running the command
+  // again on a situation an agent wrote `confirmed` (unchanged in the file) is how a person rules on it.
+  try {
+    recordSituationRuling(root, { ts: (opts.now ?? new Date()).toISOString(), situation: `${target.symbol}/${target.id}`, to, ...(written.ref ? { ref: written.ref } : {}), print: situationPrint(written) });
+  } catch (e) {
+    return { ok: false, error: `The ruling could not be recorded in your home (${(e as Error).message}). The map will read ${target.symbol}/${target.id} as assumed until it is.` };
   }
 
   // Which checks this changes: read from the tree as it now is.

@@ -13,7 +13,7 @@ let cleanup: (() => void) | undefined;
 afterEach(() => { cleanup?.(); cleanup = undefined; vi.restoreAllMocks(); });
 
 describe('doctor legacy permission entries', () => {
-  // @covers #doctor-handler:entry behind cli:doctor
+  // @covers #doctor-claude-hooks-migration:entry behind cli:doctor
   it('reports each entry with the widening note', async () => {
     const proj = createTempProject();
     cleanup = proj.cleanup;

@@ -183,6 +183,29 @@ export function cleanItem(value: unknown, max: number): string {
   return cleanLine(value, max);
 }
 
+/**
+ * A TRAP's text as it may be shown in a brief, or null to withhold it.
+ *
+ * cleanItem already drops a value that sanitizeForPrompt alters. A trap is
+ * shown beside the harness's own frame (the `[paradigm …]` headings and the
+ * RECEIPT form), so on top of that a trap is withheld when it could be read
+ * as part of that frame: it holds `[paradigm`, the word RECEIPT, a line that
+ * is only END, or a line that opens like a receipt line (`item `, `note `,
+ * `blocker `, `flag `). Used for a file's own traps and a dependency's, in
+ * every brief (the Read channel's stored text and the start brief's items);
+ * the start brief counts what was withheld and says so (review M1).
+ */
+export function trapForPrompt(value: unknown, max: number): string | null {
+  if (typeof value !== 'string') return null;
+  const text = cleanItem(value, max);
+  if (!text) return null;
+  const lines = value.split(/\r?\n|\r/).map((l) => l.replace(/^[\s>*+\-\u2022\u00b7`#]+/, '').trim());
+  const framed = (t: string): boolean =>
+    /\[\s*paradigm/i.test(t) || t.includes('RECEIPT') || /^END\.?$/.test(t) || /^(?:item|note|blocker|flag)\s/.test(t);
+  if (lines.some(framed) || framed(text)) return null;
+  return text;
+}
+
 /** A path or symbol id as it may be shown, or '' when it is not a plain name. */
 export function safeName(value: unknown): string {
   return typeof value === 'string' && value.length <= 160 && SAFE_NAME.test(value) ? value : '';
@@ -246,7 +269,7 @@ export function renderLedgerPush(slice: LedgerSlice, opts: RenderOptions): { tex
   const recorded = slice.analysis.directlyAffected.filter((d) => d.via !== 'import').map((d) => d.symbol);
   const dependsOn = slice.analysis.dependsOn.map((d) => d.symbol);
 
-  const traps = slice.traps.map((t) => cleanItem(t, TRAP_CHARS)).filter(Boolean);
+  const traps = slice.traps.map((t) => trapForPrompt(t, TRAP_CHARS) ?? '').filter(Boolean);
   // Traps recorded on what this file depends on: the same cleaning as its own,
   // each under a plain symbol name. One that fails either rule is counted.
   // A second-hop entry names the direct dependency it was reached through.
@@ -258,7 +281,7 @@ export function renderLedgerPush(slice: LedgerSlice, opts: RenderOptions): { tex
     const via = dep?.hops === 2 ? safeName(dep.via) : '';
     for (const raw of Array.isArray(dep?.traps) ? dep.traps : []) {
       depTrapsRaw++;
-      const item = name ? cleanItem(raw, TRAP_CHARS) : '';
+      const item = name ? trapForPrompt(raw, TRAP_CHARS) ?? '' : '';
       if (item) {
         depTraps.push(`${name}${via ? ` (via ${via})` : ''}: ${item}`);
         depTrapItems.push({ symbol: name, text: item });

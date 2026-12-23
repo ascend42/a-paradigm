@@ -7,7 +7,7 @@ description: >-
   says "research this competitor's YouTube," Sensei says "find a tutorial on this topic," Prism says "what visual trends
   are on TikTok right now" — Lens delivers the intelligence in a format they can use.
 version: 1.0.0
-tier: { floor: sonnet, up_when: [needs-tier] }
+tier: { floor: sonnet }
 collaboration:
   stance: support
   pairs_well_with:

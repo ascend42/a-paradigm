@@ -40,6 +40,7 @@ import { ANCHOR_TOOLS, DEFAULT_FAMILIES, FAMILY_META, LOCAL_ONLY_OPS, ON_DEMAND,
 import { getWisdomToolsList, handleWisdomTool } from './wisdom.js';
 import { getHistoryToolsList, handleHistoryTool } from './history.js';
 import { getNavigateToolsList, handleNavigateTool } from './navigate.js';
+import { resolveLoreHome } from '../utils/lore-home.js';
 import { getContextToolsList, handleContextTool, trackToolCall, addToolBreadcrumb, firstCallRecoveryPreamble } from './context.js';
 import { getSessionTracker } from '../utils/session-tracker.js';
 import { getSentinelToolsList, handleSentinelTool } from './sentinel.js';
@@ -1593,13 +1594,17 @@ function emitPostDispatchEvents(name: string, args: Record<string, unknown>, roo
         });
         break;
 
-      case 'paradigm_lore_record':
+      case 'paradigm_lore_record': {
+        // The stream is a file in the repository. A PRIVATE entry (#lore-home) leaves nothing of
+        // itself there: no title and no symbols, only that an entry was recorded (review B2).
+        const privateEntry = resolveLoreHome(rootDir, args.home) === 'private';
         emitEvent(rootDir, {
           type: 'work-completed', source: 'mcp-tool-call', tool: name,
-          symbols: Array.isArray(args.symbols_touched) ? args.symbols_touched.map(String) : [],
-          context: `Lore recorded: ${args.title || 'untitled'}`,
+          symbols: !privateEntry && Array.isArray(args.symbols_touched) ? args.symbols_touched.map(String) : [],
+          context: privateEntry ? 'Lore recorded (private)' : `Lore recorded: ${args.title || 'untitled'}`,
         });
         break;
+      }
 
       case 'paradigm_work_log_record':
       case 'paradigm_journal_record':

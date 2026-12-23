@@ -121,9 +121,12 @@ if [ "$IS_ROSTER" = "true" ]; then
   if [ "$STATUS" = "async_launched" ]; then
     # A launch acknowledgement, not a reply. The stop event decides the credit.
     RECEIPT=launched
-    if [ -n "$AGENT_ID" ]; then
-      mkdir -p "$CWD/.paradigm/.sessions" 2>/dev/null
-      { : > "$CWD/.paradigm/.sessions/${PM_SID:-nosid}.$AGENT_ID.async"; } 2>/dev/null
+    # The mark of a background agent still running, in the machine home
+    # (paradigm-resolve.sh, "The state that judges agents"). Not written when
+    # the agent's stop was already ingested (a fast agent): nothing would
+    # remove it, and the Stop hook only advises while one is left.
+    if [ -n "$AGENT_ID" ] && ! _pm_receipt_state "$AGENT_ID" && _pm_state_mk; then
+      { : > "$PM_ST/${PM_SID:-nosid}/$AGENT_ID.async"; } 2>/dev/null
     fi
   elif [ "$HAS_RESPONSE" = "true" ]; then
     if _pm_receipt_state "$AGENT_ID"; then
@@ -159,12 +162,12 @@ TS=$(date -u +"%Y-%m-%dT%H:%M:%SZ")
 # Credit scope: with a session id only this session's marker is written (it
 # lasts for the session and never credits another session); the shared
 # .orchestrated (honoured by age) only when the input has no session id.
-if [ "$CREDITED" = "true" ]; then
+# Both are in the machine home, never in the workspace (H5).
+if [ "$CREDITED" = "true" ] && _pm_state_mk; then
   if [ -n "$PM_SID" ]; then
-    mkdir -p "$CWD/.paradigm/.sessions" 2>/dev/null
-    printf '{"timestamp":"%s","type":"orchestrated","verdicts":1,"source":"delegation","subagent":"%s","session":"%s"}\n' "$TS" "$SUBAGENT" "$PM_SID" > "$CWD/.paradigm/.sessions/$PM_SID.orchestrated" 2>/dev/null || true
+    printf '{"timestamp":"%s","type":"orchestrated","verdicts":1,"source":"delegation","subagent":"%s","session":"%s"}\n' "$TS" "$SUBAGENT" "$PM_SID" > "$PM_ST/$PM_SID/orchestrated" 2>/dev/null || true
   else
-    printf '{"timestamp":"%s","type":"orchestrated","verdicts":1,"source":"delegation","subagent":"%s"}\n' "$TS" "$SUBAGENT" > "$CWD/.paradigm/.orchestrated" 2>/dev/null || true
+    printf '{"timestamp":"%s","type":"orchestrated","verdicts":1,"source":"delegation","subagent":"%s"}\n' "$TS" "$SUBAGENT" > "$PM_ST/orchestrated" 2>/dev/null || true
   fi
 fi
 

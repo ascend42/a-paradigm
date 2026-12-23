@@ -23,6 +23,7 @@ import {
   readSessionFacts,
   type HabitTrigger,
 } from '../core/habits/index.js';
+import { atomicWrite, safeRemoveFile } from '../../../paradigm-mcp/src/utils/safe-write.js';
 
 // ════════════════════════════════════════════════════════════════════
 // Types
@@ -261,9 +262,10 @@ async function runHabitsCheck(
       if (trigger === 'on-stop' && evaluation.blocksCompletion) {
         const blocking = blockingEvaluations(evaluation.evaluations)
           .map((e) => `${e.habit.name}: ${e.reason}`);
-        fs.writeFileSync(markerPath, blocking.join('\n'), 'utf8');
+        // Run by the Stop hook in whatever folder was opened: never written or removed through a symbolic link (#safe-write).
+        atomicWrite(rootDir, '.paradigm/.habits-blocking', blocking.join('\n'));
       } else if (trigger === 'on-stop') {
-        if (fs.existsSync(markerPath)) fs.unlinkSync(markerPath);
+        if (fs.existsSync(markerPath)) safeRemoveFile(rootDir, '.paradigm/.habits-blocking');
       }
     } catch {
       // Marker file is best-effort
@@ -280,8 +282,8 @@ async function runHabitsCheck(
           .filter((e) => e.habit.severity === 'warn' && (e.result === 'skipped' || e.result === 'partial'))
           .map((e) => `${e.habit.name}: ${e.reason}`.replace(/\s+/g, ' ').slice(0, 240))
         : [];
-      if (warned.length > 0) fs.writeFileSync(warnedPath, warned.join('\n'), 'utf8');
-      else if (trigger === 'on-stop' && fs.existsSync(warnedPath)) fs.unlinkSync(warnedPath);
+      if (warned.length > 0) atomicWrite(rootDir, '.paradigm/.habits-warned', warned.join('\n'));
+      else if (trigger === 'on-stop' && fs.existsSync(warnedPath)) safeRemoveFile(rootDir, '.paradigm/.habits-warned');
     } catch {
       // Marker file is best-effort
     }

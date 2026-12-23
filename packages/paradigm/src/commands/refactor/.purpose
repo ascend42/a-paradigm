@@ -13,6 +13,7 @@ components:
       - '#lore-home'
     tags: [cli, refactor, ledger]
     traps:
+      - "`continue` on a stage whose orders carry no token (a run record from before order ids) cannot be answered by any receipt: it must say so, exit non-zero and name `paradigm refactor close` plus the run again (unanswerableMessage). `status` says the same. It never prints the ordinary waiting message for such orders."
       - "quick and status are read-only and proven so (READ_ONLY_WHEN in #command-policy): no file in the project or the home may be written, .paradigm/map.json included, and no migrate step runs. The depths that write must not share their code path without leaving that rule."
       - "It calls no model and starts no agent. At deep it prints work orders and stops; the session launches the agents and `continue` reads their receipts from agent-runs. Do not add a provider call here."
       - "Every statement that is compared with another (before, after, status, close) is assessed from a map built in memory from the tree as it is (assess(..., fresh)). Reading .paradigm/map.json there shows the tree as of the last reindex and hides what changed since."

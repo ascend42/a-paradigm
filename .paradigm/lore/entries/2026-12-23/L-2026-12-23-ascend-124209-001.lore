@@ -1,0 +1,15 @@
+id: L-2026-12-23-ascend-124209-001
+type: agent-session
+timestamp: '2026-12-23T12:42:09.594Z'
+author: ascend
+title: Paradigm 9 phase 5 leftovers and the docs second pass
+summary: 'Agent list/show and paradigm_agent list/get show the 9.0 definition through #agent-view; op expertise removed. A derived way in now belongs to one component (work-map ownerOf): obligations on this repo 2,135 to 2,005 (2,007 with two components added since). Path-narrowed assessment scopes a way in by its handler. Root typecheck covers purpose-core and premise-core. Dead code removed in agent-loader, scenario-loader, learning-stores, lore-home, receipt-form, session-work-log. University: two lessons and quizzes deleted, three rewritten, nine PLSAT slots replaced. Pages, guides, guidance resources and docs/release/9.0-publish.md written. Another editor was changing hook scripts and receipt state in the same tree during the gate; its failures are not from this work.'
+symbols_touched: []
+learnings:
+  - 'A profile with no purpose is not always 8.x: the 62 bench templates have none by design'
+  - Changing who owns a way in invalidates entry tags written against the other co-listers
+  - 'legacy-tool-names guard reads docs: do not write an old per-op name as an example'
+git_context:
+  ref: 1f3036a62c41918403ffa2382375ed63a41e5ab2
+  branch: feat/paradigm-9
+  dirty: true

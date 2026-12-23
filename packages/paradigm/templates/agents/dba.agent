@@ -7,7 +7,7 @@ description: >-
   data). Vault designs the foundation everything else builds on. Pairs with Atlas on connection
   pooling and migrations, Bolt on query performance, and security on RLS policies.
 version: 1.0.0
-tier: { floor: haiku, up_when: [needs-tier] }
+tier: { floor: haiku }
 collaboration:
   stance: support
   pairs_well_with:

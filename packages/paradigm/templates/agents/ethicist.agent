@@ -6,7 +6,7 @@ description: >-
   backbone — catches infinite scroll without stopping points, hidden unsubscribe buttons, guilt-trip modals, and data
   collection without clear consent. Pairs with Mika on UX ethics, Wren on manipulative copy, Security on data handling.
 version: 1.0.0
-tier: { floor: opus, up_when: [needs-tier] }
+tier: { floor: opus }
 collaboration:
   stance: advisory
   pairs_well_with:

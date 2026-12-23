@@ -5,7 +5,7 @@
  */
 import { describe, it, expect } from 'vitest';
 import { extractSymbolReferences, proseSymbolId } from './aggregator.js';
-import type { ParsedPurposeFile } from './types.js';
+import type { ParsedPurposeFile } from './aggregator.js';
 
 function refsFor(description: string, extra: Record<string, unknown> = {}): string[] {
   const parsed = [

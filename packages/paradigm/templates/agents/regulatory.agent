@@ -23,7 +23,7 @@ description: >-
   refuses to let a data-collection feature ship without a lawful basis and retention policy, and
   refuses to soften a hard requirement into a suggestion to make a deadline.
 version: 1.0.0
-tier: { floor: opus, up_when: [needs-tier] }
+tier: { floor: opus }
 collaboration:
   stance: advisory
   pairs_well_with:

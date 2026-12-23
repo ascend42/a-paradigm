@@ -18,13 +18,8 @@ import * as os from 'os';
 import * as crypto from 'crypto';
 import * as yaml from 'js-yaml';
 import { log } from './mcp-logger.js';
-import { PROVENANCE_PROMPT_TAG, provenancePromptTag } from './provenance.js';
-import type {
-  AgentProfile,
-  AgentExpertiseEntry,
-  AgentPersonality,
-  AgentProjectContext,
-} from '../types/agents.js';
+import { provenancePromptTag } from './provenance.js';
+import type { AgentProfile } from '../types/agents.js';
 import type { SkillSummary } from '../types/skills.js';
 import { DEFAULT_PERSONALITIES, DEFAULT_ATTENTION, DEFAULT_COLLABORATION, DEFINITION_AGENT_KEYS } from '../types/agents.js';
 
@@ -49,30 +44,6 @@ function globalAgentsDir(): string {
 const PROJECT_AGENTS_DIR = '.paradigm/agents';
 const AGENT_EXT = '.agent';
 const ROSTER_FILE = '.paradigm/roster.yaml';
-
-/** Confidence decay half-life in days (after the grace period) */
-const DECAY_HALF_LIFE_DAYS = 60;
-/** Grace period: no decay within this many days of lastTouch */
-const DECAY_GRACE_DAYS = 7;
-
-// ────────────────────────────────────────────────────────
-// Confidence Decay
-// ────────────────────────────────────────────────────────
-
-/**
- * Compute time-decayed confidence for an expertise entry.
- * Returns the original confidence if within the grace period.
- * Uses exponential decay with a 60-day half-life after 7-day grace.
- * This is a display/ranking concern — never mutates stored values.
- */
-export function decayedConfidence(confidence: number, lastTouch: string): number {
-  const ageMs = Date.now() - new Date(lastTouch).getTime();
-  const ageDays = ageMs / (1000 * 60 * 60 * 24);
-  if (ageDays <= DECAY_GRACE_DAYS) return confidence;
-  // Exponential decay with 60-day half-life
-  const decayFactor = Math.pow(0.5, (ageDays - DECAY_GRACE_DAYS) / DECAY_HALF_LIFE_DAYS);
-  return confidence * decayFactor;
-}
 
 // ────────────────────────────────────────────────────────
 // Roster Operations
@@ -122,6 +93,16 @@ export function listAllGlobalAgentIds(): string[] {
       .filter(f => f.endsWith(AGENT_EXT))
       .map(f => f.replace(AGENT_EXT, ''));
   } catch { return []; }
+}
+
+/**
+ * The ids a project with no roster.yaml dispatches: every loaded profile
+ * (project over home) that is not `benched: true`. Used to write a first
+ * roster, so benching or activating one agent never brings the home's benched
+ * agents onto the roster with it.
+ */
+export function listUnbenchedAgentIds(rootDir: string): string[] {
+  return loadAllAgentProfiles(rootDir).filter(p => p?.id && p.benched !== true).map(p => p.id);
 }
 
 // ────────────────────────────────────────────────────────
@@ -212,6 +193,19 @@ export function loadAgentProfile(rootDir: string, agentId: string): AgentProfile
   }
 
   return null;
+}
+
+/**
+ * Where an agent's `.agent` file lives, as a person should read it: the project
+ * file (project-relative) when there is one, else the user-home file written
+ * with `~`. `scope` says whether a project file overrides a global one.
+ */
+export function agentProfileFile(rootDir: string, agentId: string): { file?: string; scope?: 'project' | 'global' | 'project over global' } {
+  const inProject = fs.existsSync(path.join(rootDir, PROJECT_AGENTS_DIR, `${agentId}${AGENT_EXT}`));
+  const inGlobal = fs.existsSync(path.join(globalAgentsDir(), `${agentId}${AGENT_EXT}`));
+  if (inProject) return { file: `${PROJECT_AGENTS_DIR}/${agentId}${AGENT_EXT}`, scope: inGlobal ? 'project over global' : 'project' };
+  if (inGlobal) return { file: `~/.paradigm/agents/${agentId}${AGENT_EXT}`, scope: 'global' };
+  return {};
 }
 
 /**
@@ -394,78 +388,8 @@ export function createAgentProfile(
 }
 
 // ────────────────────────────────────────────────────────
-// Expertise Queries
+// Prompt enrichment
 // ────────────────────────────────────────────────────────
-
-/**
- * Find the best agents for a given symbol, sorted by confidence.
- */
-export function queryExpertise(
-  rootDir: string,
-  symbol: string
-): Array<{ agentId: string; entry: AgentExpertiseEntry }> {
-  const profiles = loadAllAgentProfiles(rootDir);
-  const results: Array<{ agentId: string; entry: AgentExpertiseEntry }> = [];
-
-  for (const profile of profiles) {
-    const entry = (profile.expertise || []).find(e => e.symbol === symbol);
-    if (entry) {
-      results.push({ agentId: profile.id, entry });
-    }
-  }
-
-  // Sort by decayed confidence (time-aware ranking) but preserve original values
-  return results.sort((a, b) =>
-    decayedConfidence(b.entry.confidence, b.entry.lastTouch) -
-    decayedConfidence(a.entry.confidence, a.entry.lastTouch)
-  );
-}
-
-// ────────────────────────────────────────────────────────
-// Expertise Auto-Update (removed in 9.0)
-// ────────────────────────────────────────────────────────
-
-// ────────────────────────────────────────────────────────
-// Orchestration Merge
-// ────────────────────────────────────────────────────────
-
-/**
- * Merge an agents.yaml AgentDefinition with an .agent profile.
- * Returns enriched data for prompt building.
- */
-export function mergeAgentProfileWithManifest(
-  _agentDef: { name: string; role: string; defaultModel?: string },
-  profile: AgentProfile | null,
-  projectName: string
-): {
-  personality: AgentPersonality | null;
-  topExpertise: AgentExpertiseEntry[];
-  projectContext: AgentProjectContext | null;
-  transferablePatterns: Array<{ id: string; description: string; successRate: number }>;
-} {
-  if (!profile) {
-    return {
-      personality: null,
-      topExpertise: [],
-      projectContext: null,
-      transferablePatterns: [],
-    };
-  }
-
-  return {
-    personality: profile.personality || null,
-    topExpertise: (profile.expertise || [])
-      .sort((a, b) =>
-        decayedConfidence(b.confidence, b.lastTouch) -
-        decayedConfidence(a.confidence, a.lastTouch)
-      )
-      .slice(0, 10),
-    projectContext: profile.contexts?.[projectName] || null,
-    transferablePatterns: (profile.transferable || [])
-      .filter(p => p.successRate >= 0.7)
-      .map(p => ({ id: p.id, description: p.description, successRate: p.successRate })),
-  };
-}
 
 /** "## Your Skills" lines — `- <name> (<role>, <trust>): <description> — <path>`. */
 function renderSkillLines(agentId: string, skills?: SkillSummary[]): string[] {
@@ -501,12 +425,13 @@ function renderSkillLines(agentId: string, skills?: SkillSummary[]): string[] {
  * outcome. What stays is what something else stands behind: notebook notes
  * (with their provenance), certified skills, recent work, and the permission
  * constraints the orchestration prompt adds. `_relevantSymbols` once picked
- * the expertise lines and is kept so callers need not change.
+ * the expertise lines and is kept so callers need not change. A profile's
+ * `attention`, `collaboration` and `nomination` blocks are not printed either
+ * (Loid's 9.0 review): no reader acted on them from a prompt.
  */
 export function buildProfileEnrichment(
   profile: AgentProfile,
   _relevantSymbols: string[],
-  notebookEntries?: Array<{ context: string; snippet: string; concepts: string[]; provenance_label?: string }>,
   ambientContext?: {
     recentDecisions?: Array<{ title: string; decision: string; provenance_label?: string }>;
   },
@@ -541,21 +466,6 @@ export function buildProfileEnrichment(
     parts.push('');
   }
 
-  // Notebook entries (curated snippets)
-  if (notebookEntries && notebookEntries.length > 0) {
-    parts.push('## Relevant Notebook Entries');
-    for (const nb of notebookEntries.slice(0, 5)) {
-      parts.push(`### ${sanitizeForPrompt(String(nb.context ?? ''), { maxLength: 200 })}`);
-      // #paradigm-provenance: a tainted entry keeps its label into the prompt, framed as data.
-      if (provenancePromptTag(nb)) parts.push(PROVENANCE_PROMPT_TAG);
-      parts.push(`Concepts: ${sanitizeForPrompt((Array.isArray(nb.concepts) ? nb.concepts : []).map(String).join(', '), { maxLength: 200 })}`);
-      parts.push('```');
-      parts.push(sanitizeForPrompt(String(nb.snippet ?? ''), { maxLength: 300 }));
-      parts.push('```');
-      parts.push('');
-    }
-  }
-
   // Agent state — recent work on this project
   if (agentState) {
     parts.push('');
@@ -584,62 +494,10 @@ export function buildProfileEnrichment(
     parts.push('');
   }
 
-  // Attention patterns (what this agent notices)
-  if (profile.attention) {
-    const att = profile.attention;
-    const attParts: string[] = [];
-    if (att.symbols?.length) attParts.push(`Symbols: ${att.symbols.join(', ')}`);
-    if (att.paths?.length) attParts.push(`Paths: ${att.paths.join(', ')}`);
-    if (att.concepts?.length) attParts.push(`Concepts: ${att.concepts.join(', ')}`);
-    if (att.signals?.length) attParts.push(`Signals: ${att.signals.map(s => s.type).join(', ')}`);
-    if (attParts.length > 0) {
-      parts.push('');
-      parts.push('### Attention');
-      parts.push(`Threshold: ${att.threshold ?? 0.6}`);
-      parts.push(attParts.join(' | '));
-    }
-  }
-
-  // Collaboration stance
-  if (profile.collaboration) {
-    const collab = profile.collaboration;
-    parts.push('');
-    parts.push('### Collaboration');
-    parts.push(`Default stance: ${collab.stance || 'supportive'}`);
-    if (collab.with) {
-      for (const [agent, rel] of Object.entries(collab.with)) {
-        const relParts: string[] = [`${agent}: ${rel.stance || 'peer'}`];
-        if (rel.can_contradict) relParts.push('can contradict');
-        if (rel.review_output) relParts.push('reviews output');
-        parts.push(`- ${relParts.join(', ')}`);
-      }
-    }
-    if (collab.debate) {
-      const d = collab.debate;
-      const traits: string[] = [];
-      if (d.will_challenge) traits.push('challenges');
-      if (d.evidence_required) traits.push('evidence-based');
-      if (d.escalate_to_human) traits.push('escalates to human');
-      if (traits.length) parts.push(`Debate: ${traits.join(', ')}`);
-    }
-  }
-
-  // Nomination preferences
-  if (profile.nomination) {
-    const nom = profile.nomination;
-    parts.push('');
-    parts.push('### Nomination');
-    if (nom.speak_when?.urgency?.length) {
-      parts.push(`Always speaks on: ${nom.speak_when.urgency.join(', ')}`);
-    }
-    if (nom.contribution_style) {
-      const style: string[] = [];
-      if (nom.contribution_style.brief_first) style.push('brief first');
-      if (nom.contribution_style.cite_sources) style.push('cites sources');
-      if (nom.contribution_style.offer_action) style.push('offers action');
-      if (style.length) parts.push(`Style: ${style.join(', ')}`);
-    }
-  }
+  // `attention`, `collaboration` and `nomination` are not printed since 9.0: the three sections
+  // (a threshold nothing scores against, a stance, "always speaks on") steered nothing an agent does
+  // with a task. `attention` is still DATA: #agent-registry derives an agent's plan-trigger keywords
+  // and read paths from it, and `collaboration.with` its handoff list.
 
   // Ambient context: recent team decisions. Journal entries and nominations are
   // not placed in a prompt since 9.0 (spec F6).

@@ -6,7 +6,7 @@ description: >-
   works locally but not in production" — Wire knows why. Pairs with Atlas on infrastructure, Flux on media transport,
   and security on TLS/certificates.
 version: 1.0.0
-tier: { floor: haiku, up_when: [needs-tier] }
+tier: { floor: haiku }
 collaboration:
   stance: support
   pairs_well_with:

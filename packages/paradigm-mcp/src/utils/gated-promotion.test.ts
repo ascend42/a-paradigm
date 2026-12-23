@@ -97,7 +97,8 @@ describe('gatedPromoteJournalEntry', () => {
     recordHumanRuling(root, { agent: 'kit', journalId: j.id });
     const res = gatedPromoteJournalEntry(root, 'kit', j.id, { env });
     expect(res).toMatchObject({ promoted: true, delivered: false, deliveryNotice: UNTRIGGERED_PROMOTION_NOTICE });
-    expect(res.deliveryNotice).toContain('paradigm upkeep');
+    expect(res.deliveryNotice).toContain('paradigm notebook trigger <agent> <id> --trigger <kind:value>');
+    expect(res.deliveryNotice).not.toContain('paradigm upkeep'); // upkeep adds no trigger to an untriggered note
 
     const nb = loadNotebookEntries('kit', root).find(e => e.id === res.notebookId)!;
     expect(nb.trigger).toBeUndefined();

@@ -17,12 +17,14 @@
  * and never under the repository. A user-home note is a person's own text
  * (some describe the person), so no copy of it may land in the tree, generated
  * state included. One location for every note keeps the rule simple: a
- * repository note is compiled there too. The repository holds only a pointer,
- * `.paradigm/.brief/notes-at` (three lines: the version word, the directory,
- * the delivery log), beside the brief index and trusted the same way: the
- * hook reads it only in a session whose start hook saw that git does not
- * track `.paradigm/.brief`, refuses a directory inside the project, and
- * checks that the index there was built for this root.
+ * repository note is compiled there too. The pointer to this folder (three
+ * lines: the version word, the directory, the delivery log) is kept in the
+ * machine state folder too, beside the brief index's nonce (#brief-trust,
+ * `<trust base>/<real root>/notes-at`), keyed by the project's real path. The
+ * repository holds no pointer: a path read from a repository file names
+ * whatever folder the repository chooses. The hook reads the pointer only
+ * when the brief index's nonce matches, refuses a directory inside the
+ * project, and checks that the index there was built for this root.
  *
  * Layout:
  *   index                   header, written last: `paradigm-note-index 1`,
@@ -64,6 +66,8 @@ import { BRIEF_INDEX_DIR, isBriefPath } from './brief-index.js';
 import { ledgerGraph, type LedgerSliceContext } from './ledger-slice.js';
 import { appendLearningRows, assertHomePlacement, hasRepoHome, machineHomeFor, pathFor, type PathForOptions } from './learning-stores.js';
 import { log } from './mcp-logger.js';
+import { atomicWrite, listRegularFiles, safeMkdir, safeRemoveFile } from './safe-write.js';
+import { physicalRoot, writeNotePointer } from './brief-trust.js';
 import { readMediumMap } from './medium-map.js';
 import { loadNotebookEntriesWithPaths } from './notebook-loader.js';
 import { isExternalEntry, provenanceTier, rankTriggeredNotes, TIER_EXCLUDED } from './notebook-rank.js';
@@ -72,6 +76,8 @@ import {
   detectWork,
   globToRegExp,
   isNoteGlob,
+  isWorkPath,
+  mediumOfFile,
   readTrigger,
   readWorkState,
   rosterAgentOf,
@@ -81,12 +87,14 @@ import {
   triggerValueOf,
   type WorkState,
 } from './note-triggers.js';
+import { boundStartRun, startBriefOf } from './brief-start.js';
 import { listProjectFiles } from './project-files.js';
 
 export const NOTE_INDEX_VERSION = 1;
 export const NOTE_INDEX_FIRST_LINE = `paradigm-note-index ${NOTE_INDEX_VERSION}`;
 /** The pointer file in the repository, beside the brief index. It holds two paths and no note text. */
-export const NOTE_POINTER = `${BRIEF_INDEX_DIR}/notes-at`;
+/** Where builds before the 9.0 security review left the pointer, inside the repository. Removed by a build; never read. */
+export const LEGACY_NOTE_POINTER = `${BRIEF_INDEX_DIR}/notes-at`;
 
 /** Limits of one delivery and of one agent run (spec F2). */
 export const NOTES_PER_FILE_EVENT = 3;
@@ -212,6 +220,8 @@ export interface NoteManifestRow {
   /** A hash of the context line (lower case, single spaces): two notes of one agent with the same hash say when in the same words. */
   ctx: string;
   created: string;
+  /** A file, symbol or case item of its trigger resolved to no file here (or to more than the per-item cap): that item hands the note to nobody. Absent when every item resolved. */
+  unresolved?: boolean;
 }
 
 export interface NoteIndexBuild {
@@ -232,36 +242,6 @@ export interface NoteIndexBuild {
   ms: number;
 }
 
-function writeAtomic(file: string, content: string): void {
-  fs.mkdirSync(path.dirname(file), { recursive: true });
-  const tmp = `${file}.${process.pid}.tmp`;
-  fs.writeFileSync(tmp, content, 'utf8');
-  fs.renameSync(tmp, file);
-}
-
-function listFiles(dir: string, prefix = ''): string[] {
-  let names: fs.Dirent[];
-  try {
-    names = fs.readdirSync(dir, { withFileTypes: true });
-  } catch {
-    return [];
-  }
-  const out: string[] = [];
-  for (const d of names) {
-    const rel = prefix ? `${prefix}/${d.name}` : d.name;
-    if (d.isDirectory()) out.push(...listFiles(path.join(dir, d.name), rel));
-    else out.push(rel);
-  }
-  return out;
-}
-
-function physicalRoot(root: string): string {
-  try {
-    return fs.realpathSync(root).split(path.sep).join('/');
-  } catch {
-    return root.split(path.sep).join('/');
-  }
-}
 
 /** js-yaml reads an unquoted timestamp as a Date: both forms become an ISO string, anything else ''. */
 function isoOf(value: unknown): string {
@@ -305,7 +285,6 @@ export function compileNoteIndex(ctx: LedgerSliceContext, opts: CompileNoteIndex
   if (hasRepoHome(root, opts)) assertHomePlacement('machine', dir, root);
   const files = (opts.files ?? listProjectFiles(root).files).filter(isBriefPath);
   const agents = [...(opts.agents ?? DEFAULT_ROSTER)];
-  const stats = readNoteStats(root, opts);
   const ownership = ledgerGraph(ctx, { buildEdges: false }).ownership;
   const build: NoteIndexBuild = { dir, agents: [], read: 0, compiled: 0, untriggered: 0, external: 0, retired: 0, dropped: 0, unresolved: 0, fileEntries: 0, startCandidates: 0, ms: 0 };
   const manifest: NoteManifestRow[] = [];
@@ -322,7 +301,7 @@ export function compileNoteIndex(ctx: LedgerSliceContext, opts: CompileNoteIndex
 
   for (const agent of agents) {
     const { entries, paths } = loadNotebookEntriesWithPaths(agent, root);
-    type Keyed = { entry: NotebookEntry; specificity: number; heldRate?: number; cand: NoteCandidate };
+    type Keyed = { entry: NotebookEntry; specificity: number; cand: NoteCandidate };
     const perFile = new Map<string, Map<string, Keyed>>();
     const start: Array<Keyed & { value: string }> = [];
     for (const entry of entries.values()) {
@@ -336,20 +315,20 @@ export function compileNoteIndex(ctx: LedgerSliceContext, opts: CompileNoteIndex
       const derived = entry.trigger_derived === true;
       const text = items.length > 0 && !external && !retired ? renderNote(entry, shownPath(root, agent, paths.get(id), home)) : null;
       const compiled = text !== null;
-      manifest.push({
+      const row: NoteManifestRow = {
         id: id.slice(0, 120), agent, home, tier: external ? 'excluded' : (tier as 0 | 1 | 2), triggered: items.length > 0, derived, retired, compiled,
         kinds: [...new Set(items.map(triggerKindOf))], ctx: contextHash(entry.context),
         created: isoOf(entry.created),
-      });
+      };
+      manifest.push(row);
       if (external) build.external++;
       else if (retired) build.retired++;
       else if (items.length === 0) build.untriggered++;
       else if (text === null) build.dropped++;
       if (text === null) continue;
       build.compiled++;
-      const heldRate = stats?.notes[id]?.held_rate;
       const keyed = (kind: NoteTriggerKind): Keyed => ({
-        entry, specificity: TRIGGER_SPECIFICITY[kind], heldRate,
+        entry, specificity: TRIGGER_SPECIFICITY[kind],
         cand: { id, derived, kind, home, chars: text.length + noteFormLine(id).length + 2, text },
       });
       for (const item of items) {
@@ -371,7 +350,10 @@ export function compileNoteIndex(ctx: LedgerSliceContext, opts: CompileNoteIndex
           start.push({ ...keyed(kind), value });
           continue;
         }
-        if (hit.length === 0 || hit.length > FILES_PER_ITEM) build.unresolved++;
+        if (hit.length === 0 || hit.length > FILES_PER_ITEM) {
+          build.unresolved++;
+          row.unresolved = true;
+        }
         for (const file of hit.slice(0, FILES_PER_ITEM)) {
           const byId = perFile.get(file) ?? new Map<string, Keyed>();
           const prev = byId.get(id);
@@ -397,9 +379,14 @@ export function compileNoteIndex(ctx: LedgerSliceContext, opts: CompileNoteIndex
     }
   }
 
+  // The index folder is in the machine home, not the repository, but it is
+  // written by the same rules as the brief index (#safe-write): no write,
+  // append or delete goes through a symbolic link, a stale entry is a regular
+  // file found without following one, and only listed files are removed.
+  fs.mkdirSync(dir, { recursive: true });
   // `runs` is made here so the Read hook never has to start `mkdir`.
-  fs.mkdirSync(path.join(dir, 'runs'), { recursive: true });
-  const stale = new Set(listFiles(path.join(dir, 'a')).map((f) => `a/${f}`));
+  safeMkdir(dir, 'runs');
+  const stale = new Set(listRegularFiles(dir, 'a').map((f) => `a/${f}`));
   for (const [rel, content] of wanted) {
     stale.delete(rel);
     const file = path.join(dir, ...rel.split('/'));
@@ -411,31 +398,27 @@ export function compileNoteIndex(ctx: LedgerSliceContext, opts: CompileNoteIndex
     }
     if (same) continue;
     try {
-      writeAtomic(file, content);
+      atomicWrite(dir, rel, content);
     } catch (e) {
       log.component('#note-index').warn('A note index entry could not be written', { error: (e as Error)?.message ?? String(e) });
     }
   }
   for (const rel of stale) {
-    try {
-      fs.rmSync(path.join(dir, ...rel.split('/')), { force: true });
-    } catch {
-      // left for the next build
-    }
+    safeRemoveFile(dir, rel); // false: left for the next build
   }
   // Run logs older than a week: their runs are over.
   try {
     const runs = path.join(dir, 'runs');
     const limit = started.getTime() - RUN_LOG_DAYS * 86_400_000;
     for (const name of fs.readdirSync(runs)) {
-      const f = path.join(runs, name);
-      if (fs.statSync(f).mtimeMs < limit) fs.rmSync(f, { force: true });
+      const st = fs.lstatSync(path.join(runs, name));
+      if (st.isFile() && st.mtimeMs < limit) safeRemoveFile(dir, `runs/${name}`);
     }
   } catch {
     // no runs yet
   }
-  writeAtomic(path.join(dir, 'notes.json'), JSON.stringify({ version: NOTE_INDEX_VERSION, built: started.toISOString(), notes: manifest }) + '\n');
-  writeAtomic(path.join(dir, 'index'), [
+  atomicWrite(dir, 'notes.json', JSON.stringify({ version: NOTE_INDEX_VERSION, built: started.toISOString(), notes: manifest }) + '\n');
+  atomicWrite(dir, 'index', [
     NOTE_INDEX_FIRST_LINE,
     `root ${physicalRoot(root)}`,
     `built ${started.toISOString()}`,
@@ -443,18 +426,18 @@ export function compileNoteIndex(ctx: LedgerSliceContext, opts: CompileNoteIndex
     `agents ${build.agents.join(',')}`,
   ].join('\n') + '\n');
 
-  // The pointer, in the brief index's folder (generated, ignored by its own .gitignore).
+  // The pointer: where the hooks find this folder. Kept in the machine state
+  // folder beside the brief index's nonce (#brief-trust), keyed by the
+  // project's real path. It is never written into the repository: a path
+  // read from a repository file names whatever folder the repository chooses.
   try {
-    const briefDir = path.join(root, ...BRIEF_INDEX_DIR.split('/'));
-    fs.mkdirSync(briefDir, { recursive: true });
-    try {
-      fs.writeFileSync(path.join(briefDir, '.gitignore'), '*\n', { encoding: 'utf8', flag: 'wx' });
-    } catch {
-      // already there
-    }
     const deliveries = pathFor('note-deliveries', 'machine', root, opts);
     fs.mkdirSync(path.dirname(deliveries), { recursive: true });
-    writeAtomic(path.join(root, ...NOTE_POINTER.split('/')), `${NOTE_INDEX_FIRST_LINE}\n${dir.split(path.sep).join('/')}\n${deliveries.split(path.sep).join('/')}\n`);
+    if (!writeNotePointer(root, NOTE_INDEX_FIRST_LINE, dir, deliveries, opts)) {
+      log.component('#note-index').warn('The note index pointer has nowhere to be kept; the hooks deliver no notes');
+    }
+    // A pointer an older build left in the repository is removed: nothing reads it.
+    safeRemoveFile(root, LEGACY_NOTE_POINTER);
   } catch (e) {
     log.component('#note-index').warn('The note index pointer could not be written; the hooks deliver no notes', { error: (e as Error)?.message ?? String(e) });
   }
@@ -478,6 +461,35 @@ export function readNoteManifest(rootDir: string, opts: PathForOptions = {}): No
   }
 }
 
+export interface NoteTriggerDoctorRow {
+  name: string;
+  status: 'ok' | 'info';
+  message: string;
+  fix?: string;
+}
+
+/**
+ * The doctor row for note triggers: counts only, from the compiled manifest
+ * (it reads; `paradigm reindex` builds). Among the notes of the agents that
+ * receive notes: how many have no trigger (search only, never handed over),
+ * and how many have a trigger with an item that resolved to no file here.
+ * No row when the index was never built or holds no such note.
+ */
+export function noteTriggerDoctorRows(rootDir: string, opts: PathForOptions = {}): NoteTriggerDoctorRow[] {
+  const manifest = readNoteManifest(rootDir, opts);
+  if (!manifest) return [];
+  const live = manifest.notes.filter((n) => (DEFAULT_ROSTER as readonly string[]).includes(n.agent) && !n.retired && n.tier !== 'excluded');
+  const untriggered = live.filter((n) => !n.triggered).length;
+  const unresolved = live.filter((n) => n.triggered && n.unresolved === true).length;
+  if (untriggered === 0 && unresolved === 0) return [];
+  return [{
+    name: 'Note triggers',
+    status: 'info',
+    message: `of ${live.length} notes for ${DEFAULT_ROSTER.join(', ')}: ${untriggered} have no trigger and are never handed over; ${unresolved} have a trigger that resolved to no file at the last reindex`,
+    fix: 'paradigm notebook trigger <agent> <id> --trigger <kind:value>',
+  }];
+}
+
 export interface NoteStat {
   agent: string;
   /** Rows of delivered notes: applied, na and unreported together. */
@@ -488,7 +500,7 @@ export interface NoteStat {
   /** Distinct runs that answered `na` among the last ten deliveries. */
   na_runs: number;
   last_delivered?: string;
-  /** `applied` answers in a run whose checked claims all passed, over all `applied` answers in runs with a checked claim. */
+  /** No longer written or read (9.0 review I3). A file an older build wrote may still hold it. */
   held_rate?: number;
   quiet: boolean;
   quiet_since?: string;
@@ -622,6 +634,8 @@ export interface StartNotesOptions extends PathForOptions {
   now?: Date;
   /** The working state, when the caller already has it (tests). Default: read from git. */
   state?: WorkState;
+  /** The files the run's start brief named, when the caller already has them (tests). Default: the run bound to this agent (#brief-start). */
+  briefFiles?: readonly string[];
 }
 
 type Obj = Record<string, unknown>;
@@ -656,7 +670,19 @@ export function buildStartNotes(rootDir: string, payload: unknown, opts: StartNo
   }
   if (candidates.length === 0) return null;
   // The project's file-class rules (#medium-map) decide a changed file's medium; the shipped default otherwise.
-  const { situations, mediums } = detectWork(opts.state ?? readWorkState(root), readMediumMap(root).files);
+  const rules = readMediumMap(root).files;
+  const detected = detectWork(opts.state ?? readWorkState(root), rules);
+  const situations = detected.situations;
+  // When the run's start brief names files, the task says what the work is: a medium note is
+  // limited to the mediums of those files, not of whatever else is changed in the tree.
+  let briefFiles: readonly string[] = opts.briefFiles ?? [];
+  if (!opts.briefFiles) {
+    const run = boundStartRun(root, sessionId, agentId, agentType, opts);
+    briefFiles = (run ? startBriefOf(root, sessionId, run, agentType, opts)?.files : null) ?? [];
+  }
+  const mediums = briefFiles.length > 0
+    ? new Set(briefFiles.filter(isWorkPath).map((f) => mediumOfFile(f, rules)))
+    : detected.mediums;
   const matching = candidates.filter((c) => (c.kind === 'medium' ? (mediums as Set<string>).has(c.value) : situations.has(c.value)));
   if (matching.length === 0) return null;
   const log0 = readRunLog(root, sessionId, agentId, opts);

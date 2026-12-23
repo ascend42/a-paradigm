@@ -6,7 +6,7 @@ description: >-
   full stack from capture to playback. He builds video calls, live streams, screen sharing, and real-time audio
   processing. Pairs with Echo on audio design, Atlas on infrastructure, and Bolt on performance.
 version: 1.0.0
-tier: { floor: haiku, up_when: [needs-tier] }
+tier: { floor: haiku }
 collaboration:
   stance: support
   pairs_well_with:

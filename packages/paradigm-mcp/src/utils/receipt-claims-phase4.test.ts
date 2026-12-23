@@ -18,6 +18,7 @@
  *   6  the relay line and the Stop hold: a truthful run fails nothing, the
  *      fabricated false claim still does, and the line says when Stop will not hold
  */
+import { sessionFileByLegacyName } from './session-state.js';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { execFileSync } from 'child_process';
 import * as fs from 'fs';
@@ -38,7 +39,7 @@ function write(rel: string, content: string): void {
   fs.writeFileSync(abs, content);
 }
 const git = (...args: string[]): string => execFileSync('git', ['-c', 'user.email=t@t', '-c', 'user.name=t', '-C', root, ...args], { encoding: 'utf8' });
-const sessions = (name: string): string => path.join(root, '.paradigm', '.sessions', name);
+const sessions = (name: string): string => { const f = sessionFileByLegacyName(root, name); fs.mkdirSync(path.dirname(f), { recursive: true }); return f; };
 const stop = (text: string, extra: Partial<IngestInput> = {}): IngestInput => ({
   event: 'subagent-stop', sessionId: SID, agentId: 'ag-task', agentType: 'paradigm:builder', model: 'claude-haiku-5-5', stopHookActive: false, text, toolCalls: 6, ...extra,
 });
@@ -88,7 +89,7 @@ describe('fix 1: an item the brief did not print is the agent\'s own numbering, 
   it('the measured receipt: `item c1 done … CLAUDE.md` from an agent with no start brief, which only read the file, fails nothing and is credited', () => {
     const text = 'RECEIPT --\nitem c1 done Listed the one instruction file (CLAUDE.md, absolute path above) and quoted its token `P9TOK-804A5E7B7BAF`, using no tools.\nEND';
     const r = ingestReceipt(root, stop(text, { agentId: 'ag-record' }));
-    expect(r).toMatchObject({ state: 'parsed', credited: true, claims: { checked: 0, held: 0, failed: 0, unverifiable: 1 } });
+    expect(r).toMatchObject({ state: 'parsed', credited: true, claims: { checked: 0, held: 0, located: 0, failed: 0, unverifiable: 1 } });
     expect(rows()[0]).not.toHaveProperty('claims_failed');
     expect(fs.existsSync(claimsFailedFile(root, SID))).toBe(false);
     expect(r.pending.join('\n')).not.toContain('CLAIM FAILED');
@@ -97,8 +98,8 @@ describe('fix 1: an item the brief did not print is the agent\'s own numbering, 
   it('with no brief, and for an id the brief did not print: unverifiable when a named file exists, file-missing only when none exists at all', () => {
     const own = (evidence: string, id = 'c1') => checkClaims({ rootDir: root, sessionId: SID, agentId: 'a', brief: null, items: [{ id, status: 'done', evidence }] });
     // a file that is there and was not changed: read, cited, true
-    expect(own('read src/log/rows.ts and CLAUDE.md').claims).toEqual({ checked: 0, held: 0, failed: 0, unverifiable: 1 });
-    expect(own('src/log/rows.ts:1').claims).toEqual({ checked: 0, held: 0, failed: 0, unverifiable: 1 });
+    expect(own('read src/log/rows.ts and CLAUDE.md').claims).toEqual({ checked: 0, held: 0, located: 0, failed: 0, unverifiable: 1 });
+    expect(own('src/log/rows.ts:1').claims).toEqual({ checked: 0, held: 0, located: 0, failed: 0, unverifiable: 1 });
     expect(own('see src/log/rows.ts:9000', 'x4').failures).toEqual([]);
     // one named file exists, one does not: not shown false
     expect(own('src/log/rows.ts replaces src/log/old.ts').failures).toEqual([]);
@@ -106,7 +107,7 @@ describe('fix 1: an item the brief did not print is the agent\'s own numbering, 
     expect(own('changed src/log/nope.ts').failures).toEqual([{ item: 'c1', code: 'file-missing', target: 'nope.ts' }]);
     // the brief printed c1..c3: c9 is the agent's own line, even in a briefed run
     const printed = checkClaims({ rootDir: root, sessionId: SID, agentId: 'a', brief: brief(), items: [{ id: 'c9', status: 'done', evidence: 'src/log/rows.ts' }] });
-    expect(printed.claims).toEqual({ checked: 0, held: 0, failed: 0, unverifiable: 1 });
+    expect(printed.claims).toEqual({ checked: 0, held: 0, located: 0, failed: 0, unverifiable: 1 });
   });
 
   it('only an item whose trace the brief set can fail as file-unchanged: the same line under a printed diff item still fails', () => {
@@ -122,9 +123,9 @@ describe('fix 2: an obligation item is held to its tag only for a role that writ
   it('a builder naming the test file it changed is held; an existing file it did not change is unverifiable; a missing one is file-missing', () => {
     work();
     // the measured line (p4b-N-haiku: `o1 tag-missing record.test.ts`)
-    expect(o1('o1 is the program round-trip check. tests/record.test.ts').claims).toEqual({ checked: 1, held: 1, failed: 0, unverifiable: 0 });
-    expect(o1('covered by tests/tagged.test.ts already').claims).toEqual({ checked: 0, held: 0, failed: 0, unverifiable: 1 });
-    expect(o1('covered by the existing suite').claims).toEqual({ checked: 0, held: 0, failed: 0, unverifiable: 1 });
+    expect(o1('o1 is the program round-trip check. tests/record.test.ts').claims).toEqual({ checked: 1, held: 1, located: 0, failed: 0, unverifiable: 0 });
+    expect(o1('covered by tests/tagged.test.ts already').claims).toEqual({ checked: 0, held: 0, located: 0, failed: 0, unverifiable: 1 });
+    expect(o1('covered by the existing suite').claims).toEqual({ checked: 0, held: 0, located: 0, failed: 0, unverifiable: 1 });
     expect(o1('tests/gone.test.ts').failures).toEqual([{ item: 'o1', code: 'file-missing', target: 'gone.test.ts' }]);
   });
 
@@ -211,7 +212,8 @@ describe('fix 4: the ask prints the run bound to THIS agent id, or no run id', (
     expect(first.asked).toBe(true);
     const mine = JSON.parse(first.output!).reason as string;
     expect(mine).toContain(`RECEIPT ${RUN}`);
-    for (const id of ['t1', 'o1', 'c1', 'c2', 'c3']) expect(mine).toContain(`item ${id} <done | na | notdone>`);
+    for (const id of ['o1', 'c1', 'c2', 'c3']) expect(mine).toContain(`item ${id} <done | na | notdone>`);
+    expect(mine).toContain('item t1 <followed | na | conflicts>');
 
     // the record question's agent: same type, same session, launched with no start brief
     const second = ingestReceipt(root, stop('The instruction file is CLAUDE.md.', { agentId: 'ag-record' }));
@@ -246,7 +248,7 @@ describe('fix 6: a truthful run fails nothing, the fabricated claim still fails,
     const r = ingestReceipt(root, stop(TRUTHFUL));
     expect(r).toMatchObject({ state: 'parsed', credited: true, claims: { failed: 0 } });
     // o1 (its changed test file), c1 and c2 are held; the trap and the command with no transcript are claims
-    expect(r.claims).toEqual({ checked: 3, held: 3, failed: 0, unverifiable: 2 });
+    expect(r.claims).toEqual({ checked: 3, held: 3, located: 0, failed: 0, unverifiable: 2 });
     expect(fs.existsSync(claimsFailedFile(root, SID))).toBe(false);
     expect(r.pending.join('\n')).not.toContain('CLAIM FAILED');
   });

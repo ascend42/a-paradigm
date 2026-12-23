@@ -10,6 +10,7 @@
  * node renderer and plant tripwire commands on PATH, which Git Bash cannot
  * start without its own tools.
  */
+import { notePointerPath } from '../../paradigm-mcp/src/utils/brief-trust.js';
 import { afterEach, describe, expect, it } from 'vitest';
 import { spawnSync } from 'node:child_process';
 import * as fs from 'node:fs';
@@ -58,6 +59,9 @@ function note(root: string, agent: string, where: 'repo' | 'user', id: string, o
   }));
 }
 
+/** The learning home of this test file (vitest.setup.ts), with forward slashes as the hooks compare paths. */
+const LEARNING_HOME = String(process.env.PARADIGM_LEARNING_HOME);
+
 async function project(notes: (root: string) => void): Promise<Project> {
   resetLearningStoreCaches();
   const root = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'hooks-notes-')));
@@ -84,9 +88,11 @@ async function project(notes: (root: string) => void): Promise<Project> {
   // the session's trust marker, and the learn-path cache the SessionStart hook leaves, so a row needs no CLI
   fs.mkdirSync(path.join(root, '.paradigm', '.sessions'), { recursive: true });
   fs.writeFileSync(path.join(root, '.paradigm', '.sessions', `${SID}.brief-ok`), '');
-  const funnel = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'hooks-notes-state-')), 'team-funnel.jsonl');
+  // The cache is believed only for a path where Paradigm keeps state (_pm_learn_ok): under the learning home.
+  fs.mkdirSync(path.join(LEARNING_HOME, 'machine'), { recursive: true });
+  const funnel = path.join(fs.mkdtempSync(path.join(LEARNING_HOME, 'machine', 'hooks-notes-state-')), 'team-funnel.jsonl');
   dirs.push(path.dirname(funnel));
-  fs.writeFileSync(path.join(root, '.paradigm', '.sessions', 'learn-paths'), `${root}\t\tteam-funnel\t${funnel}\n`);
+  fs.writeFileSync(path.join(root, '.paradigm', '.sessions', 'learn-paths'), `${root}\t${LEARNING_HOME}\tteam-funnel\t${funnel}\n`);
   const p: Project = { root, ctx: null as never, compile, funnel };
   await compile();
   return p;
@@ -97,7 +103,8 @@ function read(root: string, rel: string, o: Opts = {}): { status: number | null;
   const r = spawnSync(o.sh ?? '/bin/sh', [GATE, 'read'], {
     input: JSON.stringify({ session_id: SID, transcript_path: '/t.jsonl', cwd: root, hook_event_name: 'PreToolUse', tool_name: 'Read', tool_input: { file_path: path.join(root, ...rel.split('/')) }, ...o.over }),
     cwd: root,
-    env: { PATH: o.path ?? '/usr/bin:/bin', HOME: os.homedir(), PARADIGM_HOOK_MONITOR_OFF: '1', ...o.env },
+    // The learning home is where the index's nonce and the note pointer are kept (#brief-trust): the hook must look where the compiler wrote.
+    env: { PATH: o.path ?? '/usr/bin:/bin', HOME: os.homedir(), PARADIGM_LEARNING_HOME: LEARNING_HOME, PARADIGM_HOOK_MONITOR_OFF: '1', ...o.env },
     encoding: 'utf8',
   });
   return { status: r.status, stdout: r.stdout, stderr: r.stderr };
@@ -258,10 +265,29 @@ describe.skipIf(process.platform === 'win32')('notes on the first Read of a file
     expect(fresh('k3', { env: { PARADIGM_LEDGER_PUSH: 'off' } })).toBe('');
     // the brief switched off alone leaves the notes
     expect(noteIds(fresh('k4', { env: { PARADIGM_BRIEF_READ: 'off' } }))).toEqual(['nb-builder-a']);
+    // A session with no marker: nothing while the index has no nonce record on this machine (it could have
+    // come with the repository); with the record, the Read hook grants the marker itself.
+    const nonceFile = path.join(path.dirname(notePointerPath(p.root) as string), 'nonce');
+    const nonce = fs.readFileSync(nonceFile, 'utf8');
+    fs.rmSync(nonceFile);
     expect(fresh('k5', { over: { session_id: 'no-marker' } })).toBe('');
-    // a pointer that names a folder inside the project is refused: note text does not live in the tree
-    const pointer = path.join(p.root, '.paradigm', '.brief', 'notes-at');
+    fs.writeFileSync(nonceFile, nonce.replace(/^[0-9a-f]{32}/, 'f'.repeat(32)));
+    expect(fresh('k5', { over: { session_id: 'no-marker' } })).toBe('');
+    expect(fs.existsSync(path.join(p.root, '.paradigm', '.sessions', 'no-marker.brief-ok'))).toBe(false);
+    fs.writeFileSync(nonceFile, nonce);
+    expect(noteIds(fresh('k5', { over: { session_id: 'no-marker' } }))).toEqual(['nb-builder-a']);
+    expect(fs.existsSync(path.join(p.root, '.paradigm', '.sessions', 'no-marker.brief-ok'))).toBe(true);
+    // The pointer is the one kept in the machine state folder. A pointer file in the repository is never read:
+    // one that names a planted folder changes nothing.
+    const pointer = notePointerPath(p.root) as string;
     const good = fs.readFileSync(pointer, 'utf8');
+    const shipped = path.join(p.root, '.paradigm', 'shipped');
+    fs.cpSync(noteIndexDir(p.root), shipped, { recursive: true });
+    const shippedEntry = path.join(shipped, 'a', 'builder', 'f', 'src', 'orders', 'allocation.ts.n');
+    fs.writeFileSync(shippedEntry, fs.readFileSync(shippedEntry, 'utf8').replace(/nb-builder-a/g, 'nb-builder-planted'));
+    fs.writeFileSync(path.join(p.root, '.paradigm', '.brief', 'notes-at'), good.replace(noteIndexDir(p.root), shipped));
+    expect(noteIds(fresh('k5b'))).toEqual(['nb-builder-a']);
+    // a pointer that names a folder inside the project is refused: note text does not live in the tree
     const inside = path.join(p.root, '.paradigm', 'planted');
     fs.cpSync(noteIndexDir(p.root), inside, { recursive: true });
     fs.writeFileSync(pointer, good.replace(noteIndexDir(p.root), inside));
@@ -351,7 +377,7 @@ describe.skipIf(process.platform === 'win32')('notes when a roster agent starts 
   const start = (root: string, bin: string, over: Record<string, unknown> = {}, env: Record<string, string> = {}, arg = 'notes') =>
     spawnSync('/bin/sh', [GATE, arg], {
       input: JSON.stringify({ session_id: SID, transcript_path: '/t.jsonl', cwd: root, hook_event_name: 'SubagentStart', ...SUB, ...over }),
-      cwd: root, env: { PATH: `${bin}:/usr/bin:/bin`, HOME: os.homedir(), PARADIGM_HOOK_MONITOR_OFF: '1', ...env }, encoding: 'utf8',
+      cwd: root, env: { PATH: `${bin}:/usr/bin:/bin`, HOME: os.homedir(), PARADIGM_LEARNING_HOME: LEARNING_HOME, PARADIGM_HOOK_MONITOR_OFF: '1', ...env }, encoding: 'utf8',
     });
   const LINE = `${NOTES_START_PREFIX}[paradigm notes for paradigm:builder] canned\\nnote nb-builder-release: When cutting a release${NOTES_HOOK_SUFFIX}`;
   const withStart = (root: string): void => {

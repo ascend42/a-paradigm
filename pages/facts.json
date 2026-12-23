@@ -234,7 +234,7 @@
     {
       "id": "paradigm.ripple-false-safe",
       "value": "0 dependents and \"safe to proceed\"",
-      "claim": "is what paradigm_ripple reported for a gate that was in use, until 7.15.0 fixed it.",
+      "claim": "is what paradigm_ripple reported for a gate that was in use, until 7.15.0 fixed it. Ripple now returns edges, traps, checks and obligations, says so when it has no edges, and never calls a symbol safe.",
       "source": "CHANGELOG.md:555",
       "measured": "2026-10-14",
       "kind": "recorded earlier",
@@ -994,8 +994,8 @@
         },
         {
           "state": "built",
-          "what": "Impact analysis: paradigm ripple and its MCP tool",
-          "evidence": "real answer in pages/captures/paradigm-ripple.txt; a false 'safe' was fixed in 7.15.0",
+          "what": "Impact analysis: paradigm ripple and its MCP tool return a symbol's edges, traps, checks and obligations, and never call a symbol safe",
+          "evidence": "real answer in pages/captures/paradigm-ripple.txt, captured before the answer changed shape and taken again at the next release; a false 'safe' was fixed in 7.15.0, and the word left every answer in 8.5.0",
           "facts": [
             "paradigm.ripple-example",
             "paradigm.ripple-false-safe"
@@ -1026,6 +1026,11 @@
           "facts": [
             "paradigm.audit-vulns"
           ]
+        },
+        {
+          "state": "in progress",
+          "what": "Paradigm 9.0: a file's brief arrives when the file is read, each agent returns a receipt that is read and checked, and a map joins symbols to the checks that claim them. One command, paradigm migrate, brings a project up to date; paradigm refactor states what is held and what is not. Built on a branch; not on npm yet",
+          "evidence": "the 9.0.0 entry at the top of the changelog; paradigm refactor quick prints the statement for this repository"
         },
         {
           "state": "in progress",
@@ -1956,7 +1961,7 @@
       "source": "pages/content/warpline.md section 3"
     },
     "learn.p2-evidence": {
-      "value": "packages/paradigm/src/core/ide-adapters/claude.ts:111",
+      "value": "paradigm brief <file> prints a file's brief; paradigm ripple '#<symbol>' prints a symbol's",
       "source": "pages/content/learn.md; .paradigm/research/hero-pages/teaching-audit.md"
     },
     "learn.p3-evidence": {

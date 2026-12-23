@@ -49,7 +49,7 @@ export interface RoleDefinition {
   description: string;
   /** One sentence: what the role is for. */
   purpose: string;
-  /** The mediums this role can judge. */
+  /** The mediums this role can observe an outcome in. Printed as "You can observe outcomes in": a role is not the judge of its own work. */
   judges: string[];
   /** How it observes an outcome, a few words each. */
   observe: string[];
@@ -62,8 +62,8 @@ export interface RoleDefinition {
   paradigm_tools: string[];
   /** `diff-file`: a role with no shell is handed a change as a diff file. */
   change_arrives?: 'diff-file';
-  tier?: { floor: string; up_when: string[] };
-  receipt_checked_by?: string;
+  /** The lowest model tier the role is expected to work on. The only way up is the agent's own `blocker needs-tier`, relayed by the coordinator. */
+  tier?: { floor: string };
   max_turns?: number;
   /** Set only by the lower-tier measurement (spec L1). Absent: the agent inherits the session's model. */
   model?: string;
@@ -135,10 +135,9 @@ export function readRoleDefinition(raw: unknown): RoleDefinition | null {
   if (r.tier && typeof r.tier === 'object' && !Array.isArray(r.tier)) {
     const t = r.tier as Record<string, unknown>;
     if ((AGENT_TIER_LADDER as readonly string[]).includes(t.floor as string)) {
-      def.tier = { floor: t.floor as string, up_when: names(t.up_when, /^[a-z][a-z-]{0,39}$/, 8) };
+      def.tier = { floor: t.floor as string };
     }
   }
-  if (typeof r.receipt_checked_by === 'string' && ID_RE.test(r.receipt_checked_by)) def.receipt_checked_by = r.receipt_checked_by;
   if (typeof r.max_turns === 'number' && Number.isInteger(r.max_turns) && r.max_turns > 0 && r.max_turns <= 1000) def.max_turns = r.max_turns;
   if (typeof r.model === 'string' && /^[a-z][a-z0-9.-]{0,59}$/.test(r.model)) def.model = r.model;
   return def;
@@ -179,15 +178,17 @@ const WRITES_LINE: Record<AgentWrites, string> = {
  * How a change reaches a role with no shell. Kept word for word between the
  * reviewer and security: handed file names and no diff, one wrote
  * `flag cannot-observe diff` after END where the other's text would have had
- * it write `blocker material-missing diff`.
+ * it write `blocker material-missing diff`. Both bullets apply only when the
+ * task is a change: a task that names an area and no change (security's area
+ * audit) needs no diff, and is not a blocker.
  */
 export const SEEING_THE_CHANGE: readonly string[] = Object.freeze([
   '## Seeing the change',
   '',
-  'You have no shell, so you cannot run `git diff`. A change reaches you as a diff file named in your task: Read it first, then the changed files as they are now.',
+  'You have no shell, so you cannot run `git diff`. When your task is a change, it reaches you as a diff file named in your task: Read it first, then the changed files as they are now. A task that names an area to examine and no change needs no diff.',
   '',
-  "- The task names no diff file and no files: do not guess at them. Fill in the form's `blocker` line as `blocker material-missing diff`, inside the form, and stop.",
-  "- The task names the changed files and no diff file: work from the files as they are now, and fill in the form's `flag` line as `flag material-missing diff`, inside the form.",
+  "- The task is a change and names no diff file and no files: do not guess at them. Fill in the form's `blocker` line as `blocker material-missing diff`, inside the form, and stop.",
+  "- The task is a change and names the changed files and no diff file: work from the files as they are now, and fill in the form's `flag` line as `flag material-missing diff`, inside the form.",
 ]);
 
 /** What every role is told about a brief, and about a blocker. */
@@ -224,10 +225,10 @@ export function roleTitle(id: string): string {
   return id.split('-').map((w) => w.charAt(0).toUpperCase() + w.slice(1)).join(' ');
 }
 
-/** The role's own lines: its purpose, what it judges, how it observes, what it writes, its rules. No checklist. */
+/** The role's own lines: its purpose, where it can observe an outcome and how, what it writes, its rules. No checklist. */
 export function roleLines(def: RoleDefinition): string[] {
   const out = [def.purpose, ''];
-  if (def.judges.length > 0) out.push(`- You judge outcomes in: ${def.judges.join(', ')}.`);
+  if (def.judges.length > 0) out.push(`- You can observe outcomes in: ${def.judges.join(', ')}.`);
   if (def.observe.length > 0) out.push(`- You observe by: ${def.observe.join('; ')}.`);
   out.push(`- ${WRITES_LINE[def.writes]}`);
   for (const rule of def.rules) out.push(`- ${rule}`);

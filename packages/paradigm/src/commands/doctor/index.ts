@@ -6,6 +6,8 @@
  */
 
 import * as fs from 'fs';
+import { briefIndexRefusal } from '../../../../paradigm-mcp/src/utils/brief-index.js';
+import { briefIndexTrust } from '../../../../paradigm-mcp/src/utils/brief-trust.js';
 import * as path from 'path';
 import * as yaml from 'js-yaml';
 import chalk from 'chalk';
@@ -298,6 +300,28 @@ export async function doctorCommand(options: DoctorOptions = {}): Promise<boolea
             message: 'Not generated',
             fix: 'paradigm reindex',
           });
+        }
+
+        // The compiled brief index (#brief-index, #brief-trust): said only when
+        // a build would be refused, or the hooks would not deliver from it.
+        const briefRefused = briefIndexRefusal(cwd);
+        if (briefRefused) {
+          results.push({
+            name: 'Brief index',
+            status: 'warn',
+            message: `brief index refused: ${briefRefused}. Reindex writes nothing there and the Read hook shows no briefs`,
+            fix: 'Replace the symbolic link with a real folder, then: paradigm reindex',
+          });
+        } else if (fs.existsSync(path.join(paradigmDir, '.brief', 'index'))) {
+          const trust = briefIndexTrust(cwd);
+          if (!trust.trusted) {
+            results.push({
+              name: 'Brief index',
+              status: 'warn',
+              message: `Not used by the hooks: ${trust.why}`,
+              fix: 'paradigm reindex',
+            });
+          }
         }
       }
     } else {
@@ -970,15 +994,12 @@ export async function doctorCommand(options: DoctorOptions = {}): Promise<boolea
         results.push({ name: 'Agent profile keys', status: 'ok', message: 'All profile keys recognized' });
       }
 
-      if (audit.rosterGaps.length > 0 || audit.benchedOnRoster.length > 0) {
-        const bits: string[] = [];
-        if (audit.rosterGaps.length > 0) bits.push(`no profile: ${audit.rosterGaps.join(', ')}`);
-        if (audit.benchedOnRoster.length > 0) bits.push(`benched: ${audit.benchedOnRoster.join(', ')}`);
+      if (audit.rosterGaps.length > 0) {
         results.push({
           name: 'Roster dispatchability',
           status: 'warn',
-          message: `${audit.rosterGaps.length + audit.benchedOnRoster.length} roster agent(s) cannot be dispatched — ${bits.join('; ')}`,
-          fix: '`paradigm agent sync-global` to install bundled profiles, or deactivate the agent (remove it from .paradigm/roster.yaml; clear `benched: true` on benched profiles)',
+          message: `${audit.rosterGaps.length} roster agent(s) cannot be dispatched — no profile: ${audit.rosterGaps.join(', ')}`,
+          fix: '`paradigm agent sync-global` to install bundled profiles, or deactivate the agent (remove it from .paradigm/roster.yaml)',
         });
       } else {
         results.push({ name: 'Roster dispatchability', status: 'ok', message: 'Every roster agent is dispatchable' });
@@ -1273,6 +1294,8 @@ export async function doctorCommand(options: DoctorOptions = {}): Promise<boolea
   // what doctor returns. Read-only.
   if (!contextOnly && fs.existsSync(path.join(cwd, '.paradigm'))) {
     try {
+      const { repoIdDoctorRows } = await import('../../../../paradigm-mcp/src/utils/repo-id.js');
+      results.push(...repoIdDoctorRows(cwd));
       const { relayDoctorRows } = await import('../../../../paradigm-mcp/src/utils/relay.js');
       results.push(...relayDoctorRows(cwd).map((row) => ({ ...row, measure: true })));
     } catch (err) {
@@ -1291,6 +1314,18 @@ export async function doctorCommand(options: DoctorOptions = {}): Promise<boolea
       results.push(...upkeepDoctorRows(cwd).map((row) => ({ ...row, measure: true })));
     } catch (err) {
       results.push({ name: 'Upkeep', status: 'info', message: `upkeep queue not read: ${(err as Error).message}` });
+    }
+  }
+
+  // Note triggers (9.0, #note-index): how many notes of the agents that receive
+  // notes have no trigger, and how many have one that resolved to no file.
+  // Counts only, from the compiled manifest; a measurement. Read-only.
+  if (!contextOnly && fs.existsSync(path.join(cwd, '.paradigm'))) {
+    try {
+      const { noteTriggerDoctorRows } = await import('../../../../paradigm-mcp/src/utils/note-index.js');
+      results.push(...noteTriggerDoctorRows(cwd).map((row) => ({ ...row, measure: true })));
+    } catch (err) {
+      results.push({ name: 'Note triggers', status: 'info', message: `note index not read: ${(err as Error).message}` });
     }
   }
 

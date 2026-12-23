@@ -8,7 +8,7 @@ description: >-
   Paradigm standards: every component has aspects, logic spanning 3+ components has a flow, events
   have signals, and aspects have anchors. Uses ONLY paradigm_* MCP tools — never modifies source code.
 version: 1.0.0
-tier: { floor: sonnet, up_when: [needs-tier] }
+tier: { floor: sonnet }
 collaboration:
   stance: advisory
   pairs_well_with:

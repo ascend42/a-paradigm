@@ -12,12 +12,12 @@ import * as path from 'path';
 import {
   IMPORT_EDGES_FILE,
   readImportEdgeFile,
-  refreshImportEdges,
   scanImportEdges,
   type ImportEdgeFile,
 } from '@a-company/premise-core';
 import { listProjectFiles } from './project-files.js';
 import { log } from './mcp-logger.js';
+import { atomicWrite, relUnder } from './safe-write.js';
 
 /**
  * Where the scan is kept. PARADIGM_IMPORT_EDGES_FILE (an absolute path)
@@ -45,7 +45,16 @@ export interface ImportEdgeBuild {
 export function rebuildImportEdges(rootDir: string, outFile?: string): ImportEdgeBuild {
   const root = path.resolve(rootDir);
   const files = listProjectFiles(root).files;
-  const scan = refreshImportEdges(root, files, outFile ?? importEdgesPath(root));
+  const file = outFile ?? importEdgesPath(root);
+  const scan = scanImportEdges(root, files, readImportEdgeFile(root, file));
+  // Written through #safe-write: a symbolic link at `.paradigm` or at the file refuses the write.
+  const rel = relUnder(root, file);
+  if (rel) atomicWrite(root, rel, JSON.stringify(scan.data));
+  else {
+    // PARADIGM_IMPORT_EDGES_FILE or `outFile` moved it out of the project: its own folder is the root.
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    atomicWrite(path.dirname(file), path.basename(file), JSON.stringify(scan.data));
+  }
   return { data: scan.data, reread: scan.reread, files };
 }
 

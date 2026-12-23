@@ -21,6 +21,7 @@ import * as yaml from 'js-yaml';
 import type { NotebookEntry, NotebookProvenance, NotebookScope } from '../types/notebooks.js';
 import { assertHomePlacement, effectiveHome, hasRepoHome, isLearningHome, pathFor, type LearningHome } from './learning-stores.js';
 import { stampProvenance } from './provenance.js';
+import { findHumanRuling } from './human-ruling.js';
 import { DEFAULT_PRIOR, hasExternalOrigin, isExternalEntry, normalizeConcept, provenanceTier, rankNotebookEntries, TIER_FOUNDER } from './notebook-rank.js';
 import { certEvidenceState } from '@a-company/premise-core';
 import { readClassroomCertifications } from './field-failures.js';
@@ -173,7 +174,7 @@ function loadEntriesWithPaths(
   if (path.resolve(projectDir) !== path.resolve(globalDir)) {
     const projectEntries = new Map<string, NotebookEntry>();
     const projectPaths = new Map<string, string>();
-    loadEntriesFromDir(projectDir, projectEntries, hasRepoHome(rootDir) ? 'repo' : 'user', 'project', projectPaths);
+    loadEntriesFromDir(projectDir, projectEntries, hasRepoHome(rootDir) ? 'repo' : 'user', 'project', projectPaths, (journalId) => findHumanRuling(rootDir, agentId, journalId) !== null);
     for (const [id, entry] of projectEntries) {
       const userEntry = entries.get(id);
       // provenanceTier reads the entry's real readFrom ('global' here), so a
@@ -247,6 +248,8 @@ function loadEntriesFromDir(
   home: LearningHome,
   readFrom: 'project' | 'global',
   paths?: Map<string, string>,
+  /** Project entries only: whether a human ruling row in the USER home names this journal id (review M2). */
+  ruled?: (journalId: string) => boolean,
 ): void {
   if (!fs.existsSync(dir)) return;
 
@@ -264,7 +267,14 @@ function loadEntriesFromDir(
         if (entry?.id) {
           // The physical home wins over a stale field: the file is where it is.
           // readFrom is always set here, so a file cannot claim another directory.
-          entries.set(entry.id, { ...entry, home, readFrom });
+          // `ruled` is a loader tag like readFrom: set here for every project entry (so a file's own
+          // `ruled: true` is overwritten) and never for a user-home one.
+          const { ruled: _claimed, ...asStored } = entry as NotebookEntry & { ruled?: unknown };
+          const journalId = asStored.provenance?.source === 'lore' && typeof asStored.provenance.loreEntryId === 'string' ? asStored.provenance.loreEntryId : '';
+          entries.set(entry.id, {
+            ...asStored, home, readFrom,
+            ...(readFrom === 'project' ? { ruled: journalId !== '' && ruled !== undefined && ruled(journalId) } : {}),
+          } as NotebookEntry);
           paths?.set(entry.id, filePath);
         }
       } catch { /* skip invalid */ }
@@ -466,7 +476,13 @@ export function addNotebookEntry(
   agentId: string,
   entry: Omit<NotebookEntry, 'id' | 'created' | 'updated' | 'appliedCount'>,
   scope: 'global' | 'project',
-  rootDir?: string
+  rootDir?: string,
+  /**
+   * Fields that can only be derived once the entry's id is known (a gated
+   * promotion's ledger-checked evidence is about THIS id). Called once, before
+   * the one write, so no caller rewrites the file afterwards (review N8).
+   */
+  derive?: (entry: NotebookEntry) => Partial<Pick<NotebookEntry, 'evidence'>> | undefined,
 ): { entry: NotebookEntry; filePath: string } {
   if (!isSafeNotebookAgentId(agentId)) {
     throw new Error(`Invalid agent id "${String(agentId).slice(0, 80)}": use lowercase letters, digits, "-" and "_"`);
@@ -536,8 +552,8 @@ export function addNotebookEntry(
   // The three counters are not written since 9.0: the record of use is the
   // note-use log (#note-use). A loaded entry passed back in loses them here.
   const {
-    readFrom: _readFrom, appliedCount: _applied, lastAppliedAt: _lastApplied, appliedAndBrokeCount: _broke, ...storable
-  } = entry as typeof entry & { readFrom?: unknown; appliedCount?: unknown };
+    readFrom: _readFrom, ruled: _ruled, appliedCount: _applied, lastAppliedAt: _lastApplied, appliedAndBrokeCount: _broke, ...storable
+  } = entry as typeof entry & { readFrom?: unknown; ruled?: unknown; appliedCount?: unknown };
   const fullEntry: NotebookEntry = {
     ...storable,
     concepts: normalizedConcepts,
@@ -545,17 +561,21 @@ export function addNotebookEntry(
     scope: resolvedScope,
     home,
     publishable: entry.publishable ?? true,
-    // Persist confidence explicitly. The NotebookEntry type requires a number,
-    // but a caller could
-    // omit it, leaving the stored entry's confidence silently absent → any future
-    // prior read would be garbage. Default to 0.5 (DEFAULT_PRIOR) when a caller
-    // gives us nothing to anchor on. No ratchet: latest measurement wins.
-    confidence: entry.confidence ?? 0.5,
+    // No default confidence is written (9.0, Loid I8): the number was only ever what its author typed.
+    // A caller that passes one has it stored as given.
     created: now,
     updated: now,
   };
 
   stampProvenance(fullEntry, 'notebook');
+  if (derive) {
+    try {
+      const derived = derive(fullEntry);
+      if (derived?.evidence !== undefined) fullEntry.evidence = derived.evidence;
+    } catch (e) {
+      log.component('#notebook-loader').warn('a derived field could not be computed; the entry is written without it', { id, error: (e as Error).message });
+    }
+  }
   const fileName = `${id}${NOTEBOOK_EXT}`;
   const filePath = path.join(dir, fileName);
 

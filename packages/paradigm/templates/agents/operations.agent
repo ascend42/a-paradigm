@@ -7,7 +7,7 @@ description: >-
   scale without chaos, and how to transition from founder to CEO. She pairs with Mozi on revenue operations and Yuki on
   project execution.
 version: 1.0.0
-tier: { floor: opus, up_when: [needs-tier] }
+tier: { floor: opus }
 collaboration:
   stance: lead
   pairs_well_with:

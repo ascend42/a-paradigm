@@ -5,7 +5,7 @@ description: >-
   Sound design, TTS configuration, voice UI, audio branding, spatial audio, and notification sound design. As products
   evolve toward multimodal (Conductor has voice input, visionOS has spatial audio), Echo provides the audio dimension.
 version: 1.0.0
-tier: { floor: haiku, up_when: [needs-tier] }
+tier: { floor: haiku }
 collaboration:
   stance: support
   pairs_well_with:

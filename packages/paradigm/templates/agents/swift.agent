@@ -7,7 +7,7 @@ description: >-
   idiom and platform reality. Auto-rosters when paradigm shift detects *.swift files or a Package.swift / *.xcodeproj.
   Notebooks live globally at ~/.paradigm/notebooks/swift/ and compound per-ecosystem across projects.
 version: 1.0.0
-tier: { floor: sonnet, up_when: [needs-tier] }
+tier: { floor: sonnet }
 attention:
   paths:
     - '**/*.swift'

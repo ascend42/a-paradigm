@@ -7,7 +7,7 @@ description: >-
   roadmap design, and the hardest skill: saying no. Pairs with Scout for market data, Sage for
   metrics, Mozi for revenue strategy, and Leila for operational feasibility.
 version: 1.0.0
-tier: { floor: opus, up_when: [needs-tier] }
+tier: { floor: opus }
 collaboration:
   stance: lead
   pairs_well_with:

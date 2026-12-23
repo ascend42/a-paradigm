@@ -3,7 +3,9 @@
  * stores are keyed by (scoped learning S0/S2, TD-2026-10-28-820).
  *
  *   1. `.gnomon/project.yaml` `repoId:` when present (gnomon's regex), read
- *      from the root, else from the same folder of the main checkout;
+ *      from the root, else from the same folder of the main checkout, AND
+ *      registered for this real path in the user home (see "The registry of
+ *      supplied ids" below: a repository cannot choose its stores alone);
  *   2. else `path:` + the first 16 hex chars of sha256 of the realpath of the
  *      MAIN CHECKOUT (S2): `git rev-parse --path-format=absolute
  *      --git-common-dir`, whose parent is the main checkout; git older than
@@ -30,6 +32,7 @@
 import { createHash } from 'crypto';
 import { execFileSync } from 'child_process';
 import * as fs from 'fs';
+import * as os from 'os';
 import * as path from 'path';
 
 export const GNOMON_REPO_ID = /^repoId:\s*['"]?([A-Za-z0-9._:/-]{1,128})['"]?\s*$/m;
@@ -53,6 +56,7 @@ const _mainCheckoutCache = new Map<string, string | null>();
 /** Test hook: forget cached git lookups (a test that moves or re-inits a repo). */
 export function resetRepoIdCache(): void {
   _mainCheckoutCache.clear();
+  _standingCache.clear();
 }
 
 /** git rev-parse in `cwd`, with any inherited GIT_DIR / GIT_WORK_TREE dropped (git hooks set them). */
@@ -114,17 +118,219 @@ function readGnomonRepoId(dir: string): string | null {
   }
 }
 
-/** repoIdOf plus where the id came from (gnomon project.yaml, or the path hash). */
-function resolveRepoId(root: string): { id: string; source: 'gnomon' | 'hash' } {
-  const own = readGnomonRepoId(root);
-  if (own) return { id: own, source: 'gnomon' };
-  const main = mainCheckoutPathOf(root);
-  if (main) {
-    const fromMain = readGnomonRepoId(main);
-    if (fromMain) return { id: fromMain, source: 'gnomon' };
+/**
+ * The names the user home and the machine home use for their own folders and
+ * files. A repository-supplied id is never allowed to equal one (compared
+ * without case, and after the same character replacement `repoIdSegment`
+ * does), whatever prefix the segment later gets: such an id is treated as not
+ * supplied, so the path hash is used. The list is the fixed folders a store
+ * segment sits beside or under (`<home>/machine`, `<home>/projects`,
+ * `<home>/state-at`, `<state>/brief-trust`, `<machine home>/sessions`) and
+ * nothing wider: an ordinary project name must keep the id Gnomon computes.
+ * Add a name here when a new fixed child of either home is introduced.
+ */
+export const RESERVED_REPO_IDS: readonly string[] = ['machine', 'sessions', 'state-at', 'brief-trust', 'projects'];
+
+/** True when a supplied id is one of the fixed names (or is only dots), so it must not name a store. */
+export function isReservedRepoId(id: string): boolean {
+  if (/^\.+$/.test(id)) return true;
+  const flat = id.replace(/[^A-Za-z0-9._-]/g, '-').toLowerCase();
+  const bare = flat.replace(/^[-.]+|[-.]+$/g, '');
+  return RESERVED_REPO_IDS.includes(flat) || RESERVED_REPO_IDS.includes(bare);
+}
+
+/** The id a repository supplies in `.gnomon/project.yaml` (its own, else its main checkout's), or null. A reserved name counts as none. */
+function suppliedRepoId(root: string, main: string | null): string | null {
+  const id = readGnomonRepoId(root) ?? (main ? readGnomonRepoId(main) : null);
+  return id !== null && isReservedRepoId(id) ? null : id;
+}
+
+/** The real path a repository's stores are keyed by: the main checkout's folder for this root, else the root. */
+function realKeyPath(root: string, main: string | null): string {
+  return main ?? realOr(root);
+}
+
+const pathHash = (real: string): string => createHash('sha256').update(real).digest('hex').slice(0, 16);
+
+/**
+ * `h-<16 hex>` of the root's real path: the segment nothing in the repository
+ * can choose. Session state that judges agents (#session-state) is keyed by
+ * it always, whatever id the repository supplies.
+ */
+export function pathIdSegment(root: string): string {
+  const r = path.resolve(root);
+  return `h-${pathHash(realKeyPath(r, mainCheckoutPathOf(r)))}`;
+}
+
+// --- The registry of supplied ids (Paradigm 9.0, review H4) -----------------
+//
+// A repository can write any `repoId` into `.gnomon/project.yaml`, and the id
+// names the folders its private and learning stores live in. So a supplied id
+// alone never selects a store. `<learning home>/repo-ids.json` (the user home,
+// outside every repository) records, per supplied id, the real paths that may
+// use it:
+//   - an id no path has presented before is registered to the first path that
+//     presents it (`via: first`): that is also how a store written by an
+//     earlier version is adopted, on the first run after the upgrade;
+//   - a path NOT in the list that presents a known id is keyed by its path
+//     hash, for every store, until a person runs `paradigm repo-id confirm`
+//     at a terminal (`via: confirmed`);
+//   - when the registry cannot be read or written, the path hash is used.
+
+export interface RepoIdRegistryPath { path: string; via: 'first' | 'confirmed'; at: string }
+export interface RepoIdRegistry { version: 1; ids: Record<string, { paths: RepoIdRegistryPath[] }> }
+
+/** The registry file. Null with no home directory. */
+export function repoIdRegistryFile(): string | null {
+  const override = process.env.PARADIGM_LEARNING_HOME;
+  if (override && path.isAbsolute(override)) return path.join(override, 'repo-ids.json');
+  try {
+    const h = os.homedir();
+    return h && path.isAbsolute(h) ? path.join(h, '.paradigm', 'repo-ids.json') : null;
+  } catch {
+    return null;
   }
-  const real = main ?? realOr(root);
-  return { id: `path:${createHash('sha256').update(real).digest('hex').slice(0, 16)}`, source: 'hash' };
+}
+
+/** Read strictly (a file on disk): ids of the supplied shape, absolute paths, a closed `via`. Null when unreadable; empty when absent. */
+export function readRepoIdRegistry(file: string | null = repoIdRegistryFile()): RepoIdRegistry | null {
+  if (!file) return null;
+  let raw: string;
+  try {
+    if (fs.lstatSync(file).isSymbolicLink()) return null;
+    raw = fs.readFileSync(file, 'utf8');
+  } catch (e) {
+    return (e as NodeJS.ErrnoException).code === 'ENOENT' ? { version: 1, ids: {} } : null;
+  }
+  try {
+    const parsed = JSON.parse(raw) as { ids?: unknown };
+    const out: RepoIdRegistry = { version: 1, ids: {} };
+    const ids = parsed && typeof parsed.ids === 'object' && parsed.ids && !Array.isArray(parsed.ids) ? (parsed.ids as Record<string, unknown>) : {};
+    for (const [id, v] of Object.entries(ids)) {
+      if (!/^[A-Za-z0-9._:/-]{1,128}$/.test(id)) continue;
+      const paths: RepoIdRegistryPath[] = [];
+      const list = (v as { paths?: unknown } | null)?.paths;
+      for (const p of Array.isArray(list) ? list.slice(0, 200) : []) {
+        const o = (p ?? {}) as Record<string, unknown>;
+        if (typeof o.path !== 'string' || !path.isAbsolute(o.path) || o.path.length > 4096) continue;
+        paths.push({ path: o.path, via: o.via === 'confirmed' ? 'confirmed' : 'first', at: typeof o.at === 'string' ? o.at.slice(0, 40) : '' });
+      }
+      out.ids[id] = { paths };
+    }
+    return out;
+  } catch {
+    return null;
+  }
+}
+
+function writeRepoIdRegistry(file: string, reg: RepoIdRegistry): boolean {
+  try {
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    const tmp = `${file}.${process.pid}.${Date.now()}.tmp`;
+    fs.writeFileSync(tmp, `${JSON.stringify(reg, null, 2)}\n`, { encoding: 'utf8', mode: 0o600, flag: 'wx' });
+    fs.renameSync(tmp, file);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export interface RepoIdStanding {
+  /** The id `.gnomon/project.yaml` supplies, or null. */
+  supplied: string | null;
+  /** The real path the stores of this root are keyed by. */
+  realPath: string;
+  /** `path:<16 hex>` of that path. */
+  pathId: string;
+  /**
+   * none         no supplied id: the path hash is the id
+   * registered   this path may use the supplied id
+   * unconfirmed  the supplied id is known for other paths only: the path hash is used until a person confirms
+   * unavailable  the registry cannot be read or written: the path hash is used
+   */
+  state: 'none' | 'registered' | 'unconfirmed' | 'unavailable';
+  /** The other paths registered for the supplied id. */
+  otherPaths: string[];
+}
+
+const _standingCache = new Map<string, RepoIdStanding>();
+
+/** Where this root stands with the id it supplies. Registers a never-seen id to this path. Never throws. */
+export function repoIdStanding(root: string): RepoIdStanding {
+  const r = path.resolve(root);
+  const file = repoIdRegistryFile();
+  const main = mainCheckoutPathOf(r);
+  // Read on every call (one small file): the id a repository supplies can
+  // change under a long-lived process, and so can the registry (a person runs
+  // `paradigm repo-id confirm` in another process). A cached answer is reused
+  // only while both are what they were.
+  const supplied = suppliedRepoId(r, main);
+  let regStamp = '';
+  if (supplied && file) {
+    try {
+      const st = fs.statSync(file);
+      regStamp = `${st.mtimeMs}:${st.size}`;
+    } catch { /* absent or unreadable: decided below */ }
+  }
+  const cacheKey = `${r}\0${file ?? ''}\0${supplied ?? ''}\0${regStamp}`;
+  const cached = _standingCache.get(cacheKey);
+  if (cached) return cached;
+  const realPath = realKeyPath(r, main);
+  const base = { supplied, realPath, pathId: `path:${pathHash(realPath)}` };
+  let out: RepoIdStanding;
+  if (!supplied) {
+    out = { ...base, state: 'none', otherPaths: [] };
+  } else {
+    const reg = readRepoIdRegistry(file);
+    if (!reg || !file) {
+      out = { ...base, state: 'unavailable', otherPaths: [] };
+    } else {
+      const entry = reg.ids[supplied];
+      if (!entry || entry.paths.length === 0) {
+        reg.ids[supplied] = { paths: [{ path: realPath, via: 'first', at: new Date().toISOString() }] };
+        out = { ...base, state: writeRepoIdRegistry(file, reg) ? 'registered' : 'unavailable', otherPaths: [] };
+      } else if (entry.paths.some((p) => p.path === realPath)) {
+        out = { ...base, state: 'registered', otherPaths: entry.paths.filter((p) => p.path !== realPath).map((p) => p.path) };
+      } else {
+        out = { ...base, state: 'unconfirmed', otherPaths: entry.paths.map((p) => p.path) };
+      }
+    }
+  }
+  // A first registration has just rewritten the registry: the next call re-reads it under the new stamp.
+  if (_standingCache.size > 500) _standingCache.clear();
+  _standingCache.set(cacheKey, out);
+  return out;
+}
+
+/**
+ * Record that this root's real path may use the id it supplies. The caller
+ * (`paradigm repo-id confirm`) has checked that a person is at a terminal;
+ * nothing else calls this. False when there is no supplied id or the registry
+ * cannot be written.
+ */
+export function confirmRepoId(root: string, now: Date = new Date()): boolean {
+  const r = path.resolve(root);
+  const main = mainCheckoutPathOf(r);
+  const supplied = suppliedRepoId(r, main);
+  const file = repoIdRegistryFile();
+  if (!supplied || !file) return false;
+  const reg = readRepoIdRegistry(file);
+  if (!reg) return false;
+  const realPath = realKeyPath(r, main);
+  const entry = (reg.ids[supplied] ??= { paths: [] });
+  const known = entry.paths.find((p) => p.path === realPath);
+  if (known) known.via = 'confirmed';
+  else entry.paths.push({ path: realPath, via: 'confirmed', at: now.toISOString() });
+  const ok = writeRepoIdRegistry(file, reg);
+  _standingCache.clear();
+  return ok;
+}
+
+/** repoIdOf plus where the id came from (a registered gnomon project.yaml id, or the path hash). */
+function resolveRepoId(root: string): { id: string; source: 'gnomon' | 'hash' } {
+  const s = repoIdStanding(root);
+  if (s.supplied && s.state === 'registered') return { id: s.supplied, source: 'gnomon' };
+  return { id: s.pathId, source: 'hash' };
 }
 
 /**
@@ -140,4 +346,31 @@ export function repoIdSegment(root: string): string {
   if (source === 'hash') return `h-${id.slice('path:'.length)}`;
   const safe = id.replace(/[^A-Za-z0-9._-]/g, '-');
   return safe === id ? `g-${id}` : `g-${safe}-${createHash('sha256').update(id).digest('hex').slice(0, 8)}`;
+}
+
+export interface RepoIdDoctorRow { name: string; status: 'ok' | 'warn' | 'info'; message: string; fix?: string }
+
+/**
+ * One doctor row, only when the repository supplies an id: which store key is
+ * in use and why. `warn` while a supplied id waits for a person (the stores
+ * are keyed by the path hash until then, so nothing is shared with the other
+ * paths that use the id). Paths are shown: this row is for the person at the
+ * terminal, and names folders on their own machine.
+ */
+export function repoIdDoctorRows(root: string): RepoIdDoctorRow[] {
+  const s = repoIdStanding(root);
+  if (!s.supplied) return [];
+  const id = s.supplied.replace(/[^A-Za-z0-9._:/-]/g, '?');
+  if (s.state === 'registered') {
+    return [{ name: 'repo id', status: 'ok', message: `${id} (from .gnomon/project.yaml), registered for this folder${s.otherPaths.length > 0 ? ` and ${s.otherPaths.length} other${s.otherPaths.length === 1 ? '' : 's'}` : ''}` }];
+  }
+  if (s.state === 'unconfirmed') {
+    return [{
+      name: 'repo id',
+      status: 'warn',
+      message: `.gnomon/project.yaml supplies the id ${id}, which ${s.otherPaths.length === 1 ? 'another folder' : `${s.otherPaths.length} other folders`} on this machine already use${s.otherPaths.length === 1 ? 's' : ''} (${s.otherPaths.slice(0, 2).join(', ')}). Until a person confirms it, this folder's private and learning stores are keyed by its own path (${s.pathId}), so it shares nothing with them`,
+      fix: 'If this is the same project (a second clone, a moved folder), a person runs at a terminal: paradigm repo-id confirm',
+    }];
+  }
+  return [{ name: 'repo id', status: 'warn', message: `.gnomon/project.yaml supplies the id ${id}, and the registry of ids in your home could not be read or written, so the stores are keyed by this folder's path (${s.pathId})`, fix: 'Check that ~/.paradigm/repo-ids.json is a readable, writable file' }];
 }

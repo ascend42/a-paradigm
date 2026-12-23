@@ -122,7 +122,8 @@ export interface ClassroomCertRow {
   agent: string;
   entryId: string;
   concepts: string[];
-  confidenceAtCert: number;
+  /** Not written since 9.0 (it was the journal's self-set confidence_after, Loid I8); older rows carry it. */
+  confidenceAtCert?: number;
   certifiedBy: 'gate' | 'peer' | 'quorum' | 'human';
   outcome: 'pending' | 'survived' | 'overturned';
   /** Set when later-bound to `overturned`. */

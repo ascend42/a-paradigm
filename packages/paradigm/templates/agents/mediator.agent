@@ -6,7 +6,7 @@ description: >-
   animation, Bolt says it kills LCP. She doesn't pick sides — she finds the solution that satisfies the most important
   constraints through weighted trade-off analysis.
 version: 1.0.0
-tier: { floor: sonnet, up_when: [needs-tier] }
+tier: { floor: sonnet }
 collaboration:
   stance: mediator
   pairs_well_with:

@@ -4,6 +4,7 @@
  * return. The home is sandboxed by vitest.setup.ts (HOME and
  * PARADIGM_LEARNING_HOME point at temp dirs), so no row lands in a real home.
  */
+import { sessionFileByLegacyName, sharedOrchestratedFile } from './session-state.js';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import * as fs from 'fs';
 import * as os from 'os';
@@ -447,7 +448,7 @@ describe('ingestReceipt', () => {
     event: 'subagent-stop', sessionId: 'sess-1', agentId: 'ag-1', agentType: 'paradigm:builder', model: 'claude-haiku-5-5', stopHookActive: false, text: null, ...over,
   });
   const GOOD = 'Report.\n\nRECEIPT --\nitem c1 done changed src/a.ts only\nitem c2 na no behaviour change\nnote nb-abc applied keyed by sku\nflag slow vitest one file takes 4 min\nEND';
-  const session = (name: string): string => path.join(root, '.paradigm', '.sessions', name);
+  const session = (name: string): string => { const f = sessionFileByLegacyName(root, name); fs.mkdirSync(path.dirname(f), { recursive: true }); return f; };
   const read = (name: string): string => fs.readFileSync(session(name), 'utf8');
   const runs = () => readLearningRows<Record<string, any>>('agent-runs', root);
   const flags = () => readLearningRows<Record<string, any>>('flags', root);
@@ -462,7 +463,7 @@ describe('ingestReceipt', () => {
     expect(runs()).toEqual([expect.objectContaining({
       run: r.run, session: 'sess-1', agent_id: 'ag-1', agent_type: 'paradigm:builder', model: 'claude-haiku-5-5', tier: 'haiku', event: 'subagent-stop', attempt: 1, asked: false,
       receipt: { state: 'parsed', present: true, parsed: true, unparsed: 0, ended: true, items: { done: 1, na: 1, notdone: 0, unreported: 0 }, by_kind: { role: { done: 1, na: 1 } }, notes: 1 },
-      claims: { checked: 0, held: 0, failed: 0, unverifiable: 1 }, blockers: 0, flags: 1, home: 'machine',
+      claims: { checked: 0, held: 0, located: 0, failed: 0, unverifiable: 1 }, blockers: 0, flags: 1, home: 'machine',
     })]);
     expect(noteUse()).toEqual([expect.objectContaining({ run: r.run, note: 'nb-abc', agent: 'paradigm:builder', result: 'applied', reason: 'keyed by sku', home: 'user' })]);
     expect(flags()).toEqual([expect.objectContaining({ run: r.run, agent_type: 'paradigm:builder', code: 'slow', target: 'vitest', text: 'one file takes 4 min', severity: 'drawback', home: 'user' })]);
@@ -831,7 +832,7 @@ describe('ingestReceipt', () => {
   it('without a session id the shared marker is written and nothing is queued', () => {
     const r = ingestReceipt(root, input({ sessionId: '', text: GOOD }));
     expect(r.credited).toBe(true);
-    expect(JSON.parse(fs.readFileSync(path.join(root, '.paradigm', '.orchestrated'), 'utf8'))).toMatchObject({ source: 'delegation', subagent: 'paradigm:builder' });
+    expect(JSON.parse(fs.readFileSync(sharedOrchestratedFile(root), 'utf8'))).toMatchObject({ source: 'delegation', subagent: 'paradigm:builder' });
     expect(read('nosid.ag-1.receipt')).toMatch(/^parsed r-[0-9a-f]{8} 0 credit -\n$/);
     expect(runs()[0].session).toBeUndefined();
   });

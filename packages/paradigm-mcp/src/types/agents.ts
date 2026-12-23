@@ -123,10 +123,8 @@ export interface AgentProfile {
   paradigm_tools?: string[];
   /** `diff-file`: a role with no shell is handed a change as a diff file. */
   change_arrives?: string;
-  /** The lowest model tier, and when to go up. */
-  tier?: { floor?: string; up_when?: string[] };
-  /** Who checks this role's receipt. */
-  receipt_checked_by?: string;
+  /** The lowest model tier. (`up_when` in an older file is read by nothing and left where it is.) */
+  tier?: { floor?: string };
   max_turns?: number;
   /** Set only by the lower-tier measurement. */
   model?: string;
@@ -135,7 +133,7 @@ export interface AgentProfile {
 /** The top-level keys of a 9.0 definition. A project `.agent` that sets one overrides the global profile's. */
 export const DEFINITION_AGENT_KEYS = [
   'purpose', 'judges', 'observe', 'writes', 'rules', 'tools', 'paradigm_tools',
-  'change_arrives', 'tier', 'receipt_checked_by', 'max_turns', 'model',
+  'change_arrives', 'tier', 'max_turns', 'model',
 ] as const;
 
 /** One `skills:` entry on an .agent profile. */
@@ -160,6 +158,8 @@ export const KNOWN_AGENT_KEYS: readonly string[] = [
   'scope', 'registry', 'distribution', 'installedAt', 'protected',
   // The 9.0 definition (#agent-definition).
   ...DEFINITION_AGENT_KEYS,
+  // Written by an early 9.0 migration and read by nothing: known, so a migrated file is not flagged for it.
+  'receipt_checked_by',
 ] as const;
 
 export interface PartnerRef {

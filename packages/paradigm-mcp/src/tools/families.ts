@@ -114,7 +114,7 @@ export const LOCAL_ONLY_OPS: Readonly<Record<string, readonly string[]>> = Objec
   paradigm_journal: ['search', 'work_log_search'],
   paradigm_session: ['context_check', 'health', 'recover', 'stats'],
   paradigm_task: ['list'],
-  paradigm_agent: ['expertise', 'get', 'list', 'prompt'],
+  paradigm_agent: ['get', 'list', 'prompt'],
   paradigm_protocol: ['get', 'search', 'validate'],
   paradigm_aspect: ['check', 'graph', 'heatmap'],
   paradigm_tags: ['list'],

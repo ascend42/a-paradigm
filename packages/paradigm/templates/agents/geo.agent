@@ -22,7 +22,7 @@ description: >-
   compute distances on raw lat/lng without a geodesic or projected method, refuses to ship spatial
   columns without a spatial index, and refuses to let a CRS mismatch slip through unflagged.
 version: 1.0.0
-tier: { floor: sonnet, up_when: [needs-tier] }
+tier: { floor: sonnet }
 collaboration:
   stance: support
   pairs_well_with:

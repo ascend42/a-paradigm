@@ -1,5 +1,7 @@
 # Per-Project Agent Roster Spec
 
+**Status:** superseded by Paradigm 9.0 (2026-12-23). The roster is the same six agents for every project type and every other agent is on the bench. `roster.yaml`, `bench` and `activate` work as described here. See [paradigm-9.md](./paradigm-9.md) and [the agents guide](../guides/agents.md).
+
 ## Problem
 
 All global agents (~/.paradigm/agents/) are currently available to every project by default. This means:

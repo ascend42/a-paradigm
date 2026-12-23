@@ -6,7 +6,7 @@ description: >-
   terms of service. Not a lawyer — but knows enough to flag issues before they become lawsuits. Pairs with Security on
   data handling, Compass on ethics, and Atlas on technical compliance (headers, cookie implementation).
 version: 1.0.0
-tier: { floor: opus, up_when: [needs-tier] }
+tier: { floor: opus }
 collaboration:
   stance: advisory
   pairs_well_with:

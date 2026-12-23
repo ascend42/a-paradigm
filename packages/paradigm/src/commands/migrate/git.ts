@@ -10,6 +10,7 @@
  */
 import { execFileSync } from 'child_process';
 import { GENERATED_STATE, SESSION_MARKERS } from '../../core/session-markers-gitignore.js';
+import { gitEnv, gitReadArgs } from '../../../../paradigm-mcp/src/utils/safe-git.js';
 
 /**
  * Files Paradigm's own hooks and MCP server write into a repository during a
@@ -50,13 +51,29 @@ export function isSessionWritten(file: string): boolean {
   return SESSION_WRITTEN_FILES.includes(rel) || LISTED_FILES.some((re) => re.test(rel));
 }
 
+/**
+ * A READ-ONLY git call (rev-parse, symbolic-ref, status, show-ref, diff
+ * --cached): #safe-git's flags, so a repository's own config cannot name a
+ * program for git to run (core.fsmonitor), a hooks folder or a pager.
+ */
 function git(cwd: string, args: string[]): string {
   // trimEnd only: the first column of `status --porcelain` is a space for an unstaged change.
-  return execFileSync('git', ['--no-optional-locks', ...args], { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trimEnd();
+  return execFileSync('git', gitReadArgs(['--no-optional-locks', ...args]), { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], env: gitEnv() }).trimEnd();
 }
 
 function tryGit(cwd: string, args: string[]): string | null {
   try { return git(cwd, args); } catch { return null; }
+}
+
+/**
+ * A git call that WRITES for the person (checkout -b, branch -d, add,
+ * commit). It does NOT turn hooks off: a pre-commit or commit-msg hook the
+ * person installed must still run on a commit Paradigm makes for them, the
+ * same as if they had typed it. Only the environment is set (no pager, and
+ * core.fsmonitor=false through hardenGitEnv at the start of the CLI).
+ */
+function gitWrite(cwd: string, args: string[]): string {
+  return execFileSync('git', args, { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], env: { ...process.env, GIT_PAGER: 'cat' } }).trimEnd();
 }
 
 export interface GitState {
@@ -125,7 +142,7 @@ export function createBranch(root: string, name: string): { ok: true } | { ok: f
     return { ok: false, reason: `branch ${name} already exists (merge or delete it, or pass --no-branch)` };
   }
   try {
-    git(root, ['checkout', '--quiet', '-b', name]);
+    gitWrite(root, ['checkout', '--quiet', '-b', name, '--']);
     return { ok: true };
   } catch (err) {
     return { ok: false, reason: `could not create branch ${name}: ${firstLine(err)}` };
@@ -137,8 +154,8 @@ export function restoreBranch(root: string, original: GitState, created: string)
   const target = original.branch ?? original.head;
   if (!target) return;
   try {
-    git(root, ['checkout', '--quiet', target]);
-    git(root, ['branch', '--quiet', '-d', created]);
+    gitWrite(root, ['checkout', '--quiet', target, '--']);
+    gitWrite(root, ['branch', '--quiet', '-d', '--', created]);
   } catch {
     /* left on the migrate branch: the summary says which branch the project is on */
   }
@@ -153,13 +170,13 @@ export function restoreBranch(root: string, original: GitState, created: string)
  */
 export function commitFiles(root: string, files: string[], message: string): { commit: string | null } | { error: string } {
   if (files.length === 0) return { commit: null };
-  for (const file of files) tryGit(root, ['add', '-A', '--', file]);
+  for (const file of files) { try { gitWrite(root, ['add', '-A', '--', file]); } catch { /* not there, or ignored: it is then not staged and not committed */ } }
   // Only these paths: whatever else sits in the index (a session log someone
   // staged, the user's own staged work) is not swept into the migration commit.
   const staged = (tryGit(root, ['diff', '--cached', '--name-only', '--', ...files]) ?? '').split('\n').filter(Boolean);
   if (staged.length === 0) return { commit: null };
   try {
-    git(root, ['commit', '--quiet', '-m', message, '--', ...staged]);
+    gitWrite(root, ['commit', '--quiet', '-m', message, '--', ...staged]);
     return { commit: tryGit(root, ['rev-parse', '--short', 'HEAD']) };
   } catch (err) {
     return { error: firstLine(err) };

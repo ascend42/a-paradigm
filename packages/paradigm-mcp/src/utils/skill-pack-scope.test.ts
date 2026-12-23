@@ -254,7 +254,7 @@ describe('v7.11 fix pass — pack skills stay out of agent prompts', () => {
     expect(resolveSkill('trace-debug', env)?.metadata.paradigm.steward).toBe('designer');
     const summaries = resolveAgentSkills(profile, env);
     expect(summaries).toEqual([]);
-    expect(buildProfileEnrichment(profile, [], undefined, undefined, undefined, summaries)).not.toContain('Your Skills');
+    expect(buildProfileEnrichment(profile, [], undefined, undefined, summaries)).not.toContain('Your Skills');
     expect(resolveSkill('trace-debug', env, { includePack: false })).toBeNull();
   });
 });

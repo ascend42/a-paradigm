@@ -27,7 +27,7 @@ import * as readline from 'readline';
 import { loadNotebookEntriesWithPaths } from '../../../../paradigm-mcp/src/utils/notebook-loader.js';
 import { DEFAULT_ROSTER, formatTriggerItem, NoteWriteError, readTrigger } from '../../../../paradigm-mcp/src/utils/note-triggers.js';
 import { runSurvivalSweep } from '../../../../paradigm-mcp/src/utils/decay.js';
-import { applyRuling, openProposals, runUpkeepPass, type RulingChoice, type UpkeepProposal } from '../../../../paradigm-mcp/src/utils/upkeep.js';
+import { isStandingProposal, applyRuling, openProposals, runUpkeepPass, WEAK_REVISION_EVIDENCE, type RulingChoice, type UpkeepProposal } from '../../../../paradigm-mcp/src/utils/upkeep.js';
 import { dim, error as fail, header, json as jsonOut, out, success, warn } from '../../utils/cli-output.js';
 import { noteEnv } from '../notebook/triggers.js';
 
@@ -59,7 +59,9 @@ const flat = (v: unknown, max: number): string => String(v ?? '').replace(/\s+/g
 function evidenceLines(p: UpkeepProposal): string[] {
   const e = p.evidence ?? {};
   const lines: string[] = [];
-  const pairs = Object.entries(e).filter(([k]) => k !== 'na_reasons');
+  // A proposal raised from one failed run is weak evidence: say so before the numbers.
+  if (p.kind === 'body-revision' && e.strength === 'weak') lines.push(`  ${WEAK_REVISION_EVIDENCE}`);
+  const pairs = Object.entries(e).filter(([k]) => k !== 'na_reasons' && k !== 'strength');
   if (pairs.length > 0) lines.push(`  evidence: ${pairs.map(([k, v]) => `${k} ${Array.isArray(v) ? v.join(',') : String(v)}`).join(' · ')}`);
   if (Array.isArray(e.na_reasons)) for (const r of e.na_reasons) lines.push(`  an agent said na: ${flat(r, 120)}`);
   return lines;
@@ -85,7 +87,24 @@ const QUESTIONS: Record<UpkeepProposal['kind'], string> = {
   'new-note': '[f] fix: open a task  [n] make a note  [d] dismiss (mutes this key)  [s] skip > ',
 };
 
+/** A note an agent wrote through the MCP tool, asking for a trigger or the user home (review H6). */
+const STANDING_QUESTION = '[t] give it the trigger (it will be delivered to agents)  [k] keep it untriggered (search only)  [r] retire  [s] skip > ';
+/** The same, for a note that asked for the user home: accepting it moves the note there. */
+const STANDING_QUESTION_HOME = '[t] give it the trigger AND move it to your home (delivered to agents in every project)  [k] keep it in this repository, untriggered (search only)  [r] retire  [s] skip > ';
+
 async function choose(p: UpkeepProposal, ask: (q: string) => Promise<string>): Promise<RulingChoice | null> {
+  if (isStandingProposal(p)) {
+    const toHome = p.evidence?.proposed_scope === 'global';
+    const key = (await ask(toHome ? STANDING_QUESTION_HOME : STANDING_QUESTION)).trim().toLowerCase().slice(0, 1);
+    if (key === 'k') return { action: 'dismiss' };
+    if (key === 'r') return { action: 'retire' };
+    if (key !== 't') return null;
+    const prefilled = (p.prefill ?? []).join(', ');
+    const typed = ((await ask(`  trigger items, comma separated${prefilled ? ` [${prefilled}]` : ''} > `)).trim() || prefilled).split(',').map((t) => t.trim()).filter(Boolean);
+    // A note for the home with no trigger asked for: an empty answer moves it untriggered (search only, in every project).
+    if (toHome) return { action: 'set-trigger', trigger: typed, home: 'user' };
+    return typed.length > 0 ? { action: 'set-trigger', trigger: typed } : null;
+  }
   const answer = (await ask(QUESTIONS[p.kind])).trim().toLowerCase();
   const allowed: Record<UpkeepProposal['kind'], string> = { 'trigger-correction': 'tkr', 'body-revision': 'ekr', retirement: 'rk', 'new-note': 'fnd' };
   const key = answer.slice(0, 1);
@@ -155,7 +174,9 @@ export async function upkeepCommand(options: UpkeepCommandOptions = {}, io: Upke
   let ruled = 0;
   for (const p of open) {
     out('');
-    out(p.kind === 'new-note'
+    out(isStandingProposal(p)
+      ? `${p.id}  a note an agent wrote asks for ${p.evidence?.proposed_scope === 'global' ? 'your home (every project)' : 'a trigger'}: ${p.note} (${p.agent ?? 'agent unknown'}). It is stored in this repository, untriggered.`
+      : p.kind === 'new-note'
       ? `${p.id}  recurring flag: ${p.code} ${p.target}`
       : `${p.id}  ${p.kind}: ${p.note} (${p.agent ?? 'agent unknown'}, ${p.note_home === 'user' ? 'your home' : 'this repository'})`);
     for (const line of evidenceLines(p)) out(line);

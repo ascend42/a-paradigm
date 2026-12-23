@@ -92,9 +92,13 @@ _field agent_id
 case "$_PM_FV" in *[!A-Za-z0-9_-]*) AGENT_ID=$(printf '%s' "$_PM_FV" | tr -cd 'A-Za-z0-9_-' | head -c 80) ;; *) AGENT_ID=$_PM_FV ;; esac
 _pm_receipt_state "$AGENT_ID" && exit 0
 TS=$(date -u +"%Y-%m-%dT%H:%M:%SZ" 2>/dev/null)
-mkdir -p "$PM_ROOT/.paradigm/.sessions" 2>/dev/null
-if [ -n "$AGENT_ID" ]; then
-  { printf 'unread - 0\n' > "$PM_ROOT/.paradigm/.sessions/${PM_SID:-nosid}.$AGENT_ID.receipt"; } 2>/dev/null
+# The run's state and the coordinator's line go to the machine home (H5).
+_PM_STATE_OK=false
+_pm_state_mk && _PM_STATE_OK=true
+if [ -n "$AGENT_ID" ] && [ "$_PM_STATE_OK" = true ]; then
+  { printf 'unread - 0\n' > "$PM_ST/${PM_SID:-nosid}/$AGENT_ID.receipt"; } 2>/dev/null
+  # the run is over: it is not a background agent still running
+  rm -f "$PM_ST/${PM_SID:-nosid}/$AGENT_ID.async" 2>/dev/null
 fi
 # The session id goes to this machine-home row and nowhere else.
 _SESSION_FIELD=""
@@ -104,7 +108,7 @@ _AGENT_FIELD=""
 _pm_learn_append agent-runs "$(printf '{"timestamp":"%s","run":"-","agent_type":"%s","event":"hook-fallback","attempt":1,"asked":false,"receipt":{"state":"unread","present":false,"parsed":false,"unparsed":0},"blockers":0,"flags":0%s%s}' "$TS" "$AGENT_TYPE" "$_SESSION_FIELD" "$_AGENT_FIELD")" || true
 # A gap only for an agent that was given the form.
 case "$AGENT_TYPE" in paradigm:?*) ;; *) exit 0 ;; esac
-if [ -n "$PM_SID" ]; then
-  { printf '%s\n' "$AGENT_TYPE: its receipt could not be read (the ingest did not run). Its claims are unchecked." >> "$PM_ROOT/.paradigm/.sessions/$PM_SID.pending"; } 2>/dev/null
+if [ -n "$PM_SID" ] && [ "$_PM_STATE_OK" = true ]; then
+  { printf '%s\n' "$AGENT_TYPE: its receipt could not be read (the ingest did not run). Its claims are unchecked." >> "$PM_ST/$PM_SID/pending"; } 2>/dev/null
 fi
 exit 0

@@ -6,7 +6,7 @@ description: >-
   presentations. Pairs with Scout for market data, Prism for visuals, Wren for copy, Ink for storytelling. The agent you
   call the night before a pitch.
 version: 1.0.0
-tier: { floor: sonnet, up_when: [needs-tier] }
+tier: { floor: sonnet }
 collaboration:
   stance: lead
   pairs_well_with:

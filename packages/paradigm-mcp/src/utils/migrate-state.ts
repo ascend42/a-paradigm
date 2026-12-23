@@ -24,6 +24,7 @@ import * as yaml from 'js-yaml';
 import { aggregateFromDirectory } from '@a-company/premise-core';
 import { ledgerReport } from './ledger-report.js';
 import { computeWorkMap } from './work-map-store.js';
+import { atomicWrite } from './safe-write.js';
 
 export interface MigrateWorklistItem {
   id: string;
@@ -51,12 +52,51 @@ export const MIGRATE_STATE_FILE = 'migrate.yaml';
 export const MIGRATE_STATUS_CACHE = '.migrate-status';
 
 /** Load `<root>/.paradigm/migrate.yaml`; null when absent or unreadable. */
+/** A migrate.yaml larger than this was not written by Paradigm: it is not read. */
+export const MIGRATE_STATE_MAX = 2 * 1024 * 1024;
+
+/**
+ * Why `<root>/.paradigm/migrate.yaml` is there and cannot be used, or null
+ * when it is absent (a first run) or reads as a mapping. A run must tell the
+ * two apart (Judge N3): a state file that cannot be read is not "never
+ * migrated", and treating it so would run every step again and then replace
+ * the file. Refused: a symbolic link, something that is not a regular file,
+ * a file over MIGRATE_STATE_MAX, one that cannot be read, and one that does
+ * not parse as a YAML mapping.
+ */
+export function migrationStateProblem(rootDir: string): string | null {
+  const p = path.join(rootDir, '.paradigm', MIGRATE_STATE_FILE);
+  let st: fs.Stats;
+  try {
+    st = fs.lstatSync(p);
+  } catch (err) {
+    return (err as NodeJS.ErrnoException).code === 'ENOENT' || (err as NodeJS.ErrnoException).code === 'ENOTDIR'
+      ? null
+      : '.paradigm/migrate.yaml cannot be read, so what was already migrated is unknown: nothing was run';
+  }
+  if (st.isSymbolicLink()) return '.paradigm/migrate.yaml is a symbolic link: it is not read or written through, and nothing was run';
+  if (!st.isFile()) return '.paradigm/migrate.yaml is not a regular file: nothing was run';
+  if (st.size > MIGRATE_STATE_MAX) return `.paradigm/migrate.yaml is ${Math.round(st.size / 1024)} KB, over the ${MIGRATE_STATE_MAX / 1024} KB a migration reads: nothing was run`;
+  let value: unknown;
+  try {
+    value = yaml.load(fs.readFileSync(p, 'utf8'));
+  } catch {
+    return '.paradigm/migrate.yaml cannot be read as YAML, so what was already migrated is unknown: nothing was run. Repair the file or restore it from git';
+  }
+  if (!value || typeof value !== 'object' || Array.isArray(value)) {
+    return '.paradigm/migrate.yaml is not a YAML mapping, so what was already migrated is unknown: nothing was run. Repair the file or restore it from git';
+  }
+  return null;
+}
+
 export function loadMigrationState(rootDir: string): MigrateStateFile | null {
   const p = path.join(rootDir, '.paradigm', MIGRATE_STATE_FILE);
-  if (!fs.existsSync(p)) return null;
   try {
+    const st = fs.lstatSync(p);
+    // A link is never read as the state file; neither is a file too large to be one.
+    if (!st.isFile() || st.size > MIGRATE_STATE_MAX) return null;
     const state = yaml.load(fs.readFileSync(p, 'utf8')) as MigrateStateFile | null;
-    if (!state || typeof state !== 'object') return null;
+    if (!state || typeof state !== 'object' || Array.isArray(state)) return null;
     if (!Array.isArray(state.applied)) state.applied = [];
     return state;
   } catch {
@@ -182,7 +222,8 @@ export function writeMigrateStatusCache(rootDir: string, cache: MigrateStatusCac
   try {
     if (!fs.existsSync(path.join(rootDir, '.paradigm'))) return;
     const head = `${cache.cliVersion} ${cache.pending} ${cache.migratedWith || 'never'} ${cache.cliPackageJson}`;
-    fs.writeFileSync(migrateStatusCachePath(rootDir), `${[head, ...cache.pendingSteps].join('\n')}\n`, 'utf8');
+    // Started detached at SessionStart in whatever folder was opened: #safe-write refuses a symbolic link at `.paradigm` or at the file.
+    atomicWrite(rootDir, `.paradigm/${MIGRATE_STATUS_CACHE}`, `${[head, ...cache.pendingSteps].join('\n')}\n`);
   } catch {
     /* a cache: the hook asks again next session */
   }

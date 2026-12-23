@@ -23,7 +23,7 @@ description: >-
   components. She refuses to validate on every keystroke, refuses to write an error message a user
   cannot act on, and refuses to ship a long form with no autosave and no draft recovery.
 version: 1.0.0
-tier: { floor: sonnet, up_when: [needs-tier] }
+tier: { floor: sonnet }
 collaboration:
   stance: support
   pairs_well_with:

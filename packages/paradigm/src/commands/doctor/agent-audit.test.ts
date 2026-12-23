@@ -58,8 +58,8 @@ describe('auditAgents', () => {
     writeAgent(globalDir, 'composer', { benched: true });
     writeRoster(rootDir, ['architect', 'showrunner', 'composer']);
     const audit = auditAgents(rootDir, { globalDir });
+    // composer is `benched: true` in the home and on the roster: the roster entry wins, so it is not a gap.
     expect(audit.rosterGaps).toEqual(['showrunner']);
-    expect(audit.benchedOnRoster).toEqual(['composer']);
   });
 
   it('does not report a roster member satisfied only by agents.yaml', () => {

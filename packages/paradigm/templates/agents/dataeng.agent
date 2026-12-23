@@ -6,7 +6,7 @@ description: >-
   Different from Sage (who queries and analyzes data) — Pipeline builds the infrastructure that makes analysis possible.
   Pairs with Vault on source schemas, Sage on output requirements, and Atlas on deployment.
 version: 1.0.0
-tier: { floor: haiku, up_when: [needs-tier] }
+tier: { floor: haiku }
 collaboration:
   stance: support
   pairs_well_with:

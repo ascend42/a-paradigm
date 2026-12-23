@@ -7,7 +7,7 @@ description: >-
   $100M Offers playbook, $100M Leads system, and the full Acquisition.com scaling methodology. He pairs with Scout for
   market intelligence and Stage for pitch execution.
 version: 1.0.0
-tier: { floor: opus, up_when: [needs-tier] }
+tier: { floor: opus }
 collaboration:
   stance: lead
   pairs_well_with:

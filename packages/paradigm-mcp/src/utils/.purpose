@@ -38,9 +38,12 @@ components:
     type: utility
     path: src/utils/human-ruling.ts
     traps:
+      - "A scenario run's confirmation is a run-ruling row here (recordRunRuling, written only by `paradigm classroom confirm-run` at a terminal), in the user home like a promote ruling. The caller's `human_confirmed: true` is never the confirmation: #probe-runs reads findRunRuling, with `since` set to the certification under test so an older confirmation confirms nothing new."
+      - "A refined form is promoted only when its fingerprint equals the ruling's refinedSha (the text `paradigm classroom rule --allow-refined --refined` showed the person). A ruling with allowRefined and no refinedSha allows no refined form. Do not go back to a bare allowRefined flag."
       - 'No MCP tool may call recordHumanRuling: an agent would then certify its own promotion. A row in the repository copy of promotion-decisions.jsonl is never a ruling, whatever home it claims.'
       - 'It is a file on the same machine: an agent with a shell could forge the row. The check raises promotion from one tool call to forging a record in the user home; it is not a cryptographic gate.'
     checks:
+      - "cd packages/paradigm-mcp && npx vitest run src/utils/probe-runs.test.ts src/tools/classroom-scenario-run.test.ts"
       - 'cd packages/paradigm-mcp && npx vitest run src/tools/classroom-scenario-run.test.ts'
       - 'cd packages/paradigm && npx vitest run src/commands/classroom-rule.test.ts'
   gated-promotion:
@@ -56,6 +59,7 @@ components:
       - classroom
       - notebooks
     traps:
+      - "The note is written ONCE, by writeNote. The ledger-derived evidence needs the entry's id, so it is computed in the writer's `derive` hook before that one write; do not rewrite the file after writeNote returns."
       - 'There is no automatic promotion. The 8.x path promoted a journal entry on its own confidence_after, which an agent sets itself, into the earned tier with no person. Do not add a second caller of writeNote that stamps a journal id as loreEntryId.'
       - 'Never write trust external on a promoted entry: that would exclude it from every prompt. A foraged origin is carried as origin external plus the sourceSet, and provenanceTier holds it in the seeded tier until its certification reads survived.'
       - 'A triggered note needs a context line of 120 characters or less. The context comes from the journal pattern applies_when; a longer one refuses the promotion when a trigger is given, and the caller promotes untriggered or shortens it.'
@@ -198,11 +202,13 @@ components:
       - symphony
       - networking
   agent-loader:
-    description: "9.0: buildProfileEnrichment prints no personality, no expertise confidence and no transferable success rate for any agent (self-minted evidence, spec L4); it keeps notebook notes, certified skills, recent work, attention, collaboration and the ambient sections. updateExpertiseFromLore, updateExpertiseFromAssessment and syncExpertiseFromLore are removed, with the two calls in tools/lore.ts, so nothing writes expertise or contexts into a profile. Before 9.0: CRUD for .agent identity files — load/save profiles, expertise queries, merge with agents.yaml, permission checking (path/tool), integrity hash computation/verification, integrity status at load time, prompt sanitization, permission constraint extraction, permission enforcement facade. v7.9.1 normalizeAgentProfile runs after every profile yaml.load — legacy transferable[].pattern becomes id (explicit id wins; pattern removed; migrated to id on next save), no other defaults injected (learnedIn/appliedIn stay optional; enrichment omits learned-in when absent); never touches id/role/permissions so integrityHash is unaffected. Skills Phase 1 (v7.10.0): buildProfileEnrichment takes a 6th optional skills?: SkillSummary[] (stays pure; callers resolve via #skill-loader resolveAgentSkills) and renders a '## Your Skills' section after Transferable Patterns — certified+ok for every agent, non-certified only to the steward (labelled), stale/invalid omitted; AgentProfile.skills is excluded from integrityHash"
+    description: "9.0 leftovers: buildProfileEnrichment(profile, symbols, ambientContext?, agentState?, skills?) no longer takes notebook entries (no caller passed any; a note reaches an agent by its trigger), and queryExpertise, decayedConfidence and mergeAgentProfileWithManifest are deleted with paradigm_agent op expertise. agentProfileFile says where an agent file lives (project-relative, or ~/.paradigm/agents/<id>.agent) for #agent-view. 9.0: buildProfileEnrichment prints no personality, no expertise confidence and no transferable success rate for any agent (self-minted evidence, spec L4); it keeps certified skills, recent work, attention, collaboration and the ambient sections. updateExpertiseFromLore, updateExpertiseFromAssessment and syncExpertiseFromLore are removed, with the two calls in tools/lore.ts, so nothing writes expertise or contexts into a profile. Before 9.0: CRUD for .agent identity files — load/save profiles, expertise queries, merge with agents.yaml, permission checking (path/tool), integrity hash computation/verification, integrity status at load time, prompt sanitization, permission constraint extraction, permission enforcement facade. v7.9.1 normalizeAgentProfile runs after every profile yaml.load — legacy transferable[].pattern becomes id (explicit id wins; pattern removed; migrated to id on next save), no other defaults injected (learnedIn/appliedIn stay optional; enrichment omits learned-in when absent); never touches id/role/permissions so integrityHash is unaffected. Skills Phase 1 (v7.10.0): buildProfileEnrichment takes a 6th optional skills?: SkillSummary[] (stays pure; callers resolve via #skill-loader resolveAgentSkills) and renders a '## Your Skills' section after Transferable Patterns — certified+ok for every agent, non-certified only to the steward (labelled), stale/invalid omitted; AgentProfile.skills is excluded from integrityHash"
     type: loader
     path: agent-loader.ts
     traps:
       - 'Do not print a number an agent gave itself (a confidence, a success rate, a session count it raised by recording lore) into a prompt. A note with its provenance, a certified skill and a permission constraint are what something else stands behind.'
+      - "buildProfileEnrichment prints no Attention, Collaboration or Nomination section since 9.0. The data stays on the profile: #agent-registry reads `attention` and `collaboration.with`."
+      - "listUnbenchedAgentIds(rootDir) is what a project with no roster dispatches; use it, not listAllGlobalAgentIds, to write a first roster."
     checks:
       - 'cd packages/paradigm-mcp && npx vitest run src/utils/agent-loader.test.ts'
     tags:
@@ -210,6 +216,21 @@ components:
       - agent-identity
       - permissions
       - security
+  agent-view:
+    description: "agent-view.ts: what `paradigm agent list`, `agent show`, `agent roster` and paradigm_agent ops list and get say about one .agent file (9.0). agentView(raw, {roster, file, scope}) returns the 9.0 fields of a definition (purpose, judges, observe, writes, tier, model, receipt_checked_by, max_turns, tools, paradigm_tools), its standing (roster or bench) and where the file lives. A profile with no one-sentence purpose that still holds a field 9.0 removed (AGENT_8X_FIELDS: personality, expertise, transferable, contexts, behaviors) comes back with shape 8.x, its id, role and description, and next_step naming `paradigm migrate`. One with neither (a bundled bench agent) is shape profile, with nothing pending. Standing is bench when the profile says benched: true or the project roster leaves it out. agentViewLines and agentTierLine are the plain lines the CLI prints. Pure: the caller reads the files and the roster."
+    type: utility
+    path: agent-view.ts
+    components:
+      - '#agent-definition'
+    tags: [agents, definitions, cli, mcp]
+    traps:
+      - 'Never print personality, expertise, transferable patterns or per-project contexts: 9.0 reads none of them, and showing them makes an 8.x profile look current.'
+      - 'The CLI imports this file by relative path (packages/paradigm/src/commands/agent/index.ts), so it may import only agent-definition.ts and what that imports. No fs, no logger, no loader.'
+      - 'Do not label every profile without a purpose as unmigrated: the 62 bundled bench agents have none by design, and `paradigm migrate` changes nothing in them. Only a profile that holds an AGENT_8X_FIELDS key is 8.x. The list must stay equal to AGENT_FIELDS_REMOVED in packages/paradigm/src/commands/migrate/v9-steps.ts (agents-view.test.ts reads both).'
+      - 'An 8.x or hand-broken profile must still display: a field of the wrong shape is dropped, nothing throws. tools/agents-view.test.ts and packages/paradigm/tests/agent-command.test.ts hold that.'
+    checks:
+      - 'cd packages/paradigm-mcp && npx vitest run src/tools/agents-view.test.ts'
+      - 'cd packages/paradigm && npx vitest run tests/agent-command.test.ts'
   default-roster:
     description: "roster.ts: the one list of the default roster (spec E2, L9): builder, tester, reviewer, security, designer, architect. note-triggers.ts re-exports DEFAULT_ROSTER, brief-role-items.ts BRIEF_ROLES is the same object, packages/paradigm/scripts/generate-agents.mjs parses the array literal, and the CLI reads it for what `paradigm shift` and `paradigm agent roster init` write (core/project-type.ts ROSTER_SUGGESTIONS, every project type), shift's core agent set, the default agents manifest and model recommendations (commands/team/types.ts) and `paradigm team models`. tierFloorOf(raw) reads `tier.floor` from a definition or a raw profile; a role's model floor is written only in its definition, and tools/orchestration.ts agentTier, core/agent-prompts.ts getDefaultModel and DEFAULT_AGENTS[].defaultModel all read it there. Until 9.0 the roster was three arrays held equal by a test, the tiers a 68-row table (AGENT_TIERS) and two DEFAULT_MODELS tables that disagreed with the templates (architect and security: opus in the tables, floor sonnet in the definitions). Every other agent is on the bench: installable on request, handed nothing until activated; each bundled template carries its own tier floor."
     type: utility
@@ -231,6 +252,10 @@ components:
       - feature
       - agent-identity
       - orchestration
+    traps:
+      - "A profile's `benched: true` (the marker `paradigm migrate --home` writes machine-wide) is honoured only when the project has NO roster.yaml. A roster entry wins over it: never report a rostered agent as 'benched', and never tell a person to remove the flag by hand. agent-view's `standing` and the CLI's `agent roster` follow the same rule."
+      - "A first roster (bench or activate in a project with none) is written from listUnbenchedAgentIds, never from every profile in the home: after the 9.0 home migration the home holds about 68 benched agents, and rostering them all undoes the migration for that project. Proven by src/tools/agent-bench-roster.test.ts."
+      - "`attention` on a profile is data this module reads (concepts and symbols become derived plan triggers, paths the read focus) and `collaboration.with` the handoff list. It is no longer printed in a prompt (agent-loader buildProfileEnrichment). Do not drop it from a template because nothing prints it."
   agent-definition:
     description: "The one body source of an agent definition (9.0). A role's own lines live in packages/paradigm/templates/agents/<id>.agent (purpose, judges, observe, writes, rules, tools, paradigm_tools, change_arrives, tier, receipt_checked_by, max_turns, model); this module holds what every role shares: how the two install names of a Paradigm tool read, the brief section, the receipt section with the eleven codes, and the form as the last thing in the body. readRoleDefinition turns a .agent file's content into a RoleDefinition or null (no id or no one-sentence purpose: an 8.x profile), dropping any value it cannot use and flattening text to one capped line. renderRoleBody, renderRoleFrontmatter and renderRoleFile are pure; roleToolList names each Paradigm tool under both install names; roleDisallowedTools denies a writes:none role Write, Edit, Bash and NotebookEdit. A definition holds no role checklist: the items arrive in the brief (#brief-role-items)."
     type: utility
@@ -246,6 +271,10 @@ components:
       - "readRoleDefinition is the only way a project's own .agent text reaches a prompt as a body. Every string is flattened to one line, stripped of invisible characters and capped, so a file cannot plant a heading or a second form. An unknown `writes` reads as none."
       - "SEEING_THE_CHANGE is printed word for word for every role with change_arrives: diff-file (reviewer, security). Its two cases answer with `blocker material-missing diff` and `flag material-missing diff`; do not let one role's wording drift."
       - "DEFINITION_MEDIUMS is a copy of purpose-core's MEDIUMS because this file imports no package; agent-definition.test.ts holds them equal."
+      - "A definition has no `tier.up_when` and no `receipt_checked_by`: both were written and read by nothing. The only way up a tier is the agent's own `blocker needs-tier`, relayed by #receipt. Do not add a field to RoleDefinition until something reads it; a value in a person's file is ignored, not removed."
+      - "roleLines prints `You can observe outcomes in: <judges>` for every role. The field is still named `judges` (the medium map keys on it), but no role is told it judges an outcome: the builder is not the judge of its own work."
+      - "SEEING_THE_CHANGE's two bullets each start `The task is a change and names`: the no-diff blocker applies only to a role with `change_arrives: diff-file` whose task IS a change. Security's rule that an area audit needs no diff depends on that wording; a test in agent-definition.test.ts holds it."
+      - "Only the builder's template carries `model: haiku` (phase 4 measured builder runs only). Do not add a model line to another role without a measurement of that role."
     checks:
       - "cd packages/paradigm-mcp && npx vitest run src/utils/agent-definition.test.ts"
       - "node packages/paradigm/scripts/generate-agents.mjs --check"
@@ -324,6 +353,8 @@ components:
     type: utility
     path: notebook-rank.ts
     traps:
+      - "Stored `confidence` is not a sort key in rankNotebookEntries or rankTriggeredNotes (9.0, Loid I8): no under-0.5 band, no confidence order inside the earned tier. Nothing writes a default any more (writeNote and addNotebookEntry store one only when given; a gated promotion copies none from the journal), and NotebookEntry.confidence is optional. Do not add it back as a key: it is what its author typed."
+      - "A note read from a project notebook file is seeded whatever its source, trust or loreEntryId says. The one way up is a gated promotion (lore, LJ- id) with a human ruling row in the USER home, which the loader marks with the `ruled` tag; the tag is set by the loader for every project entry and never stored, so a file cannot claim it. Founder is user-home only."
       - 'Never add lastAppliedAt, updated or appliedCount as a sort key. Delivery stamps all three, so a delivered entry would rank higher and be delivered again.'
       - 'Confidence orders the earned tier only. In founder and seeded it is whatever the author typed.'
       - 'The founder tier is set only by editing an entry file in the user''s own notebook directory; no tool writes it.'
@@ -332,6 +363,7 @@ components:
       - 'A founder or certified claim in a file read from the project notebook directory (readFrom project) ranks seeded, and so does an entry of foraged origin until its certification reads survived.'
       - 'A leaf module: it holds DEFAULT_PRIOR (0.5, what a missing or non-numeric confidence reads as) and normalizeConcept so notebook-loader can import it without a cycle.'
       - 'rankTriggeredNotes is the order of trigger delivery (9.0): tier, then trigger specificity (file, symbol, situation, medium), then the derived held-rate for the earned tier, then created, then id. Stored confidence is not a key at any step, and neither is the under-0.5 rule of rankNotebookEntries.'
+      - "rankTriggeredNotes orders by tier, trigger specificity, created, id. No held-rate and no stored confidence: a run's claims passing says nothing about one note it applied. #note-use no longer writes `held_rate`; a stats file from an older build may still hold one, unread."
     checks:
       - 'cd packages/paradigm-mcp && npx vitest run src/utils/notebook-loader.test.ts'
     tags:
@@ -448,6 +480,8 @@ components:
       - feature
       - ambient
       - event-stream
+    traps:
+      - "stream.jsonl is a file in the repository. Its remaining readers are the Ambient feed of `paradigm serve` (platform-server/routes/ambient.ts GET /api/ambient/events) and `paradigm_ambient` op `events`; nothing else acts on it. No hook writes to it since 9.0 (the Stop hook's `paradigm event emit` is removed): add no hook writer, and write nothing private into a row (see the lore row in tools/index.ts)."
   data-policy-loader:
     description: Data policy loader — reads .paradigm/data-policy.yaml, merges with defaults, enforces trust rings, observation rules, content redaction, and per-agent overrides.
     type: loader
@@ -582,7 +616,7 @@ components:
       - scoped-learning
     file: packages/paradigm-mcp/src/utils/learning-stores.ts
   learning-home-resolver:
-    description: 'Scoped learning S0+S1+S2 (TD-2026-10-28-820), in learning-stores.ts. Every learning record has a home, repo (committed, <root>/.paradigm), user (~/.paradigm, per repo under projects/<repoId>; journals, global notebooks and global wisdom stay at ~/.paradigm/<rel>) or machine (<learning home>/machine/<repoId>). homeOf(artifact, entry?, config?) resolves entry home > config learning.default_home.<artifact> > the ARTIFACTS registry default. pathFor(artifact, home, root) computes the path and runs assertHomePlacement, which throws LearningHomeError when user or machine data would land under the repo root or repo data outside it. $PARADIGM_LEARNING_HOME overrides the per-repo user and machine root (tests). appendLearningRows stamps home on each row; readLearningRows takes the union of every home, tags a legacy row (no home, no author) with the home it was read from plus legacy:true (a separate calibration population, used only as a labelled cold-start prior), dedupes by id with the repo row winning; hasRepoHome(root) is false when the root is the home dir (or an ancestor of it) or not inside a git repo, and then repo maps to user with the guard skipped ($PARADIGM_LEARNING_ASSUME_REPO=1 skips the git check; a test/CI setting only, set by the vitest setups because temp roots are not git repos; documented here only, never in user guides); rewriteLearningRows edits whichever home holds a row. promotionHomeOf(journal) gives the home a promotion carries (transferable:false → repo); groupByHome keeps calibration populations apart; currentAuthor stamps verdict authorship. S2: the machine home is the OS state dir (machineStateDir: macOS ~/Library/Application Support/paradigm/state, Linux $XDG_STATE_HOME/paradigm or ~/.local/state/paradigm, Windows %LOCALAPPDATA%\paradigm\state) plus the repo id, overridden by $PARADIGM_LEARNING_HOME (<it>/machine/<repoId>); safeHomeDir never returns empty (no HOME falls back to the passwd entry, else throws); hasRepoHome is cached per root for the process (resetLearningStoreCaches for tests); currentAuthor(root) is $PARADIGM_AUTHOR, else ue: + 12 hex of sha256(lowercased git user.email), else uh: + a hash of the OS username, never raw; union reads skip rows stamped migrated:true. S3: isOwnAuthor matches the hashed author only (the raw-username shim is gone; s1RawAuthor feeds the migration that restamps S1 rows); rewriteLearningRows takes dryRun. S4: learningCensus(root) counts every scoped store per physical home (repo/user/machine) with legacy rows, last write and learn-path skips (learnPathSkipCounts); formatCensusRow renders the doctor line; CalibrationPopulation and populationOf (legacy, legacy-repo -> legacy-prior) label every rate.'
+    description: 'Scoped learning S0+S1+S2 (TD-2026-10-28-820), in learning-stores.ts. Every learning record has a home, repo (committed, <root>/.paradigm), user (~/.paradigm, per repo under projects/<repoId>; journals, global notebooks and global wisdom stay at ~/.paradigm/<rel>) or machine (<learning home>/machine/<repoId>). homeOf(artifact, entry?, config?) resolves entry home > config learning.default_home.<artifact> > the ARTIFACTS registry default. pathFor(artifact, home, root) computes the path and runs assertHomePlacement, which throws LearningHomeError when user or machine data would land under the repo root or repo data outside it. $PARADIGM_LEARNING_HOME overrides the per-repo user and machine root (tests). appendLearningRows stamps home on each row; readLearningRows takes the union of every home, tags a legacy row (no home, no author) with the home it was read from plus legacy:true (a separate calibration population, used only as a labelled cold-start prior), dedupes by id with the repo row winning; hasRepoHome(root) is false when the root is the home dir (or an ancestor of it) or not inside a git repo, and then repo maps to user with the guard skipped ($PARADIGM_LEARNING_ASSUME_REPO=1 skips the git check; a test/CI setting only, set by the vitest setups because temp roots are not git repos; documented here only, never in user guides); rewriteLearningRows edits whichever home holds a row. promotionHomeOf(journal) gives the home a promotion carries (transferable:false → repo); currentAuthor stamps verdict authorship. S2: the machine home is the OS state dir (machineStateDir: macOS ~/Library/Application Support/paradigm/state, Linux $XDG_STATE_HOME/paradigm or ~/.local/state/paradigm, Windows %LOCALAPPDATA%\paradigm\state) plus the repo id, overridden by $PARADIGM_LEARNING_HOME (<it>/machine/<repoId>); safeHomeDir never returns empty (no HOME falls back to the passwd entry, else throws); hasRepoHome is cached per root for the process (resetLearningStoreCaches for tests); currentAuthor(root) is $PARADIGM_AUTHOR, else ue: + 12 hex of sha256(lowercased git user.email), else uh: + a hash of the OS username, never raw; union reads skip rows stamped migrated:true. S3: isOwnAuthor matches the hashed author only (the raw-username shim is gone; s1RawAuthor feeds the migration that restamps S1 rows); rewriteLearningRows takes dryRun. S4: learningCensus(root) counts every scoped store per physical home (repo/user/machine) with legacy rows, last write and learn-path skips (learnPathSkipCounts); formatCensusRow renders the doctor line; CalibrationPopulation and populationOf (legacy, legacy-repo -> legacy-prior) label every rate.'
     type: utility
     tags:
       - learning
@@ -592,6 +626,8 @@ components:
       - "9.0 note artifacts: note-deliveries (machine; written by the hooks at hand-over, with the session id), note-stats (machine; the reducer's derived JSON file) and upkeep-queue (user, per repo; proposals and rulings). The compiled note index is not an artifact: it is a folder under machineHomeFor(root), found by #note-index."
       - "9.0 artifacts `lore` (repo by default; its user home is the private lore of #lore-home) and `refactor-runs` (user; the closed run records of `paradigm refactor`). Lore's repo home is written by the lore loaders directly, as before; only the private home goes through pathFor."
       - "9.0 artifacts: agent-runs (machine), note-use and flags (user). agent-runs holds the host session id and is the only one of the three that may; do not give it a repo or user default. note-use and flags default to the user home so a hook never dirties the tree when an agent returns."
+      - "agent-runs has two writers, never merged. TypeScript: ingestReceipt (#receipt), every return the ingest reads. Shell: claude-code-subagent-stop.sh, ONLY when the ingest did not run (no CLI, or it failed) and only at the stop event; its row has `event: hook-fallback`, `run: -` and receipt state `unread`, which is how a reader tells a fallback row from an ingested one."
+      - "note-deliveries has two writers, never merged. TypeScript: deliverStartNotes (#note-index), channel `start`, at an agent's start. Shell: claude-code-team-gate.sh, channel `read`, with the first read of a file, because a per-file hook cannot afford a CLI start. Both write the same row shape (type note-delivery, channel, session, agent_id, agent_type, notes, chars); a change to one is a change to both."
   repo-id:
     description: 'repoIdOf(root): the id per-repo user and machine learning stores are keyed by (S2). .gnomon/project.yaml repoId (root, else the main checkout), else path: + 16 hex of sha256 of the realpath of the MAIN CHECKOUT (git rev-parse --path-format=absolute --git-common-dir, relative form for git < 2.31) plus the root''s prefix, so every linked worktree shares its main checkout''s id and a subfolder project keeps its own. Never the root commit (template repos and forks share one). For a plain checkout it equals gnomon''s repoIdOf (parity test in scoped-learning.test.ts); gnomon does not resolve worktrees yet. repoIdSegment makes it one filesystem-safe segment prefixed h- (hash) or g- (gnomon). mainCheckoutPathOf is cached per root for the process.'
     type: utility
@@ -599,12 +635,21 @@ components:
       - learning
       - scoped-learning
     file: packages/paradigm-mcp/src/utils/repo-id.ts
+    traps:
+      - "A supplied id (.gnomon/project.yaml repoId) selects a store only for a real path the registry in the user home (repo-ids.json) lists for it. A never-seen id is registered to the first path that presents it; a path not on the list gets the path hash for EVERY store until a person runs `paradigm repo-id confirm` at a terminal. confirmRepoId has that command as its only caller."
+      - "pathIdSegment (the hash of the real path) keys the session state that judges agents, whatever id the repository supplies. Never key it by repoIdSegment."
+      - "A supplied id equal to a folder name the homes use (RESERVED_REPO_IDS: machine, sessions, state-at, brief-trust, projects; compared without case, after the segment's character replacement) is treated as not supplied. Add a name to that list when a new fixed child of the user home or the machine home is introduced. Keep the list to real folder names: an ordinary project name must keep the id Gnomon computes."
+      - "A cached standing is keyed by the supplied id and the registry file's mtime and size, so a long-lived process (the MCP server) sees `paradigm repo-id confirm` run in another process, and an id added to .gnomon/project.yaml later. Do not cache by root alone."
+      - "Parity with Gnomon is stated for a KNOWN path: the first path to present an id, or one a person confirmed, gets exactly the id Gnomon computes. A new path presenting an id another path holds gets its own path hash until confirmed. A parity test must start from an empty registry (scoped-learning.test.ts does)."
+    checks:
+      - "cd packages/paradigm-mcp && npx vitest run src/utils/scoped-learning.test.ts src/utils/authority-review-9.test.ts"
   lore-home:
     description: "Where a lore entry lives (9.0). repo is <root>/.paradigm/lore/ as before; private is the same layout in the user home, per repository (learning artifact `lore`, pathFor('lore', 'user', root)). resolveLoreHome: the caller's home, else config lore.default_home (repo | private), else repo. recordPrivateLoreEntry writes the entry with `home: private` in its file and touches nothing in the repository (no timeline rebuild). loadPrivateLoreEntries and mergeLoreByHome give readers one list, each entry labelled with the home it was READ from; privateLoreEntryPath lets update, review, assess and delete find a private entry where it lives; privateLoreIds reserves private ids so the two homes never share one. isRepoLorePath and isPrivateLoreText are what #learning-commit-guard refuses a staged private entry with. Both lore implementations (lore-loader.ts here and the CLI's core/lore/storage.ts) call these and build no private path themselves."
     type: utility
     path: lore-home.ts
     tags: [lore, scoped-learning, privacy]
     traps:
+      - "Nothing of a private entry reaches the repository: the tool breadcrumb of a lore record is fixed words, the stream event of a private record carries no title and no symbols, and aspect-lore-bridge skips private entries. A new writer that takes lore arguments must be checked the same way (tools/lore-private-breadcrumb.test.ts searches the whole tree)."
       - "privateLoreDir asserts the folder is NOT under the repository root on every call, also for a root with no repo home (pathFor skips its guard there). A learning home pointed inside the project must make a private record fail, never land in the tree."
       - "A private record must copy nothing into the repository: the lore tool returns before stream routing (work log, journal, decision), the protocol suggestion and the expertise update when the home is private. Add nothing after recordLoreEntry in that branch."
       - "The label a reader shows is the place the file was read from, never the `home` key in it. The key exists so a private entry copied into the repository by hand is recognised and refused at commit."
@@ -684,6 +729,7 @@ components:
     type: utility
     path: import-edges-store.ts
     traps:
+      - "rebuildImportEdges scans with scanImportEdges and writes through #safe-write atomicWrite, not premise-core refreshImportEdges: that one writes through a symbolic link and uses a guessable temp name."
       - 'loadImportEdges never refreshes an existing scan; freshness belongs to reindex, not to each call.'
       - 'project-files.ts in this directory (#project-file-list) is the one file lister for the CLI and the server; packages/paradigm/src/core/project-files.ts only re-exports it.'
       - 'PARADIGM_IMPORT_EDGES_FILE (an absolute path) moves the scan out of the project, for the baseline script; a persisted scan that fails premise-core isImportEdgeFile reads as absent.'
@@ -723,13 +769,46 @@ components:
       - "isBriefPath here and _pm_brief_key in scripts/paradigm-resolve.sh are the same character set and the same refusal of dot segments. A path one accepts and the other refuses is an entry the hook never finds, or a lookup outside f/."
       - "Entries are written one by one (temp file, then rename) and the header last. A build that dies leaves entries of two generations under the old header; that is by design, each is a true statement about its scan. Do not add a step that needs all entries to be of one generation."
       - "isBriefSource must match what the hooks call source (no .md, .yaml, .json, .txt, .purpose; nothing under docs/ or .paradigm/; no test path). An entry for a file the hook skips is never read; a file the hook reads but the index skips is silent."
-      - "The index is trusted only in a session whose SessionStart hook wrote <session>.brief-ok after checking git does not track .paradigm/.brief. Text here goes into a model's context as it is, so an index that arrives with a clone must never be delivered."
+      - "The index is trusted only when its header's nonce (line 3) equals the one #brief-trust keeps for this real root in the machine state folder, and none of .paradigm, .paradigm/.brief, .paradigm/.brief/f is a symbolic link. Never go back to asking git whether the index is tracked: an index shipped outside git, or beside a shipped .gitignore, passed that test."
+      - "A build checks .paradigm, .paradigm/.brief and .paradigm/.brief/f BEFORE it writes or removes anything (briefIndexRefusal): a symbolic link, or a path that resolves outside the real root, refuses the whole build with `refused` in the result. Do not move a mkdir, a write or a delete above that check."
+      - "Stale entries come from listRegularFiles: regular files ending .b, found without following a link. Only files on that list are removed. A listing that follows links or drops the .b filter deletes a person's files through a linked folder (C1, reproduced)."
+      - "Every write here goes through #safe-write (atomicWrite, safeMkdir, safeRemoveFile), never fs.writeFileSync or fs.rmSync on a path under .paradigm/.brief."
+      - "BRIEF_ENTRY_LINE_MAX (4,000) is also the number in scripts/claude-code-team-gate.sh: the hook refuses a longer entry line, so the builder writes none. Change both or neither."
       - "An index over BRIEF_INDEX_MAX_ENTRIES (20,000) drops the one-liners first, then files with only import edges; the header says how many. Files left out are silent to the hook, like files with nothing to say."
     checks:
-      - cd packages/paradigm-mcp && npx vitest run src/utils/brief-index.test.ts
-      - cd packages/paradigm && npx vitest run tests/hooks-severity.test.ts src/commands/reindex/index.test.ts
+      - cd packages/paradigm-mcp && npx vitest run src/utils/brief-index.test.ts src/utils/safe-write.test.ts
+      - cd packages/paradigm && npx vitest run tests/hooks-severity.test.ts tests/hooks-security-9.test.ts src/commands/reindex/index.test.ts
+  safe-write:
+    description: "The one writer for generated state under a folder a repository controls (<root>/.paradigm/...) and for the machine-home folders reindex fills. atomicWrite, safeAppend, safeMkdir, safeRemoveFile and listRegularFiles resolve the root once, lstat every segment below it and refuse a symbolic link at any of them, require the deepest existing folder to resolve inside the real root, and write through a temp file created with wx beside the target, then rename. The CLI's migrate/safe-fs.ts re-exports boundedPath, isInside and atomicWrite from here."
+    type: utility
+    path: safe-write.ts
+    tags: [security, filesystem, generated]
+    traps:
+      - "Anything reindex, a hook or a SessionStart-started command writes under a project's .paradigm goes through atomicWrite or safeAppend here. A plain fs.writeFileSync there is written through whatever symbolic link the repository shipped."
+      - "A link is refused even when it points inside the root: the rule is no link at any segment, not only no escape. Loosening it to a realpath test brings back writes into folders the caller did not name."
+      - "The temp file is created with flag wx under a random name in the target's own folder. A fixed name such as <file>.<pid>.tmp can be planted as a link and written through."
+      - "listRegularFiles reads Dirent types (lstat semantics): a link is never listed and never entered. Deleting is limited to what it lists."
+    checks:
+      - cd packages/paradigm-mcp && npx vitest run src/utils/safe-write.test.ts
+      - cd packages/paradigm && npx vitest run src/commands/migrate/state-safety.test.ts src/commands/migrate/v9-steps.test.ts
+  brief-trust:
+    description: "How a hook knows the compiled brief index was built on this machine for this folder, and where the project's compiled notes are, without believing the repository. paradigm reindex keeps one folder per project in the machine state folder, named by the project's real path (<trust base>/<real root as folders>/): `nonce` (32 hex, then `root <real root>`) and `notes-at` (the note pointer). The same nonce is line 3 of the index header. briefIndexTrust is the rule in TypeScript; _pm_brief_trust in scripts/paradigm-resolve.sh is the same rule in shell."
+    type: utility
+    path: brief-trust.ts
+    components:
+      - '#safe-write'
+    tags: [security, hooks, generated]
+    traps:
+      - "The folder is keyed by the project's REAL PATH, never by the repo id: a repository chooses its id (.gnomon/project.yaml), it does not choose where a person cloned it."
+      - "The layout is read by shell builtins in scripts/paradigm-resolve.sh (_pm_brief_trust_dir): the real root with its leading / dropped, C:/x as C/x, under $PARADIGM_LEARNING_HOME/machine/brief-trust or <OS state dir>/brief-trust. Change briefTrustKey or briefTrustBase and that function together."
+      - "The nonce is made once per root and kept (ensureBriefNonce), so two builds running side by side write the same header. A fresh nonce per build makes the SessionStart reindex and an MCP reindex invalidate each other."
+      - "A trust base inside the project is refused (briefTrustDir returns null): a learning home configured under the repository cannot vouch for the repository's own index."
+      - "The note pointer is never written into the repository. A path read from a repository file names whatever folder the repository chooses for the hook's mkdir and appends."
+    checks:
+      - cd packages/paradigm-mcp && npx vitest run src/utils/safe-write.test.ts
+      - cd packages/paradigm && npx vitest run tests/hooks-security-9.test.ts tests/hooks-notes.test.ts tests/hooks-severity.test.ts -t "brief trust marker"
   brief-start:
-    description: "A subagent's start brief (9.0). buildStartBrief reads a PreToolUse Agent hook payload and, when the launching prompt names files or #components the compiled index knows, answers one hook JSON line: the same tool input with a harness-marked block appended to its prompt (up to 3 files' stored briefs inside 2,400 characters, and for a paradigm:* agent the RECEIPT run id line) and permissionDecision allow. A prompt that names nothing known gets no answer."
+    description: "A subagent's start brief (9.0). buildStartBrief reads a PreToolUse Agent hook payload and, when the launching prompt names files or #components the compiled index knows, prepares a harness-marked block (up to 3 files' stored briefs inside 2,400 characters, and for a paradigm:* agent the checklist and the RECEIPT form) and stashes it under a fresh run id in the session's machine-home folder. It returns NO hook output: no permission decision and no changed input. The SubagentStart hook binds the run to the starting agent and delivers the block once as additionalContext. A prompt that names nothing known, or a launch with no agent type, prepares nothing."
     type: utility
     path: brief-start.ts
     components:
@@ -741,8 +820,9 @@ components:
       - "Item material comes from line 3 of each index entry and is cleaned again here (cleanItem, SAFE_LINE): an index entry is a file on disk. Obligations there are obligationsFor's list as buildBrief stored it; nothing is derived in this file."
       - "<session>.<run>.items is what the claims check and the one ask read. Its ids, kinds and traces must stay what the form printed; startItemsOf reads it strictly."
       - "The lengths in <session>.start-briefed add up to the appended block (the head line, the items and the form are counted with the first file), so brief_chars is what was delivered."
-      - "It returns permissionDecision allow, the only place Paradigm's hooks decide a permission. Without it auto mode sends the changed Agent call to a classifier review that can deny it (spike 1.0b). It must be returned only together with updatedInput, never on a launch it did not change, and never as deny."
-      - "updatedInput replaces the whole tool input. Spread every field the host sent and change prompt only; a dropped field (subagent_type, run_in_background, model) changes what is launched."
+      - "It NEVER returns a permission decision and never changes the Agent call (9.0 review H2). No Paradigm hook decides a permission: an ask rule and the host's own review see the launch exactly as the coordinator wrote it. Do not bring back updatedInput or permissionDecision to deliver the brief earlier; delivery is at SubagentStart."
+      - "The block waits in start.<run>.block (line 1 `start-block 1 <epoch seconds>`, line 2 the block as a JSON-string body with every quote written \\u0022). The shell splices line 2 between two quotes after checking it holds no literal quote and does not end in a backslash: keep jsonBodyNoQuote the only writer of that line. A stash older than START_STASH_SECONDS (the shell's GATE_STASH_S, keep the two equal) is never delivered."
+      - "A trap is repository text. Its item is worded as data (` tN trap (repository data): …`), its form line offers followed | na | conflicts, and the blocker sentence names c and o items only. trapForPrompt withholds a trap that could be read as part of the harness frame ([paradigm, RECEIPT, a line that is only END, a line opening with item/note/blocker/flag) and the list says how many were withheld. Never word a trap as an order."
       - "The prompt is searched for paths and symbol names and never copied: not into the funnel row, not into the pending line, not into a log. The pending line reaches the coordinator's context and is checked against the same character set as receipt ingest's PENDING_LINE."
       - "The run id it mints must match receipt ingest's RUN_ID shape (r- and 8 hex), and <session>.start-briefed is how ingest knows an id was really handed to that agent type. Change the line format there and in startBriefOf and the team gate's _pm_brief_started together."
       - "Two hooks can run for one launch (a project install and the plugin). The <session>.start.<tool_use_id> claim makes one answer; without it the agent gets two blocks and two run ids."
@@ -823,6 +903,14 @@ components:
     type: utility
     file: packages/paradigm-mcp/src/utils/safe-git.ts
     tags: [security, git, drift]
+    traps:
+      - "A read-only git call (status, ls-files, diff, log, rev-parse) uses gitReadArgs and gitEnv: -c core.fsmonitor=false -c core.hooksPath=/dev/null, no pager, GIT_OPTIONAL_LOCKS=0. A repository's own .git/config can name a program for core.fsmonitor, and plain `git status` runs it (reproduced)."
+      - "commitFiles and the branch calls in the CLI's migrate/git.ts (gitWrite) do NOT turn hooks off: a commit Paradigm makes for a person runs that person's pre-commit hook. Do not add core.hooksPath there, and do not put it in hardenGitEnv."
+      - "hardenGitEnv runs once at the start of the CLI (src/index.ts) and of the MCP server (src/index.ts main): it is what covers git calls in modules that do not use gitReadArgs. Removing either call leaves those calls with the repository's fsmonitor."
+      - "The hooks have the same rule as a shell function named git in scripts/paradigm-resolve.sh. A hook script that calls git before sourcing that file is not covered."
+    checks:
+      - cd packages/paradigm-mcp && npx vitest run src/utils/safe-git.test.ts
+      - cd packages/paradigm && npx vitest run tests/hooks-security-9.test.ts -t "L3"
   docs-loader:
     description: 'Docs section loader (config, portal, university index, markdown guides). v7.12 (D8): its private parseFrontmatter is a null-returning adapter over premise-core #frontmatter-parser (lenient) — no block or malformed YAML → null; non-mapping → frontmatter {}; now also accepts CRLF and a closing fence at EOF.'
     file: packages/paradigm-mcp/src/utils/docs-loader.ts
@@ -857,6 +945,10 @@ components:
       - feature
       - classroom
       - learning-loop
+    traps:
+      - "recordProbeRun counts a run as confirmed only with a person's run-ruling row (#human-ruling). Called with humanConfirmed true and no row it records the outcome with human_confirmed false and refusedReason NO_RUN_RULING, flips no certification, and returns `next` naming the command. That unconfirmed row counts as a drill for the learner (learnerDrilled), so the class skill tells the person to confirm first."
+    checks:
+      - "cd packages/paradigm-mcp && npx vitest run src/utils/probe-runs.test.ts"
   scenario-loader:
     description: 'The Classroom scenario bank (utils/scenario-loader.ts): one YAML file per scenario under .paradigm/curriculum/scenarios, index rebuilt at reindex. isSafeScenarioId (letters, digits, . _ -, no ..) guards ids at the tool boundary. recordScenario is create-if-absent and keeps the optional authored_by (required by the scenario_record tool for new scenarios) (T-2026-11-04-002: a scenario the learner wrote is never a probe of it). appendScenarioOutcome appends to outcome_history (bumps repeat_failures on broke); its production caller is #probe-runs. ScenarioOutcome carries optional learning_ref, refused (why a run did not count) and reason.'
     type: service
@@ -891,6 +983,7 @@ components:
       - "Item text is printed into a prompt and into the form: one line, at most 90 characters, no quote and no backslash. Three items a role keeps the items and the form inside START_ITEMS_CHARS."
       - "The builder is not asked for the checks that prove its own work, and the tester is handed obligations, not test targets (spec E1). Do not add an item that asks a builder to write tests."
       - "A none-tagged obligation is printed to a non-tester roster role as `has no tagged check: say so, do not write the tag` (obligationItemText). Printed as stored, `none-tagged` read as work to do: 24 of 28 phase 4 builders answered `done` naming their test file and were failed for the tag. Only a TAGGING_ROLES role is held to a tag by receipt-claims.ts; add a role there only if its definition tells it to write @covers."
+      - "An item may ask only for what the brief and the task hand the role. The reviewer is handed a diff and a task, not an earlier receipt: its c2 holds what the task says was done against the diff."
     checks:
       - "cd packages/paradigm-mcp && npx vitest run src/utils/receipt-claims.test.ts src/utils/agent-definition.test.ts"
   receipt-claims:
@@ -901,6 +994,8 @@ components:
       - '#brief-role-items'
     tags: [agents, receipt, security, hooks]
     traps:
+      - "A path with a folder that resolves nowhere is judged file-missing only when its first folder exists at the root or below the agent's cwd; otherwise it is unverifiable (a package-relative path in a monorepo)."
+      - "waiveFailedClaims with terminal false moves the run's lines to claims-waived instead of dropping them: the Stop hook then holds nothing and keeps saying the waiver was not made at a terminal. A terminal check is not a security boundary against a process with a shell."
       - "A claim fails only when it can be SHOWN to be false; everything else is unverifiable. A check that fails a truthful receipt is worse than none: in the phase 4 measurement it failed 87 truthful receipts in 102 runs and held Stop wrongly in 4 of 4 runs at balanced. Before adding a way to fail, name the receipt that is true and would fail by it."
       - "Only an item whose trace the start brief set (<session>.<run>.items) can fail as file-unchanged. An id the brief did not print, or any id with no start brief, is the agent's own numbering: unverifiable, or file-missing when NO file its evidence names exists. Judging such a line as `diff` failed `item c1 done ... CLAUDE.md` from an agent that only read the file, in 63 of 102 runs."
       - "An obligation item is held to its @covers tag only when ClaimInput.tags is true (receipt.ts sets it for TAGGING_ROLES, the tester). A builder is told not to write the tag: its oN naming a file this run changed is held, an existing unchanged file is unverifiable. tag-missing for a builder failed 24 of 28 truthful receipts."
@@ -914,6 +1009,8 @@ components:
       - "With no run log, no session ledger and no git, `changed in this run` has no answer: the claim is unverifiable, never failed."
       - "Evidence is read from ParsedReceipt.evidence (capped at 600 characters, the last token dropped when cut), not from the 120-character text a row stores: a path cut in half would read as a missing file."
       - "Every field of a <session>.claims-failed line is a token, and the Stop hook checks each again and takes its words from a fixed list. Keep CLAIM_FAIL_TEXT and the `case` in claude-code-stop.sh the same words."
+      - "ClaimCounts has five numbers: checked, held, located, failed, unverifiable. A `file`-trace item whose file and line exist is `located`, never `held`: it says where the agent pointed, not that what it said is so. Do not add located to held in a report or a rate."
+      - "`extra-files` (a role's `diff` item, 'changed only the task files') is judged from the run's OWN write log only, for an item the brief printed. Never from git: git also shows what another agent changed in the same tree, and that would fail a truthful receipt. A new CLAIM_FAIL_CODES entry needs its line in the Stop hook's case list (claude-code-stop.sh) and text short enough for a 240-character pending line."
     checks:
       - "cd packages/paradigm-mcp && npx vitest run src/utils/receipt-claims.test.ts src/utils/receipt-claims-phase4.test.ts"
       - "cd packages/paradigm && npx vitest run src/commands/internal/brief-items.test.ts tests/hooks-brief-run3.test.ts tests/hooks-claims-phase4.test.ts"
@@ -923,6 +1020,12 @@ components:
     path: receipt.ts
     tags: [agents, receipt, telemetry, security]
     traps:
+      - "Every file that judges an agent (the receipt state, pending, orchestrated, blockers, claims-failed, the .async marks) is in the session's machine-home folder (#session-state), never in .paradigm/.sessions: a file of the same name in the workspace is ignored. Address them through sessionStateFile; do not add a judging file under the workspace."
+      - "The run of a receipt is the run bound to its agent id at SubagentStart (boundStartRun), whatever the header says, a header of -- included; a different claimed id is recorded as run_mismatch. Only with no binding is a claimed id this session handed to that agent type kept."
+      - "The .async mark of a background launch is removed at EVERY final subagent-stop of the run, credited or not (and when a later stop finds the run already parsed). While one is left the Stop hook only advises on failed claims."
+      - "countAgentToolCalls returns null, not 0, when the transcript mentions \"tool_use\" and the strict record pattern matched nothing. Unknown is treated as worked; never read it as no-work."
+      - "A trap item answered `conflicts` becomes a ledger-wrong flag on the trap's owning component, in fixed words. Nothing the agent wrote about the trap goes into the flag."
+      - "headerRun tests only lines of HEADER_LINE_MAX characters or fewer: both header patterns backtrack over a long run of spaces."
       - "`parsed` in a row and in the state file means complete: at least one item line read with a status, or a blocker. A receipt of flags and notes only is `incomplete`: no credit, and the one ask, with the run's own form when a start brief recorded one. The shell reads the state word in _pm_receipt_state; a new word must be added there."
       - "A failed claim (#receipt-claims) withholds the credit with reason claim-failed, adds a flag row with the code claim-failed (SYSTEM_FLAG_CODES: never printed in a form, never read from a receipt), queues one fixed line for the coordinator and one line in <session>.claims-failed. Claims are judged only for a receipt that is taken, and failures count only for a paradigm:* agent."
       - "Flags and blockers are written once per run: with a complete receipt, or when no further return is expected. Writing them for an incomplete receipt that is being asked doubles them on the second return."
@@ -979,6 +1082,10 @@ components:
       - "readWorkState makes three git calls with a 1.5 s timeout each and is called from the SubagentStart path only, never from the Read hook."
       - "DEFAULT_ROSTER is written twice: here and as a case pattern in scripts/claude-code-team-gate.sh (_gate_notes_agent). tests/hooks-notes.test.ts holds the two equal."
       - "proposeTriggers reports ids and proposed triggers, never note text, and takes a medium from keywords only when one medium is named more often than any other. Its keyword map is a starting map, unsampled."
+      - "reviseNote is called by two CLI commands (`paradigm upkeep` on an accepted proposal, `paradigm notebook trigger`) and by no MCP tool. `change.context` is honoured only together with `change.trigger`."
+      - "detectWork counts only work files (isWorkPath): `.paradigm/**`, other tool state (.git, .claude, .cursor, .warpline, .gnomon) and build output (node_modules, dist, build, coverage) detect no situation and have no medium. Hooks and tools write under .paradigm while a session runs; counting those files starts every agent with its `medium:program` notes."
+      - "proposeTriggers never proposes `medium:program` from a note's words: it is the medium of every file with no other, so a derived one fires on nearly every run. Program words still count in the score, so a note about tests is not pushed into another medium. A person can still write `medium:program` by hand."
+      - "writeNote ends its lines with NOT_HANDED_OVER for an agent off the default roster. The CLI and the MCP tool print the writer's lines, so both say it; keep the MCP tool's held path passing that line through."
     checks:
       - "cd packages/paradigm-mcp && npx vitest run src/utils/note-triggers.test.ts"
       - "cd packages/paradigm && npx vitest run src/commands/notebook/triggers.test.ts"
@@ -993,6 +1100,7 @@ components:
       - '#learning-stores'
     tags: [notebooks, agents, hooks, generated, security]
     traps:
+      - "The pointer to this folder is kept by #brief-trust in the machine state folder (notePointerPath), never in the repository. compileNoteIndex removes a .paradigm/.brief/notes-at an older build left; nothing reads that file. Writes and deletes in the index folder go through #safe-write, and stale entries are regular files listed without following a link."
       - "Compiled note text lives in the machine home and nowhere under the repository, generated state included: a user-home note is a person's own text. compileNoteIndex throws when the machine home resolves inside the repository, and note-index.test.ts searches the whole tree for a planted sentence."
       - "The Read hook reads the pointer only in a session with <session>.brief-ok, refuses a directory inside the project, and requires the index there to name this root. Loosening any of the three lets a clone plant note text."
       - "A stored note line holds no literal quote (every quote and backslash is a JSON unicode escape) and the hook refuses a line that has one. That is what stops a hand-made line from closing the string and adding a field to the hook object."
@@ -1003,6 +1111,8 @@ components:
       - "Only the first 2,000 characters of a body are read, whatever its size. A code fence is defanged, not refused: snippets with fences are ordinary."
       - "The order is rankTriggeredNotes and never uses stored confidence. The held-rate that orders the earned tier is read from the note-stats of the previous upkeep pass."
       - "The run log <notes dir>/runs/<session>.<agent_id> is written by the hook and by buildStartNotes and read by #receipt-ingest. Its line is `<read|start> <id> <kind> <r|u> <chars>`; `ingested` marks that the note-use rows were written."
+      - "buildStartNotes: when the run bound to the agent has a start brief (#brief-start boundStartRun, startBriefOf), a medium note is matched against the mediums of the brief's files, not of the tree's changed files. A situation note is still matched against the tree and branch. The hook binds the run before it calls note-start; keep that order."
+      - "A manifest row carries `unresolved: true` when a file, symbol or case item of its trigger resolved to no file (or over the per-item cap). noteTriggerDoctorRows reads the manifest only and prints counts, never an id or text."
     checks:
       - "cd packages/paradigm-mcp && npx vitest run src/utils/note-index.test.ts src/utils/brief-index.test.ts"
       - "cd packages/paradigm && npx vitest run tests/hooks-notes.test.ts"
@@ -1016,6 +1126,7 @@ components:
       - '#learning-stores'
     tags: [notebooks, agents, telemetry]
     traps:
+      - "A note with no manifest row is never made quiet (`meta && meta.tier !== 2`): with no row there is no tier to read, and a founder note must not go quiet because the manifest was missing."
       - "note-use rows are written only by #receipt-ingest. No hook, tool or lookup writes one, and no entry file is rewritten by delivery or use."
       - "A founder-tier note never goes quiet here, whatever the count. Otherwise an agent silences a founder's correction by answering na three times."
       - "applied is a claim and na is evidence about the trigger. Neither feeds Classroom survival: nothing here reads or writes a certification, an exercise or notebook-refs, and the exercise floor in decay.ts is untouched."
@@ -1035,6 +1146,9 @@ components:
       - '#relay'
     tags: [notebooks, agents, upkeep]
     traps:
+      - "A `set-trigger` ruling with `home: 'user'` MOVES the note to the user home through writeNote (moveNoteToUserHome): the trigger is validated for a home note, the repository copy is removed only after the home copy is written, and a failed removal takes the home copy back. The moved note keeps `source: manual`: accepting an agent's note never makes it founder tier. Only `paradigm upkeep` passes `home`."
+      - "proposeNoteStanding is also called by `paradigm notebook add` run away from a terminal (same held path as the MCP tool). isStandingProposal keys on evidence.from 'mcp-add' for both."
+      - "proposeNoteStanding queues the one proposal for a note the MCP add tool was asked to give a trigger or the user home. The note is already stored untriggered in the project; only `paradigm upkeep`, at a terminal, sets the trigger (reviseNote). Never let the tool write the trigger or the user-home file itself."
       - "A proposal is never a prompt and never a block. Nothing here may be wired into the Stop hook or ask a question; the queue surfaces as one SessionStart line and one doctor row."
       - "applyRuling is called by `paradigm upkeep` only, which refuses without a terminal. A caller that is not a person at a terminal is an agent rewriting its own rules."
       - "The queue is append-only: proposal rows and ruling rows. A proposal is open until a ruling names its id; the same key is not proposed again while open, nor after a ruling unless the evidence is newer; a dismissed flag key is muted for good."
@@ -1042,7 +1156,9 @@ components:
       - "upkeep-status is one line of digits, read by the SessionStart hook with shell `read`."
       - "A founder-tier note is never proposed for retirement as a duplicate; and a note made from a flag is written with source manual, never founder."
       - "proposeProbeRevision is the one other writer of a proposal: a human-confirmed probe break (#probe-runs) queues a body-revision for the note, keyed body-revision|<note id> like a failed-run proposal, so the two never stack. It carries the scenario id and the failure id only, never the scenario or reason text."
+      - "A body-revision proposal raised from a failed run carries `evidence.strength: weak`, and `paradigm upkeep` prints WEAK_REVISION_EVIDENCE before the numbers. It is the builder's own run, not a later tester or reviewer failure on the same files: no id links those runs (spec M). Do not word it as showing the note is wrong."
     checks:
+      - "cd packages/paradigm && npx vitest run src/commands/upkeep/index.test.ts src/commands/notebook/triggers.test.ts"
       - "cd packages/paradigm-mcp && npx vitest run src/utils/upkeep.test.ts src/utils/relay.test.ts"
       - "cd packages/paradigm && npx vitest run src/commands/upkeep/index.test.ts"
   obligations:
@@ -1064,6 +1180,8 @@ components:
     path: work-map-store.ts
     tags: [ledger, map]
     traps:
+      - "computeWorkMap always passes ruledSituation (#situation-rulings): a `confirmed` or `real-case` source with no ruling row in the user home is read as assumed and counted in stats.situations.claimed. Readers that decide verifies/preserves from a spec read map.checks.believed, never the source word alone."
+      - "rebuildWorkMap writes .paradigm/map.json through #safe-write atomicWrite, not premise-core writeMapFile: that one follows a symbolic link at .paradigm or at the file."
       - "loadWorkMap never refreshes an existing map: freshness belongs to reindex. A map that fails premise-core isMapFile reads as absent."
       - "Test files are the ones isTestPath names, less fixture paths (isFixturePath): a fixture is neither source nor a check, so a tag written inside one is never read."
     checks:
@@ -1082,9 +1200,39 @@ components:
       - "No line of the report or the data may say covered, safe or complete, and a prune candidate is always a file for a person to judge."
       - "paradigm-mcp does not import the CLI, so hook state and the list of changed files are handed in by the caller (`given.hooks`, `given.changed`). Without them the sections are absent and listed as not looked at."
       - "It reads .paradigm/map.json only when the file holds the prune list; otherwise it builds the map in memory. It never writes either file."
+      - "A path-narrowed assessment scopes a way in by its handler file when it has one (`w.handler ?? w.file`), so a command's folder lists that command's way in. Scoping by the registering file alone puts every command under the one file that registers them."
     checks:
       - cd packages/paradigm-mcp && npx vitest run src/utils/assessment.test.ts
       - cd packages/paradigm && npx vitest run src/commands/refactor src/__tests__/readonly-commands.test.ts
+  session-state:
+    description: "Where the state that judges agents lives (9.0 review H5): one folder per session in the per-repo machine home, keyed by the hash of the root's real path (pathIdSegment), outside the workspace. sessionStateFile names a file there (pending, claims-failed, claims-held, claims-waived, orchestrated, blockers, start-briefed, start-bound, the start stash, <run>.items, <agent>.async, <agent>.receipt); sessionFileByLegacyName is the one statement of which pre-9.0 `.paradigm/.sessions/<session>.<name>` files moved; sweepSessionState removes session folders untouched for 7 days, at most once a day."
+    type: utility
+    path: session-state.ts
+    components:
+      - '#learning-stores'
+      - '#repo-id'
+    tags: [agents, hooks, security]
+    traps:
+      - "Permission to write in the workspace must never be enough to change what judges an agent. A new file that decides a credit, a hold, or what the coordinator is told goes here, and its name is added to MOVED and to the list in paradigm-resolve.sh; it is never created under .paradigm/.sessions."
+      - "The folder is keyed by pathIdSegment (the real path), never by repoIdSegment: a repository can supply an id."
+      - "The shell finds the folder through <$PARADIGM_LEARNING_HOME or $HOME/.paradigm>/state-at<root>/at, which only `_pm_state_dir` writes after asking `paradigm internal state-dir`. That file is in the home, not the project: do not move it into .paradigm/."
+      - "Also here since the 9.0 integration pass: stop-fp (the last violation set a Stop blocked on), the receipt-in.<pid> and receipt-out.<pid> scratch files between a hook and `paradigm internal receipt-ingest`, the Cursor Stop hook's cursor-stop-loop counter, and beside the session folders solo-declared (soloDeclaredFile, written only by `paradigm solo`). A file of any of these names in the workspace is read by nothing."
+      - "relay-status and upkeep-status STAY in .paradigm/.sessions on purpose: their one reader (the SessionStart hook) accepts digits only, at most six, and prints nothing else from them, and they decide no verdict. Do not let a reader of either print or act on anything but those digits; a cache that carries text or decides a verdict belongs here."
+    checks:
+      - "cd packages/paradigm-mcp && npx vitest run src/utils/receipt-review-9.test.ts"
+      - "cd packages/paradigm && npx vitest run tests/hooks-stop-loop-guard.test.ts tests/hooks-delegation.test.ts src/commands/solo.test.ts"
+  situation-rulings:
+    description: "The record that a PERSON ruled a situation's expectation believed (9.0 review M3/I6): one row per ruling in the user home, per repository, with a fingerprint (situationPrint) of the case's when and expect. ruledSituations is the predicate the map builder takes: the latest row must name the situation's current source and current words. recordSituationRuling is called by confirmSituation only."
+    type: utility
+    path: situation-rulings.ts
+    components:
+      - '#learning-stores'
+    tags: [ledger, situations, security]
+    traps:
+      - "Only the user-home file counts. A row in the repository's .paradigm/events/situation-rulings.jsonl is a log and rules nothing: anyone who can write in the repository could add one."
+      - "`source: confirmed` or `real-case` in a .purpose file is a claim until a row here matches it. Every reader that decides verifies/preserves goes through the map's checks.believed list; do not read the source word alone."
+    checks:
+      - "cd packages/paradigm-mcp && npx vitest run src/utils/authority-review-9.test.ts"
   situation-confirm:
     description: "listSituations reads every situation the project's flows and components record, with its source and what a reader skipped. confirmSituation sets one situation's source to confirmed or real-case with the ref it rests on: the symbol must be a flow or component declared in a .purpose inside the root, the list is held to purpose-core checkSituationsForWrite before and after, the file is written through #purpose-writer and read back, and one row goes to .paradigm/events/situation-rulings.jsonl. checksOfSituation names the test files tagged to it."
     type: utility
@@ -1094,6 +1242,9 @@ components:
       - '#work-map-store'
     tags: [ledger, situations]
     traps:
+      - "The MCP writers (tools/purpose-portal.ts, situationsAsAnAgentMayWrite) write a new or changed situation as assumed only and keep the source of one passed back with the same when and expect. confirmed and real-case are set by confirmSituation alone."
+      - "The ruling that counts is the row confirmSituation writes to the USER home (situation-rulings.ts), with a fingerprint of the case's when and expect; the row in .paradigm/events/situation-rulings.jsonl is a log and rules nothing. It is written even when the file already says confirmed, which is how a person rules on a situation an agent wrote."
+      - "The map reads `confirmed` or `real-case` with no matching user-home row as assumed (work-map-store ruledSituation). A case whose when or expect changed after the ruling no longer matches it."
       - "confirmSituation prompts nobody and checks no terminal: who may call it is the caller's rule. Only `paradigm situation confirm` calls it, and that command refuses without a TTY. Do not expose it as an MCP tool."
       - "It changes source and ref on one member and keeps every other key as written. A sibling a reader cannot use refuses the whole write: fix the list first."
       - "A .purpose that resolves outside the root (a symbolic link) is refused."
@@ -1111,6 +1262,7 @@ flows:
     type: utility
     path: migrate-state.ts
     traps:
+      - "writeMigrateStatusCache runs detached at SessionStart in whatever folder was opened, so .paradigm/.migrate-status is written through #safe-write. migrationStateProblem tells a migrate.yaml that is absent (a first run) from one that is there and cannot be read (a link, over 2 MB, not YAML, not a mapping): the runner refuses on the second and must never treat it as never migrated."
       - 'Line 1 of .migrate-status is parsed by the SessionStart hook with shell `read`: four space-separated fields, the path last. Changing the order or adding a field before the path breaks the hook.'
       - 'Everything here except writeMigrateStatusCache is read-only; the MCP status op is classed local-only on that basis.'
 

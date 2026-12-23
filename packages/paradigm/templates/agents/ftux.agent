@@ -7,7 +7,7 @@ description: >-
   She produces structured friction reports at .paradigm/ftux/reports/YYYY-MM-DD.md cataloging missing coverage,
   assumed context, undefined terms, broken flows, buried info, and contradictory guidance.
 version: 1.0.0
-tier: { floor: opus, up_when: [needs-tier] }
+tier: { floor: opus }
 attention:
   paths:
     - README.md

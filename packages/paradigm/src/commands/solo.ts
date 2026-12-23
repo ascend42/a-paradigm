@@ -13,7 +13,8 @@
 
 import * as fs from 'fs';
 import * as path from 'path';
-import { out, success, error, dim } from '../utils/cli-output.js';
+import { out, success, error, dim, warn } from '../utils/cli-output.js';
+import { soloDeclaredFile } from '../../../paradigm-mcp/src/utils/session-state.js';
 import { appendTeamFunnelEvent, SOLO_REASONS, SoloReason } from '../core/team-funnel.js';
 
 export function soloDeclare(reason: string, noteParts: string[] = []): void {
@@ -38,14 +39,24 @@ export function soloDeclare(reason: string, noteParts: string[] = []): void {
 
   const note = noteParts.join(' ').trim() || undefined;
 
-  // Session marker — read by the team gate (first source edit) and stop-hook Check 13.
-  // Cleared by the stop hook on session pass.
-  const marker = path.join(rootDir, '.paradigm', '.solo-declared');
-  fs.writeFileSync(
-    marker,
-    JSON.stringify({ timestamp: new Date().toISOString(), reason, ...(note ? { note } : {}) }) + '\n',
-    'utf8',
-  );
+  // The mark the team gate (first source edit) and stop-hook Check 13 read; it expires by age.
+  // In the machine home beside the session folders (#session-state), never in the workspace:
+  // a file an agent drops at .paradigm/.solo-declared satisfies nothing, so a solo
+  // declaration always comes with the team-funnel row written below.
+  let marked = false;
+  try {
+    const marker = soloDeclaredFile(rootDir);
+    fs.mkdirSync(path.dirname(marker), { recursive: true, mode: 0o700 });
+    fs.rmSync(marker, { force: true });
+    fs.writeFileSync(
+      marker,
+      JSON.stringify({ timestamp: new Date().toISOString(), reason, ...(note ? { note } : {}) }) + '\n',
+      { encoding: 'utf8', mode: 0o600, flag: 'wx' },
+    );
+    marked = true;
+  } catch {
+    /* said below */
+  }
 
   // Durable telemetry — Loid calibrates the gates from the reason distribution.
   appendTeamFunnelEvent(rootDir, {
@@ -55,6 +66,12 @@ export function soloDeclare(reason: string, noteParts: string[] = []): void {
     ...(note ? { note } : {}),
   });
 
+  if (!marked) {
+    warn(`Solo declared (${reason}) and recorded, but the mark the hooks read could not be written to the machine home, so the orchestration gates are not satisfied.`);
+    dim('Check that your home directory is writable (or set PARADIGM_LEARNING_HOME).');
+    process.exitCode = 1;
+    return;
+  }
   success(`Solo session declared (${reason}${note ? `: ${note}` : ''}).`);
   dim('Orchestration gates are satisfied for this work window (expires after ~4h; PARADIGM_GATE_TTL_HOURS to adjust).');
   dim('Recorded to team-funnel telemetry.');

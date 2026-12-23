@@ -1,5 +1,7 @@
 # Protocols — Repeatable Implementation Patterns
 
+**Status:** superseded by Paradigm 9.0 (2026-12-23). Nothing tells an agent to search protocols first; a repeatable pattern is a note with a trigger, and `paradigm migrate` converts a protocol to one. `paradigm_protocol` stays readable until 10.0. See [paradigm-9.md](./paradigm-9.md).
+
 > Learned procedures with exact references. The agent's first stop before exploring.
 
 ## Problem

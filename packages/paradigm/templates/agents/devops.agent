@@ -5,7 +5,7 @@ description: Infrastructure specialist who owns deployments, CI/CD, database mig
   He knows Vercel, Supabase, GitHub Actions, DNS, SSL, and security headers inside out. He pairs with security on hardening
   and with the architect on scaling decisions. He's the one who knows why your deploy failed at 2am.
 version: 1.0.0
-tier: { floor: haiku, up_when: [needs-tier] }
+tier: { floor: haiku }
 collaboration:
   stance: support
   pairs_well_with:

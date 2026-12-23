@@ -112,30 +112,6 @@ export function appendSessionWorkEntry(rootDir: string, entry: SessionWorkEntry)
   }
 }
 
-// ── Read ─────────────────────────────────────────────────────────────
-
-/**
- * Read all entries from the current session log.
- */
-export function readSessionWorkLog(rootDir: string): SessionWorkEntry[] {
-  try {
-    const filePath = path.join(breadcrumbBase(rootDir), SESSION_LOG_FILE);
-    if (!fs.existsSync(filePath)) return [];
-
-    return fs.readFileSync(filePath, 'utf8')
-      .trim()
-      .split('\n')
-      .filter(line => line.trim())
-      .map(line => {
-        try { return JSON.parse(line) as SessionWorkEntry; }
-        catch { return null; }
-      })
-      .filter((e): e is SessionWorkEntry => e !== null);
-  } catch {
-    return [];
-  }
-}
-
 // ── Clear ────────────────────────────────────────────────────────────
 
 /**

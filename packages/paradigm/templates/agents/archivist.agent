@@ -6,7 +6,7 @@ description: >-
   Different from documentor (Paradigm files) — Index maintains docs that humans read. He notices when code changes make
   docs stale.
 version: 1.0.0
-tier: { floor: haiku, up_when: [needs-tier] }
+tier: { floor: haiku }
 collaboration:
   stance: support
   pairs_well_with:

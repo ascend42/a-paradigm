@@ -17,8 +17,9 @@ and that writer refuses a trigger that matches nothing.
 
 From the user's words, find:
 
-- **Agent**: which roster agent learns it (builder, tester, reviewer, security,
-  designer, architect, or a bench agent the project activated).
+- **Agent**: which agent learns it. Only the six of the default roster (builder,
+  tester, reviewer, security, designer, architect) are handed notes in 9.0. A note
+  for any other agent is written and found by search, and is not handed over: say so.
 - **Instruction**: what it should do.
 
 If either is missing, ask. Check the agent exists with
@@ -70,16 +71,22 @@ paradigm_notebook({op:'add',
 ```
 
 `scope: "global"` is the user home; `project` is the repo. Keep the `human-taught`
-tag: a person's own notes are delivered first and never go quiet on their own.
+tag. A note you write this way ranks like any other written note, and it goes quiet
+like one if agents keep answering `na`. You cannot write a person's own note: no tool
+you have can.
 
-The same writer from a terminal:
+**A person's own note** is delivered first and never goes quiet on its own. Only the
+person can write one, from a terminal. When the instruction is the person's own
+standing correction, give them this to run:
 
 ```bash
-paradigm notebook add <agent-id> --trigger "file:src/api/**/*.ts" \
-  --context "<one line>" --snippet "<what to do>" --tag human-taught
+paradigm notebook add <agent-id> --mine --trigger "file:src/api/**/*.ts" \
+  --context "<one line>" --snippet "<what to do>"
 ```
 
-Add `--global` for the user home.
+`--mine` needs a terminal and writes to the user home only. The same writer without
+`--mine` writes an ordinary note (add `--global` for the user home, `--tag
+human-taught` to mark it taught).
 
 ## Step 5: Read the answer
 
@@ -102,6 +109,10 @@ Taught: <agent-id>
 Say when the note will be handed over: at the agent's start for a medium or situation
 trigger, with its first read of a matching file for a file or symbol trigger. To see
 it: `paradigm brief <file> --agent <agent-id>`.
+
+A note that already exists and has no trigger gets one with
+`paradigm notebook trigger <agent-id> <note-id> --trigger <kind:value>` (add
+`--context "<one line>"` when its context is too long for a triggered note).
 
 For a note already in the repo notebooks, `paradigm teach --home repo` confirms it
 stays in the repo and `paradigm teach --home user` moves it to the user home. In a

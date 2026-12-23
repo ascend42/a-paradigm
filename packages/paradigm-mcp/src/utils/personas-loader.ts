@@ -27,6 +27,7 @@ import type {
   StepAssertionResult,
   SentinelAssertionResult,
 } from '../types/personas.js';
+import { atomicWrite } from './safe-write.js';
 
 const PERSONAS_ROOT = '.paradigm/personas';
 const INDEX_FILE = 'index.yaml';
@@ -602,10 +603,8 @@ export async function rebuildPersonaIndex(rootDir: string): Promise<PersonaIndex
     uncovered_routes: uncoveredRoutes,
   };
 
-  fs.writeFileSync(
-    path.join(personasDir, INDEX_FILE),
-    yaml.dump(index, { indent: 2, lineWidth: 120, noRefs: true, sortKeys: false }),
-  );
+  // Rebuilt by reindex in whatever folder was opened: never through a symbolic link (#safe-write).
+  atomicWrite(rootDir, `${PERSONAS_ROOT}/${INDEX_FILE}`, yaml.dump(index, { indent: 2, lineWidth: 120, noRefs: true, sortKeys: false }));
   return index;
 }
 

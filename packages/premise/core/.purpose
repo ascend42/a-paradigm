@@ -223,6 +223,7 @@ states:
       - "Whether a check verifies or preserves is derived from the situation's source at build time. Nothing an agent writes sets it."
       - "A flow's derived ways in (reached through its steps) are listed and are not obligations; only its recorded ways_in are, so a flow through a CLI component does not inherit hundreds of entries."
       - "A persisted map that names a path outside the root, or is a symbolic link, is refused whole by readMapFile."
+      - "A derived way in is attached to ONE component: owners[file].symbol of the handler file (else of the registering file), through ownerOf. Never attach it to every name in componentsOf: eleven components that list one command file made cli:doctor eleven obligations."
     checks:
       - cd packages/premise/core && npx vitest run src/work-map.test.ts
   ways-in:

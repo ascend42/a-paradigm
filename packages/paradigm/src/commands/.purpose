@@ -1,11 +1,21 @@
 version: 2.0.0
 description: CLI command implementations for the paradigm binary
 components:
+  repo-id-command:
+    description: "paradigm repo-id [confirm] [--json] (repo-id.ts): shows the id this project's private and learning stores are keyed by and where it came from; `confirm` records, in the registry in the user home, that this folder may use the id .gnomon/project.yaml supplies when other folders already use it (9.0 review H4). confirm runs only at a terminal and asks for the id to be typed."
+    type: command
+    path: repo-id.ts
+    tags: [scoped-learning, security]
+    traps:
+      - "confirm is a person's ruling: it refuses away from a terminal and is the only caller of confirmRepoId. Do not add a flag that skips the typed id, and do not expose it as an MCP tool. A terminal check is not a security boundary against a process with a shell; the registry entry records `via: confirmed`."
+    checks:
+      - "cd packages/paradigm && npx vitest run tests/authority-commands-9.test.ts"
   classroom-rule-command:
     description: "paradigm classroom rule <agent> <journalIds...> [--allow-refined] [--term <name>] (classroom-rule.ts): the only writer of the human ruling paradigm_classroom op promote needs (#human-ruling). It runs only when stdin and stdout are terminals, prints each journal entry, asks once for a typed y, then records one ruling per entry. No flag skips the question."
     type: command
     path: classroom-rule.ts
     traps:
+      - "classroom-rule.ts holds both terminal rulings of a class term: `rule` (promote) and `confirm-run` (a scenario run's result). Both check for a terminal before anything else, ask one typed question, and have no flag that answers it. `--allow-refined` needs `--refined <text>` and exactly one id, and prints that text before the question."
       - 'Do not add a --yes flag or accept the answer from an argument: the terminal and the typed answer are the whole check. An agent shell tool has no terminal, so it cannot record a ruling.'
     checks:
       - 'cd packages/paradigm && npx vitest run src/commands/classroom-rule.test.ts'
@@ -130,6 +140,11 @@ components:
       - scoped-learning
       - learning
     file: packages/paradigm/src/commands/teach.ts
+    traps:
+      - "`--home user` is refused away from a terminal (teachHomeCommand) and stamps the founder provenance through stampMine, the same function `paradigm notebook add --mine` uses (commands/notebook/triggers.ts). confirmTeachHome stamps only when its caller passes `mine: true` after checking the terminal; do not stamp anywhere else."
+      - "--home user puts a note where it is delivered in every project: the trigger is validated again for the user home (validateTrigger, userHome) and the file is written with `wx`, so a different note already there is never overwritten. A refused entry stays in the repository and is reported."
+    checks:
+      - "cd packages/paradigm && npx vitest run tests/teach-home.test.ts"
   DocsServeCommand:
     description: paradigm docs serve — launches the Platform with docs section enabled
     type: command
@@ -180,6 +195,7 @@ components:
     path: receipt/index.ts
     tags: [receipt, agents, override]
     traps:
+      - "A waiver made away from a terminal is recorded with via: non-terminal and its claims move to claims-waived, which the Stop hook keeps reporting as an advisory. The failed claims live in the session's machine-home folder (#session-state), not in .paradigm/.sessions."
       - "The reason is a person's sentence: at least 8 characters, stored stripped and capped at 300, and never put into a prompt or a hook line."
       - "A waiver releases the hold only. Restoring the credit here would let a false `done` count as a delegation."
       - "The run id is checked as r- and 8 hex before any file name is built from it."
@@ -192,7 +208,7 @@ components:
       - '#arch-tools'
     type: command
   paradigm-solo-cli:
-    description: paradigm solo <reason> [note] — declare a deliberate no-team session (Pillar 0 invocation funnel). Enumerated reasons (trivial|hotfix|user-directed|exploratory) + optional note; writes the .paradigm/.solo-declared marker (TTL-expired, ~4h via PARADIGM_GATE_TTL_HOURS — NOT stop-cleared, Stop fires per turn) and appends a solo-declared event to team-funnel telemetry. Resolves the gate for the first-edit team reminder (#team-invocation-gates) and the stop hook's orchestration-required check; the prompt gate it once satisfied was retired in 8.5.0 and removed in 9.0.
+    description: paradigm solo <reason> [note] — declare a deliberate no-team session (Pillar 0 invocation funnel). Enumerated reasons (trivial|hotfix|user-directed|exploratory) + optional note; writes the solo-declared mark in the machine home beside the session folders (#session-state soloDeclaredFile; never in the workspace, where a file of that name satisfies nothing; TTL-expired, ~4h via PARADIGM_GATE_TTL_HOURS — NOT stop-cleared, Stop fires per turn) and appends a solo-declared event to team-funnel telemetry. Resolves the gate for the first-edit team reminder (#team-invocation-gates) and the stop hook's orchestration-required check; the prompt gate it once satisfied was retired in 8.5.0 and removed in 9.0.
     type: command
     components:
       - '#team-funnel'
@@ -201,6 +217,10 @@ components:
       - orchestration
       - team-funnel
     file: packages/paradigm/src/commands/solo.ts
+    traps:
+      - "The mark is written to the machine home (soloDeclaredFile), never to .paradigm/.solo-declared: the hooks read only the machine-home file, so a marker an agent drops in the workspace satisfies nothing and a solo declaration always comes with its team-funnel row."
+    checks:
+      - "cd packages/paradigm && npx vitest run src/commands/solo.test.ts tests/hooks-severity.test.ts"
   history-commands:
     description: 'paradigm history show/fragile/reindex/record/validate/init (history/index.ts). Share the MCP loader (#history-loader): show and fragile read ensureHistoryIndex + loadMergedHistory (commit rows derived from git, authored and legacy rows from log.jsonl; show reports how many came from git and a shallow clone); reindex regenerates and writes the index only when git ignores it, otherwise says to run `paradigm sync`; record and validate append authored rows with newHistoryId (no wc -l counter); init creates log.jsonl and validation.yaml, never index.yaml. `paradigm sync` and `paradigm init` call ensureHistoryGitattributes; sync untracks history/index.yaml (#session-markers-gitignore) and tells the user an in-flight branch hits one modify/delete conflict on it, resolved as a delete. shift-files no longer scaffolds history/index.yaml.'
     file: packages/paradigm/src/commands/history/index.ts

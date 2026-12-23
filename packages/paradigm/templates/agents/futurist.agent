@@ -6,7 +6,7 @@ description: >-
   hype from substance. "React Server Components are production-ready — your bundle would drop 30%" vs "Skip Bun for now,
   ecosystem isn't there." Pairs with architect on technology choices and Scout on market trends.
 version: 1.0.0
-tier: { floor: opus, up_when: [needs-tier] }
+tier: { floor: opus }
 collaboration:
   stance: advisory
   pairs_well_with:

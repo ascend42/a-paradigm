@@ -16,6 +16,7 @@ import * as path from 'path';
 import { log } from '../../utils/logger.js';
 import { out, success, warn, error, dim, kv, json as jsonOut } from '../../utils/cli-output.js';
 import { rebuildStaticFiles, summarizeRebuild } from '../../../../paradigm-mcp/src/tools/reindex.js';
+import { unsafeReason } from '../../../../paradigm-mcp/src/utils/safe-write.js';
 
 export interface ReindexOptions {
   /** Print the rebuild summary as JSON (the MCP tool's summary shape). */
@@ -68,6 +69,8 @@ export async function reindexCommand(targetPath: string | undefined, options: Re
       }
       const issues = typeof summary.issues === 'number' ? summary.issues : 0;
       const dangling = typeof summary.danglingCount === 'number' ? summary.danglingCount : 0;
+      // A build that was refused wrote nothing and removed nothing: say why (the same words as the doctor row).
+      if (result.briefIndexStats?.refused) warn(`brief index refused: ${result.briefIndexStats.refused}. The Read hook shows no briefs.`);
       if (issues > 0) warn(`${issues} integrity issue${issues === 1 ? '' : 's'} found. See them with: paradigm doctor`);
       if (dangling > 0) dim(`  ${dangling} reference${dangling === 1 ? '' : 's'} to symbols no .purpose file declares`);
       out('');
@@ -95,6 +98,12 @@ export async function reindexCommand(targetPath: string | undefined, options: Re
  */
 async function rebuildLoreTimeline(rootDir: string): Promise<void> {
   if (!fs.existsSync(path.join(rootDir, '.paradigm', 'lore'))) return;
+  // The timeline writer is the lore store's own; checked here before it runs: nothing is written through a symbolic link (#safe-write).
+  const linked = unsafeReason(rootDir, '.paradigm/lore/timeline.yaml');
+  if (linked) {
+    log.command('reindex').warn('Lore timeline not rebuilt: nothing was written', { why: linked });
+    return;
+  }
   try {
     const { rebuildTimeline } = await import('../../core/lore/storage.js');
     await rebuildTimeline(rootDir);

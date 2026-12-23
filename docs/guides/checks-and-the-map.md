@@ -94,7 +94,7 @@ On this repository today:
 
 ```
 Situations
-33 recorded: 1 confirmed, 6 real-case, 26 assumed
+60 recorded: 1 confirmed, 8 real-case, 51 assumed
 ```
 
 ## Verifies versus preserves
@@ -108,7 +108,7 @@ A check **verifies** only when three things are true: it carries a tag, the tag 
 So a project can have thousands of passing tests and very few that verify. That is the honest number. On this repository:
 
 ```
-obligations 1,930 | verifies 5, preserves 140 (20 handler only), none-tagged 1,785
+obligations 2,007 | verifies 8, preserves 206 (28 handler only), none-tagged 1,793
 ```
 
 ## Prune candidates: for a person to judge

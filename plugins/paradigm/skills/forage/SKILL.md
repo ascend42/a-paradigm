@@ -31,14 +31,13 @@ Prerequisite: the gate must be **bootstrapped** (a real syllabus + scenario bank
 
 ## The report
 - The commission (agent · topic · axis), **sources surveyed** (URL + tier), candidates staged with their **citations** + "why wrong for us," and what was **held in Field Notes** (no codebase scenario) or **dropped** (uncited / single-source).
-- Top line: `N candidates staged · M sources · K held in Field Notes · 0 certified (the field hasn't ruled yet)`. Point the teacher at `/paradigm:class review`.
+- Top line: `N candidates staged · M sources · K held in Field Notes · 0 certified (nothing certifies here)`. Point the teacher at `/paradigm:class review`.
 
 ## Hard rules (the firewall — do not violate)
-- **`trust:'external'` is a context-firewall.** A foraged candidate MUST NOT reach a real session before it survives the gate. Never promote, never write a notebook, never certify here. *(Release-blocking invariant: the context composer pulls only `trust != 'external'` notebook entries, never staged journal candidates.)*
+- **`trust:'external'` is a context-firewall.** A foraged candidate MUST NOT reach a real session before it survives the gate. Never promote, never write a notebook, never certify here. *(Release-blocking invariant: a note reaches a session only through its trigger, and only a notebook note has one. A staged journal candidate is never delivered.)*
 - **Cite or drop.** Every claim traces to ≥1 URL; an uncited foraged claim is unstageable. Tier-C needs cross-tier corroboration.
 - **No scenario against OUR code → Field Notes, not the Docket.** Strangers don't get the benefit of the doubt — an external candidate that reaches the gate **cannot** be "held as thin/untested"; it earns Refine or Reject.
 - **Provenance is permanent.** `source:'external'` rides the entry forever — so when it breaks, the Rap Sheet names the source on the hook.
 - **Never challenge a SETTLED learning without the human's consent.**
 - **Confidence caps are enforced when the candidate is recorded, per tier** (`paradigm_journal` op `record` clamps an external entry) — the wild can't self-assert. The tier-C corroboration rule is yours to apply; no code checks it.
-- **Respect the per-term external-candidate cap** (breadth scouts especially) so foraging can't out-shout homegrown learnings.
-- **A strongly-sourced dossier may be CERTIFIED at the gate by the human** (tier-A or multi-source corroboration, explicit ruling) — but that is the teacher's call in `/paradigm:class`, never here, and it stays field-watched (TD-2026-06-25-044).
+- **A strongly-sourced dossier may be CERTIFIED at the gate by the human** (tier-A or multi-source corroboration, explicit ruling) — but that is the teacher's call in `/paradigm:class`, never here. A later scenario run that breaks it proposes a revision in `paradigm upkeep` (TD-2026-06-25-044).

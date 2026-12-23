@@ -14,8 +14,9 @@
  * Proposal kinds:
  *   trigger-correction  a note went quiet: its trigger fires where it does not apply
  *   body-revision       a run whose checked claims failed applied exactly one
- *                       note (one is attributable; more is confounded and
- *                       proposes nothing); or a human-confirmed probe broke
+ *                       note (weak evidence, said so to the person: the
+ *                       failure may be unrelated; more than one note is
+ *                       confounded and proposes nothing); or a human-confirmed probe broke
  *                       the note in a class term (proposeProbeRevision)
  *   retirement          a note quiet for 60 days, or a second note of the same
  *                       agent with the same context line
@@ -36,18 +37,25 @@
 import { createHash } from 'crypto';
 import * as fs from 'fs';
 import * as path from 'path';
+import * as yaml from 'js-yaml';
 import type { NoteTrigger } from '../types/notebooks.js';
 import { appendLearningRows, readLearningRows, type PathForOptions } from './learning-stores.js';
 import { readNoteManifest, type NoteManifestRow, type NoteStats } from './note-index.js';
-import { formatTriggerItem, globToRegExp, isNoteGlob, reviseNote, rosterAgentOf, writeNote, type WriteNoteEnv } from './note-triggers.js';
+import { formatTriggerItem, globToRegExp, isNoteGlob, NoteWriteError, reviseNote, rosterAgentOf, writeNote, type WriteNoteEnv } from './note-triggers.js';
+import { loadNotebookEntriesWithPaths } from './notebook-loader.js';
 import { reduceNoteUse } from './note-use.js';
 import type { AgentRunRow, FlagRow, NoteUseRow } from './receipt.js';
 import { collapseFlags, RELAY_WINDOW_DAYS } from './relay.js';
 import { createTask } from './task-loader.js';
+import { atomicWrite } from './safe-write.js';
 
 export const RETIRE_AFTER_QUIET_DAYS = 60;
 
 export type ProposalKind = 'trigger-correction' | 'body-revision' | 'retirement' | 'new-note';
+
+/** What a person is told about a body-revision proposal raised from a failed run (evidence.strength `weak`). */
+export const WEAK_REVISION_EVIDENCE =
+  'weak evidence: a run that applied only this note had a failed receipt claim: this does not show the note is wrong';
 
 export interface UpkeepProposal {
   type: 'proposal';
@@ -181,7 +189,10 @@ export function proposeUpkeep(rootDir: string, stats: NoteStats, env: ProposeEnv
     }
   }
 
-  // A failed run that applied exactly one delivered note.
+  // A failed run that applied exactly one delivered note. WEAK evidence, and worded so
+  // (WEAK_REVISION_EVIDENCE): the failed claim may have nothing to do with the note, and no id
+  // links this run to the tester or reviewer run on the same files (spec M), so the join the
+  // design asked for (a later independent failure on the same work) cannot be made.
   for (const run of runs) {
     if (!(run.claims?.failed > 0) || typeof run.run !== 'string') continue;
     const applied = useRows.filter((r) => r.run === run.run && r.result === 'applied' && r.delivered !== false);
@@ -190,7 +201,7 @@ export function proposeUpkeep(rootDir: string, stats: NoteStats, env: ProposeEnv
     const meta = metaOf.get(id);
     candidates.push({
       key: `body-revision|${id}`, kind: 'body-revision', agent: meta?.agent ?? rosterAgentOf(run.agent_type) ?? undefined, note: id, ...(meta ? { note_home: meta.home } : {}),
-      evidence_at: run.timestamp, evidence: { run: run.run, failed_claims: run.claims.failed, checked_claims: run.claims.checked, applied_in_run: 1 },
+      evidence_at: run.timestamp, evidence: { strength: 'weak', run: run.run, failed_claims: run.claims.failed, checked_claims: run.claims.checked, applied_in_run: 1 },
     });
   }
 
@@ -285,9 +296,8 @@ export function upkeepStatusFile(rootDir: string): string {
 export function refreshUpkeepStatus(rootDir: string, opts: PathForOptions = {}): number {
   const n = openProposals(rootDir, opts).length;
   try {
-    const file = upkeepStatusFile(rootDir);
-    fs.mkdirSync(path.dirname(file), { recursive: true });
-    fs.writeFileSync(file, `${n}\n`, 'utf8');
+    // Written by reindex in whatever folder was opened: never through a symbolic link (#safe-write).
+    atomicWrite(path.resolve(rootDir), '.paradigm/.sessions/upkeep-status', `${n}\n`);
   } catch {
     // the hook then says nothing
   }
@@ -323,9 +333,81 @@ export function upkeepDoctorRows(rootDir: string, opts: PathForOptions = {}): Up
   }];
 }
 
+/**
+ * A note written through the MCP tool that asked for standing only a person
+ * grants: a trigger (delivery to agents) or the user home (every project).
+ * The note is already stored, untriggered, in the project home; this queues
+ * the one `new-note` proposal that carries what was asked for (review H6).
+ * `prefill` is the trigger as `kind:value` strings, already validated;
+ * `evidence.from` tells this proposal from one raised by a recurring flag.
+ * A person rules on it in `paradigm upkeep`.
+ */
+export function proposeNoteStanding(
+  rootDir: string,
+  asked: { agent: string; note: string; scope: 'global' | 'project'; trigger: string[] },
+  opts: UpkeepOptions = {},
+): UpkeepProposal {
+  const root = path.resolve(rootDir);
+  const created = (opts.now ?? new Date()).toISOString();
+  const key = `new-note|${asked.note}|standing`;
+  const proposal: UpkeepProposal = {
+    type: 'proposal', id: idOf(key, created), key, kind: 'new-note', created, evidence_at: created,
+    agent: asked.agent, note: asked.note, note_home: 'repo',
+    evidence: { from: 'mcp-add', proposed_scope: asked.scope, proposed_trigger: asked.trigger.length },
+    ...(asked.trigger.length > 0 ? { prefill: asked.trigger.slice(0, 12) } : {}),
+  };
+  appendLearningRows('upkeep-queue', root, [proposal], opts);
+  refreshUpkeepStatus(root, opts);
+  return proposal;
+}
+
+/** True for a `new-note` proposal that came from the MCP add tool (proposeNoteStanding), not from a recurring flag. */
+export function isStandingProposal(p: UpkeepProposal): boolean {
+  return p.kind === 'new-note' && typeof p.note === 'string' && p.evidence?.from === 'mcp-add';
+}
+
+/**
+ * Move a note stored in the repository to the user home WITH the trigger a
+ * person accepted, through the validating writer (writeNote): the trigger is
+ * checked for a user-home note, a refusal (NoteWriteError) changes nothing,
+ * and the repository copy is removed only after the home copy is written. If
+ * the repository copy cannot be removed the home copy is taken back, so the
+ * note never exists twice. The moved note stays `manual` (seeded tier): being
+ * accepted in upkeep does not make an agent's note a person's own.
+ */
+function moveNoteToUserHome(agent: string, noteId: string, trigger: string[], env: WriteNoteEnv): { id: string; lines: string[] } {
+  const { entries, paths } = loadNotebookEntriesWithPaths(agent, env.rootDir);
+  const loaded = entries.get(noteId);
+  const from = paths.get(noteId);
+  if (!loaded || !from || loaded.readFrom !== 'project') {
+    throw new NoteWriteError('the note was not moved', [`refused: ${agent} has no note ${noteId.slice(0, 80)} in this repository`]);
+  }
+  const stored = (yaml.load(fs.readFileSync(from, 'utf8')) ?? {}) as Record<string, unknown>;
+  const createdBy = (stored.provenance as { createdBy?: unknown } | undefined)?.createdBy;
+  const written = writeNote({
+    agentId: agent,
+    context: String(stored.context ?? ''),
+    snippet: String(stored.snippet ?? ''),
+    concepts: Array.isArray(stored.concepts) ? stored.concepts.map(String) : [],
+    tags: Array.isArray(stored.tags) ? stored.tags.map(String) : [],
+    trigger,
+    scope: 'global',
+    provenance: { source: 'manual', createdBy: typeof createdBy === 'string' ? createdBy : agent },
+    home_source: 'explicit',
+  }, env);
+  try {
+    fs.rmSync(from);
+  } catch (err) {
+    try { fs.rmSync(written.filePath, { force: true }); } catch { /* said below */ }
+    throw new NoteWriteError('the note was not moved', [`refused: the copy in this repository could not be removed (${(err as NodeJS.ErrnoException).code ?? 'error'}), so nothing was left in your home`]);
+  }
+  return { id: written.entry.id, lines: [...written.lines, `moved to your home (delivered in every project) as ${written.entry.id}; removed from this repository`] };
+}
+
 /** What a person decided about one proposal. */
 export type RulingChoice =
-  | { action: 'set-trigger'; trigger: string[] }
+  /** `home: 'user'`: the note is also MOVED from the repository to the user home (a held `scope: global` note a person accepts). */
+  | { action: 'set-trigger'; trigger: string[]; home?: 'user' }
   | { action: 'keep' }
   | { action: 'revise'; snippet: string }
   | { action: 'retire' }
@@ -359,6 +441,12 @@ export async function applyRuling(rootDir: string, proposal: UpkeepProposal, cho
   switch (choice.action) {
     case 'set-trigger': {
       const n = needNote();
+      if (choice.home === 'user') {
+        const moved = moveNoteToUserHome(n.agent, n.note, choice.trigger, env);
+        lines = moved.lines;
+        ruling = { ...base, ruling: 'trigger-set', reset_notes: [moved.id], wrote: moved.id };
+        break;
+      }
       lines = reviseNote(n.agent, n.note, { trigger: choice.trigger }, env).lines;
       ruling = { ...base, ruling: 'trigger-set', reset_notes: [n.note], wrote: n.note };
       break;

@@ -22,7 +22,7 @@ description: >-
   data she does not understand the domain meaning of, and she refuses to let a "temporary" denormalized
   shortcut ship without a written reason and an integrity guard.
 version: 1.0.0
-tier: { floor: opus, up_when: [needs-tier] }
+tier: { floor: opus }
 collaboration:
   stance: support
   pairs_well_with:

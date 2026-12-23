@@ -192,6 +192,11 @@ export const TARGETS = [
 export const EXCLUDE = [
   // a verbatim record of older generator output (#managed-region); rewriting it would break the match
   /^packages\/paradigm\/src\/core\/ide-adapters\/legacy-generated-lines\.ts$/,
+  // pages that hold an old name on purpose: the 9.0 migration guide shows it beside its replacement, the docs-check page
+  // prints a real finding line, and the docs-check fixture exists to be found
+  /^docs\/guides\/v9-migration\.md$/,
+  /^docs\/commands\/docs-check\.md$/,
+  /^packages\/paradigm\/src\/commands\/docs-check\/__fixtures__\//,
   /(^|\/)CHANGELOG[^/]*$/i,
   /(^|\/)(lore|history|events|reviews)\//,
   /^docs\/(private|specs)\//,

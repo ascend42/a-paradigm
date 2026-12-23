@@ -75,10 +75,12 @@ describe('_pm_learn_path (hook helper)', () => {
       `#!/bin/sh\necho "$*" >> '${shellPath(calls)}'\nprintf '%s/state/%s/%s.jsonl\\n' '${shellPath(bin)}' "\${5##*/}" "$3"\n`, { mode: 0o755 });
     return { bin, calls };
   }
-  // no HOME in the helper's environment
-  const helper = (bin: string, root: string, artifact: string) =>
+  // no HOME in the helper's environment. The stub answers under <bin>/state, so
+  // <bin> is the learning home: an answer is cached only when it lies where
+  // Paradigm keeps state (_pm_learn_ok), and a temp folder is otherwise not one.
+  const helper = (bin: string, root: string, artifact: string, learningHome: string | null = bin) =>
     spawnSync(SH, ['-c', `. '${shellPath(RESOLVE)}'; _pm_learn_path ${artifact} '${shellPath(root)}'`], {
-      env: { ...baseEnv(), PATH: pathValue([bin, ...SYS_PATH]) },
+      env: { ...baseEnv(), PATH: pathValue([bin, ...SYS_PATH]), ...(learningHome ? { PARADIGM_LEARNING_HOME: shellPath(learningHome) } : {}) },
       encoding: 'utf8',
     });
   const callCount = (calls: string) => (fs.existsSync(calls) ? fs.readFileSync(calls, 'utf8').trim().split('\n').length : 0);
@@ -101,6 +103,15 @@ describe('_pm_learn_path (hook helper)', () => {
     expect(callCount(calls)).toBe(2);
     const cache = fs.readFileSync(path.join(moved, '.paradigm', '.sessions', 'learn-paths'), 'utf8');
     expect(cache).not.toContain(`${root}\t`); // the stale root's line is dropped
+
+    // An answer outside every place Paradigm keeps state is used once and never cached:
+    // with no learning home and no HOME, <bin>/state is such a place.
+    const other = project();
+    const before = callCount(calls);
+    expect(helper(bin, other, 'team-funnel', null).status).toBe(0);
+    expect(helper(bin, other, 'team-funnel', null).status).toBe(0);
+    expect(callCount(calls)).toBe(before + 2);
+    expect(fs.existsSync(path.join(other, '.paradigm', '.sessions', 'learn-paths'))).toBe(false);
   });
 
   it('fails (status 1, no output) outside a Paradigm project or when the CLI gives no absolute path', () => {

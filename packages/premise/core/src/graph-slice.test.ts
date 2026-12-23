@@ -41,6 +41,8 @@ interface ComponentSpec {
 interface FlowSpec {
   /** ordered member step symbols, e.g. ['#a', '#b', '#cockpit-view'] */
   steps: string[];
+  /** the flow's own symbol, as some `.purpose` files write it */
+  symbol?: string;
 }
 
 interface PurposeSpec {

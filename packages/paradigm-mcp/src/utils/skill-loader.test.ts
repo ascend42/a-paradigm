@@ -559,21 +559,21 @@ describe('enrichment — Your Skills', () => {
       sum({ id: 's', name: 'stale-one', status: 'stale' }),
       sum({ id: 'i', name: 'invalid-one', status: 'invalid' }),
     ];
-    const forSteward = buildProfileEnrichment(prof('designer'), [], undefined, undefined, undefined, skills);
+    const forSteward = buildProfileEnrichment(prof('designer'), [], undefined, undefined, skills);
     expect(forSteward).toContain('## Your Skills');
     expect(forSteward).toContain('- pdg-c (uses, certified): does x — /home/.claude/skills/pdg-c');
     expect(forSteward).toMatch(/- p \(owns, PROVISIONAL — not certified, steward only\): does x — \/p\/x/);
     expect(forSteward).not.toContain('stale-one');
     expect(forSteward).not.toContain('invalid-one');
 
-    const forPeer = buildProfileEnrichment(prof('a11y'), [], undefined, undefined, undefined, skills);
+    const forPeer = buildProfileEnrichment(prof('a11y'), [], undefined, undefined, skills);
     expect(forPeer).toContain('pdg-c (uses, certified)');
     expect(forPeer).not.toMatch(/- p \(/);
   });
 
   it('no section when no visible skills', () => {
     expect(buildProfileEnrichment(prof('a11y'), [])).not.toContain('Your Skills');
-    expect(buildProfileEnrichment(prof('a11y'), [], undefined, undefined, undefined, [sum({ status: 'stale' })])).not.toContain('Your Skills');
+    expect(buildProfileEnrichment(prof('a11y'), [], undefined, undefined, [sum({ status: 'stale' })])).not.toContain('Your Skills');
   });
 
   it('resolveAgentSkills builds summaries with projected path + status', () => {

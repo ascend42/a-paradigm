@@ -123,6 +123,11 @@ function buildDefinition(
  * profile ids and agents.yaml ids. Each candidate is either turned into an
  * AgentDefinition (agents.yaml fields override profile-derived ones) or
  * reported as undispatchable ('benched' | 'no-profile').
+ *
+ * `benched: true` on a profile (the marker `paradigm migrate --home` writes
+ * machine-wide) is honoured only when the project has no roster: a project's
+ * roster entry wins over it, so `paradigm agent activate <id>` brings an agent
+ * back without anyone editing the profile.
  */
 export function resolveDispatchableAgents(rootDir: string, opts: ResolveOptions = {}): ResolvedAgents {
   const profiles = opts.profiles ?? loadAllAgentProfiles(rootDir);
@@ -145,7 +150,7 @@ export function resolveDispatchableAgents(rootDir: string, opts: ResolveOptions 
   for (const id of candidates) {
     const profile = profileById.get(id);
     const manifestDef = manifestAgents[id];
-    if (profile?.benched) {
+    if (profile?.benched && !roster) {
       undispatchable.push({ name: id, reason: 'benched' });
       continue;
     }

@@ -88,6 +88,9 @@ export const REMOVED_OPS: Readonly<Record<string, Readonly<Record<string, string
   paradigm_notebook: {
     promote: "paradigm_notebook({op:'add'}) with a trigger",
   },
+  paradigm_agent: {
+    expertise: null,
+  },
 });
 
 /** Hook scripts Paradigm ships: the plugin's names and the names a project install writes. */

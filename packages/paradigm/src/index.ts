@@ -3,6 +3,7 @@
  */
 
 import { Command } from 'commander';
+import { hardenGitEnv } from '../../paradigm-mcp/src/utils/safe-git.js';
 import chalk from 'chalk';
 import { createRequire } from 'node:module';
 import { registerUtilCommands } from './commands/util/index.js';
@@ -11,6 +12,9 @@ import { vocabularyHelp } from './commands/refactor/vocabulary.js';
 
 const require = createRequire(import.meta.url);
 const { version: VERSION } = require('../package.json');
+
+// Every git child this CLI starts, from any module: no fsmonitor program from the repository's config, no pager, no optional locks (#safe-git).
+hardenGitEnv();
 
 const program = new Command();
 
@@ -2722,16 +2726,31 @@ program
   });
 
 // paradigm classroom rule — the recorded human ruling the gated promotion needs (#human-ruling)
-program
+const classroomCmd = program
   .command('classroom')
-  .description('The Classroom: the human side of the gated learning term')
+  .description('The Classroom: the human side of the gated learning term');
+
+classroomCmd
   .command('rule <agent> <journalIds...>')
   .description('Record your "promote" ruling for journal entries, at a terminal. paradigm_classroom op promote refuses an entry with no ruling. Shows each entry and asks once; no flag skips the question.')
-  .option('--allow-refined', 'Let the agent store a reworded form instead of the entry\'s own text')
+  .option('--allow-refined', 'Let a reworded form be stored instead of the entry\'s own text; needs --refined and exactly one id')
+  .option('--refined <text>', 'The refined text to store: it is shown before you answer, and only this text may be promoted')
   .option('--term <name>', 'The class term this ruling belongs to')
   .action(async (agent: string, journalIds: string[], options) => {
     const { classroomRuleCommand } = await import('./commands/classroom-rule.js');
-    const ok = await classroomRuleCommand(process.cwd(), { agent, journalIds, allowRefined: options.allowRefined, term: options.term });
+    const ok = await classroomRuleCommand(process.cwd(), { agent, journalIds, allowRefined: options.allowRefined, refined: options.refined, term: options.term });
+    if (!ok) process.exitCode = 1;
+  });
+
+// paradigm classroom confirm-run — a person's confirmation of one scenario run (#human-ruling)
+classroomCmd
+  .command('confirm-run <scenarioId> <entryId>')
+  .description('Confirm, at a terminal, that you saw a scenario run end as held or broke. paradigm_classroom op scenario_run counts a run as confirmed only with this record; without it the run is stored unconfirmed and changes no certification. Asks once; no flag skips the question.')
+  .requiredOption('--result <result>', 'held (the learning held under the probe) or broke')
+  .option('--term <name>', 'The class term the run belongs to')
+  .action(async (scenarioId: string, entryId: string, options) => {
+    const { classroomConfirmRunCommand } = await import('./commands/classroom-rule.js');
+    const ok = await classroomConfirmRunCommand(process.cwd(), { scenarioId, entryId, result: options.result, term: options.term });
     if (!ok) process.exitCode = 1;
   });
 
@@ -2798,10 +2817,22 @@ notebookCmd
   .option('--concept <name>', 'A concept tag for search (repeat for more)', collectOption)
   .option('--tag <name>', 'A classification tag (repeat for more)', collectOption)
   .option('--global', 'Write to your home (~/.paradigm/notebooks) instead of this repository')
+  .option('--mine', 'Your own note: needs a terminal, writes to your home only, delivered first and never made quiet by agents')
   .option('--json', 'Output as JSON')
   .action(async (agent: string, options) => {
     const { notebookAddCommand } = await import('./commands/notebook/triggers.js');
     await notebookAddCommand(agent, options);
+  });
+
+notebookCmd
+  .command('trigger <agent> <id>')
+  .description('Give an existing note a trigger, through the same validation as `add`: prints what each item matched, and refuses a trigger that matches nothing')
+  .requiredOption('--trigger <item>', 'file:<glob>, symbol:<#name>, medium:<name> or situation:<id> (repeat for more)', collectOption)
+  .option('--context <line>', 'Replace the context line (a triggered note needs one line of 120 characters or less)')
+  .option('--json', 'Output as JSON')
+  .action(async (agent: string, id: string, options) => {
+    const { notebookTriggerCommand } = await import('./commands/notebook/triggers.js');
+    await notebookTriggerCommand(agent, id, options);
   });
 
 notebookCmd
@@ -2962,6 +2993,7 @@ agentCmd
   .description('Create a new .agent identity file')
   .option('-r, --role <role>', 'Agent role description')
   .option('-d, --description <desc>', 'Extended description')
+  .option('-p, --purpose <sentence>', 'One sentence: what the role is for (the 9.0 purpose)')
   .option('-g, --global', 'Create in global ~/.paradigm/agents/ (default)')
   .option('--deny-paths <patterns>', 'Comma-separated glob patterns to deny (e.g., ".env*,*.key")')
   .action(async (id, options) => {
@@ -3180,6 +3212,15 @@ internalCmd
   });
 
 internalCmd
+  .command('state-dir', { hidden: true })
+  .description('Print the machine-home folder that holds the session state judging agents (hook readers and writers)')
+  .option('--root <dir>', 'Project root (default: cwd)')
+  .action(async (options) => {
+    const { stateDirCommand } = await import('./commands/internal/learn-path.js');
+    await stateDirCommand(options);
+  });
+
+internalCmd
   .command('ledger-slice', { hidden: true })
   .description('Print the first-source-edit hook JSON for a file: its ledger slice (team gate: PreToolUse on an edit, PostToolUse after a Bash write)')
   .requiredOption('--file <path>', 'File about to be edited (root-relative or absolute)')
@@ -3227,7 +3268,7 @@ internalCmd
 
 internalCmd
   .command('brief-start', { hidden: true })
-  .description("Build a subagent's start brief from a PreToolUse Agent hook payload: one hook JSON line with updatedInput, or nothing")
+  .description("Prepare a subagent's start brief from a PreToolUse Agent hook payload: stashed for SubagentStart, nothing printed")
   .option('--root <dir>', 'Project root (default: cwd)')
   .option('--input <file>', 'File holding the hook stdin object (default: stdin)')
   .action(async (options) => {
@@ -3259,6 +3300,16 @@ internalCmd
   .action(async (options) => {
     const { mapCommand } = await import('./commands/internal/map.js');
     await mapCommand(options);
+  });
+
+// paradigm repo-id — the id that keys this project's stores, and a person's confirmation of it (9.0, #repo-id-command)
+program
+  .command('repo-id [action]')
+  .description('Show the id this project\'s private and learning stores are keyed by; `confirm` (at a terminal) lets this folder use an id other folders already use')
+  .option('--json', 'Output as JSON')
+  .action(async (action: string | undefined, options) => {
+    const { repoIdCommand } = await import('./commands/repo-id.js');
+    await repoIdCommand(action, options);
   });
 
 // paradigm situation — what should happen in a concrete case, and who said so (9.0, #situation-command)

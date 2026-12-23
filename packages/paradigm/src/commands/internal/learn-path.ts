@@ -28,6 +28,7 @@ import {
   type LearningArtifact,
   type LearningHome,
 } from '../../../../paradigm-mcp/src/utils/learning-stores.js';
+import { sessionStateRoot, sweepSessionState } from '../../../../paradigm-mcp/src/utils/session-state.js';
 
 export interface LearnPathOptions {
   root?: string;
@@ -54,6 +55,34 @@ export function resolveLearnPath(artifact: string, options: LearnPathOptions = {
 export async function learnPathCommand(artifact: string, options: LearnPathOptions = {}): Promise<void> {
   try {
     process.stdout.write(resolveLearnPath(artifact, options) + '\n');
+  } catch {
+    process.exitCode = 1;
+  }
+}
+
+/**
+ * paradigm internal state-dir [--root <dir>] — print the folder that holds
+ * the session state judging agents (#session-state): one absolute path with
+ * forward slashes, nothing else; exit 1 and nothing printed on any failure
+ * (no home directory, or a home pointed inside the project). The hooks call
+ * it once per project through `_pm_state_dir` (paradigm-resolve.sh), which
+ * keeps the answer in the machine home. Also sweeps session folders older
+ * than 7 days, at most once a day.
+ */
+export function resolveStateDir(options: { root?: string } = {}): string {
+  const root = path.resolve(options.root ?? process.cwd());
+  const dir = sessionStateRoot(root);
+  if (!path.isAbsolute(dir)) throw new Error(`resolved a relative path: ${dir}`);
+  const rel = path.relative(root, dir);
+  if (rel === '' || (!rel.startsWith('..') && !path.isAbsolute(rel))) throw new Error('the session state folder would be inside the project');
+  return dir.split(path.sep).join('/');
+}
+
+export async function stateDirCommand(options: { root?: string } = {}): Promise<void> {
+  try {
+    const dir = resolveStateDir(options);
+    sweepSessionState(path.resolve(options.root ?? process.cwd()));
+    process.stdout.write(dir + '\n');
   } catch {
     process.exitCode = 1;
   }

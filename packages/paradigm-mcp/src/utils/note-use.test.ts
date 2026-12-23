@@ -187,7 +187,7 @@ describe('reduceNoteUse: the derived stats and quiet', () => {
     expect(stat('nb-q')).toMatchObject({ deliveries: 1, quiet: false });
   });
 
-  it('the held-rate counts an applied answer only in a run whose checked claims passed', () => {
+  it('derives no held-rate: a run whose claims passed says nothing about one note it applied', () => {
     manifest([{ id: 'nb-h', tier: 1 }]);
     const run = (id: string, checked: number, failed: number, blockers = 0): void => {
       appendLearningRows('agent-runs', root, [{ timestamp: '2026-12-01T00:00:00.000Z', run: id, agent_type: 'paradigm:builder', claims: { checked, failed, unchecked: 0 }, blockers, flags: 0 }]);
@@ -197,8 +197,7 @@ describe('reduceNoteUse: the derived stats and quiet', () => {
     run('r-unchecked', 0, 0);
     run('r-blocked', 1, 0, 1);
     for (const r of ['r-ok', 'r-fail', 'r-unchecked', 'r-blocked', 'r-no-row']) use('nb-h', 'applied', r);
-    // three runs had a checked claim; one of them held
-    expect(stat('nb-h').held_rate).toBeCloseTo(1 / 3);
+    expect(stat('nb-h')).not.toHaveProperty('held_rate');
     expect(stat('nb-h')).toMatchObject({ applied: 5, quiet: false });
   });
 

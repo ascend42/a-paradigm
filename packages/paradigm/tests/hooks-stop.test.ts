@@ -700,7 +700,13 @@ describe('Stop hook: a .purpose written outside the Write/Edit ledger clears the
     dirs.push(root, bin);
     fs.writeFileSync(
       path.join(bin, 'paradigm'),
+      // `internal state-dir`: where the judging state of the session lives (#session-state). The Stop hook keeps
+      // the last blocked violation set there, never in the workspace, so "one block per set" needs the answer.
       `#!/bin/sh
+if [ "$1" = internal ] && [ "$2" = state-dir ]; then
+  printf '%s/sessions\\n' '${path.join(bin, 'state').replace(/\\/g, '/')}'
+  exit 0
+fi
 case "$1" in
   compliance-check) echo '{"driftedCount":0,"healedCount":0,"usedButUndeclaredCount":0}' ;;
   internal) echo '[]' ;;
@@ -956,6 +962,9 @@ exit 0
     const again = stop(root, bin, 's5');
     expect(again.status, again.stderr).toBe(0);
     expect(again.stderr).toContain('already reported this session');
+    // the record of the blocked set is in the machine home, not in the project
+    expect(fs.existsSync(path.join(bin, 'state', 'sessions', 's5', 'stop-fp'))).toBe(true);
+    expect(fs.existsSync(path.join(root, '.paradigm', '.sessions', 's5.stop-fp'))).toBe(false);
   });
 });
 

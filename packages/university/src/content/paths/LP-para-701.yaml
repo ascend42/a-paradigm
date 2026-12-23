@@ -1,9 +1,9 @@
 id: LP-para-701
 title: 'PARA 701: Agent Mastery'
-description: Master the Paradigm agent system — from the 54-agent roster to orchestration enforcement, learning loops, and the nevr.land marketplace.
+description: The Paradigm agent system. The six-agent default roster and the bench, agent definitions, notebooks, model tiers, and how a receipt and a note carry what was learned.
 author: paradigm
 created: '2026-04-22'
-updated: '2026-04-22'
+updated: '2026-12-23'
 tags:
   - course
   - para-701
@@ -15,21 +15,6 @@ steps:
   - content: N-para-701-agent-roster
     required: true
   - content: Q-para-701-agent-roster
-    required: true
-    passRequired: true
-  - content: N-para-701-agent-profiles
-    required: true
-  - content: Q-para-701-agent-profiles
-    required: true
-    passRequired: true
-  - content: N-para-701-agent-notebooks
-    required: true
-  - content: Q-para-701-agent-notebooks
-    required: true
-    passRequired: true
-  - content: N-para-701-agent-state
-    required: true
-  - content: Q-para-701-agent-state
     required: true
     passRequired: true
   - content: N-para-701-per-project-rosters
@@ -50,11 +35,6 @@ steps:
   - content: N-para-701-learning-feedback-loop
     required: true
   - content: Q-para-701-learning-feedback-loop
-    required: true
-    passRequired: true
-  - content: N-para-701-agent-pods-nevrland
-    required: true
-  - content: Q-para-701-agent-pods-nevrland
     required: true
     passRequired: true
   - content: N-para-701-arch-yaml-format

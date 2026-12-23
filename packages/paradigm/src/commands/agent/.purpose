@@ -8,6 +8,9 @@ components:
     description: "CLI: paradigm agent list, show, create, sync — manages .agent identity files with permission scoping (--deny-paths) and permissions display. sync auto-creates a missing agent in the PROJECT (.paradigm/agents, since its expertise comes from this project's lore) and saves to the scope it created in; an existing agent is saved back where it was loaded from (project file wins, else global). The `agent create` CLI default (global) is unchanged."
     type: command-group
     tags: [feature, agent-identity, permissions, cli]
+    traps:
+      - "`agent create` writes the 9.0 shape (id, role, description, version, purpose, observe, writes, rules, tools, tier), most restrictive defaults (writes: none, three read tools). Never write personality, expertise, transferable or contexts: such a file shows as an 8.x profile, not yet migrated, the moment it is made."
+      - "bench and activate edit the project's roster.yaml only. With no roster, the first one is listUnbenchedAgentIds (minus or plus the agent): never every profile in the home, which would roster the agents the 9.0 home migration benched. `agent roster` shows a home `benched: true` profile as benched only when the project has no roster."
   AdoptionCRUD:
     description: "CRUD for .paradigm/adoptions.yaml — load, save, add, remove adoption records. Handles kebab/camelCase normalization, roster migration, and SHA-256 integrity hashing for tamper detection."
     type: module

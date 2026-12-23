@@ -5,6 +5,7 @@
  * module compiled. Every note is invented. HOME and PARADIGM_LEARNING_HOME
  * are sandboxed by vitest.setup.ts.
  */
+import { notePointerPath } from './brief-trust.js';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import * as fs from 'fs';
 import * as os from 'os';
@@ -19,13 +20,14 @@ import {
   NOTES_HOOK_SUFFIX,
   NOTES_START_PREFIX,
   NOTE_INDEX_FIRST_LINE,
-  NOTE_POINTER,
+  LEGACY_NOTE_POINTER,
   buildStartNotes,
   cleanNoteText,
   compileNoteIndex,
   noteFormLine,
   noteIndexDir,
   noteRunLog,
+  noteTriggerDoctorRows,
   notesForFile,
   pickNotes,
   readNoteManifest,
@@ -39,7 +41,7 @@ import { rebuildImportEdges } from './import-edges-store.js';
 import { pathFor, readLearningRows, resetLearningStoreCaches } from './learning-stores.js';
 import { parseReceipt } from './receipt.js';
 import type { LedgerSliceContext } from './ledger-slice.js';
-import type { WorkState } from './note-triggers.js';
+import { detectWork, isWorkPath, type WorkState } from './note-triggers.js';
 import type { NotebookEntry } from '../types/notebooks.js';
 
 let root: string;
@@ -123,7 +125,8 @@ describe('compileNoteIndex', () => {
     expect(build).toMatchObject({ agents: ['builder'], read: 2, compiled: 2, untriggered: 0, external: 0, dropped: 0, fileEntries: 2, startCandidates: 0 });
     expect(build.dir.startsWith(root + path.sep)).toBe(false);
     expect(fs.readFileSync(path.join(dir(), 'index'), 'utf8').split('\n').slice(0, 2)).toEqual([NOTE_INDEX_FIRST_LINE, `root ${root.split(path.sep).join('/')}`]);
-    expect(fs.readFileSync(path.join(root, NOTE_POINTER), 'utf8').split('\n')).toEqual([NOTE_INDEX_FIRST_LINE, dir().split(path.sep).join('/'), pathFor('note-deliveries', 'machine', root).split(path.sep).join('/'), '']);
+    expect(fs.existsSync(path.join(root, LEGACY_NOTE_POINTER))).toBe(false); // the pointer is never in the repository (#brief-trust)
+    expect(fs.readFileSync(notePointerPath(root) as string, 'utf8').split('\n')).toEqual([NOTE_INDEX_FIRST_LINE, dir().split(path.sep).join('/'), pathFor('note-deliveries', 'machine', root).split(path.sep).join('/'), '']);
     // allocation.ts has both notes, the file-triggered one first; fulfil.ts only the glob's
     const lines = fs.readFileSync(fileEntry('builder', 'src/orders/allocation.ts'), 'utf8').trim().split('\n');
     expect(lines[0]).toBe('note-entry 1 count=2');
@@ -156,6 +159,25 @@ describe('compileNoteIndex', () => {
     expect(await compile()).toMatchObject({ compiled: 0, agents: [] });
     expect(fs.existsSync(kept)).toBe(false);
     expect(notesForFile(root, 'builder', 'src/orders/allocation.ts')).toEqual([]);
+  });
+});
+
+describe('the doctor row for note triggers', () => {
+  it('counts the untriggered notes and the notes whose trigger resolved to no file, for the agents that receive notes, with no text', async () => {
+    expect(noteTriggerDoctorRows(root)).toEqual([]); // no index built: no row
+    note('builder', 'repo', 'nb-builder-ok', { trigger: [{ file: 'src/orders/*.ts' }] });
+    note('builder', 'repo', 'nb-builder-gone', { trigger: [{ file: 'src/removed/*.ts' }], snippet: 'zq-private-words' });
+    note('builder', 'repo', 'nb-builder-plain');
+    note('tester', 'repo', 'nb-tester-plain');
+    note('tester', 'repo', 'nb-tester-retired', { retired: true });
+    const build = await compile();
+    expect(build.unresolved).toBe(1);
+    expect(readNoteManifest(root)!.notes.filter((n) => n.unresolved).map((n) => n.id)).toEqual(['nb-builder-gone']);
+    const rows = noteTriggerDoctorRows(root);
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({ name: 'Note triggers', status: 'info', fix: 'paradigm notebook trigger <agent> <id> --trigger <kind:value>' });
+    expect(rows[0].message).toBe('of 4 notes for builder, tester, reviewer, security, designer, architect: 2 have no trigger and are never handed over; 1 have a trigger that resolved to no file at the last reindex');
+    expect(JSON.stringify(rows)).not.toMatch(/zq-private-words|nb-builder-gone/);
   });
 });
 
@@ -239,7 +261,7 @@ describe('caps and order', () => {
     expect(pickNotes([cand('d1', 100, true), cand('d2', 100, true), cand('p')], { max: 3, already: none, quiet: none, runCount: 0 }).map((c) => c.id)).toEqual(['d1', 'p']);
   });
 
-  it('order: founder, earned, seeded; then file, symbol; then held-rate for earned; then newest; then id. Stored confidence changes nothing', async () => {
+  it('order: founder, earned, seeded; then file, symbol; then newest; then id. Stored confidence and a held-rate change nothing', async () => {
     const f = { trigger: [{ file: 'src/orders/allocation.ts' }] };
     const s = { trigger: [{ symbol: '#orders' }] };
     note('builder', 'user', 'nb-founder-sym', { ...s, provenance: { source: 'founder' }, confidence: 0.1 });
@@ -258,16 +280,16 @@ describe('caps and order', () => {
     for (const where of [path.join(root, '.paradigm', 'notebooks', 'builder'), path.join(home(), '.paradigm', 'notebooks', 'builder')]) {
       for (const name of fs.readdirSync(where)) {
         const e = yaml.load(fs.readFileSync(path.join(where, name), 'utf8')) as NotebookEntry;
-        fs.writeFileSync(path.join(where, name), yaml.dump({ ...e, confidence: 1 - e.confidence, appliedCount: 99 }));
+        fs.writeFileSync(path.join(where, name), yaml.dump({ ...e, confidence: 1 - (e.confidence ?? 0.5), appliedCount: 99 }));
       }
     }
     await compile();
     expect(order()).toEqual(first);
-    // the derived held-rate orders the earned tier only
+    // a held-rate in the stats file no longer orders anything: it measured the run's claims, not the note
     fs.mkdirSync(path.dirname(pathFor('note-stats', 'machine', root)), { recursive: true });
     fs.writeFileSync(pathFor('note-stats', 'machine', root), JSON.stringify({ version: 1, built: 'x', notes: { 'nb-earned-old': { held_rate: 0.9 }, 'nb-earned-new': { held_rate: 0.2 }, 'nb-seeded-sym': { held_rate: 1 } } }));
     await compile();
-    expect(order()).toEqual(['nb-founder-sym', 'nb-earned-old', 'nb-earned-new', 'nb-seeded-file-a', 'nb-seeded-file-b', 'nb-seeded-sym', 'nb-project-founder']);
+    expect(order()).toEqual(first);
   });
 });
 
@@ -383,6 +405,35 @@ describe('the start delivery', () => {
       type: 'note-delivery', channel: 'start', session: SID, agent_id: 'ag-1', agent_type: 'paradigm:builder', notes: ['nb-builder-release'], home: 'machine', timestamp: '2026-12-23T10:00:00.000Z',
     })]);
     expect(treeText(root)).not.toContain(SID);
+  });
+
+  it('tool state and build output in the tree are not work: an event log or a dist file starts no medium note', async () => {
+    note('builder', 'repo', 'nb-builder-prog', { trigger: [{ medium: 'program' }], context: 'When code changes', snippet: 'Run the checks.' });
+    await compile();
+    const noise = STATE({ changed: [
+      { path: '.paradigm/events/stream.jsonl', status: 'modified', added: ['{}'], removed: [] },
+      { path: '.paradigm/.sessions/x.touched', status: 'added', added: ['a'], removed: [] },
+      { path: 'dist/index.js', status: 'modified', added: ['x'], removed: [] },
+      { path: 'packages/a/node_modules/b/index.js', status: 'added', added: ['x'], removed: [] },
+    ] });
+    expect([...detectWork(noise).mediums]).toEqual([]);
+    expect(buildStartNotes(root, startPayload('paradigm:builder'), { state: noise })).toBeNull();
+    for (const p of ['.paradigm/config.yaml', 'a/.paradigm/x', 'dist/a.js', '../x.ts', '/abs.ts', '']) expect(isWorkPath(p), p).toBe(false);
+    for (const p of ['src/a.ts', 'package.json', 'docs/guide.md', 'src/a.test.ts']) expect(isWorkPath(p), p).toBe(true);
+    // a source file beside the noise is still work
+    const real = STATE({ changed: [...noise.changed, { path: 'src/orders/allocation.ts', status: 'modified', added: ['x'], removed: [] }] });
+    expect(buildStartNotes(root, startPayload('paradigm:builder', 'ag-2'), { state: real })!.notes).toEqual(['nb-builder-prog']);
+  });
+
+  it('when the start brief names files, a medium note is limited to the mediums of those files, not of the whole tree', async () => {
+    note('builder', 'repo', 'nb-builder-prog', { trigger: [{ medium: 'program' }], context: 'When code changes', snippet: 'Run the checks.' });
+    await compile();
+    // the tree holds a changed screen; the task names a program file
+    const tree = STATE({ changed: [{ path: 'src/ui/Cart.tsx', status: 'modified', added: ['x'], removed: [] }] });
+    expect(buildStartNotes(root, startPayload('paradigm:builder', 'ag-a'), { state: tree, briefFiles: [] })!.notes).toEqual(['nb-builder-ui']);
+    expect(buildStartNotes(root, startPayload('paradigm:builder', 'ag-b'), { state: tree, briefFiles: ['src/orders/allocation.ts'] })!.notes).toEqual(['nb-builder-prog']);
+    // a situation is true of the tree or the branch whatever the task names
+    expect(buildStartNotes(root, startPayload('paradigm:builder', 'ag-c'), { state: RELEASE, briefFiles: ['docs/guide.md'] })!.notes).toEqual(['nb-builder-release']);
   });
 
   it('says nothing when nothing is detected, for the main thread, for another type, and a second time', async () => {

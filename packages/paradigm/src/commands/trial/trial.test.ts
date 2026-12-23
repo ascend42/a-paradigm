@@ -102,6 +102,21 @@ describe('paradigm trial report', () => {
     appendLearningRows('flags', root, [
       { timestamp: new Date().toISOString(), run: 'r-1', agent_type: 'paradigm:builder', code: 'tool-missing', target: 'paradigm_ripple', text: `free text with ${home}/x`, severity: 'blocker' },
     ]);
+    // rows the hooks and receipt ingest leave, each with text that must never be printed
+    appendLearningRows('agent-runs', root, [
+      { timestamp: new Date().toISOString(), run: 'r-3', session: SESSION, agent_type: 'paradigm:builder', owned: true, tier: 'haiku', event: 'subagent-stop', attempt: 1, asked: false, receipt: { state: 'parsed', present: true, parsed: true, unparsed: 0 }, claims: { checked: 4, held: 1, located: 2, failed: 1, unverifiable: 3 }, claims_failed: [{ item: 'c1', code: 'extra-files', target: 'plum-anchor-5521.ts' }, { item: 'c2', code: `made-up ${home}`, target: 'x' }] },
+      { timestamp: new Date().toISOString(), run: 'r-4', session: SESSION, agent_type: `mika-${SESSION}`, owned: false, tier: 'opus', event: 'subagent-stop', attempt: 1, asked: false, receipt: { state: 'none', present: false, parsed: false, unparsed: 0 } },
+    ]);
+    appendLearningRows('note-deliveries', root, [
+      { timestamp: new Date().toISOString(), type: 'note-delivery', channel: 'start', session: SESSION, agent_id: 'a1', agent_type: 'paradigm:builder', notes: ['nb-plum-anchor-5521', 'nb-2'], chars: 300 },
+      { timestamp: new Date().toISOString(), type: 'note-delivery', channel: 'read', session: SESSION, agent_id: 'a1', agent_type: 'paradigm:builder', notes: ['nb-3'], chars: 90, file: `${home}/x.ts` },
+    ]);
+    appendLearningRows('note-use', root, [
+      { timestamp: new Date().toISOString(), run: 'r-3', note: 'nb-plum-anchor-5521', agent: 'paradigm:builder', result: 'applied', trigger: 'file' },
+      { timestamp: new Date().toISOString(), run: 'r-3', note: 'nb-2', agent: 'paradigm:builder', result: 'na', trigger: 'medium', reason: `free text with ${home}/y` },
+      { timestamp: new Date().toISOString(), run: 'r-3', note: 'nb-3', agent: 'paradigm:builder', result: 'unreported', trigger: 'file' },
+      { timestamp: new Date().toISOString(), run: 'r-3', note: 'nb-4', agent: 'paradigm:builder', result: 'unreported', trigger: `odd ${home}` },
+    ]);
     await trialNoteCommand([`the report under ${home}/Documents/thing was missing a line`], { root });
     printed = [];
     await trialReportCommand({ root });
@@ -113,7 +128,25 @@ describe('paradigm trial report', () => {
     expect(report).toMatch(/\d+ steps applied, \d+ files changed, 0 failed\. A second run straight after would change 0 files \(0 steps pending\): nothing, as it should\./);
     expect(report).toContain('| v9-config | applied |');
     expect(report).toMatch(/\| tests\.files \| \d+ \| \d+ \|/);
-    expect(report).toContain('2 agent returns, 1 receipts parsed, 1 with no receipt');
+    // receipt liveness counts the agents Paradigm owns (the fourth return is an agent it does not)
+    expect(report).toContain('3 agent returns, 2 receipts parsed, 1 with no receipt');
+    // the counts-only rows of the field trial (Loid I11)
+    for (const heading of ['## Notes', '## Receipt claims', '## Delegations inside the loop', '## Receipts, by model tier and state']) expect(report, heading).toContain(heading);
+    expect(report).toContain('Deliveries, by channel: start 1 (2 notes), read 1 (1 notes).');
+    expect(report).toContain('Answers in receipts: applied 1, na 1, unreported 2. Unreported share: 50%.');
+    expect(report).toContain('| file | 1 | 0 | 1 |');
+    expect(report).toContain('| medium | 0 | 1 | 0 |');
+    expect(report).toContain('| other | 0 | 0 | 1 |');
+    expect(report).toContain('Quiet now: 0.');
+    expect(report).toContain('Checked 4: held 1, located 2, failed 1. Unverifiable: 3.');
+    expect(report).toContain('Failed, by code: extra-files 1, other 1.');
+    expect(report).toContain('| builder | 2 | 0 |');
+    expect(report).toContain('| tester | 1 | 0 |');
+    expect(report).toContain('| other | 0 | 1 |'); // an agent off the six: counted, never named
+    expect(report).toContain('| haiku | 1 | 0 | 0 | 1 | 0 | 0 |');
+    expect(report).not.toContain('mika-');
+    expect(report).not.toContain('nb-2');
+    expect(report).not.toContain('made-up');
     expect(report).toContain('- tool-missing paradigm_ripple x1 (builder)');
     expect(report).toContain('Not run: no hook timing record for this project on this machine.');
     // the person's note, with their home path made `~`
@@ -137,7 +170,8 @@ describe('paradigm trial report', () => {
     const data = JSON.parse(text());
     expect(data.run.before['tests.files']).toBeTypeOf('number');
     expect(JSON.stringify(data)).not.toContain(home);
-    expect(data.receipts).toMatchObject({ returns: 2, parsed: 1 });
+    expect(data.receipts).toMatchObject({ returns: 3, parsed: 2 });
+    expect(data.counts).toMatchObject({ notes: { byResult: { applied: 1, na: 1, unreported: 2 }, unreportedShare: 0.5, quiet: 0 }, claims: { checked: 4, held: 1, located: 2, failed: 1, unverifiable: 3, failedByCode: { 'extra-files': 1, other: 1 } }, owned: { builder: { owned: 2, notOwned: 0 }, other: { owned: 0, notOwned: 1 } } });
   }, 120_000);
 
   it('says so when nothing is recorded yet, and reads only', async () => {

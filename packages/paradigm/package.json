@@ -65,6 +65,7 @@
     "@types/node": "^22.10.0",
     "@types/prompts": "^2.4.9",
     "@vitest/coverage-v8": "5.0.5",
+    "esbuild": "^0.28.2",
     "eslint": "^9.0.0",
     "tsup": "^9.0.0",
     "tsx": "^4.23.15",

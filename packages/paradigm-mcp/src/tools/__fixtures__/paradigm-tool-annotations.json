@@ -226,11 +226,6 @@
         "readOnlyHint": false,
         "destructiveHint": false
       },
-      "expertise": {
-        "readOnlyHint": true,
-        "destructiveHint": false,
-        "openWorldHint": false
-      },
       "get": {
         "readOnlyHint": true,
         "destructiveHint": false,

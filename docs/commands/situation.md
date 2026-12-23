@@ -16,7 +16,7 @@ It writes nothing. Output from this repository, trimmed:
 
 ```
 Situations
-33 recorded: 1 confirmed, 6 real-case, 26 assumed
+60 recorded: 1 confirmed, 8 real-case, 51 assumed
 
 #lore-home/private-never-in-repo  [assumed]
   when:   A lore entry is recorded with home private (by the tool, the CLI or paradigm refactor close) in a git repository.
@@ -35,7 +35,8 @@ paradigm situation confirm '#invoice-pdf/zero-lines' --ref "Invoice 2026-0412" -
 
 - It needs a terminal. With none it refuses before anything is read or written.
 - It shows the situation and the change of source, and asks once. Any answer but yes leaves it as it was.
-- It sets the source to `confirmed` (or `real-case` with `--real-case`), writes the `.purpose`, and appends one row to `.paradigm/events/situation-rulings.jsonl`.
+- It sets the source to `confirmed` (or `real-case` with `--real-case`), writes the `.purpose`, and records your ruling in your home for this repository, with a fingerprint of the situation's exact words.
+- That ruling is what counts. A `confirmed` or `real-case` written into a `.purpose` file by hand or by a tool, with no ruling of yours for those words, is reported as "claimed, not ruled" and read as assumed; so is a situation whose words changed after you ruled. `.paradigm/events/situation-rulings.jsonl` in the repository is a log and rules nothing.
 - It prints which tagged checks now verify, and which still preserve because they are tagged `behind` the way in.
 
 `--ref` is what confirms it: your words, quoted, or the record, task or incident it came from.

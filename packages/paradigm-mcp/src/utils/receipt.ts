@@ -66,6 +66,7 @@ import { log } from './mcp-logger.js';
 import { refreshRelayStatus } from './relay.js';
 import { readBriefIndexHeader, type BriefIndexState } from './brief-index.js';
 import { boundStartRun, startBriefOf, startItemsOf } from './brief-start.js';
+import { ensureSessionStateDir, sessionStateFile, sharedOrchestratedFile, sweepSessionState } from './session-state.js';
 import { TAGGING_ROLES, briefRoleOf } from './brief-role-items.js';
 import {
   RECEIPT_FORM_CODES,
@@ -119,7 +120,8 @@ const INVISIBLE = /[\p{Cc}\p{Cf}\p{Co}\p{Cs}\p{Zl}\p{Zp}\u{FE00}-\u{FE0F}\u{E010
 export type ItemStatus = 'done' | 'na' | 'notdone' | 'unreported';
 export type NoteStatus = 'applied' | 'na' | 'unreported';
 
-export interface ReceiptItem { id: string; status: ItemStatus; text: string }
+/** `answer`: what a TRAP item (`t1`) was answered with, when it used the trap words: `followed` counts as done, `conflicts` as notdone. */
+export interface ReceiptItem { id: string; status: ItemStatus; text: string; answer?: 'followed' | 'conflicts' }
 export interface ReceiptNote { id: string; status: NoteStatus; text: string }
 export interface ReceiptFlag {
   code: ReceiptCode;
@@ -146,6 +148,8 @@ export interface ParsedReceipt {
   run: string | null;
   /** The block was closed with END. */
   ended: boolean;
+  /** A work-order id the receipt echoed on its own line (`order ro-1a2b3c4d`, from `paradigm refactor`). */
+  order?: string;
   items: ReceiptItem[];
   notes: ReceiptNote[];
   blockers: ReceiptFlag[];
@@ -279,7 +283,11 @@ function evidenceWithStars(raw: string, plain: string): string {
 const HEADER = /^receipt\b\s*:?\s*(\S+)?\s*:?$/i;
 const RUN_TOKEN = /^[a-z]{1,3}-[a-z0-9-]{2,24}$/i;
 
+/** A header line is short. Longer lines are not tested: both patterns below backtrack over a long run of spaces (review L6). */
+const HEADER_LINE_MAX = 120;
+
 function headerRun(line: string): { run: string | null } | null {
+  if (line.length > HEADER_LINE_MAX) return null;
   // The header copied as a form prints it: `RECEIPT <run id or -->`.
   if (/^receipt\s*:?\s*<[^<]{0,40}>$/i.test(line)) return { run: null };
   const m = HEADER.exec(line);
@@ -296,7 +304,7 @@ const ITEM_ID_BARE = /^[a-z]\d{1,3}$/;
 /** True when the token (or the pair `not done`) is an item status word. */
 function isItemStatusWord(tok: string | undefined, next: string | undefined): boolean {
   const w = strip(tok).toLowerCase().replace(/[_-]/g, '');
-  return w === 'done' || w === 'na' || w === 'notdone' || w === 'n/a' || (w === 'not' && strip(next).toLowerCase() === 'done');
+  return w === 'done' || w === 'na' || w === 'notdone' || w === 'n/a' || w === 'followed' || w === 'conflicts' || (w === 'not' && strip(next).toLowerCase() === 'done');
 }
 
 const strip = (tok: string | undefined): string => (tok ?? '').replace(/^[^A-Za-z0-9#$^!~/]+|[^A-Za-z0-9/]+$/g, '');
@@ -435,13 +443,19 @@ export function parseReceipt(text: unknown): ParsedReceipt {
         from = 4;
       }
       if (status === 'n/a' || status === 'n.a') status = 'na';
+      // A trap item is answered `followed | na | conflicts` (review M1): counted as done and notdone.
+      let answer: 'followed' | 'conflicts' | undefined;
+      if (kind === 'item' && /^t\d{1,3}$/i.test(id) && (status === 'followed' || status === 'conflicts')) {
+        answer = status;
+        status = status === 'followed' ? 'done' : 'notdone';
+      }
       const unfilled = after.trim() === '' || TEMPLATE.test(after);
       if (kind === 'item') {
         if (unfilled) items.set(id.toLowerCase(), { id: id.toLowerCase(), status: 'unreported', text: '' });
         else if (status === 'done' || status === 'na' || status === 'notdone') {
           const full = cleanReceiptText(evidenceWithStars(rawLines[i].slice(0, RECEIPT_LINE_MAX), tokens.slice(from).join(' ')).replace(/^[\s\-\u2013\u2014:|,;=>]+/, ''), RECEIPT_EVIDENCE_MAX + 1);
           const cut = Array.from(full).length > RECEIPT_EVIDENCE_MAX;
-          items.set(id.toLowerCase(), { id: id.toLowerCase(), status, text: restText(tokens, from) });
+          items.set(id.toLowerCase(), { id: id.toLowerCase(), status, text: restText(tokens, from), ...(answer ? { answer } : {}) });
           evidence.set(id.toLowerCase(), { text: cut ? Array.from(full).slice(0, RECEIPT_EVIDENCE_MAX).join('') : full, cut });
         } else out.unparsed++;
       } else {
@@ -449,6 +463,13 @@ export function parseReceipt(text: unknown): ParsedReceipt {
         else if (status === 'applied' || status === 'na') notes.set(id, { id, status, text: restText(tokens, from) });
         else out.unparsed++;
       }
+      continue;
+    }
+    // `order ro-1a2b3c4d`: the id of the work order this receipt answers (`paradigm refactor`). A token, nothing else.
+    if (kind === 'order') {
+      const tok = strip(tokens[1]).toLowerCase();
+      if (/^ro-[0-9a-f]{8}$/.test(tok) && tokens.length <= 2) out.order = tok;
+      else out.unparsed++;
       continue;
     }
     if (kind === 'blocker' || kind === 'flag') {
@@ -569,8 +590,10 @@ const TOOL_USE = /"type":"tool_use","id":"[^"]{1,80}","name":"([^"]{1,120})"/g;
  * auto mode every run ends with one). Only that record shape is looked for,
  * never the reply: what an agent wrote is a JSON string, where a quote is
  * written `\"`, so its text cannot add a record.
- * Returns null when the file cannot be read or is not a `.jsonl`: unknown is
- * never taken for "none".
+ * Returns null when the file cannot be read or is not a `.jsonl`, and when
+ * the transcript holds the words `"tool_use"` but the strict record shape
+ * matched nothing (the host changed its key order: the count is unknown, not
+ * zero). Unknown is never taken for "none".
  */
 export function countAgentToolCalls(file: string | undefined | null): number | null {
   if (!file || !path.isAbsolute(file) || !file.endsWith('.jsonl')) return null;
@@ -581,6 +604,8 @@ export function countAgentToolCalls(file: string | undefined | null): number | n
     let count = 0;
     let carry = '';
     let total = 0;
+    let matched = false;
+    let mentioned = false;
     for (;;) {
       const n = fs.readSync(fd, buf, 0, buf.length, null);
       if (n <= 0) break;
@@ -589,13 +614,16 @@ export function countAgentToolCalls(file: string | undefined | null): number | n
       TOOL_USE.lastIndex = 0;
       let last = 0;
       for (let m = TOOL_USE.exec(chunk); m; m = TOOL_USE.exec(chunk)) {
+        matched = true;
         if (m[1] !== 'SubagentHandback') count++;
         last = TOOL_USE.lastIndex;
       }
+      if (!mentioned && /"tool_use"/.test(chunk)) mentioned = true;
       if (count >= TOOL_COUNT_MAX || total >= TRANSCRIPT_READ_MAX) break;
       // a record cut by the chunk edge is matched with the next chunk
       carry = chunk.slice(Math.max(last, chunk.length - 400));
     }
+    if (!matched && mentioned) return null;
     return Math.min(count, TOOL_COUNT_MAX);
   } catch {
     return null;
@@ -715,6 +743,10 @@ export interface AgentRunRow {
     ended: boolean;
     /** The run id the agent wrote on its header, when it wrote one. */
     claimed_run?: string;
+    /** The receipt named a run other than the one bound to this agent when it started; the bound one was used. */
+    run_mismatch?: boolean;
+    /** The work-order id the receipt echoed (`paradigm refactor`). */
+    order?: string;
     items: { done: number; na: number; notdone: number; unreported: number };
     /** The same items by kind (`trap` tN, `obligation` oN, `role` cN, `other`) and status. Absent when the receipt had no item line. */
     by_kind?: Record<string, Record<string, number>>;
@@ -879,12 +911,22 @@ export interface IngestOptions extends PathForOptions {
   ask?: boolean;
 }
 
+/** The workspace's session folder: the Read channel's delivery lists (`.briefs`) only. What judges an agent is in #session-state. */
 const sessionsDir = (root: string): string => path.join(root, '.paradigm', '.sessions');
 
+/** A state file of the session, in the machine home (#session-state). Null with no home directory. */
+function judgeFile(root: string, sessionId: string, name: string, opts: PathForOptions): string | null {
+  try {
+    return sessionStateFile(root, sessionId || 'nosid', name, opts);
+  } catch {
+    return null;
+  }
+}
+
 /** `<state> <run> <asked> <credit|hold> <why>` on one line, so a shell hook reads it with `read` (_pm_receipt_state). `<why>` is `no-work`, `open-blocker`, `blocker` or `-`. */
-function stateFile(root: string, input: IngestInput): string | null {
-  if (!input.agentId) return null;
-  return path.join(sessionsDir(root), `${input.sessionId || 'nosid'}.${input.agentId}.receipt`);
+function stateFile(root: string, input: IngestInput, opts: PathForOptions = {}): string | null {
+  if (!input.agentId || !/^[A-Za-z0-9_-]{1,80}$/.test(input.agentId)) return null;
+  return judgeFile(root, input.sessionId, `${input.agentId}.receipt`, opts);
 }
 
 export function readReceiptState(file: string | null): { state: ReceiptState; run: string; asked: number; credited: boolean } | null {
@@ -901,7 +943,7 @@ export function readReceiptState(file: string | null): { state: ReceiptState; ru
 function writeState(file: string | null, state: ReceiptState, run: string, asked: number, credited: boolean, why: string): void {
   if (!file) return;
   try {
-    fs.mkdirSync(path.dirname(file), { recursive: true });
+    fs.mkdirSync(path.dirname(file), { recursive: true, mode: 0o700 });
     fs.writeFileSync(file, `${state} ${run} ${asked} ${credited ? 'credit' : 'hold'} ${why}\n`, 'utf8');
   } catch (err) {
     log.component('#receipt-ingest').warn('Could not write the receipt state file', { error: (err as Error).message });
@@ -934,12 +976,11 @@ export function claimFailedLine(agent: string, run: string, f: ClaimFailure, cla
   return lines.find((l) => l.length <= 240) ?? lines[lines.length - 1];
 }
 
-function queuePending(root: string, sessionId: string, lines: string[]): string[] {
+function queuePending(root: string, sessionId: string, lines: string[], opts: PathForOptions = {}): string[] {
   const safe = lines.filter((l) => PENDING_LINE.test(l));
   if (safe.length === 0 || !sessionId) return safe;
   try {
-    fs.mkdirSync(sessionsDir(root), { recursive: true });
-    fs.appendFileSync(path.join(sessionsDir(root), `${sessionId}.pending`), safe.join('\n') + '\n', 'utf8');
+    fs.appendFileSync(path.join(ensureSessionStateDir(root, sessionId, opts), 'pending'), safe.join('\n') + '\n', 'utf8');
   } catch (err) {
     log.component('#receipt-ingest').warn('Could not queue lines for the coordinator', { error: (err as Error).message });
   }
@@ -952,11 +993,11 @@ function queuePending(root: string, sessionId: string, lines: string[]): string[
  * debrief and a journal entry write none. The delegation hook's fallback
  * writes the same payload shape when the CLI cannot be reached.
  */
-function creditDelegation(root: string, input: IngestInput, run: string, timestamp: string): void {
+function creditDelegation(root: string, input: IngestInput, run: string, timestamp: string, opts: PathForOptions = {}): void {
   try {
     const payload = { timestamp, type: 'orchestrated', verdicts: 1, source: 'delegation', subagent: input.agentType, receipt: run, ...(input.sessionId ? { session: input.sessionId } : {}) };
-    const file = input.sessionId ? path.join(sessionsDir(root), `${input.sessionId}.orchestrated`) : path.join(root, '.paradigm', '.orchestrated');
-    fs.mkdirSync(path.dirname(file), { recursive: true });
+    const file = input.sessionId ? sessionStateFile(root, input.sessionId, 'orchestrated', opts) : sharedOrchestratedFile(root, opts);
+    fs.mkdirSync(path.dirname(file), { recursive: true, mode: 0o700 });
     fs.writeFileSync(file, JSON.stringify(payload) + '\n', 'utf8');
   } catch (err) {
     log.component('#receipt-ingest').warn('Could not write the delegation credit', { error: (err as Error).message });
@@ -969,22 +1010,22 @@ function creditDelegation(root: string, input: IngestInput, run: string, timesta
  * has a line, a return with no receipt credits nothing (ingestReceipt, and
  * the delegation hook's own fallback reads the same file).
  */
-const blockersFile = (root: string, sessionId: string): string => path.join(sessionsDir(root), `${sessionId || 'nosid'}.blockers`);
+const blockersFile = (root: string, sessionId: string, opts: PathForOptions = {}): string => sessionStateFile(root, sessionId || 'nosid', 'blockers', opts);
 
-function readOpenBlockers(root: string, sessionId: string): string[] {
+function readOpenBlockers(root: string, sessionId: string, opts: PathForOptions = {}): string[] {
   try {
-    return fs.readFileSync(blockersFile(root, sessionId), 'utf8').split('\n').filter((l) => /^[A-Za-z0-9:._-]+ r-[0-9a-z-]+ [a-z-]+ \S+$/.test(l));
+    return fs.readFileSync(blockersFile(root, sessionId, opts), 'utf8').split('\n').filter((l) => /^[A-Za-z0-9:._-]+ r-[0-9a-z-]+ [a-z-]+ \S+$/.test(l));
   } catch {
     return [];
   }
 }
 
-function writeOpenBlockers(root: string, sessionId: string, lines: string[]): void {
-  const file = blockersFile(root, sessionId);
+function writeOpenBlockers(root: string, sessionId: string, lines: string[], opts: PathForOptions = {}): void {
   try {
+    const file = blockersFile(root, sessionId, opts);
     if (lines.length === 0) fs.rmSync(file, { force: true });
     else {
-      fs.mkdirSync(path.dirname(file), { recursive: true });
+      fs.mkdirSync(path.dirname(file), { recursive: true, mode: 0o700 });
       fs.writeFileSync(file, lines.join('\n') + '\n', 'utf8');
     }
   } catch (err) {
@@ -1019,15 +1060,37 @@ export function ingestReceipt(rootDir: string, input: IngestInput, opts: IngestO
   const started = Date.now();
   const root = path.resolve(rootDir);
   const timestamp = (opts.now ?? new Date()).toISOString();
-  const file = stateFile(root, input);
+  const file = stateFile(root, input, opts);
   const prev = readReceiptState(file);
   const receipt = parseReceipt(input.text);
-  // A start brief hands an agent its run id; a receipt that names one this
-  // session handed to this agent type keeps it, so the brief and the receipt
-  // are one run. Any other claimed id stays `claimed_run` only.
-  const start = receipt.run ? startBriefOf(root, input.sessionId, receipt.run, input.agentType) : null;
-  const run = (start && receipt.run) || prev?.run || `r-${randomBytes(4).toString('hex')}`;
+  // A start brief hands an agent its run id. The run of THIS agent is the one
+  // bound to its id when it started (boundStartRun): that one is used whatever
+  // the receipt's header says, a header of `--` included, so a receipt cannot
+  // be credited to the run of another agent of the same type (review I2).
+  // With no binding (the SubagentStart hook did not run), a claimed id this
+  // session handed to this agent type is kept, as before. Any other claimed
+  // id stays `claimed_run` only.
+  const bound = input.agentId ? boundStartRun(root, input.sessionId, input.agentId, input.agentType, opts) : null;
+  const startRun = bound ?? receipt.run;
+  const start = startRun ? startBriefOf(root, input.sessionId, startRun, input.agentType, opts) : null;
+  const runMismatch = bound !== null && receipt.run !== null && receipt.run !== bound;
+  const run = (start && startRun) || prev?.run || `r-${randomBytes(4).toString('hex')}`;
   const skip = (state: ReceiptState): IngestResult => ({ state, run, asked: false, output: null, pending: [], credited: prev?.credited ?? false, skipped: true });
+  // The mark of a background launch (written by the delegation hook) goes at
+  // EVERY final stop of the run, credited or not (review B1): while one is
+  // left, the Stop hook takes the agent for still running and only advises.
+  const asyncMark = input.agentId && /^[A-Za-z0-9_-]{1,80}$/.test(input.agentId) ? judgeFile(root, input.sessionId, `${input.agentId}.async`, opts) : null;
+  const clearAsync = (): boolean => {
+    if (!asyncMark) return false;
+    try {
+      if (!fs.existsSync(asyncMark)) return false;
+      fs.rmSync(asyncMark, { force: true });
+      return true;
+    } catch {
+      return false;
+    }
+  };
+  if (input.event === 'subagent-stop' && prev?.state === 'parsed') clearAsync();
 
   // One run, one parsed receipt: a later event of the same run adds nothing.
   if (prev?.state === 'parsed') return skip('parsed');
@@ -1064,7 +1127,7 @@ export function ingestReceipt(rootDir: string, input: IngestInput, opts: IngestO
   // The claims (#receipt-claims): what the `done` lines can be held to. Judged
   // once, on the receipt that is taken (a complete one). A failed claim
   // withholds the credit: the work is not what the receipt says.
-  const brief = start ? startItemsOf(root, input.sessionId, run) : null;
+  const brief = start ? startItemsOf(root, input.sessionId, run, opts) : null;
   const role = briefRoleOf(input.agentType);
   let judged: ReturnType<typeof checkClaims> | null = null;
   if (receipt.complete) {
@@ -1091,7 +1154,7 @@ export function ingestReceipt(rootDir: string, input: IngestInput, opts: IngestO
   }
   // While the session has an unresolved blocker from a Paradigm agent, only a
   // worked, receipted return credits (and so writes the orchestration marker).
-  let open = readOpenBlockers(root, input.sessionId);
+  let open = readOpenBlockers(root, input.sessionId, opts);
   if (credited && open.length > 0 && !receipt.complete) {
     credited = false;
     reason = 'open-blocker';
@@ -1115,12 +1178,14 @@ export function ingestReceipt(rootDir: string, input: IngestInput, opts: IngestO
       unparsed: receipt.unparsed,
       ended: receipt.ended,
       ...(receipt.run ? { claimed_run: receipt.run } : {}),
+      ...(runMismatch ? { run_mismatch: true } : {}),
+      ...(receipt.order ? { order: receipt.order } : {}),
       items: { done: count('done'), na: count('na'), notdone: count('notdone'), unreported: count('unreported') },
       ...(judged && Object.keys(judged.kinds).length > 0 ? { by_kind: judged.kinds } : {}),
       notes: receipt.notes.length,
       ...(receipt.loose > 0 ? { loose: receipt.loose } : {}),
     },
-    claims: judged?.claims ?? { checked: 0, held: 0, failed: 0, unverifiable: count('done') },
+    claims: judged?.claims ?? { checked: 0, held: 0, located: 0, failed: 0, unverifiable: count('done') },
     ...(failures.length > 0 ? { claims_failed: failures } : {}),
     blockers: receipt.blockers.length,
     flags: receipt.flags.length,
@@ -1167,6 +1232,13 @@ export function ingestReceipt(rootDir: string, input: IngestInput, opts: IngestO
       flagRows.push({ timestamp, run, agent_type: agent, code: 'claim-failed', target: f.target !== '-' ? f.target : f.item, text: `item ${f.item} ${CLAIM_FAIL_TEXT[f.code]}`, severity: 'drawback', source: 'ingest' });
       pending.push(claimFailedLine(agent, run, f, hold && !hold.holds ? hold.clause : ''));
     }
+    // A trap answered `conflicts`: the agent says the code contradicts what the ledger says there.
+    // Raised as `ledger-wrong` on the component that owns the trap (review M1); fixed words only.
+    for (const i of receipt.items) {
+      if (i.answer !== 'conflicts') continue;
+      const owner = brief?.items.find((b) => b.id === i.id && b.kind === 'trap')?.owner;
+      flagRows.push({ timestamp, run, agent_type: agent, code: 'ledger-wrong', target: owner ?? i.id, text: `trap item ${i.id} answered conflicts`, severity: 'drawback', source: 'ingest' });
+    }
     tryAppend('flags', root, flagRows, opts);
     for (const b of receipt.blockers) {
       if (b.code === 'needs-tier') {
@@ -1178,29 +1250,24 @@ export function ingestReceipt(rootDir: string, input: IngestInput, opts: IngestO
     }
     if (owned && receipt.blockers.length > 0) {
       open = [...open, ...receipt.blockers.map((b) => `${agent} ${run} ${b.code} ${b.target}`)].slice(-50);
-      writeOpenBlockers(root, input.sessionId, open);
+      writeOpenBlockers(root, input.sessionId, open, opts);
     } else if (credited && open.length > 0) {
       // A later worked, clean receipt from the same agent type is that work done: its blockers are resolved.
       const left = open.filter((l) => l.split(' ')[0] !== agent);
-      if (left.length !== open.length) writeOpenBlockers(root, input.sessionId, left);
+      if (left.length !== open.length) writeOpenBlockers(root, input.sessionId, left, opts);
     }
   }
   try {
-    if (failures.length > 0) recordFailedClaims(root, input.sessionId, run, agent, failures);
-    else if (credited && receipt.complete && owned) resolveFailedClaims(root, input.sessionId, agent);
+    if (failures.length > 0) recordFailedClaims(root, input.sessionId, run, agent, failures, opts);
+    else if (credited && receipt.complete && owned) resolveFailedClaims(root, input.sessionId, agent, opts);
   } catch (err) {
     log.component('#receipt-claims').warn('Could not write the failed claims of the session', { error: (err as Error).message });
   }
-  if (credited) {
-    creditDelegation(root, input, run, timestamp);
-    {
-      // A background agent: PostToolUse(Agent) ran at launch and will not run again, so the credited funnel row is written here.
-      const asyncMark = input.agentId ? path.join(sessionsDir(root), `${input.sessionId || 'nosid'}.${input.agentId}.async`) : '';
-      if (asyncMark && fs.existsSync(asyncMark)) {
-        tryAppend('team-funnel', root, [{ timestamp, type: 'delegation', source: 'receipt-ingest', subagent: agent, credited: true, receipt: receipt.parsed ? 'parsed' : 'none', ...(input.sessionId ? { session: input.sessionId } : {}) }], opts);
-        try { fs.rmSync(asyncMark, { force: true }); } catch { /* swept with the session files */ }
-      }
-    }
+  if (credited) creditDelegation(root, input, run, timestamp, opts);
+  // The final stop of the run: this return is not being asked again. A handback is followed by a stop, which clears it.
+  if (input.event === 'subagent-stop' && !ask && clearAsync() && credited) {
+    // A background agent: PostToolUse(Agent) ran at launch and will not run again, so the credited funnel row is written here.
+    tryAppend('team-funnel', root, [{ timestamp, type: 'delegation', source: 'receipt-ingest', subagent: agent, credited: true, receipt: receipt.parsed ? 'parsed' : 'none', ...(input.sessionId ? { session: input.sessionId } : {}) }], opts);
   }
   // A missing receipt is a gap only for an agent that was given the form and whose run did something.
   if (!receipt.complete && !ask && owned && worked) {
@@ -1217,15 +1284,16 @@ export function ingestReceipt(rootDir: string, input: IngestInput, opts: IngestO
   // the form of another agent of its type.
   let askForm: readonly string[] | undefined;
   if (ask) {
-    const askRun = start ? run : boundStartRun(root, input.sessionId, input.agentId, input.agentType);
-    const items = askRun ? startItemsOf(root, input.sessionId, askRun) : null;
+    const askRun = start ? run : null;
+    const items = askRun ? startItemsOf(root, input.sessionId, askRun, opts) : null;
     if (askRun && items && items.items.length > 0) askForm = receiptFormLines(items.items.map((i) => i.id), askRun);
   }
 
   row.ingest_ms = Date.now() - started;
   tryAppend('agent-runs', root, [row], opts);
   writeState(file, state, run, ask || alreadyAsked ? 1 : 0, credited, reason ?? (receipt.blockers.length > 0 ? 'blocker' : '-'));
-  const queued = queuePending(root, input.sessionId, pending);
+  const queued = queuePending(root, input.sessionId, pending, opts);
+  sweepSessionState(root, opts);
   try {
     refreshRelayStatus(root, opts);
   } catch (err) {

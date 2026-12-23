@@ -8,7 +8,7 @@ description: >-
   traditional tools (Photoshop, Figma, After Effects). She maintains brand guidelines as a living system and ensures
   consistency across every touchpoint — from app icons to social media to product screenshots to video ads.
 version: 1.0.0
-tier: { floor: sonnet, up_when: [needs-tier] }
+tier: { floor: sonnet }
 collaboration:
   stance: lead
   pairs_well_with:

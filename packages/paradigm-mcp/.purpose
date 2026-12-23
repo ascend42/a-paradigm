@@ -245,7 +245,7 @@ components:
       - curriculum
       - gate-zero
   ScenarioLoader:
-    description: 'Scenario-bank artifact loader (The Classroom). The "no scenario, no assessment" substrate: recordScenario (create-if-absent), loadScenarios/loadScenariosForAgent (filter by probe agent), appendScenarioOutcome (history + repeat_failures bump on a broke), rebuildScenarioIndex (active/retired/byOrigin rollup, hooked into reindex), and recordScenarioFromFailureSync, which converts a break into a field-failure-origin scenario (dedupe on origin_ref); its one caller, the 8.x field-failure reducer, is removed in 9.0.'
+    description: 'Scenario-bank artifact loader (The Classroom). The "no scenario, no assessment" substrate: recordScenario (create-if-absent), loadScenarios/loadScenariosForAgent (filter by probe agent), appendScenarioOutcome (history + repeat_failures bump on a broke), and rebuildScenarioIndex (active/retired/byOrigin rollup, hooked into reindex). The sync field-failure converter (recordScenarioFromFailureSync, scenarioIdForFailure) was deleted in 9.0 with its one caller, the 8.x field-failure reducer.'
     type: util
     anchors:
       - src/utils/scenario-loader.ts:1-310

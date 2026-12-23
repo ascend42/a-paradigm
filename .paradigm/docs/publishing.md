@@ -33,7 +33,8 @@ The script exits with code 1 on any error-level failures. Warnings don't fail th
 | Package | When to Bump |
 |---------|-------------|
 | `@a-company/paradigm` | Every release (always bumps) |
-| `@a-company/paradigm-mcp` | When CLI or MCP tools change |
+| `@a-company/paradigm-mcp` | With the CLI. It is `private` and never published: it ships inside `@a-company/paradigm` |
+| `@a-company/purpose-core`, `@a-company/premise-core` | When their source changes. Published before the CLI, in that order |
 | `@a-company/sentinel` | Only on sentinel changes |
 | `@a-company/university` | Only on university content changes |
 | Lore packages | Only on lore changes |
@@ -53,13 +54,15 @@ The script exits with code 1 on any error-level failures. Warnings don't fail th
 4. Bump versions in the affected package.json files
 5. Run `npm run build` to verify all packages build
 6. Run `node scripts/pre-publish-check.mjs` to validate
-7. Commit, push, merge to main
-8. Run `npm run publish:all` to publish affected packages
+7. Bump `plugins/paradigm/.claude-plugin/plugin.json` to the same version as `@a-company/paradigm`, in the same commit
+8. Commit, push, merge to main. Publish only what is public on `main`
+9. Publish each changed package from its own folder, with a command that checks the version first. Do not use `npm run publish:all`: it publishes every workspace package that is not yet on npm. The exact steps for a release are in `docs/release/`, for example `docs/release/9.0-publish.md`
+10. Install the published version into an empty folder and run `npm audit --omit=dev`. Expect 0 vulnerabilities
 
 ---
 
 ## CHANGELOG Convention
 
-- **Main branch**: No `[Unreleased]` section — every push to main is a release
-- **Feature branches**: Use `[Unreleased]` to accumulate changes
+- **Main branch**: No `[Unreleased]` section. Every push to main is a release
+- **Feature branches**: a long branch may carry the next version's heading marked "in progress", as `feat/paradigm-9` does. The date is set at release
 - Format: [Keep a Changelog](https://keepachangelog.com/) with sections: Added, Changed, Fixed, Security

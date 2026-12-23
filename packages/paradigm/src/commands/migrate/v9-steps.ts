@@ -171,10 +171,11 @@ export const AGENT_FIELDS_REMOVED = ['personality', 'expertise', 'transferable',
 /** Never written by a step: the integrity hash covers exactly these. */
 export const AGENT_FIELDS_FIXED = ['id', 'role', 'permissions'] as const;
 /** The 9.0 definition fields, in the order they are written. */
-const DEFINITION_KEYS = ['purpose', 'judges', 'observe', 'writes', 'rules', 'tools', 'paradigm_tools', 'change_arrives', 'tier', 'receipt_checked_by', 'max_turns', 'model'] as const;
+const DEFINITION_KEYS = ['purpose', 'judges', 'observe', 'writes', 'rules', 'tools', 'paradigm_tools', 'change_arrives', 'tier', 'max_turns', 'model'] as const;
 const AGENT_HEADER = '# Paradigm 9.0 agent profile, rewritten by `paradigm migrate`. The file as it was is in the migrate-backup folder beside `agents/`.\n';
 
-type Tier = { floor: string; up_when: string[] };
+/** `tier.up_when` is not written: nothing reads it (the only way up is the agent's own `blocker needs-tier`). A value a person's file already has is left alone. */
+type Tier = { floor: string };
 
 type AgentVerdict =
   | { kind: 'current' }
@@ -199,7 +200,7 @@ let bundledTiers: Map<string, Tier> | null = null;
  */
 export function bundledTierOf(id: string): Tier | null {
   const shipped = roleDefinitionFor(id);
-  if (shipped?.tier) return { floor: shipped.tier.floor, up_when: [...shipped.tier.up_when] };
+  if (shipped?.tier) return { floor: shipped.tier.floor };
   if (!/^[a-z0-9][a-z0-9_-]{0,63}$/.test(id)) return null;
   if (!bundledTiers) {
     bundledTiers = new Map();
@@ -212,8 +213,7 @@ export function bundledTierOf(id: string): Tier | null {
         try {
           const raw = yaml.load(fs.readFileSync(path.join(dir, name), 'utf8')) as { id?: unknown; tier?: unknown } | null;
           const floor = tierFloorOf(raw);
-          const up = (raw?.tier as { up_when?: unknown } | undefined)?.up_when;
-          if (floor && raw?.id === name.slice(0, -'.agent'.length)) bundledTiers.set(String(raw.id), { floor, up_when: Array.isArray(up) ? up.filter((u): u is string => typeof u === 'string') : ['needs-tier'] });
+          if (floor && raw?.id === name.slice(0, -'.agent'.length)) bundledTiers.set(String(raw.id), { floor });
         } catch { /* a template that does not read ships no tier */ }
       }
     }
@@ -331,11 +331,12 @@ function planAgents(rootDir: string, scope: MigrationScope): { plan: Plan; write
       });
       continue;
     }
-    if (verdict.added.includes('benched')) benching++;
+    // `benched: false` on an 8.5 profile is replaced, not added: both are a benching.
+    if (verdict.added.includes('benched') || verdict.replaced.includes('benched')) benching++;
     const parts = [
       ...(verdict.removed.length ? [`remove ${verdict.removed.join(', ')}`] : []),
       ...(verdict.added.length ? [`add ${verdict.added.map((k) => (k === 'benched' ? 'benched: true' : k)).join(', ')}`] : []),
-      ...(verdict.replaced.length ? [`replace ${verdict.replaced.join(', ')}`] : []),
+      ...(verdict.replaced.length ? [`replace ${verdict.replaced.map((k) => (k === 'benched' ? 'benched: false with benched: true' : k)).join(', ')}`] : []),
     ];
     plan.lines.push(`${rel}: ${parts.join('; ')} (id, role and permissions are not changed; the whole file is backed up first; comments are not carried over)`);
     plan.modified.push(rel);
@@ -801,9 +802,15 @@ const v9Protocols: MigrationStep = {
         // The trigger came from the migration, not from a person: mark it so (the writer cannot).
         const text = fs.readFileSync(written.filePath, 'utf8');
         if (!/^trigger_derived:/m.test(text)) atomicWrite(rootDir, noteRel, `${text.replace(/\n*$/, '')}\ntrigger_derived: true\n`);
-        created.push(noteRel);
-        if (removeAfterBackup(ctx.backupDir, rootDir, item.rel)) converted++;
-        else left.push(item.rel);
+        if (removeAfterBackup(ctx.backupDir, rootDir, item.rel)) {
+          created.push(noteRel);
+          converted++;
+        } else {
+          // The protocol could not be moved to the backup, so it is still a protocol: the note made
+          // from it is taken back, or the next run would convert the same protocol again beside it (review N4).
+          try { fs.rmSync(written.filePath, { force: true }); } catch { /* reported as left */ }
+          left.push(item.rel);
+        }
       } catch (err) {
         if (!(err instanceof NoteWriteError)) throw err;
         left.push(item.rel);

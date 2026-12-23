@@ -30,8 +30,15 @@
  *        diff       a file the evidence names exists and was changed in this run (it fails
  *                   when none of the files it names was: a line may also name a file it
  *                   left alone, and a machine cannot read the negation);
+ *                   A role's `diff` item is "changed only the task files, or list the others":
+ *                   it fails `extra-files` when the run's OWN write log holds a source file that
+ *                   is neither a task file nor named anywhere in the receipt. Only the write
+ *                   log counts (git also shows what another agent changed in the same tree),
+ *                   and only for an item the brief printed; with no log it stays as above;
  *        purpose    the same, for the `.purpose` it names;
- *        file       a file it names exists, and each `path:line` has that line;
+ *        file       a file it names exists, and each `path:line` has that line: counted
+ *                   `located`, not `held`. That the file and line are there says where the
+ *                   agent pointed, not that what it said about them is so;
  *        no-source  the run's own write log shows no source file written;
  *        command    the evidence names one of the checks the brief showed: `unverifiable`
  *                   unless the agent's transcript has a Bash call holding that command,
@@ -52,8 +59,11 @@
  * or a file in a commit made since then. With no log and no git the question
  * cannot be answered and the claim is `unverifiable`, never `failed`.
  *
- * Counts: `checked` claims a check ran on, of which `held` passed and `failed`
- * did not; `unverifiable` the `done` items nothing could be said about. No
+ * Counts: `checked` claims a check ran on, of which `held` passed, `located`
+ * only named a file and line that exist, and `failed` did not pass;
+ * `unverifiable` the `done` items nothing could be said about. `located` is
+ * never added to `held` in a report: it is exposure of a place, not a check
+ * of a claim. No
  * report may present an unverifiable claim as verified.
  */
 
@@ -64,9 +74,12 @@ import * as yaml from 'js-yaml';
 import { parseCheckTags } from '@a-company/premise-core';
 import { isTestPath } from './test-path.js';
 import type { BriefItemTrace } from './brief-role-items.js';
+import type { PathForOptions } from './learning-stores.js';
+import { sessionStateFile, sessionStateRoot } from './session-state.js';
+import { gitEnv, gitReadArgs } from './safe-git.js';
 
 /** Why a claim failed. A closed list: these words are the only detail that reaches a prompt. */
-export const CLAIM_FAIL_CODES = ['file-missing', 'file-unchanged', 'line-missing', 'tag-missing', 'command-failed', 'wrote-source'] as const;
+export const CLAIM_FAIL_CODES = ['file-missing', 'file-unchanged', 'line-missing', 'tag-missing', 'command-failed', 'wrote-source', 'extra-files'] as const;
 export type ClaimFailCode = (typeof CLAIM_FAIL_CODES)[number];
 
 /** What each code means, as the Stop hook and the relay say it. Fixed words. */
@@ -77,9 +90,10 @@ export const CLAIM_FAIL_TEXT: Record<ClaimFailCode, string> = {
   'tag-missing': 'names a check file with no tag for that obligation',
   'command-failed': 'names a command whose last run in this agent ended in an error',
   'wrote-source': 'says no source file was changed, and this run wrote one',
+  'extra-files': 'lists the files changed, and this run wrote one it left out',
 };
 
-export interface ClaimCounts { checked: number; held: number; failed: number; unverifiable: number }
+export interface ClaimCounts { checked: number; held: number; located: number; failed: number; unverifiable: number }
 
 export interface ClaimFailure {
   /** The item id (`c1`, `o2`). */
@@ -96,6 +110,8 @@ export interface RunItem {
   trace?: BriefItemTrace;
   /** An obligation's key (`#symbol:name[ via way-in]`). */
   key?: string;
+  /** A trap's owning component (`#symbol`): where a `conflicts` answer is flagged. */
+  owner?: string;
 }
 
 /** What brief-start recorded for one run (`<session>.<run>.items`). */
@@ -246,8 +262,9 @@ interface Changed {
 
 function git(root: string, args: string[]): string | null {
   try {
-    return execFileSync('git', ['-c', 'core.quotePath=false', '-C', root, ...args], {
-      encoding: 'utf8', timeout: GIT_TIMEOUT_MS, maxBuffer: 8 * 1024 * 1024, stdio: ['ignore', 'pipe', 'ignore'],
+    // Read-only calls in whatever folder the run was in: #safe-git's flags and environment (no fsmonitor program, no hooks, no pager).
+    return execFileSync('git', gitReadArgs(['-c', 'core.quotePath=false', '-C', root, ...args]), {
+      encoding: 'utf8', timeout: GIT_TIMEOUT_MS, maxBuffer: 8 * 1024 * 1024, stdio: ['ignore', 'pipe', 'ignore'], env: gitEnv(),
     });
   } catch {
     return null;
@@ -295,7 +312,7 @@ export function changedInRun(rootDir: string, sessionId: string, agentId: string
     if (/^[0-9a-f]{7,64}$/.test(baseHead)) {
       const head = git(root, ['rev-parse', '-q', '--verify', 'HEAD'])?.trim() ?? '';
       if (head && head !== baseHead) {
-        const diff = git(root, ['diff', '--name-only', '--relative', baseHead, 'HEAD']);
+        const diff = git(root, ['diff', '--name-only', '--relative', baseHead, 'HEAD', '--']);
         for (const f of (diff ?? '').split('\n')) if (f) files.add(f);
       }
     }
@@ -369,12 +386,25 @@ const baseOf = (rel: string): string => {
   return /^[A-Za-z0-9#$^!~@._:/-]{1,40}$/.test(b) ? b : '-';
 };
 
+/** True when the first folder of a root-relative path exists at the root or below the agent's folder. Never follows the path out of the root. */
+function firstSegmentExists(rootDir: string, rel: string, below: string): boolean {
+  const first = rel.split('/')[0];
+  if (!first || first === '.' || first === '..') return false;
+  const root = path.resolve(rootDir);
+  for (const base of [root, ...(below ? [path.join(root, below)] : [])]) {
+    try {
+      if (fs.lstatSync(path.join(base, first)).isDirectory()) return true;
+    } catch { /* not there */ }
+  }
+  return false;
+}
+
 /**
  * Judge the `done` items of one receipt. Reads only; never throws (a check
  * that cannot run leaves its claim `unverifiable`).
  */
 export function checkClaims(input: ClaimInput): ClaimResult {
-  const claims: ClaimCounts = { checked: 0, held: 0, failed: 0, unverifiable: 0 };
+  const claims: ClaimCounts = { checked: 0, held: 0, located: 0, failed: 0, unverifiable: 0 };
   const failures: ClaimFailure[] = [];
   const kinds: Record<string, Record<string, number>> = {};
   const known = new Map((input.brief?.items ?? []).map((i) => [i.id, i]));
@@ -390,6 +420,7 @@ export function checkClaims(input: ClaimInput): ClaimResult {
   const bashOnce = (): ReturnType<typeof bashCallsOf> => (bash === undefined ? (bash = bashCallsOf(input.transcriptPath)) : bash);
 
   const held = (): void => { claims.checked++; claims.held++; };
+  const located = (): void => { claims.checked++; claims.located++; };
   const fail = (item: string, code: ClaimFailCode, target: string): void => {
     claims.checked++;
     claims.failed++;
@@ -428,7 +459,10 @@ export function checkClaims(input: ClaimInput): ClaimResult {
       for (const p of namedPaths(input.rootDir, evidence, item.evidenceCut === true)) {
         const at = resolveNamed(input.rootDir, p.rel, candidates, below);
         if (at) paths.push({ ...p, rel: at });
-        else if (p.rel.includes('/')) paths.push(p);
+        // A path with a folder that is found nowhere is a missing file only when its first folder is
+        // real (at the root, or below the agent's folder). `src/x.ts` written from inside a package
+        // of a monorepo names a folder the root does not have: that cannot be judged (review I1).
+        else if (p.rel.includes('/') && firstSegmentExists(input.rootDir, p.rel, below)) paths.push(p);
       }
 
       // An id the brief did not print (no start brief, or the agent's own numbering): nothing here
@@ -520,6 +554,28 @@ export function checkClaims(input: ClaimInput): ClaimResult {
         else claims.unverifiable++;
         continue;
       }
+      // "Changed only the task files, or list the others and why" (a role's `diff` item the brief
+      // printed): held against the run's own write log. A source file this run wrote that is not a
+      // task file and is named nowhere in the receipt fails the item. Git's view is not used here:
+      // it also shows what another agent changed in the same tree, which is not this run's doing.
+      if (trace === 'diff' && meta.kind === 'role' && (input.brief?.files.length ?? 0) > 0) {
+        const c = changedOnce();
+        if (c.known && c.wrote.length > 0) {
+          const task = new Set(input.brief?.files ?? []);
+          const named = new Set<string>();
+          for (const other of input.items) {
+            if (typeof other.evidence !== 'string') continue;
+            for (const p of namedPaths(input.rootDir, other.evidence, other.evidenceCut === true)) {
+              named.add(resolveNamed(input.rootDir, p.rel, candidates, below) ?? p.rel);
+            }
+          }
+          const extra = c.wrote.filter((f) => !task.has(f) && !named.has(f) && !f.endsWith('.purpose') && !`/${f}`.includes('/.paradigm/')).sort();
+          if (extra.length > 0) {
+            fail(item.id, 'extra-files', baseOf(extra[0]));
+            continue;
+          }
+        }
+      }
       // file, diff, purpose: about the paths the evidence names
       const about = trace === 'purpose' ? paths.filter((p) => p.rel === '.purpose' || p.rel.endsWith('/.purpose')) : paths;
       if (about.length === 0) {
@@ -558,7 +614,8 @@ export function checkClaims(input: ClaimInput): ClaimResult {
       }
       if (exists === 0) fail(item.id, 'file-missing', baseOf(about[0].rel));
       else if (badLine) fail(item.id, 'line-missing', baseOf(badLine));
-      else if (!wantsChange || changedHere > 0) held();
+      else if (!wantsChange) located();
+      else if (changedHere > 0) held();
       else if (unknown) claims.unverifiable++;
       else fail(item.id, 'file-unchanged', baseOf(about[0].rel));
     } catch {
@@ -606,7 +663,9 @@ export function claimsStopHold(rootDir: string): { level: string; severity: 'blo
  * hook holds once for a set of these (claude-code-stop.sh); `paradigm receipt
  * waive <run>` and a later clean receipt from the same agent type remove them.
  */
-export const claimsFailedFile = (rootDir: string, sessionId: string): string => path.join(sessionsDir(rootDir), `${sessionId || 'nosid'}.claims-failed`);
+export const claimsFailedFile = (rootDir: string, sessionId: string, opts: PathForOptions = {}): string => sessionStateFile(path.resolve(rootDir), sessionId || 'nosid', 'claims-failed', opts);
+/** `claims-waived`: failed claims waived away from a terminal (`<run> <agent type> <item> <code> <target>`). The Stop hook keeps saying so; it never holds for them. */
+export const claimsWaivedFile = (rootDir: string, sessionId: string, opts: PathForOptions = {}): string => sessionStateFile(path.resolve(rootDir), sessionId || 'nosid', 'claims-waived', opts);
 
 const FAILED_LINE = /^r-[0-9a-f]{8} [A-Za-z0-9:._-]{1,80} [a-z][a-z0-9._-]{0,23} [a-z-]{1,24} [A-Za-z0-9#$^!~@._:/-]{1,40}$/;
 
@@ -619,20 +678,20 @@ function writeFailedClaims(file: string, lines: string[]): void {
     fs.rmSync(file, { force: true });
     return;
   }
-  fs.mkdirSync(path.dirname(file), { recursive: true });
+  fs.mkdirSync(path.dirname(file), { recursive: true, mode: 0o700 });
   fs.writeFileSync(file, `${lines.slice(-100).join('\n')}\n`, 'utf8');
 }
 
-export function recordFailedClaims(rootDir: string, sessionId: string, run: string, agentType: string, failures: readonly ClaimFailure[]): void {
-  const file = claimsFailedFile(rootDir, sessionId);
+export function recordFailedClaims(rootDir: string, sessionId: string, run: string, agentType: string, failures: readonly ClaimFailure[], opts: PathForOptions = {}): void {
+  const file = claimsFailedFile(rootDir, sessionId, opts);
   const lines = failures.map((f) => `${run} ${agentType} ${f.item} ${f.code} ${f.target}`).filter((l) => FAILED_LINE.test(l));
   if (lines.length === 0) return;
   writeFailedClaims(file, [...readFailedClaims(file), ...lines]);
 }
 
 /** A later clean, credited receipt from the same agent type is that work done again: its failed claims are resolved. */
-export function resolveFailedClaims(rootDir: string, sessionId: string, agentType: string): void {
-  const file = claimsFailedFile(rootDir, sessionId);
+export function resolveFailedClaims(rootDir: string, sessionId: string, agentType: string, opts: PathForOptions = {}): void {
+  const file = claimsFailedFile(rootDir, sessionId, opts);
   const had = readFailedClaims(file);
   const left = had.filter((l) => l.split(' ')[1] !== agentType);
   if (left.length !== had.length) writeFailedClaims(file, left);
@@ -641,22 +700,26 @@ export function resolveFailedClaims(rootDir: string, sessionId: string, agentTyp
 export interface Waived { run: string; agentType: string; items: Array<{ item: string; code: string; target: string }>; sessions: number }
 
 /**
- * Remove a run's failed claims from every session file that holds them.
- * Returns what was removed, or null when no session has a failed claim for
- * that run. The caller records the waiver.
+ * Remove a run's failed claims from every session that holds them. Returns
+ * what was removed, or null when no session has a failed claim for that run.
+ * The caller records the waiver. `terminal: false` (the waiver was not made
+ * by a person at a terminal, review M5): the claims are moved to
+ * `claims-waived`, so the Stop hook stops holding and keeps saying, as an
+ * advisory, that they were waived away from a terminal.
  */
-export function waiveFailedClaims(rootDir: string, run: string): Waived | null {
+export function waiveFailedClaims(rootDir: string, run: string, opts: PathForOptions & { terminal?: boolean } = {}): Waived | null {
   if (!/^r-[0-9a-f]{8}$/.test(run)) return null;
-  const dir = sessionsDir(rootDir);
+  let dir: string;
   let names: string[] = [];
   try {
-    names = fs.readdirSync(dir).filter((n) => n.endsWith('.claims-failed')).slice(0, 500);
+    dir = sessionStateRoot(path.resolve(rootDir), opts);
+    names = fs.readdirSync(dir).filter((n) => /^[A-Za-z0-9_-]{1,80}$/.test(n)).slice(0, 500);
   } catch {
     return null;
   }
   const out: Waived = { run, agentType: '', items: [], sessions: 0 };
   for (const name of names) {
-    const file = path.join(dir, name);
+    const file = path.join(dir, name, 'claims-failed');
     const had = readFailedClaims(file);
     const mine = had.filter((l) => l.startsWith(`${run} `));
     if (mine.length === 0) continue;
@@ -665,6 +728,11 @@ export function waiveFailedClaims(rootDir: string, run: string): Waived | null {
       const [, type, item, code, target] = l.split(' ');
       out.agentType = type;
       out.items.push({ item, code, target });
+    }
+    if (opts.terminal === false) {
+      try {
+        fs.appendFileSync(path.join(dir, name, 'claims-waived'), `${mine.join('\n')}\n`, 'utf8');
+      } catch { /* the override row still says how it was waived */ }
     }
     writeFailedClaims(file, had.filter((l) => !l.startsWith(`${run} `)));
   }

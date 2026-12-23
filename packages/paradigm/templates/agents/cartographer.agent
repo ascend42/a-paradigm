@@ -27,7 +27,7 @@ description: |-
   where the team is heading; Topo knows what the terrain looks like.
 
 version: 1.0.0
-tier: { floor: opus, up_when: [needs-tier] }
+tier: { floor: opus }
 created: '2026-05-26'
 updated: '2026-05-26'
 

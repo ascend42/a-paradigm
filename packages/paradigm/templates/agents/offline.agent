@@ -24,7 +24,7 @@ description: >-
   last-writer-wins on data where lost edits actually hurt, and refuses to hide sync failures from the
   user.
 version: 1.0.0
-tier: { floor: haiku, up_when: [needs-tier] }
+tier: { floor: haiku }
 collaboration:
   stance: support
   pairs_well_with:

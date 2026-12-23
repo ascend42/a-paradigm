@@ -29,7 +29,7 @@ import * as os from 'os';
 import * as path from 'path';
 import * as yaml from 'js-yaml';
 import type { LearningHome } from '../types/knowledge-streams.js';
-import { repoIdSegment, resetRepoIdCache } from './repo-id.js';
+import { pathIdSegment, repoIdSegment, resetRepoIdCache } from './repo-id.js';
 
 export type { LearningHome } from '../types/knowledge-streams.js';
 
@@ -573,6 +573,18 @@ export function machineHomeFor(root: string, opts: PathForOptions = {}): string 
   return machineBase(path.resolve(root), opts);
 }
 
+/**
+ * The per-repo machine home keyed by the root's REAL PATH hash, whatever id
+ * the repository supplies (#session-state: the state that judges agents).
+ * Computes only; creates nothing. Throws LearningHomeError with no home dir.
+ */
+export function machineHomeByPath(root: string, opts: PathForOptions = {}): string {
+  const r = path.resolve(root);
+  const override = opts.learningHome ?? process.env.PARADIGM_LEARNING_HOME;
+  if (override) return path.join(override, 'machine', pathIdSegment(r));
+  return path.join(machineStateDir(opts), pathIdSegment(r));
+}
+
 /** The raw location of `artifact` in `home` (no guard, no mapping). */
 function locate(artifact: LearningArtifact, home: LearningHome, r: string, opts: PathForOptions): string {
   const spec = ARTIFACTS[artifact];
@@ -853,13 +865,6 @@ export function certificationsByHome<T extends { home?: unknown; legacy?: unknow
       : c.home === 'user' || c.home === 'machine' ? c.home : 'repo';
     (out[key] ??= []).push(c);
   }
-  return out;
-}
-
-/** Group samples by home: calibration never pools populations silently. */
-export function groupByHome<T extends { home?: LearningHome }>(rows: T[], fallback: LearningHome): Record<LearningHome, T[]> {
-  const out: Record<LearningHome, T[]> = { repo: [], user: [], machine: [] };
-  for (const r of rows) out[isLearningHome(r.home) ? r.home : fallback].push(r);
   return out;
 }
 

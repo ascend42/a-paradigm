@@ -19,18 +19,73 @@ export function isCommitSha(ref: unknown): ref is string {
 }
 
 /**
- * Run git with an argv array and no shell. Throws on a non-zero exit.
- * `--literal-pathspecs` comes first so a path such as `:(glob)**` or `*.ts`
- * from a .purpose file names only that literal file.
+ * The one set of rules for a git call Paradigm makes in a folder it was
+ * pointed at. A repository's own `.git/config` is not Paradigm's to trust: it
+ * can name a program for `core.fsmonitor` (run by `git status` and `git
+ * ls-files`), a hooks folder, a pager.
+ *
+ *   - READ-ONLY calls (status, ls-files, diff, log, rev-parse, show-ref,
+ *     check-ignore, ls-tree, hash-object): `gitReadArgs` puts `--no-pager -c
+ *     core.fsmonitor=false -c core.hooksPath=/dev/null` first, and `gitEnv`
+ *     sets GIT_OPTIONAL_LOCKS=0 and a pager that is `cat`.
+ *   - Calls that WRITE on the person's behalf (`commitFiles` in the CLI's
+ *     migrate/git.ts: add, commit, and the branch it makes) keep the person's
+ *     hooks: a pre-commit hook they installed must still run on a commit
+ *     Paradigm makes for them. Those calls use `gitEnv` only.
+ *   - Paths and refs go after `--` (or the ref is checked to be a plain hex
+ *     name or a plain ref name first), in every call.
+ *   - `hardenGitEnv` is called once at the start of the CLI and of the MCP
+ *     server: every git child either starts, whichever module spawns it, gets
+ *     `core.fsmonitor=false`, no pager and no optional locks from the
+ *     environment (GIT_CONFIG_COUNT, git 2.31 and later; an older git
+ *     ignores it and the per-call flags above still apply where used).
+ */
+export const GIT_READ_CONFIG: readonly string[] = ['-c', 'core.fsmonitor=false', '-c', 'core.hooksPath=/dev/null'];
+
+/** The argv of a read-only git call: no pager, GIT_READ_CONFIG, then `args`. */
+export function gitReadArgs(args: readonly string[]): string[] {
+  return ['--no-pager', ...GIT_READ_CONFIG, ...args];
+}
+
+/** The environment of any git call: the caller's, with optional locks off and `cat` as the pager. */
+export function gitEnv(env: NodeJS.ProcessEnv = process.env): NodeJS.ProcessEnv {
+  return { ...env, GIT_OPTIONAL_LOCKS: '0', GIT_PAGER: 'cat', PAGER: 'cat' };
+}
+
+/**
+ * Set, in `env` (default: this process, so every child inherits it), what a
+ * git child must run with wherever it is spawned from: no optional locks, no
+ * pager, and `core.fsmonitor=false` through GIT_CONFIG_COUNT (added after any
+ * entries already there). `core.hooksPath` is NOT set here: a commit made for
+ * the person runs their hooks. Safe to call more than once.
+ */
+export function hardenGitEnv(env: NodeJS.ProcessEnv = process.env): void {
+  env.GIT_OPTIONAL_LOCKS = '0';
+  env.GIT_PAGER = 'cat';
+  const n = Math.max(0, Number.parseInt(env.GIT_CONFIG_COUNT ?? '0', 10) || 0);
+  for (let i = 0; i < n; i++) {
+    if (env[`GIT_CONFIG_KEY_${i}`] === 'core.fsmonitor' && env[`GIT_CONFIG_VALUE_${i}`] === 'false') return;
+  }
+  env[`GIT_CONFIG_KEY_${n}`] = 'core.fsmonitor';
+  env[`GIT_CONFIG_VALUE_${n}`] = 'false';
+  env.GIT_CONFIG_COUNT = String(n + 1);
+}
+
+/**
+ * Run a read-only git command with an argv array and no shell (gitReadArgs,
+ * gitEnv). Throws on a non-zero exit. `--literal-pathspecs` comes before the
+ * command so a path such as `:(glob)**` or `*.ts` from a .purpose file names
+ * only that literal file.
  */
 export function runGit(rootDir: string, args: readonly string[], timeout = 5000): string {
-  return execFileSync('git', ['--literal-pathspecs', ...args], {
+  return execFileSync('git', gitReadArgs(['--literal-pathspecs', ...args]), {
     cwd: rootDir,
     encoding: 'utf8',
     timeout,
     shell: false,
     stdio: ['ignore', 'pipe', 'pipe'],
     maxBuffer: 16 * 1024 * 1024,
+    env: gitEnv(),
   });
 }
 

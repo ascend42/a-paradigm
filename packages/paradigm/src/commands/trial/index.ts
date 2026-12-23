@@ -24,7 +24,9 @@
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
-import { machineHomeFor, machineStateDir, safeHomeDir } from '../../../../paradigm-mcp/src/utils/learning-stores.js';
+import { machineHomeFor, machineStateDir, readLearningRows, safeHomeDir } from '../../../../paradigm-mcp/src/utils/learning-stores.js';
+import { readQuietIds } from '../../../../paradigm-mcp/src/utils/note-index.js';
+import { CLAIM_FAIL_CODES } from '../../../../paradigm-mcp/src/utils/receipt-claims.js';
 import { readMigrateStatus } from '../../../../paradigm-mcp/src/utils/migrate-state.js';
 import { receiptLiveness, relayLine, relaySummary } from '../../../../paradigm-mcp/src/utils/relay.js';
 import { CLI_VERSION } from '../migrate/detector.js';
@@ -70,6 +72,15 @@ function readFindings(root: string): Finding[] {
   } catch {
     return [];
   }
+}
+
+/** A run.json field as it may be printed in the report: the value when it has the expected shape, else `?`. */
+export function shown(value: unknown, shape: RegExp): string {
+  return typeof value === 'string' && shape.test(value) ? value : '?';
+}
+/** The date of an ISO timestamp, or `?`. */
+export function shownDate(value: unknown): string {
+  return typeof value === 'string' && /^\d{4}-\d{2}-\d{2}/.test(value) ? value.slice(0, 10) : '?';
 }
 
 export async function trialNoteCommand(words: string[] = [], options: TrialOptions = {}): Promise<void> {
@@ -124,6 +135,132 @@ function damageTable(before: Record<string, number>, after: Record<string, numbe
   return lines;
 }
 
+// ── Counts for the field trial (9.0, Loid I11) ──
+//
+// What the trial is meant to measure, as numbers only: how notes were
+// delivered and answered, what the claims check found, how many delegations
+// were inside the loop, and how receipts came back by model tier. Every key is
+// taken from a closed list (anything else is counted under `other`), so no
+// text, id or path from a row can reach the report.
+
+const count = (into: Record<string, number>, key: string, by = 1): void => { into[key] = (into[key] ?? 0) + by; };
+const oneOf = (v: unknown, allowed: readonly string[]): string => (typeof v === 'string' && allowed.includes(v) ? v : 'other');
+const num = (v: unknown): number => (typeof v === 'number' && Number.isFinite(v) && v >= 0 ? Math.floor(v) : 0);
+const ROSTER_TYPES = ['builder', 'tester', 'reviewer', 'security', 'designer', 'architect'] as const;
+/** `paradigm:builder` and `builder` are both `builder`; any agent off the six is `other` (its name is not printed). */
+const agentKind = (v: unknown): string => oneOf(typeof v === 'string' ? v.replace(/^paradigm:/, '') : '', ROSTER_TYPES);
+
+export interface TrialCounts {
+  notes: {
+    /** Delivery rows and the notes they carried, by channel (start, read). */
+    deliveries: Record<string, { rows: number; notes: number }>;
+    /** note-use rows by result (applied, na, unreported). */
+    byResult: Record<string, number>;
+    /** The same rows by the kind of trigger that fired, then by result. */
+    byTrigger: Record<string, Record<string, number>>;
+    /** unreported / all note-use rows, 0 to 1 with three decimals; null with no rows. */
+    unreportedShare: number | null;
+    /** Notes that are quiet now. */
+    quiet: number;
+  };
+  claims: { checked: number; held: number; located: number; failed: number; unverifiable: number; failedByCode: Record<string, number> };
+  /** Agent returns by agent type, split by whether Paradigm owns the definition. */
+  owned: Record<string, { owned: number; notOwned: number }>;
+  /** Agent returns by model tier, then by receipt state. */
+  receiptsByTier: Record<string, Record<string, number>>;
+}
+
+/** Read the machine-home rows of this project and count them. Reads only; never throws. */
+export function trialCounts(root: string): TrialCounts {
+  const rows = <T extends object>(artifact: Parameters<typeof readLearningRows>[0]): T[] => {
+    try { return readLearningRows<T>(artifact, root); } catch { return []; }
+  };
+  const out: TrialCounts = {
+    notes: { deliveries: {}, byResult: {}, byTrigger: {}, unreportedShare: null, quiet: 0 },
+    claims: { checked: 0, held: 0, located: 0, failed: 0, unverifiable: 0, failedByCode: {} },
+    owned: {},
+    receiptsByTier: {},
+  };
+  for (const d of rows<Record<string, unknown>>('note-deliveries')) {
+    const channel = oneOf(d.channel, ['start', 'read']);
+    const slot = (out.notes.deliveries[channel] ??= { rows: 0, notes: 0 });
+    slot.rows++;
+    slot.notes += Array.isArray(d.notes) ? d.notes.length : 0;
+  }
+  let uses = 0;
+  for (const u of rows<Record<string, unknown>>('note-use')) {
+    const result = oneOf(u.result, ['applied', 'na', 'unreported']);
+    const trigger = oneOf(u.trigger, ['file', 'symbol', 'situation', 'medium']);
+    uses++;
+    count(out.notes.byResult, result);
+    count((out.notes.byTrigger[trigger] ??= {}), result);
+  }
+  if (uses > 0) out.notes.unreportedShare = Math.round(((out.notes.byResult.unreported ?? 0) / uses) * 1000) / 1000;
+  try { out.notes.quiet = readQuietIds(root).size; } catch { /* none */ }
+  for (const r of rows<Record<string, unknown>>('agent-runs')) {
+    const kind = agentKind(r.agent_type);
+    const slot = (out.owned[kind] ??= { owned: 0, notOwned: 0 });
+    if (r.owned === true) slot.owned++; else slot.notOwned++;
+    const receipt = (r.receipt ?? {}) as Record<string, unknown>;
+    const tier = oneOf(r.tier, ['haiku', 'sonnet', 'opus']);
+    count((out.receiptsByTier[tier] ??= {}), oneOf(receipt.state, ['parsed', 'incomplete', 'unparsed', 'none', 'unread']));
+    const c = (r.claims ?? {}) as Record<string, unknown>;
+    for (const k of ['checked', 'held', 'located', 'failed', 'unverifiable'] as const) out.claims[k] += num(c[k]);
+    for (const f of Array.isArray(r.claims_failed) ? r.claims_failed.slice(0, 50) : []) {
+      count(out.claims.failedByCode, oneOf((f as Record<string, unknown> | null)?.code, CLAIM_FAIL_CODES));
+    }
+  }
+  return out;
+}
+
+/** The counts as Markdown lines: numbers and fixed words only. */
+export function trialCountLines(c: TrialCounts): string[] {
+  const lines: string[] = [];
+  const pairs = (o: Record<string, number>, order: readonly string[]): string =>
+    [...order, 'other'].filter((k) => (o[k] ?? 0) > 0).map((k) => `${k} ${fmt(o[k])}`).join(', ') || 'none';
+  lines.push('## Notes');
+  lines.push('');
+  const channels = ['start', 'read', 'other'].filter((ch) => c.notes.deliveries[ch]);
+  lines.push(channels.length
+    ? `Deliveries, by channel: ${channels.map((ch) => `${ch} ${fmt(c.notes.deliveries[ch].rows)} (${fmt(c.notes.deliveries[ch].notes)} notes)`).join(', ')}.`
+    : 'No note was delivered.');
+  const RESULTS = ['applied', 'na', 'unreported'] as const;
+  lines.push(`Answers in receipts: ${pairs(c.notes.byResult, RESULTS)}.${c.notes.unreportedShare === null ? '' : ` Unreported share: ${Math.round(c.notes.unreportedShare * 100)}%.`}`);
+  const kinds = ['file', 'symbol', 'situation', 'medium', 'other'].filter((k) => c.notes.byTrigger[k]);
+  if (kinds.length > 0) {
+    lines.push('', '| trigger kind | applied | na | unreported |', '|---|---:|---:|---:|');
+    for (const k of kinds) lines.push(`| ${k} | ${fmt(c.notes.byTrigger[k].applied ?? 0)} | ${fmt(c.notes.byTrigger[k].na ?? 0)} | ${fmt(c.notes.byTrigger[k].unreported ?? 0)} |`);
+    lines.push('');
+  }
+  lines.push(`Quiet now: ${fmt(c.notes.quiet)}.`);
+  lines.push('');
+  lines.push('## Receipt claims');
+  lines.push('');
+  lines.push(`Checked ${fmt(c.claims.checked)}: held ${fmt(c.claims.held)}, located ${fmt(c.claims.located)}, failed ${fmt(c.claims.failed)}. Unverifiable: ${fmt(c.claims.unverifiable)}.`);
+  lines.push(`Failed, by code: ${pairs(c.claims.failedByCode, CLAIM_FAIL_CODES)}.`);
+  lines.push('');
+  lines.push('## Delegations inside the loop');
+  lines.push('');
+  const types = [...ROSTER_TYPES, 'other'].filter((t) => c.owned[t]);
+  if (types.length === 0) lines.push('No agent return is recorded.');
+  else {
+    lines.push('| agent type | owned by Paradigm | not owned |', '|---|---:|---:|');
+    for (const t of types) lines.push(`| ${t} | ${fmt(c.owned[t].owned)} | ${fmt(c.owned[t].notOwned)} |`);
+  }
+  lines.push('');
+  lines.push('## Receipts, by model tier and state');
+  lines.push('');
+  const tiers = ['haiku', 'sonnet', 'opus', 'other'].filter((t) => c.receiptsByTier[t]);
+  if (tiers.length === 0) lines.push('No agent return is recorded.');
+  else {
+    const STATES = ['parsed', 'incomplete', 'unparsed', 'none', 'unread', 'other'] as const;
+    lines.push(`| tier | ${STATES.join(' | ')} |`, `|---|${STATES.map(() => '---:').join('|')}|`);
+    for (const t of tiers) lines.push(`| ${t} | ${STATES.map((st) => fmt(c.receiptsByTier[t][st] ?? 0)).join(' | ')} |`);
+  }
+  lines.push('');
+  return lines;
+}
+
 /** The report as Markdown lines. Pure given what it reads; reads only. */
 export async function buildTrialReport(root: string): Promise<{ lines: string[]; data: Record<string, unknown> }> {
   const lines: string[] = [];
@@ -142,7 +279,8 @@ export async function buildTrialReport(root: string): Promise<{ lines: string[];
     lines.push('No `paradigm refactor` run is recorded for this project.');
   } else {
     const after = run.stages.close?.damage ?? run.stages.assess?.damage ?? null;
-    lines.push(`Run ${run.id}: scope ${run.scope.label}, depth ${run.depth}, stage reached: ${run.stage}${run.git.branch ? `, branch ${run.git.branch}` : ''}.`);
+    // run.json is a file in the project folder: every field printed here is held to a shape first (review L8).
+    lines.push(`Run ${shown(run.id, /^[A-Za-z0-9_.-]{1,60}$/)}: scope ${shown(run.scope?.label, /^[A-Za-z0-9 _.\/#$:@-]{1,120}$/)}, depth ${shown(run.depth, /^(?:quick|deep)$/)}, stage reached: ${shown(run.stage, /^[a-z-]{1,20}$/)}${run.git?.branch ? `, branch ${shown(run.git.branch, /^[A-Za-z0-9._\/-]{1,120}$/)}` : ''}.`);
     lines.push('');
     const m = run.stages.migrate;
     if (m) {
@@ -163,16 +301,18 @@ export async function buildTrialReport(root: string): Promise<{ lines: string[];
     lines.push('');
     if (after) {
       const change = damageChange(run.first.damage, after);
-      lines.push(`Against the first statement (${run.first.at.slice(0, 10)}): ${change.length ? '' : 'no counted line changed.'}`);
+      lines.push(`Against the first statement (${shownDate(run.first?.at)}): ${change.length ? '' : 'no counted line changed.'}`);
       if (change.length) lines.push('', '```', ...change, '```');
       lines.push('');
     }
     for (const [name, stage] of [['Team', run.stages.team], ['Work', run.stages.work]] as const) {
       if (!stage) continue;
-      lines.push(`${name} stage: ${fmt(stage.orders.length)} launches handed out (${stage.orders.map((o) => o.role).join(', ')}), ${fmt(Object.keys(stage.received).length)} receipts parsed, ${fmt(stage.judgments)} item lines${stage.movedOnWithout?.length ? `; moved on without ${stage.movedOnWithout.join(', ')}` : ''}.`);
+      const orders = Array.isArray(stage.orders) ? stage.orders : [];
+      const without = (Array.isArray(stage.movedOnWithout) ? stage.movedOnWithout : []).map((w) => shown(w, /^[a-z]+-\d{1,3}$/));
+      lines.push(`${name} stage: ${fmt(orders.length)} launches handed out (${orders.map((o) => shown(o?.role, /^[a-z][a-z0-9-]{0,39}$/)).join(', ')}), ${fmt(Object.keys(stage.received ?? {}).length)} receipts parsed, ${fmt(Number(stage.judgments) || 0)} item lines${without.length ? `; moved on without ${without.join(', ')}` : ''}.`);
     }
-    if (run.stages.close) lines.push(`Closed ${run.stages.close.at.slice(0, 10)}; worklist left: ${fmt(run.stages.close.worklist)}; lore entry: ${run.stages.close.lore ? (run.stages.close.lore.home === 'private' ? 'private' : 'in the repository') : 'none'}.`);
-    data.run = { id: run.id, stage: run.stage, depth: run.depth, scope: run.scope.label, before: run.before.damage, after };
+    if (run.stages.close) lines.push(`Closed ${shownDate(run.stages.close.at)}; worklist left: ${fmt(Number(run.stages.close.worklist) || 0)}; lore entry: ${run.stages.close.lore ? (run.stages.close.lore.home === 'private' ? 'private' : 'in the repository') : 'none'}.`);
+    data.run = { id: shown(run.id, /^[A-Za-z0-9_.-]{1,60}$/), stage: shown(run.stage, /^[a-z-]{1,20}$/), depth: shown(run.depth, /^(?:quick|deep)$/), scope: shown(run.scope?.label, /^[A-Za-z0-9 _.\/#$:@-]{1,120}$/), before: run.before.damage, after };
   }
   lines.push('');
 
@@ -216,6 +356,10 @@ export async function buildTrialReport(root: string): Promise<{ lines: string[];
   if (tiers) lines.push(`Parsed, by model tier: ${tiers}.`);
   data.receipts = live;
   lines.push('');
+  // Counts only (see trialCounts): no text field of any row, no id, no path.
+  const counts = trialCounts(root);
+  lines.push(...trialCountLines(counts));
+  data.counts = counts;
   lines.push('## Flags agents raised (the relay)');
   lines.push('');
   const relay = relaySummary(root);

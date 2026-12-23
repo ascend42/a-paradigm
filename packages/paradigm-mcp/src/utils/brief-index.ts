@@ -9,8 +9,11 @@
  *
  * Layout:
  *   index             the header, written LAST. Line 1 `paradigm-brief-index 1`,
- *                     line 2 `root <physical root, forward slashes>`, then
- *                     `built`, `entries`, `from`, `description` lines. Its
+ *                     line 2 `root <physical root, forward slashes>`, line 3
+ *                     `nonce <32 hex>` (the one #brief-trust keeps for this
+ *                     root in the machine state folder; the hooks deliver only
+ *                     when the two are equal), then `built`, `entries`, `from`,
+ *                     `description` lines. Its
  *                     mtime is set to the moment the build STARTED, so a
  *                     shell `[ file -nt index ]` means "changed since the scan".
  *   f/<path>.b        one entry per source file that has something to say,
@@ -48,6 +51,15 @@
  * `\u0022` and `\u005c`. The body therefore holds no literal quote, and the
  * hook refuses an entry whose body has one: a hand-made entry cannot close
  * the string and add a field (a permission decision) to the hook object.
+ *
+ * The folder is inside the repository, so a clone can bring anything in its
+ * place. Before a build writes or removes anything it checks `.paradigm`,
+ * `.paradigm/.brief` and `.paradigm/.brief/f`: a symbolic link at any of
+ * them, or one that resolves outside the real root, refuses the whole build
+ * (`refused` in the result; nothing written, nothing removed). Every write
+ * goes through #safe-write, which refuses a link at any path segment; the
+ * list of stale entries is regular files ending `.b` found without following
+ * a link, and only files on that list are removed.
  */
 
 import * as fs from 'fs';
@@ -58,6 +70,9 @@ import { isTestPath } from './test-path.js';
 import { buildBrief, briefMetaLine, type BriefItemData, type LedgerPushMeta } from './brief.js';
 import type { LedgerSliceContext } from './ledger-slice.js';
 import { log } from './mcp-logger.js';
+import { atomicWrite, linkOnPath, listRegularFiles, safeMkdir, safeRemoveFile, unsafeReason } from './safe-write.js';
+import { ensureBriefNonce, physicalRoot } from './brief-trust.js';
+import type { PathForOptions } from './learning-stores.js';
 
 export const BRIEF_INDEX_DIR = '.paradigm/.brief';
 export const BRIEF_INDEX_VERSION = 1;
@@ -68,6 +83,12 @@ const ENTRY_SUFFIX = '.b';
 const ENTRY_FIRST_WORDS = `brief-entry ${BRIEF_INDEX_VERSION}`;
 export const BRIEF_HOOK_PREFIX = '{"hookSpecificOutput":{"hookEventName":"PreToolUse","additionalContext":"';
 export const BRIEF_HOOK_SUFFIX = '"}}';
+/**
+ * The longest hook line (line 2 of an entry) an entry may hold, in characters.
+ * The Read hook prints the line as it is and refuses a longer one (the same
+ * number in claude-code-team-gate.sh), so a longer one is never written.
+ */
+export const BRIEF_ENTRY_LINE_MAX = 4000;
 const ITEMS_WORD = 'items ';
 const ITEMS_LINE_MAX = 64 * 1024;
 
@@ -139,9 +160,14 @@ export interface BriefIndexBuild {
   truncated: number;
   description: boolean;
   ms: number;
+  /**
+   * Set when the build was refused and nothing was written or removed: why,
+   * in words a doctor row can show ("brief index refused: <why>").
+   */
+  refused?: string;
 }
 
-export interface CompileBriefIndexOptions {
+export interface CompileBriefIndexOptions extends PathForOptions {
   /** The project file list, when the caller already has it. */
   files?: readonly string[];
   /** Add each owning component's description line. Default: PARADIGM_BRIEF_DESCRIPTION=on. */
@@ -150,27 +176,26 @@ export interface CompileBriefIndexOptions {
   now?: Date;
 }
 
-function writeAtomic(file: string, content: string): void {
-  fs.mkdirSync(path.dirname(file), { recursive: true });
-  const tmp = `${file}.${process.pid}.tmp`;
-  fs.writeFileSync(tmp, content, 'utf8');
-  fs.renameSync(tmp, file);
-}
+/** The three folders a build writes under, root-relative. */
+const GUARDED_DIRS = ['.paradigm', BRIEF_INDEX_DIR, `${BRIEF_INDEX_DIR}/f`] as const;
 
-function listEntryFiles(dir: string, prefix = ''): string[] {
-  let names: fs.Dirent[];
-  try {
-    names = fs.readdirSync(dir, { withFileTypes: true });
-  } catch {
-    return [];
+/**
+ * Why the brief index of `rootDir` may not be built, or null when it may:
+ * `.paradigm`, `.paradigm/.brief` or `.paradigm/.brief/f` is a symbolic link,
+ * is something other than a folder, or resolves outside the real root.
+ */
+export function briefIndexRefusal(rootDir: string): string | null {
+  const root = path.resolve(rootDir);
+  for (const rel of GUARDED_DIRS) {
+    const why = unsafeReason(root, rel);
+    if (why) return why;
+    try {
+      if (!fs.lstatSync(path.join(root, ...rel.split('/'))).isDirectory()) return `${rel} is not a folder`;
+    } catch {
+      // not there yet: made below, through the same checks
+    }
   }
-  const out: string[] = [];
-  for (const d of names) {
-    const rel = prefix ? `${prefix}/${d.name}` : d.name;
-    if (d.isDirectory()) out.push(...listEntryFiles(path.join(dir, d.name), rel));
-    else out.push(rel);
-  }
-  return out;
+  return null;
 }
 
 function pruneEmptyDirs(dir: string, stopAt: string): void {
@@ -197,6 +222,13 @@ export function compileBriefIndex(ctx: LedgerSliceContext, opts: CompileBriefInd
   const description = opts.includeDescription ?? process.env.PARADIGM_BRIEF_DESCRIPTION === 'on';
   const maxEntries = Math.max(1, Math.trunc(opts.maxEntries ?? BRIEF_INDEX_MAX_ENTRIES));
 
+  // Before anything is rendered, written or removed (see the file comment).
+  const refused = briefIndexRefusal(root);
+  if (refused) {
+    log.component('#brief-index').warn('The brief index was not built: nothing written, nothing removed', { why: refused });
+    return { entries: 0, full: 0, none: 0, files: 0, written: 0, removed: 0, truncated: 0, description, ms: Date.now() - t0, refused };
+  }
+
   const files = (opts.files ?? listProjectFiles(root).files).filter(isBriefSource);
   interface Pending { rel: string; kind: BriefKind; rank: number; content: string; owners: string[] }
   const pending: Pending[] = [];
@@ -220,7 +252,12 @@ export function compileBriefIndex(ctx: LedgerSliceContext, opts: CompileBriefInd
     const rank = kind === 'none' ? 3 : meta.traps + meta.checks > 0 ? 0 : meta.depTraps > 0 ? 1 : 2;
     const owners = meta.owner === 'explicit' ? (slice.owners ?? [slice.symbol]) : [];
     const items = brief.items.traps.length + brief.items.obligations.length + brief.items.checks.length > 0 ? `${ITEMS_WORD}${JSON.stringify(brief.items)}\n` : '';
-    pending.push({ rel, kind, rank, content: `${entryMetaLine(kind, meta)}\n${briefHookLine(brief.text)}\n${items}`, owners });
+    const hookLine = briefHookLine(brief.text);
+    if (hookLine.length > BRIEF_ENTRY_LINE_MAX) {
+      log.component('#brief-index').warn('A brief is longer than the Read hook prints; no entry was written for it', { file: rel, chars: hookLine.length, max: BRIEF_ENTRY_LINE_MAX });
+      continue;
+    }
+    pending.push({ rel, kind, rank, content: `${entryMetaLine(kind, meta)}\n${hookLine}\n${items}`, owners });
   }
   let truncated = 0;
   let kept = pending;
@@ -229,14 +266,33 @@ export function compileBriefIndex(ctx: LedgerSliceContext, opts: CompileBriefInd
     truncated = pending.length - kept.length;
   }
 
-  fs.mkdirSync(path.join(dir, 'f'), { recursive: true });
+  const fRel = `${BRIEF_INDEX_DIR}/f`;
+  safeMkdir(root, fRel);
+  let ignored = true;
   try {
-    fs.writeFileSync(path.join(dir, '.gitignore'), '*\n', { encoding: 'utf8', flag: 'wx' });
+    fs.lstatSync(path.join(dir, '.gitignore'));
   } catch {
-    // already there
+    ignored = false;
   }
+  if (!ignored) atomicWrite(root, `${BRIEF_INDEX_DIR}/.gitignore`, '*\n');
   const fDir = path.join(dir, 'f');
-  const stale = new Set(listEntryFiles(fDir));
+  // Regular files ending `.b`, found without following a link: the only files a build may remove.
+  const stale = new Set(listRegularFiles(root, fRel, (name) => name.endsWith(ENTRY_SUFFIX)));
+  // Entry folders already walked from the root with no link found, so an unchanged entry costs one lstat.
+  const plainDirs = new Set<string>();
+  const entryIsPlain = (name: string): boolean => {
+    const slash = name.lastIndexOf('/');
+    const dirRel = slash < 0 ? fRel : `${fRel}/${name.slice(0, slash)}`;
+    if (!plainDirs.has(dirRel)) {
+      if (linkOnPath(root, dirRel)) return false;
+      plainDirs.add(dirRel);
+    }
+    try {
+      return !fs.lstatSync(path.join(fDir, ...name.split('/'))).isSymbolicLink();
+    } catch {
+      return true; // absent
+    }
+  };
   let written = 0;
   const symbols = new Map<string, string[]>();
   let full = 0;
@@ -244,6 +300,10 @@ export function compileBriefIndex(ctx: LedgerSliceContext, opts: CompileBriefInd
     const name = `${p.rel}${ENTRY_SUFFIX}`;
     stale.delete(name);
     const file = entryPath(root, p.rel);
+    if (!entryIsPlain(name)) {
+      log.component('#brief-index').warn('A brief entry was not written: a symbolic link is on its path', { file: p.rel });
+      continue;
+    }
     let same = false;
     try {
       same = fs.readFileSync(file, 'utf8') === p.content;
@@ -252,7 +312,7 @@ export function compileBriefIndex(ctx: LedgerSliceContext, opts: CompileBriefInd
     }
     if (!same) {
       try {
-        writeAtomic(file, p.content);
+        atomicWrite(root, `${fRel}/${name}`, p.content);
         written++;
       } catch (e) {
         // A path that is now a folder, a name too long for the file system: no entry, the hook stays silent for it.
@@ -272,28 +332,21 @@ export function compileBriefIndex(ctx: LedgerSliceContext, opts: CompileBriefInd
   let removed = 0;
   for (const name of stale) {
     const file = path.join(fDir, ...name.split('/'));
-    try {
-      fs.rmSync(file, { force: true });
-      removed++;
-      pruneEmptyDirs(path.dirname(file), fDir);
-    } catch {
-      // left for the next build
-    }
+    if (!safeRemoveFile(root, `${fRel}/${name}`)) continue; // left for the next build
+    removed++;
+    pruneEmptyDirs(path.dirname(file), fDir);
   }
 
   const symbolLines = [...symbols.entries()].flatMap(([sym, list]) => list.map((f) => `${sym}\t${f}`));
-  writeAtomic(path.join(dir, 'symbols.tsv'), symbolLines.length > 0 ? `${symbolLines.join('\n')}\n` : '');
+  atomicWrite(root, `${BRIEF_INDEX_DIR}/symbols.tsv`, symbolLines.length > 0 ? `${symbolLines.join('\n')}\n` : '');
 
-  let physical = root;
-  try {
-    physical = fs.realpathSync(root);
-  } catch {
-    // keep the resolved form
-  }
+  // The nonce #brief-trust keeps for this root outside the repository. Without one the header has no nonce line and the hooks do not deliver.
+  const nonce = ensureBriefNonce(root, opts);
   const edges = loadImportEdges(root, { build: false });
   const header = [
     BRIEF_INDEX_FIRST_LINE,
-    `root ${physical.split(path.sep).join('/')}`,
+    `root ${physicalRoot(root)}`,
+    ...(nonce ? [`nonce ${nonce}`] : []),
     `built ${started.toISOString()}`,
     `entries ${kept.length} full ${full} none ${kept.length - full}`,
     `from files=${files.length} purpose=${ctx.aggregation.purposeFiles.length} import-edges=${edges ? edges.generatedAt : 'absent'}`,
@@ -301,7 +354,7 @@ export function compileBriefIndex(ctx: LedgerSliceContext, opts: CompileBriefInd
     ...(truncated > 0 ? [`truncated ${truncated}`] : []),
   ];
   const headerFile = path.join(dir, 'index');
-  writeAtomic(headerFile, `${header.join('\n')}\n`);
+  atomicWrite(root, `${BRIEF_INDEX_DIR}/index`, `${header.join('\n')}\n`);
   try {
     fs.utimesSync(headerFile, started, started);
   } catch {
@@ -313,6 +366,8 @@ export function compileBriefIndex(ctx: LedgerSliceContext, opts: CompileBriefInd
 export interface BriefIndexHeader {
   /** The physical project root the index was built for. */
   root: string;
+  /** The header's nonce line, '' when it has none (#brief-trust). */
+  nonce: string;
   built: string;
   /** The header's mtime: the moment the build started. */
   builtMs: number;
@@ -336,6 +391,7 @@ export function readBriefIndexHeader(rootDir: string): BriefIndexHeader | null {
     const counts = /^(\d+) full (\d+) none (\d+)$/.exec(line('entries'));
     return {
       root: lines[1].slice(5),
+      nonce: /^[0-9a-f]{32}$/.test(line('nonce')) ? line('nonce') : '',
       built: line('built'),
       builtMs: st.mtimeMs,
       entries: Number(counts?.[1] ?? 0),
@@ -398,6 +454,8 @@ function readItems(line: string | undefined): BriefItemData {
 export function readBriefEntry(rootDir: string, rel: string): BriefEntry | null {
   if (!isBriefPath(rel)) return null;
   try {
+    // An entry that is a symbolic link is not an entry (the hook refuses it too).
+    if (!fs.lstatSync(entryPath(rootDir, rel)).isFile()) return null;
     const [meta, json, third] = fs.readFileSync(entryPath(rootDir, rel), 'utf8').split('\n');
     if (!meta?.startsWith(`${ENTRY_FIRST_WORDS} kind=`) || !/^[a-z0-9=+ -]+$/.test(meta)) return null;
     if (!json?.startsWith(BRIEF_HOOK_PREFIX) || !json.endsWith(BRIEF_HOOK_SUFFIX)) return null;

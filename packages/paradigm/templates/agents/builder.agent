@@ -20,10 +20,9 @@ rules:
   - You are not asked for the checks that prove your own work; the tester writes them. Run the existing checks for what you changed and report the command and its result.
 tools: [Read, Grep, Glob, Edit, Write, Bash]
 paradigm_tools: [status, search, related, ripple, navigate, gates_for_route, retrieve, purpose, reindex]
-tier: { floor: haiku, up_when: [needs-tier, ledger-unknown, impact-high] }
-receipt_checked_by: reviewer
+tier: { floor: haiku }
 max_turns: 200
-# L1 (phase 4 measurement): runs on the lower tier. The other four roles carry no model line and inherit.
+# L1 (phase 4 measurement, builder runs only): runs on the lower tier. The other five roles carry no model line and inherit.
 model: haiku
 attention:
   symbols: ['#*-impl', '#*-service', '#*-handler', '#*-route']

@@ -76,7 +76,19 @@ export const learnPathStubLines = (stateDir: string): string =>
   'if [ "$1" = internal ] && [ "$2" = learn-path ]; then\n' +
   `  case "$3" in overrides) printf '%s/.paradigm/events/overrides.jsonl\\n' "$5" ;; *) printf '%s/%s.jsonl\\n' '${shellPath(stateDir)}' "$3" ;; esac\n` +
   '  exit 0\n' +
+  'fi\n' +
+  // `internal state-dir`: the machine-home folder of the session state that judges agents (#session-state)
+  'if [ "$1" = internal ] && [ "$2" = state-dir ]; then\n' +
+  `  printf '%s/sessions\\n' '${shellPath(stateDir)}'\n` +
+  '  exit 0\n' +
   'fi\n';
+
+/** A session's judging-state file as the stub above places it: `<stateDir>/sessions/<session>/<name>`. Creates the folder. */
+export function stubStateFile(stateDir: string, session: string, name: string): string {
+  const dir = path.join(stateDir, 'sessions', session);
+  fs.mkdirSync(dir, { recursive: true });
+  return path.join(dir, name);
+}
 
 /** A temp dir holding a `paradigm` stub that answers only `internal learn-path` (see learnPathStubLines). */
 export function learnPathStubBin(stateDir: string): string {
@@ -111,4 +123,21 @@ export function childHome(projectRoot: string): string {
   fs.mkdirSync(dir, { recursive: true });
   childHomes.add(dir);
   return dir;
+}
+
+/**
+ * Record, as the SessionStart hook does, where the judging state of `root`
+ * lives: `<home>/.paradigm/state-at<root>/at` (or under `learningHome` when the
+ * hook runs with PARADIGM_LEARNING_HOME). After this a hook finds
+ * `<stateDir>/sessions` with builtins and asks no CLI. POSIX roots only.
+ */
+export function recordStateDir(home: string, root: string, stateDir: string, learningHome?: string): void {
+  const base = learningHome ?? path.join(home, '.paradigm');
+  // under the root as given and as the filesystem names it (/var and /private/var on macOS): a hook may know either
+  const forms = new Set([shellPath(root), shellPath(fs.realpathSync(root))]);
+  for (const form of forms) {
+    const at = path.join(base, 'state-at', ...form.replace(/^([A-Za-z]):/, '$1').split('/').filter(Boolean), 'at');
+    fs.mkdirSync(path.dirname(at), { recursive: true });
+    fs.writeFileSync(at, `paradigm-state 1\nroot ${form}\n${shellPath(path.join(stateDir, 'sessions'))}\n`);
+  }
 }

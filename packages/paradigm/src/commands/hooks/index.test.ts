@@ -635,7 +635,8 @@ describe('hooksInstallCommand - Git', () => {
     expect(content).toContain('task sync-commit --hash "$COMMIT_HASH" --symbols "$MSG_SYMBOLS"');
     expect(content).toContain('>/dev/null 2>&1 || true');
     // It must NEVER name a provider (provider-agnostic).
-    expect(content).not.toContain('gh ');
+    // (`gh` as a command word: the embedded resolver's comments hold words that end in "gh".)
+    expect(content).not.toMatch(/(?<![A-Za-z0-9_-])gh\s/);
     // Version marker bumped so `hooks install --force` re-emits.
     expect(content).toContain('paradigm-hook-version: 4');
   });

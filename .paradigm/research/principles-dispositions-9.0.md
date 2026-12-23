@@ -26,9 +26,9 @@ A row with an empty disposition is undecided and the script fails on it.
 | G9 | text | one line of the always-loaded text; the trailer is read from git | in-branch | |
 | G10 | removed | | in-branch | |
 | G11 | delivered | the brief on first read or change carries importers and traps | in-branch | "call ripple first" is gone; `paradigm_ripple` is named as a place to look |
-| G12 | derived | `http:` ways in become `^gate` obligations (obligations.ts) | pending 3.x | Stop Check 3 is still in paradigm-common.sh and still cannot fire where portal.yaml exists; spec H1 #12 deletes it |
+| G12 | derived | `http:` ways in become `^gate` obligations (obligations.ts) | pending 3.x | the derivation is in the branch. The deletion is not: read 2026-12-23, Stop Check 3 is still at `packages/paradigm/src/commands/hooks/scripts/paradigm-common.sh:499` and still cannot fire where portal.yaml exists; spec H1 #12 deletes it |
 | G13 | removed | | in-branch | |
-| G14 | removed | | pending 5.4 | protocols become notes with triggers |
+| G14 | removed | | in-branch | the generated instructions no longer say it (the line is in `legacy-generated-lines.ts`, which only recognises old text to strip it); the `protocol` skill says nothing tells an agent to search first; migrate step `v9-protocols` turns a protocol into a note with a trigger. `paradigm_protocol` stays readable until 10.0 |
 | G15 | checked | Stop Check 13 credits a parsed receipt from a roster agent | in-branch | |
 | G16 | checked | Stop Check 11 and the doctor row | in-branch | |
 | G17 | removed | | in-branch | |
@@ -44,10 +44,10 @@ A row with an empty disposition is undecided and the script fails on it.
 | G27 | checked | Stop Check 4 and Check 10 | in-branch | |
 | W1 | text | the founder's hand-written part of CLAUDE.md | in-branch | outside the generated budget; `rendered` is judged by atelier-mika where a project maps it |
 | W2 | text | the founder's hand-written part of CLAUDE.md | in-branch | |
-| W3 | text | the founder's hand-written part of CLAUDE.md | pending 5.10 | the documentor corrects the section |
+| W3 | text | the founder's hand-written part of CLAUDE.md | pending 5.10 | read 2026-12-23: the section is unchanged. Only the founder edits it; a replacement was proposed in the phase 5 leftovers report |
 | W4 | delivered | permission constraints in the orchestration prompt | in-branch | kept by the 9.0 enrichment |
 | W5 | text | the founder's hand-written part of CLAUDE.md | in-branch | |
-| W6 | text | the founder's hand-written part of CLAUDE.md | pending 5.10 | the consequence is checked (G24) |
+| W6 | text | the founder's hand-written part of CLAUDE.md | pending 5.10 | the consequence is checked (G24). Read 2026-12-23: the section is unchanged; a replacement was proposed in the phase 5 leftovers report |
 | W7 | checked | HAS_COMPLIANCE_CLAIMANT in paradigm-common.sh | in-branch | |
 | AR1 | removed | | in-branch | the brief replaces orientation |
 | AR2 | delivered | the start brief; `ripple` is in the architect's tools under both install names | in-branch | |
@@ -117,12 +117,12 @@ A row with an empty disposition is undecided and the script fails on it.
 | K7 | removed | | in-branch | slice 5.2 |
 | K8 | checked | git pre-commit learning guard | in-branch | |
 | K9 | derived | git post-commit passes `Symbols:` to linked tasks | in-branch | |
-| S1 | removed | | pending 5.3 | plugins/paradigm/skills/preflight still exists |
-| S2 | checked | `paradigm_pm` postflight, on demand | pending 5.3 | the skill is rewritten |
-| S3 | delivered | the review skill becomes a launcher for the reviewer | pending 5.3 | |
+| S1 | removed | | in-branch | `plugins/paradigm/skills/preflight` is deleted |
+| S2 | checked | `paradigm_pm` postflight, on demand | in-branch | the skill is rewritten: no learning pass; it reads receipts and notes (step 8b) |
+| S3 | delivered | the review skill becomes a launcher for the reviewer | in-branch | `plugins/paradigm/skills/review/SKILL.md` hands the diff to `paradigm:reviewer` and reads the receipt |
 | S4 | checked | held by G20 | in-branch | |
-| S5 | removed | | pending 5.4 | plugins/paradigm/skills/protocol still exists |
-| S6 | removed | | pending 5.3 | plugins/paradigm/skills/ripple still exists |
+| S5 | removed | | in-branch | the skill stays and no longer states the principle: it says nothing tells an agent to search protocols first, and keeps a repeatable pattern as a note with a trigger |
+| S6 | removed | | in-branch | `plugins/paradigm/skills/ripple` is deleted |
 | S7 | text | the handoff skill's description | in-branch | |
 | S8 | checked | held by K8 | in-branch | |
 | S9 | checked | `paradigm doctor`, on demand | in-branch | |

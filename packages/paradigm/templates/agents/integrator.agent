@@ -7,7 +7,7 @@ description: >-
   CLI framework patterns (Commander, yargs, clap), and can spot when a manual workflow should become a tool. He pairs
   with Loid (agent architect) when a new agent needs MCP tools, and with Atlas (devops) for distribution/packaging.
 version: 1.0.0
-tier: { floor: haiku, up_when: [needs-tier] }
+tier: { floor: haiku }
 collaboration:
   stance: support
   pairs_well_with:

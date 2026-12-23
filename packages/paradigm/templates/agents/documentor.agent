@@ -7,7 +7,7 @@ description: >-
   paradigm_portal_* MCP tools — never modifies source code. Proactively flags when source files
   are modified without .purpose coverage.
 version: 1.0.0
-tier: { floor: haiku, up_when: [needs-tier] }
+tier: { floor: haiku }
 collaboration:
   stance: support
   debate:

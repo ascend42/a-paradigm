@@ -7,7 +7,7 @@ description: >-
   "What's this dependency doing under the hood?" Pairs with Scout for competitive intel and architect for design
   inspiration.
 version: 1.0.0
-tier: { floor: haiku, up_when: [needs-tier] }
+tier: { floor: haiku }
 collaboration:
   stance: support
   pairs_well_with:

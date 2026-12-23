@@ -7,7 +7,7 @@ description: >-
   writes notebook entries to fill gaps. He pairs with Loid (who designs agents) while Sensei trains them. He also pairs
   with research agents to find up-to-date information for agent knowledge domains.
 version: 1.0.0
-tier: { floor: sonnet, up_when: [needs-tier] }
+tier: { floor: sonnet }
 collaboration:
   stance: support
   pairs_well_with:

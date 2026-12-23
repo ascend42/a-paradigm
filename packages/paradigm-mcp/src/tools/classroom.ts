@@ -165,7 +165,7 @@ export function getClassroomToolsList() {
     {
       name: 'paradigm_scenario_run',
       description:
-        'Record one scenario run against one learning. The outcome always lands on the scenario. It counts as classroom evidence only when the human confirmed the result, the entry is a NOTEBOOK id with a pending cert, and neither the assessor nor the scenario author is the learner. held = an adversarial-probe exercise (two distinct scenarios clear the survival floor); broke = a probe-break field failure that revises the entry down and overturns the cert. Run only inside a class term the human started: a confirmed run with no term (or term ad-hoc) is recorded but counts nothing. ~120 tokens.',
+        'Record one scenario run against one learning. The outcome always lands on the scenario. It counts as classroom evidence only when a person recorded the confirmation of the result at a terminal (`paradigm classroom confirm-run`; `human_confirmed: true` alone confirms nothing), the entry is a NOTEBOOK id with a pending cert, and neither the assessor nor the scenario author is the learner. held = an adversarial-probe exercise (two distinct scenarios clear the survival floor); broke = a probe-break field failure that revises the entry down and overturns the cert. Run only inside a class term the human started: a confirmed run with no term (or term ad-hoc) is recorded but counts nothing. ~120 tokens.',
       inputSchema: {
         type: 'object',
         properties: {
@@ -173,7 +173,7 @@ export function getClassroomToolsList() {
           entryId: { type: 'string', description: 'The learning it targeted: a notebook entry id (binds a pending cert) or a journal id (stand; binds nothing)' },
           assessor: { type: 'string', description: 'Who ran the probe (must not be the learner)' },
           result: { type: 'string', enum: ['held', 'broke'] },
-          human_confirmed: { type: 'boolean', description: 'True only after the human confirmed the result; drills pass false' },
+          human_confirmed: { type: 'boolean', description: 'False for a drill. True only after a person recorded the confirmation at a terminal (paradigm classroom confirm-run <scenarioId> <entryId> --result <held|broke>); true without that record is stored as unconfirmed and changes no certification' },
           term: { type: 'string', description: 'Class term id (needed for a confirmed run to count)' },
           reason: { type: 'string', description: 'Short note: why it held or how it broke' },
         },

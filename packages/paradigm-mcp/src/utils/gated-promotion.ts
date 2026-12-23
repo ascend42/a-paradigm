@@ -14,7 +14,9 @@
  * is checked against this repository and a trigger that matches nothing
  * refuses the promotion, having written nothing. Without a trigger the note is
  * written untriggered: found by search, never handed to an agent until a
- * trigger is added through `paradigm upkeep` or by editing the entry.
+ * person adds a trigger with `paradigm notebook trigger <agent> <id>
+ * --trigger <kind:value>` (`paradigm upkeep` rules on proposals; it adds no
+ * trigger to an untriggered note).
  *
  * What it writes, in order: the notebook entry (provenance `source: 'lore'`
  * with the journal id as `loreEntryId`, which is what ranks it earned), the
@@ -25,11 +27,10 @@
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
-import * as yaml from 'js-yaml';
 import type { EvidenceStrength, NotebookEntry } from '../types/notebooks.js';
 import type { HomeSource } from '../types/knowledge-streams.js';
 import { appendClassroomCertification } from './field-failures.js';
-import { findHumanRuling, missingRulingMessage } from './human-ruling.js';
+import { findHumanRuling, missingRulingMessage, refinedFormSha } from './human-ruling.js';
 import { loadJournalEntries } from './journal-loader.js';
 import { promotionHomeOf, type LearningHome } from './learning-stores.js';
 import { deriveLessonEvidence, evidenceStrength, ledgerEvidenceResolver } from './lesson-evidence.js';
@@ -62,40 +63,24 @@ function promotedProvenance(
 }
 
 /**
- * F6: check the journal's evidence against the ledgers FOR the notebook entry it
- * just became (probe runs and scenarios must be about this entry), and store on
- * the notebook entry only {ref, kind} plus the DERIVED verdict (none for a
- * source citation). The author's verdict is never copied; rows that do not
- * resolve are dropped. Returns the evidence strength. Best-effort: a failed
- * rewrite leaves the entry without evidence, never breaks the promotion.
+ * F6: check the journal's evidence against the ledgers FOR the notebook entry
+ * it becomes (probe runs and scenarios must be about this entry). Returns what
+ * is stored on the entry, only {ref, kind} plus the DERIVED verdict (none for
+ * a source citation), and the evidence strength. The author's verdict is never
+ * copied; rows that do not resolve are dropped. Reads only: the stored part is
+ * handed to the note writer, which writes the file ONCE (review N8; this used
+ * to rewrite the file after the writer had written it).
  */
-function attachDerivedEvidence(
+function derivedEvidence(
   rootDir: string,
   nbEntry: NotebookEntry,
-  filePath: string,
   evidence: unknown,
-): EvidenceStrength {
+): { strength: EvidenceStrength; stored: ReturnType<typeof deriveLessonEvidence> } {
   const resolve = ledgerEvidenceResolver(rootDir, {
     entryId: nbEntry.id,
     symbols: [...(nbEntry.concepts ?? []), ...(nbEntry.tags ?? [])],
   });
-  const strength = evidenceStrength(evidence, resolve);
-  const stored = deriveLessonEvidence(evidence, resolve);
-  if (stored) {
-    try {
-      fs.writeFileSync(
-        filePath,
-        yaml.dump({ ...nbEntry, evidence: stored }, { lineWidth: 120, noRefs: true, sortKeys: false }),
-        'utf-8',
-      );
-    } catch (e) {
-      log.component('#gated-promotion').warn('failed to store derived lesson evidence', {
-        notebookId: nbEntry.id,
-        error: (e as Error).message,
-      });
-    }
-  }
-  return strength;
+  return { strength: evidenceStrength(evidence, resolve), stored: deriveLessonEvidence(evidence, resolve) };
 }
 
 /**
@@ -176,7 +161,7 @@ export interface GatedPromotionResult {
 /** What the result says when a promoted note has no trigger. */
 export const UNTRIGGERED_PROMOTION_NOTICE =
   'The note has no trigger, so it will not be delivered to any agent: it is found by search only. ' +
-  'Add a trigger through `paradigm upkeep`, or by editing the `trigger` field of the entry.';
+  'Add one with `paradigm notebook trigger <agent> <id> --trigger <kind:value>`: it checks the trigger against this repository and refuses one that matches nothing.';
 
 /** An index that holds no symbol: enough for an untriggered write, and it refuses every `symbol` trigger. */
 const EMPTY_INDEX = { bySymbol: new Map() } as unknown as WriteNoteEnv['index'];
@@ -234,14 +219,19 @@ export function gatedPromoteJournalEntry(
     log.component('#gated-promotion').warn('gated promotion refused: no human ruling', { agentId, journalId });
     return { promoted: false, journalId, reason: 'no human ruling', error: missingRulingMessage(agentId, journalId) };
   }
-  if (opts.refinedForm && !ruling.allowRefined) {
+  // A refined form is stored only when it is the text the person was shown when they ruled
+  // (ruling.refinedSha). A ruling that allowed "a reworded form" without seeing one allows none.
+  if (opts.refinedForm && !(ruling.allowRefined && ruling.refinedSha === refinedFormSha(opts.refinedForm))) {
     return {
       promoted: false,
       journalId,
       reason: 'ruling does not allow a refined form',
       error:
-        `The ruling for ${agentId} / ${journalId} covers the journal entry's own text. To store a refined form, ` +
-        `the person rules again with: paradigm classroom rule ${agentId} ${journalId} --allow-refined`,
+        (ruling.allowRefined && ruling.refinedSha
+          ? `The ruling for ${agentId} / ${journalId} covers a different refined text than the one given here. `
+          : `The ruling for ${agentId} / ${journalId} covers the journal entry's own text. `) +
+        'To store a refined form, the person reads that exact text and rules on it at a terminal: ' +
+        `paradigm classroom rule ${agentId} ${journalId} --allow-refined --refined "<the refined text>"`,
     };
   }
 
@@ -259,6 +249,7 @@ export function gatedPromoteJournalEntry(
   const hasTrigger = opts.trigger !== undefined && opts.trigger !== null
     && !(Array.isArray(opts.trigger) && opts.trigger.length === 0);
   let written: ReturnType<typeof writeNote>;
+  let strength: EvidenceStrength = 'none';
   try {
     written = writeNote({
       agentId,
@@ -266,7 +257,7 @@ export function gatedPromoteJournalEntry(
       // A gated sign-off may supply a refined form of the snippet; else the
       // pattern's correct approach, else the raw insight.
       snippet: opts.refinedForm || entry.pattern?.correct_approach || entry.insight,
-      confidence: entry.confidence_after ?? 0.5,
+      // The journal's confidence_after is the number the agent gave itself: it is not copied into the note (Loid I8).
       concepts,
       tags: entry.tags ?? [],
       provenance: promotedProvenance(entry, agentId),
@@ -274,6 +265,12 @@ export function gatedPromoteJournalEntry(
       home_source: homeSource,
       ...(typeof entry.cue === 'string' ? { cue: entry.cue } : {}),
       ...(hasTrigger ? { trigger: opts.trigger } : {}),
+      // The derived evidence needs the entry's id, which the writer decides: computed inside its one write.
+      derive: (nb) => {
+        const d = derivedEvidence(rootDir, nb, entry.evidence);
+        strength = d.strength;
+        return d.stored ? { evidence: d.stored } : undefined;
+      },
     }, { rootDir, files: opts.env?.files ?? [], index: opts.env?.index ?? EMPTY_INDEX });
   } catch (err) {
     if (!(err instanceof NoteWriteError)) throw err;
@@ -294,7 +291,6 @@ export function gatedPromoteJournalEntry(
   // evidence warns; it does not block the human's ruling. Absent or cited-only
   // evidence is the common legacy case, so it is an info note at debug, not a
   // warning (Judge I6): only evidence that points the WRONG way warns.
-  const strength = attachDerivedEvidence(rootDir, nbEntry, written.filePath, entry.evidence);
   const warnings: string[] = [];
   const notes: string[] = [];
   if (strength === 'none') {
@@ -322,7 +318,6 @@ export function gatedPromoteJournalEntry(
       agent: agentId,
       entryId: nbEntry.id,
       concepts,
-      confidenceAtCert: entry.confidence_after ?? 0.5,
       certifiedBy: opts.certifiedBy ?? 'peer',
       outcome: 'pending',
     });

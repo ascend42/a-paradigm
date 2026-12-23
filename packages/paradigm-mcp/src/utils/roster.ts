@@ -14,8 +14,10 @@
  * role's definition (packages/paradigm/templates/agents/<id>.agent, read
  * through #shipped-agents), and tierFloorOf reads it from any profile.
  *
- * Every other agent ("the bench") stays installable on request
- * (`paradigm agent activate <id>`) and is handed nothing until it is.
+ * Every other agent ("the bench") stays installable and can be dispatched in
+ * a project that rosters it (`paradigm agent activate <id>`). It is handed NO
+ * note and no brief items in 9.0, activated or not: the note index and the
+ * items table are built for these six only. The note writers say so.
  *
  * Imports nothing, so a hook-time command or a generator can load it alone.
  */

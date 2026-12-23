@@ -12,15 +12,23 @@
  * `paradigm internal active-remediations`), so each test controls the exact
  * violation text. Every hook runs with cwd = its temp fixture.
  */
-import { describe, it, expect, afterEach, beforeAll, afterAll } from 'vitest';
+import { describe, it, expect, afterEach, beforeAll, afterAll, vi } from 'vitest';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import { spawnSync } from 'child_process';
-import { learnPathStubLines, childHome } from '../src/test-shell-utils.js';
+import { learnPathStubLines, childHome, SHELL_TEST_TIMEOUT } from '../src/test-shell-utils.js';
+
+// Each test starts the real Stop hook two to four times (about a second each when the suite runs in parallel):
+// the shell-test timeout the other hook suites use, not vitest's 5 s default.
+vi.setConfig({ testTimeout: SHELL_TEST_TIMEOUT });
 
 const SCRIPTS = path.resolve(__dirname, '..', 'src', 'commands', 'hooks', 'scripts');
-const MARKER = path.join('.paradigm', '.stop-block-fingerprint');
+// The last blocked violation set and the Cursor retry counter are judging state: in the machine home
+// (the stub CLI's `internal state-dir` answers <bin>/state/sessions), in the folder of a caller with
+// no session id. Never in the workspace, where an agent could write them ahead of the hook.
+const STATE = path.join('state', 'sessions', 'nosid');
+const OLD_MARKER = path.join('.paradigm', '.stop-block-fingerprint');
 // Scoped learning S2: the funnel row lands in the machine home, answered here by
 // the stub CLI's `internal learn-path` as <bin>/state/team-funnel.jsonl.
 const FUNNEL = path.join('state', 'team-funnel.jsonl');
@@ -90,8 +98,10 @@ function unresolvedRows(root: string): Array<Record<string, unknown>> {
     .filter((r) => r.type === 'stop-block-unresolved');
 }
 
+const stateFile = (root: string, name: string) => path.join(fixtureBin.get(root)!, STATE, name);
 const marker = (root: string) => {
-  const f = path.join(root, MARKER);
+  expect(fs.existsSync(path.join(root, OLD_MARKER))).toBe(false); // nothing is written to the workspace
+  const f = stateFile(root, 'stop-fp');
   return fs.existsSync(f) ? fs.readFileSync(f, 'utf8').split('\n') : null;
 };
 
@@ -185,7 +195,8 @@ describe('Claude Code Stop hook loop guard', () => {
 
   it('(7b) no modifications removes the marker', () => {
     const fx = fixture();
-    fs.writeFileSync(path.join(fx.root, MARKER), '1 2\n1\n');
+    fs.mkdirSync(path.dirname(stateFile(fx.root, 'stop-fp')), { recursive: true });
+    fs.writeFileSync(stateFile(fx.root, 'stop-fp'), '1 2\n1\n');
     fs.writeFileSync(path.join(fx.root, 'README.md'), 'a\n'); // back to HEAD
     expect(claude(fx, false).status).toBe(0);
     expect(marker(fx.root)).toBeNull();
@@ -228,6 +239,7 @@ describe('Cursor stop hook loop guard', () => {
     expect(first.status, first.stderr).toBe(2);
     expect(first.stdout).toContain('followup_message');
     // loop_count drives the count: no file counter is written
+    expect(fs.existsSync(stateFile(fx.root, 'cursor-stop-loop'))).toBe(false);
     expect(fs.existsSync(path.join(fx.root, '.paradigm', '.stop-hook-active'))).toBe(false);
     const retry = cursor(fx, 1);
     expect(retry.status, retry.stderr).toBe(0);
@@ -254,10 +266,70 @@ describe('Cursor stop hook loop guard', () => {
     const fx = fixture();
     fx.setReasons(['purpose missing for src/a']);
     expect(cursor(fx).status).toBe(2);
-    expect(fs.readFileSync(path.join(fx.root, '.paradigm', '.stop-hook-active'), 'utf8').trim()).toBe('1');
+    expect(fs.readFileSync(stateFile(fx.root, 'cursor-stop-loop'), 'utf8').trim()).toBe('1');
+    expect(fs.existsSync(path.join(fx.root, '.paradigm', '.stop-hook-active'))).toBe(false);
     const retry = cursor(fx);
     expect(retry.status, retry.stderr).toBe(0);
     expect(retry.stderr).toContain('unresolved after a fix attempt');
-    expect(fs.existsSync(path.join(fx.root, '.paradigm', '.stop-hook-active'))).toBe(false);
+    expect(fs.existsSync(stateFile(fx.root, 'cursor-stop-loop'))).toBe(false);
+  });
+
+  it('(9e) a retry counter or a violation set written into the workspace ahead of the hook changes nothing', () => {
+    const fx = fixture();
+    fx.setReasons(['purpose missing for src/a']);
+    const first = cursor(fx);
+    expect(first.status, first.stderr).toBe(2);
+    const set = fs.readFileSync(stateFile(fx.root, 'stop-fp'), 'utf8');
+    fs.rmSync(path.join(fixtureBin.get(fx.root)!, 'state', 'sessions'), { recursive: true, force: true });
+    // what an agent with write access to the workspace could leave: "3 retries done", and the set itself
+    fs.writeFileSync(path.join(fx.root, '.paradigm', '.stop-hook-active'), '3\n');
+    fs.writeFileSync(path.join(fx.root, OLD_MARKER), set);
+    const r = cursor(fx);
+    expect(r.status, r.stderr).toBe(2);
+    expect(r.stderr).not.toContain('max retries');
+    expect(r.stderr).not.toContain('unresolved after a fix attempt');
+  });
+});
+
+describe('the Claude Code Stop hook reads no verdict state from the workspace', () => {
+  // a session is judged on the files its own Write/Edit ledger lists
+  const withSid = (fx: Fixture, sid: string, active: boolean) => {
+    fs.mkdirSync(path.join(fx.root, '.paradigm', '.sessions'), { recursive: true });
+    fs.writeFileSync(path.join(fx.root, '.paradigm', '.sessions', `${sid}.touched`), 'README.md\n');
+    return runStop(fx, { cwd: fx.root, hook_event_name: 'Stop', stop_hook_active: active, session_id: sid });
+  };
+
+  it('a violation set written to .paradigm/.sessions/<session>.stop-fp ahead of the hook does not turn the block into an advisory', () => {
+    const fx = fixture();
+    fx.setReasons(['purpose missing for src/a']);
+    // learn the set the hook computes, from a first session
+    expect(withSid(fx, 'sa', false).status).toBe(2);
+    const set = fs.readFileSync(path.join(fixtureBin.get(fx.root)!, 'state', 'sessions', 'sa', 'stop-fp'), 'utf8');
+    // a second session finds that set where the hook used to keep it, in the workspace
+    fs.mkdirSync(path.join(fx.root, '.paradigm', '.sessions'), { recursive: true });
+    fs.writeFileSync(path.join(fx.root, '.paradigm', '.sessions', 'sb.stop-fp'), set);
+    fs.writeFileSync(path.join(fx.root, OLD_MARKER), set);
+    const r = withSid(fx, 'sb', false);
+    expect(r.status, r.stderr).toBe(2);
+    expect(r.stderr).toContain('Paradigm compliance check failed');
+    expect(r.stderr).not.toContain('already reported this session');
+    // the session's own record, in the machine home, is what makes the same set advisory next turn
+    const again = withSid(fx, 'sb', false);
+    expect(again.status, again.stderr).toBe(0);
+    expect(again.stderr).toContain('already reported this session');
+  });
+
+  it('with no machine home known nothing is remembered: a block, then its continuation ends the turn, and the next turn blocks again', () => {
+    const fx = fixture();
+    fx.setReasons(['purpose missing for src/a']);
+    // a CLI that cannot say where the state is
+    fs.writeFileSync(path.join(fx.bin, 'paradigm'), fs.readFileSync(path.join(fx.bin, 'paradigm'), 'utf8').replace('"$2" = state-dir', '"$2" = state-dir-unknown'));
+    expect(withSid(fx, 'sc', false).status).toBe(2);
+    const cont = withSid(fx, 'sc', true);
+    expect(cont.status, cont.stderr).toBe(0);
+    expect(cont.stderr).toContain('unresolved after a fix attempt');
+    expect(withSid(fx, 'sc', false).status).toBe(2);
+    expect(fs.existsSync(path.join(fx.root, '.paradigm', '.sessions', 'sc.stop-fp'))).toBe(false);
+    expect(fs.existsSync(path.join(fx.root, OLD_MARKER))).toBe(false);
   });
 });

@@ -69,14 +69,25 @@ describe('resolveDispatchableAgents', () => {
     expect(r.undispatchable).toEqual([{ name: 'showrunner', reason: 'no-profile' }]);
   });
 
-  it("reports a benched profile as 'benched'", () => {
+  it("reports a benched profile as 'benched' when the project has no roster", () => {
     const r = resolveDispatchableAgents(ROOT, {
-      roster: ['composer'],
+      roster: null,
       manifest: null,
-      profiles: [profile('composer', { benched: true })],
+      profiles: [profile('composer', { benched: true }), profile('builder')],
     });
     expect(r.agents.composer).toBeUndefined();
+    expect(Object.keys(r.agents)).toEqual(['builder']);
     expect(r.undispatchable).toEqual([{ name: 'composer', reason: 'benched' }]);
+  });
+
+  it('dispatches a benched home profile the project rosters: the roster entry wins over the flag', () => {
+    const r = resolveDispatchableAgents(ROOT, {
+      roster: ['builder', 'composer'],
+      manifest: null,
+      profiles: [profile('composer', { benched: true }), profile('builder')],
+    });
+    expect(Object.keys(r.agents).sort()).toEqual(['builder', 'composer']);
+    expect(r.undispatchable).toEqual([]);
   });
 
   it('uses the union of profile and manifest ids when there is no roster', () => {

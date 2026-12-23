@@ -6,7 +6,7 @@ description: >-
   thousand edge cases of making software work in every language. She pairs with Mika on RTL layout, Wren on translatable
   copy, and Ghost on i18n testing.
 version: 1.0.0
-tier: { floor: haiku, up_when: [needs-tier] }
+tier: { floor: haiku }
 collaboration:
   stance: support
   pairs_well_with:

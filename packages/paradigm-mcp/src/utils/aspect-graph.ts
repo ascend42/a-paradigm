@@ -29,6 +29,7 @@ import type {
 } from '../types/aspect-graph.js';
 import { resolveAnchorPath } from './anchor-path.js';
 import { gitDiffSinceCommit } from './safe-git.js';
+import { atomicWrite } from './safe-write.js';
 
 export type { Database };
 
@@ -283,13 +284,14 @@ export async function openAspectGraph(rootDir: string): Promise<Database> {
  */
 export function closeAspectGraph(db: Database, rootDir?: string): void {
   if (rootDir) {
-    const dbDir = path.join(rootDir, '.paradigm');
-    if (!fs.existsSync(dbDir)) {
-      fs.mkdirSync(dbDir, { recursive: true });
-    }
-    const dbPath = path.join(dbDir, 'aspect-graph.db');
     const data = db.export();
-    fs.writeFileSync(dbPath, Buffer.from(data));
+    // Saved by reindex in whatever folder was opened: never through a symbolic link (#safe-write).
+    try {
+      atomicWrite(rootDir, '.paradigm/aspect-graph.db', Buffer.from(data));
+    } catch (err) {
+      db.close();
+      throw err;
+    }
   }
   db.close();
 }

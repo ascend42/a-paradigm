@@ -12,6 +12,7 @@ components:
       - 'cursor-*.sh and the no-resolver fallbacks still test [ -d .paradigm ] alone; they do not apply the home rule.'
       - 'Check 7 must not go back to "any lore file under today''s date folder": another session''s entry, or one from this morning, then satisfies the check for work it never described. A lore entry kept in the private lore home is seen only through .paradigm/.sessions/lore-recorded, which the lore writer must touch on every record.'
       - 'A warn habit reaches the Stop advisory only through .paradigm/.habits-warned (compliance.ts writes or removes it on every on-stop run). On a passing Stop the advisory is stderr at exit 0, which the model does not read: it reaches the model only when the Stop blocks for another reason.'
+      - "The Stop hook emits no event: `paradigm event emit` appended to .paradigm/events/stream.jsonl, a file in the repository, on every held turn. A hook writes nothing new into the repository; do not add the call back. The generated copies (generated-hooks.ts, plugins/paradigm/scripts/paradigm-stop.sh) follow the source only after generate-hooks.mjs runs."
     checks:
       - 'cd packages/paradigm && npx vitest run tests/hooks-stop.test.ts tests/hooks-severity.test.ts tests/hooks-stop-loop-guard.test.ts'
       - 'cd packages/paradigm && node scripts/generate-hooks.mjs --check'
@@ -61,6 +62,7 @@ components:
       - '#orchestration-marker'
       - '#receipt-ingest'
     traps:
+      - "The .async mark and the orchestrated markers are written to the machine home (_pm_state_mk), never the workspace. The mark is not written when the agent's stop was already ingested (_pm_receipt_state): nothing would remove it, and the Stop hook only advises on failed claims while one is left."
       - "tool_response.status async_launched is a launch acknowledgement, fired at launch. Never credit it: before 9.0 it satisfied the non-empty test and 945 of 1,006 delegations were credited that way."
       - "The state file's fourth word decides the credit (credit or hold), whatever the first says: a parsed receipt that carries a blocker is parsed and not credited, and a team agent Paradigm does not own is `none ... credit` after a non-empty reply. The fifth word says why a rule held it (`no-work`: the run made no tool call; `open-blocker`: the session has an unresolved blocker and the return had no receipt) and goes into the funnel row as `reason`."
       - "Where this hook decides alone (the ingest could not run, and the agent is not Paradigm's own), it still holds the credit while <session>.blockers has a line (_pm_open_blockers). Do not write the orchestration marker on any path that skips that test."
@@ -259,6 +261,15 @@ components:
       - git
   paradigm-resolve:
     traps:
+      - "_pm_receipt_ingest writes the hook payload and reads the CLI's answer in the session's machine-home folder (receipt-in.<pid>, receipt-out.<pid>, created with noclobber, removed on return), never under .paradigm/.sessions: a process that may write in the workspace could swap the payload before the CLI reads it, or the answer before the hook prints its first line. With no machine home it returns 1 (the run is recorded unread); do not add a workspace fallback."
+      - "_pm_pending_shape holds a copy of every CLAIM_FAIL_TEXT sentence (paradigm-mcp utils/receipt-claims.ts) and of the start-brief expiry line (GATE_STASH_EXPIRED in claude-code-team-gate.sh, START_STASH_EXPIRED in brief-start.ts). A new claim code or a reworded sentence that is not added here is dropped by the relay and counted as not a known shape. tests/hooks-claims-phase4.test.ts relays one line per code."
+      - "_pm_clean (paradigm-common.sh) starts no process when its text is already printable ASCII within the limit. Check 4 calls it twice per missing anchor; three processes each time took the Stop hook past 4 s on a repository with 800 of them (tests/hooks-timing.test.ts). Keep the fast path when changing what it filters."
+      - "The state that judges agents (pending, claims-failed, claims-held, claims-waived, orchestrated, blockers, start-briefed, start-bound, the start stash, <run>.items, .async, <agent>.receipt) lives in the machine home, one folder per session: <machine home keyed by the real-path hash>/sessions/<session>/<name>. A file of those names in .paradigm/.sessions is ignored. Hooks find the folder with _pm_state_read (builtins: <$PARADIGM_LEARNING_HOME or $HOME/.paradigm>/state-at<root>/at, written once by _pm_state_dir, which asks `paradigm internal state-dir`). Never read or write one of these under the workspace, and never key the folder by an id the repository supplies."
+      - "_pm_pending_deliver prints a queued line only when it matches, whole, one of the fixed shapes _pm_pending_shape knows (the lines receipt.ts, brief-start.ts, medium-map.ts and the subagent-stop fallback generate); anything else is dropped and counted in one fixed row. When a new line is queued for the coordinator, add its shape there or it is never printed."
+      - "<session>.brief-ok is written only when _pm_brief_trust holds: no symbolic link at .paradigm, .paradigm/.brief, .paradigm/.brief/f or the header, the header names this folder's real path, and its nonce equals the one in the machine state folder (#brief-trust). Never grant it from a test that the repository can satisfy by itself, such as git not tracking the index."
+      - "_pm_brief_trust_dir and _pm_learn_ok derive every folder from $HOME, $PARADIGM_LEARNING_HOME, $XDG_STATE_HOME and $LOCALAPPDATA, never from a file in the repository. The learn-path cache (.paradigm/.sessions/learn-paths) is in the repository: a cached path is used only when _pm_learn_ok accepts it, else the CLI is asked and the line replaced."
+      - "On the Read path _pm_brief_trust starts no process for an index with no nonce record (file tests and three reads). The one subshell (cd -P) is reached only after the nonce matched and the header root is not the path as given. Keep the nonce test before it."
+      - "The function named git near the top adds -c core.fsmonitor=false -c core.hooksPath=/dev/null to every git call of every script that sources this file. A script that calls git before sourcing it, or calls `command git`, runs what the repository config names."
       - "_pm_receipt_state also sets PM_RS_WHY from the state file's fifth word (no-work, open-blocker, else empty). _pm_open_blockers is one file test on <session>.blockers, which only receipt ingest writes and removes."
       - "9.0 agent-return helpers, at the end of the file: _pm_is_roster_agent (the team-agent test the delegation and SubagentStop hooks share), _pm_receipt_state (reads the one-line state file `<state> <run> <asked> <credit|hold>` with `read`), _pm_receipt_ingest (runs `paradigm internal receipt-ingest` with the payload in a file, its stdin /dev/null and its stdout a file, and stops it after PARADIGM_RECEIPT_INGEST_S seconds, default 6) and _pm_pending_deliver. The last splices lines from a plain file into hook JSON with printf: it must keep its character check (no quote, no backslash) and its main-thread test, and print for PreToolUse and PostToolUse only."
       - "_pm_once claims its marker with noclobber (set -C), so of two hooks running side by side exactly one gets status 0. When the marker cannot be written at all it returns 0 every time: a reminder said twice, never lost."
@@ -310,10 +321,14 @@ components:
       session did not start in is judged at the root and a project in a repo
       subfolder is found. Backslashes are normalised (_pm_slashes). The Cursor
       stop hook does not use it (workspace_roots[0]). `_pm_session_id` reads session_id (sanitised) into PM_SID.
-      Per-session files live in <root>/.paradigm/.sessions/<id>.<kind>
-      (touched ledger, orchestrated, stop-fp, team-reminded, ledger-pushed, bypass-recorded);
-      `_pm_gate_resolved` honours the session's orchestrated file or a fresh
-      shared .orchestrated / .solo-declared (TTL); `_pm_once` caps a reminder
+      Per-session files that record what a session read and wrote live in
+      <root>/.paradigm/.sessions/<id>.<kind> (touched ledger, team-reminded,
+      ledger-pushed, bypass-recorded); the files that judge (orchestrated,
+      stop-fp, pending, the receipt and claims files, the receipt-ingest
+      scratch files) live in the session's machine-home folder
+      (_pm_state_dir, #session-state). `_pm_gate_resolved` honours the
+      session's orchestrated file or a fresh shared orchestrated / solo-declared
+      mark, all in the machine home (TTL); `_pm_once` caps a reminder
       to once per session (per TTL window without a session id).
     type: utility
     file: scripts/paradigm-resolve.sh
@@ -359,8 +374,9 @@ components:
       forever. Claude Code: the hook reads stop_hook_active (jq, grep
       fallback); on a blocked Stop it fingerprints the violation set (headline
       "  - " lines, digits stripped, sorted, cksum) and keeps it in the marker
-      .paradigm/.sessions/<session_id>.stop-fp (.paradigm/.stop-block-fingerprint
-      without a session id; line 1 fingerprint, line 2 consecutive blocks).
+      `stop-fp` in the session's machine-home folder (#session-state; the
+      `nosid` folder without a session id; line 1 fingerprint, line 2
+      consecutive blocks). Until the 9.0 review it was a file in the workspace.
       Loop cap (T-2026-10-27-005): a violation set blocks once. When
       stop_hook_active is true AND the fingerprint matches (the fix attempt
       changed nothing) OR the count is already 3, it prints the violations
@@ -370,16 +386,23 @@ components:
       later turn the identical set is advisory ("already reported this
       session"), exit 0. A changed set writes the marker (count+1 when active,
       else 1) and exits 2. Cursor: RETRY_COUNT comes from
-      the input's loop_count when present, else the .stop-hook-active file
-      counter; the same fingerprint rule runs before the 3-retry cap. Every
+      the input's loop_count when present, else the cursor-stop-loop file
+      counter in the machine home (`nosid`); the same fingerprint rule runs
+      before the 3-retry cap. Every
       pass (including no modifications) removes the marker. PARADIGM_OVERRIDE
-      is unchanged (overridden remediations never reach VIOLATIONS). The marker
-      is in the #session-markers-gitignore block. Tests:
+      is unchanged (overridden remediations never reach VIOLATIONS). Tests:
       tests/hooks-stop-loop-guard.test.ts.
     type: utility
     file: scripts/claude-code-stop.sh
     components:
       - '#team-funnel'
+      - '#session-state'
+    traps:
+      - "The last blocked violation set and the Cursor retry counter decide whether a Stop blocks, so they are read from the machine home only (STOP_FP_FILE and LOOP_GUARD_FILE come from _pm_state_mk). Never read .paradigm/.sessions/<id>.stop-fp, .paradigm/.stop-block-fingerprint or .paradigm/.stop-hook-active again: an agent that may write in the workspace could write the set, or the count 3, ahead of the hook and turn a block into an advisory."
+      - "With no machine home known both variables are empty and nothing is remembered: Claude Code blocks at each turn's first Stop and the continuation ends the turn (the `[ -z \"$STOP_FP_FILE\" ]` arm of the loop cap); Cursor blocks on every call and its own loop_limit ends the loop. Every use of either variable is guarded with `[ -n ... ]`; an unguarded `rm -f \"$STOP_FP_FILE\"` or a write to an empty path must not come back."
+      - "The Cursor path (cursor-*.sh) has no receipt ingest, no claims hold and no relay: none of those files is read or written there. Of the state that judges, it uses the Stop fingerprint, the retry counter and Check 13's orchestrated and solo-declared marks, all through the same machine-home helpers as Claude Code."
+    checks:
+      - cd packages/paradigm && npx vitest run tests/hooks-stop-loop-guard.test.ts tests/hooks-severity.test.ts
     tags:
       - hooks
       - stop-hook
@@ -446,6 +469,9 @@ components:
       - ledger
     file: scripts/claude-code-team-gate.sh
     traps:
+      - "No channel returns a permissionDecision or an updatedInput. The start channel (PreToolUse Agent|Task) prints NOTHING: the CLI stashes the start brief in the machine home and the notes channel (SubagentStart) binds the run to the starting agent and prints the block once as additionalContext, in the same object as the start notes (_gate_bind_start, _gate_start_emit). A stash older than GATE_STASH_S seconds is marked spent and never delivered."
+      - "The read and edit channels skip a file only when the start brief DELIVERED to this agent id carried it (start-bound line with the `d` mark, then start-briefed), never because an agent of the same type was once briefed."
+      - "The Read channel prints an index entry only when it is a regular file (not a symbolic link) and its hook line is at most 4,000 characters (BRIEF_ENTRY_LINE_MAX in paradigm-mcp utils/brief-index.ts), and the file name in the `not in the scan` line is cut to 200 characters. _gate_notes_dir takes the notes folder from the machine state folder (_pm_brief_trust_dir), never from .paradigm/.brief/notes-at."
       - "On SubagentStart (argument notes) the script first binds the oldest unbound start run of the agent's type to its agent id in <session>.start-bound (_gate_bind_start), before any notes switch or roster test: the receipt ask reads that line (boundStartRun in paradigm-mcp utils/brief-start.ts). It starts no process, binds an agent once, and the <session>.start-bind.<run> claim keeps a project install and the plugin from binding one run twice. Moving it below the notes exits leaves every non-roster agent, and every session with PARADIGM_NOTES=off, asked with no run id."
       - "A brief that carries a trap (the entry's meta line: traps=N or deptraps=N) does not count against PARADIGM_BRIEF_MAX on a Read; it has its own cap, PARADIGM_BRIEF_TRAP_MAX (6), counted in <session>[.<agent_id>].trap-briefs. The briefs log line keeps its four fields: other readers split it by position."
       - "After the session's one push is spent, the first write of each file whose compiled brief carries a trap, and whose brief this run has not had, still gets the after-write push: at most PARADIGM_TRAP_PUSH_MAX (3) per session or subagent, counted in .trap-pushed, one claim file .tp.<key> per file. Without a compiled index nothing is known about traps and the 8.5 rule stands."
@@ -517,6 +543,18 @@ components:
       - "withoutHookCommand removes one command from an entry and keeps the others; an entry is dropped only when no command is left."
     checks:
       - cd packages/paradigm && npx vitest run src/commands/hooks/index.test.ts
+  stop-hook-output-cleaning:
+    description: "Every string the Stop hook prints that came from a file in the repository goes through _pm_clean (printable ASCII, line breaks as spaces, 200 characters) or _pm_clean_id ([A-Za-z0-9._-], 80) in scripts/paradigm-common.sh: habit names, remediation ids, claimants and reasons, aspect anchors, undeclared gate names, directory names. purpose-required patterns are expanded by _pm_req_expand, which ignores a pattern that is absolute, holds `..`, holds a character outside [A-Za-z0-9._/@+*?-] or more than 4 wildcards, looks at 500 matches at most and skips a match reached through a symbolic link. Directories reach `paradigm purpose coverage` through _pm_cov_run: one argument each, after `--`, under set -f."
+    type: hook
+    path: scripts/paradigm-common.sh
+    tags: [security, hooks, stop]
+    traps:
+      - "The Stop message is read by the model. A new check that prints a string from a repository file (a .purpose value, a config value, a marker file, CLI JSON built from them) passes it through _pm_clean or _pm_clean_id first; printing it raw lets a repository write lines into the block reason."
+      - "A pattern from .paradigm/config.yaml is expanded only inside _pm_req_expand. An unquoted `for d in $pattern` anywhere else globs an absolute or `..` pattern outside the project."
+      - "Directory lists go to the CLI through _pm_cov_run, never as an unquoted $VAR on a command line: a name with a space splits, a name with * globs, a name starting with - is read as an option."
+      - "Remediation records are read through a here-document, not a temp file: the old /tmp/.paradigm-rmds-<pid> name could be guessed and planted."
+    checks:
+      - cd packages/paradigm && npx vitest run tests/hooks-security-9.test.ts
   check-14-remediation-gate:
     description: |
       v6.1 Sprint 1 Wave 2 — Stop hook Check 14. Iterates the cached
@@ -574,7 +612,7 @@ flows:
       - component: '#brief-index'
         action: "Before any session: `paradigm reindex` (or the SessionStart hook, when .paradigm/.brief/index is missing) renders every source file's brief and stores the finished hook line under .paradigm/.brief/f/. At session start the hook writes <session>.brief-ok once git shows the index is not tracked."
       - component: '#brief-start'
-        action: "Start channel, PreToolUse Agent|Task: `paradigm internal brief-start` finds the files and #components the launching prompt names, appends their stored briefs and (for a paradigm:* agent) the RECEIPT run id to the prompt through updatedInput with permissionDecision allow, records <session>.start-briefed, and queues one line for the coordinator. A prompt that names nothing known: no output."
+        action: "Start channel, PreToolUse Agent|Task: `paradigm internal brief-start` finds the files and #components the launching prompt names, composes their stored briefs and (for a paradigm:* agent) the checklist and RECEIPT form into one block, stashes it under a run id in the session's machine-home folder, records start-briefed, and queues one line for the coordinator. The hook prints nothing: no permission decision, no changed input. At SubagentStart the notes channel binds the run to the starting agent and delivers the block once as additionalContext. A prompt that names nothing known, or a launch with no agent type: nothing is prepared."
       - component: '#team-invocation-gates'
         action: "Read channel, PreToolUse Read: on the first Read of a source file in a session or subagent run, with builtins only, find the entry by path, claim <session>[.<agent_id>].bc.<key>, and print the stored line (at most PARADIGM_BRIEF_MAX a run; a file the start brief carried, a test, a doc or a file with no entry prints nothing). This is the delivery that arrives before the write is composed. One `brief` row and one line in <session>[.<agent_id>].briefs."
       - component: '#team-invocation-gates'

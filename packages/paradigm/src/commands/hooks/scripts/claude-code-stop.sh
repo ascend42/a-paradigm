@@ -55,11 +55,15 @@ fi
 
 cd "$CWD" || exit 0
 
-# The last blocked violation set: per session when the input has a session id.
-if [ -n "$PM_SID" ]; then
-  STOP_FP_FILE=".paradigm/.sessions/$PM_SID.stop-fp"
-else
-  STOP_FP_FILE=".paradigm/.stop-block-fingerprint"
+# The last blocked violation set: `stop-fp` in the session's folder of the
+# machine home (`nosid` when the input has no session id), never a file in the
+# workspace. It decides whether an unchanged set blocks again, so a copy an
+# agent wrote ahead would turn a block into an advisory. Empty when the
+# machine home is not known: then nothing is remembered, every turn's first
+# Stop blocks, and its one continuation ends the turn (see the loop cap).
+STOP_FP_FILE=""
+if command -v _pm_state_mk >/dev/null 2>&1 && _pm_state_mk; then
+  STOP_FP_FILE="$PM_ST/${PM_SID:-nosid}/stop-fp"
 fi
 
 # Get modified files (uncommitted changes), relative to the project root:
@@ -165,7 +169,7 @@ if [ -z "$MODIFIED" ]; then
   # Clean up session markers on pass (no modifications)
   rm -f ".paradigm/.pending-review"
   rm -f ".paradigm/.session-started"
-  rm -f "$STOP_FP_FILE"
+  [ -n "$STOP_FP_FILE" ] && rm -f "$STOP_FP_FILE"
   exit 0
 fi
 
@@ -181,14 +185,38 @@ _pm_mark receipt-claims
 # every field a token the CLI built; each is checked again here, and the words
 # after "says done and" come from the fixed list below, so nothing an agent
 # wrote is printed. The session holds ONCE for a set of failed claims, at most
-# twice in all (.sessions/<session>.claims-held: one fingerprint per hold); the
+# twice in all (claims-held: one fingerprint per hold, written only when this
+# hook really blocks, N1); the
 # same set, a third set, a set seen while a background agent is still running
 # (a re-delegation), and work that changed no source are advisory. Severity
 # `receipt-claims`: block at strict and balanced, off at minimal and none.
 # Cleared by `paradigm receipt waive <run> --reason "<why>"` or by a later
 # clean receipt from the same agent type. Off switch: PARADIGM_RECEIPT_GATE=off.
-_CL_FILE=".paradigm/.sessions/$PM_SID.claims-failed"
-if [ -n "$PM_SID" ] && [ "${PARADIGM_RECEIPT_GATE:-}" != "off" ] && [ -s "$_CL_FILE" ]; then
+# Read from the session's machine-home folder (paradigm-resolve.sh, "The state
+# that judges agents"); a file of that name in .paradigm/.sessions is ignored.
+# claims-waived holds claims waived away from a terminal (`paradigm receipt
+# waive` from a pipe or an agent's shell): never a hold, always said.
+_CL_FILE=""
+_CL_DIR=""
+_CL_HOLD_FP=""
+if [ -n "$PM_SID" ] && command -v _pm_state_dir >/dev/null 2>&1 && _pm_state_dir "$CWD"; then
+  _CL_DIR="$PM_ST/$PM_SID"
+  _CL_FILE="$_CL_DIR/claims-failed"
+fi
+if [ -n "$_CL_DIR" ] && [ "${PARADIGM_RECEIPT_GATE:-}" != "off" ] && [ -s "$_CL_DIR/claims-waived" ]; then
+  _CW_RUNS=" "
+  _CW_N=0
+  while read -r _cl_run _cl_rest || [ -n "$_cl_run" ]; do
+    case "$_cl_run" in r-[0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f]) ;; *) continue ;; esac
+    case "$_CW_RUNS" in *" $_cl_run "*) continue ;; esac
+    _CW_RUNS="$_CW_RUNS$_cl_run "
+    _CW_N=$((_CW_N + 1))
+    [ "$_CW_N" -le 5 ] || continue
+    ADVISORY="$ADVISORY
+  - (receipt) run $_cl_run: its failed claims were waived, and not by a person at a terminal. Check the waiver: paradigm relay"
+  done < "$_CL_DIR/claims-waived" 2>/dev/null
+fi
+if [ -n "$_CL_FILE" ] && [ "${PARADIGM_RECEIPT_GATE:-}" != "off" ] && [ -s "$_CL_FILE" ]; then
   _CL_SEV=$(_check_severity "receipt-claims" "block")
   if [ "$_CL_SEV" != "off" ]; then
     _CL_TEXT=""
@@ -208,6 +236,7 @@ if [ -n "$PM_SID" ] && [ "${PARADIGM_RECEIPT_GATE:-}" != "off" ] && [ -s "$_CL_F
         tag-missing) _cl_why='names a check file with no tag for that obligation' ;;
         command-failed) _cl_why='names a command whose last run in this agent ended in an error' ;;
         wrote-source) _cl_why='says no source file was changed, and this run wrote one' ;;
+        extra-files) _cl_why='lists the files changed, and this run wrote one it left out' ;;
         *) continue ;;
       esac
       _CL_N=$((_CL_N + 1))
@@ -221,7 +250,7 @@ if [ -n "$PM_SID" ] && [ "${PARADIGM_RECEIPT_GATE:-}" != "off" ] && [ -s "$_CL_F
       [ "$_CL_N" -gt 5 ] && _CL_TEXT="$_CL_TEXT
     ... and $((_CL_N - 5)) more failed claim(s): paradigm relay"
       _CL_FP=$(printf '%s' "$_CL_SET" | cksum 2>/dev/null | tr -cd '0-9')
-      _CL_HELD=".paradigm/.sessions/$PM_SID.claims-held"
+      _CL_HELD="$_CL_DIR/claims-held"
       _CL_HOLDS=0
       _CL_SEEN=false
       if [ -f "$_CL_HELD" ]; then
@@ -231,11 +260,12 @@ if [ -n "$PM_SID" ] && [ "${PARADIGM_RECEIPT_GATE:-}" != "off" ] && [ -s "$_CL_F
         done < "$_CL_HELD" 2>/dev/null
       fi
       _CL_RUNNING=false
-      for _cl_f in ".paradigm/.sessions/$PM_SID".*.async; do
+      for _cl_f in "$_CL_DIR"/*.async; do
         [ -f "$_cl_f" ] && _CL_RUNNING=true && break
       done
       if [ "$_CL_SEV" = "block" ] && [ "$_CL_SEEN" = "false" ] && [ "$_CL_HOLDS" -lt 2 ] && [ "$_CL_RUNNING" = "false" ] && [ "${SOURCE_COUNT:-0}" -gt 0 ] && [ -n "$_CL_FP" ]; then
-        printf '%s\n' "$_CL_FP" >> "$_CL_HELD" 2>/dev/null
+        # recorded as a hold only where the verdict really blocks (below)
+        _CL_HOLD_FP=$_CL_FP
         VIOLATIONS="$VIOLATIONS$_CL_TEXT"
         [ "$_CL_N" -gt 5 ] && _CL_N=5
         VIOLATION_COUNT=$((VIOLATION_COUNT + _CL_N))
@@ -262,18 +292,19 @@ if [ "$VIOLATION_COUNT" -gt 0 ]; then
   # (stop_hook_active — the agent already had its fix attempt) and, when the
   # input has a session id, on every later turn of that session. A changed set blocks again, up to 3 consecutive
   # continuations. The last blocked set is kept per session
-  # (.paradigm/.sessions/<id>.stop-fp) and cleared by a passing run.
+  # (`stop-fp` in the session's machine-home folder) and cleared by a passing run.
   # PARADIGM_OVERRIDE is unaffected: overridden remediations never reach
   # VIOLATIONS.
   STOP_FP=$(_pm_violation_fp)
   PREV_FP=""
   PREV_COUNT=0
-  if [ -f "$STOP_FP_FILE" ]; then
+  if [ -n "$STOP_FP_FILE" ] && [ -f "$STOP_FP_FILE" ] && [ ! -L "$STOP_FP_FILE" ]; then
     PREV_FP=$(sed -n 1p "$STOP_FP_FILE" 2>/dev/null)
     PREV_COUNT=$(sed -n 2p "$STOP_FP_FILE" 2>/dev/null | tr -cd '0-9')
     PREV_COUNT=${PREV_COUNT:-0}
   fi
-  if [ "$STOP_ACTIVE" = "true" ] && { [ "$STOP_FP" = "$PREV_FP" ] || [ "$PREV_COUNT" -ge 3 ]; }; then
+  # With nowhere to remember the set (no machine home), the continuation after a block ends the turn.
+  if [ "$STOP_ACTIVE" = "true" ] && { [ "$STOP_FP" = "$PREV_FP" ] || [ "$PREV_COUNT" -ge 3 ] || [ -z "$STOP_FP_FILE" ]; }; then
     echo "" >&2
     echo "Paradigm: unresolved after a fix attempt — ending the turn; advisory from now on ($VIOLATION_COUNT violation(s)):" >&2
     echo "$VIOLATIONS" >&2
@@ -295,18 +326,16 @@ if [ "$VIOLATION_COUNT" -gt 0 ]; then
   else
     STOP_COUNT=1
   fi
-  mkdir -p "${STOP_FP_FILE%/*}" 2>/dev/null
-  printf '%s\n%s\n' "$STOP_FP" "$STOP_COUNT" > "$STOP_FP_FILE" 2>/dev/null
-
-  # Emit compliance-violation event (fire-and-forget, backgrounded)
-  # NOTE: Could be absorbed into compliance-check command in a future iteration.
-  # FULLY detached: a background child that inherits the hook's stdout/stderr
-  # keeps Claude Code's pipe open, and Claude Code waits for EOF on that pipe —
-  # not for this script's exit — until the hook timeout. Never background a
-  # command in a hook without </dev/null >/dev/null 2>&1.
-  if [ "$PARADIGM_AVAILABLE" = "true" ]; then
-    $PARADIGM_BIN event emit --type compliance-violation --source stop-hook --severity error --context "Stop hook: $VIOLATION_COUNT violation(s)" </dev/null >/dev/null 2>&1 &
+  if [ -n "$STOP_FP_FILE" ]; then
+    rm -f "$STOP_FP_FILE" 2>/dev/null
+    ( umask 077; printf '%s\n%s\n' "$STOP_FP" "$STOP_COUNT" > "$STOP_FP_FILE" ) 2>/dev/null
   fi
+  # The turn is being held: this is where a hold for failed claims is counted (N1).
+  [ -n "${_CL_HOLD_FP:-}" ] && [ -n "${_CL_HELD:-}" ] && { printf '%s\n' "$_CL_HOLD_FP" >> "$_CL_HELD"; } 2>/dev/null
+
+  # No event is emitted here since 9.0 (I10): `paradigm event emit` appended a row to
+  # .paradigm/events/stream.jsonl, a file in the repository, on every held turn. A hook writes
+  # nothing new into the repository; what the hold was is in the text below and in the hook timings.
   echo "" >&2
   echo "Paradigm compliance check failed ($VIOLATION_COUNT violation(s)):" >&2
   echo "$VIOLATIONS" >&2
@@ -350,7 +379,7 @@ rm -f ".paradigm/.habits-blocking"
 rm -f ".paradigm/.habits-warned"
 rm -f ".paradigm/.session-started"
 rm -f ".paradigm/.purpose-paths"
-rm -f "$STOP_FP_FILE"
+[ -n "$STOP_FP_FILE" ] && rm -f "$STOP_FP_FILE"
 # NOTE: gate markers (.orchestrated / .solo-declared / .team-prompted /
 # .team-reminded / .team-bypass-recorded, and the per-session files in
 # .paradigm/.sessions/) are deliberately NOT cleared here — Stop fires per
