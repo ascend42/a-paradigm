@@ -994,6 +994,21 @@ File plan: `packages/paradigm-mcp/src/utils/brief.ts`, `brief-index.ts`, `ledger
 **Ends with (M1, M2, M15):** two task pairs; arms N (no rule in the ledger), U-write (8.5 behaviour), U-read, U-read plus description; Haiku and Sonnet; 6 runs a cell. Scored: first write correct, held-out pass, brief before write, tokens, hook timings.
 **Stop or redirect if:** U-read does not beat U-write on first-write correctness for either model. Then the brief is a correction prompt, not guidance; receipts and the relay stand, and phases 3 and 4 are cut to the item list and the map's gates, signals and situations. Also if the Read hook cannot be held inside budget on macOS.
 
+#### Phase 2 result (handoff run 3, 2026-12-23; build `d57e67bd2`; 78 runs, 0 void)
+
+Full tables: `.paradigm/research/handoff-test-9/phase2/results/summary.md`.
+
+- **Delivery before the write works.** With a before-write channel on, the task file's brief arrived before its first write in 56 of 56 runs, and carried the rule in 38 of 38 runs where the ledger had one.
+- **Pair 1 cannot decide the stop rule.** Every arm with the rule in the ledger got the first write right, the 8.5 behaviour included (40 of 40); with no rule, 0 of 10. The builder read its task folder's `.purpose` before writing in 78 of 78 runs, so the rule reached the 8.5 arm by pull. By the letter the stop condition is met (U-read 5 of 5 against U-write 5 of 5, both models); it is a ceiling, not evidence that the brief is a correction prompt.
+- **Pair 2 separates the arms and favours the brief.** The rule sits one hop from the task's file, where the builder's habitual reads do not reach it: no rule 3 of 8, 8.5 behaviour 5 of 8, start brief 8 of 8 (one-sided Fisher p = 0.10 pooled against the 8.5 behaviour, 0.013 against no rule). Four runs a cell, one subject, and a trap placement chosen after pair 1's interim data: it leans, it does not establish.
+- **What predicted a correct first write** was having the rule's text before writing, by any route: 20 of 20 with it, 0 of 8 without, on pair 2.
+- **No correction by a delivered after-write push was observed** in 78 runs. The one after-write push went to the first file written, which was the wrong file in 6 of 8 pair 2 runs.
+- **Receipts:** 78 of 78 returned and parsed on the first reply. Fully read: Sonnet 39 of 39, Haiku 31 of 39 (status word left off the item line). 14 of 16 runs that failed the held-out check reported the work complete: the receipt carries no signal about a broken rule until claims are checked (slice 4.3) and a trap is an item (slice 4.2).
+
+**Decision (assumed, reversible):** the stop condition is not applied. The comparison it names had nothing to separate, and the one pair that could separate the arms points the other way. Phases 3 and 4 continue at full scope. Re-measured at the end of phase 4 with 6 runs a cell and a U-read arm on pair 2; if the start brief does not beat the 8.5 behaviour there, the brief is cut to traps and the receipt form.
+
+**Fixes this run asks for** (done in the phase 4 pass): the item line prints its status choices; a receipt with no item read is not `parsed` and earns no credit; the after-write push goes to each file whose brief carries a trap, not only the first file written; a file viewed through the shell (`cat`, `sed`, `head`) gets its brief; files whose brief carries a trap do not count against the Read cap of 3; a symbol named in a trap's prose is not a dependency edge; the shell channel does not call a fresh index stale; `brief_chars` counts what was delivered; with descriptions on, the description is not the first thing cut.
+
 ### Phase 3. The map (parallel with phase 4)
 
 Fixed boundary: no test-result ingestion, no new languages for edges, no UI.
