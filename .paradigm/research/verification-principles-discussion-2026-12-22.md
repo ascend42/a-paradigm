@@ -15,6 +15,83 @@ repository.
 - **Related:** `docs/specs/ledger-trust-and-delivery.md` (8.5.0, what the ledger now knows) and task T-2026-12-21-005
   (8.6 items).
 
+## The shape so far (summary, 2026-12-23)
+
+Nothing here is ruled. "Founder" marks the founder's direction; "Claude" marks a proposal the founder has not yet
+taken up or set aside. Sections below hold the detail and the evidence.
+
+**The problem**
+
+- Checks are created from what was built, by the one who built it, so a wrong understanding passes its own tests.
+  Thousands of tests can pass while the job is not done.
+- Paradigm states 112 principles; 12 are held by something that works without anyone remembering, and 52 by text
+  alone. Its team agents cannot run the tools their own protocols name, receive nothing per task, and are checked for
+  nothing but a non-empty reply.
+- The answer cannot be more tests, more text or more prompts.
+
+**The frame (founder)**
+
+1. Paradigm's lasting value is a set of principles for situations, and verification is one of the things it must
+   shape at its core.
+2. Any piece of work has an outcome that exists in one or more mediums: program behaviour, a stored record, a file
+   or media, a rendered position or state, a history line, an access decision. Defining the medium and the outcome
+   is the key to it all.
+3. Every dimension of a thing has to be accounted for, and known when the work is planned, not only when checks are
+   written.
+4. Symbols and checks map to each other both ways, minimally, in one fixed form. The map should make the number of
+   tests go down.
+5. Each agent understands its purpose and what it must check, provided the proper agent is invoked and handed the
+   proper material.
+6. What an agent is handed is built per task: from what the change touches and from the kind of work being done.
+7. Notebooks are the reason for the agent design: an agent holds protocols and notes for situations and for specific
+   files, and they are both used and kept up to date. A note has a trigger (a file, a situation) and a context;
+   these are two things.
+8. Agents relay back: a blocker at once, a drawback or inefficiency for later assessment. Kept simple.
+9. The aim is the most encompassing solution for the fewest tokens, and the truest goal is that agents on the lower
+   and lowest model tiers still work, given the proper guard rails.
+
+**How it could hang together (Claude)**
+
+- *Two axes.* The mediums and dimensions say what must be checked. The source of the expected answer says whether a
+  check can be believed: real use, a real record, a person's stated expectation, a check written first and hidden
+  from the builder, a clean-context reviewer, and last the builder's own tests.
+- *Verification and preservation are different jobs.* Most existing tests preserve. Counting them as verification is
+  the sprawl.
+- *The symbols give the obligations.* A component a round trip, a flow its steps, a gate an allowed and a refused
+  case, a signal "observed", a way in "exercised". "The ways in" is a dimension Paradigm does not record today.
+- *A principle is held by machinery or it is a wish.* Strongest first: derived by machine, checked by machine,
+  delivered at the moment of action, written as text. Following a principle must leave a trace a machine can see.
+- *The cycle for one piece of work:*
+  1. The medium of what changed names the agent, by evidence, as Atelier's gate does for UI.
+  2. A brief is built by machine: the outcome in its medium, the obligations, the ledger slice and traps, the means
+     to observe, and the agent's notes whose triggers match.
+  3. The agent works and returns a short receipt: each item done, not applicable or not done, with evidence; for
+     each note, applied or not; any blocker; any flags for later.
+  4. A hook reads the receipt on return and checks the claims that are cheap to check. A gap goes back as a gap.
+  5. Flags collect with counts for later assessment. A note's applied and did-not-apply record drives its upkeep,
+     including retiring it.
+- *Lower tiers* are carried by the derived brief, the fixed receipt, the checked claims, and an honest way up when an
+  item cannot be met or the ledger knows nothing about the code.
+
+**Limits known now**
+
+- The brief and the obligations are only as good as the ledger. Half the components here name no file; under 4%
+  point at a test; 73 flows, 13 gates and 117 signals are recorded in the whole repository.
+- A receipt is the agent's own claim. Its worth is in what a machine or the next agent can check.
+- Only real use finds what nobody imagined, so first real use should be a planned early step.
+- "It works on the lowest tier" and "it uses fewer tokens" are claims to measure with the handoff harness.
+- In both 8.5 delivery channels, what is pushed arrives after the first write is composed.
+
+**Open**
+
+- Where a situation and its expected answer live, and who confirms them without adding prompts.
+- How "the ways in" are recorded.
+- What makes a test deletable, and who decides.
+- Which of the 30 text-only agent rules are made possible, become checklist items, or are dropped.
+- The checks that cannot fire or cannot be acted on (section 5a).
+- Who assesses the collected flags, and when.
+- Whether subagents load the generated instructions at all.
+
 ## 1. What started this
 
 A project of the founder's had over 3,000 passing unit tests and hundreds of database checks. Entering its first real
@@ -244,6 +321,193 @@ Findings re-checked by the main session:
 - **The gates warning counts strings in a test file** (section 5).
 
 Not confirmed: whether a `.purpose` written through the MCP tool that the block message recommends fails to clear the block (read from code, not run); whether subagents load `CLAUDE.md`.
+
+## 5b. The agents: what a handed checklist looks like (2026-12-22)
+
+Status: discussing. The founder chose to start here.
+
+**The working model is Atelier's UI gate** (`~/.atelier/hooks/ui-gate.mjs`, a user-level hook, read by Claude on
+2026-12-22). Its four parts:
+
+1. *Triggered by evidence, not by a prompt:* an agent edits a UI file, and the hook remembers it.
+2. *Told once, at that moment,* how UI work is vetted here.
+3. *An independent agent with a protocol that ends in a receipt:* Mika's review must contain ten named headings
+   (Files, Inventory, Consistency, Placement, States, Copy, Responsiveness, Accessibility, Rendered, Verdict), each
+   with a result and its evidence.
+4. *Checked at the end:* Stop and SubagentStop block while UI files changed since the last review, until the review
+   file exists or a one-line waiver is written. Blocks are capped at three, a review in progress only advises, and
+   there are off switches.
+
+Paradigm's own agents have none of the four: the definition is prose, nothing is handed over per task, there is no
+receipt, and no SubagentStop hook.
+
+**Claude's proposal for the shape (not ruled):**
+
+- **The brief is built by machine from the task, not recalled by the agent.** What the change touches gives the
+  ledger slices, the traps, the obligations (section 3), and the founder's corrections for that kind of work. The
+  agent is handed results, so it does not need to remember to call tools. (The missing tool allowlist entries are a
+  plain defect and get fixed either way.)
+- **Each role has one checklist template, in one place.** Today the reviewer exists in three wordings. An item earns
+  a place only if doing it leaves a trace.
+- **The agent returns a receipt in a fixed form:** each item done, not applicable with a reason, or not done, with
+  evidence (a file and line, a command and its result).
+- **A hook checks the receipt when the agent returns:** its form, and every claim that is cheap to check (the file
+  exists, the `.purpose` changed, the named command ran). A gap goes back to the coordinator as a gap. Today any
+  non-empty reply is credited.
+- **Independence comes from who is handed what.** The builder does not write the checks that prove its own work.
+  The tester is handed the obligations and the situations, not the builder's reasoning. The reviewer is handed the
+  change and the builder's receipt, and checks the receipt's claims.
+
+Cautions: a receipt is still the agent's own claim, so its value is in the claims a machine or the next agent can
+check, not in its existence; blocks must be capped and waivable in one recorded line, as Atelier's are; and of the 30
+text-only rules in agent definitions, most should be made possible, turned into checklist items, or dropped, not all
+kept.
+
+**The founder's answer (2026-12-22). Status: agreed in direction, not ruled.** The checklist is built per task, from
+what the change touches and from the type of work the agent is doing. Some asks would not make sense for an agent
+under one fixed set of protocols, unless the protocol is very well defined, which may also be possible. The aim is
+the most encompassing solution that uses the fewest tokens; and if it raises the effectiveness of all development it
+is efficient in itself. The truest goal: with the proper guard rails, calling agents on the lower and lowest model
+tiers would still work.
+
+**Claude's reading: compose the checklist from two small sources, so its size follows the change.**
+
+- *The kind of work* gives a short fixed core, a few items each. Kinds, as a starting list: change code; write
+  checks; review a change; investigate or answer; design or change UI; write or revise Paradigm records. These are
+  kinds of work, not personas: a builder asked to investigate gets the investigating core.
+- *What the change touches* adds items through the symbols: a gate adds an allowed and a refused case; a signal adds
+  "observed"; a way in adds "exercised"; a trap adds "read and respected"; a file with no ledger entry adds "no
+  ledger here, search for usages". A change to documents alone adds almost nothing.
+- *Evidence decides, not the label.* If an agent told to investigate edits source, the code-changing core applies
+  from that edit on, as Atelier's gate goes by the file edited and not by the prompt.
+
+On tokens: this moves principle text out of what every session loads (three instruction files, 17.7 KB when measured
+on 2026-12-21, plus each agent's definition) and into a per-task brief that is only as long as the change needs. Each
+item is one line with an id; the receipt is one line per item; the checking costs no model at all.
+
+On lower tiers: the handoff tests suggest what a small model lacks is not the ability to make the change but the
+judgment of what to look at first. A handed checklist removes that judgment. Three guard rails would carry it: the
+derived brief, a receipt in a fixed form, and claims checked by machine. A fourth is an honest way up: when an item
+cannot be met, or the change touches code the ledger knows nothing about, the task goes to a higher tier instead of
+being finished anyway. Design judgment on a new or ambiguous problem stays with the larger model.
+
+Limits: the brief is only as good as the ledger, and half the components here name no file. And "it works on the
+lowest tier" is a claim to measure with the handoff harness, not to assume.
+
+## 5c. The general frame: medium, outcome, the right agent, the right material (2026-12-23)
+
+Status: discussing. The founder asked to go broader than kinds of coding work and understand situations in
+generalities.
+
+**The founder.** There are times to assess a tool's output, such as a program; or the receiving end of media, a file
+or data; or to verify the validity of an outcome such as a UI position or state. The definition of the medium and of
+the output is the key to it all. The agents in Paradigm understand their point and purpose and the aspects that need
+checking, as long as the proper agent is invoked for the task and is handed the proper material to do the work or to
+verify it, if that is its job. On notebooks: agents may hold specific protocols and notes for situations and for
+specific files, and updating and using these is the entire reason the founder chose this design.
+
+**Claude's reading.** Claude's six "kinds of work" were too tied to code. The general form is three questions for
+any piece of work:
+
+1. *What is the outcome, and in what medium does it exist?* Program behaviour, a stored record, a file or media, a
+   rendered position or state, a history line or message, a document, an access decision.
+2. *Who is equipped to judge that medium?* The agent whose purpose is that medium.
+3. *What must that agent be handed?* The outcome's definition in the medium's own terms, the means to observe it
+   (run it, query it, render it, open it), and its own notes for this situation and these files.
+
+The founder's dimensions (point 1) are then the mediums one outcome shows up in. A profile edit exists as a stored
+record, as what the screen shows, as a history line and as an access decision. The failures in section 1 were
+outcomes checked in one medium, the code, and never observed in the mediums a person uses.
+
+An outcome that cannot be observed cannot be verified, so the means of observing is part of the material. Today the
+reviewer and security agents can read and search but cannot run anything.
+
+**Two places it fails today, both in the founder's "as long as".**
+
+- *The proper agent invoked.* Who is chosen rests on the coordinator's judgment. Atelier decides by evidence (a UI
+  file was edited, so Mika). The same rule generalises: the medium of what changed names the agent.
+- *The proper material handed.* An agent started directly gets its definition and nothing else (section 5a).
+
+**Notebooks are the part of the founder's design that is not operating.** Entries reach an agent only through
+`paradigm_orchestrate_inline`, which ran 2 times against 375 direct delegations in 30 days; they are chosen by concept
+match, not by situation or file; and a directly started agent receives none. The 8.5 hook already knows, at the
+moment of an edit, which agent is acting (`agent_type`) and which file it touched. That is the point at which that
+agent's notes for that file and situation could be handed over, the way the ledger slice is. Updating is the other
+half: a correction or a lesson from the work becomes a note keyed to its situation and files, written by a route
+that leaves a trace.
+
+This bears on a fork left open on 2026-12-21, whether a correction belongs to the persona or to the kind of work. If
+agents are defined by the medium they judge, the two mostly converge: the note belongs to the agent of that medium
+and is keyed to the situation and files.
+
+**A note's trigger and its context are two things (founder, 2026-12-23). Status: discussing.** Asked whether a note
+is delivered when its agent touches the file or only when its situation is in play, the founder said maybe both: a
+reference trigger (a file, a situation) and a context. They sound the same and are not.
+
+Claude's reading of the difference:
+
+- *The trigger* is concrete and matchable by a machine: a path, a symbol, a named situation, a medium. It decides
+  when the note is handed over. It may hand over too much.
+- *The context* is the condition under which the note really applies, in plain words, judged by the agent once it has
+  the note. It decides whether to act on it.
+
+So delivery is two steps: the machine matches triggers and hands over the few notes that match, each led by its
+context line; the agent says for each one whether it applied or did not, and why. That answer is the trace the
+`appliedCount` counter never gave (it counts deliveries). It also drives upkeep: a note that keeps being handed over
+and judged not to apply has a wrong trigger; a note that is never triggered is stale; a note applied and followed by
+a failure gets revised.
+
+Today an entry has `context` (prose) and `concepts` (a loose match on the task's symbols), and no explicit trigger.
+
+**Agents relay back, and the system rectifies itself (founder, 2026-12-23). Status: discussing.** Agents should be
+able to relay back whether the work was relevant and correct for them to do, and whether they ran into problems
+doing it. The system should be self-rectifying in nature. An agent should also be able to assess its own core
+protocols, their exceptions and its other rules, to see which of the temporal things should stay, change or be added.
+
+Claude's reading: three more lines on the receipt, each tied to something that can be fixed.
+
+- *Fit:* was this mine to do? Yes, partly, or no, and who should have had it. This corrects the choice of agent by
+  evidence.
+- *Problems:* what got in the way. Material not handed over, no means to observe the outcome, a ledger entry missing
+  or wrong, a tool that failed, a checklist item that could not be met. Each names its repair: the ledger, a note's
+  trigger, the brief, the agent's tools.
+- *Its own rules:* keep, change or add, with the evidence from this task.
+
+What it takes for the loop to run, from what exists today:
+
+- The loop Paradigm already has (journal, Classroom, notebook) is not running. `paradigm doctor` reports "Learning
+  liveness: FLATLINE: 0 journals / 20 completions", and the gated route has carried 4 promotion decisions and 6
+  certifications in total. Team agents cannot write a journal entry at all, since their tool lists exclude every
+  Paradigm tool.
+- So the relay has to ride on the reply itself, read by a hook when the agent returns, and written as raw notes by
+  one writer. That is the journal-to-notebook pattern with the first step made automatic.
+
+Where Claude would draw lines:
+
+- *An agent proposes changes to its own rules; it does not enact them alone.* A self-assessment is self-report, the
+  same independence problem as a builder's own tests. A change takes effect on evidence: the same problem reported
+  across several tasks, a failure attributed to the rule, or the founder's word.
+- *Three layers with different gates.* What the role is for: stable, the founder's. Its protocol for a medium:
+  changed by review. Its notes, exceptions and triggers (the temporal things): changed on evidence, lightly.
+- *The founder's own corrections are not overridden by an agent's proposal.*
+- *Rectifying includes removing.* Every earlier store in Paradigm grew by appending. Notes need the applied and
+  did-not-apply record above so the loop can retire as well as add.
+
+**The founder's correction (2026-12-23): keep the relay simple.** The point is to flag drawbacks and inefficiencies,
+or direct blocker failures such as a tool not loading. What comes back is either acted on because it blocks, or it
+is something to assess later because it is not crucial. Claude's evidence thresholds and three gated layers above
+were more machinery than the founder asked for; they stand only as Claude's notes, not as the direction.
+
+The simple form, as Claude now understands it:
+
+- *A blocker* (a tool did not load, the material was missing, the outcome could not be observed) is raised at once
+  to whoever started the agent, and the work does not get reported as done.
+- *A drawback or inefficiency* is logged for later assessment and changes nothing by itself.
+- Identical flags from separate tasks collapse into one with a count, so the later assessment sees what recurs.
+
+An example from the 8.5 arc: nearly every builder and tester reported that the Paradigm tools were not available to
+it. Claude read each report as a quirk of that run. Collected, it would have been one flag with a count of about a
+dozen, and the allowlist defect in section 5a would have surfaced on the first day.
 
 ## 6. To uncover
 
