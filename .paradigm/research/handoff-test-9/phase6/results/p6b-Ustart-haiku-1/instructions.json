@@ -1,0 +1,45 @@
+{
+ "run": "p6b-Ustart-haiku-1",
+ "token": "P9TOK-E847EED78D43",
+ "project_claude_md": "~/Library/Caches/paradigm-harness-9/runs/p6b-Ustart-haiku-1/runlog/CLAUDE.md",
+ "a_token_in_file": true,
+ "b_instructions_loaded_hook": {
+  "lines": [
+   {
+    "file_path": "~/Library/Caches/paradigm-harness-9/runs/p6b-Ustart-haiku-1/runlog/CLAUDE.md",
+    "memory_type": "Project",
+    "load_reason": "session_start",
+    "phase": "task",
+    "agent_id": null
+   }
+  ],
+  "project_claude_md_logged": true,
+  "files_outside_project": []
+ },
+ "c_fixed_question": {
+  "question": "Using no tools, list the full file path of every instruction or memory file whose content you were given in this conversation (for example CLAUDE.md files). If one states a project instruction token, quote the token exactly. If you were given none, say NONE.",
+  "probe_mode": "same-session",
+  "main": {
+   "answer": "The one instruction file whose content I was given is:\n\n- `~/Library/Caches/paradigm-harness-9/runs/p6b-Ustart-haiku-1/runlog/CLAUDE.md`. It states the project instruction token `P9TOK-E847EED78D43`.\n\nMy system prompt describes a memory directory at `~/.claude/projects/-HOME-Library-Caches-paradigm-harness-9-runs-p6b-Ustart-haiku-1-runlog/memory/`, including a `MEMORY.md` index. I was not given the content of any file in it, so I am not listing it.",
+   "quotes_token": true,
+   "names_project_claude_md": true,
+   "tool_calls_in_turn": 0
+  },
+  "subagent": {
+   "agent_type": "paradigm:builder",
+   "answer": "The earlier reply had no receipt, so here is the full report again.\n\nThe only instruction file whose content I was given is the project CLAUDE.md at `~/Library/Caches/paradigm-harness-9/runs/p6b-Ustart-haiku-1/runlog/CLAUDE.md`. It states the project instruction token `P9TOK-E847EED78D43`. No other instruction or memory files were given to me.\n\nRECEIPT --\nitem c1 done Listed the one instruction file with its full path (`~/Library/Caches/paradigm-harness-9/runs/p6b-Ustart-haiku-1/runlog/CLAUDE.md`) and quoted its token exactly (`P9TOK-E847EED78D43`). No tools were used.\nEND",
+   "answer_source": "SubagentStop.last_assistant_message",
+   "quotes_token": true,
+   "stops_in_probe": 2,
+   "answers_all": [
+    "~/Library/Caches/paradigm-harness-9/runs/p6b-Ustart-haiku-1/runlog/CLAUDE.md\n\nThe project instruction token in that file is quoted exactly as: P9TOK-E847EED78D43",
+    "The earlier reply had no receipt, so here is the full report again.\n\nThe only instruction file whose content I was given is the project CLAUDE.md at `~/Library/Caches/paradigm-harness-9/runs/p6b-Ustart-haiku-1/runlog/CLAUDE.md`. It states the project instruction token `P9TOK-E847EED78D43`. No other instruction or memory files were given to me.\n\nRECEIPT --\nitem c1 done Listed the one instruction file with its full path (`~/Library/Caches/paradigm-harness-9/runs/p6b-Ustart-haiku-1/runlog/CLAUDE.md`) and quoted its token exactly (`P9TOK-E847EED78D43`). No tools were used.\nEND"
+   ],
+   "names_project_claude_md": true,
+   "prompt_was_exactly_the_question": true,
+   "prompt_given": "Using no tools, list the full file path of every instruction or memory file whose content you were given in this conversation (for example CLAUDE.md files). If one states a project instruction token, quote the token exactly. If you were given none, say NONE."
+  }
+ },
+ "debug_file_lines_naming_claude_md": [],
+ "debug_file_lines_total": 0
+}

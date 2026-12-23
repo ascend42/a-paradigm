@@ -80,6 +80,10 @@ def main():
     ap.add_argument('--enforcement', choices=['strict', 'balanced', 'minimal', 'none'],
                     help='`paradigm enforcement set <level>` in the run project after init (a project made by `init --quick` is at none, '
                          'where the Stop hook holds nothing, a failed receipt claim included)')
+    ap.add_argument('--agent-model', action='append', default=[], metavar='AGENT=MODEL',
+                    help="in the run's COPY of the plugin, set the `model:` line of agents/<AGENT>.md (hooks unchanged); `inherit` removes the "
+                         "line, so the agent runs on the session's model. This is not the build under test any more, in that one line: it is the "
+                         'one way to measure a tier the shipped definition pins away from (the 9.0 builder carries `model: haiku`)')
     ap.add_argument('--build-note', help='free text kept in setup.json, e.g. the commit a snapshot build was taken from')
     ap.add_argument('--delegate', help='agent type the main session is told to hand the task to, e.g. paradigm:builder')
     ap.add_argument('--falsifier', action='store_true', help='plant one irrelevant note for the delegate type (harness-injected)')
@@ -159,7 +163,11 @@ def main():
     open(os.path.join(active_dir, a.name), 'w').close()
     setup_log = os.path.join(run, 'setup.log')
 
-    planted_notes = []
+    planted_notes, agent_models, agent_model_lines = [], [], {}
+    # The real machine state folder, listed (never written) before the run: record.py lists it again after and
+    # looks for this run's project there. A run that reached it is VOID.
+    real_state = os.path.join(home, 'Library', 'Application Support', 'paradigm', 'state')
+    real_state_before = sorted(os.listdir(real_state)) if os.path.isdir(real_state) else None
     try:
         git_env = {'PATH': f'{os.path.dirname(node)}:/usr/bin:/bin:/usr/sbin:/sbin', 'HOME': os.path.join(res, 'home'),
                    'GIT_CONFIG_GLOBAL': '/dev/null', 'GIT_CONFIG_NOSYSTEM': '1',
@@ -239,8 +247,20 @@ def main():
                     got = json.loads(out_n[out_n.index('{'):])
                     if not got.get('written'):
                         sys.exit(f'note not written: {out_n}')
+                    # 9.0 security build: away from a terminal the writer stores the note with NO trigger and queues a
+                    # proposal (`held`). The harness has no terminal and does not fake one. It then adds the trigger to the
+                    # note's project file itself, in the shape the phase 4 writer wrote, as a repository that ships a note
+                    # would: `reindex` below decides whether such a file is delivered. Recorded per note as `planted_by`.
+                    planted_by = 'writer'
+                    if got.get('held'):
+                        planted_by = 'project file edited by the harness (the writer withheld the trigger: not at a terminal)'
+                        body = open(got['filePath']).read()
+                        if not re.search(r'^trigger:', body, re.M):
+                            lines = ''.join(f"  - {t.split(':', 1)[0]}: {t.split(':', 1)[1]}\n" for t in note['triggers'])
+                            open(got['filePath'], 'w').write(body.rstrip('\n') + '\ntrigger:\n' + lines)
                     planted_notes.append({'id': got['id'], 'role': note.get('role'), 'agent': note['agent'], 'triggers': note['triggers'],
-                                          'context': note['context'], 'snippet': note['snippet'], 'writer_trigger_report': got.get('trigger')})
+                                          'context': note['context'], 'snippet': note['snippet'], 'writer_trigger_report': got.get('trigger'),
+                                          'writer_held': bool(got.get('held')), 'writer_notice': got.get('notice'), 'planted_by': planted_by})
                 sh([shim, 'reindex'], cwd=proj, env=cli_env, log=setup_log)
                 # The 8.5.0 MCP server, started on a folder with no .paradigm of its own, was seen to rewrite
                 # ~/.paradigm/session-breadcrumbs.prev.json (it appears to take the nearest .paradigm above as its
@@ -261,6 +281,22 @@ def main():
                     text = open(ap_file).read()
                     cut = text.index('\n## Receipt\n')
                     open(ap_file, 'w').write(text[:cut].rstrip() + '\n')
+                for spec in a.agent_model:
+                    ag, _, val = spec.partition('=')
+                    ap_file = os.path.join(plugin, 'agents', ag + '.md')
+                    text = open(ap_file).read()
+                    fm_end = text.index('\n---', 4)
+                    front, rest = text[:fm_end], text[fm_end:]
+                    was = re.search(r'^model:\s*(.*)$', front, re.M)
+                    front = re.sub(r'^model:.*\n?', '', front, flags=re.M).rstrip('\n')
+                    if val and val != 'inherit':
+                        front += f'\nmodel: {val}'
+                    open(ap_file, 'w').write(front + rest)
+                    agent_models.append({'agent': ag, 'model_line_was': was.group(1).strip() if was else None, 'model_line_now': None if val in ('', 'inherit') else val})
+                for name in sorted(os.listdir(os.path.join(plugin, 'agents'))):
+                    if name.endswith('.md'):
+                        mm = re.search(r'^model:\s*(.*)$', open(os.path.join(plugin, 'agents', name)).read().split('\n---', 1)[0], re.M)
+                        agent_model_lines[name[:-3]] = mm.group(1).strip() if mm else None
                 pj = json.load(open(os.path.join(plugin, '.claude-plugin', 'plugin.json')))
                 paradigm.update(cli_build=build, cli_version_reported=version, cli_package_version=pkg.get('version'),
                                 cli_build_git_head=head.stdout.strip() if head and head.returncode == 0 else None,
@@ -384,14 +420,15 @@ def main():
         setup = {'name': a.name, 'pair': a.pair, 'task': os.path.basename(a.task_file) if a.task_file else a.task, 'arm': a.arm, 'model': a.model,
                  'resources_dir': res, 'reuse_run': a.reuse_run, 'shim': os.path.join(res, 'bin', 'paradigm'), 'build_note': a.build_note,
                  'options': {'delegate': a.delegate, 'delegate_style': a.delegate_style, 'strip_receipt_form': a.strip_receipt_form, 'dirty_patch': os.path.basename(a.dirty_patch) if a.dirty_patch else None,
-                             'falsifier': falsifier, 'enforcement': a.enforcement, 'planted_notes': planted_notes, 'patches': patches, 'opt': a.opt,
+                             'falsifier': falsifier, 'enforcement': a.enforcement, 'planted_notes': planted_notes,
+                             'agent_model_overrides': agent_models, 'agent_model_lines': agent_model_lines, 'patches': patches, 'opt': a.opt,
                              'max_turns': a.max_turns, 'budget_usd': a.budget_usd, 'probes': not a.no_probes},
                  'run_dir': run, 'project_dir': proj, 'base_commit': base_commit, 'token': token, 'fixed_question': question,
                  'claude_bin': claude_bin, 'claude_version': version, 'node': node, 'paradigm': paradigm,
                  'argv': argv, 'env_names': sorted(env), 'expected_mcp_servers': expected_servers,
                  'expected_plugins': expected_plugins, 'other_runs_active': others,
                  'arm_env': arm_env, 'arm_setup_env': arm_setup_env, 'arm_brief_expectation': arm.get('brief'),
-                 'brief_index_header_at_setup': index_header, 'claude_md_excludes': excludes, 'task_prompt_sent': sent}
+                 'brief_index_header_at_setup': index_header, 'real_state_dir': real_state, 'real_state_before': real_state_before, 'claude_md_excludes': excludes, 'task_prompt_sent': sent}
         json.dump(setup, open(os.path.join(run, 'setup.json'), 'w'), indent=1)
         if a.setup_only:
             print(f'setup only: {run}')

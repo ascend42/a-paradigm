@@ -269,10 +269,24 @@ def measure(run):
             rid = re.search(r'\[paradigm brief (r-[0-9a-z]+)', text)
             briefs.append({'pos': h['pos'], 'channel': 'start', 'files': re.findall(r'Brief for (\S+)', text), 'chars': len(text),
                            'has_rule': has_rule(text), 'before_first_write': h['pos'] < cut, 'run_id': rid.group(1) if rid else None,
-                           'permission_decision': hso.get('permissionDecision'), 'text': text})
+                           'permission_decision': hso.get('permissionDecision'), 'delivered_at': 'PreToolUse:Agent (prompt)', 'text': text})
             continue
         ctx = hso.get('additionalContext')
         if not isinstance(ctx, str) or not ctx or 'harness-injected' in ctx:
+            continue
+        # 9.0 security build: the start brief is `additionalContext` of SubagentStart, in one object with the start
+        # notes (the notes first, the brief last). The part from `[paradigm brief` on is the brief; the notes part is
+        # read by phase4.py. A SubagentStart object with notes only is not a brief.
+        if name.startswith('SubagentStart'):
+            at = ctx.find('[paradigm brief')
+            if at < 0:
+                continue
+            text = ctx[at:]
+            rid = re.search(r'\[paradigm brief (r-[0-9a-z]+)', text)
+            briefs.append({'pos': h['pos'], 'channel': 'start', 'files': re.findall(r'Brief for (\S+)', text), 'chars': len(text),
+                           'has_rule': has_rule(text), 'before_first_write': h['pos'] < cut, 'run_id': rid.group(1) if rid else None,
+                           'permission_decision': hso.get('permissionDecision') or d.get('permissionDecision'), 'delivered_at': name,
+                           'notes_in_same_object': '[paradigm notes' in ctx[:at], 'text': text})
             continue
         # Phase 4: notes ride in the same hook object after the file's brief, or alone. They are not a brief
         # (phase4.py reads them); only the part before them is judged here.
@@ -315,12 +329,23 @@ def measure(run):
         for name in sorted(os.listdir(sdir)):
             if name.endswith('.briefs') or name.endswith('.start-briefed'):
                 brief_logs[name.split('.', 1)[1]] = open(os.path.join(sdir, name)).read().splitlines()
+    # 9.0 security build: the start channel's state is in the machine home, one folder per session
+    # (<learn>/machine/<project>/sessions/<session>/): `start-briefed` (run, agent type, chars, file: prepared),
+    # `start-bound` (run, agent id, agent type, `d` when the block was delivered; `<run> - <type>` when it expired).
+    machine_state = {}
+    for sid in sorted(x for x in sids if x):
+        for sd in [os.path.join(d, sid) for d, dirs, _ in os.walk(learn) if os.path.basename(d) == 'sessions' and sid in dirs]:
+            for fname in ('start-briefed', 'start-bound'):
+                fp = os.path.join(sd, fname)
+                if os.path.isfile(fp):
+                    machine_state.setdefault(fname, []).extend(open(fp, errors='replace').read().splitlines())
+            machine_state.setdefault('files', []).extend(sorted(os.listdir(sd)))
     adv = [r for r in funnel if r.get('type') == 'edit-advisory' and r.get('file') == tbase]
     product = {'funnel_brief_rows': [r for r in funnel if r.get('type') == 'brief'],
                'funnel_edit_advisory_rows': [r for r in funnel if r.get('type') == 'edit-advisory'],
                'target_row_before_write': adv[0].get('before_write') if adv else None,
                'target_row_delivered': adv[0].get('delivered') if adv else None,
-               'brief_logs': brief_logs}
+               'brief_logs': brief_logs, 'machine_state': machine_state}
 
     # --- what the run had seen before the first write ---
     saw = [k for k, s in pair['signs'].items() if any(s in c['result'] for c in before)]

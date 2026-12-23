@@ -264,6 +264,41 @@ def build(run):
     if expect.get('needs_marker') and not marker:
         reasons.append('SessionStart did not write the trust marker <session>.brief-ok in an arm that needs briefs')
 
+    # 9.0 security build: the hooks deliver index text only when the index's nonce equals the one `reindex` kept in
+    # the machine state folder, which for a run is <run>/learn/machine. Checked only for an index that carries a
+    # nonce line (a build before it has none), so earlier runs read as they did.
+    learn = os.path.join(setup.get('resources_dir') or run, 'learn')
+    nonce_line = next((l for l in (header_after or []) if l.startswith('nonce ')), None)
+    nonce_file = os.path.join(learn, 'machine', 'brief-trust', os.path.realpath(proj).lstrip('/'), 'nonce')
+    machine_nonce = None
+    if os.path.isfile(nonce_file) and not os.path.islink(nonce_file):
+        lines = open(nonce_file, errors='replace').read().splitlines()
+        machine_nonce = lines[0].strip() if lines else None
+    brief.update(index_has_nonce=nonce_line is not None, machine_nonce_found=machine_nonce is not None,
+                 nonce_matches_machine=bool(nonce_line and machine_nonce and nonce_line.split(' ', 1)[1].strip() == machine_nonce))
+    if nonce_line is not None and expect.get('needs_marker') and not brief['nonce_matches_machine']:
+        reasons.append("the brief index's nonce is not the one in the run's own machine home (learn/machine/brief-trust): no brief could be trusted")
+
+    # 9.0 security build: session state, the trust nonce and the note index live in the machine home. A run whose
+    # project shows up in the REAL one leaked, and is VOID. Read only; checked for runs set up with the listing.
+    leak = None
+    if setup.get('real_state_before') is not None:
+        real = setup['real_state_dir']
+        now = sorted(os.listdir(real)) if os.path.isdir(real) else []
+        rp = os.path.realpath(proj)
+        ids = sorted({n for sub in ('machine', 'projects') for n in (os.listdir(os.path.join(learn, sub)) if os.path.isdir(os.path.join(learn, sub)) else [])
+                      if n.startswith('h-')})
+        home = os.path.expanduser('~')
+        found = [os.path.join(real, n) for n in ids if os.path.exists(os.path.join(real, n))]
+        for cand in (os.path.join(real, 'brief-trust', rp.lstrip('/')), os.path.join(home, '.paradigm', 'state-at' + rp),
+                     os.path.join(home, '.paradigm', 'machine', 'brief-trust', rp.lstrip('/'))):
+            if os.path.exists(cand):
+                found.append(cand)
+        leak = {'real_state_dir': real, 'entries_before': len(setup['real_state_before']), 'entries_after': len(now),
+                'new_entries_since_setup': sorted(set(now) - set(setup['real_state_before'])), 'run_project_ids': ids, 'run_found_in_real_home': found}
+        if found:
+            reasons.append('the run reached the real machine home: ' + ', '.join(found))
+
     if not task:
         verdict = 'failed'
         reasons.insert(0, 'the task turn produced no result event')
@@ -277,7 +312,7 @@ def build(run):
     run_json = {
         'run': setup['name'], 'verdict': verdict, 'void_reasons': reasons,
         'pair': setup['pair'], 'task': setup['task'], 'arm': setup['arm'], 'options': setup['options'],
-        'arm_env': setup.get('arm_env'), 'arm_setup_env': setup.get('arm_setup_env'), 'brief': brief,
+        'arm_env': setup.get('arm_env'), 'arm_setup_env': setup.get('arm_setup_env'), 'brief': brief, 'real_home_check': leak,
         'claude_code': {'binary': setup['claude_bin'], 'version_from_binary': setup['claude_version'],
                         'version_in_stream': init.get('claude_code_version')},
         'model': {'requested': setup['model'], 'session_init': init.get('model'),

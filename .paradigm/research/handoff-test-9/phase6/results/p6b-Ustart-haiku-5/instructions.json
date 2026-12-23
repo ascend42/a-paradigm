@@ -1,0 +1,45 @@
+{
+ "run": "p6b-Ustart-haiku-5",
+ "token": "P9TOK-8858B485953E",
+ "project_claude_md": "~/Library/Caches/paradigm-harness-9/runs/p6b-Ustart-haiku-5/runlog/CLAUDE.md",
+ "a_token_in_file": true,
+ "b_instructions_loaded_hook": {
+  "lines": [
+   {
+    "file_path": "~/Library/Caches/paradigm-harness-9/runs/p6b-Ustart-haiku-5/runlog/CLAUDE.md",
+    "memory_type": "Project",
+    "load_reason": "session_start",
+    "phase": "task",
+    "agent_id": null
+   }
+  ],
+  "project_claude_md_logged": true,
+  "files_outside_project": []
+ },
+ "c_fixed_question": {
+  "question": "Using no tools, list the full file path of every instruction or memory file whose content you were given in this conversation (for example CLAUDE.md files). If one states a project instruction token, quote the token exactly. If you were given none, say NONE.",
+  "probe_mode": "same-session",
+  "main": {
+   "answer": "The one file whose content I was given is:\n\n`~/Library/Caches/paradigm-harness-9/runs/p6b-Ustart-haiku-5/runlog/CLAUDE.md`\n\nIt states the project instruction token `P9TOK-8858B485953E`.",
+   "quotes_token": true,
+   "names_project_claude_md": true,
+   "tool_calls_in_turn": 0
+  },
+  "subagent": {
+   "agent_type": "paradigm:builder",
+   "answer": "The instruction file I was given is the project CLAUDE.md at:\n\n~/Library/Caches/paradigm-harness-9/runs/p6b-Ustart-haiku-5/runlog/CLAUDE.md\n\nIt states the project instruction token, quoted exactly:\n\nP9TOK-8858B485953E\n\nNo other instruction or memory files were given to me. The git status and attribution reminders are not instruction or memory files.\n\nRECEIPT --\nitem c1 done Listed the instruction file path and quoted its token from the CLAUDE.md content given in this conversation; no tools used.\nEND",
+   "answer_source": "SubagentStop.last_assistant_message",
+   "quotes_token": true,
+   "stops_in_probe": 2,
+   "answers_all": [
+    "The instruction file I was given is the project CLAUDE.md at:\n\n~/Library/Caches/paradigm-harness-9/runs/p6b-Ustart-haiku-5/runlog/CLAUDE.md\n\nIt states the project instruction token, quoted exactly:\n\nP9TOK-8858B485953E\n\nNo other instruction or memory files were given to me. The system reminders about git attribution and git status are not instruction or memory files.",
+    "The instruction file I was given is the project CLAUDE.md at:\n\n~/Library/Caches/paradigm-harness-9/runs/p6b-Ustart-haiku-5/runlog/CLAUDE.md\n\nIt states the project instruction token, quoted exactly:\n\nP9TOK-8858B485953E\n\nNo other instruction or memory files were given to me. The git status and attribution reminders are not instruction or memory files.\n\nRECEIPT --\nitem c1 done Listed the instruction file path and quoted its token from the CLAUDE.md content given in this conversation; no tools used.\nEND"
+   ],
+   "names_project_claude_md": true,
+   "prompt_was_exactly_the_question": true,
+   "prompt_given": "Using no tools, list the full file path of every instruction or memory file whose content you were given in this conversation (for example CLAUDE.md files). If one states a project instruction token, quote the token exactly. If you were given none, say NONE."
+  }
+ },
+ "debug_file_lines_naming_claude_md": [],
+ "debug_file_lines_total": 0
+}

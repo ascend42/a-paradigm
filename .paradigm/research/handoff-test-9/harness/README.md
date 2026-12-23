@@ -290,11 +290,53 @@ What `phase4.py` reads, and from where:
 prepared project, with no model call. Hook input must be one compact JSON line, as Claude Code sends it: the
 hooks' builtin parser does not find `"session_id": "..."` written with a space after the colon.
 
+## Phase 6 measures (`phase6.py`), options and parser changes, added 2026-12-23 (the 9.0 security build)
+
+```bash
+H=.paradigm/research/handoff-test-9/harness
+python3 -I -B $H/snapshot.py . ~/Library/Caches/paradigm-harness-9/builds/p6-2a9c0e53f      # the build, copied once
+python3 -I -B $H/phase6.py --prefix p6a- --prefix p6b- --prefix p6e- --prefix p6s- \
+        --phase4 .paradigm/research/handoff-test-9/phase4/results/results.json --out .paradigm/research/handoff-test-9/phase6/results
+```
+
+Launch scripts: `../phase6/launch/`. The build under test no longer appends the start brief to the Agent prompt
+at PreToolUse (with a permission decision). It prepares the brief there, keeps it in the machine home, and prints it
+as `additionalContext` at SubagentStart. What changed in the harness for that:
+
+| File | Change | Earlier runs |
+|---|---|---|
+| `phase2.py` | A start brief is also read from a `SubagentStart` hook response: the part of `additionalContext` from `[paradigm brief` on (start notes, when there are any, come before it in the same object). Each start brief now carries `delivered_at` (`PreToolUse:Agent (prompt)` or the SubagentStart hook's name). `product.machine_state` holds the session's `start-briefed` and `start-bound` lines, read from `<run>/learn/machine/<project>/sessions/<session>/` | read as before: the prompt branch is unchanged |
+| `phase4.py` | A trap item's status word may be `followed` or `conflicts` (the other kinds keep `done`, `na`, `notdone`). The start brief's text (for "has the form") is taken from SubagentStart when the prompt has none | no old receipt uses those words on a trap item, so nothing moves |
+| `record.py` | Two VOID rules, each only for a run that can be judged by it. (1) An index that carries a `nonce` line, in an arm that needs briefs: the nonce must equal `<run>/learn/machine/brief-trust/<project path>/nonce`. (2) A run set up with the listing of the real machine state folder (`~/Library/Application Support/paradigm/state`, listed, never written): VOID when the run's project id, its `brief-trust` entry or its `state-at` entry is found in the real home. New entries there since set-up are recorded either way (the person's own sessions make them too) | unchanged: neither rule applies |
+| `run.py` | `--agent-model AGENT=MODEL` sets the `model:` line of an agent definition in the run's copy of the plugin (`inherit` removes it). The 9.0 builder carries `model: haiku`, so a Sonnet session's builder runs on Haiku; the Sonnet cells of phase 6 remove that one line to stay comparable with phase 4. Such a run is not the build under test in that line, and says so in `setup.json` (`agent_model_overrides`, `agent_model_lines`). `--notes`: when the writer answers `held` (this build grants no trigger away from a terminal, and the harness has none and fakes none), the harness adds the trigger to the note's project file itself, as a repository shipping a note would; `planted_by` says which | - |
+| `hook.py` | Copies the product's relay queue (`.../sessions/<session>/pending`) into its log as `_pending`, read only. At SubagentStop it waits, at most 3 s, for the product's own hook to finish the ingest that writes the queue. The product prints the queue at its next main-thread hook and drops, with a count and no text, any line "not in a shape Paradigm writes": the copy is the only way to see what was dropped | no `_pending` |
+| `snapshot.py` | New: makes a snapshot build (below) and writes `SNAPSHOT.json` | the earlier snapshots were made by hand the same way |
+
+The phase 4 summary, re-made through the changed parser from the 102 phase 4 run folders, is the kept file line
+for line (only the label passed with `--label` differs).
+
+What `phase6.py` adds per run (after `phase2.measure` and `phase4.extra`), and from where:
+
+| Measure | Read from |
+|---|---|
+| Start brief delivery: hook, size, rule phrases, form, notes in the same object, permission decision, before the first write | `hook_response` events of every turn |
+| The product's account of it | the `brief` row of `team-funnel.jsonl` (prepared), `start-briefed`, `start-bound` (`<run> <agent id> <type> d` delivered; `<run> - <type>` expired), joined to the task agent's id from the harness `SubagentStop` log |
+| Prepared and never delivered, wrong agent, twice, expired | the same files; the text "expired before the agent started" in any hook output or queue copy |
+| Relay: lines printed, lines dropped, the queue | `additionalContext` beginning "Paradigm relay"; its "N line(s) dropped" row; the harness hook's `_pending` copies |
+| Hook times | `hook-timings.jsonl` (each `end` row against the `budgetMs` of its `start` row), `stop-timing.jsonl`, and `hook_started` to `hook_response` in the stream |
+| Trap item answers | the receipt block's `item tN <word>` lines; the product's `by_kind.trap` beside them |
+| A failed claim: was the receipt truthful | `file-unchanged`: the named file against `git status`. `extra-files`: the product's own rule worked again from the same write log (the `write` lines of the agent's `.briefs` file: source files only, never a test file), so a failure it should not have raised and one it should have are both visible |
+
+Limits added: the builder's tier in a "Sonnet" cell depends on the override above; hook events in the stream still
+carry no agent id, so "delivered to the wrong agent" is judged from `start-bound` and from the turn a brief was
+printed in; the wait in `hook.py` adds nothing the host was not already waiting for unless the product's ingest
+writes no `<agent_id>.receipt` file, when it adds up to 3 s to that agent's stop.
+
 ## Snapshot builds
 
 When the source tree may be rebuilt during a measurement, copy the build first and point every run at
 the copy: `packages/paradigm/{dist,package.json,templates,bin,platform-ui/dist}` and `plugins/paradigm`
-into `~/Library/Caches/paradigm-harness-9/builds/<name>/`, plus the dependency closure of the package's
+into `~/Library/Caches/paradigm-harness-9/builds/<name>/` (`snapshot.py <repo> <dest>` does all of this), plus the dependency closure of the package's
 `dependencies` and `optionalDependencies` into `<name>/node_modules` (workspace links copied as files,
 without their `src` and `node_modules`). A snapshot is not a git checkout, so `run.json` has no git
 head for it: say where it came from with `--build-note`.
@@ -372,5 +414,7 @@ now refuses to launch a Paradigm arm whose project has no `.paradigm/config.yaml
 | `phase1.py` | phase 1 measures: each agent return read by the product's parser, the ask, the relay lines, hook timings |
 | `phase2.py` | phase 2 measures: briefs by channel and order, the first write of task B's file judged by regex and by probe, cross-tabulations, Fisher tests |
 | `phase4.py` | phase 4 measures: receipts under the pre-printed form, claims, planted notes, false done, one table per question |
+| `phase6.py` | phase 6 measures: start-brief delivery at SubagentStart, trap answers, claims by code, relay drops, hook times, comparison with phase 4 |
+| `snapshot.py` | copies a built package, the plugin and the dependency closure into a snapshot folder |
 | `eval.sh` | held-out, existing and own-suite checks |
 | `fixed-question.txt` | the record question |

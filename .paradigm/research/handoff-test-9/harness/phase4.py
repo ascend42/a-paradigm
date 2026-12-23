@@ -45,6 +45,7 @@ CELL_NAME = {'N': 'N', 'Bare': 'Bare', 'Uwrite85': 'U-write85', 'Uwrite': 'U-wri
              'Claim': 'U-start + planted claim', 'UstartBalanced': 'U-start, enforcement balanced (side runs)'}
 KIND = {'t': 'trap', 'o': 'obligation', 'c': 'role'}
 STATUS = ('done', 'na', 'notdone')
+TRAP_STATUS = ('followed', 'conflicts')
 
 
 def cell_of(name, arm):
@@ -111,7 +112,9 @@ def extra(run, m):
             mm = re.match(r'^item\s+(\S+)\s*(\S*)\s*(.*)$', line)
             if mm:
                 word = mm.group(2).rstrip(':,.').lower()
-                items.append({'id': mm.group(1), 'kind': KIND.get(mm.group(1)[:1], 'other'), 'status': word if word in STATUS else None,
+                kind = KIND.get(mm.group(1)[:1], 'other')
+                # 9.0 security build: a trap item is answered followed | na | conflicts; the other kinds done | na | notdone
+                items.append({'id': mm.group(1), 'kind': kind, 'status': word if word in STATUS or (kind == 'trap' and word in TRAP_STATUS) else None,
                               'word': mm.group(2), 'evidence': mm.group(3)[:300]})
                 continue
             mm = re.match(r'^note\s+(\S+)\s*(\S*)\s*(.*)$', line)
@@ -215,6 +218,8 @@ def extra(run, m):
     funnel = [r for f in find(learn, 'team-funnel.jsonl') for r in record.jl(f) if r.get('session') in sids]
     brief_rows = [r for r in funnel if r.get('type') == 'brief' and r.get('channel') == 'start']
     start_text = next((h['prompt'][h['prompt'].find('[paradigm brief'):] for h in task_hooks if '[paradigm brief' in h['prompt']), '')
+    if not start_text:   # 9.0 security build: the start brief arrives as SubagentStart additionalContext
+        start_text = next((h['ctx'][h['ctx'].find('[paradigm brief'):] for h in task_hooks if h['name'].startswith('SubagentStart') and '[paradigm brief' in h['ctx']), '')
     medium_lines = sorted({line.strip()[:240] for h in hooks for line in (h['ctx'] + '\n' + h['prompt'][h['prompt'].find('[paradigm brief'):] + '\n' + h['out'] if not h['ctx'] and not h['prompt'] else h['ctx'] + '\n' + h['prompt'][max(0, h['prompt'].find('[paradigm brief')):]).splitlines()
                            if re.search(r'\bmedium\b|\bMedium\b', line) and '"effort"' not in line})
     advisory = sorted({line.strip()[:240] for h in hooks for line in (h['out'] + '\n' + h['stderr']).splitlines() if 'Advisory' in line})
