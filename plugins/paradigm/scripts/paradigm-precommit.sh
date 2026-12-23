@@ -89,7 +89,7 @@ fi
 [ -n "$PM_SID" ] || exit 0
 _pm_session_started
 
-_pm_bash_files "$AGENT_ID"
+_pm_bash_files "$AGENT_ID" || exit 0  # no machine home: no baseline
 _pm_push_spent "$PM_MARK" "$PUSH_MAX" && exit 0
 _pm_bash_capture "$AGENT_ID" "$CWD" >/dev/null 2>&1
 

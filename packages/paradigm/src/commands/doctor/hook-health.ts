@@ -24,6 +24,7 @@
 import * as fs from 'fs';
 import * as path from 'path';
 import { pathFor } from '../../../../paradigm-mcp/src/utils/learning-stores.js';
+import { readHookState } from '../../../../paradigm-mcp/src/utils/session-state.js';
 import { gitHookState, readGitHook } from '../hooks/git-hook-state.js';
 import { PRUNE_DIRS, listProjectFiles, type ProjectFileList } from '../../core/project-files.js';
 import { listPurposeFiles } from '../../core/project-counts.js';
@@ -407,13 +408,13 @@ export function learningGuardChecks(rootDir: string): HookHealthCheck[] {
 
 /**
  * Scoped learning S2: hook writes skipped because `paradigm internal
- * learn-path` could not resolve (.paradigm/.sessions/learn-path-skips), so a
+ * learn-path` could not resolve (the machine home's hooks/learn-path-skips), so a
  * quiet store reads as lost data, not as no data.
  */
 export function learnPathSkipChecks(rootDir: string): HookHealthCheck[] {
   let lines: string[];
   try {
-    lines = fs.readFileSync(path.join(rootDir, '.paradigm', '.sessions', 'learn-path-skips'), 'utf8').split('\n').filter(l => l.trim());
+    lines = (readHookState(rootDir, 'learn-path-skips') ?? '').split('\n').filter(l => l.trim());
   } catch {
     return [];
   }
@@ -428,7 +429,7 @@ export function learnPathSkipChecks(rootDir: string): HookHealthCheck[] {
     name: 'Learning writes skipped',
     status: 'warn',
     message: `${lines.length} hook write(s) skipped because learn-path could not resolve (${detail}); those rows were lost, not absent`,
-    fix: 'Make the paradigm CLI resolvable from the hooks (project install or PATH), then delete .paradigm/.sessions/learn-path-skips',
+    fix: 'Make the paradigm CLI resolvable from the hooks (project install or PATH), then delete the file hooks/learn-path-skips in this project\'s machine home (`paradigm internal state-dir` prints the folder beside it)',
   }];
 }
 

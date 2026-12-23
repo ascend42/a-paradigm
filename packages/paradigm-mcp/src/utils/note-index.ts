@@ -61,13 +61,13 @@ import * as fs from 'fs';
 import * as path from 'path';
 import type { NotebookEntry, NoteTriggerKind } from '../types/notebooks.js';
 import { sanitizeForPrompt } from './agent-loader.js';
-import { cleanLine } from './brief.js';
-import { BRIEF_INDEX_DIR, isBriefPath } from './brief-index.js';
+import { cleanLine, looksLikeHarnessFrame } from './brief.js';
+import { LEGACY_BRIEF_INDEX_DIR, isBriefPath } from './brief-index.js';
 import { ledgerGraph, type LedgerSliceContext } from './ledger-slice.js';
 import { appendLearningRows, assertHomePlacement, hasRepoHome, machineHomeFor, pathFor, type PathForOptions } from './learning-stores.js';
 import { log } from './mcp-logger.js';
 import { atomicWrite, listRegularFiles, safeMkdir, safeRemoveFile } from './safe-write.js';
-import { physicalRoot, writeNotePointer } from './brief-trust.js';
+import { physicalRoot, writeNotePointer } from './session-state.js';
 import { readMediumMap } from './medium-map.js';
 import { loadNotebookEntriesWithPaths } from './notebook-loader.js';
 import { isExternalEntry, provenanceTier, rankTriggeredNotes, TIER_EXCLUDED } from './notebook-rank.js';
@@ -94,7 +94,7 @@ export const NOTE_INDEX_VERSION = 1;
 export const NOTE_INDEX_FIRST_LINE = `paradigm-note-index ${NOTE_INDEX_VERSION}`;
 /** The pointer file in the repository, beside the brief index. It holds two paths and no note text. */
 /** Where builds before the 9.0 security review left the pointer, inside the repository. Removed by a build; never read. */
-export const LEGACY_NOTE_POINTER = `${BRIEF_INDEX_DIR}/notes-at`;
+export const LEGACY_NOTE_POINTER = `${LEGACY_BRIEF_INDEX_DIR}/notes-at`;
 
 /** Limits of one delivery and of one agent run (spec F2). */
 export const NOTES_PER_FILE_EVENT = 3;
@@ -172,12 +172,20 @@ export function cleanNoteText(value: unknown, max: number): string | null {
  * a user-home one). Null when the id is not a plain token or either field is
  * refused by cleanNoteText.
  */
-export function renderNote(entry: NotebookEntry, where: string): string | null {
+export function renderNote(entry: NotebookEntry, where: string, opts: { /** A note the repository holds: a clone can ship it, so the frame look-alike rule of a trap applies (looksLikeHarnessFrame). */ repo?: boolean } = {}): string | null {
   const id = String(entry.id ?? '');
   if (!NOTE_ID.test(id)) return null;
   const context = cleanNoteText(entry.context, NOTE_CONTEXT_CHARS);
   const body = cleanNoteText(entry.snippet, NOTE_BODY_CHARS);
   if (context === null || body === null) return null;
+  // A project note has the standing of a .purpose trap: labelled repository data. Text that could be read as the
+  // harness's own frame (a `[paradigm` heading, a RECEIPT form, a receipt line) is withheld, and the note is counted as refused.
+  if (opts.repo) {
+    for (const raw of [entry.context, entry.snippet]) {
+      if (typeof raw === 'string' && looksLikeHarnessFrame(raw.slice(0, RAW_READ_CHARS))) return null;
+    }
+    if (looksLikeHarnessFrame(context) || looksLikeHarnessFrame(body)) return null;
+  }
   const cut = typeof entry.snippet === 'string' && entry.snippet.replace(/\s+/g, ' ').trim().length > NOTE_BODY_CHARS;
   const shown = /^[A-Za-z0-9_@.+~/-]{1,200}$/.test(where) ? where : '';
   return `note ${id}: ${context}\n  ${body}${cut ? ` (cut at ${NOTE_BODY_CHARS} characters${shown ? `; the rest is in ${shown}` : ''})` : ''}`;
@@ -313,7 +321,7 @@ export function compileNoteIndex(ctx: LedgerSliceContext, opts: CompileNoteIndex
       const external = tier === TIER_EXCLUDED || isExternalEntry(entry);
       const retired = entry.retired === true;
       const derived = entry.trigger_derived === true;
-      const text = items.length > 0 && !external && !retired ? renderNote(entry, shownPath(root, agent, paths.get(id), home)) : null;
+      const text = items.length > 0 && !external && !retired ? renderNote(entry, shownPath(root, agent, paths.get(id), home), { repo: home === 'repo' }) : null;
       const compiled = text !== null;
       const row: NoteManifestRow = {
         id: id.slice(0, 120), agent, home, tier: external ? 'excluded' : (tier as 0 | 1 | 2), triggered: items.length > 0, derived, retired, compiled,
@@ -426,8 +434,8 @@ export function compileNoteIndex(ctx: LedgerSliceContext, opts: CompileNoteIndex
     `agents ${build.agents.join(',')}`,
   ].join('\n') + '\n');
 
-  // The pointer: where the hooks find this folder. Kept in the machine state
-  // folder beside the brief index's nonce (#brief-trust), keyed by the
+  // The pointer: where the hooks find this folder. Kept in the per-repo
+  // machine home (#session-state: <machine home>/notes-at), keyed by the
   // project's real path. It is never written into the repository: a path
   // read from a repository file names whatever folder the repository chooses.
   try {

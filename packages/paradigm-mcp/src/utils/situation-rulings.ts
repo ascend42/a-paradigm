@@ -34,6 +34,7 @@ import * as fs from 'fs';
 import * as path from 'path';
 import type { Situation } from '@a-company/purpose-core';
 import { pathFor, type PathForOptions } from './learning-stores.js';
+import { appendStateFile } from './safe-write.js';
 
 export interface SituationRulingRow {
   ts: string;
@@ -59,8 +60,7 @@ export function situationPrint(s: Pick<Situation, 'when' | 'expect'>): string {
 /** Append one ruling. The caller (`paradigm situation confirm`) has checked that a person is at a terminal. */
 export function recordSituationRuling(rootDir: string, row: SituationRulingRow, opts: PathForOptions = {}): void {
   const file = situationRulingsFile(rootDir, opts);
-  fs.mkdirSync(path.dirname(file), { recursive: true });
-  fs.appendFileSync(file, `${JSON.stringify(row)}\n`, { encoding: 'utf8', mode: 0o600 });
+  appendStateFile(file, `${JSON.stringify(row)}\n`, { mode: 0o600 });
 }
 
 /**

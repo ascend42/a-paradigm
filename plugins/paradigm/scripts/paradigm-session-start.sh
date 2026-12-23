@@ -5,7 +5,7 @@
 # end older than its timeout, or a recorded SIGTERM) or ran over its budget
 # since the last warning, prints ONE line per hook to stdout — SessionStart
 # stdout is added to the agent's context. Rate-limited to once per session
-# (.paradigm/.hook-health-warned). Also trims the ring to its cap, on a
+# (hook-health-warned in the machine home's hook state). Also trims the ring to its cap, on a
 # fresh clone (no generated scan-index.json / navigator.yaml) starts a detached
 # `paradigm reindex` rebuild, and prints one line when `paradigm migrate` has
 # steps pending for the installed CLI (read from a cache; see _pm_migrate_notice).
@@ -23,9 +23,18 @@ INPUT=$(cat)
 if command -v _pm_project_root >/dev/null 2>&1; then
   _pm_project_root "$PWD" || exit 0
   ROOT=$PM_ROOT
+  _pm_session_id "$INPUT"
+  # Where this project's state lives: the machine home, never the workspace
+  # (paradigm-resolve.sh, "Where the state Paradigm trusts lives"). Resolved
+  # here once (one CLI call on the first session of a project, none after).
+  # With none there is no state: the hooks deliver nothing and hold nothing,
+  # and this one line says so. Fixed words only.
+  if ! _pm_state_dir "$ROOT"; then
+    printf '%s\n' "Paradigm: no machine state folder could be resolved for this project (no home directory, or no paradigm CLI to ask). Briefs, notes and the Stop checks are off in this session. Run: paradigm doctor"
+    exit 0
+  fi
   # The session's start (mtime): without a ledger the Stop hook judges files
   # changed since then.
-  _pm_session_id "$INPUT"
   _pm_session_started
 else
   ROOT="${CLAUDE_PROJECT_DIR:-$PWD}"
@@ -41,18 +50,18 @@ fi
 # session start. import-edges.json (8.5.0) is the import scan the first-edit
 # hook reads and never builds, so a project upgraded from an older version
 # gets it here, once.
-# The compiled brief index (.paradigm/.brief/index, 9.0) is what the Read hook
-# looks briefs up in and never builds: missing, it is built here the same way.
+# The compiled brief index (9.0) is what the Read hook looks briefs up in and
+# never builds. It lives in the machine home (<machine home>/brief/index), not
+# in the repository: missing there, it is built here the same way.
 # A CLI older than 9.0 does not write it, so that one reason asks for a
-# reindex at most once per gate window (.sessions/brief-index-asked, 4 h by
-# default), not at every session start.
+# reindex at most once per gate window (brief-index-asked in the machine
+# home's hook state, 4 h by default), not at every session start.
 _PM_REINDEX=false
 if [ ! -f "$ROOT/.paradigm/scan-index.json" ] || [ ! -f "$ROOT/.paradigm/navigator.yaml" ] || [ ! -f "$ROOT/.paradigm/import-edges.json" ]; then
   _PM_REINDEX=true
-elif [ ! -f "$ROOT/.paradigm/.brief/index" ] && command -v _pm_marker_fresh >/dev/null 2>&1; then
-  if ! _pm_marker_fresh "$ROOT/.paradigm/.sessions/brief-index-asked"; then
-    mkdir -p "$ROOT/.paradigm/.sessions" 2>/dev/null
-    { : > "$ROOT/.paradigm/.sessions/brief-index-asked"; } 2>/dev/null
+elif command -v _pm_brief_at >/dev/null 2>&1 && ! _pm_brief_at "$ROOT" && command -v _pm_marker_fresh >/dev/null 2>&1 && _pm_hook_file brief-index-asked; then
+  if ! _pm_marker_fresh "$PM_HF" && [ ! -L "$PM_HF" ] && _pm_hooks_mk; then
+    { : > "$PM_HF"; } 2>/dev/null
     _PM_REINDEX=true
   fi
 fi
@@ -62,27 +71,16 @@ if [ "$_PM_REINDEX" = true ]; then
   fi
 fi
 
-# The brief index is generated on this machine and holds text the Read hook
-# prints into the model's context as it is. An index that came with the
-# repository is not trusted, whether git tracks it or not (a clone can ship an
-# ignored-looking folder, and outside git there is nothing to ask): the Read
-# and start channels deliver only in a session that has <session>.brief-ok,
-# written here when _pm_brief_trust (paradigm-resolve.sh) holds: none of
-# .paradigm, .paradigm/.brief and .paradigm/.brief/f is a symbolic link, the
-# header names this folder's real path, and the header's nonce is the one
-# `paradigm reindex` keeps for that path in the machine state folder, outside
-# the repository. A session id cannot be committed, so a clone cannot bring
-# the marker with it. No process when the index has no record; one subshell
-# when the project was opened through a symbolic link. A session that starts
-# before the index exists gets the marker from the Read hook (_pm_brief_ok).
-if [ -n "${PM_SID:-}" ] && command -v _pm_session_file >/dev/null 2>&1; then
-  if command -v _pm_brief_trust >/dev/null 2>&1 && _pm_brief_trust "$ROOT"; then
-    mkdir -p "$ROOT/.paradigm/.sessions" 2>/dev/null
-    { : > "$ROOT/.paradigm/.sessions/$PM_SID.brief-ok"; } 2>/dev/null
-  fi
+# The brief index holds text the Read hook prints into the model's context as
+# it is. It is read from the machine home only, at the folder this machine
+# keeps for this project's real path, and only when its header names that
+# path (_pm_brief_at, paradigm-resolve.sh). An index that comes with a
+# repository (.paradigm/.brief/) is never read, so there is nothing to trust
+# or distrust here and no per-session marker.
+if [ -n "${PM_SID:-}" ] && command -v _pm_learn_path >/dev/null 2>&1; then
   # The Read hook appends its row through the learn-path cache and never
   # starts the CLI for it when the cache has the line: fill it here.
-  command -v _pm_learn_path >/dev/null 2>&1 && _pm_learn_path team-funnel "$ROOT" >/dev/null 2>&1
+  _pm_learn_path team-funnel "$ROOT" >/dev/null 2>&1
 fi
 
 # Behind the installed CLI (#migrate-state): ONE line, at most 160
@@ -132,23 +130,25 @@ _pm_migrate_notice
 # The relay (#relay): ONE line, under 200 characters, when agents raised
 # blockers in the last 7 days or a flag has been raised 3 or more times across
 # 2 or more sessions, and that has not been said at a session start yet.
-# Receipt ingest keeps the two counts in .paradigm/.sessions/relay-status
-# (`<blockers> <keys at the threshold>`), so this reads two small files with
-# shell builtins and starts no process. "Not said yet" is the counts differing
-# from .paradigm/.sessions/relay-noticed, written when the line is printed; both
-# files are swept with the session files after 7 days untouched, which is the
-# blocker window. This stdout reaches the model and the cache is a plain file
-# any process can write, so only digits-only counts are ever printed.
+# Receipt ingest keeps the two counts in the machine home's hook state
+# (hooks/relay-status: `<blockers> <keys at the threshold>`), so this reads two
+# small files with shell builtins and starts no process. "Not said yet" is the
+# counts differing from hooks/relay-noticed, written when the line is printed.
+# Neither file is in the workspace: a count a repository ships is not this
+# machine's count, and a link there is never written through (N2). This stdout
+# reaches the model, so only digits-only counts are ever printed.
 _pm_relay_notice() {
-  _rc="$ROOT/.paradigm/.sessions/relay-status"
-  [ -f "$_rc" ] || return 0
+  command -v _pm_hook_file >/dev/null 2>&1 && _pm_hook_file relay-status || return 0
+  _rc=$PM_HF
+  [ -f "$_rc" ] && [ ! -L "$_rc" ] || return 0
   _rb=""; _rk=""; _rx=""
   read -r _rb _rk _rx < "$_rc" 2>/dev/null
   case "$_rb" in ''|*[!0-9]*) return 0 ;; esac
   case "$_rk" in ''|*[!0-9]*) return 0 ;; esac
   [ "${#_rb}" -le 6 ] && [ "${#_rk}" -le 6 ] || return 0
   [ "$_rb" -gt 0 ] || [ "$_rk" -gt 0 ] || return 0
-  _rn="$ROOT/.paradigm/.sessions/relay-noticed"
+  _rn="${_rc%/*}/relay-noticed"
+  [ -L "$_rn" ] && return 0
   _rl=""
   [ -f "$_rn" ] && IFS= read -r _rl < "$_rn" 2>/dev/null
   [ "$_rl" = "$_rb $_rk" ] && return 0
@@ -160,18 +160,20 @@ _pm_relay_notice
 
 # Upkeep (#upkeep): ONE line when proposals about notes wait for a ruling and
 # that count has not been said at a session start yet. `paradigm reindex`,
-# doctor and `paradigm upkeep` keep the count in .paradigm/.sessions/upkeep-status
-# (digits only), so this reads two small files with builtins and starts no
+# doctor and `paradigm upkeep` keep the count in the machine home's hook state
+# (hooks/upkeep-status, digits only; never the workspace), so this reads two small files with builtins and starts no
 # process. It asks nothing and blocks nothing: a person runs `paradigm upkeep`
 # when they choose. Only the digits-only count is ever printed.
 _pm_upkeep_notice() {
-  _uc="$ROOT/.paradigm/.sessions/upkeep-status"
-  [ -f "$_uc" ] || return 0
+  command -v _pm_hook_file >/dev/null 2>&1 && _pm_hook_file upkeep-status || return 0
+  _uc=$PM_HF
+  [ -f "$_uc" ] && [ ! -L "$_uc" ] || return 0
   _un=""; _ux=""
   read -r _un _ux < "$_uc" 2>/dev/null
   case "$_un" in ''|*[!0-9]*) return 0 ;; esac
   [ "${#_un}" -le 6 ] && [ "$_un" -gt 0 ] || return 0
-  _uf="$ROOT/.paradigm/.sessions/upkeep-noticed"
+  _uf="${_uc%/*}/upkeep-noticed"
+  [ -L "$_uf" ] && return 0
   _ul=""
   [ -f "$_uf" ] && IFS= read -r _ul < "$_uf" 2>/dev/null
   [ "$_ul" = "$_un" ] && return 0
@@ -185,7 +187,10 @@ _pm_upkeep_notice
 RING=
 command -v _pm_learn_path >/dev/null 2>&1 && RING=$(_pm_learn_path hook-timings "$ROOT" 2>/dev/null)
 [ -n "$RING" ] && [ -f "$RING" ] || exit 0
-MARK="$ROOT/.paradigm/.hook-health-warned"
+# The once-per-session mark: the machine home's hook state, never the workspace (N2).
+command -v _pm_hook_file >/dev/null 2>&1 && _pm_hook_file hook-health-warned && _pm_hooks_mk || exit 0
+MARK=$PM_HF
+[ -L "$MARK" ] && exit 0
 
 SID=$(printf '%s' "$INPUT" | grep -o '"session_id"[[:space:]]*:[[:space:]]*"[^"]*"' | head -1 | sed 's/.*"\([^"]*\)"$/\1/')
 SINCE=0

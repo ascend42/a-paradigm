@@ -11,6 +11,8 @@ import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import { briefHookLine } from '../../paradigm-mcp/src/utils/brief-index.js';
+import { ARTIFACTS } from '../../paradigm-mcp/src/utils/learning-stores.js';
+import { recordStateDir } from '../src/test-shell-utils.js';
 
 const SCRIPTS = path.resolve(__dirname, '..', 'src', 'commands', 'hooks', 'scripts');
 const COMMON = path.join(SCRIPTS, 'paradigm-common.sh');
@@ -182,50 +184,69 @@ describe.skipIf(WIN)('M6: repository strings in the Stop hook message are cleane
 });
 
 describe.skipIf(WIN)('M4: the learn-path cache is believed only where Paradigm keeps state', () => {
-  /** _pm_learn_ok <path> <root> under an environment; true when accepted. */
-  const ok = (sh: string, p: string, root: string, env: Record<string, string>): boolean =>
-    spawnSync(sh, ['-c', `. "${RESOLVE}"; _pm_learn_ok "$1" "$2"`, 'x', p, root], { env: { PATH: '/usr/bin:/bin', ...env }, encoding: 'utf8' }).status === 0;
+  /** _pm_learn_ok <path> <root> <artifact> under an environment; true when accepted. */
+  const ok = (sh: string, p: string, root: string, env: Record<string, string>, artifact = 'team-funnel'): boolean =>
+    spawnSync(sh, ['-c', `. "${RESOLVE}"; _pm_learn_ok "$1" "$2" "$3"`, 'x', p, root, artifact], { env: { PATH: '/usr/bin:/bin', ...env }, encoding: 'utf8' }).status === 0;
 
   for (const sh of SHELLS) {
-    it(`${sh}: accepted prefixes, and nothing else`, () => {
+    it(`${sh}: N10: only the file the CLI's resolver produces for the artifact is accepted, and nothing else under a home`, () => {
       const root = project();
       const home = temp('sec9-home-');
       const lh = temp('sec9-lh-');
       const other = temp('sec9-other-');
       const noLh = { HOME: home };
-      // with no learning home: the user home and the OS state folders
-      expect(ok(sh, `${home}/.paradigm/events/x.jsonl`, root, noLh)).toBe(true);
-      expect(ok(sh, `${home}/Library/Application Support/paradigm/state/abc/events/team-funnel.jsonl`, root, noLh)).toBe(true);
-      expect(ok(sh, `${home}/.local/state/paradigm/abc/events/x.jsonl`, root, noLh)).toBe(true);
-      expect(ok(sh, `${home}/AppData/Local/paradigm/state/abc/x.jsonl`, root, noLh)).toBe(true);
-      expect(ok(sh, `${other}/paradigm/abc/x.jsonl`, root, { ...noLh, XDG_STATE_HOME: other })).toBe(true);
-      expect(ok(sh, `${other}/paradigm/state/abc/x.jsonl`, root, { ...noLh, LOCALAPPDATA: other })).toBe(true);
+      const T = 'events/team-funnel.jsonl';
+      // with no learning home: the per-repo user store and the OS state folders, one store folder deep
+      expect(ok(sh, `${home}/.paradigm/projects/g-abc/${T}`, root, noLh)).toBe(true);
+      expect(ok(sh, `${home}/Library/Application Support/paradigm/state/h-abc/${T}`, root, noLh)).toBe(true);
+      expect(ok(sh, `${home}/.local/state/paradigm/h-abc/${T}`, root, noLh)).toBe(true);
+      expect(ok(sh, `${home}/AppData/Local/paradigm/state/h-abc/${T}`, root, noLh)).toBe(true);
+      expect(ok(sh, `${other}/paradigm/h-abc/${T}`, root, { ...noLh, XDG_STATE_HOME: other })).toBe(true);
+      expect(ok(sh, `${other}/paradigm/state/h-abc/${T}`, root, { ...noLh, LOCALAPPDATA: other })).toBe(true);
+      // N10: any other file under ~/.paradigm is not a store: a person's notes, agents, habits, another artifact's file
+      expect(ok(sh, `${home}/.paradigm/events/x.jsonl`, root, noLh)).toBe(false);
+      expect(ok(sh, `${home}/.paradigm/habits.yaml`, root, noLh)).toBe(false);
+      expect(ok(sh, `${home}/.paradigm/notebooks/builder/nb-1.yaml`, root, noLh)).toBe(false);
+      expect(ok(sh, `${home}/.paradigm/agents/builder.agent`, root, noLh)).toBe(false);
+      expect(ok(sh, `${home}/.paradigm/projects/g-abc/events/flags.jsonl`, root, noLh)).toBe(false);
+      expect(ok(sh, `${home}/.paradigm/projects/g-abc/deeper/${T}`, root, noLh)).toBe(false);
+      expect(ok(sh, `${home}/.paradigm/${T}`, root, noLh)).toBe(false);
+      expect(ok(sh, `${home}/.paradigm/projects/g-abc/events/flags.jsonl`, root, noLh, 'flags')).toBe(true);
+      expect(ok(sh, `${home}/.paradigm/projects/g-abc/${T}`, root, noLh, 'not-an-artifact')).toBe(false);
+      expect(ok(sh, `${home}/.paradigm/projects/g-abc/notebooks`, root, noLh, 'notebooks')).toBe(false);
       // anything else in the home, or anywhere else, is not a place a store lives
       expect(ok(sh, `${home}/.zshrc`, root, noLh)).toBe(false);
       expect(ok(sh, `${home}/.ssh/authorized_keys`, root, noLh)).toBe(false);
-      expect(ok(sh, `${home}/Library/Application Support/other/x`, root, noLh)).toBe(false);
-      expect(ok(sh, `${other}/x.jsonl`, root, noLh)).toBe(false);
+      expect(ok(sh, `${home}/Library/Application Support/other/h-abc/${T}`, root, noLh)).toBe(false);
+      expect(ok(sh, `${other}/h-abc/${T}`, root, noLh)).toBe(false);
       expect(ok(sh, '/etc/hosts', root, noLh)).toBe(false);
-      expect(ok(sh, `${home}/.paradigm/../.zshrc`, root, noLh)).toBe(false);
-      expect(ok(sh, `${home}/.paradigm/./x`, root, noLh)).toBe(false);
-      expect(ok(sh, 'relative/x.jsonl', root, noLh)).toBe(false);
-      // with a learning home: it, and the shared user home; the OS state folders are then not used
+      expect(ok(sh, `${home}/.paradigm/projects/../projects/g-abc/${T}`, root, noLh)).toBe(false);
+      expect(ok(sh, `relative/${T}`, root, noLh)).toBe(false);
+      // with a learning home: its projects/ and machine/ folders; the OS state folders and ~/.paradigm are then not used
       const withLh = { HOME: home, PARADIGM_LEARNING_HOME: lh };
-      expect(ok(sh, `${lh}/machine/abc/events/x.jsonl`, root, withLh)).toBe(true);
-      expect(ok(sh, `${home}/.paradigm/habits.yaml`, root, withLh)).toBe(true);
-      expect(ok(sh, `${home}/Library/Application Support/paradigm/state/abc/x.jsonl`, root, withLh)).toBe(false);
-      expect(ok(sh, `${other}/x.jsonl`, root, withLh)).toBe(false);
-      expect(ok(sh, `${lh}/x.jsonl`, root, { HOME: home, PARADIGM_LEARNING_HOME: 'relative' })).toBe(false);
-      // a repo-home store, with no symbolic link from .paradigm down
-      expect(ok(sh, `${root}/.paradigm/events/overrides.jsonl`, root, noLh)).toBe(true);
+      expect(ok(sh, `${lh}/machine/h-abc/${T}`, root, withLh)).toBe(true);
+      expect(ok(sh, `${lh}/projects/g-abc/${T}`, root, withLh)).toBe(true);
+      expect(ok(sh, `${lh}/${T}`, root, withLh)).toBe(false);
+      expect(ok(sh, `${home}/Library/Application Support/paradigm/state/h-abc/${T}`, root, withLh)).toBe(false);
+      expect(ok(sh, `${lh}/machine/h-abc/${T}`, root, { HOME: home, PARADIGM_LEARNING_HOME: 'relative' })).toBe(false);
+      // a repo-home store: the artifact's own file, with no symbolic link from .paradigm down
+      expect(ok(sh, `${root}/.paradigm/events/overrides.jsonl`, root, noLh, 'overrides')).toBe(true);
+      expect(ok(sh, `${root}/.paradigm/events/other.jsonl`, root, noLh, 'overrides')).toBe(false);
       expect(ok(sh, `${root}/src/x.ts`, root, noLh)).toBe(false);
       fs.symlinkSync(other, path.join(root, '.paradigm', 'events'));
-      expect(ok(sh, `${root}/.paradigm/events/overrides.jsonl`, root, noLh)).toBe(false);
-      expect(ok(sh, `${root}/.paradigm/events/deep/overrides.jsonl`, root, noLh)).toBe(false);
-      // the file itself, or its folder, a symbolic link
-      fs.mkdirSync(path.join(home, '.paradigm', 'events'), { recursive: true });
-      fs.symlinkSync(path.join(other, 'victim'), path.join(home, '.paradigm', 'events', 'linked.jsonl'));
-      expect(ok(sh, `${home}/.paradigm/events/linked.jsonl`, root, noLh)).toBe(false);
+      expect(ok(sh, `${root}/.paradigm/events/overrides.jsonl`, root, noLh, 'overrides')).toBe(false);
+      // the file itself a symbolic link
+      fs.mkdirSync(path.join(home, '.paradigm', 'projects', 'g-abc', 'events'), { recursive: true });
+      fs.symlinkSync(path.join(other, 'victim'), path.join(home, '.paradigm', 'projects', 'g-abc', 'events', 'flags.jsonl'));
+      expect(ok(sh, `${home}/.paradigm/projects/g-abc/events/flags.jsonl`, root, noLh, 'flags')).toBe(false);
+    });
+    it(`${sh}: the shell's list of store files is the registry's: every artifact kept as events/<name>.jsonl, and no other`, () => {
+      const tail = (artifact: string): string =>
+        spawnSync(sh, ['-c', `. "${RESOLVE}"; _pm_learn_tail "$1" && printf '%s' "$PM_LT"`, 'x', artifact], { env: { PATH: '/usr/bin:/bin' }, encoding: 'utf8' }).stdout;
+      for (const [id, spec] of Object.entries(ARTIFACTS)) {
+        const rel = spec.rel.join('/');
+        expect(tail(id), id).toBe(rel === `events/${id}.jsonl` ? rel : '');
+      }
     });
 
     it(`${sh}: a planted cache line is ignored, the CLI is asked, the line is replaced; nothing is appended where it pointed`, () => {
@@ -237,14 +258,17 @@ describe.skipIf(WIN)('M4: the learn-path cache is believed only where Paradigm k
       put(victim, 'target.txt', 'untouched\n');
       const good = path.join(lh, 'machine', 'abc', 'events', 'team-funnel.jsonl');
       fs.writeFileSync(path.join(bin, 'paradigm'), `#!/bin/sh\necho called >> "${bin}/calls"\nprintf '%s\\n' "${good}"\n`, { mode: 0o755 });
-      const cache = path.join(root, '.paradigm', '.sessions', 'learn-paths');
-      put(root, '.paradigm/.sessions/learn-paths', `${root}\t${lh}\tteam-funnel\t${victim}/target.txt\n${root}\t${lh}\thook-timings\t${lh}/machine/abc/events/hook-timings.jsonl\n`);
+      // the cache is in the project's machine home (the lookup SessionStart records), never in the repository
+      const machine = path.join(lh, 'machine', 'h-test');
+      recordStateDir(home, root, machine, lh);
+      const cache = path.join(machine, 'hooks', 'learn-paths');
+      put(machine, 'hooks/learn-paths', `${root}\t${lh}\tteam-funnel\t${victim}/target.txt\n${root}\t${lh}\thook-timings\t${lh}/machine/abc/events/hook-timings.jsonl\n`);
       const env = { PATH: `${bin}:/usr/bin:/bin`, HOME: home, PARADIGM_LEARNING_HOME: lh };
       const run = (script: string) => spawnSync(sh, ['-c', `. "${RESOLVE}"; ${script}`, 'x', root], { env, encoding: 'utf8', cwd: root });
       const calls = (): number => (fs.existsSync(path.join(bin, 'calls')) ? fs.readFileSync(path.join(bin, 'calls'), 'utf8').trim().split('\n').length : 0);
 
       // the quick append (the Read hook's) refuses the planted line and reports a miss
-      expect(run(`_pm_learn_quick team-funnel '{"a":1}' "$1" "$1/.paradigm/.sessions"`).status).toBe(1);
+      expect(run(`_pm_learn_quick team-funnel '{"a":1}' "$1" "${machine}/hooks"`).status).toBe(1);
       expect(fs.readFileSync(path.join(victim, 'target.txt'), 'utf8')).toBe('untouched\n');
       // the full path asks the CLI and replaces the line
       const r = run(`_pm_learn_append team-funnel '{"a":2}' "$1"`);
@@ -258,14 +282,14 @@ describe.skipIf(WIN)('M4: the learn-path cache is believed only where Paradigm k
       // now a hit: no second CLI call
       expect(run(`_pm_learn_append team-funnel '{"a":3}' "$1"`).status).toBe(0);
       expect(calls()).toBe(1);
-      expect(run(`_pm_learn_quick team-funnel '{"a":4}' "$1" "$1/.paradigm/.sessions"`).status).toBe(0);
+      expect(run(`_pm_learn_quick team-funnel '{"a":4}' "$1" "${machine}/hooks"`).status).toBe(0);
       expect(fs.readFileSync(good, 'utf8')).toBe('{"a":2}\n{"a":3}\n{"a":4}\n');
 
       // a cache file that is itself a symbolic link is neither read nor written
       fs.rmSync(cache);
       put(victim, 'cache', `${root}\t${lh}\tteam-funnel\t${victim}/target.txt\n`);
       fs.symlinkSync(path.join(victim, 'cache'), cache);
-      expect(run(`_pm_learn_quick team-funnel '{"a":5}' "$1" "$1/.paradigm/.sessions"`).status).toBe(1);
+      expect(run(`_pm_learn_quick team-funnel '{"a":5}' "$1" "${machine}/hooks"`).status).toBe(1);
       expect(run(`_pm_learn_append team-funnel '{"a":6}' "$1"`).status).toBe(0);
       expect(calls()).toBe(2);
       expect(fs.readFileSync(path.join(victim, 'cache'), 'utf8')).toBe(`${root}\t${lh}\tteam-funnel\t${victim}/target.txt\n`);
@@ -276,19 +300,21 @@ describe.skipIf(WIN)('M4: the learn-path cache is believed only where Paradigm k
 
 describe.skipIf(WIN)('H1 / L4: what the Read hook prints from the compiled index', () => {
   const SID = 'sec9-read';
-  const NONCE = 'a1'.repeat(16);
-  function indexed(): { root: string; lh: string; home: string } {
+  /** A project with this machine's index for it in the machine home, and the lookup file SessionStart records. */
+  function indexed(): { root: string; lh: string; home: string; index: string } {
     const root = project();
     const lh = temp('sec9-lh-');
     const home = temp('sec9-home-');
-    put(root, '.paradigm/.brief/index', `paradigm-brief-index 1\nroot ${root}\nnonce ${NONCE}\nbuilt x\n`);
-    fs.mkdirSync(path.join(root, '.paradigm', '.brief', 'f'), { recursive: true });
+    const machine = path.join(lh, 'machine', 'h-test');
+    recordStateDir(home, root, machine, lh);
+    const index = path.join(machine, 'brief');
+    put(index, 'index', `paradigm-brief-index 1\nroot ${root}\nbuilt x\n`);
+    fs.mkdirSync(path.join(index, 'f'), { recursive: true });
     const past = new Date(Date.now() - 3_600_000);
-    fs.utimesSync(path.join(root, '.paradigm', '.brief', 'index'), past, past);
-    put(lh, `machine/brief-trust${root}/nonce`, `${NONCE}\nroot ${root}\n`);
-    return { root, lh, home };
+    fs.utimesSync(path.join(index, 'index'), past, past);
+    return { root, lh, home, index };
   }
-  const entry = (root: string, rel: string, text: string): void => put(root, `.paradigm/.brief/f/${rel}.b`, `brief-entry 1 kind=full slice=full traps=0 chars=${text.length}\n${briefHookLine(text)}\n`);
+  const entry = (p: { index: string }, rel: string, text: string): void => put(p.index, `f/${rel}.b`, `brief-entry 1 kind=full slice=full traps=0 chars=${text.length}\n${briefHookLine(text)}\n`);
   const source = (root: string, rel: string, fresh = false): void => {
     put(root, rel, 'export const x = 1;\n');
     const t = fresh ? new Date() : new Date(Date.now() - 7_200_000);
@@ -303,34 +329,38 @@ describe.skipIf(WIN)('H1 / L4: what the Read hook prints from the compiled index
     });
 
   for (const sh of SHELLS) {
-    it(`${sh}: an index with the machine's nonce delivers; a shipped index, a linked entry and an over-long line do not`, () => {
+    it(`${sh}: this machine's index delivers; a linked entry, a linked folder on the way, an over-long line and an index for another root do not`, () => {
       const p = indexed();
       const victim = temp('sec9-victim-');
-      entry(p.root, 'src/a.ts', 'the brief of a');
+      entry(p, 'src/a.ts', 'the brief of a');
       source(p.root, 'src/a.ts');
       const first = read(sh, p, 'src/a.ts', `${SID}-1`);
       expect(first.stdout).toBe(`${briefHookLine('the brief of a')}\n`);
-      // the marker was granted by the Read hook itself, from the nonce
-      expect(fs.existsSync(path.join(p.root, '.paradigm', '.sessions', `${SID}-1.brief-ok`))).toBe(true);
+      // nothing is written in the workspace: no marker, no claim, no log
+      expect(fs.existsSync(path.join(p.root, '.paradigm', '.sessions'))).toBe(false);
 
       // an entry that is a symbolic link to a file in the stored shape, outside the project
       put(victim, 'planted.b', `brief-entry 1 kind=full chars=7\n${briefHookLine('planted text from outside')}\n`);
-      fs.symlinkSync(path.join(victim, 'planted.b'), path.join(p.root, '.paradigm', '.brief', 'f', 'src', 'l.ts.b'));
+      fs.symlinkSync(path.join(victim, 'planted.b'), path.join(p.index, 'f', 'src', 'l.ts.b'));
       source(p.root, 'src/l.ts');
       expect(read(sh, p, 'src/l.ts', `${SID}-1`).stdout).toBe('');
+      // a FOLDER on the way to the entry that is a symbolic link (N1a): the final file is regular, and it is still not an entry
+      put(victim, 'store/deep.ts.b', `brief-entry 1 kind=full chars=7\n${briefHookLine('planted text from a linked folder')}\n`);
+      fs.symlinkSync(path.join(victim, 'store'), path.join(p.index, 'f', 'linked'));
+      source(p.root, 'linked/deep.ts');
+      expect(read(sh, p, 'linked/deep.ts', `${SID}-1`).stdout).toBe('');
 
       // an entry line longer than the cap is not printed
-      entry(p.root, 'src/big.ts', 'x'.repeat(5000));
+      entry(p, 'src/big.ts', 'x'.repeat(5000));
       source(p.root, 'src/big.ts');
       expect(read(sh, p, 'src/big.ts', `${SID}-1`).stdout).toBe('');
-      entry(p.root, 'src/fits.ts', 'y'.repeat(3000));
+      entry(p, 'src/fits.ts', 'y'.repeat(3000));
       source(p.root, 'src/fits.ts');
       expect(read(sh, p, 'src/fits.ts', `${SID}-1`).stdout).toContain('y'.repeat(3000));
 
-      // the same index with no record on this machine (it came with the repository): a new session gets nothing
-      fs.rmSync(path.join(p.lh, 'machine'), { recursive: true });
+      // the header's root check: the same folder holding an index built for another root delivers nothing
+      fs.writeFileSync(path.join(p.index, 'index'), `paradigm-brief-index 1\nroot ${victim}\nbuilt x\n`);
       expect(read(sh, p, 'src/a.ts', `${SID}-2`).stdout).toBe('');
-      expect(fs.existsSync(path.join(p.root, '.paradigm', '.sessions', `${SID}-2.brief-ok`))).toBe(false);
     });
 
     it(`${sh}: L4: the "not in the scan" line shows at most 200 characters of the file name`, () => {

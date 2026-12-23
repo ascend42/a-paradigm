@@ -843,6 +843,10 @@ const v9Protocols: MigrationStep = {
 
 const GRADUATION_FILE = '.paradigm/graduation.yaml';
 const GRADUATION_FAILURES = '.paradigm/.graduation-failures';
+const SESSIONS_DIR = '.paradigm/.sessions';
+/** The names hooks before 9.0 wrote there: `<session>.<kind>` files, the count caches, the learn-path cache, temp files. */
+const SESSION_FILE_NAME = /^\.?[A-Za-z0-9][A-Za-z0-9._%@+#$~()\[\]-]{0,250}$/;
+const SESSION_FILES_MAX = 5000;
 
 function planGraduation(rootDir: string): { plan: Plan; files: string[]; note: string | null } {
   const plan = emptyPlan();
@@ -855,6 +859,29 @@ function planGraduation(rootDir: string): { plan: Plan; files: string[]; note: s
     plan.lines.push(`${rel}: remove (habit graduation was removed in 9.0 and nothing reads this; moved to the backup)`);
     plan.removed.push(rel);
   }
+  // Session files hooks before 9.0 kept in the workspace. Since 9.0 that state is in the machine home (#session-state)
+  // and no hook reads `.paradigm/.sessions/`: Paradigm's own files there go to the backup. Only plain files with the
+  // names the hooks wrote; a link or a folder is left where it is and said.
+  const sessionFiles = listDir(rootDir, SESSIONS_DIR).filter((n) => SESSION_FILE_NAME.test(n)).slice(0, SESSION_FILES_MAX);
+  let sessionLinks = 0;
+  for (const name of sessionFiles) {
+    const rel = `${SESSIONS_DIR}/${name}`;
+    try {
+      const abs = boundedPath(rootDir, rel);
+      const st = abs ? fs.lstatSync(abs) : null;
+      if (!st || !st.isFile()) {
+        if (st?.isSymbolicLink()) sessionLinks++;
+        continue;
+      }
+    } catch {
+      continue;
+    }
+    files.push(rel);
+    plan.removed.push(rel);
+  }
+  const moved = plan.removed.filter((r) => r.startsWith(`${SESSIONS_DIR}/`)).length;
+  if (moved > 0) plan.lines.push(`${SESSIONS_DIR}/: remove ${plural(moved, 'file')} (session state lives in the machine home since 9.0 and no hook reads this folder; moved to the backup)`);
+  if (sessionLinks > 0) plan.left.push({ file: SESSIONS_DIR, why: `${plural(sessionLinks, 'symbolic link')} in it left where ${sessionLinks === 1 ? 'it is' : 'they are'}: nothing reads or follows them; remove by hand` });
   // An override naming the removed check is ignored by 9.0's readers. The config is the project's: it is said, never edited.
   let note: string | null = null;
   const config = readDataFile(rootDir, '.paradigm/config.yaml');
@@ -870,12 +897,12 @@ function planGraduation(rootDir: string): { plan: Plan; files: string[]; note: s
 const v9Graduation: MigrationStep = {
   id: 'v9-graduation',
   introducedIn: V9,
-  description: 'Move the 8.x habit graduation files (.paradigm/graduation.yaml and .paradigm/.graduation-failures/) to the backup: 9.0 removed graduation and nothing reads them. A graduation-tracking override in config.yaml is ignored and left as written',
+  description: 'Move the 8.x habit graduation files (.paradigm/graduation.yaml and .paradigm/.graduation-failures/) to the backup: 9.0 removed graduation and nothing reads them. A graduation-tracking override in config.yaml is ignored and left as written. Paradigm\'s own files left in .paradigm/.sessions/ go to the backup too: session state lives in the machine home since 9.0 and no hook reads that folder',
   category: 'schema',
   auto: true,
   async check(rootDir) {
     const { plan } = planGraduation(rootDir);
-    return checkOf(plan, 'habit graduation files left by 8.x', 'No habit graduation files');
+    return checkOf(plan, 'habit graduation and workspace session files left by 8.x', 'No habit graduation or workspace session files');
   },
   async apply(rootDir, opts, ctx) {
     const { plan, files } = planGraduation(rootDir);
@@ -884,12 +911,14 @@ const v9Graduation: MigrationStep = {
         if (!removeAfterBackup(ctx.backupDir, rootDir, rel)) plan.left.push({ file: rel, why: 'its backup could not be verified, so it was not removed' });
       }
       // The folder goes only when it is empty: a file this step did not list (a link, a subfolder) stays where it is.
-      const dir = boundedPath(rootDir, GRADUATION_FAILURES);
-      try {
-        if (dir && fs.lstatSync(dir).isDirectory() && fs.readdirSync(dir).length === 0) fs.rmdirSync(dir);
-      } catch { /* not there */ }
+      for (const rel of [GRADUATION_FAILURES, SESSIONS_DIR]) {
+        const dir = boundedPath(rootDir, rel);
+        try {
+          if (dir && fs.lstatSync(dir).isDirectory() && fs.readdirSync(dir).length === 0) fs.rmdirSync(dir);
+        } catch { /* not there */ }
+      }
     }
-    return resultOf(plan, opts.dryRun === true, 'move the habit graduation files to the backup');
+    return resultOf(plan, opts.dryRun === true, 'move the habit graduation files and the workspace session files to the backup');
   },
 };
 

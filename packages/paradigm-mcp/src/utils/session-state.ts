@@ -1,62 +1,76 @@
 /**
- * #session-state: where the state that judges agents lives (Paradigm 9.0,
- * review H5).
+ * #session-state: where the state Paradigm trusts lives (Paradigm 9.0, reviews
+ * H5 and N1 to N14).
  *
- * The files that decide whether an agent's return is credited, whether the
- * Stop hook holds, and what the coordinator is told used to sit in
- * `<root>/.paradigm/.sessions/`, inside the workspace: any agent that may
- * write a file there could mark its own work as checked, or queue a line that
- * the harness then printed to the coordinator under its own heading. They now
- * live outside the workspace, in the per-repo machine home, in one folder per
- * session:
+ * State a hook delivers into a prompt, or reads to decide a verdict, used to
+ * sit inside the workspace (`<root>/.paradigm/.sessions/`, `.paradigm/.brief/`):
+ * a repository could ship it and an agent could write it. All of it now lives
+ * outside the workspace, in the per-repo machine home, keyed by the hash of
+ * the root's REAL PATH (pathIdSegment), never by an id the repository supplies:
  *
- *   <machine home keyed by the root's real-path hash>/sessions/<session>/
- *     pending                 lines for the coordinator (the relay)
- *     claims-failed           failed receipt claims the Stop hook holds on
- *     orchestrated            a team agent was delegated to and credited
- *     blockers                open blockers of the session
- *     start-briefed           `<run> <agent type> <chars> <key>` per file of a start brief
- *     start-bound             `<run> <agent id> <agent type>`
- *     start-bind.<run>        the claim that binds a run once
- *     start.<tool_use_id>     the claim that answers a launch once
- *     start.<run>.block       the start brief waiting for SubagentStart (one JSON-escaped line)
- *     <run>.items             what a run's start brief handed out
- *     <agent id>.async        a background launch whose return is not in yet
- *     <agent id>.receipt      the state receipt ingest left for a run
- *     <agent id>.claims       the claims check's record of a run
- *     stop-fp                 the last violation set a Stop blocked on (a copy written ahead turns a block into an advisory)
- *     receipt-in.<pid>        a hook payload on its way to `paradigm internal receipt-ingest`
- *     receipt-out.<pid>       the CLI's answer on its way back to the hook (both removed when the hook returns)
- *     cursor-stop-loop        the Cursor Stop hook's retry counter (in `nosid`: Cursor gives no session id)
- *   <same machine home>/sessions/orchestrated    the marker of a caller with no session id
- *   <same machine home>/sessions/solo-declared   the mark `paradigm solo` leaves (expires by age)
+ *   <machine home>/sessions/<session>/      one folder per session
+ *     pending, claims-failed, claims-held, claims-waived, orchestrated,
+ *     blockers, stop-fp, start-briefed, start-bound, start-bind.<run>,
+ *     start.<tool_use_id>, start.<run>.block, <run>.items,
+ *     <agent id>.async | .receipt | .claims, receipt-in.<pid>, receipt-out.<pid>
+ *                             the state that judges agents (H5)
+ *     touched                 the edit ledger the Stop hook judges by (N5)
+ *     started                 the session's start, by mtime
+ *     [<agent id>.]briefs, [<agent id>.]bc.<key>, [<agent id>.]nc.<key>,
+ *     [<agent id>.]tp.<key>, [<agent id>.]ledger-pushed, [<agent id>.]trap-pushed,
+ *     [<agent id>.]trap-briefs, [<agent id>.]bash-baseline, bash-seen, brief-stale
+ *                             the Read, edit and shell channels' run state
+ *     team-reminded, bypass-recorded, migrate-refresh, migrate-notice,
+ *     relay-notice, upkeep-notice, no-state-said      once-markers
+ *     notes-in.<pid>, notes-out.<pid>, brief-in.<pid>, slice-out.<pid>
+ *                             a hook's payload on its way to the CLI and the
+ *                             answer on its way back (made with noclobber, removed)
+ *     cursor-stop-loop        the Cursor Stop hook's retry counter (in `nosid`)
+ *   <machine home>/sessions/orchestrated    the marker of a caller with no session id
+ *   <machine home>/sessions/solo-declared   the mark `paradigm solo` leaves (expires by age)
+ *   <machine home>/hooks/                   state of the project, not of one session
+ *     relay-status, relay-noticed, upkeep-status, upkeep-noticed,
+ *     brief-index-asked, hook-health-warned, learn-paths, learn-path-skips,
+ *     lore-recorded, and the once-markers of a caller with no session id
  *
- * What stays in `.paradigm/.sessions/` and why: `relay-status` and
- * `upkeep-status` are count caches whose one reader (the SessionStart hook)
- * accepts digits only, at most six, and prints nothing else from them; they
- * decide no verdict (a forged count prints one line that names a command, a
- * removed one prints nothing). The Read channel's lists, the edit ledger and
- * the once-markers stay too: they record what a session read and wrote.
+ * What stays in `<root>/.paradigm/` and why: `.habits-blocking` and
+ * `.habits-warned` (rewritten or removed by `paradigm compliance-check` on
+ * every Stop before the hook reads them, through #safe-write; the hook reads
+ * a cleaned, capped line and never a link), `.pending-review` and
+ * `.session-started` (the Cursor path's edit list, which has no session id
+ * and blocks nothing on its own; written only when not a link),
+ * `.migrate-status` (one line, digits and version tokens only are printed),
+ * `.memory-last-review` (an mtime). None of them is delivered into a prompt
+ * as it is.
+ *   <machine home>/brief/                   the compiled brief index (#brief-index)
+ *   <machine home>/notes-at                 the note pointer (#note-index)
  *
- * The folder is keyed by the hash of the root's REAL PATH (pathIdSegment),
- * never by an id the repository supplies. Files of these names left in
- * `.paradigm/.sessions/` by an earlier build are ignored (the 7-day sweep
- * removes them).
+ * NOTHING under `<root>/.paradigm/.sessions/` or `<root>/.paradigm/.brief/` is
+ * read or written by a hook or by the MCP server any more. The 9.0 hooks
+ * migration removes Paradigm's own files from the first; reindex removes the
+ * second when it is a real folder inside the root.
  *
- * The shell hooks find the folder without starting a process: SessionStart
- * asks `paradigm internal state-dir` once and keeps the answer in
- *   <$PARADIGM_LEARNING_HOME, else $HOME/.paradigm>/state-at<root path>/at
- * (`_pm_state_dir` in paradigm-resolve.sh), a path built from the root with
- * parameter expansion alone.
+ * The shell hooks find the machine home without starting a process:
+ * SessionStart asks `paradigm internal state-dir` once and keeps the answer in
+ *   <$PARADIGM_LEARNING_HOME, else $HOME/.paradigm>/state-at<root path>/.paradigm-state
+ * (`_pm_state_dir` in paradigm-resolve.sh; stateLookupFile below is the same
+ * derivation), a path built from the root with parameter expansion alone. A
+ * path segment of the root that begins `.paradigm-state` is filed with one `_`
+ * appended, so no root's folder can be another root's lookup file (N11).
  *
- * What this does and does not do: an agent with a shell can still find the
- * machine home. The point is that permission to write in the workspace is no
- * longer enough to change this state, and that nothing a model writes is
- * printed under a harness heading (the relay prints fixed shapes only).
+ * With no machine home (no home directory, or a learning home configured
+ * inside the project) there is no such state: the hooks deliver nothing and
+ * hold nothing, and say so once at SessionStart.
+ *
+ * What this does and does not do: a process running as the user with a shell
+ * can still reach the machine home. The point is that permission to write in
+ * the workspace, or the power to choose what a clone contains, is no longer
+ * enough to change this state.
  */
 import * as fs from 'fs';
 import * as path from 'path';
-import { machineHomeByPath, type PathForOptions } from './learning-stores.js';
+import { machineHomeByPath, safeHomeDir, type PathForOptions } from './learning-stores.js';
+import { atomicWrite, isInside } from './safe-write.js';
 
 const ID = /^[A-Za-z0-9_-]{1,80}$/;
 const SWEEP_DAYS = 7;
@@ -127,28 +141,164 @@ export function sweepSessionState(rootDir: string, opts: PathForOptions & { now?
   return removed;
 }
 
-/** The names that moved, as they followed `<session>.` in `.paradigm/.sessions/` before 9.0. */
-const MOVED = /^(?:pending|claims-failed|claims-held|claims-waived|orchestrated|blockers|stop-fp|start-briefed|start-bound|start-bind\.r-[0-9a-f]{8}|start\.[A-Za-z0-9_-]+(?:\.block)?|r-[0-9a-f]{8}\.items|[A-Za-z0-9_-]+\.(?:async|receipt))$/;
+/** The real path of a root, forward slashes: the form index headers and the state lookup record, and the hooks compare. */
+export function physicalRoot(rootDir: string): string {
+  const abs = path.resolve(rootDir);
+  try {
+    return fs.realpathSync(abs).split(path.sep).join('/');
+  } catch {
+    return abs.split(path.sep).join('/');
+  }
+}
 
 /**
- * Where a file that used to be `.paradigm/.sessions/<session>.<rest>` is now:
- * in the session's machine-home folder when `<rest>` is one of the names that
- * judge agents, else where it was (the Read channel's lists, the edit ledger
- * and the once-markers stay in the workspace). The one statement of which
- * names moved; the tests address session files through it.
+ * The per-repo machine home of `rootDir`, or null when there is none to use:
+ * no home directory, or a machine home that lies inside the project (a
+ * learning home configured under the repository is not outside the
+ * workspace). Computes only.
  */
-/** Split a pre-9.0 session file name: `{ session, rest, moved }`; `moved` when `<rest>` is a name that judges agents. */
+export function machineHomeOrNull(rootDir: string, opts: PathForOptions = {}): string | null {
+  try {
+    const root = path.resolve(rootDir);
+    const home = machineHomeByPath(root, opts);
+    if (!path.isAbsolute(home)) return null;
+    if (isInside(home, root) || isInside(home.split(path.sep).join('/'), physicalRoot(root))) return null;
+    return home;
+  } catch {
+    return null;
+  }
+}
+
+/** Make a machine-home folder owner-only (0700), parents included where they are made here. Returns it. */
+export function ensurePrivateDir(dir: string): string {
+  fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
+  try {
+    if ((fs.statSync(dir).mode & 0o077) !== 0) fs.chmodSync(dir, 0o700);
+  } catch { /* a file system without modes */ }
+  return dir;
+}
+
+/** `<machine home>/brief`: the compiled brief index of `rootDir` (#brief-index). Throws when there is no machine home. */
+export function machineBriefDir(rootDir: string, opts: PathForOptions = {}): string {
+  const home = machineHomeOrNull(rootDir, opts);
+  if (!home) throw new Error('no machine home outside the project: the brief index has nowhere to live');
+  return path.join(home, 'brief');
+}
+
+/** `<machine home>/hooks`: project state the hooks keep that belongs to no one session. */
+export function hookStateDir(rootDir: string, opts: PathForOptions = {}): string {
+  return path.join(machineHomeByPath(path.resolve(rootDir), opts), 'hooks');
+}
+
+const HOOK_STATE_NAME = /^[A-Za-z0-9][A-Za-z0-9._-]{0,80}$/;
+
+/** One file of hookStateDir. */
+export function hookStateFile(rootDir: string, name: string, opts: PathForOptions = {}): string {
+  if (!HOOK_STATE_NAME.test(name)) throw new Error(`not a hook state name: ${name.slice(0, 40)}`);
+  return path.join(hookStateDir(rootDir, opts), name);
+}
+
+/** Write one hookStateDir file (owner-only folder, temp file then rename, no link followed). False when it cannot be written. */
+export function writeHookState(rootDir: string, name: string, data: string, opts: PathForOptions = {}): boolean {
+  try {
+    if (!machineHomeOrNull(rootDir, opts)) return false;
+    const dir = ensurePrivateDir(hookStateDir(rootDir, opts));
+    if (!HOOK_STATE_NAME.test(name)) return false;
+    atomicWrite(dir, name, data, { mode: 0o600 });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/** Read one hookStateDir file; null when it is absent, a link, or there is no machine home. */
+export function readHookState(rootDir: string, name: string, opts: PathForOptions = {}): string | null {
+  try {
+    if (!machineHomeOrNull(rootDir, opts)) return null;
+    const file = hookStateFile(rootDir, name, opts);
+    if (!fs.lstatSync(file).isFile()) return null;
+    return fs.readFileSync(file, 'utf8');
+  } catch {
+    return null;
+  }
+}
+
+/** Where the note pointer of `rootDir` is kept (`<machine home>/notes-at`), or null with no machine home. */
+export function notePointerPath(rootDir: string, opts: PathForOptions = {}): string | null {
+  const home = machineHomeOrNull(rootDir, opts);
+  return home ? path.join(home, 'notes-at') : null;
+}
+
+/** Store the note pointer (the version word, the note index folder, the delivery log). False when it cannot be stored. */
+export function writeNotePointer(rootDir: string, firstLine: string, noteDir: string, deliveries: string, opts: PathForOptions = {}): boolean {
+  const home = machineHomeOrNull(rootDir, opts);
+  if (!home) return false;
+  const slashes = (p: string): string => p.split(path.sep).join('/');
+  ensurePrivateDir(home);
+  atomicWrite(home, 'notes-at', `${firstLine}\n${slashes(noteDir)}\n${slashes(deliveries)}\n`, { mode: 0o600 });
+  return true;
+}
+
+// --- The lookup file the shell hooks read (one derivation, here and in paradigm-resolve.sh) ---
+
+/** The fixed name of the lookup file. No folder of a root is filed under this name (stateLookupSegments). */
+export const STATE_LOOKUP_NAME = '.paradigm-state';
+export const STATE_LOOKUP_FIRST_LINE = 'paradigm-state 2';
+
+/**
+ * A root (forward slashes, absolute) as the folders below `state-at`: `/a/b`
+ * is `a/b`, `C:/a` is `C/a`. The ONE escape: a segment that begins with
+ * STATE_LOOKUP_NAME gets `_` appended, so it can never equal the lookup
+ * file's name and two different roots never share a folder. Null for a root
+ * that cannot be keyed (relative, or holding an empty, `.` or `..` segment).
+ */
+export function stateLookupSegments(root: string): string[] | null {
+  let rest: string;
+  if (/^[A-Za-z]:\//.test(root)) rest = `${root[0]}${root.slice(2)}`;
+  else if (root.startsWith('/')) rest = root.slice(1);
+  else return null;
+  rest = rest.replace(/\/$/, '');
+  const parts = rest.split('/');
+  if (parts.some((p) => p === '' || p === '.' || p === '..' || p.includes('\0') || p.includes('\\'))) return null;
+  return parts.map((p) => (p.startsWith(STATE_LOOKUP_NAME) ? `${p}_` : p));
+}
+
+/** The lookup file of `root` (as a hook knows it: forward slashes) under `base` (`$PARADIGM_LEARNING_HOME`, else `$HOME/.paradigm`), or null. */
+export function stateLookupFile(base: string, root: string): string | null {
+  const segs = stateLookupSegments(root.split(path.sep).join('/'));
+  return segs ? path.join(base, 'state-at', ...segs, STATE_LOOKUP_NAME) : null;
+}
+
+/** The lookup file's content for `root`: what `_pm_state_dir` writes after asking `paradigm internal state-dir`. */
+export function stateLookupContent(root: string, sessionsDir: string, realRoot: string): string {
+  const slashes = (p: string): string => p.split(path.sep).join('/');
+  return `${STATE_LOOKUP_FIRST_LINE}\nroot ${slashes(root).replace(/\/$/, '')}\n${slashes(sessionsDir)}\nreal ${slashes(realRoot)}\n`;
+}
+
+/** The base folder the lookup files live under for this process: `$PARADIGM_LEARNING_HOME`, else `<home>/.paradigm`. */
+export function stateLookupBase(opts: PathForOptions = {}): string {
+  return opts.learningHome ?? process.env.PARADIGM_LEARNING_HOME ?? path.join(safeHomeDir(opts), '.paradigm');
+}
+
+// --- Pre-9.0 names ---
+
+/** Split a pre-9.0 session file name `<session>.<rest>`: `moved` is true for every name of a real session id (all of them left the workspace). */
 export function legacySessionName(legacyName: string): { session: string; rest: string; moved: boolean } {
   const dot = legacyName.indexOf('.');
   const session = dot > 0 ? legacyName.slice(0, dot) : '';
   const rest = dot > 0 ? legacyName.slice(dot + 1) : '';
-  return { session, rest, moved: session !== '' && ID.test(session) && MOVED.test(rest) };
+  return { session, rest, moved: session !== '' && ID.test(session) && rest !== '' };
 }
 
+/**
+ * Where a file that used to be `.paradigm/.sessions/<name>` is now. A
+ * `<session>.<rest>` name is `<rest>` in the session's machine-home folder
+ * (`<session>.<agent id>.<kind>` is `<agent id>.<kind>` there); a name with
+ * no session (`relay-status`, `learn-paths`, ...) is in hookStateDir. Nothing
+ * stays in the workspace. The tests address session files through it.
+ */
 export function sessionFileByLegacyName(rootDir: string, legacyName: string, opts: PathForOptions = {}): string {
-  const dot = legacyName.indexOf('.');
-  const sid = dot > 0 ? legacyName.slice(0, dot) : '';
-  const rest = dot > 0 ? legacyName.slice(dot + 1) : '';
-  if (sid && ID.test(sid) && MOVED.test(rest)) return sessionStateFile(path.resolve(rootDir), sid, rest, opts);
-  return path.join(path.resolve(rootDir), '.paradigm', '.sessions', legacyName);
+  const { session, rest, moved } = legacySessionName(legacyName);
+  if (moved) return sessionStateFile(path.resolve(rootDir), session, rest, opts);
+  return hookStateFile(rootDir, legacyName.replace(/^\./, ''), opts);
 }

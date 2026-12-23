@@ -30,7 +30,8 @@ import { log } from '../utils/mcp-logger.js';
 import { rebuildImportEdges } from '../utils/import-edges-store.js';
 import { rebuildWorkMap } from '../utils/work-map-store.js';
 import type { MapStats } from '@a-company/premise-core';
-import { compileBriefIndex, type BriefIndexBuild } from '../utils/brief-index.js';
+import { briefIndexDir, compileBriefIndex, removeLegacyBriefDir, type BriefIndexBuild } from '../utils/brief-index.js';
+import { sweepStaleTemps } from '../utils/safe-write.js';
 import { atomicWrite, safeMkdir, unsafeReason } from '../utils/safe-write.js';
 import { compileNoteIndex, type NoteIndexBuild } from '../utils/note-index.js';
 import { runUpkeepPass } from '../utils/upkeep.js';
@@ -400,7 +401,18 @@ export async function rebuildStaticFiles(
       { rootDir, index: ctx?.index ?? buildSymbolIndex(aggregation), aggregation },
       importEdgeFiles ? { files: importEdgeFiles } : {},
     );
-    if (!briefIndexStats.refused) filesWritten.push('.paradigm/.brief/index');
+    if (!briefIndexStats.refused) filesWritten.push('(machine home) brief/index');
+    // Temp files an interrupted write left behind (`<name>.<pid>.<8 hex>.tmp`), older than a day: in .paradigm and in the index.
+    try {
+      const swept = sweepStaleTemps(rootDir, '.paradigm') + sweepStaleTemps(briefIndexDir(rootDir), 'f');
+      if (swept > 0) log.component('#reindex').info('Temp files of interrupted writes were removed', { count: swept });
+    } catch { /* nothing to sweep */ }
+    // Where the index was before it left the workspace: nothing reads it. A real folder inside the root is removed; a link is left and said.
+    const legacy = removeLegacyBriefDir(rootDir);
+    if (legacy === 'link-left') {
+      briefIndexStats.legacy = 'link-left';
+      log.component('#reindex').warn('.paradigm/.brief is a symbolic link: it was left where it is. Nothing reads it; remove it by hand');
+    } else if (legacy === 'removed') briefIndexStats.legacy = 'removed';
   } catch (e) {
     log.component('#reindex').warn('The brief index could not be compiled; the Read hook stays silent', {
       error: (e as Error)?.message ?? String(e),

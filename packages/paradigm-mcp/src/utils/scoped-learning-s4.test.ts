@@ -6,6 +6,7 @@
 import { describe, it, expect, beforeEach, afterEach, afterAll, vi } from 'vitest';
 import * as fs from 'fs';
 import * as path from 'path';
+import { hookStateDir, hookStateFile } from './session-state.js';
 import * as os from 'os';
 
 const shared = vi.hoisted(() => {
@@ -60,8 +61,8 @@ describe('doctor census per home', () => {
     writeJsonl(events('verdicts.jsonl'), [{ nominationId: 'a' }, { nominationId: 'b' }, { nominationId: 'c', author: 'x' }]);
     appendLearningRows('verdicts', root, [{ nominationId: 'd' }, { nominationId: 'e' }]);
     appendLearningRows('team-funnel', root, [{ event: 'x' }]);
-    fs.mkdirSync(path.join(root, '.paradigm', '.sessions'), { recursive: true });
-    fs.writeFileSync(path.join(root, '.paradigm', '.sessions', 'learn-path-skips'), '2026-10-28T00:00:00Z\tteam-funnel\n2026-10-28T00:00:01Z\tteam-funnel\n');
+    fs.mkdirSync(hookStateDir(root), { recursive: true });
+    fs.writeFileSync(hookStateFile(root, 'learn-path-skips'), '2026-10-28T00:00:00Z\tteam-funnel\n2026-10-28T00:00:01Z\tteam-funnel\n');
 
     const census = learningCensus(root);
     const verdicts = census.find(r => r.artifact === 'verdicts')!;

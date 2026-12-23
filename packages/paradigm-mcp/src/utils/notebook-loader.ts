@@ -15,6 +15,7 @@
 
 import * as fs from 'fs';
 import * as path from 'path';
+import { writeStateFile } from './safe-write.js';
 import * as os from 'os';
 import * as crypto from 'crypto';
 import * as yaml from 'js-yaml';
@@ -585,7 +586,8 @@ export function addNotebookEntry(
     sortKeys: false,
   });
 
-  fs.writeFileSync(filePath, content, 'utf-8');
+  // A repo notebook or the user home: never through a symbolic link (#safe-write, N2).
+  writeStateFile(filePath, content);
 
   return { entry: fullEntry, filePath };
 }

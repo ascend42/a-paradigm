@@ -1,21 +1,32 @@
 /**
- * #brief-index: the compiled brief index, `.paradigm/.brief/` (generated,
- * gitignored by its own `.gitignore`).
+ * #brief-index: the compiled brief index. It lives in the per-repo MACHINE
+ * home, `<machine home keyed by the root's real-path hash>/brief/`
+ * (#session-state: machineBriefDir), never in the repository.
+ *
+ * Why not in the repository (9.0, reviews H1, N1, N9): the Read hook prints
+ * index text into the model's context, and a start brief copies it into a
+ * prompt. While the index sat in `.paradigm/.brief/`, a clone could ship
+ * entries and an agent could write them; a nonce in the header authenticated
+ * the header and nothing below it. Outside the workspace there is nothing to
+ * authenticate: an index found in the machine home at the folder of this real
+ * root, whose header names this real root, was built by this machine. NOTHING
+ * under `<root>/.paradigm/.brief/` is read; removeLegacyBriefDir (called by
+ * reindex) removes that folder when it is a real folder inside the root, and
+ * leaves and reports a link.
  *
  * The Read hook fires on every Read, so it starts no process to find a
  * file's brief. `paradigm reindex` (and the MCP reindex) render every source
  * file's brief once and store the finished hook line here; the hook looks one
  * up by path.
  *
- * Layout:
+ * Layout (the folder is made 0700):
  *   index             the header, written LAST. Line 1 `paradigm-brief-index 1`,
- *                     line 2 `root <physical root, forward slashes>`, line 3
- *                     `nonce <32 hex>` (the one #brief-trust keeps for this
- *                     root in the machine state folder; the hooks deliver only
- *                     when the two are equal), then `built`, `entries`, `from`,
- *                     `description` lines. Its
- *                     mtime is set to the moment the build STARTED, so a
- *                     shell `[ file -nt index ]` means "changed since the scan".
+ *                     line 2 `root <physical root, forward slashes>`, then
+ *                     `built`, `entries`, `from`, `description` lines. A
+ *                     reader uses the index only when line 2 is the real path
+ *                     of the root it asked for. Its mtime is set to the moment
+ *                     the build STARTED, so a shell `[ file -nt index ]` means
+ *                     "changed since the scan".
  *   f/<path>.b        one entry per source file that has something to say,
  *                     at the file's own root-relative path. Line 1 is the
  *                     meta line (`brief-entry 1 kind=… chars=N …`, fixed words
@@ -26,7 +37,6 @@
  *                     brief turns into checklist items. Read by node only:
  *                     the hook reads two lines.
  *   symbols.tsv       `<#component>\t<file>` for the start brief, read by node only.
- *   .gitignore        `*`
  *
  * Why a mirror of the tree and not one line-oriented file: the lookup is one
  * `[ -f ]` test and two `read` builtins, with no grep, no hash and no JSON
@@ -52,14 +62,15 @@
  * hook refuses an entry whose body has one: a hand-made entry cannot close
  * the string and add a field (a permission decision) to the hook object.
  *
- * The folder is inside the repository, so a clone can bring anything in its
- * place. Before a build writes or removes anything it checks `.paradigm`,
- * `.paradigm/.brief` and `.paradigm/.brief/f`: a symbolic link at any of
- * them, or one that resolves outside the real root, refuses the whole build
- * (`refused` in the result; nothing written, nothing removed). Every write
- * goes through #safe-write, which refuses a link at any path segment; the
- * list of stale entries is regular files ending `.b` found without following
- * a link, and only files on that list are removed.
+ * Kept from the in-repository design, as depth: a build is refused when
+ * `.paradigm` is a symbolic link (the project is not the folder it says it
+ * is) or the index folder or its `f` is one; every write goes through
+ * #safe-write; a symbolic link found below `f/` is unlinked (the link itself,
+ * never what it points at) and readers refuse an entry that is a link or has
+ * one on its path; the list of stale entries is regular files ending `.b`
+ * found without following a link, and only files on that list are removed; an
+ * entry whose write fails is removed, so an older text never outlives the
+ * scan that replaced it (N1b).
  */
 
 import * as fs from 'fs';
@@ -70,11 +81,12 @@ import { isTestPath } from './test-path.js';
 import { buildBrief, briefMetaLine, type BriefItemData, type LedgerPushMeta } from './brief.js';
 import type { LedgerSliceContext } from './ledger-slice.js';
 import { log } from './mcp-logger.js';
-import { atomicWrite, linkOnPath, listRegularFiles, safeMkdir, safeRemoveFile, unsafeReason } from './safe-write.js';
-import { ensureBriefNonce, physicalRoot } from './brief-trust.js';
+import { atomicWrite, isInside, linkOnPath, listRegularFiles, safeMkdir, safeRemoveFile } from './safe-write.js';
+import { ensurePrivateDir, machineBriefDir, machineHomeOrNull, physicalRoot } from './session-state.js';
 import type { PathForOptions } from './learning-stores.js';
 
-export const BRIEF_INDEX_DIR = '.paradigm/.brief';
+/** Where the index was before 9.0's second review, root-relative. Never read; removeLegacyBriefDir removes it. */
+export const LEGACY_BRIEF_INDEX_DIR = '.paradigm/.brief';
 export const BRIEF_INDEX_VERSION = 1;
 export const BRIEF_INDEX_FIRST_LINE = `paradigm-brief-index ${BRIEF_INDEX_VERSION}`;
 /** Entries beyond this are left out, files with traps or checks kept first. */
@@ -128,12 +140,13 @@ function extOf(rel: string): string {
   return dot > 0 ? base.slice(dot + 1).toLowerCase() : '';
 }
 
-export function briefIndexDir(rootDir: string): string {
-  return path.join(path.resolve(rootDir), ...BRIEF_INDEX_DIR.split('/'));
+/** The index folder of `rootDir`, in the machine home. Throws when there is no machine home outside the project. */
+export function briefIndexDir(rootDir: string, opts: PathForOptions = {}): string {
+  return machineBriefDir(rootDir, opts);
 }
 
-function entryPath(rootDir: string, rel: string): string {
-  return path.join(briefIndexDir(rootDir), 'f', ...`${rel}${ENTRY_SUFFIX}`.split('/'));
+function entryPath(rootDir: string, rel: string, opts: PathForOptions = {}): string {
+  return path.join(briefIndexDir(rootDir, opts), 'f', ...`${rel}${ENTRY_SUFFIX}`.split('/'));
 }
 
 /** The hook JSON for a text, with no literal `"` or `\` inside the string (see the file comment). */
@@ -165,6 +178,8 @@ export interface BriefIndexBuild {
    * in words a doctor row can show ("brief index refused: <why>").
    */
   refused?: string;
+  /** What reindex did with a `.paradigm/.brief` left in the repository: removed, or a link it left alone. */
+  legacy?: 'removed' | 'link-left';
 }
 
 export interface CompileBriefIndexOptions extends PathForOptions {
@@ -176,26 +191,84 @@ export interface CompileBriefIndexOptions extends PathForOptions {
   now?: Date;
 }
 
-/** The three folders a build writes under, root-relative. */
-const GUARDED_DIRS = ['.paradigm', BRIEF_INDEX_DIR, `${BRIEF_INDEX_DIR}/f`] as const;
-
 /**
  * Why the brief index of `rootDir` may not be built, or null when it may:
- * `.paradigm`, `.paradigm/.brief` or `.paradigm/.brief/f` is a symbolic link,
- * is something other than a folder, or resolves outside the real root.
+ * `.paradigm` is a symbolic link or not a folder (the project is not the
+ * folder it says it is), there is no machine home outside the project, or the
+ * index folder or its `f` is a symbolic link or something other than a folder.
  */
-export function briefIndexRefusal(rootDir: string): string | null {
+export function briefIndexRefusal(rootDir: string, opts: PathForOptions = {}): string | null {
   const root = path.resolve(rootDir);
-  for (const rel of GUARDED_DIRS) {
-    const why = unsafeReason(root, rel);
-    if (why) return why;
+  try {
+    const st = fs.lstatSync(path.join(root, '.paradigm'));
+    if (st.isSymbolicLink()) return '.paradigm is a symbolic link';
+    if (!st.isDirectory()) return '.paradigm is not a folder';
+  } catch {
+    // not there yet: nothing of the project's can be a link
+  }
+  const home = machineHomeOrNull(root, opts);
+  if (!home) return 'there is no machine home outside the project (no home directory, or a learning home configured inside the project)';
+  const dir = path.join(home, 'brief');
+  for (const [p, what] of [[dir, 'the index folder'], [path.join(dir, 'f'), 'the index folder f']] as const) {
     try {
-      if (!fs.lstatSync(path.join(root, ...rel.split('/'))).isDirectory()) return `${rel} is not a folder`;
+      const st = fs.lstatSync(p);
+      if (st.isSymbolicLink()) return `${what} in the machine home is a symbolic link`;
+      if (!st.isDirectory()) return `${what} in the machine home is not a folder`;
     } catch {
-      // not there yet: made below, through the same checks
+      // not there yet: made by the build
     }
   }
   return null;
+}
+
+/**
+ * Unlink every symbolic link below `<dir>/<rel>` (the link itself; nothing is
+ * followed and nothing it points at is touched). Returns how many.
+ */
+function unlinkLinksBelow(dir: string, rel: string, max = 200_000): number {
+  let n = 0;
+  let seen = 0;
+  const walk = (d: string): void => {
+    let names: fs.Dirent[];
+    try { names = fs.readdirSync(d, { withFileTypes: true }); } catch { return; }
+    for (const e of names) {
+      if (++seen > max) return;
+      const p = path.join(d, e.name);
+      if (e.isSymbolicLink()) {
+        try { fs.unlinkSync(p); n++; } catch { /* left: readers refuse it */ }
+      } else if (e.isDirectory()) walk(p);
+    }
+  };
+  walk(path.join(dir, ...rel.split('/')));
+  return n;
+}
+
+export type LegacyBriefDir = 'absent' | 'removed' | 'link-left' | 'left';
+
+/**
+ * Remove `<root>/.paradigm/.brief`, where the index was before it moved to
+ * the machine home. Removed only when it is a real directory whose real path
+ * is inside the real root and `.paradigm` is not a link; a symbolic link (at
+ * `.paradigm` or at `.brief`) is left where it is and reported. The removal
+ * unlinks links inside the folder and follows none.
+ */
+export function removeLegacyBriefDir(rootDir: string): LegacyBriefDir {
+  const root = path.resolve(rootDir);
+  const dir = path.join(root, ...LEGACY_BRIEF_INDEX_DIR.split('/'));
+  try {
+    let st: fs.Stats;
+    try { st = fs.lstatSync(dir); } catch { return 'absent'; }
+    if (st.isSymbolicLink() || fs.lstatSync(path.join(root, '.paradigm')).isSymbolicLink()) return 'link-left';
+    if (!st.isDirectory()) return 'left';
+    const realRoot = fs.realpathSync(root);
+    const realDir = fs.realpathSync(dir);
+    if (realDir === realRoot || !isInside(realDir, realRoot)) return 'left';
+    fs.rmSync(dir, { recursive: true, force: true });
+    return 'removed';
+  } catch (e) {
+    log.component('#brief-index').warn('The old in-repository brief folder could not be removed', { error: (e as Error)?.message ?? String(e) });
+    return 'left';
+  }
 }
 
 function pruneEmptyDirs(dir: string, stopAt: string): void {
@@ -218,16 +291,17 @@ export function compileBriefIndex(ctx: LedgerSliceContext, opts: CompileBriefInd
   const started = opts.now ?? new Date();
   const t0 = Date.now();
   const root = path.resolve(ctx.rootDir);
-  const dir = briefIndexDir(root);
   const description = opts.includeDescription ?? process.env.PARADIGM_BRIEF_DESCRIPTION === 'on';
   const maxEntries = Math.max(1, Math.trunc(opts.maxEntries ?? BRIEF_INDEX_MAX_ENTRIES));
 
   // Before anything is rendered, written or removed (see the file comment).
-  const refused = briefIndexRefusal(root);
+  const refused = briefIndexRefusal(root, opts);
   if (refused) {
     log.component('#brief-index').warn('The brief index was not built: nothing written, nothing removed', { why: refused });
     return { entries: 0, full: 0, none: 0, files: 0, written: 0, removed: 0, truncated: 0, description, ms: Date.now() - t0, refused };
   }
+  // The index folder, in the machine home: owner-only. Every path below is relative to it.
+  const dir = ensurePrivateDir(briefIndexDir(root, opts));
 
   const files = (opts.files ?? listProjectFiles(root).files).filter(isBriefSource);
   interface Pending { rel: string; kind: BriefKind; rank: number; content: string; owners: string[] }
@@ -266,25 +340,21 @@ export function compileBriefIndex(ctx: LedgerSliceContext, opts: CompileBriefInd
     truncated = pending.length - kept.length;
   }
 
-  const fRel = `${BRIEF_INDEX_DIR}/f`;
-  safeMkdir(root, fRel);
-  let ignored = true;
-  try {
-    fs.lstatSync(path.join(dir, '.gitignore'));
-  } catch {
-    ignored = false;
-  }
-  if (!ignored) atomicWrite(root, `${BRIEF_INDEX_DIR}/.gitignore`, '*\n');
+  const fRel = 'f';
+  safeMkdir(dir, fRel);
+  // A link below f/ is never an entry and never a folder of entries: the link itself goes.
+  const unlinked = unlinkLinksBelow(dir, fRel);
+  if (unlinked > 0) log.component('#brief-index').warn('Symbolic links were found in the brief index and unlinked', { count: unlinked });
   const fDir = path.join(dir, 'f');
   // Regular files ending `.b`, found without following a link: the only files a build may remove.
-  const stale = new Set(listRegularFiles(root, fRel, (name) => name.endsWith(ENTRY_SUFFIX)));
+  const stale = new Set(listRegularFiles(dir, fRel, (name) => name.endsWith(ENTRY_SUFFIX)));
   // Entry folders already walked from the root with no link found, so an unchanged entry costs one lstat.
   const plainDirs = new Set<string>();
   const entryIsPlain = (name: string): boolean => {
     const slash = name.lastIndexOf('/');
     const dirRel = slash < 0 ? fRel : `${fRel}/${name.slice(0, slash)}`;
     if (!plainDirs.has(dirRel)) {
-      if (linkOnPath(root, dirRel)) return false;
+      if (linkOnPath(dir, dirRel)) return false;
       plainDirs.add(dirRel);
     }
     try {
@@ -299,7 +369,7 @@ export function compileBriefIndex(ctx: LedgerSliceContext, opts: CompileBriefInd
   for (const p of kept) {
     const name = `${p.rel}${ENTRY_SUFFIX}`;
     stale.delete(name);
-    const file = entryPath(root, p.rel);
+    const file = path.join(fDir, ...name.split('/'));
     if (!entryIsPlain(name)) {
       log.component('#brief-index').warn('A brief entry was not written: a symbolic link is on its path', { file: p.rel });
       continue;
@@ -312,11 +382,13 @@ export function compileBriefIndex(ctx: LedgerSliceContext, opts: CompileBriefInd
     }
     if (!same) {
       try {
-        atomicWrite(root, `${fRel}/${name}`, p.content);
+        atomicWrite(dir, `${fRel}/${name}`, p.content);
         written++;
       } catch (e) {
         // A path that is now a folder, a name too long for the file system: no entry, the hook stays silent for it.
-        log.component('#brief-index').warn('A brief entry could not be written', { file: p.rel, error: (e as Error)?.message ?? String(e) });
+        // The entry of an earlier scan must not outlive this one (N1b): it is removed.
+        const gone = safeRemoveFile(dir, `${fRel}/${name}`);
+        log.component('#brief-index').warn('A brief entry could not be written', { file: p.rel, error: (e as Error)?.message ?? String(e), ...(gone ? { removedOlderEntry: true } : {}) });
         continue;
       }
     }
@@ -332,21 +404,18 @@ export function compileBriefIndex(ctx: LedgerSliceContext, opts: CompileBriefInd
   let removed = 0;
   for (const name of stale) {
     const file = path.join(fDir, ...name.split('/'));
-    if (!safeRemoveFile(root, `${fRel}/${name}`)) continue; // left for the next build
+    if (!safeRemoveFile(dir, `${fRel}/${name}`)) continue; // left for the next build
     removed++;
     pruneEmptyDirs(path.dirname(file), fDir);
   }
 
   const symbolLines = [...symbols.entries()].flatMap(([sym, list]) => list.map((f) => `${sym}\t${f}`));
-  atomicWrite(root, `${BRIEF_INDEX_DIR}/symbols.tsv`, symbolLines.length > 0 ? `${symbolLines.join('\n')}\n` : '');
+  atomicWrite(dir, 'symbols.tsv', symbolLines.length > 0 ? `${symbolLines.join('\n')}\n` : '');
 
-  // The nonce #brief-trust keeps for this root outside the repository. Without one the header has no nonce line and the hooks do not deliver.
-  const nonce = ensureBriefNonce(root, opts);
   const edges = loadImportEdges(root, { build: false });
   const header = [
     BRIEF_INDEX_FIRST_LINE,
     `root ${physicalRoot(root)}`,
-    ...(nonce ? [`nonce ${nonce}`] : []),
     `built ${started.toISOString()}`,
     `entries ${kept.length} full ${full} none ${kept.length - full}`,
     `from files=${files.length} purpose=${ctx.aggregation.purposeFiles.length} import-edges=${edges ? edges.generatedAt : 'absent'}`,
@@ -354,7 +423,7 @@ export function compileBriefIndex(ctx: LedgerSliceContext, opts: CompileBriefInd
     ...(truncated > 0 ? [`truncated ${truncated}`] : []),
   ];
   const headerFile = path.join(dir, 'index');
-  atomicWrite(root, `${BRIEF_INDEX_DIR}/index`, `${header.join('\n')}\n`);
+  atomicWrite(dir, 'index', `${header.join('\n')}\n`);
   try {
     fs.utimesSync(headerFile, started, started);
   } catch {
@@ -366,8 +435,6 @@ export function compileBriefIndex(ctx: LedgerSliceContext, opts: CompileBriefInd
 export interface BriefIndexHeader {
   /** The physical project root the index was built for. */
   root: string;
-  /** The header's nonce line, '' when it has none (#brief-trust). */
-  nonce: string;
   built: string;
   /** The header's mtime: the moment the build started. */
   builtMs: number;
@@ -380,18 +447,24 @@ export interface BriefIndexHeader {
   truncated: number;
 }
 
-/** The header, or null when there is no usable index. */
-export function readBriefIndexHeader(rootDir: string): BriefIndexHeader | null {
-  const file = path.join(briefIndexDir(rootDir), 'index');
+/**
+ * The header, or null when there is no usable index: none in the machine
+ * home, a header file that is a link, or a header whose root is not the real
+ * path of `rootDir` (an index built for another folder is not this one's).
+ */
+export function readBriefIndexHeader(rootDir: string, opts: PathForOptions = {}): BriefIndexHeader | null {
   try {
-    const st = fs.statSync(file);
-    const lines = fs.readFileSync(file, 'utf8').split('\n');
-    if (lines[0] !== BRIEF_INDEX_FIRST_LINE || !lines[1]?.startsWith('root ')) return null;
+    const dir = briefIndexDir(rootDir, opts);
+    const file = path.join(dir, 'index');
+    if (fs.lstatSync(dir).isSymbolicLink()) return null;
+    const st = fs.lstatSync(file);
+    if (!st.isFile()) return null;
+    const lines = fs.readFileSync(file, 'utf8').slice(0, 8192).split('\n');
+    if (lines[0] !== BRIEF_INDEX_FIRST_LINE || lines[1] !== `root ${physicalRoot(rootDir)}`) return null;
     const line = (word: string): string => lines.find((l) => l.startsWith(`${word} `))?.slice(word.length + 1) ?? '';
     const counts = /^(\d+) full (\d+) none (\d+)$/.exec(line('entries'));
     return {
       root: lines[1].slice(5),
-      nonce: /^[0-9a-f]{32}$/.test(line('nonce')) ? line('nonce') : '',
       built: line('built'),
       builtMs: st.mtimeMs,
       entries: Number(counts?.[1] ?? 0),
@@ -451,12 +524,19 @@ function readItems(line: string | undefined): BriefItemData {
 }
 
 /** One stored entry, checked the way the hook checks it. Null when absent or not in the stored shape. */
-export function readBriefEntry(rootDir: string, rel: string): BriefEntry | null {
+export function readBriefEntry(rootDir: string, rel: string, opts: PathForOptions = {}): BriefEntry | null {
   if (!isBriefPath(rel)) return null;
   try {
-    // An entry that is a symbolic link is not an entry (the hook refuses it too).
-    if (!fs.lstatSync(entryPath(rootDir, rel)).isFile()) return null;
-    const [meta, json, third] = fs.readFileSync(entryPath(rootDir, rel), 'utf8').split('\n');
+    // Only from this machine's index for this root (the header's root check).
+    if (!readBriefIndexHeader(rootDir, opts)) return null;
+    const dir = briefIndexDir(rootDir, opts);
+    const file = entryPath(rootDir, rel, opts);
+    // An entry that is a symbolic link, or has one on its path, is not an entry (the hook refuses it too).
+    if (linkOnPath(dir, `f/${rel}${ENTRY_SUFFIX}`)) return null;
+    if (!fs.lstatSync(file).isFile()) return null;
+    const [meta, json, third] = fs.readFileSync(file, 'utf8').split('\n');
+    // The hook prints no line longer than this; neither does a start brief.
+    if ((json ?? '').length > BRIEF_ENTRY_LINE_MAX) return null;
     if (!meta?.startsWith(`${ENTRY_FIRST_WORDS} kind=`) || !/^[a-z0-9=+ -]+$/.test(meta)) return null;
     if (!json?.startsWith(BRIEF_HOOK_PREFIX) || !json.endsWith(BRIEF_HOOK_SUFFIX)) return null;
     if (json.slice(BRIEF_HOOK_PREFIX.length, -BRIEF_HOOK_SUFFIX.length).includes('"')) return null;
@@ -488,10 +568,13 @@ export function briefIndexState(rootDir: string, rel?: string): BriefIndexState 
 }
 
 /** `#component` to the files of its that have a `full` entry (at most 3 each). */
-export function readBriefSymbols(rootDir: string): Map<string, string[]> {
+export function readBriefSymbols(rootDir: string, opts: PathForOptions = {}): Map<string, string[]> {
   const out = new Map<string, string[]>();
   try {
-    for (const line of fs.readFileSync(path.join(briefIndexDir(rootDir), 'symbols.tsv'), 'utf8').split('\n')) {
+    if (!readBriefIndexHeader(rootDir, opts)) return out;
+    const file = path.join(briefIndexDir(rootDir, opts), 'symbols.tsv');
+    if (!fs.lstatSync(file).isFile()) return out;
+    for (const line of fs.readFileSync(file, 'utf8').split('\n')) {
       const tab = line.indexOf('\t');
       if (tab <= 0) continue;
       const sym = line.slice(0, tab);

@@ -14,9 +14,9 @@
  * space) and agent type names.
  */
 
-import * as fs from 'fs';
 import * as path from 'path';
 import { readLearningRows, type PathForOptions } from './learning-stores.js';
+import { hookStateFile, writeHookState } from './session-state.js';
 // Types only: receipt.ts imports this module's refreshRelayStatus at run time.
 import type { AgentRunRow, FlagRow } from './receipt.js';
 import { claimsStopHold } from './receipt-claims.js';
@@ -146,9 +146,9 @@ export function relayLine(key: RelayKey): string {
   return `${key.code} ${key.target} x${key.count} (${key.agents.join(', ')})`;
 }
 
-/** Where the SessionStart hook reads the two numbers from: a session file, so it is gitignored and swept after 7 days. */
-export function relayStatusFile(rootDir: string): string {
-  return path.join(path.resolve(rootDir), '.paradigm', '.sessions', 'relay-status');
+/** Where the SessionStart hook reads the two numbers from: the machine home's hook state (#session-state), never the workspace. */
+export function relayStatusFile(rootDir: string, opts: PathForOptions = {}): string {
+  return hookStateFile(rootDir, 'relay-status', opts);
 }
 
 /**
@@ -157,9 +157,8 @@ export function relayStatusFile(rootDir: string): string {
  */
 export function refreshRelayStatus(rootDir: string, opts: RelayOptions = {}): void {
   const s = relaySummary(rootDir, opts);
-  const file = relayStatusFile(rootDir);
-  fs.mkdirSync(path.dirname(file), { recursive: true });
-  fs.writeFileSync(file, `${s.blockers7d} ${s.thresholdKeys}\n`, 'utf8');
+  // In the machine home (N2): a count a repository ships is not this machine's count, and no link in the workspace is written through.
+  writeHookState(rootDir, 'relay-status', `${s.blockers7d} ${s.thresholdKeys}\n`, opts);
 }
 
 export interface ReceiptLiveness {

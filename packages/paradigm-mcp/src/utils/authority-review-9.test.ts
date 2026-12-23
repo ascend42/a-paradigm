@@ -302,3 +302,53 @@ describe('M3 / I6: confirmed and real-case are a person\'s ruling', () => {
     expect(ruledSituations(root)('#cart', { ...CASE, source: 'real-case' } as any)).toBe(false);
   });
 });
+
+describe('N3: an id whose store already exists is not adopted by the first folder that presents it', () => {
+  it('a store written under the id, no folder registered: the folder that presents the id is keyed by its path until a person confirms; forget removes a folder', async () => {
+    const { confirmRepoId, forgetRepoIdPath, repoIdDoctorRows, repoIdSegment, repoIdStanding, resetRepoIdCache, suppliedIdSegment, unclaimedStores } = await import('./repo-id.js');
+    const lh = process.env.PARADIGM_LEARNING_HOME as string;
+    const mk = (name: string, id: string): string => {
+      const dir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), `n3-${name}-`)));
+      fs.mkdirSync(path.join(dir, '.paradigm'), { recursive: true });
+      fs.mkdirSync(path.join(dir, '.gnomon'), { recursive: true });
+      fs.writeFileSync(path.join(dir, '.gnomon', 'project.yaml'), `repoId: ${id}\n`);
+      return dir;
+    };
+    const ID = `n3-existing-${Date.now().toString(36)}`;
+    // the project's stores, written before any folder was registered (an earlier version)
+    const store = path.join(lh, 'projects', suppliedIdSegment(ID), 'lore', 'entries');
+    fs.mkdirSync(store, { recursive: true });
+    fs.writeFileSync(path.join(store, 'L-1.lore'), 'id: L-1\nsummary: private\n');
+    const clone = mk('clone', ID);
+    const owner = mk('owner', ID);
+    try {
+      resetRepoIdCache();
+      // a clone naming that id is opened first: it does not take the stores
+      const s = repoIdStanding(clone);
+      expect(s).toMatchObject({ state: 'unconfirmed', storeExists: true, otherPaths: [] });
+      expect(repoIdSegment(clone)).toMatch(/^h-[0-9a-f]{16}$/);
+      expect(repoIdSegment(owner)).toMatch(/^h-[0-9a-f]{16}$/);
+      expect(unclaimedStores()).toContain(suppliedIdSegment(ID));
+      expect(repoIdDoctorRows(clone).map((r) => r.name)).toEqual(['repo id', 'repo id stores']);
+      // the person confirms the folder the stores belong to: it reads them, the clone still does not
+      expect(confirmRepoId(owner)).toBe(true);
+      resetRepoIdCache();
+      expect(repoIdSegment(owner)).toBe(suppliedIdSegment(ID));
+      expect(repoIdStanding(clone)).toMatchObject({ state: 'unconfirmed', otherPaths: [owner] });
+      expect(unclaimedStores()).not.toContain(suppliedIdSegment(ID));
+      // forget: the folder is keyed by its own path again
+      expect(forgetRepoIdPath(owner)).toEqual([ID]);
+      resetRepoIdCache();
+      expect(repoIdSegment(owner)).toMatch(/^h-[0-9a-f]{16}$/);
+      expect(forgetRepoIdPath(owner)).toEqual([]);
+      // an id with no store yet is still registered to the first folder that presents it
+      const fresh = mk('fresh', `${ID}-new`);
+      resetRepoIdCache();
+      expect(repoIdStanding(fresh).state).toBe('registered');
+      fs.rmSync(fresh, { recursive: true, force: true });
+    } finally {
+      fs.rmSync(clone, { recursive: true, force: true });
+      fs.rmSync(owner, { recursive: true, force: true });
+    }
+  });
+});

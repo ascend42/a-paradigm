@@ -9,6 +9,31 @@ import chalk from 'chalk';
  */
 
 /** Print a line to stdout */
+/**
+ * Text that came from a file (a note, a scenario, a .purpose value, a path, a
+ * registry row) as it may be shown at a terminal before a person rules on it:
+ * every terminal control and escape character removed (C0 except tab and line
+ * break, DEL, C1, and the Unicode marks that reorder or hide text), so what a
+ * person reads is what is there (N12: an escape sequence in a note could
+ * repaint the screen above a y/n question). The ONE function for it:
+ * `paradigm classroom rule`, `upkeep`, `situation confirm`, `repo-id` and
+ * `teach` print file text through it.
+ */
+export function termSafe(text: unknown): string {
+  // eslint-disable-next-line no-control-regex
+  return String(text ?? '').replace(/[\u0000-\u0008\u000b-\u001f\u007f-\u009f\u200b-\u200f\u2028-\u202e\u2060-\u2069\ufeff]/g, '');
+}
+
+/** termSafe, on one line (white space runs become one space), at most `max` characters. */
+export function termLine(text: unknown, max = 400): string {
+  return termSafe(text).replace(/\s+/g, ' ').trim().slice(0, max);
+}
+
+/** Print file text: `out` through termSafe. */
+export function outSafe(message: string) {
+  out(termSafe(message));
+}
+
 export function out(message: string) {
   process.stdout.write(message + '\n');
 }

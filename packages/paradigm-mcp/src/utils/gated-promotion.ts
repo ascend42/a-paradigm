@@ -37,6 +37,7 @@ import { deriveLessonEvidence, evidenceStrength, ledgerEvidenceResolver } from '
 import { log } from './mcp-logger.js';
 import { NoteWriteError, writeNote, type WriteNoteEnv } from './note-triggers.js';
 import { hasExternalOrigin, isExternalEntry, normalizeConcept } from './notebook-rank.js';
+import { writeStateFile } from './safe-write.js';
 
 /**
  * Provenance of a notebook entry promoted from a journal entry. A promoted
@@ -106,9 +107,9 @@ function markJournalPromoted(agentId: string, journalId: string, notebookId: str
             // Field didn't exist — append it
             const lines = content.trimEnd().split('\n');
             lines.push(`promoted_to_notebook: "${notebookId}"`);
-            fs.writeFileSync(filePath, lines.join('\n') + '\n', 'utf8');
+            writeStateFile(filePath, lines.join('\n') + '\n');
           } else {
-            fs.writeFileSync(filePath, updated, 'utf8');
+            writeStateFile(filePath, updated);
           }
           break;
         }

@@ -14,8 +14,8 @@
 # with no receipt credits nothing (`reason: open-blocker`): only a worked,
 # receipted delegation writes the marker then.
 #   - foreground: the SubagentStop hook (paradigm-subagent-stop.sh) has already
-#     ingested the reply and left <session>.<agent_id>.receipt in
-#     .paradigm/.sessions; this hook reads it. `parsed` with no blocker credits.
+#     ingested the reply and left <agent_id>.receipt in the session's
+#     machine-home folder; this hook reads it. `parsed` with no blocker credits.
 #   - no such file (a host that delivers no SubagentStop, or that hook is not
 #     installed): the reply in tool_response is handed to
 #     `paradigm internal receipt-ingest --event post-agent` here. Still no
@@ -25,7 +25,7 @@
 #     here; a <session>.<agent_id>.async mark tells the ingest to write the
 #     credited row when the agent stops.
 # The credit is the orchestration gate's marker (TD-2026-10-28-956):
-#   - with a session id: <root>/.paradigm/.sessions/<session_id>.orchestrated,
+#   - with a session id: `orchestrated` in the session's machine-home folder,
 #     which lasts for that session only;
 #   - without one: <root>/.paradigm/.orchestrated (the JSON payload shape of
 #     creditDelegation in packages/paradigm-mcp/src/utils/receipt.ts,

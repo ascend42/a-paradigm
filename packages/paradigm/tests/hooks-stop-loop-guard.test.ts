@@ -17,7 +17,7 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import { spawnSync } from 'child_process';
-import { learnPathStubLines, childHome, SHELL_TEST_TIMEOUT } from '../src/test-shell-utils.js';
+import { learnPathStubLines, childHome, recordStateDir, stubLegacyFile, SHELL_TEST_TIMEOUT } from '../src/test-shell-utils.js';
 
 // Each test starts the real Stop hook two to four times (about a second each when the suite runs in parallel):
 // the shell-test timeout the other hook suites use, not vitest's 5 s default.
@@ -58,6 +58,8 @@ exit 0
   );
   fs.chmodSync(path.join(bin, 'paradigm'), 0o755);
   fs.mkdirSync(path.join(root, '.paradigm', 'events'), { recursive: true });
+  // where SessionStart would have recorded this project's state: the folder the stub CLI answers with
+  recordStateDir(childHome(root), root, path.join(bin, 'state'));
   const git = (...args: string[]) =>
     spawnSync('git', ['-c', 'user.email=t@t', '-c', 'user.name=t', ...args], { cwd: root, encoding: 'utf8' });
   fs.writeFileSync(path.join(root, 'README.md'), 'a\n');
@@ -293,9 +295,9 @@ describe('Cursor stop hook loop guard', () => {
 
 describe('the Claude Code Stop hook reads no verdict state from the workspace', () => {
   // a session is judged on the files its own Write/Edit ledger lists
-  const withSid = (fx: Fixture, sid: string, active: boolean) => {
-    fs.mkdirSync(path.join(fx.root, '.paradigm', '.sessions'), { recursive: true });
-    fs.writeFileSync(path.join(fx.root, '.paradigm', '.sessions', `${sid}.touched`), 'README.md\n');
+  const withSid = (fx: Fixture, sid: string, active: boolean, ledger = true) => {
+    // the ledger is in the session's machine-home folder (#session-state)
+    if (ledger) fs.writeFileSync(stubLegacyFile(path.join(fx.bin, 'state'), `${sid}.touched`), 'README.md\n');
     return runStop(fx, { cwd: fx.root, hook_event_name: 'Stop', stop_hook_active: active, session_id: sid });
   };
 
@@ -318,17 +320,19 @@ describe('the Claude Code Stop hook reads no verdict state from the workspace', 
     expect(again.status, again.stderr).toBe(0);
     expect(again.stderr).toContain('already reported this session');
   });
-
-  it('with no machine home known nothing is remembered: a block, then its continuation ends the turn, and the next turn blocks again', () => {
+  it('with no machine home known the hook holds nothing and says why: no ledger to judge by, nowhere to remember a block', () => {
     const fx = fixture();
     fx.setReasons(['purpose missing for src/a']);
-    // a CLI that cannot say where the state is
+    // no lookup file, and a CLI that cannot say where the state is
+    fs.rmSync(path.join(childHome(fx.root), '.paradigm'), { recursive: true, force: true });
     fs.writeFileSync(path.join(fx.bin, 'paradigm'), fs.readFileSync(path.join(fx.bin, 'paradigm'), 'utf8').replace('"$2" = state-dir', '"$2" = state-dir-unknown'));
-    expect(withSid(fx, 'sc', false).status).toBe(2);
-    const cont = withSid(fx, 'sc', true);
-    expect(cont.status, cont.stderr).toBe(0);
-    expect(cont.stderr).toContain('unresolved after a fix attempt');
-    expect(withSid(fx, 'sc', false).status).toBe(2);
+    // a ledger in the workspace is not a ledger
+    fs.mkdirSync(path.join(fx.root, '.paradigm', '.sessions'), { recursive: true });
+    fs.writeFileSync(path.join(fx.root, '.paradigm', '.sessions', 'sc.touched'), 'README.md\n');
+    const r = withSid(fx, 'sc', false, false);
+    expect(r.status, r.stderr).toBe(0);
+    expect(r.stderr).toContain('no machine state folder could be resolved');
+    expect(r.stderr).not.toContain('Paradigm compliance check failed');
     expect(fs.existsSync(path.join(fx.root, '.paradigm', '.sessions', 'sc.stop-fp'))).toBe(false);
     expect(fs.existsSync(path.join(fx.root, OLD_MARKER))).toBe(false);
   });

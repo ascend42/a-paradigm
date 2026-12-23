@@ -47,7 +47,7 @@ import { reduceNoteUse } from './note-use.js';
 import type { AgentRunRow, FlagRow, NoteUseRow } from './receipt.js';
 import { collapseFlags, RELAY_WINDOW_DAYS } from './relay.js';
 import { createTask } from './task-loader.js';
-import { atomicWrite } from './safe-write.js';
+import { hookStateFile, writeHookState } from './session-state.js';
 
 export const RETIRE_AFTER_QUIET_DAYS = 60;
 
@@ -288,19 +288,15 @@ export function proposeProbeRevision(
   return proposal;
 }
 
-/** Where the SessionStart hook reads the open count from: a session file, gitignored and swept after 7 days. One line of digits. */
-export function upkeepStatusFile(rootDir: string): string {
-  return path.join(path.resolve(rootDir), '.paradigm', '.sessions', 'upkeep-status');
+/** Where the SessionStart hook reads the open count from: the machine home's hook state (#session-state), never the workspace. One line of digits. */
+export function upkeepStatusFile(rootDir: string, opts: PathForOptions = {}): string {
+  return hookStateFile(rootDir, 'upkeep-status', opts);
 }
 
 export function refreshUpkeepStatus(rootDir: string, opts: PathForOptions = {}): number {
   const n = openProposals(rootDir, opts).length;
-  try {
-    // Written by reindex in whatever folder was opened: never through a symbolic link (#safe-write).
-    atomicWrite(path.resolve(rootDir), '.paradigm/.sessions/upkeep-status', `${n}\n`);
-  } catch {
-    // the hook then says nothing
-  }
+  // In the machine home: a count a repository ships is not this machine's count. Not written: the hook says nothing.
+  writeHookState(rootDir, 'upkeep-status', `${n}\n`, opts);
   return n;
 }
 
@@ -344,7 +340,7 @@ export function upkeepDoctorRows(rootDir: string, opts: PathForOptions = {}): Up
  */
 export function proposeNoteStanding(
   rootDir: string,
-  asked: { agent: string; note: string; scope: 'global' | 'project'; trigger: string[] },
+  asked: { agent: string; note: string; scope: 'global' | 'project'; trigger: string[]; /** Where the request came from: the MCP add tool (default) or the CLI's `paradigm notebook add` / `notebook trigger` away from a terminal. */ from?: StandingOrigin },
   opts: UpkeepOptions = {},
 ): UpkeepProposal {
   const root = path.resolve(rootDir);
@@ -353,7 +349,7 @@ export function proposeNoteStanding(
   const proposal: UpkeepProposal = {
     type: 'proposal', id: idOf(key, created), key, kind: 'new-note', created, evidence_at: created,
     agent: asked.agent, note: asked.note, note_home: 'repo',
-    evidence: { from: 'mcp-add', proposed_scope: asked.scope, proposed_trigger: asked.trigger.length },
+    evidence: { from: asked.from ?? 'mcp-add', proposed_scope: asked.scope, proposed_trigger: asked.trigger.length },
     ...(asked.trigger.length > 0 ? { prefill: asked.trigger.slice(0, 12) } : {}),
   };
   appendLearningRows('upkeep-queue', root, [proposal], opts);
@@ -361,9 +357,13 @@ export function proposeNoteStanding(
   return proposal;
 }
 
-/** True for a `new-note` proposal that came from the MCP add tool (proposeNoteStanding), not from a recurring flag. */
+/** The origins proposeNoteStanding records in `evidence.from`. */
+export const STANDING_ORIGINS = ['mcp-add', 'cli-add', 'cli-trigger'] as const;
+export type StandingOrigin = (typeof STANDING_ORIGINS)[number];
+
+/** True for a `new-note` proposal that asks for a note's standing (proposeNoteStanding: the MCP add tool, or the CLI away from a terminal), not one from a recurring flag. */
 export function isStandingProposal(p: UpkeepProposal): boolean {
-  return p.kind === 'new-note' && typeof p.note === 'string' && p.evidence?.from === 'mcp-add';
+  return p.kind === 'new-note' && typeof p.note === 'string' && (STANDING_ORIGINS as readonly unknown[]).includes(p.evidence?.from);
 }
 
 /**

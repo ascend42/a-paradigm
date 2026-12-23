@@ -336,7 +336,7 @@ const purposeAddFlowTool: Tool = {
         type: 'array',
         items: { type: 'object' },
         description:
-          'Concrete cases, each { id (kebab-case), when (plain words, at most 240 chars), expect: [{ medium: program|record|file|rendered|message|document|access, text }] (1 to 4), source?: assumed|real-case|confirmed, ref? }. Write assumed unless ref names the real record (real-case) or quotes the person (confirmed); either without ref is refused. [] removes.',
+          'Concrete cases, each { id (kebab-case), when (plain words, at most 240 chars), expect: [{ medium: program|record|file|rendered|message|document|access, text }] (1 to 4), source?: assumed }. This tool writes assumed only: confirmed and real-case are a person\'s ruling (`paradigm situation confirm`, at a terminal) and are refused here on a new or changed case. A case passed back with the same when and expect keeps the source it has. [] removes.',
       },
       ways_in: {
         type: 'array',

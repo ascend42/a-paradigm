@@ -26,7 +26,7 @@ import { machineHomeByPath, readLearningRows, resetLearningStoreCaches } from '.
 import { countAgentToolCalls, ingestReceipt, parseReceipt, type IngestInput } from './receipt.js';
 import { checkClaims, claimsFailedFile, claimsWaivedFile, readFailedClaims, waiveFailedClaims, type RunItems } from './receipt-claims.js';
 import { pathIdSegment } from './repo-id.js';
-import { legacySessionName, sessionFileByLegacyName, sessionStateDir, sessionStateFile, sessionStateRoot, sweepSessionState } from './session-state.js';
+import { hookStateFile, legacySessionName, sessionFileByLegacyName, sessionStateDir, sessionStateFile, sessionStateRoot, sweepSessionState } from './session-state.js';
 
 let root: string;
 const SID = 'sess-review';
@@ -104,8 +104,14 @@ describe('H5: the state that judges agents is outside the workspace', () => {
     for (const n of ['pending', 'claims-failed', 'claims-held', 'orchestrated', 'blockers', 'start-briefed', 'start-bound', `${RUN}.items`, 'ag1.async', 'ag1.receipt', `start.${RUN}.block`, 'stop-fp']) {
       expect(sessionFileByLegacyName(root, `${SID}.${n}`), n).toBe(sessionStateFile(root, SID, n));
     }
-    for (const n of ['brief-ok', 'touched', 'ag1.briefs', 'bc.src%a.ts', 'started']) {
-      expect(sessionFileByLegacyName(root, `${SID}.${n}`), n).toBe(path.join(root, '.paradigm', '.sessions', `${SID}.${n}`));
+    // every session name left the workspace (N2, N5): the edit ledger, the start marker, the run logs and claims
+    for (const n of ['touched', 'ag1.briefs', 'bc.src%a.ts', 'started', 'ag1.ledger-pushed', 'team-reminded']) {
+      expect(sessionFileByLegacyName(root, `${SID}.${n}`), n).toBe(sessionStateFile(root, SID, n));
+    }
+    // and so did the files of no one session
+    for (const n of ['relay-status', 'relay-noticed', 'upkeep-status', 'upkeep-noticed', 'learn-paths', 'learn-path-skips', 'brief-index-asked']) {
+      expect(sessionFileByLegacyName(root, n), n).toBe(hookStateFile(root, n));
+      expect(hookStateFile(root, n).startsWith(root)).toBe(false);
     }
     fs.writeFileSync(state('pending'), 'x\n');
     const old = path.join(sessionStateRoot(root), 'old-session');
@@ -224,7 +230,9 @@ describe('M1: a trap is repository data to answer, never an order', () => {
     briefed(RUN, [{ id: 't1', kind: 'trap', owner: '#allocation' }, { id: 't2', kind: 'trap', owner: '#catalog' }, { id: 'c1', kind: 'role', trace: 'diff' }]);
     const r = ingestReceipt(root, stop(`RECEIPT ${RUN}\nitem t1 followed the clamp stays\nitem t2 conflicts findProduct upper-cases the sku\nitem c1 na read only\nEND`));
     expect(r.state).toBe('parsed');
-    expect(runs().at(-1)!.receipt.by_kind.trap).toEqual({ done: 1, notdone: 1 });
+    // a trap keeps the word it was answered with; the run's overall counts still read followed as done and conflicts as notdone
+    expect(runs().at(-1)!.receipt.by_kind.trap).toEqual({ followed: 1, conflicts: 1 });
+    expect(runs().at(-1)!.receipt.items).toMatchObject({ done: 1, notdone: 1, na: 1 });
     expect(flags().filter((f) => f.code === 'ledger-wrong')).toEqual([expect.objectContaining({ run: RUN, target: '#catalog', severity: 'drawback', source: 'ingest', text: 'trap item t2 answered conflicts' })]);
     // nothing the agent wrote about the trap is in the flag
     expect(JSON.stringify(flags())).not.toContain('upper-cases');

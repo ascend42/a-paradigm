@@ -4,6 +4,7 @@
  * same implementation as the MCP tool `paradigm_reindex`, and doctor names it
  * (not bare `paradigm scan`, which only prints usage) when the index is missing.
  */
+import { briefIndexDir } from '../../../../paradigm-mcp/src/utils/brief-index.js';
 import { describe, it, expect, afterEach, vi } from 'vitest';
 import * as fs from 'fs';
 import * as os from 'os';
@@ -81,13 +82,15 @@ describe('paradigm reindex', () => {
     fs.writeFileSync(path.join(root, 'src', 'b.ts'), "import { a } from './a.js';\nexport const b = a;\n", 'utf8');
     const io = capture();
     expect(await reindexCommand(root, {})).toBe(true);
-    expect(io.stdout()).toContain('.paradigm/.brief/index');
-    const header = fs.readFileSync(path.join(root, '.paradigm', '.brief', 'index'), 'utf8').split('\n');
+    expect(io.stdout()).toContain('(machine home) brief/index');
+    // the index is in the machine home, never in the repository (#brief-index)
+    expect(fs.existsSync(path.join(root, '.paradigm', '.brief'))).toBe(false);
+    const header = fs.readFileSync(path.join(briefIndexDir(root), 'index'), 'utf8').split('\n');
     expect(header[0]).toBe('paradigm-brief-index 1');
-    expect(header[2]).toMatch(/^nonce [0-9a-f]{32}$/); // the nonce #brief-trust keeps for this root outside the repository
-    expect(header[4]).toBe('entries 2 full 1 none 1'); // b.ts imports within its own folder ledger: the one line
+    expect(header[1]).toBe(`root ${fs.realpathSync(root).split(path.sep).join('/')}`);
+    expect(header[3]).toBe('entries 2 full 1 none 1'); // b.ts imports within its own folder ledger: the one line
     // a.ts is imported by b.ts: that is something to say; the entry holds one finished hook line
-    const entry = fs.readFileSync(path.join(root, '.paradigm', '.brief', 'f', 'src', 'a.ts.b'), 'utf8').split('\n');
+    const entry = fs.readFileSync(path.join(briefIndexDir(root), 'f', 'src', 'a.ts.b'), 'utf8').split('\n');
     expect(entry[0]).toMatch(/^brief-entry 1 kind=full /);
     expect(JSON.parse(entry[1]).hookSpecificOutput.additionalContext).toContain('Imported by 1 file: src/b.ts');
     vi.restoreAllMocks();

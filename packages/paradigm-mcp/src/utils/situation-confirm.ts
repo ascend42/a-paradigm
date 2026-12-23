@@ -45,6 +45,7 @@ import {
 import { readPurposeFile, stripSymbolPrefix, writePurposeFileAndConfirm } from './purpose-writer.js';
 import { computeWorkMap } from './work-map-store.js';
 import { recordSituationRuling, situationPrint } from './situation-rulings.js';
+import { appendStateFile } from './safe-write.js';
 
 /** Where rulings are recorded, relative to the root. One JSON object per line. */
 export const SITUATION_RULINGS_FILE = '.paradigm/events/situation-rulings.jsonl';
@@ -249,8 +250,7 @@ export async function confirmSituation(
       purpose_file: purposeFile,
     };
     const file = path.join(root, SITUATION_RULINGS_FILE);
-    fs.mkdirSync(path.dirname(file), { recursive: true });
-    fs.appendFileSync(file, `${JSON.stringify(row)}\n`, 'utf8');
+    appendStateFile(file, `${JSON.stringify(row)}\n`, { root });
   }
   // The ruling that COUNTS is the row in the user home (#situation-rulings): the map reads a
   // believed source with no such row as assumed. Written every time, so running the command

@@ -17,6 +17,7 @@ import { getSessionDir, writeProjectMeta } from './global-store.js';
 import { log } from './mcp-logger.js';
 import { breadcrumbBase } from './gnomon-staged.js';
 import { MODEL_ID_PRICING, type ModelId as PricedModelId } from './model-pricing.js';
+import { writeStateFile } from './safe-write.js';
 
 /**
  * Supported Claude models with pricing per 1M tokens, by API id. The figures
@@ -207,9 +208,8 @@ export class SessionTracker {
     };
     const writeJson = (p: string, data: PersistedSession): void => {
       try {
-        const dir = path.dirname(p);
-        if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true });
-        fs.writeFileSync(p, JSON.stringify(data, null, 2));
+        // In the repository or the user home: never through a symbolic link (#safe-write, N2).
+        writeStateFile(p, JSON.stringify(data, null, 2));
       } catch { /* best-effort */ }
     };
     try {
@@ -298,11 +298,8 @@ export class SessionTracker {
     // Write to local .paradigm/session-breadcrumbs.json
     try {
       const filePath = path.join(breadcrumbBase(this.rootDir), BREADCRUMBS_FILE);
-      const dir = path.dirname(filePath);
-      if (!fs.existsSync(dir)) {
-        fs.mkdirSync(dir, { recursive: true });
-      }
-      fs.writeFileSync(filePath, jsonData);
+      // A clone can ship this file, or .paradigm itself, as a symbolic link: refused, nothing written (#safe-write, N2).
+      writeStateFile(filePath, jsonData);
     } catch (err) {
       log.component('#session-tracker').error('persistBreadcrumbs: local write failed', { error: (err as Error).message });
     }
@@ -310,7 +307,7 @@ export class SessionTracker {
     // Write to global ~/.paradigm/sessions/{hash}/breadcrumbs.json
     try {
       const globalSessionDir = getSessionDir(this.rootDir);
-      fs.writeFileSync(path.join(globalSessionDir, 'breadcrumbs.json'), jsonData);
+      writeStateFile(path.join(globalSessionDir, 'breadcrumbs.json'), jsonData);
       writeProjectMeta(this.rootDir);
     } catch (err) {
       log.component('#session-tracker').error('persistBreadcrumbs: global write failed', { error: (err as Error).message });
@@ -479,11 +476,7 @@ export class SessionTracker {
     // Write to local .paradigm/session-checkpoint.json
     try {
       const filePath = path.join(this.rootDir, CHECKPOINT_FILE);
-      const dir = path.dirname(filePath);
-      if (!fs.existsSync(dir)) {
-        fs.mkdirSync(dir, { recursive: true });
-      }
-      fs.writeFileSync(filePath, jsonData);
+      writeStateFile(filePath, jsonData);
       result.local = true;
     } catch (err) {
       log.component('#session-tracker').error('persistCheckpoint: local write failed', { error: (err as Error).message });
@@ -492,7 +485,7 @@ export class SessionTracker {
     // Write to global ~/.paradigm/sessions/{hash}/checkpoint.json
     try {
       const globalSessionDir = getSessionDir(this.rootDir);
-      fs.writeFileSync(path.join(globalSessionDir, 'checkpoint.json'), jsonData);
+      writeStateFile(path.join(globalSessionDir, 'checkpoint.json'), jsonData);
       writeProjectMeta(this.rootDir);
       result.global = true;
     } catch (err) {

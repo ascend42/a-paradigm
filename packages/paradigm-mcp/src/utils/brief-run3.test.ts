@@ -13,7 +13,7 @@ import * as os from 'os';
 import * as path from 'path';
 import { aggregateFromDirectory, buildSymbolIndex, getSymbol } from '@a-company/premise-core';
 import { briefMetaLine, buildBrief } from './brief.js';
-import { compileBriefIndex, readBriefEntry } from './brief-index.js';
+import { briefIndexDir, compileBriefIndex, readBriefEntry } from './brief-index.js';
 import { rebuildImportEdges } from './import-edges-store.js';
 import { buildLedgerSlice, isProseOnlyEdge, type LedgerSliceContext } from './ledger-slice.js';
 
@@ -127,7 +127,7 @@ describe('run 3: with descriptions on, the description is cut after checks and d
     expect(entry.items).toEqual({ traps: [{ text: PROSE_TRAP }], obligations: [], total: 0, checks: ['npx vitest run src/stock'] });
     expect(readBriefEntry(root, 'src/stock/audit.ts')!.items.traps).toEqual([{ from: '#stock-levels', text: PROSE_TRAP }]);
     // a hand-made third line of the wrong shape is no items, and the entry still reads
-    const file = path.join(root, '.paradigm', '.brief', 'f', 'src', 'stock', 'levels.ts.b');
+    const file = path.join(briefIndexDir(root), 'f', 'src', 'stock', 'levels.ts.b');
     const [meta, json] = fs.readFileSync(file, 'utf8').split('\n');
     fs.writeFileSync(file, `${meta}\n${json}\nitems {"traps":"all of them","obligations":[{"key":1}],"checks":[{"x":1}],"total":"many"}\n`);
     expect(readBriefEntry(root, 'src/stock/levels.ts')!.items).toEqual({ traps: [], obligations: [], total: 0, checks: [] });

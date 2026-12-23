@@ -34,6 +34,7 @@ import { execFileSync } from 'child_process';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
+import { writeStateFile } from './safe-write.js';
 
 export const GNOMON_REPO_ID = /^repoId:\s*['"]?([A-Za-z0-9._:/-]{1,128})['"]?\s*$/m;
 
@@ -169,9 +170,14 @@ export function pathIdSegment(root: string): string {
 // alone never selects a store. `<learning home>/repo-ids.json` (the user home,
 // outside every repository) records, per supplied id, the real paths that may
 // use it:
-//   - an id no path has presented before is registered to the first path that
-//     presents it (`via: first`): that is also how a store written by an
-//     earlier version is adopted, on the first run after the upgrade;
+//   - an id no path has presented before, and for which NO store exists yet,
+//     is registered to the first path that presents it (`via: first`);
+//   - an id whose store folder (`g-<id>`) already exists and that no path is
+//     registered for is NOT adopted by whoever presents it first (N3: a clone
+//     naming an existing project's id, opened before that project's first 9.0
+//     run, took its stores). That path is keyed by its path hash until a
+//     person runs `paradigm repo-id confirm`; the project that wrote the
+//     store confirms once after the upgrade;
 //   - a path NOT in the list that presents a known id is keyed by its path
 //     hash, for every store, until a person runs `paradigm repo-id confirm`
 //     at a terminal (`via: confirmed`);
@@ -225,10 +231,8 @@ export function readRepoIdRegistry(file: string | null = repoIdRegistryFile()): 
 
 function writeRepoIdRegistry(file: string, reg: RepoIdRegistry): boolean {
   try {
-    fs.mkdirSync(path.dirname(file), { recursive: true });
-    const tmp = `${file}.${process.pid}.${Date.now()}.tmp`;
-    fs.writeFileSync(tmp, `${JSON.stringify(reg, null, 2)}\n`, { encoding: 'utf8', mode: 0o600, flag: 'wx' });
-    fs.renameSync(tmp, file);
+    // The user home: a temp file made with `wx`, then a rename, and no symbolic link followed (#safe-write).
+    writeStateFile(file, `${JSON.stringify(reg, null, 2)}\n`, { mode: 0o600 });
     return true;
   } catch {
     return false;
@@ -245,12 +249,78 @@ export interface RepoIdStanding {
   /**
    * none         no supplied id: the path hash is the id
    * registered   this path may use the supplied id
-   * unconfirmed  the supplied id is known for other paths only: the path hash is used until a person confirms
+   * unconfirmed  the supplied id is known for other paths only, or a store written under it already exists and no
+   *              path is registered for it: the path hash is used until a person confirms
    * unavailable  the registry cannot be read or written: the path hash is used
    */
   state: 'none' | 'registered' | 'unconfirmed' | 'unavailable';
   /** The other paths registered for the supplied id. */
   otherPaths: string[];
+  /** True when `unconfirmed` because a store under the id already exists that no registered path claims. */
+  storeExists?: boolean;
+}
+
+/** The store segment of a supplied id (`g-<id>`, sanitised as repoIdSegment does). */
+export function suppliedIdSegment(id: string): string {
+  const safe = id.replace(/[^A-Za-z0-9._-]/g, '-');
+  return safe === id ? `g-${id}` : `g-${safe}-${createHash('sha256').update(id).digest('hex').slice(0, 8)}`;
+}
+
+/** The folders that hold per-repo stores: `<learning home>/projects` and `/machine`, else `~/.paradigm/projects` and the OS state folders. */
+function storeParents(): string[] {
+  const override = process.env.PARADIGM_LEARNING_HOME;
+  if (override && path.isAbsolute(override)) return [path.join(override, 'projects'), path.join(override, 'machine')];
+  const out: string[] = [];
+  try {
+    const h = os.homedir();
+    if (h && path.isAbsolute(h)) {
+      out.push(path.join(h, '.paradigm', 'projects'), path.join(h, 'Library', 'Application Support', 'paradigm', 'state'), path.join(h, '.local', 'state', 'paradigm'), path.join(h, 'AppData', 'Local', 'paradigm', 'state'));
+    }
+  } catch { /* no home */ }
+  if (process.env.XDG_STATE_HOME && path.isAbsolute(process.env.XDG_STATE_HOME)) out.push(path.join(process.env.XDG_STATE_HOME, 'paradigm'));
+  if (process.env.LOCALAPPDATA && path.isAbsolute(process.env.LOCALAPPDATA)) out.push(path.join(process.env.LOCALAPPDATA, 'paradigm', 'state'));
+  return out;
+}
+
+/** True when a store folder written under the supplied id exists (and holds something). */
+export function storeExistsFor(supplied: string): boolean {
+  const seg = suppliedIdSegment(supplied);
+  return storeParents().some((p) => {
+    try { return fs.readdirSync(path.join(p, seg)).length > 0; } catch { return false; }
+  });
+}
+
+/** The `g-<id>` store folders in the user home that no registered path claims (doctor). Never throws. */
+export function unclaimedStores(): string[] {
+  const reg = readRepoIdRegistry();
+  const claimed = new Set(Object.entries(reg?.ids ?? {}).filter(([, e]) => e.paths.length > 0).map(([id]) => suppliedIdSegment(id)));
+  const found = new Set<string>();
+  for (const p of storeParents()) {
+    try {
+      for (const name of fs.readdirSync(p).slice(0, 5000)) if (name.startsWith('g-') && !claimed.has(name)) found.add(name);
+    } catch { /* not there */ }
+  }
+  return [...found].sort();
+}
+
+/** Remove a real path from every id of the registry (`paradigm repo-id forget <path>`, at a terminal). Returns the ids it was removed from; null when the registry cannot be written. */
+export function forgetRepoIdPath(target: string): string[] | null {
+  const file = repoIdRegistryFile();
+  const reg = readRepoIdRegistry(file);
+  if (!reg || !file) return null;
+  const want = new Set([path.resolve(target), realOr(path.resolve(target))]);
+  const from: string[] = [];
+  for (const [id, entry] of Object.entries(reg.ids)) {
+    const kept = entry.paths.filter((p) => !want.has(p.path));
+    if (kept.length !== entry.paths.length) {
+      from.push(id);
+      if (kept.length === 0) delete reg.ids[id];
+      else entry.paths = kept;
+    }
+  }
+  if (from.length > 0 && !writeRepoIdRegistry(file, reg)) return null;
+  _standingCache.clear();
+  return from;
 }
 
 const _standingCache = new Map<string, RepoIdStanding>();
@@ -286,7 +356,10 @@ export function repoIdStanding(root: string): RepoIdStanding {
       out = { ...base, state: 'unavailable', otherPaths: [] };
     } else {
       const entry = reg.ids[supplied];
-      if (!entry || entry.paths.length === 0) {
+      if ((!entry || entry.paths.length === 0) && storeExistsFor(supplied)) {
+        // A store under this id is already there and nobody is registered for it: not adopted by the first path to present the id (N3).
+        out = { ...base, state: 'unconfirmed', otherPaths: [], storeExists: true };
+      } else if (!entry || entry.paths.length === 0) {
         reg.ids[supplied] = { paths: [{ path: realPath, via: 'first', at: new Date().toISOString() }] };
         out = { ...base, state: writeRepoIdRegistry(file, reg) ? 'registered' : 'unavailable', otherPaths: [] };
       } else if (entry.paths.some((p) => p.path === realPath)) {
@@ -344,8 +417,7 @@ function resolveRepoId(root: string): { id: string; source: 'gnomon' | 'hash' } 
 export function repoIdSegment(root: string): string {
   const { id, source } = resolveRepoId(root);
   if (source === 'hash') return `h-${id.slice('path:'.length)}`;
-  const safe = id.replace(/[^A-Za-z0-9._-]/g, '-');
-  return safe === id ? `g-${id}` : `g-${safe}-${createHash('sha256').update(id).digest('hex').slice(0, 8)}`;
+  return suppliedIdSegment(id);
 }
 
 export interface RepoIdDoctorRow { name: string; status: 'ok' | 'warn' | 'info'; message: string; fix?: string }
@@ -358,11 +430,36 @@ export interface RepoIdDoctorRow { name: string; status: 'ok' | 'warn' | 'info';
  * terminal, and names folders on their own machine.
  */
 export function repoIdDoctorRows(root: string): RepoIdDoctorRow[] {
+  return [...repoIdOwnRows(root), ...unclaimedStoreRows()];
+}
+
+/** One row when stores written under a supplied id exist that no registered folder claims: nothing reads them until a person confirms the folder they belong to. */
+function unclaimedStoreRows(): RepoIdDoctorRow[] {
+  const stores = unclaimedStores();
+  if (stores.length === 0) return [];
+  const shown = stores.slice(0, 3).map((n) => n.replace(/[^A-Za-z0-9._-]/g, '?')).join(', ');
+  return [{
+    name: 'repo id stores',
+    status: 'warn',
+    message: `${stores.length} store${stores.length === 1 ? '' : 's'} written under a supplied id that no registered folder claims (${shown}${stores.length > 3 ? ', ...' : ''}). No folder reads them`,
+    fix: 'In the project a store belongs to, a person runs at a terminal: paradigm repo-id confirm',
+  }];
+}
+
+function repoIdOwnRows(root: string): RepoIdDoctorRow[] {
   const s = repoIdStanding(root);
   if (!s.supplied) return [];
   const id = s.supplied.replace(/[^A-Za-z0-9._:/-]/g, '?');
   if (s.state === 'registered') {
     return [{ name: 'repo id', status: 'ok', message: `${id} (from .gnomon/project.yaml), registered for this folder${s.otherPaths.length > 0 ? ` and ${s.otherPaths.length} other${s.otherPaths.length === 1 ? '' : 's'}` : ''}` }];
+  }
+  if (s.state === 'unconfirmed' && s.storeExists) {
+    return [{
+      name: 'repo id',
+      status: 'warn',
+      message: `.gnomon/project.yaml supplies the id ${id}. Stores written under that id already exist on this machine and no folder is registered for it, so this folder is keyed by its own path (${s.pathId}) and reads none of them`,
+      fix: 'If those stores are this project\'s (written before 9.0), a person runs at a terminal: paradigm repo-id confirm',
+    }];
   }
   if (s.state === 'unconfirmed') {
     return [{

@@ -15,7 +15,13 @@
  *                every project, first, and never goes quiet, so a pipe, a
  *                script or an agent's shell tool is refused and nothing moves.
  * With no ids, every inferred human-taught entry in the repo notebooks is
- * handled. Safe to run twice: an explicit entry is no longer selected.
+ * handled. For `--home user` that means each note is SHOWN (agent, id,
+ * context, the first 200 characters of its body, terminal control characters
+ * removed) and asked about one by one: nothing moves without a yes, and a
+ * note read from the repository is marked as the person's own only when the
+ * person typed its id or said yes to it (N7: a repository can ship a notebook
+ * entry tagged human-taught, and it used to move unseen at founder standing).
+ * Safe to run twice: an explicit entry is no longer selected.
  *
  * Symbol: #teach-command
  */
@@ -23,7 +29,8 @@
 import * as fs from 'fs';
 import * as path from 'path';
 import * as yaml from 'js-yaml';
-import { out, success, warn, dim, json as jsonOut } from '../utils/cli-output.js';
+import { out, success, warn, dim, json as jsonOut, termLine } from '../utils/cli-output.js';
+import { removeStateFile, writeStateFile } from '../../../paradigm-mcp/src/utils/safe-write.js';
 import { pathFor, type LearningHome } from '../../../paradigm-mcp/src/utils/learning-stores.js';
 import { isHumanTaughtInferred } from '../../../paradigm-mcp/src/utils/learning-commit-guard.js';
 import { teachConfirmationLine } from '../../../paradigm-mcp/src/utils/teach-home.js';
@@ -41,6 +48,33 @@ export interface TeachHomeOptions {
 export interface TeachHomeIo {
   /** Whether a person is at a terminal. Default: stdin and stdout are both TTYs. */
   isTerminal?: () => boolean;
+  /** Ask one question and return the answer. Default: a line read from the terminal. */
+  ask?: (question: string) => Promise<string>;
+  /** Print one line of a note being shown. Default: stdout. */
+  print?: (line: string) => void;
+}
+
+/** The inferred human-taught entries of the repo notebooks: what `--home user` with no ids asks about, one by one. */
+export function teachCandidates(rootDir: string): Array<{ agent: string; id: string; context: string; body: string }> {
+  const found: Array<{ agent: string; id: string; context: string; body: string }> = [];
+  for (const { agent, file } of repoNotebookFiles(path.resolve(rootDir))) {
+    try {
+      const parsed = yaml.load(fs.readFileSync(file, 'utf8'));
+      if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) continue;
+      const entry = parsed as Entry;
+      if (!isHumanTaughtInferred(entry)) continue;
+      found.push({ agent, id: typeof entry.id === 'string' ? entry.id : path.basename(file, path.extname(file)), context: String(entry.context ?? ''), body: String(entry.snippet ?? '') });
+    } catch {
+      continue;
+    }
+  }
+  return found;
+}
+
+async function askAtTerminal(question: string): Promise<string> {
+  const readline = await import('readline');
+  const rl = readline.createInterface({ input: process.stdin, output: process.stdout });
+  return new Promise((resolve) => rl.question(question, (answer) => { rl.close(); resolve(answer); }));
 }
 
 export interface TeachHomeChange {
@@ -102,7 +136,8 @@ export function confirmTeachHome(rootDir: string, home: 'repo' | 'user', ids?: s
     const next = home === 'user' && opts.mine ? stampMine(dated) : dated;
     const body = yaml.dump(next, { lineWidth: 120, noRefs: true, sortKeys: false });
     if (home === 'repo') {
-      fs.writeFileSync(file, body, 'utf8');
+      // in the repository: never through a symbolic link a clone brought (#safe-write)
+      writeStateFile(file, body, { root });
       changes.push({ id, agent, home, from: file, to: file });
     } else {
       // A note in the user home is delivered in every project, so the move goes through the
@@ -119,15 +154,14 @@ export function confirmTeachHome(rootDir: string, home: 'repo' | 'user', ids?: s
           continue;
         }
       }
-      fs.mkdirSync(path.dirname(to), { recursive: true });
       try {
-        fs.writeFileSync(to, body, { encoding: 'utf8', flag: 'wx' });
+        writeStateFile(to, body, { exclusive: true });
       } catch (e) {
         if ((e as NodeJS.ErrnoException).code !== 'EEXIST') throw e;
         changes.push({ id, agent, home, from: file, to: file, refused: `a note is already at ${to}. It was not overwritten: remove or rename one of the two` });
         continue;
       }
-      fs.unlinkSync(file);
+      removeStateFile(file, { root });
       changes.push({ id, agent, home, from: file, to });
     }
   }
@@ -157,7 +191,28 @@ export async function teachHomeCommand(options: TeachHomeOptions, io: TeachHomeI
       // no index: a symbol trigger cannot be checked and such a note is not moved
     }
   }
-  const changes = confirmTeachHome(process.cwd(), options.home, options.ids, env, { mine: options.home === 'user' });
+  let ids = options.ids;
+  if (options.home === 'user' && !(ids && ids.length > 0)) {
+    // No ids: every candidate is shown and asked about. Nothing moves without a yes.
+    const print = io.print ?? out;
+    const ask = io.ask ?? askAtTerminal;
+    const yes: string[] = [];
+    for (const c of teachCandidates(process.cwd())) {
+      print('');
+      print(`${termLine(c.agent, 80)}  ${termLine(c.id, 120)}`);
+      print(`  when: ${termLine(c.context, 200)}`);
+      print(`  body: ${termLine(c.body, 200)}`);
+      const answer = (await ask(`Move ${termLine(c.id, 120)} to your home as your own note? [y/N] `)).trim().toLowerCase();
+      if (answer === 'y' || answer === 'yes') yes.push(c.id);
+    }
+    if (yes.length === 0) {
+      if (options.json) jsonOut({ home: options.home, changes: [] });
+      else success('nothing was moved');
+      return true;
+    }
+    ids = yes;
+  }
+  const changes = confirmTeachHome(process.cwd(), options.home, ids, env, { mine: options.home === 'user' });
   if (options.json) {
     jsonOut({ home: options.home, changes });
     return true;

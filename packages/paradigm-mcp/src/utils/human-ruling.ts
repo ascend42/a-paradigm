@@ -24,8 +24,8 @@
 
 import { createHash } from 'crypto';
 import * as fs from 'fs';
-import * as path from 'path';
 import { currentAuthor, pathFor } from './learning-stores.js';
+import { appendStateFile } from './safe-write.js';
 
 export interface HumanRulingRow {
   kind: 'human-ruling';
@@ -86,8 +86,7 @@ export function recordHumanRuling(
     home: 'user',
   };
   const file = rulingFile(rootDir);
-  fs.mkdirSync(path.dirname(file), { recursive: true });
-  fs.appendFileSync(file, JSON.stringify(row) + '\n', 'utf8');
+  appendStateFile(file, JSON.stringify(row) + '\n');
   return row;
 }
 
@@ -166,8 +165,7 @@ export function recordRunRuling(
     home: 'user',
   };
   const file = rulingFile(rootDir);
-  fs.mkdirSync(path.dirname(file), { recursive: true });
-  fs.appendFileSync(file, JSON.stringify(row) + '\n', 'utf8');
+  appendStateFile(file, JSON.stringify(row) + '\n');
   return row;
 }
 

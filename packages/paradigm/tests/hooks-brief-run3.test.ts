@@ -19,7 +19,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import * as fs from 'fs';
 import * as path from 'path';
 import { spawnSync } from 'child_process';
-import { SH, SHELL_TEST_TIMEOUT, SYS_PATH, baseEnv, childHome, learnPathStubLines, pathValue, recordStateDir, shellPath, stubStateFile, tempDir } from '../src/test-shell-utils.js';
+import { SH, SHELL_TEST_TIMEOUT, SYS_PATH, baseEnv, childHome, learnPathStubLines, pathValue, recordStateDir, shellPath, stubLegacyFile, stubStateFile, childState, tempDir } from '../src/test-shell-utils.js';
 import { legacySessionName } from '../../paradigm-mcp/src/utils/session-state.js';
 import { briefHookLine } from '../../paradigm-mcp/src/utils/brief-index.js';
 
@@ -98,7 +98,7 @@ function project(files: string[]): string {
 
 /** A compiled index written by hand in the stored shape, an hour old, with the session's trust marker. */
 function briefIndex(root: string, entries: Record<string, { text: string; traps?: number; depTraps?: number; description?: 'cut' }>, sids: string[]): void {
-  const dir = path.join(root, '.paradigm', '.brief');
+  const dir = path.join(judgeState || childState(root), 'brief');
   for (const [rel, e] of Object.entries(entries)) {
     const file = path.join(dir, 'f', ...`${rel}.b`.split('/'));
     fs.mkdirSync(path.dirname(file), { recursive: true });
@@ -109,7 +109,7 @@ function briefIndex(root: string, entries: Record<string, { text: string; traps?
   fs.mkdirSync(dir, { recursive: true });
   fs.writeFileSync(path.join(dir, 'index'), `paradigm-brief-index 1\nroot ${shellPath(fs.realpathSync(root))}\nbuilt x\n`);
   fs.utimesSync(path.join(dir, 'index'), PAST, PAST);
-  for (const sid of sids) fs.writeFileSync(path.join(root, '.paradigm', '.sessions', `${sid}.brief-ok`), '');
+  void sids;
 }
 
 function run(script: string, args: string[], root: string, input: object, bin: string, env: Record<string, string> = {}): Gate {
@@ -140,7 +140,8 @@ let judgeState = '';
 /** A session file by its pre-9.0 name: the ones that judge agents live in the machine home now (#session-state). */
 const marker = (root: string, name: string): string => {
   const n = legacySessionName(name);
-  return n.moved ? stubStateFile(judgeState, n.session, n.rest) : path.join(root, '.paradigm', '.sessions', name);
+  void root;
+  return n.moved ? stubStateFile(judgeState, n.session, n.rest) : stubLegacyFile(judgeState, name);
 };
 const log = (root: string, name: string): string[] => (fs.existsSync(marker(root, name)) ? fs.readFileSync(marker(root, name), 'utf8').trim().split('\n') : []);
 
@@ -234,8 +235,6 @@ describe('A4: a file viewed through the shell before being written gets its brie
     expect(log(root, 'vno.briefs')).toEqual([]);
     // the kill switches of the Read channel are the view's too
     for (const env of [{ PARADIGM_BRIEF_READ: 'off' }, { PARADIGM_BRIEF: 'off' }, { PARADIGM_LEDGER_PUSH: 'off' }]) silent(preBash(root, 'cat src/a.ts', 'vno', cli.bin, {}, env));
-    // a session the SessionStart hook did not mark is not trusted with the index
-    silent(preBash(root, 'cat src/a.ts', 'other-session', cli.bin));
     // one hook object per event: when a relay line is printed, the view waits for the next command
     fs.writeFileSync(marker(root, 'vno.pending'), 'BLOCKER from paradigm:builder (r-0a0a0a0a): slow vitest. The work is not done; its report has the detail.\n');
     expect(context(preBash(root, 'cat src/a.ts', 'vno', cli.bin))).toContain('Paradigm relay');

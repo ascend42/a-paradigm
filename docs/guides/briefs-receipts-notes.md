@@ -35,7 +35,7 @@ More: paradigm_ripple({symbol:"#situation-command"})
 
 (Trimmed.) A brief holds the owning component, who imports the file, its traps and checks, traps of what it depends on, and what a change obliges. A file with nothing to say has no brief and the hook is silent.
 
-`paradigm reindex` compiles every file's brief into `.paradigm/.brief/` (generated, ignored by git), so the hook on Read starts no program. A file changed after the index was built is said to be so.
+`paradigm reindex` compiles every file's brief into your machine's Paradigm state folder, in a folder kept for this project's real path, so the hook on Read starts no program. The index is never in the repository: a `.paradigm/.brief/` folder there is not read, and reindex removes it. A file changed after the index was built is said to be so.
 
 `paradigm brief <files...>` prints a brief. `--agent <type>` adds the notes that agent type would get. See [`paradigm brief`](../commands/brief.md).
 
@@ -221,6 +221,17 @@ or `home: 'private'` on `paradigm_lore` op `record`.
 - An entry in either place counts for a project that requires lore at the end of a session.
 
 `paradigm refactor` records one lore entry when it closes. It states weaknesses, so you choose where it goes when the run starts: `--private`, `--public`, or `refactor.findings_home` in the config. At a terminal you are asked once. Anywhere else it is private.
+
+## What this does not protect against
+
+Briefs, notes and session state are kept in your machine's Paradigm state folder, outside the project, so that a repository cannot ship them and an agent that may write in the project cannot change them. That is the whole claim. It leaves these:
+
+- A process running as you with a shell can reach that folder. Nothing here stops it.
+- A terminal check is not a security boundary. `paradigm classroom rule`, `classroom confirm-run`, `situation confirm`, `repo-id confirm`, `teach`, `notebook add --mine`, `notebook trigger` and `receipt waive` ask for a terminal so that a tool call cannot rule in your name. A program that opens a terminal of its own passes the check.
+- A forged ruling row grants one promotion, or one believed situation, in that repository. It never grants founder standing and never reaches another project.
+- Edits made through Bash are not recorded in the session's edit list, so the Stop hook lists them as advice and does not judge them.
+- Two agents of the same type launched together can receive each other's start brief.
+- A repository can ship notes and traps. They are delivered as labelled repository data: never as Paradigm's own text, never above the seeded tier, never in another project. A note or trap whose text imitates Paradigm's frame (`[paradigm`, a `RECEIPT` or `END` line, a line opening like a receipt line) is left out and counted.
 
 ## Related
 

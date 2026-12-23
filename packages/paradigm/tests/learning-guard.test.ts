@@ -5,6 +5,7 @@
  * Scope (review): learning stores only, added content only, this machine's
  * own paths only; the hook fails open on anything but a real refusal.
  */
+import { hookStateDir, hookStateFile } from '../../paradigm-mcp/src/utils/session-state.js';
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import { spawnSync } from 'child_process';
 import * as fs from 'fs';
@@ -219,7 +220,8 @@ describe.skipIf(!hasGit)('learning-guard on staged files (git)', () => {
     fs.writeFileSync(path.join(root, '.git', 'hooks', 'pre-commit'), PRE_COMMIT_HOOK);
     expect(learningGuardChecks(root)[0]).toMatchObject({ status: 'ok', message: 'learning guard: installed' });
     expect(learnPathSkipChecks(root)).toEqual([]);
-    write('.paradigm/.sessions/learn-path-skips', 't\tteam-funnel\nt\tteam-funnel\nt\thook-timings\n');
+    fs.mkdirSync(hookStateDir(root), { recursive: true });
+    fs.writeFileSync(hookStateFile(root, 'learn-path-skips'), 't\tteam-funnel\nt\tteam-funnel\nt\thook-timings\n');
     expect(learnPathSkipChecks(root)[0].message).toMatch(/^3 hook write\(s\) skipped .*hook-timings: 1, team-funnel: 2/);
   });
 });

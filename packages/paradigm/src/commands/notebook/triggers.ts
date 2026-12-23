@@ -44,7 +44,7 @@ import {
 } from '../../../../paradigm-mcp/src/utils/note-triggers.js';
 import { proposeNoteStanding } from '../../../../paradigm-mcp/src/utils/upkeep.js';
 import { listProjectFiles } from '../../../../paradigm-mcp/src/utils/project-files.js';
-import { dim, error, header, json as jsonOut, out, success } from '../../utils/cli-output.js';
+import { dim, error, header, json as jsonOut, out, success, warn } from '../../utils/cli-output.js';
 
 /** The repository as the writer checks a trigger against it: the file list and the symbol index, read fresh. */
 export async function noteEnv(root: string): Promise<WriteNoteEnv> {
@@ -164,11 +164,26 @@ export interface NotebookTriggerOptions {
 }
 
 /** Give an existing note a trigger. Returns true when the note was changed. Sets the exit code on a refusal. */
-export async function notebookTriggerCommand(agent: string, id: string, options: NotebookTriggerOptions = {}): Promise<boolean> {
+export async function notebookTriggerCommand(agent: string, id: string, options: NotebookTriggerOptions = {}, io: NotebookAddIo = {}): Promise<boolean> {
   const root = path.resolve(options.root ?? process.cwd());
   if (!options.trigger || options.trigger.length === 0) {
     error('Say when the note applies: --trigger file:<glob>, symbol:<#name>, medium:<name> or situation:<id> (repeat for more).');
     process.exitCode = 1;
+    return false;
+  }
+  // A trigger is what gets a note delivered to agents: a person grants it. Away from a terminal (a pipe, a script,
+  // an agent's shell) the note is left as it is and the request is queued, as `notebook add` holds one.
+  if (!(io.isTerminal ?? atTerminal)()) {
+    let proposal: string | null = null;
+    try {
+      proposal = proposeNoteStanding(root, { agent, note: id, scope: 'project', trigger: options.trigger.map(String), from: 'cli-trigger' }).id;
+    } catch {
+      /* said below */
+    }
+    const notice = `paradigm notebook trigger needs a terminal: a trigger is what delivers a note to agents, and ${id} was not changed. ` +
+      (proposal ? `The request is queued (${proposal}): a person rules on it with \`paradigm upkeep\`.` : 'The request could not be queued; run this in a terminal window.');
+    if (options.json) jsonOut({ changed: false, held: true, proposal, notice });
+    else warn(notice);
     return false;
   }
   try {
@@ -264,7 +279,7 @@ async function heldAdd(agent: string, options: NotebookAddOptions & { snippet: s
   }
   let proposal: string | null = null;
   try {
-    proposal = proposeNoteStanding(root, { agent, note: result.entry.id, scope, trigger: proposed }).id;
+    proposal = proposeNoteStanding(root, { agent, note: result.entry.id, scope, trigger: proposed, from: 'cli-add' }).id;
   } catch {
     /* said below */
   }

@@ -3304,12 +3304,12 @@ internalCmd
 
 // paradigm repo-id — the id that keys this project's stores, and a person's confirmation of it (9.0, #repo-id-command)
 program
-  .command('repo-id [action]')
-  .description('Show the id this project\'s private and learning stores are keyed by; `confirm` (at a terminal) lets this folder use an id other folders already use')
+  .command('repo-id [action] [path]')
+  .description('Show the id this project\'s private and learning stores are keyed by, and the folders registered on this machine; `confirm` (at a terminal) lets this folder use an id; `forget <path>` (at a terminal) removes a folder from the registry')
   .option('--json', 'Output as JSON')
-  .action(async (action: string | undefined, options) => {
+  .action(async (action: string | undefined, target: string | undefined, options) => {
     const { repoIdCommand } = await import('./commands/repo-id.js');
-    await repoIdCommand(action, options);
+    await repoIdCommand(action, options, {}, target);
   });
 
 // paradigm situation — what should happen in a concrete case, and who said so (9.0, #situation-command)

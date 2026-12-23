@@ -10,7 +10,7 @@
  * repo full of .purpose files with anchors): the layout that made the old
  * `find`-based discovery + per-line-fork Check 4 take 30 s+.
  */
-import { childHome } from '../src/test-shell-utils.js';
+import { childHome, childSessionFile, childState } from '../src/test-shell-utils.js';
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import * as fs from 'fs';
 import * as os from 'os';
@@ -89,17 +89,17 @@ beforeAll(() => {
   }
   fs.appendFileSync(path.join(root, 'packages', 'p0', 'src', 'a.ts'), '// edit\n');
   // session 't' edited a.ts through Write/Edit (the touched-files ledger the Stop hook judges)
-  fs.mkdirSync(path.join(root, '.paradigm', '.sessions'), { recursive: true });
-  fs.writeFileSync(path.join(root, '.paradigm', '.sessions', 't.touched'), 'packages/p0/src/a.ts\n');
+  childHome(root);
+  fs.writeFileSync(childSessionFile(root, 't.touched'), 'packages/p0/src/a.ts\n');
   // A compiled brief index with one entry (the stored shape; #brief-index builds it at reindex), an hour
   // old, and the SessionStart hook's trust marker for the read-timing session.
-  const briefDir = path.join(root, '.paradigm', '.brief');
+  const briefDir = path.join(childState(root), 'brief');
   fs.mkdirSync(path.join(briefDir, 'f', 'packages', 'p0', 'src'), { recursive: true });
   fs.writeFileSync(path.join(briefDir, 'f', 'packages', 'p0', 'src', 'a.ts.b'), `brief-entry 1 kind=full chars=${BRIEF.length}\n${briefHookLine(BRIEF)}\n`);
   fs.writeFileSync(path.join(briefDir, 'index'), `paradigm-brief-index 1\nroot ${fs.realpathSync(root)}\n`);
   const hourAgo = new Date(Date.now() - 3_600_000);
   fs.utimesSync(path.join(briefDir, 'index'), hourAgo, hourAgo);
-  fs.writeFileSync(path.join(root, '.paradigm', '.sessions', 'rd-timing.brief-ok'), '');
+  childSessionFile(root, 'rd-timing.started');
   fs.writeFileSync(path.join(root, 'packages', 'p0', 'src', 'quiet.ts'), 'export const q = 1;\n');
   const older = new Date(Date.now() - 7_200_000);
   fs.utimesSync(path.join(root, 'packages', 'p0', 'src', 'quiet.ts'), older, older);
@@ -209,7 +209,7 @@ describe('plugin hooks close their pipes within budget', () => {
     const calls = fs.readFileSync(path.join(binDir, 'paradigm.ledger-slice-calls'), 'utf8').trim().split('\n').filter((l) => l.includes('--channel bash'));
     expect(calls).toHaveLength(1);
     expect(calls[0]).toContain('--file=packages/p0/src/shell.ts');
-    expect(fs.readFileSync(path.join(root, '.paradigm', '.sessions', 'sh-timing.ledger-pushed'), 'utf8')).toBe('packages/p0/src/shell.ts\n');
+    expect(fs.readFileSync(childSessionFile(root, 'sh-timing.ledger-pushed'), 'utf8')).toBe('packages/p0/src/shell.ts\n');
   });
 
   it('no plugin hook backgrounds a command without detaching all three fds', () => {

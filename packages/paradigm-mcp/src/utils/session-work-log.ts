@@ -17,6 +17,7 @@ import * as fs from 'fs';
 import * as path from 'path';
 import type { LearningHome } from './learning-stores.js';
 import { breadcrumbBase } from './gnomon-staged.js';
+import { appendStateFile, writeStateFile } from './safe-write.js';
 
 const SESSION_LOG_FILE = '.paradigm/events/session-log.jsonl';
 const SESSION_METRICS_FILE = '.paradigm/events/session-metrics.jsonl';
@@ -93,10 +94,6 @@ export interface SessionActivitySummary {
 export function appendSessionWorkEntry(rootDir: string, entry: SessionWorkEntry): void {
   try {
     const filePath = path.join(breadcrumbBase(rootDir), SESSION_LOG_FILE);
-    const dir = path.dirname(filePath);
-    if (!fs.existsSync(dir)) {
-      fs.mkdirSync(dir, { recursive: true });
-    }
 
     // Check entry count for bounding
     if (fs.existsSync(filePath)) {
@@ -106,7 +103,7 @@ export function appendSessionWorkEntry(rootDir: string, entry: SessionWorkEntry)
     }
 
     const line = JSON.stringify(entry) + '\n';
-    fs.appendFileSync(filePath, line, 'utf8');
+    appendStateFile(filePath, line);
   } catch {
     // Non-fatal — work log is advisory
   }
@@ -121,7 +118,7 @@ export function clearSessionWorkLog(rootDir: string): void {
   try {
     const filePath = path.join(breadcrumbBase(rootDir), SESSION_LOG_FILE);
     if (fs.existsSync(filePath)) {
-      fs.writeFileSync(filePath, '', 'utf8');
+      writeStateFile(filePath, '');
     }
   } catch {
     // Non-fatal
@@ -141,10 +138,6 @@ export function clearSessionWorkLog(rootDir: string): void {
 export function recordActivityMetric(rootDir: string, metric: Omit<ActivityMetric, 'timestamp' | 'type'>): void {
   try {
     const filePath = path.join(rootDir, SESSION_METRICS_FILE);
-    const dir = path.dirname(filePath);
-    if (!fs.existsSync(dir)) {
-      fs.mkdirSync(dir, { recursive: true });
-    }
 
     const entry: ActivityMetric = {
       timestamp: new Date().toISOString(),
@@ -153,7 +146,7 @@ export function recordActivityMetric(rootDir: string, metric: Omit<ActivityMetri
     };
 
     const line = JSON.stringify(entry) + '\n';
-    fs.appendFileSync(filePath, line, 'utf8');
+    appendStateFile(filePath, line);
   } catch {
     // Non-fatal — metrics are advisory
   }
@@ -228,7 +221,7 @@ export function clearActivityMetrics(rootDir: string): void {
   try {
     const filePath = path.join(rootDir, SESSION_METRICS_FILE);
     if (fs.existsSync(filePath)) {
-      fs.writeFileSync(filePath, '', 'utf8');
+      writeStateFile(filePath, '');
     }
   } catch {
     // Non-fatal

@@ -616,6 +616,22 @@ describe('each 9.0 step alone', () => {
     const bench = judgeAgentFile('advocate', agent85('advocate', 'Jinx'), { bench: true });
     expect(bench.kind === 'reduce' && 'model' in bench.next).toBe(false);
   });
+  it('v9-graduation also moves Paradigm\'s own files out of .paradigm/.sessions (state lives in the machine home), leaving a link where it is', async () => {
+    const victim = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'v9-sessions-victim-')));
+    fs.writeFileSync(path.join(victim, 'keep.txt'), 'kept\n');
+    const dir = path.join(root, '.paradigm', '.sessions');
+    fs.mkdirSync(dir, { recursive: true });
+    for (const [n, body] of [['s1.touched', 'src/a.ts\n'], ['s1.started', ''], ['relay-status', '2 1\n'], ['learn-paths', 'x\n'], ['s1.ag1.bc.src%a.ts', '']]) fs.writeFileSync(path.join(dir, n), body);
+    fs.symlinkSync(path.join(victim, 'keep.txt'), path.join(dir, 'relay-noticed'));
+    const dry = (await migrateRoot(root, { dryRun: true, registry: v9Steps, only: ['v9-graduation'] })).report;
+    expect(JSON.stringify(dry)).toContain('.paradigm/.sessions/: remove 5 files');
+    expect(fs.readdirSync(dir)).toHaveLength(6);
+    await migrateRoot(root, { apply: true, registry: v9Steps, only: ['v9-graduation'] });
+    expect(fs.readdirSync(dir)).toEqual(['relay-noticed']);
+    expect(fs.lstatSync(path.join(dir, 'relay-noticed')).isSymbolicLink()).toBe(true);
+    expect(fs.readFileSync(path.join(victim, 'keep.txt'), 'utf8')).toBe('kept\n');
+    fs.rmSync(victim, { recursive: true, force: true });
+  });
 
   it('v9-graduation moves the 8.x graduation files to the backup and leaves the config override as written', async () => {
     w(root, '.paradigm/config.yaml', 'version: "2.0"\nproject: fixture\nparadigm_schema: "9.0"\nenforcement:\n  checks:\n    graduation-tracking: block\n');

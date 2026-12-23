@@ -1,0 +1,60 @@
+id: L-2026-12-23-ascend-145640-001
+type: agent-session
+timestamp: '2026-12-23T14:56:40.161Z'
+author: ascend
+agent:
+  provider: anthropic
+  model: claude-opus-4-6
+title: Paradigm 9.0 phase 5 built; three reviews; security fixes and a second security review
+summary: 'Phase 5 of Paradigm 9.0 is built and committed on feat/paradigm-9 (not pushed): generated instructions cut to 2,500 characters, the learning machinery removed with gated promotion kept on the validating writer, the 9.0 migration steps, full paradigm refactor, private lore, paradigm docs check, skills and docs swept, 175 test files tagged. Three pre-merge reviews ran. Aegis found one critical defect, reproduced in a sandbox by the coordinator: reindex deleted files outside the repository through a symlinked brief folder. It also found six high findings; Judge two blocking; Loid four blocking. All were fixed and committed in 2a9c0e53f. The second Aegis review found four high findings only partly closed, because trusted state still lived in the workspace; a structural fix is in progress that moves the brief index and every hook marker to the machine home. The phase 4 measurement (102 runs) and the re-measurement after the start brief moved to SubagentStart (61 runs) agree: Sonnet 6 of 6 first writes correct against 0 of 6 for the 8.5 behaviour; Haiku at ceiling; no truthful receipt failed a claim after the fixes.'
+symbols_touched:
+  - '#safe-write'
+  - '#brief-index'
+  - '#brief-start'
+  - '#session-state'
+  - '#repo-id'
+  - '#receipt-claims'
+  - '#gated-promotion'
+  - '#migrate-v9'
+  - '#refactor-command'
+  - '#lore-home'
+  - '#docs-check'
+  - '#check-tags'
+  - '#agent-registry'
+  - '#handoff-harness'
+errors_encountered:
+  - description: 'Applied model: haiku to the tester on a measurement that covered builder runs only'
+    resolution: Loid's review caught it; the tester inherits again and the spec says builder only
+  - description: A commit of measurement files swept in two deletions a builder had staged with git rm --cached
+    resolution: The next commit restored a typechecking tree; builders are told not to touch the index
+  - description: A mid-edit test wrote machine state for 11 temp projects into the real OS state folder
+    resolution: Each folder's root confirmed as a temp path, then removed; the committed test does not leak
+learnings:
+  - 'State that Paradigm trusts must not live in the workspace: a repository can ship it and an agent can write it. Patching writers one by one left holes; moving the state out closes the class.'
+  - 'A reviewer''s critical finding is worth a contained reproduction before fixing: the symlink deletion was confirmed in a sandbox in one command.'
+  - 'The home check must cover the OS state folder as well as notebooks and agents: a mid-edit test leaked 11 temp-project folders there.'
+  - 'A claims check that fails truthful receipts is worse than none: fail only what can be shown false, count the rest as unverifiable.'
+  - 'A security fix can break a time budget: an output filter that forked three processes per call took the Stop hook to 4.1 s against 2 s.'
+verification:
+  status: partial
+  details:
+    committed: 'six suites pass at 2a9c0e53f: 4,390 tests'
+    open: structural security fix in progress; third security review pending; Windows CI not yet run
+tags:
+  - paradigm-9
+  - arc
+  - security-review
+linked_lore:
+  - L-2026-12-23-ascend-101843-001
+linked_tasks:
+  - T-2026-12-23-001
+linked_commits:
+  - e1d9e2d6e
+  - e4f2185b1
+  - 1f3036a62
+  - 2a9c0e53f
+  - 0e52854e0
+git_context:
+  ref: 0e52854e0ea972d39da20c1e7c2f050bf6e35a09
+  branch: feat/paradigm-9
+  dirty: true

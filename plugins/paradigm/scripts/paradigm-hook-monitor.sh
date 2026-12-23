@@ -8,7 +8,7 @@
 # + outcome ok|blocked|error|killed) when it exits, to the bounded ring
 # hook-timings.jsonl in the project's MACHINE home (scoped learning S2: the OS
 # state dir, resolved by `_pm_learn_path hook-timings` in paradigm-resolve.sh
-# and cached per root in .paradigm/.sessions/learn-paths; the legacy
+# and cached per root in the machine home's hooks/learn-paths; the legacy
 # .paradigm/events/hook-timings.jsonl is no longer written). A hook killed with SIGKILL cannot write
 # its end record; the next SessionStart (paradigm-session-start.sh) and
 # `paradigm doctor` treat a start with no end, older than its timeout, as

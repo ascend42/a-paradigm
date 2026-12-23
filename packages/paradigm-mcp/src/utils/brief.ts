@@ -199,11 +199,21 @@ export function trapForPrompt(value: unknown, max: number): string | null {
   if (typeof value !== 'string') return null;
   const text = cleanItem(value, max);
   if (!text) return null;
-  const lines = value.split(/\r?\n|\r/).map((l) => l.replace(/^[\s>*+\-\u2022\u00b7`#]+/, '').trim());
+  if (looksLikeHarnessFrame(value) || looksLikeHarnessFrame(text)) return null;
+  return text;
+}
+
+/**
+ * True when repository text could be read as part of the harness's own frame:
+ * it holds `[paradigm`, the word RECEIPT, a line that is only END, or a line
+ * that opens like a receipt line (`item `, `note `, `blocker `, `flag `). The
+ * ONE rule, for a trap (trapForPrompt) and for a project note a repository
+ * ships (#note-index renderNote): such text is withheld and counted.
+ */
+export function looksLikeHarnessFrame(value: string): boolean {
   const framed = (t: string): boolean =>
     /\[\s*paradigm/i.test(t) || t.includes('RECEIPT') || /^END\.?$/.test(t) || /^(?:item|note|blocker|flag)\s/.test(t);
-  if (lines.some(framed) || framed(text)) return null;
-  return text;
+  return value.split(/\r?\n|\r/).map((l) => l.replace(/^[\s>*+\-\u2022\u00b7`#]+/, '').trim()).some(framed);
 }
 
 /** A path or symbol id as it may be shown, or '' when it is not a plain name. */

@@ -28,6 +28,8 @@ import * as path from 'path';
 import * as yaml from 'js-yaml';
 import { assertHomePlacement, pathFor, type PathForOptions } from './learning-stores.js';
 import { isLoreFile, isPathSafeLoreId } from './lore-legacy.js';
+import { writeHookState } from './session-state.js';
+import { writeStateFile } from './safe-write.js';
 
 export type LoreHome = 'repo' | 'private';
 
@@ -103,30 +105,20 @@ export function privateLoreIds(rootDir: string, dateStr: string, opts: PathForOp
   return out;
 }
 
-/** The file the Stop hook's lore check reads (paradigm-common.sh, Check 7): its mtime says a lore entry was recorded, in either home. */
-export const LORE_RECORDED_MARKER = '.paradigm/.sessions/lore-recorded';
+/** The name of the mark the Stop hook's lore check reads (paradigm-common.sh, Check 7), in the machine home's hook state (#session-state): its mtime says a lore entry was recorded, in either home. */
+export const LORE_RECORDED_MARKER = 'lore-recorded';
 
 /**
  * Touch the marker after ANY lore record, repo or private. The Stop check is
  * session-scoped and cannot see the private home, so without this a privately
  * recorded entry is not counted and a `lore-required: block` project is
  * blocked for an entry that exists. The file holds a time and nothing of the
- * entry. `.sessions/` is ignored by git. Never throws; skipped when
- * `.paradigm` or the marker is a symbolic link.
+ * entry, and lives in the machine home, never in the workspace. Never throws.
  */
 export function touchLoreRecorded(rootDir: string): void {
   try {
-    const root = path.resolve(rootDir);
-    const dotParadigm = path.join(root, '.paradigm');
-    if (!fs.lstatSync(dotParadigm).isDirectory()) return;
-    const dir = path.join(dotParadigm, '.sessions');
-    fs.mkdirSync(dir, { recursive: true });
-    if (fs.lstatSync(dir).isSymbolicLink()) return;
-    const file = path.join(root, LORE_RECORDED_MARKER);
-    try {
-      if (fs.lstatSync(file).isSymbolicLink()) return;
-    } catch { /* not there yet */ }
-    fs.writeFileSync(file, `${new Date().toISOString()}\n`, 'utf8');
+    if (!fs.lstatSync(path.join(path.resolve(rootDir), '.paradigm')).isDirectory()) return;
+    writeHookState(rootDir, LORE_RECORDED_MARKER, `${new Date().toISOString()}\n`);
   } catch {
     /* a marker: the Stop check falls back to what it can see in the repository */
   }
@@ -154,10 +146,9 @@ export function recordPrivateLoreEntry(rootDir: string, entry: PrivateLoreEntry,
   const dir = path.join(privateLoreDir(rootDir, opts), ENTRIES_DIR, dateStr);
   const file = path.join(dir, `${entry.id}.lore`);
   assertHomePlacement('user', file, path.resolve(rootDir));
-  fs.mkdirSync(dir, { recursive: true });
   // The repository's git state names a branch and a commit, nothing private; the home marker is what the guard keys on.
   const stored = { ...entry, home: 'private' as const };
-  fs.writeFileSync(file, yaml.dump(stored, { lineWidth: -1, noRefs: true }), { encoding: 'utf8', mode: 0o600 });
+  writeStateFile(file, yaml.dump(stored, { lineWidth: -1, noRefs: true }), { mode: 0o600 });
   return entry.id;
 }
 

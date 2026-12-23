@@ -12,7 +12,7 @@ import * as path from 'path';
 import { spawnSync } from 'child_process';
 import { resolveLearnPath } from '../src/commands/internal/learn-path.js';
 import { resetLearningStoreCaches } from '../../paradigm-mcp/src/utils/learning-stores.js';
-import { SH, SYS_PATH, baseEnv, pathValue, shellPath, tempDir } from '../src/test-shell-utils.js';
+import { SH, SYS_PATH, baseEnv, pathValue, recordStateDir, shellPath, tempDir } from '../src/test-shell-utils.js';
 
 const RESOLVE = path.resolve(__dirname, '..', 'src', 'commands', 'hooks', 'scripts', 'paradigm-resolve.sh');
 const dirs: string[] = [];
@@ -70,14 +70,16 @@ describe('_pm_learn_path (hook helper)', () => {
     const bin = tempDir('paradigm-learnpath-bin-');
     dirs.push(bin);
     const calls = path.join(bin, 'calls.log');
-    // answers like the CLI: <state>/<repo basename>/<artifact>.jsonl, logging each call
+    // answers like the CLI: <learning home>/machine/<repo basename>/events/<artifact>.jsonl, logging each call
     fs.writeFileSync(path.join(bin, 'paradigm'),
-      `#!/bin/sh\necho "$*" >> '${shellPath(calls)}'\nprintf '%s/state/%s/%s.jsonl\\n' '${shellPath(bin)}' "\${5##*/}" "$3"\n`, { mode: 0o755 });
+      `#!/bin/sh\necho "$*" >> '${shellPath(calls)}'\nprintf '%s/machine/%s/events/%s.jsonl\\n' '${shellPath(bin)}' "\${5##*/}" "$3"\n`, { mode: 0o755 });
     return { bin, calls };
   }
-  // no HOME in the helper's environment. The stub answers under <bin>/state, so
-  // <bin> is the learning home: an answer is cached only when it lies where
-  // Paradigm keeps state (_pm_learn_ok), and a temp folder is otherwise not one.
+  // no HOME in the helper's environment. The stub answers under <bin>/machine, so
+  // <bin> is the learning home: an answer is cached only when it is a file the
+  // CLI's resolver produces for the artifact (_pm_learn_ok), and the cache
+  // itself is in the project's machine home (the lookup SessionStart records),
+  // never in the repository.
   const helper = (bin: string, root: string, artifact: string, learningHome: string | null = bin) =>
     spawnSync(SH, ['-c', `. '${shellPath(RESOLVE)}'; _pm_learn_path ${artifact} '${shellPath(root)}'`], {
       env: { ...baseEnv(), PATH: pathValue([bin, ...SYS_PATH]), ...(learningHome ? { PARADIGM_LEARNING_HOME: shellPath(learningHome) } : {}) },
@@ -89,23 +91,32 @@ describe('_pm_learn_path (hook helper)', () => {
   it('caches per root, needs no HOME, and a moved repo misses the cache', () => {
     const { bin, calls } = stubBin();
     const root = project();
+    const machine = path.join(bin, 'machine', 'h-test');
+    recordStateDir('', root, machine, bin);
     const first = helper(bin, root, 'team-funnel');
     expect(first.status).toBe(0);
-    expect(first.stdout.trim()).toBe(`${shellPath(bin)}/state/${path.basename(root)}/team-funnel.jsonl`);
+    expect(first.stdout.trim()).toBe(`${shellPath(bin)}/machine/${path.basename(root)}/events/team-funnel.jsonl`);
     expect(helper(bin, root, 'team-funnel').stdout).toBe(first.stdout);
-    expect(callCount(calls)).toBe(1); // second answer came from .paradigm/.sessions/learn-paths
+    expect(callCount(calls)).toBe(1); // second answer came from the machine home's hooks/learn-paths
+    expect(fs.existsSync(path.join(root, '.paradigm', '.sessions'))).toBe(false); // nothing is cached in the repository
 
     const moved = `${root}-moved`;
     fs.renameSync(root, moved);
     dirs.push(moved);
+    recordStateDir('', moved, machine, bin);
     const after = helper(bin, moved, 'team-funnel');
-    expect(after.stdout.trim()).toBe(`${shellPath(bin)}/state/${path.basename(moved)}/team-funnel.jsonl`);
+    expect(after.stdout.trim()).toBe(`${shellPath(bin)}/machine/${path.basename(moved)}/events/team-funnel.jsonl`);
     expect(callCount(calls)).toBe(2);
-    const cache = fs.readFileSync(path.join(moved, '.paradigm', '.sessions', 'learn-paths'), 'utf8');
+    const cache = fs.readFileSync(path.join(machine, 'hooks', 'learn-paths'), 'utf8');
     expect(cache).not.toContain(`${root}\t`); // the stale root's line is dropped
 
+    // N10: a cached line is believed only when it is the artifact's own file under a store folder; any other file under the home is a miss
+    fs.writeFileSync(path.join(machine, 'hooks', 'learn-paths'), cache.replace('/events/team-funnel.jsonl', '/agents/notes.yaml'));
+    expect(helper(bin, moved, 'team-funnel').stdout.trim()).toBe(after.stdout.trim());
+    expect(callCount(calls)).toBe(3);
+
     // An answer outside every place Paradigm keeps state is used once and never cached:
-    // with no learning home and no HOME, <bin>/state is such a place.
+    // with no learning home and no HOME there is no lookup and no such place.
     const other = project();
     const before = callCount(calls);
     expect(helper(bin, other, 'team-funnel', null).status).toBe(0);

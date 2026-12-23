@@ -30,7 +30,7 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import { spawnSync, type SpawnSyncReturns } from 'child_process';
-import { learnPathStubLines, childHome } from '../src/test-shell-utils.js';
+import { learnPathStubLines, childHome, childSessionFile, childState, recordStateDir } from '../src/test-shell-utils.js';
 
 // ---------------------------------------------------------------------------
 // Fixture helpers
@@ -729,12 +729,12 @@ exit 0
 
   /** A session that started ten minutes ago and edited `files` through Write/Edit. */
   function session(root: string, sid: string, files: string[]): void {
-    const dir = path.join(root, '.paradigm', '.sessions');
-    fs.mkdirSync(dir, { recursive: true });
-    fs.writeFileSync(path.join(dir, `${sid}.touched`), files.map((f) => `${f}\n`).join(''));
-    fs.writeFileSync(path.join(dir, `${sid}.started`), '');
+    // the ledger and the start marker are in the session's machine-home folder (#session-state), where the hook keeps them
+    childHome(root);
+    fs.writeFileSync(childSessionFile(root, `${sid}.touched`), files.map((f) => `${f}\n`).join(''));
+    fs.writeFileSync(childSessionFile(root, `${sid}.started`), '');
     const at = new Date(Date.now() - 10 * 60 * 1000);
-    fs.utimesSync(path.join(dir, `${sid}.started`), at, at);
+    fs.utimesSync(childSessionFile(root, `${sid}.started`), at, at);
   }
 
   function stop(root: string, bin: string, sid: string) {
@@ -774,7 +774,7 @@ exit 0
     expect(stop(root, bin, 's2').status).toBe(2);
 
     await mcpAddComponent(root, { id: 'cart', description: 'Cart totals, doubled.' });
-    expect(fs.readFileSync(path.join(root, '.paradigm', '.sessions', 's2.touched'), 'utf8')).toBe('src/cart/cart.ts\n'); // still not in the ledger
+    expect(fs.readFileSync(childSessionFile(root, 's2.touched'), 'utf8')).toBe('src/cart/cart.ts\n'); // still not in the ledger
 
     const r = stop(root, bin, 's2');
     expect(r.status, r.stderr).toBe(0);
@@ -858,12 +858,10 @@ exit 0
 
     it('no ledger (the session wrote through the shell): a new file written since the session started is judged, an older one is not', () => {
       const { root, bin } = repo();
-      const dir = path.join(root, '.paradigm', '.sessions');
-      fs.mkdirSync(dir, { recursive: true });
       const started = (sid: string): void => {
-        fs.writeFileSync(path.join(dir, `${sid}.started`), '');
+        fs.writeFileSync(childSessionFile(root, `${sid}.started`), '');
         const at = new Date(Date.now() - 10 * 60 * 1000);
-        fs.utimesSync(path.join(dir, `${sid}.started`), at, at);
+        fs.utimesSync(childSessionFile(root, `${sid}.started`), at, at);
       };
       // left over from before the session: someone else's
       fs.writeFileSync(path.join(root, 'src', 'cart', 'old.ts'), 'export const o = 1;\n');
@@ -963,7 +961,7 @@ exit 0
     expect(again.status, again.stderr).toBe(0);
     expect(again.stderr).toContain('already reported this session');
     // the record of the blocked set is in the machine home, not in the project
-    expect(fs.existsSync(path.join(bin, 'state', 'sessions', 's5', 'stop-fp'))).toBe(true);
+    expect(fs.existsSync(childSessionFile(root, 's5.stop-fp'))).toBe(true);
     expect(fs.existsSync(path.join(root, '.paradigm', '.sessions', 's5.stop-fp'))).toBe(false);
   });
 });
@@ -996,8 +994,12 @@ describe('hooks pass by the home folder', () => {
     const proj = path.join(home, 'code', 'app');
     fs.mkdirSync(path.join(proj, '.paradigm'), { recursive: true });
     fs.writeFileSync(path.join(proj, 'a.ts'), 'export {};\n');
+    // SessionStart would have recorded where the project's state lives (under the learning home this run passes on)
+    recordStateDir(home, proj, childState(proj), process.env.PARADIGM_LEARNING_HOME);
     expect(postwrite(proj, path.join(proj, 'a.ts')).status).toBe(0);
-    expect(fs.readFileSync(path.join(proj, '.paradigm', '.sessions', 's-home.touched'), 'utf8')).toBe('a.ts\n');
+    // the ledger is in the project's machine home, never in the project
+    expect(fs.readFileSync(childSessionFile(proj, 's-home.touched'), 'utf8')).toBe('a.ts\n');
+    expect(fs.existsSync(path.join(proj, '.paradigm', '.sessions'))).toBe(false);
     expect(fs.readdirSync(path.join(home, '.paradigm'))).toEqual(['agents']);
   });
 });
@@ -1022,9 +1024,8 @@ describe('Check 7 counts only lore this session recorded (9.0)', () => {
       modified: ['src/a.ts', 'src/b.ts', 'src/c.ts', 'src/.purpose'],
     });
     cleanups.push(fx.cleanup);
-    const sessions = path.join(fx.rootDir, '.paradigm', '.sessions');
-    fs.mkdirSync(sessions, { recursive: true });
-    const started = path.join(sessions, `${SID}.started`);
+    childHome(fx.rootDir);
+    const started = childSessionFile(fx.rootDir, `${SID}.started`);
     fs.writeFileSync(started, '');
     const at = new Date(Date.now() - startedSecondsAgo * 1000);
     fs.utimesSync(started, at, at);
@@ -1074,11 +1075,11 @@ describe('Check 7 counts only lore this session recorded (9.0)', () => {
 
   it('the lore writer\'s marker counts, so an entry kept outside the repo is seen', () => {
     const fx = sessionFixture(600);
-    fs.writeFileSync(path.join(fx.rootDir, '.paradigm', '.sessions', 'lore-recorded'), '');
+    fs.writeFileSync(childSessionFile(fx.rootDir, 'lore-recorded'), '');
     expect(fx.run().violations).not.toContain('no lore entry');
     // a marker from before the session does not
     const old = sessionFixture(600);
-    const marker = path.join(old.rootDir, '.paradigm', '.sessions', 'lore-recorded');
+    const marker = childSessionFile(old.rootDir, 'lore-recorded');
     fs.writeFileSync(marker, '');
     const at = new Date(Date.now() - 3600 * 1000);
     fs.utimesSync(marker, at, at);

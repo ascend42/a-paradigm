@@ -1,5 +1,6 @@
 // #compliance-check-timings: `paradigm compliance-check --timings` reports where the time went.
 // Without the flag the JSON the Stop hooks parse must be exactly what it was.
+import { sessionStateFile } from '../../../paradigm-mcp/src/utils/session-state.js';
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import * as fs from 'fs';
 import * as os from 'os';
@@ -222,14 +223,13 @@ describe('compliance-check on-stop: the project block habits can block', () => {
   // @covers #hook-advisory:round-trip seen file
   it('a missed `warn` habit is left in .habits-warned for the Stop advisory, and cleared once followed (9.0)', async () => {
     const warned = path.join(rootDir, '.paradigm', '.habits-warned');
-    const sessions = path.join(rootDir, '.paradigm', '.sessions');
-    fs.mkdirSync(sessions, { recursive: true });
-    const started = path.join(sessions, 'warn-sid.started');
+    const started = sessionStateFile(rootDir, 'warn-sid', 'started');
+    fs.mkdirSync(path.dirname(started), { recursive: true });
     fs.writeFileSync(started, '');
     const before = new Date(Date.now() - 600_000);
     fs.utimesSync(started, before, before);
     for (const f of ['src/a.ts', 'src/b.ts', 'src/c.ts']) write(f, 'export const x = 1;\n');
-    fs.writeFileSync(path.join(sessions, 'warn-sid.touched'), 'src/a.ts\nsrc/b.ts\nsrc/c.ts\n');
+    fs.writeFileSync(sessionStateFile(rootDir, 'warn-sid', 'touched'), 'src/a.ts\nsrc/b.ts\nsrc/c.ts\n');
     const prev = process.env.PARADIGM_SESSION_ID;
     process.env.PARADIGM_SESSION_ID = 'warn-sid';
     try {

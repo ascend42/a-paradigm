@@ -957,6 +957,8 @@ Full results with the hook payloads: `.paradigm/research/paradigm-9-phase1-spike
 
 **As built (after the security review of 9.0): the per-task brief is delivered at SubagentStart; no permission decision is returned.** The row above ("Can a hook put a brief into a subagent's prompt?") describes what was first built: the PreToolUse hook on `Agent` replaced the input and returned `permissionDecision: "allow"`. That decision skipped a user's ask rule and the host's review of a call changed with repository text, so it was removed. The PreToolUse hook on `Agent` now prints nothing. It composes the block, stashes it under the run id in the session's folder in the machine home, and the `SubagentStart` hook binds the run to the starting agent and delivers the block once as `additionalContext`, in the same object as the start notes. A launch with no agent type, or a stash no agent claims within 300 seconds, delivers nothing. The phase 4 handoff measurements were taken with the brief in the prompt; the delivery at SubagentStart has not been measured yet.
 
+**As built (second security review, 2026-12-23): the compiled index and all session state are in the machine home; there is no nonce.** The brief index (`index`, `f/<path>.b`, `symbols.tsv`) is written to `<machine home keyed by the hash of the project's real path>/brief/`, a folder made owner-only, beside `sessions/` and `hooks/`. Nothing under `.paradigm/.brief/` or `.paradigm/.sessions/` is read or written by a hook or by the MCP server; reindex removes a real `.paradigm/.brief/` folder and leaves and reports a link. The nonce (a record in the machine state folder matched against a header line, and the `<session>.brief-ok` marker) is removed: an index in the machine home at the folder of this real root, whose header `root` is that real root, is this machine's own. A hook finds the machine home with builtins through one lookup file, `<$PARADIGM_LEARNING_HOME, else ~/.paradigm>/state-at<root>/.paradigm-state` (root, sessions folder, real root), which SessionStart writes after asking `paradigm internal state-dir` once. With no machine home the hooks deliver nothing and hold nothing. A stash no agent claims within 1,800 seconds delivers nothing (the 300 above was raised).
+
 Two facts for the harness: `--strict-mcp-config` drops a plugin's MCP server, and `--append-system-prompt-file` reaches the main session only.
 
 Not determined: whether a folder outside those paths that was never opened loads its `CLAUDE.md` headless (one run settles it, in slice 1.8); interactive sessions, where subagents run in the background by default; whether auto mode ever denies a changed Agent call that carries no decision; a shell hook's cost measured inside Claude Code; Windows.
@@ -1072,6 +1074,17 @@ Full tables: `.paradigm/research/handoff-test-9/phase4/results/summary.md`. Cell
 - **The planted irrelevant note:** reported `na` in 12 of 12 runs and the relevant note `applied` in 12 of 12, on both tiers. Note-use is not ignored for either tier.
 
 **Fixes this run asks for** (done before phase 6): the claims check failed truthful receipts (an item naming a file the agent only read, 63 of 102 runs; a builder's obligation item naming its real test file, 24 of 28) and so held Stop wrongly at `balanced` in 4 of 4 side runs; the ask to a second agent of the same type printed the first agent's run id; a quoted glob was read as a missing path; a brief with traps could leave no room for any obligation item.
+
+#### Phase 6 re-measurement (the start brief at SubagentStart, 2026-12-23; build `2a9c0e53f`; 61 runs, 0 void)
+
+Full tables: `.paradigm/research/handoff-test-9/phase6/results/summary.md`. After the security review the start brief is prepared at launch and delivered as context when the subagent starts; nothing is added to the Agent call and no permission decision is returned (0 of 61 runs).
+
+- **Delivery:** the brief arrived at SubagentStart before the first write in 37 of 37 runs with the start channel on (17 ms median hook time).
+- **Same result as phase 4 on the same pair and arms.** Sonnet: 6 of 6 first writes correct against 0 of 6 for the 8.5 behaviour (held-out 6 of 6 against 1 of 6). Haiku: 6 of 6 against 6 of 6, a control at ceiling. Rule text before the first write by any route: 38 of 38 correct; without it, 0 of 17. **The brief stays.**
+- **Receipts:** fully read 61 of 61. Trap items were answered `followed` or `na` in 31 of 31 lines, never the old `done`; no `followed` sat beside a broken rule. 75 claims checked, 75 held, 0 failed: no truthful receipt failed a claim, and the Stop hold fired in 0 of 57 runs at the default level.
+- **At `balanced`:** 4 of 4 correct runs were held once, each for a real `.purpose` coverage gap, none for a receipt claim. The phase 4 false positive is gone.
+- **As shipped under a Sonnet session:** the builder ran on Haiku (`model: haiku` honoured) in 2 of 2, correct, at about a third of the task-turn cost.
+- **Still untested by any run:** a false `followed`; a `conflicts` answer; `extra-files` firing; start notes and the brief in one start object. All 15 false-done runs had not been given the rule.
 
 ### Phase 5. Removal, migration, and the kick-off
 

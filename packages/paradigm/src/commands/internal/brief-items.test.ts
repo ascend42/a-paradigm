@@ -74,8 +74,6 @@ beforeEach(async () => {
   write('src/orders/fulfil.ts', "import { allocate } from './allocation.js';\nexport const fulfil = allocate;\n");
   write('tests/allocation.test.ts', "// @covers #allocation:round-trip seen output\nimport { allocate } from '../src/orders/allocation.js';\nallocate('x');\n");
   await rebuildStaticFiles(root);
-  fs.mkdirSync(path.join(root, '.paradigm', '.sessions'), { recursive: true });
-  fs.writeFileSync(sessions(`${SID}.brief-ok`), '');
 });
 
 afterEach(() => {

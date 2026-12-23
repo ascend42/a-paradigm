@@ -5,6 +5,7 @@
  * The stream is bounded by max_events (default 1000) with automatic pruning.
  */
 
+import { safeAppend, writeStateFile } from './safe-write.js';
 import * as fs from 'fs';
 import * as path from 'path';
 import type { StreamEvent, EventType, EventSource } from '../types/ambient.js';
@@ -44,10 +45,8 @@ export function emitEvent(rootDir: string, event: Omit<StreamEvent, 'id' | 'time
 
   // Persist to file
   try {
-    const dir = path.join(rootDir, EVENTS_DIR);
-    fs.mkdirSync(dir, { recursive: true });
-    const streamPath = getStreamPath(rootDir);
-    fs.appendFileSync(streamPath, JSON.stringify(full) + '\n', 'utf8');
+    // Inside the repository: never through a symbolic link a clone brought (#safe-write, N2).
+    const streamPath = safeAppend(rootDir, `${EVENTS_DIR}/${STREAM_FILE}`, JSON.stringify(full) + '\n');
 
     // Prune if over limit
     pruneIfNeeded(streamPath);
@@ -67,7 +66,7 @@ function pruneIfNeeded(streamPath: string) {
       const lines = content.trim().split('\n');
       if (lines.length > DEFAULT_MAX_EVENTS) {
         const kept = lines.slice(-DEFAULT_MAX_EVENTS);
-        fs.writeFileSync(streamPath, kept.join('\n') + '\n', 'utf8');
+        writeStateFile(streamPath, kept.join('\n') + '\n');
       }
     }
   } catch {

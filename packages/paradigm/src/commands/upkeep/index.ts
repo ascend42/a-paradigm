@@ -28,7 +28,7 @@ import { loadNotebookEntriesWithPaths } from '../../../../paradigm-mcp/src/utils
 import { DEFAULT_ROSTER, formatTriggerItem, NoteWriteError, readTrigger } from '../../../../paradigm-mcp/src/utils/note-triggers.js';
 import { runSurvivalSweep } from '../../../../paradigm-mcp/src/utils/decay.js';
 import { isStandingProposal, applyRuling, openProposals, runUpkeepPass, WEAK_REVISION_EVIDENCE, type RulingChoice, type UpkeepProposal } from '../../../../paradigm-mcp/src/utils/upkeep.js';
-import { dim, error as fail, header, json as jsonOut, out, success, warn } from '../../utils/cli-output.js';
+import { dim, error as fail, header, json as jsonOut, outSafe as out, success, warn } from '../../utils/cli-output.js';
 import { noteEnv } from '../notebook/triggers.js';
 
 export interface UpkeepCommandOptions {

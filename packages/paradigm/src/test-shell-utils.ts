@@ -9,6 +9,8 @@
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
+import { legacySessionName, sessionFileByLegacyName, stateLookupContent, stateLookupFile } from '../../paradigm-mcp/src/utils/session-state.js';
+import { machineHomeByPath } from '../../paradigm-mcp/src/utils/learning-stores.js';
 
 export const WIN = process.platform === 'win32';
 
@@ -117,27 +119,76 @@ process.on('exit', () => {
  * (~/.paradigm is the machine home, #project-root), so a test that set HOME to
  * its project root would have every hook pass it by. One home per project,
  * removed when the test process exits.
+ *
+ * The home comes with the lookup file SessionStart would have written
+ * (recordStateDir), pointing at the machine home this test process resolves
+ * for the project (machineHomeByPath under the sandboxed
+ * PARADIGM_LEARNING_HOME): the hooks and the in-process CLI code then agree on
+ * where state lives, as they do on a real machine, and a hook needs no CLI to
+ * find it. Without a machine home a hook delivers nothing and holds nothing;
+ * a test of THAT passes a plain temp folder as HOME instead.
  */
 export function childHome(projectRoot: string): string {
   const dir = `${projectRoot.replace(/[\\/]+$/, '')}-home`;
+  const fresh = !fs.existsSync(dir);
   fs.mkdirSync(dir, { recursive: true });
   childHomes.add(dir);
+  if (fresh && fs.existsSync(projectRoot)) {
+    try {
+      const state = childState(projectRoot);
+      recordStateDir(dir, projectRoot, state);
+    } catch {
+      // no machine home in this test process: the hook then has none either
+    }
+  }
   return dir;
 }
 
+/** The machine home childHome records for a project: where this test process itself resolves it. */
+export function childState(projectRoot: string): string {
+  return machineHomeByPath(projectRoot);
+}
+
+/** A file that used to be `.paradigm/.sessions/<legacyName>`, where a hook run with childHome(projectRoot) keeps it now. Creates its folder. */
+export function childSessionFile(projectRoot: string, legacyName: string): string {
+  const file = sessionFileByLegacyName(projectRoot, legacyName);
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  return file;
+}
+
 /**
- * Record, as the SessionStart hook does, where the judging state of `root`
- * lives: `<home>/.paradigm/state-at<root>/at` (or under `learningHome` when the
- * hook runs with PARADIGM_LEARNING_HOME). After this a hook finds
- * `<stateDir>/sessions` with builtins and asks no CLI. POSIX roots only.
+ * Record, as the SessionStart hook does, where the state of `root` lives: the
+ * lookup file `<home>/.paradigm/state-at<root>/.paradigm-state` (or under
+ * `learningHome` when the hook runs with PARADIGM_LEARNING_HOME), in the one
+ * derivation of #session-state (stateLookupFile). After this a hook finds
+ * `<stateDir>/sessions` (and `<stateDir>/brief`, `<stateDir>/hooks`) with
+ * builtins and asks no CLI. POSIX roots only.
  */
 export function recordStateDir(home: string, root: string, stateDir: string, learningHome?: string): void {
-  const base = learningHome ?? path.join(home, '.paradigm');
+  // A hook reads the lookup under $PARADIGM_LEARNING_HOME when its environment has one, else under $HOME/.paradigm:
+  // recorded under both unless the caller names the one base.
+  const bases = learningHome ? [learningHome] : [path.join(home, '.paradigm'), ...(process.env.PARADIGM_LEARNING_HOME ? [process.env.PARADIGM_LEARNING_HOME] : [])];
+  const real = shellPath(fs.realpathSync(root));
   // under the root as given and as the filesystem names it (/var and /private/var on macOS): a hook may know either
-  const forms = new Set([shellPath(root), shellPath(fs.realpathSync(root))]);
-  for (const form of forms) {
-    const at = path.join(base, 'state-at', ...form.replace(/^([A-Za-z]):/, '$1').split('/').filter(Boolean), 'at');
-    fs.mkdirSync(path.dirname(at), { recursive: true });
-    fs.writeFileSync(at, `paradigm-state 1\nroot ${form}\n${shellPath(path.join(stateDir, 'sessions'))}\n`);
+  const forms = new Set([shellPath(root), real]);
+  for (const base of bases) {
+    for (const form of forms) {
+      const at = stateLookupFile(base, form);
+      if (!at) continue;
+      fs.mkdirSync(path.dirname(at), { recursive: true });
+      fs.writeFileSync(at, stateLookupContent(form, path.join(stateDir, 'sessions'), real));
+    }
   }
+}
+
+/**
+ * A file that used to be `.paradigm/.sessions/<legacyName>`, where the stub CLI
+ * of learnPathStubLines places it: `<session>.<rest>` is `<stateDir>/sessions/<session>/<rest>`,
+ * a name with no session is `<stateDir>/hooks/<name>`. Creates the folder.
+ */
+export function stubLegacyFile(stateDir: string, legacyName: string): string {
+  const { session, rest, moved } = legacySessionName(legacyName);
+  const file = moved ? path.join(stateDir, 'sessions', session, rest) : path.join(stateDir, 'hooks', legacyName.replace(/^\./, ''));
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  return file;
 }

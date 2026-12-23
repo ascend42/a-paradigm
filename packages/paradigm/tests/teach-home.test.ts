@@ -130,4 +130,37 @@ describe('paradigm teach --home', () => {
     expect(fs.existsSync(ok)).toBe(false);
     expect(yaml.load(fs.readFileSync(byId['nb-ok'].to, 'utf8'))).toMatchObject({ home: 'user', trigger: [{ file: 'src/**' }] });
   });
+  it('--home user with no ids shows each note and asks; nothing moves without a yes, and only a note a person said yes to is theirs (N7)', async () => {
+    const cwd = vi.spyOn(process, 'cwd').mockReturnValue(root);
+    try {
+      const a = entry('kit', 'nb-seen', { home_source: 'inferred', context: 'when \u001b[2Jpricing', snippet: `body ${'x'.repeat(400)}` });
+      const b = entry('kit', 'nb-other', { home_source: 'inferred', context: 'other', snippet: 'second' });
+      const shown: string[] = [];
+      const asked: string[] = [];
+      // a person who answers no to everything
+      const no = await teachHomeCommand({ home: 'user' }, { isTerminal: () => true, print: (l: string) => shown.push(l), ask: async (q: string) => { asked.push(q); return 'n'; } });
+      expect(no).toBe(true);
+      expect(fs.existsSync(a) && fs.existsSync(b)).toBe(true);
+      expect(fs.existsSync(path.join(home, '.paradigm', 'notebooks', 'kit', 'nb-seen.yaml'))).toBe(false);
+      expect(asked).toHaveLength(2);
+      const text = shown.join('\n');
+      // each note is shown: agent, id, context, the first 200 characters of the body, with terminal control characters removed
+      expect(text).toContain('kit');
+      expect(text).toContain('nb-seen');
+      expect(text).toContain('when [2Jpricing');
+      expect(text).not.toContain('\u001b');
+      expect(text).toContain(`body ${'x'.repeat(195)}`);
+      expect(text).not.toContain('x'.repeat(196));
+
+      // yes to one, no to the other: one moves, and only that one carries the founder mark
+      const answers: Record<string, string> = { 'nb-seen': 'y', 'nb-other': 'n' };
+      await teachHomeCommand({ home: 'user' }, { isTerminal: () => true, print: () => {}, ask: async (q: string) => answers[Object.keys(answers).find((k) => q.includes(k)) ?? ''] ?? 'n' });
+      expect(fs.existsSync(a)).toBe(false);
+      expect(fs.existsSync(b)).toBe(true);
+      const moved = yaml.load(fs.readFileSync(path.join(home, '.paradigm', 'notebooks', 'kit', 'nb-seen.yaml'), 'utf8')) as Record<string, unknown>;
+      expect(moved.provenance).toEqual({ ...MINE_PROVENANCE });
+    } finally {
+      cwd.mockRestore();
+    }
+  });
 });

@@ -37,6 +37,7 @@ import { addNotebookEntry, isSafeNotebookAgentId, loadNotebookEntriesWithPaths }
 import { isExternalEntry } from './notebook-rank.js';
 import { DEFAULT_ROSTER, type RosterAgent } from './roster.js';
 import { isTestPath } from './test-path.js';
+import { writeStateFile } from './safe-write.js';
 
 // ── The roster ──
 
@@ -65,11 +66,38 @@ const GLOB_CHARS = /^[A-Za-z0-9_@.+/[\]()#$~*?-]{1,200}$/;
 /** `*.tsx` or `**\/*.tsx`: a class of files by extension, the one glob a user-home note may carry without a match in this repository. */
 const EXTENSION_CLASS = /^(?:\*\*\/)?\*\.[A-Za-z0-9]{1,8}$/;
 
-/** A glob this module accepts: from the repository root, forward slashes, no `.` or `..` segment. */
+/** The most wildcards (`**\/`, `**`, `*`, `?`) one glob may hold, counted after repeated `**\/` is read as one. */
+export const GLOB_WILDCARDS_MAX = 4;
+
+/** `**\/**\/x` is `**\/x`: a repeated `**\/` adds nothing, so it is read as one. */
+function collapseGlob(glob: string): string {
+  return glob.replace(/(?:\*\*\/){2,}/g, '**/');
+}
+
+function wildcardCount(collapsed: string): number {
+  let n = 0;
+  for (let i = 0; i < collapsed.length; i++) {
+    if (collapsed[i] === '?') n++;
+    else if (collapsed[i] === '*') {
+      n++;
+      if (collapsed[i + 1] === '*') i += collapsed[i + 2] === '/' ? 2 : 1;
+    }
+  }
+  return n;
+}
+
+/**
+ * A glob this module accepts: from the repository root, forward slashes, no
+ * `.` or `..` segment, at most 200 characters and at most GLOB_WILDCARDS_MAX
+ * wildcards (N8: a glob is text a repository or a note supplies, and it is
+ * matched against every file of the project). The medium map's globs
+ * (`mediums.map` in config) pass through the same test.
+ */
 export function isNoteGlob(glob: unknown): glob is string {
   if (typeof glob !== 'string' || !GLOB_CHARS.test(glob)) return false;
   if (glob.startsWith('/') || glob.endsWith('/')) return false;
   if (glob.includes('***')) return false;
+  if (wildcardCount(collapseGlob(glob)) > GLOB_WILDCARDS_MAX) return false;
   return !glob.split('/').some((seg) => seg === '' || seg === '.' || seg === '..');
 }
 
@@ -77,29 +105,85 @@ export function isExtensionClassGlob(glob: string): boolean {
   return EXTENSION_CLASS.test(glob);
 }
 
+/** What globToRegExp returns: the one method its callers use. */
+export interface GlobMatcher {
+  test(file: string): boolean;
+}
+
+type GlobToken = { k: 'lit'; c: string } | { k: 'star' } | { k: 'one' } | { k: 'dirs' } | { k: 'any' };
+/** A path longer than this matches nothing (a path the brief index keys is at most 400 characters). */
+const GLOB_SUBJECT_MAX = 4000;
+
 /**
  * The matcher of a note glob. `**\/` is zero or more folders, a trailing `**`
  * is anything below, `*` is anything inside one segment, `?` is one character
  * of a segment. Everything else is literal (`[id]` is a folder name, not a class).
+ *
+ * It is NOT a regular expression (N8: the pattern this used to build,
+ * `(?:[^/]+/)*` once per `**\/`, took exponential time on a path that did not
+ * match). The glob is read into tokens and the path is walked once, keeping
+ * the set of tokens it can be at: time is the path's length times the glob's,
+ * whatever the glob. The name is kept for its callers.
  */
-export function globToRegExp(glob: string): RegExp {
-  let out = '';
-  for (let i = 0; i < glob.length; i++) {
-    const c = glob[i];
+export function globToRegExp(glob: string): GlobMatcher {
+  const g = collapseGlob(String(glob)).slice(0, 400);
+  const toks: GlobToken[] = [];
+  for (let i = 0; i < g.length; i++) {
+    const c = g[i];
     if (c === '*') {
-      if (glob[i + 1] === '*') {
-        if (glob[i + 2] === '/') {
-          out += '(?:[^/]+/)*';
+      if (g[i + 1] === '*') {
+        if (g[i + 2] === '/') {
+          toks.push({ k: 'dirs' });
           i += 2;
         } else {
-          out += '.*';
+          toks.push({ k: 'any' });
           i += 1;
         }
-      } else out += '[^/]*';
-    } else if (c === '?') out += '[^/]';
-    else out += c.replace(/[.+^${}()|[\]\\]/g, '\\$&');
+      } else toks.push({ k: 'star' });
+    } else if (c === '?') toks.push({ k: 'one' });
+    else toks.push({ k: 'lit', c });
   }
-  return new RegExp(`^${out}$`);
+  const n = toks.length;
+  // State 2i: before token i. State 2i+1: inside a folder name of the `dirs` token i. State 2n: matched.
+  const close = (set: Uint8Array): void => {
+    for (let i = 0; i < n; i++) {
+      if (set[2 * i] && (toks[i].k === 'star' || toks[i].k === 'dirs' || toks[i].k === 'any')) set[2 * i + 2] = 1;
+    }
+  };
+  return {
+    test(file: string): boolean {
+      if (typeof file !== 'string' || file.length > GLOB_SUBJECT_MAX) return false;
+      let cur = new Uint8Array(2 * n + 2);
+      cur[0] = 1;
+      close(cur);
+      for (let p = 0; p < file.length; p++) {
+        const ch = file[p];
+        const slash = ch === '/';
+        const next = new Uint8Array(2 * n + 2);
+        let alive = false;
+        for (let i = 0; i < n; i++) {
+          const t = toks[i];
+          if (cur[2 * i]) {
+            if (t.k === 'lit') { if (t.c === ch) { next[2 * i + 2] = 1; alive = true; } }
+            else if (t.k === 'one') { if (!slash) { next[2 * i + 2] = 1; alive = true; } }
+            else if (t.k === 'star') { if (!slash) { next[2 * i] = 1; alive = true; } }
+            else if (t.k === 'any') { next[2 * i] = 1; alive = true; }
+            else if (!slash) { next[2 * i + 1] = 1; alive = true; }
+          }
+          if (cur[2 * i + 1]) {
+            // inside a folder name of `**/`: more of the name, or the slash that ends it
+            if (slash) next[2 * i] = 1;
+            else next[2 * i + 1] = 1;
+            alive = true;
+          }
+        }
+        if (!alive) return false;
+        close(next);
+        cur = next;
+      }
+      return cur[2 * n] === 1;
+    },
+  };
 }
 
 // ── Mediums of files ──
@@ -109,7 +193,7 @@ export interface MediumFileRule {
   /** The glob as written, from the repository root. */
   glob: string;
   medium: Medium;
-  re: RegExp;
+  re: GlobMatcher;
 }
 
 /**
@@ -656,7 +740,7 @@ export function reviseNote(agentId: string, noteId: string, change: ReviseNoteCh
     lines.push('retired: kept on disk, never pushed');
   }
   stored.updated = new Date().toISOString();
-  fs.writeFileSync(filePath, yaml.dump(stored, { lineWidth: 120, noRefs: true, sortKeys: false }), 'utf8');
+  writeStateFile(filePath, yaml.dump(stored, { lineWidth: 120, noRefs: true, sortKeys: false }));
   return { entry: { ...stored, home: loaded.home, readFrom: loaded.readFrom }, filePath, trigger: report, lines };
 }
 

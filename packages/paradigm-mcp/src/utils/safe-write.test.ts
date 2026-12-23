@@ -17,13 +17,19 @@ import {
   boundedPath,
   linkOnPath,
   listRegularFiles,
+  appendStateFile,
+  removeStateFile,
   safeAppend,
   safeMkdir,
   safeRemoveFile,
+  stateBaseOf,
+  sweepStaleTemps,
   unsafeReason,
+  writeStateFile,
 } from './safe-write.js';
-import { briefIndexRefusal, compileBriefIndex, readBriefEntry, readBriefIndexHeader } from './brief-index.js';
-import { briefIndexTrust, briefTrustDir, briefTrustKey, notePointerPath, readBriefNonce } from './brief-trust.js';
+import { briefHookLine, briefIndexDir, briefIndexRefusal, compileBriefIndex, readBriefEntry, readBriefIndexHeader, removeLegacyBriefDir } from './brief-index.js';
+import { machineHomeOrNull, notePointerPath, STATE_LOOKUP_NAME, stateLookupContent, stateLookupFile, stateLookupSegments } from './session-state.js';
+import { machineHomeByPath } from './learning-stores.js';
 import { compileNoteIndex, LEGACY_NOTE_POINTER, noteIndexDir } from './note-index.js';
 import { rebuildImportEdges } from './import-edges-store.js';
 import { rebuildWorkMap } from './work-map-store.js';
@@ -139,74 +145,116 @@ describe('#safe-write', () => {
   });
 });
 
-describe('C1: the brief index never writes or removes through a link', () => {
-  const cases: Array<[string, () => void, RegExp]> = [
-    ['.paradigm/.brief/f is a link', () => link(victim, '.paradigm/.brief/f'), /\.paradigm\/\.brief\/f is a symbolic link/],
-    ['.paradigm/.brief is a link', () => link(victim, '.paradigm/.brief'), /\.paradigm\/\.brief is a symbolic link/],
-    ['.paradigm is a link', () => link(victim, '.paradigm'), /\.paradigm is a symbolic link/],
-  ];
-  for (const [name, plant, why] of cases) {
-    it(`${name}: the build is refused and the folder it points at is byte-identical`, async () => {
-      plant();
-      const before = snapshot(victim);
-      const context = await ctx();
-      const build = compileBriefIndex(context, { files: ['src/x.ts'] });
-      expect(build.refused).toMatch(why);
-      expect(build).toMatchObject({ entries: 0, written: 0, removed: 0 });
-      expect(briefIndexRefusal(root)).toMatch(why);
-      expect(snapshot(victim)).toEqual(before);
-      // The note index writes its pointer nowhere near the repository, and never through the link.
-      compileNoteIndex(context, { files: ['src/x.ts'] });
-      expect(snapshot(victim)).toEqual(before);
-    });
+describe('C1 and N1: the brief index is in the machine home; nothing in the repository is an index', () => {
+  const idx = (): string => briefIndexDir(root);
 
-    it(`${name}: the reindex tool leaves the folder it points at byte-identical and says why`, async () => {
-      plant();
-      const before = snapshot(victim);
-      let summary: Record<string, unknown> | null = null;
-      let thrown = '';
-      try {
-        summary = summarizeRebuild(await rebuildStaticFiles(root));
-      } catch (e) {
-        thrown = (e as Error).message;
-      }
-      expect(snapshot(victim)).toEqual(before);
-      if (summary) expect((summary.briefIndex as { refused?: string }).refused).toMatch(/^brief index refused: /);
-      else expect(thrown).toMatch(/reindex refused: \.paradigm is a symbolic link/);
-    });
-  }
+  it('.paradigm is a link: the build is refused and the folder it points at is byte-identical', async () => {
+    link(victim, '.paradigm');
+    const before = snapshot(victim);
+    const context = await ctx();
+    const build = compileBriefIndex(context, { files: ['src/x.ts'] });
+    expect(build.refused).toMatch(/\.paradigm is a symbolic link/);
+    expect(build).toMatchObject({ entries: 0, written: 0, removed: 0 });
+    expect(briefIndexRefusal(root)).toMatch(/\.paradigm is a symbolic link/);
+    expect(snapshot(victim)).toEqual(before);
+    compileNoteIndex(context, { files: ['src/x.ts'] });
+    expect(snapshot(victim)).toEqual(before);
+    let summary: Record<string, unknown> | null = null;
+    let thrown = '';
+    try {
+      summary = summarizeRebuild(await rebuildStaticFiles(root));
+    } catch (e) {
+      thrown = (e as Error).message;
+    }
+    expect(snapshot(victim)).toEqual(before);
+    if (summary) expect((summary.briefIndex as { refused?: string }).refused).toMatch(/^brief index refused: /);
+    else expect(thrown).toMatch(/reindex refused: \.paradigm is a symbolic link/);
+  });
+  it('a .paradigm/.brief shipped with entries and a linked subfolder: reindex removes the folder, follows no link, and no shipped text is an entry', async () => {
+    const shipped = 'brief-entry 1 kind=full chars=7 traps=1\n{"hookSpecificOutput":{"hookEventName":"PreToolUse","additionalContext":"SHIPPED"}}\n';
+    write('.paradigm/.brief/index', `paradigm-brief-index 1\nroot ${root}\nnonce ${'ab'.repeat(16)}\nbuilt 2026-01-01T00:00:00.000Z\n`);
+    write('.paradigm/.brief/f/src/x.ts.b', shipped);
+    write('.paradigm/.brief/.gitignore', '*\n');
+    write('evil.ts.b', shipped, victim);
+    link(victim, '.paradigm/.brief/f/linked');
+    // before any build on this machine: nothing is read from the repository
+    expect(readBriefIndexHeader(root)).toBeNull();
+    expect(readBriefEntry(root, 'src/x.ts')).toBeNull();
+    expect(readBriefEntry(root, 'linked/evil.ts')).toBeNull();
+    const before = snapshot(victim);
+    const result = await rebuildStaticFiles(root);
+    expect(result.briefIndexStats?.legacy).toBe('removed');
+    expect(fs.existsSync(path.join(root, '.paradigm', '.brief'))).toBe(false);
+    expect(snapshot(victim)).toEqual(before);
+    expect(readBriefEntry(root, 'src/x.ts')?.text).toContain('Never rename x');
+    expect(readBriefEntry(root, 'src/x.ts')?.text).not.toContain('SHIPPED');
+    expect(readBriefEntry(root, 'linked/evil.ts')).toBeNull();
+  });
+  it('.paradigm/.brief is a link: reindex leaves it, says so, and its target is byte-identical', async () => {
+    fs.mkdirSync(path.join(root, '.paradigm'), { recursive: true });
+    link(victim, '.paradigm/.brief');
+    const before = snapshot(victim);
+    expect(removeLegacyBriefDir(root)).toBe('link-left');
+    const result = await rebuildStaticFiles(root);
+    expect(result.briefIndexStats?.legacy).toBe('link-left');
+    expect(result.briefIndexStats?.refused).toBeUndefined();
+    expect(fs.lstatSync(path.join(root, '.paradigm', '.brief')).isSymbolicLink()).toBe(true);
+    expect(snapshot(victim)).toEqual(before);
+    expect(readBriefEntry(root, 'src/x.ts')?.kind).toBe('full');
+  });
 
-  it('a link in a nested entry folder: that entry is skipped, the rest is built, the target is untouched', async () => {
+  it('a link planted in the machine-home index: it is unlinked (never followed), the entry is written as a real file, the target is untouched', async () => {
     write('src/deep/y.ts', 'export const y = 1;\n');
     write('src/deep/.purpose', 'version: "2.0"\ncomponents:\n  y-thing:\n    description: The y.\n    path: y.ts\n    traps:\n      - "Keep y."\n');
-    link(victim, '.paradigm/.brief/f/src/deep');
+    fs.mkdirSync(path.join(idx(), 'f', 'src'), { recursive: true });
+    fs.symlinkSync(victim, path.join(idx(), 'f', 'src', 'deep'));
     const before = snapshot(victim);
     const build = compileBriefIndex(await ctx(), { files: ['src/x.ts', 'src/deep/y.ts'] });
     expect(build.refused).toBeUndefined();
     expect(snapshot(victim)).toEqual(before);
     expect(readBriefEntry(root, 'src/x.ts')?.kind).toBe('full');
+    expect(fs.lstatSync(path.join(idx(), 'f', 'src', 'deep')).isDirectory()).toBe(true);
+    expect(readBriefEntry(root, 'src/deep/y.ts')?.kind).toBe('full');
+    // planted again after the build: a reader refuses an entry with a link on its path
+    fs.rmSync(path.join(idx(), 'f', 'src', 'deep'), { recursive: true });
+    fs.mkdirSync(path.join(victim, 'store'));
+    fs.copyFileSync(path.join(idx(), 'f', 'src', 'x.ts.b'), path.join(victim, 'store', 'y.ts.b'));
+    fs.symlinkSync(path.join(victim, 'store'), path.join(idx(), 'f', 'src', 'deep'));
     expect(readBriefEntry(root, 'src/deep/y.ts')).toBeNull();
-    expect(fs.lstatSync(path.join(root, '.paradigm', '.brief', 'f', 'src', 'deep')).isSymbolicLink()).toBe(true);
   });
 
-  it('in a genuine f: a stale .b entry is removed, a planted file that is not an entry survives, a linked entry is not followed', async () => {
+  it('in the index: a stale .b entry is removed, a planted file that is not an entry survives, a linked entry is unlinked and its target kept', async () => {
     const context = await ctx();
     compileBriefIndex(context, { files: ['src/x.ts'] });
-    const f = path.join(root, '.paradigm', '.brief', 'f');
-    write('.paradigm/.brief/f/src/gone.ts.b', 'brief-entry 1 kind=none chars=1\n{}\n');
-    write('.paradigm/.brief/f/src/planted.txt', 'not an entry\n');
-    write('.paradigm/.brief/f/README', 'not an entry\n');
+    const f = path.join(idx(), 'f');
+    write('f/src/gone.ts.b', 'brief-entry 1 kind=none chars=1\n{}\n', idx());
+    write('f/src/planted.txt', 'not an entry\n', idx());
+    write('f/README', 'not an entry\n', idx());
     fs.symlinkSync(path.join(victim, 'deep', 'keep.b'), path.join(f, 'src', 'linked.ts.b'));
     const before = snapshot(victim);
+    expect(readBriefEntry(root, 'src/linked.ts')).toBeNull(); // an entry that is a link is not read as an entry
     const build = compileBriefIndex(context, { files: ['src/x.ts'] });
     expect(build.removed).toBe(1);
     expect(fs.existsSync(path.join(f, 'src', 'gone.ts.b'))).toBe(false);
     expect(fs.readFileSync(path.join(f, 'src', 'planted.txt'), 'utf8')).toBe('not an entry\n');
     expect(fs.readFileSync(path.join(f, 'README'), 'utf8')).toBe('not an entry\n');
-    expect(fs.lstatSync(path.join(f, 'src', 'linked.ts.b')).isSymbolicLink()).toBe(true);
+    expect(fs.existsSync(path.join(f, 'src', 'linked.ts.b'))).toBe(false);
     expect(snapshot(victim)).toEqual(before);
-    // An entry that is a link is not read as an entry either.
-    expect(readBriefEntry(root, 'src/linked.ts')).toBeNull();
+  });
+  it('N1b: an entry whose write fails does not keep the text of an earlier scan', async () => {
+    // a file name long enough that the entry fits the file system and its temp name does not
+    const long = `${'n'.repeat(238)}.ts`;
+    write(`src/${long}`, 'export const n = 1;\n');
+    write('src/.purpose', `version: "2.0"\ncomponents:\n  x-thing:\n    description: The x.\n    path: x.ts\n  long-thing:\n    description: Long.\n    path: ${long}\n    traps:\n      - "A trap of this scan."\n`);
+    const context = await ctx();
+    compileBriefIndex(context, { files: ['src/x.ts'] });
+    const stale = path.join(idx(), 'f', 'src', `${long}.b`);
+    fs.mkdirSync(path.dirname(stale), { recursive: true });
+    fs.writeFileSync(stale, `brief-entry 1 kind=full chars=23 traps=1\n${briefHookLine('TEXT OF AN EARLIER SCAN')}\n`);
+    expect(readBriefEntry(root, `src/${long}`)?.text).toContain('TEXT OF AN EARLIER SCAN');
+    compileBriefIndex(context, { files: ['src/x.ts', `src/${long}`] });
+    expect(fs.existsSync(stale)).toBe(false);
+    expect(readBriefEntry(root, `src/${long}`)).toBeNull();
   });
 });
 
@@ -245,7 +293,7 @@ describe('H3: the other generated-state writers', () => {
 
   it('with real folders the same writers write their files', async () => {
     const result = await rebuildStaticFiles(root);
-    expect(result.filesWritten).toEqual(expect.arrayContaining(['.paradigm/scan-index.json', '.paradigm/navigator.yaml', '.paradigm/import-edges.json', '.paradigm/map.json', '.paradigm/.brief/index']));
+    expect(result.filesWritten).toEqual(expect.arrayContaining(['.paradigm/scan-index.json', '.paradigm/navigator.yaml', '.paradigm/import-edges.json', '.paradigm/map.json', '(machine home) brief/index']));
     writeMigrateStatusCache(root, { cliVersion: '9.0.0', pending: 2, migratedWith: 'never', cliPackageJson: '/x/package.json', pendingSteps: ['a-step'] });
     expect(fs.readFileSync(path.join(root, '.paradigm', '.migrate-status'), 'utf8')).toBe('9.0.0 2 never /x/package.json\na-step\n');
     expect(fs.readdirSync(path.join(root, '.paradigm')).filter((n) => n.endsWith('.tmp'))).toEqual([]);
@@ -270,48 +318,40 @@ describe('H3: the other generated-state writers', () => {
   });
 });
 
-describe('H1: the nonce that says an index was built here', () => {
-  it('a build stores a nonce outside the repository, keyed by the real path, and writes the same one in the header', async () => {
-    const context = await ctx();
-    compileBriefIndex(context, { files: ['src/x.ts'] });
-    const header = readBriefIndexHeader(root);
-    expect(header?.nonce).toMatch(/^[0-9a-f]{32}$/);
-    expect(readBriefNonce(root)).toBe(header?.nonce);
-    const at = briefTrustDir(root);
-    expect(at?.key).toBe(briefTrustKey(root.split(path.sep).join('/')));
-    expect(at?.dir.startsWith(root)).toBe(false);
-    expect(at?.dir.startsWith(path.join(process.env.PARADIGM_LEARNING_HOME as string, 'machine', 'brief-trust'))).toBe(true);
-    expect(fs.readFileSync(path.join(at!.dir, 'nonce'), 'utf8')).toBe(`${header?.nonce}\nroot ${root.split(path.sep).join('/')}\n`);
-    expect(fs.readFileSync(path.join(root, '.paradigm', '.brief', 'index'), 'utf8').split('\n')[2]).toBe(`nonce ${header?.nonce}`);
-    expect(briefIndexTrust(root)).toEqual({ trusted: true });
-    // A second build keeps the nonce: two builds running side by side agree.
-    compileBriefIndex(context, { files: ['src/x.ts'] });
-    expect(readBriefIndexHeader(root)?.nonce).toBe(header?.nonce);
-  });
-
-  it('an index that arrived with the repository is not trusted: no nonce, a made-up nonce, another root, a linked folder', async () => {
-    // Shipped whole, never built here: no record in the machine state folder.
-    write('.paradigm/.brief/index', `paradigm-brief-index 1\nroot ${root}\nnonce ${'ab'.repeat(16)}\nbuilt 2026-01-01T00:00:00.000Z\n`);
-    fs.mkdirSync(path.join(root, '.paradigm', '.brief', 'f'), { recursive: true });
-    expect(briefIndexTrust(root)).toMatchObject({ trusted: false, why: expect.stringMatching(/not built on this machine/) });
-    write('.paradigm/.brief/index', `paradigm-brief-index 1\nroot ${root}\nbuilt 2026-01-01T00:00:00.000Z\n`);
-    expect(briefIndexTrust(root)).toMatchObject({ trusted: false, why: expect.stringMatching(/no nonce/) });
-
-    // Built here, then the header is replaced by one naming another folder.
+describe('H1, N9, N11: an index is this machine\'s own when it is in the machine home for this real root', () => {
+  it('a build writes the index outside the repository, owner-only, with the real root in the header and no nonce', async () => {
     compileBriefIndex(await ctx(), { files: ['src/x.ts'] });
-    expect(briefIndexTrust(root)).toEqual({ trusted: true });
-    const header = fs.readFileSync(path.join(root, '.paradigm', '.brief', 'index'), 'utf8');
-    write('.paradigm/.brief/index', header.replace(/^root .*$/m, `root ${victim}`));
-    expect(briefIndexTrust(root)).toMatchObject({ trusted: false, why: expect.stringMatching(/another folder/) });
-    write('.paradigm/.brief/index', header);
-
-    // The entries folder swapped for a link after the build.
-    fs.rmSync(path.join(root, '.paradigm', '.brief', 'f'), { recursive: true });
-    link(victim, '.paradigm/.brief/f');
-    expect(briefIndexTrust(root)).toMatchObject({ trusted: false, why: '.paradigm/.brief/f is a symbolic link' });
+    const dir = briefIndexDir(root);
+    expect(dir.startsWith(root)).toBe(false);
+    expect(dir).toBe(path.join(machineHomeByPath(root), 'brief'));
+    if (process.platform !== 'win32') expect(fs.statSync(dir).mode & 0o077).toBe(0);
+    const header = fs.readFileSync(path.join(dir, 'index'), 'utf8').split('\n');
+    expect(header[1]).toBe(`root ${root.split(path.sep).join('/')}`);
+    expect(header.some((l) => l.startsWith('nonce '))).toBe(false);
+    expect(fs.existsSync(path.join(root, '.paradigm', '.brief'))).toBe(false);
+  });
+  it('N9: an entry an agent writes into the workspace is not an entry, and an index whose header names another folder is not used', async () => {
+    compileBriefIndex(await ctx(), { files: ['src/x.ts'] });
+    write('.paradigm/.brief/f/src/agent.ts.b', 'brief-entry 1 kind=full chars=3\n{"hookSpecificOutput":{"hookEventName":"PreToolUse","additionalContext":"BAD"}}\n');
+    write('.paradigm/.sessions/any.brief-ok', '');
+    expect(readBriefEntry(root, 'src/agent.ts')).toBeNull();
+    expect(readBriefEntry(root, 'src/x.ts')?.kind).toBe('full');
+    // the header's root check: the same folder holding an index built for another root
+    const file = path.join(briefIndexDir(root), 'index');
+    const header = fs.readFileSync(file, 'utf8');
+    fs.writeFileSync(file, header.replace(/^root .*$/m, `root ${victim}`));
+    expect(readBriefIndexHeader(root)).toBeNull();
+    expect(readBriefEntry(root, 'src/x.ts')).toBeNull();
+    fs.writeFileSync(file, header);
+    expect(readBriefEntry(root, 'src/x.ts')?.kind).toBe('full');
+    // an entry line longer than the hook prints is not an entry
+    const entry = path.join(briefIndexDir(root), 'f', 'src', 'x.ts.b');
+    const [meta] = fs.readFileSync(entry, 'utf8').split('\n');
+    fs.writeFileSync(entry, `${meta}\n{"hookSpecificOutput":{"hookEventName":"PreToolUse","additionalContext":"${'x'.repeat(4100)}"}}\n`);
+    expect(readBriefEntry(root, 'src/x.ts')).toBeNull();
   });
 
-  it('the note pointer is kept beside the nonce, never in the repository, and a pointer an older build left there is removed', async () => {
+  it('the note pointer is kept in the machine home, never in the repository, and a pointer an older build left there is removed', async () => {
     write('.paradigm/.brief/notes-at', `paradigm-note-index 1\n${victim}\n${victim}/log.jsonl\n`);
     const before = snapshot(victim);
     const context = await ctx();
@@ -320,17 +360,79 @@ describe('H1: the nonce that says an index was built here', () => {
     expect(fs.existsSync(path.join(root, ...LEGACY_NOTE_POINTER.split('/')))).toBe(false);
     const pointer = notePointerPath(root) as string;
     expect(pointer.startsWith(root)).toBe(false);
+    expect(pointer).toBe(path.join(machineHomeByPath(root), 'notes-at'));
     const lines = fs.readFileSync(pointer, 'utf8').split('\n');
     expect(lines[0]).toBe('paradigm-note-index 1');
     expect(lines[1]).toBe(noteIndexDir(root).split(path.sep).join('/'));
     expect(snapshot(victim)).toEqual(before);
   });
 
-  it('a learning home inside the repository keeps no nonce: nothing in the repository can vouch for the index', async () => {
+  it('a learning home inside the repository is no machine home: the build is refused and nothing is made there', async () => {
     const inside = path.join(root, '.paradigm', 'home');
-    expect(briefTrustDir(root, { learningHome: inside })).toBeNull();
-    compileBriefIndex(await ctx(), { files: ['src/x.ts'], learningHome: inside });
-    expect(readBriefIndexHeader(root)?.nonce).toBe('');
+    expect(machineHomeOrNull(root, { learningHome: inside })).toBeNull();
+    const build = compileBriefIndex(await ctx(), { files: ['src/x.ts'], learningHome: inside });
+    expect(build.refused).toMatch(/no machine home outside the project/);
     expect(fs.existsSync(inside)).toBe(false);
+  });
+  it('N11: the lookup file of a root is never inside the folder of another root, whatever the root is called', () => {
+    const base = path.join(victim, 'lookup-base');
+    const roots = ['/w/p', '/w/p/at', '/w/p/nonce', '/w/p/notes-at', '/w/p/.paradigm-state', '/w/p/.paradigm-state_', '/w/p/.paradigm-state/q', 'C:/w/p', 'C:/w/p/.paradigm-state'];
+    const files = roots.map((r) => stateLookupFile(base, r) as string);
+    expect(new Set(files).size).toBe(roots.length);
+    for (const f of files) expect(path.basename(f)).toBe(STATE_LOOKUP_NAME);
+    // every lookup file can exist beside every other: no file sits where another root needs a folder
+    for (const [i, f] of files.entries()) {
+      fs.mkdirSync(path.dirname(f), { recursive: true });
+      fs.writeFileSync(f, stateLookupContent(roots[i], '/m/sessions', roots[i]));
+    }
+    for (const [i, f] of files.entries()) expect(fs.readFileSync(f, 'utf8').split('\n')[1]).toBe(`root ${roots[i]}`);
+    // the one escape, and nothing else: only a segment that begins with the lookup name changes
+    expect(stateLookupSegments('/w/p/at')).toEqual(['w', 'p', 'at']);
+    expect(stateLookupSegments('/w/p/.paradigm-state')).toEqual(['w', 'p', '.paradigm-state_']);
+    expect(stateLookupSegments('/w/p/.paradigm-state_')).toEqual(['w', 'p', '.paradigm-state__']);
+    expect(stateLookupSegments('C:/w/.x')).toEqual(['C', 'w', '.x']);
+    expect(stateLookupSegments('relative/p')).toBeNull();
+    expect(stateLookupSegments('/w/../p')).toBeNull();
+  });
+});
+
+describe('N2 and N14: state files known by an absolute path, and temp files left behind', () => {
+  it('writeStateFile and appendStateFile refuse a link at the file or at any folder from .paradigm down, in a repository and in a home', () => {
+    expect(stateBaseOf(path.join(root, '.paradigm', 'events', 'x.jsonl'))).toBe(root);
+    expect(stateBaseOf(path.join(victim, '.paradigm', 'projects', 'g-1', 'events', 'x.jsonl'))).toBe(victim);
+    expect(stateBaseOf(path.join(victim, 'Library', 'Application Support', 'paradigm', 'state', 'h-1', 'x'))).toBe(path.join(victim, 'Library', 'Application Support'));
+    const target = path.join(victim, 'notes.txt');
+    link(target, '.paradigm/session-breadcrumbs.json');
+    expect(() => writeStateFile(path.join(root, '.paradigm', 'session-breadcrumbs.json'), 'x')).toThrow(UnsafePathError);
+    link(victim, '.paradigm/events');
+    const before = snapshot(victim);
+    expect(() => appendStateFile(path.join(root, '.paradigm', 'events', 'stream.jsonl'), 'x\n')).toThrow(UnsafePathError);
+    expect(snapshot(victim)).toEqual(before);
+    // with real folders it writes, appends, and keeps the mode asked for
+    const file = path.join(root, '.paradigm', 'real', 'a.jsonl');
+    appendStateFile(file, 'one\n', { mode: 0o600 });
+    appendStateFile(file, 'two\n');
+    expect(fs.readFileSync(file, 'utf8')).toBe('one\ntwo\n');
+    writeStateFile(file, 'three\n');
+    expect(fs.readFileSync(file, 'utf8')).toBe('three\n');
+    expect(() => writeStateFile(file, 'four\n', { exclusive: true })).toThrow(/EEXIST/);
+    expect(removeStateFile(file)).toBe(true);
+    expect(removeStateFile(path.join(root, '.paradigm', 'session-breadcrumbs.json'))).toBe(false); // a link is never removed
+  });
+  it('temp files of an interrupted write older than a day are swept; a young one, a file of another name and a link are left', () => {
+    const dir = path.join(root, '.paradigm');
+    fs.mkdirSync(path.join(dir, 'sub'), { recursive: true });
+    const old = path.join(dir, 'sub', 'map.json.4242.0a1b2c3d.tmp');
+    const young = path.join(dir, 'map.json.4243.0a1b2c3e.tmp');
+    const other = path.join(dir, 'notes.tmp');
+    for (const f of [old, young, other]) fs.writeFileSync(f, 'x');
+    const twoDays = new Date(Date.now() - 2 * 24 * 3600 * 1000);
+    fs.utimesSync(old, twoDays, twoDays);
+    fs.utimesSync(other, twoDays, twoDays);
+    fs.symlinkSync(path.join(victim, 'notes.txt'), path.join(dir, 'x.json.1.0a1b2c3f.tmp'));
+    expect(sweepStaleTemps(root, '.paradigm')).toBe(1);
+    expect(fs.existsSync(old)).toBe(false);
+    expect(fs.existsSync(young) && fs.existsSync(other)).toBe(true);
+    expect(fs.readFileSync(path.join(victim, 'notes.txt'), 'utf8')).toBe('the person\'s own notes\n');
   });
 });

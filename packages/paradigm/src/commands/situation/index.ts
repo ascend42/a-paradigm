@@ -21,7 +21,7 @@
 import * as path from 'path';
 import * as readline from 'readline';
 import { confirmSituation, listSituations, parseSituationTarget, SITUATION_RULINGS_FILE } from '../../../../paradigm-mcp/src/utils/situation-confirm.js';
-import { dim, error as fail, header, json as jsonOut, out, success } from '../../utils/cli-output.js';
+import { dim, error as fail, header, json as jsonOut, outSafe as out, success } from '../../utils/cli-output.js';
 
 export interface SituationListOptions {
   assumed?: boolean;

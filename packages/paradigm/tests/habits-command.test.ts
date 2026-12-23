@@ -2,6 +2,7 @@
  * `paradigm habits` (#habits-cli): list, status, init, add, edit, remove,
  * enable/disable and check, run against a temp project with an isolated HOME.
  */
+import { sessionStateFile } from '../../paradigm-mcp/src/utils/session-state.js';
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import * as fs from 'fs';
 import * as os from 'os';
@@ -43,11 +44,10 @@ function readConfig(file = habitsFile()): any {
   return yaml.load(fs.readFileSync(file, 'utf8'));
 }
 
-/** A host session the Stop hook would name: .sessions/<id>.started dated in the past, id in the env. Returns its start (ms). */
+/** A host session the Stop hook would name: `started` in the session's machine-home folder, dated in the past, id in the env. Returns its start (ms). */
 function startSession(id: string): number {
-  const dir = path.join(root, '.paradigm', '.sessions');
-  fs.mkdirSync(dir, { recursive: true });
-  const file = path.join(dir, `${id}.started`);
+  const file = sessionStateFile(root, id, 'started');
+  fs.mkdirSync(path.dirname(file), { recursive: true });
   fs.writeFileSync(file, '');
   const at = Date.now() - 10 * 60 * 1000;
   fs.utimesSync(file, new Date(at), new Date(at));
@@ -505,12 +505,12 @@ describe('paradigm habits check', () => {
   describe('from a shell: the session is identified when it can be, and unknown is said once when it cannot', () => {
     /** A session's files as the hooks leave them, with no id in the environment. */
     function sessionOnDisk(id: string, minutesAgo: number, touched: string[] = []): void {
-      const dir = path.join(root, '.paradigm', '.sessions');
-      fs.mkdirSync(dir, { recursive: true });
       const at = new Date(Date.now() - minutesAgo * 60 * 1000);
-      for (const [name, body] of [[`${id}.started`, ''], [`${id}.touched`, touched.map((f) => `${f}\n`).join('')]] as const) {
-        fs.writeFileSync(path.join(dir, name), body);
-        fs.utimesSync(path.join(dir, name), at, at);
+      for (const [name, body] of [['started', ''], ['touched', touched.map((f) => `${f}\n`).join('')]] as const) {
+        const file = sessionStateFile(root, id, name);
+        fs.mkdirSync(path.dirname(file), { recursive: true });
+        fs.writeFileSync(file, body);
+        fs.utimesSync(file, at, at);
       }
     }
     const THREE = 'src/a.ts,src/b.ts,src/c.ts';
@@ -518,7 +518,7 @@ describe('paradigm habits check', () => {
     it('no session id anywhere: one line says so with the reason, the habits that needed it are named once, none is printed as a finding', async () => {
       await habitsCheckCommand({ trigger: 'on-stop', files: THREE });
       const t = text();
-      expect(t).toContain('Session: unknown: no session has run in this project (there is no .paradigm/.sessions).');
+      expect(t).toContain('Session: unknown: no session has run in this project (its machine home has no session folder).');
       expect(t).toContain("1 habit that reads this session's tool calls or lore was not judged: record-lore-for-significant");
       expect(t).toContain('--session <id>');
       expect(t).not.toMatch(/UNKN/);
@@ -528,7 +528,7 @@ describe('paradigm habits check', () => {
 
       out = [];
       await habitsCheckCommand({ trigger: 'on-stop', files: THREE, json: true });
-      expect(jsonOut().session).toEqual({ id: null, source: 'none', reason: 'no session has run in this project (there is no .paradigm/.sessions)', filesScope: 'tree' });
+      expect(jsonOut().session).toEqual({ id: null, source: 'none', reason: 'no session has run in this project (its machine home has no session folder)', filesScope: 'tree' });
     });
 
     it('one session active here in the last two hours is the session: its facts are used and the habit is judged', async () => {

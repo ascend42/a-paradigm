@@ -311,11 +311,6 @@ export function namedFiles(rootDir: string, prompt: string, physicalRoot?: strin
   return found;
 }
 
-/** The workspace's session folder: only the `<session>.brief-ok` trust marker is read from it here. */
-function sessionsDir(root: string): string {
-  return path.join(root, '.paradigm', '.sessions');
-}
-
 function runItemsFile(root: string, sessionId: string, run: string, opts: PathForOptions = {}): string {
   return sessionStateFile(root, sessionId, `${run}.items`, opts);
 }
@@ -429,8 +424,9 @@ export function buildStartBrief(rootDir: string, payload: unknown, opts: StartBr
   if (!header) return null;
 
   const sessionId = token(p.session_id, /[A-Za-z0-9_-]/, 80);
-  // The same trust rule as the Read channel: only in a session whose start hook checked the index.
-  if (!sessionId || !fs.existsSync(path.join(sessionsDir(root), `${sessionId}.brief-ok`))) return null;
+  // The index is this machine's own (it lives in the machine home and its header names this real root:
+  // readBriefIndexHeader above), so there is no per-session trust marker; a launch with no session id has nowhere to stash.
+  if (!sessionId) return null;
 
   const named = namedFiles(root, prompt, header.root);
   if (named.length === 0) return null;

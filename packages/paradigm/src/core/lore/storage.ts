@@ -13,6 +13,7 @@
 import * as fs from 'fs';
 import * as path from 'path';
 import * as yaml from 'js-yaml';
+import { removeStateFile, writeStateFile } from '../../../../paradigm-mcp/src/utils/safe-write.js';
 import { execSync, execFileSync } from 'child_process';
 import type { LoreEntry, LoreFilter, LoreTimeline, LoreAssessment } from './types.js';
 import { applyLoreFilter } from './filter.js';
@@ -227,10 +228,6 @@ export async function recordLore(
   if (!/^\d{4}-\d{2}-\d{2}$/.test(dateStr)) throw new Error('Invalid lore timestamp: must start YYYY-MM-DD');
   const datePath = path.join(lorePath, ENTRIES_DIR, dateStr);
 
-  // Ensure directory exists
-  if (!fs.existsSync(datePath)) {
-    fs.mkdirSync(datePath, { recursive: true });
-  }
 
   // Resolve author if not set
   if (!entry.author) {
@@ -253,7 +250,8 @@ export async function recordLore(
 
   // Write entry as .lore
   const entryPath = path.join(datePath, `${entry.id}.lore`);
-  fs.writeFileSync(entryPath, yaml.dump(entry, { lineWidth: -1, noRefs: true }));
+  // In the repository (.paradigm/lore): never through a symbolic link a clone brought (#safe-write, N2).
+  writeStateFile(entryPath, yaml.dump(entry, { lineWidth: -1, noRefs: true }), { root: rootDir });
 
   // Rebuild timeline index
   await rebuildTimeline(rootDir);
@@ -397,15 +395,7 @@ export async function rebuildTimeline(rootDir: string): Promise<void> {
     authors: Array.from(authors),
   };
 
-  // Ensure lore directory exists
-  if (!fs.existsSync(lorePath)) {
-    fs.mkdirSync(lorePath, { recursive: true });
-  }
-
-  fs.writeFileSync(
-    path.join(lorePath, TIMELINE_FILE),
-    yaml.dump(timeline, { lineWidth: -1, noRefs: true })
-  );
+  writeStateFile(path.join(lorePath, TIMELINE_FILE), yaml.dump(timeline, { lineWidth: -1, noRefs: true }), { root: rootDir });
 }
 
 /**
@@ -434,7 +424,8 @@ export async function addReview(
 
   // Update entry with review
   entry.review = review;
-  fs.writeFileSync(entryPath, yaml.dump(entry, { lineWidth: -1, noRefs: true }));
+  // In the repository (.paradigm/lore): never through a symbolic link a clone brought (#safe-write, N2).
+  writeStateFile(entryPath, yaml.dump(entry, { lineWidth: -1, noRefs: true }), { root: rootDir });
 
   return true;
 }
@@ -480,7 +471,8 @@ export async function addAssessment(
     entry.assessment_delta = verdictToScore(assessment.verdict) - entry.confidence;
   }
 
-  fs.writeFileSync(entryPath, yaml.dump(entry, { lineWidth: -1, noRefs: true }));
+  // In the repository (.paradigm/lore): never through a symbolic link a clone brought (#safe-write, N2).
+  writeStateFile(entryPath, yaml.dump(entry, { lineWidth: -1, noRefs: true }), { root: rootDir });
 
   return true;
 }
@@ -553,7 +545,8 @@ export async function updateLoreEntry(
   if (partial.assessment !== undefined) entry.assessment = partial.assessment;
   if (partial.assessment_delta !== undefined) entry.assessment_delta = partial.assessment_delta;
 
-  fs.writeFileSync(entryPath, yaml.dump(entry, { lineWidth: -1, noRefs: true }));
+  // In the repository (.paradigm/lore): never through a symbolic link a clone brought (#safe-write, N2).
+  writeStateFile(entryPath, yaml.dump(entry, { lineWidth: -1, noRefs: true }), { root: rootDir });
   await rebuildTimeline(rootDir);
   return true;
 }
@@ -570,7 +563,7 @@ export async function deleteLoreEntry(rootDir: string, entryId: string): Promise
   const entryPath = resolveEntryPath(rootDir, dateStr, entryId);
   if (!entryPath) return false;
 
-  fs.unlinkSync(entryPath);
+  if (!removeStateFile(entryPath, { root: rootDir })) return false;
 
   // Clean up empty date directory
   const dateDir = path.dirname(entryPath);

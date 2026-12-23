@@ -6,8 +6,7 @@
  */
 
 import * as fs from 'fs';
-import { briefIndexRefusal } from '../../../../paradigm-mcp/src/utils/brief-index.js';
-import { briefIndexTrust } from '../../../../paradigm-mcp/src/utils/brief-trust.js';
+import { LEGACY_BRIEF_INDEX_DIR, briefIndexRefusal } from '../../../../paradigm-mcp/src/utils/brief-index.js';
 import * as path from 'path';
 import * as yaml from 'js-yaml';
 import chalk from 'chalk';
@@ -302,8 +301,8 @@ export async function doctorCommand(options: DoctorOptions = {}): Promise<boolea
           });
         }
 
-        // The compiled brief index (#brief-index, #brief-trust): said only when
-        // a build would be refused, or the hooks would not deliver from it.
+        // The compiled brief index (#brief-index, in the machine home): said only when
+        // a build would be refused, there is none, or a folder from before the move is still in the repository.
         const briefRefused = briefIndexRefusal(cwd);
         if (briefRefused) {
           results.push({
@@ -312,16 +311,21 @@ export async function doctorCommand(options: DoctorOptions = {}): Promise<boolea
             message: `brief index refused: ${briefRefused}. Reindex writes nothing there and the Read hook shows no briefs`,
             fix: 'Replace the symbolic link with a real folder, then: paradigm reindex',
           });
-        } else if (fs.existsSync(path.join(paradigmDir, '.brief', 'index'))) {
-          const trust = briefIndexTrust(cwd);
-          if (!trust.trusted) {
-            results.push({
-              name: 'Brief index',
-              status: 'warn',
-              message: `Not used by the hooks: ${trust.why}`,
-              fix: 'paradigm reindex',
-            });
-          }
+        }
+        // No index at all is not said: SessionStart builds one, and `paradigm migrate` lists the reindex.
+        // Nothing reads `.paradigm/.brief/` any more. A real folder is removed by reindex; a link is left and said here.
+        try {
+          const legacy = fs.lstatSync(path.join(cwd, ...LEGACY_BRIEF_INDEX_DIR.split('/')));
+          results.push({
+            name: 'Old brief folder',
+            status: 'warn',
+            message: legacy.isSymbolicLink()
+              ? '.paradigm/.brief is a symbolic link left in the repository. Nothing reads it and reindex does not follow or remove it'
+              : '.paradigm/.brief is left over from before the brief index moved to the machine home. Nothing reads it',
+            fix: legacy.isSymbolicLink() ? 'Remove the link by hand: rm .paradigm/.brief' : 'paradigm reindex',
+          });
+        } catch {
+          // not there: the usual case
         }
       }
     } else {

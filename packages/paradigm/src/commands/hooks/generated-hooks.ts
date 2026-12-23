@@ -870,20 +870,23 @@ if [ "$_SEV" != "off" ] && [ "$SOURCE_COUNT" -ge 3 ] && [ -d ".paradigm/lore" ];
 
   # A lore entry this session wrote to disk without Write/Edit (the MCP tool
   # writes it, so it is in no ledger). 9.0: it must be newer than this
-  # session's start marker (.sessions/<id>.started). Until 9.0 any file under
+  # session's start marker (\`started\` in the session's machine-home folder). Until 9.0 any file under
   # today's date folder counted, so another session's entry, or one from this
   # morning, satisfied the check for work it never described.
-  # .sessions/lore-recorded is touched by the lore writer on every record, so
-  # an entry kept in the private lore home (outside the repo) counts too.
+  # lore-recorded (the machine home's hook state) is touched by the lore writer
+  # on every record, so an entry kept in the private lore home (outside the
+  # repo) counts too.
   # No session start (older hosts, Cursor): the judged set is the whole tree's
   # uncommitted changes, so an uncommitted lore entry is the same scope.
   if [ "$LORE_RECORDED" = false ]; then
     _LORE_SINCE=""
-    if [ -n "\${PM_SID:-}" ] && [ -f ".paradigm/.sessions/$PM_SID.started" ]; then
-      _LORE_SINCE=".paradigm/.sessions/$PM_SID.started"
+    _LORE_MARK=""
+    if [ -n "\${PM_SID:-}" ] && command -v _pm_state_dir >/dev/null 2>&1 && { [ -n "\${PM_ST:-}" ] || _pm_state_dir "\${CWD:-$PWD}"; } && [ -f "$PM_ST/$PM_SID/started" ]; then
+      _LORE_SINCE="$PM_ST/$PM_SID/started"
+      [ -f "$PM_MH/hooks/lore-recorded" ] && [ ! -L "$PM_MH/hooks/lore-recorded" ] && _LORE_MARK="$PM_MH/hooks/lore-recorded"
     fi
     if [ -n "$_LORE_SINCE" ]; then
-      _LORE_NEW=$(find .paradigm/lore/entries .paradigm/.sessions/lore-recorded -type f \\( -name "*.yaml" -o -name "*.lore" -o -name "lore-recorded" \\) -newer "$_LORE_SINCE" 2>/dev/null | head -1)
+      _LORE_NEW=$(find .paradigm/lore/entries \${_LORE_MARK:+"$_LORE_MARK"} -type f \\( -name "*.yaml" -o -name "*.lore" -o -name "lore-recorded" \\) -newer "$_LORE_SINCE" 2>/dev/null | head -1)
       [ -n "$_LORE_NEW" ] && LORE_RECORDED=true
     elif [ -n "$(git status --porcelain --untracked-files=all -- .paradigm/lore/entries 2>/dev/null | head -1)" ]; then
       LORE_RECORDED=true
@@ -896,9 +899,16 @@ if [ "$_SEV" != "off" ] && [ "$SOURCE_COUNT" -ge 3 ] && [ -d ".paradigm/lore" ];
       TODAY=$(date -u +"%Y-%m-%d" 2>/dev/null || date +"%Y-%m-%d")
       LORE_TIMESTAMP=$(date -u +"%H%M%S" 2>/dev/null || date +"%H%M%S")
       LORE_DIR=".paradigm/lore/entries/$TODAY"
-      mkdir -p "$LORE_DIR" 2>/dev/null
       LORE_ID="L-\${TODAY}-auto-\${LORE_TIMESTAMP}"
       LORE_FILE="$LORE_DIR/\${LORE_ID}.yaml"
+      # The stub is written into the repository: never through a symbolic link
+      # at any folder on the way, and never over a file that is already there.
+      _LORE_OK=true
+      for _lp in .paradigm .paradigm/lore .paradigm/lore/entries "$LORE_DIR"; do
+        [ -L "$_lp" ] && _LORE_OK=false
+      done
+      [ "$_LORE_OK" = true ] && mkdir -p "$LORE_DIR" 2>/dev/null
+      { [ -L "$LORE_DIR" ] || [ -L "$LORE_FILE" ] || [ -e "$LORE_FILE" ]; } && _LORE_OK=false
 
       # Extract symbols from modified file paths (directory basenames as component names)
       LORE_SYMBOLS=""
@@ -914,7 +924,7 @@ if [ "$_SEV" != "off" ] && [ "$SOURCE_COUNT" -ge 3 ] && [ -d ".paradigm/lore" ];
         esac
       done
 
-      cat > "$LORE_FILE" <<LOREEOF
+      [ "$_LORE_OK" = true ] && ( set -C; cat > "$LORE_FILE" ) 2>/dev/null <<LOREEOF
 id: "$LORE_ID"
 type: agent-session
 title: "Auto-recorded session — $SOURCE_COUNT files modified"
@@ -1318,23 +1328,28 @@ if [ "$_SEV" != "off" ]; then
       # \`session\` to join it to that session's first-edit row); once per TTL
       # window otherwise.
       if [ -n "\${PM_SID:-}" ]; then
-        _BYPASS_MARK=".paradigm/.sessions/$PM_SID.bypass-recorded"
+        # machine home (the session's folder); with none the row is written each time
+        _BYPASS_MARK=""
+        [ -n "\${PM_ST:-}" ] && _BYPASS_MARK="$PM_ST/$PM_SID/bypass-recorded"
         _BYPASS_SESSION=",\\"session\\":\\"$PM_SID\\""
         _BYPASS_SEEN=false
-        [ -f "$_BYPASS_MARK" ] && _BYPASS_SEEN=true
+        [ -n "$_BYPASS_MARK" ] && [ -f "$_BYPASS_MARK" ] && _BYPASS_SEEN=true
       else
-        _BYPASS_MARK=".paradigm/.team-bypass-recorded"
+        _BYPASS_MARK=""
+        [ -n "\${PM_MH:-}" ] && _BYPASS_MARK="$PM_MH/hooks/team-bypass-recorded"
         _BYPASS_SESSION=""
         _BYPASS_SEEN=false
-        _marker_fresh "$_BYPASS_MARK" && _BYPASS_SEEN=true
+        [ -n "$_BYPASS_MARK" ] && _marker_fresh "$_BYPASS_MARK" && _BYPASS_SEEN=true
       fi
       if [ "$_BYPASS_SEEN" != "true" ]; then
         _BYPASS_TS=$(date -u +"%Y-%m-%dT%H:%M:%SZ")
         _BYPASS_REASONS=$(printf '%s' "$MAGNITUDE_REASONS" | tr -cd 'a-zA-Z0-9,. ' | head -c 120)
         _BYPASS_SEV=$(printf '%s' "$_SEV" | tr -cd 'a-z' | head -c 20)
         _pm_learn_append team-funnel "{\\"timestamp\\":\\"$_BYPASS_TS\\",\\"type\\":\\"bypass\\",\\"source\\":\\"stop-hook\\",\\"magnitude\\":$MAGNITUDE,\\"reasons\\":\\"$_BYPASS_REASONS\\",\\"severity\\":\\"$_BYPASS_SEV\\"$_BYPASS_SESSION}" "$PWD" 2>/dev/null || true
-        mkdir -p "\${_BYPASS_MARK%/*}" 2>/dev/null
-        touch "$_BYPASS_MARK" 2>/dev/null
+        if [ -n "$_BYPASS_MARK" ]; then
+          ( umask 077; mkdir -p "\${_BYPASS_MARK%/*}" ) 2>/dev/null
+          [ -L "$_BYPASS_MARK" ] || { : > "$_BYPASS_MARK"; } 2>/dev/null
+        fi
       fi
 
       if [ "$_SEV" = "block" ]; then
@@ -1780,60 +1795,63 @@ _pm_session_id() {
   PM_SID=$(_pm_json_field "$1" session_id | tr -cd 'A-Za-z0-9_-' | head -c 80)
 }
 
-# Session state lives in <root>/.paradigm/.sessions/<session_id>.<kind>
-# (gitignored): .touched (the Write/Edit ledger), .started (session start
-# time, by mtime), .orchestrated (a team agent
-# was delegated to this session), .stop-fp (the last blocked violation set),
-# .team-reminded (the once-per-session team reminder), .ledger-pushed (files
-# whose ledger slice was pushed; a subagent's is <session_id>.<agent_id>.ledger-pushed),
-# .bash-baseline and .bash-seen (the shell channel of that push, below),
-# .bypass-recorded (the Stop hook's one bypass row per session), and the brief
-# state of the Read and start channels (.brief-ok, .bc.<key>, .briefs,
-# .start-briefed, .brief-stale: see the compiled brief index below). A session file
-# lasts for the session. The shared markers of callers with no session id (the
-# MCP server's orchestrated, \`paradigm solo\`'s solo-declared) are in the machine
-# home beside the session folders (below) and still expire by age:
-# PARADIGM_GATE_TTL_HOURS, default 4h.
-# Of the names above, .stop-fp is NOT in the workspace any more: it decides
-# whether a Stop blocks, so it is \`stop-fp\` in the session's machine-home
-# folder (below). relay-status and upkeep-status stay in .paradigm/.sessions:
-# their one reader (SessionStart) accepts digits only and prints nothing else,
-# and they decide no verdict.
-_pm_session_file() { # <kind> -> path; status 1 without a session id
-  [ -n "$PM_SID" ] && [ -n "$PM_ROOT" ] || return 1
-  printf '%s' "$PM_ROOT/.paradigm/.sessions/$PM_SID.$1"
-}
-
-# --- The state that judges agents lives OUTSIDE the workspace (9.0, H5) ---
+# --- Where the state Paradigm trusts lives: the machine home (9.0: H5, N1 to N14) ---
 #
-# pending (the relay), claims-failed, claims-held, claims-waived, orchestrated,
-# blockers, start-briefed, start-bound, the start stash, <run>.items, the
-# .async marks, the receipt state files, stop-fp (the last violation set a Stop
-# blocked on: a copy written ahead would turn a block into an advisory) and the
-# payload and answer of a receipt ingest (receipt-in.<pid>, receipt-out.<pid>:
-# the text the CLI judges and the line the hook prints) are in the per-repo
-# machine home, one folder per session:
-#   <machine home keyed by the root's real-path hash>/sessions/<session>/<name>
-# (paradigm-mcp utils/session-state.ts). Files of those names still lying in
-# <root>/.paradigm/.sessions are ignored. Permission to write in the
-# workspace is therefore not enough to mark work as checked or to queue a line
-# for the coordinator. (A process with a shell can still find the machine
-# home; nothing here claims otherwise.)
+# NOTHING a hook delivers into a prompt or reads to decide a verdict is in the
+# workspace. A repository can ship any file under .paradigm/, and an agent
+# that may write in the workspace can write one, so <root>/.paradigm/.sessions/
+# and <root>/.paradigm/.brief/ are neither read nor written by any hook. All of
+# it is in the per-repo machine home, keyed by the hash of the root's REAL PATH
+# (paradigm-mcp utils/session-state.ts has the full list):
+#   <machine home>/sessions/<session>/<kind>             a session's files:
+#       touched (the Write/Edit ledger the Stop hook judges by), started (the
+#       session's start, by mtime), pending (the relay), claims-failed,
+#       claims-held, claims-waived, orchestrated, blockers, stop-fp, the start
+#       stash, team-reminded, bypass-recorded, bash-seen, brief-stale, the
+#       once-markers, and the payload and answer files of a CLI call
+#   <machine home>/sessions/<session>/<agent_id>.<kind>  a subagent's files:
+#       ledger-pushed, bash-baseline, briefs, bc.<key>, nc.<key>, tp.<key>,
+#       trap-pushed, trap-briefs, async, receipt, claims (the main thread's
+#       are the same names without the agent id)
+#   <machine home>/sessions/orchestrated, solo-declared  shared markers of a
+#       caller with no session id; they expire by age (PARADIGM_GATE_TTL_HOURS, 4h)
+#   <machine home>/hooks/<name>                          project state of no one
+#       session: relay-status, relay-noticed, upkeep-status, upkeep-noticed,
+#       brief-index-asked, hook-health-warned, learn-paths, learn-path-skips,
+#       lore-recorded, and the once-markers of a caller with no session id
+#       (team-reminded, ledger-pushed, bypass-recorded, migrate-refresh, ...)
+#   <machine home>/brief/                                the compiled brief index
+#   <machine home>/notes-at                              the note pointer
+# Permission to write in the workspace is therefore not enough to mark work as
+# checked, to empty the ledger, to queue a line for the coordinator or to put
+# text into a brief. (A process with a shell can still find the machine home;
+# nothing here claims otherwise.)
 #
-# A hook finds the folder WITHOUT a process and without hashing: the CLI is
-# asked once per project (\`paradigm internal state-dir\`, at SessionStart) and
-# its answer is kept in the machine home at a path made from the root itself,
-#   <$PARADIGM_LEARNING_HOME, else $HOME/.paradigm>/state-at<root>/at
-# (a Windows root C:/x is filed as /C/x). The file is
-#   paradigm-state 1
+# A hook finds the machine home WITHOUT a process and without hashing: the CLI
+# is asked once per project (\`paradigm internal state-dir\`, at SessionStart)
+# and its answer is kept in the user's own folder at a path made from the root
+# itself,
+#   <$PARADIGM_LEARNING_HOME, else $HOME/.paradigm>/state-at<root>/.paradigm-state
+# (a Windows root C:/x is filed as /C/x). ONE escape, nothing else: a path
+# segment of the root that begins \`.paradigm-state\` is filed with one \`_\`
+# appended, so no root's folder can be another root's lookup file (N11; a file
+# named \`at\` collided with a project in a folder named \`at\`). The same
+# derivation in TypeScript: stateLookupFile in utils/session-state.ts. The file is
+#   paradigm-state 2
 #   root <the root as this hook knows it>
-#   <absolute folder: .../sessions>
+#   <absolute folder: <machine home>/sessions>
+#   real <the root's real path>
 # Decided against a hash: a builtin-only hash differs between shells, and
 # \`cksum\` is a process on the path every tool call takes. The repository
 # cannot write this file, so unlike a cache under .paradigm/ it is trusted for
-# where it points; line 2 must still equal the root asked for.
+# where it points; line 2 must still equal the root asked for, and line 3 is
+# never a folder inside the workspace.
+#
+# With no machine home (no home directory, no CLI to ask, a learning home set
+# inside the project) there is no state: a hook delivers nothing and holds
+# nothing, and SessionStart says so once.
 
-# _pm_state_key <root> — sets PM_SK to the cache file for <root>. Status 1
+# _pm_state_key <root> — sets PM_SK to the lookup file for <root>. Status 1
 # with no home, or for a root that is not a plain absolute path. No process.
 _pm_state_key() {
   PM_SK=""
@@ -1843,56 +1861,92 @@ _pm_state_key() {
     _pm_kb="\${HOME%/}/.paradigm"
   fi
   case "$_pm_kb" in *\\\\*) _pm_unslash "$_pm_kb"; _pm_kb=$PM_UV ;; esac
+  case "$_pm_kb" in /?*|[A-Za-z]:/?*) ;; *) return 1 ;; esac
   _pm_kr=\${1%/}
   case "$_pm_kr/" in *\\\\*|*/../*|*/./*|*//*) return 1 ;; esac
   case "$_pm_kr" in
-    [A-Za-z]:/*) _pm_kr="/\${_pm_kr%%:*}\${_pm_kr#*:}" ;;
+    [A-Za-z]:/?*) _pm_kr="/\${_pm_kr%%:*}\${_pm_kr#*:}" ;;
     /?*) ;;
     *) return 1 ;;
   esac
-  PM_SK="\${_pm_kb%/}/state-at$_pm_kr/at"
+  # The one escape: a segment that begins with the lookup file's name.
+  case "$_pm_kr/" in
+    */.paradigm-state*)
+      _pm_ki=\${_pm_kr#/}
+      _pm_ko=""
+      while :; do
+        case "$_pm_ki" in
+          */*) _pm_ks=\${_pm_ki%%/*}; _pm_ki=\${_pm_ki#*/} ;;
+          *) _pm_ks=$_pm_ki; _pm_ki="" ;;
+        esac
+        case "$_pm_ks" in .paradigm-state*) _pm_ks="\${_pm_ks}_" ;; esac
+        _pm_ko="$_pm_ko/$_pm_ks"
+        [ -n "$_pm_ki" ] || break
+      done
+      _pm_kr=$_pm_ko
+      ;;
+  esac
+  PM_SK="\${_pm_kb%/}/state-at$_pm_kr/.paradigm-state"
   return 0
 }
 
 # _pm_state_read <root> — sets PM_ST to the sessions folder recorded for
-# <root>. Status 1 (PM_ST empty) when nothing is recorded. No process.
+# <root>, PM_MH to the machine home it is in and PM_RP to the root's real
+# path. Status 1 (all three empty) when nothing is recorded. No process.
 _pm_state_read() {
   PM_ST=""
+  PM_MH=""
+  PM_RP=""
   _pm_state_key "$1" || return 1
   [ -f "$PM_SK" ] || return 1
-  _pm_k1=""; _pm_k2=""; _pm_k3=""
-  { IFS= read -r _pm_k1; IFS= read -r _pm_k2; IFS= read -r _pm_k3; } < "$PM_SK" 2>/dev/null
-  [ "$_pm_k1" = "paradigm-state 1" ] && [ "$_pm_k2" = "root \${1%/}" ] || return 1
-  case "$_pm_k3" in /?*|[A-Za-z]:/?*) ;; *) return 1 ;; esac
-  case "$_pm_k3/" in */../*|*/./*) return 1 ;; esac
-  # never a folder inside the workspace
-  case "$_pm_k3/" in "\${1%/}"/*) return 1 ;; esac
-  PM_ST=\${_pm_k3%/}
+  [ -L "$PM_SK" ] && return 1
+  _pm_k1=""; _pm_k2=""; _pm_k3=""; _pm_k4=""
+  { IFS= read -r _pm_k1; IFS= read -r _pm_k2; IFS= read -r _pm_k3; IFS= read -r _pm_k4; } < "$PM_SK" 2>/dev/null
+  [ "$_pm_k1" = "paradigm-state 2" ] && [ "$_pm_k2" = "root \${1%/}" ] || return 1
+  case "$_pm_k3" in /?*/sessions|[A-Za-z]:/?*/sessions) ;; *) return 1 ;; esac
+  case "$_pm_k3/" in */../*|*/./*|*//*) return 1 ;; esac
+  case "$_pm_k4" in 'real /'?*|'real '[A-Za-z]:/?*) ;; *) return 1 ;; esac
+  _pm_k4=\${_pm_k4#real }
+  # never a folder inside the workspace, by either name of it
+  case "$_pm_k3/" in "\${1%/}"/*|"\${_pm_k4%/}"/*) return 1 ;; esac
+  PM_ST=$_pm_k3
+  PM_MH=\${_pm_k3%/sessions}
+  PM_RP=\${_pm_k4%/}
   return 0
 }
 
 # _pm_state_dir [<root>] — _pm_state_read, and on a miss asks the CLI once and
 # records the answer (one process, then none for this root). Default root:
 # $PM_ROOT. Status 1 when the folder cannot be known: the caller then has no
-# judging state (it reads none and writes none).
+# state (it reads none and writes none). The CLI prints the sessions folder on
+# line 1 and the root's real path on line 2; for a CLI that prints one line the
+# real path is taken with \`cd -P\`.
 _pm_state_dir() {
   _pm_sdr=\${1:-\${PM_ROOT:-}}
-  [ -n "$_pm_sdr" ] || { PM_ST=""; return 1; }
+  [ -n "$_pm_sdr" ] || { PM_ST=""; PM_MH=""; PM_RP=""; return 1; }
   _pm_state_read "$_pm_sdr" && return 0
   [ -n "$PM_SK" ] || return 1
   _pm_resolve_paradigm "$_pm_sdr" || return 1
-  _pm_sdp=$($PARADIGM_BIN internal state-dir --root "$_pm_sdr" 2>/dev/null) || return 1
-  _pm_sdp=$(_pm_slashes "$(printf '%s\\n' "$_pm_sdp" | sed -n 1p)")
-  case "$_pm_sdp" in /?*|[A-Za-z]:/?*) ;; *) return 1 ;; esac
-  mkdir -p "\${PM_SK%/*}" 2>/dev/null || return 1
-  ( umask 077; printf 'paradigm-state 1\\nroot %s\\n%s\\n' "\${_pm_sdr%/}" "$_pm_sdp" > "$PM_SK.$$" ) 2>/dev/null \\
+  _pm_sdo=$($PARADIGM_BIN internal state-dir --root "$_pm_sdr" 2>/dev/null) || return 1
+  _pm_sdp=$(_pm_slashes "$(printf '%s\\n' "$_pm_sdo" | sed -n 1p)")
+  _pm_sdq=$(_pm_slashes "$(printf '%s\\n' "$_pm_sdo" | sed -n 2p)")
+  case "$_pm_sdp" in /?*/sessions|[A-Za-z]:/?*/sessions) ;; *) return 1 ;; esac
+  case "$_pm_sdq" in
+    /?*|[A-Za-z]:/?*) ;;
+    # \`pwd -W\` is the Windows form under Git Bash (C:/x); elsewhere it fails and \`pwd -P\` answers.
+    *) _pm_sdq=$(CDPATH= cd -P -- "$_pm_sdr" 2>/dev/null && { pwd -W 2>/dev/null || pwd -P; }) || return 1 ;;
+  esac
+  ( umask 077; mkdir -p "\${PM_SK%/*}" ) 2>/dev/null || return 1
+  [ -L "$PM_SK" ] && return 1
+  rm -f "$PM_SK.$$" 2>/dev/null
+  ( umask 077; set -C; printf 'paradigm-state 2\\nroot %s\\n%s\\nreal %s\\n' "\${_pm_sdr%/}" "$_pm_sdp" "$_pm_sdq" > "$PM_SK.$$" ) 2>/dev/null \\
     && mv -f "$PM_SK.$$" "$PM_SK" 2>/dev/null
   _pm_state_read "$_pm_sdr"
 }
 
-# _pm_state_quick — after _pm_quick_ids: sets PM_ST for the project of
-# $CLAUDE_PROJECT_DIR, else of the nearest ancestor of $PWD that has a
-# .paradigm folder, and PM_SS to this session's folder in it. Status 1 when
+# _pm_state_quick — after _pm_quick_ids: sets PM_ST (and PM_MH, PM_RP) for the
+# project of $CLAUDE_PROJECT_DIR, else of the nearest ancestor of $PWD that has
+# a .paradigm folder, and PM_SS to this session's folder in it. Status 1 when
 # nothing is recorded for that root. Builtins only.
 _pm_state_quick() {
   PM_ST=""
@@ -1913,8 +1967,8 @@ _pm_state_quick() {
   return 0
 }
 
-# _pm_state_file <name> — prints this session's judging-state file (needs
-# PM_ROOT; PM_SID may be empty: \`nosid\`). Status 1 when the folder is unknown.
+# _pm_state_file <name> — prints this session's state file (needs PM_ROOT;
+# PM_SID may be empty: \`nosid\`). Status 1 when the folder is unknown.
 # _pm_state_mk makes the session's folder (one process when it is missing).
 _pm_state_file() {
   [ -n "\${PM_ST:-}" ] || _pm_state_dir || return 1
@@ -1924,6 +1978,47 @@ _pm_state_mk() {
   [ -n "\${PM_ST:-}" ] || _pm_state_dir || return 1
   [ -d "$PM_ST/\${PM_SID:-nosid}" ] || ( umask 077; mkdir -p "$PM_ST/\${PM_SID:-nosid}" ) 2>/dev/null
   [ -d "$PM_ST/\${PM_SID:-nosid}" ]
+}
+
+# _pm_session_file <kind> — sets PM_SF to this session's file <kind> in the
+# machine home. Status 1 (PM_SF empty) without a session id or with no machine
+# home. Sets a variable and prints nothing, so the folder is resolved in the
+# caller's shell and asked for once.
+_pm_session_file() {
+  PM_SF=""
+  [ -n "$PM_SID" ] && [ -n "$PM_ROOT" ] || return 1
+  [ -n "\${PM_ST:-}" ] || _pm_state_dir || return 1
+  PM_SF="$PM_ST/$PM_SID/$1"
+  return 0
+}
+
+# _pm_hook_file <name> — sets PM_HF to <machine home>/hooks/<name>: project
+# state that belongs to no one session. Status 1 with no machine home.
+# _pm_hooks_mk makes the folder (owner-only).
+_pm_hook_file() {
+  PM_HF=""
+  [ -n "\${PM_MH:-}" ] || _pm_state_dir || return 1
+  PM_HF="$PM_MH/hooks/$1"
+  return 0
+}
+_pm_hooks_mk() {
+  [ -n "\${PM_MH:-}" ] || _pm_state_dir || return 1
+  [ -d "$PM_MH/hooks" ] || ( umask 077; mkdir -p "$PM_MH/hooks" ) 2>/dev/null
+  [ -d "$PM_MH/hooks" ] && [ ! -L "$PM_MH/hooks" ]
+}
+
+# _pm_tmp_file <name> — sets PM_TF to a fresh, empty, owner-only file
+# <name>.<pid> in this session's machine-home folder, made with noclobber (a
+# name another process planted is refused, never written through). Status 1
+# when it cannot be made: the caller then does without. Needs PM_ROOT.
+_pm_tmp_file() {
+  PM_TF=""
+  _pm_state_mk || return 1
+  _pm_tf="$PM_ST/\${PM_SID:-nosid}/$1.$$"
+  rm -f "$_pm_tf" 2>/dev/null
+  ( umask 077; set -C; : > "$_pm_tf" ) 2>/dev/null || return 1
+  PM_TF=$_pm_tf
+  return 0
 }
 
 _pm_marker_fresh() { # <path> — exists and is younger than the gate TTL
@@ -1949,20 +2044,25 @@ _pm_gate_resolved() {
 }
 
 # _pm_once <kind> — status 0 the first time per session (per TTL window when
-# the input has no session id) and records it; 1 afterwards. The claim is
+# the input has no session id) and records it; 1 afterwards. The marker is in
+# the machine home (the session's folder, else hooks/<kind>). The claim is
 # atomic (noclobber): of two hooks running side by side, a project install
-# and the plugin, exactly one gets 0. When the marker cannot be written at all
-# (a read-only checkout) the status is 0 every time: said twice, never lost.
+# and the plugin, exactly one gets 0. With no machine home the status is 1:
+# nothing is delivered. When the folder is there and the marker still cannot
+# be written the status is 0 every time: said twice, never lost.
 _pm_once() {
-  if _pm_sf=$(_pm_session_file "$1"); then
-    mkdir -p "\${_pm_sf%/*}" 2>/dev/null
+  [ -n "\${PM_ST:-}" ] || _pm_state_dir || return 1
+  if [ -n "$PM_SID" ]; then
+    _pm_state_mk || return 1
+    _pm_of="$PM_ST/$PM_SID/$1"
   else
-    _pm_sf="$PM_ROOT/.paradigm/.$1"
-    _pm_marker_fresh "$_pm_sf" && return 1
-    rm -f "$_pm_sf" 2>/dev/null
+    _pm_hooks_mk || return 1
+    _pm_of="$PM_MH/hooks/$1"
+    _pm_marker_fresh "$_pm_of" && return 1
+    rm -f "$_pm_of" 2>/dev/null
   fi
-  ( set -C; : > "$_pm_sf" ) 2>/dev/null && return 0
-  [ -f "$_pm_sf" ] && return 1
+  ( set -C; : > "$_pm_of" ) 2>/dev/null && return 0
+  [ -f "$_pm_of" ] && return 1
   return 0
 }
 
@@ -2025,22 +2125,16 @@ _pm_quick_ids() {
 }
 
 # _pm_quick_state <kind> — after _pm_quick_ids: finds this session's (or
-# subagent's) state file <session_id>[.<agent_id>].<kind> under
-# $CLAUDE_PROJECT_DIR or an ancestor of $PWD, with builtins only. Sets PM_QF
-# and returns 0 when found; 1 when it is not there (the caller then takes the
-# full path: _pm_project_root).
+# subagent's) state file <kind> (a subagent's is <agent_id>.<kind>) in the
+# session's machine-home folder, with builtins only. Sets PM_QF and returns 0
+# when found; 1 when it is not there or the folder is not recorded yet (the
+# caller then takes the full path: _pm_project_root).
 _pm_quick_state() {
   PM_QF=""
-  [ -n "$PM_QSID" ] || return 1
-  _pm_qn=".paradigm/.sessions/$PM_QSID\${PM_QAID:+.$PM_QAID}.$1"
-  _pm_qd=$(_pm_quick_slashes "\${CLAUDE_PROJECT_DIR:-}")
-  if [ -n "$_pm_qd" ] && [ -f "\${_pm_qd%/}/$_pm_qn" ]; then PM_QF="\${_pm_qd%/}/$_pm_qn"; return 0; fi
-  _pm_qd=$PWD
-  while [ -n "$_pm_qd" ]; do
-    if [ -f "$_pm_qd/$_pm_qn" ]; then PM_QF="$_pm_qd/$_pm_qn"; return 0; fi
-    case "$_pm_qd" in */*) _pm_qd=\${_pm_qd%/*} ;; *) break ;; esac
-  done
-  return 1
+  _pm_state_quick || return 1
+  [ -f "$PM_SS/\${PM_QAID:+$PM_QAID.}$1" ] || return 1
+  PM_QF="$PM_SS/\${PM_QAID:+$PM_QAID.}$1"
+  return 0
 }
 _pm_quick_slashes() { # <path> — _pm_slashes without a process when there is no backslash
   case "$1" in *\\\\*) _pm_slashes "$1" ;; *) printf '%s' "$1" ;; esac
@@ -2048,31 +2142,31 @@ _pm_quick_slashes() { # <path> — _pm_slashes without a process when there is n
 
 # --- The compiled brief index: lookups for the Read channel (9.0) ---
 #
-# \`paradigm reindex\` stores every source file's finished brief under
-# <root>/.paradigm/.brief/ (#brief-index: \`index\` is the header, f/<path>.b an
-# entry). The helpers below find the index, turn the path a tool was given
-# into the entry's key and read the per-run state, with builtins only: the
-# Read hook runs on every Read and starts no process until it has something
-# to print.
+# \`paradigm reindex\` stores every source file's finished brief in the machine
+# home, <machine home>/brief/ (#brief-index: \`index\` is the header, f/<path>.b
+# an entry). It is NOT in the repository: a clone could ship entries and an
+# agent could write them, and this text goes into the model's context. An
+# index in the machine home at the folder of this real root, whose header
+# names this real root, is this machine's own; there is no nonce and no
+# per-session trust marker. Nothing under <root>/.paradigm/.brief/ is read.
+# The helpers below find the index, turn the path a tool was given into the
+# entry's key and read the per-run state, with builtins only: the Read hook
+# runs on every Read and starts no process until it has something to print.
 #
-# Per-run state, in <root>/.paradigm/.sessions/ (gitignored, swept with the rest):
-#   <session>.brief-ok                 written once _pm_brief_trust (below) has
-#       found that the index was built on this machine for this folder. The
-#       Read and start channels deliver nothing without it: a pre-built index
-#       that arrives with a clone is never trusted, whether git tracks it or
-#       not, and a session id cannot be committed.
-#   <session>[.<agent_id>].bc.<key>    one empty file per file whose brief this
-#       session or subagent already has, by any channel (the key with \`/\`
-#       written \`%\`). Created with noclobber: the claim that makes two hooks
-#       running side by side deliver once.
-#   <session>[.<agent_id>].briefs      the run's log, one line per event:
+# Per-run state, in the session's machine-home folder (<agent_id>. before the
+# name for a subagent):
+#   bc.<key>       one empty file per file whose brief this session or
+#       subagent already has, by any channel (the key with \`/\` written \`%\`).
+#       Created with noclobber: the claim that makes two hooks running side by
+#       side deliver once.
+#   briefs         the run's log, one line per event:
 #       <read|none|edit|bash|start> <chars> <fresh|stale|absent> <key>
 #       write <1|0> <channel or -> <key>    the first write to <key>: 1 when
 #                                           its brief was delivered before it
 #       stale 0 stale <key>                 the "not in the scan" line
-#   <session>.start-briefed            \`<run id> <agent type> <chars> <key>\` per
-#       file a start brief carried (written by \`paradigm internal brief-start\`)
-#   <session>.brief-stale              the "not in the scan" line went out
+#   start-briefed  \`<run id> <agent type> <chars> <key>\` per file a start brief
+#       carried (written by \`paradigm internal brief-start\`)
+#   brief-stale    the "not in the scan" line went out
 
 # _pm_unslash <path> — sets PM_UV to <path> with backslashes (single or the
 # doubled form of JSON) as forward slashes. No process.
@@ -2120,164 +2214,86 @@ _pm_quick_path() {
   [ -n "$PM_QV" ]
 }
 
-# _pm_brief_root <cwd> — sets PM_BR to the project root that holds a compiled
-# brief index and PM_BRP to the physical root its header records. The root is
-# $CLAUDE_PROJECT_DIR when that is a Paradigm project (as _pm_project_root
-# takes it), else the nearest ancestor of <cwd> with an index. Status 1 when
-# there is no index, or its header is not this version's. No process.
+# _pm_brief_at <root> — sets PM_BX to the index folder this machine keeps for
+# <root> and PM_BRP to the root's real path, when all of these hold:
+#   - <root>/.paradigm is not a symbolic link (the project is the folder it
+#     says it is);
+#   - the lookup file names a machine home for <root> (_pm_state_read);
+#   - none of <machine home>/brief, its \`f\` and its header is a symbolic link;
+#   - the header is this version's, and its root (line 2) is the root's real
+#     path as the lookup file records it.
+# Status 1 otherwise (PM_BX empty). No process.
+_pm_brief_at() {
+  PM_BX=""
+  PM_BRP=""
+  _pm_unslash "$1"
+  _pm_ba=\${PM_UV%/}
+  [ -n "$_pm_ba" ] || return 1
+  [ -L "$_pm_ba/.paradigm" ] && return 1
+  _pm_state_read "$_pm_ba" || return 1
+  _pm_bx="$PM_MH/brief"
+  [ -f "$_pm_bx/index" ] || return 1
+  [ -L "$_pm_bx" ] && return 1
+  [ -L "$_pm_bx/f" ] && return 1
+  [ -L "$_pm_bx/index" ] && return 1
+  _pm_b1=""
+  _pm_b2=""
+  { IFS= read -r _pm_b1; IFS= read -r _pm_b2; } < "$_pm_bx/index" 2>/dev/null
+  [ "$_pm_b1" = "paradigm-brief-index 1" ] || return 1
+  [ "$_pm_b2" = "root $PM_RP" ] || return 1
+  PM_BX=$_pm_bx
+  PM_BRP=$PM_RP
+  return 0
+}
+
+# _pm_brief_root <cwd> — sets PM_BR to the project root whose compiled brief
+# index this machine holds (and, by _pm_brief_at, PM_BX, PM_BRP, PM_ST, PM_MH).
+# The root is $CLAUDE_PROJECT_DIR when that is a Paradigm project (as
+# _pm_project_root takes it), else the nearest ancestor of <cwd> that has one.
+# Status 1 when there is no index. No process.
 _pm_brief_root() {
   PM_BR=""
-  PM_BRP=""
+  # ~/.paradigm is the machine home, never a project
+  _pm_unslash "\${HOME:-}"
+  _pm_bh=\${PM_UV%/}
   _pm_unslash "\${CLAUDE_PROJECT_DIR:-}"
   _pm_bd=\${PM_UV%/}
   if [ -n "$_pm_bd" ] && [ -d "$_pm_bd/.paradigm" ]; then
-    [ -f "$_pm_bd/.paradigm/.brief/index" ] || return 1
+    [ "$_pm_bd" = "$_pm_bh" ] && return 1
+    _pm_brief_at "$_pm_bd" || return 1
   else
     _pm_unslash "\${1:-$PWD}"
     _pm_bd=\${PM_UV%/}
     while :; do
       [ -n "$_pm_bd" ] || return 1
-      [ -f "$_pm_bd/.paradigm/.brief/index" ] && break
+      if [ -d "$_pm_bd/.paradigm" ] && [ "$_pm_bd" != "$_pm_bh" ] && _pm_brief_at "$_pm_bd"; then break; fi
       case "$_pm_bd" in */*) _pm_bd=\${_pm_bd%/*} ;; *) return 1 ;; esac
     done
   fi
-  # ~/.paradigm is the machine home, never a project
-  _pm_unslash "\${HOME:-}"
-  [ "$_pm_bd" = "\${PM_UV%/}" ] && return 1
-  _pm_b1=""
-  _pm_b2=""
-  { IFS= read -r _pm_b1; IFS= read -r _pm_b2; } < "$_pm_bd/.paradigm/.brief/index" 2>/dev/null
-  [ "$_pm_b1" = "paradigm-brief-index 1" ] || return 1
-  case "$_pm_b2" in 'root '?*) PM_BRP=\${_pm_b2#root } ;; *) return 1 ;; esac
   PM_BR=$_pm_bd
   return 0
 }
 
-# --- Trust: was this index built on this machine, for this folder (#brief-trust) ---
-#
-# The index sits inside the repository, so a clone can bring one with it, and
-# the Read hook prints index text into the model's context. \`paradigm reindex\`
-# therefore keeps a nonce OUTSIDE the repository, in the machine state folder,
-# in a folder named by the project's real path (never by an id the repository
-# supplies), and writes the same nonce as line 3 of the index header:
-#   <state>/brief-trust/<real root, leading / dropped; C:/x as C/x>/nonce
-#       line 1: 32 hex characters      line 2: root <real root>
-#   <state>/brief-trust/<the same>/notes-at    the note pointer (three lines)
-# <state> is $PARADIGM_LEARNING_HOME/machine when that is set (an absolute
-# path), else the first of these that holds the record:
-#   $HOME/Library/Application Support/paradigm/state      (macOS)
-#   $XDG_STATE_HOME/paradigm, $HOME/.local/state/paradigm (Linux)
-#   $LOCALAPPDATA/paradigm/state, $HOME/AppData/Local/paradigm/state (Windows)
-# which is where machineStateDir (paradigm-mcp utils/learning-stores.ts) puts
-# it. Nothing here is read from the repository except the header's two lines,
-# and a path built from them is used only when the record found there names
-# the same root and the same nonce.
-
-# _pm_trust_at <state folder> — for _pm_brief_trust_dir: sets PM_BT when
-# <state folder>/brief-trust/$_pm_tk holds the nonce $_pm_tn for root $_pm_tp.
-_pm_trust_at() {
-  [ -n "$1" ] || return 1
-  _pm_ta="$1/brief-trust/$_pm_tk"
-  [ -f "$_pm_ta/nonce" ] || return 1
-  [ -L "$_pm_ta/nonce" ] && return 1
-  # a state folder inside the project proves nothing about the project
-  case "$_pm_ta/" in "$_pm_tp"/*) return 1 ;; esac
-  _pm_t1=""
-  _pm_t2=""
-  { IFS= read -r _pm_t1; IFS= read -r _pm_t2; } < "$_pm_ta/nonce" 2>/dev/null
-  [ "$_pm_t1" = "$_pm_tn" ] && [ "$_pm_t2" = "root $_pm_tp" ] || return 1
-  PM_BT=$_pm_ta
-  return 0
-}
-
-# _pm_brief_trust_dir <real root, forward slashes> <nonce> — sets PM_BT to the
-# machine-state folder that holds this root's nonce record, when the record's
-# nonce is <nonce> and its root is <real root>. Status 1 otherwise. No process.
-_pm_brief_trust_dir() {
-  PM_BT=""
-  _pm_tp=$1
-  _pm_tn=$2
-  case "$_pm_tn" in ''|*[!0-9a-f]*) return 1 ;; esac
-  [ "\${#_pm_tn}" -eq 32 ] || return 1
-  case "$_pm_tp" in
-    *//*|*/./*|*/../*|*/.|*/..|*/) return 1 ;;
-    [A-Za-z]:/?*) _pm_tk="\${_pm_tp%%:*}\${_pm_tp#?:}" ;;
-    /?*) _pm_tk=\${_pm_tp#/} ;;
-    *) return 1 ;;
-  esac
-  if [ -n "\${PARADIGM_LEARNING_HOME:-}" ]; then
-    _pm_unslash "$PARADIGM_LEARNING_HOME"
-    case "$PM_UV" in /*|[A-Za-z]:/*) ;; *) return 1 ;; esac
-    _pm_trust_at "\${PM_UV%/}/machine"
-    return
-  fi
-  _pm_unslash "\${HOME:-}"
-  _pm_th=\${PM_UV%/}
-  if [ -n "$_pm_th" ]; then
-    _pm_trust_at "$_pm_th/Library/Application Support/paradigm/state" && return 0
-  fi
-  case "\${XDG_STATE_HOME:-}" in /*) _pm_trust_at "\${XDG_STATE_HOME%/}/paradigm" && return 0 ;; esac
-  if [ -n "$_pm_th" ]; then
-    _pm_trust_at "$_pm_th/.local/state/paradigm" && return 0
-  fi
-  if [ -n "\${LOCALAPPDATA:-}" ]; then
-    _pm_unslash "$LOCALAPPDATA"
-    _pm_trust_at "\${PM_UV%/}/paradigm/state" && return 0
-  fi
-  if [ -n "$_pm_th" ]; then
-    _pm_trust_at "$_pm_th/AppData/Local/paradigm/state" && return 0
-  fi
-  return 1
-}
-
-# _pm_brief_trust <project root> — status 0 when the compiled index under
-# <project root> may be delivered from, and PM_BT is then its machine-state
-# folder. All of these hold:
-#   - none of .paradigm, .paradigm/.brief, .paradigm/.brief/f and the header
-#     file is a symbolic link;
-#   - the header's nonce (line 3) is the one the machine state folder holds
-#     for the header's root (line 2);
-#   - the header's root is this folder: the same string, or else its real
-#     path (one subshell for \`cd -P\`, only reached once the nonce matched).
-# An index with no record (it came with a clone, or an older CLI built it)
-# ends after file tests and two reads: no process.
-_pm_brief_trust() {
-  PM_BT=""
-  _pm_unslash "$1"
-  _pm_tr=\${PM_UV%/}
-  [ -n "$_pm_tr" ] || return 1
-  [ -L "$_pm_tr/.paradigm" ] && return 1
-  [ -L "$_pm_tr/.paradigm/.brief" ] && return 1
-  [ -L "$_pm_tr/.paradigm/.brief/f" ] && return 1
-  [ -L "$_pm_tr/.paradigm/.brief/index" ] && return 1
-  [ -d "$_pm_tr/.paradigm/.brief/f" ] && [ -f "$_pm_tr/.paradigm/.brief/index" ] || return 1
-  _pm_r1=""
-  _pm_r2=""
-  _pm_r3=""
-  { IFS= read -r _pm_r1; IFS= read -r _pm_r2; IFS= read -r _pm_r3; } < "$_pm_tr/.paradigm/.brief/index" 2>/dev/null
-  [ "$_pm_r1" = "paradigm-brief-index 1" ] || return 1
-  case "$_pm_r2" in 'root '?*) ;; *) return 1 ;; esac
-  case "$_pm_r3" in 'nonce '?*) ;; *) return 1 ;; esac
-  _pm_brief_trust_dir "\${_pm_r2#root }" "\${_pm_r3#nonce }" || return 1
-  [ "$_pm_r2" = "root $_pm_tr" ] && return 0
-  # \`pwd -W\` is the Windows form under Git Bash (C:/x, as the header has it); elsewhere it fails and \`pwd -P\` answers.
-  _pm_rp=$(CDPATH= cd -P -- "$_pm_tr" 2>/dev/null && { pwd -W 2>/dev/null || pwd -P; }) || { PM_BT=""; return 1; }
-  [ "$_pm_r2" = "root $_pm_rp" ] && return 0
-  PM_BT=""
-  return 1
-}
-
-# _pm_brief_ok <project root> <sessions dir> <session id> — status 0 when this
-# session may be given text from the index: <session>.brief-ok is there, or
-# _pm_brief_trust holds now (the marker is then written, so the next call is
-# one file test). The SessionStart hook writes the marker the same way; this
-# covers a session that began before \`paradigm reindex\` had built the index.
-_pm_brief_ok() {
-  [ -f "$2/$3.brief-ok" ] && return 0
-  [ -n "$3" ] || return 1
-  _pm_brief_trust "$1" || return 1
-  [ -d "$2" ] || mkdir -p "$2" 2>/dev/null
-  { : > "$2/$3.brief-ok"; } 2>/dev/null
+# _pm_brief_entry <key> — after _pm_brief_at: sets PM_BE to the entry file of
+# <key> (<index>/f/<key>.b). Status 1 (PM_BE empty) when there is none, or
+# when the entry or any folder between f/ and it is a symbolic link: nothing
+# outside the index is ever read as an entry. One file test when there is no
+# entry; one test per path segment when there is. No process.
+_pm_brief_entry() {
+  PM_BE=""
+  [ -n "\${PM_BX:-}" ] || return 1
+  [ -f "$PM_BX/f/$1.b" ] || return 1
+  _pm_ew="$PM_BX/f"
+  _pm_er="$1.b"
+  while :; do
+    case "$_pm_er" in
+      */*) _pm_ew="$_pm_ew/\${_pm_er%%/*}"; _pm_er=\${_pm_er#*/} ;;
+      *) _pm_ew="$_pm_ew/$_pm_er"; _pm_er="" ;;
+    esac
+    [ -L "$_pm_ew" ] && return 1
+    [ -n "$_pm_er" ] || break
+  done
+  PM_BE=$_pm_ew
   return 0
 }
 
@@ -2374,23 +2390,24 @@ _pm_brief_started() {
   return 1
 }
 
-# _pm_brief_index_state <absolute file> <root> — sets PM_BIS: absent (no
-# compiled index), stale (the file changed after the index was built; never
-# said inside a linked worktree, whose files are all newer) or fresh.
+# _pm_brief_index_state <absolute file> <root> — sets PM_BIS: absent (this
+# machine holds no compiled index for <root>), stale (the file changed after
+# the index was built; never said inside a linked worktree, whose files are
+# all newer) or fresh. Sets PM_BX as _pm_brief_at does.
 _pm_brief_index_state() {
   PM_BIS=absent
-  [ -f "$2/.paradigm/.brief/index" ] || return 0
+  _pm_brief_at "$2" || return 0
   PM_BIS=fresh
   [ "\${PM_BWT:-}" = "1" ] && return 0
-  [ "$1" -nt "$2/.paradigm/.brief/index" ] && PM_BIS=stale
+  [ "$1" -nt "$PM_BX/index" ] && PM_BIS=stale
   return 0
 }
 
-# _pm_learn_quick <artifact> <json line> <physical root> <sessions dir> —
-# _pm_learn_append for a caller that knows the physical root already (the
-# index header): reads the learn-path cache and appends. Two forks at most (a
-# tab, a missing folder); status 1 on a cache miss, and the caller then uses
-# _pm_learn_append, which asks the CLI once per root.
+# _pm_learn_quick <artifact> <json line> <physical root> <hooks folder> —
+# _pm_learn_append for a caller that knows the physical root and the machine
+# home already (_pm_brief_root): reads the learn-path cache there and appends.
+# Two forks at most (a tab, a missing folder); status 1 on a cache miss, and
+# the caller then uses _pm_learn_append, which asks the CLI once per root.
 _pm_learn_quick() {
   [ -f "$4/learn-paths" ] || return 1
   [ -L "$4/learn-paths" ] && return 1
@@ -2400,8 +2417,8 @@ _pm_learn_quick() {
     case $_pm_lql in
       "$_pm_lqk"?*)
         _pm_lqf=\${_pm_lql#"$_pm_lqk"}
-        # The cache is a file in the repository: its path is used only where Paradigm keeps state (_pm_learn_ok).
-        _pm_learn_ok "$_pm_lqf" "$3" || return 1
+        # Believed only when it is a file the CLI's resolver produces for this artifact (_pm_learn_ok).
+        _pm_learn_ok "$_pm_lqf" "$3" "$1" || return 1
         [ -d "\${_pm_lqf%/*}" ] || mkdir -p "\${_pm_lqf%/*}" 2>/dev/null
         printf '%s\\n' "$2" >> "$_pm_lqf" 2>/dev/null
         return 0
@@ -2419,8 +2436,8 @@ _pm_learn_quick() {
 #       until the push is spent: one \`git status\`, compared with the baseline.
 # Outside a git repository neither does anything.
 #
-# State, in <root>/.paradigm/.sessions/ (gitignored, swept after 7 days):
-#   <session>[.<agent_id>].bash-baseline
+# State, in the session's machine-home folder (swept after 7 days untouched):
+#   [<agent_id>.]bash-baseline
 #       #dir <directory git was run in>   (one line per directory seen)
 #       #map <A|S> <path>   how git's paths map to root-relative ones: A = the
 #                           worktree sits below the root (prepend), S = the
@@ -2428,10 +2445,10 @@ _pm_learn_quick() {
 #       #head <commit>      (the last line of this kind counts)
 #       then every source file already modified or untracked at capture
 #       (root-relative). \`#nogit\` alone: not a git repository.
-#   <session>.bash-seen     files the shell channel already reported, for the
+#   bash-seen               files the shell channel already reported, for the
 #                           whole session (a parent does not re-report what
 #                           its subagent's hook saw)
-# Also known, so never reported: <session>.touched (written with
+# Also known, so never reported: \`touched\` (written with
 # Write/Edit, which has its own hook) and the files in the push marker.
 #
 # What counts as a source file here is narrower than in the edit hook, because
@@ -2549,13 +2566,18 @@ _pm_bash_status() {
   git --no-optional-locks -c status.relativePaths=false -C "$PM_GDIR" status --porcelain=v2 --branch --untracked-files=all 2>/dev/null
 }
 
-# _pm_bash_files <agent_id> — sets the state paths for this session or subagent.
+# _pm_bash_files <agent_id> — sets the state paths for this session or
+# subagent, in the session's machine-home folder. Status 1 (all empty) with no
+# machine home.
 _pm_bash_files() {
-  _pm_bs="$PM_ROOT/.paradigm/.sessions"
-  PM_BASE="$_pm_bs/$PM_SID\${1:+.$1}.bash-baseline"
-  PM_SEEN="$_pm_bs/$PM_SID.bash-seen"
-  PM_TOUCHED="$_pm_bs/$PM_SID.touched"
-  PM_MARK="$_pm_bs/$PM_SID\${1:+.$1}.ledger-pushed"
+  PM_BASE=""; PM_SEEN=""; PM_TOUCHED=""; PM_MARK=""
+  [ -n "\${PM_ST:-}" ] || _pm_state_dir || return 1
+  _pm_bs="$PM_ST/$PM_SID"
+  PM_BASE="$_pm_bs/\${1:+$1.}bash-baseline"
+  PM_SEEN="$_pm_bs/bash-seen"
+  PM_TOUCHED="$_pm_bs/touched"
+  PM_MARK="$_pm_bs/\${1:+$1.}ledger-pushed"
+  return 0
 }
 
 # _pm_bash_capture <agent_id> <cwd> — writes the baseline unless it exists
@@ -2563,9 +2585,9 @@ _pm_bash_files() {
 # and PM_SID. Two git calls, once per session or subagent.
 _pm_bash_capture() {
   [ -n "$PM_SID" ] && [ -n "$PM_ROOT" ] || return 1
-  _pm_bash_files "$1"
+  _pm_bash_files "$1" || return 1
   [ -f "$PM_BASE" ] && return 0
-  mkdir -p "\${PM_BASE%/*}" 2>/dev/null
+  _pm_state_mk || return 1
   _pm_bash_dir "$2"
   if ! _pm_bash_map; then
     ( set -C; printf '#nogit\\n' > "$PM_BASE" ) 2>/dev/null
@@ -2609,7 +2631,7 @@ _pm_bash_detect() {
   PM_BASH_FILE=""
   PM_BASH_OTHERS=0
   [ -n "$PM_SID" ] && [ -n "$PM_ROOT" ] || return 1
-  _pm_bash_files "$1"
+  _pm_bash_files "$1" || return 1
   if [ ! -f "$PM_BASE" ]; then
     _pm_bash_capture "$1" "$2"
     return 1
@@ -2657,14 +2679,15 @@ _PM_EOF_
   [ -n "$PM_BASH_FILE" ]
 }
 
-# _pm_session_started — writes .paradigm/.sessions/<id>.started once per session
-# (SessionStart, else the first hook that has a session id). Its mtime is the
-# session's start: without a ledger, the Stop hook judges files changed since.
+# _pm_session_started — writes \`started\` in the session's machine-home folder
+# once per session (SessionStart, else the first hook that has a session id).
+# Its mtime is the session's start: without a ledger, the Stop hook judges
+# files changed since. Nothing with no machine home.
 _pm_session_started() {
-  _pm_sf=$(_pm_session_file started) || return 0
-  [ -f "$_pm_sf" ] && return 0
-  mkdir -p "\${_pm_sf%/*}" 2>/dev/null
-  : > "$_pm_sf" 2>/dev/null
+  _pm_session_file started || return 0
+  [ -f "$PM_SF" ] && return 0
+  _pm_state_mk || return 0
+  { : > "$PM_SF"; } 2>/dev/null
   return 0
 }
 
@@ -2677,49 +2700,76 @@ _pm_session_started() {
 # Status 1 (and nothing printed) when the root is not a Paradigm project, the
 # CLI cannot be found, or it refuses: the hook then skips its write. Legacy
 # repo logs are never written again.
-# Cached in <root>/.paradigm/.sessions/learn-paths, one line per artifact:
+# Cached in <machine home>/hooks/learn-paths, one line per artifact:
 #   <physical root> TAB <$PARADIGM_LEARNING_HOME> TAB <artifact> TAB <path>
 # A line whose root differs (the repo moved) is a miss and is dropped on the
-# next write. Needs no HOME: the CLI resolves the home itself.
+# next write. With no machine home recorded the CLI is asked every time and
+# nothing is cached.
 #
-# The cache is a file inside the repository, and it names where hooks append
-# and trim, so a line is believed only when _pm_learn_ok accepts its path. A
-# line that is not accepted is a miss: the CLI is asked and the line replaced.
-# A cache file (or its folder) that is a symbolic link is neither read nor
-# written.
+# The cache names where hooks append and trim, so a line is believed only when
+# _pm_learn_ok accepts its path. A line that is not accepted is a miss: the
+# CLI is asked and the line replaced. A cache file that is a symbolic link is
+# neither read nor written.
 
-# _pm_learn_ok <path, forward slashes> <physical project root> — status 0 when
-# a path taken from the learn-path cache is one Paradigm would have chosen.
-# Compared as written (no \`.\` or \`..\` segment is allowed, so there is nothing
-# to resolve), and neither the file nor its folder may be a symbolic link.
-# Accepted prefixes:
-#   $PARADIGM_LEARNING_HOME/           when it is set to an absolute path
-#   $HOME/.paradigm/                   (user stores shared by every project)
-#   and, only when $PARADIGM_LEARNING_HOME is not set, the OS state folders
-#   machineStateDir (paradigm-mcp utils/learning-stores.ts) can produce:
-#     $HOME/Library/Application Support/paradigm/state/
-#     $XDG_STATE_HOME/paradigm/   (absolute values only)
-#     $HOME/.local/state/paradigm/
-#     $LOCALAPPDATA/paradigm/state/
-#     $HOME/AppData/Local/paradigm/state/
-#   <project root>/.paradigm/          a repo-home store, and then no segment
-#                                      from .paradigm down may be a symbolic link
+# _pm_learn_tail <artifact> — sets PM_LT to the path tail the CLI's resolver
+# gives <artifact>: its \`rel\` in ARTIFACTS (paradigm-mcp utils/learning-stores.ts;
+# a test holds this list equal to it). Status 1 for an artifact a hook never
+# appends to (the folder-shaped stores, and names not in the registry).
+_pm_learn_tail() {
+  case "$1" in
+    overrides|classroom-certifications|classroom-exercises|notebook-refs|verdicts|provisional-mined|nominations|debates|promotion-decisions|estimate-actuals|hook-timings|settlement-liveness|postflight-liveness|team-funnel|compliance-history|agent-runs|note-use|flags|note-deliveries|upkeep-queue)
+      PM_LT="events/$1.jsonl" ;;
+    *) PM_LT=""; return 1 ;;
+  esac
+  return 0
+}
+
+# _pm_learn_ok <path, forward slashes> <physical project root> <artifact> —
+# status 0 when a path taken from the learn-path cache is one the CLI's
+# resolver (pathFor) can produce for <artifact>. Compared as written (no \`.\`
+# or \`..\` segment is allowed, so there is nothing to resolve), and neither the
+# file nor its folder may be a symbolic link. Accepted, for the tail T that
+# _pm_learn_tail gives the artifact (N10: it used to be any file under
+# ~/.paradigm/):
+#   $PARADIGM_LEARNING_HOME/projects/<one folder>/T    (user home, per repo)
+#   $PARADIGM_LEARNING_HOME/machine/<one folder>/T     (machine home)
+#   and, only when $PARADIGM_LEARNING_HOME is not set:
+#   $HOME/.paradigm/projects/<one folder>/T            (user home, per repo)
+#   <OS state folder>/<one folder>/T                   (machine home), where
+#   the OS state folder is one machineStateDir can produce:
+#     $HOME/Library/Application Support/paradigm/state
+#     $XDG_STATE_HOME/paradigm   (absolute values only)
+#     $HOME/.local/state/paradigm
+#     $LOCALAPPDATA/paradigm/state
+#     $HOME/AppData/Local/paradigm/state
+#   <project root>/.paradigm/T                         a repo-home store, and
+#       then no segment from .paradigm down may be a symbolic link
 # No process.
+_pm_learn_under() { # <path> <base> — 0 when <path> is <base>/<one folder>/$PM_LT
+  _pm_lu=\${2%/}
+  case "$1" in "$_pm_lu"/?*/"$PM_LT") ;; *) return 1 ;; esac
+  _pm_lu=\${1#"$_pm_lu"/}
+  _pm_lu=\${_pm_lu%/"$PM_LT"}
+  case "$_pm_lu" in ''|*/*) return 1 ;; esac
+  return 0
+}
 _pm_learn_ok() {
   case "$1" in
     *//*|*/./*|*/../*|*/.|*/..|*/) return 1 ;;
     /*|[A-Za-z]:/*) ;;
     *) return 1 ;;
   esac
+  _pm_learn_tail "\${3:-}" || return 1
   [ -L "$1" ] && return 1
   [ -L "\${1%/*}" ] && return 1
-  # a repo-home store: every segment below the root is looked at
+  # a repo-home store: exactly the artifact's file, and every segment below the root is looked at
   case "$1" in
     "$2/.paradigm"/?*)
       [ -n "$2" ] || return 1
+      [ "$1" = "$2/.paradigm/$PM_LT" ] || return 1
       _pm_okw="$2/.paradigm"
       [ -L "$_pm_okw" ] && return 1
-      _pm_okr=\${1#"$2/.paradigm/"}
+      _pm_okr=$PM_LT
       while :; do
         case "$_pm_okr" in
           */*) _pm_okw="$_pm_okw/\${_pm_okr%%/*}"; _pm_okr=\${_pm_okr#*/} ;;
@@ -2733,50 +2783,49 @@ _pm_learn_ok() {
   esac
   # anything else under the project is not a place a store lives
   case "$1" in "$2"/*) return 1 ;; esac
-  _pm_unslash "\${HOME:-}"
-  _pm_okh=\${PM_UV%/}
-  if [ -n "$_pm_okh" ]; then
-    case "$1" in "$_pm_okh/.paradigm"/?*) return 0 ;; esac
-  fi
   if [ -n "\${PARADIGM_LEARNING_HOME:-}" ]; then
     _pm_unslash "$PARADIGM_LEARNING_HOME"
     case "$PM_UV" in /*|[A-Za-z]:/*) ;; *) return 1 ;; esac
-    case "$1" in "\${PM_UV%/}"/?*) return 0 ;; esac
+    _pm_learn_under "$1" "\${PM_UV%/}/projects" && return 0
+    _pm_learn_under "$1" "\${PM_UV%/}/machine" && return 0
     return 1
   fi
+  _pm_unslash "\${HOME:-}"
+  _pm_okh=\${PM_UV%/}
   if [ -n "$_pm_okh" ]; then
-    case "$1" in
-      "$_pm_okh/Library/Application Support/paradigm/state"/?*) return 0 ;;
-      "$_pm_okh/.local/state/paradigm"/?*) return 0 ;;
-      "$_pm_okh/AppData/Local/paradigm/state"/?*) return 0 ;;
-    esac
+    _pm_learn_under "$1" "$_pm_okh/.paradigm/projects" && return 0
+    _pm_learn_under "$1" "$_pm_okh/Library/Application Support/paradigm/state" && return 0
+    _pm_learn_under "$1" "$_pm_okh/.local/state/paradigm" && return 0
+    _pm_learn_under "$1" "$_pm_okh/AppData/Local/paradigm/state" && return 0
   fi
-  case "\${XDG_STATE_HOME:-}" in /*) case "$1" in "\${XDG_STATE_HOME%/}/paradigm"/?*) return 0 ;; esac ;; esac
+  case "\${XDG_STATE_HOME:-}" in /*) _pm_learn_under "$1" "\${XDG_STATE_HOME%/}/paradigm" && return 0 ;; esac
   if [ -n "\${LOCALAPPDATA:-}" ]; then
     _pm_unslash "$LOCALAPPDATA"
-    case "$1" in "\${PM_UV%/}/paradigm/state"/?*) return 0 ;; esac
+    _pm_learn_under "$1" "\${PM_UV%/}/paradigm/state" && return 0
   fi
   return 1
 }
 
 _pm_learn_path() {
   _pm_la=$1
-  _pm_lr=\${2:-\${PM_ROOT:-\${CLAUDE_PROJECT_DIR:-$PWD}}}
-  _pm_lr=$(_pm_slashes "$_pm_lr")
-  _pm_lr=$(CDPATH= cd -P -- "$_pm_lr" 2>/dev/null && pwd -P) || return 1
+  _pm_lr0=\${2:-\${PM_ROOT:-\${CLAUDE_PROJECT_DIR:-$PWD}}}
+  _pm_lr0=$(_pm_slashes "$_pm_lr0")
+  _pm_lr=$(CDPATH= cd -P -- "$_pm_lr0" 2>/dev/null && pwd -P) || return 1
   _pm_is_project "$_pm_lr" || return 1
   _pm_tab=$(printf '\\t')
-  _pm_lc="$_pm_lr/.paradigm/.sessions/learn-paths"
   _pm_lk="$_pm_lr$_pm_tab\${PARADIGM_LEARNING_HOME:-}$_pm_tab"
-  # a cache that is a symbolic link, or sits behind one, is not this project's cache
-  _pm_lcok=true
-  if [ -L "$_pm_lc" ] || [ -L "$_pm_lr/.paradigm/.sessions" ] || [ -L "$_pm_lr/.paradigm" ]; then _pm_lcok=false; fi
-  if [ "$_pm_lcok" = true ] && [ -f "$_pm_lc" ]; then
+  # The cache is in the machine home: by the root as the hook knows it, else by its physical form.
+  _pm_lc=""
+  if _pm_state_read "\${_pm_lr0%/}" || _pm_state_read "$_pm_lr"; then
+    [ -L "$PM_MH/hooks" ] || _pm_lc="$PM_MH/hooks/learn-paths"
+  fi
+  [ -n "$_pm_lc" ] && [ -L "$_pm_lc" ] && _pm_lc=""
+  if [ -n "$_pm_lc" ] && [ -f "$_pm_lc" ]; then
     while IFS= read -r _pm_ll || [ -n "$_pm_ll" ]; do
       case $_pm_ll in
         "$_pm_lk$_pm_la$_pm_tab"?*)
-          # believed only where Paradigm keeps state; any other line is a miss and is replaced below
-          if _pm_learn_ok "\${_pm_ll#"$_pm_lk$_pm_la$_pm_tab"}" "$_pm_lr"; then
+          # believed only when the resolver could have produced it; any other line is a miss and is replaced below
+          if _pm_learn_ok "\${_pm_ll#"$_pm_lk$_pm_la$_pm_tab"}" "$_pm_lr" "$_pm_la"; then
             printf '%s\\n' "\${_pm_ll#"$_pm_lk$_pm_la$_pm_tab"}"
             return 0
           fi
@@ -2790,17 +2839,19 @@ _pm_learn_path() {
   _pm_lp=$(_pm_slashes "$(printf '%s\\n' "$_pm_lp" | sed -n 1p)")
   case $_pm_lp in /*|[A-Za-z]:/*) ;; *) return 1 ;; esac
   # The CLI's answer is used; it is cached only when a later read would believe it.
-  if [ "$_pm_lcok" = true ] && _pm_learn_ok "$_pm_lp" "$_pm_lr"; then
-    mkdir -p "$_pm_lr/.paradigm/.sessions" 2>/dev/null
+  if [ -n "$_pm_lc" ] && _pm_learn_ok "$_pm_lp" "$_pm_lr" "$_pm_la"; then
+    ( umask 077; mkdir -p "\${_pm_lc%/*}" ) 2>/dev/null
     # keep this root's lines only (a moved repo's stale lines go) and drop any
     # line for this artifact (one that was not believed), then add ours
     if [ -f "$_pm_lc" ]; then
-      { while IFS= read -r _pm_ll || [ -n "$_pm_ll" ]; do
-          case $_pm_ll in
-            "$_pm_lk$_pm_la$_pm_tab"*) ;;
-            "$_pm_lk"*) printf '%s\\n' "$_pm_ll" ;;
-          esac
-        done < "$_pm_lc"; } > "$_pm_lc.$$" 2>/dev/null && mv -f "$_pm_lc.$$" "$_pm_lc" 2>/dev/null
+      rm -f "$_pm_lc.$$" 2>/dev/null
+      ( set -C
+        { while IFS= read -r _pm_ll || [ -n "$_pm_ll" ]; do
+            case $_pm_ll in
+              "$_pm_lk$_pm_la$_pm_tab"*) ;;
+              "$_pm_lk"*) printf '%s\\n' "$_pm_ll" ;;
+            esac
+          done < "$_pm_lc"; } > "$_pm_lc.$$" ) 2>/dev/null && mv -f "$_pm_lc.$$" "$_pm_lc" 2>/dev/null
     fi
     printf '%s%s%s%s\\n' "$_pm_lk" "$_pm_la" "$_pm_tab" "$_pm_lp" >> "$_pm_lc" 2>/dev/null
   fi
@@ -2808,17 +2859,21 @@ _pm_learn_path() {
 }
 
 # _pm_learn_skip <artifact> [<root>] — counts a hook write skipped because
-# learn-path could not resolve (one line per skip in the gitignored
-# .paradigm/.sessions/learn-path-skips, last 500 kept), so \`paradigm doctor\`
-# can tell lost data from no data. Silent; never fails.
+# learn-path could not resolve (one line per skip in the machine home's
+# hooks/learn-path-skips, last 500 kept), so \`paradigm doctor\` can tell lost
+# data from no data. Silent; never fails; nothing with no machine home.
 _pm_learn_skip() {
   _pm_ksr=\${2:-\${PM_ROOT:-\${CLAUDE_PROJECT_DIR:-$PWD}}}
   _pm_ksr=$(_pm_slashes "$_pm_ksr")
   _pm_is_project "$_pm_ksr" || return 0
-  mkdir -p "$_pm_ksr/.paradigm/.sessions" 2>/dev/null || return 0
-  _pm_ksf="$_pm_ksr/.paradigm/.sessions/learn-path-skips"
+  _pm_state_read "\${_pm_ksr%/}" || return 0
+  [ -d "$PM_MH/hooks" ] || ( umask 077; mkdir -p "$PM_MH/hooks" ) 2>/dev/null || return 0
+  [ -L "$PM_MH/hooks" ] && return 0
+  _pm_ksf="$PM_MH/hooks/learn-path-skips"
+  [ -L "$_pm_ksf" ] && return 0
   printf '%s\\t%s\\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ 2>/dev/null)" "$1" >> "$_pm_ksf" 2>/dev/null
-  { tail -n 500 "$_pm_ksf" > "$_pm_ksf.$$" && mv -f "$_pm_ksf.$$" "$_pm_ksf"; } 2>/dev/null || rm -f "$_pm_ksf.$$" 2>/dev/null
+  rm -f "$_pm_ksf.$$" 2>/dev/null
+  { ( set -C; tail -n 500 "$_pm_ksf" > "$_pm_ksf.$$" ) && mv -f "$_pm_ksf.$$" "$_pm_ksf"; } 2>/dev/null || rm -f "$_pm_ksf.$$" 2>/dev/null
   return 0
 }
 
@@ -2863,7 +2918,7 @@ _pm_is_roster_agent() {
 # read from the session's machine-home folder (<agent_id>.receipt), whose one
 # line is \`<state> <run> <asked> <credit> <why>\`, with builtins.
 # Status 1 (PM_RS empty) when there is none: no stop event was ingested.
-# Needs PM_ROOT; PM_SID may be empty (the file is then named nosid.<agent_id>).
+# Needs PM_ROOT; PM_SID may be empty (the folder is then \`nosid\`).
 _pm_receipt_state() {
   PM_RS=""
   PM_RS_CREDIT=""
@@ -2897,7 +2952,7 @@ _pm_open_blockers() {
 # it cannot be found, failed or was stopped: the caller records \`unread\`.
 # The payload travels in a file in the session's machine-home folder, and so
 # does the CLI's answer; both are removed before this returns. Never under
-# .paradigm/.sessions: between the hook writing the payload and the CLI reading
+# the workspace: between the hook writing the payload and the CLI reading
 # it, and between the CLI answering and the hook printing line 1, a process
 # with write access to the workspace could swap either file. With no machine
 # home known the status is 1 (\`unread\`): nothing is ingested from the
@@ -3080,10 +3135,67 @@ _pm_pending_shape() {
       return 1
       ;;
     'Medium: '*)
-      # the launch advisory (#medium-map): fixed words around agent types, mediums and item ids
-      case "$_pm_hl" in *[!A-Za-z0-9\\ .,:\\;\\(\\)_/+-]*) return 1 ;; esac
-      case "$_pm_hl" in *' cannot observe '*) return 0 ;; esac
-      return 1
+      # The launch advisory (#medium-map, mediumAdvisory), parsed like the other shapes (N6: it used to
+      # pass any text of a safe character set that held \` cannot observe \`):
+      #   Medium: <agent type> cannot observe <part>[. Nor <part>]....[ (+N more mediums)]
+      #   <part> = <medium> (<item ids>); <agent type>[ or <agent type>]... can judge it
+      #          | <medium> (<item ids>); no agent type is mapped to it
+      # <medium> is one of the closed list; <item ids> are o<digits>, \`, \` between them, and an optional \`+<digits>\` last.
+      _pm_h1=\${_pm_hl#Medium: }
+      _pm_ha=\${_pm_h1%% *}
+      _pm_pending_token "$_pm_ha" || return 1
+      case "$_pm_h1" in "$_pm_ha cannot observe "?*) ;; *) return 1 ;; esac
+      _pm_h1=\${_pm_h1#"$_pm_ha cannot observe "}
+      # the optional tail, then the closing full stop
+      case "$_pm_h1" in
+        *'. (+'[1-9]' more mediums)') _pm_h1=\${_pm_h1%' (+'?' more mediums)'} ;;
+      esac
+      case "$_pm_h1" in *.) _pm_h1=\${_pm_h1%.} ;; *) return 1 ;; esac
+      _pm_hn=0
+      while [ -n "$_pm_h1" ]; do
+        _pm_hn=$(( _pm_hn + 1 ))
+        [ "$_pm_hn" -le 4 ] || return 1
+        case "$_pm_h1" in
+          *'. Nor '*) _pm_hp=\${_pm_h1%%'. Nor '*}; _pm_h1=\${_pm_h1#*'. Nor '} ;;
+          *) _pm_hp=$_pm_h1; _pm_h1="" ;;
+        esac
+        # <medium> (<ids>); <who>
+        _pm_hm=\${_pm_hp%% *}
+        case "$_pm_hm" in program|record|file|rendered|message|document|access) ;; *) return 1 ;; esac
+        case "$_pm_hp" in "$_pm_hm ("*'); '?*) ;; *) return 1 ;; esac
+        _pm_hi=\${_pm_hp#"$_pm_hm ("}
+        _pm_hw=\${_pm_hi#*'); '}
+        _pm_hi=\${_pm_hi%%')'*}
+        _pm_hk=0
+        while [ -n "$_pm_hi" ]; do
+          _pm_hk=$(( _pm_hk + 1 ))
+          [ "$_pm_hk" -le 8 ] || return 1
+          case "$_pm_hi" in *', '*) _pm_ht=\${_pm_hi%%, *}; _pm_hi=\${_pm_hi#*, } ;; *) _pm_ht=$_pm_hi; _pm_hi="" ;; esac
+          case "$_pm_ht" in
+            o[0-9]|o[0-9][0-9]|o[0-9][0-9][0-9]) ;;
+            +[0-9]|+[0-9][0-9]|+[0-9][0-9][0-9]) [ -z "$_pm_hi" ] || return 1 ;;
+            *) return 1 ;;
+          esac
+        done
+        [ "$_pm_hk" -ge 1 ] || return 1
+        case "$_pm_hw" in
+          'no agent type is mapped to it') ;;
+          *' can judge it')
+            _pm_hw=\${_pm_hw%' can judge it'}
+            _pm_hj=0
+            while [ -n "$_pm_hw" ]; do
+              _pm_hj=$(( _pm_hj + 1 ))
+              [ "$_pm_hj" -le 8 ] || return 1
+              case "$_pm_hw" in *' or '*) _pm_ht=\${_pm_hw%%' or '*}; _pm_hw=\${_pm_hw#*' or '} ;; *) _pm_ht=$_pm_hw; _pm_hw="" ;; esac
+              case "$_pm_ht" in ''|*[!A-Za-z0-9:._-]*) return 1 ;; esac
+              [ "\${#_pm_ht}" -le 80 ] || return 1
+            done
+            ;;
+          *) return 1 ;;
+        esac
+      done
+      [ "$_pm_hn" -ge 1 ]
+      return
       ;;
   esac
   return 1
@@ -3183,12 +3295,17 @@ cd "$CWD" || exit 0
 # The last blocked violation set: \`stop-fp\` in the session's folder of the
 # machine home (\`nosid\` when the input has no session id), never a file in the
 # workspace. It decides whether an unchanged set blocks again, so a copy an
-# agent wrote ahead would turn a block into an advisory. Empty when the
-# machine home is not known: then nothing is remembered, every turn's first
-# Stop blocks, and its one continuation ends the turn (see the loop cap).
+# agent wrote ahead would turn a block into an advisory.
+# With no machine home this hook has no ledger to judge by and nowhere to
+# remember a block: it holds nothing, and says why once per Stop.
 STOP_FP_FILE=""
-if command -v _pm_state_mk >/dev/null 2>&1 && _pm_state_mk; then
-  STOP_FP_FILE="$PM_ST/\${PM_SID:-nosid}/stop-fp"
+if command -v _pm_state_mk >/dev/null 2>&1; then
+  if _pm_state_mk; then
+    STOP_FP_FILE="$PM_ST/\${PM_SID:-nosid}/stop-fp"
+  else
+    echo "[paradigm] Advisory: no machine state folder could be resolved for this project (no home directory, or no paradigm CLI to ask), so the Stop checks did not run. Run: paradigm doctor" >&2
+    exit 0
+  fi
 fi
 
 # Get modified files (uncommitted changes), relative to the project root:
@@ -3200,12 +3317,14 @@ MODIFIED_ALL=$(git -c core.quotePath=false diff --name-only --relative HEAD 2>/d
 
 # --- Session attribution (touched-files ledger) ---
 # The PostToolUse Write|Edit|MultiEdit|NotebookEdit hook records every file
-# this session edited in .paradigm/.sessions/<session_id>.touched. Only those
+# this session edited in \`touched\`, in the session's machine-home folder
+# (paradigm-resolve.sh; a file of that name in the workspace is not read: an
+# agent could empty it and turn a block into a pass, N5). Only those
 # files are judged; the rest of the tree's changes (Bash edits, other
 # sessions, generated state) are listed as advisory.
 # No ledger at all (the session edited only through Bash, or the postwrite
 # hook is not registered): judge the changed files modified since the session
-# started (.sessions/<id>.started, written at SessionStart or by the first
+# started (\`started\` in the same folder, written at SessionStart or by the first
 # hook), or the whole tree when the start is unknown. Without a session id
 # (older hosts, tests) the whole tree of TRACKED changes is judged, as before;
 # new untracked files are judged only when a session can be shown to have made
@@ -3214,8 +3333,8 @@ UNATTRIBUTED=""
 _NL='
 '
 if [ -n "$PM_SID" ]; then
-  LEDGER=".paradigm/.sessions/$PM_SID.touched"
-  STARTED=".paradigm/.sessions/$PM_SID.started"
+  LEDGER="$PM_ST/$PM_SID/touched"
+  STARTED="$PM_ST/$PM_SID/started"
   MODIFIED=""
   while IFS= read -r _f; do
     [ -n "$_f" ] || continue
@@ -3270,8 +3389,7 @@ EOF_UNTRACKED
   [ -f "$STARTED" ] && PM_STARTED_KNOWN=true
   # From now on the session has a known start.
   if [ ! -f "$STARTED" ]; then
-    mkdir -p ".paradigm/.sessions" 2>/dev/null
-    : > "$STARTED" 2>/dev/null
+    { : > "$STARTED"; } 2>/dev/null
   fi
 else
   MODIFIED=$MODIFIED_ALL
@@ -3305,7 +3423,7 @@ _pm_mark receipt-claims
 # --- Receipt claims (9.0, #receipt-claims) ---
 # Receipt ingest checks what an agent's \`done\` lines can be held to (a named
 # file exists and was changed in the run, a named check file carries the tag)
-# and keeps one line per FAILED claim in .sessions/<session>.claims-failed:
+# and keeps one line per FAILED claim in \`claims-failed\` (the session's machine-home folder):
 #   <run> <agent type> <item> <code> <target>
 # every field a token the CLI built; each is checked again here, and the words
 # after "says done and" come from the fixed list below, so nothing an agent
@@ -3505,14 +3623,14 @@ rm -f ".paradigm/.habits-warned"
 rm -f ".paradigm/.session-started"
 rm -f ".paradigm/.purpose-paths"
 [ -n "$STOP_FP_FILE" ] && rm -f "$STOP_FP_FILE"
-# NOTE: gate markers (.orchestrated / .solo-declared / .team-prompted /
-# .team-reminded / .team-bypass-recorded, and the per-session files in
-# .paradigm/.sessions/) are deliberately NOT cleared here — Stop fires per
-# assistant turn, and clearing would erase delegation credit and solo
-# declarations mid-session and re-nag every turn. Session files last for the
-# session (pruned after 7 days); the shared markers expire by age
-# (PARADIGM_GATE_TTL_HOURS, default 4h).
-find ".paradigm/.sessions" -type f -mtime +7 -exec rm -f {} + 2>/dev/null
+# NOTE: gate markers (orchestrated / solo-declared / team-reminded /
+# bypass-recorded, and the session's other files in the machine home) are
+# deliberately NOT cleared here — Stop fires per assistant turn, and clearing
+# would erase delegation credit and solo declarations mid-session and re-nag
+# every turn. A session's folder lasts for the session (\`paradigm internal
+# state-dir\` sweeps folders untouched for 7 days); the shared markers expire
+# by age (PARADIGM_GATE_TTL_HOURS, default 4h). Nothing under
+# .paradigm/.sessions is read, written or removed by this hook.
 
 # No learning pass runs at Stop (9.0): notes are used and recorded through
 # receipts, and a journal entry becomes a note only under a person's ruling.
@@ -3522,8 +3640,9 @@ exit 0
 
 export const CLAUDE_CODE_POSTWRITE_HOOK = `#!/bin/sh
 # Paradigm Claude Code PostToolUse (Write|Edit|MultiEdit|NotebookEdit) — the session's touched-files ledger.
-# Appends the edited file, relative to the project root, to
-# <root>/.paradigm/.sessions/<session_id>.touched. The Stop hook judges only the
+# Appends the edited file, relative to the project root, to \`touched\` in the
+# session's machine-home folder (paradigm-resolve.sh; never the workspace: a
+# ledger an agent can write decides nothing). The Stop hook judges only the
 # files in this ledger; the rest of the tree's changes (Bash edits, other
 # sessions, other worktrees) are reported as advisory, never blocked on.
 # Installed by: paradigm hooks install --claude-code
@@ -3561,8 +3680,9 @@ case "$FILE" in /*|[A-Za-z]:*) ;; *) FILE="$CWD/$FILE" ;; esac
 REL=$(_pm_rel "$FILE") || exit 0  # outside the project
 [ -n "$REL" ] || exit 0
 
-LEDGER="$PM_ROOT/.paradigm/.sessions/$PM_SID.touched"
-mkdir -p "\${LEDGER%/*}" 2>/dev/null
+_pm_state_mk || exit 0  # no machine home: no ledger
+LEDGER="$PM_ST/$PM_SID/touched"
+[ -L "$LEDGER" ] && exit 0
 if ! grep -qxF -- "$REL" "$LEDGER" 2>/dev/null; then
   printf '%s\\n' "$REL" >> "$LEDGER" 2>/dev/null
 fi
@@ -3661,7 +3781,7 @@ fi
 [ -n "$PM_SID" ] || exit 0
 _pm_session_started
 
-_pm_bash_files "$AGENT_ID"
+_pm_bash_files "$AGENT_ID" || exit 0  # no machine home: no baseline
 _pm_push_spent "$PM_MARK" "$PUSH_MAX" && exit 0
 _pm_bash_capture "$AGENT_ID" "$CWD" >/dev/null 2>&1
 
@@ -3674,7 +3794,7 @@ export const CLAUDE_CODE_TEAM_GATE_HOOK = `#!/bin/sh
 # argument the hook entry passes (\`read\`, \`start\`) or by the input's tool_name:
 #   read  PreToolUse on Read: the FIRST read of a source file in a session or
 #         subagent run delivers that file's brief from the compiled index
-#         (.paradigm/.brief/, #brief-index). The context arrives with the
+#         (in the machine home, #brief-index). The context arrives with the
 #         file's content, before the model composes a write. Described under
 #         "The read channel" below.
 #   start PreToolUse on Agent|Task: when the launching prompt names files or
@@ -3698,7 +3818,7 @@ export const CLAUDE_CODE_TEAM_GATE_HOOK = `#!/bin/sh
 #         Anything more than that (a pipe, a list, a redirect, a quote, a
 #         glob, a variable, two paths) is left alone.
 # A file whose brief the read or start channel delivered is not pushed again
-# by edit or bash in the same run (the .bc.<key> claim files, paradigm-resolve.sh).
+# by edit or bash in the same run (the bc.<key> claim files, paradigm-resolve.sh).
 # The edit and bash channels add to the model's context:
 #   - the file's ledger slice: who imports it, recorded dependents, traps and
 #     checks (\`paradigm internal ledger-slice\`), for the main thread and, once
@@ -3740,11 +3860,12 @@ export const CLAUDE_CODE_TEAM_GATE_HOOK = `#!/bin/sh
 # Git Bash on Windows; the budget counts from the start of the hook, not from
 # the start of the CLI).
 #
-# Once-markers (.paradigm/.sessions/, swept after 7 days):
-#   <session>.team-reminded                 the reminder, once per session
-#   <session>[.<agent_id>].ledger-pushed    files already pushed, one per line
-#   <session>[.<agent_id>].trap-pushed      files pushed because their brief carries a trap
-#   <session>[.<agent_id>].trap-briefs      files whose trap-carrying brief a Read delivered
+# Once-markers (the session's machine-home folder, paradigm-resolve.sh; never
+# the workspace; swept after 7 days untouched):
+#   team-reminded                   the reminder, once per session
+#   [<agent_id>.]ledger-pushed      files already pushed, one per line
+#   [<agent_id>.]trap-pushed        files pushed because their brief carries a trap
+#   [<agent_id>.]trap-briefs        files whose trap-carrying brief a Read delivered
 # Cap: PARADIGM_LEDGER_PUSH_MAX slices per session or subagent (default 1).
 # On top of it (run 3: the one push went to the first file written, the wrong
 # file in 6 of 8 runs): the first write of EACH file whose compiled brief
@@ -3784,12 +3905,12 @@ export const CLAUDE_CODE_TEAM_GATE_HOOK = `#!/bin/sh
 #     with no entry that is newer than the index gets the line "not in the
 #     scan: run \`paradigm reindex\`", at most once per session. A file with no
 #     entry that is not newer was scanned and had nothing to say: silence.
-#   - Delivers only in a session that has <session>.brief-ok: the index was
-#     built on this machine for this folder (its header's nonce is the one
-#     \`paradigm reindex\` keeps in the machine state folder, and no folder of
-#     it is a symbolic link; _pm_brief_trust in paradigm-resolve.sh). An entry
-#     that is a symbolic link, or whose line is over 4,000 characters, is not
-#     printed.
+#   - Delivers only from the index this machine keeps for this folder, in the
+#     machine home (its header names this folder's real path and no folder of
+#     it is a symbolic link; _pm_brief_at in paradigm-resolve.sh). Nothing in
+#     the repository is an index: a \`.paradigm/.brief/\` a clone brings, or an
+#     agent writes, is never read. An entry that is a symbolic link or has one
+#     on its path, or whose line is over 4,000 characters, is not printed.
 #
 # The start channel:
 #   - PreToolUse(Agent|Task): \`paradigm internal brief-start\` reads the hook
@@ -3829,14 +3950,15 @@ export const CLAUDE_CODE_TEAM_GATE_HOOK = `#!/bin/sh
 #     na why>\`, which the agent completes in its RECEIPT. Receipt ingest then
 #     writes the note-use rows; this script writes none.
 #   - The note text is NOT in the repository. It is compiled into the machine
-#     home; the pointer to it (two paths) is kept in the machine state folder
-#     too, beside the brief index's nonce, never in the repository. It is read
-#     only in a session with <session>.brief-ok, only when it names a folder
-#     outside the project whose index was built for this root, and a note line
-#     is printed only when its text holds no literal quote.
+#     home; the pointer to it (two paths) is kept in the per-repo machine home
+#     too (<machine home>/notes-at), never in the repository. It is read only
+#     when it names a folder outside the project whose index was built for
+#     this root, and a note line is printed only when its text holds no
+#     literal quote.
 #   - Per-run state: <notes dir>/runs/<session>.<agent_id> (machine home), one
-#     line per note delivered; <session>.<agent_id>.nc.<key> in .sessions, the
-#     claim that a file's notes were handed over (an empty file).
+#     line per note delivered; <agent_id>.nc.<key> in the session's
+#     machine-home folder, the claim that a file's notes were handed over (an
+#     empty file).
 #   - Kill switch: PARADIGM_NOTES=off. PARADIGM_BRIEF=off turns notes off too.
 #
 # The bash channel (helpers and their limits: paradigm-resolve.sh):
@@ -3857,7 +3979,7 @@ export const CLAUDE_CODE_TEAM_GATE_HOOK = `#!/bin/sh
 # context arrives after the write), \`brief_chars\` and the \`index\` state (fresh,
 # stale, absent). A read delivery writes its own row, type \`brief\`. A first
 # write of a file whose brief was delivered earlier writes an edit-advisory
-# row with no push. The per-run log <session>[.<agent_id>].briefs carries the
+# row with no push. The per-run log [<agent_id>.]briefs (machine home) carries the
 # same facts for receipt ingest, which adds them to the run's agent-runs row.
 
 case "$0" in */*) _PM_DIR=\${0%/*} ;; *) _PM_DIR=. ;; esac
@@ -3954,8 +4076,9 @@ case "$TRAP_MAX" in ''|*[!0-9]*) TRAP_MAX=3 ;; esac
 # line: \`traps=N\`, \`deptraps=N\`). One \`read\`; no process.
 _gate_entry_trap() {
   _ge_m=""
-  [ -f "$1/.paradigm/.brief/f/$2.b" ] || return 1
-  IFS= read -r _ge_m < "$1/.paradigm/.brief/f/$2.b" 2>/dev/null
+  _pm_brief_at "$1" || return 1
+  _pm_brief_entry "$2" || return 1
+  IFS= read -r _ge_m < "$PM_BE" 2>/dev/null
   case "$_ge_m" in *[!a-z0-9=+\\ -]*) return 1 ;; 'brief-entry 1 kind=full '*) ;; *) return 1 ;; esac
   case " $_ge_m " in *' traps='[1-9]*|*' deptraps='[1-9]*) return 0 ;; esac
   return 1
@@ -3995,33 +4118,36 @@ _gate_read() {
   _pm_brief_root "$_gr_cwd" || return 0
   _pm_brief_rel "$_gr_f" || return 0
   _pm_is_test_path "$PM_BK" && return 0
-  _gr_s="$PM_BR/.paradigm/.sessions"
-  # Only from an index built on this machine for this folder (_pm_brief_ok, paradigm-resolve.sh).
-  _pm_brief_ok "$PM_BR" "$_gr_s" "$PM_QSID" || return 0
-  _gr_run="$_gr_s/$PM_QSID\${PM_QAID:+.$PM_QAID}"
+  # The index is this machine's own (_pm_brief_root found it in the machine
+  # home, built for this folder's real path); the run's state is in the
+  # session's machine-home folder, never in the workspace.
+  _gr_sd="$PM_ST/$PM_QSID"
+  _gr_run="$_gr_sd/\${PM_QAID:+$PM_QAID.}"
   _pm_brief_claim_name "$PM_BK"
-  _gr_claim="$_gr_run.bc.$PM_BM"
+  _gr_claim="\${_gr_run}bc.$PM_BM"
   [ -f "$_gr_claim" ] && return 0
-  _gr_entry="$PM_BR/.paradigm/.brief/f/$PM_BK.b"
   _gr_type=""
   if [ -n "$PM_QAID" ]; then
     _pm_quick_field "$INPUT" agent_type && _gr_type=$PM_QV
     case "$_gr_type" in *[!a-zA-Z0-9:._-]*) _gr_type="" ;; esac
     [ -n "$_gr_type" ] || _gr_type=unknown
     # The start brief delivered to THIS agent already carried this file.
-    if _pm_state_read "$PM_BR" && _pm_brief_started "$PM_ST/$PM_QSID" "$PM_QAID" "$PM_BK"; then
+    if _pm_brief_started "$_gr_sd" "$PM_QAID" "$PM_BK"; then
       ( set -C; : > "$_gr_claim" ) 2>/dev/null || return 0
-      printf 'start %s fresh %s\\n' "\${PM_BDC:-0}" "$PM_BK" >> "$_gr_run.briefs" 2>/dev/null
+      printf 'start %s fresh %s\\n' "\${PM_BDC:-0}" "$PM_BK" >> "\${_gr_run}briefs" 2>/dev/null
       return 0
     fi
   fi
-  if [ ! -f "$_gr_entry" ]; then
+  if ! _pm_brief_entry "$PM_BK"; then
+    # A symbolic link at the entry or on its path is not an entry, and not "no entry" either: silence.
+    [ -f "$PM_BX/f/$PM_BK.b" ] && return 0
     # No entry. Not newer than the index: it was scanned and had nothing to
     # say. Newer (and not in a worktree, where every file is): it is new or
     # changed since the scan, which is said once per session, not guessed at.
     [ "$PM_BWT" = "1" ] && return 0
-    [ "$_gr_f" -nt "$PM_BR/.paradigm/.brief/index" ] || return 0
-    ( set -C; : > "$_gr_s/$PM_QSID.brief-stale" ) 2>/dev/null || return 0
+    [ "$_gr_f" -nt "$PM_BX/index" ] || return 0
+    [ -d "$_gr_sd" ] || ( umask 077; mkdir -p "$_gr_sd" ) 2>/dev/null
+    ( set -C; : > "$_gr_sd/brief-stale" ) 2>/dev/null || return 0
     # The name is a path the model asked for: at most 200 characters of it are printed.
     _gr_shown=$PM_BK
     if [ "\${#_gr_shown}" -gt 200 ]; then
@@ -4029,15 +4155,14 @@ _gate_read() {
       _gr_shown="...$_gr_shown"
     fi
     GATE_READ_LINE='{"hookSpecificOutput":{"hookEventName":"PreToolUse","additionalContext":"[paradigm] '"$_gr_shown"' is not in the scan (it is new or changed since the scan was built), so no brief is shown for it: run \`paradigm reindex\`."}}'
-    printf 'stale 0 stale %s\\n' "$PM_BK" >> "$_gr_run.briefs" 2>/dev/null
+    printf 'stale 0 stale %s\\n' "$PM_BK" >> "\${_gr_run}briefs" 2>/dev/null
     _gr_kind=unscanned
     _gr_chars=0
     INDEX_STATE=stale
     _gate_read_row
     return 0
   fi
-  # An entry that is a symbolic link is not an entry: nothing outside the index is printed.
-  [ -L "$_gr_entry" ] && return 0
+  _gr_entry=$PM_BE
   _gr_meta=""
   _gr_line=""
   { IFS= read -r _gr_meta; IFS= read -r _gr_line; } < "$_gr_entry" 2>/dev/null
@@ -4067,13 +4192,13 @@ _gate_read() {
   # The cap: briefs already delivered on a read in this run.
   _gr_n=0
   _gr_none=0
-  if [ -f "$_gr_run.briefs" ]; then
+  if [ -f "\${_gr_run}briefs" ]; then
     while read -r _gr_w _gr_rest || [ -n "$_gr_w" ]; do
       case "$_gr_w" in read) _gr_n=$(( _gr_n + 1 )) ;; none) _gr_none=$(( _gr_none + 1 )) ;; esac
-    done < "$_gr_run.briefs" 2>/dev/null
+    done < "\${_gr_run}briefs" 2>/dev/null
   fi
   if [ "$_gr_kind" = "full" ]; then
-    _gate_lines "$_gr_run.trap-briefs"
+    _gate_lines "\${_gr_run}trap-briefs"
     if [ "$_gr_trap" = "1" ]; then
       [ "$_gl_n" -lt "$BRIEF_TRAP_MAX" ] || return 0
     else
@@ -4084,11 +4209,12 @@ _gate_read() {
   fi
   # The claim: of two hooks running side by side (a project install and the
   # plugin), one delivers.
+  [ -d "$_gr_sd" ] || ( umask 077; mkdir -p "$_gr_sd" ) 2>/dev/null
   ( set -C; : > "$_gr_claim" ) 2>/dev/null || return 0
-  [ "$_gr_trap" = "1" ] && { printf '%s\\n' "$PM_BK" >> "$_gr_run.trap-briefs"; } 2>/dev/null
+  [ "$_gr_trap" = "1" ] && { printf '%s\\n' "$PM_BK" >> "\${_gr_run}trap-briefs"; } 2>/dev/null
   INDEX_STATE=fresh
   _gr_stale=""
-  if [ "$PM_BWT" != "1" ] && [ "$_gr_f" -nt "$PM_BR/.paradigm/.brief/index" ]; then
+  if [ "$PM_BWT" != "1" ] && [ "$_gr_f" -nt "$PM_BX/index" ]; then
     INDEX_STATE=stale
     _gr_stale='(This file changed after the scan this brief was built from: run \`paradigm reindex\` to refresh it.)'
     _gr_line="$_gr_pre$_gr_body"'\\n'"$_gr_stale"'"}}'
@@ -4103,7 +4229,7 @@ _gate_read() {
   [ -n "$_gr_stale" ] && _gr_chars=$(( _gr_chars + \${#_gr_stale} + 1 ))
   _gr_word=read
   [ "$_gr_kind" = "none" ] && _gr_word=none
-  printf '%s %s %s %s\\n' "$_gr_word" "$_gr_chars" "$INDEX_STATE" "$PM_BK" >> "$_gr_run.briefs" 2>/dev/null
+  printf '%s %s %s %s\\n' "$_gr_word" "$_gr_chars" "$INDEX_STATE" "$PM_BK" >> "\${_gr_run}briefs" 2>/dev/null
   _gate_read_row
   return 0
 }
@@ -4127,7 +4253,7 @@ _gate_read_row() {
   [ "\${_gr_trap:-0}" = "1" ] && [ "$_gr_kind" != "unscanned" ] && _gr_row="$_gr_row,\\"trap\\":true"
   [ "\${_gr_desc:-}" = "cut" ] && [ "$_gr_kind" != "unscanned" ] && _gr_row="$_gr_row,\\"description\\":\\"cut\\""
   _gr_row="$_gr_row,\\"kind\\":\\"$_gr_kind\\"$_gt_r}"
-  _pm_learn_quick team-funnel "$_gr_row" "$PM_BRP" "$_gr_s" && return 0
+  _pm_learn_quick team-funnel "$_gr_row" "$PM_BRP" "$PM_MH/hooks" && return 0
   PM_ROOT=$PM_BR
   _pm_learn_append team-funnel "$_gr_row" "$PM_BR" 2>/dev/null || true
 }
@@ -4260,22 +4386,15 @@ _gate_notes_agent() {
 
 # _gate_notes_dir — after _pm_brief_root: sets GN_DIR (the compiled notes) and
 # GN_DLOG (the delivery log) from the pointer \`paradigm reindex\` keeps in the
-# machine state folder, beside the brief index's nonce (_pm_brief_trust_dir in
-# paradigm-resolve.sh: <state>/brief-trust/<real root>/notes-at). No path is
-# taken from a file in the repository: the folder is found from the header's
-# root and nonce only when the record there names the same root and nonce.
-# Status 1 when there is no such record or pointer, when the pointer names a
-# folder inside the project, or when the index there was not built for this
-# root. No process.
+# per-repo machine home (<machine home>/notes-at; PM_MH, set by _pm_brief_root
+# from the lookup file). No path is taken from a file in the repository.
+# Status 1 when there is no pointer, when it names a folder inside the
+# project, or when the index there was not built for this root. No process.
 _gate_notes_dir() {
   GN_DIR=""
   GN_DLOG=""
-  _gn_n1=""; _gn_n2=""; _gn_n3=""
-  { IFS= read -r _gn_n1; IFS= read -r _gn_n2; IFS= read -r _gn_n3; } < "$PM_BR/.paradigm/.brief/index" 2>/dev/null
-  [ "$_gn_n2" = "root $PM_BRP" ] || return 1
-  case "$_gn_n3" in 'nonce '?*) ;; *) return 1 ;; esac
-  _pm_brief_trust_dir "$PM_BRP" "\${_gn_n3#nonce }" || return 1
-  _gn_p="$PM_BT/notes-at"
+  [ -n "\${PM_MH:-}" ] || return 1
+  _gn_p="$PM_MH/notes-at"
   [ -f "$_gn_p" ] || return 1
   [ -L "$_gn_p" ] && return 1
   _gn_1=""; _gn_2=""; _gn_3=""
@@ -4310,14 +4429,12 @@ _gate_notes_read() {
   _pm_quick_path "$INPUT" cwd && _gn_cwd=$PM_QV
   _pm_brief_root "$_gn_cwd" || return 0
   _pm_brief_rel "$_gn_f" || return 0
-  _gn_s="$PM_BR/.paradigm/.sessions"
-  _pm_brief_ok "$PM_BR" "$_gn_s" "$PM_QSID" || return 0
   _gate_notes_dir || return 0
   _gn_entry="$GN_DIR/a/$GN_AGENT/f/$PM_BK.n"
   [ -f "$_gn_entry" ] || return 0
   # Once per file per run.
   _pm_brief_claim_name "$PM_BK"
-  _gn_claim="$_gn_s/$PM_QSID.$PM_QAID.nc.$PM_BM"
+  _gn_claim="$PM_ST/$PM_QSID/$PM_QAID.nc.$PM_BM"
   [ -f "$_gn_claim" ] && return 0
   # What this run already has.
   _gn_log="$GN_DIR/runs/$PM_QSID.$PM_QAID"
@@ -4376,6 +4493,7 @@ _gate_notes_read() {
   } < "$_gn_entry" 2>/dev/null
   [ "$_gn_take" -gt 0 ] || return 0
   # The claim: of two hooks running side by side, one delivers.
+  [ -d "$PM_ST/$PM_QSID" ] || ( umask 077; mkdir -p "$PM_ST/$PM_QSID" ) 2>/dev/null
   ( set -C; : > "$_gn_claim" ) 2>/dev/null || return 0
   # The run's log first: a note that cannot be recorded is not handed over
   # (it would be handed over again, and its answer could not be joined).
@@ -4545,18 +4663,23 @@ if [ "$CHANNEL" = "notes" ]; then
   # start brief is delivered from here (GB_BODY), with the notes or alone.
   GB_BODY=""
   PM_ROOT=$PM_BR
-  _pm_state_dir "$PM_BR" && _gate_bind_start "$PM_ST/$PM_QSID" "$PM_QAID" "$_gs_type"
+  PM_SID=$PM_QSID
+  _gate_bind_start "$PM_ST/$PM_QSID" "$PM_QAID" "$_gs_type"
   [ "\${PARADIGM_NOTES:-}" != "off" ] && [ "$PARADIGM_LEDGER_PUSH" != "off" ] || { _gate_start_emit; exit 0; }
   _gate_notes_agent "$_gs_type" || { _gate_start_emit; exit 0; }
-  [ -f "$PM_BR/.paradigm/.sessions/$PM_QSID.brief-ok" ] || { _gate_start_emit; exit 0; }
   _gate_notes_dir || { _gate_start_emit; exit 0; }
   # No start candidate for this agent type: nothing to detect, no process.
   [ -s "$GN_DIR/a/$GN_AGENT/start" ] || { _gate_start_emit; exit 0; }
   [ -f "$_PM_DIR/paradigm-hook-monitor.sh" ] && . "$_PM_DIR/paradigm-hook-monitor.sh" && _pm_begin SubagentStart 5000 2000
   _pm_resolve_paradigm "$PM_BR" || { _gate_start_emit; exit 0; }
-  NOTES_IN="$PM_BR/.paradigm/.sessions/.notes-in.$$"
-  NOTES_OUT="$PM_BR/.paradigm/.sessions/.notes-out.$$"
-  ( umask 077; printf '%s' "$INPUT" > "$NOTES_IN" ) 2>/dev/null || { _gate_start_emit; exit 0; }
+  # The payload and the CLI's answer travel in the session's machine-home
+  # folder, each made with noclobber (N4): a file in the workspace could be
+  # swapped between the write and the read.
+  _pm_tmp_file notes-in || { _gate_start_emit; exit 0; }
+  NOTES_IN=$PM_TF
+  _pm_tmp_file notes-out || { rm -f "$NOTES_IN" 2>/dev/null; _gate_start_emit; exit 0; }
+  NOTES_OUT=$PM_TF
+  { printf '%s' "$INPUT" > "$NOTES_IN"; } 2>/dev/null || { rm -f "$NOTES_IN" "$NOTES_OUT" 2>/dev/null; _gate_start_emit; exit 0; }
   _gate_cli "$NOTES_OUT" internal note-start --root "$PM_BR" --input "$NOTES_IN"
   NOTES_JSON=""
   if [ "$SLICE_RC" = "0" ]; then
@@ -4580,23 +4703,27 @@ if [ "$CHANNEL" = "start" ]; then
   if _pm_quick_path "$INPUT" cwd; then IN_CWD=$PM_QV; else IN_CWD=$(_pm_slashes "$(_pm_json_field "$INPUT" cwd)"); fi
   [ -n "$IN_CWD" ] || IN_CWD="$(pwd)"
   _pm_project_root "$IN_CWD" || exit 0
-  [ -f "$PM_ROOT/.paradigm/.brief/index" ] || exit 0
+  # Only with an index this machine keeps for this folder (_pm_brief_at), and a session to stash under.
+  _pm_brief_at "$PM_ROOT" || exit 0
   if _pm_quick_ids "$INPUT"; then PM_SID=$PM_QSID; else _pm_session_id "$INPUT"; fi
-  [ -n "$PM_SID" ] && [ -f "$PM_ROOT/.paradigm/.sessions/$PM_SID.brief-ok" ] || exit 0
+  [ -n "$PM_SID" ] || exit 0
   [ -f "$_PM_DIR/paradigm-hook-monitor.sh" ] && . "$_PM_DIR/paradigm-hook-monitor.sh" && _pm_begin PreToolUse-Agent 5000 2000
   _pm_resolve_paradigm "$PM_ROOT" || exit 0
-  START_IN="$PM_ROOT/.paradigm/.sessions/.brief-in.$$"
-  START_OUT="$PM_ROOT/.paradigm/.sessions/.brief-out.$$"
-  ( umask 077; printf '%s' "$INPUT" > "$START_IN" ) 2>/dev/null || exit 0
   # The folder SubagentStart will read: resolved here when SessionStart did not record it.
   _pm_state_dir "$PM_ROOT" || exit 0
+  # Payload and answer in the session's machine-home folder, made with noclobber (N4).
+  _pm_tmp_file brief-in || exit 0
+  START_IN=$PM_TF
+  _pm_tmp_file brief-out || { rm -f "$START_IN" 2>/dev/null; exit 0; }
+  START_OUT=$PM_TF
+  { printf '%s' "$INPUT" > "$START_IN"; } 2>/dev/null || { rm -f "$START_IN" "$START_OUT" 2>/dev/null; exit 0; }
   _gate_cli "$START_OUT" internal brief-start --root "$PM_ROOT" --input "$START_IN"
   rm -f "$START_IN" "$START_OUT" 2>/dev/null
   # Nothing is printed, whatever the CLI wrote.
   exit 0
 fi
 
-# _gate_bash_more <run state prefix> — after the once-per-session push is
+# _gate_bash_more <run state prefix, ending in / or <agent_id>.> — after the once-per-session push is
 # spent: 0 when the shell channel should still look at this command, because a
 # file whose brief carries a trap may have been written. That is: there is a
 # compiled index, fewer than TRAP_MAX trap pushes went out in this run, and
@@ -4605,9 +4732,9 @@ fi
 # command leaves as before, after file tests only. Builtins only.
 _gate_bash_more() {
   [ "$TRAP_MAX" -gt 0 ] || return 1
-  _gb_root=\${1%/.paradigm/.sessions/*}
-  [ "$_gb_root" != "$1" ] && [ -f "$_gb_root/.paradigm/.brief/index" ] || return 1
-  _gate_lines "$1.trap-pushed"
+  # PM_MH: set by the lookup that found the run's state (_pm_quick_state, _pm_bash_files)
+  [ -n "\${PM_MH:-}" ] && [ -f "$PM_MH/brief/index" ] || return 1
+  _gate_lines "\${1}trap-pushed"
   [ "$_gl_n" -lt "$TRAP_MAX" ] || return 1
   case "$INPUT" in *'"command":"'*) ;; *) return 1 ;; esac
   _gb_c=\${INPUT#*'"command":"'}
@@ -4628,7 +4755,7 @@ if [ "$CHANNEL" = "bash" ]; then
   if _pm_quick_ids "$INPUT"; then
     QUICK=true
     if _pm_quick_state ledger-pushed && _pm_push_spent "$PM_QF" "$PUSH_MAX"; then
-      _gate_bash_more "\${PM_QF%.ledger-pushed}" || exit 0
+      _gate_bash_more "\${PM_QF%ledger-pushed}" || exit 0
     fi
   fi
   [ -f "$_PM_DIR/paradigm-hook-monitor.sh" ] && . "$_PM_DIR/paradigm-hook-monitor.sh" && _pm_begin PostToolUse-Bash 5000 2000
@@ -4682,10 +4809,10 @@ if [ "$CHANNEL" = "bash" ]; then
   # The first source file this command (or an earlier one) wrote. No session
   # id, no baseline, no git, nothing new: nothing to say.
   [ -n "$PM_SID" ] || exit 0
-  _pm_bash_files "$AGENT_ID"
+  _pm_bash_files "$AGENT_ID" || exit 0
   TRAP_ONLY=false
   if _pm_push_spent "$PM_MARK" "$PUSH_MAX"; then
-    _gate_bash_more "\${PM_MARK%.ledger-pushed}" || exit 0
+    _gate_bash_more "\${PM_MARK%ledger-pushed}" || exit 0
     TRAP_ONLY=true
   fi
   _pm_bash_detect "$AGENT_ID" "$IN_CWD" || exit 0
@@ -4702,7 +4829,7 @@ if [ "$CHANNEL" = "bash" ]; then
       _pm_brief_key "$_gb_f" || continue
       _gate_entry_trap "$PM_ROOT" "$PM_BK" || continue
       _pm_brief_claim_name "$PM_BK"
-      [ -f "$PM_ROOT/.paradigm/.sessions/$PM_SID\${AGENT_ID:+.$AGENT_ID}.bc.$PM_BM" ] && continue
+      [ -f "$PM_ST/$PM_SID/\${AGENT_ID:+$AGENT_ID.}bc.$PM_BM" ] && continue
       _gb_pick=$_gb_f
       break
     done <<_GATE_EOF_
@@ -4755,16 +4882,19 @@ BRIEF_PRIOR=""
 FIRST_WRITE=false
 RUN_STATE=""
 BRIEF_CLAIM=""
-if [ -n "$REL" ] && [ "$IS_TEST" != "true" ] && [ -n "$PM_SID" ] && command -v _pm_brief_key >/dev/null 2>&1 && _pm_brief_key "$REL"; then
-  RUN_STATE="$PM_ROOT/.paradigm/.sessions/$PM_SID\${AGENT_ID:+.$AGENT_ID}"
+BRIEF_NAME=""
+if [ -n "$REL" ] && [ "$IS_TEST" != "true" ] && [ -n "$PM_SID" ] && command -v _pm_brief_key >/dev/null 2>&1 && _pm_brief_key "$REL" && _pm_state_mk; then
+  # The run's state: the session's machine-home folder, a subagent's files under its id.
+  RUN_STATE="$PM_ST/$PM_SID/\${AGENT_ID:+$AGENT_ID.}"
   _pm_brief_claim_name "$PM_BK"
-  BRIEF_CLAIM="$RUN_STATE.bc.$PM_BM"
+  BRIEF_NAME=$PM_BM
+  BRIEF_CLAIM="\${RUN_STATE}bc.$PM_BM"
   BRIEF_KEY=$PM_BK
-  if _pm_brief_delivered "$RUN_STATE.briefs" "$BRIEF_KEY"; then
+  if _pm_brief_delivered "\${RUN_STATE}briefs" "$BRIEF_KEY"; then
     BRIEFED=$PM_BD
     BRIEF_PRIOR=$PM_BD
     BRIEF_CHARS=$PM_BDC
-  elif [ -n "$AGENT_ID" ] && _pm_state_read "$PM_ROOT" && _pm_brief_started "$PM_ST/$PM_SID" "$AGENT_ID" "$BRIEF_KEY"; then
+  elif [ -n "$AGENT_ID" ] && _pm_brief_started "$PM_ST/$PM_SID" "$AGENT_ID" "$BRIEF_KEY"; then
     BRIEFED=start
     BRIEF_CHARS=$PM_BDC
   fi
@@ -4797,17 +4927,20 @@ PUSH=false
 NTH=0
 if [ "$PARADIGM_LEDGER_PUSH" != "off" ] && [ "$IS_TEST" != "true" ] && [ -z "$BRIEFED" ]; then
   if [ -n "$REL" ] && [ "$PUSH_MAX" -gt 0 ]; then
+    # The marker is in the machine home; with none there is no push.
+    PUSH_MARK=""
     if [ -n "$PM_SID" ]; then
-      PUSH_MARK="$PM_ROOT/.paradigm/.sessions/$PM_SID\${AGENT_ID:+.$AGENT_ID}.ledger-pushed"
-      mkdir -p "\${PUSH_MARK%/*}" 2>/dev/null
-    else
+      _pm_state_mk && PUSH_MARK="$PM_ST/$PM_SID/\${AGENT_ID:+$AGENT_ID.}ledger-pushed"
+    elif _pm_hooks_mk; then
       # No session id: one shared marker, honoured for the gate TTL window.
-      PUSH_MARK="$PM_ROOT/.paradigm/.ledger-pushed"
+      PUSH_MARK="$PM_MH/hooks/ledger-pushed"
       _pm_marker_fresh "$PUSH_MARK" || rm -f "$PUSH_MARK" 2>/dev/null
     fi
     # noclobber makes the first claim atomic: a project hook and the plugin
     # hook running side by side push once between them.
-    if ( set -C; printf '%s\\n' "$REL" > "$PUSH_MARK" ) 2>/dev/null; then
+    if [ -z "$PUSH_MARK" ]; then
+      :
+    elif ( set -C; printf '%s\\n' "$REL" > "$PUSH_MARK" ) 2>/dev/null; then
       PUSH=true
       NTH=1
     elif [ -f "$PUSH_MARK" ]; then
@@ -4829,9 +4962,9 @@ fi
 if [ "$PUSH" != "true" ] && [ "$PARADIGM_LEDGER_PUSH" != "off" ] && [ "$PUSH_MAX" -gt 0 ] && [ "$TRAP_MAX" -gt 0 ] \\
   && [ "$IS_TEST" != "true" ] && [ -z "$BRIEFED" ] && [ -z "$BRIEF_PRIOR" ] && [ -n "$RUN_STATE" ] && [ "$FIRST_WRITE" = "true" ] \\
   && _gate_entry_trap "$PM_ROOT" "$BRIEF_KEY"; then
-  _gate_lines "$RUN_STATE.trap-pushed"
-  if [ "$_gl_n" -lt "$TRAP_MAX" ] && ( set -C; : > "$RUN_STATE.tp.\${BRIEF_CLAIM##*.bc.}" ) 2>/dev/null; then
-    printf '%s\\n' "$REL" >> "$RUN_STATE.trap-pushed" 2>/dev/null
+  _gate_lines "\${RUN_STATE}trap-pushed"
+  if [ "$_gl_n" -lt "$TRAP_MAX" ] && ( set -C; : > "\${RUN_STATE}tp.$BRIEF_NAME" ) 2>/dev/null; then
+    printf '%s\\n' "$REL" >> "\${RUN_STATE}trap-pushed" 2>/dev/null
     PUSH=true
     NTH=$(( _gl_n + 2 ))
   fi
@@ -4843,7 +4976,7 @@ _gate_write_log() {
   [ "$FIRST_WRITE" = "true" ] && [ -n "$RUN_STATE" ] || return 0
   _gt_b=0
   [ "$BEFORE_WRITE" = "true" ] && _gt_b=1
-  printf 'write %s %s %s\\n' "$_gt_b" "\${DELIVERED:--}" "$BRIEF_KEY" >> "$RUN_STATE.briefs" 2>/dev/null
+  printf 'write %s %s %s\\n' "$_gt_b" "\${DELIVERED:--}" "$BRIEF_KEY" >> "\${RUN_STATE}briefs" 2>/dev/null
   return 0
 }
 
@@ -4896,8 +5029,13 @@ if [ "$PUSH" = "true" ] && _pm_resolve_paradigm "$PM_ROOT"; then
   # The bash channel: the CLI answers as PostToolUse and words the heading for
   # a change already made. An older CLI rejects the option and exits non-zero.
   [ "$CHANNEL" = "bash" ] && set -- "$@" --channel bash --others "$OTHERS"
-  SLICE_TMP="$PM_ROOT/.paradigm/.sessions/.slice-out.$$"
-  _gate_cli "$SLICE_TMP" "$@"
+  # The CLI's answer travels in the session's machine-home folder, made with noclobber (N4); with none, no slice.
+  SLICE_TMP=""
+  SLICE_RC=1
+  if _pm_tmp_file slice-out; then
+    SLICE_TMP=$PM_TF
+    _gate_cli "$SLICE_TMP" "$@"
+  fi
   if [ "$SLICE_RC" = "0" ]; then
     HOOK_JSON=$(sed -n 1p "$SLICE_TMP" 2>/dev/null | tr -d '\\r')
     META=$(sed -n 2p "$SLICE_TMP" 2>/dev/null | tr -cd 'a-z0-9=+ -')
@@ -4943,7 +5081,7 @@ if [ -n "$HOOK_JSON" ]; then
   BRIEF_CHARS=$CHARS
   if [ -n "$RUN_STATE" ]; then
     ( set -C; : > "$BRIEF_CLAIM" ) 2>/dev/null
-    printf '%s %s %s %s\\n' "$CHANNEL" "\${CHARS:-0}" "\${INDEX_STATE:-absent}" "$BRIEF_KEY" >> "$RUN_STATE.briefs" 2>/dev/null
+    printf '%s %s %s %s\\n' "$CHANNEL" "\${CHARS:-0}" "\${INDEX_STATE:-absent}" "$BRIEF_KEY" >> "\${RUN_STATE}briefs" 2>/dev/null
   fi
 else
   [ "$PUSH" = "true" ] && SLICE=unavailable
@@ -5050,8 +5188,8 @@ export const CLAUDE_CODE_DELEGATION_HOOK = `#!/bin/sh
 # with no receipt credits nothing (\`reason: open-blocker\`): only a worked,
 # receipted delegation writes the marker then.
 #   - foreground: the SubagentStop hook (paradigm-subagent-stop.sh) has already
-#     ingested the reply and left <session>.<agent_id>.receipt in
-#     .paradigm/.sessions; this hook reads it. \`parsed\` with no blocker credits.
+#     ingested the reply and left <agent_id>.receipt in the session's
+#     machine-home folder; this hook reads it. \`parsed\` with no blocker credits.
 #   - no such file (a host that delivers no SubagentStop, or that hook is not
 #     installed): the reply in tool_response is handed to
 #     \`paradigm internal receipt-ingest --event post-agent\` here. Still no
@@ -5061,7 +5199,7 @@ export const CLAUDE_CODE_DELEGATION_HOOK = `#!/bin/sh
 #     here; a <session>.<agent_id>.async mark tells the ingest to write the
 #     credited row when the agent stops.
 # The credit is the orchestration gate's marker (TD-2026-10-28-956):
-#   - with a session id: <root>/.paradigm/.sessions/<session_id>.orchestrated,
+#   - with a session id: \`orchestrated\` in the session's machine-home folder,
 #     which lasts for that session only;
 #   - without one: <root>/.paradigm/.orchestrated (the JSON payload shape of
 #     creditDelegation in packages/paradigm-mcp/src/utils/receipt.ts,
@@ -5249,7 +5387,7 @@ export const CLAUDE_CODE_SUBAGENT_STOP_HOOK = `#!/bin/sh
 # whose text asks for the full report again (a block replaces what the
 # coordinator receives) followed by the receipt form. The host has no cap on
 # SubagentStop blocks, so Paradigm keeps its own: one per agent run, held in
-# <root>/.paradigm/.sessions/<session>.<agent_id>.receipt, and never when the
+# <agent_id>.receipt in the session's machine-home folder, and never when the
 # input says stop_hook_active. PARADIGM_RECEIPT_ASK=off records and never asks.
 #
 # The CLI builds the whole line from fixed text, so this script never quotes
@@ -5348,7 +5486,7 @@ export const CLAUDE_CODE_SESSION_START_HOOK = `#!/bin/sh
 # end older than its timeout, or a recorded SIGTERM) or ran over its budget
 # since the last warning, prints ONE line per hook to stdout — SessionStart
 # stdout is added to the agent's context. Rate-limited to once per session
-# (.paradigm/.hook-health-warned). Also trims the ring to its cap, on a
+# (hook-health-warned in the machine home's hook state). Also trims the ring to its cap, on a
 # fresh clone (no generated scan-index.json / navigator.yaml) starts a detached
 # \`paradigm reindex\` rebuild, and prints one line when \`paradigm migrate\` has
 # steps pending for the installed CLI (read from a cache; see _pm_migrate_notice).
@@ -5366,9 +5504,18 @@ INPUT=$(cat)
 if command -v _pm_project_root >/dev/null 2>&1; then
   _pm_project_root "$PWD" || exit 0
   ROOT=$PM_ROOT
+  _pm_session_id "$INPUT"
+  # Where this project's state lives: the machine home, never the workspace
+  # (paradigm-resolve.sh, "Where the state Paradigm trusts lives"). Resolved
+  # here once (one CLI call on the first session of a project, none after).
+  # With none there is no state: the hooks deliver nothing and hold nothing,
+  # and this one line says so. Fixed words only.
+  if ! _pm_state_dir "$ROOT"; then
+    printf '%s\\n' "Paradigm: no machine state folder could be resolved for this project (no home directory, or no paradigm CLI to ask). Briefs, notes and the Stop checks are off in this session. Run: paradigm doctor"
+    exit 0
+  fi
   # The session's start (mtime): without a ledger the Stop hook judges files
   # changed since then.
-  _pm_session_id "$INPUT"
   _pm_session_started
 else
   ROOT="\${CLAUDE_PROJECT_DIR:-$PWD}"
@@ -5384,18 +5531,18 @@ fi
 # session start. import-edges.json (8.5.0) is the import scan the first-edit
 # hook reads and never builds, so a project upgraded from an older version
 # gets it here, once.
-# The compiled brief index (.paradigm/.brief/index, 9.0) is what the Read hook
-# looks briefs up in and never builds: missing, it is built here the same way.
+# The compiled brief index (9.0) is what the Read hook looks briefs up in and
+# never builds. It lives in the machine home (<machine home>/brief/index), not
+# in the repository: missing there, it is built here the same way.
 # A CLI older than 9.0 does not write it, so that one reason asks for a
-# reindex at most once per gate window (.sessions/brief-index-asked, 4 h by
-# default), not at every session start.
+# reindex at most once per gate window (brief-index-asked in the machine
+# home's hook state, 4 h by default), not at every session start.
 _PM_REINDEX=false
 if [ ! -f "$ROOT/.paradigm/scan-index.json" ] || [ ! -f "$ROOT/.paradigm/navigator.yaml" ] || [ ! -f "$ROOT/.paradigm/import-edges.json" ]; then
   _PM_REINDEX=true
-elif [ ! -f "$ROOT/.paradigm/.brief/index" ] && command -v _pm_marker_fresh >/dev/null 2>&1; then
-  if ! _pm_marker_fresh "$ROOT/.paradigm/.sessions/brief-index-asked"; then
-    mkdir -p "$ROOT/.paradigm/.sessions" 2>/dev/null
-    { : > "$ROOT/.paradigm/.sessions/brief-index-asked"; } 2>/dev/null
+elif command -v _pm_brief_at >/dev/null 2>&1 && ! _pm_brief_at "$ROOT" && command -v _pm_marker_fresh >/dev/null 2>&1 && _pm_hook_file brief-index-asked; then
+  if ! _pm_marker_fresh "$PM_HF" && [ ! -L "$PM_HF" ] && _pm_hooks_mk; then
+    { : > "$PM_HF"; } 2>/dev/null
     _PM_REINDEX=true
   fi
 fi
@@ -5405,27 +5552,16 @@ if [ "$_PM_REINDEX" = true ]; then
   fi
 fi
 
-# The brief index is generated on this machine and holds text the Read hook
-# prints into the model's context as it is. An index that came with the
-# repository is not trusted, whether git tracks it or not (a clone can ship an
-# ignored-looking folder, and outside git there is nothing to ask): the Read
-# and start channels deliver only in a session that has <session>.brief-ok,
-# written here when _pm_brief_trust (paradigm-resolve.sh) holds: none of
-# .paradigm, .paradigm/.brief and .paradigm/.brief/f is a symbolic link, the
-# header names this folder's real path, and the header's nonce is the one
-# \`paradigm reindex\` keeps for that path in the machine state folder, outside
-# the repository. A session id cannot be committed, so a clone cannot bring
-# the marker with it. No process when the index has no record; one subshell
-# when the project was opened through a symbolic link. A session that starts
-# before the index exists gets the marker from the Read hook (_pm_brief_ok).
-if [ -n "\${PM_SID:-}" ] && command -v _pm_session_file >/dev/null 2>&1; then
-  if command -v _pm_brief_trust >/dev/null 2>&1 && _pm_brief_trust "$ROOT"; then
-    mkdir -p "$ROOT/.paradigm/.sessions" 2>/dev/null
-    { : > "$ROOT/.paradigm/.sessions/$PM_SID.brief-ok"; } 2>/dev/null
-  fi
+# The brief index holds text the Read hook prints into the model's context as
+# it is. It is read from the machine home only, at the folder this machine
+# keeps for this project's real path, and only when its header names that
+# path (_pm_brief_at, paradigm-resolve.sh). An index that comes with a
+# repository (.paradigm/.brief/) is never read, so there is nothing to trust
+# or distrust here and no per-session marker.
+if [ -n "\${PM_SID:-}" ] && command -v _pm_learn_path >/dev/null 2>&1; then
   # The Read hook appends its row through the learn-path cache and never
   # starts the CLI for it when the cache has the line: fill it here.
-  command -v _pm_learn_path >/dev/null 2>&1 && _pm_learn_path team-funnel "$ROOT" >/dev/null 2>&1
+  _pm_learn_path team-funnel "$ROOT" >/dev/null 2>&1
 fi
 
 # Behind the installed CLI (#migrate-state): ONE line, at most 160
@@ -5475,23 +5611,25 @@ _pm_migrate_notice
 # The relay (#relay): ONE line, under 200 characters, when agents raised
 # blockers in the last 7 days or a flag has been raised 3 or more times across
 # 2 or more sessions, and that has not been said at a session start yet.
-# Receipt ingest keeps the two counts in .paradigm/.sessions/relay-status
-# (\`<blockers> <keys at the threshold>\`), so this reads two small files with
-# shell builtins and starts no process. "Not said yet" is the counts differing
-# from .paradigm/.sessions/relay-noticed, written when the line is printed; both
-# files are swept with the session files after 7 days untouched, which is the
-# blocker window. This stdout reaches the model and the cache is a plain file
-# any process can write, so only digits-only counts are ever printed.
+# Receipt ingest keeps the two counts in the machine home's hook state
+# (hooks/relay-status: \`<blockers> <keys at the threshold>\`), so this reads two
+# small files with shell builtins and starts no process. "Not said yet" is the
+# counts differing from hooks/relay-noticed, written when the line is printed.
+# Neither file is in the workspace: a count a repository ships is not this
+# machine's count, and a link there is never written through (N2). This stdout
+# reaches the model, so only digits-only counts are ever printed.
 _pm_relay_notice() {
-  _rc="$ROOT/.paradigm/.sessions/relay-status"
-  [ -f "$_rc" ] || return 0
+  command -v _pm_hook_file >/dev/null 2>&1 && _pm_hook_file relay-status || return 0
+  _rc=$PM_HF
+  [ -f "$_rc" ] && [ ! -L "$_rc" ] || return 0
   _rb=""; _rk=""; _rx=""
   read -r _rb _rk _rx < "$_rc" 2>/dev/null
   case "$_rb" in ''|*[!0-9]*) return 0 ;; esac
   case "$_rk" in ''|*[!0-9]*) return 0 ;; esac
   [ "\${#_rb}" -le 6 ] && [ "\${#_rk}" -le 6 ] || return 0
   [ "$_rb" -gt 0 ] || [ "$_rk" -gt 0 ] || return 0
-  _rn="$ROOT/.paradigm/.sessions/relay-noticed"
+  _rn="\${_rc%/*}/relay-noticed"
+  [ -L "$_rn" ] && return 0
   _rl=""
   [ -f "$_rn" ] && IFS= read -r _rl < "$_rn" 2>/dev/null
   [ "$_rl" = "$_rb $_rk" ] && return 0
@@ -5503,18 +5641,20 @@ _pm_relay_notice
 
 # Upkeep (#upkeep): ONE line when proposals about notes wait for a ruling and
 # that count has not been said at a session start yet. \`paradigm reindex\`,
-# doctor and \`paradigm upkeep\` keep the count in .paradigm/.sessions/upkeep-status
-# (digits only), so this reads two small files with builtins and starts no
+# doctor and \`paradigm upkeep\` keep the count in the machine home's hook state
+# (hooks/upkeep-status, digits only; never the workspace), so this reads two small files with builtins and starts no
 # process. It asks nothing and blocks nothing: a person runs \`paradigm upkeep\`
 # when they choose. Only the digits-only count is ever printed.
 _pm_upkeep_notice() {
-  _uc="$ROOT/.paradigm/.sessions/upkeep-status"
-  [ -f "$_uc" ] || return 0
+  command -v _pm_hook_file >/dev/null 2>&1 && _pm_hook_file upkeep-status || return 0
+  _uc=$PM_HF
+  [ -f "$_uc" ] && [ ! -L "$_uc" ] || return 0
   _un=""; _ux=""
   read -r _un _ux < "$_uc" 2>/dev/null
   case "$_un" in ''|*[!0-9]*) return 0 ;; esac
   [ "\${#_un}" -le 6 ] && [ "$_un" -gt 0 ] || return 0
-  _uf="$ROOT/.paradigm/.sessions/upkeep-noticed"
+  _uf="\${_uc%/*}/upkeep-noticed"
+  [ -L "$_uf" ] && return 0
   _ul=""
   [ -f "$_uf" ] && IFS= read -r _ul < "$_uf" 2>/dev/null
   [ "$_ul" = "$_un" ] && return 0
@@ -5528,7 +5668,10 @@ _pm_upkeep_notice
 RING=
 command -v _pm_learn_path >/dev/null 2>&1 && RING=$(_pm_learn_path hook-timings "$ROOT" 2>/dev/null)
 [ -n "$RING" ] && [ -f "$RING" ] || exit 0
-MARK="$ROOT/.paradigm/.hook-health-warned"
+# The once-per-session mark: the machine home's hook state, never the workspace (N2).
+command -v _pm_hook_file >/dev/null 2>&1 && _pm_hook_file hook-health-warned && _pm_hooks_mk || exit 0
+MARK=$PM_HF
+[ -L "$MARK" ] && exit 0
 
 SID=$(printf '%s' "$INPUT" | grep -o '"session_id"[[:space:]]*:[[:space:]]*"[^"]*"' | head -1 | sed 's/.*"\\([^"]*\\)"$/\\1/')
 SINCE=0
@@ -5618,7 +5761,7 @@ export const HOOK_MONITOR = `#!/bin/sh
 # + outcome ok|blocked|error|killed) when it exits, to the bounded ring
 # hook-timings.jsonl in the project's MACHINE home (scoped learning S2: the OS
 # state dir, resolved by \`_pm_learn_path hook-timings\` in paradigm-resolve.sh
-# and cached per root in .paradigm/.sessions/learn-paths; the legacy
+# and cached per root in the machine home's hooks/learn-paths; the legacy
 # .paradigm/events/hook-timings.jsonl is no longer written). A hook killed with SIGKILL cannot write
 # its end record; the next SessionStart (paradigm-session-start.sh) and
 # \`paradigm doctor\` treat a start with no end, older than its timeout, as
@@ -6251,6 +6394,13 @@ if [ ! -d "$CWD/.paradigm" ]; then
 fi
 
 cd "$CWD" || exit 0
+
+# The two files below stay in the repository (Cursor gives no session id, and
+# the list blocks nothing on its own). A clone can ship either as a symbolic
+# link, so neither is written when it, or .paradigm itself, is one (N2).
+if [ -L ".paradigm" ] || [ -L ".paradigm/.pending-review" ] || [ -L ".paradigm/.session-started" ]; then
+  exit 0
+fi
 
 # Pseudo-session-start: first edit of session emits one-time guidance
 if [ ! -f ".paradigm/.session-started" ]; then

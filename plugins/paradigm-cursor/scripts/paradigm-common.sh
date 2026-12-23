@@ -864,20 +864,23 @@ if [ "$_SEV" != "off" ] && [ "$SOURCE_COUNT" -ge 3 ] && [ -d ".paradigm/lore" ];
 
   # A lore entry this session wrote to disk without Write/Edit (the MCP tool
   # writes it, so it is in no ledger). 9.0: it must be newer than this
-  # session's start marker (.sessions/<id>.started). Until 9.0 any file under
+  # session's start marker (`started` in the session's machine-home folder). Until 9.0 any file under
   # today's date folder counted, so another session's entry, or one from this
   # morning, satisfied the check for work it never described.
-  # .sessions/lore-recorded is touched by the lore writer on every record, so
-  # an entry kept in the private lore home (outside the repo) counts too.
+  # lore-recorded (the machine home's hook state) is touched by the lore writer
+  # on every record, so an entry kept in the private lore home (outside the
+  # repo) counts too.
   # No session start (older hosts, Cursor): the judged set is the whole tree's
   # uncommitted changes, so an uncommitted lore entry is the same scope.
   if [ "$LORE_RECORDED" = false ]; then
     _LORE_SINCE=""
-    if [ -n "${PM_SID:-}" ] && [ -f ".paradigm/.sessions/$PM_SID.started" ]; then
-      _LORE_SINCE=".paradigm/.sessions/$PM_SID.started"
+    _LORE_MARK=""
+    if [ -n "${PM_SID:-}" ] && command -v _pm_state_dir >/dev/null 2>&1 && { [ -n "${PM_ST:-}" ] || _pm_state_dir "${CWD:-$PWD}"; } && [ -f "$PM_ST/$PM_SID/started" ]; then
+      _LORE_SINCE="$PM_ST/$PM_SID/started"
+      [ -f "$PM_MH/hooks/lore-recorded" ] && [ ! -L "$PM_MH/hooks/lore-recorded" ] && _LORE_MARK="$PM_MH/hooks/lore-recorded"
     fi
     if [ -n "$_LORE_SINCE" ]; then
-      _LORE_NEW=$(find .paradigm/lore/entries .paradigm/.sessions/lore-recorded -type f \( -name "*.yaml" -o -name "*.lore" -o -name "lore-recorded" \) -newer "$_LORE_SINCE" 2>/dev/null | head -1)
+      _LORE_NEW=$(find .paradigm/lore/entries ${_LORE_MARK:+"$_LORE_MARK"} -type f \( -name "*.yaml" -o -name "*.lore" -o -name "lore-recorded" \) -newer "$_LORE_SINCE" 2>/dev/null | head -1)
       [ -n "$_LORE_NEW" ] && LORE_RECORDED=true
     elif [ -n "$(git status --porcelain --untracked-files=all -- .paradigm/lore/entries 2>/dev/null | head -1)" ]; then
       LORE_RECORDED=true
@@ -890,9 +893,16 @@ if [ "$_SEV" != "off" ] && [ "$SOURCE_COUNT" -ge 3 ] && [ -d ".paradigm/lore" ];
       TODAY=$(date -u +"%Y-%m-%d" 2>/dev/null || date +"%Y-%m-%d")
       LORE_TIMESTAMP=$(date -u +"%H%M%S" 2>/dev/null || date +"%H%M%S")
       LORE_DIR=".paradigm/lore/entries/$TODAY"
-      mkdir -p "$LORE_DIR" 2>/dev/null
       LORE_ID="L-${TODAY}-auto-${LORE_TIMESTAMP}"
       LORE_FILE="$LORE_DIR/${LORE_ID}.yaml"
+      # The stub is written into the repository: never through a symbolic link
+      # at any folder on the way, and never over a file that is already there.
+      _LORE_OK=true
+      for _lp in .paradigm .paradigm/lore .paradigm/lore/entries "$LORE_DIR"; do
+        [ -L "$_lp" ] && _LORE_OK=false
+      done
+      [ "$_LORE_OK" = true ] && mkdir -p "$LORE_DIR" 2>/dev/null
+      { [ -L "$LORE_DIR" ] || [ -L "$LORE_FILE" ] || [ -e "$LORE_FILE" ]; } && _LORE_OK=false
 
       # Extract symbols from modified file paths (directory basenames as component names)
       LORE_SYMBOLS=""
@@ -908,7 +918,7 @@ if [ "$_SEV" != "off" ] && [ "$SOURCE_COUNT" -ge 3 ] && [ -d ".paradigm/lore" ];
         esac
       done
 
-      cat > "$LORE_FILE" <<LOREEOF
+      [ "$_LORE_OK" = true ] && ( set -C; cat > "$LORE_FILE" ) 2>/dev/null <<LOREEOF
 id: "$LORE_ID"
 type: agent-session
 title: "Auto-recorded session — $SOURCE_COUNT files modified"
@@ -1312,23 +1322,28 @@ if [ "$_SEV" != "off" ]; then
       # `session` to join it to that session's first-edit row); once per TTL
       # window otherwise.
       if [ -n "${PM_SID:-}" ]; then
-        _BYPASS_MARK=".paradigm/.sessions/$PM_SID.bypass-recorded"
+        # machine home (the session's folder); with none the row is written each time
+        _BYPASS_MARK=""
+        [ -n "${PM_ST:-}" ] && _BYPASS_MARK="$PM_ST/$PM_SID/bypass-recorded"
         _BYPASS_SESSION=",\"session\":\"$PM_SID\""
         _BYPASS_SEEN=false
-        [ -f "$_BYPASS_MARK" ] && _BYPASS_SEEN=true
+        [ -n "$_BYPASS_MARK" ] && [ -f "$_BYPASS_MARK" ] && _BYPASS_SEEN=true
       else
-        _BYPASS_MARK=".paradigm/.team-bypass-recorded"
+        _BYPASS_MARK=""
+        [ -n "${PM_MH:-}" ] && _BYPASS_MARK="$PM_MH/hooks/team-bypass-recorded"
         _BYPASS_SESSION=""
         _BYPASS_SEEN=false
-        _marker_fresh "$_BYPASS_MARK" && _BYPASS_SEEN=true
+        [ -n "$_BYPASS_MARK" ] && _marker_fresh "$_BYPASS_MARK" && _BYPASS_SEEN=true
       fi
       if [ "$_BYPASS_SEEN" != "true" ]; then
         _BYPASS_TS=$(date -u +"%Y-%m-%dT%H:%M:%SZ")
         _BYPASS_REASONS=$(printf '%s' "$MAGNITUDE_REASONS" | tr -cd 'a-zA-Z0-9,. ' | head -c 120)
         _BYPASS_SEV=$(printf '%s' "$_SEV" | tr -cd 'a-z' | head -c 20)
         _pm_learn_append team-funnel "{\"timestamp\":\"$_BYPASS_TS\",\"type\":\"bypass\",\"source\":\"stop-hook\",\"magnitude\":$MAGNITUDE,\"reasons\":\"$_BYPASS_REASONS\",\"severity\":\"$_BYPASS_SEV\"$_BYPASS_SESSION}" "$PWD" 2>/dev/null || true
-        mkdir -p "${_BYPASS_MARK%/*}" 2>/dev/null
-        touch "$_BYPASS_MARK" 2>/dev/null
+        if [ -n "$_BYPASS_MARK" ]; then
+          ( umask 077; mkdir -p "${_BYPASS_MARK%/*}" ) 2>/dev/null
+          [ -L "$_BYPASS_MARK" ] || { : > "$_BYPASS_MARK"; } 2>/dev/null
+        fi
       fi
 
       if [ "$_SEV" = "block" ]; then

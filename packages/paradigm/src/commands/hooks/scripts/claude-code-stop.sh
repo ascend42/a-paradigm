@@ -58,12 +58,17 @@ cd "$CWD" || exit 0
 # The last blocked violation set: `stop-fp` in the session's folder of the
 # machine home (`nosid` when the input has no session id), never a file in the
 # workspace. It decides whether an unchanged set blocks again, so a copy an
-# agent wrote ahead would turn a block into an advisory. Empty when the
-# machine home is not known: then nothing is remembered, every turn's first
-# Stop blocks, and its one continuation ends the turn (see the loop cap).
+# agent wrote ahead would turn a block into an advisory.
+# With no machine home this hook has no ledger to judge by and nowhere to
+# remember a block: it holds nothing, and says why once per Stop.
 STOP_FP_FILE=""
-if command -v _pm_state_mk >/dev/null 2>&1 && _pm_state_mk; then
-  STOP_FP_FILE="$PM_ST/${PM_SID:-nosid}/stop-fp"
+if command -v _pm_state_mk >/dev/null 2>&1; then
+  if _pm_state_mk; then
+    STOP_FP_FILE="$PM_ST/${PM_SID:-nosid}/stop-fp"
+  else
+    echo "[paradigm] Advisory: no machine state folder could be resolved for this project (no home directory, or no paradigm CLI to ask), so the Stop checks did not run. Run: paradigm doctor" >&2
+    exit 0
+  fi
 fi
 
 # Get modified files (uncommitted changes), relative to the project root:
@@ -75,12 +80,14 @@ MODIFIED_ALL=$(git -c core.quotePath=false diff --name-only --relative HEAD 2>/d
 
 # --- Session attribution (touched-files ledger) ---
 # The PostToolUse Write|Edit|MultiEdit|NotebookEdit hook records every file
-# this session edited in .paradigm/.sessions/<session_id>.touched. Only those
+# this session edited in `touched`, in the session's machine-home folder
+# (paradigm-resolve.sh; a file of that name in the workspace is not read: an
+# agent could empty it and turn a block into a pass, N5). Only those
 # files are judged; the rest of the tree's changes (Bash edits, other
 # sessions, generated state) are listed as advisory.
 # No ledger at all (the session edited only through Bash, or the postwrite
 # hook is not registered): judge the changed files modified since the session
-# started (.sessions/<id>.started, written at SessionStart or by the first
+# started (`started` in the same folder, written at SessionStart or by the first
 # hook), or the whole tree when the start is unknown. Without a session id
 # (older hosts, tests) the whole tree of TRACKED changes is judged, as before;
 # new untracked files are judged only when a session can be shown to have made
@@ -89,8 +96,8 @@ UNATTRIBUTED=""
 _NL='
 '
 if [ -n "$PM_SID" ]; then
-  LEDGER=".paradigm/.sessions/$PM_SID.touched"
-  STARTED=".paradigm/.sessions/$PM_SID.started"
+  LEDGER="$PM_ST/$PM_SID/touched"
+  STARTED="$PM_ST/$PM_SID/started"
   MODIFIED=""
   while IFS= read -r _f; do
     [ -n "$_f" ] || continue
@@ -145,8 +152,7 @@ EOF_UNTRACKED
   [ -f "$STARTED" ] && PM_STARTED_KNOWN=true
   # From now on the session has a known start.
   if [ ! -f "$STARTED" ]; then
-    mkdir -p ".paradigm/.sessions" 2>/dev/null
-    : > "$STARTED" 2>/dev/null
+    { : > "$STARTED"; } 2>/dev/null
   fi
 else
   MODIFIED=$MODIFIED_ALL
@@ -180,7 +186,7 @@ _pm_mark receipt-claims
 # --- Receipt claims (9.0, #receipt-claims) ---
 # Receipt ingest checks what an agent's `done` lines can be held to (a named
 # file exists and was changed in the run, a named check file carries the tag)
-# and keeps one line per FAILED claim in .sessions/<session>.claims-failed:
+# and keeps one line per FAILED claim in `claims-failed` (the session's machine-home folder):
 #   <run> <agent type> <item> <code> <target>
 # every field a token the CLI built; each is checked again here, and the words
 # after "says done and" come from the fixed list below, so nothing an agent
@@ -380,14 +386,14 @@ rm -f ".paradigm/.habits-warned"
 rm -f ".paradigm/.session-started"
 rm -f ".paradigm/.purpose-paths"
 [ -n "$STOP_FP_FILE" ] && rm -f "$STOP_FP_FILE"
-# NOTE: gate markers (.orchestrated / .solo-declared / .team-prompted /
-# .team-reminded / .team-bypass-recorded, and the per-session files in
-# .paradigm/.sessions/) are deliberately NOT cleared here — Stop fires per
-# assistant turn, and clearing would erase delegation credit and solo
-# declarations mid-session and re-nag every turn. Session files last for the
-# session (pruned after 7 days); the shared markers expire by age
-# (PARADIGM_GATE_TTL_HOURS, default 4h).
-find ".paradigm/.sessions" -type f -mtime +7 -exec rm -f {} + 2>/dev/null
+# NOTE: gate markers (orchestrated / solo-declared / team-reminded /
+# bypass-recorded, and the session's other files in the machine home) are
+# deliberately NOT cleared here — Stop fires per assistant turn, and clearing
+# would erase delegation credit and solo declarations mid-session and re-nag
+# every turn. A session's folder lasts for the session (`paradigm internal
+# state-dir` sweeps folders untouched for 7 days); the shared markers expire
+# by age (PARADIGM_GATE_TTL_HOURS, default 4h). Nothing under
+# .paradigm/.sessions is read, written or removed by this hook.
 
 # No learning pass runs at Stop (9.0): notes are used and recorded through
 # receipts, and a journal entry becomes a note only under a person's ruling.

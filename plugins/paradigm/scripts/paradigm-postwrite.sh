@@ -1,7 +1,8 @@
 #!/bin/sh
 # Paradigm Claude Code PostToolUse (Write|Edit|MultiEdit|NotebookEdit) — the session's touched-files ledger.
-# Appends the edited file, relative to the project root, to
-# <root>/.paradigm/.sessions/<session_id>.touched. The Stop hook judges only the
+# Appends the edited file, relative to the project root, to `touched` in the
+# session's machine-home folder (paradigm-resolve.sh; never the workspace: a
+# ledger an agent can write decides nothing). The Stop hook judges only the
 # files in this ledger; the rest of the tree's changes (Bash edits, other
 # sessions, other worktrees) are reported as advisory, never blocked on.
 # Installed by: paradigm hooks install --claude-code
@@ -39,8 +40,9 @@ case "$FILE" in /*|[A-Za-z]:*) ;; *) FILE="$CWD/$FILE" ;; esac
 REL=$(_pm_rel "$FILE") || exit 0  # outside the project
 [ -n "$REL" ] || exit 0
 
-LEDGER="$PM_ROOT/.paradigm/.sessions/$PM_SID.touched"
-mkdir -p "${LEDGER%/*}" 2>/dev/null
+_pm_state_mk || exit 0  # no machine home: no ledger
+LEDGER="$PM_ST/$PM_SID/touched"
+[ -L "$LEDGER" ] && exit 0
 if ! grep -qxF -- "$REL" "$LEDGER" 2>/dev/null; then
   printf '%s\n' "$REL" >> "$LEDGER" 2>/dev/null
 fi

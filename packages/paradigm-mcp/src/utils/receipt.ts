@@ -818,7 +818,7 @@ export function readRunBrief(rootDir: string, sessionId: string, agentId: string
   let stale = false;
   if (start) channels.add('start');
   try {
-    const file = path.join(sessionsDir(path.resolve(rootDir)), `${sessionId || 'nosid'}.${agentId}.briefs`);
+    const file = sessionStateFile(path.resolve(rootDir), sessionId || 'nosid', `${agentId}.briefs`);
     for (const line of fs.readFileSync(file, 'utf8').split('\n').slice(0, 2000)) {
       const [word, a, b, key] = line.split(' ');
       if (!key) continue;
@@ -910,9 +910,6 @@ export interface IngestOptions extends PathForOptions {
   /** False: never ask (PARADIGM_RECEIPT_ASK=off). A missing receipt is recorded and left. */
   ask?: boolean;
 }
-
-/** The workspace's session folder: the Read channel's delivery lists (`.briefs`) only. What judges an agent is in #session-state. */
-const sessionsDir = (root: string): string => path.join(root, '.paradigm', '.sessions');
 
 /** A state file of the session, in the machine home (#session-state). Null with no home directory. */
 function judgeFile(root: string, sessionId: string, name: string, opts: PathForOptions): string | null {
@@ -1141,7 +1138,7 @@ export function ingestReceipt(rootDir: string, input: IngestInput, opts: IngestO
         rootDir: root, sessionId: input.sessionId, agentId: input.agentId,
         tags: role !== null && TAGGING_ROLES.includes(role),
         transcriptPath: input.transcriptPath, ...(input.cwd ? { cwd: input.cwd } : {}), brief, ...(covers ? { mapCovers: covers } : {}),
-        items: receipt.items.map((i) => ({ id: i.id, status: i.status, evidence: receipt.evidence[i.id]?.text ?? '', ...(receipt.evidence[i.id]?.cut ? { evidenceCut: true as const } : {}) })),
+        items: receipt.items.map((i) => ({ id: i.id, status: i.status, evidence: receipt.evidence[i.id]?.text ?? '', ...(receipt.evidence[i.id]?.cut ? { evidenceCut: true as const } : {}), ...(i.answer ? { answer: i.answer } : {}) })),
       });
     } catch (err) {
       log.component('#receipt-claims').warn('The claims could not be checked', { error: (err as Error).message });

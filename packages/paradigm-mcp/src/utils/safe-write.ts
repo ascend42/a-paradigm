@@ -141,13 +141,13 @@ export function atomicWrite(rootDir: string, rel: string, data: string | Uint8Ar
 }
 
 /** Append `text` to `<root>/<rel>` (creating it), with atomicWrite's refusals. The file is opened with O_NOFOLLOW where the platform has it. */
-export function safeAppend(rootDir: string, rel: string, text: string): string {
+export function safeAppend(rootDir: string, rel: string, text: string, opts: { mode?: number } = {}): string {
   const abs = checked(rootDir, rel);
   const parentRel = path.relative(real(rootDir) as string, path.dirname(abs));
   if (parentRel !== '') safeMkdir(rootDir, parentRel);
   checked(rootDir, rel);
   const noFollow = typeof fs.constants.O_NOFOLLOW === 'number' ? fs.constants.O_NOFOLLOW : 0;
-  const fd = fs.openSync(abs, fs.constants.O_WRONLY | fs.constants.O_APPEND | fs.constants.O_CREAT | noFollow, 0o644);
+  const fd = fs.openSync(abs, fs.constants.O_WRONLY | fs.constants.O_APPEND | fs.constants.O_CREAT | noFollow, opts.mode ?? 0o644);
   try {
     fs.writeSync(fd, text);
   } finally {
@@ -227,8 +227,84 @@ export function atomicWriteAt(rootDir: string, absFile: string, data: string | U
 }
 
 /** safeAppend for a caller that holds an absolute path. */
-export function safeAppendAt(rootDir: string, absFile: string, text: string): string {
+export function safeAppendAt(rootDir: string, absFile: string, text: string, opts: { mode?: number } = {}): string {
   const rel = relUnder(rootDir, absFile);
   if (!rel) throw new UnsafePathError(`${path.basename(absFile)} is not under the root it was to be appended in: nothing was written`);
-  return safeAppend(rootDir, rel, text);
+  return safeAppend(rootDir, rel, text, opts);
+}
+
+/**
+ * The folder the link checks start from for a Paradigm state file known only
+ * by its absolute path: the parent of the LAST `.paradigm` segment on the path
+ * (`<root>` for `<root>/.paradigm/events/x`, the home folder for
+ * `~/.paradigm/projects/<id>/x`), else the parent of the last `paradigm`
+ * segment (the OS state folder of the machine home), else the file's own
+ * folder (then only the file itself is checked). Everything from that folder
+ * down to the file is refused when it is a symbolic link.
+ */
+export function stateBaseOf(absFile: string): string {
+  const abs = path.resolve(absFile);
+  const parts = abs.split(path.sep);
+  let at = parts.lastIndexOf('.paradigm');
+  if (at < 1) at = parts.lastIndexOf('paradigm');
+  if (at < 1 || at >= parts.length - 1) return path.dirname(abs);
+  return parts.slice(0, at).join(path.sep) || path.sep;
+}
+
+function baseFor(absFile: string, rootDir?: string): string {
+  const base = rootDir && relUnder(rootDir, absFile) ? path.resolve(rootDir) : stateBaseOf(absFile);
+  // The folders ABOVE the base are the person's own (a home folder, an OS state folder): made when missing.
+  if (!real(base)) fs.mkdirSync(base, { recursive: true });
+  return base;
+}
+
+/**
+ * Write a Paradigm state file known by its absolute path: atomicWrite below
+ * stateBaseOf (or below `opts.root` when the file is under it). `exclusive`
+ * refuses a file that is already there (EEXIST), as `flag: 'wx'` did.
+ * The replacement for a raw `fs.writeFileSync` on any path under a project's
+ * `.paradigm`, the user home or the machine home.
+ */
+export function writeStateFile(absFile: string, data: string | Uint8Array, opts: { root?: string; mode?: number; exclusive?: boolean } = {}): string {
+  const base = baseFor(absFile, opts.root);
+  if (opts.exclusive) {
+    let there = true;
+    try { fs.lstatSync(path.resolve(absFile)); } catch { there = false; }
+    if (there) throw Object.assign(new Error(`EEXIST: file already exists, ${path.basename(absFile)}`), { code: 'EEXIST' });
+  }
+  return atomicWriteAt(base, absFile, data, opts.mode !== undefined ? { mode: opts.mode } : {});
+}
+
+/** Append to a Paradigm state file known by its absolute path: safeAppend below stateBaseOf (or `opts.root`). The replacement for a raw `fs.appendFileSync`. */
+export function appendStateFile(absFile: string, text: string, opts: { root?: string; mode?: number } = {}): string {
+  return safeAppendAt(baseFor(absFile, opts.root), absFile, text, opts.mode !== undefined ? { mode: opts.mode } : {});
+}
+
+/** Remove a Paradigm state file known by its absolute path (a regular file only; never a link, never a folder). */
+export function removeStateFile(absFile: string, opts: { root?: string } = {}): boolean {
+  const base = opts.root && relUnder(opts.root, absFile) ? path.resolve(opts.root) : stateBaseOf(absFile);
+  const rel = relUnder(base, absFile);
+  return rel ? safeRemoveFile(base, rel) : false;
+}
+
+const TEMP_NAME = /\.\d+\.[0-9a-f]{8}\.tmp$/;
+
+/**
+ * Remove the temp files an interrupted atomicWrite left below `<root>/<rel>`
+ * (`<name>.<pid>.<8 hex>.tmp`, regular files only, found without following a
+ * link) once they are older than `maxAgeMs` (a day). Returns how many.
+ */
+export function sweepStaleTemps(rootDir: string, rel: string, opts: { maxAgeMs?: number; now?: number; max?: number } = {}): number {
+  const maxAge = opts.maxAgeMs ?? 24 * 3600 * 1000;
+  const now = opts.now ?? Date.now();
+  let removed = 0;
+  for (const name of listRegularFiles(rootDir, rel, (n) => TEMP_NAME.test(n), opts.max ?? 50_000)) {
+    const sub = `${rel}/${name}`;
+    try {
+      const abs = boundedPath(rootDir, sub);
+      if (!abs || now - fs.lstatSync(abs).mtimeMs < maxAge) continue;
+      if (safeRemoveFile(rootDir, sub)) removed++;
+    } catch { /* gone already */ }
+  }
+  return removed;
 }

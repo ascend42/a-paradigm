@@ -636,6 +636,7 @@ components:
       - scoped-learning
     file: packages/paradigm-mcp/src/utils/repo-id.ts
     traps:
+      - "An id whose g-<id> store already exists and that no path is registered for is NOT registered to the first path that presents it (storeExistsFor, N3): that path gets the path hash until `paradigm repo-id confirm`. Only an id with no store yet is registered on first sight."
       - "A supplied id (.gnomon/project.yaml repoId) selects a store only for a real path the registry in the user home (repo-ids.json) lists for it. A never-seen id is registered to the first path that presents it; a path not on the list gets the path hash for EVERY store until a person runs `paradigm repo-id confirm` at a terminal. confirmRepoId has that command as its only caller."
       - "pathIdSegment (the hash of the real path) keys the session state that judges agents, whatever id the repository supplies. Never key it by repoIdSegment."
       - "A supplied id equal to a folder name the homes use (RESERVED_REPO_IDS: machine, sessions, state-at, brief-trust, projects; compared without case, after the segment's character replacement) is treated as not supplied. Add a name to that list when a new fixed child of the user home or the machine home is introduced. Keep the list to real folder names: an ordinary project name must keep the id Gnomon computes."
@@ -762,6 +763,10 @@ components:
       - '#import-edges-store'
     tags: [ledger, hooks, generated, security]
     traps:
+      - "The index lives in the MACHINE home (<machine home by real-path hash>/brief, briefIndexDir), never under <root>/.paradigm. Nothing under .paradigm/.brief/ is read by any reader or hook; do not add a fallback that reads it (N1, N9)."
+      - "There is no nonce and no <session>.brief-ok. An index is used only when its header's root (line 2) equals the real path of the root asked for (readBriefIndexHeader); every reader goes through that check first."
+      - "removeLegacyBriefDir removes .paradigm/.brief only when it is a real directory inside the real root; a link is left and reported. Never make it follow or unlink a link in the repository."
+      - "An entry whose write fails is removed (safeRemoveFile), and a symbolic link below f/ is unlinked, never followed. Readers refuse an entry that is a link or has one on its path (linkOnPath) and a hook line over BRIEF_ENTRY_LINE_MAX."
       - "An entry has an optional line 3, `items <json>`: the traps and checks the text shows and the file's obligations with their keys and mediums, for the start brief. The hook reads two lines and must never read the third; readBriefEntry reads it strictly and drops anything of the wrong shape."
       - "A brief whose ledger part has nothing to say still gets an entry when it carries a situation (meta.situations). Reindex builds .paradigm/map.json before this index, because every stored brief reads it."
       - "The entry text is written with every quote and backslash as a JSON unicode escape, so the stored body holds no literal quote. The hook and readBriefEntry both refuse an entry whose body has one: that is what stops a hand-made entry from closing the string and adding a permission decision. Keep briefHookLine and the two readers in step."
@@ -769,7 +774,6 @@ components:
       - "isBriefPath here and _pm_brief_key in scripts/paradigm-resolve.sh are the same character set and the same refusal of dot segments. A path one accepts and the other refuses is an entry the hook never finds, or a lookup outside f/."
       - "Entries are written one by one (temp file, then rename) and the header last. A build that dies leaves entries of two generations under the old header; that is by design, each is a true statement about its scan. Do not add a step that needs all entries to be of one generation."
       - "isBriefSource must match what the hooks call source (no .md, .yaml, .json, .txt, .purpose; nothing under docs/ or .paradigm/; no test path). An entry for a file the hook skips is never read; a file the hook reads but the index skips is silent."
-      - "The index is trusted only when its header's nonce (line 3) equals the one #brief-trust keeps for this real root in the machine state folder, and none of .paradigm, .paradigm/.brief, .paradigm/.brief/f is a symbolic link. Never go back to asking git whether the index is tracked: an index shipped outside git, or beside a shipped .gitignore, passed that test."
       - "A build checks .paradigm, .paradigm/.brief and .paradigm/.brief/f BEFORE it writes or removes anything (briefIndexRefusal): a symbolic link, or a path that resolves outside the real root, refuses the whole build with `refused` in the result. Do not move a mkdir, a write or a delete above that check."
       - "Stale entries come from listRegularFiles: regular files ending .b, found without following a link. Only files on that list are removed. A listing that follows links or drops the .b filter deletes a person's files through a linked folder (C1, reproduced)."
       - "Every write here goes through #safe-write (atomicWrite, safeMkdir, safeRemoveFile), never fs.writeFileSync or fs.rmSync on a path under .paradigm/.brief."
@@ -784,6 +788,8 @@ components:
     path: safe-write.ts
     tags: [security, filesystem, generated]
     traps:
+      - "A file under a project's .paradigm, the user home or the machine home is written with atomicWrite / safeAppend, or by absolute path with writeStateFile / appendStateFile (the checks start at the parent of the last `.paradigm` segment, stateBaseOf). raw-write-lint.test.ts fails on a new raw fs.writeFileSync or fs.appendFileSync outside raw-write-allowlist.json."
+      - "Do not keep a fs.mkdirSync(dirname, { recursive: true }) in front of a converted write: it creates folders through a linked parent. The safe writers make the folders themselves."
       - "Anything reindex, a hook or a SessionStart-started command writes under a project's .paradigm goes through atomicWrite or safeAppend here. A plain fs.writeFileSync there is written through whatever symbolic link the repository shipped."
       - "A link is refused even when it points inside the root: the rule is no link at any segment, not only no escape. Loosening it to a realpath test brings back writes into folders the caller did not name."
       - "The temp file is created with flag wx under a random name in the target's own folder. A fixed name such as <file>.<pid>.tmp can be planted as a link and written through."
@@ -791,22 +797,6 @@ components:
     checks:
       - cd packages/paradigm-mcp && npx vitest run src/utils/safe-write.test.ts
       - cd packages/paradigm && npx vitest run src/commands/migrate/state-safety.test.ts src/commands/migrate/v9-steps.test.ts
-  brief-trust:
-    description: "How a hook knows the compiled brief index was built on this machine for this folder, and where the project's compiled notes are, without believing the repository. paradigm reindex keeps one folder per project in the machine state folder, named by the project's real path (<trust base>/<real root as folders>/): `nonce` (32 hex, then `root <real root>`) and `notes-at` (the note pointer). The same nonce is line 3 of the index header. briefIndexTrust is the rule in TypeScript; _pm_brief_trust in scripts/paradigm-resolve.sh is the same rule in shell."
-    type: utility
-    path: brief-trust.ts
-    components:
-      - '#safe-write'
-    tags: [security, hooks, generated]
-    traps:
-      - "The folder is keyed by the project's REAL PATH, never by the repo id: a repository chooses its id (.gnomon/project.yaml), it does not choose where a person cloned it."
-      - "The layout is read by shell builtins in scripts/paradigm-resolve.sh (_pm_brief_trust_dir): the real root with its leading / dropped, C:/x as C/x, under $PARADIGM_LEARNING_HOME/machine/brief-trust or <OS state dir>/brief-trust. Change briefTrustKey or briefTrustBase and that function together."
-      - "The nonce is made once per root and kept (ensureBriefNonce), so two builds running side by side write the same header. A fresh nonce per build makes the SessionStart reindex and an MCP reindex invalidate each other."
-      - "A trust base inside the project is refused (briefTrustDir returns null): a learning home configured under the repository cannot vouch for the repository's own index."
-      - "The note pointer is never written into the repository. A path read from a repository file names whatever folder the repository chooses for the hook's mkdir and appends."
-    checks:
-      - cd packages/paradigm-mcp && npx vitest run src/utils/safe-write.test.ts
-      - cd packages/paradigm && npx vitest run tests/hooks-security-9.test.ts tests/hooks-notes.test.ts tests/hooks-severity.test.ts -t "brief trust marker"
   brief-start:
     description: "A subagent's start brief (9.0). buildStartBrief reads a PreToolUse Agent hook payload and, when the launching prompt names files or #components the compiled index knows, prepares a harness-marked block (up to 3 files' stored briefs inside 2,400 characters, and for a paradigm:* agent the checklist and the RECEIPT form) and stashes it under a fresh run id in the session's machine-home folder. It returns NO hook output: no permission decision and no changed input. The SubagentStart hook binds the run to the starting agent and delivers the block once as additionalContext. A prompt that names nothing known, or a launch with no agent type, prepares nothing."
     type: utility
@@ -1073,6 +1063,7 @@ components:
       - '#notebook-rank'
     tags: [notebooks, agents, triggers]
     traps:
+      - "globToRegExp returns a linear matcher, not a RegExp (N8): only `.test(file)` exists. isNoteGlob caps a glob at 200 characters and GLOB_WILDCARDS_MAX wildcards after repeated `**/` is read as one; the medium map's globs pass through the same test."
       - "writeNote is the only way a trigger reaches an entry file from a tool or the CLI: paradigm_notebook_add, `paradigm notebook add` and `paradigm upkeep` all call it or reviseNote. A second writer that skips validateTrigger is how a trigger that matches nothing gets stored."
       - "A situation with no detector cannot be a trigger. Add to SITUATIONS only together with its detect function; the six ids are the ones the spec names and the tests hold the list closed."
       - "trigger_derived is set by a migration only. Neither writer accepts it as input, and reviseNote clears it whenever a trigger is set or confirmed."
@@ -1100,7 +1091,7 @@ components:
       - '#learning-stores'
     tags: [notebooks, agents, hooks, generated, security]
     traps:
-      - "The pointer to this folder is kept by #brief-trust in the machine state folder (notePointerPath), never in the repository. compileNoteIndex removes a .paradigm/.brief/notes-at an older build left; nothing reads that file. Writes and deletes in the index folder go through #safe-write, and stale entries are regular files listed without following a link."
+      - "The pointer to this folder is kept by #session-state in the per-repo machine home (notePointerPath: <machine home>/notes-at), never in the repository. compileNoteIndex removes a .paradigm/.brief/notes-at an older build left; nothing reads that file. Writes and deletes in the index folder go through #safe-write, and stale entries are regular files listed without following a link."
       - "Compiled note text lives in the machine home and nowhere under the repository, generated state included: a user-home note is a person's own text. compileNoteIndex throws when the machine home resolves inside the repository, and note-index.test.ts searches the whole tree for a planted sentence."
       - "The Read hook reads the pointer only in a session with <session>.brief-ok, refuses a directory inside the project, and requires the index there to name this root. Loosening any of the three lets a clone plant note text."
       - "A stored note line holds no literal quote (every quote and backslash is a JSON unicode escape) and the hook refuses a line that has one. That is what stops a hand-made line from closing the string and adding a field to the hook object."
@@ -1213,6 +1204,10 @@ components:
       - '#repo-id'
     tags: [agents, hooks, security]
     traps:
+      - "No hook and no MCP code reads or writes <root>/.paradigm/.sessions/. A session file is <machine home>/sessions/<session>/<kind> (a subagent's is <agent id>.<kind>); project state of no one session is <machine home>/hooks/<name> (hookStateFile). Add a new state file there, never in the workspace."
+      - "The lookup file is <base>/state-at<root>/.paradigm-state (stateLookupFile) and the SAME derivation is _pm_state_key in scripts/paradigm-resolve.sh: change both together. The one escape is a root segment that begins `.paradigm-state` (one `_` appended); nothing else is escaped (N11)."
+      - "The lookup file is version 2: line 3 is the sessions folder (it must end in /sessions) and line 4 `real <real root>`, which hooks compare with an index header. `paradigm internal state-dir` prints both lines."
+      - "With no machine home (machineHomeOrNull is null: no home directory, or a learning home inside the project) there is no state: writers return false, hooks deliver nothing and hold nothing."
       - "Permission to write in the workspace must never be enough to change what judges an agent. A new file that decides a credit, a hold, or what the coordinator is told goes here, and its name is added to MOVED and to the list in paradigm-resolve.sh; it is never created under .paradigm/.sessions."
       - "The folder is keyed by pathIdSegment (the real path), never by repoIdSegment: a repository can supply an id."
       - "The shell finds the folder through <$PARADIGM_LEARNING_HOME or $HOME/.paradigm>/state-at<root>/at, which only `_pm_state_dir` writes after asking `paradigm internal state-dir`. That file is in the home, not the project: do not move it into .paradigm/."

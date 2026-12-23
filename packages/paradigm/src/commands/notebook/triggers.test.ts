@@ -1,6 +1,7 @@
 // @covers #internal-commands:entry behind cli:notebook
 // `paradigm notebook add` and `paradigm notebook triggers --propose`: the CLI
 // side of the one validating writer and of the dry-run trigger report.
+import { readLearningRows } from '../../../../paradigm-mcp/src/utils/learning-stores.js';
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import * as fs from 'fs';
 import * as os from 'os';
@@ -63,6 +64,8 @@ describe('paradigm notebook add', () => {
     expect(out()).toContain('this command was not run at a terminal');
     expect(out()).toContain('stored in this project with NO trigger');
     expect(out()).toContain('A person accepts or dismisses it at a terminal: paradigm upkeep');
+    // the queued proposal records where it really came from
+    expect(readLearningRows<{ evidence?: { from?: string } }>('upkeep-queue', root).map((r) => r.evidence?.from)).toEqual(['cli-add']);
     const dir = path.join(root, '.paradigm', 'notebooks', 'builder');
     const first = yaml.load(fs.readFileSync(path.join(dir, fs.readdirSync(dir)[0]), 'utf8')) as Record<string, unknown>;
     expect(first.trigger).toBeUndefined();
@@ -173,7 +176,7 @@ describe('paradigm notebook trigger', () => {
 
   it('gives an existing untriggered note a trigger, prints what it matched, and keeps the rest of the file', async () => {
     const file = note();
-    expect(await notebookTriggerCommand('builder', 'nb-builder-plain', { root, trigger: ['file:src/orders/*.ts'] })).toBe(true);
+    expect(await notebookTriggerCommand('builder', 'nb-builder-plain', { root, trigger: ['file:src/orders/*.ts'] }, { isTerminal: () => true })).toBe(true);
     expect(out()).toMatch(/ok {5} file:src\/orders\/\*\.ts {2}matches 1 file: src\/orders\/allocation\.ts/);
     const stored = yaml.load(fs.readFileSync(file, 'utf8')) as Record<string, unknown>;
     expect(stored).toMatchObject({ id: 'nb-builder-plain', trigger: [{ file: 'src/orders/*.ts' }], snippet: 'Reserve inside the order transaction.', concepts: ['allocation'], context: 'When reserving stock' });
@@ -185,21 +188,21 @@ describe('paradigm notebook trigger', () => {
   it('refuses a trigger that matches nothing, an unknown note and a missing trigger, changing nothing', async () => {
     const file = note();
     const before = fs.readFileSync(file, 'utf8');
-    expect(await notebookTriggerCommand('builder', 'nb-builder-plain', { root, trigger: ['file:lib/**/*.go'] })).toBe(false);
+    expect(await notebookTriggerCommand('builder', 'nb-builder-plain', { root, trigger: ['file:lib/**/*.go'] }, { isTerminal: () => true })).toBe(false);
     expect(out()).toMatch(/refused file:lib\/\*\*\/\*\.go {2}matches no file in this repository/);
     expect(process.exitCode).toBe(1);
-    expect(await notebookTriggerCommand('builder', 'nb-builder-nope', { root, trigger: ['medium:program'] })).toBe(false);
+    expect(await notebookTriggerCommand('builder', 'nb-builder-nope', { root, trigger: ['medium:program'] }, { isTerminal: () => true })).toBe(false);
     expect(out()).toMatch(/builder has no note nb-builder-nope/);
-    expect(await notebookTriggerCommand('builder', 'nb-builder-plain', { root })).toBe(false);
+    expect(await notebookTriggerCommand('builder', 'nb-builder-plain', { root }, { isTerminal: () => true })).toBe(false);
     expect(fs.readFileSync(file, 'utf8')).toBe(before);
   });
 
   it('--context replaces a context too long for a triggered note, in the same write', async () => {
     const file = note({ context: 'x'.repeat(200) });
-    expect(await notebookTriggerCommand('builder', 'nb-builder-plain', { root, trigger: ['symbol:#orders'] })).toBe(false);
+    expect(await notebookTriggerCommand('builder', 'nb-builder-plain', { root, trigger: ['symbol:#orders'] }, { isTerminal: () => true })).toBe(false);
     expect(out()).toMatch(/refused context: 200 characters/);
     process.exitCode = undefined;
-    expect(await notebookTriggerCommand('builder', 'nb-builder-plain', { root, trigger: ['symbol:#orders'], context: 'When changing how stock is reserved' })).toBe(true);
+    expect(await notebookTriggerCommand('builder', 'nb-builder-plain', { root, trigger: ['symbol:#orders'], context: 'When changing how stock is reserved' }, { isTerminal: () => true })).toBe(true);
     expect(yaml.load(fs.readFileSync(file, 'utf8'))).toMatchObject({ context: 'When changing how stock is reserved', trigger: [{ symbol: '#orders' }] });
   });
 });
@@ -224,5 +227,17 @@ describe('paradigm notebook triggers --propose', () => {
     printed = [];
     await notebookTriggersCommand({ root });
     expect(process.exitCode).toBe(1);
+  });
+  it('`paradigm notebook trigger` away from a terminal changes nothing and queues the request', async () => {
+    expect(await notebookAddCommand('builder', { root, context: 'When reserving stock', snippet: 'Reserve first.' }, { isTerminal: () => true })).toBe(true);
+    const dir = path.join(root, '.paradigm', 'notebooks', 'builder');
+    const file = path.join(dir, fs.readdirSync(dir)[0]);
+    const before = fs.readFileSync(file, 'utf8');
+    const id = path.basename(file, '.yaml');
+    expect(await notebookTriggerCommand('builder', id, { root, trigger: ['file:src/orders/*.ts'] }, { isTerminal: () => false })).toBe(false);
+    expect(fs.readFileSync(file, 'utf8')).toBe(before);
+    expect(out()).toContain('needs a terminal');
+    const queued = readLearningRows<{ note?: string; evidence?: { from?: string } }>('upkeep-queue', root).filter((r) => r.note === id);
+    expect(queued.map((r) => r.evidence?.from)).toEqual(['cli-trigger']);
   });
 });

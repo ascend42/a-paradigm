@@ -11,6 +11,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
+import { hookStateFile } from './session-state.js';
 import * as yaml from 'js-yaml';
 import { ARTIFACTS, LearningHomeError, pathFor, resetLearningStoreCaches } from './learning-stores.js';
 import { LORE_RECORDED_MARKER, isPrivateLoreText, isRepoLorePath, loreDefaultHome, mergeLoreByHome, privateLoreDir, readLoreHome, resolveLoreHome } from './lore-home.js';
@@ -97,7 +98,7 @@ describe('recording', () => {
     // nothing of lore was made in the repository at all: no entries folder, no timeline
     expect(fs.existsSync(path.join(repo, '.paradigm', 'lore'))).toBe(false);
     // ...but the Stop hook's lore check can see that an entry was recorded: the marker holds a time and nothing else
-    expect(fs.readFileSync(path.join(repo, LORE_RECORDED_MARKER), 'utf8')).toMatch(/^\d{4}-\d{2}-\d{2}T[\d:.]+Z\n$/);
+    expect(fs.readFileSync(hookStateFile(repo, LORE_RECORDED_MARKER), 'utf8')).toMatch(/^\d{4}-\d{2}-\d{2}T[\d:.]+Z\n$/);
   });
 
   it('a repo entry is written where it always was, with no home key in its file', async () => {
@@ -107,7 +108,7 @@ describe('recording', () => {
     expect(text).not.toMatch(/^home:/m);
     expect(fs.existsSync(privateLoreDir(repo))).toBe(false);
     // the marker is touched for a repo record too, and again on the next one
-    const marker = path.join(repo, LORE_RECORDED_MARKER);
+    const marker = hookStateFile(repo, LORE_RECORDED_MARKER);
     const old = new Date(Date.now() - 60_000);
     fs.utimesSync(marker, old, old);
     await recordLoreEntry(repo, entry({ summary: 'another' }));

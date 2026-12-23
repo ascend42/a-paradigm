@@ -20,7 +20,7 @@
  */
 
 import * as readline from 'readline';
-import { out, success, warn, error as fail, dim } from '../utils/cli-output.js';
+import { termLine, outSafe as out, success, warn, error as fail, dim } from '../utils/cli-output.js';
 import { loadJournalEntries } from '../../../paradigm-mcp/src/utils/journal-loader.js';
 import { recordHumanRuling, recordRunRuling } from '../../../paradigm-mcp/src/utils/human-ruling.js';
 import { isSafeScenarioId, loadScenario } from '../../../paradigm-mcp/src/utils/scenario-loader.js';
@@ -182,7 +182,7 @@ export async function classroomConfirmRunCommand(rootDir: string, options: Class
     fail(`Scenario ${options.scenarioId} has no probe for ${options.entryId}. Nothing was recorded.`);
     return false;
   }
-  const line = (v: unknown, max: number): string => String(v ?? '').replace(/\s+/g, ' ').trim().slice(0, max);
+  const line = (v: unknown, max: number): string => termLine(v, max);
   out('');
   out(`${scenario.id}  probes ${options.entryId} (learner: ${line(probe.agent, 80)})`);
   if ((scenario as { title?: unknown }).title) out(`  ${line((scenario as { title?: unknown }).title, 200)}`);

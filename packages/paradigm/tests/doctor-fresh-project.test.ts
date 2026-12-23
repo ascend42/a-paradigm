@@ -30,7 +30,7 @@ import { recordCreatedProject } from '../src/commands/migrate/created.js';
 import { migrateRoot } from '../src/commands/migrate/runner.js';
 import { migrations } from '../src/commands/migrate/migrations.js';
 import { CLI_VERSION } from '../src/commands/migrate/detector.js';
-import { SH, shellPath } from '../src/test-shell-utils.js';
+import { SH, recordStateDir, shellPath } from '../src/test-shell-utils.js';
 
 const CLI = path.resolve(__dirname, '..', 'src', 'index.ts');
 const TSX = pathToFileURL(createRequire(__filename).resolve('tsx')).href;
@@ -50,13 +50,16 @@ describe('a fresh `paradigm init` is current: it was never "never migrated" (fin
     });
 
   /** The real SessionStart hook, with no `paradigm` on PATH: it can only read the cache. */
-  const sessionStart = (cwd: string, sid: string) =>
-    spawnSync(SH, [shellPath(SESSION_START)], {
+  const sessionStart = (cwd: string, sid: string) => {
+    // where an earlier session recorded this project's state (the hook has no CLI to ask here)
+    recordStateDir(home, cwd, path.join(home, 'machine-state', path.basename(cwd)), path.join(home, '.paradigm'));
+    return spawnSync(SH, [shellPath(SESSION_START)], {
       input: JSON.stringify({ session_id: sid, cwd, hook_event_name: 'SessionStart', source: 'startup' }),
       cwd,
       env: { PATH: '/usr/bin:/bin', HOME: home, USERPROFILE: home, CLAUDE_PROJECT_DIR: '' } as NodeJS.ProcessEnv,
       encoding: 'utf8',
     });
+  };
 
   beforeAll(() => {
     base = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'paradigm-fresh-init-')));

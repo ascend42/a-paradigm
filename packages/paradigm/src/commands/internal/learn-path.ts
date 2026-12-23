@@ -5,7 +5,7 @@
  *
  * The hook writers (overrides, team-funnel, compliance-history, hook-timings)
  * call it through `_pm_learn_path` in paradigm-resolve.sh, which caches the
- * answer in `.paradigm/.sessions/learn-paths` keyed by the physical root and
+ * answer in the machine home's `hooks/learn-paths` keyed by the physical root and
  * $PARADIGM_LEARNING_HOME, so a hook pays the node start only on a miss (and
  * again after the repo moves).
  *
@@ -28,7 +28,7 @@ import {
   type LearningArtifact,
   type LearningHome,
 } from '../../../../paradigm-mcp/src/utils/learning-stores.js';
-import { sessionStateRoot, sweepSessionState } from '../../../../paradigm-mcp/src/utils/session-state.js';
+import { machineHomeOrNull, physicalRoot, sessionStateRoot, sweepSessionState } from '../../../../paradigm-mcp/src/utils/session-state.js';
 
 export interface LearnPathOptions {
   root?: string;
@@ -63,7 +63,7 @@ export async function learnPathCommand(artifact: string, options: LearnPathOptio
 /**
  * paradigm internal state-dir [--root <dir>] — print the folder that holds
  * the session state judging agents (#session-state): one absolute path with
- * forward slashes, nothing else; exit 1 and nothing printed on any failure
+ * forward slashes on line 1, the root's real path on line 2, nothing else; exit 1 and nothing printed on any failure
  * (no home directory, or a home pointed inside the project). The hooks call
  * it once per project through `_pm_state_dir` (paradigm-resolve.sh), which
  * keeps the answer in the machine home. Also sweeps session folders older
@@ -73,8 +73,8 @@ export function resolveStateDir(options: { root?: string } = {}): string {
   const root = path.resolve(options.root ?? process.cwd());
   const dir = sessionStateRoot(root);
   if (!path.isAbsolute(dir)) throw new Error(`resolved a relative path: ${dir}`);
-  const rel = path.relative(root, dir);
-  if (rel === '' || (!rel.startsWith('..') && !path.isAbsolute(rel))) throw new Error('the session state folder would be inside the project');
+  // By the path as written and by the real path: a learning home configured inside the project is not outside the workspace.
+  if (!machineHomeOrNull(root)) throw new Error('the session state folder would be inside the project');
   return dir.split(path.sep).join('/');
 }
 
@@ -82,7 +82,8 @@ export async function stateDirCommand(options: { root?: string } = {}): Promise<
   try {
     const dir = resolveStateDir(options);
     sweepSessionState(path.resolve(options.root ?? process.cwd()));
-    process.stdout.write(dir + '\n');
+    // Line 2: the root's real path. The hooks keep both lines in the lookup file and compare an index header's root with it.
+    process.stdout.write(`${dir}\n${physicalRoot(path.resolve(options.root ?? process.cwd()))}\n`);
   } catch {
     process.exitCode = 1;
   }

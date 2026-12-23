@@ -30,6 +30,7 @@ import * as path from 'path';
 import * as yaml from 'js-yaml';
 import type { LearningHome } from '../types/knowledge-streams.js';
 import { pathIdSegment, repoIdSegment, resetRepoIdCache } from './repo-id.js';
+import { appendStateFile, writeStateFile } from './safe-write.js';
 
 export type { LearningHome } from '../types/knowledge-streams.js';
 
@@ -709,7 +710,7 @@ function parseJsonl<T>(file: string): T[] {
 export function pruneJsonl(file: string, maxLines: number): void {
   try {
     const lines = fs.readFileSync(file, 'utf8').split('\n').filter(l => l.trim());
-    if (lines.length > maxLines) fs.writeFileSync(file, lines.slice(-maxLines).join('\n') + '\n', 'utf8');
+    if (lines.length > maxLines) writeStateFile(file, lines.slice(-maxLines).join('\n') + '\n');
   } catch {
     /* non-fatal */
   }
@@ -740,8 +741,8 @@ export function appendLearningRows<T extends object>(
   const home = effectiveHome(homeOf(artifact, { home: opts.home ?? first?.home }, config), root, opts);
   const file = pathFor(artifact, home, root, opts);
   if (rows.length === 0) return file;
-  fs.mkdirSync(path.dirname(file), { recursive: true });
-  fs.appendFileSync(file, rows.map(r => JSON.stringify({ ...r, home })).join('\n') + '\n', 'utf8');
+  // Repo home, user home or machine home: never through a symbolic link at any folder below the home's base (#safe-write, N2).
+  appendStateFile(file, rows.map(r => JSON.stringify({ ...r, home })).join('\n') + '\n', home === 'repo' ? { root: path.resolve(root) } : {});
   if (opts.maxLines) pruneJsonl(file, opts.maxLines);
   return file;
 }
@@ -831,7 +832,7 @@ export function rewriteLearningRows<T extends object>(
           return line;
         }
       });
-      if (fileChanged && !opts.dryRun) fs.writeFileSync(loc.file, updated.join('\n') + '\n', 'utf8');
+      if (fileChanged && !opts.dryRun) writeStateFile(loc.file, updated.join('\n') + '\n');
     } catch {
       /* non-fatal */
     }
@@ -977,11 +978,11 @@ function newestMtime(p: string, isDir: boolean): number {
 
 const isDataFile = (f: string) => isYaml(f) || f.endsWith('.json') || f.endsWith('.jsonl') || f.endsWith('.habit') || f.endsWith('.lore');
 
-/** Per-artifact counts of `.paradigm/.sessions/learn-path-skips` (tab-separated, artifact in column 2). */
+/** Per-artifact counts of the machine home's `hooks/learn-path-skips` (#session-state; tab-separated, artifact in column 2). */
 export function learnPathSkipCounts(root: string): Record<string, number> {
   const by: Record<string, number> = {};
   try {
-    const lines = fs.readFileSync(path.join(path.resolve(root), '.paradigm', '.sessions', 'learn-path-skips'), 'utf8').split('\n');
+    const lines = fs.readFileSync(path.join(machineHomeByPath(root), 'hooks', 'learn-path-skips'), 'utf8').split('\n');
     for (const l of lines) {
       if (!l.trim()) continue;
       const artifact = (l.split('\t')[1] ?? 'unknown').replace(/[^a-z0-9-]/gi, '').slice(0, 40) || 'unknown';

@@ -731,9 +731,10 @@ const instructionFiles: MigrationStep = {
   },
 };
 
-// `.brief/index` (9.0) is the compiled brief index the Read hook looks briefs up in.
 // `map.json` (9.0, #work-map) is the two-way map between symbols and checks: a project without one gets it built here.
-const GENERATED_INDEX_FILES = ['scan-index.json', 'navigator.yaml', 'import-edges.json', 'map.json', '.brief/index'];
+// The compiled brief index (9.0) is not among them: it lives in the machine home (#brief-index), is this machine's and not the project's,
+// and SessionStart builds it when it is missing.
+const GENERATED_INDEX_FILES = ['scan-index.json', 'navigator.yaml', 'import-edges.json', 'map.json'];
 
 const reindexStep: MigrationStep = {
   id: 'reindex',

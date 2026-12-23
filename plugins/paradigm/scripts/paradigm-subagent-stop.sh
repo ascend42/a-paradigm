@@ -22,7 +22,7 @@
 # whose text asks for the full report again (a block replaces what the
 # coordinator receives) followed by the receipt form. The host has no cap on
 # SubagentStop blocks, so Paradigm keeps its own: one per agent run, held in
-# <root>/.paradigm/.sessions/<session>.<agent_id>.receipt, and never when the
+# <agent_id>.receipt in the session's machine-home folder, and never when the
 # input says stop_hook_active. PARADIGM_RECEIPT_ASK=off records and never asks.
 #
 # The CLI builds the whole line from fixed text, so this script never quotes

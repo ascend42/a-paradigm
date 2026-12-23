@@ -75,7 +75,7 @@ import { parseCheckTags } from '@a-company/premise-core';
 import { isTestPath } from './test-path.js';
 import type { BriefItemTrace } from './brief-role-items.js';
 import type { PathForOptions } from './learning-stores.js';
-import { sessionStateFile, sessionStateRoot } from './session-state.js';
+import { sessionStateDir, sessionStateFile, sessionStateRoot } from './session-state.js';
 import { gitEnv, gitReadArgs } from './safe-git.js';
 
 /** Why a claim failed. A closed list: these words are the only detail that reaches a prompt. */
@@ -137,7 +137,7 @@ export interface ClaimInput {
   transcriptPath?: string;
   /** The folder the agent worked in: a named path is also looked for below it, when it is inside the root. */
   cwd?: string;
-  items: ReadonlyArray<{ id: string; status: string; evidence?: string; evidenceCut?: true }>;
+  items: ReadonlyArray<{ id: string; status: string; evidence?: string; evidenceCut?: true; /** A trap item's own word, when it used one (`followed`, `conflicts`). */ answer?: 'followed' | 'conflicts' }>;
   brief: RunItems | null;
   /** The work map's `checks.byFile`, when the caller has it. */
   mapCovers?: (file: string) => readonly string[] | undefined;
@@ -241,7 +241,6 @@ function readBounded(file: { abs: string; size: number }): string | null {
   }
 }
 
-const sessionsDir = (root: string): string => path.join(path.resolve(root), '.paradigm', '.sessions');
 
 function linesOf(file: string, max = 5000): string[] {
   try {
@@ -274,13 +273,16 @@ function git(root: string, args: string[]): string | null {
 /** What this run changed. One `git status`, and one `git diff --name-only` when HEAD moved since the run's baseline. */
 export function changedInRun(rootDir: string, sessionId: string, agentId: string): Changed {
   const root = path.resolve(rootDir);
-  const dir = sessionsDir(root);
   const sid = sessionId || 'nosid';
+  // The run's own logs: in the session's machine-home folder (#session-state), never in the workspace.
+  let dir: string;
+  try { dir = sessionStateDir(root, sid); } catch { dir = ''; }
+  const runFile = (name: string): string => (dir ? path.join(dir, `${agentId ? `${agentId}.` : ''}${name}`) : '');
   const files = new Set<string>();
   const wrote: string[] = [];
   let known = false;
-  const runLog = path.join(dir, `${sid}${agentId ? `.${agentId}` : ''}.briefs`);
-  if (fs.existsSync(runLog)) known = true;
+  const runLog = runFile('briefs');
+  if (runLog && fs.existsSync(runLog)) known = true;
   for (const line of linesOf(runLog, 2000)) {
     const [word, , , key] = line.split(' ');
     if (word === 'write' && key) {
@@ -288,12 +290,12 @@ export function changedInRun(rootDir: string, sessionId: string, agentId: string
       wrote.push(key);
     }
   }
-  const touched = path.join(dir, `${sid}.touched`);
-  if (fs.existsSync(touched)) known = true;
+  const touched = dir ? path.join(dir, 'touched') : '';
+  if (touched && fs.existsSync(touched)) known = true;
   for (const f of linesOf(touched)) files.add(f);
 
   // git: dirty or untracked now and not already so at the run's baseline; and the files of commits since.
-  const baseLines = linesOf(path.join(dir, `${sid}${agentId ? `.${agentId}` : ''}.bash-baseline`));
+  const baseLines = linesOf(runFile('bash-baseline'));
   const before = new Set(baseLines.filter((l) => !l.startsWith('#')));
   const baseHead = [...baseLines].reverse().find((l) => l.startsWith('#head '))?.slice(6) ?? '';
   const prefix = git(root, ['rev-parse', '--show-prefix']);
@@ -410,8 +412,12 @@ export function checkClaims(input: ClaimInput): ClaimResult {
   const known = new Map((input.brief?.items ?? []).map((i) => [i.id, i]));
   const kindOf = (id: string): string => known.get(id)?.kind ?? (/^t\d+$/.test(id) ? 'trap' : /^o\d+$/.test(id) ? 'obligation' : /^c\d+$/.test(id) ? 'role' : 'other');
   for (const item of input.items) {
-    const k = (kinds[kindOf(item.id)] ??= {});
-    k[item.status] = (k[item.status] ?? 0) + 1;
+    const kind = kindOf(item.id);
+    const k = (kinds[kind] ??= {});
+    // A trap item keeps the word it was answered with (`followed`, `na`, `conflicts`): `done` says nothing about a trap.
+    // The run's overall item counts still map followed to done and conflicts to notdone (receipt.ts).
+    const word = kind === 'trap' && (item.answer === 'followed' || item.answer === 'conflicts') ? item.answer : item.status;
+    k[word] = (k[word] ?? 0) + 1;
   }
 
   let changed: Changed | null = null;

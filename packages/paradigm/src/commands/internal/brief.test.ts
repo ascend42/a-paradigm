@@ -5,6 +5,7 @@
  * PARADIGM_LEARNING_HOME are sandboxed by the suite's setup, so no row lands
  * in a real home.
  */
+import { briefIndexDir } from '../../../../paradigm-mcp/src/utils/brief-index.js';
 import { sessionFileByLegacyName } from '../../../../paradigm-mcp/src/utils/session-state.js';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import * as fs from 'fs';
@@ -52,9 +53,6 @@ beforeEach(async () => {
   write('src/orders/fulfil.ts', "import { allocate } from './allocation.js';\nexport const fulfil = allocate;\n");
   write('src/lonely.ts', 'export const lonely = 1;\n');
   await rebuildStaticFiles(root);
-  // what the SessionStart hook leaves once it has checked that git does not track the index
-  fs.mkdirSync(path.join(root, '.paradigm', '.sessions'), { recursive: true });
-  fs.writeFileSync(sessions(`${SID}.brief-ok`), '');
 });
 
 afterEach(() => {
@@ -197,20 +195,19 @@ describe('the start brief (PreToolUse on Agent)', () => {
     expect(lines(`${SID}.pending`)).toEqual([`Brief ${start!.run} prepared for paradigm:builder for src/orders/allocation.ts, src/stock/levels.ts.`]);
   });
 
-  it('never fires for a prompt that names nothing the index knows, an event that is not a launch, or a session it does not trust', () => {
+  it('never fires for a prompt that names nothing the index knows, an event that is not a launch, or a launch with no session', () => {
     for (const prompt of ['Summarise the README.', 'Refactor the allocation code.', 'Look at src/nope.ts and #nothing', '']) {
       expect(buildStartBrief(root, launch(prompt)), prompt).toBeNull();
     }
     const known = 'Fix src/orders/allocation.ts';
     expect(buildStartBrief(root, launch(known, { tool_name: 'Read' }))).toBeNull();
     expect(buildStartBrief(root, launch(known, { hook_event_name: 'PostToolUse' }))).toBeNull();
-    expect(buildStartBrief(root, launch(known, { session_id: 'another-session' }))).toBeNull(); // no <session>.brief-ok
     expect(buildStartBrief(root, launch(known, { session_id: undefined }))).toBeNull();
     for (const junk of [null, 'x', 7, [], { tool_name: 'Agent' }, { tool_name: 'Agent', tool_input: { prompt: 7 } }]) expect(buildStartBrief(root, junk)).toBeNull();
     // a prompt that already carries a block (a second hook, a re-launch of the same text) is left alone
     expect(buildStartBrief(root, launch(`${known}\n\n${START_BRIEF_MARK}r-00000000 for x] ...`))).toBeNull();
     // no index: nothing
-    fs.rmSync(path.join(root, '.paradigm', '.brief', 'index'));
+    fs.rmSync(path.join(briefIndexDir(root), 'index'));
     expect(buildStartBrief(root, launch(known))).toBeNull();
     expect(lines(`${SID}.start-briefed`)).toEqual([]);
     expect(lines(`${SID}.pending`)).toEqual([]);
@@ -296,7 +293,7 @@ describe('the start brief (PreToolUse on Agent)', () => {
   it('`paradigm internal brief-start` prints nothing, stashes the brief, and exits 1 on input it cannot read', async () => {
     const out: string[] = [];
     vi.spyOn(process.stdout, 'write').mockImplementation((c: unknown) => { out.push(String(c)); return true; });
-    const input = path.join(root, '.paradigm', '.sessions', '.brief-in.1');
+    const input = sessions(`${SID}.brief-in.1`);
     fs.writeFileSync(input, JSON.stringify(launch('Fix src/orders/allocation.ts')));
     await briefStartCommand({ root, input });
     expect(out.join('')).toBe('');
@@ -375,7 +372,7 @@ describe('the brief and the receipt are one run', () => {
     const second = ingestReceipt(root, stop(`Done.\nRECEIPT ${start.run}\nitem c1 done x\nEND`, { agentId: 'ag5', stopHookActive: true }));
     expect(second).toMatchObject({ state: 'parsed', run: start.run });
     // with no index at all the row says so
-    fs.rmSync(path.join(root, '.paradigm', '.brief'), { recursive: true });
+    fs.rmSync(briefIndexDir(root), { recursive: true });
     expect(readRunBrief(root, SID, 'ag4', null).index).toBe('absent');
   });
 });

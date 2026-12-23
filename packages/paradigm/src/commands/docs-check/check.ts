@@ -226,7 +226,10 @@ const HOOK_RE = /(?<![\w/-])((?:paradigm-)?[a-z][a-z0-9-]*\.sh)\b/g;
 const VERSION_RE = /(?<![\w.@/-])v?(\d{1,2}\.\d{1,3}\.\d{1,3})(?![\w-]|\.\d)/g;
 /** Names that start like a tool and are something else (a config key, a fixture file stem). */
 const NOT_TOOLS = new Set(['paradigm_schema', 'paradigm_tools_list', 'paradigm_tools']);
-const OP_NEAR_RE = /^\s*(?:\(\s*\{\s*op\s*:\s*['"]([a-z_]+)['"]|`?\s*\(?\s*op\s+`?['"]?([a-z_]+))/;
+// Every white-space run is bounded (N13): three unbounded runs side by side took cubic time on a long run of spaces in a document.
+const OP_NEAR_RE = /^\s{0,40}(?:\(\s{0,40}\{\s{0,40}op\s{0,40}:\s{0,40}['"]([a-z_]{1,60})['"]|`?[ \t]{0,40}\(?[ \t]{0,40}op\s{1,40}`?['"]?([a-z_]{1,60}))/;
+/** What may stand before `paradigm` on a fenced line that is a command: nothing, a prompt, `npx`, or a list operator. Bounded runs (N13), and at most the last 400 characters of the line are looked at. */
+const COMMAND_LEAD_RE = /^(?:[ \t]{0,80}(?:[$>#][ \t]{1,8})?(?:npx[ \t]{1,8})?|[^\n]{0,400}(?:&&|\|\||;)[ \t]{0,80})$/;
 
 /**
  * Check one file's text. `markdown` decides how code is found: in a Markdown
@@ -275,7 +278,7 @@ export function checkText(file: string, text: string, inputs: CheckInputs, markd
         let m: RegExpExecArray | null;
         while ((m = COMMAND_RE.exec(span)) !== null) {
           // In a fenced block only a line that reads as a command is taken: `paradigm x` at its start, after a prompt, or after `npx`/`&&`.
-          if (inFence && !/^(?:\s*(?:[$>#]\s+)?(?:npx\s+)?|.*(?:&&|\|\||;)\s*)$/.test(span.slice(0, m.index))) continue;
+          if (inFence && !COMMAND_LEAD_RE.test(span.slice(Math.max(0, m.index - 400), m.index))) continue;
           const words = m[1].trim().split(/\s+/);
           let node = inputs.tree;
           const path: string[] = [];

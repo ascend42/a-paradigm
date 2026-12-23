@@ -15,6 +15,7 @@ import {
   BRIEF_HOOK_SUFFIX,
   BRIEF_INDEX_FIRST_LINE,
   briefHookLine,
+  briefIndexDir,
   briefIndexState,
   compileBriefIndex,
   isBriefPath,
@@ -24,7 +25,7 @@ import {
   readBriefSymbols,
 } from './brief-index.js';
 import { DATA_FRAMING } from './brief.js';
-import { notePointerPath } from './brief-trust.js';
+import { notePointerPath } from './session-state.js';
 import { rebuildImportEdges } from './import-edges-store.js';
 import { rebuildStaticFiles } from '../tools/reindex.js';
 import type { LedgerSliceContext } from './ledger-slice.js';
@@ -48,7 +49,8 @@ async function compile(opts: Parameters<typeof compileBriefIndex>[1] = {}) {
   return compileBriefIndex(await ctx(), opts);
 }
 
-const entryFile = (rel: string): string => path.join(root, '.paradigm', '.brief', 'f', ...`${rel}.b`.split('/'));
+/** The index lives in the machine home (this test file's sandboxed learning home), never in the repository. */
+const entryFile = (rel: string): string => path.join(briefIndexDir(root), 'f', ...`${rel}.b`.split('/'));
 
 const TRAP = 'A sku arrives in any case. Call findProduct(sku) and use the .sku of the product it returns as any map key.';
 
@@ -117,9 +119,11 @@ describe('compileBriefIndex', () => {
     expect(header).toMatchObject({ root: root.split(path.sep).join('/'), entries: 3, full: 2, none: 1, description: false, truncated: 0 });
     expect(header?.from).toMatch(/^files=5 purpose=2 import-edges=\d{4}-\d\d-\d\dT/);
     expect(Date.parse(header?.built ?? '')).toBeGreaterThan(Date.now() - 60_000);
-    expect(fs.readFileSync(path.join(root, '.paradigm', '.brief', 'index'), 'utf8').split('\n')[0]).toBe(BRIEF_INDEX_FIRST_LINE);
-    // generated, and ignored by its own file: nothing to add to a project's .gitignore
-    expect(fs.readFileSync(path.join(root, '.paradigm', '.brief', '.gitignore'), 'utf8')).toBe('*\n');
+    expect(fs.readFileSync(path.join(briefIndexDir(root), 'index'), 'utf8').split('\n').slice(0, 2)).toEqual([BRIEF_INDEX_FIRST_LINE, `root ${root.split(path.sep).join('/')}`]);
+    // in the machine home, owner-only, and nothing of it in the repository
+    expect(briefIndexDir(root).startsWith(root)).toBe(false);
+    if (process.platform !== 'win32') expect(fs.statSync(briefIndexDir(root)).mode & 0o077).toBe(0);
+    expect(fs.existsSync(path.join(root, '.paradigm', '.brief'))).toBe(false);
     // components to their files, for the start brief
     expect(readBriefSymbols(root)).toEqual(new Map([['#allocation', ['src/orders/allocation.ts']], ['#stock-levels', ['src/stock/levels.ts']]]));
   });
@@ -144,8 +148,8 @@ describe('compileBriefIndex', () => {
     // levels.ts and the file that depends on it changed; tool.py is gone, and so is its folder in the index
     expect(third).toMatchObject({ entries: 2, full: 2, none: 0, written: 2, removed: 1 });
     expect(readBriefEntry(root, 'src/stock/levels.ts')?.text).toContain('- A new rule.');
-    expect(fs.existsSync(path.join(root, '.paradigm', '.brief', 'f', 'scripts'))).toBe(false);
-    expect(fs.readdirSync(path.join(root, '.paradigm', '.brief', 'f', 'src', 'stock'))).toEqual(['levels.ts.b']); // no temp file left
+    expect(fs.existsSync(path.join(briefIndexDir(root), 'f', 'scripts'))).toBe(false);
+    expect(fs.readdirSync(path.join(briefIndexDir(root), 'f', 'src', 'stock'))).toEqual(['levels.ts.b']); // no temp file left
   });
 
   it('dates the header from the start of the build, so a file changed since reads as stale and one not changed as fresh', async () => {
@@ -160,7 +164,7 @@ describe('compileBriefIndex', () => {
     fs.utimesSync(path.join(root, 'src', 'stock', 'levels.ts'), old, old);
     expect(briefIndexState(root, 'src/stock/levels.ts')).toBe('fresh');
     expect(briefIndexState(root, 'src/never-existed.ts')).toBe('fresh');
-    fs.rmSync(path.join(root, '.paradigm', '.brief', 'index'));
+    fs.rmSync(path.join(briefIndexDir(root), 'index'));
     expect(briefIndexState(root, 'src/stock/levels.ts')).toBe('absent');
     expect(readBriefIndexHeader(root)).toBeNull();
   });
@@ -232,7 +236,8 @@ describe('compileBriefIndex', () => {
     expect(isBriefSource('src/x.ts')).toBe(true);
   });
 
-  it('readBriefEntry refuses what the hook refuses: a literal quote in the text, another shape, an odd meta line', () => {
+  it('readBriefEntry refuses what the hook refuses: a literal quote in the text, another shape, an odd meta line', async () => {
+    await compile(); // an entry is read only from an index this machine built for this root (the header)
     const put = (rel: string, meta: string, line: string): void => {
       fs.mkdirSync(path.dirname(entryFile(rel)), { recursive: true });
       fs.writeFileSync(entryFile(rel), `${meta}\n${line}\n`);
@@ -249,10 +254,10 @@ describe('compileBriefIndex', () => {
 });
 
 describe('reindex builds the brief index', () => {
-  it('rebuildStaticFiles writes .paradigm/.brief/index after the import scan and reports it', async () => {
+  it('rebuildStaticFiles builds the index (machine home) after the import scan and reports it', async () => {
     const result = await rebuildStaticFiles(root);
-    expect(result.filesWritten).toContain('.paradigm/.brief/index');
-    expect(result.filesWritten.indexOf('.paradigm/.brief/index')).toBeGreaterThan(result.filesWritten.indexOf('.paradigm/import-edges.json'));
+    expect(result.filesWritten).toContain('(machine home) brief/index');
+    expect(result.filesWritten.indexOf('(machine home) brief/index')).toBeGreaterThan(result.filesWritten.indexOf('.paradigm/import-edges.json'));
     expect(result.briefIndexStats).toMatchObject({ entries: 3, full: 2, none: 1 });
     expect(readBriefEntry(root, 'src/orders/allocation.ts')?.text).toContain('Depends on: #stock-levels');
     // a second run finds everything in place
@@ -270,7 +275,7 @@ describe('reindex builds the brief index', () => {
     await ruleEverySituation(root); // the real-case source is a person's ruling (#situation-rulings)
     const result = await rebuildStaticFiles(root);
     expect(result.filesWritten.indexOf('.paradigm/map.json')).toBeGreaterThan(result.filesWritten.indexOf('.paradigm/import-edges.json'));
-    expect(result.filesWritten.indexOf('.paradigm/.brief/index')).toBeGreaterThan(result.filesWritten.indexOf('.paradigm/map.json'));
+    expect(result.filesWritten.indexOf('(machine home) brief/index')).toBeGreaterThan(result.filesWritten.indexOf('.paradigm/map.json'));
     expect(result.workMapStats).toMatchObject({ tags: { valid: 1, invalid: 0 }, obligations: { verifies: 1 } });
 
     const entry = readBriefEntry(root, 'src/orders/allocation.ts')!;
@@ -297,7 +302,7 @@ describe('reindex and the notes slot', () => {
     const stored = readBriefEntry(root, 'src/orders/allocation.ts')!;
     expect(stored.text).not.toContain('nb-builder-holds');
     expect(stored.text).not.toContain('catalog spelling first');
-    // the pointer is kept in the machine state folder (#brief-trust), never in the repository, and holds two paths, no note text
+    // the pointer is kept in the machine home (#session-state), never in the repository, and holds two paths, no note text
     expect(fs.existsSync(path.join(root, '.paradigm', '.brief', 'notes-at'))).toBe(false);
     const pointer = fs.readFileSync(notePointerPath(root) as string, 'utf8');
     expect(pointer.split('\n')[0]).toBe('paradigm-note-index 1');

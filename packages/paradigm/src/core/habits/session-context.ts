@@ -23,6 +23,7 @@
  */
 
 import * as fs from 'fs';
+import { sessionStateFile, sessionStateRoot } from '../../../../paradigm-mcp/src/utils/session-state.js';
 import * as path from 'path';
 import { execFileSync } from 'child_process';
 import { breadcrumbBase } from '../../../../paradigm-mcp/src/utils/gnomon-staged.js';
@@ -34,7 +35,7 @@ const BREADCRUMB_CAP = 50;
 export interface SessionFacts {
   /** The host session id, when the caller passed one. */
   sessionId?: string;
-  /** Session start (ms), from .paradigm/.sessions/<id>.started. */
+  /** Session start (ms), from the session's machine-home folder (`started`). */
   sessionStartMs?: number;
   /** Changed files, session-scoped when `filesScope` is `session`. */
   filesModified: string[];
@@ -123,7 +124,7 @@ const cleanSessionId = (v: string | undefined): string | undefined => (v ?? '').
  * Name the session a command run from a shell belongs to. A CLI process is
  * not told its session: the Stop hook exports PARADIGM_SESSION_ID, and
  * `paradigm habits check` run by hand or by an agent's Bash call has nothing.
- * Then the session is the ONE with files in .paradigm/.sessions touched in the
+ * Then the session is the ONE whose machine-home folder (#session-state) was touched in the
  * last two hours (its start marker, its Write/Edit ledger, or any file the
  * hooks keep for it). None, or more than one, is not guessed at.
  */
@@ -133,26 +134,31 @@ export function identifySession(rootDir: string, given?: string, now: number = D
   const env = cleanSessionId(process.env.PARADIGM_SESSION_ID);
   if (env) return { id: env, source: 'env' };
 
-  const dir = path.join(rootDir, '.paradigm', '.sessions');
-  const known = new Set<string>();
   const last = new Map<string, number>();
   let names: string[] = [];
+  let dir: string;
   try {
+    dir = sessionStateRoot(rootDir);
     names = fs.readdirSync(dir);
   } catch {
-    return { source: 'none', reason: 'no session has run in this project (there is no .paradigm/.sessions)' };
+    return { source: 'none', reason: 'no session has run in this project (its machine home has no session folder)' };
   }
-  // A session is known by its start marker or its ledger; its other files (<id>.<anything>) only date it.
-  for (const name of names) {
-    const m = /^([A-Za-z0-9_-]{6,80})\.(?:started|touched)$/.exec(name);
-    if (m && m[1] !== 'nosid') known.add(m[1]);
-  }
-  for (const name of names) {
-    const id = name.split('.')[0];
-    if (!known.has(id)) continue;
+  // A session is known by its start marker or its ledger; its other files only date it.
+  for (const id of names) {
+    if (!/^[A-Za-z0-9_-]{6,80}$/.test(id) || id === 'nosid') continue;
+    const folder = path.join(dir, id);
     try {
-      const at = fs.statSync(path.join(dir, name)).mtimeMs;
-      if (at > (last.get(id) ?? 0)) last.set(id, at);
+      if (!fs.lstatSync(folder).isDirectory()) continue;
+      const files = fs.readdirSync(folder);
+      if (!files.includes('started') && !files.includes('touched')) continue;
+      for (const f of files.slice(0, 500)) {
+        try {
+          const at = fs.statSync(path.join(folder, f)).mtimeMs;
+          if (at > (last.get(id) ?? 0)) last.set(id, at);
+        } catch {
+          // removed while reading
+        }
+      }
     } catch {
       // removed while reading
     }
@@ -171,18 +177,17 @@ export function identifySession(rootDir: string, given?: string, now: number = D
 export function readSessionFacts(rootDir: string, sessionIdArg?: string): SessionFacts {
   const notKnown: string[] = [];
   const sessionId = (sessionIdArg ?? process.env.PARADIGM_SESSION_ID ?? '').replace(/[^A-Za-z0-9_-]/g, '').slice(0, 80) || undefined;
-  const sessionsDir = path.join(rootDir, '.paradigm', '.sessions');
 
   let sessionStartMs: number | undefined;
   let ledger: Set<string> | undefined;
   if (sessionId) {
     try {
-      sessionStartMs = fs.statSync(path.join(sessionsDir, `${sessionId}.started`)).mtimeMs;
+      sessionStartMs = fs.statSync(sessionStateFile(rootDir, sessionId, 'started')).mtimeMs;
     } catch {
       sessionStartMs = undefined;
     }
     try {
-      ledger = new Set(lines(fs.readFileSync(path.join(sessionsDir, `${sessionId}.touched`), 'utf8')));
+      ledger = new Set(lines(fs.readFileSync(sessionStateFile(rootDir, sessionId, 'touched'), 'utf8')));
     } catch {
       ledger = undefined;
     }
