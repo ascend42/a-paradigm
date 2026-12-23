@@ -5,6 +5,22 @@ All notable changes to Paradigm will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [9.0.0] — in progress (branch `feat/paradigm-9`, not published)
+
+**Paradigm stops telling agents what to do and starts handing each agent what it needs and checking what comes back.** This entry grows as each phase of the work lands; the lead, the measured results and the date are set at release. Spec: `docs/specs/paradigm-9.md`.
+
+### Added
+- **One update call.** `paradigm migrate` now brings a project fully up to the installed CLI: pending version steps in order, then regenerated instruction files, hooks and settings entries, and a reindex. Before, an upgrade meant remembering `migrate`, `sync`, `reindex` and `hooks install`. A second run changes nothing, `--dry-run` shows exactly what would change, and every write is backed up.
+- **Every project at once.** `paradigm migrate --all` finds the Paradigm projects on the machine from its own records and reports each. Alone it is a dry run. `--all --apply` applies to each clean project on a branch named `paradigm/migrate-<version>`, commits only with `--commit`, and never pushes.
+- **Home steps.** A migration step now has a scope. Steps for the machine-wide `~/.paradigm` (roster agents, notebooks, habits) run only with `paradigm migrate --home` or at the start of `--all --apply`, keep their own state and backups, and leave the home readable by the previous release.
+- **A worklist** for what a command cannot do, such as trimming an oversized description or reviewing a doc that may hold your own text: `paradigm migrate --worklist`, with `--next <n>` and `--json`. `paradigm doctor` shows the count.
+- **Knowing a project is behind.** A project records the CLI version it was last migrated with. `paradigm doctor` shows a row, and a session start prints one line, only when steps are pending.
+- **`paradigm_migrate`,** an on-demand MCP tool: `status` (read-only) and `apply`.
+
+### Changed
+- **`paradigm migrate` no longer overwrites a generated doc that may hold your text.** It records a hash of each doc it installs and refreshes a doc only while it still matches.
+- **`--no-sync` on `paradigm migrate` is honoured.** It was accepted and ignored.
+
 ## [8.5.0] — 2026-12-21
 
 **The ledger now knows what imports what, says so when it does not, and reaches a session at the moment it changes a file.** `paradigm_ripple` used to answer "safe to proceed" for any symbol with no recorded dependents, and almost no dependents were recorded. Paradigm now derives edges from your TypeScript and JavaScript imports, ripple returns those edges with the component's traps and checks in place of its description, and a hook hands that slice to a session on its first source change. Ships with `@a-company/purpose-core` 3.10.0 and `@a-company/premise-core` 3.15.0.
