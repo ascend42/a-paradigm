@@ -495,21 +495,52 @@ function discoverPacksUncached(projectRoot: string): PackLocation[] {
   return packs;
 }
 
+/** Why a dependency's pack pointer was not followed. */
+export type IgnoredPackPointerReason = 'absolute' | 'climbs' | 'outside';
+
+/** What the scan of the direct dependencies found: the pack folders to load, and the pointers it did not follow. */
+export interface NpmPackPointers {
+  packRoots: string[];
+  ignored: Array<{ dep: string; reason: IgnoredPackPointerReason }>;
+}
+
+function realOrNull(p: string): string | null {
+  try { return fs.realpathSync(p); } catch { return null; }
+}
+
+/** True when `child` is `parent` or below it (both already real paths). */
+function within(child: string, parent: string): boolean {
+  const rel = path.relative(parent, child);
+  return rel === '' || (rel !== '..' && !rel.startsWith(`..${path.sep}`) && !path.isAbsolute(rel));
+}
+
 /**
  * Scan direct deps (package.json) for a `paradigm.universityPack` field. Only
  * direct deps: reads the project's root `package.json` and looks at the
  * union of dependencies/devDependencies/peerDependencies keys — it does NOT
  * walk lockfiles or recurse into transitive deps.
+ *
+ * A pointer is a path INSIDE the dependency's own package folder (fifth
+ * security check, D). A package.json is data from whoever published the
+ * package, and the pack it names is read, listed as a write target and
+ * scanned for skills, so the pointer is followed only when:
+ *   - it is relative (an absolute path is ignored: `absolute`),
+ *   - it has no `..` segment that leaves the package (`climbs`),
+ *   - the folder it names, by REAL path, is inside the package folder's real
+ *     path (a link inside the package that points elsewhere: `outside`).
+ * The package folder itself may be a link (npm link, pnpm): its real path is
+ * the base. Ignored pointers are returned and counted, never followed.
  */
-function discoverNpmPackagePointers(projectRoot: string): string[] {
+export function inspectNpmPackPointers(projectRoot: string): NpmPackPointers {
+  const found: NpmPackPointers = { packRoots: [], ignored: [] };
   const pkgPath = path.join(projectRoot, 'package.json');
-  if (!fs.existsSync(pkgPath)) return [];
+  if (!fs.existsSync(pkgPath)) return found;
 
   let rootPkg: { dependencies?: Record<string, string>; devDependencies?: Record<string, string>; peerDependencies?: Record<string, string> };
   try {
     rootPkg = JSON.parse(fs.readFileSync(pkgPath, 'utf8'));
   } catch {
-    return [];
+    return found;
   }
 
   const depNames = new Set<string>([
@@ -517,17 +548,17 @@ function discoverNpmPackagePointers(projectRoot: string): string[] {
     ...Object.keys(rootPkg.devDependencies || {}),
     ...Object.keys(rootPkg.peerDependencies || {}),
   ]);
-  if (depNames.size === 0) return [];
+  if (depNames.size === 0) return found;
 
   const nodeModulesRoot = path.join(projectRoot, 'node_modules');
-  if (!fs.existsSync(nodeModulesRoot)) return [];
+  if (!fs.existsSync(nodeModulesRoot)) return found;
 
-  const results: string[] = [];
   for (const depName of depNames) {
     // Skip the well-known first-party package (already handled in source 1)
     if (depName === FIRST_PARTY_PACKAGE_NAME) continue;
 
-    const depPkgPath = path.join(nodeModulesRoot, depName, 'package.json');
+    const depDir = path.join(nodeModulesRoot, depName);
+    const depPkgPath = path.join(depDir, 'package.json');
     if (!fs.existsSync(depPkgPath)) continue;
 
     let depPkg: { paradigm?: { universityPack?: string } };
@@ -540,17 +571,45 @@ function discoverNpmPackagePointers(projectRoot: string): string[] {
     const pointerField = depPkg.paradigm?.universityPack;
     if (typeof pointerField !== 'string' || pointerField.length === 0) continue;
 
-    const packRoot = path.resolve(path.dirname(depPkgPath), pointerField);
+    if (path.isAbsolute(pointerField) || /^[A-Za-z]:/.test(pointerField) || pointerField.startsWith('\\')) {
+      found.ignored.push({ dep: depName, reason: 'absolute' });
+      continue;
+    }
+    const packRoot = path.resolve(depDir, pointerField);
+    const rel = path.relative(depDir, packRoot);
+    if (rel === '..' || rel.startsWith(`..${path.sep}`) || path.isAbsolute(rel)) {
+      found.ignored.push({ dep: depName, reason: 'climbs' });
+      continue;
+    }
     if (!fs.existsSync(path.join(packRoot, PACK_MANIFEST_FILENAME))) continue;
+    const depReal = realOrNull(depDir);
+    const packReal = realOrNull(packRoot);
+    if (!depReal || !packReal || !within(packReal, depReal)) {
+      found.ignored.push({ dep: depName, reason: 'outside' });
+      continue;
+    }
 
-    results.push(packRoot);
+    found.packRoots.push(packRoot);
   }
 
   // Field name is a const for docstring traceability; reference it so a rename
   // does not silently decouple the pointer field.
   void PACKAGE_JSON_POINTER_FIELD;
 
-  return results;
+  return found;
+}
+
+function discoverNpmPackagePointers(projectRoot: string): string[] {
+  const found = inspectNpmPackPointers(projectRoot);
+  if (found.ignored.length > 0) {
+    getUniversityCoreLogger().warn('pack pointers not followed: outside the package that declares them', {
+      count: found.ignored.length,
+      absolute: found.ignored.filter((i) => i.reason === 'absolute').length,
+      climbs: found.ignored.filter((i) => i.reason === 'climbs').length,
+      outside: found.ignored.filter((i) => i.reason === 'outside').length,
+    });
+  }
+  return found.packRoots;
 }
 
 /**

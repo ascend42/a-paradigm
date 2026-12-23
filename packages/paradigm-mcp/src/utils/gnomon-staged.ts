@@ -33,6 +33,8 @@ export const STAGED_REFUSED_FAMILIES: readonly string[] = Object.freeze(['paradi
  * Aegis H2: where per-project session trails live (breadcrumbs, the session work log, postflight liveness, verdicts).
  * In the staged Gnomon mode they go under HOME (the kernel's per-session dir), never into the repo's `.paradigm/`: a
  * local model's tool trail must not replay into a later Claude session's recover.
+ * A caller that writes below this folder passes it as `root` to #safe-write, never the repository's root: the staged
+ * folder is outside the repository and outside every Paradigm home, and a write with any other root is refused there.
  */
 export function breadcrumbBase(rootDir: string): string {
   return gnomonStaged() ? path.join(os.homedir(), 'staged-project') : rootDir;

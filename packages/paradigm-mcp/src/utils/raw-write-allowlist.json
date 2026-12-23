@@ -160,6 +160,11 @@
       "count": 3,
       "class": "home",
       "why": "system temp or user home: the folder npx runs in, made 0700 under the system temp folder (per user id) or $XDG_CACHE_HOME/paradigm in the user home, checked with lstat for owner and mode before use, and the fixed package.json written inside it; never a path under the project."
+    },
+    "../plugins/paradigm/scripts/migrate-to-plugin.sh": {
+      "count": 2,
+      "class": "person-command",
+      "why": "`migrate-to-plugin.sh` is a script a person runs by hand, with the project folders as arguments, after installing the plugin: its Node one-liner removes the paradigm-mcp entry from each named project's .mcp.json (unlinkSync when that was the only server, writeFileSync otherwise). Reachable from no MCP tool, hook, migrate, refactor, reindex or doctor, and nothing in the plugin runs it."
     }
   }
 }

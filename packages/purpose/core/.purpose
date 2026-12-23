@@ -95,6 +95,8 @@ components:
   purpose-core-aggregator:
     description: '#purpose-core-aggregator: Combines multiple .purpose files. Exports DEFAULT_PURPOSE_IGNORE (7.13.0) — the discovery ignore list findPurposeFiles uses. findPurposeFiles/getAllPurposeFiles take an opt-in { respectGitignore } (T-2026-10-27-003): drops .purpose files git check-ignore reports (build and release output such as a gitignored release/*.app bundle copy), falling back to NON_GIT_RELEASE_IGNORE (**/release/**) outside a git work tree. Default off; the premise index (INDEX_DISCOVERY), the MCP purpose validate and symbol rename, and `paradigm purpose validate` opt in. getAllPurposeFilesCached passes the same options through.'
   purpose-coverage:
+    traps:
+      - "filterGitIgnored starts git itself (this package has no dependency): its argv begins with GIT_READ_FLAGS, an inlined copy of gitReadArgs in packages/paradigm-mcp/src/utils/safe-git.ts, the source of truth. paradigm-mcp's git-spawn-lint.test.ts holds the two equal and fails on a git child here that does not spread the constant first."
     description: >-
       #purpose-coverage: src/coverage.ts (T-2026-10-27-003). One definition of
       directory coverage for Cid's brief and debrief. resolvePurposeCoverage(root,

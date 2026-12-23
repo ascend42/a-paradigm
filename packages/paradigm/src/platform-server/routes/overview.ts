@@ -11,7 +11,7 @@
 import { type Request, type Response } from 'express';
 import * as fs from 'fs';
 import * as path from 'path';
-import { simpleGit } from 'simple-git';
+import { safeSimpleGit } from '../safe-simple-git.js';
 import * as yaml from 'js-yaml';
 
 interface ActivityItem {
@@ -236,7 +236,7 @@ function getConfigInfo(projectDir: string): { name: string; discipline: string }
 
 async function getRecentCommits(projectDir: string, limit: number): Promise<ActivityItem[]> {
   try {
-    const git = simpleGit(projectDir);
+    const git = safeSimpleGit(projectDir);
     const log = await git.log({ maxCount: limit });
     return log.all.map((c) => ({
       timestamp: c.date,
@@ -297,7 +297,7 @@ export function createOverviewHandler(projectDir: string) {
       // Git branch
       let branch = 'unknown';
       try {
-        const git = simpleGit(projectDir);
+        const git = safeSimpleGit(projectDir);
         const branchInfo = await git.branch();
         branch = branchInfo.current;
       } catch {

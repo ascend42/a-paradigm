@@ -30,7 +30,7 @@ import * as path from 'path';
 import * as yaml from 'js-yaml';
 import type { LearningHome } from '../types/knowledge-streams.js';
 import { pathIdSegment, repoIdSegment, resetRepoIdCache } from './repo-id.js';
-import { appendStateFile, writeStateFile } from './safe-write.js';
+import { NO_HOME_OUTSIDE_PROJECT, appendStateFile, homeInsideProject, writeStateFile } from './safe-write.js';
 
 export type { LearningHome } from '../types/knowledge-streams.js';
 
@@ -534,6 +534,11 @@ export function assertHomePlacement(home: LearningHome, filePath: string, root: 
   const inside = isInside(filePath, root);
   if (home !== 'repo' && inside) {
     throw new LearningHomeError(`refusing to write ${home}-home learning data under the repo root: ${filePath}`);
+  }
+  // The same judgment as the writer and the session state (#safe-write homeInsideProject): a learning home that
+  // lies inside ANY project is not a home, whichever project is asking.
+  if (home !== 'repo' && homeInsideProject(filePath, root)) {
+    throw new LearningHomeError(`refusing to write ${home}-home learning data: ${NO_HOME_OUTSIDE_PROJECT}`);
   }
   if (home === 'repo' && !inside) {
     throw new LearningHomeError(`repo-home learning data must live under the repo root: ${filePath}`);

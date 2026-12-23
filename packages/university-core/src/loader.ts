@@ -88,17 +88,24 @@ export interface SaveOptions {
    * Pass FALSE to pin writes to `<rootDir>/.paradigm/university` (CLI behavior).
    */
   resolveDefaultPack?: boolean;
+  /**
+   * TRUE only when the person named this pack on the command line (`--pack`).
+   * It is what lets a pack folder outside the project be written to; without
+   * it such a write is refused (PackOutsideProjectError). Default FALSE.
+   */
+  packNamedByPerson?: boolean;
 }
 
 /** Normalize the union 4th arg into a concrete options object. */
 function normalizeSaveOptions(opts?: string | SaveOptions): Required<Omit<SaveOptions, 'packRoot'>> & { packRoot?: string } {
   if (typeof opts === 'string') {
-    return { packRoot: opts, stampPackId: true, resolveDefaultPack: true };
+    return { packRoot: opts, stampPackId: true, resolveDefaultPack: true, packNamedByPerson: false };
   }
   return {
     packRoot: opts?.packRoot,
     stampPackId: opts?.stampPackId ?? true,
     resolveDefaultPack: opts?.resolveDefaultPack ?? true,
+    packNamedByPerson: opts?.packNamedByPerson === true,
   };
 }
 
@@ -108,14 +115,29 @@ function normalizeSaveOptions(opts?: string | SaveOptions): Required<Omit<SaveOp
  * → `resolveDefaultPackRoot` (may pick a first-party pack); else the local
  * project dir.
  */
+/** A write was asked for in a pack folder outside the project, and nothing says the person named that pack. Nothing was written. */
+export class PackOutsideProjectError extends Error {
+  readonly code = 'PACK_OUTSIDE_PROJECT';
+  constructor() {
+    super('the pack is outside the project and was not named with --pack: nothing was written');
+    this.name = 'PackOutsideProjectError';
+  }
+}
+
 /**
  * The folder a write is checked from: the project root when the pack is inside
- * the project, else the pack folder the caller named (a pack kept outside the
- * project, as `paradigm university add --pack <dir>` allows).
+ * the project. A pack OUTSIDE the project is its own base only when the
+ * person named it on the command line (`--pack`; `named` is that fact, set by
+ * the CLI and by nothing else: discovery never sets it, and a pack root that
+ * came from a manifest, a package.json pointer or a tool argument is not
+ * "named"). Otherwise the write is refused (fifth security check, D): an
+ * outside base means the link checks start at a folder some file chose.
  */
-function writeBase(rootDir: string, packRoot: string): string {
+function writeBase(rootDir: string, packRoot: string, named: boolean): string {
   const rel = path.relative(path.resolve(rootDir), path.resolve(packRoot));
-  return rel === '' || (!rel.startsWith('..') && !path.isAbsolute(rel)) ? rootDir : packRoot;
+  if (rel === '' || (rel !== '..' && !rel.startsWith(`..${path.sep}`) && !path.isAbsolute(rel))) return rootDir;
+  if (!named) throw new PackOutsideProjectError();
+  return packRoot;
 }
 
 function effectiveWritePackRoot(
@@ -456,7 +478,7 @@ export function saveNote(
   body: string,
   opts?: string | SaveOptions,
 ): string {
-  const { packRoot, stampPackId, resolveDefaultPack } = normalizeSaveOptions(opts);
+  const { packRoot, stampPackId, resolveDefaultPack, packNamedByPerson } = normalizeSaveOptions(opts);
   const subdir = frontmatter.type === 'policy' ? POLICIES_DIR : NOTES_DIR;
   const effectivePackRoot = effectiveWritePackRoot(rootDir, packRoot, resolveDefaultPack);
   const dir = path.join(effectivePackRoot, CONTENT_DIR, subdir);
@@ -466,7 +488,7 @@ export function saveNote(
 
   const filePath = path.join(dir, `${stamped.id}.md`);
   const content = serializeFrontmatter(stamped as unknown as Record<string, unknown>, body);
-  writeUnderRoot(writeBase(rootDir, effectivePackRoot), filePath, content);
+  writeUnderRoot(writeBase(rootDir, effectivePackRoot, packNamedByPerson), filePath, content);
   return filePath;
 }
 
@@ -492,7 +514,7 @@ export function loadQuiz(rootDir: string, id: string, packRoot?: string): Univer
  * Save a quiz. Same union 4th-arg contract as {@link saveNote} (spec §3).
  */
 export function saveQuiz(rootDir: string, quiz: UniversityQuiz, opts?: string | SaveOptions): string {
-  const { packRoot, stampPackId, resolveDefaultPack } = normalizeSaveOptions(opts);
+  const { packRoot, stampPackId, resolveDefaultPack, packNamedByPerson } = normalizeSaveOptions(opts);
   const effectivePackRoot = effectiveWritePackRoot(rootDir, packRoot, resolveDefaultPack);
   const dir = path.join(effectivePackRoot, CONTENT_DIR, QUIZZES_DIR);
 
@@ -503,7 +525,7 @@ export function saveQuiz(rootDir: string, quiz: UniversityQuiz, opts?: string | 
   };
 
   const filePath = path.join(dir, `${stamped.id}.yaml`);
-  writeUnderRoot(writeBase(rootDir, effectivePackRoot), filePath, yaml.dump(stamped, { lineWidth: -1, noRefs: true }));
+  writeUnderRoot(writeBase(rootDir, effectivePackRoot, packNamedByPerson), filePath, yaml.dump(stamped, { lineWidth: -1, noRefs: true }));
   return filePath;
 }
 
@@ -530,12 +552,12 @@ export function loadPath(rootDir: string, id: string, packRoot?: string): Learni
  * pack_id stamping was ever performed for paths) — kept on the legacy
  * positional `packRoot` signature to minimize blast radius.
  */
-export function savePath(rootDir: string, lp: LearningPath, packRoot?: string): string {
+export function savePath(rootDir: string, lp: LearningPath, packRoot?: string, opts: { packNamedByPerson?: boolean } = {}): string {
   const effectivePackRoot = packRoot ?? resolveDefaultPackRoot(rootDir);
   const dir = path.join(effectivePackRoot, CONTENT_DIR, PATHS_DIR);
 
   const filePath = path.join(dir, `${lp.id}.yaml`);
-  writeUnderRoot(writeBase(rootDir, effectivePackRoot), filePath, yaml.dump(lp, { lineWidth: -1, noRefs: true }));
+  writeUnderRoot(writeBase(rootDir, effectivePackRoot, opts.packNamedByPerson === true), filePath, yaml.dump(lp, { lineWidth: -1, noRefs: true }));
   return filePath;
 }
 
@@ -584,7 +606,7 @@ export function loadDiplomas(
  * write reconciliation (CLI variant lacks pack-scoping — deferred per §6.6).
  * Kept on the legacy positional `packRoot` signature.
  */
-export function saveDiploma(rootDir: string, diploma: Diploma, packRoot?: string): string {
+export function saveDiploma(rootDir: string, diploma: Diploma, packRoot?: string, opts: { packNamedByPerson?: boolean } = {}): string {
   // Diplomas remain at the project-pack `diplomas/` dir by default (they're
   // a project-level artifact), but v6.0 allows pack-scoped diplomas when a
   // packRoot is explicitly provided.
@@ -598,7 +620,7 @@ export function saveDiploma(rootDir: string, diploma: Diploma, packRoot?: string
   };
 
   const filePath = path.join(dir, `${stamped.id}.yaml`);
-  writeUnderRoot(writeBase(rootDir, effectivePackRoot), filePath, yaml.dump(stamped, { lineWidth: -1, noRefs: true }));
+  writeUnderRoot(writeBase(rootDir, effectivePackRoot, opts.packNamedByPerson === true), filePath, yaml.dump(stamped, { lineWidth: -1, noRefs: true }));
   return filePath;
 }
 

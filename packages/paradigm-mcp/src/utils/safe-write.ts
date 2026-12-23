@@ -274,18 +274,93 @@ export function safeAppendAt(rootDir: string, absFile: string, text: string, opt
   return safeAppend(rootDir, rel, text, opts);
 }
 
+/** What every refusal says when a home turns out to be inside a project (the writer here, #session-state's brief index, the hooks). */
+export const NO_HOME_OUTSIDE_PROJECT = 'there is no machine home outside the project (no home directory, or a learning home configured inside the project)';
+
+/** `dir` by real path: the real path of its deepest folder that exists, with what does not exist yet below it. */
+function realOrDeepest(dir: string): string {
+  let at = path.resolve(dir);
+  const rest: string[] = [];
+  for (;;) {
+    const r = real(at);
+    if (r) return path.join(r, ...rest);
+    const up = path.dirname(at);
+    if (up === at) return path.resolve(dir);
+    rest.unshift(path.basename(at));
+    at = up;
+  }
+}
+
+function userHomeReal(): string | null {
+  try {
+    const h = os.homedir();
+    return h && path.isAbsolute(h) ? realOrDeepest(h) : null;
+  } catch {
+    return null;
+  }
+}
+
+/** A folder that is a project's: it holds a `.git` (a folder, or a worktree's file) or a `.paradigm/config.yaml`. */
+function holdsProject(dir: string): boolean {
+  try { fs.lstatSync(path.join(dir, '.git')); return true; } catch { /* no .git */ }
+  try { return fs.lstatSync(path.join(dir, '.paradigm', 'config.yaml')).isFile(); } catch { return false; }
+}
+
+/**
+ * The project a home folder lies in, or null when it lies in none. THE one
+ * judgment of "this home is inside a project" (fifth security check, I), made
+ * by the three places that need it: `paradigmHomes` here (a rootless write),
+ * `machineHomeOrNull` in #session-state (the state that judges agents) and
+ * `assertHomePlacement` in #learning-stores (user and machine data). The
+ * hooks make the same test in shell (`_pm_home_in_project`, paradigm-resolve.sh).
+ *
+ *   - With `root`: `home` is inside that root, as written or by real path.
+ *   - A home from `$PARADIGM_LEARNING_HOME` (it, or a folder below it): the
+ *     learning home's REAL path, or an ancestor of it BELOW the user's home
+ *     (all the way up when it is not under the user's home), holds a `.git`
+ *     or a `.paradigm/config.yaml`. A learning home is set once in a shell
+ *     profile and then holds every project's state; pointed into a
+ *     repository, that state would be the repository's to ship and to write.
+ *
+ * The default homes (`~/.paradigm`, the OS state folder) are never walked:
+ * a person may keep `~/.paradigm` in git. The user's home folder itself is
+ * never the project (dotfiles in git do not make every folder a project).
+ */
+export function homeInsideProject(home: string, root?: string, learningHome?: string): string | null {
+  const abs = path.resolve(home);
+  if (root) {
+    const r = path.resolve(root);
+    if (isInside(abs, r) || isInside(realOrDeepest(abs), realOrDeepest(r))) return r;
+  }
+  // `learningHome`: a caller that was handed the learning home (PathForOptions) passes it; else the environment's.
+  const override = learningHome ?? process.env.PARADIGM_LEARNING_HOME;
+  if (!override || !path.isAbsolute(override)) return null;
+  const learning = path.resolve(override);
+  const learningReal = realOrDeepest(learning);
+  if (!isInside(abs, learning) && !isInside(realOrDeepest(abs), learningReal)) return null;
+  const stop = userHomeReal();
+  const underUserHome = stop !== null && learningReal !== stop && isInside(learningReal, stop);
+  for (let at = learningReal; ; at = path.dirname(at)) {
+    if (underUserHome && at === stop) return null;
+    if (holdsProject(at)) return at;
+    if (path.dirname(at) === at) return null;
+  }
+}
+
 /**
  * The person's own Paradigm home folders, the only places a write may go with
  * no `root` given: `$PARADIGM_LEARNING_HOME` (when absolute), `~/.paradigm`,
  * and the OS state folder the machine home lives in (macOS
  * `~/Library/Application Support/paradigm/state`, Linux `$XDG_STATE_HOME/
  * paradigm` or `~/.local/state/paradigm`, Windows `%LOCALAPPDATA%\paradigm\
- * state`). Read at call time, so a changed HOME is honoured.
+ * state`). Read at call time, so a changed HOME is honoured. A learning home
+ * that lies inside a project (homeInsideProject) is NOT a home: a rootless
+ * write there is refused.
  */
 export function paradigmHomes(): string[] {
   const out: string[] = [...HOMES_AT_START];
   const env = process.env;
-  if (env.PARADIGM_LEARNING_HOME && path.isAbsolute(env.PARADIGM_LEARNING_HOME)) out.push(path.resolve(env.PARADIGM_LEARNING_HOME));
+  if (env.PARADIGM_LEARNING_HOME && path.isAbsolute(env.PARADIGM_LEARNING_HOME) && !homeInsideProject(env.PARADIGM_LEARNING_HOME)) out.push(path.resolve(env.PARADIGM_LEARNING_HOME));
   let home = '';
   try { home = os.homedir(); } catch { /* no home: only the override applies */ }
   if (home && path.isAbsolute(home)) {
@@ -345,6 +420,8 @@ function baseOrNull(absFile: string, rootDir?: string): string | null {
 }
 
 function noBase(absFile: string): UnsafePathError {
+  // Under a learning home that is inside a project: said as what it is, in the words the other two judges use.
+  if (homeInsideProject(absFile)) return new UnsafePathError(`${path.basename(absFile)}: ${NO_HOME_OUTSIDE_PROJECT}: nothing was written`);
   return new UnsafePathError(`${path.basename(absFile)}: no root was given and the path is outside the Paradigm home (pass { root }): nothing was written`);
 }
 
@@ -467,17 +544,28 @@ export function safeRemoveDir(absDir: string, opts: { root?: string; emptyOnly?:
   if (opts.emptyOnly) {
     try { fs.rmdirSync(abs); return true; } catch { return false; }
   }
-  const walk = (dir: string): void => {
-    for (const d of fs.readdirSync(dir, { withFileTypes: true })) {
-      const p = path.join(dir, d.name);
-      // Dirent types are the entry's own (lstat): a link is unlinked, whatever it points at.
-      if (d.isDirectory() && !d.isSymbolicLink()) walk(p);
+  // L2 (fifth check). Each folder is looked at (lstat, never followed) immediately before it is listed, and
+  // must still be the folder that was seen when it was chosen (same device and inode); each child is looked
+  // at immediately before it is entered or unlinked, and only a real directory at that moment is entered.
+  // A link is unlinked itself, whatever it points at.
+  // The window that remains: Node has no openat/unlinkat, so every call names a path, and a process that
+  // can write in this tree could swap a folder for a link between the lstat and the call that follows it
+  // (microseconds, per entry). The base and every segment above `abs` were checked before the walk; a swap
+  // below it would have to win that race to make one unlink or rmdir land in another folder, where rmdir
+  // removes only an empty folder and unlink only a name the attacker's own tree also holds.
+  const walk = (dir: string, seen: fs.Stats): void => {
+    const now = fs.lstatSync(dir);
+    if (!now.isDirectory() || now.dev !== seen.dev || now.ino !== seen.ino) throw new UnsafePathError(`${path.basename(dir)} changed while it was being removed: stopped`);
+    for (const name of fs.readdirSync(dir)) {
+      const p = path.join(dir, name);
+      const child = fs.lstatSync(p);
+      if (child.isDirectory()) walk(p, child);
       else fs.unlinkSync(p);
     }
     fs.rmdirSync(dir);
   };
   try {
-    walk(abs);
+    walk(abs, st);
     return true;
   } catch {
     return false;

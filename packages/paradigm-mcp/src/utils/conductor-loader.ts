@@ -19,6 +19,9 @@ import * as os from 'os';
 import { execFileSync } from 'child_process';
 import { removeStateFile, safeMkdirAt, writeStateFile } from './safe-write.js';
 
+// ~/.conductor is the Conductor app's folder in the person's home, outside every Paradigm home: each write below
+// names it as the root (taken by its real path, so a ~/.conductor that is itself a link works and a link below it
+// is refused). A write with no root is refused there (fifth check, B).
 const CONDUCTOR_DIR = path.join(os.homedir(), '.conductor');
 const SESSIONS_DIR = path.join(CONDUCTOR_DIR, 'sessions');
 
@@ -49,7 +52,7 @@ export interface ConductorSession {
 
 function ensureSessionsDir(): void {
   if (!fs.existsSync(SESSIONS_DIR)) {
-    safeMkdirAt(SESSIONS_DIR);
+    safeMkdirAt(SESSIONS_DIR, { root: CONDUCTOR_DIR });
   }
 }
 
@@ -70,22 +73,19 @@ export function registerConductorSession(session: Omit<ConductorSession, 'regist
   };
 
   const filePath = path.join(SESSIONS_DIR, `${session.pid}.json`);
-  writeStateFile(filePath, JSON.stringify(entry, null, 2));
+  writeStateFile(filePath, JSON.stringify(entry, null, 2), { root: CONDUCTOR_DIR });
 
   return entry;
 }
 
 /**
  * Unregister a Claude Code session from Conductor.
- * Removes the JSON file from ~/.conductor/sessions/{pid}.json.
+ * Removes the JSON file from ~/.conductor/sessions/{pid}.json; true when it was removed.
  */
 export function unregisterConductorSession(pid: number): boolean {
   const filePath = path.join(SESSIONS_DIR, `${pid}.json`);
-  if (fs.existsSync(filePath)) {
-    removeStateFile(filePath);
-    return true;
-  }
-  return false;
+  // True only when a file was removed: a refused path (a link) and a file that is not there are both false.
+  return removeStateFile(filePath, { root: CONDUCTOR_DIR });
 }
 
 /**

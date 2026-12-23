@@ -4,7 +4,7 @@
  * its whitespace. The CLI pretty-prints (`"id": "value"`); the hook used to
  * grep only the compact form, so every configured severity was ignored.
  */
-import { describe, it, expect, afterEach } from 'vitest';
+import { vi, describe, it, expect, afterEach } from 'vitest';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
@@ -12,6 +12,11 @@ import { spawnSync } from 'child_process';
 import { SH, SHELL_TEST_TIMEOUT, SYS_PATH, WIN, baseEnv, learnPathStubLines, pathValue, recordStateDir, shellPath, tempDir, childHome, childSessionFile, childState, stubStateDir } from '../src/test-shell-utils.js';
 import { legacySessionName } from '../../paradigm-mcp/src/utils/session-state.js';
 import { briefHookLine } from '../../paradigm-mcp/src/utils/brief-index.js';
+
+// Every test here starts several processes (shells, git, node). Under the whole suite's load single tests,
+// a different one each run, passed the 5 s default while passing alone: the file takes the limit the other
+// multi-process hook tests have.
+vi.setConfig({ testTimeout: SHELL_TEST_TIMEOUT });
 
 const COMMON_SH = path.resolve(__dirname, '..', 'src', 'commands', 'hooks', 'scripts', 'paradigm-common.sh');
 const dirs: string[] = [];
@@ -607,7 +612,7 @@ exit 0
     expect(cli.calls()[0]).toContain('--file=-x.ts ');
   });
 
-  it('without jq: NotebookEdit path, agent fields and the session are still read', () => {
+  it('without jq: NotebookEdit path, agent fields and the session are still read', { timeout: SHELL_TEST_TIMEOUT }, () => {
     const root = orchProject('none');
     const cli = sliceBin();
     const r = spawnSync(SH, [shellPath(path.join(SCRIPTS, 'claude-code-team-gate.sh'))], {
@@ -655,7 +660,7 @@ exit 0
   };
   const marker = (root: string, name: string): string => sess(root, name);
 
-  it('bash channel: a source file a command wrote gets one push, after the fact, as PostToolUse; later calls start no process', () => {
+  it('bash channel: a source file a command wrote gets one push, after the fact, as PostToolUse; later calls start no process', { timeout: SHELL_TEST_TIMEOUT }, () => {
     const root = gitProject('none');
     const cli = sliceBin();
     const sid = { session_id: 'sh-1' };
@@ -864,7 +869,7 @@ exit 0
     expect(cli.calls()).toHaveLength(3);
   });
 
-  it('bash channel: kill switches, an unusable CLI, a project in a subfolder of its repository, spaced JSON without jq', () => {
+  it('bash channel: kill switches, an unusable CLI, a project in a subfolder of its repository, spaced JSON without jq', { timeout: SHELL_TEST_TIMEOUT }, () => {
     const cli = sliceBin();
     const off = gitProject('none');
     const so = { session_id: 'off' };
@@ -1525,7 +1530,7 @@ exit 0
     expect(fs.readFileSync(sess(root, 's3.touched'), 'utf8')).toBe('README.md\n');
   });
 
-  it('a second block under stop_hook_active becomes advisory, and stays advisory next turn', () => {
+  it('a second block under stop_hook_active becomes advisory, and stays advisory next turn', { timeout: SHELL_TEST_TIMEOUT }, () => {
     const { root, bin } = repo();
     fs.writeFileSync(path.join(root, 'README.md'), 'b\n');
     ledger(root, 's4', ['README.md']);

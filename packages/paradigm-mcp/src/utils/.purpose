@@ -169,6 +169,10 @@ components:
       - integrity-checker.ts
     tags: [live-index, freshness, integrity]
   symphony-loader:
+    checks:
+      - "cd packages/paradigm-mcp && npx vitest run src/utils/symphony-ids-5.test.ts src/utils/safe-id.test.ts"
+    traps:
+      - "An agent id, a thread id and a file request id come from a caller, a stored record or a network frame, and become path segments under ~/.paradigm/score. getAgentDir, threadPath and fileRequestPath validate first (#safe-id: one safe name; an agent id up to three with / between) and throw UnsafeIdError; the readers answer null or an empty list. Never build one of these paths with path.join directly."
     description: 'The Score: file-based agent messaging — agent identity, JSONL parts, threads, file pipeline, trust config. ensureMailDirs renamed to ensureScoreDirs (deprecated alias retained). Ring 1 content filtering seam: isRing1Content, recordRing1Interception (audit trail), readOutboxRaw (unfiltered, relay-internal), readOutbox (filtered). SymphonyMessage.contentType field added. approveFileRequest checks containment with isInsideDir: the path relation on the resolved path, then on real paths, so a sibling folder or an outward symlink is refused (8.3.0).'
     type: loader
     anchors:
@@ -565,6 +569,8 @@ components:
       - portal
     file: packages/paradigm-mcp/src/utils/yaml-validator.ts
   write-and-confirm:
+    traps:
+      - "The install key is ~/.paradigm/install-key (a Paradigm home, so the rootless write is accepted), placed exclusively so two processes starting at once agree. The old ~/.paradigm-install-key is read once to carry the key over and is never written or removed. A refused or failed write is logged, not swallowed: rootless-homes-5.test.ts computes hashHint in two processes."
     description: v5.38.0 atomic-write + read-back verify wrapper for mutation handlers. Writes to .tmp sibling then renames; re-reads the file; runs verify callback; throws WriteVerificationError on failure. Returns WriteEnvelope with truncated HMAC (first 12 hex chars of HMAC-SHA256 keyed with per-install secret) and byte count. Applied to portal_add_gate, portal_add_route, purpose_add_component, purpose_link, purpose_remove. Logs redacted — no gate names or file paths in error surfaces.
     type: utility
     tags:
@@ -704,6 +710,7 @@ components:
     file: packages/paradigm-mcp/src/utils/protocol-loader.ts
     traps:
       - 'reindex must not write a .protocol file: it used to dump the whole file back, with no backup, whenever the stored status differed, which reformatted hand-written files and dropped their comments. protocol-reindex.test.ts holds the file byte-identical.'
+      - "A protocol id names a file (<slug>.protocol). loadProtocol answers null for an id whose slug is not one safe name (#safe-id) and does not fall back to a scan for it: a stored protocol whose own id is a path must not become the path updateProtocol writes."
     checks:
       - 'cd packages/paradigm-mcp && npx vitest run src/utils/protocol-reindex.test.ts'
   global-store:
@@ -815,6 +822,9 @@ components:
       - "A link is refused even when it points inside the root: the rule is no link at any segment, not only no escape. Loosening it to a realpath test brings back writes into folders the caller did not name."
       - "The temp file is created with flag wx under a random name in the target's own folder. A fixed name such as <file>.<pid>.tmp can be planted as a link and written through."
       - "listRegularFiles reads Dirent types (lstat semantics): a link is never listed and never entered. Deleting is limited to what it lists."
+      - "homeInsideProject is THE one judgment of a home that lies inside a project (fifth check, I). paradigmHomes (a rootless write), machineHomeOrNull in session-state.ts and assertHomePlacement in learning-stores.ts all call it; the hooks' _pm_home_in_project is its shell form. A $PARADIGM_LEARNING_HOME whose real path, or an ancestor below the user's home, holds a .git or a .paradigm/config.yaml is not a home. The default homes are never walked (a person may keep ~/.paradigm in git) and the user's home folder itself is never the project."
+      - "A file Paradigm keeps outside every Paradigm home and outside a project names its own folder as `root`: ~/.conductor for Conductor's session files, HOME/staged-project for the staged Gnomon trail (breadcrumbBase). A rootless write there is refused, and a caller that swallows the refusal silently stops working: the install key was regenerated per process that way. Test a new home-side writer in a second process."
+      - "safeRemoveDir lstats each folder immediately before listing it and each child immediately before entering or unlinking it, and stops when a folder's device or inode is no longer the one it chose (L2). Do not go back to Dirent types from one listing. Node has no openat: the window between a look and the call after it remains, and the comment says so."
     checks:
       - cd packages/paradigm-mcp && npx vitest run src/utils/raw-write-lint.test.ts src/utils/raw-write-9.test.ts
       - cd packages/paradigm && npx vitest run tests/raw-write-9.test.ts tests/hooks-shell-write-lint.test.ts
@@ -823,6 +833,7 @@ components:
       - cd packages/paradigm && npx vitest run src/commands/migrate/migrate-links.test.ts
       - cd packages/sentinel && npx vitest run src/storage-links.test.ts
       - cd packages/paradigm && npx vitest run src/commands/migrate/state-safety.test.ts src/commands/migrate/v9-steps.test.ts
+      - "cd packages/paradigm-mcp && npx vitest run src/utils/home-in-project-5.test.ts src/utils/rootless-homes-5.test.ts src/utils/safe-remove-dir-5.test.ts"
   brief-start:
     description: "A subagent's start brief (9.0). buildStartBrief reads a PreToolUse Agent hook payload and, when the launching prompt names files or #components the compiled index knows, prepares a harness-marked block (up to 3 files' stored briefs inside 2,400 characters, and for a paradigm:* agent the checklist and the RECEIPT form) and stashes it under a fresh run id in the session's machine-home folder. It returns NO hook output: no permission decision and no changed input. The SubagentStart hook binds the run to the starting agent and delivers the block once as additionalContext. A prompt that names nothing known, or a launch with no agent type, prepares nothing."
     type: utility
@@ -914,6 +925,17 @@ components:
       - 'A declared value with a space in it is treated as a command, not a path, and a path that leaves the root is skipped, not opened.'
     checks:
       - 'cd packages/paradigm && npx vitest run src/commands/doctor.test.ts'
+  safe-id:
+    description: "The one test for an id that becomes a path segment (fifth security check, F): SAFE_ID is ^[A-Za-z0-9_-]{1,80}$. isSafeId answers for a reader that then reads nothing; safeId throws UnsafeIdError, a plain message that does not echo the id; isSafeIdPath and safeIdPath take an id of several safe names with / between them (a Symphony agent id). Used by symphony-loader.ts (agent, thread and file request ids), tools/symphony.ts, protocol-loader.ts and tools/pipeline.ts."
+    type: utility
+    path: safe-id.ts
+    tags: [security, ids, filesystem]
+    traps:
+      - "An id from a caller (a tool argument, a CLI argument, an HTTP route), from a file (a record's own id field) or from a network frame is data. Before it is joined into a path it goes through safeId or isSafeId: one name, no dot, no slash. Do not write a second validator beside this one."
+      - "Still joined as they come, under a project root where the writer refuses a path that leaves the root (found in the fifth check, not changed): habit, persona, scenario, task, decision, lore entry, chain, handoff and orchestration ids, and agent ids in agent-loader, agent-state, notebook-loader, journal-loader and syllabus-loader. A read through one of them is not confined."
+    checks:
+      - "cd packages/paradigm-mcp && npx vitest run src/utils/safe-id.test.ts src/utils/symphony-ids-5.test.ts"
+
   safe-git:
     description: 'git calls that never go through a shell. runGit(rootDir, args) is execFileSync(''git'', [''--literal-pathspecs'', ...argv], shell false), so a path like :(glob)** or *.ts names only that literal file. gitDiffSinceCommit(rootDir, fromCommit, filePath) runs git diff --no-ext-diff --no-textconv <sha>..HEAD --unified=0 -- <path> and returns null when fromCommit fails COMMIT_SHA_RE (^[0-9a-f]{7,64}$; warns via the Paradigm logger) or git fails. gitRenameLog(rootDir, filePath) runs git log --follow --diff-filter=R --name-status -- <path>. Used by #aspect-graph, #aspect-fingerprint and the CLI `paradigm drift` command, whose paths and commit ids are repo content.'
     type: utility
@@ -926,6 +948,8 @@ components:
       - "The hooks have the same rule as a shell function named git in scripts/paradigm-resolve.sh. A hook script that calls git before sourcing that file is not covered."
       - "No file of the CLI or the MCP server starts git itself (fourth check, N5): gitRead / gitReadBuffer / gitSpawnRead for a read, gitWrite for `rm --cached` of generated state, and the commit helper in the CLI's migrate/git.ts. git-spawn-lint.test.ts fails on execSync, execFileSync, spawnSync, spawn or exec with git anywhere else."
       - "`rev-parse --git-path hooks` is answered without the core.hooksPath override (readArgv sees the two words): with it the answer is /dev/null and hooks install would write there."
+      - "git-spawn-lint.test.ts reads every package the CLI and the MCP server load (SCANNED in raw-write-lint.test.ts), not the two alone. A package that cannot import this file inlines the flags in one exported constant and spreads it first in every git argv (purpose-core GIT_READ_FLAGS); the test holds the copy equal to GIT_READ_CONFIG."
+      - "simple-git starts git itself, so gitReadArgs never reaches it. It is imported only by a package's safe-simple-git.ts (paradigm/src/platform-server, sentinel/src/server), which passes core.fsmonitor=false and core.hooksPath=/dev/null through its `config` option; simple-git 4 needs unsafe.allowUnsafeFsMonitor and allowUnsafeHooksPath to accept those two keys, set there and nowhere else. A write a person asks for (stage, commit, push) uses safeSimpleGitWrite, which keeps their hooks."
     checks:
       - cd packages/paradigm-mcp && npx vitest run src/utils/safe-git.test.ts
       - cd packages/paradigm-mcp && npx vitest run src/utils/git-spawn-lint.test.ts

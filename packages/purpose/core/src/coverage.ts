@@ -229,6 +229,16 @@ export function resolvePurposeCoverage(rootDir: string, dir: string): PurposeCov
 }
 
 /**
+ * The argv prefix of a read-only git call: no pager, and no program the
+ * repository's own `.git/config` could name (`core.fsmonitor`, a hooks
+ * folder). purpose-core has no dependency, so the list is inlined here; the
+ * source of truth is `gitReadArgs` / `GIT_READ_CONFIG` in
+ * packages/paradigm-mcp/src/utils/safe-git.ts, and
+ * paradigm-mcp/src/utils/git-spawn-lint.test.ts holds the two equal.
+ */
+export const GIT_READ_FLAGS: readonly string[] = ['--no-pager', '-c', 'core.fsmonitor=false', '-c', 'core.hooksPath=/dev/null'];
+
+/**
  * Of `absPaths`, return the ones git ignores (per .gitignore, .git/info/exclude
  * and the global excludes file), using `git check-ignore`. Outside a git work
  * tree, or when git is unavailable, returns null so callers can fall back.
@@ -236,8 +246,9 @@ export function resolvePurposeCoverage(rootDir: string, dir: string): PurposeCov
 export function filterGitIgnored(rootDir: string, absPaths: readonly string[]): Set<string> | null {
   if (absPaths.length === 0) return new Set();
   const absRoot = path.resolve(rootDir);
-  const res = spawnSync('git', ['check-ignore', '--stdin', '-z'], {
+  const res = spawnSync('git', [...GIT_READ_FLAGS, 'check-ignore', '--stdin', '-z'], {
     cwd: absRoot,
+    env: { ...process.env, GIT_OPTIONAL_LOCKS: '0', GIT_PAGER: 'cat' },
     input: absPaths.join('\0') + '\0',
     encoding: 'utf8',
     maxBuffer: 64 * 1024 * 1024,

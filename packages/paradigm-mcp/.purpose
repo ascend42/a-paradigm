@@ -169,6 +169,8 @@ components:
       - mcp
       - visualization
   ConductorTools:
+    traps:
+      - "conductor-loader.ts writes under ~/.conductor, which is outside every Paradigm home: every write, mkdir and delete passes { root: CONDUCTOR_DIR }. unregisterConductorSession returns what removeStateFile returned (false for a linked or missing file), not whether the path existed."
     description: Conductor session management — auto-registers on MCP startup, manual register/unregister/list tools, process exit cleanup
     type: tool
     anchors:

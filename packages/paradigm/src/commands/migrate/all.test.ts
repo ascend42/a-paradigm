@@ -5,7 +5,7 @@
  * projects. `git` on PATH is a logging wrapper, so "never pushes" is asserted
  * on what was actually run.
  */
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { vi, afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { execFileSync } from 'child_process';
 import { createHash } from 'crypto';
 import * as fs from 'fs';
@@ -14,6 +14,13 @@ import * as path from 'path';
 import type { MigrationStep } from './types.js';
 import { CLI_VERSION, loadMigrationState } from './detector.js';
 import { discoverProjects, homeInventory, migrateAll } from './all.js';
+// timed out at 5 s when the whole suite runs at once (passes alone): the multi-process hook tests' limit
+import { SHELL_TEST_TIMEOUT } from '../../test-shell-utils.js';
+
+// Every test here starts several processes (shells, git, node). Under the whole suite's load single tests,
+// a different one each run, passed the 5 s default while passing alone: the file takes the limit the other
+// multi-process hook tests have.
+vi.setConfig({ testTimeout: SHELL_TEST_TIMEOUT });
 
 const WIN = process.platform === 'win32';
 let base: string;
@@ -122,7 +129,7 @@ const run = (over: Parameters<typeof migrateAll>[0] = {}) =>
   migrateAll({ homeDir: home, tempDirs: [path.join(base, 'tmp')], registry: fakeRegistry(), ...over });
 
 describe('discovery', () => {
-  it('reads the recorded projects, de-duplicated by real path, and skips missing, temp, node_modules, the home and worktrees', () => {
+  it('reads the recorded projects, de-duplicated by real path, and skips missing, temp, node_modules, the home and worktrees', { timeout: SHELL_TEST_TIMEOUT }, () => {
     const alpha = project('alpha');
     const beta = project('beta');
     record(alpha); // recorded twice

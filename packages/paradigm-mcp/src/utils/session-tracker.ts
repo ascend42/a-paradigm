@@ -209,7 +209,8 @@ export class SessionTracker {
     const writeJson = (p: string, data: PersistedSession): void => {
       try {
         // In the repository or the user home: never through a symbolic link (#safe-write, N2).
-        writeStateFile(p, JSON.stringify(data, null, 2), { root: rootDir });
+        // The base is the folder the trail lives under: the repository, or HOME/staged-project in the staged mode.
+        writeStateFile(p, JSON.stringify(data, null, 2), { root: breadcrumbBase(rootDir) });
       } catch { /* best-effort */ }
     };
     try {
@@ -299,7 +300,7 @@ export class SessionTracker {
     try {
       const filePath = path.join(breadcrumbBase(this.rootDir), BREADCRUMBS_FILE);
       // A clone can ship this file, or .paradigm itself, as a symbolic link: refused, nothing written (#safe-write, N2).
-      writeStateFile(filePath, jsonData, { root: this.rootDir });
+      writeStateFile(filePath, jsonData, { root: breadcrumbBase(this.rootDir) });
     } catch (err) {
       log.component('#session-tracker').error('persistBreadcrumbs: local write failed', { error: (err as Error).message });
     }

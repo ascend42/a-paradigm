@@ -84,7 +84,7 @@ import { log } from './mcp-logger.js';
 import { atomicWrite, isInside, linkOnPath, listRegularFiles, safeMkdir, safeRemoveFile, safeRemoveLink } from './safe-write.js';
 import { ensurePrivateDir, machineBriefDir, machineHomeOrNull, physicalRoot } from './session-state.js';
 import type { PathForOptions } from './learning-stores.js';
-import { safeRemoveDir } from './safe-write.js';
+import { NO_HOME_OUTSIDE_PROJECT, safeRemoveDir } from './safe-write.js';
 
 /** Where the index was before 9.0's second review, root-relative. Never read; removeLegacyBriefDir removes it. */
 export const LEGACY_BRIEF_INDEX_DIR = '.paradigm/.brief';
@@ -208,7 +208,7 @@ export function briefIndexRefusal(rootDir: string, opts: PathForOptions = {}): s
     // not there yet: nothing of the project's can be a link
   }
   const home = machineHomeOrNull(root, opts);
-  if (!home) return 'there is no machine home outside the project (no home directory, or a learning home configured inside the project)';
+  if (!home) return NO_HOME_OUTSIDE_PROJECT;
   const dir = path.join(home, 'brief');
   for (const [p, what] of [[dir, 'the index folder'], [path.join(dir, 'f'), 'the index folder f']] as const) {
     try {

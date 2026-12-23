@@ -56,6 +56,17 @@ interface SyncOptions {
   plan?: SyncPlan;
 }
 
+/** `; left N (a symbolic link)`, the words `paradigm migrate` uses for the same targets; empty when none was left. */
+function leftNote(plan: SyncPlan): string {
+  const n = plan.refused?.length ?? 0;
+  return n > 0 ? `; left ${n} (a symbolic link)` : '';
+}
+
+/** One line per target left, `<path>: left (<reason>)`, as the plan (and `paradigm migrate`) lists them. */
+function printLeft(plan: SyncPlan): void {
+  for (const line of plan.refused ?? []) console.log(chalk.yellow(`  ${line}`));
+}
+
 export async function syncCommand(ide: string | undefined, options: SyncOptions) {
   const rootDir = process.cwd();
   const spinner = ora();
@@ -129,6 +140,10 @@ export async function syncCommand(ide: string | undefined, options: SyncOptions)
       if (result.success) {
         if (!quiet) console.log(chalk.green(`  ✓ ${result.ide}`), chalk.gray(`→ ${result.message}`));
         log.operation(`sync-${result.ide}`).success('IDE files generated', { path: result.outputPath });
+      } else if (result.left) {
+        // Left because of a link on its path: said, not failed (the plan's `refused` lines carry the reason).
+        if (!quiet) console.log(chalk.yellow(`  - ${result.ide}`), chalk.gray(`→ ${result.message}`));
+        log.operation(`sync-${result.ide}`).warn('Target left (a symbolic link)', { message: result.message });
       } else {
         if (!quiet) console.log(chalk.red(`  ✗ ${result.ide}`), chalk.gray(`→ ${result.message}`));
         log.operation(`sync-${result.ide}`).error('Sync failed', { message: result.message });
@@ -136,11 +151,15 @@ export async function syncCommand(ide: string | undefined, options: SyncOptions)
     }
 
     const successCount = results.filter(r => r.success).length;
-    if (!quiet) console.log(chalk.gray(`\n${successCount}/${results.length} IDE files generated.`));
+    const failedResults = results.filter(r => !r.success && !r.left);
+    if (!quiet) {
+      console.log(chalk.gray(`\n${successCount}/${results.length} IDE files generated${leftNote(plan)}.`));
+      printLeft(plan);
+    }
     warnAlwaysOnOverCap(rootDir, results.filter(r => r.success).map(r => r.ide), quiet);
 
-    if (successCount === results.length) {
-      tracker.success('All IDE files generated', { count: results.length });
+    if (failedResults.length === 0) {
+      tracker.success('IDE files generated', { count: successCount, left: results.length - successCount });
     } else {
       tracker.error('Some IDE syncs failed', { success: successCount, total: results.length });
     }
@@ -174,7 +193,8 @@ export async function syncCommand(ide: string | undefined, options: SyncOptions)
 
     if (!quiet) console.log('');
     // --all keeps its old exit status; a bare sync fails like a single-target sync did.
-    if (!options.all && successCount < results.length) {
+    // A target left because it is a link is not a failure (it is listed above with its reason).
+    if (!options.all && failedResults.length > 0) {
       const failed = results.filter(r => !r.success).map(r => r.message).join('; ');
       if (!quiet) process.exit(1);
       throw new Error(failed);
@@ -243,6 +263,14 @@ export async function syncCommand(ide: string | undefined, options: SyncOptions)
     }
 
     if (!quiet) console.log('');
+  } else if (result.left) {
+    // The target is, or is behind, a symbolic link: left as it is, said with the reason, exit 0.
+    if (!quiet) {
+      spinner.warn(chalk.yellow(`${result.message}${leftNote(plan)}`));
+      printLeft(plan);
+      console.log('');
+    }
+    tracker.success('Target left (a symbolic link)', { ide: finalTargetIde, message: result.message });
   } else {
     if (!quiet) spinner.fail(chalk.red(result.message));
     tracker.error('Sync failed', { ide: finalTargetIde, message: result.message });

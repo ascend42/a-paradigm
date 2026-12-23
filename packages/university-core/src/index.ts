@@ -79,11 +79,14 @@ export {
   normalizeSections,
   SECTION_STYLES,
   discoverPacks,
+  inspectNpmPackPointers,
   resolveEntryAddress,
   resolveSkillDirs,
 } from './pack-discovery.js';
 export type {
   PackLoadErrorClass,
+  NpmPackPointers,
+  IgnoredPackPointerReason,
   ResolvedEntryAddress,
   AddressContext,
 } from './pack-discovery.js';
@@ -92,6 +95,7 @@ export type {
 export {
   // pack resolution
   resolveDefaultPackRoot,
+  PackOutsideProjectError,
   loadOrFabricatePackManifest,
   discoverDisciplineSubPacks,
   packDeclaresSections,

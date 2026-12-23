@@ -2,7 +2,7 @@
  * Git integration for loading commit history
  */
 
-import { simpleGit, type SimpleGit, type LogResult } from 'simple-git';
+import { safeSimpleGit, type SimpleGit, type LogResult } from '../safe-simple-git.js';
 import * as path from 'path';
 
 export interface CommitInfo {
@@ -66,7 +66,7 @@ export async function loadGitHistory(
   projectDir: string,
   options: { limit?: number; since?: string } = {}
 ): Promise<CommitInfo[]> {
-  const git: SimpleGit = simpleGit(projectDir);
+  const git: SimpleGit = safeSimpleGit(projectDir);
 
   // Check if this is a git repository
   const isRepo = await git.checkIsRepo();
@@ -125,7 +125,7 @@ export async function getSymbolsAtCommit(
   projectDir: string,
   commitHash: string
 ): Promise<string[]> {
-  const git: SimpleGit = simpleGit(projectDir);
+  const git: SimpleGit = safeSimpleGit(projectDir);
 
   try {
     // Get all files at this commit

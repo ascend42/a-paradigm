@@ -108,6 +108,40 @@ const isUnder = (p: string, dir: string): boolean => {
 };
 
 /**
+ * Why the git hooks folder must be left alone, or null when Paradigm may
+ * write and remove hooks in it (fifth security check, G). `git rev-parse
+ * --git-path hooks` honours `core.hooksPath`, and a repository's own config
+ * (.git/config arrives with an archive or a shared folder, not with a clone)
+ * can name ANY folder there. The folder is used only when, by real path, it
+ * is:
+ *   - inside the project root (.git/hooks, or a work-tree folder such as
+ *     .githooks or .husky, which still needs --force: hooksDirInWorkTree), or
+ *   - inside the repository's real `git rev-parse --git-common-dir` (a linked
+ *     worktree: its hooks live in the main checkout's git folder).
+ * Any other folder is left and named, whoever set it: a person's own global
+ * core.hooksPath included (install the hooks there by hand, or unset it).
+ */
+export function gitHooksDirOutside(rootDir: string, hooksDir: string): string | null {
+  // the real path of the deepest folder that exists (the hooks folder may not be made yet)
+  const realDeep = (p: string): string => {
+    let at = path.resolve(p);
+    const rest: string[] = [];
+    for (;;) {
+      try { return path.join(fs.realpathSync(at), ...rest); } catch { /* not there */ }
+      const up = path.dirname(at);
+      if (up === at) return path.resolve(p);
+      rest.unshift(path.basename(at));
+      at = up;
+    }
+  };
+  const hooks = realDeep(hooksDir);
+  if (isUnder(hooks, realDeep(rootDir))) return null;
+  const common = revParse(rootDir, ['--git-common-dir']);
+  if (common && isUnder(hooks, realDeep(path.resolve(rootDir, common)))) return null;
+  return `${hooksDir} is outside the project and its git folder (core.hooksPath)`;
+}
+
+/**
  * Where `paradigm hooks install` keeps backups of hooks it replaces: inside
  * the git dir (`git rev-parse --git-path paradigm-hook-backups`), never the
  * work tree. Falls back to the hooks dir when git cannot answer (then it is

@@ -28,6 +28,7 @@ import {
 } from '../types/data-policy.js';
 import { log } from './mcp-logger.js';
 import { appendStateFile, safeMkdirAt, safeRemoveDir, safeRename, writeStateFile } from './safe-write.js';
+import { isSafeId, isSafeIdPath, safeId, safeIdPath } from './safe-id.js';
 
 // ────────────────────────────────────────────────────────
 // Types
@@ -333,8 +334,18 @@ export function ensureScoreDirs(): void {
 /** @deprecated Use ensureScoreDirs() */
 export const ensureMailDirs = ensureScoreDirs;
 
+/**
+ * A Symphony agent id is `<project>/<role>` (a human's: `human/<project>/<role>`): one to three safe names
+ * (#safe-id). It comes from a caller (a role), a file (identity.json) or a network frame (a message's sender and
+ * recipients) and becomes folders under ~/.paradigm/score/agents.
+ */
+export function isAgentId(agentId: unknown): agentId is string {
+  return isSafeIdPath(agentId, 3);
+}
+
+/** The agent's folder. Throws UnsafeIdError for an id that is not safe names: no path is built from it. */
 export function getAgentDir(agentId: string): string {
-  return path.join(AGENTS_DIR, agentId);
+  return path.join(AGENTS_DIR, ...safeIdPath(agentId, 3, 'agent').split('/'));
 }
 
 function ensureAgentDir(agentId: string): string {
@@ -432,6 +443,7 @@ export function registerAgent(
 }
 
 export function unregisterAgent(agentId: string): boolean {
+  if (!isAgentId(agentId)) return false;
   const agentDir = getAgentDir(agentId);
   if (!fs.existsSync(agentDir)) return false;
 
@@ -504,6 +516,7 @@ export function getMyIdentity(projectDir: string): AgentIdentity | null {
 }
 
 export function markAgentPollTime(agentId: string, statusBlurb?: string): void {
+  if (!isAgentId(agentId)) return;
   const identityPath = path.join(getAgentDir(agentId), 'identity.json');
   if (!fs.existsSync(identityPath)) return;
 
@@ -520,6 +533,7 @@ export function markAgentPollTime(agentId: string, statusBlurb?: string): void {
 }
 
 export function updateAgentStatus(agentId: string, statusBlurb: string): void {
+  if (!isAgentId(agentId)) return;
   const identityPath = path.join(getAgentDir(agentId), 'identity.json');
   if (!fs.existsSync(identityPath)) return;
 
@@ -600,6 +614,7 @@ function ackPath(agentId: string): string {
  * Returns { hasNew, inboxSize } without reading any message content.
  */
 export function peekInbox(agentId: string): { hasNew: boolean; inboxSize: number } {
+  if (!isAgentId(agentId)) return { hasNew: false, inboxSize: 0 };
   const filePath = inboxPath(agentId);
   if (!fs.existsSync(filePath)) return { hasNew: false, inboxSize: 0 };
 
@@ -651,6 +666,7 @@ export function appendToInbox(agentId: string, message: SymphonyMessage): void {
 }
 
 export function readInbox(agentId: string, afterAck?: string): SymphonyMessage[] {
+  if (!isAgentId(agentId)) return [];
   const messages = readJsonlFile<SymphonyMessage>(inboxPath(agentId));
 
   if (!afterAck) {
@@ -681,6 +697,7 @@ export function appendToOutbox(agentId: string, message: SymphonyMessage): void 
  * new-message slicing before inline Ring 1 filtering is applied.
  */
 export function readOutboxRaw(agentId: string): SymphonyMessage[] {
+  if (!isAgentId(agentId)) return [];
   return readJsonlFile<SymphonyMessage>(outboxPath(agentId));
 }
 
@@ -695,6 +712,7 @@ export function acknowledgeMessages(agentId: string, lastMessageId: string): voi
 }
 
 export function readAck(agentId: string): string | null {
+  if (!isAgentId(agentId)) return null;
   const filePath = ackPath(agentId);
   if (!fs.existsSync(filePath)) return null;
 
@@ -734,8 +752,9 @@ export function garbageCollect(agentId: string): number {
 // Thread Management
 // ────────────────────────────────────────────────────────
 
+/** The thread's file. Throws UnsafeIdError for an id that is not one safe name (#safe-id). */
 function threadPath(threadId: string): string {
-  return path.join(THREADS_DIR, `${threadId}.json`);
+  return path.join(THREADS_DIR, `${safeId(threadId, 'thread')}.json`);
 }
 
 export function createThread(topic: string, initiator: Participant): ThreadMeta {
@@ -760,6 +779,8 @@ export function createThread(topic: string, initiator: Participant): ThreadMeta 
 }
 
 export function loadThread(threadId: string): ThreadMeta | null {
+  // An id that is not one safe name (from a caller, a message's threadRoot) names no thread: nothing is read.
+  if (!isSafeId(threadId)) return null;
   const filePath = threadPath(threadId);
   if (!fs.existsSync(filePath)) return null;
 
@@ -881,6 +902,8 @@ export function routeMessage(message: SymphonyMessage): number {
   if (message.recipients && message.recipients.length > 0) {
     // Direct message — deliver to specified recipients
     for (const recipient of message.recipients) {
+      // A recipient id is the sender's data (a caller's, or a network frame's): one that is not an agent id is skipped.
+      if (!isAgentId(recipient?.id)) continue;
       appendToInbox(recipient.id, message);
       deliveryCount++;
     }
@@ -920,8 +943,9 @@ export function routeMessage(message: SymphonyMessage): number {
 // File Pipeline
 // ────────────────────────────────────────────────────────
 
+/** The request's file. Throws UnsafeIdError for an id that is not one safe name (#safe-id). */
 function fileRequestPath(requestId: string): string {
-  return path.join(FILE_REQUESTS_DIR, `${requestId}.json`);
+  return path.join(FILE_REQUESTS_DIR, `${safeId(requestId, 'file request')}.json`);
 }
 
 export function loadTrustConfig(): TrustConfig {
@@ -975,6 +999,8 @@ export function createFileRequest(params: {
 }
 
 export function loadFileRequest(requestId: string): FileRequestRecord | null {
+  // An id that is not one safe name names no request: nothing is read.
+  if (!isSafeId(requestId)) return null;
   const filePath = fileRequestPath(requestId);
   if (!fs.existsSync(filePath)) return null;
 
@@ -1184,6 +1210,8 @@ export function expireOldRequests(): number {
   for (const record of requests) {
     const age = Date.now() - new Date(record.createdAt).getTime();
     if (age > FILE_REQUEST_TTL_MS) {
+      // The id is the record's own field (a file's content): a record whose id is not one safe name is left as it is.
+      if (!isSafeId(record.request?.requestId)) continue;
       record.status = 'expired';
       record.resolvedAt = new Date().toISOString();
       writeStateFile(fileRequestPath(record.request.requestId), JSON.stringify(record, null, 2));

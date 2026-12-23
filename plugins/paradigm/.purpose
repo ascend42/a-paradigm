@@ -67,6 +67,8 @@ components:
       - "node packages/paradigm/scripts/generate-agents.mjs --check"
       - "cd packages/paradigm-mcp && npx vitest run src/utils/agent-definition.test.ts src/tools/orchestration-native-subagent.test.ts"
   paradigm-mcp-launch:
+    traps:
+      - "gitObjection refuses the project copy when git tracks anything at node_modules, node_modules/@a-company or the package folder (a committed link, a submodule, a file), anything inside the package folder or the folder it really is, or node_modules/.bin/paradigm-mcp. trackedAt compares by device and inode, not by name (a committed Node_Modules/ on a case-folding volume). The hooks' _pm_local_paradigm_entry has the same rule: change both together (packages/paradigm/tests/resolve-gitlink.test.ts)."
     description: |
       Starts the plugin's MCP server (.mcp.json runs `node scripts/paradigm-mcp-launch.cjs <project>`).
       The project is argv[2] if it is an existing directory, else an expanded CLAUDE_PROJECT_DIR, else

@@ -11,7 +11,7 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import { spawn, spawnSync } from 'child_process';
-import { learnPathStubLines, childHome } from '../src/test-shell-utils.js';
+import { SHELL_TEST_TIMEOUT, learnPathStubLines, childHome } from '../src/test-shell-utils.js';
 import { machineHomeByPath, pathFor } from '../../paradigm-mcp/src/utils/learning-stores.js';
 import { hookHealthChecks, summarizeHookRing, readHookRing, readStopTiming, stopSectionChecks, staleSessionHookChecks } from '../src/commands/doctor/hook-health.js';
 
@@ -92,7 +92,7 @@ describe('hook self-monitoring', () => {
 
   // @covers #hook-health-warning:round-trip seen output
   // @covers #hook-monitor:killed-hook-told-next-session
-  it('SIGTERM (a host timeout) is recorded as killed and surfaced once per session at SessionStart', async () => {
+  it('SIGTERM (a host timeout) is recorded as killed and surfaced once per session at SessionStart', { timeout: SHELL_TEST_TIMEOUT }, async () => {
     await killStopHook('SIGTERM');
     const end = lines().find((l) => l.ev === 'end');
     expect(end).toMatchObject({ hook: 'Stop', outcome: 'killed' });

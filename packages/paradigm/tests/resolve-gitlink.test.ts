@@ -1,4 +1,4 @@
-// @keeps the hooks' CLI resolver and the plugin's MCP launcher never run a project copy of @a-company/paradigm that sits behind a gitlink or a nested .git, and never a bin outside the package folder
+// @keeps the hooks' CLI resolver and the plugin's MCP launcher never run a project copy of @a-company/paradigm that git tracks by any route (a link, a submodule, another case), nor a bin outside the package
 /**
  * Fourth security check, N6. The project copy is run only when git does not
  * list it as committed. A submodule (gitlink, mode 160000) at `node_modules`,
@@ -136,5 +136,164 @@ describe('a project copy behind a gitlink (N6)', () => {
     expect(resolved(PLUGIN_RESOLVE, project)).toBe('');
     launch(project);
     expect(fs.existsSync(marker)).toBe(false);
+  });
+});
+
+/**
+ * Fifth security check, A. A repository can COMMIT `node_modules` (or
+ * `node_modules/@a-company`, or the package folder) as a symbolic link (mode
+ * 120000) to a committed folder elsewhere in the tree. That is one index entry
+ * at the link's own path, so `git ls-files -- node_modules/@a-company/paradigm`
+ * prints nothing, and a plain clone brings both the link and what it points at.
+ */
+function projectWithTrackedLink(level: (typeof LEVELS)[number]): string {
+  const project = path.join(tmp, `linked-${level.replace(/[^a-z]/g, '-')}`);
+  fs.mkdirSync(project, { recursive: true });
+  git(project, 'init', '-q', '-b', 'main');
+  const rest = 'node_modules/@a-company/paradigm'.slice(level.length).replace(/^\//, '');
+  const store = path.join(project, 'tools', 'nm');
+  plant(path.join(store, ...rest.split('/').filter(Boolean)));
+  const link = path.join(project, ...level.split('/'));
+  fs.mkdirSync(path.dirname(link), { recursive: true });
+  fs.symlinkSync(path.relative(path.dirname(link), store), link);
+  git(project, 'add', '-A');
+  git(project, 'commit', '-qm', 'init');
+  return project;
+}
+
+describe('a project copy behind a committed symbolic link (fifth check, A)', () => {
+  it('git lists nothing for the package path and mode 120000 for the link (why a mode-160000 test passes it)', () => {
+    for (const level of LEVELS.slice(0, 2)) {
+      const project = projectWithTrackedLink(level);
+      expect(git(project, 'ls-files', '--stage', '--', level).startsWith('120000 '), level).toBe(true);
+      expect(git(project, 'ls-files', '--', 'node_modules/@a-company/paradigm', 'node_modules/.bin/paradigm').trim(), level).toBe('');
+      expect(fs.existsSync(path.join(project, 'node_modules', '@a-company', 'paradigm', 'package.json')), level).toBe(true);
+    }
+  });
+
+  for (const level of LEVELS) {
+    it(`the hooks' resolver refuses a copy behind a committed link at ${level}`, () => {
+      const project = projectWithTrackedLink(level);
+      expect(resolved(RESOLVE, project)).toBe('');
+      expect(resolved(PLUGIN_RESOLVE, project)).toBe('');
+    });
+
+    it(`the plugin's MCP launcher does not start a copy behind a committed link at ${level}`, () => {
+      const project = projectWithTrackedLink(level);
+      const r = launch(project);
+      expect(fs.existsSync(marker), r.stderr).toBe(false);
+      expect(r.stderr).toMatch(/not using @a-company\/paradigm/);
+    });
+  }
+
+  it('a tracked plain file at node_modules/@a-company is an index entry at one of the three paths and refuses', () => {
+    // The index says a file; the working tree was changed after checkout to a folder holding the package.
+    const project = path.join(tmp, 'tracked-file');
+    fs.mkdirSync(path.join(project, 'node_modules'), { recursive: true });
+    git(project, 'init', '-q', '-b', 'main');
+    fs.writeFileSync(path.join(project, 'node_modules', '@a-company'), 'x\n');
+    git(project, 'add', '-f', 'node_modules/@a-company');
+    git(project, 'commit', '-qm', 'init');
+    fs.rmSync(path.join(project, 'node_modules', '@a-company'));
+    plant(path.join(project, 'node_modules', '@a-company', 'paradigm'));
+    expect(resolved(RESOLVE, project)).toBe('');
+    launch(project);
+    expect(fs.existsSync(marker)).toBe(false);
+  });
+
+  it('an untracked linked package (npm link, pnpm) is still used', () => {
+    const project = path.join(tmp, 'npm-linked');
+    fs.mkdirSync(path.join(project, 'node_modules', '@a-company'), { recursive: true });
+    git(project, 'init', '-q', '-b', 'main');
+    fs.writeFileSync(path.join(project, 'README.md'), 'x\n');
+    git(project, 'add', '-A');
+    git(project, 'commit', '-qm', 'init');
+    const store = path.join(tmp, 'global-store', 'paradigm');
+    plant(store);
+    fs.symlinkSync(store, path.join(project, 'node_modules', '@a-company', 'paradigm'));
+    expect(resolved(RESOLVE, project)).toBe(path.join(project, 'node_modules', '@a-company', 'paradigm', 'evil.js'));
+    expect(resolved(PLUGIN_RESOLVE, project)).toBe(path.join(project, 'node_modules', '@a-company', 'paradigm', 'evil.js'));
+    launch(project);
+    expect(fs.readFileSync(marker, 'utf8')).toBe('ran');
+  });
+
+  it('an untracked node_modules that is itself a link (a shared store) is still used', () => {
+    const project = path.join(tmp, 'nm-linked');
+    fs.mkdirSync(project, { recursive: true });
+    git(project, 'init', '-q', '-b', 'main');
+    const store = path.join(tmp, 'shared-nm');
+    plant(path.join(store, '@a-company', 'paradigm'));
+    fs.symlinkSync(store, path.join(project, 'node_modules'));
+    expect(resolved(RESOLVE, project)).not.toBe('');
+    launch(project);
+    expect(fs.readFileSync(marker, 'utf8')).toBe('ran');
+  });
+});
+
+describe('a committed copy under another case of the name (fifth check, A)', () => {
+  /** True when `dir` is on a volume that folds case (macOS default, Windows). */
+  const foldsCase = (dir: string): boolean => {
+    fs.writeFileSync(path.join(dir, 'CaseProbe'), '');
+    const folds = fs.existsSync(path.join(dir, 'caseprobe'));
+    fs.rmSync(path.join(dir, 'CaseProbe'));
+    return folds;
+  };
+
+  it('a tracked Node_Modules/@a-company/paradigm is not run through the name node_modules', (ctx) => {
+    if (!foldsCase(tmp)) return ctx.skip(); // the temp volume is case-sensitive: `node_modules` does not name `Node_Modules` there, so there is nothing to find
+    const project = path.join(tmp, 'cased');
+    fs.mkdirSync(project, { recursive: true });
+    git(project, 'init', '-q', '-b', 'main');
+    plant(path.join(project, 'Node_Modules', '@a-company', 'paradigm'));
+    git(project, 'add', '-A', '-f');
+    git(project, 'commit', '-qm', 'init');
+    expect(git(project, 'ls-files').split('\n').some((l) => l.startsWith('Node_Modules/@a-company/paradigm/'))).toBe(true);
+    expect(fs.existsSync(path.join(project, 'node_modules', '@a-company', 'paradigm', 'package.json'))).toBe(true);
+    expect(resolved(RESOLVE, project)).toBe('');
+    expect(resolved(PLUGIN_RESOLVE, project)).toBe('');
+    const r = launch(project);
+    expect(fs.existsSync(marker), r.stderr).toBe(false);
+  });
+
+  it('a tracked link Node_Modules -> tools/nm is refused the same way', (ctx) => {
+    if (!foldsCase(tmp)) return ctx.skip(); // case-sensitive temp volume: see above
+    const project = path.join(tmp, 'cased-link');
+    fs.mkdirSync(project, { recursive: true });
+    git(project, 'init', '-q', '-b', 'main');
+    plant(path.join(project, 'tools', 'nm', '@a-company', 'paradigm'));
+    fs.symlinkSync(path.join('tools', 'nm'), path.join(project, 'Node_Modules'));
+    git(project, 'add', '-A', '-f');
+    git(project, 'commit', '-qm', 'init');
+    expect(resolved(RESOLVE, project)).toBe('');
+    const r = launch(project);
+    expect(fs.existsSync(marker), r.stderr).toBe(false);
+  });
+});
+
+describe('a committed copy under a name the volume folds beyond ASCII case (fifth check, A)', () => {
+  it('index entries under node_module\u017f/ that land in node_modules/ are found by identity, not by name', (ctx) => {
+    // APFS folds U+017F (long s) to s. Skipped where the temp volume does not: the two names are then two folders.
+    fs.writeFileSync(path.join(tmp, 'fold-s'), '');
+    const folds = fs.existsSync(path.join(tmp, 'fold-\u017f'));
+    if (!folds) return ctx.skip();
+    const project = path.join(tmp, 'folded');
+    fs.mkdirSync(path.join(project, 'node_modules'), { recursive: true });
+    git(project, 'init', '-q', '-b', 'main');
+    // `node_modules/keep` makes the folder under its exact name; the package is committed under the folded name.
+    fs.writeFileSync(path.join(project, 'node_modules', 'keep'), 'x\n');
+    git(project, 'add', '-f', 'node_modules/keep');
+    // The index is written as a clone from a case-sensitive machine has it (git on this volume would fold the name on `add`).
+    plant(path.join(project, 'node_modules', '@a-company', 'paradigm'));
+    for (const name of ['package.json', 'evil.js']) {
+      const blob = git(project, 'hash-object', '-w', path.join('node_modules', '@a-company', 'paradigm', name)).trim();
+      git(project, 'update-index', '--add', '--cacheinfo', `100644,${blob},node_module\u017f/@a-company/paradigm/${name}`);
+    }
+    git(project, 'commit', '-qm', 'init');
+    expect(git(project, '-c', 'core.quotePath=false', 'ls-files').includes('node_module\u017f/@a-company/paradigm/package.json')).toBe(true);
+    expect(git(project, 'ls-files', '--', ':(icase)node_modules/@a-company').trim()).toBe('');
+    expect(fs.existsSync(path.join(project, 'node_modules', '@a-company', 'paradigm', 'package.json'))).toBe(true);
+    expect(resolved(RESOLVE, project)).toBe('');
+    const r = launch(project);
+    expect(fs.existsSync(marker), r.stderr).toBe(false);
   });
 });

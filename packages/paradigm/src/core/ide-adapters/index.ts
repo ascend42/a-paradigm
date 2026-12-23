@@ -304,6 +304,49 @@ function planRemove(plan: SyncPlan | undefined, rootDir: string, abs: string): s
 }
 
 /**
+ * The root-level instruction files Paradigm manages as one file each (the
+ * single-file adapters' outputs: CLAUDE.md, AGENTS.md, .windsurfrules).
+ */
+function rootInstructionFiles(): string[] {
+  const out: string[] = [];
+  for (const [, adapter] of adapters) {
+    if (!adapter.multiFile && !adapter.outputPath.includes('/')) out.push(adapter.outputPath);
+  }
+  return out;
+}
+
+/**
+ * The other root instruction file `relPath` is a link to, or null. Narrow on
+ * purpose (fifth security check, C): `relPath` is itself one of the root
+ * instruction files, it is a symbolic link whose text is a RELATIVE name with
+ * no folder in it (`CLAUDE.md` or `./CLAUDE.md`), that name is another of the
+ * root instruction files, and the file there is a regular file, not a link
+ * (one hop). Anything else (an absolute link, a link out of the root, a link
+ * to a file Paradigm does not manage, a chain) is not satisfied: it is left
+ * and named, as any linked target is. Nothing is ever written through it.
+ */
+export function satisfiedBy(rootDir: string, relPath: string): string | null {
+  const managed = rootInstructionFiles();
+  if (!managed.includes(relPath)) return null;
+  let text: string;
+  try {
+    if (!fs.lstatSync(path.join(rootDir, relPath)).isSymbolicLink()) return null;
+    text = fs.readlinkSync(path.join(rootDir, relPath));
+  } catch {
+    return null;
+  }
+  const name = text.startsWith('./') ? text.slice(2) : text;
+  if (name === '' || name === relPath || name.includes('/') || name.includes('\\') || path.isAbsolute(name)) return null;
+  if (!managed.includes(name)) return null;
+  try {
+    if (!fs.lstatSync(path.join(rootDir, name)).isFile()) return null;
+  } catch {
+    return null;
+  }
+  return name;
+}
+
+/**
  * Sync Paradigm to IDE instruction file(s)
  */
 export function syncToIDE(
@@ -336,10 +379,17 @@ export function syncToIDE(
       return syncMultiFileAdapter(rootDir, adapter, files, force, plan);
     }
     
+    // A root instruction file that is a link to another one Paradigm manages (AGENTS.md -> CLAUDE.md): that file
+    // serves for both. Nothing is written here and it is not a left file.
+    const servedBy = satisfiedBy(rootDir, adapter.outputPath);
+    if (servedBy) {
+      return { success: true, ide: ideName, outputPath, message: `${adapter.outputPath}: satisfied by ${servedBy}`, satisfiedBy: servedBy };
+    }
+
     // Single file adapter (force is accepted for compatibility: the managed region decides what is replaced)
     const written = writeManagedFile(rootDir, adapter.outputPath, adapter.generate(files), files, adapter.name, plan);
     if ('error' in written) {
-      return { success: false, ide: ideName, outputPath, message: written.error };
+      return { success: false, ide: ideName, outputPath, message: written.error, ...(written.left ? { left: true } : {}) };
     }
     return {
       success: true,
@@ -396,12 +446,13 @@ function writeManagedFile(
   files: ParadigmFiles,
   self: string,
   plan?: SyncPlan,
-): { backupNote: string } | { error: string } {
+): { backupNote: string } | { error: string; left?: true } {
   const outputPath = path.join(rootDir, relPath);
   const display = path.relative(rootDir, outputPath).split(path.sep).join('/');
   // Checked before the file is read: a linked target is neither merged from nor written to.
+  // `left`: the reason is a link on the path (a refusal), which a caller reports as left, not as a failure.
   const linked = refusal(plan, rootDir, outputPath);
-  if (linked) return { error: `Left ${display} unchanged: ${linked}` };
+  if (linked) return { error: `Left ${display} unchanged: ${linked}`, left: true };
   const existing = fs.existsSync(outputPath) ? fs.readFileSync(outputPath, 'utf8') : null;
   const merged = mergeManagedRegion(existing, generated, { alsoGenerated: () => otherGeneratedTexts(files, self) });
   if (merged.error !== undefined || merged.content === undefined) {
@@ -414,12 +465,12 @@ function writeManagedFile(
     const backupDir = path.join(rootDir, '.paradigm', 'backups');
     const backupPath = path.join(backupDir, `${path.basename(outputPath)}.${stamp}.bak`);
     const noBackup = refusal(plan, rootDir, backupPath);
-    if (noBackup) return { error: `Left ${display} unchanged: its backup could not be saved (${noBackup})` };
+    if (noBackup) return { error: `Left ${display} unchanged: its backup could not be saved (${noBackup})`, left: true };
     if (!plan?.dryRun) atomicWriteAt(rootDir, backupPath, existing);
     backupNote = ` (previous version saved to ${path.relative(rootDir, backupPath)}; move anything you wrote by hand outside the paradigm markers)`;
   }
   const why = planWrite(plan, rootDir, outputPath, merged.content);
-  if (why) return { error: `Left ${display} unchanged: ${why}` };
+  if (why) return { error: `Left ${display} unchanged: ${why}`, left: true };
   return { backupNote };
 }
 
@@ -452,6 +503,8 @@ function syncMultiFileAdapter(
   // Write each file
   const writtenFiles: string[] = [];
   const refused: string[] = [];
+  // True once a target was not written for a reason other than a link on its path (broken markers).
+  let failed = false;
   const backupNotes: string[] = [];
   for (const file of generatedFiles) {
     // Handle relative paths (e.g., ../copilot-instructions.md for Copilot)
@@ -467,6 +520,7 @@ function syncMultiFileAdapter(
       const written = writeManagedFile(rootDir, path.relative(rootDir, filePath), file.content, files, adapter.name, plan);
       if ('error' in written) {
         refused.push(written.error);
+        if (!written.left) failed = true;
         continue;
       }
       backupNotes.push(written.backupNote);
@@ -522,7 +576,7 @@ function syncMultiFileAdapter(
   
   message += backupNotes.join('');
   if (refused.length > 0) {
-    return { success: false, ide: adapter.name, outputPath: outputDir, message: `${refused.join('; ')} (${message})` };
+    return { success: false, ide: adapter.name, outputPath: outputDir, message: `${refused.join('; ')} (${message})`, ...(failed ? {} : { left: true }) };
   }
   return {
     success: true,

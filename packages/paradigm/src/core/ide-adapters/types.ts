@@ -87,6 +87,19 @@ export interface SyncResult {
   ide: string;
   outputPath: string;
   message: string;
+  /**
+   * With `success: false`: nothing failed. Every target that was not written
+   * was LEFT because it is, or is reached through, a symbolic link (the
+   * SyncPlan's `refused` lines name each with its reason). A caller reports
+   * it as left and does not fail (fifth security check, C).
+   */
+  left?: boolean;
+  /**
+   * With `success: true`: the target is a link to this other root-level
+   * instruction file Paradigm manages, so that file serves for both and
+   * nothing was written here.
+   */
+  satisfiedBy?: string;
 }
 
 /**

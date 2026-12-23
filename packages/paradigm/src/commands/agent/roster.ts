@@ -55,10 +55,12 @@ function loadRoster(): RosterFile | null {
 }
 
 function saveRoster(roster: RosterFile): void {
+  // The roster is the project's file (<cwd>/.paradigm/roster.yaml): the project root is the base of the link checks.
+  const at = { root: process.cwd() };
   const rosterPath = getRosterPath();
   const dir = path.dirname(rosterPath);
-  if (!fs.existsSync(dir)) safeMkdirAt(dir);
-  writeStateFile(rosterPath, yaml.dump(roster, { lineWidth: -1, noRefs: true, sortKeys: false }));
+  if (!fs.existsSync(dir)) safeMkdirAt(dir, at);
+  writeStateFile(rosterPath, yaml.dump(roster, { lineWidth: -1, noRefs: true, sortKeys: false }), at);
 }
 
 function getAllAgentIds(): string[] {

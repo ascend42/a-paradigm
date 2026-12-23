@@ -103,7 +103,7 @@ export function appendSessionWorkEntry(rootDir: string, entry: SessionWorkEntry)
     }
 
     const line = JSON.stringify(entry) + '\n';
-    appendStateFile(filePath, line, { root: rootDir });
+    appendStateFile(filePath, line, { root: breadcrumbBase(rootDir) });
   } catch {
     // Non-fatal — work log is advisory
   }
@@ -118,7 +118,7 @@ export function clearSessionWorkLog(rootDir: string): void {
   try {
     const filePath = path.join(breadcrumbBase(rootDir), SESSION_LOG_FILE);
     if (fs.existsSync(filePath)) {
-      writeStateFile(filePath, '', { root: rootDir });
+      writeStateFile(filePath, '', { root: breadcrumbBase(rootDir) });
     }
   } catch {
     // Non-fatal

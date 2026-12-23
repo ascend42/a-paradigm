@@ -25,12 +25,18 @@
  *   G: any roster + 3+ source files no lore → blocks (Check 7 unconditional)
  */
 
-import { describe, it, expect, beforeEach, afterEach } from 'vitest';
+import { vi, describe, it, expect, beforeEach, afterEach } from 'vitest';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import { spawnSync, type SpawnSyncReturns } from 'child_process';
 import { learnPathStubLines, childHome, childSessionFile, childState, recordStateDir } from '../src/test-shell-utils.js';
+import { SHELL_TEST_TIMEOUT } from '../src/test-shell-utils.js';
+
+// Every test here starts several processes (shells, git, node). Under the whole suite's load single tests,
+// a different one each run, passed the 5 s default while passing alone: the file takes the limit the other
+// multi-process hook tests have.
+vi.setConfig({ testTimeout: SHELL_TEST_TIMEOUT });
 
 // ---------------------------------------------------------------------------
 // Fixture helpers

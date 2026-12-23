@@ -261,9 +261,20 @@ describe('back-compat — no-packRoot path is byte-identical', () => {
       id: 'N-x', title: 'X', type: 'note', author: 't', created: '2026-05-31', updated: '2026-05-31',
       tags: [], symbols: [], difficulty: 'beginner', prerequisites: [],
     };
-    const fp = saveNote(mkTmp(), fm, 'body', packRoot);
+    // The pack is a folder outside the project: written only because the person named it (--pack).
+    const fp = saveNote(mkTmp(), fm, 'body', packRoot, { packNamedByPerson: true });
     expect(fp).toBe(path.join(packRoot, 'content', 'notes', 'N-x.md'));
     expect(fs.readFileSync(fp, 'utf8')).toContain('pack_id: ai-literacy');
+  });
+
+  it('saveNote with a packRoot outside the project that nobody named is refused: nothing is written there', () => {
+    const packRoot = makePack('content', { withPackYaml: true });
+    const fm: UniversityFrontmatter = {
+      id: 'N-refused', title: 'X', type: 'note', author: 't', created: '2026-05-31', updated: '2026-05-31',
+      tags: [], symbols: [], difficulty: 'beginner', prerequisites: [],
+    };
+    expect(() => saveNote(mkTmp(), fm, 'body', packRoot)).toThrow(/outside the project and was not named with --pack/);
+    expect(fs.existsSync(path.join(packRoot, 'content', 'notes', 'N-refused.md'))).toBe(false);
   });
 
   it('saveNote WITH a packRoot but NO pack.yaml stamps NOTHING (never the dir basename)', () => {
@@ -275,7 +286,8 @@ describe('back-compat — no-packRoot path is byte-identical', () => {
       id: 'N-x', title: 'X', type: 'note', author: 't', created: '2026-05-31', updated: '2026-05-31',
       tags: [], symbols: [], difficulty: 'beginner', prerequisites: [],
     };
-    const fp = saveNote(mkTmp(), fm, 'body', packRoot);
+    // The pack is a folder outside the project: written only because the person named it (--pack).
+    const fp = saveNote(mkTmp(), fm, 'body', packRoot, { packNamedByPerson: true });
     expect(fp).toBe(path.join(packRoot, 'content', 'notes', 'N-x.md'));
     expect(fs.readFileSync(fp, 'utf8')).not.toContain('pack_id');
   });

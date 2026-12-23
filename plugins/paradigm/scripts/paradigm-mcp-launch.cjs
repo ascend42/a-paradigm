@@ -9,8 +9,9 @@
  *
  * The server is the paradigm-mcp entry of an @a-company/paradigm package, found in the order the hooks find the
  * `paradigm` CLI (scripts/paradigm-resolve.sh), so both come from one install:
- *   1. the project's own node_modules/@a-company/paradigm (the project root only, never a parent folder, and never
- *      a copy committed to git), so a project that pins Paradigm gets its version
+ *   1. the project's own node_modules/@a-company/paradigm (the project root only, never a parent folder, never a
+ *      copy committed to git and never one behind a link, submodule or file git tracks at node_modules,
+ *      node_modules/@a-company or the package folder), so a project that pins Paradigm gets its version
  *   2. paradigm-mcp on PATH (a global install)
  *   3. npx pinned to the plugin's version (--prefer-offline), run from a folder of its own (under the OS temp
  *      dir, or the per-user cache when the temp dir is a shared sticky one like /tmp) whose {"private":true}
@@ -115,34 +116,84 @@ function gitRead(project, args) {
     cwd: project,
     stdio: ['ignore', 'pipe', 'ignore'],
     encoding: 'utf8',
+    maxBuffer: 1 << 30,
     env: { ...process.env, GIT_OPTIONAL_LOCKS: '0', GIT_PAGER: 'cat' },
   });
 }
 
 /**
- * Why the project's copy must not be used, or null. Committed to git: git lists it. A repository inside the
- * repository: a submodule (gitlink, mode 160000) at node_modules, node_modules/@a-company or the package folder is
- * one index entry, so git lists nothing for the package path while a clone made with --recurse-submodules brings
- * its content; a .git entry at any of the three folders, or the gitlink, refuses. When the project has a .git and
- * git fails (not installed, dubious ownership), it cannot be checked, so it is not used either. Outside a git
- * repo: null, quietly.
+ * The index entry that sits at, above or inside `<base>/<segs...>`, or null. Asked of the file system, not of
+ * names: an entry's path and the target's are the same place when each segment is the same file (device and inode,
+ * looked at without following a link). A volume folds case (a committed `Node_Modules/`) and more than ASCII case
+ * (APFS: `node_moduleſ`), and names cannot say what it folds.
+ */
+function trackedAt(base, segs, entries) {
+  const ids = new Map();
+  const id = (p) => {
+    let v = ids.get(p);
+    if (v === undefined) {
+      try {
+        const st = fs.lstatSync(p, { bigint: true });
+        v = `${st.dev}:${st.ino}`;
+      } catch {
+        v = '';
+      }
+      ids.set(p, v);
+    }
+    return v;
+  };
+  const same = (a, b) => a === b || (id(a) !== '' && id(a) === id(b));
+  for (const entry of entries) {
+    if (entry === '') continue;
+    const es = entry.split('/');
+    let a = base;
+    let b = base;
+    let i = 0;
+    for (; i < es.length && i < segs.length; i++) {
+      a = `${a}/${es[i]}`;
+      b = `${b}/${segs[i]}`;
+      if (!same(a, b)) break;
+    }
+    if (i === es.length || i === segs.length) return entry;
+  }
+  return null;
+}
+
+/**
+ * Why the project's copy must not be used, or null.
+ * - A repository inside the repository: a .git entry at node_modules, node_modules/@a-company or the package folder.
+ * - Anything git tracks at exactly one of those three paths, whatever its mode: a submodule (gitlink, 160000), a
+ *   committed symbolic link (120000: `node_modules -> tools/nm` with the package committed under tools/nm) or a
+ *   file. Each is ONE index entry at its own path, so git lists nothing under the package path while a clone
+ *   brings the content.
+ * - Anything git tracks inside the package folder, or inside the folder the package really is (its real path,
+ *   when that is in the project), or at node_modules/.bin/paradigm-mcp.
+ * All three by identity (trackedAt), so a committed `Node_Modules/` on a case-folding volume is found too.
+ * When the project has a .git and git fails (not installed, dubious ownership), it cannot be checked, so the copy
+ * is not used either. Outside a git repo: null, quietly. An untracked linked package (npm link, pnpm) is used.
+ * The hooks' resolver (_pm_local_paradigm_entry in paradigm-resolve.sh) has the same rule: change both together.
  */
 function gitObjection(project) {
   for (const rel of NESTED) {
     if (fs.existsSync(path.join(project, ...rel.split('/'), '.git'))) return `${rel} is a git repository of its own (a submodule)`;
   }
-  const r = gitRead(project, ['ls-files', '--', 'node_modules/@a-company/paradigm', `node_modules/.bin/${BIN}`]);
-  if (r.status === 0) {
-    if ((r.stdout || '').trim() !== '') return 'it is committed to git';
-    const staged = gitRead(project, ['ls-files', '--stage', '--', ...NESTED]);
-    if (staged.status !== 0) return 'git could not say whether it is a submodule';
-    for (const line of (staged.stdout || '').split('\n')) {
-      const m = /^160000 [0-9a-f]+ \d\t(.+)$/.exec(line);
-      if (m && NESTED.includes(m[1])) return `${m[1]} is a submodule`;
+  const r = gitRead(project, ['ls-files', '-z']);
+  if (r.status !== 0) return fs.existsSync(path.join(project, '.git')) ? 'git could not say whether it is committed' : null;
+  const entries = (r.stdout || '').split('\0');
+  const pkgSegs = ['node_modules', ...PKG.split('/')];
+  const hit = trackedAt(project, pkgSegs, entries) || trackedAt(project, ['node_modules', '.bin', BIN], entries);
+  if (hit) return NESTED.includes(hit) ? `git tracks ${hit} (a link, a submodule or a file where the folder is)` : 'it is committed to git';
+  try {
+    const realProject = fs.realpathSync(project);
+    const realPkg = fs.realpathSync(path.join(project, ...pkgSegs));
+    if (inside(realPkg, realProject)) {
+      const real = trackedAt(realProject, path.relative(realProject, realPkg).split(path.sep), entries);
+      if (real) return 'it is committed to git';
     }
-    return null;
+  } catch {
+    return 'its real path could not be read';
   }
-  return fs.existsSync(path.join(project, '.git')) ? 'git could not say whether it is committed' : null;
+  return null;
 }
 
 function fromProject(project) {

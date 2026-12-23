@@ -71,7 +71,7 @@
 import * as fs from 'fs';
 import * as path from 'path';
 import { machineHomeByPath, safeHomeDir, type PathForOptions } from './learning-stores.js';
-import { atomicWrite, isInside } from './safe-write.js';
+import { atomicWrite, homeInsideProject } from './safe-write.js';
 import { safeMkdirAt, safeRemoveDir, writeStateFile } from './safe-write.js';
 
 const ID = /^[A-Za-z0-9_-]{1,80}$/;
@@ -164,7 +164,9 @@ export function machineHomeOrNull(rootDir: string, opts: PathForOptions = {}): s
     const root = path.resolve(rootDir);
     const home = machineHomeByPath(root, opts);
     if (!path.isAbsolute(home)) return null;
-    if (isInside(home, root) || isInside(home.split(path.sep).join('/'), physicalRoot(root))) return null;
+    // One judgment, shared with the writer and the learning stores (#safe-write homeInsideProject): inside this
+    // root as written or by real path, or under a learning home that lies inside any project.
+    if (homeInsideProject(home, root, opts.learningHome)) return null;
     return home;
   } catch {
     return null;

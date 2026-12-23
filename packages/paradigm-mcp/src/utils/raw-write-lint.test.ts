@@ -31,6 +31,7 @@ import { describe, expect, it } from 'vitest';
 import * as fs from 'fs';
 import * as path from 'path';
 import allowlist from './raw-write-allowlist.json' with { type: 'json' };
+import { SCANNED } from './test-scanned-packages.js';
 
 const PACKAGES = path.resolve(__dirname, '..', '..', '..');
 const SYNC = /(?<![\w$])(?:writeFileSync|appendFileSync|mkdirSync|renameSync|rmSync|rmdirSync|unlinkSync|copyFileSync|cpSync|createWriteStream|symlinkSync|linkSync|truncateSync|chmodSync|lchmodSync|utimesSync|lutimesSync)\(/g;
@@ -61,17 +62,7 @@ const CLASSES = new Set(['home', 'person-command', 'test-helper', 'guarded-write
  * 'the list matches the imports' below fails when a new @a-company import
  * appears that is not scanned.
  */
-export const SCANNED: Record<string, string> = {
-  '@a-company/paradigm': 'paradigm/src',
-  '@a-company/paradigm-mcp': 'paradigm-mcp/src',
-  '@a-company/sentinel': 'sentinel/src',
-  '@a-company/university-core': 'university-core/src',
-  '@a-company/purpose-core': 'purpose/core/src',
-  '@a-company/premise-core': 'premise/core/src',
-  '@a-company/portal-core': 'portal/core/src',
-  '@a-company/probe-core': 'probe/core/src',
-  '@a-company/paradigm-logger': 'logger/src',
-};
+export { SCANNED };
 /** External at build time, so not scanned here. */
 const EXTERNAL = new Set(['@a-company/warpline', '@a-company/gnomon']);
 /** Named only inside text the CLI generates for a project (an import line in a rules file), never imported by the CLI itself. */
@@ -121,6 +112,15 @@ function sources(dir: string, out: string[] = []): string[] {
   return out;
 }
 
+/**
+ * The plugin's shell scripts: a script can hold Node code (`node -e '...'`) whose raw writes the code scan above
+ * would never see (fifth check, J: migrate-to-plugin.sh unlinks and rewrites a project's .mcp.json that way). The
+ * same counter reads them; its call names (`fs.writeFileSync(`, ...) do not occur in shell text.
+ */
+function shellScripts(dir: string): string[] {
+  return fs.readdirSync(dir, { withFileTypes: true }).filter((e) => e.isFile() && e.name.endsWith('.sh')).map((e) => path.join(dir, e.name));
+}
+
 function scannedFiles(): Array<{ rel: string; abs: string }> {
   const out: Array<{ rel: string; abs: string }> = [];
   for (const base of [...Object.values(SCANNED), PLUGIN_SCRIPTS]) {
@@ -128,7 +128,15 @@ function scannedFiles(): Array<{ rel: string; abs: string }> {
       out.push({ rel: path.relative(PACKAGES, abs).split(path.sep).join('/'), abs });
     }
   }
+  for (const abs of shellScripts(path.join(PACKAGES, ...PLUGIN_SCRIPTS.split('/')))) {
+    out.push({ rel: path.relative(PACKAGES, abs).split(path.sep).join('/'), abs });
+  }
   return out;
+}
+
+/** A barrel's `export { a, b } from './x.js'` names a function without calling it: such statements are not callers. */
+function withoutReExports(text: string): string {
+  return text.replace(/export\s*(?:type\s*)?\{[^}]*\}\s*from\s*['"][^'"]+['"];?/g, '');
 }
 
 type Row = { count: number; class: string; why: string; unreached?: string[] };
@@ -141,6 +149,13 @@ describe('raw file writes', () => {
     expect(countRaw("const fd = fs.openSync(p, 'w');\nfs.openSync(p, O_WRONLY | O_CREAT);\nfs.closeSync(fs.openSync(p, 'wx'));")).toBe(3);
     expect(countRaw("fd = fs.openSync(p, 'r');\nfd = fs.openSync(p, fs.constants.O_RDONLY | fs.constants.O_NOFOLLOW);\n// fs.writeFileSync(a, b)\n * fs.rmSync(a)")).toBe(0);
     expect(countRaw('writeStateFile(a, b); safeMkdirAt(d); safeRename(a, b); safeRemoveDir(d); safeCopyFile(a, b); removeStateFile(a);')).toBe(0);
+  });
+
+  it('the counter reads Node code inside a shell script, and the plugin shell scripts are scanned', () => {
+    expect(countRaw("  node -e \"\n    const fs = require('fs');\n    fs.unlinkSync(path);\n    fs.writeFileSync(path, JSON.stringify(cfg));\n  \"\n  rm -f \"$f\"")).toBe(2);
+    const scanned = scannedFiles().map((f) => f.rel);
+    expect(scanned).toContain('../plugins/paradigm/scripts/migrate-to-plugin.sh');
+    expect(scanned).toContain('../plugins/paradigm/scripts/paradigm-resolve.sh');
   });
 
   it('the counter sees chmod, utimes, a writing fs.open and named imports from fs/promises', () => {
@@ -193,7 +208,8 @@ describe('raw file writes', () => {
       // a stale row (a file since converted) is removed, not left
       expect(countRaw(fs.readFileSync(abs, 'utf8')), `${rel}: the row's count`).toBe(row.count);
       if (row.class === 'home') expect(row.why, rel).toMatch(/user home|machine home|system temp|brain home/);
-      if (row.class === 'person-command') expect(row.why, rel).toMatch(/`(?:paradigm|sentinel) [a-z]/);
+      // names the command a person runs: a `paradigm ...` / `sentinel ...` command, or the script itself for a shell script
+      if (row.class === 'person-command') expect(row.why, rel).toMatch(rel.endsWith('.sh') ? new RegExp('`' + path.basename(rel).replace(/[.]/g, '\\.') + '`') : /`(?:paradigm|sentinel) [a-z]/);
       if (row.class === 'test-helper') expect(rel.includes('test-') || rel.includes('leak-probe') || rel.includes('fixture'), rel).toBe(true);
       // a writer that checks for links itself names the test that holds it, and that test exists
       if (row.class === 'guarded-writer') {
@@ -205,8 +221,10 @@ describe('raw file writes', () => {
       if (row.class === 'unreached') {
         expect(Array.isArray(row.unreached) && row.unreached.length > 0, `${rel}: lists the exported names`).toBe(true);
         const names = new RegExp(`\\b(?:${(row.unreached as string[]).join('|')})\\b`);
-        const users = ['paradigm/src', 'paradigm-mcp/src'].flatMap((base) => sources(path.join(PACKAGES, ...base.split('/')))).filter((abs) => names.test(fs.readFileSync(abs, 'utf8')));
-        expect(users.map((u) => path.relative(PACKAGES, u)), `${rel}: called from the CLI or the MCP server`).toEqual([]);
+        // looked for in EVERY scanned package (fifth check, J: it used to look in the CLI and the MCP server only, so
+        // a call from sentinel or another inlined package would have passed), the file that defines them aside
+        const users = Object.values(SCANNED).flatMap((base) => sources(path.join(PACKAGES, ...base.split('/')))).filter((abs) => path.relative(PACKAGES, abs).split(path.sep).join('/') !== rel && names.test(withoutReExports(fs.readFileSync(abs, 'utf8'))));
+        expect(users.map((u) => path.relative(PACKAGES, u)), `${rel}: called from a package the CLI or the MCP server loads`).toEqual([]);
       }
     }
   });

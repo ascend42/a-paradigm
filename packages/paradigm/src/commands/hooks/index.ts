@@ -37,7 +37,7 @@ import {
 } from './generated-hooks.js';
 import { error as printError, dim } from '../../utils/cli-output.js';
 import { atomicWriteAt, relUnder, removeStateFile, safeRemoveDir, unsafeReason } from '../../../../paradigm-mcp/src/utils/safe-write.js';
-import { GIT_HOOK_VERSION, HISTORY_FREE_POST_COMMIT_VERSION, foreignManagedBlocks, gitHookBackupDir, gitHookState, gitHookVersion, gitHooksDir, hooksDirInWorkTree, type GitHookName } from './git-hook-state.js';
+import { GIT_HOOK_VERSION, HISTORY_FREE_POST_COMMIT_VERSION, foreignManagedBlocks, gitHookBackupDir, gitHookState, gitHookVersion, gitHooksDir, gitHooksDirOutside, hooksDirInWorkTree, type GitHookName } from './git-hook-state.js';
 
 /**
  * Detect whether the Paradigm plugin is active in Claude Code.
@@ -760,12 +760,23 @@ export async function hooksInstallCommand(options: {
       console.log(chalk.red('Not a git repository.'));
       return;
     }
+    // A hooks folder that is neither in the project nor in its git folder (a core.hooksPath naming some other
+    // folder): nothing is written there, with or without --force. It is named, and the run goes on.
+    const outside = gitHooksDirOutside(rootDir, hooksDir);
+    if (outside) {
+      const line = `git hooks: left (${outside})`;
+      if (plan) {
+        plan.refused ??= [];
+        if (!plan.refused.includes(line)) plan.refused.push(line);
+      }
+      console.log(chalk.yellow(`  git hooks: left as is (${outside}). Git hooks not written.`));
+    }
     // core.hooksPath into the work tree (.githooks, .husky): committed, shared files.
-    const workTreeBlocked = !options.force && hooksDirInWorkTree(rootDir, hooksDir);
-    if (workTreeBlocked) {
+    const workTreeBlocked = outside !== null || (!options.force && hooksDirInWorkTree(rootDir, hooksDir));
+    if (workTreeBlocked && !outside) {
       console.log(chalk.yellow(`Git hooks dir ${hooksDir} is inside the work tree (core.hooksPath); its files are shared. Git hooks not written; re-run with --force to install into it.`));
     }
-    const backupDir = gitHookBackupDir(rootDir, hooksDir);
+    const backupDir = outside ? hooksDir : gitHookBackupDir(rootDir, hooksDir);
 
     const installAllGit = !workTreeBlocked && (options.git || (!options.postCommit && !options.prePush && !options.claudeCode));
     const installed: string[] = [];
@@ -1418,8 +1429,11 @@ export async function hooksUninstallCommand(options: { cursor?: boolean; dryRun?
     }
     const removed: string[] = [];
     const at = gitHookBase(rootDir, hooksDir);
+    // A hooks folder outside the project and its git folder: nothing is removed from it (named, as install does).
+    const outside = gitHooksDirOutside(rootDir, hooksDir);
+    if (outside) console.log(chalk.yellow(`  git hooks: left as is (${outside}). Nothing removed there.`));
 
-    for (const hookName of ['post-commit', 'pre-push', 'pre-commit']) {
+    for (const hookName of outside ? [] : ['post-commit', 'pre-push', 'pre-commit']) {
       const hookPath = path.join(hooksDir, hookName);
       // A linked hook is never read as ours and never removed (the link is left, and said).
       if (leftBecause(undefined, at.base, hookPath, at.label(hookName))) continue;

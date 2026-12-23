@@ -41,6 +41,7 @@ import {
   type Participant,
   type MessageIntent,
 } from '../utils/symphony-loader.js';
+import { isSafeId } from '../utils/safe-id.js';
 
 /**
  * Get list of symphony tools with safety annotations
@@ -556,6 +557,10 @@ export async function handleSymphonyTool(
     case 'paradigm_symphony_thread': {
       const threadId = args.threadId as string;
       const depth = (args.depth as number) || 50;
+      // The id names a file under ~/.paradigm/score/threads: one safe name, or nothing is read (#safe-id).
+      if (!isSafeId(threadId)) {
+        return { handled: true, text: JSON.stringify({ error: 'threadId is not a valid thread id (letters, digits, _ and -, at most 80): nothing was read' }) };
+      }
 
       const thread = loadThread(threadId);
       if (!thread) {
@@ -663,6 +668,10 @@ export async function handleSymphonyTool(
       const requestId = args.requestId as string;
       const action = args.action as 'approve' | 'deny' | 'approve-redacted';
       const reason = args.reason as string | undefined;
+      // The id names a file under ~/.paradigm/score/file-requests: one safe name, or nothing is read or written (#safe-id).
+      if (!isSafeId(requestId)) {
+        return { handled: true, text: JSON.stringify({ error: 'requestId is not a valid file request id (letters, digits, _ and -, at most 80): nothing was read or written' }) };
+      }
 
       if (action === 'deny') {
         const success = denyFileRequest(requestId, reason);

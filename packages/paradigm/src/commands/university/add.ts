@@ -49,6 +49,9 @@ export async function universityAddCommand(type: string, options: AddOptions): P
   // for a specific pack. On the bare `add` path, pass undefined so saveNote/
   // saveQuiz take their byte-identical project-pack branch (no stamping).
   const writePackRoot = userSelector ? resolvedPackRoot : undefined;
+  // A pack outside the project is written to only when the person named it with --pack (university-core
+  // refuses it otherwise). That fact is stated here and nowhere else: discovery never sets it.
+  const named = { packNamedByPerson: Boolean(options.pack) };
   // Only rebuild the project `index.yaml` when the write target IS the project
   // pack — non-project packs (first-party, discipline, external) scan-on-read,
   // so rebuilding the project index on those writes would churn the wrong file.
@@ -108,7 +111,7 @@ export async function universityAddCommand(type: string, options: AddOptions): P
       ...(options.section ? { section: options.section } : {}),
       ...(orderNum !== undefined ? { order: orderNum } : {}),
     };
-    saveQuiz(rootDir, quiz, writePackRoot);
+    saveQuiz(rootDir, quiz, writePackRoot, named);
     if (isProjectTarget) rebuildUniversityIndex(rootDir);
     console.log(chalk.green(`\n  Created quiz: ${id}`));
     console.log(chalk.gray('  Add questions by editing the YAML file\n'));
@@ -134,7 +137,7 @@ export async function universityAddCommand(type: string, options: AddOptions): P
     ...(orderNum !== undefined ? { order: orderNum } : {}),
   };
 
-  saveNote(rootDir, frontmatter, options.body || '', writePackRoot);
+  saveNote(rootDir, frontmatter, options.body || '', writePackRoot, named);
   if (isProjectTarget) rebuildUniversityIndex(rootDir);
   console.log(chalk.green(`\n  Created ${type}: ${id}`));
   console.log(chalk.gray(`  Edit at .paradigm/university/content/${type === 'policy' ? 'policies' : 'notes'}/${id}.md\n`));

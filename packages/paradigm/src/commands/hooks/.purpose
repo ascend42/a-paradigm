@@ -240,6 +240,10 @@ components:
       - hooks
       - windows
   git-hook-state:
+    checks:
+      - "cd packages/paradigm && npx vitest run src/commands/hooks/hooks-path-5.test.ts"
+    traps:
+      - "gitHooksDir follows core.hooksPath, which a repository's own .git/config can set to any folder. Before writing or removing a git hook, a caller asks gitHooksDirOutside(rootDir, hooksDir): the folder is used only when its real path is inside the project root or inside the real `git rev-parse --git-common-dir` (a linked worktree). Any other folder is left and named, with or without --force; a person's own global core.hooksPath is left too."
     description: |
       git-hook-state.ts: classes .git/hooks/post-commit and pre-push as absent,
       foreign (no "# Paradigm <name> hook" + "# Installed by: paradigm hooks
@@ -262,6 +266,8 @@ components:
       - hooks
       - git
   paradigm-resolve:
+    checks:
+      - "cd packages/paradigm && npx vitest run tests/resolve-gitlink.test.ts tests/home-in-project-shell-5.test.ts"
     traps:
       - "A hook writes under the project only through `_pm_rm_markers` and `_pm_touch_marker` (they test `-L` on .paradigm and on the name first, and take single-segment names). No other `rm`, `mkdir`, `mv`, `cp`, `touch` or `>`/`>>` in scripts/*.sh may name `.paradigm/`, `$ROOT`, `$PM_ROOT`, `$CWD` or `$CLAUDE_PROJECT_DIR`: hooks-shell-write-lint.test.ts fails on one."
       - "`_pm_learn_path` returns 1 when `_pm_learn_ok` rejects the CLI's answer: an unbelieved path is never used, only skipped and counted. `_pm_learn_ok` rejects any path under the project for a machine-kept log (the case list beside it mirrors isMachineKept in learning-stores.ts): keep the two lists the same. A test stub must answer a path of the believed shape (test-shell-utils stubStateDir)."
@@ -291,6 +297,9 @@ components:
       - "_pm_quick_field and _pm_quick_ids read compact JSON with parameter expansion and must fail (status 1) on anything they cannot be sure of: a value with a backslash, an id with other characters, spaced JSON. A wrong success would make a subagent share the main thread's marker. The caller falls back to _pm_json_field."
       - "This file is embedded in the git post-commit hook, and src/commands/hooks/index.test.ts asserts that hook's text never contains the two letters g and h followed by a space (no provider CLI). A comment here that says 'through' before a space-separated word fails that test."
       - "Of commits, the shell channel reads only a single new commit whose parent is the baseline's HEAD. A checkout or a pull also moves HEAD and must not count as the session writing source."
+      - "_pm_local_paradigm_entry refuses ANY index entry at exactly node_modules, node_modules/@a-company or node_modules/@a-company/paradigm, whatever its mode (fifth check, A): a committed symbolic link (120000, node_modules -> tools/nm) is one entry like a gitlink (160000), and a plain clone brings the link and its target. Do not narrow the test back to one mode. One `git ls-files --stage` with an :(icase) pathspec, then `case` patterns on the path column (builtins, bash 3.2 and dash)."
+      - "Names cannot say what a volume folds (macOS folds case; APFS reads node_moduleſ as node_modules), so the node step of _pm_local_paradigm_entry lists the index (`git ls-files -z`) and refuses an entry whose path IS one of the three folders, or lies in the package folder or in the folder the package really is, by device and inode (lstat per segment). The launcher's trackedAt (plugins/paradigm/scripts/paradigm-mcp-launch.cjs) is the same walk: change both together. An untracked linked package (npm link, pnpm) must still be used: resolve-gitlink.test.ts holds both."
+      - "_pm_home_in_project is the shell form of homeInsideProject (paradigm-mcp utils/safe-write.ts): a $PARADIGM_LEARNING_HOME whose real path, or an ancestor below the user's home, holds a .git or a regular .paradigm/config.yaml is not a home. _pm_state_key returns 1 and _pm_learn_ok refuses under it. home-in-project-shell-5.test.ts runs the two side by side: change them together. It forks two subshells (no program) and only when the variable is set."
     description: |
       S2: _pm_learn_path <artifact> [<root>] prints where a hook appends a
       learning row (`paradigm internal learn-path`), cached in

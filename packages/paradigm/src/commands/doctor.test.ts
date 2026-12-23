@@ -5,6 +5,8 @@ import * as path from 'path';
 import { doctorCommand } from './doctor/index.js';
 import { createTempProject } from '../test-utils.js';
 import { appendLearningRows } from '../../../paradigm-mcp/src/utils/learning-stores.js';
+// timed out at 5 s when the whole suite runs at once (passes alone): the multi-process hook tests' limit
+import { SHELL_TEST_TIMEOUT } from '../test-shell-utils.js';
 
 let cleanup: (() => void) | undefined;
 // Isolate from the real ~/.claude (always-on census, hook health): HOME and
@@ -295,7 +297,7 @@ describe('doctorCommand', () => {
 });
 
 describe('doctorCommand ledger rows (#ledger-report)', () => {
-  it('a long description, a missing path and a component with no file give three warn rows and the same result as before', async () => {
+  it('a long description, a missing path and a component with no file give three warn rows and the same result as before', { timeout: SHELL_TEST_TIMEOUT }, async () => {
     const rootDir = healthyProject();
     const before = await doctorCommand({ quiet: true, rootDir, homeDir: fakeHome });
 

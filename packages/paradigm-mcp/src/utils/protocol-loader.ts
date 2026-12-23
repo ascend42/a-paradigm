@@ -15,6 +15,7 @@ import { repoPathTokens } from './skill-loader.js';
 import { stampProvenance } from './provenance.js';
 import { atomicWrite } from './safe-write.js';
 import { safeMkdirAt, writeStateFile } from './safe-write.js';
+import { isSafeId, safeId } from './safe-id.js';
 
 const PROTOCOLS_DIR = '.paradigm/protocols';
 const INDEX_FILE = 'index.yaml';
@@ -111,6 +112,9 @@ export async function loadProtocols(rootDir: string): Promise<Protocol[]> {
  * Load a single protocol by ID
  */
 export async function loadProtocol(rootDir: string, id: string): Promise<Protocol | null> {
+  // The id names a file (<slug>.protocol): one safe name (#safe-id), or no protocol and nothing read. No scan
+  // either: a stored protocol whose own `id` is a path must not become the path updateProtocol writes.
+  if (typeof id !== 'string' || !isSafeId(id.replace(/^P-/, ''))) return null;
   const slug = id.replace(/^P-/, '');
   const filePath = path.join(rootDir, PROTOCOLS_DIR, `${slug}.protocol`);
 
@@ -237,7 +241,7 @@ export async function recordProtocol(
     safeMkdirAt(protocolsDir, { root: rootDir });
   }
 
-  const slug = slugify(protocol.name);
+  const slug = safeId(slugify(protocol.name), 'protocol');
   const id = `P-${slug}`;
   const now = new Date().toISOString();
 
@@ -292,7 +296,7 @@ export async function updateProtocol(
     protocol.verified_by = partial.verified_by || 'claude-opus-4-6';
   }
 
-  const slug = id.replace(/^P-/, '');
+  const slug = safeId(id.replace(/^P-/, ''), 'protocol');
   const filePath = path.join(rootDir, PROTOCOLS_DIR, `${slug}.protocol`);
   writeStateFile(filePath, yaml.dump(protocol, { lineWidth: -1, noRefs: true }), { root: rootDir });
   return true;

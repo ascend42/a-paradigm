@@ -1572,7 +1572,9 @@ export const RESOLVE_HOOK = `#!/bin/sh
 #      package.json (whatever another package put at node_modules/.bin/paradigm
 #      is never run). The project root only (normalised with cd -P / pwd -P,
 #      CDPATH ignored), never a parent folder or the subdirectory the hook ran
-#      from, and never a copy committed to git (\`git ls-files\` lists it; when
+#      from, and never a copy committed to git, nor one behind anything
+#      git tracks at node_modules, node_modules/@a-company or the package
+#      folder (a link, a submodule, a file; see _pm_local_paradigm_entry; when
 #      the root has a .git and git fails, it is not run either). No npx: npm 11 applies the
 #      project's devEngines to npx, so in a repo that requires pnpm (onFail
 #      "error") npx exits EBADDEVENGINES.
@@ -1613,34 +1615,83 @@ _pm_local_paradigm_entry() {
   # Committed to git: never run it. With a .git at the root and git failing
   # (not installed, dubious ownership) it cannot be checked: not run either.
   # Outside a git repo: fine, quietly.
-  # A repository inside the repository: never run it either. A submodule (a
-  # gitlink, mode 160000) at node_modules, node_modules/@a-company or the
-  # package folder is ONE index entry, so the ls-files below prints nothing
-  # for the package path while a clone made with --recurse-submodules brings
-  # its content. A .git entry at any of the three folders (a submodule that is
-  # checked out, or a repository copied in) refuses; so does the gitlink.
+  # A repository inside the repository: never run it either. A .git entry at
+  # node_modules, node_modules/@a-company or the package folder (a submodule
+  # that is checked out, or a repository copied in) refuses.
+  # ANY index entry at exactly one of those three paths refuses, whatever its
+  # mode (fifth check, A): a gitlink (160000), a committed symbolic link
+  # (120000: \`node_modules -> tools/nm\`, with the package committed under
+  # tools/nm) or a file. Each is ONE entry at its own path, so git lists
+  # nothing under the package path while a clone brings the content. The
+  # pathspecs are :(icase) and the path column is matched in any letter case:
+  # on a case-folding volume (macOS, Windows) a committed Node_Modules/ is the
+  # folder \`node_modules\` names. One git call, then builtins.
   for _pm_gl in node_modules node_modules/@a-company node_modules/@a-company/paradigm; do
     [ -e "$_pm_root/$_pm_gl/.git" ] && return 1
   done
-  if _pm_tracked=$(git -C "$_pm_root" ls-files -- node_modules/@a-company/paradigm node_modules/.bin/paradigm 2>/dev/null); then
-    [ -z "$_pm_tracked" ] || return 1
-    _pm_links=$(git -C "$_pm_root" ls-files --stage -- node_modules node_modules/@a-company node_modules/@a-company/paradigm 2>/dev/null | grep -c -E '^160000 [0-9a-f]+ [0-9][[:space:]]+(node_modules|node_modules/@a-company|node_modules/@a-company/paradigm)$')
-    [ "\${_pm_links:-0}" = "0" ] || return 1
+  _pm_git_ok=0
+  if _pm_tracked=$(git -C "$_pm_root" -c core.quotePath=false ls-files --stage -- ':(icase)node_modules' 2>/dev/null); then
+    _pm_git_ok=1
+    if [ -n "$_pm_tracked" ]; then
+      _pm_c1='[Nn][Oo][Dd][Ee]_[Mm][Oo][Dd][Uu][Ll][Ee][Ss]'
+      _pm_c2='@[Aa]-[Cc][Oo][Mm][Pp][Aa][Nn][Yy]'
+      _pm_c3='[Pp][Aa][Rr][Aa][Dd][Ii][Gg][Mm]'
+      _pm_tab=$(printf '\\t')
+      while IFS= read -r _pm_tl; do
+        # \`<mode> <object> <stage>\` TAB \`<path>\`; git puts a path with a quote or a control character in quotes
+        _pm_tl=\${_pm_tl#*"$_pm_tab"}
+        _pm_tl=\${_pm_tl#\\"}
+        case "$_pm_tl" in
+          $_pm_c1|$_pm_c1/$_pm_c2|$_pm_c1/$_pm_c2/$_pm_c3|$_pm_c1/$_pm_c2/$_pm_c3/*|$_pm_c1/.[Bb][Ii][Nn]/$_pm_c3) return 1 ;;
+        esac
+      done <<_PM_EOF_
+$_pm_tracked
+_PM_EOF_
+    fi
   elif [ -e "$_pm_root/.git" ]; then
     return 1
   fi
-  _PM_LOCAL_PARADIGM=$(node -e '
-const fs = require("fs"), path = require("path");
-const f = process.argv[1];
+  # The same question asked of the file system, not of names (node, which is
+  # needed below anyway): an index entry is refused when the path it names IS
+  # (same device and inode, each segment looked at without following a link)
+  # node_modules, node_modules/@a-company or the package folder, or lies inside
+  # the package folder, or inside the folder the package really is (its real
+  # path, when that is in the project). A volume folds more than ASCII case
+  # (APFS: \`node_moduleſ\` names node_modules), and names cannot say what it folds.
+  _PM_LOCAL_PARADIGM=$(GIT_OPTIONAL_LOCKS=0 GIT_PAGER=cat node -e '
+const fs = require("fs"), path = require("path"), cp = require("child_process");
+const f = process.argv[1], root = process.argv[2], gitOk = process.argv[3] === "1";
 const p = JSON.parse(fs.readFileSync(f, "utf8"));
 const b = typeof p.bin === "string" ? p.bin : p.bin && p.bin.paradigm;
 if (p.name !== "@a-company/paradigm" || typeof b !== "string") process.exit(1);
 const d = path.dirname(f), e = path.resolve(d, b);
 const inside = (x, y) => { const r = path.relative(y, x); return r !== "" && !r.startsWith("..") && !path.isAbsolute(r); };
 if (!inside(e, d)) process.exit(1);
-try { if (!inside(fs.realpathSync(e), fs.realpathSync(d))) process.exit(1); } catch (_) { process.exit(1); }
+let rd, rr;
+try { rd = fs.realpathSync(d); rr = fs.realpathSync(root); if (!inside(fs.realpathSync(e), rd)) process.exit(1); } catch (_) { process.exit(1); }
+if (gitOk) {
+  const r = cp.spawnSync("git", ["--no-pager", "-c", "core.fsmonitor=false", "-c", "core.hooksPath=/dev/null", "ls-files", "-z"], { cwd: root, encoding: "utf8", maxBuffer: 1 << 30, stdio: ["ignore", "pipe", "ignore"] });
+  if (r.status !== 0) process.exit(1);
+  const list = r.stdout.split("\\0");
+  const ids = new Map();
+  const id = (x) => { let v = ids.get(x); if (v === undefined) { try { const s = fs.lstatSync(x, { bigint: true }); v = s.dev + ":" + s.ino; } catch (_) { v = ""; } ids.set(x, v); } return v; };
+  const same = (x, y) => x === y || (id(x) !== "" && id(x) === id(y));
+  const tracked = (base, segs) => {
+    for (const en of list) {
+      if (en === "") continue;
+      const es = en.split("/");
+      let x = base, y = base, i = 0;
+      for (; i < es.length && i < segs.length; i++) { x = x + "/" + es[i]; y = y + "/" + segs[i]; if (!same(x, y)) break; }
+      if (i === es.length || i === segs.length) return true;
+    }
+    return false;
+  };
+  if (tracked(root, ["node_modules", "@a-company", "paradigm"])) process.exit(1);
+  if (tracked(root, ["node_modules", ".bin", "paradigm"])) process.exit(1);
+  if (inside(rd, rr) && tracked(rr, path.relative(rr, rd).split(path.sep))) process.exit(1);
+}
 process.stdout.write(e);
-' "$_pm_pkg" 2>/dev/null) || { _PM_LOCAL_PARADIGM=""; return 1; }
+' "$_pm_pkg" "$_pm_root" "$_pm_git_ok" 2>/dev/null) || { _PM_LOCAL_PARADIGM=""; return 1; }
   [ -f "$_PM_LOCAL_PARADIGM" ]
 }
 
@@ -1866,13 +1917,61 @@ _pm_session_id() {
 # never a folder inside the workspace.
 #
 # With no machine home (no home directory, no CLI to ask, a learning home set
-# inside the project) there is no state: a hook delivers nothing and holds
+# inside a project: _pm_home_in_project) there is no state: a hook delivers nothing and holds
 # nothing, and SessionStart says so once.
+
+# _pm_home_in_project — status 0 when $PARADIGM_LEARNING_HOME lies inside a
+# project: its real path, or an ancestor of it below the user's home (all the
+# way up when it is not under the user's home), holds a .git (a folder, a
+# worktree's file, a link) or a regular .paradigm/config.yaml. Such a learning
+# home is not a home (fifth check, I): no lookup file is read under it and no
+# learning row is appended there. The same test as homeInsideProject in
+# paradigm-mcp utils/safe-write.ts (a test holds the two equal). Status 1 when
+# the variable is not set: the default homes are never judged this way, and
+# the user's home folder itself is never the project. Answered once per
+# process (two subshells for the real paths, no program started), and only
+# when the variable is set.
+_pm_home_in_project() {
+  [ -n "\${PARADIGM_LEARNING_HOME:-}" ] || return 1
+  if [ "\${_PM_JP_FOR:-}" = "$PARADIGM_LEARNING_HOME|\${HOME:-}" ]; then return "$_PM_JP_IS"; fi
+  _PM_JP_FOR="$PARADIGM_LEARNING_HOME|\${HOME:-}"
+  _PM_JP_IS=1
+  _pm_unslash "$PARADIGM_LEARNING_HOME"
+  _pm_jp=\${PM_UV%/}
+  case "$_pm_jp" in /?*|[A-Za-z]:/?*) ;; *) return 1 ;; esac
+  # the real path of the deepest folder that exists, with what is not there yet below it
+  _pm_jd=$_pm_jp
+  _pm_jt=""
+  while [ ! -d "$_pm_jd" ]; do
+    case "$_pm_jd" in
+      */*) _pm_jt="/\${_pm_jd##*/}$_pm_jt"; _pm_jd=\${_pm_jd%/*} ;;
+      *) break ;;
+    esac
+    [ -n "$_pm_jd" ] || { _pm_jd=/; break; }
+  done
+  _pm_jr=$(CDPATH= cd -P -- "$_pm_jd" 2>/dev/null && pwd -P) || _pm_jr=$_pm_jd
+  _pm_jp="\${_pm_jr%/}$_pm_jt"
+  # below the user's home the walk stops at the home; elsewhere it goes to the top
+  _pm_js=""
+  if [ -n "\${HOME:-}" ]; then
+    _pm_js=$(CDPATH= cd -P -- "$HOME" 2>/dev/null && pwd -P) || _pm_js=\${HOME%/}
+  fi
+  case "$_pm_jp" in "$_pm_js"/?*) ;; *) _pm_js="" ;; esac
+  while :; do
+    [ -n "$_pm_js" ] && [ "$_pm_jp" = "$_pm_js" ] && return 1
+    if [ -e "$_pm_jp/.git" ] || [ -L "$_pm_jp/.git" ]; then _PM_JP_IS=0; return 0; fi
+    if [ -f "$_pm_jp/.paradigm/config.yaml" ] && [ ! -L "$_pm_jp/.paradigm/config.yaml" ]; then _PM_JP_IS=0; return 0; fi
+    case "$_pm_jp" in */*) _pm_jp=\${_pm_jp%/*} ;; *) return 1 ;; esac
+    [ -n "$_pm_jp" ] || return 1
+  done
+}
 
 # _pm_state_key <root> — sets PM_SK to the lookup file for <root>. Status 1
 # with no home, or for a root that is not a plain absolute path. No process.
 _pm_state_key() {
   PM_SK=""
+  # a learning home inside a project is not a home: no lookup file there
+  _pm_home_in_project && return 1
   _pm_kb=\${PARADIGM_LEARNING_HOME:-}
   if [ -z "$_pm_kb" ]; then
     [ -n "\${HOME:-}" ] || return 1
@@ -2807,6 +2906,8 @@ _pm_learn_ok() {
   # anything else under the project is not a place a store lives
   case "$1" in "$2"/*) return 1 ;; esac
   if [ -n "\${PARADIGM_LEARNING_HOME:-}" ]; then
+    # a learning home inside a project is not a home: nothing is appended under it
+    _pm_home_in_project && return 1
     _pm_unslash "$PARADIGM_LEARNING_HOME"
     case "$PM_UV" in /*|[A-Za-z]:/*) ;; *) return 1 ;; esac
     _pm_learn_under "$1" "\${PM_UV%/}/projects" && return 0

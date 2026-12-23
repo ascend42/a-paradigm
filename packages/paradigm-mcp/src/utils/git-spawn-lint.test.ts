@@ -13,10 +13,19 @@ import { execFileSync } from 'child_process';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
-import { gitRead, gitReadBuffer, gitSpawnRead, gitWrite } from './safe-git.js';
+import { GIT_READ_CONFIG, gitRead, gitReadBuffer, gitSpawnRead, gitWrite } from './safe-git.js';
+import { SCANNED } from './test-scanned-packages.js';
 
 const PACKAGES = path.resolve(__dirname, '..', '..', '..');
 const ALLOWED = new Set(['paradigm-mcp/src/utils/safe-git.ts', 'paradigm/src/commands/migrate/git.ts']);
+/**
+ * A package that cannot import safe-git.ts (it has no @a-company dependency) and starts git itself: allowed only
+ * with the same flags inlined, held equal to safe-git.ts by a test below. file -> the constant that carries them.
+ */
+const INLINE_FLAGS: Record<string, string> = { 'purpose/core/src/coverage.ts': 'GIT_READ_FLAGS' };
+/** The only files that may import simple-git: each wraps it with the config overrides and nothing else imports it. */
+const SIMPLE_GIT_WRAPPERS = new Set(['paradigm/src/platform-server/safe-simple-git.ts', 'sentinel/src/server/safe-simple-git.ts']);
+const SIMPLE_GIT_IMPORT = /(?:from\s+['"]simple-git['"]|require\(\s*['"]simple-git['"]\s*\)|import\(\s*['"]simple-git['"]\s*\))/;
 /** A child process call whose first argument is the word git, or a command line that starts with it. */
 const GIT_SPAWN = /(?<![\w$.])(?:execSync|execFileSync|spawnSync|spawn|exec|execFile)\(\s*(?:'git'|"git"|`git`|'git |"git |`git )/g;
 
@@ -44,17 +53,53 @@ describe('git children', () => {
     expect(gitSpawns("// execSync('git status')\ngitRead(['status'], { cwd });\nexecFileSync('bash', ['-n', f]);\nre.exec(content);")).toBe(0);
   });
 
-  it('no file outside safe-git.ts and migrate/git.ts starts git', () => {
+  it('no file outside safe-git.ts and migrate/git.ts starts git, in any package the CLI or the MCP server loads', () => {
     const found: string[] = [];
-    for (const base of ['paradigm-mcp/src', 'paradigm/src']) {
+    for (const base of Object.values(SCANNED)) {
       for (const abs of sources(path.join(PACKAGES, ...base.split('/')))) {
         const rel = path.relative(PACKAGES, abs).split(path.sep).join('/');
         if (ALLOWED.has(rel)) continue;
-        const n = gitSpawns(fs.readFileSync(abs, 'utf8'));
-        if (n > 0) found.push(`${rel}: ${n} direct git call(s). Use gitRead / gitReadBuffer / gitSpawnRead / gitWrite from utils/safe-git.ts`);
+        const text = fs.readFileSync(abs, 'utf8');
+        const n = gitSpawns(text);
+        if (n === 0) continue;
+        const flags = INLINE_FLAGS[rel];
+        // an inlined copy: every git child in the file must spread the constant first in its argv
+        const carried = flags ? (text.match(new RegExp(`\\[\\s*\\.\\.\\.${flags}\\b`, 'g')) ?? []).length : 0;
+        if (flags && carried >= n) continue;
+        found.push(`${rel}: ${n} direct git call(s). Use gitRead / gitReadBuffer / gitSpawnRead / gitWrite from utils/safe-git.ts`);
       }
     }
     expect(found).toEqual([]);
+  });
+
+  it('simple-git is imported only by the wrappers that pass the config overrides', () => {
+    const found: string[] = [];
+    for (const base of Object.values(SCANNED)) {
+      for (const abs of sources(path.join(PACKAGES, ...base.split('/')))) {
+        const rel = path.relative(PACKAGES, abs).split(path.sep).join('/');
+        if (SIMPLE_GIT_WRAPPERS.has(rel)) continue;
+        if (SIMPLE_GIT_IMPORT.test(fs.readFileSync(abs, 'utf8'))) found.push(`${rel}: imports simple-git. Use safeSimpleGit from the package's safe-simple-git.ts`);
+      }
+    }
+    expect(found).toEqual([]);
+    for (const rel of SIMPLE_GIT_WRAPPERS) expect(fs.existsSync(path.join(PACKAGES, ...rel.split('/'))), rel).toBe(true);
+  });
+
+  it('the inlined flag lists equal safe-git.ts (the source of truth)', () => {
+    // The other packages' sources are read as text (this package's build does not reach into them): the one
+    // array literal each declares for the constant.
+    const listIn = (rel: string, name: string): string[] => {
+      const text = fs.readFileSync(path.join(PACKAGES, ...rel.split('/')), 'utf8');
+      const m = new RegExp(`export const ${name}: readonly string\\[\\] = \\[([^\\]]*)\\];`).exec(text);
+      expect(m, `${rel}: declares ${name}`).toBeTruthy();
+      return [...(m as RegExpExecArray)[1].matchAll(/'([^']*)'/g)].map((x) => x[1]);
+    };
+    // purpose-core: the argv prefix of a read-only call
+    expect(listIn('purpose/core/src/coverage.ts', 'GIT_READ_FLAGS')).toEqual(['--no-pager', ...GIT_READ_CONFIG]);
+    // simple-git takes `key=value` strings and passes each as `-c key=value`
+    const pairs = GIT_READ_CONFIG.filter((a) => a !== '-c');
+    expect(listIn('paradigm/src/platform-server/safe-simple-git.ts', 'SAFE_SIMPLE_GIT_CONFIG')).toEqual(pairs);
+    expect(listIn('sentinel/src/server/safe-simple-git.ts', 'SAFE_SIMPLE_GIT_CONFIG')).toEqual(pairs);
   });
 });
 
