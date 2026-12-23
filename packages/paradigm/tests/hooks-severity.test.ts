@@ -4,12 +4,12 @@
  * its whitespace. The CLI pretty-prints (`"id": "value"`); the hook used to
  * grep only the compact form, so every configured severity was ignored.
  */
-import { vi, describe, it, expect, afterEach } from 'vitest';
+import { vi, describe, it, expect, afterEach, beforeEach } from 'vitest';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import { spawnSync } from 'child_process';
-import { SH, SHELL_TEST_TIMEOUT, SYS_PATH, WIN, baseEnv, learnPathStubLines, pathValue, recordStateDir, shellPath, tempDir, childHome, childSessionFile, childState, stubStateDir } from '../src/test-shell-utils.js';
+import { SH, SHELL_TEST_TIMEOUT, SYS_PATH, WIN, baseEnv, learnPathStubLines, pathValue, recordStateDir, shellPath, tempDir, childHome, childSessionFile, childState, stubStateDir, hookStateDiagnosticsOnFailure, resetHookStateDiagnostics } from '../src/test-shell-utils.js';
 import { legacySessionName } from '../../paradigm-mcp/src/utils/session-state.js';
 import { briefHookLine } from '../../paradigm-mcp/src/utils/brief-index.js';
 
@@ -39,6 +39,10 @@ function cleanup(d: string): void {
   fs.rmSync(d, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
 }
 afterEach(() => { for (const d of dirs.splice(0)) cleanup(d); });
+// Registered after the cleanup, so it runs before it: a failed test prints where the hook and this process each
+// looked for the project's state (the root in both forms, every lookup file and its `root` line, the machine home).
+beforeEach(() => resetHookStateDiagnostics());
+afterEach((ctx) => hookStateDiagnosticsOnFailure(ctx));
 
 function severities(enforcementJson: string): Record<string, string> {
   const root = tempDir('paradigm-sev-');

@@ -28,7 +28,7 @@ import {
   writeStateFile,
 } from './safe-write.js';
 import { briefHookLine, briefIndexDir, briefIndexRefusal, compileBriefIndex, readBriefEntry, readBriefIndexHeader, removeLegacyBriefDir } from './brief-index.js';
-import { machineHomeOrNull, notePointerPath, STATE_LOOKUP_NAME, stateLookupContent, stateLookupFile, stateLookupSegments } from './session-state.js';
+import { canonicalStatePath, machineHomeOrNull, notePointerPath, STATE_LOOKUP_NAME, stateLookupContent, stateLookupFile, stateLookupSegments } from './session-state.js';
 import { machineHomeByPath } from './learning-stores.js';
 import { compileNoteIndex, LEGACY_NOTE_POINTER, noteIndexDir } from './note-index.js';
 import { rebuildImportEdges } from './import-edges-store.js';
@@ -385,12 +385,20 @@ describe('H1, N9, N11: an index is this machine\'s own when it is in the machine
       fs.mkdirSync(path.dirname(f), { recursive: true });
       fs.writeFileSync(f, stateLookupContent(roots[i], '/m/sessions', roots[i]));
     }
-    for (const [i, f] of files.entries()) expect(fs.readFileSync(f, 'utf8').split('\n')[1]).toBe(`root ${roots[i]}`);
+    // line 2 is the root in its canonical form: a POSIX root as it is, a drive root as /c/...
+    for (const [i, f] of files.entries()) expect(fs.readFileSync(f, 'utf8').split('\n')[1]).toBe(`root ${canonicalStatePath(roots[i])}`);
+    expect(canonicalStatePath('/w/p/.paradigm-state')).toBe('/w/p/.paradigm-state');
+    expect(canonicalStatePath('C:/w/p')).toBe('/c/w/p');
     // the one escape, and nothing else: only a segment that begins with the lookup name changes
     expect(stateLookupSegments('/w/p/at')).toEqual(['w', 'p', 'at']);
     expect(stateLookupSegments('/w/p/.paradigm-state')).toEqual(['w', 'p', '.paradigm-state_']);
     expect(stateLookupSegments('/w/p/.paradigm-state_')).toEqual(['w', 'p', '.paradigm-state__']);
-    expect(stateLookupSegments('C:/w/.x')).toEqual(['C', 'w', '.x']);
+    // a drive path is keyed in its canonical form, whichever way it was written (canonicalStatePath)
+    expect(stateLookupSegments('C:/w/.x')).toEqual(['c', 'w', '.x']);
+    expect(stateLookupSegments('C:\\w\\.x')).toEqual(['c', 'w', '.x']);
+    expect(stateLookupSegments('/c/w/.x')).toEqual(['c', 'w', '.x']);
+    expect(stateLookupSegments('//server/share/p')).toBeNull();
+    expect(stateLookupSegments('/w/a\\b')).toBeNull();
     expect(stateLookupSegments('relative/p')).toBeNull();
     expect(stateLookupSegments('/w/../p')).toBeNull();
   });

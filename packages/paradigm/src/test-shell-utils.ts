@@ -9,7 +9,7 @@
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
-import { legacySessionName, sessionFileByLegacyName, stateLookupContent, stateLookupFile } from '../../paradigm-mcp/src/utils/session-state.js';
+import { STATE_LOOKUP_NAME, canonicalStatePath, legacySessionName, sessionFileByLegacyName, stateLookupContent, stateLookupFile } from '../../paradigm-mcp/src/utils/session-state.js';
 import { machineHomeByPath } from '../../paradigm-mcp/src/utils/learning-stores.js';
 
 export const WIN = process.platform === 'win32';
@@ -150,6 +150,7 @@ export function childHome(projectRoot: string): string {
   const fresh = !fs.existsSync(dir);
   fs.mkdirSync(dir, { recursive: true });
   childHomes.add(dir);
+  diagnosed.set(projectRoot, dir);
   if (fresh && fs.existsSync(projectRoot)) {
     try {
       const state = childState(projectRoot);
@@ -159,6 +160,98 @@ export function childHome(projectRoot: string): string {
     }
   }
   return dir;
+}
+
+// --- What a failed hook test prints (the next CI run is then diagnostic) ---
+
+const diagnosed = new Map<string, string>();
+
+/** Forget the projects seen so far: call at the start of each test. */
+export function resetHookStateDiagnostics(): void {
+  diagnosed.clear();
+}
+
+/**
+ * For every project a test gave a childHome since the last reset: the root as
+ * the test names it and in its canonical form, the lookup file this process
+ * wrote and the `root` line it holds, EVERY lookup file found under the
+ * child's home and the learning home with the lines a hook wrote there (so a
+ * root the hook knew in another form shows up beside the one the test
+ * expected), and what the machine home this process resolves holds. Read
+ * only; never throws. Print it when a test fails (hookStateDiagnosticsOnFailure).
+ */
+export function hookStateDiagnostics(): string {
+  const out: string[] = [];
+  const head = (f: string): string => {
+    try { return fs.readFileSync(f, 'utf8').split('\n').slice(0, 4).map((l) => `        | ${l}`).join('\n'); } catch (e) { return `        (unreadable: ${(e as Error).message})`; }
+  };
+  const lookups = (base: string): string[] => {
+    const found: string[] = [];
+    const walk = (dir: string, depth: number): void => {
+      if (found.length >= 400 || depth > 24) return;
+      let names: string[] = [];
+      try { names = fs.readdirSync(dir); } catch { return; }
+      for (const n of names) {
+        const f = path.join(dir, n);
+        if (n === STATE_LOOKUP_NAME) { found.push(f); continue; }
+        try { if (fs.lstatSync(f).isDirectory()) walk(f, depth + 1); } catch { /* gone */ }
+      }
+    };
+    walk(path.join(base, 'state-at'), 0);
+    return found;
+  };
+  for (const [root, home] of diagnosed) {
+    try {
+      out.push(`[hook state] project root as the test names it: ${root}`);
+      let real = '(no real path)';
+      try { real = fs.realpathSync.native(root); } catch { /* removed already */ }
+      out.push(`    real path (native): ${real}`);
+      out.push(`    canonical root (canonicalStatePath, the form a hook must arrive at): ${canonicalStatePath(shellPath(root))}`);
+      out.push(`    child HOME: ${home}`);
+      out.push(`    PARADIGM_LEARNING_HOME in this process: ${process.env.PARADIGM_LEARNING_HOME ?? '(unset)'}; as handed to the child: ${baseEnv().PARADIGM_LEARNING_HOME ?? '(unset)'}`);
+      const bases = [path.join(home, '.paradigm'), ...(process.env.PARADIGM_LEARNING_HOME ? [process.env.PARADIGM_LEARNING_HOME] : [])];
+      for (const base of bases) {
+        const expected = stateLookupFile(base, shellPath(root));
+        out.push(`    lookup file this process expects under ${base}:`);
+        out.push(`      ${expected ?? '(the root cannot be keyed)'} ${expected && fs.existsSync(expected) ? 'EXISTS' : 'MISSING'}`);
+        // every lookup file filed under this project's folder name, in whatever form of the root a hook filed it
+        const name = path.basename(root).toLowerCase();
+        const all = lookups(base).filter((f) => path.basename(path.dirname(f)).toLowerCase().startsWith(name));
+        out.push(`    lookup files for a folder of this name under ${path.join(base, 'state-at')}: ${all.length}`);
+        for (const f of all) out.push(`      ${f}\n${head(f)}`);
+      }
+      let machine = '(no machine home)';
+      try { machine = childState(root); } catch { /* none */ }
+      out.push(`    machine home this process resolves: ${machine}`);
+      const sessions = path.join(machine, 'sessions');
+      let listed = 0;
+      try {
+        for (const sid of fs.readdirSync(sessions).slice(0, 20)) {
+          let files: string[] | null = null;
+          try { files = fs.readdirSync(path.join(sessions, sid)); } catch { /* a file */ }
+          out.push(`      sessions/${sid}${files ? `/ {${files.slice(0, 30).join(', ')}}` : ''}`);
+          listed++;
+        }
+      } catch { /* none */ }
+      if (listed === 0) out.push('      (no sessions folder, or it is empty)');
+      try { out.push(`      hooks/ {${fs.readdirSync(path.join(machine, 'hooks')).slice(0, 30).join(', ')}}`); } catch { /* none */ }
+    } catch (e) {
+      out.push(`    (diagnostics failed: ${(e as Error).message})`);
+    }
+  }
+  return out.length ? `${out.join('\n')}\n` : '';
+}
+
+/**
+ * An `afterEach` body: when the test failed, write hookStateDiagnostics() to
+ * stderr. Register it AFTER the file's cleanup `afterEach` (vitest runs the
+ * later one first, so the folders are still there), and call
+ * resetHookStateDiagnostics() in a `beforeEach`.
+ */
+export function hookStateDiagnosticsOnFailure(ctx: { task: { name: string; result?: { state?: string } } }): void {
+  if (ctx.task.result?.state !== 'fail') return;
+  const text = hookStateDiagnostics();
+  if (text) process.stderr.write(`\n[hook state] after the failed test "${ctx.task.name}":\n${text}`);
 }
 
 /** The machine home childHome records for a project: where this test process itself resolves it. */
@@ -179,7 +272,10 @@ export function childSessionFile(projectRoot: string, legacyName: string): strin
  * `learningHome` when the hook runs with PARADIGM_LEARNING_HOME), in the one
  * derivation of #session-state (stateLookupFile). After this a hook finds
  * `<stateDir>/sessions` (and `<stateDir>/brief`, `<stateDir>/hooks`) with
- * builtins and asks no CLI. POSIX roots only.
+ * builtins and asks no CLI. The file is keyed by, and its `root` line holds,
+ * the root's canonical form (canonicalStatePath): on Windows `C:/x` is filed
+ * and recorded as `/c/x`, which is what a hook under Git Bash arrives at
+ * whether it took the root from its cwd (`/c/x`) or from CLAUDE_PROJECT_DIR.
  */
 export function recordStateDir(home: string, root: string, stateDir: string, learningHome?: string): void {
   // A hook reads the lookup under $PARADIGM_LEARNING_HOME when its environment has one, else under $HOME/.paradigm:

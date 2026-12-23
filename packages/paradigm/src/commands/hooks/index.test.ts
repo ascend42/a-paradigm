@@ -830,7 +830,7 @@ $PARADIGM_BIN history reindex 2>/dev/null || true
 ${MIRROR_BLOCK}
 `;
 
-  it('v3 → v4 pre-push upgrade and --force keep the Warpline mirror block where it runs', async () => {
+  it('v3 → v4 pre-push upgrade and --force keep the Warpline mirror block where it runs', { timeout: SHELL_TEST_TIMEOUT }, async () => {
     const hooksDir = path.join(rootDir, '.git', 'hooks');
     fs.writeFileSync(path.join(hooksDir, 'pre-push'), V3_PRE_PUSH);
     const { hooksInstallCommand } = await importHooks();
@@ -919,7 +919,7 @@ ${MIRROR_BLOCK}
     expect(fs.readdirSync(hooksDir).filter((f) => f.endsWith('.bak'))).toEqual([]);
   });
 
-  it('leaves a current Paradigm hook alone (no rewrite, no backup)', async () => {
+  it('leaves a current Paradigm hook alone (no rewrite, no backup)', { timeout: SHELL_TEST_TIMEOUT }, async () => {
     const { hooksInstallCommand } = await importHooks();
     await hooksInstallCommand({ postCommit: true });
     const hookPath = path.join(rootDir, '.git', 'hooks', 'post-commit');

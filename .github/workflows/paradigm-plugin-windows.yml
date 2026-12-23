@@ -26,6 +26,8 @@ on:
       - 'packages/paradigm/tests/hooks-missing-cli.test.ts'
       - 'packages/paradigm/tests/hooks-severity.test.ts'
       - 'packages/paradigm/tests/hooks-delegation.test.ts'
+      - 'packages/paradigm/tests/state-path-canon.test.ts'
+      - 'packages/paradigm-mcp/src/utils/session-state.ts'
       - 'packages/paradigm/tests/e2e/**'
       - 'packages/paradigm-mcp/src/utils/learning-stores*'
       - '.gitattributes'
@@ -88,12 +90,20 @@ jobs:
 
       # The suites below load @a-company/premise-core (doctor) and portal-core; same chain as paradigm-ci.yml's warpline job.
       # doctor also reaches the paradigm-mcp loaders, which stamp provenance through mcp-logger (@a-company/paradigm-logger).
+      # Since 9.0 doctor.test.ts runs a whole `paradigm migrate` in process (the "Paradigm version" row): its
+      # sync-templates step imports init (scan: @a-company/probe-core) and its reindex step imports the index builders
+      # (@a-company/university-core, and @a-company/sentinel through the practice store). A package that is not built
+      # does not resolve, the step reports an error and stays pending, and the row is `warn` where the test expects
+      # `ok`. Sentinel's library build only (build:core, tsup): its UI is not needed here.
       - name: Build workspace dependencies
         run: |
           npm run build --workspace=@a-company/paradigm-logger
           npm run build --workspace=@a-company/purpose-core
           npm run build --workspace=@a-company/portal-core
           npm run build --workspace=@a-company/premise-core
+          npm run build --workspace=@a-company/university-core
+          npm run build --workspace=@a-company/probe-core
+          npm run build:core --workspace=@a-company/sentinel
 
       - name: Git Bash for the hook suites
         if: runner.os == 'Windows'
@@ -107,7 +117,9 @@ jobs:
         working-directory: packages/paradigm
         # Long timeouts: every hook spawn goes through Git Bash / cmd.exe on Windows (hooks install alone runs
         # `bash -n` on ~20 scripts).
-        run: npx vitest run --testTimeout=180000 --hookTimeout=180000 tests/plugin-mcp-launch.test.ts tests/hooks-missing-cli.test.ts tests/hooks-severity.test.ts tests/hooks-delegation.test.ts src/commands/hooks/index.test.ts src/commands/doctor.test.ts
+        # state-path-canon: the canonical form of a root (`_pm_canon` in the hooks, canonicalStatePath in TypeScript)
+        # under Git Bash. The session state is found through a lookup file keyed by it (#session-state).
+        run: npx vitest run --testTimeout=180000 --hookTimeout=180000 tests/plugin-mcp-launch.test.ts tests/hooks-missing-cli.test.ts tests/hooks-severity.test.ts tests/hooks-delegation.test.ts tests/state-path-canon.test.ts src/commands/hooks/index.test.ts src/commands/doctor.test.ts
 
       # No typecheck here: it needs the full workspace build; paradigm-ci.yml runs it after `npm run build`.
 

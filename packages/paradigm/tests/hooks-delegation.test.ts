@@ -19,7 +19,7 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import { spawnSync } from 'child_process';
-import { stateLookupFile } from '../../paradigm-mcp/src/utils/session-state.js';
+import { canonicalStatePath, stateLookupFile } from '../../paradigm-mcp/src/utils/session-state.js';
 import { SH, SYS_PATH, WIN, baseEnv, learnPathStubLines, pathValue, shellPath, stubStateFile, tempDir, stubStateDir } from '../src/test-shell-utils.js';
 
 const SCRIPT = path.resolve(__dirname, '..', 'src', 'commands', 'hooks', 'scripts', 'claude-code-delegation.sh');
@@ -443,7 +443,13 @@ describe('claude-code-delegation.sh from a linked worktree', () => {
     expect(fs.existsSync(judge('w1.orchestrated'))).toBe(true);
     // nothing that judges the session is written in the workspace, in either checkout
     for (const d of [root, wt]) expect(fs.existsSync(path.join(d, '.paradigm', '.sessions', 'w1.orchestrated'))).toBe(false);
-    expect(fs.readFileSync(stateLookupFile(path.join(home, '.paradigm'), shellPath(fs.realpathSync(root))) as string, 'utf8').split('\n')[1]).toBe(`root ${shellPath(fs.realpathSync(root))}`);
+    // The lookup file is keyed by, and names, the root in its ONE canonical form (#session-state canonicalStatePath,
+    // `_pm_canon` in the hook): under Git Bash the hook knows this root as /c/x and this process as C:\x.
+    const realRoot = shellPath(fs.realpathSync(root));
+    const lookup = stateLookupFile(path.join(home, '.paradigm'), realRoot) as string;
+    const recorded = fs.existsSync(lookup) ? fs.readFileSync(lookup, 'utf8') : '(no such file)';
+    expect(recorded.split('\n')[1], `lookup file ${lookup} for the root ${realRoot} (canonical ${canonicalStatePath(realRoot)}) holds:\n${recorded}\nhook stderr: ${r.stderr}`)
+      .toBe(`root ${canonicalStatePath(realRoot)}`);
     expect(fs.existsSync(marker(root))).toBe(false); // with a session id only the session marker
     expect(fs.existsSync(marker(wt))).toBe(false);
   });

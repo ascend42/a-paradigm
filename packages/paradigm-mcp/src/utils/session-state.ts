@@ -55,7 +55,9 @@
  * SessionStart asks `paradigm internal state-dir` once and keeps the answer in
  *   <$PARADIGM_LEARNING_HOME, else $HOME/.paradigm>/state-at<root path>/.paradigm-state
  * (`_pm_state_dir` in paradigm-resolve.sh; stateLookupFile below is the same
- * derivation), a path built from the root with parameter expansion alone. A
+ * derivation), a path built from the root with parameter expansion alone,
+ * after the root is put in its one canonical form (canonicalStatePath here,
+ * `_pm_canon` there: a Windows root is `/c/x` whichever way it was written). A
  * path segment of the root that begins `.paradigm-state` is filed with one `_`
  * appended, so no root's folder can be another root's lookup file (N11).
  *
@@ -250,33 +252,59 @@ export const STATE_LOOKUP_NAME = '.paradigm-state';
 export const STATE_LOOKUP_FIRST_LINE = 'paradigm-state 2';
 
 /**
- * A root (forward slashes, absolute) as the folders below `state-at`: `/a/b`
- * is `a/b`, `C:/a` is `C/a`. The ONE escape: a segment that begins with
- * STATE_LOOKUP_NAME gets `_` appended, so it can never equal the lookup
- * file's name and two different roots never share a folder. Null for a root
- * that cannot be keyed (relative, or holding an empty, `.` or `..` segment).
+ * The ONE form in which a root or a home is keyed and compared, here and in
+ * the shell hooks (`_pm_canon` in paradigm-resolve.sh is the same function; a
+ * test feeds both the same strings and holds the answers equal):
+ *
+ *   - a drive path (`C:\x`, `C:\\x` as JSON doubles it, `C:/x`, `c:/x`) becomes
+ *     `/c/x`: forward slashes, the drive letter in lower case and without its
+ *     colon. It is the form Git Bash's `pwd` gives, so the root a hook takes
+ *     from its cwd (`/c/x`) and the one the CLI or `$CLAUDE_PROJECT_DIR` names
+ *     (`C:\x`) are one key and one `root` line. Going the other way (`/c/x` to
+ *     `C:/x`) would need to know the platform: `/c/x` is an ordinary folder on
+ *     POSIX;
+ *   - one trailing slash is dropped;
+ *   - anything else is returned as it is: a path that is not a drive path
+ *     keeps its backslashes (a name may hold one on POSIX) and its case.
+ *
+ * A function of the string alone: it reads no file, so an 8.3 short name
+ * (`RUNNER~1`) or another spelling of the same folder stays a different
+ * string. For the lookup file that is a miss (the hook asks the CLI again),
+ * never a wrong answer.
+ */
+export function canonicalStatePath(p: string): string {
+  let out = p;
+  if (/^[A-Za-z]:(?:[\\/]|$)/.test(out)) out = `/${out[0]!.toLowerCase()}${out.slice(2).replace(/\\\\?/g, '/')}`;
+  if (out.length > 1 && out.endsWith('/')) out = out.slice(0, -1);
+  return out;
+}
+
+/**
+ * A root as the folders below `state-at`, from its canonical form
+ * (canonicalStatePath): `/a/b` is `a/b`; `C:/a`, `C:\a` and `/c/a` are `c/a`.
+ * The ONE escape: a segment that begins with STATE_LOOKUP_NAME gets `_`
+ * appended, so it can never equal the lookup file's name and two different
+ * roots never share a folder. Null for a root that cannot be keyed (relative,
+ * a UNC path, or holding an empty, `.` or `..` segment or a backslash).
  */
 export function stateLookupSegments(root: string): string[] | null {
-  let rest: string;
-  if (/^[A-Za-z]:\//.test(root)) rest = `${root[0]}${root.slice(2)}`;
-  else if (root.startsWith('/')) rest = root.slice(1);
-  else return null;
-  rest = rest.replace(/\/$/, '');
-  const parts = rest.split('/');
+  const canon = canonicalStatePath(root);
+  if (!/^\/./.test(canon)) return null;
+  const parts = canon.slice(1).split('/');
   if (parts.some((p) => p === '' || p === '.' || p === '..' || p.includes('\0') || p.includes('\\'))) return null;
   return parts.map((p) => (p.startsWith(STATE_LOOKUP_NAME) ? `${p}_` : p));
 }
 
-/** The lookup file of `root` (as a hook knows it: forward slashes) under `base` (`$PARADIGM_LEARNING_HOME`, else `$HOME/.paradigm`), or null. */
+/** The lookup file of `root` (in any form a hook or the CLI knows it) under `base` (`$PARADIGM_LEARNING_HOME`, else `$HOME/.paradigm`), or null. */
 export function stateLookupFile(base: string, root: string): string | null {
   const segs = stateLookupSegments(root.split(path.sep).join('/'));
   return segs ? path.join(base, 'state-at', ...segs, STATE_LOOKUP_NAME) : null;
 }
 
-/** The lookup file's content for `root`: what `_pm_state_dir` writes after asking `paradigm internal state-dir`. */
+/** The lookup file's content for `root`: what `_pm_state_dir` writes after asking `paradigm internal state-dir`. Line 2 is the root in its canonical form. */
 export function stateLookupContent(root: string, sessionsDir: string, realRoot: string): string {
   const slashes = (p: string): string => p.split(path.sep).join('/');
-  return `${STATE_LOOKUP_FIRST_LINE}\nroot ${slashes(root).replace(/\/$/, '')}\n${slashes(sessionsDir)}\nreal ${slashes(realRoot)}\n`;
+  return `${STATE_LOOKUP_FIRST_LINE}\nroot ${canonicalStatePath(slashes(root))}\n${slashes(sessionsDir)}\nreal ${slashes(realRoot)}\n`;
 }
 
 /** The base folder the lookup files live under for this process: `$PARADIGM_LEARNING_HOME`, else `<home>/.paradigm`. */

@@ -12,7 +12,10 @@ const COVERAGE_ENV: Record<string, string> = COVERAGE_RUN
 
 // Instrumented runs also get longer default test/hook timeouts (setup such as
 // the warpline fixture fabric takes ~5s instrumented against a 10s hook default).
-const COVERAGE_TIMEOUTS = COVERAGE_RUN ? { testTimeout: 15_000, hookTimeout: 30_000 } : {};
+// Many tests here start a CLI or a hook as a child process. On a busy machine one
+// of them passes 5 s on almost every full run, a different one each time, and
+// passes alone. 20 s is the default; a test that needs more says so itself.
+const COVERAGE_TIMEOUTS = COVERAGE_RUN ? { testTimeout: 20_000, hookTimeout: 30_000 } : { testTimeout: 20_000 };
 
 const SHARED = {
   globals: true,

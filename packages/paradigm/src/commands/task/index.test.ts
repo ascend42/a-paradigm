@@ -13,6 +13,7 @@ import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
+import { SHELL_TEST_TIMEOUT } from '../../test-shell-utils.js';
 
 import {
   createTask,
@@ -383,7 +384,7 @@ describe('taskSyncCommitCommand', () => {
 // ── illegal transition → error, not throw ─────────────────
 
 describe('illegal transitions surface as error + exit (no throw)', () => {
-  it('start on a done task exits non-zero instead of throwing', async () => {
+  it('start on a done task exits non-zero instead of throwing', { timeout: SHELL_TEST_TIMEOUT }, async () => {
     const id = await createTask(root, { blurb: 'already done', claimant: HUMAN() });
     const { completeTask } = await import('../../../../paradigm-mcp/src/utils/task-loader.js');
     await completeTask(root, id);

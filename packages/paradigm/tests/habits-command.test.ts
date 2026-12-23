@@ -8,6 +8,7 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import * as yaml from 'js-yaml';
+import { SHELL_TEST_TIMEOUT } from '../src/test-shell-utils.js';
 import {
   habitsListCommand,
   habitsStatusCommand,
@@ -456,7 +457,7 @@ describe('paradigm habits check', () => {
     expect(fs.existsSync(path.join(root, '.paradigm', '.habits-blocking'))).toBe(false);
   });
 
-  it('with a session: tools come from the breadcrumbs since its start, lore from entries written since', async () => {
+  it('with a session: tools come from the breadcrumbs since its start, lore from entries written since', { timeout: SHELL_TEST_TIMEOUT }, async () => {
     await habitsInitCommand({});
     await habitsAddCommand(CUSTOM);
     const started = startSession('s2');

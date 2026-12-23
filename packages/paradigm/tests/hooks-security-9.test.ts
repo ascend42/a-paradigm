@@ -162,7 +162,7 @@ describe.skipIf(WIN)('M6: repository strings in the Stop hook message are cleane
       expect(r.args).toEqual(['arg<--require-own>', 'arg<--queue>', 'arg<--source>', 'arg<stop-hook-purpose-required>', 'arg<-->', 'arg<packages/good>']);
     });
 
-    it(`${sh}: L2: a changed folder with a space, a glob or a leading dash reaches the CLI as one argument after --`, () => {
+    it(`${sh}: L2: a changed folder with a space, a glob or a leading dash reaches the CLI as one argument after --`, { timeout: SHELL_TEST_TIMEOUT }, () => {
       const root = project();
       for (const d of ['src/two words', 'src/star*', '-rf']) put(root, `${d}/a.ts`, 'export const a = 1;\n');
       put(root, 'src/starboard/a.ts', 'export const a = 1;\n');

@@ -10,7 +10,7 @@ import { describe, it, expect, afterEach } from 'vitest';
 import * as fs from 'fs';
 import * as path from 'path';
 import { spawnSync } from 'child_process';
-import { SH, SYS_PATH, baseEnv, pathValue, shellPath, tempDir, childHome } from '../src/test-shell-utils.js';
+import { SH, SHELL_TEST_TIMEOUT, SYS_PATH, baseEnv, pathValue, shellPath, tempDir, childHome } from '../src/test-shell-utils.js';
 
 const SCRIPTS = path.resolve(__dirname, '..', 'src', 'commands', 'hooks', 'scripts');
 const DOC_LINE = 'Help: See .paradigm/docs/troubleshooting.md for step-by-step resolution guides.';
@@ -99,7 +99,7 @@ describe.each([
   ['cursor-stop.sh', {}],
 ])('%s: the help line of a blocked Stop', (script, input) => {
   // @covers #hook-help-pointer:round-trip seen output
-  it('names `paradigm doctor`, not a troubleshooting guide the project does not have', () => {
+  it('names `paradigm doctor`, not a troubleshooting guide the project does not have', { timeout: SHELL_TEST_TIMEOUT }, () => {
     const r = runHook(script, input, false);
     expect(r.status).toBe(2);
     expect(r.stderr).toContain('Paradigm compliance check failed');

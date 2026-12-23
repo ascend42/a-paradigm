@@ -612,7 +612,7 @@ describe('doctorCommand Paradigm version row (#migration-runner)', () => {
     await migrateRoot(rootDir, { apply: true });
     const after = await rows(rootDir);
     const ok = after.checks.find((c) => c.name === 'Paradigm version')!;
-    expect(ok.status).toBe('ok');
+    expect(ok.status, ok.message).toBe('ok');
     expect(ok.message).toMatch(/^project migrated with (\S+), CLI is \1, 0 steps pending$/);
   }, 120_000);
 
