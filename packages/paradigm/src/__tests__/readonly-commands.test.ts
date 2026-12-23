@@ -85,6 +85,8 @@ const READ_ONLY_CASES: Case[] = [
   { argv: ['relay', '--days', '7'] },
   { argv: ['situation', 'list'] },
   { argv: ['situation', 'list', '--assumed', '--json'] },
+  { argv: ['docs', 'check'] },
+  { argv: ['docs', 'check', 'README.md', '--json'] },
   // `refactor` reads only at depth quick and for `status` (READ_ONLY_WHEN); the other depths write and are not listed.
   // The cases below start the real CLI:
   // @covers $paradigm-refactor:quick-writes-nothing via cli:refactor

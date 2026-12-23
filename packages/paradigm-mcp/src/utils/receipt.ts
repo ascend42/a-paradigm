@@ -65,8 +65,8 @@ import {
 import { log } from './mcp-logger.js';
 import { refreshRelayStatus } from './relay.js';
 import { readBriefIndexHeader, type BriefIndexState } from './brief-index.js';
-import { latestStartRun, startBriefOf, startItemsOf } from './brief-start.js';
-import { WRITING_ROLES, briefRoleOf } from './brief-role-items.js';
+import { boundStartRun, startBriefOf, startItemsOf } from './brief-start.js';
+import { TAGGING_ROLES, briefRoleOf } from './brief-role-items.js';
 import {
   RECEIPT_FORM_CODES,
   RECEIPT_FORM_CODE_LINES,
@@ -80,6 +80,7 @@ import {
   CLAIM_FAIL_TEXT,
   RECEIPT_FILE_EXT,
   checkClaims,
+  claimsStopHold,
   recordFailedClaims,
   resolveFailedClaims,
   type ClaimCounts,
@@ -248,6 +249,33 @@ function normaliseLine(raw: string): string {
   return s.trim();
 }
 
+const INVISIBLE_ONE = new RegExp(INVISIBLE.source, 'u');
+
+/**
+ * An item's evidence with the `*` characters normaliseLine took out put back,
+ * for the claims check: a glob (`tests/*.test.ts`) must reach it as a glob, not
+ * as the path `tests/.test.ts` (phase 4: 13 truthful receipts failed as
+ * `file-missing .test.ts`). `plain` is the end of the normalised line; the end
+ * of the raw line holding the same characters, stars and backticks aside, is
+ * returned. `plain` itself when the line has no star or the two do not match.
+ */
+function evidenceWithStars(raw: string, plain: string): string {
+  if (!raw.includes('*')) return plain;
+  const want = Array.from(plain.replace(/\s+/g, ''));
+  const src = Array.from(raw);
+  let k = want.length - 1;
+  let j = src.length;
+  while (k >= 0 && j > 0) {
+    const c = src[--j];
+    if (c === '*' || c === '`' || /\s/.test(c) || INVISIBLE_ONE.test(c)) continue;
+    if (c !== want[k]) return plain;
+    k--;
+  }
+  if (k >= 0) return plain;
+  while (j > 0 && src[j - 1] === '*') j--;
+  return src.slice(j).join('').replace(/\t/g, ' ').replace(/`/g, '');
+}
+
 const HEADER = /^receipt\b\s*:?\s*(\S+)?\s*:?$/i;
 const RUN_TOKEN = /^[a-z]{1,3}-[a-z0-9-]{2,24}$/i;
 
@@ -411,7 +439,7 @@ export function parseReceipt(text: unknown): ParsedReceipt {
       if (kind === 'item') {
         if (unfilled) items.set(id.toLowerCase(), { id: id.toLowerCase(), status: 'unreported', text: '' });
         else if (status === 'done' || status === 'na' || status === 'notdone') {
-          const full = cleanReceiptText(tokens.slice(from).join(' ').replace(/^[\s\-\u2013\u2014:|,;=>]+/, ''), RECEIPT_EVIDENCE_MAX + 1);
+          const full = cleanReceiptText(evidenceWithStars(rawLines[i].slice(0, RECEIPT_LINE_MAX), tokens.slice(from).join(' ')).replace(/^[\s\-\u2013\u2014:|,;=>]+/, ''), RECEIPT_EVIDENCE_MAX + 1);
           const cut = Array.from(full).length > RECEIPT_EVIDENCE_MAX;
           items.set(id.toLowerCase(), { id: id.toLowerCase(), status, text: restText(tokens, from) });
           evidence.set(id.toLowerCase(), { text: cut ? Array.from(full).slice(0, RECEIPT_EVIDENCE_MAX).join('') : full, cut });
@@ -883,6 +911,29 @@ function writeState(file: string | null, state: ReceiptState, run: string, asked
 /** A line for the coordinator may hold these characters only; the shell hook checks the same set before printing. */
 export const PENDING_LINE = /^[A-Za-z0-9 .,:;()#$^!~_/@=+-]{1,240}$/;
 
+/**
+ * The coordinator's line for one failed claim. Fixed words, the item id and a
+ * file basename. At a level where the Stop hook will not hold the turn for it
+ * (`clause`, from claimsStopHold) the line says so. A pending line may have 240
+ * characters and a longer one is dropped whole, so the line is the first of
+ * these that fits: the full words, shorter words, then without the file name.
+ * The clause and the item id are the last things to go.
+ */
+export function claimFailedLine(agent: string, run: string, f: ClaimFailure, clause: string): string {
+  const said = `CLAIM FAILED from ${agent} (${run}): item ${f.item} says done and ${CLAIM_FAIL_TEXT[f.code]}`;
+  const head = `${said} (${f.target}).`;
+  const waive = `paradigm receipt waive ${run} --reason why`;
+  const lines = clause
+    ? [
+        `${head} Not credited; ${clause}. Re-delegate, or: ${waive}`,
+        `${head} Not credited; ${clause}. Or: ${waive}`,
+        `${said}. Not credited; ${clause}. Or: ${waive}`,
+        `${said}. Not credited; ${clause}.`,
+      ]
+    : [`${head} The delegation is not credited. Re-delegate, or: ${waive}`, `${said}. The delegation is not credited. Re-delegate, or: ${waive}`];
+  return lines.find((l) => l.length <= 240) ?? lines[lines.length - 1];
+}
+
 function queuePending(root: string, sessionId: string, lines: string[]): string[] {
   const safe = lines.filter((l) => PENDING_LINE.test(l));
   if (safe.length === 0 || !sessionId) return safe;
@@ -895,7 +946,12 @@ function queuePending(root: string, sessionId: string, lines: string[]): string[
   return safe;
 }
 
-/** The orchestration gate's credit: a parsed receipt from a team agent (the payload shape of #orchestration-marker). */
+/**
+ * The orchestration gate's credit: a parsed receipt from a team agent. Since
+ * 9.0 this is the ONLY writer of the marker in TypeScript: a task settling, a
+ * debrief and a journal entry write none. The delegation hook's fallback
+ * writes the same payload shape when the CLI cannot be reached.
+ */
 function creditDelegation(root: string, input: IngestInput, run: string, timestamp: string): void {
   try {
     const payload = { timestamp, type: 'orchestrated', verdicts: 1, source: 'delegation', subagent: input.agentType, receipt: run, ...(input.sessionId ? { session: input.sessionId } : {}) };
@@ -1020,7 +1076,7 @@ export function ingestReceipt(rootDir: string, input: IngestInput, opts: IngestO
       }
       judged = checkClaims({
         rootDir: root, sessionId: input.sessionId, agentId: input.agentId,
-        writes: role === null || WRITING_ROLES.includes(role),
+        tags: role !== null && TAGGING_ROLES.includes(role),
         transcriptPath: input.transcriptPath, ...(input.cwd ? { cwd: input.cwd } : {}), brief, ...(covers ? { mapCovers: covers } : {}),
         items: receipt.items.map((i) => ({ id: i.id, status: i.status, evidence: receipt.evidence[i.id]?.text ?? '', ...(receipt.evidence[i.id]?.cut ? { evidenceCut: true as const } : {}) })),
       });
@@ -1105,9 +1161,11 @@ export function ingestReceipt(rootDir: string, input: IngestInput, opts: IngestO
     });
     const flagRows: FlagRow[] = [...receipt.blockers.map((b) => flagRow(b, 'blocker')), ...receipt.flags.map((f) => flagRow(f, 'drawback'))];
     // A failed claim goes to the relay under a code only Paradigm raises: fixed words, the item id and a file basename.
+    // Said once per line when the Stop hook will not hold the turn for it (level none or minimal, or the check turned down).
+    const hold = failures.length > 0 ? claimsStopHold(root) : null;
     for (const f of failures) {
       flagRows.push({ timestamp, run, agent_type: agent, code: 'claim-failed', target: f.target !== '-' ? f.target : f.item, text: `item ${f.item} ${CLAIM_FAIL_TEXT[f.code]}`, severity: 'drawback', source: 'ingest' });
-      pending.push(`CLAIM FAILED from ${agent} (${run}): item ${f.item} says done and ${CLAIM_FAIL_TEXT[f.code]} (${f.target}). The delegation is not credited. Re-delegate, or: paradigm receipt waive ${run} --reason why`);
+      pending.push(claimFailedLine(agent, run, f, hold && !hold.holds ? hold.clause : ''));
     }
     tryAppend('flags', root, flagRows, opts);
     for (const b of receipt.blockers) {
@@ -1154,10 +1212,12 @@ export function ingestReceipt(rootDir: string, input: IngestInput, opts: IngestO
   }
 
   // The ask prints the run's own form when a start brief recorded one: the
-  // one this receipt names, else the last one handed to this agent type.
+  // one this receipt names, else the one bound to THIS agent id when it
+  // started. An agent with neither gets the plain ask, with no run id: never
+  // the form of another agent of its type.
   let askForm: readonly string[] | undefined;
   if (ask) {
-    const askRun = start ? run : latestStartRun(root, input.sessionId, input.agentType);
+    const askRun = start ? run : boundStartRun(root, input.sessionId, input.agentId, input.agentType);
     const items = askRun ? startItemsOf(root, input.sessionId, askRun) : null;
     if (askRun && items && items.items.length > 0) askForm = receiptFormLines(items.items.map((i) => i.id), askRun);
   }

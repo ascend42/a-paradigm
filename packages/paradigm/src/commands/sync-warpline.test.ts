@@ -62,6 +62,7 @@ function generatedFiles(): string[] {
 }
 
 describe('sync with Warpline', () => {
+  // @covers #warpline-block:round-trip seen file
   it('(1) a .warpline project gets the block in CLAUDE.md and AGENTS.md and a Cursor rule', async () => {
     fs.mkdirSync(path.join(rootDir, '.warpline'));
     await syncAll();
@@ -86,6 +87,7 @@ describe('sync with Warpline', () => {
     expect(fs.existsSync(path.join(rootDir, RULE))).toBe(false);
   });
 
+  // @covers #warpline-block:existing-block-survives-sync
   it('(3) a block already in CLAUDE.md (e.g. from warpline init) survives sync byte-identical', async () => {
     fs.mkdirSync(path.join(rootDir, '.warpline'));
     const custom = `${WARPLINE_BLOCK_BEGIN}\n## Version control: Warpline\nHouse rules: ask Ana before admit.\n${WARPLINE_BLOCK_END}`;
@@ -96,6 +98,7 @@ describe('sync with Warpline', () => {
     expect(doc.split(WARPLINE_BLOCK_BEGIN)).toHaveLength(2);
   });
 
+  // @covers #warpline-block:existing-block-survives-sync
   it('(4) removing .warpline drops the block and deletes the Cursor rule on the next sync', async () => {
     fs.mkdirSync(path.join(rootDir, '.warpline'));
     await syncAll();

@@ -43,15 +43,17 @@ List any decisions made during this session:
 - Trade-offs considered
 - Patterns chosen over alternatives
 
-## Step 3b: Agent Performance Summary
+## Step 3b: What agents reported
 
-If agents were used during this session (orchestration, subagents), summarize:
-1. Which agents contributed and what they did
-2. Any threshold adjustments from `paradigm_ambient` (op `learn`)
-3. Journal entries promoted to notebooks via `paradigm_ambient` (op `promote`)
-4. Agent acceptance/dismissal rates if available
+If agents ran in this session, read what came back. Do not summarise from memory.
 
-Include this in the handoff so the next session knows which agents are warmed up.
+1. Which agents ran and what each receipt said: items `done`, `na`, `notdone`.
+2. Open blockers and flags: run `paradigm relay`. A blocker means that work is not
+   done; carry it into the next steps.
+3. A failed receipt claim that was waived (`paradigm receipt waive`): say which run
+   and why.
+4. Proposals about notes waiting for the person: `paradigm upkeep --list`. Only a
+   person rules on them, at a terminal, with `paradigm upkeep`.
 
 ## Step 4: Note Risks & Gotchas
 

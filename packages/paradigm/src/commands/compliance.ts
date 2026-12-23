@@ -96,16 +96,6 @@ interface PortalResult {
   suggestions?: Array<{ gate: string; didYouMean: string; distance: number }>;
 }
 
-interface PostflightResult {
-  sessionEntries: number;
-  agentsProcessed: string[];
-  journalsWritten: number;
-  journalsByAgent: Record<string, number>;
-  promoted: number;
-  promotedByAgent: Record<string, number>;
-  dryRun: boolean;
-}
-
 interface Violation {
   message: string;
   source: 'habits' | 'drift' | 'portal';
@@ -119,7 +109,6 @@ interface ComplianceCheckResult {
   portal: PortalResult | null;
   violations: string[];
   structuredViolations: Violation[];
-  postflight?: PostflightResult | null;
   /** Present only with --timings. */
   timings?: ComplianceTimings;
 }
@@ -404,20 +393,6 @@ async function runPortalCheck(rootDir: string, timer: SectionTimer): Promise<Por
 }
 
 // ════════════════════════════════════════════════════════════════════
-// Postflight learning pass (inline — no subprocess)
-// ════════════════════════════════════════════════════════════════════
-
-async function runPostflightLearn(rootDir: string): Promise<PostflightResult | null> {
-  try {
-    const { runPostflightLearning } = await import('../../../paradigm-mcp/src/tools/ambient.js');
-    const result = await runPostflightLearning(rootDir);
-    return result as PostflightResult;
-  } catch {
-    return null;
-  }
-}
-
-// ════════════════════════════════════════════════════════════════════
 // Combined compliance check command
 // ════════════════════════════════════════════════════════════════════
 
@@ -425,7 +400,6 @@ export async function complianceCheckCommand(options: {
   json?: boolean;
   autoHeal?: boolean;
   trigger?: string;
-  learn?: boolean;
   timings?: boolean;
 }): Promise<void> {
   // performance.now() counts from process start, so this is the start-up cost
@@ -510,12 +484,6 @@ export async function complianceCheckCommand(options: {
     }
   }
 
-  // Run postflight learning pass (non-blocking, after compliance checks)
-  let postflightResult: PostflightResult | null = null;
-  if (options.learn) {
-    postflightResult = await timer.time('learn', () => runPostflightLearn(rootDir));
-  }
-
   const timings: ComplianceTimings | undefined = options.timings
     ? {
         startupMs: Math.round(startupMs * 10) / 10,
@@ -531,7 +499,6 @@ export async function complianceCheckCommand(options: {
     portal: portalResult,
     violations,
     structuredViolations,
-    postflight: options.learn ? postflightResult : undefined,
     // Only with --timings: the default JSON the Stop hooks parse is unchanged
     ...(timings ? { timings } : {}),
   };
@@ -578,22 +545,6 @@ export async function complianceCheckCommand(options: {
       console.log(`    Status: ${statusColor(portalResult.status)}`);
       if (portalResult.usedButUndeclaredCount > 0) {
         console.log(chalk.red(`    ${portalResult.usedButUndeclaredCount} undeclared gate(s)`));
-      }
-      console.log();
-    }
-
-    if (postflightResult) {
-      console.log(chalk.white('  Postflight Learning:'));
-      if (postflightResult.journalsWritten > 0) {
-        console.log(chalk.green(`    Journals written: ${postflightResult.journalsWritten}`));
-        for (const [agent, count] of Object.entries(postflightResult.journalsByAgent)) {
-          if (count > 0) console.log(chalk.gray(`      ${agent}: ${count} entries`));
-        }
-      } else {
-        console.log(chalk.gray('    No verdicts to learn from'));
-      }
-      if (postflightResult.promoted > 0) {
-        console.log(chalk.green(`    Promoted to notebooks: ${postflightResult.promoted}`));
       }
       console.log();
     }

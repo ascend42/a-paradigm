@@ -110,7 +110,7 @@ paradigm sync --all
 **When to use:**
 - After adding or modifying `.purpose` files
 - After updating `portal.yaml`
-- Before using `paradigm probe` with images
+- Before asking your agent for a probe (the phrase "paradigm probe" with an image; see `.paradigm/specs/probe.md`)
 
 **Options:**
 ```
@@ -271,9 +271,9 @@ paradigm status
 
 ---
 
-## paradigm visualize
+## paradigm graph
 
-**What it does:** Launch the Prism visualizer.
+**What it does:** Launch the interactive symbol relationship graph.
 
 **When to use:**
 - Exploring symbol relationships visually
@@ -282,17 +282,17 @@ paradigm status
 
 **Options:**
 ```
--p, --port <port>   Port to run on (default: 3000)
---no-open           Don't auto-open browser
+-p, --port <port>   Port to run on (default: 3850)
+--no-open           Don't open browser automatically
 ```
 
 **Examples:**
 ```bash
-# Launch visualizer
-paradigm visualize
+# Launch the graph
+paradigm graph
 
 # Custom port
-paradigm visualize -p 8080
+paradigm graph -p 8080
 ```
 
 ---
@@ -370,12 +370,12 @@ Suggestions:
   - Add ^task-owner to portal.yaml with description
 ```
 
-### paradigm portal list
+### paradigm portal export
 
-List all gates defined in `portal.yaml`.
+Print the gates and routes defined in `portal.yaml` as JSON, CSV or Markdown.
 
 ```bash
-paradigm portal list
+paradigm portal export --format markdown
 ```
 
 ### paradigm portal export
@@ -1125,7 +1125,7 @@ paradigm symphony join --remote 192.168.1.42:3939
 
 ## paradigm agent
 
-Agent identity management — persistent `.agent` files with expertise tracking.
+Agent profiles (`.agent` files) and the project roster.
 
 ### paradigm agent list
 
@@ -1140,7 +1140,7 @@ paradigm agent list --project    # Only project-level profiles
 
 ### paradigm agent show
 
-Show full agent profile with expertise table, personality, and transferable patterns.
+Show one agent profile in full.
 
 ```sh
 paradigm agent show architect
@@ -1157,12 +1157,3 @@ paradigm agent create builder --role "Code implementation specialist"
 paradigm agent create custom --description "Custom agent for this project"
 ```
 
-### paradigm agent sync
-
-Bootstrap expertise from existing project lore history.
-
-```sh
-paradigm agent sync architect           # Rebuild expertise from lore
-paradigm agent sync builder --dry-run   # Preview without writing
-paradigm agent sync tester --json       # JSON output
-```

@@ -495,7 +495,7 @@ export async function agentBenchCommand(id: string) {
   saveRoster(cwd, currentRoster);
 
   console.log(chalk.yellow(`\n  Agent "${profile.id}" removed from this project's roster.`));
-  console.log(chalk.gray('  Maestro will skip this agent during orchestration. Still available globally.\n'));
+  console.log(chalk.gray('  Orchestration does not dispatch it in this project. Its profile stays where it is.\n'));
   tracker.success(`Benched ${profile.id} (roster: ${currentRoster.length} active)`);
 }
 
@@ -524,7 +524,7 @@ export async function agentActivateCommand(id: string) {
   saveRoster(cwd, currentRoster);
 
   console.log(chalk.green(`\n  ▶ Agent "${profile.id}" added to this project's roster.`));
-  console.log(chalk.gray('  Maestro will include this agent in orchestration. Roster is per-project.\n'));
+  console.log(chalk.gray('  Orchestration can dispatch it in this project. The roster is per project.\n'));
   tracker.success(`Activated ${profile.id} (roster: ${currentRoster.length} active)`);
 }
 

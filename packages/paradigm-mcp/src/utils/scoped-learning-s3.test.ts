@@ -26,10 +26,8 @@ vi.mock('os', async importOriginal => {
 import { inferTeachHome, resolveJournalHome, teachConfirmationLine, TEACH_HOME_QUESTION } from './teach-home.js';
 import { handleStreamsTool } from '../tools/streams.js';
 import { loadJournalEntries, recordJournalEntry } from './journal-loader.js';
-import { autoPromoteJournalEntries, gatedPromoteJournalEntry } from './nomination-engine.js';
-import { loadNotebookEntries } from './notebook-loader.js';
+import { gatedPromoteJournalEntry } from './gated-promotion.js';
 import type { ProjectContext } from './index-loader.js';
-import { learningGuardViolations } from './learning-commit-guard.js';
 import { recordHumanRuling } from './human-ruling.js';
 // 9.0 slice 1.7: a gated promotion needs a recorded human ruling (#human-ruling).
 // These tests are about what happens after the ruling, so each promotion is ruled first.
@@ -168,36 +166,9 @@ describe('teach via paradigm_journal_record', () => {
     expect(rec).toMatchObject({ recorded: true, home: 'repo', home_source: 'inferred' });
   });
 
-  it('a teach answered "this repo" passes the commit guard; an un-taught inferred entry is still caught', async () => {
-    const answered = await record({ agent: 'warden', taught_text: 'check #auth-gate', home: 'repo', home_source: 'explicit', transferable: false, confidence_after: 0.9 });
-    expect(answered).toMatchObject({ recorded: true, home: 'repo', home_source: 'explicit' });
-    autoPromoteJournalEntries(root, 'warden');
-    const dir = path.join(root, '.paradigm', 'notebooks', 'warden');
-    const files = fs.readdirSync(dir);
-    expect(files.length).toBe(1);
-    const staged = [{ path: `.paradigm/notebooks/warden/${files[0]}`, content: fs.readFileSync(path.join(dir, files[0]), 'utf8') }];
-    expect(learningGuardViolations(staged)).toEqual([]);
-    // An entry that never went through teach (inferred) is what the guard catches.
-    const raw = { path: '.paradigm/notebooks/warden/nb-x.yaml', content: 'id: nb-x\nhome_source: inferred\ntags: [human-taught]\n' };
-    expect(learningGuardViolations([raw]).map(v => v.rule)).toEqual(['human-feedback-public']);
-  });
 });
 
 describe('home_source carried to the notebook', () => {
-  it('auto-promotion copies the journal home_source (absent → inferred)', () => {
-    const j = recordJournalEntry('kit', {
-      trigger: 'human_feedback', insight: 'a', confidence_after: 0.9, project: 'p', transferable: false,
-      tags: ['thing-a', 'human-taught'], home: 'repo', home_source: 'explicit',
-    });
-    const k = recordJournalEntry('kit', {
-      trigger: 'human_feedback', insight: 'b', confidence_after: 0.9, project: 'p', transferable: false, tags: ['thing-b', 'human-taught'],
-    });
-    autoPromoteJournalEntries(root, 'kit');
-    const nb = loadNotebookEntries('kit', root);
-    const byJournal = (id: string) => nb.find(e => e.provenance?.loreEntryId === id);
-    expect(byJournal(j.id)?.home_source).toBe('explicit');
-    expect(byJournal(k.id)?.home_source).toBe('inferred');
-  });
 
   it('class sign-off: a flip or a confirm records explicit; neither keeps inferred', () => {
     const mk = (tag: string) => recordJournalEntry('kit', {

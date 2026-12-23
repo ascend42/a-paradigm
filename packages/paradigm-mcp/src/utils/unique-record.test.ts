@@ -39,6 +39,7 @@ afterEach(() => {
 });
 
 describe('writeUniqueRecord', () => {
+  // @covers #unique-record:round-trip seen file
   it('never overwrites: the same random draw gives the next free suffix', () => {
     vi.spyOn(Math, 'random').mockReturnValue(0.5); // always the same first suffix
     const dir = path.join(root, 'records');
@@ -68,6 +69,8 @@ describe('recordJournalEntry — many entries in one tick', () => {
     transferable: false,
   });
 
+  // @covers #journal-loader:round-trip seen file
+  // @covers #unique-record:same-second-entries-all-survive
   it('1200 entries in the same second are 1200 distinct files', () => {
     const ids = new Set<string>();
     for (let n = 0; n < 1200; n++) ids.add(recordJournalEntry('kit', entry(n) as never).id);
@@ -79,6 +82,7 @@ describe('recordJournalEntry — many entries in one tick', () => {
     for (const id of ids) expect(id).toMatch(/^LJ-2026-11-23-100000-\d{3,6}$/);
   }, 60_000);
 
+  // @covers #unique-record:same-second-entries-all-survive
   it('two back-to-back entries that draw the same number both survive', () => {
     vi.spyOn(Math, 'random').mockReturnValue(0.25);
     const a = recordJournalEntry('kit', entry(1) as never);

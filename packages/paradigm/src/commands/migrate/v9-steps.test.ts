@@ -267,7 +267,7 @@ describe('the fixture home, 8.5 shape (paradigm migrate --home)', () => {
     const details = Object.fromEntries(report.steps.map((s) => [s.id, s.details ?? []]));
     // agents: every file, and every field it would remove
     expect(details['v9-home-agents']).toEqual(expect.arrayContaining([
-      '.paradigm/agents/builder.agent: remove personality (3 entries), behaviors (2 entries), transferable (1 entry), expertise (1 entry), contexts (0 entries); add purpose, judges, observe, writes, rules, tools, paradigm_tools, tier, receipt_checked_by, max_turns; replace description, version (id, role and permissions are not changed; the whole file is backed up first; comments are not carried over)',
+      '.paradigm/agents/builder.agent: remove personality (3 entries), behaviors (2 entries), transferable (1 entry), expertise (1 entry), contexts (0 entries); add purpose, judges, observe, writes, rules, tools, paradigm_tools, tier, receipt_checked_by, max_turns, model; replace description, version (id, role and permissions are not changed; the whole file is backed up first; comments are not carried over)',
       expect.stringMatching(/^\.paradigm\/agents\/tester\.agent: remove personality/),
       '.paradigm/agents/advocate.agent: remove personality (3 entries), behaviors (2 entries), transferable (1 entry), expertise (1 entry), contexts (0 entries); add tier, benched: true (id, role and permissions are not changed; the whole file is backed up first; comments are not carried over)',
       "1 agent off the default roster (builder, tester, reviewer, security, designer, architect) would be benched, not deleted: `paradigm agent activate <id>` brings one back. A project's own roster.yaml is not touched",
@@ -574,6 +574,24 @@ describe('each 9.0 step alone', () => {
     expect(bench.kind === 'reduce' && judgeAgentFile('advocate', yaml.dump(bench.next), { bench: true }).kind).toBe('current');
     // an agent Paradigm does not ship is the person's: untouched even with every 8.x field
     expect(judgeAgentFile('my-own', agent85('my-own', 'Mine'), { bench: true })).toEqual({ kind: 'custom' });
+  });
+
+  // @keeps a person's own model value in a profile is never replaced by the shipped one
+  it('agents: model comes from the shipped definition for builder and tester only, and only when the file has none', () => {
+    for (const [id, nick] of [['builder', 'Kit'], ['tester', 'Tess']] as const) {
+      const filled = judgeAgentFile(id, agent85(id, nick));
+      expect(filled.kind === 'reduce' && filled.next.model).toBe('haiku');
+      expect(filled.kind === 'reduce' && filled.added).toContain('model');
+      const own = judgeAgentFile(id, `${agent85(id, nick)}model: opus\n`);
+      expect(own.kind === 'reduce' && own.next.model).toBe('opus');
+      expect(own.kind === 'reduce' && [...own.added, ...own.replaced]).not.toContain('model');
+    }
+    // the other four of the default roster ship no model: none is added
+    const reviewer = judgeAgentFile('reviewer', agent85('reviewer', 'Rev'));
+    expect(reviewer.kind === 'reduce' && 'model' in reviewer.next).toBe(false);
+    // an agent off the roster keeps what it has and gains none
+    const bench = judgeAgentFile('advocate', agent85('advocate', 'Jinx'), { bench: true });
+    expect(bench.kind === 'reduce' && 'model' in bench.next).toBe(false);
   });
 
   it('v9-graduation moves the 8.x graduation files to the backup and leaves the config override as written', async () => {

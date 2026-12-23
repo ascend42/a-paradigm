@@ -249,6 +249,7 @@ describe('hooksInstallCommand - Claude Code 8.5 migration', () => {
     return { hooksDir, settingsPath };
   }
 
+  // @covers #claude-hook-migration:round-trip seen file
   it('rewrites the team gate and delegation scripts in place, without --force, and deletes the retired prompt gate and navigate reminder', async () => {
     const { hooksDir, settingsPath } = install84();
     // an 8.x navigate reminder: the script and its Glob|Grep entry, beside a hook of the user's on the same matcher

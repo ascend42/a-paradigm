@@ -38,13 +38,16 @@ import {
   type ClassroomCertRow,
 } from './field-failures.js';
 import { recordScenario, loadScenario, type Scenario } from './scenario-loader.js';
-import { runDecayPass } from './decay.js';
+import { runSurvivalSweep } from './decay.js';
+import { openProposals } from './upkeep.js';
 import { pathFor, resetLearningStoreCaches } from './learning-stores.js';
 import type { NotebookEntry } from '../types/notebooks.js';
 
 const LEARNER = 'builder';
 const ASSESSOR = 'security';
 const E = 'nb-builder-retry-policy';
+/** The confidence writeNotebook stores: a probe break must leave it as it is. */
+const CONFIDENCE_BEFORE = 0.8;
 const DAY = 24 * 60 * 60 * 1000;
 const TERM = 'term-2026-11-04';
 
@@ -283,7 +286,9 @@ describe('recordProbeRun — guards (a refusal records the outcome but writes no
 });
 
 describe('recordProbeRun — broke', () => {
-  it('T5: a break writes an attributable probe-break row, revises the entry down and overturns; a later hold does not survive it', async () => {
+  // Checks #probe-runs broke (9.0, spec F4): a probe break proposes a revision; a person applies it
+  // @keeps a break does not rewrite the entry file; survival is minted by exercise evidence, inside a term a person started
+  it('T5: a break writes an attributable probe-break row, overturns, and PROPOSES a revision in the upkeep queue (the entry file is untouched); a later hold does not survive it', async () => {
     appendClassroomCertification(root, cert());
     await scenario('SC-a');
     await scenario('SC-b');
@@ -300,8 +305,17 @@ describe('recordProbeRun — broke', () => {
     expect(readClassroomCertifications(root)[0]).toMatchObject({ outcome: 'overturned', overturnedByFailureId: `ff-scn:SC-a-${E}` });
 
     const nb = yaml.load(fs.readFileSync(path.join(root, '.paradigm', 'notebooks', LEARNER, `${E}.yaml`), 'utf8')) as NotebookEntry;
-    expect(nb.appliedAndBrokeCount).toBe(1);
-    expect(nb.confidence).toBeCloseTo(0.65);
+    expect(nb.appliedAndBrokeCount).toBeUndefined();
+    expect(nb.refinement).toBeUndefined();
+    expect(nb.confidence).toBeCloseTo(CONFIDENCE_BEFORE);
+    const open = openProposals(root);
+    expect(open).toHaveLength(1);
+    expect(open[0]).toMatchObject({
+      id: r.revisionProposed, kind: 'body-revision', key: `body-revision|${E}`, agent: LEARNER, note: E,
+      evidence: { probe_break: true, scenario: 'SC-a', failure: `ff-scn:SC-a-${E}` },
+    });
+    // ids only: the reason a person typed is not carried into the queue
+    expect(JSON.stringify(open[0])).not.toContain('retry storm');
 
     const sc = await loadScenario(root, 'SC-a');
     expect(sc!.repeat_failures).toBe(1);
@@ -346,6 +360,25 @@ describe('recordProbeRun — homes and clocks', () => {
     expect(readClassroomCertifications(root)[0].exercise).toMatchObject({ timesExercised: 2, adversarialProbes: 2 });
   });
 
+  // Checks #classroom-decay caller: the end of recordProbeRun (9.0: nothing else runs the sweep on its own)
+  // Also keeps: survival is minted by exercise evidence, inside a term a person started
+  it('a counted run ends with the survival sweep: another entry whose evidence already clears the floor survives on it', async () => {
+    const OTHER = 'nb-builder-other';
+    writeNotebook({ id: OTHER });
+    appendClassroomCertification(root, cert());
+    appendClassroomCertification(root, cert({ entryId: OTHER }));
+    // OTHER already has floor-clearing evidence on the ledger, written with no sweep run since.
+    const ev = (orchestrationId: string, kind: 'adversarial-probe') => ({
+      ts: new Date().toISOString(), certEntryId: OTHER, orchestrationId, agent: LEARNER, kind, home: 'repo' as const, assessor: ASSESSOR,
+    });
+    appendExerciseEvents(root, [ev('scn:X-1', 'adversarial-probe'), ev('scn:X-2', 'adversarial-probe')], { home: 'repo' });
+    expect(readClassroomCertifications(root).find(c => c.entryId === OTHER)!.outcome).toBe('pending');
+
+    await scenario('SC-a');
+    await held('SC-a');
+    expect(readClassroomCertifications(root).find(c => c.entryId === OTHER)!.outcome).toBe('survived');
+  });
+
   it('T9: a caller-supplied ts is ignored; every row is server-stamped', async () => {
     appendClassroomCertification(root, cert());
     await scenario('SC-a');
@@ -366,7 +399,7 @@ describe('recordProbeRun — homes and clocks', () => {
     const survivedCount = () => readClassroomCertifications(root).filter(c => c.outcome === 'survived').length;
     const before = survivedCount();
 
-    runDecayPass(root, { now: Date.now() + 365 * DAY });
+    runSurvivalSweep(root, { now: Date.now() + 365 * DAY });
 
     expect(survivedCount() - before).toBe(0);
     expect(readClassroomCertifications(root)[0].outcome).toBe('pending');
@@ -424,15 +457,14 @@ describe('review fixes (Loid, Judge)', () => {
     expect(readFieldFailures(root)[0].detail).toBe('scenario SC-a broke');
   });
 
-  it('Judge 1: two racing broke runs write one probe-break row and revise down once', async () => {
+  it('Judge 1: two racing broke runs write one probe-break row and queue one revision proposal', async () => {
     appendClassroomCertification(root, cert());
     await scenario('SC-a');
     const run = () => recordProbeRun(root, { scenarioId: 'SC-a', entryId: E, assessor: ASSESSOR, result: 'broke', humanConfirmed: true, term: TERM });
     const [a, b] = await Promise.all([run(), run()]);
     expect([a.counted, b.counted].filter(Boolean)).toHaveLength(1);
     expect(readFieldFailures(root)).toHaveLength(1);
-    const nb = yaml.load(fs.readFileSync(path.join(root, '.paradigm', 'notebooks', LEARNER, `${E}.yaml`), 'utf8')) as NotebookEntry;
-    expect(nb.appliedAndBrokeCount).toBe(1);
+    expect(openProposals(root).filter(p => p.kind === 'body-revision')).toHaveLength(1);
   });
 
   it('Judge 2: a truthy non-boolean humanConfirmed is not a confirmation', async () => {

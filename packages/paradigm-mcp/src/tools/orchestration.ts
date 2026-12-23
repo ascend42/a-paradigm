@@ -13,13 +13,13 @@ import * as path from 'path';
 import * as yaml from 'js-yaml';
 import type { ProjectContext } from '../utils/index-loader.js';
 import { trackToolCall } from './context.js';
-import { loadAgentProfile, loadProjectRoster, isAgentActive, sanitizeForPrompt } from '../utils/agent-loader.js';
+import { loadAgentProfile, loadProjectRoster, isAgentActive } from '../utils/agent-loader.js';
 import { roleBodyFor, roleDefinitionFor, SHIPPED_ROLE_IDS } from '../utils/shipped-agents.js';
 import { DEFAULT_ROSTER, tierFloorOf, type TierFloorModel } from '../utils/roster.js';
 import { resolveDispatchableAgents, formatUndispatchableNote } from '../utils/agent-registry.js';
 import { handleCaptainTool } from './captain.js';
 import { log } from '../utils/mcp-logger.js';
-import { labelProvenance, provenancePromptTag } from '../utils/provenance.js';
+import { labelProvenance } from '../utils/provenance.js';
 import type { AgentRelay } from '../utils/agent-relay.js';
 import { learnedTablePath } from '../utils/calibration-aggregate.js';
 import { TIER_PRICING } from '../utils/model-pricing.js';
@@ -642,13 +642,10 @@ async function handleOrchestrateInline(
   const mode = (args.mode as string) || 'execute';
   const agentOverride = args.agents as string[] | undefined;
 
-  // NOTE: the `.paradigm/.orchestrated` enforcement marker is intentionally NOT
-  // written here. Writing it on tool ENTRY (for every mode, including `quick`)
-  // satisfied the Stop-hook gate before any agent ran — verifying invocation,
-  // not work (T-005). The marker is now written only from a real completion
-  // signal: a settlement whose learning chain ran end-to-end (task-settlement.ts)
-  // or a debrief that recorded real agent verdicts (captain.ts), both via
-  // recordOrchestrationCompletion in utils/orchestration-marker.ts.
+  // NOTE: this tool writes no orchestration marker. Planning or printing
+  // prompts is invocation, not work. The Stop gate is satisfied by a parsed,
+  // credited receipt from a Paradigm agent, which receipt ingest records
+  // (#receipt-ingest), or by `paradigm solo <reason>` (9.0, spec H1).
 
   // Team-funnel telemetry: record that orchestration actually ran (Pillar 0 —
   // the invocation-rate metric counts these against bypasses/solo declarations)
@@ -687,17 +684,6 @@ async function handleOrchestrateInline(
   // Extract symbols from task
   const symbols = extractSymbols(task);
 
-  // Process pending events and check for high-urgency nominations
-  let activeNominations: Array<{ agent: string; urgency: string; brief: string }> = [];
-  try {
-    const { processPendingEvents, loadNominations } = await import('../utils/nomination-engine.js');
-    processPendingEvents(ctx.rootDir);
-    const nominations = loadNominations(ctx.rootDir, { pending_only: true, limit: 10 });
-    activeNominations = nominations
-      .filter(n => n.urgency === 'high' || n.urgency === 'critical')
-      .map(n => ({ agent: n.agent, urgency: n.urgency, brief: n.brief }));
-  } catch { /* non-fatal */ }
-
   // Classify the task for intelligent agent selection
   const classification = classifyTaskLocal(task);
 
@@ -705,7 +691,7 @@ async function handleOrchestrateInline(
   // Quick-check mode: lightweight advocate + reviewer pre-check
   // ========================================================================
   if (mode === 'quick') {
-    return handleQuickCheck(task, symbols, classification, activeNominations, manifest, ctx, rosterUndispatchable, resolved.deprecation);
+    return handleQuickCheck(task, symbols, classification, manifest, ctx, rosterUndispatchable, resolved.deprecation);
   }
 
   // Plan the agent sequence (pass classification for intelligent defaults)
@@ -718,38 +704,6 @@ async function handleOrchestrateInline(
 
     // Generate cost preview
     const costPreview = generateCostPreviewLocal(plan, classification);
-
-    // Gather notebook entry counts per agent (non-fatal)
-    let notebookKnowledge: Record<string, { totalEntries: number; relevantEntries: number }> | undefined;
-    try {
-      const { loadNotebookEntries: loadAllNotebookEntries } = await import('../utils/notebook-loader.js');
-      const { isExternalEntry } = await import('../utils/notebook-rank.js');
-      // External entries are never delivered, so they are not counted as knowledge.
-      const loadNotebookEntries: typeof loadAllNotebookEntries = (...a) =>
-        loadAllNotebookEntries(...a).filter(e => !isExternalEntry(e));
-      const symbolConcepts = symbols.map(s => s.replace(/^[#$^!~@&%?]/, '').toLowerCase());
-      const counts: Record<string, { totalEntries: number; relevantEntries: number }> = {};
-      const seenAgents = new Set<string>();
-      for (const stage of plan.stages) {
-        for (const agentStep of stage.agents) {
-          if (seenAgents.has(agentStep.name)) continue;
-          seenAgents.add(agentStep.name);
-          const allEntries = loadNotebookEntries(agentStep.name, ctx.rootDir);
-          const relevantEntries = symbolConcepts.length > 0
-            ? loadNotebookEntries(agentStep.name, ctx.rootDir, { concepts: symbolConcepts })
-            : allEntries;
-          if (allEntries.length > 0) {
-            counts[agentStep.name] = {
-              totalEntries: allEntries.length,
-              relevantEntries: relevantEntries.length,
-            };
-          }
-        }
-      }
-      if (Object.keys(counts).length > 0) {
-        notebookKnowledge = counts;
-      }
-    } catch { /* non-fatal */ }
 
     // Build collaboration graph from handoff_to edges among planned agents
     const planAgentNames = plan.stages.flatMap(s => s.agents.map(a => a.name));
@@ -777,20 +731,10 @@ async function handleOrchestrateInline(
       suggestedAgents,
       costPreview,
       ...(collaborationGraph ? { collaborationGraph } : {}),
-      ...(notebookKnowledge ? {
-        notebookKnowledge,
-        notebookNote: 'Agents with relevant notebook entries will have curated knowledge injected into their prompts during execute mode.',
-      } : {}),
-      ...(activeNominations.length > 0 ? {
-        activeNominations,
-        nominationNote: `${activeNominations.length} high-urgency agent nomination(s) pending. These agents have been flagged by the system for attention on this project.`,
-      } : {}),
       instructions: [
         'Review task classification and cost preview above',
         'Review suggested agents based on task triggers',
         ...(collaborationGraph ? ['Review collaboration graph — stage ordering was derived from agent handoff_to edges'] : []),
-        ...(notebookKnowledge ? ['Review notebook knowledge — agents with relevant entries will receive curated snippets in execute mode'] : []),
-        ...(activeNominations.length > 0 ? ['Review active nominations — agents flagged by the system may need to be included'] : []),
         'Call again with mode="execute" to get full prompts and execution strategy',
         'Stages marked canRunParallel: true can be launched simultaneously',
         'After each agent completes, pass handoff context to the next stage',
@@ -801,12 +745,7 @@ async function handleOrchestrateInline(
   }
 
   // Execute mode: return full prompts for each stage
-  // Mint the orchestration ID up-front. The Classroom (TD-2026-06-19-007) makes
-  // orchestrationId the attribution join key: every notebook application receipt
-  // (recordNotebookReference, below) must carry it so the fail-side reducer can
-  // join a field break back to the exact entries that informed it. The id used to
-  // be minted at line ~1406 — AFTER the notebook loop ran — leaving every receipt
-  // keyless. Mint it here, once, and thread it through both sinks.
+  // Mint the orchestration ID up-front: the log, the task DAG and the thread share it.
   const orchestrationId = `orch-${Date.now().toString(36)}-${Math.random().toString(36).substring(2, 6)}`;
 
   // Load .agent profiles with full ambient context for enrichment (non-fatal)
@@ -814,21 +753,11 @@ async function handleOrchestrateInline(
   try {
     const { buildProfileEnrichment } = await import('../utils/agent-loader.js');
     const { loadDecisions } = await import('../utils/decision-loader.js');
-    const { loadJournalEntries } = await import('../utils/journal-loader.js');
-    const { loadNominations } = await import('../utils/nomination-engine.js');
     const { loadAgentState: loadState } = await import('../utils/agent-state.js');
-    const { deliverNotebookEntries } = await import('../utils/notebook-loader.js');
-    const { isExternalEntry } = await import('../utils/notebook-rank.js');
 
     // Load ambient context once (shared across all agents)
     const recentDecisions = loadDecisions(ctx.rootDir, { status: 'active', limit: 5 })
       .map(d => labelProvenance({ title: d.title, decision: d.decision.slice(0, 150) }, d));
-    const pendingNominations = loadNominations(ctx.rootDir, { pending_only: true, limit: 10 })
-      .map(n => ({ urgency: n.urgency, brief: n.brief }));
-
-    // Derive concept keywords from symbols for notebook filtering
-    const symbolConcepts = symbols.map(s => s.replace(/^[#$^!~@&%?]/, '').toLowerCase());
-
     for (const stage of plan.stages) {
       for (const agentStep of stage.agents) {
         if (!agentProfiles.has(agentStep.name)) {
@@ -837,40 +766,15 @@ async function handleOrchestrateInline(
             // Skip agents not on this project's roster
             if (!isAgentActive(agentStep.name, ctx.rootDir)) continue;
 
-            // Load per-agent journal insights
-            // External firewall: an un-promoted study-hall journal entry never reaches a prompt.
-            const journalInsights = loadJournalEntries(agentStep.name, { transferable: true })
-              .filter(j => !isExternalEntry(j))
-              .slice(0, 5)
-              .map(j => labelProvenance({ trigger: j.trigger, insight: j.insight.slice(0, 150) }, j));
-
             // Load agent's project state for continuity
             const agentProjectState = loadState(agentStep.name, ctx.rootDir);
 
-            // Notebook entries for the task's symbols: external dropped, ranked by
-            // provenance tier, top 5. Delivery writes the receipt and counts each
-            // entry once under this orchestrationId (deliverNotebookEntries).
-            let notebookEntries: Array<{ context: string; snippet: string; concepts: string[]; provenance_label?: string }> | undefined;
-            try {
-              const delivered = deliverNotebookEntries(agentStep.name, ctx.rootDir, {
-                concepts: symbolConcepts,
-                limit: 5,
-                via: 'orchestration',
-                orchestrationId,
-              });
-              if (delivered.length > 0) {
-                notebookEntries = delivered.map(e => labelProvenance({
-                  context: e.context,
-                  snippet: e.snippet,
-                  concepts: e.concepts,
-                }, e));
-              }
-            } catch { /* notebook loading is non-fatal */ }
-
-            let enrichment = buildProfileEnrichment(profile, symbols, notebookEntries, {
+            // No notes, journal entries or nominations are placed in the prompt
+            // (9.0, spec F2 and F6). A note reaches the agent through its trigger:
+            // in the start brief and at the first read of a matching file
+            // (#note-index), and its use is recorded by receipt ingest (#note-use).
+            let enrichment = buildProfileEnrichment(profile, symbols, undefined, {
               recentDecisions,
-              journalInsights,
-              pendingNominations,
             }, agentProjectState ? {
               lastSession: agentProjectState.lastSession,
               pendingWork: agentProjectState.pendingWork,
@@ -1105,7 +1009,6 @@ async function handleOrchestrateInline(
     symbols,
     totalAgents: plan.estimatedAgents,
     ...undispatchableFields,
-    ...(activeNominations.length > 0 ? { activeNominations } : {}),
 
     // v7 Spine (sub-phase 2): the persisted task DAG this run emitted. Lets the
     // caller confirm the DAG landed and gives each stage-agent its task-id to
@@ -1135,7 +1038,7 @@ async function handleOrchestrateInline(
       'After all agents in a stage complete, reconcile their outputs before proceeding to the next stage',
     ],
 
-    // Mandatory final steps: Cid debrief closes the session, Loid runs the learning pass
+    // Mandatory final step: Cid debrief closes the session
     finalStep: {
       mandatory: true,
       description: 'FINAL STEPS (mandatory, in order):',
@@ -1152,19 +1055,10 @@ async function handleOrchestrateInline(
         },
         {
           order: 2,
-          action: 'Take the sessionInsights from the debrief result and call paradigm_ambient (op: learn_postflight)',
-          args: {
-            sessionId: `${orchestrationId} (use the orchestrationId from this response)`,
-            context: '(pass the sessionInsights object from the debrief result here)',
-          },
-          note: "This is Loid's learning pass — she processes what the crew learned and ensures it compounds.",
-        },
-        {
-          order: 3,
           action: 'Session is complete.',
         },
       ],
-      note: 'Step 1 closes the session, updates .purpose coverage, records lore, and clears the stop hook. Step 2 runs Loid\'s learning pass on the session insights. Both steps are required — the session is NOT complete until both run.',
+      note: 'Step 1 closes the session, updates .purpose coverage and records lore. No learning pass follows: what each agent used and flagged is taken from its receipt when it returns.',
     },
 
     // Claude Code: Use Task tool for parallel agent spawning
@@ -1233,7 +1127,6 @@ async function handleQuickCheck(
   task: string,
   symbols: string[],
   classification: TaskClassification,
-  activeNominations: Array<{ agent: string; urgency: string; brief: string }>,
   manifest: AgentManifest,
   ctx: ProjectContext,
   rosterUndispatchable: UndispatchableAgent[] = [],
@@ -1276,12 +1169,6 @@ async function handleQuickCheck(
   // Many symbols in scope escalates
   if (symbols.length >= 4) {
     escalationSignals.push(`${symbols.length} symbols in scope — cross-cutting change`);
-  }
-
-  // Critical nominations escalate
-  const criticalNominations = activeNominations.filter(n => n.urgency === 'critical');
-  if (criticalNominations.length > 0) {
-    escalationSignals.push(`${criticalNominations.length} critical agent nomination(s) pending`);
   }
 
   // Build advocate (Jinx) quick analysis
@@ -1358,24 +1245,6 @@ async function handleQuickCheck(
     reviewerCheck.concerns.push(`Higher-than-average complexity (${classification.costMultiplier.min}x-${classification.costMultiplier.max}x baseline) — consider breaking into smaller tasks`);
   }
 
-  // Load notebook insights for advocate if available. A quick check has no
-  // orchestration of its own, so it mints the join key its receipt carries and
-  // returns it (as `orchestrationId`) when insights were delivered.
-  const quickCheckId = `orch-${Date.now().toString(36)}-${Math.random().toString(36).substring(2, 6)}`;
-  let advocateInsights: string[] = [];
-  try {
-    const { deliverNotebookEntries } = await import('../utils/notebook-loader.js');
-    const symbolConcepts = symbols.map(s => s.replace(/^[#$^!~@&%?]/, '').toLowerCase());
-    // Same delivery rule as the agent prompts: external dropped, ranked, counted
-    // once under this quick check's orchestrationId.
-    advocateInsights = deliverNotebookEntries('advocate', ctx.rootDir, {
-      concepts: symbolConcepts,
-      limit: 3,
-      via: 'orchestration',
-      orchestrationId: quickCheckId,
-    }).map(e => `${provenancePromptTag(e)}${sanitizeForPrompt(String(e.snippet ?? ''), { maxLength: 300 })}`);
-  } catch { /* non-fatal */ }
-
   // Determine verdict
   const shouldEscalate = escalationSignals.length >= 2 ||
     escalationSignals.some(s => s.includes('security') || s.includes('critical'));
@@ -1385,7 +1254,6 @@ async function handleQuickCheck(
     mode: 'quick',
     task,
     verdict,
-    ...(advocateInsights.length > 0 ? { orchestrationId: quickCheckId } : {}),
     classification: {
       type: classification.type,
       confidence: classification.confidence,
@@ -1400,7 +1268,6 @@ async function handleQuickCheck(
       ...(advocateAnalysis.risks.length > 0 ? { risks: advocateAnalysis.risks } : {}),
       ...(advocateAnalysis.edgeCases.length > 0 ? { edgeCases: advocateAnalysis.edgeCases } : {}),
       ...(advocateAnalysis.questions.length > 0 ? { questions: advocateAnalysis.questions } : {}),
-      ...(advocateInsights.length > 0 ? { notebookInsights: advocateInsights } : {}),
     },
     reviewer: {
       agent: 'reviewer',
@@ -1408,7 +1275,6 @@ async function handleQuickCheck(
       ...(reviewerCheck.suggestions.length > 0 ? { suggestions: reviewerCheck.suggestions } : {}),
     },
     ...(escalationSignals.length > 0 ? { escalationSignals } : {}),
-    ...(activeNominations.length > 0 ? { activeNominations } : {}),
     ...(quickBriefSummary ? { captainBrief: quickBriefSummary } : {}),
     ...buildUndispatchableFields(undefined, rosterUndispatchable, deprecation),
     symbols,
@@ -1503,10 +1369,6 @@ async function handleAgentPrompt(
   try {
     const { buildProfileEnrichment } = await import('../utils/agent-loader.js');
     const { loadDecisions } = await import('../utils/decision-loader.js');
-    const { loadJournalEntries } = await import('../utils/journal-loader.js');
-    const { loadNominations } = await import('../utils/nomination-engine.js');
-    const { deliverNotebookEntries } = await import('../utils/notebook-loader.js');
-    const { isExternalEntry } = await import('../utils/notebook-rank.js');
 
     const profile = loadAgentProfile(ctx.rootDir, agentName);
     if (profile) {
@@ -1518,40 +1380,11 @@ async function handleAgentPrompt(
       // Load ambient context
       const recentDecisions = loadDecisions(ctx.rootDir, { status: 'active', limit: 5 })
         .map(d => labelProvenance({ title: d.title, decision: d.decision.slice(0, 150) }, d));
-      // External firewall: an un-promoted study-hall journal entry never reaches a prompt.
-      const journalInsights = loadJournalEntries(agentName, { transferable: true })
-        .filter(j => !isExternalEntry(j))
-        .slice(0, 5)
-        .map(j => labelProvenance({ trigger: j.trigger, insight: j.insight.slice(0, 150) }, j));
-      const pendingNominations = loadNominations(ctx.rootDir, { pending_only: true, limit: 10 })
-        .map(n => ({ urgency: n.urgency, brief: n.brief }));
-
-      // Notebook entries for the task's symbols: external dropped, ranked by
-      // provenance tier, top 5. `paradigm_agent` op `prompt` is classed
-      // read-only (LOCAL_ONLY_OPS) and writes NOTHING: no receipt row, no entry
-      // file (9.0, spec F3). Delivery and use are recorded by receipt ingest
-      // when the agent's reply comes back, never by this lookup.
-      let notebookEntries: Array<{ context: string; snippet: string; concepts: string[]; provenance_label?: string }> | undefined;
-      try {
-        const symbolConcepts = symbols.map(s => s.replace(/^[#$^!~@&%?]/, '').toLowerCase());
-        const delivered = deliverNotebookEntries(agentName, ctx.rootDir, {
-          concepts: symbolConcepts,
-          limit: 5,
-          via: 'prompt',
-        });
-        if (delivered.length > 0) {
-          notebookEntries = delivered.map(e => labelProvenance({
-            context: e.context,
-            snippet: e.snippet,
-            concepts: e.concepts,
-          }, e));
-        }
-      } catch { /* notebook loading is non-fatal */ }
-
-      let enrichment = buildProfileEnrichment(profile, symbols, notebookEntries, {
+      // No notes, journal entries or nominations are placed in the prompt (9.0,
+      // spec F2 and F6): a note reaches the agent through its trigger. This op
+      // is classed read-only (LOCAL_ONLY_OPS) and writes nothing.
+      let enrichment = buildProfileEnrichment(profile, symbols, undefined, {
         recentDecisions,
-        journalInsights,
-        pendingNominations,
       }, undefined, await resolveSkillsForEnrichment(profile, ctx.rootDir));
 
       // Append permission constraints if set

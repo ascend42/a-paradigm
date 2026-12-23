@@ -58,8 +58,9 @@ function argsFor(schema: Record<string, unknown> | undefined): Record<string, un
 }
 
 /**
- * `paradigm_agent.prompt` only reaches notebook delivery for a dispatchable agent whose notebook has an entry matching
- * the task, so the generated args (`agent: '#x'`) never exercised it. The fixture carries such an agent and entry.
+ * `paradigm_agent.prompt` builds a prompt only for a dispatchable agent, so the generated args (`agent: '#x'`) never
+ * exercised it. The fixture carries such an agent, and a notebook entry matching the task: since 9.0 the op places no
+ * note in the prompt and touches no entry file.
  */
 const NB_AGENT = 'staged-reader';
 const NB_SNIPPET = 'staged notebook snippet';
@@ -139,9 +140,10 @@ describe('LOCAL_ONLY_OPS write nothing (staged mode)', () => {
         await new Promise((r) => setTimeout(r, 300)); // a background write the op started must land inside its window
         const repoAfter = treeHash(repo);
         if (`${fam}.${op}` === 'paradigm_agent.prompt') {
-          // The delivery really happened (ranking and the external drop still run): the snippet is in the prompt...
-          expect(JSON.stringify(result)).toContain(NB_SNIPPET);
-          // ...and nothing was written for it: no receipt row, and the entry file is byte-identical. No path is
+          // The prompt is built for the fixture agent...
+          // 9.0: no note is placed in the prompt this op returns (a note reaches an agent through its trigger).
+          expect(JSON.stringify(result)).not.toContain(NB_SNIPPET);
+          // ...and nothing was written: no receipt row, and the entry file is byte-identical. No path is
           // removed from the comparison below; the op is held to the same rule as every other listed op.
           expect(fs.existsSync(path.join(repo, RECEIPT))).toBe(false);
           const entryRel = path.relative(repo, nbEntryFile);

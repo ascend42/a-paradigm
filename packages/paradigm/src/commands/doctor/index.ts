@@ -76,138 +76,6 @@ interface DoctorOptions {
   homeDir?: string;
 }
 
-/**
- * Learning-liveness rollup (T-2026-06-13-004; D7 in 7.12.0): journals-written
- * over a REAL denominator of completions, read from the UNION of both probe
- * files — postflight-liveness.jsonl (one row per postflight pass) and
- * settlement-liveness.jsonl (one row per task-DAG settlement). Before 7.12.0
- * doctor read only the postflight file, which was absent in practice, so the
- * alarm was blind while 13 settlements recorded journalsWritten:0.
- *
- * Levels (NO DATA IS NEVER GREEN):
- *   red    — 0 journals over ≥ FLATLINE_MIN_COMPLETIONS completions (flatline)
- *   amber  — journals/completions < AMBER_RATIO over ≥ AMBER_MIN_COMPLETIONS
- *   nodata — no rows at all (alarm: the probe itself may be dead)
- *   thin   — some rows but < FLATLINE_MIN_COMPLETIONS (too few to judge)
- *   green  — otherwise
- * Plus probeSilent: ≥ 5 settlement rows but ZERO postflight rows (the
- * postflight probe never fires). Pure + exported for unit tests.
- *
- * NO DOUBLE COUNTING: a task-DAG settlement runs runPostflightLearning, so one
- * completion can write BOTH a settlement row and a postflight row. Rows that
- * share a task id across the two files collapse into one completion (journals =
- * the max of the pair). Rows that cannot be paired — today postflight rows carry
- * only a sessionId, never a task id — are counted as max(postflight,
- * settlement) completions over each file's own window, never the sum; the
- * journals numerator comes from that same dominant file (tie → postflight, the
- * journal writer itself) so the ratio's numerator and denominator always come
- * from one probe.
- */
-export interface LearningLivenessRecord {
-  journalsWritten?: number;
-  ts?: string;
-  /** Which probe file the row came from. Unset rows count as postflight. */
-  source?: 'postflight' | 'settlement';
-  /** Task/orchestration id when the row carries one (settlement: parentTaskId). */
-  taskId?: string;
-}
-
-export type LearningLivenessLevel = 'red' | 'amber' | 'nodata' | 'thin' | 'green';
-
-export interface LearningLivenessSummary {
-  /** Denominator: completions observed in the window. Always ≥ 0, never null. */
-  completions: number;
-  /** Numerator: journals written across the window. */
-  journalsWritten: number;
-  /** True when completions ≥ FLATLINE_MIN and journalsWritten === 0. */
-  flatline: boolean;
-  /** The window size applied. */
-  windowSize: number;
-  level: LearningLivenessLevel;
-  /** ≥ PROBE_SILENT_MIN settlement rows and no postflight rows (whole input, not windowed). */
-  probeSilent: boolean;
-  postflightRows: number;
-  settlementRows: number;
-}
-
-const FLATLINE_MIN_COMPLETIONS = 5;
-const AMBER_MIN_COMPLETIONS = 10;
-const AMBER_RATIO = 0.2;
-const PROBE_SILENT_MIN = 5;
-
-export function summarizeLearningLiveness(
-  records: LearningLivenessRecord[],
-  window = 20,
-): LearningLivenessSummary {
-  const jw = (r: LearningLivenessRecord) => (typeof r.journalsWritten === 'number' ? r.journalsWritten : 0);
-  const sum = (rs: LearningLivenessRecord[]) => rs.reduce((n, r) => n + jw(r), 0);
-  const pfWin = records.filter(r => r.source !== 'settlement').slice(-window);
-  const stWin = records.filter(r => r.source === 'settlement').slice(-window);
-
-  // Pair rows that share a task id across the two files (one completion).
-  const stByKey = new Map<string, LearningLivenessRecord>();
-  for (const r of stWin) if (r.taskId) stByKey.set(r.taskId, r);
-  const pairedKeys = new Set<string>();
-  let pairedJournals = 0;
-  for (const r of pfWin) {
-    const st = r.taskId ? stByKey.get(r.taskId) : undefined;
-    if (st && r.taskId && !pairedKeys.has(r.taskId)) {
-      pairedKeys.add(r.taskId);
-      pairedJournals += Math.max(jw(r), jw(st));
-    }
-  }
-  const isPaired = (r: LearningLivenessRecord) => !!r.taskId && pairedKeys.has(r.taskId);
-  const pfRest = pfWin.filter(r => !isPaired(r));
-  const stRest = stWin.filter(r => !isPaired(r));
-  // Unpairable rows: max, not sum; numerator from the same dominant probe.
-  const rest = stRest.length > pfRest.length ? stRest : pfRest;
-  const completions = pairedKeys.size + rest.length;
-  const journalsWritten = pairedJournals + sum(rest);
-  const flatline = completions >= FLATLINE_MIN_COMPLETIONS && journalsWritten === 0;
-  const postflightRows = records.filter(r => r.source === 'postflight').length;
-  const settlementRows = records.filter(r => r.source === 'settlement').length;
-  const probeSilent = settlementRows >= PROBE_SILENT_MIN && postflightRows === 0;
-
-  let level: LearningLivenessLevel;
-  if (completions === 0) level = 'nodata';
-  else if (flatline) level = 'red';
-  else if (completions >= AMBER_MIN_COMPLETIONS && journalsWritten / completions < AMBER_RATIO) level = 'amber';
-  else if (completions < FLATLINE_MIN_COMPLETIONS) level = 'thin';
-  else level = 'green';
-
-  return { completions, journalsWritten, flatline, windowSize: window, level, probeSilent, postflightRows, settlementRows };
-}
-
-/**
- * Read BOTH liveness probe files and return the union, ordered by ts. A row
- * without ts inherits the ts of the nearest preceding row in its OWN file
- * ('' before the first), so it keeps its file position; ties break on
- * postflight-first file order. That is a total order, so the comparator is
- * consistent even when only some rows carry ts. Exported for tests.
- */
-export function readLearningLivenessRecords(rootDir: string): LearningLivenessRecord[] {
-  const tag = (source: 'postflight' | 'settlement') => (r: Record<string, unknown>): LearningLivenessRecord => ({
-    journalsWritten: typeof r.journalsWritten === 'number' ? r.journalsWritten : undefined,
-    ts: typeof r.ts === 'string' ? r.ts : undefined,
-    source,
-    taskId: ['taskId', 'parentTaskId', 'orchestrationId']
-      .map(k => r[k]).find((v): v is string => typeof v === 'string' && v.length > 0),
-  });
-  const withSortKey = (rows: LearningLivenessRecord[]) => {
-    let last = '';
-    return rows.map(r => ({ r, key: (last = r.ts ?? last) }));
-  };
-  const rows = [
-    // Union of the machine home and the frozen legacy repo logs (scoped learning S2).
-    ...withSortKey(readLearningRows<Record<string, unknown>>('postflight-liveness', rootDir).map(tag('postflight'))),
-    ...withSortKey(readLearningRows<Record<string, unknown>>('settlement-liveness', rootDir).map(tag('settlement'))),
-  ];
-  return rows
-    .map((x, i) => ({ ...x, i }))
-    .sort((a, b) => a.key.localeCompare(b.key) || a.i - b.i)
-    .map(x => x.r);
-}
-
 /** Project-relative troubleshooting doc; doctor names it only when it exists. */
 const TROUBLESHOOTING_DOC = '.paradigm/docs/troubleshooting.md';
 
@@ -1088,7 +956,7 @@ export async function doctorCommand(options: DoctorOptions = {}): Promise<boolea
         results.push({
           name: 'Agent profile keys',
           status: 'info',
-          message: `\`behaviors:\` present in ${audit.unreadKeys.length} profiles — unread until skills (Phase 1)`,
+          message: `\`behaviors:\` present in ${audit.unreadKeys.length} profile${audit.unreadKeys.length === 1 ? '' : 's'}: 9.0 does not read it. \`paradigm migrate\` removes it from the agents Paradigm ships (the file is backed up first)`,
         });
       }
       for (const mb of audit.migratedBehaviors) {
@@ -1231,88 +1099,10 @@ export async function doctorCommand(options: DoctorOptions = {}): Promise<boolea
       // Telemetry is advisory — never fail doctor on it.
     }
 
-    // Learning liveness — ONE check (T-2026-06-13-004, D7 7.12.0). Merges the
-    // older "Learning-loop liveness" chain probe (v7 §2.3: per-stage
-    // ok|threw|skipped + chainLive on each settlement row) with the journals-
-    // over-completions rollup read from BOTH probe files. They used to be two
-    // lines, so a FLATLINE ✗ printed right under a green "chain live" ✓. Now the
-    // chain state is a sub-detail and the status is the WORST of the two: a
-    // flatline can never display alongside a green liveness line. No data is an
-    // alarm, never green — a missing probe must not pass as healthy.
-    try {
-      // Chain sub-detail from settlement rows (severed stages).
-      type Chain = { status: CheckResult['status']; text: string; fix?: string };
-      let chain: Chain | undefined;
-      const settlementRows = readLearningRows<Record<string, unknown>>('settlement-liveness', cwd) as Array<{
-        chainLive?: boolean; stages?: Record<string, string>;
-      }>;
-      if (settlementRows.length > 0) {
-        const window = settlementRows.slice(-20);
-        const dead = window.filter(r => r.chainLive === false);
-        const dead5 = settlementRows.slice(-5).filter(r => r.chainLive === false);
-        // Name the failing stage(s) from the most recent dead record.
-        const lastDead = dead.length > 0 ? dead[dead.length - 1] : undefined;
-        const failingStages = lastDead?.stages
-          ? Object.entries(lastDead.stages).filter(([, v]) => v === 'threw').map(([k]) => k)
-          : [];
-        const stageNote = failingStages.length > 0 ? ` (stage: ${failingStages.join(', ')})` : '';
-        const chainFix = 'A settlement-chain stage is throwing. Inspect .paradigm/events/settlement-liveness.jsonl and the named stage.';
-        if (dead5.length >= 3) {
-          chain = { status: 'error', text: `DEAD CHAIN: ${dead5.length}/5 recent settlements severed${stageNote} — the learning loop is not closing`, fix: chainFix };
-        } else if (dead.length > 0) {
-          chain = { status: 'warn', text: `chain severed in ${dead.length}/${window.length} recent settlements${stageNote}`, fix: chainFix };
-        } else {
-          chain = { status: 'ok', text: `chain live (${window.length} recent settlements)` };
-        }
-      }
-
-      const s = summarizeLearningLiveness(readLearningLivenessRecords(cwd));
-      const ratio = `${s.journalsWritten} journals / ${s.completions} completions`;
-      const src = `(postflight ${s.postflightRows}, settlement ${s.settlementRows} rows)`;
-      const fix = 'Inspect .paradigm/events/{postflight,settlement}-liveness.jsonl. Check verdicts are recorded (paradigm_ambient (op: engage)) and that postflight journals on completion.';
-      let live: { status: CheckResult['status']; message: string; fix?: string };
-      switch (s.level) {
-        case 'nodata':
-          live = {
-            // Not 'ok' (never green), but not a doctor failure either — a fresh
-            // project legitimately has no completions yet.
-            status: 'info',
-            message: 'NO DATA: neither liveness probe has recorded a completion — the loop cannot be shown to be alive',
-            fix: 'Complete a task through the task DAG (settlement) or run postflight; if completions happen and this stays empty, a probe is dead.',
-          };
-          break;
-        case 'red':
-          live = { status: 'error', message: `FLATLINE: ${ratio} ${src} — the loop is turning but producing no learnings`, fix };
-          break;
-        case 'amber':
-          live = { status: 'warn', message: `LOW: ${ratio} ${src} — below ${AMBER_RATIO} journals per completion`, fix };
-          break;
-        case 'thin':
-          live = { status: 'info', message: `${ratio} ${src} — too few completions to judge (need ${FLATLINE_MIN_COMPLETIONS})` };
-          break;
-        default:
-          live = { status: 'ok', message: `${ratio} over last ${s.completions} completion${s.completions === 1 ? '' : 's'} ${src}` };
-      }
-
-      const rank: Record<CheckResult['status'], number> = { ok: 0, info: 1, missing: 2, warn: 3, error: 4 };
-      const chainWorse = !!chain && rank[chain.status] > rank[live.status];
-      const status = chainWorse ? chain!.status : live.status;
-      const message = chain?.status === 'error'
-        ? `${chain.text} · ${live.message}`
-        : chain ? `${live.message} · ${chain.text}` : live.message;
-      const checkFix = chainWorse ? chain!.fix : (live.fix ?? chain?.fix);
-      results.push({ name: 'Learning liveness', status, message, ...(checkFix ? { fix: checkFix } : {}) });
-      if (s.probeSilent) {
-        results.push({
-          name: 'Learning liveness probe',
-          status: 'warn',
-          message: `probe silent: ${s.settlementRows} settlement rows but 0 postflight-liveness rows — the postflight probe is not firing`,
-          fix: 'postflight-liveness.jsonl is written by runPostflightLearning on each non-dry-run pass; check it is reached.',
-        });
-      }
-    } catch {
-      // Probe read is advisory — never fail doctor on it.
-    }
+    // The 8.x "Learning liveness" row (journals per completion) is removed in
+    // 9.0 with the learning pass it measured. Its replacement is the Receipt
+    // liveness row below (#relay): agent returns above 0 with 0 receipts parsed
+    // is the failure.
 
     // Learning-store census (D5, 7.12.0): every store the registry knows, with
     // class + count. Read-only; informational.

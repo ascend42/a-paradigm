@@ -139,7 +139,7 @@ questions:
       A: paradigm agent list
       B: paradigm agent activate swift
       C: paradigm shift
-      D: paradigm agent get architect
+      D: paradigm agent show architect
       E: paradigm agent bench --all
     correct: C
     explanation: >-

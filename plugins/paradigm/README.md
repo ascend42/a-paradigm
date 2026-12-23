@@ -16,17 +16,28 @@ server wires automatically on install, and the enforcement hooks start automatic
 
 ## What You Get
 
-### Enforcement Hooks (deterministic)
+### Hooks
 
-| Hook | Event | Behavior |
+Hooks are shell scripts Claude Code runs at fixed points. They deliver what an agent needs before it writes, and read what comes back.
+
+| Event | Script | What it does |
 |---|---|---|
-| Stop | Session end | Validates compliance at session end. A new project starts at enforcement level `none`, where every check is off and nothing blocks. Turn checks on with `paradigm enforcement set <level>` (`minimal`, `balanced` or `strict`). Rune, the compliance agent, is on the default roster of a new project; that alone turns no check on. The aspect advisory and aspect drift checks report only when he is on the roster and the level enables them. On an older project without him: `paradigm agent roster add compliance`. |
-| PreToolUse | Before `git commit` | Auto-rebuilds symbol index before commits |
-| PostToolUse | After file edits | Advisory reminder about .purpose coverage |
+| SessionStart | `paradigm-session-start.sh` | One line when the project is behind the installed CLI, when agents raised something new, or when note proposals wait |
+| PreToolUse on Read | `paradigm-team-gate.sh read` | Adds a file's brief the first time a session or subagent reads it: owner, importers, traps, checks, obligations |
+| PreToolUse on Agent | `paradigm-team-gate.sh start` | Adds the briefs of the files a launch prompt names, a checklist, and a run id for the receipt |
+| SubagentStart | `paradigm-team-gate.sh notes` | Hands a roster agent its notes whose trigger is true of the work |
+| PreToolUse on Write and Edit | `paradigm-team-gate.sh` | The fallback brief for a file written without being read |
+| PostToolUse on Write and Edit | `paradigm-postwrite.sh` | Records each edited file for the Stop hook. Prints nothing |
+| PostToolUse on Agent | `paradigm-delegation.sh` | Credits a delegation when the agent's reply carries a receipt that parses |
+| SubagentStop | `paradigm-subagent-stop.sh` | Reads the receipt, checks its claims, relays a blocker to the coordinating session |
+| PreToolUse on `git commit` | `paradigm-precommit.sh` | Rebuilds the symbol index; refuses private learning data staged into a public repository |
+| Stop | `paradigm-stop.sh` | Runs the checks the enforcement level turns on, and holds once for a failed receipt claim |
+
+A new project starts at enforcement level `none`: the Stop hook's level checks are off and nothing blocks. Turn checks on with `paradigm enforcement set <level>` (`minimal`, `balanced` or `strict`). Briefs and receipts do not depend on the level. Switches: `PARADIGM_BRIEF=off`, `PARADIGM_NOTES=off`, `PARADIGM_RECEIPT_GATE=off`.
 
 ### 32 grouped MCP tools, more on demand (automatic)
 
-The server lists 32 tools by default: 11 single tools and 21 grouped families. A family takes an `op` argument, for example `paradigm_lore` with `op: "record"`. Older names of the form `paradigm_<family>_<op>` refer to the same operations.
+The server lists 32 tools by default: 11 single tools and 21 grouped families. A family takes an `op` argument, for example `paradigm_lore` with `op: "record"`. Older names of the form `paradigm_<family>_<op>` were removed in 9.0: a call returns an error naming the family form, and `paradigm migrate` rewrites them in instruction files.
 
 | Tool | Purpose |
 |---|---|
@@ -53,7 +64,7 @@ The server lists 32 tools by default: 11 single tools and 21 grouped families. A
 | `paradigm_notebook` | Agent notebooks |
 | `paradigm_session` | Session health, recovery, checkpoints, handoff |
 | `paradigm_task` | Tasks |
-| `paradigm_agent` | Agent roster, profiles, expertise, prompts |
+| `paradigm_agent` | Agent roster, profiles and prompts |
 | `paradigm_protocol` | Repeatable protocols |
 | `paradigm_aspect` | Aspects: anchors, graph, drift |
 | `paradigm_tags` | Tag bank |
@@ -62,7 +73,7 @@ The server lists 32 tools by default: 11 single tools and 21 grouped families. A
 | `paradigm_captain` | Captain (Cid): brief, debrief, board |
 | `paradigm_pm` | Preflight before and postflight after implementation |
 | `paradigm_docs` | Generated docs |
-| `paradigm_ambient` | Ambient learning: nominations, events, context, promotion |
+| `paradigm_ambient` | Session events and composed context |
 | `paradigm_compliance` | Compliance findings and enforcement |
 | `paradigm_authority` | Claim or release a scope |
 
@@ -72,37 +83,41 @@ Other families, such as `paradigm_sentinel`, `paradigm_symphony` and `paradigm_u
 
 | Skill | Purpose |
 |---|---|
-| `/paradigm:shift` | Full one-command setup (init, scan, hooks, CLAUDE.md, doctor) |
+| `/paradigm:shift` | Full one-command setup (init, roster, index, instruction files, doctor) |
 | `/paradigm:init` | Initialize the Paradigm structure only |
+| `/paradigm:refactor` | The whole-project pass. Also starts when you type "paradigm refactor" |
 | `/paradigm:scan` | Rebuild the symbol index after file changes |
-| `/paradigm:doctor` | Health check for the Paradigm setup |
+| `/paradigm:doctor` | Run `paradigm doctor` and explain each row that is not ok |
 | `/paradigm:lore` | Record a lore entry for the current session |
-| `/paradigm:preflight` | Pre-task compliance check |
-| `/paradigm:postflight` | Post-task compliance check |
-| `/paradigm:review` | Review recent changes for Paradigm compliance and quality |
-| `/paradigm:ripple` | Impact analysis before modifying a symbol |
-| `/paradigm:protocol` | Search for or record a repeatable implementation protocol |
+| `/paradigm:postflight` | Checks after a task: `.purpose`, gates, lore, receipts |
+| `/paradigm:review` | Start the reviewer agent on the current diff and read its receipt |
+| `/paradigm:protocol` | Find a recorded protocol, or keep a pattern as a note with a trigger |
 | `/paradigm:handoff` | Prepare a context handoff for the next session |
-| `/paradigm:agents` | Manage your agent team: roster, onboard, bench and activate |
-| `/paradigm:teach` | Teach an agent a new behavior or pattern |
-| `/paradigm:team` | Show what your agent team did this session |
-| `/paradigm:health` | Agent learning health dashboard |
-| `/paradigm:class` | Convene the Classroom: agents propose learnings, peers test them, you sign off |
-| `/paradigm:study-hall` | Agents drill their curriculum and stage candidate learnings for the next class |
-| `/paradigm:forage` | Send an agent to research a topic on the web and return cited candidate learnings |
+| `/paradigm:agents` | The six default agents and the bench: show, activate, bench, install |
+| `/paradigm:teach` | Write a note with a trigger into an agent's notebook |
+| `/paradigm:team` | What agents did this session, from their receipts |
+| `/paradigm:health` | Whether briefs, receipts, the relay and the map are working |
+| `/paradigm:class` | Convene the Classroom: agents propose learnings, peers test them, you rule |
+| `/paradigm:study-hall` | Agents drill their curriculum and stage candidates for the next class |
+| `/paradigm:forage` | Send an agent to research a topic on the web and return cited candidates |
 | `/paradigm:sentinel` | Triage and manage incidents |
 | `/paradigm:observe` | View live logs, metrics and traces from Sentinel |
 | `/paradigm:conduct` | Register this session with Conductor |
 
 ### Agents (specialized subagents)
 
-| Agent | Model | Purpose |
+Six agents, generated from one source (`packages/paradigm/templates/agents/<id>.agent` and one shared body). Each ends its reply with a receipt, and a hook reads it.
+
+| Agent | Writes | Purpose |
 |---|---|---|
-| `architect` | inherit | System design, architecture planning, impact analysis |
-| `builder` | inherit | Implementation, coding, file changes |
-| `tester` | inherit | Test writing, test execution, coverage |
-| `reviewer` | inherit | Code review, quality analysis (read-only) |
-| `security` | inherit | Security analysis, auth review (read-only) |
+| `architect` | nothing (read-only) | Design, and whether the recorded situations are the real ones |
+| `builder` | source and `.purpose` | Implementation |
+| `tester` | tests only | Checks for obligations and situations |
+| `reviewer` | nothing (read-only) | Re-checks each item of a receipt against the diff |
+| `security` | nothing (read-only) | Gates, and ways in that reach data |
+| `designer` | UI source | Builds and corrects UI, and judges a rendered result by rendering it |
+
+No definition names a model. A role's starting model comes from `tier.floor` in its `.agent` file. The reviewer and security agents have no shell: hand them a diff as a file. Every other bundled agent is on the bench: `paradigm agent activate <id>`.
 
 ## Getting Started
 
@@ -111,25 +126,15 @@ After installing the plugin:
 1. **New project**: Run `/paradigm:shift` for full setup
 2. **Existing project**: If already using Paradigm, see [Migrating from Per-Project Setup](#migrating-from-per-project-setup)
 
-## How Enforcement Works
+## How it works
 
-CLAUDE.md is **advisory** — agents can and do ignore it. Paradigm's hooks are
-**deterministic** — they execute as shell scripts at guaranteed lifecycle points.
+Instructions in `CLAUDE.md` are advice, and a session may not act on advice. Paradigm 9 relies on three things a hook can do instead:
 
-### The Compliance Loop
+1. **Deliver.** A file's brief arrives when the file is first read, and when an agent is started for it. A brief is repository data: who owns the file, what imports it, its traps, its checks, what a change obliges.
+2. **Read what comes back.** A Paradigm agent ends with a receipt: each item `done`, `na` or `notdone`, with evidence. A claim that can be checked without running anything is checked. A failed claim is flagged and costs the delegation its credit.
+3. **Relay.** A blocker reaches the coordinating session at once. Flags are collected: `paradigm relay`.
 
-1. **PostToolUse** tracks every source file modification after an edit
-2. **Stop** validates compliance at session end
-3. If violations are found and enforcement is active, the session is blocked with a list of what needs fixing (at the default level `none`, every check is off and nothing blocks until you run `paradigm enforcement set <level>`)
-4. The agent fixes violations and completes the session
-
-### Task-Size Tiers
-
-| Files Modified | Required Actions |
-|---|---|
-| 1 file | Session bookends (recover + postflight) |
-| 2-3 files | + ripple before modify + update .purpose files |
-| 3+ files | + full workflow (ripple, .purpose, lore entry, portal.yaml for routes) |
+The generated section of `CLAUDE.md` is at most 2,500 characters. The Stop hook's level checks are separate and are off until you run `paradigm enforcement set <level>`.
 
 ## Plugin vs Per-Project Setup
 
@@ -139,8 +144,8 @@ CLAUDE.md is **advisory** — agents can and do ignore it. Paradigm's hooks are
 | **Hooks** | Bundled in plugin, active for all projects | Copied to `.claude/hooks/` in the project |
 | **MCP** | Configured globally via plugin | `.mcp.json` at the project root |
 | **Skills** | `/paradigm:init`, `/paradigm:shift`, etc. | None (skills are plugin-only) |
-| **Rules** | CLAUDE.md protocol injected globally | `CLAUDE.md` generated per-project by `paradigm sync claude` |
-| **Agents** | architect, builder, reviewer, tester, security | None (agents are plugin-only) |
+| **Rules** | None (briefs arrive through hooks) | `CLAUDE.md` generated per-project by `paradigm sync claude` |
+| **Agents** | architect, builder, designer, reviewer, security, tester | None (agents are plugin-only) |
 | **Updates** | Update plugin once, all projects get it | Re-run `paradigm shift` or `paradigm hooks install --claude-code` |
 
 Most teams use both: the plugin for global enforcement, `paradigm shift` for project-specific context (`.paradigm/`, `portal.yaml`, `.purpose` files).
@@ -164,9 +169,7 @@ remove the overlap to avoid duplication:
 
 1. **Remove Claude Code hooks** (plugin provides these now):
    ```bash
-   rm .claude/hooks/paradigm-stop.sh
-   rm .claude/hooks/paradigm-precommit.sh
-   rm .claude/hooks/paradigm-postwrite.sh
+   rm .claude/hooks/paradigm-*.sh
    ```
 
 2. **Remove paradigm-mcp from .mcp.json** (plugin provides the MCP server):
@@ -178,30 +181,20 @@ remove the overlap to avoid duplication:
 
 ## Skill-to-Tool Mapping
 
-For maintenance reference — which MCP tools each skill uses:
+For maintenance reference, which tools each skill uses:
 
-| Skill | MCP Tools Used |
+| Skill | Uses |
 |---|---|
 | `/paradigm:init` | `paradigm_status`, Bash (`npx @a-company/paradigm init`, `scan`) |
 | `/paradigm:scan` | `paradigm_reindex` |
-| `/paradigm:doctor` | `paradigm_status`, `paradigm_purpose` (op `validate`), `paradigm_navigate` |
+| `/paradigm:doctor` | Bash (`paradigm doctor`) |
+| `/paradigm:refactor` | Bash (`paradigm refactor`), the Agent tool |
+| `/paradigm:review` | Bash (`git diff`), the Agent tool (`paradigm:reviewer`) |
 | `/paradigm:lore` | `paradigm_lore` (op `record`), Bash (`git diff --stat`) |
 | `/paradigm:shift` | Bash (`npx @a-company/paradigm shift`) |
-| `/paradigm:preflight` | `paradigm_pm` (op `preflight`) |
-| `/paradigm:postflight` | `paradigm_pm` (op `postflight`) |
+| `/paradigm:postflight` | `paradigm_pm` (op `postflight`), Bash (`paradigm relay`) |
+| `/paradigm:teach` | `paradigm_notebook` (op `add`) |
 | `/paradigm:sentinel` | `paradigm_sentinel` (op `triage`), `paradigm_sentinel` (op `stats`) |
-
-## Recommended Agent Models
-
-All agents default to `inherit` (your configured model). For optimal results:
-
-| Agent | Recommended Model | Rationale |
-|---|---|---|
-| architect | Opus | Complex reasoning, architectural decisions |
-| builder | Sonnet | Fast iteration, high volume code changes |
-| tester | Sonnet | Test writing is pattern-heavy, speed matters |
-| reviewer | Opus | Nuanced quality analysis |
-| security | Opus | Security requires thoroughness over speed |
 
 ## Requirements
 

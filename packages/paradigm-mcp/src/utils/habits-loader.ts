@@ -205,6 +205,12 @@ export const REMOVED_SEED_HABIT_IDS: readonly string[] = [
   // lore entry's confidence, so the habit could not test its own claim.
   'hot-mode-incident',
   'confidence-on-decisions',
+  // 9.0 phase 5. It asked whether agents with the right expertise were
+  // consulted and tested that `paradigm_ambient_nominations` or
+  // `paradigm_agent_list` was called: the first is removed with nominations,
+  // the second is a pre-7.13 name, so it could never read followed. What it
+  // meant to see (a Paradigm agent's credited receipt) is no check type.
+  'agent-coverage-validated',
 ];
 
 // ═══════════════════════════════════════════════════════════════════

@@ -1,3 +1,6 @@
+// @covers #ledger-slice-command:entry behind cli:internal ledger-slice
+// @covers #ripple-command:entry behind cli:ripple
+// @keeps guards the pushed slice's sanitiser: invisible unicode is stripped and cannot hide a marker, and the description is never printed
 /**
  * ripple.test — CLI ripple resolves user-typed names fuzzily, lists
  * candidates for ambiguous names, anchors a portal gate's test-path
@@ -51,6 +54,7 @@ describe('CLI ripple', () => {
     expect([...candidates].sort()).toEqual(['#auth', '^auth']);
   });
 
+  // @covers #ripple-command:round-trip seen output
   it('--json carries the ledger slice fields and no description', async () => {
     fs.mkdirSync(path.join(tmp, '.paradigm'));
     write('src/auth/session.ts', 'export const session = 1;\n');
@@ -174,6 +178,7 @@ describe('paradigm internal ledger-slice (the first-source-edit push)', () => {
     );
   }
 
+  // @covers #ledger-slice-command:round-trip seen output
   it('prints the spec shape: heading, data framing, component, importers, traps, checks, More; never the description', async () => {
     project();
     rebuildImportEdges(tmp); // what `paradigm reindex` leaves behind

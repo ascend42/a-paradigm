@@ -17,8 +17,9 @@
  *     (#medium-map) when it is handed them and the shipped default otherwise;
  *     the start channel and the `schema-change` detector read it;
  *   - validateTrigger and writeNote / reviseNote: the ONE writer of a note's
- *     trigger. `paradigm_notebook_add`, `paradigm notebook add` and
- *     `paradigm upkeep` all go through it. It says what each trigger item
+ *     trigger. `paradigm_notebook_add`, `paradigm notebook add`,
+ *     `paradigm upkeep` and the gated class promotion (#gated-promotion) all
+ *     go through it. It says what each trigger item
  *     matched and refuses a trigger that matches nothing;
  *   - proposeTriggers: a dry-run report of triggers that could be derived for
  *     existing entries. It writes nothing.
@@ -490,6 +491,10 @@ export interface WriteNoteInput {
   publishable?: boolean;
   parentId?: string;
   lineageType?: NotebookEntry['lineageType'];
+  /** Whether a person chose the note's home (scoped learning S3). Stored as given. */
+  home_source?: NotebookEntry['home_source'];
+  /** The checkable-lesson cue a gated promotion carries from the journal entry. */
+  cue?: string;
 }
 
 export interface WriteNoteResult {
@@ -558,6 +563,8 @@ export function writeNote(input: WriteNoteInput, env: WriteNoteEnv): WriteNoteRe
       ...(input.publishable !== undefined ? { publishable: input.publishable } : {}),
       ...(input.parentId ? { parentId: input.parentId } : {}),
       ...(input.lineageType ? { lineageType: input.lineageType } : {}),
+      ...(input.home_source ? { home_source: input.home_source } : {}),
+      ...(typeof input.cue === 'string' && input.cue.trim() ? { cue: input.cue.trim() } : {}),
     },
     input.scope,
     env.rootDir,

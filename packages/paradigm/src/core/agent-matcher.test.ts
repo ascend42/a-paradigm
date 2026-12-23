@@ -60,6 +60,7 @@ function fullRoster(): Record<string, AgentDefinition> {
 }
 
 describe('suggestAgentsForTask — roster reachability (T-003)', () => {
+  // @covers #agent-matcher:task-outside-core-five
   it('surfaces product/North for a product-strategy task it would otherwise miss', () => {
     const suggestions = suggestAgentsForTask(
       'Help shape the product roadmap and prioritize the pricing strategy',
@@ -69,6 +70,7 @@ describe('suggestAgentsForTask — roster reachability (T-003)', () => {
     expect(names).toContain('product');
   });
 
+  // @covers #agent-matcher:task-outside-core-five
   it('surfaces forge/Loid for a learning-loop task', () => {
     const suggestions = suggestAgentsForTask(
       'Improve the notebook learning loop and pattern extraction',
@@ -96,6 +98,7 @@ describe('suggestAgentsForTask — roster reachability (T-003)', () => {
     expect(nonCore.some(n => names.has(n))).toBe(true);
   });
 
+  // @covers #agent-matcher:task-outside-core-five
   it('does not suggest agents whose triggers do not match (no spurious roster bloat)', () => {
     const suggestions = suggestAgentsForTask(
       'Implement the build for the new feature',
@@ -124,7 +127,6 @@ describe('suggestAgentsForTask — roster reachability (T-003)', () => {
     const product = suggestions.find(s => s.name === 'product');
     expect(product).toBeDefined();
     // Orchestrator drops `low` matches; multi-keyword hits should clear that bar.
-    expect(['high', 'medium', 'low']).toContain(product!.confidence);
     expect(product!.confidence).not.toBe('low');
   });
 });

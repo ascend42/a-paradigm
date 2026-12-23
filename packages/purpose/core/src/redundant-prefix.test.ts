@@ -1,3 +1,4 @@
+// @keeps guards the key normaliser: a key written with its section's prefix is read as the plain id for all five kinds, in both the map and the array form
 /**
  * A key that already carries its section's symbol prefix (`flows: { $x: … }`)
  * is read as the plain id, with a warning, for each of the five symbol kinds.

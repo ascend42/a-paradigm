@@ -1,3 +1,4 @@
+// @keeps guards the learned-token-table loader: a missing or malformed table must fall back to the constant, never throw in the planner
 /**
  * Tests for the planner's learned-token-table loader (#calibration, v7.1
  * §2.4 / §L.3).

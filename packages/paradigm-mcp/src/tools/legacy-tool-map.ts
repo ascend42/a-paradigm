@@ -13,7 +13,8 @@
  *   - `paradigm migrate` (legacy-tool-rewrite.ts) and the `paradigm doctor`
  *     legacy-name row use it to find and rewrite old names in instruction
  *     files, habits and permission lists.
- * REMOVED_TOOL_MAP holds the names whose whole family 9.0 removed.
+ * REMOVED_TOOL_MAP holds the names 9.0 removed: whole families, and single ops
+ * of a family that stays.
  *
  * NO runtime imports — keep this file parseable/importable standalone.
  */
@@ -34,13 +35,7 @@ export const LEGACY_TOOL_MAP: Record<string, LegacyToolTarget> = {
   paradigm_agent_get: { tool: 'paradigm_agent', op: 'get' },
   paradigm_agent_list: { tool: 'paradigm_agent', op: 'list' },
   paradigm_agent_prompt: { tool: 'paradigm_agent', op: 'prompt' },
-  paradigm_ambient_engage: { tool: 'paradigm_ambient', op: 'engage' },
   paradigm_ambient_events: { tool: 'paradigm_ambient', op: 'events' },
-  paradigm_ambient_health: { tool: 'paradigm_ambient', op: 'health' },
-  paradigm_ambient_learn: { tool: 'paradigm_ambient', op: 'learn' },
-  paradigm_ambient_learn_postflight: { tool: 'paradigm_ambient', op: 'learn_postflight' },
-  paradigm_ambient_nominations: { tool: 'paradigm_ambient', op: 'nominations' },
-  paradigm_ambient_promote: { tool: 'paradigm_ambient', op: 'promote' },
   paradigm_arch_diagram: { tool: 'paradigm_graph', op: 'arch_diagram' },
   paradigm_arch_status: { tool: 'paradigm_graph', op: 'arch_status' },
   paradigm_aspect_check: { tool: 'paradigm_aspect', op: 'check' },
@@ -115,7 +110,6 @@ export const LEGACY_TOOL_MAP: Record<string, LegacyToolTarget> = {
   paradigm_migrate_status: { tool: 'paradigm_migrate', op: 'status' },
   paradigm_navigate: { tool: 'paradigm_navigate' },
   paradigm_notebook_add: { tool: 'paradigm_notebook', op: 'add' },
-  paradigm_notebook_promote: { tool: 'paradigm_notebook', op: 'promote' },
   paradigm_notebook_search: { tool: 'paradigm_notebook', op: 'search' },
   paradigm_orchestrate_inline: { tool: 'paradigm_orchestrate_inline' },
   paradigm_persona_add_step: { tool: 'paradigm_persona', op: 'add_step' },
@@ -228,8 +222,8 @@ export const LEGACY_TOOL_MAP: Record<string, LegacyToolTarget> = {
 export const LEGACY_TOOL_COUNT = Object.keys(LEGACY_TOOL_MAP).length;
 
 /**
- * Names whose family 9.0 removed, and what to call instead (null: nothing
- * replaces it). Not callable. The error a call returns, the doctor row and the
+ * Names 9.0 removed, a whole family or single ops of a family that stays, and
+ * what to call instead (null: nothing replaces it). Not callable. The error a call returns, the doctor row and the
  * migrate rewrite read this; LEGACY_TOOL_MAP must not hold them, since every
  * key there is a registered handler.
  *   - paradigm_assessment: every op only forwarded to lore since 5.36. An
@@ -237,6 +231,10 @@ export const LEGACY_TOOL_COUNT = Object.keys(LEGACY_TOOL_MAP).length;
  *   - paradigm_graduation: a habit's tier changed nothing. The one reader, the
  *     habit evaluator's skip of a habit "graduated to a hook", loaded the store
  *     with a require() the built server cannot resolve, so it never skipped.
+ *   - the paradigm_ambient ops of the 8.x learning machinery (spec F6) and
+ *     paradigm_notebook op `promote`: a note is written by paradigm_notebook op
+ *     `add`, which validates its trigger; a journal entry becomes a note only
+ *     through paradigm_classroom op `promote`, under a person's ruling.
  */
 export const REMOVED_TOOL_MAP: Record<string, LegacyToolTarget | null> = {
   paradigm_assessment_arc_close: { tool: 'paradigm_lore', op: 'update' },
@@ -249,4 +247,11 @@ export const REMOVED_TOOL_MAP: Record<string, LegacyToolTarget | null> = {
   paradigm_graduate_check: null,
   paradigm_graduate_status: null,
   paradigm_graduation: null,
+  paradigm_ambient_engage: null,
+  paradigm_ambient_health: null,
+  paradigm_ambient_learn: null,
+  paradigm_ambient_learn_postflight: null,
+  paradigm_ambient_nominations: null,
+  paradigm_ambient_promote: null,
+  paradigm_notebook_promote: null,
 };

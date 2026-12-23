@@ -22,9 +22,9 @@ components:
     type: types
     tags: [notebooks, schema]
   AmbientTypes:
-    description: "Type definitions for ambient coordination — StreamEvent, AttentionScore, Nomination, Debate, SurfacingConfig. v6.0.3+ Nomination gains optional partner_id?: string annotation (written-but-unused at v6.0.3, consumed by Loid in v6.1+ for cross-pair analytics)."
+    description: "Type definitions for the event stream: StreamEvent, EventType, EventSource, EventStreamConfig. 9.0 removed AttentionScore, Nomination, Debate and SurfacingConfig with the nomination engine."
     type: types
-    tags: [ambient, coordination, event-stream, schema, partners]
+    tags: [ambient, event-stream, schema]
   KnowledgeStreamTypes:
     description: "Type definitions for three knowledge streams — WorkLogEntry, JournalEntry, TeamDecision, KnowledgeStream. JournalEntry carries the optional checkable-lesson cue + evidence (LessonEvidence from notebooks.ts), copied to the notebook on promotion."
     type: types

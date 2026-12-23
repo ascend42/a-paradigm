@@ -358,10 +358,6 @@
         "readOnlyHint": false,
         "destructiveHint": false
       },
-      "promote": {
-        "readOnlyHint": false,
-        "destructiveHint": false
-      },
       "search": {
         "readOnlyHint": true,
         "destructiveHint": false,
@@ -410,35 +406,10 @@
       }
     },
     "paradigm_ambient": {
-      "engage": {
-        "readOnlyHint": false,
-        "destructiveHint": false
-      },
       "events": {
         "readOnlyHint": true,
         "destructiveHint": false,
         "openWorldHint": false
-      },
-      "health": {
-        "readOnlyHint": true,
-        "destructiveHint": false,
-        "openWorldHint": false
-      },
-      "learn": {
-        "readOnlyHint": false,
-        "destructiveHint": false
-      },
-      "learn_postflight": {
-        "readOnlyHint": false,
-        "destructiveHint": false
-      },
-      "nominations": {
-        "readOnlyHint": false,
-        "destructiveHint": false
-      },
-      "promote": {
-        "readOnlyHint": false,
-        "destructiveHint": false
       },
       "compose": {
         "readOnlyHint": true,

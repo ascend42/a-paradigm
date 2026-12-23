@@ -1,3 +1,4 @@
+// @keeps guards the per-op annotations document another repository reads: a changed annotation would silently widen what is treated as read-only
 /**
  * #tool-family — per-op annotations of family tools, served as the MCP resource
  * paradigm://tool-annotations (schema io.gnomon/op-annotations:v1), never in tools/list.

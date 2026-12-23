@@ -1,3 +1,4 @@
+// @keeps guards that a .purpose that does not parse is named by the readers, not skipped silently (T-2026-12-14-001)
 /**
  * T-2026-12-14-001 — the MCP readers report a .purpose that does not parse:
  * checkIntegrity lists it in purposeParseFailures, and the reindex summary

@@ -126,4 +126,4 @@ A row with an empty disposition is undecided and the script fails on it.
 | S7 | text | the handoff skill's description | in-branch | |
 | S8 | checked | held by K8 | in-branch | |
 | S9 | checked | `paradigm doctor`, on demand | in-branch | |
-| S10 | | | pending 5.6 | not examined by the inventory; the reviewer's call-graph check of the learning machinery decides |
+| S10 | checked | `recordProbeRun` counts only a human-confirmed run inside a class term (a drill writes no evidence); a promotion needs a recorded human ruling (`#gated-promotion`); an external entry never reaches a prompt | in-branch | slice 5.6: the 8.x automatic promotion, which certified with no person, is removed; the skill wording is the skills slice's |

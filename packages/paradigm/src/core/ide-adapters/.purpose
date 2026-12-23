@@ -96,6 +96,13 @@ components:
     type: utility
     path: types.ts
     aspects: ["~ide-adapter-pattern"]
+    situations:
+      - id: existing-block-survives-sync
+        when: "CLAUDE.md already holds a Warpline block, for example from warpline init, and paradigm sync runs."
+        expect:
+          - { medium: file, text: "The block is byte-identical after the sync; once .warpline is removed the next sync drops it." }
+        source: assumed
+        ref: "T-2026-11-12-001; packages/paradigm/src/commands/sync-warpline.test.ts"
 
   mcp-config-portability:
     description: "generateMcpConfig (claude.ts → .mcp.json, cursor.ts → .cursor/mcp.json) writes NO absolute cwd: these files are committed, and a machine path broke every other clone (2x-engineers, 2026-11-01). The server resolves `.` by walking up to `.paradigm/`; Cursor also gets env PARADIGM_PROJECT_DIR=${workspaceFolder} (Cursor's spawn cwd is not reliably the workspace; no PATH touched). writeMcpConfig replaces the paradigm entry, so `paradigm sync`/`shift` heal an old file. `paradigm mcp setup` keeps an absolute cwd only for user-level configs (Claude Desktop, Continue). Doctor: 'MCP config portability' (commands/doctor/mcp-portability-audit.ts)."
@@ -115,6 +122,13 @@ flows:
         action: Generate IDE-specific output files
       - component: "#adapter-registry"
         action: Write files to appropriate locations
+    situations:
+      - id: bare-sync-regenerates-present-targets
+        when: "A person runs paradigm sync with no target named, in a project that has none of the instruction files and in one that has some."
+        expect:
+          - { medium: file, text: "With none, every target shift writes is written; otherwise only the targets already present are regenerated." }
+        source: assumed
+        ref: "T-2026-12-13-002 item 4; packages/paradigm/src/commands/sync-targets.test.ts"
 
 aspects:
   ~adapter-section-ordering:

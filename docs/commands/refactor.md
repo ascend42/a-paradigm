@@ -49,6 +49,10 @@ Nothing is committed, pushed or merged. Review the branch and merge it yourself.
 
 A run is continued and closed only from its own branch.
 
+## The docs scope
+
+`paradigm refactor docs quick` runs [`paradigm docs check`](./docs-check.md) and prints its count: names in the project's docs that no longer exist. `paradigm refactor quick` (the project scope) prints the same line. Hand-edited generated docs and the always-loaded size are listed under "NOT LOOKED AT".
+
 ## status
 
 ```bash
@@ -69,3 +73,4 @@ Push, publish, merge, open a pull request, delete a test, rewrite a `.purpose` d
 
 - [`paradigm migrate`](./migrate.md): the migration alone, and the worklist
 - [`paradigm doctor`](./doctor.md): the health check
+- [`paradigm docs check`](./docs-check.md), [`paradigm situation`](./situation.md), [`paradigm upkeep`](./upkeep.md), [`paradigm relay`](./relay.md), [`paradigm receipt`](./receipt.md), [`paradigm brief`](./brief.md), [`paradigm notebook`](./notebook.md), [`paradigm trial`](./trial.md)

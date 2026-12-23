@@ -392,7 +392,8 @@ export function lintProtocol(protocol: Protocol): ProtocolLintIssue[] {
 
 /**
  * Validate all protocols and rebuild the index.yaml file.
- * Called during paradigm_reindex.
+ * Called during paradigm_reindex. Writes the index only: each protocol's
+ * computed status is reported there, and no protocol file is written.
  */
 export async function rebuildProtocolIndex(rootDir: string): Promise<ProtocolIndex> {
   const protocols = await loadProtocols(rootDir);
@@ -404,15 +405,9 @@ export async function rebuildProtocolIndex(rootDir: string): Promise<ProtocolInd
   for (const protocol of protocols) {
     const validation = validateProtocol(rootDir, protocol);
 
-    // Update status in-place if changed
-    if (protocol.status !== validation.status) {
-      protocol.status = validation.status;
-      const slug = protocol.id.replace(/^P-/, '');
-      const filePath = path.join(rootDir, PROTOCOLS_DIR, `${slug}.protocol`);
-      if (fs.existsSync(filePath)) {
-        fs.writeFileSync(filePath, yaml.dump(protocol, { lineWidth: -1, noRefs: true }), 'utf8');
-      }
-    }
+    // The computed status goes in the index only. A protocol file is a tracked,
+    // hand-written file: reindex never rewrites it (it used to rewrite the whole
+    // file, with no backup, whenever the stored `status:` line differed).
 
     switch (validation.status) {
       case 'current': current++; break;

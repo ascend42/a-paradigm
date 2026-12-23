@@ -1,3 +1,4 @@
+// @keeps guards the one parse rule: lint, purpose validate, integrity and doctor each report a .purpose that strict YAML rejects (T-2026-12-14-001)
 /**
  * purpose-one-parse-rule.test — T-2026-12-14-001: every CLI reader of a
  * .purpose file (lint, purpose validate, integrity, doctor) uses the one shared

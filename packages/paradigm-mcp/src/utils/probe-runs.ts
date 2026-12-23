@@ -11,8 +11,14 @@
  *           the scenario came from a field failure) under orchestrationId
  *           `scn:<scenarioId>`, in the cert's own home; then surviveCertification
  *           (the floor gate decides: two distinct scenarios clear it).
- *   broke → an attributable `probe-break` field-failure row, reviseDown of the
- *           entry, and the cert overturned.
+ *   broke → an attributable `probe-break` field-failure row, the cert
+ *           overturned, and ONE `body-revision` proposal in the upkeep queue
+ *           (#upkeep). The entry file is not touched: a person revises,
+ *           retires or keeps the note with `paradigm upkeep` (9.0, spec F4).
+ *
+ * A counted run ends with the survival sweep (#classroom-decay), so every
+ * other pending cert whose evidence now clears the floor is offered survival
+ * inside the same human-started term.
  *
  * Founder rulings (2026-11-04): nothing here runs on its own or spends model
  * tokens; probes run inside a class term the human starts, so a confirmed run
@@ -37,7 +43,9 @@ import {
 } from './field-failures.js';
 import { currentAuthor, effectiveHome, rewriteLearningRows, type LearningHome } from './learning-stores.js';
 import { appendScenarioOutcome, isSafeScenarioId, loadScenario, type Scenario } from './scenario-loader.js';
-import { loadNotebookEntries, reviseDown } from './notebook-loader.js';
+import { loadNotebookEntries } from './notebook-loader.js';
+import { runSurvivalSweep } from './decay.js';
+import { proposeProbeRevision } from './upkeep.js';
 
 export interface ProbeRunInput {
   scenarioId: string;
@@ -68,6 +76,8 @@ export interface ProbeRunResult {
   survived: boolean;
   /** The bound cert flipped to overturned on this run. */
   overturned: boolean;
+  /** broke: the id of the `body-revision` proposal queued for `paradigm upkeep`. Absent when one was already open for the note. */
+  revisionProposed?: string;
   /** The home the evidence is written to (the cert's home, mapped through effectiveHome). */
   certHome?: LearningHome;
   /** Loid F2: a legacy scenario with no authored_by counted, but its author is unknown. */
@@ -276,10 +286,12 @@ export async function recordProbeRun(rootDir: string, input: ProbeRunInput): Pro
     log.component('#probe-runs').info('probe held', {
       scenarioId: scenario.id, entryId: input.entryId, kinds, survived,
     });
+    runSurvivalSweep(rootDir);
     return counted({ survived });
   }
 
-  // broke: an attributable field break, revised down and overturned.
+  // broke: an attributable field break. The cert is overturned and a revision
+  // is PROPOSED; the entry file is not rewritten here.
   // Judge 1: re-check right before the write, so two racing breaks write one row.
   const still = firstPendingCert(rootDir, input.entryId);
   if (!still || still.ts !== cert.ts || breakAlreadyRecorded(rootDir, input.entryId, orchestrationId, cert.ts)) {
@@ -305,12 +317,20 @@ export async function recordProbeRun(rootDir: string, input: ProbeRunInput): Pro
     attribution: 'attributable',
   });
   if (!wrote) return { ...result, refusedReason: 'field failure could not be written' };
-  reviseDown(cert.agent, input.entryId, { failureId, signal: 'probe-break', detail, severity: 'high' }, rootDir);
   const overturned = overturnCertification(rootDir, input.entryId, failureId);
+  let revisionProposed: string | undefined;
+  try {
+    revisionProposed = proposeProbeRevision(rootDir, {
+      agent: cert.agent, note: input.entryId, noteHome: writeHome === 'repo' || writeHome === 'user' ? writeHome : undefined, scenarioId: scenario.id, failureId, at: nowIso,
+    })?.id;
+  } catch (err) {
+    log.component('#probe-runs').warn('could not queue the revision proposal', { entryId: input.entryId, error: (err as Error).message });
+  }
   log.component('#probe-runs').info('probe broke the learning', {
-    scenarioId: scenario.id, entryId: input.entryId, overturned,
+    scenarioId: scenario.id, entryId: input.entryId, overturned, revisionProposed,
   });
-  return counted({ overturned });
+  runSurvivalSweep(rootDir);
+  return counted({ overturned, ...(revisionProposed ? { revisionProposed } : {}) });
 }
 
 /**

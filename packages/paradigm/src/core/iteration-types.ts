@@ -76,7 +76,7 @@ export interface IterationRoundResult {
   spawnResult: SpawnResult;
   /** Parsed delta, or null if the agent emitted no parseable verdict block. */
   delta: IterationDelta | null;
-  /** Whether this round's belief revision was promoted to the learning loop. */
+  /** Whether this round revised a belief (and `promoteRevision`, when the caller gave one, was called with it). */
   promoted: boolean;
 }
 

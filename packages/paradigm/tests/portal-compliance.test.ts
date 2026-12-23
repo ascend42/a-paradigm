@@ -1,3 +1,4 @@
+// @keeps guards the five auth-bypass shapes of the 2026-04-22 security audit: a prefixed gate key, duplicate route keys, gates as an array, an unparseable portal file
 /**
  * Regression tests for portal-compliance.ts — v5.37.12 security patch.
  *

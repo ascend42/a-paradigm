@@ -80,6 +80,7 @@ describe('receipt ingest writes the note-use rows, and nothing else does', () =>
   const rows = () => readLearningRows<Record<string, any>>('note-use', root);
   const RECEIPT = 'Done.\n\nRECEIPT --\nitem c1 done src/a.ts:4\nnote nb-a applied kept reserve in the transaction\nnote nb-b na this change is not a release\nnote nb-c <applied | na why>\nEND';
 
+  // @covers #note-use:round-trip seen record
   it('applied, na and unreported, joined by the run id, with no session id, in the user home', () => {
     deliver('ag-1', ['read nb-a file r 120', 'start nb-b situation u 130', 'read nb-c symbol u 90', 'read nb-d file r 80']);
     const r = ingestReceipt(root, input({ text: RECEIPT }));
@@ -100,6 +101,7 @@ describe('receipt ingest writes the note-use rows, and nothing else does', () =>
     expect(fs.readFileSync(noteRunLog(root, 'sess-1', 'ag-1'), 'utf8').trim().split('\n').at(-1)).toBe('ingested');
   });
 
+  // @covers $note-use-record:delivered-and-not-mentioned
   it('no receipt: nothing while the agent is being asked, then every delivered note unreported, once', () => {
     deliver('ag-1', ['read nb-a file r 120', 'read nb-b file u 100']);
     expect(ingestReceipt(root, input({ text: 'I did it.' })).asked).toBe(true);
@@ -124,6 +126,7 @@ describe('receipt ingest writes the note-use rows, and nothing else does', () =>
 });
 
 describe('reduceNoteUse: the derived stats and quiet', () => {
+  // @covers $note-use-record:three-na-goes-quiet
   it('three na from three runs with no applied makes a note quiet; fewer, or the same run three times, does not', () => {
     manifest([{ id: 'nb-three' }, { id: 'nb-two' }, { id: 'nb-same-run' }, { id: 'nb-applied' }]);
     for (const run of ['r-1', 'r-2', 'r-3']) use('nb-three', 'na', run);
@@ -144,6 +147,7 @@ describe('reduceNoteUse: the derived stats and quiet', () => {
     expect(pathFor('note-stats', 'machine', root).startsWith(root)).toBe(false);
   });
 
+  // @covers $note-use-record:founder-note-is-not-silenced
   it('a founder-tier note cannot be silenced by three na, or by thirty', () => {
     manifest([{ id: 'nb-founder', tier: 2, home: 'user' }, { id: 'nb-earned', tier: 1 }]);
     for (let i = 0; i < 30; i++) use('nb-founder', 'na', `r-${i}`);

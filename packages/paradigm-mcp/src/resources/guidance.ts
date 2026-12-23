@@ -275,19 +275,19 @@ paradigm_flow({op:'affected', symbol: "#tasks" })
   },
 
   'orchestration': {
-    description: 'Maestro team orchestration — attributed responses, ambient context, learning loop, bench/activate, documentor agent',
-    generate: () => `# Maestro Team Orchestration
+    description: 'Team orchestration: the six default agents, briefs at launch, attributed responses, receipts, the bench',
+    generate: () => `# Team Orchestration
 
-The Maestro model: the active Claude Code session orchestrates domain-specific subagents, makes their contributions visible as distinct attributed messages, and learns from feedback to improve agent performance over time.
+The active session coordinates role-specific subagents, shows each one's contribution as its own attributed message, and reads the receipt each returns.
 
-## How Maestro Works
+## How it works
 
-1. **Evaluate expertise** — Which agents have the highest confidence scores on relevant symbols?
-2. **Load ambient context** — Recent team decisions, journal insights, and pending nominations are injected into each agent's prompt via \`buildProfileEnrichment()\`.
-3. **Spawn subagents** — Each agent receives its full profile: personality, expertise history, transferable patterns, notebook entries, and ambient context.
+1. **Choose by medium, not by score** — Which roster agent can observe the medium the work is in? The medium map sends \`rendered\` to the designer, \`access\` to security and the tester, \`program\`, \`record\` and \`file\` to the tester and the builder, \`document\` to the reviewer and the architect. There are no expertise or confidence scores.
+2. **Name the files** — Put the file paths or \`#components\` in the launch prompt. The launch hook adds their briefs (up to three), a numbered checklist and a run id. A prompt that names nothing known gets no brief.
+3. **Notes arrive by trigger** — A roster agent gets its notes whose trigger is true of the work, at its start and at the first read of a matching file. Recent team decisions are placed in the prompt by \`buildProfileEnrichment()\`; notes and patterns are not.
 4. **Present attributed responses** — Each agent's response appears with a \`[role]\` or \`[nickname (role)]\` prefix. Do NOT synthesize — show distinct contributions.
 5. **Record to Symphony** — Each contribution is written as a Symphony message to \`thr-orch-*\` thread for Conductor/Platform visibility.
-6. **Learn from feedback** — At session end, Maestro reads the session work log and writes targeted journal entries per agent.
+6. **Read receipts** — When an agent returns, its receipt is ingested: what it did, which notes it applied, what it flagged. A blocker reaches this session at once. A claim that fails its check costs the delegation its credit. Nothing else is learned automatically.
 
 ## Attributed Responses
 
@@ -308,84 +308,55 @@ Execute-mode stage agents carry two launch hints:
 
 ## Agent Roster
 
-| Agent | Model | Role |
-|-------|-------|------|
-| architect | opus | Design, specifications, file plans |
-| builder | haiku | Implementation from specs |
-| security | opus | Auth, permissions, vulnerability review |
-| reviewer | sonnet | Code quality, patterns, conventions |
-| tester | haiku | Test coverage, assertions |
-| documentor | haiku | .purpose, portal.yaml, symbol updates (always final stage) |
+The default roster is six agents. No definition names a model: a role's starting model is \`tier.floor\` in its \`.agent\` file, and it goes up when the work asks.
+
+| Agent | Writes | Judges |
+|-------|--------|--------|
+| architect | nothing | document |
+| builder | source and .purpose | program, record, file |
+| tester | tests only | program, record, file, message, access |
+| reviewer | nothing | document |
+| security | nothing | access |
+| designer | UI source | rendered |
+
+The reviewer and security agents have no shell: hand them a diff as a file.
 
 ### Bench / Activate
 
-Silence a noisy agent without deleting its profile:
-- \`paradigm agent bench security\` — Maestro and nomination engine skip this agent
-- \`paradigm agent activate security\` — restore to active orchestration
-- \`paradigm agent roster\` — see active vs benched with stats
+Every other bundled agent is on the bench: installed, not dispatched.
+- \`paradigm agent activate <id>\` — bring a benched agent in
+- \`paradigm agent bench <id>\` — take one out; nothing is deleted
+- \`paradigm agent roster add <id>\` — put it on this project's roster
 
-### Documentor Agent
+### Who updates .purpose
 
-The documentor always runs as the **final orchestration stage**. It:
-- Reviews what other agents changed
-- Updates .purpose files, portal.yaml, and symbol registrations
-- Uses only \`paradigm_purpose_*\` and \`paradigm_portal_*\` MCP tools
-- Runs \`paradigm_reindex\` when done
-- Never modifies source code
-
-This relieves all other agents of Paradigm file maintenance.
+The covering \`.purpose\` is an item on the builder's receipt. A plan adds a documentor stage only when the project has a documentor on its roster.
 
 ## Session Work Log
 
 During a session, a running log captures:
 - **Agent contributions** — what each agent was asked to do (from orchestration)
-- **User verdicts** — accepted / dismissed / revised, with reason (from ambient engage)
+Stored at \`.paradigm/events/session-log.jsonl\`.
 
-Stored at \`.paradigm/events/session-log.jsonl\`. Read by Maestro at postflight.
+## Notes and how they change (9.0)
 
-## Learning Loop
+There is no automatic learning pass. Nothing is written to a notebook at session end, and nothing is promoted on an agent's own confidence.
 
-At session end (via postflight skill Step 8b):
-
-1. **Read session work log** — cross-reference contributions with verdicts
-2. **Write journal entries** — targeted feedback per agent:
-   - Accepted → \`human_feedback\` trigger, high confidence, extractable pattern
-   - Dismissed → \`correction_received\` trigger, low confidence, explains what was wrong
-   - Revised → \`correction_received\` trigger, medium confidence, includes delta
-3. **Adjust thresholds** — \`paradigm_ambient\` (op \`learn\`) per agent
-4. **Promote to notebooks** — \`paradigm_ambient\` (op \`promote\`) auto-promotes high-confidence journal entries
-
-Journal entries with patterns flow through to notebooks, which appear in future \`buildProfileEnrichment()\` calls. This is how agents accumulate domain knowledge.
-
-## Training New Behaviors
-
-To teach an agent a new skill (e.g., "documentor should also draft CHANGELOG entries"):
-1. Tell the agent during the session — Maestro records the instruction
-2. The postflight pass writes a \`human_feedback\` journal entry with the new behavior
-3. On promotion, it becomes a notebook entry
-4. Next session, \`buildProfileEnrichment()\` injects that knowledge into the agent's context
-
-No configuration needed — the learning pipeline IS the training mechanism.
-
-## Neverland Validation
-
-Track learning progress with \`paradigm_ambient\` (op \`health\`):
-- Per-agent: acceptance rate, threshold, expertise count, notebook count
-- Aggregate: average accept rate, total expertise, total notebooks
-- Health status: cold-start → accumulating → calibrating → mature
-- Target: >80% routing accuracy by session 10, >70% acceptance rate
+- **A note reaches an agent through its trigger** — a file glob, a symbol, a medium or a work situation. Add one with \`paradigm_notebook\` (op \`add\`); the trigger is checked against the repository and refused if it matches nothing.
+- **Use is recorded from receipts** — an agent answers \`applied\` or \`na\` for each note it was handed; receipt ingest appends that to the note-use log. Entry files are never rewritten by a read.
+- **A journal entry becomes a note only under a person's ruling** — the person runs \`paradigm classroom rule <agent> <journalId>\` at a terminal, then \`paradigm_classroom\` (op \`promote\`) writes the note. Give it a \`trigger\`, or it is written but not delivered.
+- **Changes to a note are proposals** — a trigger that fires where it does not apply, a failed run that applied one note, a probe that broke a note: each becomes a proposal a person rules on with \`paradigm upkeep\` at a terminal.
 
 ## MCP Tools
 
 | Tool | Purpose |
 |------|---------|
 | \`paradigm_orchestrate_inline\` | Plan (mode=plan) or execute (mode=execute) multi-agent orchestration |
-| \`paradigm_agent\` (op \`prompt\`) | Get enriched prompt for a single agent |
-| \`paradigm_agent\` (op \`list\`) | List all agents with expertise + bench status |
+| \`paradigm_agent\` (op \`prompt\`) | The text a role is handed. Read-only |
+| \`paradigm_agent\` (op \`list\`) | List the roster and the bench |
 | \`paradigm_agent\` (op \`bench\`) | Bench an agent |
 | \`paradigm_agent\` (op \`activate\`) | Activate a benched agent |
-| \`paradigm_ambient\` (op \`health\`) | Neverland validation metrics |
-| \`paradigm_ambient\` (op \`compose\`) | Compose full ambient context for an agent |`,
+| \`paradigm_ambient\` (op \`compose\`) | Compose an agent's profile and recent decisions |`,
   },
 
   'workspaces': {
@@ -617,7 +588,7 @@ The generated \`.mcp.json\` launches the server with a bare \`command: "paradigm
 
 ## Validation Commands
 
-- \`paradigm doctor\` — Health check for inconsistencies (incl. Learning liveness)
+- \`paradigm doctor\` — Health check for inconsistencies (incl. Relay and Receipt liveness)
 - \`paradigm scan\` — Rebuild index
 - \`paradigm portal check\` — Find undeclared gates
 - \`paradigm drift check\` — Detect aspect anchor drift`,
@@ -690,7 +661,7 @@ components:
 
 | When | Tool | Purpose |
 |------|------|---------|
-| Starting any task | \`paradigm_pm\` (op \`preflight\`) | Get compliance plan |
+| Starting a task | _(nothing to call)_ | A file's brief arrives when you read it |
 | Finishing any task | _(handled by stop hook)_ | Auto-checks compliance |`,
   },
 

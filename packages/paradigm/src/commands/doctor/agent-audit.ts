@@ -32,7 +32,7 @@ export const KNOWN_AGENT_KEYS: readonly string[] = [
   'change_arrives', 'tier', 'receipt_checked_by', 'max_turns', 'model',
 ];
 
-/** Keys that are declared but not yet read by any runtime consumer. */
+/** An 8.x key 9.0 reads nowhere; `paradigm migrate` removes it from the agents Paradigm ships. */
 const UNREAD_KEYS = ['behaviors'] as const;
 
 export interface AgentAuditResult {

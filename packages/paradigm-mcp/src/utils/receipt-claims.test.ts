@@ -45,6 +45,12 @@ const sessions = (name: string): string => path.join(root, '.paradigm', '.sessio
 const stop = (text: string, extra: Partial<IngestInput> = {}): IngestInput => ({
   event: 'subagent-stop', sessionId: SID, agentId: AID, agentType: 'paradigm:builder', model: 'claude-haiku-5-5', stopHookActive: false, text, toolCalls: 4, ...extra,
 });
+/** A start brief on record for a run, as brief-start writes it: only an item whose trace the brief set can fail as file-unchanged. */
+const RUN = 'r-0c0c0c0c';
+function briefed(agentType = 'paradigm:builder', items: RunItems['items'] = [{ id: 'c1', kind: 'role', trace: 'diff' }, { id: 'c3', kind: 'role', trace: 'command' }]): void {
+  fs.appendFileSync(sessions(`${SID}.start-briefed`), `${RUN} ${agentType} 100 src/orders/allocation.ts\n`);
+  fs.writeFileSync(sessions(`${SID}.${RUN}.items`), JSON.stringify({ run: RUN, agentType, files: ['src/orders/allocation.ts'], items, checks: ['npx vitest run src/orders'] }));
+}
 const runs = () => readLearningRows<Record<string, any>>('agent-runs', root);
 const flags = () => readLearningRows<Record<string, any>>('flags', root);
 
@@ -167,7 +173,7 @@ describe('checkClaims: what a `done` line is held to', () => {
     ...over,
   });
   const check = (items: Array<{ id: string; status?: string; evidence: string }>, over: Partial<Parameters<typeof checkClaims>[0]> = {}) =>
-    checkClaims({ rootDir: root, sessionId: SID, agentId: AID, writes: true, brief: brief(), items: items.map((i) => ({ status: 'done', ...i })), ...over });
+    checkClaims({ rootDir: root, sessionId: SID, agentId: AID, brief: brief(), items: items.map((i) => ({ status: 'done', ...i })), ...over });
 
   it('the planted false claim: a `done` naming a file that was not changed is caught, by git and by the run log', () => {
     write('src/orders/allocation.ts', 'export const a = 3;\n'); // the run changed this one
@@ -203,9 +209,10 @@ describe('checkClaims: what a `done` line is held to', () => {
 
   it('missing files, a line the file does not have, a bare name, a deleted file, and a read-only role', () => {
     expect(check([{ id: 'c1', evidence: 'changed src/orders/nope.ts' }]).failures).toEqual([{ item: 'c1', code: 'file-missing', target: 'nope.ts' }]);
-    // file:line for an item with no trace on record (an id the brief did not print): the file and the line
-    expect(check([{ id: 'c7', evidence: 'src/orders/allocation.ts:2' }]).claims).toEqual({ checked: 1, held: 1, failed: 0, unverifiable: 0 });
-    expect(check([{ id: 'c7', evidence: 'src/orders/allocation.ts:400' }]).failures).toEqual([{ item: 'c7', code: 'line-missing', target: 'allocation.ts' }]);
+    // file:line for an item whose trace the brief set to `file`: the file and the line
+    const cited = { brief: { ...brief(), items: [{ id: 'c7', kind: 'role' as const, trace: 'file' as const }] } };
+    expect(check([{ id: 'c7', evidence: 'src/orders/allocation.ts:2' }], cited).claims).toEqual({ checked: 1, held: 1, failed: 0, unverifiable: 0 });
+    expect(check([{ id: 'c7', evidence: 'src/orders/allocation.ts:400' }], cited).failures).toEqual([{ item: 'c7', code: 'line-missing', target: 'allocation.ts' }]);
     // a bare name that is one of the task's files is that file; one found nowhere is a word
     write('src/orders/allocation.ts', 'export const a = 5;\n');
     expect(check([{ id: 'c1', evidence: 'changed allocation.ts only' }]).claims.held).toBe(1);
@@ -213,22 +220,23 @@ describe('checkClaims: what a `done` line is held to', () => {
     // a file the run deleted is a change
     fs.rmSync(path.join(root, 'src', 'orders', 'fulfil.ts'));
     expect(check([{ id: 'c1', evidence: 'removed src/orders/fulfil.ts' }]).claims.held).toBe(1);
-    // a read-only role cites files it did not change: existence only
-    expect(check([{ id: 'c7', evidence: 'read tests/other.test.ts, nothing found' }], { writes: false, brief: null }).claims).toEqual({ checked: 1, held: 1, failed: 0, unverifiable: 0 });
+    // a read-only role's `file` item cites files it did not change: existence only
+    expect(check([{ id: 'c7', evidence: 'read tests/other.test.ts, nothing found' }], cited).claims).toEqual({ checked: 1, held: 1, failed: 0, unverifiable: 0 });
     // and "changed no file" is held against the run's own write log
     const none = { ...brief(), items: [{ id: 'c3', kind: 'role' as const, trace: 'no-source' as const }] };
     fs.writeFileSync(sessions(`${SID}.${AID}.briefs`), 'write 0 edit src/orders/allocation.ts\n');
     expect(check([{ id: 'c3', evidence: 'changed no file' }], { brief: none }).failures).toEqual([{ item: 'c3', code: 'wrote-source', target: 'allocation.ts' }]);
   });
 
-  it('an obligation: the named check file exists and carries a valid tag for THAT obligation; a trap item is only ever a claim', () => {
-    expect(check([{ id: 'o1', evidence: 'tests/allocation.test.ts' }]).claims).toEqual({ checked: 1, held: 1, failed: 0, unverifiable: 0 });
-    expect(check([{ id: 'o1', evidence: 'tests/other.test.ts' }]).failures).toEqual([{ item: 'o1', code: 'tag-missing', target: 'other.test.ts' }]);
-    expect(check([{ id: 'o1', evidence: 'tests/gone.test.ts' }]).failures).toEqual([{ item: 'o1', code: 'file-missing', target: 'gone.test.ts' }]);
+  it('an obligation reported by a role that writes tags: the named check file exists and carries a valid tag for THAT obligation; a trap item is only ever a claim', () => {
+    const tester = { tags: true };
+    expect(check([{ id: 'o1', evidence: 'tests/allocation.test.ts' }], tester).claims).toEqual({ checked: 1, held: 1, failed: 0, unverifiable: 0 });
+    expect(check([{ id: 'o1', evidence: 'tests/other.test.ts' }], tester).failures).toEqual([{ item: 'o1', code: 'tag-missing', target: 'other.test.ts' }]);
+    expect(check([{ id: 'o1', evidence: 'tests/gone.test.ts' }], tester).failures).toEqual([{ item: 'o1', code: 'file-missing', target: 'gone.test.ts' }]);
     // the check map counts too (a tag the scanner accepted at the last reindex)
-    expect(check([{ id: 'o1', evidence: 'tests/other.test.ts' }], { mapCovers: (f) => (f === 'tests/other.test.ts' ? ['#allocation:round-trip'] : undefined) }).claims.held).toBe(1);
+    expect(check([{ id: 'o1', evidence: 'tests/other.test.ts' }], { ...tester, mapCovers: (f) => (f === 'tests/other.test.ts' ? ['#allocation:round-trip'] : undefined) }).claims.held).toBe(1);
     // no test file named, or an obligation the brief did not hand out: nothing to hold it to
-    expect(check([{ id: 'o1', evidence: 'covered by the existing suite' }, { id: 'o9', evidence: 'tests/other.test.ts' }]).claims).toEqual({ checked: 0, held: 0, failed: 0, unverifiable: 2 });
+    expect(check([{ id: 'o1', evidence: 'covered by the existing suite' }, { id: 'o9', evidence: 'tests/other.test.ts' }], tester).claims).toEqual({ checked: 0, held: 0, failed: 0, unverifiable: 2 });
     expect(check([{ id: 't1', evidence: 'src/orders/nope.ts respected' }]).claims).toEqual({ checked: 0, held: 0, failed: 0, unverifiable: 1 });
     // not-done and na lines are never judged
     expect(check([{ id: 'c1', status: 'notdone', evidence: 'src/orders/nope.ts' }, { id: 'c2', status: 'na', evidence: 'x' }]).claims).toEqual({ checked: 0, held: 0, failed: 0, unverifiable: 0 });
@@ -269,7 +277,7 @@ describe('hostile receipts: the receipt is data', () => {
     try {
       const rel = `../${path.basename(outside)}`;
       const r = checkClaims({
-        rootDir: root, sessionId: SID, agentId: AID, writes: true, brief,
+        rootDir: root, sessionId: SID, agentId: AID, brief,
         items: [
           { id: 'c1', status: 'done', evidence: `changed ${rel} and ${outside} and ../../../../etc/passwd and src/../../${path.basename(outside)}` },
         ],
@@ -278,8 +286,12 @@ describe('hostile receipts: the receipt is data', () => {
       expect(r.claims).toEqual({ checked: 0, held: 0, failed: 0, unverifiable: 1 });
       // a link inside the root that points outside is not followed
       fs.symlinkSync(outside, path.join(root, 'src', 'link.ts'));
-      const linked = checkClaims({ rootDir: root, sessionId: SID, agentId: AID, writes: false, brief: null, items: [{ id: 'c7', status: 'done', evidence: 'src/link.ts:1' }] });
+      const cites = { ...brief, items: [{ id: 'c7', kind: 'role' as const, trace: 'file' as const }] };
+      const linked = checkClaims({ rootDir: root, sessionId: SID, agentId: AID, brief: cites, items: [{ id: 'c7', status: 'done', evidence: 'src/link.ts:1' }] });
       expect(linked.failures).toEqual([{ item: 'c7', code: 'file-missing', target: 'link.ts' }]);
+      // with no brief the line is the agent's own numbering: the link is still not followed, and nothing is held
+      const own = checkClaims({ rootDir: root, sessionId: SID, agentId: AID, brief: null, items: [{ id: 'c7', status: 'done', evidence: 'src/link.ts:1' }] });
+      expect(own.claims).toEqual({ checked: 0, held: 0, failed: 0, unverifiable: 1 });
     } finally {
       fs.rmSync(outside, { force: true });
     }
@@ -293,7 +305,8 @@ describe('hostile receipts: the receipt is data', () => {
     expect(parsed.evidence.c1.text.length).toBeLessThanOrEqual(600);
     expect(parsed.evidence.c1.cut).toBe(true);
     write('src/orders/allocation.ts', 'export const a = 7;\n');
-    const r = ingestReceipt(root, stop(`RECEIPT --\nitem c1 done ${huge}\nEND`));
+    briefed();
+    const r = ingestReceipt(root, stop(`RECEIPT ${RUN}\nitem c1 done ${huge}\nEND`));
     expect(Date.now() - t0).toBeLessThan(2000);
     // the path at the head is read; the one beyond the cut is not
     expect(r).toMatchObject({ state: 'parsed', credited: true, claims: { checked: 1, held: 1, failed: 0, unverifiable: 0 } });
@@ -308,7 +321,7 @@ describe('hostile receipts: the receipt is data', () => {
     const r = ingestReceipt(root, stop(`RECEIPT --\nitem c3 done ${evil}\nitem c1 done $(touch ${marker})\nEND`, { transcriptPath: transcript }));
     expect(r.state).toBe('parsed');
     expect(fs.existsSync(marker)).toBe(false);
-    const direct = checkClaims({ rootDir: root, sessionId: SID, agentId: AID, writes: true, brief, transcriptPath: transcript, items: [{ id: 'c3', status: 'done', evidence: evil }] });
+    const direct = checkClaims({ rootDir: root, sessionId: SID, agentId: AID, brief, transcriptPath: transcript, items: [{ id: 'c3', status: 'done', evidence: evil }] });
     expect(direct.claims).toEqual({ checked: 0, held: 0, failed: 0, unverifiable: 1 });
     expect(fs.existsSync(marker)).toBe(false);
     // and nothing of it reaches a line for the coordinator, the state file or a hook output
@@ -326,7 +339,9 @@ describe('hostile receipts: the receipt is data', () => {
 describe('a failed claim at ingest: no credit, a flag for the relay, a line for the coordinator, and the session file the Stop hook reads', () => {
   it('writes all four, and a waiver or a later clean receipt clears the session file', () => {
     write('src/orders/allocation.ts', 'export const a = 3;\n');
-    const r = ingestReceipt(root, stop('Done.\n\nRECEIPT --\nitem c1 done changed src/orders/fulfil.ts only\nEND'));
+    briefed();
+    const r = ingestReceipt(root, stop(`Done.\n\nRECEIPT ${RUN}\nitem c1 done changed src/orders/fulfil.ts only\nEND`));
+    expect(r.run).toBe(RUN);
     expect(r).toMatchObject({ state: 'parsed', credited: false, reason: 'claim-failed', claims: { checked: 1, held: 0, failed: 1, unverifiable: 0 } });
     expect(fs.existsSync(sessions(`${SID}.orchestrated`))).toBe(false);
     expect(runs()[0]).toMatchObject({
@@ -337,7 +352,8 @@ describe('a failed claim at ingest: no credit, a flag for the relay, a line for 
     expect(flags()).toEqual([expect.objectContaining({ run: r.run, code: 'claim-failed', target: 'fulfil.ts', severity: 'drawback', source: 'ingest', text: 'item c1 names a file this run did not change' })]);
     expect(relaySummary(root).keys.map(relayLine)).toEqual(['claim-failed fulfil.ts x1 (builder)']);
     expect(r.pending).toEqual([
-      `CLAIM FAILED from paradigm:builder (${r.run}): item c1 says done and names a file this run did not change (fulfil.ts). The delegation is not credited. Re-delegate, or: paradigm receipt waive ${r.run} --reason why`,
+      // this project has no enforcement level (none): the line says the Stop hook will not hold the turn for it
+      `CLAIM FAILED from paradigm:builder (${r.run}): item c1 says done and names a file this run did not change (fulfil.ts). Not credited; Stop will not hold it (level none). Re-delegate, or: paradigm receipt waive ${r.run} --reason why`,
     ]);
     expect(fs.readFileSync(sessions(`${SID}.${AID}.receipt`), 'utf8')).toBe(`parsed ${r.run} 0 hold claim-failed\n`);
     expect(readFailedClaims(claimsFailedFile(root, SID))).toEqual([`${r.run} paradigm:builder c1 file-unchanged fulfil.ts`]);
@@ -349,16 +365,17 @@ describe('a failed claim at ingest: no credit, a flag for the relay, a line for 
     expect(fs.existsSync(claimsFailedFile(root, SID))).toBe(false);
 
     // again, then the same agent type returns a clean, credited receipt: resolved
-    ingestReceipt(root, stop('RECEIPT --\nitem c1 done changed src/orders/fulfil.ts only\nEND', { agentId: 'ag-2' }));
+    ingestReceipt(root, stop(`RECEIPT ${RUN}\nitem c1 done changed src/orders/fulfil.ts only\nEND`, { agentId: 'ag-2' }));
     expect(readFailedClaims(claimsFailedFile(root, SID))).toHaveLength(1);
-    const clean = ingestReceipt(root, stop('RECEIPT --\nitem c1 done changed src/orders/allocation.ts only\nEND', { agentId: 'ag-3' }));
+    const clean = ingestReceipt(root, stop(`RECEIPT ${RUN}\nitem c1 done changed src/orders/allocation.ts only\nEND`, { agentId: 'ag-3' }));
     expect(clean).toMatchObject({ credited: true, claims: { held: 1, failed: 0 } });
     expect(fs.existsSync(claimsFailedFile(root, SID))).toBe(false);
   });
 
   it('an agent Paradigm does not own is never failed: its rows count the claims and nothing is held', () => {
-    const r = ingestReceipt(root, stop('RECEIPT --\nitem c1 done changed src/orders/fulfil.ts only\nEND', { agentType: 'atelier-mika' }));
-    expect(r).toMatchObject({ credited: true });
+    briefed('atelier-mika');
+    const r = ingestReceipt(root, stop(`RECEIPT ${RUN}\nitem c1 done changed src/orders/fulfil.ts only\nEND`, { agentType: 'atelier-mika' }));
+    expect(r).toMatchObject({ credited: true, claims: { failed: 1 } });
     expect(fs.existsSync(claimsFailedFile(root, SID))).toBe(false);
     expect(flags()).toEqual([]);
   });

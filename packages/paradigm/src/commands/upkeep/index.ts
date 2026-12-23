@@ -4,7 +4,11 @@
  * The one place a proposal about a note is ruled on (#upkeep). It runs the
  * upkeep pass (reduce the note-use log, queue what is new), shows each open
  * proposal with its evidence, asks what to do, applies the answer through the
- * validating writer and records the ruling.
+ * validating writer and records the ruling. It also runs the classroom
+ * survival sweep (#classroom-decay): a pending certification whose exercise
+ * evidence clears the floor is marked survived. Nothing else runs that sweep
+ * on its own, so it happens only when a person starts it here or records a
+ * probe run in a class term.
  *
  * It rules only at a terminal: stdin and stdout must both be TTYs. A process
  * with no terminal (an agent's shell tool, a hook, a pipe) is refused and
@@ -22,6 +26,7 @@ import * as path from 'path';
 import * as readline from 'readline';
 import { loadNotebookEntriesWithPaths } from '../../../../paradigm-mcp/src/utils/notebook-loader.js';
 import { DEFAULT_ROSTER, formatTriggerItem, NoteWriteError, readTrigger } from '../../../../paradigm-mcp/src/utils/note-triggers.js';
+import { runSurvivalSweep } from '../../../../paradigm-mcp/src/utils/decay.js';
 import { applyRuling, openProposals, runUpkeepPass, type RulingChoice, type UpkeepProposal } from '../../../../paradigm-mcp/src/utils/upkeep.js';
 import { dim, error as fail, header, json as jsonOut, out, success, warn } from '../../utils/cli-output.js';
 import { noteEnv } from '../notebook/triggers.js';
@@ -134,8 +139,13 @@ export async function upkeepCommand(options: UpkeepCommandOptions = {}, io: Upke
   }
   const env = await noteEnv(root);
   runUpkeepPass(root, env);
+  // Person-started: the certification ledger is the only thing the sweep writes.
+  const sweep = runSurvivalSweep(root);
   const open = openProposals(root);
   header('Upkeep');
+  if (sweep.certsSurvived > 0 || sweep.certsUnproven > 0) {
+    out(`Certifications: ${sweep.certsSurvived} marked survived on exercise evidence; ${sweep.certsUnproven} past the window and still unproven.`);
+  }
   if (open.length === 0) {
     out('No proposal waits for a ruling.');
     return 0;

@@ -845,9 +845,8 @@ _pm_mark compliance-check-cli
 COMPLIANCE_RESULT=""
 COMPLIANCE_EXIT=0
 if [ "$PARADIGM_GENERATED_ONLY" = "true" ]; then
-  # Generated-state scope: habits, drift, portal gates and postflight learning
-  # all read code changes; none happened. The next turn that changes code runs
-  # the full pass (pending verdicts wait in their durable store until then).
+  # Generated-state scope: habits, drift and portal gates all read code
+  # changes; none happened. The next turn that changes code runs the full pass.
   :
 elif [ "$PARADIGM_AVAILABLE" = "true" ]; then
   # PARADIGM_SESSION_ID scopes the habit context to this session: its ledger,
@@ -856,7 +855,7 @@ elif [ "$PARADIGM_AVAILABLE" = "true" ]; then
   # habits that need a session fact then answer `unknown`.
   # Exported inside the substitution's subshell: $PARADIGM_BIN may be a shell
   # function, where a VAR=value prefix is not reliably exported to its child.
-  COMPLIANCE_RESULT=$(PARADIGM_SESSION_ID="${PM_SID:-}"; export PARADIGM_SESSION_ID; $PARADIGM_BIN compliance-check --json --auto-heal --learn --trigger on-stop 2>/dev/null)
+  COMPLIANCE_RESULT=$(PARADIGM_SESSION_ID="${PM_SID:-}"; export PARADIGM_SESSION_ID; $PARADIGM_BIN compliance-check --json --auto-heal --trigger on-stop 2>/dev/null)
   COMPLIANCE_EXIT=$?
 else
   # No binary available at all — mark as unavailable, not as silent success.
@@ -1180,11 +1179,12 @@ if [ "$_SEV" != "off" ]; then
   if [ "$MAGNITUDE" -ge "$ORCH_THRESHOLD" ]; then
     # Gate markers are never cleared here (Stop fires per assistant turn, so
     # clearing would erase declarations mid-session). A team-agent delegation
-    # in this session (.paradigm/.sessions/<id>.orchestrated, written by the
-    # PostToolUse Agent|Task hook) lasts for the session; the shared markers
-    # (settlement, debrief, `paradigm solo <reason>`) expire by age, TTL
-    # default 4h. Either satisfies the gate — bypass becomes a legible recorded
-    # choice instead of silent drift. The project root is $CWD (cd'd into).
+    # in this session (.paradigm/.sessions/<id>.orchestrated, written by
+    # receipt ingest when a Paradigm agent returns a parsed, credited receipt)
+    # lasts for the session; the shared markers (a receipt credited with no
+    # session id, `paradigm solo <reason>`) expire by age, TTL default 4h.
+    # Either satisfies the gate — bypass becomes a legible recorded choice
+    # instead of silent drift. The project root is $CWD (cd'd into).
     _GATE_TTL_MIN=$(( ${PARADIGM_GATE_TTL_HOURS:-4} * 60 ))
     _marker_fresh() {
       [ -f "$1" ] || return 1

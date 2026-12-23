@@ -26,6 +26,7 @@ beforeEach(() => {
 afterEach(() => fs.rmSync(root, { recursive: true, force: true }));
 
 describe('collapseFlags', () => {
+  // @covers $relay-flag:same-flag-two-wordings
   it('one key per (code, target) with a count, whatever the wording', () => {
     const keys = collapseFlags([
       flag({ text: 'paradigm_ripple is not in my tool list' }),
@@ -73,6 +74,7 @@ describe('relaySummary, from what ingest wrote', () => {
   });
   const receipt = (line: string): string => `Report.\nRECEIPT --\nitem c1 done x\n${line}\nEND`;
 
+  // @covers #relay:round-trip seen record
   it('a flag raised by two runs appears once with count 2', () => {
     ingestReceipt(root, input({ agentId: 'a1', text: receipt('flag tool-missing paradigm_ripple it is not listed') }));
     ingestReceipt(root, input({ agentId: 'a2', agentType: 'paradigm:tester', text: receipt('flag tool-missing paradigm_ripple no such tool for me') }));
@@ -171,10 +173,17 @@ describe('receiptLiveness and the doctor rows', () => {
       windowDays: 30, returns: 2, parsed: 2, none: 0, unread: 0, asked: 1, withBlocker: 1,
       byTier: { haiku: { returns: 1, parsed: 1 }, sonnet: { returns: 1, parsed: 1 } },
     });
-    expect(relayDoctorRows(root, { now: NOW })[1]).toEqual({
-      name: 'Receipt liveness', status: 'ok',
-      message: '2 of 2 Paradigm agent returns carried a parsed receipt (30d) · none 0 · unread 0 · asked once 1 · by tier: haiku 1/1, sonnet 1/1',
-    });
+    // phase 4: the row says when the Stop hook will not hold a failed claim at this project's level, and is silent when it will
+    const COUNTS = '2 of 2 Paradigm agent returns carried a parsed receipt (30d) · none 0 · unread 0 · asked once 1 · by tier: haiku 1/1, sonnet 1/1';
+    expect(relayDoctorRows(root, { now: NOW })[1]).toEqual({ name: 'Receipt liveness', status: 'ok', message: `${COUNTS} · a failed claim: Stop will not hold it (level none)` });
+    fs.writeFileSync(path.join(root, '.paradigm', 'config.yaml'), 'enforcement:\n  level: minimal\n');
+    expect(relayDoctorRows(root, { now: NOW })[1].message).toBe(`${COUNTS} · a failed claim: Stop will not hold it (level minimal)`);
+    fs.writeFileSync(path.join(root, '.paradigm', 'config.yaml'), 'enforcement:\n  level: balanced\n  checks:\n    receipt-claims: warn\n');
+    expect(relayDoctorRows(root, { now: NOW })[1].message).toBe(`${COUNTS} · a failed claim: Stop will not hold it (check is warn)`);
+    for (const level of ['balanced', 'strict']) {
+      fs.writeFileSync(path.join(root, '.paradigm', 'config.yaml'), `enforcement:\n  level: ${level}\n`);
+      expect(relayDoctorRows(root, { now: NOW })[1]).toEqual({ name: 'Receipt liveness', status: 'ok', message: COUNTS });
+    }
   });
 
   it('a run that made no tool call and sent no receipt is not a return: it was never asked', () => {
@@ -221,6 +230,7 @@ describe('receiptLiveness and the doctor rows', () => {
 });
 
 describe('flags to action: a key at the threshold becomes one upkeep proposal (#upkeep)', () => {
+  // @covers $note-upkeep:recurring-flag-becomes-a-proposal
   it('3 flags across 2 sessions queue a new-note proposal carrying code, target and counts; the relay itself stays read-only', () => {
     const session = (run: string, s: string): AgentRunRow => ({ ...run0, run, session: s } as AgentRunRow);
     const run0 = { timestamp: daysAgo(1), agent_type: 'paradigm:builder', tier: 'sonnet', event: 'subagent-stop', attempt: 1, asked: false, claims: { checked: 0, held: 0, failed: 0, unverifiable: 0 }, blockers: 0, flags: 1, owned: true };

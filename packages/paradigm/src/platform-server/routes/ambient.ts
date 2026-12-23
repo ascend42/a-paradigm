@@ -2,8 +2,12 @@
  * Ambient Coordination Routes
  *
  * REST + SSE endpoints for the Platform ambient section:
- * event stream queries, nomination management, real-time streaming,
- * and data policy retrieval.
+ * event stream queries, real-time streaming, and data policy retrieval.
+ *
+ * Paradigm 9.0 removed nominations and debates. GET /nominations answers an
+ * empty list with the header `X-Paradigm-Not-Available-In-9: nominations`, so
+ * an older page shows nothing pending; POST /nominations/:id/engage answers
+ * 410. Neither reads nor writes the old nominations and debates files.
  */
 
 import { Router, type Request, type Response } from 'express';
@@ -11,7 +15,6 @@ import * as fs from 'fs';
 import * as path from 'path';
 import * as yaml from 'js-yaml';
 import type { PlatformWsContext } from '../ws/index.js';
-import { readLearningRows, rewriteLearningRows } from '../../../../paradigm-mcp/src/utils/learning-stores.js';
 
 // ── Types ────────────────────────────────────────────────────────────
 
@@ -23,23 +26,6 @@ interface AmbientEvent {
   agent?: string;
   timestamp?: string;
   payload?: Record<string, unknown>;
-  [key: string]: unknown;
-}
-
-interface Nomination {
-  id?: string;
-  agent?: string;
-  symbol?: string;
-  urgency?: string;
-  reason?: string;
-  timestamp?: string;
-  engaged?: boolean;
-  response?: string;
-  [key: string]: unknown;
-}
-
-interface Debate {
-  nominationId?: string;
   [key: string]: unknown;
 }
 
@@ -93,10 +79,6 @@ export function createAmbientRouter(projectDir: string, wsContext: PlatformWsCon
   const router = Router();
 
   const eventsPath = path.join(projectDir, '.paradigm', 'events', 'stream.jsonl');
-  // Scoped learning: nominations and debates live in the user home by default;
-  // read the union of every home (repo wins on the same id) and rewrite in place.
-  const readNominations = () => readLearningRows<Nomination>('nominations', projectDir, { idOf: n => n.id });
-  const readDebates = () => readLearningRows<Debate>('debates', projectDir, { idOf: d => d.id as string | undefined });
   const policyPath = path.join(projectDir, '.paradigm', 'data-policy.yaml');
 
   // ── GET /events ─────────────────────────────────────────────
@@ -148,99 +130,15 @@ export function createAmbientRouter(projectDir: string, wsContext: PlatformWsCon
     }
   });
 
-  // ── GET /nominations ────────────────────────────────────────
+  // ── /nominations (removed in 9.0) ───────────────────────────
 
-  router.get('/nominations', (req: Request, res: Response) => {
-    try {
-      const {
-        agent: agentFilter,
-        urgency: urgencyFilter,
-        pending_only: pendingOnlyParam,
-        include_debates: includeDebatesParam,
-        limit: limitParam,
-      } = req.query as Record<string, string | undefined>;
-
-      const limit = limitParam ? parseInt(limitParam, 10) : 20;
-      const pendingOnly = pendingOnlyParam !== 'false';
-      const includeDebates = includeDebatesParam === 'true';
-
-      let nominations: Nomination[] = readNominations();
-
-      // Apply filters
-      if (agentFilter) {
-        nominations = nominations.filter(n => n.agent === agentFilter);
-      }
-      if (urgencyFilter) {
-        nominations = nominations.filter(n => n.urgency === urgencyFilter);
-      }
-      if (pendingOnly) {
-        nominations = nominations.filter(n => !n.engaged);
-      }
-
-      nominations = nominations.slice(-limit);
-
-      // Optionally attach debates
-      let debateMap: Map<string, Debate[]> | undefined;
-      if (includeDebates) {
-        const debates: Debate[] = readDebates();
-        debateMap = new Map();
-        for (const debate of debates) {
-          if (debate.nominationId) {
-            const existing = debateMap.get(debate.nominationId) || [];
-            existing.push(debate);
-            debateMap.set(debate.nominationId, existing);
-          }
-        }
-      }
-
-      const result = nominations.map(n => {
-        const entry: Record<string, unknown> = { ...n };
-        if (includeDebates && debateMap && n.id) {
-          entry.debates = debateMap.get(n.id) || [];
-        }
-        return entry;
-      });
-
-      res.json(result);
-    } catch (err) {
-      res.status(500).json({ error: 'Failed to query nominations', detail: String(err) });
-    }
+  router.get('/nominations', (_req: Request, res: Response) => {
+    res.setHeader('X-Paradigm-Not-Available-In-9', 'nominations');
+    res.json([]);
   });
 
-  // ── POST /nominations/:id/engage ───────────────────────────
-
-  router.post('/nominations/:id/engage', (req: Request, res: Response) => {
-    try {
-      const { id } = req.params;
-      const { response } = req.body as { response?: 'accepted' | 'dismissed' | 'deferred' };
-
-      if (!response || !['accepted', 'dismissed', 'deferred'].includes(response)) {
-        res.status(400).json({ error: 'response must be one of: accepted, dismissed, deferred' });
-        return;
-      }
-
-      const changed = rewriteLearningRows<Nomination>('nominations', projectDir, n =>
-        n.id === id ? { ...n, engaged: true, response } : undefined,
-      );
-
-      if (changed === 0) {
-        res.status(404).json({ error: `Nomination not found: ${id}` });
-        return;
-      }
-      const nominations = readNominations();
-      const index = nominations.findIndex(n => n.id === id);
-
-      wsContext.broadcast({
-        type: 'ambient:nomination',
-        action: 'engaged',
-        nominationId: id,
-        response,
-      });
-
-      res.json(nominations[index]);
-    } catch (err) {
-      res.status(500).json({ error: 'Failed to engage nomination', detail: String(err) });
-    }
+  router.post('/nominations/:id/engage', (_req: Request, res: Response) => {
+    res.status(410).json({ error: 'Nominations were removed in Paradigm 9.0.', not_available_in_9: true });
   });
 
   // ── GET /stream (SSE) ──────────────────────────────────────

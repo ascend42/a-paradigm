@@ -19,6 +19,7 @@ import * as path from 'path';
 import { readLearningRows, type PathForOptions } from './learning-stores.js';
 // Types only: receipt.ts imports this module's refreshRelayStatus at run time.
 import type { AgentRunRow, FlagRow } from './receipt.js';
+import { claimsStopHold } from './receipt-claims.js';
 
 export const RELAY_WINDOW_DAYS = 30;
 export const RELAY_BLOCKER_DAYS = 7;
@@ -242,7 +243,10 @@ export function relayDoctorRows(rootDir: string, opts: RelayOptions = {}): Relay
     rows.push({ name: 'Receipt liveness', status: 'info', message: `no returns from Paradigm agents recorded in ${live.windowDays} days` });
   } else {
     const tiers = Object.entries(live.byTier).sort(([a], [b]) => (a < b ? -1 : 1)).map(([t, v]) => `${t} ${v.parsed}/${v.returns}`).join(', ');
-    const counts = `${live.parsed} of ${live.returns} Paradigm agent returns carried a parsed receipt (${live.windowDays}d) · none ${live.none} · unread ${live.unread} · asked once ${live.asked} · by tier: ${tiers}`;
+    // At a level where the Stop hook lets a failed claim pass (none, minimal, or the check turned down), say so: the relay is
+    // then its only notice. Only where receipts are read: with none parsed there is no claim to fail.
+    const hold = live.parsed > 0 ? claimsStopHold(rootDir) : null;
+    const counts = `${live.parsed} of ${live.returns} Paradigm agent returns carried a parsed receipt (${live.windowDays}d) · none ${live.none} · unread ${live.unread} · asked once ${live.asked} · by tier: ${tiers}${!hold || hold.holds ? '' : ` · a failed claim: ${hold.clause}`}`;
     rows.push(live.parsed === 0
       ? {
           name: 'Receipt liveness',

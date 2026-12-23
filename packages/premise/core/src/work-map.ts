@@ -532,7 +532,10 @@ export function buildWorkMap(input: BuildWorkMapInput): WorkMapBuild {
     else derivedBy.set(symbol, new Set([way]));
   };
   for (const w of waysInScan.found) {
-    for (const symbol of owned.componentsOf(w.file)) attach(symbol, w.id);
+    // The file that answers the way in (a route's handler, a command's imported action, a hook script's source)
+    // decides the owner when a component owns it; otherwise the file that declares or registers it does, as before.
+    const answering = w.handler ? owned.componentsOf(w.handler) : [];
+    for (const symbol of answering.length > 0 ? answering : owned.componentsOf(w.file)) attach(symbol, w.id);
     for (const gate of w.gates ?? []) attach(gate, w.id);
   }
 
@@ -880,6 +883,7 @@ export function isMapFile(parsed: unknown): parsed is MapFile {
     if (!isRecord(w) || typeof w.id !== 'string' || typeof w.kind !== 'string' || typeof w.file !== 'string' || !isInsidePath(w.file)) return false;
     if (w.line !== undefined && typeof w.line !== 'number') return false;
     if (w.gates !== undefined && !isStringArray(w.gates)) return false;
+    if (w.handler !== undefined && (typeof w.handler !== 'string' || !isInsidePath(w.handler))) return false;
   }
   const checks = parsed.checks;
   if (!isRecord(checks) || !isRecord(checks.byObligation) || !isRecord(checks.behind) || !isRecord(checks.byFile) || !Array.isArray(checks.invalid)) return false;

@@ -43,27 +43,52 @@ components:
     checks:
       - 'cd packages/paradigm-mcp && npx vitest run src/tools/classroom-scenario-run.test.ts'
       - 'cd packages/paradigm && npx vitest run src/commands/classroom-rule.test.ts'
+  gated-promotion:
+    description: 'gated-promotion.ts gatedPromoteJournalEntry(root, agent, journalId, {certifiedBy, refinedForm, home, homeConfirmed, trigger, env}): the one way a journal entry becomes an earned note (9.0; moved out of the removed nomination engine). It refuses without a recorded human ruling (#human-ruling), then writes the note through the validating writer (#note-triggers writeNote) with provenance source lore and the journal id as loreEntryId (what ranks it earned; origin external is kept for a foraged entry), stores the derived lesson evidence, appends one pending certification stamped peer or quorum, and marks the journal entry promoted. With a trigger every item is validated and one that matches nothing refuses the promotion with nothing written. Without one the note is untriggered: the result has delivered false and a deliveryNotice saying it is not handed to any agent until a trigger is added through `paradigm upkeep` or by editing the entry.'
+    type: service
+    path: gated-promotion.ts
+    components:
+      - '#human-ruling'
+      - '#note-triggers'
+      - '#notebook-rank'
+    tags:
+      - feature
+      - classroom
+      - notebooks
+    traps:
+      - 'There is no automatic promotion. The 8.x path promoted a journal entry on its own confidence_after, which an agent sets itself, into the earned tier with no person. Do not add a second caller of writeNote that stamps a journal id as loreEntryId.'
+      - 'Never write trust external on a promoted entry: that would exclude it from every prompt. A foraged origin is carried as origin external plus the sourceSet, and provenanceTier holds it in the seeded tier until its certification reads survived.'
+      - 'A triggered note needs a context line of 120 characters or less. The context comes from the journal pattern applies_when; a longer one refuses the promotion when a trigger is given, and the caller promotes untriggered or shortens it.'
+    checks:
+      - 'cd packages/paradigm-mcp && npx vitest run src/utils/gated-promotion.test.ts src/utils/lesson-evidence.test.ts src/utils/scoped-learning.test.ts'
+      - 'cd packages/paradigm && npx vitest run src/commands/classroom-rule.test.ts'
   habits-loader:
-    description: "habits-loader.ts: loads habits (seed list, then ~/.paradigm/habits.yaml and habits/*.habit, then the project's) and evaluates them. SEED_HABITS comes from seed-habits.json beside it: the ONE seed list, which the CLI loader and `paradigm habits` import (3 habits since the 9.0 phase 1 fix pass; REMOVED_SEED_HABIT_IDS names the 17 removed). evaluateHabits answers followed, skipped, partial or unknown per habit; a `block` habit that is skipped blocks on every trigger (blockingEvaluations is the one rule for the summary and for .habits-blocking). file-modified takes `when` (a precondition: patterns plus an optional linePattern) and `linePattern`, answered from the diff by makeGitLineProbe; matchesPattern is contains-or-basename, or a whole-path glob when the pattern has a star."
+    description: "habits-loader.ts: loads habits (seed list, then ~/.paradigm/habits.yaml and habits/*.habit, then the project's) and evaluates them. SEED_HABITS comes from seed-habits.json beside it: the ONE seed list, which the CLI loader and `paradigm habits` import (2 habits since 9.0 phase 5; REMOVED_SEED_HABIT_IDS names the 18 removed). evaluateHabits answers followed, skipped, partial or unknown per habit; a `block` habit that is skipped blocks on every trigger (blockingEvaluations is the one rule for the summary and for .habits-blocking). file-modified takes `when` (a precondition: patterns plus an optional linePattern) and `linePattern`, answered from the diff by makeGitLineProbe; matchesPattern is contains-or-basename, or a whole-path glob when the pattern has a star."
     type: engine
     path: src/utils/habits-loader.ts
     traps:
       - 'A context field left undefined means not known, and the checks that read it answer unknown. Never pass [] or false to mean the caller did not look: that made three habits read skipped on every Stop and let others pass on a constant.'
       - 'unknown never blocks and is never recorded as a practice event (sentinel accepts only followed, skipped, partial). Every caller filters it out before recording.'
       - 'paradigm-mcp must not import from packages/paradigm; the CLI imports this module. The seed list therefore lives here, not in packages/paradigm/src/core/habits/.'
-      - 'Three seed habits since the 9.0 phase 1 fix pass: record-lore-for-significant, gates-for-routes, agent-coverage-validated. hot-mode-incident (a second lore-recorded check that looked at nothing about an incident) and confidence-on-decisions (it asked for a confidence score and tested that a tool was called, by its pre-7.13 name) are in REMOVED_SEED_HABIT_IDS. A habit whose check cannot test what its description claims is deleted, not kept as advisory.'
+      - 'Two seed habits since 9.0 phase 5: record-lore-for-significant and gates-for-routes. agent-coverage-validated (it tested that the removed paradigm_ambient_nominations or the pre-7.13 paradigm_agent_list was called, so it could never read followed; no check type reads a credited receipt) is in REMOVED_SEED_HABIT_IDS and in packages/paradigm/src/commands/migrate/removed-seed-habits.json, so the migration drops an unedited copy. hot-mode-incident (a second lore-recorded check that looked at nothing about an incident) and confidence-on-decisions (it asked for a confidence score and tested that a tool was called, by its pre-7.13 name) are in REMOVED_SEED_HABIT_IDS. A habit whose check cannot test what its description claims is deleted, not kept as advisory.'
     checks:
       - 'cd packages/paradigm-mcp && npx vitest run src/utils/habits-loader.test.ts'
       - 'cd packages/paradigm && npx vitest run tests/habits-command.test.ts src/commands/compliance.test.ts'
     tests:
       - src/utils/habits-loader.test.ts
   unique-record:
-    description: 'unique-record.ts writeUniqueRecord(dir, idFor, contentFor, ext): writes a NEW record file and never overwrites one. The file is created exclusively (flag wx), so a taken id is detected by the filesystem, across processes too. Suffix order: a random 3-digit suffix (the historical id shape), then the following suffixes in order until all 999 are tried, then a random 6-digit suffix (readers match the suffix as \d+). Used by recordJournalEntry (LJ-<date>-<hhmmss>-<n>: two entries in one second used to collide about once in 999 and the second replaced the first), recordDecision (TD-<date>-<n>) and recordWorkLog (WL-<agent>-<date>-<n>), whose id space was 999 per DAY. Not yet covered: writeCompanionLoreEntry in decision-loader.ts (second + 3 digits, .lore file), and the ms + 4-digit ids in event-stream.ts and nomination-engine.ts.'
+    description: 'unique-record.ts writeUniqueRecord(dir, idFor, contentFor, ext): writes a NEW record file and never overwrites one. The file is created exclusively (flag wx), so a taken id is detected by the filesystem, across processes too. Suffix order: a random 3-digit suffix (the historical id shape), then the following suffixes in order until all 999 are tried, then a random 6-digit suffix (readers match the suffix as \d+). Used by recordJournalEntry (LJ-<date>-<hhmmss>-<n>: two entries in one second used to collide about once in 999 and the second replaced the first), recordDecision (TD-<date>-<n>) and recordWorkLog (WL-<agent>-<date>-<n>), whose id space was 999 per DAY. Not yet covered: writeCompanionLoreEntry in decision-loader.ts (second + 3 digits, .lore file), and the ms + 4-digit ids in event-stream.ts.'
     type: utility
     file: packages/paradigm-mcp/src/utils/unique-record.ts
     tags: [learning, journal, decisions, data-integrity]
     tests:
       - packages/paradigm-mcp/src/utils/unique-record.test.ts
+    situations:
+      - id: same-second-entries-all-survive
+        when: "1,200 journal entries are recorded in the same second, or two records written on one day draw the same random number."
+        expect:
+          - { medium: file, text: "Every entry is a distinct file; none overwrites another." }
+        source: assumed
   warpline-status:
     description: "T-2026-11-12-001 getWarplineStatus(rootDir) — the paradigm_status warpline field: {mode: native|git, start: 'warpline orient', synced: CLAUDE.md has exactly one whole-line block outside fenced code (hasSingleWarplineBlock)}, or null. Mirrors packages/paradigm core/warpline-detect.ts (the MCP server does not depend on the CLI package): .warpline/ dir or .warpignore file, git mode when .git exists in the root or any ancestor folder, integrations.warpline.guidance off hides it. File reads only, never throws; a test pins the begin marker to the CLI constant."
     file: warpline-status.ts
@@ -272,21 +297,20 @@ components:
     checks:
       - "cd packages/paradigm-mcp && npx vitest run src/utils/medium-map.test.ts src/utils/note-triggers.test.ts"
   notebook-loader:
-    description: 'CRUD for agent notebook entries (load, search, add, promote from lore) and deliverNotebookEntries, the one path from a notebook to an agent: it loads, drops external entries, ranks with #notebook-rank, keeps the limit and records the delivery. appliedCount and lastAppliedAt change only for a counting delivery placed in a prompt under an orchestrationId (paradigm_orchestrate_inline execute mode and the quick check''s advocate insights), once per entry per orchestrationId, with one notebook-refs receipt; paradigm_agent op prompt passes count: false, so it writes the receipt and no entry file; a paradigm_notebook search (via tool) is ranked and filtered the same way and writes nothing. reviseDown is the fail-side mutation (bumps appliedAndBrokeCount, lowers confidence, records the "X except Y" exception once per sourceFailureId; the prose is authored at the gated /paradigm:class refine). listAllAgentNotebookEntries and decayUnusedEntry are the decay pass seams. findLearningConflicts(root) reports repo and user entries of one agent on the same concept key with different ids and snippets, for Loid; report only.'
+    description: 'Reads and writes agent notebook entries: loadNotebookEntries and searchNotebooks (every entry, ordered by id), rankedNotebookEntries (external dropped, ranked with #notebook-rank, a limit kept), loadNotebookEntriesWithPaths (the file each entry was read from), listAllAgentNotebookEntries (every physical file, for doctor), findLearningConflicts, and addNotebookEntry, the primitive the validating writer (#note-triggers) calls. 9.0: every reader is a lookup that writes nothing. The 8.x counting delivery (deliverNotebookEntries, markApplied, incrementApplied, the notebook-refs receipt), promoteFromLore, notebookPrior, reviseDown and decayUnusedEntry are removed: a note reaches an agent through its trigger (#note-index), use is recorded by receipt ingest (#note-use), and a change to a note is a proposal a person rules on (#upkeep).'
     traps:
-      - 'An entry is keyed by the id inside its file, and the filename often differs (nb-pre-mortem.yaml holds nb-pre-mortem-001). incrementApplied and reviseDown write to the file the loader read; never build a path from an id.'
-      - 'loadNotebookEntries and searchNotebooks still return external entries and do not rank. Anything that feeds a prompt or a tool result goes through deliverNotebookEntries.'
+      - 'An entry is keyed by the id inside its file, and the filename often differs (nb-pre-mortem.yaml holds nb-pre-mortem-001). Use loadNotebookEntriesWithPaths to find the file of an id; never build a path from an id.'
+      - 'loadNotebookEntries and searchNotebooks still return external entries and do not rank. Anything that feeds a tool result goes through rankedNotebookEntries.'
       - 'Every loaded entry is tagged readFrom (project or global) from the directory it was physically read from; a value in the file is overwritten and addNotebookEntry never stores it. It is not the home tag: a project directory reads home user when the root is not a git repository.'
-      - 'An agent id must match ^[a-z0-9][a-z0-9_-]*$ because it is joined into paths; loads return nothing and addNotebookEntry throws otherwise. Symlinks and other non-regular files in a notebook directory are skipped, on read and in the decay scan.'
-      - 'deliverNotebookEntries reads the certification ledger only when a foraged-origin entry is among the candidates.'
-      - 'The once-per-orchestration rule reads notebook-refs, so an entry is counted again if its receipt row is deleted.'
-      - 'The user-home notebook directory is resolved on every call (globalNotebooksDir). Do not turn it back into a module constant: a test that sandboxes HOME after import would then read and count the real ~/.paradigm/notebooks.'
-      - 'paradigm_agent op prompt must stay free of entry-file writes: it is listed in LOCAL_ONLY_OPS and calls deliverNotebookEntries with count: false (receipt row only). A receipt it writes also marks the entry as already seen under that orchestrationId, so a later counting delivery under the same id does not count it.'
-      - 'The tool path must stay write-free. paradigm_notebook search is annotated read-only and listed in LOCAL_ONLY_OPS, so a client runs it without an approval prompt; staged-ops.test.ts fails if it writes.'
-      - 'Since 9.0 addNotebookEntry writes none of appliedCount, lastAppliedAt and appliedAndBrokeCount, also when a loaded entry carrying them is passed back in: the record of use is the note-use log (#note-use). Readers still accept the fields on older files. The orchestration delivery (markApplied) and reviseDown still write them until the removal phase.'
+      - 'An agent id must match ^[a-z0-9][a-z0-9_-]*$ because it is joined into paths; loads return nothing and addNotebookEntry throws otherwise. Symlinks and other non-regular files in a notebook directory are skipped.'
+      - 'rankedNotebookEntries reads the certification ledger only when a foraged-origin entry is among the candidates.'
+      - 'The user-home notebook directory is resolved on every call (globalNotebooksDir). Do not turn it back into a module constant: a test that sandboxes HOME after import would then read the real ~/.paradigm/notebooks.'
+      - 'No reader here may write. paradigm_notebook search and paradigm_agent prompt are listed in LOCAL_ONLY_OPS, so a client runs them without an approval prompt; staged-ops.test.ts fails if either writes.'
+      - 'addNotebookEntry is called by writeNote (#note-triggers) and by nothing else: removed-learning.test.ts fails on a second caller. A new way to make a note goes through writeNote so its trigger is validated.'
+      - 'addNotebookEntry writes none of appliedCount, lastAppliedAt and appliedAndBrokeCount, also when a loaded entry carrying them is passed back in. Nothing writes them any more and nothing orders by them. Readers still accept the fields, a refinement block and any provenance source on older files, and no read rewrites such a file.'
       - 'An entry may carry trigger (a list of one-key items) and trigger_derived. The loader passes them through untouched and validates nothing: only #note-triggers writes a trigger, and an entry with none is untriggered, found by search and never pushed.'
     checks:
-      - 'cd packages/paradigm-mcp && npx vitest run src/utils/notebook-loader.test.ts src/tools/provenance-label.test.ts'
+      - 'cd packages/paradigm-mcp && npx vitest run src/utils/notebook-loader.test.ts src/tools/provenance-label.test.ts src/utils/removed-learning.test.ts src/tools/staged-ops.test.ts'
     type: loader
     tags:
       - feature
@@ -315,7 +339,7 @@ components:
       - notebooks
       - classroom
   classroom-decay:
-    description: 'The Classroom decay pass (TD-2026-06-19-007, Phase 2; gated by TD-2026-07-01-401 / T-2026-11-03-001). Time may decay confidence, never mint evidence, and survival never waits on it (F2): EVERY pending cert, whatever its age, is offered to surviveCertification, which flips to survived only on exercise evidence and owns the break rule (an attributable break at/after the cert ts blocks; an older one does not, so no broken-entry pre-filter, F8). SURVIVAL_WINDOW_DAYS (14d, from premise-core) is only a label: an aged cert that did not survive is counted certsUnproven (derived, never written; the row stays pending). decayPassLogLevel: the summary logs at info only when something happened or the unproven count moved since the previous pass over the root, else debug (ruling 6). Gently decays confidence of entries idle past IDLE_WINDOW (30d) with low appliedCount (silence is signal; never deletes). runDecayPass is best-effort/idempotent, wired into ambient postflight right after runFieldFailureReducer. decay.test.ts carries the spec §1 guard: a fixture that clears the floor at t0 survives at t0, then with activity frozen and the clock advanced no new survivals (plus a separate zero-probe case).'
+    description: 'The Classroom survival sweep (decay.ts runSurvivalSweep; TD-2026-06-19-007, gated by TD-2026-07-01-401 / T-2026-11-03-001). Time never mints evidence, and survival never waits on it: EVERY pending cert, whatever its age, is offered to surviveCertification, which flips to survived only on exercise evidence and owns the break rule. A cert aged past SURVIVAL_WINDOW_DAYS that did not survive is counted unproven (a read-time label, never written). 9.0: the sweep writes the certification ledger only and never opens a notebook entry; the 8.x unused decay, which lowered an entry''s stored confidence at every postflight with no once-per-window guard, is removed. Callers: `paradigm upkeep` at a terminal, and the end of a counted recordProbeRun.'
     type: service
     anchors:
       - decay.ts
@@ -323,12 +347,17 @@ components:
       - feature
       - classroom
       - learning-loop
+    traps:
+      - 'Nothing runs the sweep on its own: not Stop, not task completion, not a hook. Its two callers are both started by a person (`paradigm upkeep`, a probe run recorded in a class term). Do not wire it to an automatic path.'
+      - 'The sweep must not read or write notebook entry files. decay.test.ts holds an idle 8.x entry byte-identical across passes.'
+    checks:
+      - 'cd packages/paradigm-mcp && npx vitest run src/utils/decay.test.ts src/utils/probe-runs.test.ts'
+      - 'cd packages/paradigm && npx vitest run src/commands/upkeep/index.test.ts'
   classroom-fail-side:
-    description: 'The Classroom fail-side event writers + reducer (TD-2026-06-19-007). field-failures.ts: append-only field-failures.jsonl + classroom-certifications.jsonl + classroom-exercises.jsonl (appendExerciseEvents drops rows without a join receipt and is NEVER pruned, the ledger is a source of truth, F7; readExerciseEvents unions homes); overturnCertification (pending→overturned) and surviveCertification (pending→survived) — both idempotent, overturn wins. SURVIVAL GATE (T-2026-11-03-001, TD-2026-07-01-401): surviveCertification itself refuses unless exerciseIntensityFor (receipts deduped by (entryId, orchestrationId), only at/after the cert ts, never from an orchestration that has a field-failure row naming the entry) clears K_MIN_EXERCISE exercises AND MIN_ADVERSARIAL_PROBES adversarial probes (constants and meetsSurvivalFloor / isEvidencedSurvival re-exported from premise-core), refuses on an attributable break at/after the cert ts, and stamps the minting `exercise` on the row. certEvidenceState (re-exported from premise-core, the one shared rule) derives pending | unproven | survived | overturned at read time: aged pending without the floor and legacy survived rows without exercise are unproven (no data migration). FieldFailureRow.attribution (attributable | confounded) + isAttributableFailure. T-2026-11-04-002: FieldFailureSignal adds probe-break; ExerciseEvent carries optional home, assessor, scenarioId, author, attribution; exerciseIntensityFor(entryId, exercises, failures, since, home) counts only events whose home is the cert''s home and skips confounded rows; surviveCertification passes the cert''s home (row.home, else the file it sits in) (row.home, else the file it sits in, through effectiveHome) and reads readHomedExerciseEvents, which judges each row by its PHYSICAL home (its file, through effectiveHome): it keeps a row only when its stamp, if any, is that home and tags unstamped rows with it (never the configured default), so a committed repo row can never mint survival for a user-home cert. appendExerciseEvents and appendFieldFailure return whether they wrote. field-failure-reducer.ts (T-2026-11-03-002): joins reviewer verdicts to notebook-refs by orchestrationId. Ruling 4: a verdict naming its agent considers only that agent refs; one naming no agent judges confounding on the UNION of every agent injected ids (two agents with one entry each = confounded). One entry in scope = attributable (row, reviseDown, overturn); more than one = confounded rows listing the ids, no reviseDown, no overturn. Durable dedupe per (entry, orchestration) AND per (orchestration, agent): a pair that already has a row (legacy rows listed only injected[0]) is skipped, so a re-run never double-records or rewrites a hurt as confounded (Judge I5); per-entry field-failure scenarios are seeded either way; result counts failuresConfounded. S2: certificationsByHome splits certs into one population per home plus legacy repo rows; the doctor repeat-failure rate is computed per population, never pooled.'
+    description: 'The Classroom fail-side event writers (TD-2026-06-19-007). 9.0: the verdict reducer (field-failure-reducer.ts) is removed, its input (a user-verdict row carrying an orchestrationId) could not occur; a failed run that applied exactly one note is joined by run in #upkeep proposeUpkeep, and a probe break is written by #probe-runs. field-failures.ts: append-only field-failures.jsonl + classroom-certifications.jsonl + classroom-exercises.jsonl (appendExerciseEvents drops rows without a join receipt and is NEVER pruned, the ledger is a source of truth, F7; readExerciseEvents unions homes); overturnCertification (pending→overturned) and surviveCertification (pending→survived) — both idempotent, overturn wins. SURVIVAL GATE (T-2026-11-03-001, TD-2026-07-01-401): surviveCertification itself refuses unless exerciseIntensityFor (receipts deduped by (entryId, orchestrationId), only at/after the cert ts, never from an orchestration that has a field-failure row naming the entry) clears K_MIN_EXERCISE exercises AND MIN_ADVERSARIAL_PROBES adversarial probes (constants and meetsSurvivalFloor / isEvidencedSurvival re-exported from premise-core), refuses on an attributable break at/after the cert ts, and stamps the minting `exercise` on the row. certEvidenceState (re-exported from premise-core, the one shared rule) derives pending | unproven | survived | overturned at read time: aged pending without the floor and legacy survived rows without exercise are unproven (no data migration). FieldFailureRow.attribution (attributable | confounded) + isAttributableFailure. T-2026-11-04-002: FieldFailureSignal adds probe-break; ExerciseEvent carries optional home, assessor, scenarioId, author, attribution; exerciseIntensityFor(entryId, exercises, failures, since, home) counts only events whose home is the cert''s home and skips confounded rows; surviveCertification passes the cert''s home (row.home, else the file it sits in) (row.home, else the file it sits in, through effectiveHome) and reads readHomedExerciseEvents, which judges each row by its PHYSICAL home (its file, through effectiveHome): it keeps a row only when its stamp, if any, is that home and tags unstamped rows with it (never the configured default), so a committed repo row can never mint survival for a user-home cert. appendExerciseEvents and appendFieldFailure return whether they wrote. field-failure-reducer.ts (T-2026-11-03-002): joins reviewer verdicts to notebook-refs by orchestrationId. Ruling 4: a verdict naming its agent considers only that agent refs; one naming no agent judges confounding on the UNION of every agent injected ids (two agents with one entry each = confounded). One entry in scope = attributable (row, reviseDown, overturn); more than one = confounded rows listing the ids, no reviseDown, no overturn. Durable dedupe per (entry, orchestration) AND per (orchestration, agent): a pair that already has a row (legacy rows listed only injected[0]) is skipped, so a re-run never double-records or rewrites a hurt as confounded (Judge I5); per-entry field-failure scenarios are seeded either way; result counts failuresConfounded. S2: certificationsByHome splits certs into one population per home plus legacy repo rows; the doctor repeat-failure rate is computed per population, never pooled.'
     type: service
     anchors:
       - field-failures.ts:1-490
-      - field-failure-reducer.ts
     tags:
       - feature
       - classroom
@@ -411,7 +440,7 @@ components:
       - drift-detection
       - fingerprint
   mcp-event-stream:
-    description: Ambient event stream — emit, store (JSONL), query, and attention-score events for ambient coordination. Append-only with automatic pruning.
+    description: 'Event stream: emit, store (JSONL) and query events. Append-only with automatic pruning. 9.0: attention scoring is removed with nominations; tools/index.ts emits with emitEvent directly.'
     type: engine
     anchors:
       - event-stream.ts:1-199
@@ -435,6 +464,12 @@ components:
       - feature
       - knowledge-streams
       - work-log
+    situations:
+      - id: hyphenated-agent-id
+        when: "A work-log entry is loaded by id for an agent whose id has a hyphen, such as WL-ui-builder-2026-11-23-001."
+        expect:
+          - { medium: record, text: "The entry is read from its own date folder, not found by scanning every folder." }
+        source: assumed
   journal-loader:
     description: 'Learning Journal CRUD: record, search and stats for agent learnings. Agent-private YAML in ~/.paradigm/agents/{id}/journal/. normalizeJournalProvenance validates the provenance envelope a tool caller supplies (source a string, trust certified, provisional or external, sourceSet a list of strings; any spelling of external is stored as the exact word) and externalConfidenceCap gives the confidence ceiling for an external candidate from its tier tag (tier:A 0.6, tier:B 0.45, otherwise 0.3).'
     traps:
@@ -453,27 +488,8 @@ components:
       - knowledge-streams
       - decisions
       - v6.0
-  nomination-engine:
-    description: 'Nomination engine — processes events into agent nominations and debates. Core loop: event → attention scoring → nomination → debate detection → surfacing. 7.12.0: `work-completed` events never nominate (NON_NOMINATING_EVENT_TYPES, D1 — they stay in stream.jsonl). Journal-to-notebook promotion (autoPromoteJournalEntries — pattern_discovered + human_feedback) is gated by the BELIEF-DELTA gate decidePromotion() with configurable bands loadPromotionBands() (config.yaml learning.promotion.{floor,deltaMin,epsilon,novelBar}; defaults 0.7/0.10/0.05/0.8, uncalibrated) — prior from notebookPrior (never journal confidence_before); absolute 0.8 survives only as the novel-concept fallback; human_feedback is floor-only; each candidate appends a promotion-decisions.jsonl row with gate:belief-delta-v1, reason, shadow absoluteWouldPromote, after:null when missing (kills the ?? 0 artifact); a small rise (epsilon <= delta < deltaMin) is reason below-delta, distinct from hold-silence (|delta| < epsilon); the shadow bar is LEGACY_ABSOLUTE_BAR; certifiedBy:gate, or certifiedBy:human for human_feedback promotions. The GATED single-entry path (gatedPromoteJournalEntry — /class sign-off, human ruling IS the gate, NEVER the delta gate, certifiedBy:peer|quorum, no instrument row; TD-2026-06-25-044), Neverland validation metrics, stale nomination expiry (7-day), reason storage on engage, Symphony relay forwarding, and surfacing config. S4: getNominationStats tags every rate (headline, byHome, legacy) with population: repo, user, machine or legacy-prior; getNeverlandMetrics labels each agent and aggregate.population (avgAcceptRate is over that one population) and counts notebooks per home (notebooksByHome, repo included). Checkable lessons: both promotion paths carry the journal''s optional cue (lessonFields) and, via attachDerivedEvidence, store on the notebook entry only {ref, kind} plus the LEDGER-derived verdict checked for the notebook entry it became (never the author verdict; unresolved rows dropped; F6). gatedPromoteJournalEntry returns #lesson-evidence evidenceStrength plus warnings (and logs a warn) on confounded-only / contradicted, and notes (debug log) on none / cited, never refusing; refinedForm is unchanged.'
-    type: engine
-    traps:
-      - 'autoPromoteJournalEntries refuses a journal entry whose provenance source or trust is external, whatever its confidence. A journal entry with no provenance, or one only tagged source:external, is not refused.'
-      - 'Both promotion writers build provenance with promotedProvenance: source lore, plus origin external and the sourceSet when the journal entry was external or tagged source:external. Never write trust external on a promoted entry; that would exclude it from every prompt.'
-      - 'Entries promoted before 8.5.0 have no origin field; only their source:external tag marks them as foraged.'
-    checks:
-      - 'cd packages/paradigm-mcp && npx vitest run src/utils/promotion-belief-loop.test.ts'
-    anchors:
-      - nomination-engine.ts:1
-    tags:
-      - feature
-      - ambient
-      - nominations
-      - debates
-      - learning
-      - surfacing
-      - neverland
   session-work-log:
-    description: 'Session work log — JSONL append log capturing agent contributions and user verdicts during a session. Read by Maestro at postflight for targeted learning feedback. Bounded at 200 entries, cleared on session start. Also hosts the durable iteration-revision channel (readPendingIterationRevisions / markIterationRevisionsConsumed, IterationRevisionEntry) — agent belief-revisions from iteration loops, kept separate from the human-verdict channel and routed to the self_reflection journal trigger. T-2026-06-13-004 adds the postflight-liveness channel (recordPostflightLiveness / readPostflightLiveness, PostflightLivenessRecord → .paradigm/events/postflight-liveness.jsonl) — every non-dry-run postflight pass appends one durable row (postflight-live when it journaled, postflight-noop{reason} when it did not) so a broken loop is no longer byte-identical to a healthy one (the falsifiable liveness invariant `paradigm doctor` reads).'
+    description: 'Session work log: a JSONL append log of the agent contributions of an orchestration, bounded at 200 entries and cleared on session start, plus the activity metrics. 9.0: it feeds no learning pass. The durable verdict queue, the postflight liveness rows, the iteration-revision readers, the notebook-refs receipts and the verdict expertise nudge are removed; old verdicts.jsonl and notebook-refs.jsonl files stay where they are and nothing reads them.'
     type: loader
     anchors:
       - session-work-log.ts:1
@@ -502,32 +518,10 @@ components:
     type: service
     components:
       - '#notebook-loader'
-  outcome-reference-tracking:
-    description: 'recordNotebookReference appends notebook-refs receipts: which notebook entries were placed in an agent prompt during orchestration, written to the home of the entries and keyed by orchestrationId. Pure data collection. Rows written before the join key existed have no orchestrationId; readers that count applications or join breaks skip them.'
-    type: utility
-    file: packages/paradigm-mcp/src/utils/session-work-log.ts
   compliance-health:
     description: Tracks stop hook violation frequency over time and computes compliance trends (improving/stable/degrading). Powers Conductor health dot.
     type: utility
     file: packages/paradigm-mcp/src/utils/compliance-health.ts
-  provisional-intake:
-    description: 'Provisional-candidate intake (T-2026-06-13-004) — the floor-trust session miner that lets the loop LEARN FROM FAILURE without breaching the classroom gate. mineProvisionalCandidates(rootDir, projectName, fallbackClaimant) reads already-recorded failure signals (overrides.jsonl, dismissed/revised durable verdicts) and stages each as a journal entry stamped provenance {source:external, trust:external} with the NON-promotable failure_analysis trigger, tagged provisional-candidate/floor-trust. Invoked once per session-boundary postflight pass; idempotent via .paradigm/events/provisional-mined.jsonl. Invisible to autoPromoteJournalEntries (which only promotes pattern_discovered/human_feedback) so nothing reaches a notebook or CLAUDE.md until the gated Classroom adjudicates it.'
-    type: engine
-    file: packages/paradigm-mcp/src/utils/provisional-intake.ts
-    tags:
-      - feature
-      - learning
-      - classroom
-    components:
-      - '#journal-loader'
-      - '#session-work-log'
-  orchestration-marker:
-    description: 'v7 "Teeth" T-005 — single best-effort writer of the .paradigm/.orchestrated enforcement marker that satisfies the Stop-hook orchestration-required gate. recordOrchestrationCompletion(rootDir, {verdicts, source}) writes { timestamp, type:orchestrated, verdicts, source }. Called ONLY from real completion signals (a chainLive settlement in task-settlement.ts, or a debrief with real agent verdicts in captain.ts) — never on orchestrate_inline tool entry. Enforcement now verifies completion (verdicts>0), not invocation. Write failures are logged and swallowed so settlement/debrief never break. Source union is settlement | debrief | delegation: the delegation source is written by the Claude Code PostToolUse Agent|Task shell hook (#delegation-hook, claude-code-delegation.sh) with the same payload shape plus a subagent field. Readers honour the marker by age (PARADIGM_GATE_TTL_HOURS, default 4h).'
-    type: utility
-    tags:
-      - enforcement
-      - team-funnel
-    file: packages/paradigm-mcp/src/utils/orchestration-marker.ts
   yaml-validator:
     description: Fail-closed YAML loader returning a discriminated union (missing/unparseable/invalid/ok). Classifies YAMLException by reason into duplicate-key/syntax/other; detail strings are redacted classifiers only — never file contents, gate names, or route paths. Optional zod (v4, ZodType) schema validation. v5.37.12 security patch (2026-04-22 audit). v5.38.0 re-exports classifyYamlError from @a-company/portal-core (single source of truth) and honors PARADIGM_STRICT=1 by throwing on non-ok results.
     type: utility
@@ -649,12 +643,16 @@ components:
       - scoped-learning
     file: packages/paradigm-mcp/src/utils/no-repo-only-cert-reader.test.ts
   protocol-loader:
-    description: 'Loads/validates .paradigm/protocols/*.protocol and rebuilds the protocol index. 7.12.0 (D4): lintProtocol emits PROTOCOL_IS_SKILL (warn only, never changes status; surfaced in validateProtocol issues) when no step names a repo path — the reverse of skill-loader''s SKILL_IS_PROTOCOL, reusing its exported repoPathTokens detector.'
+    description: 'Loads/validates .paradigm/protocols/*.protocol and rebuilds the protocol index. 7.12.0 (D4): lintProtocol emits PROTOCOL_IS_SKILL (warn only, never changes status; surfaced in validateProtocol issues) when no step names a repo path — the reverse of skill-loader''s SKILL_IS_PROTOCOL, reusing its exported repoPathTokens detector. 9.0: rebuildProtocolIndex writes index.yaml only. A protocol''s computed status is reported in the index (and by search, get and validate, which compute it); the `status:` line of a tracked protocol file is never rewritten by reindex.'
     type: loader
     tags:
       - protocols
       - skills
     file: packages/paradigm-mcp/src/utils/protocol-loader.ts
+    traps:
+      - 'reindex must not write a .protocol file: it used to dump the whole file back, with no backup, whenever the stored status differed, which reformatted hand-written files and dropped their comments. protocol-reindex.test.ts holds the file byte-identical.'
+    checks:
+      - 'cd packages/paradigm-mcp && npx vitest run src/utils/protocol-reindex.test.ts'
   global-store:
     description: 'Cross-project wisdom store at ~/.paradigm/wisdom/ (antipatterns, preferences, decisions). 7.12.0 (D2): loadGlobalDecisions is @deprecated and no longer part of the wisdom read path — retained only for the promote-to-global duplicate check in tools/wisdom.ts. resolveProjectRoot(hint): explicit hint, PARADIGM_PROJECT_DIR, CLAUDE_PROJECT_DIR, then walk up to `.paradigm/`; a value holding an unexpanded `${...}` placeholder (a client that does not interpolate its MCP config) is never treated as a path (2026-11-01, portable MCP configs).'
     type: store
@@ -748,9 +746,13 @@ components:
       - "The prompt is searched for paths and symbol names and never copied: not into the funnel row, not into the pending line, not into a log. The pending line reaches the coordinator's context and is checked against the same character set as receipt ingest's PENDING_LINE."
       - "The run id it mints must match receipt ingest's RUN_ID shape (r- and 8 hex), and <session>.start-briefed is how ingest knows an id was really handed to that agent type. Change the line format there and in startBriefOf and the team gate's _pm_brief_started together."
       - "Two hooks can run for one launch (a project install and the plugin). The <session>.start.<tool_use_id> claim makes one answer; without it the agent gets two blocks and two run ids."
+      - "A start brief is written before the agent has an id, so <session>.start-briefed knows a run by agent TYPE only. The SubagentStart hook (_gate_bind_start in claude-code-team-gate.sh) binds the oldest unbound run of the type to the starting agent id, once, in <session>.start-bound (`<run> <agent id> <agent type>`); boundStartRun reads it and the receipt ask uses it. Never pick a run for an agent by session and type alone: the ask to a second agent of the type then prints the first one's run id and items (38 of 46 phase 4 runs). No bound run means the plain ask with no run id."
+      - "A brief with obligations always lists at least one obligation item (buildStartItems keeps one when cutting to START_ITEMS_CHARS; trap texts are shortened next, and that one item may take the list over the budget). Two trap items and three role items used to leave none: the agent was never asked about the obligation in 18 of 18 phase 4 runs."
+      - "An obligation item's line is worded for the role (obligationItemText in brief-role-items.ts). The <run>.items record keeps the obligation's key, not the printed words: the claims check reads the key."
       - "The team gate treats a file in <session>.start-briefed as already delivered to any subagent of that type in the session. Two agents of one type launched side by side share that record: the second is taken to have the first's brief."
     checks:
       - cd packages/paradigm && npx vitest run src/commands/internal/brief.test.ts
+      - "cd packages/paradigm && npx vitest run src/commands/internal/brief-items.test.ts tests/hooks-claims-phase4.test.ts"
   ledger-slice:
     description: 'buildLedgerSlice(ctx, {symbol} | {file}, opts) is the one builder of what the ledger knows about a symbol or a file: recorded edges, edges derived from TS/JS imports through file ownership, the importing files, traps and checks, and dependencyTraps (the traps of what the target directly depends on, then of what those depend on when slots are left: two hops at most). impact comes from ledgerImpact: the count of direct component dependents, with flows and gates; with no edge recorded or derived it is unknown and edgeReason says why. isTestPath is the one test-file rule, and a file request for a test file is marked testFile. Used by paradigm_ripple, the CLI paradigm ripple and the first-edit hook verb.'
     type: utility
@@ -789,7 +791,6 @@ components:
       - 'The file has no imports because the CLI bundles it from source (packages/paradigm/src/core/agent-provider.ts imports it by relative path).'
     checks:
       - 'npm run typecheck'
-      - 'cd packages/paradigm && npx vitest run src/core/budget-tracker.test.ts'
   project-file-list:
     description: 'listProjectFiles(rootDir) returns one list of a project''s files per run (root-relative, forward slashes, sorted): from git ls-files inside a work tree, from a directory walk otherwise, with fallbackReason saying why the walk was used. The one file lister for the server and the CLI, which re-exports it as #project-files.'
     type: utility
@@ -849,7 +850,7 @@ components:
     file: packages/paradigm-mcp/src/utils/portal-routes.ts
     tags: [portal, security]
   probe-runs:
-    description: '#probe-runs (T-2026-11-04-002 slice 1, Loid design, Loid + Judge review fixes): utils/probe-runs.ts. recordProbeRun(root, {scenarioId, entryId, assessor, result: held|broke, humanConfirmed, term?, reason?}) -> {bound, counted, refusedReason?, outcomeRecorded, survived, overturned, certHome?, authorUnknown?, notes?}. Refuses an unsafe scenario id (isSafeScenarioId). Loads the active scenario, finds its probe whose learning_ref is entryId (a NOTEBOOK id binds a cert; a journal id from the stand binds nothing), binds the FIRST pending cert in the same order overturn/survive use, and maps its home through effectiveHome (a non-git root writes user). The outcome is always appended to the scenario (server-stamped; a caller ts is never read) with refused:<reason> when the run does not count. Counts only when: humanConfirmed === true; a class term is given (none or ad-hoc = refused ''no class term''); a pending cert exists and is not kind skill; the probe agent is the cert agent; assessor and authored_by are not the learner (trimmed, lowercased); the entry trust is not external; the run is at/after cert.ts and the scenario has no outcome before it (the certifying exam); it is not a poison pill the learner drilled; it is not already counted (judged before the outcome row); and the outcome row recorded. A non-pill scenario the learner drilled adds a note; a legacy scenario with no authored_by counts with authorUnknown. held: idempotent append, keyed (certEntryId, orchestrationId, kind), of an adversarial-probe (plus break-attempt for field-failure origin) under scn:<scenarioId>, re-checked right before the write, then surviveCertification. broke: re-checks the pending cert and any probe-break row for scn:<id> naming the entry at/after cert.ts right before writing (two racing breaks write one row), then an attributable probe-break row (detail is only ''scenario <id> broke'' for a user-home cert, so no private prose enters the committed ledger), reviseDown, overturnCertification. counted follows the writers'' boolean returns. readReprobeMode(root): classroom.reprobe, ask default, off.'
+    description: '#probe-runs (T-2026-11-04-002 slice 1, Loid design, Loid + Judge review fixes): utils/probe-runs.ts. recordProbeRun(root, {scenarioId, entryId, assessor, result: held|broke, humanConfirmed, term?, reason?}) -> {bound, counted, refusedReason?, outcomeRecorded, survived, overturned, certHome?, authorUnknown?, notes?}. Refuses an unsafe scenario id (isSafeScenarioId). Loads the active scenario, finds its probe whose learning_ref is entryId (a NOTEBOOK id binds a cert; a journal id from the stand binds nothing), binds the FIRST pending cert in the same order overturn/survive use, and maps its home through effectiveHome (a non-git root writes user). The outcome is always appended to the scenario (server-stamped; a caller ts is never read) with refused:<reason> when the run does not count. Counts only when: humanConfirmed === true; a class term is given (none or ad-hoc = refused ''no class term''); a pending cert exists and is not kind skill; the probe agent is the cert agent; assessor and authored_by are not the learner (trimmed, lowercased); the entry trust is not external; the run is at/after cert.ts and the scenario has no outcome before it (the certifying exam); it is not a poison pill the learner drilled; it is not already counted (judged before the outcome row); and the outcome row recorded. A non-pill scenario the learner drilled adds a note; a legacy scenario with no authored_by counts with authorUnknown. held: idempotent append, keyed (certEntryId, orchestrationId, kind), of an adversarial-probe (plus break-attempt for field-failure origin) under scn:<scenarioId>, re-checked right before the write, then surviveCertification. broke: re-checks the pending cert and any probe-break row for scn:<id> naming the entry at/after cert.ts right before writing (two racing breaks write one row), then an attributable probe-break row (detail is only ''scenario <id> broke'' for a user-home cert, so no private prose enters the committed ledger), reviseDown, overturnCertification. counted follows the writers'' boolean returns. readReprobeMode(root): classroom.reprobe, ask default, off. 9.0: a counted break no longer rewrites the entry (reviseDown is removed): it writes the probe-break row, overturns the cert and queues ONE body-revision proposal (#upkeep proposeProbeRevision, ids only) that a person rules on with `paradigm upkeep`; the result carries revisionProposed. A counted run ends with runSurvivalSweep (#classroom-decay).'
     type: service
     file: probe-runs.ts
     tags:
@@ -880,7 +881,7 @@ components:
     tests:
       - src/utils/history-git.test.ts
   brief-role-items:
-    description: "The checklist items each default-roster role is handed in its start brief (9.0 slice 4.2): ROLE_ITEMS for builder, tester, reviewer, security, designer and architect, each item an id (c1..), one line of text and a trace type that says what its evidence can be held to (command, file, diff, no-source, purpose, claim). Also the item line every printed form uses, `item <id> <done | na | notdone> <evidence or reason>` (itemFormLine), briefRoleOf and WRITING_ROLES. It imports nothing."
+    description: "The checklist items each default-roster role is handed in its start brief (9.0 slice 4.2): ROLE_ITEMS for builder, tester, reviewer, security, designer and architect, each item an id (c1..), one line of text and a trace type that says what its evidence can be held to (command, file, diff, no-source, purpose, claim). Also the item line every printed form uses, `item <id> <done | na | notdone> <evidence or reason>` (itemFormLine), briefRoleOf, TAGGING_ROLES (the roles that write @covers tags: the tester) and obligationItemText, which words an obligation's item line for the role that reads it. It imports only roster.ts."
     type: constant
     path: brief-role-items.ts
     tags: [agents, receipt, brief]
@@ -889,16 +890,23 @@ components:
       - "An item's trace decides how receipt-claims.ts judges a `done` line for it. `diff` on a read-only role's item fails every honest citation of a file it only read; read-only roles use `file`, `no-source` or `claim`."
       - "Item text is printed into a prompt and into the form: one line, at most 90 characters, no quote and no backslash. Three items a role keeps the items and the form inside START_ITEMS_CHARS."
       - "The builder is not asked for the checks that prove its own work, and the tester is handed obligations, not test targets (spec E1). Do not add an item that asks a builder to write tests."
+      - "A none-tagged obligation is printed to a non-tester roster role as `has no tagged check: say so, do not write the tag` (obligationItemText). Printed as stored, `none-tagged` read as work to do: 24 of 28 phase 4 builders answered `done` naming their test file and were failed for the tag. Only a TAGGING_ROLES role is held to a tag by receipt-claims.ts; add a role there only if its definition tells it to write @covers."
     checks:
       - "cd packages/paradigm-mcp && npx vitest run src/utils/receipt-claims.test.ts src/utils/agent-definition.test.ts"
   receipt-claims:
-    description: "What a receipt's `done` lines can be held to by machine (9.0 slice 4.3). checkClaims judges each done item by kind: a trap item (tN) is only ever a claim; an obligation item (oN) naming a test file needs that file to exist and carry a valid @covers tag for that obligation, in the file as it is now or in the check map; a role item (cN) by its trace type: named files exist and one was changed in this run (diff, purpose), a path:line exists (file), the run's write log shows no source write (no-source), a named check ran in the agent's own transcript (command). It returns counts (checked, held, failed, unverifiable), the failures as item id, a closed code and a file basename, and the items by kind and status. changedInRun says what a run changed from the run's hook log, the session's Write/Edit ledger and two fixed git questions. The module also keeps <session>.claims-failed, which the Stop hook reads, and removes a run's lines for a waiver."
+    description: "What a receipt's `done` lines can be held to by machine (9.0 slice 4.3). checkClaims judges each done item by kind: a trap item (tN) is only ever a claim; an obligation item (oN) is judged by the reporting role: from a role that writes tags (the tester) a named test file must carry a valid @covers tag for that obligation, in the file as it is now or in the check map, and from any other role a named file this run changed holds it and an existing unchanged one says nothing; an id the brief did not print is unverifiable unless no file it names exists; a role item (cN) by its trace type: named files exist and one was changed in this run (diff, purpose), a path:line exists (file), the run's write log shows no source write (no-source), a named check ran in the agent's own transcript (command). It returns counts (checked, held, failed, unverifiable), the failures as item id, a closed code and a file basename, and the items by kind and status. changedInRun says what a run changed from the run's hook log, the session's Write/Edit ledger and two fixed git questions. The module also keeps <session>.claims-failed, which the Stop hook reads, and removes a run's lines for a waiver."
     type: utility
     path: receipt-claims.ts
     components:
       - '#brief-role-items'
     tags: [agents, receipt, security, hooks]
     traps:
+      - "A claim fails only when it can be SHOWN to be false; everything else is unverifiable. A check that fails a truthful receipt is worse than none: in the phase 4 measurement it failed 87 truthful receipts in 102 runs and held Stop wrongly in 4 of 4 runs at balanced. Before adding a way to fail, name the receipt that is true and would fail by it."
+      - "Only an item whose trace the start brief set (<session>.<run>.items) can fail as file-unchanged. An id the brief did not print, or any id with no start brief, is the agent's own numbering: unverifiable, or file-missing when NO file its evidence names exists. Judging such a line as `diff` failed `item c1 done ... CLAUDE.md` from an agent that only read the file, in 63 of 102 runs."
+      - "An obligation item is held to its @covers tag only when ClaimInput.tags is true (receipt.ts sets it for TAGGING_ROLES, the tester). A builder is told not to write the tag: its oN naming a file this run changed is held, an existing unchanged file is unverifiable. tag-missing for a builder failed 24 of 28 truthful receipts."
+      - "A glob or pattern in evidence is never a path: namedPaths skips a token holding `*`, a brace or an inner `?`, and every piece of a `{a,b}` group. parseReceipt strips `*` as markdown, so receipt.ts puts the stars back for the evidence the check reads (evidenceWithStars); without that `tests/*.test.ts` arrived as `tests/.test.ts` and failed as file-missing."
+      - "file-missing never outranks a more specific result: a named file that exists and lacks the tag is tag-missing even when another named file is missing; file-missing is said only when none of the named files exists."
+      - "claimsStopHold mirrors the enforcement presets for the one check `receipt-claims` (block at strict and balanced, off at minimal and none, a per-check override on top; no level is none). The relay line (claimFailedLine in receipt.ts) and doctor's Receipt liveness row add its clause when Stop will not hold. Change a preset in packages/paradigm/src/core/enforcement/presets.ts and here together."
       - "A receipt is model output. Nothing in it is executed: git is called with fixed arguments through execFileSync, a command in evidence is compared as text with the checks the brief showed, and the project's tests are never run."
       - "Paths are bounded to the root: namedPaths drops anything with a `..` segment, an absolute path outside the root, a `~` path or a URL, and insideFile refuses a link whose real path leaves the real root. A path that is refused is not judged; it is never a failure and never read."
       - "An evidence line may name files it did not touch (`fulfil.ts left alone`), and a machine cannot read the negation. A diff or purpose claim therefore fails only when NONE of the files it names was changed in the run. Requiring every named file to be changed failed real receipts from run 1."
@@ -907,8 +915,8 @@ components:
       - "Evidence is read from ParsedReceipt.evidence (capped at 600 characters, the last token dropped when cut), not from the 120-character text a row stores: a path cut in half would read as a missing file."
       - "Every field of a <session>.claims-failed line is a token, and the Stop hook checks each again and takes its words from a fixed list. Keep CLAIM_FAIL_TEXT and the `case` in claude-code-stop.sh the same words."
     checks:
-      - "cd packages/paradigm-mcp && npx vitest run src/utils/receipt-claims.test.ts"
-      - "cd packages/paradigm && npx vitest run src/commands/internal/brief-items.test.ts tests/hooks-brief-run3.test.ts"
+      - "cd packages/paradigm-mcp && npx vitest run src/utils/receipt-claims.test.ts src/utils/receipt-claims-phase4.test.ts"
+      - "cd packages/paradigm && npx vitest run src/commands/internal/brief-items.test.ts tests/hooks-brief-run3.test.ts tests/hooks-claims-phase4.test.ts"
   receipt-ingest:
     description: "The receipt an agent ends its reply with, and the one writer behind an agent's return (Paradigm 9.0 phase 1). parseReceipt reads the last `RECEIPT <run id or -->` block of a text: lines `item <id> done|na|notdone <text>`, `note <id> applied|na <text>`, `blocker <code> <target> <text>`, `flag <code> <target> <text>`, closed by END. It is tolerant (any case, bullets, backticks, bold, a missing END) and counts the lines it could not read. ingestReceipt takes a hook payload already reduced by hookPayloadToInput (SubagentStop last_assistant_message, PreToolUse SubagentHandback tool_input.message, or PostToolUse Agent tool_response) and writes: one agent-runs row (machine home), note-use and flags rows (user home, per repo), the per-run state file .paradigm/.sessions/<session>.<agent_id>.receipt, the delegation credit on a parsed receipt with no blocker, and the lines owed to the coordinator in <session>.pending. A SubagentStop reply with no receipt is recorded as none and, for a Paradigm-owned agent only, answered once with RECEIPT_ASK_TEXT as a block."
     type: utility
@@ -1033,6 +1041,7 @@ components:
       - "A proposal carries counts, ids, a code and a target, and up to three na reasons. Those reasons are agent text: they are shown to a person at a terminal and left out of `paradigm upkeep --json`, which an agent may run."
       - "upkeep-status is one line of digits, read by the SessionStart hook with shell `read`."
       - "A founder-tier note is never proposed for retirement as a duplicate; and a note made from a flag is written with source manual, never founder."
+      - "proposeProbeRevision is the one other writer of a proposal: a human-confirmed probe break (#probe-runs) queues a body-revision for the note, keyed body-revision|<note id> like a failed-run proposal, so the two never stack. It carries the scenario id and the failure id only, never the scenario or reason text."
     checks:
       - "cd packages/paradigm-mcp && npx vitest run src/utils/upkeep.test.ts src/utils/relay.test.ts"
       - "cd packages/paradigm && npx vitest run src/commands/upkeep/index.test.ts"
@@ -1116,6 +1125,26 @@ flows:
         action: loadMergedHistory merges log.jsonl rows with derived rows (dedupe by commit, reachability filter, id@sha7 for ambiguous legacy ids)
       - component: '#history-loader'
         action: buildHistoryIndex writes the git-ignored index.yaml (only when ignored)
+    situations:
+      - id: rebase-keeps-distinct-ids
+        when: "Two branches each make 10 commits that record history, and one is pulled onto the other with --rebase."
+        expect:
+          - { medium: file, text: "The working tree is clean after the rebase." }
+          - { medium: record, text: "Every history row has a distinct id." }
+        source: assumed
+        ref: "T-2026-11-06-001, falsifier F1; packages/paradigm/src/commands/history/history-from-git.test.ts"
+      - id: squash-merge-keeps-every-symbol
+        when: "Three commits are merged with merge --squash and a GitHub-style body."
+        expect:
+          - { medium: record, text: "Every symbol of the three commits is in main's history." }
+        source: assumed
+        ref: "T-2026-11-06-001, falsifier F2"
+      - id: fresh-clone-answers-fragility
+        when: "A repository is cloned fresh, with no index.yaml."
+        expect:
+          - { medium: program, text: "The fragility question is still answered, from git." }
+        source: assumed
+        ref: "T-2026-11-06-001, falsifier F8"
 
   note-delivery:
     description: "A note reaches the agent it belongs to at the moment its trigger is true: at agent start for a medium or a work situation, with the first read of a file for a file, a symbol or a recorded case."
@@ -1229,6 +1258,20 @@ flows:
           - { medium: record, text: "The run row has claims.failed 1 and the failure as item id, file-unchanged and the file's basename; the delegation is not credited; one claim-failed flag row is written." }
           - { medium: message, text: "The coordinator gets one line naming the agent type, the run, the item and the reason. The Stop hook exits 2 once with the claim and the waive command, and says the same set as advice after that." }
         source: assumed
+      - id: truthful-receipt-is-not-failed
+        when: A builder's receipt truthfully says done on an obligation item naming the test file it changed or a glob, or an agent with no start brief says done on its own item naming a file it only read.
+        expect:
+          - { medium: record, text: "The run row has claims.failed 0; the item is held (a file this run changed) or unverifiable; the delegation is credited and no claim-failed flag row is written." }
+          - { medium: message, text: "The coordinator gets no CLAIM FAILED line and the Stop hook at balanced does not hold the turn for it." }
+        source: real-case
+        ref: ".paradigm/research/handoff-test-9/phase4/results/summary.md"
+      - id: ask-goes-to-the-agent-that-holds-the-run
+        when: Two agents of one type run in a session, the first launched with a start brief and the second without, and each returns with no receipt.
+        expect:
+          - { medium: message, text: "The first is asked with its own run id and item ids; the second is asked with the plain form and no run id, never the first agent's." }
+          - { medium: file, text: "<session>.start-bound holds one line, the first agent's run bound to its agent id." }
+        source: real-case
+        ref: ".paradigm/research/handoff-test-9/phase4/results/summary.md"
       - id: hostile-receipt-is-data
         when: A receipt's evidence holds a path with `..`, a 200 KB line, or a command with shell metacharacters.
         expect:

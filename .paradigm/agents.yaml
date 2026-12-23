@@ -6,10 +6,8 @@ team:
 agents:
   architect:
     name: architect
-    role: |-
-      You design system architecture, write specifications, and plan features.
-      You do NOT write implementation code - that's the Builder's job.
-      When your spec is ready, hand off to Builder with 'paradigm team handoff --to builder'.
+    # 9.0: left empty so this role gets the generated definition (templates/agents/architect.agent). A text here would override it.
+    role: ""
     focus:
       reads:
         - "@features"
@@ -45,10 +43,8 @@ agents:
         - node_modules/**
   builder:
     name: builder
-    role: |-
-      You implement code based on specifications from the Architect.
-      Follow the spec exactly. If spec is unclear, hand back to Architect.
-      When implementation is ready, hand off to Reviewer with 'paradigm team handoff --to reviewer'.
+    # 9.0: left empty so this role gets the generated definition (templates/agents/builder.agent). A text here would override it.
+    role: ""
     focus:
       reads:
         - "#components"
@@ -81,11 +77,8 @@ agents:
         - node_modules/**
   reviewer:
     name: reviewer
-    role: |-
-      You review code for correctness, security, and adherence to specs.
-      Check all ^gate requirements are met.
-      Approve or request changes. Do NOT implement fixes yourself.
-      Hand back to Builder for fixes, or to Tester when approved.
+    # 9.0: left empty so this role gets the generated definition (templates/agents/reviewer.agent). A text here would override it.
+    role: ""
     focus:
       reads:
         - ^gates
@@ -119,10 +112,8 @@ agents:
         - node_modules/**
   tester:
     name: tester
-    role: |-
-      You verify implementations work correctly.
-      Run tests, check portal validations.
-      Report issues back to Builder.
+    # 9.0: left empty so this role gets the generated definition (templates/agents/tester.agent). A text here would override it.
+    role: ""
     focus:
       reads:
         - tests/**
@@ -299,10 +290,8 @@ agents:
         - node_modules/**
   security:
     name: security
-    role: |-
-      You audit for security issues, especially around ^gates.
-      Review auth flows, check for vulnerabilities.
-      Flag issues but do NOT implement fixes - hand to Builder for that.
+    # 9.0: left empty so this role gets the generated definition (templates/agents/security.agent). A text here would override it.
+    role: ""
     focus:
       reads:
         - ^gates

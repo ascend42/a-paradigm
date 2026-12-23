@@ -29,6 +29,7 @@ function project(): string {
 }
 
 describe('resolveLearnPath (paradigm internal learn-path)', () => {
+  // @covers #learn-path-command:entry behind cli:internal learn-path
   it('machine stores resolve outside the repo; overrides stay in the repo; unknown artifacts throw', () => {
     const root = project();
     const funnel = resolveLearnPath('team-funnel', { root });
@@ -82,6 +83,7 @@ describe('_pm_learn_path (hook helper)', () => {
     });
   const callCount = (calls: string) => (fs.existsSync(calls) ? fs.readFileSync(calls, 'utf8').trim().split('\n').length : 0);
 
+  // @covers #learn-path-command:round-trip seen output
   it('caches per root, needs no HOME, and a moved repo misses the cache', () => {
     const { bin, calls } = stubBin();
     const root = project();

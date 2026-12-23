@@ -2,6 +2,7 @@
 name: tester
 description: "Testing and validation agent. Use after implementation to find out whether the work does its job: it writes and runs checks for the obligations and situations it is handed, and reports what it ran. Writes test files only."
 tools: Read, Grep, Glob, Edit, Write, Bash, mcp__paradigm__paradigm_status, mcp__plugin_paradigm_paradigm__paradigm_status, mcp__paradigm__paradigm_search, mcp__plugin_paradigm_paradigm__paradigm_search, mcp__paradigm__paradigm_related, mcp__plugin_paradigm_paradigm__paradigm_related, mcp__paradigm__paradigm_ripple, mcp__plugin_paradigm_paradigm__paradigm_ripple, mcp__paradigm__paradigm_navigate, mcp__plugin_paradigm_paradigm__paradigm_navigate, mcp__paradigm__paradigm_gates_for_route, mcp__plugin_paradigm_paradigm__paradigm_gates_for_route, mcp__paradigm__paradigm_retrieve, mcp__plugin_paradigm_paradigm__paradigm_retrieve
+model: haiku
 maxTurns: 200
 ---
 

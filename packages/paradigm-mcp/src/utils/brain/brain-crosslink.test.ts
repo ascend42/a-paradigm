@@ -1,3 +1,4 @@
+// @keeps guards never-stale-without-proof: an unreadable or outdated member index must read unknown, never stale
 /**
  * #brain-crosslink — brain→code staleness proof over a temp workspace:
  * valid → (delete symbol + reindex) provably-stale → (remove member) unknown.

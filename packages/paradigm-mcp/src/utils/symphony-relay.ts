@@ -19,7 +19,6 @@ import * as path from 'path';
 import * as os from 'os';
 import * as crypto from 'crypto';
 import { WebSocketServer, WebSocket } from 'ws';
-import { appendLearningRows } from './learning-stores.js';
 import { log } from './mcp-logger.js';
 
 import {
@@ -167,9 +166,6 @@ export class SymphonyRelay {
   /** Pairing code stored for client reconnect. */
   private serverCode: string | null = null;
 
-  /** Project root forwarded nominations are recorded under (scoped learning S2). */
-  private rootDir: string;
-
   /** Maximum number of message IDs to keep for dedup. */
   private static MAX_SEEN_IDS = 10_000;
 
@@ -180,10 +176,9 @@ export class SymphonyRelay {
     /** Server bind address (default '0.0.0.0'). */
     host?: string;
     events?: RelayEvents;
-    /** Project the relay's forwarded nominations are recorded for (default: cwd). */
+    /** 8.x: where forwarded nominations were recorded. Accepted and unused since 9.0. */
     rootDir?: string;
   }) {
-    this.rootDir = options.rootDir ?? process.cwd();
     this.mode = options.mode;
     this.myPeerId = options.peerId;
     this.port = options.port ?? 3939;
@@ -627,8 +622,9 @@ export class SymphonyRelay {
   }
 
   /**
-   * Forward a nomination from a remote agent to local nomination storage.
-   * Remote nominations are stored in the same nominations.jsonl but tagged with origin.
+   * A `nomination_forward` frame from a peer on an older version. Nominations
+   * were removed in 9.0: nothing is stored. The frame is still relayed to the
+   * other peers and acknowledged, so an 8.x peer does not wait on it.
    */
   private handleNominationForward(
     senderWs: WebSocket,
@@ -637,18 +633,7 @@ export class SymphonyRelay {
   ): void {
     if (!nomination?.id) return;
 
-    // Tag with remote origin
     const tagged = { ...nomination, remote_origin: origin, forwarded_at: new Date().toISOString() };
-
-    // Record through the learning-stores resolver (scoped learning S2): the
-    // nominations store of this project, in its home (user by default), where
-    // the nomination readers look. It used to land in ~/.paradigm/events, a
-    // path no reader read.
-    try {
-      appendLearningRows('nominations', this.rootDir, [tagged]);
-    } catch {
-      // Non-fatal — remote nomination storage failure
-    }
 
     // In server mode, relay to other connected peers
     if (this.mode === 'server') {

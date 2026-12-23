@@ -11,11 +11,21 @@
  *
  * One `done` item is judged by its kind:
  *
+ * The rule under all of it (phase 4 measurement: the check failed 87 truthful
+ * receipts in 102 runs): a claim fails only when it can be SHOWN to be false.
+ * Everything else is `unverifiable`. A check that fails a truthful receipt is
+ * worse than no check.
+ *
  *   tN  a trap item            cannot be checked: recorded as claimed (`unverifiable`).
- *   oN  an obligation          evidence names a test file: that file exists and
- *                              carries a valid `@covers` tag for that obligation
- *                              (the file as it is now, else the check map).
- *                              No test file named: `unverifiable`.
+ *   oN  an obligation          by the reporting role:
+ *        a role that writes tags (the tester): evidence names a test file; one
+ *                   of them carries a valid `@covers` tag for that obligation
+ *                   (the file as it is now, else the check map). An existing
+ *                   file with no tag is `tag-missing`; `file-missing` only when
+ *                   no named test file exists. No test file named: `unverifiable`.
+ *        any other role (a builder does not write the tag): a named file this
+ *                   run changed is `held`, an existing file it did not change
+ *                   is `unverifiable`, `file-missing` when none exists.
  *   cN  a role item            by its trace type (#brief-role-items):
  *        diff       a file the evidence names exists and was changed in this run (it fails
  *                   when none of the files it names was: a line may also name a file it
@@ -27,9 +37,14 @@
  *                   unless the agent's transcript has a Bash call holding that command,
  *                   and then by that call's result;
  *        claim      `unverifiable`.
- *   any other id (no start brief, or an id the brief did not print): a writing
- *   role's bare path is judged as `diff`, a `path:line` and a read-only role's
- *   path as `file`.
+ *   any other id (no start brief, or an id the brief did not print): the
+ *   agent's own numbering, whose meaning nothing here knows. `unverifiable`,
+ *   unless no file its evidence names exists at all (`file-missing`). It is
+ *   never judged as `diff`: only an item whose trace the brief set
+ *   (`<session>.<run>.items`) can fail as `file-unchanged`.
+ *
+ * A glob or pattern in evidence (`tests/*.test.ts`, anything holding `*`, `?`
+ * or a brace) is not a path and is never judged.
  *
  * "Changed in this run" is: a first write the run's own hooks logged, a file
  * the session's Write/Edit ledger lists, a file git shows as modified or
@@ -45,6 +60,7 @@
 import { execFileSync } from 'child_process';
 import * as fs from 'fs';
 import * as path from 'path';
+import * as yaml from 'js-yaml';
 import { parseCheckTags } from '@a-company/premise-core';
 import { isTestPath } from './test-path.js';
 import type { BriefItemTrace } from './brief-role-items.js';
@@ -96,8 +112,12 @@ export interface ClaimInput {
   rootDir: string;
   sessionId: string;
   agentId: string;
-  /** True for a role that writes source (builder, tester, designer, or unknown). */
-  writes: boolean;
+  /**
+   * True when the reporting role writes `@covers` tags (the tester). Only then is
+   * an obligation item held to its tag; a builder naming its real test file is not
+   * failed for a tag it is told not to write.
+   */
+  tags?: boolean;
   transcriptPath?: string;
   /** The folder the agent worked in: a named path is also looked for below it, when it is inside the root. */
   cwd?: string;
@@ -139,16 +159,22 @@ export interface NamedPath { rel: string; line?: number }
  * `..` segment, at most CLAIM_PATHS_PER_ITEM. An absolute path counts only
  * under the root. Anything else (`../../etc/passwd`, `~/x`, a URL, a path with
  * a character outside the plain set) is not a path this module will look at.
+ * Nor is a glob or pattern: a token holding `*`, a brace, or a `?` that is not
+ * its last character, and every piece of a `{a,b}` group.
  */
 export function namedPaths(rootDir: string, evidence: string, cut = false): NamedPath[] {
   const root = path.resolve(rootDir).split(path.sep).join('/');
-  const raw = evidence.split(/[\s,;`'"<>=|]+/).filter(Boolean);
+  // a `{a,b}` group would be split at its comma into pieces that look like paths: the whole pattern goes first
+  const raw = evidence.replace(/[^\s`'"]*\{[^{}\s]*\}[^\s`'"]*/g, ' ').split(/[\s,;`'"<>=|]+/).filter(Boolean);
   // the last token of a cut text may be a piece of a path
   if (cut) raw.pop();
   const out: NamedPath[] = [];
   for (const tok of raw.slice(0, 80)) {
     if (out.length >= CLAIM_PATHS_PER_ITEM) break;
-    let t = tok.replace(/\\/g, '/').replace(/^[([{]+/, '').replace(/[)\]}.,:!?]+$/, '');
+    // emphasis a model wrapped a path in (`**src/a.ts**`) is not a pattern; any other `*` is
+    const plain = tok.replace(/^(\*{1,3})([^*]+)\1$/, '$2').replace(/([^*/])\*{2,3}$/, '$1');
+    if (/[*{}]/.test(plain) || /\?(?=[^?.,:!)\]])/.test(plain)) continue;
+    let t = plain.replace(/\\/g, '/').replace(/^[([{]+/, '').replace(/[)\]}.,:!?]+$/, '');
     if (t.includes('://')) continue;
     let line: number | undefined;
     const m = /^(.*?):(\d{1,7})(?:[-:]\d{1,7})*$/.exec(t);
@@ -405,31 +431,62 @@ export function checkClaims(input: ClaimInput): ClaimResult {
         else if (p.rel.includes('/')) paths.push(p);
       }
 
+      // An id the brief did not print (no start brief, or the agent's own numbering): nothing here
+      // knows what the line claims, so it cannot be shown false by a file it only read. Only a
+      // line none of whose named files exists at all fails.
+      if (!meta || (kind === 'role' && !meta.trace)) {
+        if (paths.length === 0 || paths.some((p) => insideFile(input.rootDir, p.rel) !== null || changedOnce().files.has(p.rel))) claims.unverifiable++;
+        else fail(item.id, 'file-missing', baseOf(paths[0].rel));
+        continue;
+      }
+
       if (kind === 'obligation') {
+        if (!meta.key) {
+          claims.unverifiable++;
+          continue;
+        }
+        if (!input.tags) {
+          // A role that does not write tags (a builder is told not to): the item is held to the
+          // file it names, never to a tag. Changed in this run: held. There and unchanged: no answer.
+          if (paths.length === 0) {
+            claims.unverifiable++;
+            continue;
+          }
+          let there = false;
+          let changedHere = false;
+          for (const p of paths) {
+            const c = changedOnce();
+            if (c.known && c.files.has(p.rel)) changedHere = true;
+            if (insideFile(input.rootDir, p.rel) !== null || c.files.has(p.rel)) there = true;
+          }
+          if (changedHere) held();
+          else if (there) claims.unverifiable++;
+          else fail(item.id, 'file-missing', baseOf(paths[0].rel));
+          continue;
+        }
         const tests = paths.filter((p) => isTestPath(p.rel));
-        if (tests.length === 0 || !meta?.key) {
+        if (tests.length === 0) {
           claims.unverifiable++;
           continue;
         }
         let ok = false;
-        let missing = '';
+        let untagged = '';
         for (const p of tests) {
           const file = insideFile(input.rootDir, p.rel);
-          if (!file) {
-            missing = p.rel;
-            continue;
-          }
+          if (!file) continue;
           const text = readBounded(file);
           const now = text === null ? [] : parseCheckTags(text).covers.map((c) => c.key);
           if (now.includes(meta.key) || (input.mapCovers?.(p.rel) ?? []).includes(meta.key)) ok = true;
+          else if (!untagged) untagged = p.rel;
         }
+        // the more specific result first: a file that is there and has no tag says more than one that is not there
         if (ok) held();
-        else if (missing) fail(item.id, 'file-missing', baseOf(missing));
-        else fail(item.id, 'tag-missing', baseOf(tests[0].rel));
+        else if (untagged) fail(item.id, 'tag-missing', baseOf(untagged));
+        else fail(item.id, 'file-missing', baseOf(tests[0].rel));
         continue;
       }
 
-      const trace: BriefItemTrace = meta?.trace ?? (paths.length === 0 ? 'claim' : !input.writes || paths.every((p) => p.line !== undefined) ? 'file' : 'diff');
+      const trace: BriefItemTrace = meta.trace ?? 'claim';
 
       if (trace === 'claim') {
         claims.unverifiable++;
@@ -509,6 +566,36 @@ export function checkClaims(input: ClaimInput): ClaimResult {
     }
   }
   return { claims, failures, kinds };
+}
+
+// ── Whether the Stop hook holds a failed claim at this project's level ──
+
+/**
+ * The `receipt-claims` severity of a project, read the way `paradigm
+ * enforcement resolve` reads it: the level's preset (block at strict and
+ * balanced, off at minimal and none; a project with no level is at none) and a
+ * per-check override. `holds` is true only at `block`: at any other severity a
+ * failed claim is relayed and recorded, and the Stop hook lets the turn end.
+ * `clause` is the one short clause the relay line and doctor add then (empty
+ * when Stop holds); its words are fixed and it carries no repository text.
+ */
+export function claimsStopHold(rootDir: string): { level: string; severity: 'block' | 'warn' | 'off'; holds: boolean; clause: string } {
+  let level = 'none';
+  let override = '';
+  try {
+    const config = yaml.load(fs.readFileSync(path.join(path.resolve(rootDir), '.paradigm', 'config.yaml'), 'utf8')) as { enforcement?: { level?: unknown; checks?: Record<string, unknown> } } | null;
+    const e = config && typeof config === 'object' ? config.enforcement : undefined;
+    if (e && typeof e === 'object') {
+      if (e.level === 'strict' || e.level === 'balanced' || e.level === 'minimal' || e.level === 'none') level = e.level;
+      const o = e.checks && typeof e.checks === 'object' ? e.checks['receipt-claims'] : undefined;
+      if (o === 'block' || o === 'warn' || o === 'off') override = o;
+    }
+  } catch {
+    // no config, or one that is not YAML: the default level
+  }
+  const severity = (override || (level === 'strict' || level === 'balanced' ? 'block' : 'off')) as 'block' | 'warn' | 'off';
+  const holds = severity === 'block';
+  return { level, severity, holds, clause: holds ? '' : override ? `Stop will not hold it (check is ${severity})` : `Stop will not hold it (level ${level})` };
 }
 
 // ── The session's failed claims, the Stop hold reads them ──

@@ -1,3 +1,4 @@
+// @keeps pins the one definition of each count that status and doctor both print, so the two cannot disagree about .purpose files, gates or isolated symbols
 // #project-counts: the numbers `paradigm status` and `paradigm doctor` both print. Each has one
 // definition here, so this file pins the definitions: .purpose files come from the shared file
 // list (dot-directories included, ignored build output excluded), gates are distinct declared

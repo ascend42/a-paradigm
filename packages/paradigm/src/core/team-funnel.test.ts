@@ -29,6 +29,7 @@ describe('team-funnel', () => {
     fs.rmSync(dir, { recursive: true, force: true });
   });
 
+  // @covers #team-funnel:round-trip seen record
   it('appends and reads typed events', () => {
     appendTeamFunnelEvent(dir, { type: 'eligible', source: 'prompt-gate', matched: 'implement' });
     appendTeamFunnelEvent(dir, { type: 'solo-declared', reason: 'trivial', note: 'one-liner' });

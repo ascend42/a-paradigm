@@ -1,3 +1,4 @@
+// @keeps guards the static PATH forms no other test reads (shown by mutation, 9.0 prune batch): the POSIX static form is self-contained, and Windows gets no env when variables are not expanded
 import { describe, it, expect } from 'vitest';
 import { mcpServerEnv } from './mcp-env.js';
 import { claudeAdapter } from './claude.js';

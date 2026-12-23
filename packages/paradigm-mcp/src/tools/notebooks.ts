@@ -4,16 +4,18 @@
  * Tools:
  *   paradigm_notebook_search  — search by concept, tag, symbol
  *   paradigm_notebook_add     — create a new entry
- *   paradigm_notebook_promote — extract from lore entry
+ *
+ * 9.0: `paradigm_notebook_promote` (a lore entry copied into a notebook with
+ * no validation and no ruling) is removed. A note is written by
+ * `paradigm_notebook_add`, or by the gated class promotion.
  */
 
 import type { ProjectContext } from '../utils/index-loader.js';
 import { labelProvenance } from '../utils/provenance.js';
 import { sanitizeForPrompt } from '../utils/agent-loader.js';
 import {
-  deliverNotebookEntries,
   loadExternalNotebookEntries,
-  promoteFromLore,
+  rankedNotebookEntries,
 } from '../utils/notebook-loader.js';
 import { NoteWriteError, writeNote } from '../utils/note-triggers.js';
 import { listProjectFiles } from '../utils/project-files.js';
@@ -30,7 +32,7 @@ export function getNotebookToolsList() {
     {
       name: 'paradigm_notebook_search',
       description:
-        'Search agent notebook entries by concept, tag, or keyword. Notebooks are curated snippet libraries distilled from lore for reuse in orchestration. Results are ranked by provenance (founder, earned, seeded); external study-hall candidates are left out unless include_external is true. ~150 tokens.',
+        'Search agent notebook entries by concept, tag, or keyword. Results are ranked by provenance (founder, earned, seeded); external study-hall candidates are left out unless include_external is true. ~150 tokens.',
       inputSchema: {
         type: 'object',
         properties: {
@@ -129,34 +131,6 @@ export function getNotebookToolsList() {
         destructiveHint: false,
       },
     },
-    {
-      name: 'paradigm_notebook_promote',
-      description:
-        'Extract a lore entry into a notebook entry. Distills the lore into a reusable snippet with provenance linking. ~100 tokens.',
-      inputSchema: {
-        type: 'object',
-        properties: {
-          agentId: {
-            type: 'string',
-            description: 'Agent ID to add the promoted entry to',
-          },
-          loreEntryId: {
-            type: 'string',
-            description: 'Lore entry ID to promote (e.g., "L-2026-03-15-...")',
-          },
-          scope: {
-            type: 'string',
-            enum: ['global', 'project'],
-            description: 'Where to store (default: "global")',
-          },
-        },
-        required: ['agentId', 'loreEntryId'],
-      },
-      annotations: {
-        readOnlyHint: false,
-        destructiveHint: false,
-      },
-    },
   ];
 }
 
@@ -178,7 +152,7 @@ export async function handleNotebookTool(
 
       const concise = responseFormat === 'concise';
       // External dropped, ranked by provenance tier. A lookup: nothing is written.
-      const entries = deliverNotebookEntries(agentId, ctx.rootDir, { query, concepts, tags, via: 'tool' });
+      const entries = rankedNotebookEntries(agentId, ctx.rootDir, { query, concepts, tags });
 
       // External entries only on an explicit request, apart from the results and labelled.
       const externalField = args.include_external === true
@@ -221,8 +195,6 @@ export async function handleNotebookTool(
             snippet: String(e.snippet ?? '').length > 500 ? String(e.snippet).slice(0, 500) + '...' : String(e.snippet ?? ''),
             concepts: e.concepts,
             tags: e.tags,
-            appliedCount: e.appliedCount,
-            confidence: e.confidence,
             provenance: e.provenance,
           }, e)),
           ...externalField,
@@ -283,43 +255,6 @@ export async function handleNotebookTool(
           trigger: result.lines,
           ...(parentId ? { parentId } : {}),
           ...(lineageType ? { lineageType } : {}),
-        }, null, 2),
-      };
-    }
-
-    case 'paradigm_notebook_promote': {
-      const agentId = args.agentId as string;
-      const loreEntryId = args.loreEntryId as string;
-      const scope = (args.scope as 'global' | 'project') || (ctx.rootDir ? 'project' : 'global');
-
-      const result = await promoteFromLore(agentId, loreEntryId, ctx.rootDir, scope);
-
-      if (!result) {
-        return {
-          handled: true,
-          text: JSON.stringify({
-            error: `Lore entry "${loreEntryId}" not found`,
-            suggestion: 'Check the lore entry ID with paradigm_lore (op: search)',
-          }, null, 2),
-        };
-      }
-
-      return {
-        handled: true,
-        text: JSON.stringify({
-          action: 'notebook_promote',
-          id: result.entry.id,
-          agentId,
-          loreEntryId,
-          scope,
-          publishScope: result.entry.scope,
-          publishable: result.entry.publishable,
-          filePath: result.filePath,
-          concepts: result.entry.concepts,
-          confidence: result.entry.confidence,
-          note: result.entry.scope !== 'generalizable'
-            ? `scope auto-classified as "${result.entry.scope}" — review it with "paradigm notebook show ${result.entry.id}" and edit the scope field in ${result.filePath} to override`
-            : undefined,
         }, null, 2),
       };
     }

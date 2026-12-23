@@ -1,3 +1,4 @@
+// @covers #internal-commands:entry behind cli:agent
 /**
  * `paradigm agent` subcommands (src/commands/agent/index.ts) against a temp
  * project and an isolated HOME: list, show, create, sync, roster, bench and

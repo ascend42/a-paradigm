@@ -38,7 +38,6 @@ import {
   IterationLoopResult,
   IterationRoundResult,
 } from './iteration-types.js';
-import { appendIterationRevision, generateRevisionId } from './iteration-revision-log.js';
 import {
   bridgeRunStart,
   bridgeStageProgress,
@@ -1575,11 +1574,15 @@ export class Orchestrator {
    *     never inferred from free-text prose.
    *  2. `maxRounds` is required; exhausting it yields a structured `unresolved`
    *     result. The last attempt is NEVER returned as a pass.
-   *  3. Belief revisions are promoted to the learning loop at each round
-   *     boundary, gated on `corrections` (actual belief change), not progress.
+   *  3. A belief revision is reported at each round boundary, gated on
+   *     `corrections` (actual belief change), not progress: the round result
+   *     says `promoted`, and `promoteRevision` is called when one is given.
    *
-   * @param promoteRevision Test seam. Defaults to the durable iteration-revision
-   *   writer (mandatory by default — guardrail #3). Injectable for unit tests.
+   * @param promoteRevision Called with each belief revision. With none given
+   *   nothing is written: the 8.x default appended to
+   *   `.paradigm/events/iteration-revisions.jsonl`, which nothing has read
+   *   since the postflight learning pass was removed (9.0, spec F6). A file
+   *   already there is left alone.
    */
   async runIterationLoop(
     task: string,
@@ -1594,14 +1597,7 @@ export class Orchestrator {
       throw new Error('runIterationLoop: ping-pong mode requires reviewAgent');
     }
 
-    const promote = promoteRevision ?? ((record: { agent: string; corrections: string[]; symbols: string[]; round: number }) =>
-      appendIterationRevision(this.rootDir, {
-        id: generateRevisionId(record.agent, record.round),
-        agent: record.agent,
-        corrections: record.corrections,
-        symbols: record.symbols,
-        round: record.round,
-      }));
+    const promote = promoteRevision ?? ((): void => undefined);
 
     const rounds: IterationRoundResult[] = [];
     const totalTokens: TokenUsage = { input: 0, output: 0, total: 0 };
@@ -1631,8 +1627,8 @@ export class Orchestrator {
       const delta = this.parseIterationVerdict(spawnResult);
       if (delta) finalDelta = delta;
 
-      // Belief-revision promotion (guardrail #3) — fires BEFORE the stop check
-      // so a converging round still externalizes what it learned.
+      // Belief revision (guardrail #3): reported BEFORE the stop check, so a
+      // converging round still says what it changed its mind about.
       let promoted = false;
       if (this.beliefRevised(delta, prevDelta)) {
         const corrections = delta!.corrections.length > 0

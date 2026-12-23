@@ -13,6 +13,7 @@ import express from 'express';
 import type { Server } from 'http';
 
 import { createClassroomRouter } from './classroom.js';
+import { pathFor, resetLearningStoreCaches } from '../../../../paradigm-mcp/src/utils/learning-stores.js';
 
 let root: string;
 let server: Server;
@@ -23,6 +24,7 @@ const ago = (d: number) => new Date(Date.now() - d * DAY).toISOString();
 const floor = { timesExercised: 2, adversarialProbes: 1, breakAttempts: 0 };
 
 beforeEach(async () => {
+  resetLearningStoreCaches();
   root = fs.mkdtempSync(path.join(os.tmpdir(), 'classroom-evidence-'));
   const curriculum = path.join(root, '.paradigm', 'curriculum');
   fs.mkdirSync(curriculum, { recursive: true });
@@ -75,15 +77,24 @@ describe('classroom routes: evidenced survival only (F4)', () => {
     expect(Object.fromEntries(body.map(r => [r.entryId, r.evidenceState]))).toEqual(expected);
   });
 
-  it('/rapsheet counts an application only from a receipt that carries an orchestrationId', async () => {
-    const refs = [
-      { type: 'notebook-reference', timestamp: ago(3), agentId: 'kit', notebookEntryIds: ['nb-young'], orchestrationId: 'orch-1' },
-      { type: 'notebook-reference', timestamp: ago(2), agentId: 'kit', notebookEntryIds: ['nb-young'] },
-    ];
-    fs.writeFileSync(path.join(root, '.paradigm', 'events', 'notebook-refs.jsonl'), refs.map(r => JSON.stringify(r)).join('\n') + '\n', 'utf8');
-    const body = (await (await fetch(`${base}/rapsheet`)).json()) as Array<{ entryId: string; appliedCount: number; lastAppliedAt?: string }>;
-    const young = body.find(r => r.entryId === 'nb-young');
-    expect(young?.appliedCount).toBe(1);
-    expect(young?.lastAppliedAt).toBe(refs[0].timestamp);
+  // Checks GET /api/classroom/rapsheet (9.0): use comes from note-stats, derived from the note-use log
+  // @keeps an 8.x notebook-refs file is left in place and is not read
+  it('/rapsheet takes appliedCount from note-stats, never from notebook-refs, and says what 9.0 no longer derives', async () => {
+    const refsFile = path.join(root, '.paradigm', 'events', 'notebook-refs.jsonl');
+    const refs = JSON.stringify({ type: 'notebook-reference', timestamp: ago(3), agentId: 'kit', notebookEntryIds: ['nb-young'], orchestrationId: 'orch-1' }) + '\n';
+    fs.writeFileSync(refsFile, refs, 'utf8');
+    type Row = { entryId: string; appliedCount: number; deliveries: number; lastAppliedAt?: string; not_available_in_9: string[] };
+    const fetchYoung = async () => ((await (await fetch(`${base}/rapsheet`)).json()) as Row[]).find(r => r.entryId === 'nb-young');
+
+    // No note-stats yet: 0, whatever the old receipts file says.
+    expect(await fetchYoung()).toMatchObject({ appliedCount: 0, deliveries: 0, not_available_in_9: ['lastAppliedAt'] });
+
+    const statsFile = pathFor('note-stats', 'machine', root);
+    fs.mkdirSync(path.dirname(statsFile), { recursive: true });
+    fs.writeFileSync(statsFile, JSON.stringify({ version: 1, built: ago(0), notes: { 'nb-young': { agent: 'kit', deliveries: 5, applied: 2, na: 1, unreported: 2, na_runs: 1, quiet: false } } }), 'utf8');
+    const young = await fetchYoung();
+    expect(young).toMatchObject({ appliedCount: 2, deliveries: 5 });
+    expect(young?.lastAppliedAt).toBeUndefined();
+    expect(fs.readFileSync(refsFile, 'utf8')).toBe(refs);
   });
 });

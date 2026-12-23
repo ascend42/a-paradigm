@@ -55,6 +55,7 @@ describe('legacy-tool-names migration', () => {
     expect(fs.existsSync(path.join(root, '.paradigm', 'backups'))).toBe(false);
   });
 
+  // @covers #legacy-tool-names-migration:round-trip seen file
   it('rewrites the fixture, keeps YAML valid, leaves the managed region and other files alone', () => {
     const res = migrateLegacyToolNames(root);
     expect(r('.claude/skills/s/SKILL.md')).toBe("Use paradigm_lore({op:'record', title: \"x\" }) then paradigm_status({check:'plugins'}).\n");

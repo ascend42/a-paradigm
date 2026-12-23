@@ -1497,7 +1497,7 @@ historyCmd
 // paradigm hooks <command>
 const hooksCmd = program
   .command('hooks')
-  .description('Git hooks for automatic history capture');
+  .description('Install, remove and check the hooks Paradigm runs: git hooks, Claude Code hooks and Cursor hooks');
 
 hooksCmd
   .command('install')
@@ -2414,6 +2414,17 @@ docsCmd
     await docsScaffoldCommand({ dryRun: options.dryRun, quiet: options.quiet });
   });
 
+// paradigm docs check: names in docs that no longer exist (9.0, #docs-check). Reads only.
+docsCmd
+  .command('check [paths...]')
+  .description('List names in this project\'s docs that no longer exist: commands, MCP tools and ops, hook scripts, config keys, old versions presented as current. Reads only; exit 1 when any is found')
+  .option('--root <dir>', 'The project (default: the current folder)')
+  .option('--json', 'Output as JSON')
+  .action(async (paths: string[], options) => {
+    const { docsCheckCommand } = await import('./commands/docs-check/index.js');
+    await docsCheckCommand(paths, options, program);
+  });
+
 // Default docs action: launch serve (bare `paradigm docs`)
 docsCmd
   .action(async () => {
@@ -2688,27 +2699,6 @@ symphonyCmd
     await symphonyStatusCommand({});
   });
 
-// paradigm ambient <command> — Ambient coordination tools
-const ambientCmd = program
-  .command('ambient')
-  .description('Ambient coordination — nominations, verdicts, and learning loop');
-
-ambientCmd
-  .command('postflight')
-  .description('Run postflight learning pass — converts pending verdicts into journal entries and promotes high-confidence entries to notebooks')
-  .option('--dry-run', 'Preview what would be written without writing')
-  .option('--project <path>', 'Project root (defaults to cwd)')
-  .action(async (options) => {
-    const { ambientPostflightCommand } = await import('./commands/ambient.js');
-    await ambientPostflightCommand(options);
-  });
-
-ambientCmd
-  .action(async () => {
-    const { ambientPostflightCommand } = await import('./commands/ambient.js');
-    await ambientPostflightCommand({});
-  });
-
 // paradigm calibrate — rebuild the learned token-estimate table from captured actuals
 program
   .command('calibrate')
@@ -2944,7 +2934,7 @@ skillCmd
 // paradigm agent <command> — Agent identity management
 const agentCmd = program
   .command('agent')
-  .description('Agent identity management — persistent profiles with expertise tracking');
+  .description('Agent profiles and the project roster: list, show, create, bench and activate');
 
 agentCmd
   .command('list')
@@ -2960,7 +2950,7 @@ agentCmd
 
 agentCmd
   .command('show <id>')
-  .description('Show full agent profile with expertise table')
+  .description('Show one agent profile in full')
   .option('--json', 'Output as JSON')
   .action(async (id, options) => {
     const { agentShowCommand } = await import('./commands/agent/index.js');
@@ -3030,7 +3020,7 @@ rosterCmd
 
 agentCmd
   .command('bench <id>')
-  .description('Bench an agent — Maestro will skip it during orchestration')
+  .description('Bench an agent: take it off this project\'s roster, so orchestration does not dispatch it')
   .action(async (id) => {
     const { agentBenchCommand } = await import('./commands/agent/index.js');
     await agentBenchCommand(id);
@@ -3038,7 +3028,7 @@ agentCmd
 
 agentCmd
   .command('activate <id>')
-  .description('Activate a benched agent — restore to Maestro orchestration')
+  .description('Activate a benched agent: put it back on this project\'s roster')
   .action(async (id) => {
     const { agentActivateCommand } = await import('./commands/agent/index.js');
     await agentActivateCommand(id);
@@ -3150,7 +3140,6 @@ program
   .option('--json', 'Output as JSON')
   .option('--auto-heal', 'Auto-heal drift violations')
   .option('--trigger <event>', 'Trigger context (e.g., on-stop)', 'on-stop')
-  .option('--learn', 'Run postflight learning pass (convert session verdicts to journal entries)')
   .option('--timings', 'Report how long each section took (adds a "timings" key to --json)')
   .action(async (options) => {
     const { complianceCheckCommand } = await import('./commands/compliance.js');
@@ -3317,7 +3306,7 @@ program
   .addHelpText('after', () => `\n${vocabularyHelp().join('\n')}`)
   .action(async (words: string[], options) => {
     const { refactorCommand } = await import('./commands/refactor/index.js');
-    await refactorCommand(words, options);
+    await refactorCommand(words, { ...options, program });
   });
 
 // paradigm trial: the field trial's hand-back for one project (9.0, #trial-command)

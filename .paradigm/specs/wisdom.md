@@ -174,13 +174,13 @@ superseded_by: null
 
 ## MCP Tools
 
-### paradigm_wisdom_context
+### paradigm_wisdom (op context)
 
 Get relevant wisdom before implementing changes.
 
 ```json
 {
-  "name": "paradigm_wisdom_context",
+  "name": "paradigm_wisdom (op context)",
   "arguments": {
     "symbols": ["#checkout", "#payment-form"],
     "include_global": true
@@ -190,13 +190,13 @@ Get relevant wisdom before implementing changes.
 
 **Returns:** Preferences, antipatterns, decisions, and experts for the specified symbols.
 
-### paradigm_wisdom_record
+### paradigm_wisdom (op record)
 
 Record new team learning.
 
 ```json
 {
-  "name": "paradigm_wisdom_record",
+  "name": "paradigm_wisdom (op record)",
   "arguments": {
     "type": "antipattern",
     "id": "api-002",
@@ -208,13 +208,13 @@ Record new team learning.
 }
 ```
 
-### paradigm_wisdom_expert
+### paradigm_wisdom (op expert)
 
 Find human experts.
 
 ```json
 {
-  "name": "paradigm_wisdom_expert",
+  "name": "paradigm_wisdom (op expert)",
   "arguments": {
     "symbol": "#checkout"
   }
@@ -268,7 +268,7 @@ Example:
 ```
 Agent: "I need to modify #checkout to add Apple Pay"
 
-1. Call paradigm_wisdom_context(symbols: ["#checkout", "#stripe-client"])
+1. Call paradigm_wisdom({op: "context", symbols: ["#checkout", "#stripe-client"]})
    → Gets: "Use optimistic UI", "Require e2e for payment methods"
    → Antipattern: "Don't use interceptors for auth"
    → Decision: "JWT for API auth"

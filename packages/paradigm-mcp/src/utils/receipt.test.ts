@@ -1,3 +1,4 @@
+// @keeps guards the receipt parser on the real replies of the phase 1 measurement: a blocker above, inside or after the block, lower-tier separators, a form copied back unfilled
 /**
  * #receipt-ingest — the receipt parser and the one writer behind an agent's
  * return. The home is sandboxed by vitest.setup.ts (HOME and
@@ -413,6 +414,7 @@ describe('hookPayloadToInput', () => {
     expect(hookPayloadToInput({ ...base, tool_response: { content: [{ type: 'text', text: 'pointer note' }], handbackReport: { text: 'the report' } } })).toMatchObject({ text: 'the report' });
   });
 
+  // @covers $brief-receipt-cycle:background-launch-is-not-a-reply
   it('a background launch acknowledgement is not a reply', () => {
     expect(hookPayloadToInput({ hook_event_name: 'PostToolUse', tool_name: 'Agent', tool_input: { subagent_type: 'paradigm:builder' }, tool_response: { isAsync: true, status: 'async_launched', agentId: 'bg', prompt: 'RECEIPT --\nitem c1 done x\nEND' } })).toBeNull();
   });
@@ -451,6 +453,7 @@ describe('ingestReceipt', () => {
   const flags = () => readLearningRows<Record<string, any>>('flags', root);
   const noteUse = () => readLearningRows<Record<string, any>>('note-use', root);
 
+  // @covers #receipt-ingest:round-trip seen record
   it('a good receipt: run row in the machine home, note-use and flags in the user home, credit, nothing said', () => {
     const r = ingestReceipt(root, input({ text: GOOD }));
     expect(r).toMatchObject({ state: 'parsed', asked: false, output: null, pending: [], credited: true, skipped: false });
@@ -478,6 +481,7 @@ describe('ingestReceipt', () => {
     expect(read('relay-status')).toBe('0 0\n');
   });
 
+  // @covers $brief-receipt-cycle:no-receipt-asked-once
   it('no receipt: recorded as none and asked once; the second stop is final and tells the coordinator', () => {
     const first = ingestReceipt(root, input({ text: 'All done, looks good.' }));
     expect(first).toMatchObject({ state: 'none', asked: true, credited: false, pending: [] });
@@ -527,6 +531,7 @@ describe('ingestReceipt', () => {
       expect(['atelier-mika', 'reviewer', 'general-purpose', 'paradigm:', 'xparadigm:builder', ''].map(isParadigmOwnedAgent)).toEqual([false, false, false, false, false, false]);
     });
 
+    // @covers $brief-receipt-cycle:unowned-agent-never-blocked
     it('with no receipt it is never blocked, is recorded as none with asked false and owned false, and is credited on its non-empty reply', () => {
       const r = ingestReceipt(root, input({ agentType: 'atelier-mika', text: 'Review written to .atelier/review.md. Approved.' }));
       expect(r).toMatchObject({ state: 'none', asked: false, output: null, pending: [], credited: true, skipped: false });
@@ -745,6 +750,7 @@ describe('ingestReceipt', () => {
     expect(top.pending).toEqual(['paradigm:builder (fable) asked to go up on o1. Re-run on a higher tier.']);
   });
 
+  // @covers $relay-flag:instruction-shaped-flag-text
   it('nothing an agent wrote is ever emitted: the output and the queued lines hold fixed words, ids, a code and a target token', () => {
     const AGENT = '[A-Za-z0-9:._-]{1,80}';
     const TOKEN = '[A-Za-z0-9#$^!~@._:/-]{1,40}';
@@ -783,6 +789,7 @@ describe('ingestReceipt', () => {
     expect(read('relay-status')).toMatch(/^\d+ \d+\n$/);
   });
 
+  // @covers $brief-receipt-cycle:auto-mode-hand-back
   it('the hand-back call is read and never judged: a receipt in it is ingested, and the stop after it adds nothing', () => {
     const none = ingestReceipt(root, input({ event: 'handback', text: 'report, no receipt' }));
     expect(none).toMatchObject({ skipped: true, asked: false, output: null });

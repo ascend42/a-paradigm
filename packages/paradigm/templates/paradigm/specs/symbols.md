@@ -427,7 +427,7 @@ Symbols reference each other in documentation:
 
 ### Automatic Conversion
 
-Run `paradigm migrate v2` to automatically convert:
+Earlier releases converted these with a separate `migrate v2` step, which is no longer a command. `paradigm migrate` runs every pending step. The conversion was:
 
 - `@feature` → `#feature` with tag `[feature]`
 - `&stripe` → `#stripe` with tag `[integration]`

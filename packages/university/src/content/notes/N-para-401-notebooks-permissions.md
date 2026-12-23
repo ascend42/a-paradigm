@@ -40,7 +40,7 @@ Each entry contains:
 
 - `paradigm_notebook` (op `search`) — find entries by concept, tag, or keyword
 - `paradigm_notebook` (op `add`) — create a new curated entry
-- `paradigm_notebook` (op `promote`) — extract from lore entry with provenance linking
+- `paradigm_notebook` (op `add`) with a `trigger` is also how a pattern found in lore becomes a note: the writer checks the trigger against the repository and refuses one that matches nothing. The promote operation was removed in 9.0
 
 ### Orchestration Integration
 

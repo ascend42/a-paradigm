@@ -103,7 +103,8 @@ export const SHIPPED_ROLE_DEFINITIONS: Readonly<Record<string, RoleDefinition>> 
       ]
     },
     "receipt_checked_by": "reviewer",
-    "max_turns": 200
+    "max_turns": 200,
+    "model": "haiku"
   },
   "designer": {
     "id": "designer",
@@ -291,6 +292,7 @@ export const SHIPPED_ROLE_DEFINITIONS: Readonly<Record<string, RoleDefinition>> 
       ]
     },
     "receipt_checked_by": "reviewer",
-    "max_turns": 200
+    "max_turns": 200,
+    "model": "haiku"
   }
 };

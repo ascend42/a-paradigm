@@ -1,3 +1,4 @@
+// @keeps guards the ignore policy's two forms: the glob list and the path predicate must agree on every path
 /**
  * What .purpose discovery ignores. The glob list and the path predicate are two
  * forms of one policy and must agree on every path.

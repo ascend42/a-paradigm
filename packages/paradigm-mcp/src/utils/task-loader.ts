@@ -558,14 +558,14 @@ export async function updateTask(rootDir: string, taskId: string, partial: Parti
   await rebuildTaskIndex(rootDir);
 
   // §2: settlement trigger. When a task reaches terminal AND has a parent, check
-  // whether the parent's whole sibling-set is now terminal and, if so, fire the
-  // learning chain (recordWorkLog → runPostflightLearning → autoPromoteJournalEntries).
+  // whether the parent's whole sibling-set is now terminal and, if so, settle it
+  // (a work log entry and `settledAt`; no learning stage since 9.0).
   // Gated INSIDE updateTask (the real chokepoint) so completeTask, shelveTask, and
   // direct status sets all trigger without drifting. Best-effort: a settlement
   // failure must NEVER break this write — log and continue.
   //
   // Lazy/dynamic import breaks the task-settlement ⇄ task-loader cycle at
-  // module-eval time (mirrors the autoPromoteJournalEntries pattern).
+  // module-eval time.
   //
   // T-2026-06-13-004: the trigger is now decoupled from the parentTaskId gate.
   // A parented task settles through its parent DAG (settleParentIfComplete); a

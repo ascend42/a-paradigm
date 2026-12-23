@@ -1,3 +1,4 @@
+// @covers #internal-commands:entry behind cli:team
 /**
  * `paradigm team` subcommands (src/commands/team/index.ts) against a temp
  * project: init, status (plain, --running, --id), handoff, accept, check,

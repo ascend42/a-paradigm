@@ -38,7 +38,7 @@ The MCP server tracks session interactions and provides:
 
 ## MCP Tools
 
-### paradigm_session_health
+### paradigm_session (op health)
 
 Check if context handoff is recommended.
 
@@ -71,7 +71,7 @@ Check if context handoff is recommended.
 | 70-85% | `handoff-recommended` |
 | > 85% | `handoff-urgent` |
 
-### paradigm_handoff_prepare
+### paradigm_session (op handoff_prepare)
 
 Prepare a handoff summary for session continuity.
 
@@ -94,7 +94,7 @@ Prepare a handoff summary for session continuity.
 }
 ```
 
-### paradigm_session_stats
+### paradigm_session (op stats)
 
 Get current session statistics.
 
@@ -115,7 +115,7 @@ Get current session statistics.
 }
 ```
 
-### paradigm_session_recover
+### paradigm_session (op recover)
 
 Load previous session breadcrumbs for continuity. Call this at the start of a new session to understand what was done before.
 
@@ -180,10 +180,10 @@ Markdown guide for when and how to perform handoffs.
 
 ### Session Recovery
 
-At the start of a new session, call `paradigm_session_recover` to load previous session breadcrumbs:
+At the start of a new session, call `paradigm_session` (op `recover`) to load previous session breadcrumbs:
 
 ```
-1. Call paradigm_session_recover
+1. Call paradigm_session (op recover)
 2. If found: true:
    - Review recentActions for context
    - Note symbolsModified and filesExplored
@@ -194,11 +194,11 @@ At the start of a new session, call `paradigm_session_recover` to load previous 
 
 ### Periodic Checks
 
-For long sessions, periodically call `paradigm_session_health`:
+For long sessions, periodically call `paradigm_session` (op `health`):
 
 ```
 After every 10-15 significant interactions:
-1. Call paradigm_session_health
+1. Call paradigm_session (op health)
 2. If recommendation != "continue":
    - Inform user of recommendation
    - Offer to prepare handoff
@@ -210,7 +210,7 @@ After every 10-15 significant interactions:
 When handoff is recommended:
 
 ```
-1. Call paradigm_handoff_prepare with:
+1. Call paradigm_session (op handoff_prepare) with:
    - Summary of completed work
    - List of next steps
    - Files modified
@@ -247,7 +247,7 @@ Context tracking complements the Team system:
 
 Typical flow:
 ```
-paradigm_session_health → paradigm_handoff_prepare → paradigm team handoff → new session → paradigm team accept
+paradigm_session (op health) → paradigm_session (op handoff_prepare) → paradigm team handoff → new session → paradigm team accept
 ```
 
 ---

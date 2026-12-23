@@ -1,78 +1,48 @@
 ---
 name: protocol
-description: Search for or record a repeatable implementation protocol. Use when the user says "check protocol", "record protocol", "any protocol for this", or before starting implementation of a common pattern.
-allowed-tools: Read, Grep, Glob
+description: Find a recorded implementation protocol, or keep a repeatable pattern as a note with a trigger. Use when the user says "check protocol", "any protocol for this", "record protocol", or wants a repeatable pattern kept for next time.
+allowed-tools: Read, Grep, Glob, Bash
 ---
 
-# Protocol — Repeatable Implementation Patterns
+# Protocols
 
-You are working with Paradigm Protocols — step-by-step implementation patterns
-with exact file references, learned from previous completed work. Protocols save
-agents from re-discovering patterns that have already been captured.
+A protocol is a recorded, step-by-step pattern with file references. In 9.0 nothing
+tells an agent to search protocols before it starts: what an agent needs for a file
+arrives in its brief, and a pattern worth keeping is a **note with a trigger**, handed
+to the right agent when the trigger is true.
 
-## Step 1: Determine Intent
+## Find a protocol
 
-Ask yourself: is the user trying to **find** an existing protocol, or **record** a new one?
-
-### Finding a Protocol (before implementing)
-
-1. Call `paradigm_protocol` (op `search`) with the task description:
-   ```
-   paradigm_protocol({op:'search', task: "add a new settings page" })
-   ```
-
-2. If a match is found:
-   - Show the user the protocol name, steps, and exemplar
-   - Follow the steps — read the exemplar file and template files
-   - Skip broad codebase exploration
-
-3. If no match is found:
-   - Tell the user no protocol exists for this pattern
-   - Proceed with normal implementation
-   - After completing the work, suggest recording a protocol
-
-### Recording a Protocol (after implementing)
-
-1. Gather the steps you followed during implementation:
-   - Which files did you create? (→ `create` steps with `template_from`)
-   - Which files did you modify? (→ `modify` steps with `reference`)
-   - Which commands did you run? (→ `run` steps)
-   - What's the best exemplar file?
-
-2. Call `paradigm_protocol` (op `record`):
-   ```
-   paradigm_protocol({op:'record',
-     name: "Add a new MCP tool",
-     description: "Create a new tool file, loader, register in index.ts",
-     trigger: ["add tool", "new mcp tool", "create tool"],
-     tags: ["mcp", "tools"],
-     symbols: ["#protocol-tools"],
-     exemplar: "packages/paradigm-mcp/src/tools/lore.ts",
-     steps: [
-       { action: "create", target: "packages/paradigm-mcp/src/tools/{name}.ts", template_from: "packages/paradigm-mcp/src/tools/lore.ts", notes: "Follow the tools pattern" },
-       { action: "create", target: "packages/paradigm-mcp/src/utils/{name}-loader.ts", template_from: "packages/paradigm-mcp/src/utils/lore-loader.ts", notes: "Loader with types" },
-       { action: "modify", target: "packages/paradigm-mcp/src/tools/index.ts", reference: "imports section", notes: "Add import for new tool" },
-       { action: "modify", target: "packages/paradigm-mcp/src/tools/index.ts", reference: "tools array", notes: "Spread getXxxToolsList()" },
-       { action: "modify", target: "packages/paradigm-mcp/src/tools/index.ts", reference: "dispatch section", notes: "Add startsWith handler" },
-       { action: "verify", notes: "Run npm run build in paradigm-mcp" }
-     ]
-   })
-   ```
-
-3. Confirm to the user that the protocol was recorded.
-
-## Step 2: Validate (Optional)
-
-If the user asks to check protocol health:
 ```
-paradigm_protocol({op:'validate'})
+paradigm_protocol({op:'search', task: "add a new settings page"})
 ```
 
-This checks all protocols for broken references, stale exemplars, and reports health.
+If one matches, show its name, steps and exemplar, read the exemplar, and follow the
+steps. If none matches, say so and carry on.
 
-## When to Proactively Suggest This
+`paradigm_protocol({op:'validate'})` reports protocols whose files or exemplars no
+longer exist.
 
-- **Before implementation**: If the task sounds like it might match a common pattern
-  (add a page, add a route, add a component), search for protocols first
-- **After implementation**: If you created 2+ new files following existing patterns,
-  suggest recording a protocol for future agents
+## Keep a new pattern
+
+Write it as a note, so it is delivered instead of waiting to be searched for:
+
+```bash
+paradigm notebook add builder \
+  --trigger "file:packages/api/src/routes/**/*.ts" \
+  --context "Adding a route: the four files that change together" \
+  --snippet "1. handler in routes/<name>.ts, from routes/users.ts. 2. register in routes/index.ts. 3. gate in portal.yaml. 4. test beside the handler, tagged @covers."
+```
+
+Choose the trigger by when the pattern applies: a file glob, a `symbol:`, a
+`medium:`, or a `situation:` such as `new-way-in` or `schema-change`. The writer
+checks the trigger against the repository and refuses one that matches nothing. See
+`/paradigm:teach`.
+
+## Existing protocols after an upgrade
+
+`paradigm migrate` turns a protocol whose trigger and steps name files or symbols
+that exist into a project note with that trigger, and keeps the original in the
+backup. A protocol it cannot place stays where it is and goes on the worklist as
+`protocol-undecided`: `paradigm migrate --worklist`. A person or an agent decides
+each one: convert it by hand, keep it, or delete it.

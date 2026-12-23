@@ -10,6 +10,7 @@ afterEach(() => { for (const d of dirs.splice(0)) fs.rmSync(d, { recursive: true
 const tmp = (): string => { const d = fs.mkdtempSync(path.join(os.tmpdir(), 'pdg-gi-')); dirs.push(d); return d; };
 
 describe('ensureSessionMarkersGitignore', () => {
+  // @covers #session-markers-gitignore:round-trip seen file
   it('creates .paradigm/.gitignore with every marker, idempotently', () => {
     const p = path.join(tmp(), '.paradigm');
     expect(ensureSessionMarkersGitignore(p)).toBe(true);

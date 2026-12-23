@@ -115,6 +115,35 @@ describe('parseCheckTags: the fixed form', () => {
     expect(parseCheckTags(text).covers.every((c) => c.test === undefined)).toBe(true);
   });
 
+  it('binds a tag before it.each to the title after the table, on one line or where the table closes', () => {
+    const text = [
+      line('//', 'covers ^owner:refused'),
+      "it.each(cases)('refuses %s', (who) => {});",
+      line('//', 'covers ^owner:allowed'),
+      'test.each([',
+      "  ['the owner', wrap('a')],",
+      "  ['an admin', 2],",
+      "])('lets %s in', (who) => {});",
+      line('//', 'covers !saved:observed'),
+      'describe.each`',
+      '  kind',
+      "  ${'a'}",
+      "`('saves $kind', () => {});",
+      line('//', 'covers #cart:round-trip seen file'),
+      'it.each(rows)(titleOf, () => {});',
+      "it('a later test', () => {});",
+    ].join('\n');
+    const bound = parseCheckTags(text, { titles: true });
+    expect(bound.invalid).toEqual([]);
+    expect(bound.covers.map((c) => [c.key, c.test])).toEqual([
+      ['^owner:refused', 'refuses %s'],
+      ['^owner:allowed', 'lets %s in'],
+      ['!saved:observed', 'saves $kind'],
+      // a title that is not a string literal binds nothing, and the next test's title is not borrowed
+      ['#cart:round-trip', undefined],
+    ]);
+  });
+
   it('reports the same tag written twice for one test', () => {
     const parsed = parseCheckTags([line('//', 'covers ^owner:refused'), line('//', 'covers ^owner:refused')].join('\n'));
     expect(parsed.covers).toHaveLength(1);

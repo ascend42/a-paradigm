@@ -80,7 +80,7 @@ Pairings come in two shapes:
 - **Reciprocal:** A lists B *and* B lists A. The CLI shows a checkmark. Both agents agree on the partnership; tooling and (eventually) the pair notebook surface treat it as a first-class unit.
 - **Pending:** A lists B but B does not list A. The CLI shows a yellow warning. This is **legal** — it can be intentional (a mentor / lead pattern where the junior declares the senior but not vice versa) or accidental (typo in one of the two profiles). The framework does not assume one or the other; it surfaces the asymmetry and lets you decide.
 
-You can verify any pairing's status with `paradigm agent get <id>` and looking at the Partners block.
+You can verify any pairing's status with `paradigm agent show <id>` and looking at the Partners block.
 
 ## The pair notebook namespace (reserved at v6.0.3)
 
@@ -96,7 +96,7 @@ At v6.0.3, the `share_notebooks` field is **declarative only** — the schema ac
 
 ## Try this
 
-Run `paradigm agent get scholar`. Look for the **Partners** block — you should see `educator` listed with `relation: research-pair`. Now run `paradigm agent get educator`. The Partners block should list `scholar` symmetrically, and the CLI should mark the pair as reciprocal (a checkmark). If either side is missing or the relation differs, the pair will show as pending — that is the asymmetry signal the primitive exists to surface.
+Run `paradigm agent show scholar`. Look for the **Partners** block — you should see `educator` listed with `relation: research-pair`. Now run `paradigm agent show educator`. The Partners block should list `scholar` symmetrically, and the CLI should mark the pair as reciprocal (a checkmark). If either side is missing or the relation differs, the pair will show as pending — that is the asymmetry signal the primitive exists to surface.
 
 ## Up next
 

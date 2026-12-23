@@ -23,6 +23,8 @@ paradigm_tools: [status, search, related, ripple, navigate, gates_for_route, ret
 tier: { floor: haiku, up_when: [needs-tier, ledger-unknown, impact-high] }
 receipt_checked_by: reviewer
 max_turns: 200
+# L1 (phase 4 measurement): runs on the lower tier. The other four roles carry no model line and inherit.
+model: haiku
 attention:
   symbols: ['#*-impl', '#*-service', '#*-handler', '#*-route']
   paths: ['src/**', 'lib/**', 'packages/**']

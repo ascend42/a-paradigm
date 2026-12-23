@@ -149,6 +149,7 @@ describe('proposals', () => {
     expect(proposed).toEqual([expect.objectContaining({ kind: 'body-revision', note: 'nb-one', agent: 'builder', evidence: { run: 'r-single', failed_claims: 1, checked_claims: 2, applied_in_run: 1 } })]);
   });
 
+  // @covers $note-upkeep:recurring-flag-becomes-a-proposal
   it('a recurring flag: three times across two sessions becomes one proposal with a prefilled trigger; fewer does not', async () => {
     const e = await env();
     flag('ledger-wrong', 'gate.sh', 'r-1', 'sess-a');
@@ -182,6 +183,7 @@ describe('rulings: the only writes', () => {
     return open[0];
   };
 
+  // @covers #upkeep:round-trip seen file
   it('keep: the note is reset, un-quieted, and not proposed again on the same evidence', async () => {
     note('builder', 'repo', 'nb-q', { trigger: [T], trigger_derived: true });
     await compile();

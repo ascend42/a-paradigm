@@ -90,6 +90,7 @@ describe('platform /api/warpline/fabric — daemon-backed console lane', () => {
     fs.rmSync(root, { recursive: true, force: true });
   });
 
+  // @covers ^read-only:allowed
   it('serves the fabric lane byte-identically in-process vs daemon-backed', async () => {
     const paths = ['/fabric/refs', '/fabric/shadow-tail?n=5', '/fabric/grade-report', '/fabric/knot/nope'];
 
@@ -147,6 +148,7 @@ describe('platform /api/warpline/fabric — daemon-backed console lane', () => {
     }
   });
 
+  // @covers ^read-only:refused
   it('ADVERSARIAL: mutating methods on the fabric lane do not exist (404)', async () => {
     for (const p of ['/fabric/refs', '/fabric/status', '/fabric/knot/x', '/fabric/shadow-tail', '/fabric/grade-report']) {
       for (const method of ['POST', 'PUT', 'DELETE', 'PATCH']) {

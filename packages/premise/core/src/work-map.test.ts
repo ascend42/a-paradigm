@@ -268,6 +268,48 @@ describe('the map file', () => {
     expect(JSON.stringify(map)).not.toMatch(/\b(covered|safe|complete)\b/);
   });
 
+  it('gives a way in to the component that owns the file answering it, and to the route\'s gates', async () => {
+    write('package.json', JSON.stringify({ name: 'acme' }));
+    write('portal.yaml', 'version: "1.0"\ngates:\n  reader:\n    description: May read tasks\nroutes:\n  GET /api/tasks: [^reader]\n');
+    write('.purpose', [
+      'components:',
+      '  server: { description: Mounts the routers, path: src/server.ts }',
+      '  tasks-routes: { description: The task routes, path: src/routes/tasks.ts }',
+      '  cli: { description: Registers the commands, path: src/cli.ts }',
+      '  note-add: { description: Adds a note, path: src/commands/note-add.ts }',
+      '  stop-hook: { description: The stop hook, path: src/hooks/stop.sh }',
+      '',
+    ].join('\n'));
+    write('src/server.ts', "import { createTasksRouter } from './routes/tasks.js';\napp.use('/api/tasks', createTasksRouter());\n");
+    write('src/routes/tasks.ts', "router.get('/', list);\n");
+    write('src/cli.ts', "import 'commander';\nconst noteCmd = program.command('note');\nnoteCmd.command('add').action(async () => {\n  await import('./commands/note-add.js');\n});\n");
+    write('src/commands/note-add.ts', 'export const add = 1;\n');
+    write('plugin/hooks/hooks.json', JSON.stringify({ hooks: { Stop: [{ hooks: [{ command: '${CLAUDE_PLUGIN_ROOT}/scripts/acme-stop.sh' }] }] } }));
+    write('plugin/scripts/acme-stop.sh', '#!/bin/sh\necho stop\n');
+    write('src/hooks/stop.sh', '#!/bin/sh\necho stop\n');
+    write('tests/tasks.test.ts', [
+      `// ${AT}covers #tasks-routes:entry via http:GET /api/tasks`,
+      `// ${AT}covers #note-add:entry behind cli:note add`,
+      `// ${AT}covers #stop-hook:entry via hook:Stop`,
+      `// ${AT}covers #server:entry via http:GET /api/tasks`,
+      '',
+    ].join('\n'));
+    const map = await build();
+    expect(map.waysIn['#tasks-routes']?.derived).toEqual(['http:GET /api/tasks']);
+    expect(map.waysIn['^reader']?.derived).toEqual(['http:GET /api/tasks']);
+    expect(map.waysIn['#note-add']?.derived).toEqual(['cli:note add']);
+    // the registering file keeps the command no line ties to another file
+    expect(map.waysIn['#cli']?.derived).toEqual(['cli:note']);
+    expect(map.waysIn['#stop-hook']?.derived).toEqual(['hook:Stop']);
+    expect(map.waysIn['#server']).toBeUndefined();
+    expect(map.checks.byObligation['#tasks-routes:entry via http:GET /api/tasks']).toEqual(['tests/tasks.test.ts']);
+    expect(map.checks.behind['#note-add:entry via cli:note add']).toEqual(['tests/tasks.test.ts']);
+    expect(map.checks.byObligation['#stop-hook:entry via hook:Stop']).toEqual(['tests/tasks.test.ts']);
+    // the file that only mounts the router does not have the route as a way in
+    expect(map.checks.invalid.map((i) => [i.line, i.issue])).toEqual([[4, 'unknown-obligation']]);
+    expect(isMapFile(JSON.parse(JSON.stringify(map)))).toBe(true);
+  });
+
   it('is written, read back the same, and refused when it is not the expected shape', async () => {
     const map = await project();
     writeMapFile(root, map);

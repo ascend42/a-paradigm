@@ -1,3 +1,4 @@
+// @covers #brain-mcp:round-trip seen output
 /**
  * #brain-mcp — paradigm_brain family: listing precondition, metadata-only
  * output, untrusted headings, egress, and the leak probe through the handler.
@@ -68,6 +69,7 @@ describe('paradigm_brain listing', () => {
     expect(runBrainOp('search', { query: 'Welcome' })).toMatchObject({ brains: [] });
   });
 
+  // @covers #brain-mcp:entry via mcp:paradigm_brain#search
   it('listed (on-demand, auto) once a brain opts in; family dispatch works', async () => {
     setAgentAccess(rootHash, 'metadata', sb.opts);
     const h = server(sb.tmp);
@@ -138,6 +140,8 @@ describe('paradigm_brain output', () => {
     expect(agentReason('no-workspace')).toBe('no-workspace');
   });
 
+  // @covers #brain-mcp:entry behind mcp:paradigm_brain#stale
+  // @covers #brain-mcp:entry behind mcp:paradigm_brain#status
   it('status and stale work; unknown brain ids answer like disabled ones', () => {
     const st = runBrainOp('status', {}) as any;
     expect(st.brains[0]).toMatchObject({ brain: rootHash, sharedFiles: 3 });
@@ -149,6 +153,7 @@ describe('paradigm_brain output', () => {
     expect(runBrainOp('status', { brain: '../../etc' })).toMatchObject({ brains: [] });
   });
 
+  // @covers !brain-egress:observed
   it('every response is egress-logged', async () => {
     const before = readEgress(rootHash, sb.opts).length;
     await handleBrainTool('paradigm_brain_search', { query: 'Lease' }, stubCtx(sb.tmp));
@@ -158,6 +163,7 @@ describe('paradigm_brain output', () => {
     expect(rows.slice(-2).map((r) => r.op)).toEqual(['search', 'status']);
   });
 
+  // @covers ^brain-default-deny:refused
   it('leak probe: zero gated/private leaks across all probe queries through the handler', async () => {
     const queries = leakProbeQueries(corpus, allIds);
     expect(queries.length).toBeGreaterThanOrEqual(100);

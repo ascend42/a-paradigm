@@ -15,7 +15,7 @@ origin: imported
 source: courses/para-701.json
 questions:
   - id: q1
-    question: A developer runs `paradigm agents deactivate gamedev 3d audio` on their SaaS project. What happens to these agents globally?
+    question: A developer runs `paradigm agent roster remove gamedev 3d audio` on their SaaS project. What happens to these agents globally?
     choices:
       A: Their .agent files are deleted from ~/.paradigm/agents/
       B: 'Their .agent files get `benched: true` added'

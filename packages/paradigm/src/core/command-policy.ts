@@ -45,6 +45,7 @@ export const READ_ONLY_COMMANDS: readonly string[] = Object.freeze([
   'brief',
   'relay',
   'situation list',
+  'docs check',
 ]);
 
 /**

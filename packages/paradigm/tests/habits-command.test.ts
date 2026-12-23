@@ -135,12 +135,12 @@ describe('paradigm habits list', () => {
     expect(t).toContain('using seed habits only');
 
     await habitsInitCommand({});
-    await habitsToggleCommand('agent-coverage-validated', 'disable');
+    await habitsToggleCommand('gates-for-routes', 'disable');
     out = [];
     await habitsListCommand({});
     t = text();
     expect(t).toMatch(/Habits \(\d+ active, 1 disabled\)/);
-    expect(t).toContain('OFF agent-coverage-validated');
+    expect(t).toContain('OFF gates-for-routes');
     expect(t).toContain('Config: .paradigm/habits.yaml');
   });
 });
@@ -222,9 +222,9 @@ describe('paradigm habits add', () => {
     await habitsAddCommand(CUSTOM);
     out = [];
     await habitsAddCommand(CUSTOM);
-    await habitsAddCommand({ ...CUSTOM, id: 'agent-coverage-validated' });
+    await habitsAddCommand({ ...CUSTOM, id: 'gates-for-routes' });
     expect(text()).toContain('Habit "run-the-tests" already exists.');
-    expect(text()).toContain('Habit "agent-coverage-validated" already exists.');
+    expect(text()).toContain('Habit "gates-for-routes" already exists.');
     expect(readConfig().habits).toHaveLength(1);
   });
 
@@ -252,17 +252,17 @@ describe('paradigm habits edit', () => {
   });
 
   it('seed habit: writes a severity/enabled override, creating habits.yaml if needed', async () => {
-    await habitsEditCommand('agent-coverage-validated', { severity: 'block', enabled: 'false' });
-    expect(readConfig().overrides['agent-coverage-validated']).toEqual({ severity: 'block', enabled: false });
+    await habitsEditCommand('gates-for-routes', { severity: 'block', enabled: 'false' });
+    expect(readConfig().overrides['gates-for-routes']).toEqual({ severity: 'block', enabled: false });
     out = [];
     await habitsListCommand({ json: true });
-    const h = jsonOut().find((x: any) => x.id === 'agent-coverage-validated');
+    const h = jsonOut().find((x: any) => x.id === 'gates-for-routes');
     expect(h).toMatchObject({ severity: 'block', enabled: false });
   });
 
   it('seed habit: refuses other fields and an empty edit', async () => {
-    await habitsEditCommand('agent-coverage-validated', { name: 'Renamed' });
-    await habitsEditCommand('agent-coverage-validated', {});
+    await habitsEditCommand('gates-for-routes', { name: 'Renamed' });
+    await habitsEditCommand('gates-for-routes', {});
     expect(text()).toContain('is a seed habit. Only --severity and --enabled can be changed.');
     expect(text()).toContain('No changes specified.');
     expect(fs.existsSync(habitsFile())).toBe(false);
@@ -311,11 +311,11 @@ describe('paradigm habits remove / enable / disable', () => {
     await habitsAddCommand(CUSTOM);
     out = [];
     await habitsRemoveCommand('ghost', {});
-    await habitsRemoveCommand('agent-coverage-validated', { yes: true });
+    await habitsRemoveCommand('gates-for-routes', { yes: true });
     await habitsRemoveCommand('run-the-tests', {});
     let t = text();
     expect(t).toContain('Habit not found: ghost');
-    expect(t).toContain('"agent-coverage-validated" is a seed habit and cannot be removed.');
+    expect(t).toContain('"gates-for-routes" is a seed habit and cannot be removed.');
     expect(t).toContain('Will remove habit: Run the tests (run-the-tests)');
     expect(readConfig().habits).toHaveLength(1);
 
@@ -569,8 +569,9 @@ describe('paradigm habits check', () => {
       await habitsCheckCommand({ trigger: 'postflight', files: 'src/routes/x.ts' });
       const t = text();
       expect(t).toMatch(/UNKN gates-for-routes \[warn\]\n\s+Whether this change adds routes was not supplied/);
-      expect(t).toContain('1 habit that reads this session');
-      expect(t).toContain('agent-coverage-validated');
+      // no postflight seed habit reads the session's tool calls since agent-coverage-validated was removed (9.0)
+      expect(t).not.toContain('habit that reads this session');
+      expect(t).not.toContain('agent-coverage-validated');
     });
   });
 

@@ -62,7 +62,7 @@ export const FAMILY_META: FamilyMeta[] = [
   { name: 'paradigm_journal', tier: 'default', description: 'Agent journal and work log.' },
   { name: 'paradigm_session', tier: 'default', description: 'Session health, recovery, checkpoints, handoff.' },
   { name: 'paradigm_task', tier: 'default', signatures: 'full', description: 'Tasks.' },
-  { name: 'paradigm_agent', tier: 'default', description: 'Agent roster, profiles, expertise, prompts.' },
+  { name: 'paradigm_agent', tier: 'default', description: 'Agent roster, profiles and prompts.' },
   { name: 'paradigm_protocol', tier: 'default', description: 'Repeatable protocols.' },
   { name: 'paradigm_aspect', tier: 'default', description: 'Aspects: anchors, graph, drift.' },
   { name: 'paradigm_tags', tier: 'default', defaultOp: 'list', description: 'Tag bank (default op: list).' },
@@ -72,7 +72,7 @@ export const FAMILY_META: FamilyMeta[] = [
   { name: 'paradigm_captain', tier: 'default', description: 'Captain (Cid): brief, debrief, board.' },
   { name: 'paradigm_pm', tier: 'default', description: 'PM governance: preflight before, postflight after implementation.' },
   { name: 'paradigm_docs', tier: 'default', description: 'Generated docs.' },
-  { name: 'paradigm_ambient', tier: 'default', description: 'Ambient learning: nominations, events, context, promotion.' },
+  { name: 'paradigm_ambient', tier: 'default', description: 'Ambient: the event stream and composed agent context.' },
   { name: 'paradigm_compliance', tier: 'default', description: 'Compliance findings and enforcement.' },
   { name: 'paradigm_authority', tier: 'default', description: 'Authority: claim or release a scope.' },
   // ── On-demand tier (15) ──
@@ -122,7 +122,7 @@ export const LOCAL_ONLY_OPS: Readonly<Record<string, readonly string[]>> = Objec
   paradigm_graph: ['arch_diagram', 'arch_status', 'slice'],
   paradigm_notebook: ['search'],
   paradigm_docs: ['manifest', 'page', 'search'],
-  paradigm_ambient: ['events', 'health', 'compose'],
+  paradigm_ambient: ['events', 'compose'],
   // status reads migrate.yaml and the status cache; apply is a write and starts the CLI, so it is never listed here
   paradigm_migrate: ['status'],
 });

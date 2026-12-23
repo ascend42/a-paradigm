@@ -27,9 +27,9 @@
 # The credit is the orchestration gate's marker (TD-2026-10-28-956):
 #   - with a session id: <root>/.paradigm/.sessions/<session_id>.orchestrated,
 #     which lasts for that session only;
-#   - without one: <root>/.paradigm/.orchestrated (same JSON payload shape as
-#     recordOrchestrationCompletion in packages/paradigm-mcp/src/utils/
-#     orchestration-marker.ts, source "delegation"), honoured by age
+#   - without one: <root>/.paradigm/.orchestrated (the JSON payload shape of
+#     creditDelegation in packages/paradigm-mcp/src/utils/receipt.ts,
+#     source "delegation"), honoured by age
 #     (PARADIGM_GATE_TTL_HOURS, default 4h).
 # The Stop hook (Check 13) and the team gate read both, at the
 # project root (paradigm-resolve.sh). Every delegation, credited or not, is

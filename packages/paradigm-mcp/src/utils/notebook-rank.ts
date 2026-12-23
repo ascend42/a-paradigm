@@ -1,8 +1,8 @@
 /**
  * Notebook ranking (Paradigm 8.5.0, ledger trust and delivery, item 5).
  *
- * One rule for which notebook entries an agent receives, used by every delivery
- * path through `deliverNotebookEntries` (notebook-loader.ts). Entries are ranked
+ * One rule for the order of notebook entries, used by the ranked lookup
+ * `rankedNotebookEntries` (notebook-loader.ts) behind notebook search. Entries are ranked
  * by where they came from before the confidence they declare for themselves:
  * a hand-added entry's confidence is whatever its author typed, so it carries
  * no information and never orders the founder or seeded tiers.
@@ -16,7 +16,7 @@ import type { NotebookEntry } from '../types/notebooks.js';
 
 /**
  * Default prior confidence: the value a missing or non-numeric `confidence`
- * reads as, and the "uninformed" baseline of `notebookPrior`.
+ * reads as.
  */
 export const DEFAULT_PRIOR = 0.5;
 
@@ -167,8 +167,8 @@ function createdMs(entry: NotebookEntry): number {
  * 3. Within seeded: a held foraged-origin entry (certification not yet
  *    `survived`) comes after every other seeded entry, so a recent `created`
  *    or a concept match cannot carry it up.
- * 4. Within earned only: confidence, highest first (the gate writes it and
- *    `reviseDown` lowers it).
+ * 4. Within earned only: confidence, highest first (the gated promotion
+ *    writes it; nothing lowers it automatically since 9.0).
  * 5. Count of task concepts the entry matches, highest first.
  * 6. `created`, newest first.
  * 7. `id`, ascending.

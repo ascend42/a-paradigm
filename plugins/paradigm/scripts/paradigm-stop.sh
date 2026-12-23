@@ -360,10 +360,7 @@ rm -f "$STOP_FP_FILE"
 # (PARADIGM_GATE_TTL_HOURS, default 4h).
 find ".paradigm/.sessions" -type f -mtime +7 -exec rm -f {} + 2>/dev/null
 
-# Postflight learning already ran above: paradigm-common.sh calls
-# `compliance-check --learn`, which runs the same runPostflightLearning pass in
-# the foreground. The old second `ambient postflight &` here was a duplicate
-# pass, and as a background child holding the hook's stdout open it made
-# Claude Code wait for EOF until the hook timeout.
+# No learning pass runs at Stop (9.0): notes are used and recorded through
+# receipts, and a journal entry becomes a note only under a person's ruling.
 
 exit 0

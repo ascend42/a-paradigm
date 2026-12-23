@@ -137,7 +137,7 @@ paradigm migrate --worklist --next 5
 **When to use:**
 - After adding or modifying `.purpose` files
 - After updating `portal.yaml`
-- Before using `paradigm probe` with images
+- Before asking your agent for a probe (the phrase "paradigm probe" with an image; see `.paradigm/specs/probe.md`)
 
 **Options:**
 ```
@@ -258,9 +258,9 @@ paradigm status
 
 ---
 
-## paradigm visualize
+## paradigm graph
 
-**What it does:** Launch the Prism visualizer.
+**What it does:** Launch the interactive symbol relationship graph.
 
 **When to use:**
 - Exploring symbol relationships visually
@@ -269,17 +269,17 @@ paradigm status
 
 **Options:**
 ```
--p, --port <port>   Port to run on (default: 3000)
---no-open           Don't auto-open browser
+-p, --port <port>   Port to run on (default: 3850)
+--no-open           Don't open browser automatically
 ```
 
 **Examples:**
 ```bash
-# Launch visualizer
-paradigm visualize
+# Launch the graph
+paradigm graph
 
 # Custom port
-paradigm visualize -p 8080
+paradigm graph -p 8080
 ```
 
 ---

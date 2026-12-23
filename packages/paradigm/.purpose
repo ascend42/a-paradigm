@@ -428,6 +428,13 @@ components:
     related: ["#gnomon-shim"]
     tests:
       - tests/check-gnomon-published.test.ts
+    situations:
+      - id: publish-json-quoted-version
+        when: "The prepublish guard runs inside npm publish --json, where npm view prints the version in quotes."
+        expect:
+          - { medium: program, text: "The guard passes when the version is on npm, and refuses with a non-zero exit when it is not." }
+        source: assumed
+        ref: "the 8.0.2 publish, described in packages/paradigm/tests/check-gnomon-published.test.ts"
   migration-detector:
     description: "Step order and shared helpers for migrate: orderSteps (by introducedIn, oldest first, evergreen last, stable), stepsFor(scope), the CLI version and its package.json path, backupDirFor/backupFile (<root>/.paradigm/migrate-backup/<cli version>-<timestamp>/, made only when a step backs something up, never overwriting a copy already there; the folder ignores itself in git), homeRoot. detectProjectState is the older health read kept for callers."
     type: detector
@@ -460,6 +467,14 @@ components:
       - 'cd packages/paradigm && npx vitest run tests/doctor-fresh-project.test.ts tests/shift-fresh-doctor.test.ts src/commands/migrate/'
     tests:
       - tests/doctor-fresh-project.test.ts
+    situations:
+      - id: fresh-init-is-current
+        when: "A person runs paradigm init in an empty folder, then paradigm doctor, then starts a session."
+        expect:
+          - { medium: file, text: "migrate.yaml holds this CLI version, a created stamp, and every versioned step marked not needed." }
+          - { medium: message, text: "Doctor's version row is ok with 0 steps pending and never says never migrated; SessionStart prints no migrate line." }
+        source: assumed
+        ref: "Paradigm 9.0 phase 1 closing measurement, finding H; packages/paradigm/tests/doctor-fresh-project.test.ts"
   migration-registry:
     description: "The migration steps, one object each (id, introducedIn, scope, category, auto, check, apply, optional derive and stillNeeded). Adding a step for a release is one entry here; run order comes from introducedIn, not from position. Evergreen steps are re-checked every run: legacy-tool-names, sync-templates (docs Paradigm installs; a doc is refreshed only when its sha256 matches the install record in migrate.yaml, otherwise left and derived as doc-needs-review), refresh-hooks (hooks install per surface already in use, never --force), then the follow-ups reindex and instruction-files (sync), and the worklist-only description-over-size. The 9.0.0 steps are spread in from #migrate-v9-steps. reindex is needed when map.json is missing; refresh-hooks lists what the installer's claudeHookMigrationState says is out of date."
     type: config
@@ -469,7 +484,7 @@ components:
       - 'A step check() must report exactly what apply() would change, by running the same command function in dry-run mode with a plan; a looser check makes the second run non-empty.'
       - 'A home step must leave ~/.paradigm readable by the previous release (it may add keys and move files to the backup). The rule is written on HomeStepRule in types.ts.'
   migrate-v9-steps:
-    description: "The Paradigm 9.0 migration steps. v9-config appends paradigm_schema to config.yaml and nothing else (mediums stays absent). v9-home-agents and v9-project-agents give the six default profiles the 9.0 definition fields from the shipped definitions and remove personality, expertise, transferable, contexts and behaviors as whole blocks; in the home every other agent Paradigm ships also loses those fields, gains `tier` from its bundled template (bundledTierOf) and is marked benched; an agent Paradigm does not ship and a hand-written profile of a default id are left. v9-graduation moves .paradigm/graduation.yaml and .paradigm/.graduation-failures/ to the backup. v9-home-notebooks and v9-project-notebooks append a trigger derived by proposeTriggers (#note-triggers) with trigger_derived: true to untriggered notes of the six. v9-home-habits and v9-project-habits remove copies of removed seed habits whose text equals the shipped text (removed-seed-habits.json). v9-protocols turns a protocol whose steps name existing files or symbols into a project note with that trigger and moves the protocol to the backup. Each step: a read-only check, a dry run that lists every file and what changes in it, a backup before every write, and derived worklist items (agent-hand-edited, agent-unreadable, agent-project-copy, habit-edited, protocol-undecided) for what needs a person."
+    description: "The Paradigm 9.0 migration steps. v9-config appends paradigm_schema to config.yaml and nothing else (mediums stays absent). v9-home-agents and v9-project-agents give the six default profiles the 9.0 definition fields from the shipped definitions and remove personality, expertise, transferable, contexts and behaviors as whole blocks (`model` comes from the shipped definition, which carries one for builder and tester only, and only when the file has none: a person's own `model:` is never replaced); in the home every other agent Paradigm ships also loses those fields, gains `tier` from its bundled template (bundledTierOf) and is marked benched; an agent Paradigm does not ship and a hand-written profile of a default id are left. v9-graduation moves .paradigm/graduation.yaml and .paradigm/.graduation-failures/ to the backup. v9-home-notebooks and v9-project-notebooks append a trigger derived by proposeTriggers (#note-triggers) with trigger_derived: true to untriggered notes of the six. v9-home-habits and v9-project-habits remove copies of removed seed habits whose text equals the shipped text (removed-seed-habits.json). v9-protocols turns a protocol whose steps name existing files or symbols into a project note with that trigger and moves the protocol to the backup. Each step: a read-only check, a dry run that lists every file and what changes in it, a backup before every write, and derived worklist items (agent-hand-edited, agent-unreadable, agent-project-copy, habit-edited, protocol-undecided) for what needs a person."
     type: config
     path: src/commands/migrate/v9-steps.ts
     tags: [migrate, v9]

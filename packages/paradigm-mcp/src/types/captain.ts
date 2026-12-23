@@ -116,17 +116,6 @@ export interface DebriefReport {
     delta: number;
   };
   stopHookCleared: boolean;
-  /**
-   * v7 §3 postflight liveness check + self-heal outcome. `ranThisSession` reads
-   * the settlement-liveness probe; if false, Cid self-heals (runs postflight)
-   * and on failure proposes an ADVISE block (never guard).
-   */
-  postflight?: {
-    ranThisSession: boolean;
-    selfHealed: boolean;
-    selfHealError?: string;
-    blockProposed: boolean;
-  };
   sessionInsights: SessionInsights;
 }
 

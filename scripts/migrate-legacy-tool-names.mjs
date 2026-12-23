@@ -81,6 +81,8 @@ export const SWEEP_EXCLUDE = [
   /(^|\/)\.purpose$/,
   /^packages\/paradigm-mcp\/src\/tools\/legacy-tool-map\.ts$/,
   /^packages\/paradigm\/src\/commands\/doctor\/legacy-names-audit\.ts$/,
+  // the removed 8.x seed habits as they shipped (#migrate-v9-steps); it holds the old names to recognise an unedited copy
+  /^packages\/paradigm\/src\/commands\/migrate\/removed-seed-habits\.json$/,
 ];
 
 const TEXT_EXT = new Set(['.md', '.mdc', '.mdx', '.ts', '.tsx', '.js', '.mjs', '.cjs', '.sh', '.json', '.yaml', '.yml', '.agent', '.txt', '.protocol']);

@@ -63,6 +63,7 @@ async function harness() {
 }
 
 describe('refresh failure at the tool choke point', () => {
+  // @covers #CoreTools:entry via mcp:paradigm_search
   it('serves paradigm_search from the existing context when the refresh throws', async () => {
     const { call } = await harness();
     failing.on = true;

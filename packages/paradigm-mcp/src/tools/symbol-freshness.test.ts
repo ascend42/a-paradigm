@@ -61,6 +61,9 @@ afterEach(async () => {
 });
 
 describe('MCP symbol freshness', () => {
+  // @covers #CoreTools:entry via mcp:paradigm_search
+  // @covers #CoreTools:round-trip seen output
+  // @covers #CoreTools:component-written-after-load-is-found
   it('paradigm_search finds a component written after context load, without reindex', async () => {
     const ctx = await loadProjectContext(tmpRoot);
     const srv = server(() => ctx);

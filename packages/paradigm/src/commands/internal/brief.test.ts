@@ -69,6 +69,7 @@ afterEach(() => {
 });
 
 describe('paradigm internal brief and paradigm brief', () => {
+  // @covers #brief-command:round-trip seen output
   it('one renderer behind both names: the read wording is what the index stores, and text is printed only for `internal brief`', async () => {
     const read = await ledgerSliceHookOutput({ root, file: 'src/stock/levels.ts', channel: 'read', agentType: 'paradigm:builder' });
     expect(read.text.split('\n').slice(0, 2)).toEqual(['[paradigm] Brief for src/stock/levels.ts (before you change it)', DATA_FRAMING]);
@@ -87,6 +88,7 @@ describe('paradigm internal brief and paradigm brief', () => {
     await expect(ledgerSliceHookOutput({ root, file: 'src/stock/levels.ts', channel: 'nope' })).rejects.toThrow();
   });
 
+  // @covers #brief-command:entry behind cli:brief
   it('`paradigm brief` prints each file\'s brief and what the Read hook holds for it', async () => {
     const out: string[] = [];
     const err: string[] = [];
@@ -295,6 +297,7 @@ describe('the start brief (PreToolUse on Agent)', () => {
     expect(lines(`${SID}.pending`).at(-1)).toMatch(/^Brief r-[0-9a-f]{8} attached to paradigm:builder for src\/stock\/levels\.ts\.$/);
   });
 
+  // @covers #brief-command:entry behind cli:internal brief-start
   it('`paradigm internal brief-start` prints the one line, or nothing, and exits 1 on input it cannot read', async () => {
     const out: string[] = [];
     vi.spyOn(process.stdout, 'write').mockImplementation((c: unknown) => { out.push(String(c)); return true; });

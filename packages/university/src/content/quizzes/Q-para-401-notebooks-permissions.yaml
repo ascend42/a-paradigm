@@ -33,14 +33,14 @@ questions:
     correct: B
     explanation: Deny patterns always override allow patterns. checkPathPermission() checks deny first.
   - id: Q-401-NP-003
-    question: You want to extract a reusable pattern from lore entry L-2026-03-10-001 into the architect's notebook. Which MCP tool?
+    question: You want the architect to keep a reusable pattern you found in lore entry L-2026-03-10-001, and to be handed it when it works on the files it applies to. Which call?
     choices:
-      A: paradigm_notebook (op `add`) with loreEntryId parameter
-      B: paradigm_lore_promote with agentId parameter
-      C: paradigm_notebook (op `promote`) with agentId + loreEntryId
-      D: 'paradigm_agent_notebook with action: ''promote'''
-    correct: C
-    explanation: paradigm_notebook (op `promote`) takes agentId + loreEntryId and creates a distilled notebook entry with provenance link.
+      A: paradigm_notebook (op `add`) with agentId, a context line, the snippet and a trigger such as a file glob
+      B: A lore tool that promotes the entry by agentId; lore has a promote operation for this
+      C: The notebook promote operation with agentId and loreEntryId, which 9.0 removed
+      D: Nothing; journal entries are promoted into notebooks automatically after each session
+    correct: A
+    explanation: In 9.0 a note is written once, by paradigm_notebook (op `add`), with a trigger. The writer checks the trigger against the repository and refuses one that matches nothing. The promote operation was removed, lore has no promote operation, and nothing is promoted automatically. A note with no trigger is found by search and never handed over.
   - id: Q-401-NP-004
     question: 'An architect agent has 3 notebook entries matching #auth-middleware. How does orchestration use them?'
     choices:

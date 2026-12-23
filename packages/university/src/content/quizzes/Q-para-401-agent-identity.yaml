@@ -1,9 +1,9 @@
 id: Q-para-401-agent-identity
-title: 'PARA 401: Orchestration — Agent Identity & Expertise Profiles'
-description: 'Quiz for lesson: Agent Identity & Expertise Profiles'
+title: 'PARA 401: Orchestration — Agent Identity: Definitions, Not Profiles'
+description: 'Quiz for lesson: Agent Identity: Definitions, Not Profiles'
 author: paradigm
 created: '2026-04-22'
-updated: '2026-04-22'
+updated: '2026-12-23'
 tags:
   - course
   - para-401
@@ -15,52 +15,52 @@ origin: imported
 source: courses/para-401.json
 questions:
   - id: q1
-    question: You run `paradigm agent create architect --global`. Where is the file stored?
+    question: You run `paradigm agent create architect`. Where is the file stored?
     choices:
-      A: In the project's .paradigm/agents/architect.agent
+      A: In the project's .paradigm/agents.yaml as a new entry
       B: In ~/.paradigm/agents/architect.agent
-      C: In .paradigm/agents.yaml as a new entry
-      D: In ~/.paradigm/score/agents/architect.agent
-      E: In the project's .paradigm/config.yaml under agents section
+      C: In the project's .paradigm/roster.yaml
+      D: In ~/.claude/agents/architect.md
+      E: In the project's .paradigm/config.yaml under an agents section
     correct: B
-    explanation: The --global flag stores the .agent file in ~/.paradigm/agents/, the global scope that travels across projects. Without --global, it would go in the project's .paradigm/agents/ directory.
+    explanation: The command writes the .agent file to ~/.paradigm/agents/, the machine home, so the definition is available in every project. A project can hold its own definition in .paradigm/agents/, which takes priority.
   - id: q2
-    question: Both ~/.paradigm/agents/builder.agent and .paradigm/agents/builder.agent exist with different defaultModel. Which one wins?
+    question: Both ~/.paradigm/agents/builder.agent and .paradigm/agents/builder.agent exist. Which one wins?
     choices:
-      A: The global one (~/.paradigm/agents/) always takes priority
-      B: The one with the newer 'updated' timestamp wins
-      C: Project-level .paradigm/agents/builder.agent takes priority
-      D: agents.yaml overrides both .agent files
+      A: The one in the machine home always takes priority
+      B: The one with the newer timestamp wins
+      C: The project-level .paradigm/agents/builder.agent takes priority
+      D: Neither; the two are merged field by field at random
       E: An error is raised for the conflict
     correct: C
-    explanation: 'Merge priority is: project .agent > global .agent > agents.yaml. Project-level overrides exist specifically so a project can customize model preferences or focus areas without changing the global identity.'
+    explanation: A project's own definition takes priority over the one in the machine home, so a project can adjust an agent without changing it everywhere.
   - id: q3
-    question: 'An agent records lore with confidence: 0.8 touching #auth-middleware. The agent''s existing expertise on that symbol is confidence: 0.9, sessions: 10. What''s the new confidence?'
+    question: Which of these fields does a Paradigm 9.0 default agent definition hold?
     choices:
-      A: 0.85 (simple average)
-      B: '0.87 (exponential moving average: 0.7 * 0.9 + 0.3 * 0.8)'
-      C: 0.80 (new value replaces old)
-      D: 0.90 (existing value preserved)
-      E: 0.88 (weighted by session count)
-    correct: B
-    explanation: 'Expertise uses exponential moving average with alpha=0.3: new = 0.7 * old + 0.3 * new_observation. So 0.7 * 0.9 + 0.3 * 0.8 = 0.63 + 0.24 = 0.87. This balances stability (70% old) with responsiveness to new data (30% new).'
-  - id: q4
-    question: 'You want to find which agent is best qualified to modify #payment-service. Which MCP tool do you call?'
-    choices:
-      A: paradigm_agent (op `list`) and manually compare expertise arrays
-      B: paradigm_agent (op `get`) with the symbol name
-      C: 'paradigm_agent (op `expertise`) with symbol: "#payment-service"'
-      D: 'paradigm_search with query: "payment-service agents"'
-      E: paradigm_orchestrate_inline with the task description
+      A: personality, with a style and a risk tolerance
+      B: expertise, a confidence score per symbol
+      C: judges, the mediums the agent can observe
+      D: transferable, patterns with success rates
+      E: behaviors, a list of habits in prose
     correct: C
-    explanation: paradigm_agent (op `expertise`) takes a symbol and returns all agents with expertise on that symbol, ranked by confidence score. This is the purpose-built tool for symbol-to-agent routing, costing only ~100 tokens.
-  - id: q5
-    question: A project has agents.yaml with 5 agents but no .agent files. What happens during orchestration?
+    explanation: A 9.0 definition holds a purpose, the mediums it judges, how it observes, what it writes, a few rules, its tools, its model floor and who checks its receipt. The other four fields were numbers and prose an agent gave itself; nothing checked them, and 9.0 took them out of the six default agents.
+  - id: q4
+    question: A flow's situation expects a rendered result. Which default agent can judge it?
     choices:
-      A: 'An error: .agent files are required for orchestration'
-      B: agents.yaml is ignored and default agents are used
-      C: Empty .agent files are auto-created for each agent
-      D: Everything works exactly as before — .agent files are a pure overlay
-      E: Orchestration runs but warns about missing profiles
-    correct: D
-    explanation: .agent files are a pure overlay. No files = no enrichment, same behavior as pre-3.47.0. The system is fully backward compatible — agents.yaml continues to work unchanged, and .agent profiles only add capabilities when present.
+      A: The builder, because it wrote the code
+      B: The reviewer, by reading the diff
+      C: The designer, by rendering it
+      D: Whichever agent has the highest expertise score for the symbol
+      E: Any agent; mediums do not matter
+    correct: C
+    explanation: The medium map sends `rendered` to the designer, which judges a rendered result by rendering it. There is no expertise score in 9.0. When an agent is handed an obligation in a medium it cannot observe, the coordinator is told who can judge it.
+  - id: q5
+    question: What does recording a lore entry do to an agent's .agent file in 9.0?
+    choices:
+      A: It raises the agent's confidence for each symbol touched
+      B: It appends the entry to the agent's contexts list
+      C: Nothing; lore is the record of who touched what, and the file is not changed
+      D: It lowers the agent's attention threshold
+      E: It promotes a journal entry into the agent's notebook
+    correct: C
+    explanation: Recording lore no longer changes an agent profile. The expertise and contexts fields are not written any more. What an agent carries between sessions is its notes, each with a trigger.

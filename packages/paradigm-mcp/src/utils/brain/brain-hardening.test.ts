@@ -1,3 +1,4 @@
+// @keeps guards the secret detectors against hostile 2 MB lines, case and NFD spellings of blocked folders, and a file swapped after the walk
 /**
  * Brain hardening (Aegis 7.14.0 findings): ReDoS-free detectors with a
  * pre-emptive budget, case/NFC-folded hard-blocks, TOCTOU-safe reads, tamper
@@ -203,6 +204,8 @@ describe('brain.yaml tampering', () => {
     expect(cfg.tampered).toBeUndefined();
   });
 
+  // @covers !brain-egress:observed
+  // @covers ^brain-default-deny:refused
   it('an out-of-band edit pauses agent access (fail closed), logs ONE egress event, and is sticky', () => {
     setAgentAccess(rootHash, 'metadata', sb.opts);
     expect(openBrainView(rootHash, 'agent', sb.opts).enabled).toBe(true);

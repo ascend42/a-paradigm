@@ -7,6 +7,10 @@ Guides and command references for Paradigm.
 ### Getting Started
 - [Quick Start Guide](./guides/quick-start.md) - Complete setup walkthrough
 - [MCP Setup Guide](./guides/mcp-setup.md) - Configure AI client integration
+- [Migrating to 9.0](./guides/v9-migration.md) - What changes, the commands, backups, what was removed
+- [Checks and the map](./guides/checks-and-the-map.md) - Obligations, the `@covers` tag, situations, verifies versus preserves
+- [Briefs, receipts and notes](./guides/briefs-receipts-notes.md) - What an agent sees and when, and what it hands back
+- [Agents](./guides/agents.md) - The six default agents and the bench
 
 ### Command Reference
 
@@ -17,6 +21,13 @@ Guides and command references for Paradigm.
 - [`paradigm mcp setup`](./commands/mcp-setup.md) - Configure MCP for AI clients
 
 **Analysis & Safety:**
+- [`paradigm refactor`](./commands/refactor.md) - The whole-project pass: assess, migrate on a branch, print what is left
+- [`paradigm brief`](./commands/brief.md) - The brief an agent gets for a file
+- [`paradigm relay`](./commands/relay.md) and [`paradigm receipt`](./commands/receipt.md) - What agents reported, and waiving a failed claim
+- [`paradigm situation`](./commands/situation.md) - Recorded situations; confirm one at a terminal
+- [`paradigm notebook`](./commands/notebook.md) and [`paradigm upkeep`](./commands/upkeep.md) - Notes with triggers, and rulings on them
+- [`paradigm docs check`](./commands/docs-check.md) - Names in docs that no longer exist
+- [`paradigm trial`](./commands/trial.md) - Field trial of a branch build
 - [`paradigm ripple`](./commands/ripple.md) - Analyze symbol impact before changes
 - [`paradigm doctor`](./commands/doctor.md) - Run health checks on Paradigm setup
 
@@ -33,7 +44,7 @@ Guides and command references for Paradigm.
 3. Understand [`paradigm sync`](./commands/sync.md) for keeping IDE files fresh
 
 **For daily development:**
-1. Use [`paradigm ripple`](./commands/ripple.md) before every significant change
+1. Use [`paradigm ripple`](./commands/ripple.md) to see what a change to a symbol affects and obliges
 2. Run [`paradigm doctor`](./commands/doctor.md) when troubleshooting
 
 **For advanced usage:**

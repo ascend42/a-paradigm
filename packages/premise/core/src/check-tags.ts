@@ -33,7 +33,8 @@
  * The tag is a comment, so the file's language does not matter. A line counts
  * when its first characters are a comment leader (CHECK_TAG_COMMENT_LEADERS)
  * and the comment's text starts with the tag word. In TypeScript and
- * JavaScript a tag also binds to the next `test(`, `it(` or `describe(` title;
+ * JavaScript a tag also binds to the next `test(`, `it(` or `describe(` title
+ * (for `it.each(table)('title', ...)` the title after the table);
  * everywhere else, and when no title follows, it speaks for the whole file.
  *
  *   - parseCheckTags reads one file's text.
@@ -158,6 +159,12 @@ export const ROUND_TRIP_SEEN: readonly string[] = Object.freeze(['record', 'file
 /** `seen` words that name a return value: refused with their own reason. */
 const RETURN_WORDS: readonly string[] = ['return', 'returns', 'returned', 'value', 'result'];
 const TITLE_RE = /^[ \t]*(?:test|it|describe)(?:\.[A-Za-z]{1,12}){0,3}\(\s*(['"`])(.{1,200}?)\1/;
+/** `it.each(`, `test.each(`, `describe.each(` or the tagged-template form: the title is in the call that follows the table. */
+const EACH_OPEN_RE = /^[ \t]*(?:test|it|describe)(?:\.[A-Za-z]{1,12}){0,2}\.each[(`]/;
+/** The title after a table: `)('title',` or `` `('title', ``. The comma keeps a call inside a table row from reading as one. */
+const EACH_TITLE_RE = /[)`]\s*\(\s*(['"`])(.{1,200}?)\1\s*,/;
+/** Lines of an `.each` table looked through for its title. */
+const EACH_TABLE_LOOKAHEAD_LINES = 80;
 
 /** The key of an obligation, as a tag writes it and the map stores it. */
 export function obligationKey(symbol: string, name: string, via?: string): string {
@@ -295,6 +302,19 @@ export function parseCheckTags(content: string, opts: { titles?: boolean } = {})
         if (next.trim() === '' || commentText(next) !== null) continue;
         const t = TITLE_RE.exec(next);
         if (t) test = t[2];
+        else if (EACH_OPEN_RE.test(next)) {
+          // `it.each(table)('title', fn)`: the title follows the table, on this line or where the table closes.
+          for (let e = k; e < lines.length && e <= k + EACH_TABLE_LOOKAHEAD_LINES; e++) {
+            const row = lines[e].length > CHECK_TAG_LINE_MAX ? lines[e].slice(0, CHECK_TAG_LINE_MAX) : lines[e];
+            const each = EACH_TITLE_RE.exec(row);
+            if (each) {
+              test = each[2];
+              break;
+            }
+            // Another test opens before a title was found: the table had none this pattern reads.
+            if (e > k && /^[ \t]*(?:test|it|describe)\b/.test(row)) break;
+          }
+        }
         break;
       }
     }

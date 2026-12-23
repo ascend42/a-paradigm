@@ -7,7 +7,7 @@ import * as path from 'path';
 import { classroomRuleCommand } from './classroom-rule.js';
 import { recordJournalEntry } from '../../../paradigm-mcp/src/utils/journal-loader.js';
 import { findHumanRuling } from '../../../paradigm-mcp/src/utils/human-ruling.js';
-import { gatedPromoteJournalEntry } from '../../../paradigm-mcp/src/utils/nomination-engine.js';
+import { gatedPromoteJournalEntry } from '../../../paradigm-mcp/src/utils/gated-promotion.js';
 
 let root = '';
 let id = '';

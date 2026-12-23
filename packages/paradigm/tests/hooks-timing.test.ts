@@ -1,3 +1,4 @@
+// @keeps guards the hook time budget: every plugin hook exits and closes its pipes promptly, and no hook backgrounds a command without detaching all three descriptors
 /**
  * Hook timing regression (7.15.2): every Claude Code plugin hook must exit AND
  * close its stdout/stderr pipe promptly. Claude Code waits for EOF on the

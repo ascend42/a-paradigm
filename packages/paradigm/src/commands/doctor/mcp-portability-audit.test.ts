@@ -1,3 +1,4 @@
+// @keeps guards that no absolute machine path is written into a committed MCP config: a teammate's clone lost the tools (report of 2026-11-01)
 /**
  * MCP config portability (2x-engineers report, 2026-11-01): Paradigm wrote `cwd: <this Mac's folder>` into the
  * committed .mcp.json / .cursor/mcp.json, so on a teammate's clone the server failed to start and the agent quietly
@@ -26,6 +27,7 @@ afterEach(() => {
 });
 
 describe('sync heals a pre-fix project MCP config', () => {
+  // @covers #mcp-portability-audit:committed-config-has-absolute-cwd
   it('.mcp.json and .cursor/mcp.json: the paradigm entry loses its absolute cwd; other servers and keys are kept', () => {
     const root = tmp();
     const old = { command: 'paradigm-mcp', args: ['.'], cwd: '/Users/someone/Documents/GitHub/project' };
@@ -46,6 +48,7 @@ describe('sync heals a pre-fix project MCP config', () => {
 });
 
 describe('doctor: auditMcpPortability', () => {
+  // @covers #mcp-portability-audit:committed-config-has-absolute-cwd
   it('names an absolute cwd or args path in any project MCP config; placeholders and relative paths pass', () => {
     const root = tmp();
     write(root, '.mcp.json', { mcpServers: { paradigm: { command: 'paradigm-mcp', args: ['.'], cwd: '/Users/a/proj' } } });

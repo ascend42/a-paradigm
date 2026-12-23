@@ -82,6 +82,8 @@ function saveCheckpointIn(dir: string, context: string): void {
 }
 
 describe('recovery banner — cross-branch annotation', () => {
+  // @covers #SessionTracker:round-trip seen record
+  // @covers #SessionTracker:checkpoint-from-another-branch
   it('annotates when recovering on a DIFFERENT branch than the checkpoint', async () => {
     const repo = makeRepo('feat-a');
     saveCheckpointIn(repo, 'wiring the widget');
@@ -93,6 +95,7 @@ describe('recovery banner — cross-branch annotation', () => {
     expect(preamble!).toContain('(from branch feat-a — you are now on feat-b)');
   });
 
+  // @covers #SessionTracker:checkpoint-from-another-branch
   it('does NOT annotate when recovering on the SAME branch', async () => {
     const repo = makeRepo('feat-a');
     saveCheckpointIn(repo, 'same branch work');

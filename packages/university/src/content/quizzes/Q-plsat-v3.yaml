@@ -1242,7 +1242,7 @@ questions:
     section: para-501
   - id: plsat-059
     scenario: |-
-      You run `paradigm flow validate` on your project and receive this output:
+      You call `paradigm_flow` with op `check` on your project and receive this output:
 
       ```
       ⚠ Circular Dependencies (1)

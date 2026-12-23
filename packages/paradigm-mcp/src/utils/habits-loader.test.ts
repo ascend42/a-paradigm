@@ -1,3 +1,4 @@
+// @keeps guards that a block habit can block and that a check whose input was not supplied answers unknown, never a constant (inventory H20, H21)
 // #habits-loader: one seed list, a `block` habit that can block, and `unknown`
 // for every check whose input was not supplied (9.0 slice 1.5; inventory section 4).
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
@@ -46,9 +47,8 @@ function run(h: HabitDefinition, ctx: Parameters<typeof buildEvaluationContext>[
 const VERSION_LINE = '^\\s*"version"\\s*:';
 
 describe('one seed list', () => {
-  it('holds the three habits section H keeps or does not rule on, and none it removes', () => {
+  it('holds the two habits section H keeps, and none it removes', () => {
     expect(SEED_HABITS.map((h) => h.id).sort()).toEqual([
-      'agent-coverage-validated',
       'gates-for-routes',
       'record-lore-for-significant',
     ]);
@@ -56,6 +56,9 @@ describe('one seed list', () => {
     // habit that asked for a confidence score and tested that a tool (by its pre-7.13 name) was called.
     expect(REMOVED_SEED_HABIT_IDS).toContain('hot-mode-incident');
     expect(REMOVED_SEED_HABIT_IDS).toContain('confidence-on-decisions');
+    // 9.0 phase 5: its check named the removed nominations tool and a pre-7.13 name, so it could never read followed.
+    expect(REMOVED_SEED_HABIT_IDS).toContain('agent-coverage-validated');
+    expect(JSON.stringify(SEED_HABITS)).not.toMatch(/paradigm_ambient_nominations|paradigm_agent_list/);
     // no seed habit names a tool by its pre-7.13 `paradigm_<family>_<op>` name
     expect(JSON.stringify(SEED_HABITS)).not.toMatch(/paradigm_lore_record/);
     // one lore check, not two under different names

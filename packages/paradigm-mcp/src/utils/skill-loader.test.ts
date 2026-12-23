@@ -133,6 +133,7 @@ afterEach(() => {
 // ─── Parse / resolve ────────────────────────────────────
 
 describe('parse + resolve', () => {
+  // @covers #skill-loader:round-trip seen file
   it('round-trips SKILL.md', () => {
     const dir = writeSource(globDir(), 'demo-skill', {}, BODY, { 'allowed-tools': 'Read Bash' });
     const s = resolveSkill('demo-skill', env)!;
@@ -358,6 +359,7 @@ describe('projectSkill', () => {
     expect(r3.message).toContain('paradigm skill adopt demo-skill');
   });
 
+  // @covers #skill-projector:round-trip seen file
   it('--target project writes under <root>/.claude/skills; dry-run writes nothing', () => {
     writeSource(globDir(), 'demo-skill');
     certify('demo-skill');

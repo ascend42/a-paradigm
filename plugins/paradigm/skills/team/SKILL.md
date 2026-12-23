@@ -1,98 +1,71 @@
 ---
 name: team
-description: Show what your agent team did this session — contributions, verdicts, learning results. Use when the user says "team", "what did the team do", "session summary", "who contributed", or wants to see agent activity.
+description: Show what the agent team did this session, from their receipts. Lists each agent run, its items done or not done, blockers and flags. Use when the user says "team", "what did the team do", "session summary", "who did what", or wants to see agent activity.
+allowed-tools: Bash, Read
 ---
 
 # Team Session Summary
 
-You are showing what the agent team contributed during this session and
-what learning resulted from their work.
+You are showing what agents did in this session. The source is what they returned:
+each Paradigm agent ends its reply with a receipt, and a hook reads it when the agent
+stops. Report from receipts and the relay, not from memory of the conversation.
 
-## Step 1: Read Session Work Log
+## Step 1: The runs
 
-Read the session work log:
-!`cat .paradigm/events/session-log.jsonl 2>/dev/null`
-
-If empty or missing, report "No team activity recorded this session" and skip
-to Step 4 for general agent stats.
-
-## Step 2: Summarize Contributions
-
-Parse the JSONL entries and organize by agent:
-
-For each agent that has `agent-contribution` entries:
-- What task they were assigned
-- Their attribution prefix
-
-For each agent that has `user-verdict` entries:
-- Whether their work was accepted, dismissed, revised, or deferred
-- The reason (if provided)
-
-Present as:
+List each agent you started in this session and the receipt it returned:
 
 ```
-Team Activity — This Session
-=============================
-
-[architect] Designed rate limiting middleware placement
-  → Accepted ✓
-
-[security] Flagged auth/login.ts for review
-  → Dismissed ✗ — "change was audit logging, not a vulnerability"
-
-[builder] Implemented rate limiter before auth gate
-  → Revised ~ — user moved limiter after auth instead
-
-[documentor] Updated .purpose and portal.yaml
-  → Accepted ✓
+RECEIPT r-7f3a
+item t1 done  <evidence>
+item o1 notdone  <reason>
+flag ledger-missing src/api/users.ts  <what>
+END
 ```
 
-## Step 3: Learning Impact
+For each run show: the agent type, the run id, how many items are `done`, `na` and
+`notdone`, and each `notdone` with its reason. `notdone` with a reason is an honest
+answer; show it plainly.
 
-Check if the postflight learning pass has run by looking for recent journal entries:
+An agent Paradigm does not own (not one of builder, tester, reviewer, security,
+designer, architect) is not asked for a receipt. Say that it returned none, not that
+it failed.
 
-```
-paradigm_journal({op:'search', limit: 10 })
-```
+## Step 2: Blockers and flags
 
-If journal entries from today exist for contributing agents, summarize:
-- How many journal entries were written per agent
-- Any patterns extracted (applies_when → correct_approach)
-- Whether any were promoted to notebooks
-
-```
-Learning Results
-================
-
-architect: 1 journal entry (human_feedback, confidence 0.85)
-  Pattern: "rate limiting before auth gate confirmed for this project"
-  → Promoted to notebook ✓
-
-security: 1 journal entry (correction_received, confidence 0.4)
-  Pattern: "distinguish audit logging from vulnerabilities in auth files"
-  → Pending promotion (needs confidence ≥ 0.8)
+```bash
+paradigm relay
 ```
 
-## Step 4: Agent Health Snapshot
+- A **blocker** means that work is not done. It reached this session when it was
+  raised. List each open one with its code and target.
+- A **flag** is a drawback the agent worked around. Identical flags are counted
+  together.
+- **claim-failed**: the agent said an item was done and the check of that claim
+  failed (a named file did not change in the run, a named test lacks its `@covers`
+  tag, a named check did not run in the agent's session). That delegation earns no
+  credit. The Stop hook holds once for it; `paradigm receipt waive <run> --reason
+  "<why>"` records why it stands. Only the user decides to waive.
 
-Call Neverland metrics:
+## Step 3: Notes that were handed over
+
+Each delivered note comes with a line in the receipt: `note <id> <applied | na why>`.
+Say which notes were applied, which were answered `na`, and which were left
+unreported. A note that keeps getting `na` goes quiet by itself; nothing needs doing.
+
+## Step 4: Present
+
 ```
-paradigm_ambient({op:'health'})
+Team, this session
+  paradigm:builder   r-7f3a  3 done, 0 na, 1 notdone
+    notdone o1: <reason>
+  paradigm:tester    r-91c2  2 done
+  Blockers: <none | code target why>
+  Flags:    <none | code target (n times)>
 ```
 
-Present a compact health summary:
+## Step 5: What is left
 
-```
-Team Health: calibrating
-  Avg accept rate: 58% | Avg threshold: 0.52
-  Total expertise: 47 symbols | Notebooks: 5 entries
-  Agents: 5 active, 1 benched
-```
-
-## Step 5: Recommendations
-
-Based on the data, offer actionable suggestions:
-- If an agent has >60% dismiss rate: "Consider benching {agent} or teaching it specific patterns via /paradigm:teach"
-- If an agent has 0 notebook entries: "{agent} hasn't accumulated domain knowledge yet — more sessions needed"
-- If health is cold-start: "Run more sessions with orchestration to build agent expertise"
-- If a verdict has a reason that suggests a pattern: "The dismiss reason for {agent} could be a teachable pattern — run /paradigm:teach {agent}"
+- each `notdone` item and each open blocker is remaining work: name it
+- a medium no agent could observe (`cannot-observe`): name the agent that can judge
+  it, or say the roster has none
+- proposals about notes wait in `paradigm upkeep --list` for the person

@@ -1,14 +1,13 @@
 /**
  * The Classroom — fail-side event writers (TD-2026-06-19-007).
  *
- * Append-only JSONL channels. The first two mirror `appendPromotionDecision`
- * (nomination-engine.ts) including MAX_ENTRIES pruning; the exercises ledger
+ * Append-only JSONL channels. The first two are pruned at MAX_ENTRIES; the exercises ledger
  * (classroom-exercises.jsonl) is a source of truth and is never pruned:
  *
  *   .paradigm/events/field-failures.jsonl
- *     One row per attributed field break. The LEFT∘RIGHT join product:
- *     a `dismissed`/`revised` verdict joined back to the notebook application
- *     receipt (notebook-refs.jsonl) by orchestrationId.
+ *     One row per attributed field break. Since 9.0 the one writer is a
+ *     human-confirmed probe break (#probe-runs); the 8.x verdict reducer that
+ *     joined verdicts to notebook-refs is removed. Older rows stay readable.
  *
  *   .paradigm/events/classroom-certifications.jsonl
  *     One `outcome: 'pending'` row per gated promotion; the failure loop
@@ -371,7 +370,7 @@ export { certEvidenceState, type CertEvidenceState } from '@a-company/premise-co
 
 /**
  * Append one classroom-certification row (always `outcome: 'pending'` at write).
- * Mirrors `appendPromotionDecision` incl. pruning.
+ * Pruned at MAX_ENTRIES.
  */
 export function appendClassroomCertification(rootDir: string, row: ClassroomCertRow): void {
   try {

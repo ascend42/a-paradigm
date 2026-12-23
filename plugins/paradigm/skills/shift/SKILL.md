@@ -1,6 +1,6 @@
 ---
 name: shift
-description: Full one-command Paradigm setup — initializes everything, scans symbols, installs hooks, generates CLAUDE.md, and runs doctor. Use when a user wants complete setup in one step, says "paradigm shift", "set up everything", or "full paradigm setup".
+description: Full one-command Paradigm setup. Initializes the project, writes the six-agent roster, builds the index, generates the instruction files and runs doctor. Use when a user wants complete setup in one step, says "paradigm shift", "set up everything", or "full paradigm setup".
 disable-model-invocation: true
 allowed-tools: Read, Write, Bash, Glob, Grep
 ---
@@ -28,7 +28,7 @@ npx @a-company/paradigm shift
 
 This single command runs:
 1. `paradigm init` — creates `.paradigm/` directory structure
-2. `paradigm team init` — sets up multi-agent team configuration
+2. `paradigm team init` — writes the default roster of six agents (builder, tester, reviewer, security, designer, architect) and suggests others for the project type
 3. `paradigm index` — scans codebase and builds symbol index
 4. `paradigm sync` — generates CLAUDE.md and other IDE files
 5. `paradigm doctor` — runs health check
@@ -41,7 +41,7 @@ After shift completes, call `paradigm_status` and report:
 
 1. **Initialization**: `.paradigm/` directory created with config, specs, docs
 2. **Symbol Index**: How many symbols discovered (by type)
-3. **CLAUDE.md**: Generated with project-specific conventions
+3. **CLAUDE.md**: a short generated Paradigm section (at most 2,500 characters); the rest of the file is the project's own
 4. **Hooks**: Whether hooks were mentioned in the output
 5. **Health**: Any issues from the doctor check
 
@@ -59,7 +59,10 @@ Based on the project state, recommend next steps:
 - Offer to create them
 
 **If the project is large (many symbols)**:
-- "Your project has X symbols. Consider defining `$flows` for multi-step processes."
+- "Your project has X symbols. Consider defining `$flows` for multi-step processes, each with a situation: a concrete case and its expected result."
+
+**For any project, as the next step**:
+- "Say `paradigm refactor quick` for a first read of what the ledger claims and what is held. It reads only."
 
 **If this is a new project**:
 - "Your project is ready. As you build features, I'll help maintain `.purpose`

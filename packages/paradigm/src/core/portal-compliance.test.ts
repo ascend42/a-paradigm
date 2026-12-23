@@ -1,3 +1,4 @@
+// @keeps guards the code scan's reading of rg's exit status: 1 means no matches and must not re-run the pattern with grep (about 2 s each on a large repository)
 // #portal-compliance: rg exits 1 when nothing matches. That is an answer, so the code scan must not
 // re-run the same pattern with grep (about 2 s per pattern on a large repo). A real rg error (exit 2)
 // and a missing rg still fall back to grep.

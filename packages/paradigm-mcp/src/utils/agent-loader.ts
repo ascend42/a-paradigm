@@ -509,8 +509,6 @@ export function buildProfileEnrichment(
   notebookEntries?: Array<{ context: string; snippet: string; concepts: string[]; provenance_label?: string }>,
   ambientContext?: {
     recentDecisions?: Array<{ title: string; decision: string; provenance_label?: string }>;
-    journalInsights?: Array<{ trigger: string; insight: string; provenance_label?: string }>;
-    pendingNominations?: Array<{ urgency: string; brief: string }>;
   },
   agentState?: {
     lastSession?: { summary: string; date: string };
@@ -643,29 +641,14 @@ export function buildProfileEnrichment(
     }
   }
 
-  // Ambient context sections (recent decisions, journal insights, pending nominations)
+  // Ambient context: recent team decisions. Journal entries and nominations are
+  // not placed in a prompt since 9.0 (spec F6).
   if (ambientContext) {
     if (ambientContext.recentDecisions?.length) {
       parts.push('');
       parts.push('## Recent Team Decisions');
       for (const d of ambientContext.recentDecisions.slice(0, 5)) {
         parts.push(`- ${provenancePromptTag(d)}**${sanitizeForPrompt(d.title, { maxLength: 200 })}**: ${sanitizeForPrompt(d.decision, { maxLength: 150 })}`);
-      }
-    }
-
-    if (ambientContext.journalInsights?.length) {
-      parts.push('');
-      parts.push('## Transferable Insights');
-      for (const j of ambientContext.journalInsights.slice(0, 5)) {
-        parts.push(`- ${provenancePromptTag(j)}[${sanitizeForPrompt(j.trigger, { maxLength: 100 })}] ${sanitizeForPrompt(j.insight, { maxLength: 150 })}`);
-      }
-    }
-
-    if (ambientContext.pendingNominations?.length) {
-      parts.push('');
-      parts.push('## Pending Nominations');
-      for (const n of ambientContext.pendingNominations.slice(0, 10)) {
-        parts.push(`- [${sanitizeForPrompt(n.urgency, { maxLength: 50 })}] ${sanitizeForPrompt(n.brief, { maxLength: 200 })}`);
       }
     }
   }

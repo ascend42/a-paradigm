@@ -1,3 +1,4 @@
+// @keeps guards that forged ring or cache records cannot put text into the next session, and that the ring stays capped
 /**
  * #hook-monitor / #hook-health-warning / #doctor-hook-health (7.15.2).
  * - a hook killed by the host (SIGTERM, or SIGKILL leaving a start with no end)
@@ -72,6 +73,7 @@ function killStopHook(signal: NodeJS.Signals): Promise<void> {
 const lines = (): Array<Record<string, unknown>> => fs.readFileSync(ring, 'utf8').trim().split('\n').map((l) => JSON.parse(l));
 
 describe('hook self-monitoring', () => {
+  // @covers #hook-monitor:round-trip seen record
   it('records start + end with wall ms and outcome, and keeps the hook exit code', () => {
     const r = runHook('paradigm-precommit.sh', { tool_input: { command: 'ls' } });
     expect(r.code).toBe(0);
@@ -88,6 +90,8 @@ describe('hook self-monitoring', () => {
     expect(fs.existsSync(ring)).toBe(false);
   });
 
+  // @covers #hook-health-warning:round-trip seen output
+  // @covers #hook-monitor:killed-hook-told-next-session
   it('SIGTERM (a host timeout) is recorded as killed and surfaced once per session at SessionStart', async () => {
     await killStopHook('SIGTERM');
     const end = lines().find((l) => l.ev === 'end');

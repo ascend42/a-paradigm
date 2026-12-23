@@ -1,3 +1,4 @@
+// @covers #upkeep-command:entry behind cli:upkeep
 // #upkeep-command: the one place a proposal about a note is ruled on. No
 // terminal: nothing is written, not even the pass. At a terminal the answers
 // go through the validating writer. Notes are invented; HOME and
@@ -80,6 +81,7 @@ afterEach(() => {
 });
 
 describe('paradigm upkeep', () => {
+  // @covers $note-upkeep:no-terminal-no-ruling
   it('with no terminal it refuses and writes nothing: no ruling, no proposal, no reduced file, no note', async () => {
     const file = note('nb-noisy');
     await compile();
@@ -94,6 +96,20 @@ describe('paradigm upkeep', () => {
     expect([snapshot(root), snapshot(process.env.PARADIGM_LEARNING_HOME!), snapshot(os.homedir())]).toEqual(before);
     expect(openProposals(root)).toEqual([]);
     expect(fs.existsSync(file)).toBe(true);
+  });
+
+  // Checks #classroom-decay caller: `paradigm upkeep` at a terminal (9.0: the sweep runs only when a person starts it)
+  // @keeps with no terminal, and for --list and --json, the survival sweep does not run
+  it('runs the classroom survival sweep once at a terminal, and never without one or for --list', async () => {
+    const decay = await import('../../../../paradigm-mcp/src/utils/decay.js');
+    const sweep = vi.spyOn(decay, 'runSurvivalSweep');
+    await upkeepCommand({ root }, { isTerminal: () => false });
+    await upkeepCommand({ root, list: true });
+    await upkeepCommand({ root, json: true });
+    expect(sweep).not.toHaveBeenCalled();
+    await upkeepCommand({ root }, answers().io);
+    expect(sweep).toHaveBeenCalledTimes(1);
+    expect(sweep).toHaveBeenCalledWith(root);
   });
 
   it('--list and --json read the queue and write nothing; --json carries no agent text', async () => {
@@ -113,6 +129,7 @@ describe('paradigm upkeep', () => {
     expect(process.exitCode).toBeUndefined();
   });
 
+  // @covers #upkeep-command:round-trip seen file
   it('at a terminal: shows the note and the evidence; skip leaves the proposal; a new trigger is validated; the ruling is recorded', async () => {
     const file = note('nb-noisy', { context: 'When stock is reserved', snippet: 'Reserve inside the transaction.' });
     await compile();

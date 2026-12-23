@@ -115,6 +115,7 @@ afterEach(() => {
 });
 
 describe('compileNoteIndex', () => {
+  // @covers #note-index:round-trip seen file
   it('compiles a file-triggered and a symbol-triggered note into the machine home, with a pointer in the repository', async () => {
     note('builder', 'repo', 'nb-builder-alloc', { trigger: [{ file: 'src/orders/*.ts' }], context: 'When changing how stock is reserved', snippet: 'Reserve inside the order transaction.' });
     note('builder', 'repo', 'nb-builder-sym', { trigger: [{ symbol: '#orders' }] });
@@ -184,6 +185,7 @@ describe('what is never delivered', () => {
     expect(got('builder')).toEqual(['nb-live']);
   });
 
+  // @covers $note-delivery:type-off-the-roster
   it("another agent's note, and anything to a type that is not on the roster", async () => {
     note('tester', 'repo', 'nb-tester-only', trig);
     note('builder', 'repo', 'nb-builder-only', trig);
@@ -359,6 +361,7 @@ describe('the start delivery', () => {
   });
   const RELEASE = STATE({ changed: [{ path: 'package.json', status: 'modified', added: ['  "version": "9.0.0",'], removed: ['  "version": "8.5.0",'] }] });
 
+  // @covers $note-delivery:release-at-agent-start
   it('hands a roster agent its notes whose situation or medium is true of the working tree, with the receipt lines', async () => {
     expect(await compile()).toMatchObject({ startCandidates: 3, fileEntries: 1 });
     const start = buildStartNotes(root, startPayload('paradigm:builder'), { state: RELEASE, now: new Date('2026-12-23T10:00:00Z') })!;

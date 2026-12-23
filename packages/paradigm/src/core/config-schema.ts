@@ -112,7 +112,8 @@ const driftSchema = z.object({
   'auto-heal-threshold': z.number().optional(),
 }).passthrough();
 
-// Ambient nomination/debate pruning, read by paradigm-mcp utils/nomination-engine.ts.
+// Ambient nomination/debate pruning. 8.x keys: nominations and debates were removed in 9.0, so
+// nothing reads these. Still accepted so an 8.x config validates.
 const ambientSchema = z.object({
   'nomination-ttl-days': z.number().optional(),
   'debate-ttl-days': z.number().optional(),
@@ -208,7 +209,7 @@ const KNOWN_TOP_LEVEL_KEYS = new Set([
   'learning',
   // task sync (sync.provider, sync.github.repo): read by commands/task
   'sync',
-  // read by paradigm-mcp: drift (aspect-graph drift op), ambient (nomination-engine),
+  // read by paradigm-mcp: drift (aspect-graph drift op); ambient is read by nothing since 9.0;
   // mcp (tool-registry), rune (rune-promotion, which also writes it)
   'drift', 'ambient', 'mcp', 'rune',
   // read by core/budget-tracker.ts

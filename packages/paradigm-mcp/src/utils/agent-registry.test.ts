@@ -1,3 +1,4 @@
+// @keeps guards dispatch resolution: a roster agent with a profile and no agents.yaml entry must not be dropped silently (TD-2026-09-26-846)
 /**
  * Tests for agent-registry.ts — roster + .agent profiles are authoritative for
  * dispatch; agents.yaml is an optional overlay (TD-2026-09-26-846).

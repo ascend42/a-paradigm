@@ -350,7 +350,7 @@ ${yaml.dump(defaultConfig, { lineWidth: 80, noRefs: true })}
 # overrides:
 #   record-lore-for-significant:
 #     severity: block      # Upgrade to blocking
-#   agent-coverage-validated:
+#   gates-for-routes:
 #     enabled: false        # Disable this habit
 `;
 

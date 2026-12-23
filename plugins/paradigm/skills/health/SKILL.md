@@ -1,105 +1,75 @@
 ---
 name: health
-description: Agent learning health dashboard — Neverland metrics, nomination stats, threshold drift, notebook growth. Use when the user says "health", "agent health", "neverland", "learning metrics", "how are agents doing", or wants to check the learning system.
+description: Check that the agent machinery is working. Reads the doctor rows for briefs, receipts, the relay, the work map and note upkeep. Use when the user says "health", "agent health", "are receipts working", "how are agents doing", or wants to know if briefs and receipts are being delivered and read.
+allowed-tools: Bash, Read
 ---
 
-# Agent Learning Health Dashboard
+# Agent Machinery Health
 
-You are presenting a comprehensive view of how the agent learning system
-is performing — combining Neverland metrics, nomination stats, and notebook
-growth into one actionable dashboard.
+You are reporting whether the parts that hand agents what they need, and check what
+comes back, are working in this project. Report what the commands print. Do not
+compute scores of your own.
 
-## Step 1: Neverland Metrics
+## Step 1: Doctor
 
-```
-paradigm_ambient({op:'health'})
-```
-
-## Step 2: Nomination Stats Per Agent
-
-For each active agent from the Neverland response, get detailed stats:
-
-```
-paradigm_ambient({op:'learn', agent: "<agent-id>", dry_run: true })
+```bash
+paradigm doctor
 ```
 
-This returns stats without adjusting thresholds.
+Read these rows and show each as printed:
 
-## Step 3: Agent Roster Context
+| Row | Says |
+|---|---|
+| Paradigm version | whether the project is behind the installed CLI, and how many migrate steps are pending |
+| Claude Code hooks | whether the hooks are installed, and which entries are missing |
+| Hook timings | whether a hook is over its budget or was killed |
+| Work map | components by ownership, ways in, obligations by state, valid and invalid tags |
+| Medium judges | mediums the project's situations use that no roster agent can judge |
+| Receipt liveness | whether Paradigm agents are returning receipts that parse |
+| Relay | open blockers and flags from receipts |
+| Upkeep | proposals about notes waiting for a person |
+| Migration worklist | items left for a person or an agent |
 
-```
-paradigm_agent({op:'list', scope: "all" })
-```
+A row that says a thing has not been built or not been run means exactly that. Say
+"not run", not "fine".
 
-## Step 4: Present Dashboard
+## Step 2: What agents reported
 
-Combine all data into a single dashboard:
-
-```
-Agent Learning Health
-=====================
-
-Overall: {healthStatus}
-  Avg accept rate: {avgAcceptRate}% | Target: >70%
-  Avg threshold: {avgThreshold} | Range: 0.0–1.0
-  Total expertise: {totalExpertise} symbols
-  Total notebooks: {totalNotebooks} entries
-  Total transferable: {totalTransferable} patterns
-
-Per-Agent Breakdown
--------------------
-
-  architect {✓ active | ⏸ benched}
-    Accept: {rate}% ({accepted}/{total}) | Threshold: {threshold}
-    Expertise: {count} symbols | Notebooks: {count}
-    Direction: {↑ improving | → stable | ↓ declining}
-    {recommendation if any}
-
-  builder {✓ active | ⏸ benched}
-    Accept: {rate}% | Threshold: {threshold}
-    ...
-
-  security {✓ active | ⏸ benched}
-    Accept: {rate}% | Threshold: {threshold}
-    ...
-
-  (repeat for all agents)
-
-Neverland Progress
-------------------
-
-  cold-start [====                ] Sessions 1-3
-  accumulating   [========            ] Sessions 3-5
-  calibrating    [============        ] Sessions 5-8
-  mature         [====================] Sessions 8+
-
-  Current: {healthStatus} ← you are here
-
-  Target milestones:
-    □ Agents have divergent expertise scores (by session 5)
-    □ Maestro routes to right agent >80% (by session 10)
-    □ Agent acceptance rate >70% (by session 10)
-    □ Cross-project patterns appear in enrichment
+```bash
+paradigm relay
 ```
 
-## Step 5: Recommendations
+It prints what agents flagged in their receipts, collected by code and target, for
+the last 30 days (`--days <n>` changes the window). A `claim-failed` entry means an
+agent said an item was done and the check of that claim failed.
 
-Based on the health data:
+## Step 3: What waits for a person
 
-**If cold-start:**
-- "Run more sessions with orchestration (`paradigm_orchestrate_inline`) to generate events and nominations"
-- "Use `/paradigm:teach` to give agents initial domain knowledge"
+```bash
+paradigm upkeep --list
+```
 
-**If accumulating (accept rate <50%):**
-- "Agents are generating nominations but most are being dismissed"
-- "Check dismiss reasons — if briefs are too generic, the Teacher Model will fix this over time"
-- "Consider `/paradigm:teach` for agents with 0% accept rate"
+It lists proposals about notes: correct a trigger, revise a body, retire a note, turn
+a recurring flag into a task or a note. Only a person rules on them, at a terminal,
+with `paradigm upkeep`. Do not run that for them.
 
-**If calibrating (accept rate 50-70%):**
-- "Learning loop is working — thresholds are adjusting"
-- "Check which agents have notebook entries — those with notebooks should produce better nominations"
-- "Monitor for agents trending down — may need teaching or benching"
+## Step 4: Report
 
-**If mature (accept rate >70%):**
-- "The team is well-calibrated"
-- "Focus on cross-project transfer — patterns learned here should appear in other projects"
+```
+Agent machinery
+  Version:   <row>
+  Hooks:     <row>
+  Receipts:  <row>
+  Relay:     <n blockers, n flags, or none>
+  Work map:  <row>
+  Upkeep:    <n proposals waiting, or none>
+```
+
+Then one line per problem, with the command that addresses it:
+
+- project behind: `paradigm migrate --dry-run`
+- hooks missing: `paradigm hooks install` (or the plugin provides them)
+- map not built: `paradigm reindex`
+- a medium nobody can judge: `paradigm agent activate <id>` for an agent that can
+- proposals waiting: the person runs `paradigm upkeep`
+- for the full lists behind any count: `paradigm refactor quick`

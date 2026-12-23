@@ -1,3 +1,4 @@
+// @keeps guards the Warpline block scanner: markers count only as whole lines outside fenced code, two blocks are malformed, a kept block survives byte for byte
 /**
  * Warpline block in generated instruction files (T-2026-11-12-001).
  */

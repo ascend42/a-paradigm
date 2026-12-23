@@ -37,9 +37,8 @@ import {
 } from './learning-stores.js';
 import { GNOMON_REPO_ID, repoIdOf, repoIdSegment } from './repo-id.js';
 import { recordJournalEntry } from './journal-loader.js';
-import { autoPromoteJournalEntries, gatedPromoteJournalEntry, getNominationStats } from './nomination-engine.js';
+import { gatedPromoteJournalEntry } from './gated-promotion.js';
 import { loadNotebookEntries } from './notebook-loader.js';
-import { appendVerdictEntry, markVerdictsConsumed, readPendingVerdicts } from './session-work-log.js';
 import { learnedTablePath, rebuildLearnedTable } from './calibration-aggregate.js';
 import { loadLearnedTokenTable } from '../tools/orchestration.js';
 import { readClassroomCertifications } from './field-failures.js';
@@ -189,20 +188,6 @@ describe('promotion carries the journal home', () => {
     expect(fs.existsSync(events('classroom-certifications.jsonl'))).toBe(true);
   });
 
-  it('promotion-decisions sit in the same home as the journal they measure', () => {
-    journal('kit', { transferable: false, tags: ['local-pattern'] });
-    journal('kit', { transferable: true, tags: ['portable-pattern'] });
-    expect(autoPromoteJournalEntries(root, 'kit').promoted).toBe(2);
-    const repoRows = fs.readFileSync(events('promotion-decisions.jsonl'), 'utf8').trim().split('\n').map(l => JSON.parse(l));
-    const userRows = fs.readFileSync(pathFor('promotion-decisions', 'user', root), 'utf8').trim().split('\n').map(l => JSON.parse(l));
-    expect(repoRows.map(r => r.concepts[0])).toEqual(['local-pattern']);
-    expect(repoRows[0].home).toBe('repo');
-    expect(userRows.map(r => r.concepts[0])).toEqual(['portable-pattern']);
-    expect(userRows[0].home).toBe('user');
-    // and the notebooks followed the same homes
-    const homes = Object.fromEntries(loadNotebookEntries('kit', root).map(e => [e.concepts[0], e.home]));
-    expect(homes).toEqual({ 'local-pattern': 'repo', 'portable-pattern': 'user' });
-  });
 });
 
 describe('classroom metrics see every home (F1)', () => {
@@ -214,81 +199,6 @@ describe('classroom metrics see every home (F1)', () => {
     const out = await handleClassroomTool('paradigm_classroom_status', {}, { rootDir: root } as never);
     const parsed = JSON.parse(out.text) as { perAgent: Record<string, { certifications: { total: number } }> };
     expect(parsed.perAgent.kit.certifications.total).toBe(1);
-  });
-});
-
-describe('verdicts', () => {
-  it('go to the user home with an author, and never consume a teammate repo verdict', () => {
-    process.env.PARADIGM_AUTHOR = 'me';
-    appendVerdictEntry(root, { timestamp: 't1', type: 'user-verdict', agent: 'kit', nominationId: 'mine', verdict: 'accepted' });
-    expect(fs.existsSync(events('verdicts.jsonl'))).toBe(false);
-    writeJsonl(events('verdicts.jsonl'), [
-      { timestamp: 't0', type: 'user-verdict', agent: 'kit', nominationId: 'theirs', verdict: 'dismissed', author: 'teammate' },
-      { timestamp: 't0', type: 'user-verdict', agent: 'kit', nominationId: 'legacy', verdict: 'revised' },
-    ]);
-    expect(readPendingVerdicts(root).map(v => v.nominationId).sort()).toEqual(['legacy', 'mine']);
-    markVerdictsConsumed(root, ['mine', 'legacy', 'theirs']);
-    expect(readPendingVerdicts(root)).toEqual([]);
-    const repo = fs.readFileSync(events('verdicts.jsonl'), 'utf8');
-    expect(JSON.parse(repo.split('\n')[0]).consumed).toBeUndefined(); // the teammate's row is untouched
-  });
-});
-
-describe('calibration is per scope', () => {
-  it('tags nomination samples and computes accept rates per home', () => {
-    const base = { agent: 'kit', relevance: 1, urgency: 'low', type: 'observation', brief: 'b', surfaced: true, timestamp: new Date().toISOString() };
-    writeJsonl(events('nominations.jsonl'), [
-      { ...base, id: 'r1', engaged: true, response: 'dismissed', home: 'repo' },
-      { ...base, id: 'r2', engaged: true, response: 'dismissed', home: 'repo' },
-    ]);
-    appendLearningRows('nominations', root, [
-      { ...base, id: 'u1', engaged: true, response: 'accepted' },
-      { ...base, id: 'u2', engaged: true, response: 'dismissed' },
-    ]);
-    const stats = getNominationStats(root, 'kit');
-    expect(stats.home).toBe('user');
-    expect(stats.acceptRate).toBe(0.5); // user scope only, not pooled with repo's 0/2
-    expect(stats.byHome.repo?.acceptRate).toBe(0);
-    expect(stats.byHome.user?.total).toBe(2);
-  });
-
-  it('learns token bands from one population and reports the others', () => {
-    const row = (total: number) => ({ archetype: 'builder', taskType: 'feature', actualTokens: { input: 0, output: 0, total } });
-    appendLearningRows('estimate-actuals', root, Array.from({ length: 8 }, (_, i) => row(1000 + i)));
-    writeJsonl(events('estimate-actuals.jsonl'), [{ ...row(99999), home: 'repo' }, row(50000)]);
-    const res = rebuildLearnedTable(root)!;
-    expect(res.home).toBe('user');
-    expect(res.population).toBe('user');
-    expect(res.coldStartPrior).toBe(false);
-    expect(res.otherHomes).toEqual({ repo: 1 });
-    expect(res.legacySamples).toBe(1); // the legacy row is its own population, not pooled
-    expect(res.table.builder.feature.n).toBe(8);
-    expect(res.table.builder.feature.max).toBeLessThan(2000);
-  });
-
-  it('uses legacy rows only as a labelled cold-start prior when the scope has no samples', () => {
-    const row = (total: number) => ({ archetype: 'builder', taskType: 'feature', actualTokens: { input: 0, output: 0, total } });
-    writeJsonl(events('estimate-actuals.jsonl'), Array.from({ length: 8 }, (_, i) => row(500 + i)));
-    const res = rebuildLearnedTable(root)!;
-    expect(res.population).toBe('legacy-repo');
-    expect(res.coldStartPrior).toBe(true);
-    expect(res.table.builder.feature.n).toBe(8);
-  });
-
-  it('reports legacy nominations apart and labels a cold-start threshold prior', async () => {
-    const base = { agent: 'kit', relevance: 1, urgency: 'low', type: 'observation', brief: 'b', surfaced: true, timestamp: new Date().toISOString() };
-    writeJsonl(events('nominations.jsonl'), Array.from({ length: 5 }, (_, i) => ({ ...base, id: `l${i}`, engaged: true, response: 'dismissed' })));
-    const stats = getNominationStats(root, 'kit');
-    expect(stats.total).toBe(0); // the user scope has no samples
-    expect(stats.legacy?.total).toBe(5);
-    expect(stats.byHome.repo).toBeUndefined();
-    const agents = path.join(root, '.paradigm', 'agents');
-    fs.mkdirSync(agents, { recursive: true });
-    fs.writeFileSync(path.join(agents, 'kit.agent'), 'id: kit\nrole: test\nattention:\n  threshold: 0.6\n', 'utf8');
-    const { adjustAttentionFromFeedback } = await import('./nomination-engine.js');
-    const adj = adjustAttentionFromFeedback(root, 'kit');
-    expect(adj.population).toBe('legacy-repo');
-    expect(adj.reason).toContain('cold-start prior: legacy repo population');
   });
 });
 

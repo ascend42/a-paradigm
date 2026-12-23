@@ -7,6 +7,9 @@ import {
   extractCommandNames,
   extractToolNames,
   extractGateCalls,
+  extractImportedNames,
+  extractRouteCalls,
+  extractToolAliases,
   routesToWaysIn,
   hooksToWaysIn,
   scanWaysIn,
@@ -33,6 +36,93 @@ describe('extractCommandNames', () => {
   });
   it('reports the line', () => {
     expect(extractCommandNames("import 'commander';\n\nprogram.command('a')")).toEqual([{ name: 'a', line: 3 }]);
+  });
+});
+
+describe('a command with its parent and the file its action comes from', () => {
+  const text = [
+    "import { Command } from 'commander';",
+    "import { runList } from './commands/list.js';",
+    'import {',
+    '  runShow as show,',
+    "} from './commands/show.js';",
+    'const taskCmd = program',
+    "  .command('task')",
+    "  .description('x');",
+    'taskCmd',
+    "  .command('ls')",
+    '  .action(runList);',
+    "const rosterCmd = taskCmd.command('roster');",
+    "rosterCmd.command('init <name>').action(async () => {",
+    "  const { init } = await import('./commands/roster-init.js');",
+    '});',
+    "taskCmd.command('show').action(show);",
+    "program.command('solo [words...]');",
+    "other.command('loose').action(notImported);",
+  ].join('\n');
+
+  it('records a subcommand with its parent when it is added to a variable a command was assigned to', () => {
+    expect(extractCommandNames(text)).toEqual([
+      { name: 'task', line: 7 },
+      { name: 'ls', line: 10, parent: 'task', action: './commands/list.js' },
+      { name: 'roster', line: 12, parent: 'task' },
+      { name: 'init', line: 13, parent: 'task roster', action: './commands/roster-init.js' },
+      { name: 'show', line: 16, parent: 'task', action: './commands/show.js' },
+      // a word a command takes as an argument is not a subcommand; an unknown receiver gives no parent
+      { name: 'solo', line: 17 },
+      { name: 'loose', line: 18 },
+    ]);
+  });
+
+  it('does not take the import of the next command for this one', () => {
+    const two = "import 'commander';\nprogram.command('a');\nprogram.command('b').action(async () => {\n  await import('./b.js');\n});";
+    expect(extractCommandNames(two)).toEqual([{ name: 'a', line: 2 }, { name: 'b', line: 3, action: './b.js' }]);
+  });
+
+  it('reads imported names on one line and across a block', () => {
+    expect([...extractImportedNames(text)]).toEqual([
+      ['Command', 'commander'],
+      ['runList', './commands/list.js'],
+      ['show', './commands/show.js'],
+    ]);
+    expect([...extractImportedNames("import def, { a, type B, c as d } from 'x';\nconst y = await import('z');")]).toEqual([
+      ['def', 'x'], ['a', 'x'], ['B', 'x'], ['d', 'x'],
+    ]);
+  });
+});
+
+describe('extractRouteCalls and extractToolAliases', () => {
+  it('reads route registrations and mounts with a literal path', () => {
+    const text = [
+      "router.get('/', list);",
+      'router.post("/:id/close", close);',
+      "app.use('/api/tasks', createTasksRouter(dir));",
+      "app.use(express.json());",
+      "map.get(key);",
+      "// router.delete('/old', gone);",
+    ].join('\n');
+    expect(extractRouteCalls(text)).toEqual({
+      routes: [{ method: 'GET', path: '/', line: 1 }, { method: 'POST', path: '/:id/close', line: 2 }],
+      mounts: [{ prefix: '/api/tasks', name: 'createTasksRouter', line: 3 }],
+    });
+  });
+
+  it('reads a table from a per-operation tool name to the tool and op that took it over', () => {
+    const text = [
+      'export const MAP = {',
+      "  acme_note_add: { tool: 'acme_note', op: 'add' },",
+      "  'acme_find': { tool: \"acme_search\" },",
+      "  acme_fold: { tool: 'acme_status', args: { check: 'x' } },",
+      '  acme_gone: null,',
+      "  // acme_old: { tool: 'acme_note', op: 'old' },",
+      "  description: 'the tool: { tool: none }',",
+      '};',
+    ].join('\n');
+    expect(extractToolAliases(text)).toEqual([
+      { name: 'acme_note_add', tool: 'acme_note', op: 'add' },
+      { name: 'acme_find', tool: 'acme_search' },
+      { name: 'acme_fold', tool: 'acme_status' },
+    ]);
   });
 });
 
@@ -140,6 +230,80 @@ describe('scanWaysIn', () => {
     expect(scan.gateCalls).toEqual([{ gate: '^ghost-gate', file: 'src/server.ts', line: 2 }]);
     expect(scan.notScanned.join('\n')).toMatch(/ui, file and job ways in are never derived/);
     expect(scan.notScanned.join('\n')).toMatch(/1 source file in other languages not read/);
+  });
+
+  it('names the file that answers each way in: a route handler, an imported action, the source of a copied hook script', () => {
+    write('package.json', JSON.stringify({ name: 'acme' }));
+    write('portal.yaml', [
+      'routes:',
+      '  GET /api/health: [^open]',
+      '  GET /api/tasks: [^reader]',
+      '  POST /api/tasks/:id/close: [^writer]',
+      '  GET /api/twice: [^reader]',
+      '  GET /api/nowhere: [^reader]',
+      '',
+    ].join('\n'));
+    write('src/server.ts', [
+      "import express from 'express';",
+      "import { createTasksRouter } from './routes/tasks.js';",
+      "import { createTwiceRouter } from './routes/twice-a.js';",
+      "import { createTwiceRouter as other } from './routes/twice-b.js';",
+      "app.get('/api/health', ok);",
+      "app.use('/api/tasks', createTasksRouter());",
+      "app.use('/api/twice', createTwiceRouter());",
+      "app.use('/api/twice', other());",
+      '',
+    ].join('\n'));
+    write('src/routes/tasks.ts', "router.get('/', list);\nrouter.post('/:id/close', close);\n");
+    write('src/routes/twice-a.ts', "router.get('/', a);\n");
+    write('src/routes/twice-b.ts', "router.get('/', b);\n");
+    write('src/cli.ts', [
+      "import { Command } from 'commander';",
+      "const noteCmd = program.command('note');",
+      "noteCmd.command('add').action(async () => {",
+      "  const { add } = await import('./commands/note-add.js');",
+      '});',
+      "program.command('plain');",
+      '',
+    ].join('\n'));
+    write('src/commands/note-add.ts', 'export const add = 1;\n');
+    write('src/tools/notes.ts', "export const defs = [\n  {\n    name: 'acme_note_add',\n    inputSchema: {},\n  },\n  {\n    name: 'acme_plain',\n    inputSchema: {},\n  },\n];\n");
+    write('src/tools/map.ts', "export const MAP = {\n  acme_note_add: { tool: 'acme_note', op: 'add' },\n};\n");
+    write('plugin/hooks/hooks.json', JSON.stringify({ hooks: {
+      Stop: [{ hooks: [{ command: '${CLAUDE_PLUGIN_ROOT}/scripts/acme-stop.sh' }] }],
+      SessionStart: [{ hooks: [{ command: '${CLAUDE_PLUGIN_ROOT}/scripts/acme-start.sh' }] }],
+    } }));
+    write('plugin/scripts/acme-stop.sh', '#!/bin/sh\necho stop\n');
+    write('src/hooks/stop.sh', '#!/bin/sh\necho stop\n');
+    write('plugin/scripts/acme-start.sh', '#!/bin/sh\necho start\n');
+    write('src/hooks/start-a.sh', '#!/bin/sh\necho start\n');
+    write('src/hooks/start-b.sh', '#!/bin/sh\necho start\n');
+    const files = [
+      'package.json', 'portal.yaml', 'src/server.ts', 'src/routes/tasks.ts', 'src/routes/twice-a.ts', 'src/routes/twice-b.ts', 'src/cli.ts',
+      'src/commands/note-add.ts', 'src/tools/notes.ts', 'src/tools/map.ts', 'plugin/hooks/hooks.json', 'plugin/scripts/acme-stop.sh',
+      'src/hooks/stop.sh', 'plugin/scripts/acme-start.sh', 'src/hooks/start-a.sh', 'src/hooks/start-b.sh',
+    ];
+    const scan = scanWaysIn(root, files);
+    const found = scan.found.map((f) => `${f.id} @ ${f.file}${f.handler ? ` -> ${f.handler}` : ''}`).sort();
+    expect(found).toEqual([
+      'cli:note @ src/cli.ts',
+      'cli:note add @ src/cli.ts -> src/commands/note-add.ts',
+      'cli:plain @ src/cli.ts',
+      // two files with the same bytes: neither is named as the source
+      'hook:SessionStart @ plugin/scripts/acme-start.sh',
+      'hook:Stop @ plugin/scripts/acme-stop.sh -> src/hooks/stop.sh',
+      'http:GET /api/health @ portal.yaml -> src/server.ts',
+      'http:GET /api/nowhere @ portal.yaml',
+      'http:GET /api/tasks @ portal.yaml -> src/routes/tasks.ts',
+      // two routers under one mount path both register it: neither is named
+      'http:GET /api/twice @ portal.yaml',
+      'http:POST /api/tasks/:id/close @ portal.yaml -> src/routes/tasks.ts',
+      // the family form, never the per-operation name; a name no table maps stays as registered
+      'mcp:acme_note#add @ src/tools/notes.ts',
+      'mcp:acme_plain @ src/tools/notes.ts',
+    ]);
+    expect(scan.byKind).toEqual({ http: 5, cli: 3, mcp: 2, hook: 2 });
+    expect(scan.notScanned.join('\n')).toMatch(/with its parent only when/);
   });
 
   it('with nothing to find, every derived kind reads 0 and the not-scanned lines are still there', () => {

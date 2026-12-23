@@ -1,3 +1,4 @@
+// @keeps guards root resolution: an unexpanded ${workspaceFolder} or the home folder must never become the project root, and nothing is written there
 /**
  * resolveProjectRoot with a portable MCP config (no absolute cwd): Cursor names the root with
  * PARADIGM_PROJECT_DIR=${workspaceFolder}. A client that leaves the placeholder unexpanded must not make it a path.
@@ -177,6 +178,7 @@ describe('the home folder is never a project root', () => {
     }
   });
 
+  // @covers #SessionTracker:round-trip seen file
   it('control: in a real project the tracker does write its session files (in the project and the machine sessions folder)', async () => {
     const proj = path.join(fakeHome, 'code', 'app');
     fs.mkdirSync(path.join(proj, '.paradigm'), { recursive: true });

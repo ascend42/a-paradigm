@@ -63,6 +63,7 @@ function linearPlan() {
 }
 
 describe('emitTaskDag — epic + stage children', () => {
+  // @covers #OrchestrationTools:round-trip seen record
   it('creates one epic and one child per stage-agent', async () => {
     const { epicTaskId, agentTaskIds } = await emitTaskDag(root, 'orch-abc', 'Implement feature X', linearPlan());
 

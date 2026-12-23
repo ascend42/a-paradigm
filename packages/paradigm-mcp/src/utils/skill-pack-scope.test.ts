@@ -210,6 +210,7 @@ describe('projection refuses pack skills', () => {
 });
 
 describe('importPackSkill', () => {
+  // @covers #skill-loader:round-trip seen file
   it('copies to project scope as provisional with provenance.source pack (+ resources, no symlinks)', () => {
     writePack(['trace-debug']);
     const src = path.join(packRoot, 'skills', 'trace-debug');

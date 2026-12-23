@@ -23,8 +23,6 @@ interface NotebookEntry {
   context: string;
   snippet: string;
   provenance: { source: string; loreEntryId?: string; originProject?: string; createdBy?: string };
-  /** Legacy counter (8.x). Absent on entries written since 9.0: read as 0. */
-  appliedCount?: number;
   confidence: number;
   concepts: string[];
   tags: string[];
@@ -66,17 +64,16 @@ export async function notebookListCommand(options: NotebookListOptions = {}) {
 
   if (entries.length === 0) {
     console.log(chalk.yellow('  No notebook entries found.'));
-    console.log(chalk.gray('  Add entries via paradigm_notebook (op: add) or paradigm_notebook (op: promote).\n'));
+    console.log(chalk.gray('  Add entries via paradigm_notebook (op: add) or `paradigm notebook add`.\n'));
     tracker.success('No entries found');
     return;
   }
 
   for (const e of entries) {
     const concepts = e.concepts.join(', ') || chalk.gray('none');
-    const applied = (e.appliedCount ?? 0) > 0 ? chalk.green(`${e.appliedCount}x applied`) : chalk.gray('unused');
     console.log(`  ${chalk.white.bold(e.id)}`);
     console.log(`    ${chalk.gray(e.context.slice(0, 80))}`);
-    console.log(`    Concepts: ${concepts}  |  ${applied}  |  Confidence: ${(e.confidence * 100).toFixed(0)}%`);
+    console.log(`    Concepts: ${concepts}  |  ${e.provenance?.source ?? 'manual'}`);
     console.log('');
   }
 
@@ -119,8 +116,6 @@ export async function notebookShowCommand(id: string, options: NotebookShowOptio
   console.log(`  ${chalk.white.bold('Context:')} ${entry.context}`);
   console.log(`  ${chalk.white.bold('Concepts:')} ${entry.concepts.join(', ')}`);
   console.log(`  ${chalk.white.bold('Tags:')} ${entry.tags.join(', ') || '(none)'}`);
-  console.log(`  ${chalk.white.bold('Confidence:')} ${(entry.confidence * 100).toFixed(0)}%`);
-  console.log(`  ${chalk.white.bold('Applied:')} ${entry.appliedCount ?? 0} times`);
   console.log(`  ${chalk.white.bold('Provenance:')} ${entry.provenance.source}${entry.provenance.loreEntryId ? ` (${entry.provenance.loreEntryId})` : ''}`);
   console.log(`  ${chalk.white.bold('Created:')} ${entry.created}`);
   console.log(`  ${chalk.white.bold('Updated:')} ${entry.updated}`);
@@ -205,7 +200,8 @@ function loadEntries(rootDir: string, agentId?: string): NotebookEntry[] {
     } catch { /* skip */ }
   }
 
-  return entries.sort((a, b) => (b.appliedCount ?? 0) - (a.appliedCount ?? 0));
+  // By id: the same order on every run. Use is in the note-use log, not in the entry.
+  return entries.sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
 }
 
 function summarize(e: NotebookEntry) {
@@ -213,8 +209,6 @@ function summarize(e: NotebookEntry) {
     id: e.id,
     context: e.context.slice(0, 100),
     concepts: e.concepts,
-    appliedCount: e.appliedCount ?? 0,
-    confidence: e.confidence,
     provenance: e.provenance.source,
   };
 }

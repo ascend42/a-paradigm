@@ -1,5 +1,7 @@
 # Habits Specification
 
+Status: superseded by Paradigm 9.0 (`docs/specs/paradigm-9.md`, section H). 9.0 ships two seed habits from one list, removed habit graduation, and replaced the removed habits with briefs, receipts and the map between symbols and checks. This file describes the design before that and is kept as a record.
+
 The habits system enforces behavioral discipline during AI-assisted development sessions by evaluating compliance at defined trigger points.
 
 ---
@@ -27,7 +29,7 @@ Each habit definition specifies a `check.type` that determines how compliance is
 |---|---|---|
 | `commit-message-format` | Commit messages match required patterns | `messagePatterns?: string[]` — regex patterns (default: conventional commit + Symbols: trailer) |
 | `flow-coverage` | Multi-component changes have documented flows | `minSteps?: number` — minimum components to trigger (default: 3) |
-| `context-checked` | Session context/recovery tools were called | `contextTools?: string[]` — tool names (default: paradigm_session_health, paradigm_session_recover, paradigm_session_checkpoint) |
+| `context-checked` | Session context/recovery tools were called | `contextTools?: string[]` — tool names (default: paradigm_session (op health), paradigm_session (op recover), paradigm_session (op checkpoint)) |
 | `aspect-anchored` | Touched aspects have valid code anchors | `checkAnchors?: boolean` |
 
 ---

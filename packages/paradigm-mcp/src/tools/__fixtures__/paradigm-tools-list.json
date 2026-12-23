@@ -1466,7 +1466,7 @@
     },
     {
       "name": "paradigm_agent",
-      "description": "Agent roster, profiles, expertise, prompts. Ops: activate(id*), bench(id*), expertise(symbol*), get(id*), list, prompt(agent*,task*).",
+      "description": "Agent roster, profiles and prompts. Ops: activate(id*), bench(id*), expertise(symbol*), get(id*), list, prompt(agent*,task*).",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -1844,7 +1844,7 @@
     },
     {
       "name": "paradigm_notebook",
-      "description": "Agent notebooks. Ops: add(agentId*,context*,snippet*,concepts*), promote(agentId*,loreEntryId*), search(agentId*).",
+      "description": "Agent notebooks. Ops: add(agentId*,context*,snippet*,concepts*), search(agentId*).",
       "inputSchema": {
         "type": "object",
         "properties": {
@@ -1852,7 +1852,6 @@
             "type": "string",
             "enum": [
               "add",
-              "promote",
               "search"
             ]
           },
@@ -1895,9 +1894,6 @@
               "capture",
               "promote"
             ]
-          },
-          "loreEntryId": {
-            "type": "string"
           },
           "query": {
             "type": "string"
@@ -2079,39 +2075,16 @@
     },
     {
       "name": "paradigm_ambient",
-      "description": "Ambient learning: nominations, events, context, promotion. Ops: engage(nomination_id*,response*), events, health, learn(agent*), learn_postflight, nominations, promote(agent*), compose(agent*).",
+      "description": "Ambient: the event stream and composed agent context. Ops: events, compose(agent*).",
       "inputSchema": {
         "type": "object",
         "properties": {
           "op": {
             "type": "string",
             "enum": [
-              "engage",
               "events",
-              "health",
-              "learn",
-              "learn_postflight",
-              "nominations",
-              "promote",
               "compose"
             ]
-          },
-          "nomination_id": {
-            "type": "string"
-          },
-          "response": {
-            "type": "string",
-            "enum": [
-              "accepted",
-              "dismissed",
-              "deferred"
-            ]
-          },
-          "resolve_debate": {
-            "type": "string"
-          },
-          "reason": {
-            "type": "string"
           },
           "type": {
             "type": "string"
@@ -2131,43 +2104,13 @@
           "limit": {
             "type": "number"
           },
-          "dry_run": {
-            "type": "boolean"
-          },
-          "session_id": {
-            "type": "string"
-          },
-          "urgency": {
-            "type": "string",
-            "enum": [
-              "critical",
-              "high",
-              "medium",
-              "low"
-            ]
-          },
-          "pending_only": {
-            "type": "boolean"
-          },
-          "include_debates": {
-            "type": "boolean"
-          },
           "symbols": {
             "type": "array"
-          },
-          "include_nominations": {
-            "type": "boolean"
           },
           "include_decisions": {
             "type": "boolean"
           },
-          "include_journal": {
-            "type": "boolean"
-          },
           "max_decisions": {
-            "type": "number"
-          },
-          "max_journal": {
             "type": "number"
           }
         },
@@ -2176,8 +2119,9 @@
         ]
       },
       "annotations": {
-        "readOnlyHint": false,
-        "destructiveHint": false
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "openWorldHint": false
       }
     },
     {

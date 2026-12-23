@@ -1,0 +1,3 @@
+allow:
+  - name: paradigm frobnicate
+    file: docs/guides/allowed.md

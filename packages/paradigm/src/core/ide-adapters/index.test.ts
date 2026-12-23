@@ -25,6 +25,16 @@ describe('adapter registry', () => {
     expect(adapters.has('claude')).toBe(true);
     expect(adapters.has('agents')).toBe(true);
   });
+
+  // Moved from adapters.test.ts (9.0 prune batch): the one case of that file no other test caught.
+  // An adapter filed under one key and naming itself another would be synced under a name nothing looks up.
+  it('files every adapter under its own name, with a display name and an output path', () => {
+    for (const [key, adapter] of adapters) {
+      expect(adapter.name).toBe(key);
+      expect(adapter.displayName.length).toBeGreaterThan(0);
+      expect(adapter.outputPath.length).toBeGreaterThan(0);
+    }
+  });
 });
 
 describe('getAdapter', () => {

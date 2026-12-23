@@ -1,3 +1,4 @@
+// @keeps guards that a file name or commit id holding shell syntax, a leading dash or pathspec magic never runs a command or becomes an option
 /**
  * #safe-git / #aspect-graph — anchor paths and commit ids are repo content and
  * never reach a shell. A file named with `$(…)` and backticks, anchored in a

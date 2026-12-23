@@ -35,7 +35,7 @@ Both modes work side-by-side. The CLI will show you whichever packs it can find.
 ### 3.1 Open the Academy
 
 ```bash
-paradigm platform            # then pick "Academy" (keyboard: 6)
+paradigm serve               # then pick "Academy" (keyboard: 6)
 paradigm university serve    # prints "University moved to Platform → Academy" and opens it
 ```
 
@@ -419,7 +419,7 @@ The `loadPortalConfigLegacy` back-compat shim introduced in v5.37.12 is removed 
 ## 11. What's next
 
 - **Promotion pipelines** — notebook → project pack, decision cluster → path auto-draft, protocol → runbook. Reducing the authoring cost for content that already exists in other Paradigm surfaces.
-- **Compliance enforcement tooling** — `paradigm compliance audit`, retention workers, revocation workers, invalidation on `policy_hash` drift. Schema landed in v5.39/v6.0 so the tooling can be added without another breaking change.
+- **Compliance enforcement tooling** (planned, not built) — `paradigm compliance audit`, retention workers, revocation workers, invalidation on `policy_hash` drift. Schema landed in v5.39/v6.0 so the tooling can be added without another breaking change.
 - **Remote metrics opt-in** — the `metrics.remote_consent` config key is reserved for it. The config schema validates the key and nothing acts on it: no endpoint exists and Paradigm sends no metrics anywhere.
 - **Claude University** — a separate site, not a Paradigm tenant. The framework bits that make it feasible (pack discovery, timed quizzes, presentational credentials) have shipped.
 - **Authoring UI for non-developers** — web CRUD for quizzes/paths, "suggest edit" PR flow. Conditional on adoption data.

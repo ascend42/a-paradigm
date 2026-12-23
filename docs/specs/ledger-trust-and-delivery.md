@@ -484,6 +484,8 @@ Every target is met on a-gnomon; the p90 size by 164 characters. No precision fi
 - **Writers now record traps unprompted,** in the place they made the change. That was two imports from the file that needed it, and dependency traps travelled one.
 - **Not a ceiling and not a floor,** but two or three runs per cell: the direction is suggestive, nothing more.
 
+**Correction, 2026-12-23.** One reading drawn from these handoff runs is withdrawn: that a standing instruction (such as "call `paradigm_ripple` before each task") was present in every session and used in none, so sessions make no tool calls despite being told to. The runs do not show that. They ran in scratch paths that do not load a project's `CLAUDE.md`, so the instruction was absent from those sessions, not ignored by them. What the runs do support is the narrower finding above: the push arrived after the first write was composed. Paradigm 9.0 acts on that finding (the brief arrives on the first read) and does not rest on the withdrawn one. The 8.6 list below was folded into 9.0: `docs/specs/paradigm-9.md`.
+
 Founder rulings on it (2026-12-21): ship 8.5.0; dependency traps reach a second hop when the first leaves room, within the same caps (3 components, 2 traps each), and a trap is cut at 400 characters, not 300. With that, the U-nat case delivers Fable's own trap to task B's file.
 
 **For 8.6, in this order:** deliver the slice before the write is composed (on the first read of a source file that has traps), not after; decide whether descriptions, which sessions read by pull, belong in the push; a precision figure for the baseline; notebook delivery on the Agent-tool path; then the items in "Not in this version".

@@ -125,7 +125,7 @@ Sensei's role as curator is critical: reviewing entries, pruning low-value ones,
 
 ## MCP Tools for Notebooks
 
-- `paradigm_notebook` (op `add`) — Add a new entry. Requires `agentId`, `context`, `snippet`, `concepts`, and `scope` (global or project).
+- `paradigm_notebook` (op `add`) — Add a new entry. Takes `agentId`, `context`, `snippet`, `concepts`, an optional `trigger`, and `scope` (global or project).
 - `paradigm_notebook` (op `search`) — Search entries by query string across context, snippet, and concepts.
-- `paradigm_notebook_list` — List all entries for an agent, optionally filtered by concepts or tags.
-- `paradigm_notebook` (op `promote`) — Promote a lore entry into a notebook entry via `promoteFromLore()`.
+- From a terminal, `paradigm notebook list` lists entries and `paradigm notebook show <id>` prints one.
+- A note is handed to an agent only when it has a `trigger` (a file glob, a symbol, a medium or a work situation). Pass `trigger` to op `add`: the writer checks it against the repository and refuses one that matches nothing. The promote operation was removed in 9.0, and nothing is promoted automatically.

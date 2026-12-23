@@ -130,22 +130,25 @@ The `generic` roster is intentionally minimal: architect, builder, reviewer, tes
 Roster management is done through the CLI:
 
 ```bash
-# Interactive roster setup (suggests based on project type)
-paradigm agents roster
+# Write the default roster (six agents in 9.0) to .paradigm/roster.yaml
+paradigm agent roster init
 
-# Activate specific agents
-paradigm agents activate designer copywriter security devops dba
+# Add agents to this project's roster
+paradigm agent roster add designer security devops dba
 
-# Deactivate agents
-paradigm agents deactivate gamedev 3d audio streaming
+# Remove agents from this project's roster
+paradigm agent roster remove gamedev 3d audio streaming
 
-# List active agents for this project
-paradigm agents list              # Shows only active roster
-paradigm agents list --all        # Shows all global + active status
+# Bring a benched agent in, or take one out
+paradigm agent activate mobile
+paradigm agent bench mobile
 
-# Activate a pod (all agents in the pod)
-paradigm agents activate --pod ship-pod
+# List every profile, and this project's roster
+paradigm agent list
+paradigm agent roster
 ```
+
+In Paradigm 9.0 the default roster is the same six agents for every project type (builder, tester, reviewer, security, designer, architect). `paradigm agent roster init` prints other agents a project of that type may want, as a suggestion. Pods are not a CLI feature.
 
 Activate and deactivate modify the `roster.yaml` file — they never modify global `.agent` files. This is the key architectural decision: the roster is a project-level filter over global agents. Agents are not "installed" or "removed" per project; they are "active" or "inactive" based on whether they appear in the roster.
 

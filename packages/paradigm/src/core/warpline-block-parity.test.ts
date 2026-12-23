@@ -1,3 +1,4 @@
+// @keeps guards byte parity of the Warpline block across three packages, so paradigm sync and warpline init never rewrite each other's text
 /**
  * Cross-package parity (T-2026-11-12-001): Paradigm's copy of the Warpline
  * block must be byte-identical to what `warpline init` writes, so a later

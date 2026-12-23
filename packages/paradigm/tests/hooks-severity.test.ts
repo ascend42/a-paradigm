@@ -1,3 +1,4 @@
+// @keeps guards the hook's reading of the CLI's JSON whatever its whitespace, path lists with spaces, the atomic once-per-session claim, and file names shaped like options
 /**
  * `_check_severity` must honour `paradigm enforcement resolve --json` whatever
  * its whitespace. The CLI pretty-prints (`"id": "value"`); the hook used to
@@ -359,6 +360,7 @@ exit 0
     silent(team(root, edit(root, 'a.ts')));
   });
 
+  // @covers #team-invocation-gates:round-trip seen output
   it('unresolved main thread: slice plus reminder once, then silence; one funnel row, session only in the machine home', () => {
     const root = orchProject('none');
     const cli = sliceBin();
@@ -935,6 +937,7 @@ exit 0
     return fs.existsSync(f) ? fs.readFileSync(f, 'utf8').trim().split('\n') : [];
   };
 
+  // @covers #brief-index:round-trip seen output
   it('read channel: the first Read of a file with an entry delivers its brief once; a second Read, and a Read of a file with no entry, say nothing', () => {
     const root = orchProject('none'); // an unresolved gate: the team reminder is still never attached to a read
     const cli = sliceBin();
@@ -1714,6 +1717,7 @@ exec "${realGit}" "$@"
   });
 });
 
+// @covers #relay-notices:round-trip seen output
 describe('the relay: one SessionStart line, and queued lines on the coordinator\'s next command (#relay)', () => {
   const HOOKS = path.resolve(__dirname, '..', 'src', 'commands', 'hooks', 'scripts');
   function relayProject(): string {

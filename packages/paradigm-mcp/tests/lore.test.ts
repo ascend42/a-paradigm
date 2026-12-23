@@ -46,6 +46,7 @@ describe("paradigm_lore_record({type:'decision'}) — v6.0 hard rejection", () =
     tmpDir = undefined;
   });
 
+  // @covers #LoreTools:entry behind mcp:paradigm_lore#record
   it("returns a structured rejection envelope (no throw) when type:'decision' is supplied", async () => {
     tmpDir = mktemp();
     const ctx = makeCtx(tmpDir);

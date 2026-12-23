@@ -98,6 +98,7 @@ describe.each([
   ['claude-code-stop.sh', { stop_hook_active: false }],
   ['cursor-stop.sh', {}],
 ])('%s: the help line of a blocked Stop', (script, input) => {
+  // @covers #hook-help-pointer:round-trip seen output
   it('names `paradigm doctor`, not a troubleshooting guide the project does not have', () => {
     const r = runHook(script, input, false);
     expect(r.status).toBe(2);

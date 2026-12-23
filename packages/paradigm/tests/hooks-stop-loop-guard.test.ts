@@ -96,6 +96,7 @@ const marker = (root: string) => {
 };
 
 describe('Claude Code Stop hook loop guard', () => {
+  // @covers #stop-loop-guard:round-trip seen output
   it('(1) violation, no stop_hook_active → blocks and writes the marker', () => {
     const fx = fixture();
     fx.setReasons(['purpose missing for src/a']);
@@ -108,6 +109,7 @@ describe('Claude Code Stop hook loop guard', () => {
     expect(m![1]).toBe('1');
   });
 
+  // @covers #stop-loop-guard:unchanged-violation-ends-the-turn
   it('(2) active + same set → ends the turn, says unresolved, logs a funnel row', () => {
     const fx = fixture();
     fx.setReasons(['purpose missing for src/a']);

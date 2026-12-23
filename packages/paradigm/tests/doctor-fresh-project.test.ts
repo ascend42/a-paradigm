@@ -73,6 +73,9 @@ describe('a fresh `paradigm init` is current: it was never "never migrated" (fin
     if (base) fs.rmSync(base, { recursive: true, force: true });
   });
 
+  // @covers #internal-commands:entry via cli:init
+  // @covers #migrate-created:round-trip seen file
+  // @covers #migrate-created:fresh-init-is-current
   it('init wrote migrate.yaml: this CLI version, a `created` stamp, every versioned step marked not needed', () => {
     const state = yaml.load(fs.readFileSync(path.join(root, '.paradigm', 'migrate.yaml'), 'utf8')) as {
       cliVersion: string;
@@ -97,6 +100,8 @@ describe('a fresh `paradigm init` is current: it was never "never migrated" (fin
     expect(Object.keys(state.templates ?? {}).length).toBeGreaterThan(0);
   });
 
+  // @covers #doctor-handler:entry via cli:doctor
+  // @covers #migrate-created:fresh-init-is-current
   it('doctor: the Paradigm version row is ok, with 0 steps pending and no "never"', () => {
     const out = run(['doctor']);
     const text = `${out.stdout}\n${out.stderr}`;
@@ -115,6 +120,7 @@ describe('a fresh `paradigm init` is current: it was never "never migrated" (fin
     expect(fs.existsSync(path.join(root, '.claude', 'hooks'))).toBe(false);
   }, 60_000);
 
+  // @covers #migrate-created:fresh-init-is-current
   it('SessionStart prints no migrate line', () => {
     expect(fs.readFileSync(path.join(root, '.paradigm', '.migrate-status'), 'utf8').split('\n')[0]).toMatch(new RegExp(`^${CLI_VERSION.replace(/[.+]/g, '\\$&')} 0 ${CLI_VERSION.replace(/[.+]/g, '\\$&')} `));
     const r = sessionStart(root, 'fresh-1');

@@ -44,6 +44,8 @@ function entry(agent: string, id: string, extra: Record<string, unknown>): strin
 const guard = (file: string) => learningGuardViolations([{ path: path.relative(root, file).split(path.sep).join('/'), content: fs.readFileSync(file, 'utf8') }]);
 
 describe('paradigm teach --home', () => {
+  // @covers #teach-command:entry behind cli:teach
+  // @covers #teach-command:round-trip seen file
   it('--home repo confirms inferred human-taught entries; the guard then passes; idempotent', () => {
     const a = entry('security', 'nb-a', { home_source: 'inferred' });
     entry('security', 'nb-b', { home_source: 'explicit' });

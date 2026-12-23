@@ -18,15 +18,5 @@
     "severity": "warn",
     "check": { "type": "gates-declared", "params": { "requireRoutes": true } },
     "enabled": true
-  },
-  {
-    "id": "agent-coverage-validated",
-    "name": "Validate Agent Involvement",
-    "description": "After completing work, verify that agents with relevant expertise were consulted. Check nominations that were surfaced but not acted on.",
-    "category": "collaboration",
-    "trigger": "postflight",
-    "severity": "advisory",
-    "check": { "type": "tool-called", "params": { "tools": ["paradigm_ambient_nominations", "paradigm_agent_list"] } },
-    "enabled": true
   }
 ]

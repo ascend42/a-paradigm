@@ -1,3 +1,4 @@
+// @covers #reindex-command:entry behind cli:reindex
 /**
  * `paradigm reindex` rebuilds the symbol index from the command line with the
  * same implementation as the MCP tool `paradigm_reindex`, and doctor names it
@@ -45,6 +46,7 @@ function capture(): { stdout: () => string; stderr: () => string } {
 }
 
 describe('paradigm reindex', () => {
+  // @covers #IndexCommand:round-trip seen file
   it('writes .paradigm/scan-index.json containing the declared component', async () => {
     const root = project();
     const io = capture();

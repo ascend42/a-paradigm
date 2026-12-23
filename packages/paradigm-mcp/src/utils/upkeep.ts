@@ -15,7 +15,8 @@
  *   trigger-correction  a note went quiet: its trigger fires where it does not apply
  *   body-revision       a run whose checked claims failed applied exactly one
  *                       note (one is attributable; more is confounded and
- *                       proposes nothing)
+ *                       proposes nothing); or a human-confirmed probe broke
+ *                       the note in a class term (proposeProbeRevision)
  *   retirement          a note quiet for 60 days, or a second note of the same
  *                       agent with the same context line
  *   new-note            a flag key (code, target) raised 3 or more times
@@ -234,6 +235,46 @@ export function proposeUpkeep(rootDir: string, stats: NoteStats, env: ProposeEnv
     }
   }
   return fresh;
+}
+
+/**
+ * A human-confirmed probe broke a note (#probe-runs). The break does not
+ * rewrite the note: it becomes one `body-revision` proposal, and a person
+ * revises, retires or keeps the note with `paradigm upkeep` (spec F4). Carries
+ * ids only: the scenario and the failure row, never the scenario's or the
+ * reason's text, so a user-home note's prose does not travel. Not proposed
+ * twice while one is open for the note. Returns the row it appended, or null.
+ */
+export function proposeProbeRevision(
+  rootDir: string,
+  input: { agent: string; note: string; noteHome?: 'repo' | 'user'; scenarioId: string; failureId: string; at?: string },
+  opts: UpkeepOptions = {},
+): UpkeepProposal | null {
+  const root = path.resolve(rootDir);
+  const key = `body-revision|${input.note}`;
+  const queue = readQueue(root, opts);
+  const ruled = new Set(queue.filter((r): r is UpkeepRuling => r.type === 'ruling').map((r) => r.proposal));
+  if (queue.some((r) => r.type === 'proposal' && r.key === key && !ruled.has(r.id))) return null;
+  const created = (opts.now ?? new Date()).toISOString();
+  const proposal: UpkeepProposal = {
+    type: 'proposal',
+    id: idOf(key, created),
+    key,
+    kind: 'body-revision',
+    created,
+    evidence_at: input.at ?? created,
+    agent: input.agent,
+    note: input.note,
+    ...(input.noteHome ? { note_home: input.noteHome } : {}),
+    evidence: { probe_break: true, scenario: input.scenarioId, failure: input.failureId },
+  };
+  try {
+    appendLearningRows('upkeep-queue', root, [proposal], opts);
+  } catch {
+    return null;
+  }
+  refreshUpkeepStatus(root, opts);
+  return proposal;
 }
 
 /** Where the SessionStart hook reads the open count from: a session file, gitignored and swept after 7 days. One line of digits. */

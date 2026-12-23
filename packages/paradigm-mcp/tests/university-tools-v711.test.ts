@@ -66,6 +66,8 @@ describe('university MCP surface (v7.11)', () => {
     expect(JSON.parse(r.text)).toEqual({ error: MOVED_TO_CLI_ERROR });
   });
 
+  // @covers #UniversityTools:entry behind mcp:paradigm_university#search
+  // @covers #UniversityTools:round-trip seen output
   it('search with id returns the full entry body (absorbs get)', async () => {
     const root = mktemp();
     writePack(root, { note: true });
@@ -77,6 +79,7 @@ describe('university MCP surface (v7.11)', () => {
     expect(missing.error).toContain('not found');
   });
 
+  // @covers #UniversityTools:entry behind mcp:paradigm_university#pack_list
   it('pack_list surfaces pack skills with trust external', async () => {
     const root = mktemp();
     writePack(root, { skill: true });

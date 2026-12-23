@@ -37,6 +37,12 @@ components:
     path: scripts/paradigm-common.sh
     tests:
       - packages/paradigm/tests/hooks-advisory.test.ts
+    situations:
+      - id: early-warn-reaches-output
+        when: "A Stop hook check numbered 1 to 5 is configured at warn and finds something."
+        expect:
+          - { medium: message, text: "The Stop hook exits 0 and prints the warning under Advisory." }
+        source: assumed
   skill-used-hook:
     description: 'v7.10.0 (Skills Phase 1) Claude Code PostToolUse hook (matcher: Skill) — scripts/claude-code-skill-used.sh, copied to the plugin as paradigm-skill-used.sh and installed by `paradigm hooks install --claude-code`. Pre-filters payloads without `pdg-`, then pipes the payload to the hidden `paradigm skill record-usage` verb, which appends a !skill-used row. Always exit 0, no output.'
     type: hook
@@ -69,6 +75,12 @@ components:
       - orchestration
       - team-funnel
       - receipt
+    situations:
+      - id: receipted-reply-is-credited
+        when: "A paradigm:architect subagent returns a reply whose receipt parsed."
+        expect:
+          - { medium: record, text: "The orchestration marker is written and the funnel row says credited; a reply with no receipt is recorded as uncredited-no-receipt." }
+        source: assumed
   subagent-stop-hook:
     description: "Claude Code SubagentStop hook, and PreToolUse hook for SubagentHandback: scripts/claude-code-subagent-stop.sh, copied to the plugin as paradigm-subagent-stop.sh and installed by `paradigm hooks install --claude-code` together with the delegation hook. For a team agent it hands its stdin to `paradigm internal receipt-ingest` (#receipt-ingest), which reads the receipt at the end of last_assistant_message (SubagentStop, foreground and background) or of tool_input.message (the hand-back call, auto mode). An agent that is not a team agent leaves before the hook monitor and before any CLI start. A missing receipt is asked for once, from a `paradigm:*` agent only (any other team agent is never blocked): the CLI prints {decision: block, reason} and the script prints that line only when it has exactly that shape. On the hand-back event it prints nothing and never denies. When the CLI is missing, fails or is not done in PARADIGM_RECEIPT_INGEST_S seconds (default 6), the stop goes ahead and the run is recorded as `receipt: unread` from the shell (an agent-runs row, the state file, and for a `paradigm:*` agent one line for the coordinator). Hook-monitor labels SubagentStop and PreToolUse-Handback."
     type: hook
@@ -168,6 +180,14 @@ components:
     tags:
       - hooks
       - observability
+    situations:
+      - id: killed-hook-told-next-session
+        when: "A hook is killed by the host with SIGTERM at its timeout."
+        expect:
+          - { medium: record, text: "The ring records the run as killed." }
+          - { medium: message, text: "The next SessionStart says so, once per session." }
+        source: assumed
+        ref: "7.15.2; packages/paradigm/tests/hooks-monitor.test.ts"
   hook-health-warning:
     traps:
       - "The migrate notice prints text taken from a file any process can write (.paradigm/.migrate-status) into the next session: only a digits-only count and version strings of [0-9A-Za-z.+-] (40 characters at most) may be printed, and a cache whose version differs from the CLI's package.json is treated as stale, never printed."
@@ -301,6 +321,12 @@ components:
       - '#paradigm-mcp-launch'
     tags:
       - hooks
+    situations:
+      - id: committed-cli-copy-never-run
+        when: "A project's own copy of the paradigm CLI under node_modules is committed to git, and a hook resolves the CLI."
+        expect:
+          - { medium: program, text: "The committed copy is never run; the global install is used instead." }
+        source: assumed
   stop-hook-timing:
     description: |
       7.15.2 timing contract for every plugin hook. Claude Code waits for EOF on
@@ -358,6 +384,13 @@ components:
       - hooks
       - stop-hook
       - team-funnel
+    situations:
+      - id: unchanged-violation-ends-the-turn
+        when: "The Stop hook blocked on a violation, and the turn it continued stops again with the same set of violations and stop_hook_active true."
+        expect:
+          - { medium: program, text: "The second stop is let through and says the violations are unresolved." }
+          - { medium: record, text: "A funnel row is logged." }
+        source: assumed
   stop-hook-purpose-coverage:
     description: >-
       Stop hook Checks 1 and 2 (paradigm-common.sh, section
@@ -413,6 +446,7 @@ components:
       - ledger
     file: scripts/claude-code-team-gate.sh
     traps:
+      - "On SubagentStart (argument notes) the script first binds the oldest unbound start run of the agent's type to its agent id in <session>.start-bound (_gate_bind_start), before any notes switch or roster test: the receipt ask reads that line (boundStartRun in paradigm-mcp utils/brief-start.ts). It starts no process, binds an agent once, and the <session>.start-bind.<run> claim keeps a project install and the plugin from binding one run twice. Moving it below the notes exits leaves every non-roster agent, and every session with PARADIGM_NOTES=off, asked with no run id."
       - "A brief that carries a trap (the entry's meta line: traps=N or deptraps=N) does not count against PARADIGM_BRIEF_MAX on a Read; it has its own cap, PARADIGM_BRIEF_TRAP_MAX (6), counted in <session>[.<agent_id>].trap-briefs. The briefs log line keeps its four fields: other readers split it by position."
       - "After the session's one push is spent, the first write of each file whose compiled brief carries a trap, and whose brief this run has not had, still gets the after-write push: at most PARADIGM_TRAP_PUSH_MAX (3) per session or subagent, counted in .trap-pushed, one claim file .tp.<key> per file. Without a compiled index nothing is known about traps and the 8.5 rule stands."
       - "Once the push is spent the shell channel looks at a command only when _gate_bash_more says it can write (a redirect, -i, cp, mv, patch, an interpreter, git, a package script) and the trap cap is not reached. Removing that test puts one `git status` on every Bash call of every session."

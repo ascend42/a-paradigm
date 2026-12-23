@@ -1,3 +1,4 @@
+// @covers #NavigateTools:round-trip seen output
 /**
  * paradigm_navigate, intent "find", with a FILE as the target
  * (Paradigm 9.0 phase 1 closing measurement, finding J).
@@ -63,6 +64,8 @@ async function find(target: string, extra: Record<string, unknown> = {}): Promis
 }
 
 describe('paradigm_navigate find, with a path', () => {
+  // @covers #NavigateTools:entry behind mcp:paradigm_navigate
+  // @covers #NavigateTools:find-with-a-file-path
   it('the measured call: a file a component names with `path:` is found, with its owner and its .purpose', async () => {
     const r = await find('src/inventory/stock.ts');
     expect(r.paths).toEqual(['src/inventory/stock.ts']); // was []
@@ -107,6 +110,7 @@ describe('paradigm_navigate find, with a path', () => {
     expect(r.skip).toBeUndefined();
   });
 
+  // @covers #NavigateTools:find-with-a-file-path
   it('a path that is not there, or outside the project, is not invented: the symbol search answers as before', async () => {
     const gone = await find('src/inventory/missing.ts');
     expect(gone.paths).toEqual([]);

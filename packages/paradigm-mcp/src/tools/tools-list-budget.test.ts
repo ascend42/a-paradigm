@@ -1,3 +1,4 @@
+// @keeps guards the tools/list budget (at most 40 tools, under 8,000 tokens) and that every legacy name maps to a family op
 /**
  * 7.13 MCP surface cut — tools/list budget + family/alias dispatch contract.
  */
@@ -108,6 +109,7 @@ describe('tools/list budget (7.13)', () => {
 });
 
 describe('T-2026-11-06-002: concise paradigm_status names a detected, unlisted family', () => {
+  // @covers #CoreTools:entry via mcp:paradigm_status
   it('habits detected → the concise status carries the activate hint; not detected → no habits hint', async () => {
     const on = fs.mkdtempSync(path.join(os.tmpdir(), 'hint-on-'));
     const off = fs.mkdtempSync(path.join(os.tmpdir(), 'hint-off-'));
@@ -207,6 +209,8 @@ describe('family + alias dispatch', () => {
     }
   });
 
+  // @covers #LoreTools:entry via mcp:paradigm_lore#search
+  // @covers #LoreTools:entry via mcp:paradigm_lore#record
   it('lore record/search through the family: toolsCalled gets the per-op handler name', async () => {
     const rec = { title: 'alpha', summary: 'summary alpha', type: 'agent-session', symbols_touched: ['#src'] };
     const a = await h.call('paradigm_lore', { op: 'record', ...rec });
@@ -218,6 +222,8 @@ describe('family + alias dispatch', () => {
     expect(lastTool()).toBe('paradigm_lore_search');
   });
 
+  // @covers #task-loader:entry via mcp:paradigm_task#create
+  // @covers #PurposePortalTools:entry via mcp:paradigm_purpose#add_component
   it('purpose add_component and task create through the family', async () => {
     const a = await h.call('paradigm_purpose', { op: 'add_component', purposeFile: 'src/.purpose', id: 'alpha', description: 'd' });
     expect(a.isError).toBeFalsy();
@@ -244,6 +250,7 @@ describe('family + alias dispatch', () => {
     expect(lastTool()).toBe('paradigm_workspace_reindex');
   });
 
+  // @covers #CoreTools:entry via mcp:paradigm_tool_activate
   it('tool_activate lists an on-demand family and emits list_changed', async () => {
     const before = (await h.list()).map(t => t.name);
     expect(before).not.toContain('paradigm_sentinel');

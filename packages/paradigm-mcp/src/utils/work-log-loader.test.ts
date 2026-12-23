@@ -35,6 +35,8 @@ describe('workLogDateFromId', () => {
 
 
 describe("loadWorkLogEntry for a hyphenated agent", () => {
+  // @covers #work-log-loader:round-trip seen file
+  // @covers #work-log-loader:hyphenated-agent-id
   it("reads the entry from its own date folder, not from the scan of every folder", () => {
     const root = fs.mkdtempSync(path.join(os.tmpdir(), "work-log-"));
     try {

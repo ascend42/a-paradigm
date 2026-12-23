@@ -41,12 +41,15 @@ function project(): string {
 const OUTPUTS = ['CLAUDE.md', '.cursor/rules', '.github/copilot-instructions.md', '.windsurfrules', 'AGENTS.md'];
 
 describe('bare paradigm sync targets', () => {
+  // @covers $ide-sync-flow:steps
+  // @covers $ide-sync-flow:bare-sync-regenerates-present-targets
   it('writes every target shift writes in a project with none of them', async () => {
     const root = project();
     await syncCommand(undefined, { mcp: false, quiet: true });
     for (const rel of OUTPUTS) expect(fs.existsSync(path.join(root, rel)), rel).toBe(true);
   });
 
+  // @covers $ide-sync-flow:bare-sync-regenerates-present-targets
   it('regenerates only the targets already present', async () => {
     const root = project();
     fs.writeFileSync(path.join(root, 'CLAUDE.md'), '# Mine\n');

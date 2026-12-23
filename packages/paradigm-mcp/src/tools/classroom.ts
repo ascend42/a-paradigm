@@ -11,7 +11,8 @@
  *   paradigm_scenario_run     — record one scenario run; a human-confirmed cross-lens
  *                               run of a pending notebook cert writes exercise evidence
  *   paradigm_classroom_status — read-only per-agent: field-failures + certs + repeat-rate
- *   paradigm_classroom_promote — gated single-entry promotion (certifiedBy: peer|quorum)
+ *   paradigm_classroom_promote — gated single-entry promotion (certifiedBy: peer|quorum),
+ *                               written through the validating note writer (#gated-promotion)
  *
  * Handlers are THIN: they delegate to syllabus-loader / scenario-loader / the
  * wave-1 field-failures ledger. paradigm_classroom_status is the same rollup the
@@ -36,7 +37,8 @@ import {
 } from '../utils/scenario-loader.js';
 import { readHomedExerciseEvents, readFieldFailures } from '../utils/field-failures.js';
 import { recordProbeRun, readReprobeMode } from '../utils/probe-runs.js';
-import { gatedPromoteJournalEntry } from '../utils/nomination-engine.js';
+import { gatedPromoteJournalEntry } from '../utils/gated-promotion.js';
+import { listProjectFiles } from '../utils/project-files.js';
 // The repeat-failure-rate rollup is the ONE canonical formula in premise-core
 // (TD-2026-06-19-007) — shared with `paradigm doctor` so the metric never
 // drifts between the MCP tool and the CLI. The cert WRITER stays in
@@ -192,7 +194,7 @@ export function getClassroomToolsList() {
     {
       name: 'paradigm_classroom_promote',
       description:
-        'Gated promotion of a SINGLE journal entry to the notebook (TD-2026-06-25-044, the "two-loops" resolution). This is the gated `/class` sign-off path: a human ruling IS the gate, so there is NO confidence-0.8 threshold. The ruling must be on record: the person runs `paradigm classroom rule <agent> <journalId>` at a terminal first; without that row this refuses and writes nothing (`refinedForm` needs a ruling given with --allow-refined). Writes a `pending` certification stamped certifiedBy: peer|quorum (NOT the legacy `gate`). Checks the journal entry\'s optional `evidence` against the ledgers and returns `evidenceStrength` plus a `warnings` list when it is none or confounded-only (advisory: never refuses). ~100 tokens.',
+        'Gated promotion of a SINGLE journal entry to the notebook: the only way a journal entry becomes an earned note. A human ruling is the gate and must be on record: the person runs `paradigm classroom rule <agent> <journalId>` at a terminal first; without that row this refuses and writes nothing (`refinedForm` needs a ruling given with --allow-refined). The note is written by the validating note writer. Give `trigger` to have the note handed to the agent; every item is checked against this repository and one that matches nothing refuses the promotion. Without a trigger the note is written but not delivered (search only) until a trigger is added through `paradigm upkeep` or by editing the entry; the result says so. Writes a `pending` certification stamped certifiedBy: peer|quorum. Checks the journal entry\'s optional `evidence` against the ledgers and returns `evidenceStrength` plus a `warnings` list when it is confounded-only or contradicted (advisory: never refuses). ~100 tokens.',
       inputSchema: {
         type: 'object',
         properties: {
@@ -215,6 +217,11 @@ export function getClassroomToolsList() {
           homeConfirmed: {
             type: 'boolean',
             description: "The human saw the candidate's home at sign-off and kept it: records home_source explicit.",
+          },
+          trigger: {
+            type: 'array',
+            items: { type: 'string' },
+            description: 'When to hand the promoted note over, any of: "file:<glob from the repo root>", "symbol:<#component or $flow>", "medium:<program|record|file|rendered|message|document|access>", "situation:<release|dependency-change|schema-change|new-way-in|test-prune|migration, or a recorded case $flow/case-id>". With a trigger the context line must be 120 characters or less. Omit: the note is written untriggered and is not delivered.',
           },
         },
         required: ['agent', 'journalId'],
@@ -478,6 +485,11 @@ export async function handleClassroomTool(
           refinedForm: args.refinedForm as string | undefined,
           home: args.home === 'repo' || args.home === 'user' ? args.home : undefined,
           homeConfirmed: args.homeConfirmed === true,
+          // The validating writer (#note-triggers) checks each trigger item against
+          // this repository; the project's files are listed only when one is given.
+          ...(args.trigger !== undefined
+            ? { trigger: args.trigger, env: { files: listProjectFiles(ctx.rootDir).files, index: ctx.index } }
+            : { env: { files: [], index: ctx.index } }),
         },
       );
       return { handled: true, text: JSON.stringify(result, null, 2) };

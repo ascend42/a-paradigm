@@ -42,7 +42,7 @@ import {
 } from './lesson-evidence.js';
 import { appendExerciseEvents, appendFieldFailure, makeFailureId, type FieldFailureRow } from './field-failures.js';
 import { recordJournalEntry } from './journal-loader.js';
-import { autoPromoteJournalEntries, gatedPromoteJournalEntry } from './nomination-engine.js';
+import { gatedPromoteJournalEntry } from './gated-promotion.js';
 import { loadNotebookEntries } from './notebook-loader.js';
 import type { LessonEvidence } from '../types/notebooks.js';
 import { recordHumanRuling } from './human-ruling.js';
@@ -346,26 +346,5 @@ describe('gated promotion: evidence warns on the wrong direction, notes on absen
     // F6: the author's verdict (no-effect) is not copied; the unresolved row is dropped.
     expect(nb?.evidence).toEqual([{ ref: 'sc-run-9', kind: 'probe-run', verdict: 'helped' }]);
     expect(nb?.snippet).toBe('use requireAuth()'); // the human's refine path is unchanged
-  });
-});
-
-describe('auto promotion stores derived evidence too (F6)', () => {
-  it('never copies the author verdict onto the notebook entry', () => {
-    appendFieldFailure(root, failure('orch-auto', ['nb-kit-auto-evidence']));
-    const ref = makeFailureId('orch-auto', 'nb-kit-auto-evidence');
-    recordJournalEntry('kit', {
-      trigger: 'pattern_discovered',
-      insight: 'auto-promoted lesson',
-      confidence_after: 0.95,
-      project: 'lesson-proj',
-      transferable: false,
-      tags: ['auto-evidence'],
-      evidence: [{ ref, kind: 'field-failure', verdict: 'helped' }, { ref: 'nope', kind: 'probe-run', verdict: 'helped' }],
-    });
-    const res = autoPromoteJournalEntries(root, 'kit');
-    const promoted = res.entries.find(e => e.notebookId.includes('auto-evidence'));
-    expect(promoted).toBeTruthy();
-    const nb = loadNotebookEntries('kit', root).find(e => e.id === promoted?.notebookId);
-    expect(nb?.evidence).toEqual([{ ref, kind: 'field-failure', verdict: 'hurt' }]);
   });
 });

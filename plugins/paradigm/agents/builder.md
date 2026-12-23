@@ -2,6 +2,7 @@
 name: builder
 description: "Implementation and coding agent. Use for writing code, creating files and making changes from a specification or a task description. Follows existing patterns and updates the covering .purpose file when behaviour changes."
 tools: Read, Grep, Glob, Edit, Write, Bash, mcp__paradigm__paradigm_status, mcp__plugin_paradigm_paradigm__paradigm_status, mcp__paradigm__paradigm_search, mcp__plugin_paradigm_paradigm__paradigm_search, mcp__paradigm__paradigm_related, mcp__plugin_paradigm_paradigm__paradigm_related, mcp__paradigm__paradigm_ripple, mcp__plugin_paradigm_paradigm__paradigm_ripple, mcp__paradigm__paradigm_navigate, mcp__plugin_paradigm_paradigm__paradigm_navigate, mcp__paradigm__paradigm_gates_for_route, mcp__plugin_paradigm_paradigm__paradigm_gates_for_route, mcp__paradigm__paradigm_retrieve, mcp__plugin_paradigm_paradigm__paradigm_retrieve, mcp__paradigm__paradigm_purpose, mcp__plugin_paradigm_paradigm__paradigm_purpose, mcp__paradigm__paradigm_reindex, mcp__plugin_paradigm_paradigm__paradigm_reindex
+model: haiku
 maxTurns: 200
 ---
 

@@ -134,6 +134,7 @@ describe.skipIf(process.platform === 'win32')('notes on the first Read of a file
   });
 
   it.each(SHELLS)('%s: a roster subagent gets the brief and then its notes in one hook object, exactly as the compiler renders them, once', async (sh) => {
+    // @covers $note-delivery:home-note-on-first-read
     const p = await project((root) => {
       note(root, 'builder', 'repo', 'nb-builder-reserve', { ...T('src/orders/allocation.ts'), context: 'When changing how stock is reserved', snippet: 'Reserve inside the order transaction; a "second" reserve\\release pair leaks a hold.' });
       note(root, 'builder', 'user', 'nb-builder-own', { trigger: [{ symbol: '#orders' }], context: 'When touching orders', snippet: 'Ask what the fulfilment team sees first.', provenance: { source: 'founder' } });
@@ -162,6 +163,7 @@ describe.skipIf(process.platform === 'win32')('notes on the first Read of a file
     expect(spawnSync('/usr/bin/grep', ['-rl', 'fulfilment team sees first', noteIndexDir(p.root)], { encoding: 'utf8' }).status).toBe(0);
   });
 
+  // @covers $note-delivery:type-off-the-roster
   it('never to the main thread, to a type that is not on the roster, or to another agent', async () => {
     const p = await project((root) => {
       note(root, 'builder', 'repo', 'nb-builder-a', T('src/orders/allocation.ts'));
@@ -357,6 +359,7 @@ describe.skipIf(process.platform === 'win32')('notes when a roster agent starts 
     note(root, 'tester', 'repo', 'nb-tester-file', T('src/orders/allocation.ts'));
   };
 
+  // @covers $note-delivery:release-at-agent-start
   it('asks the CLI only for a roster agent that has start candidates, and prints its line only in the one shape', async () => {
     const p = await project(withStart);
     const ok = cli(LINE + '\n');

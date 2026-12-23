@@ -109,6 +109,8 @@ describe('a `warn` severity on an early check reaches the output', () => {
 });
 
 describe('the Stop hook prints an early-check warning', () => {
+  // @covers #hook-advisory:round-trip seen output
+  // @covers #hook-advisory:early-warn-reaches-output
   it('claude-code-stop.sh passes (exit 0) and prints the Check 1 warning under "Advisory:"', () => {
     const root = project();
     const bin = stubBin({ ...ALL_OFF, 'purpose-coverage': 'warn' });

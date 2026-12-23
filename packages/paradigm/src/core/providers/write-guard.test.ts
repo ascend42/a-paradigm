@@ -1,3 +1,4 @@
+// @keeps guards write_file against planting files that run commands: version-control state, hook and CI configuration, symlinks, hard links, install scripts; lexical checks first
 /**
  * #write-guard and #path-containment: write_file can't plant files that run
  * commands, and lexical checks come before any filesystem call.

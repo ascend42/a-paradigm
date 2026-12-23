@@ -89,7 +89,7 @@ export function getAgentToolsList() {
     {
       name: 'paradigm_agent_bench',
       description:
-        'Bench an agent — Maestro will skip this agent during orchestration and nomination scoring. Use when an agent is noisy or unhelpful. ~50 tokens.',
+        'Bench an agent: take it off this project\'s roster, so orchestration does not dispatch it. ~50 tokens.',
       inputSchema: {
         type: 'object',
         properties: {
@@ -108,7 +108,7 @@ export function getAgentToolsList() {
     {
       name: 'paradigm_agent_activate',
       description:
-        'Activate a benched agent — restore it to active Maestro orchestration. ~50 tokens.',
+        'Activate a benched agent: put it back on this project\'s roster. ~50 tokens.',
       inputSchema: {
         type: 'object',
         properties: {

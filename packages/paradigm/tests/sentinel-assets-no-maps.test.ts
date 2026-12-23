@@ -1,3 +1,4 @@
+// @keeps guards that no source map ships in the published package (performance audit 2026-11-24, finding 9: about 600 KB)
 /**
  * No source map ships in @a-company/paradigm (performance audit 2026-11-24, finding 9: the Sentinel UI's
  * assets/index-*.js.map, about 600 KB, was copied into dist/sentinel-ui by build:sentinel-assets and published).
@@ -103,15 +104,23 @@ describe('copy-sentinel-assets: the prepack check', () => {
 
 describe('what is built here ships no source map', () => {
   const built = fs.existsSync(path.join(PKG, 'dist', 'sentinel-ui'));
+  // These two are the only cases that look at what ships. CI builds before it tests
+  // (paradigm-ci.yml, "Build all packages"), so in CI they never skip: a build that
+  // stopped producing dist/sentinel-ui fails here instead of passing with two cases
+  // quietly skipped (9.0 prune batch). On a checkout that was never built they skip.
+  const skip = !built && !process.env.CI;
+  const NOT_BUILT = 'dist/sentinel-ui is missing. CI builds before the tests, so the build no longer copies the Sentinel UI';
 
-  it.skipIf(!built)('dist/sentinel-ui holds no .map, and the check passes on this package', () => {
+  it.skipIf(skip)('dist/sentinel-ui holds no .map, and the check passes on this package (skips only on an unbuilt local checkout)', () => {
+    expect(built, NOT_BUILT).toBe(true);
     expect((listFiles(path.join(PKG, 'dist', 'sentinel-ui')) as string[]).filter((f) => f.toLowerCase().endsWith('.map'))).toEqual([]);
     const r = spawnSync(process.execPath, [SCRIPT, '--check'], { encoding: 'utf8' });
     expect(r.stderr).toBe('');
     expect(r.status).toBe(0);
   });
 
-  it.skipIf(!built)('npm pack lists no .map file', () => {
+  it.skipIf(skip)('npm pack lists no .map file (skips only on an unbuilt local checkout)', () => {
+    expect(built, NOT_BUILT).toBe(true);
     // --ignore-scripts: prepack writes README.md. npm 12 answers with an object keyed by package name, older npm with an array.
     const r = spawnSync('npm', ['pack', '--dry-run', '--json', '--ignore-scripts'], { cwd: PKG, encoding: 'utf8', shell: process.platform === 'win32', maxBuffer: 1 << 28 });
     expect(r.status, r.stderr).toBe(0);

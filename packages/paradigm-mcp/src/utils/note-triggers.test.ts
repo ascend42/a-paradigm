@@ -165,6 +165,7 @@ describe('validateTrigger says what each item matched and refuses what matches n
 });
 
 describe('writeNote: the one writer', () => {
+  // @covers #note-triggers:round-trip seen file
   it('writes a triggered note, says what matched, and writes no counter', async () => {
     const r = writeNote({
       agentId: 'builder', context: 'When changing how stock is reserved', snippet: 'Reserve inside the same transaction as the order row.',

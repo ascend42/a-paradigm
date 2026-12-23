@@ -441,6 +441,7 @@ describe('normalizeTask', () => {
 // Round-trip: create → in-progress → done, index consistency
 // ────────────────────────────────────────────────────────
 
+// @covers #task-loader:round-trip seen record
 describe('round-trip create → in-progress → done', () => {
   it('stamps started_at, transitions legally, and keeps index counts consistent', async () => {
     const id = await createTask(root, { blurb: 'do the thing', priority: 'high' });

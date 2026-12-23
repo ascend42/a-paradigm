@@ -26,9 +26,12 @@
  * is derived here), capped with a count line for the rest, and the role's
  * `cN` items (#brief-role-items). Every item is pre-printed in the form with
  * its status choices. Items and form share START_ITEMS_CHARS: over it,
- * obligations go first (the count line stays and says how many), then trap
- * texts are shortened; the role items, the trap items and the form are never
- * cut. What the run was handed is recorded in <session>.<run>.items, which
+ * obligations go first, down to ONE (a brief with obligations always lists at
+ * least one; the count line stays and says how many have no item), then trap
+ * texts are shortened; the role items, the trap items, that one obligation
+ * item and the form are never cut. An obligation item is worded for the role
+ * (obligationItemText): a builder is told a none-tagged one has no tagged
+ * check and not to write the tag. What the run was handed is recorded in <session>.<run>.items, which
  * the claims check and the one ask read.
  *
  * and `permissionDecision: "allow"` (without it, auto mode sends a changed
@@ -50,6 +53,9 @@
  *                                   lengths of one run add up to the appended block's length
  *   <session>.<run>.items           the run's files, items (id, kind, trace, obligation key)
  *                                   and the checks its briefs showed (JSON, read by node only)
+ * Read, written by the SubagentStart hook:
+ *   <session>.start-bound           `<run> <agent id> <agent type>`: the run of each agent
+ *                                   (boundStartRun), which the receipt ask reads
  *   <session>.pending               one line for the coordinator (main thread launches only)
  *   team-funnel                     one `brief` row, channel `start`
  */
@@ -59,7 +65,7 @@ import * as fs from 'fs';
 import * as path from 'path';
 import { DATA_FRAMING, cleanItem, cleanLine } from './brief.js';
 import { isBriefPath, readBriefEntry, readBriefIndexHeader, readBriefSymbols, type BriefEntry } from './brief-index.js';
-import { roleItemsFor } from './brief-role-items.js';
+import { obligationItemText, roleItemsFor } from './brief-role-items.js';
 import { mediumAdvisory, readMediumMap } from './medium-map.js';
 import { receiptFormLines } from './receipt-form.js';
 import type { RunItem, RunItems } from './receipt-claims.js';
@@ -138,7 +144,8 @@ export function buildStartItems(run: string, agentType: string, entries: readonl
     });
     obligations.slice(0, shownObligations).forEach((o, i) => {
       items.push({ id: `o${i + 1}`, kind: 'obligation', key: o.key });
-      list.push(` o${i + 1} ${o.text}`);
+      // worded for the role: a builder is not asked to write the tag (#brief-role-items)
+      list.push(` o${i + 1} ${obligationItemText(agentType, o.text)}`);
     });
     const more = total - shownObligations;
     // the count line is never cut
@@ -154,7 +161,11 @@ export function buildStartItems(run: string, agentType: string, entries: readonl
   };
   let out = compose();
   const over = (): boolean => out.lines.join('\n').length > START_ITEMS_CHARS;
-  while (over() && shownObligations > 0) {
+  // A brief with obligations always lists at least one (phase 4: two trap items and three role
+  // items left none in 18 of 18 runs, so the agent was never asked about it). The others go
+  // first, then trap texts are shortened; the one obligation item stays even over the budget.
+  const keep = Math.min(1, shownObligations);
+  while (over() && shownObligations > keep) {
     shownObligations--;
     out = compose();
   }
@@ -292,19 +303,35 @@ export function startItemsOf(rootDir: string, sessionId: string, run: string): R
   }
 }
 
-/** The run id of the last start brief this session handed to an agent type, or null. */
-export function latestStartRun(rootDir: string, sessionId: string, agentType: string): string | null {
-  if (!sessionId || !/^[A-Za-z0-9_-]{1,80}$/.test(sessionId)) return null;
+/**
+ * The run id of the start brief handed to THIS agent, or null.
+ *
+ * A start brief is appended at PreToolUse(Agent), before the agent has an id,
+ * so `<session>.start-briefed` knows a run by its agent type only. The
+ * SubagentStart hook (`_gate_bind_start` in claude-code-team-gate.sh) binds
+ * the oldest unbound run of that type to the starting agent's id, once, as a
+ * line `<run> <agent id> <agent type>` in `<session>.start-bound`. This reads
+ * that line. Null when the agent holds no run: the caller then asks plainly,
+ * with no run id and no items, never with another agent's (phase 4: the ask
+ * to a second agent of the same type printed the first one's run id and items
+ * in 38 of 46 runs, when this was matched on session and type alone).
+ *
+ * The file is a file on disk: the id must be one this module handed to that
+ * agent type in this session.
+ */
+export function boundStartRun(rootDir: string, sessionId: string, agentId: string, agentType: string): string | null {
+  const id = /^[A-Za-z0-9_-]{1,80}$/;
+  if (!id.test(sessionId) || !id.test(agentId)) return null;
   try {
-    let last: string | null = null;
-    for (const line of fs.readFileSync(path.join(sessionsDir(path.resolve(rootDir)), `${sessionId}.start-briefed`), 'utf8').split('\n')) {
-      const [r, type] = line.split(' ');
-      if (type === agentType && RUN_ID.test(r ?? '')) last = r;
+    for (const line of fs.readFileSync(path.join(sessionsDir(path.resolve(rootDir)), `${sessionId}.start-bound`), 'utf8').split('\n').slice(0, 2000)) {
+      const [r, agent, type] = line.split(' ');
+      if (agent !== agentId) continue;
+      return type === agentType && RUN_ID.test(r ?? '') && startBriefOf(rootDir, sessionId, r, agentType) ? r : null;
     }
-    return last;
   } catch {
-    return null;
+    // no start brief was bound in this session
   }
+  return null;
 }
 
 /**

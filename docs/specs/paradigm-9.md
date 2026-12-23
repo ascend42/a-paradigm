@@ -400,6 +400,8 @@ Add lines only if needed:  blocker <code> <target> <text>   flag <code> <target>
 Codes: tool-missing material-missing cannot-observe ledger-missing ledger-wrong note-wrong wrong-agent slow check-unmeetable needs-tier other
 ```
 
+**As built (2026-12-23).** The form above puts the `blocker` and `flag` help under `END`. Agents then wrote those lines after `END`, where they were dropped and the work counted as done. The built form keeps both lines inside the block, above `END`, each item line prints its choices (`item c1 <done | na | notdone> <evidence or reason>`), every code is defined in a few words, and a `blocker` or `flag` line is read wherever it is in the reply. The current form is in `plugins/paradigm/agents/*.md` and `docs/guides/briefs-receipts-notes.md`.
+
 ### E5. The receipt
 
 Loid's form: pre-printed at the end of the brief with every id, so a small model copies ids and fills in a status.
@@ -645,7 +647,7 @@ Removed: the conventions list, agent onboarding, "before implementing", the hook
 5. Hooks: navigate reminder and prompt gate removed; Read, Agent, SubagentStart or SubagentHandback, and SubagentStop entries added; the delegation hook becomes receipt ingest.
 6. Notes are delivered by trigger; an untriggered note is never pushed. Counters in entry files are no longer written.
 7. Habits: one seed list; the habits in H2 removed; a `block` habit can block.
-8. `paradigm_protocol` loses its write ops.
+8. `paradigm_protocol` loses its write ops. **As built (2026-12-23):** not done. `record` and `update` are still ops of `paradigm_protocol`; the `v9-protocols` migration step converts protocols to notes.
 9. Ripple and slice output gain `obligations` and the three-state wording; `checksFrom: "tests"` goes.
 10. `.purpose`: `tests:` is deprecated (still read); new optional keys `situations`, `ways_in`.
 11. The auto-promotion, nominations and debates pipelines are removed.
@@ -666,6 +668,8 @@ Updating a repository is a command for everything mechanical and a generated wor
 | MCP `status` (read-only) and `apply` (a write) | The same from a session |
 
 Properties, each with a test: deterministic; idempotent (a second run changes nothing and makes no backup, as `legacy-tool-names.test.ts:77-86` asserts for one step); backups before every write (`.paradigm/backups/<version>-<timestamp>/`, and `~/.paradigm/backups/<version>-<timestamp>/` for home); a closing summary; no prompt when stdin is not a terminal.
+
+**As built (2026-12-23).** Backups go to `.paradigm/migrate-backup/<version>-<timestamp>/` (in the home, `~/.paradigm/migrate-backup/`), a folder that ignores itself in git. Only the older `legacy-tool-names` step keeps its own folder under `.paradigm/backups/`. And `--all --apply` never writes the home: it checks the home steps and tells the person to run `paradigm migrate --home --apply`. Rule 1 below and step 3 of I5 say the home steps run "first, once, under `--all --apply`"; they do not.
 
 ```ts
 interface MigrationStep {
@@ -798,6 +802,8 @@ Words are a registry (`packages/paradigm/src/commands/refactor/vocabulary.ts`), 
 
 **a. Migrate first.** `paradigm migrate --dry-run`, then (default and `deep`) applied on a branch by the migrate rules. Refuses to go past the dry run on a dirty tree unless `--allow-dirty`. Branch: `paradigm/migrate-<version>` when steps are pending; `paradigm/refactor-<yyyymmdd>` when none are and the depth is `deep` (agents will write); no branch when nothing will be written to tracked files.
 
+**As built (2026-12-23).** The default depth and `deep` always work on `paradigm/refactor-<yyyymmdd>`, whether or not migration steps are pending, and never on the default branch. `paradigm/migrate-<version>` is the branch of `paradigm migrate --branch` and `--all --apply` only. If nothing in the repository ends up changed, the person is put back where they were and the branch is removed. The team stage hands out work orders; the command starts no agent and calls no model.
+
 **b. The mechanical assessment, no model.** `buildAssessment(root, scope)` in `packages/paradigm-mcp/src/utils/assessment.ts`, built from the same functions as the map, the worklist, doctor's rows and `paradigm docs check`. It reports, with full lists:
 
 | Finding | From |
@@ -889,6 +895,8 @@ SINCE LAST RUN  first run
 - Default depth with no team: the session that typed the phrase records the two entries. A bare CLI run with no session records neither; the run record in the user home is its trace.
 
 Decision L5 is this default.
+
+**As built (2026-12-23).** `paradigm refactor close` writes ONE lore entry, itself, through the CLI: what was done, the damage before and after as numbers, and what is left on the worklist. There are not two entries, and the session records none. Its home is chosen when the run starts: `--private`, `--public`, or `refactor.findings_home` in the config; at a terminal the person is asked once; anywhere else it is private. The flag `--public-findings` was not built. The lore home values are `repo` and `private` (`user` and `public` are read as the same two). A bare CLI run does record the entry. Step 5 of R8 (the skill records the entries with `paradigm_lore`) does not apply: the skill only tells the person where the entry went.
 
 ### R6. What each command owns
 

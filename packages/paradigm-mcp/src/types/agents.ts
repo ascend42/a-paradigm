@@ -54,7 +54,7 @@ export interface AgentProfile {
   collaboration?: AgentCollaboration;
   /** Self-nomination — when this agent speaks up in ambient mode */
   nomination?: AgentNomination;
-  /** Whether this agent is benched (skipped by Maestro orchestration) */
+  /** Whether this agent is benched (off the roster: orchestration does not dispatch it) */
   benched?: boolean;
 
   // ── PAN Network Extensions ──

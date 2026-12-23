@@ -10,6 +10,7 @@ components:
       - '#note-triggers'
     tags: [cli, upkeep, notebooks]
     traps:
+      - "At a terminal it also runs the classroom survival sweep (#classroom-decay runSurvivalSweep), which writes the certification ledger only. It must not run for --list, --json or without a terminal: index.test.ts checks all three."
       - "It rules only when stdin and stdout are both TTYs. With no terminal it refuses before the pass runs, so nothing at all is written: an agent's shell tool cannot rule on, or even queue, a proposal through it. No flag accepts a proposal."
       - "It calls no model. A model's tokens are spent on a note only inside a term a person started, and what the person types is what is written."
       - "--json leaves out the na reasons of a proposal: they are agent text, and an agent may run this command."

@@ -5,11 +5,13 @@ description: Send an agent on an EXPEDITION into the wild — Reddit, Medium, en
 
 # Forage — expeditions into the wild (external knowledge)
 
-> STATUS: DRAFT (Classroom MVP — Expeditions). Decisions TD-2026-06-19-007 (Classroom), TD-2026-06-25-044 (Expeditions trust/trigger). Spec `docs/specs/classroom-experience.md`.
+Status: draft. Spec `docs/specs/classroom-experience.md`.
+
+Nothing staged here is promoted automatically. A foraged candidate reaches a notebook only through `/paradigm:class` and a ruling the human types with `paradigm classroom rule`, and a promoted note needs a trigger to be handed to an agent.
 
 This is the **outward-facing** half of study hall. An agent goes to the open web to widen what it knows — and comes back with **citations, not convictions**. The web is a *candidate generator*, never an authority. Foraged knowledge is the **weakest trust tier** and takes the **longest path** through the loop: it enters firewalled, must be refuted against OUR code, faces the gate, and only the field can certify it. **Nothing certifies here** — the gated `/paradigm:class` is the only certifier.
 
-> PREREQUISITE: the gate must be **bootstrapped** (a real syllabus + scenario bank exist). Pointing a scrape firehose at a cold gate is a noisier no-op. If `.paradigm/curriculum/` is empty, run `/paradigm:class study` first.
+Prerequisite: the gate must be **bootstrapped** (a real syllabus + scenario bank exist). Pointing a scrape firehose at a cold gate is a noisier no-op. If `.paradigm/curriculum/` is empty, run `/paradigm:class study` first.
 
 ## Axes
 - **`--axis depth`** (default; Matt-directed): a DEEP dive on one named question (e.g. *"new paradigms for organizing TypeScript projects"*). Few sturdy candidates (2–4), richer `sourceSet`, a "where the debate stands / who disagrees" synthesis.

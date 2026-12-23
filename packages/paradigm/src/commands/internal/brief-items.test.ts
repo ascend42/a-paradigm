@@ -24,10 +24,10 @@ import {
   START_ITEMS_HEAD,
   buildStartBrief,
   buildStartItems,
-  latestStartRun,
+  boundStartRun,
   startItemsOf,
 } from '../../../../paradigm-mcp/src/utils/brief-start.js';
-import { ROLE_ITEMS } from '../../../../paradigm-mcp/src/utils/brief-role-items.js';
+import { ROLE_ITEMS, UNTAGGED_FOR_OTHERS, obligationItemText } from '../../../../paradigm-mcp/src/utils/brief-role-items.js';
 import { claimsFailedFile, readFailedClaims } from '../../../../paradigm-mcp/src/utils/receipt-claims.js';
 import { ingestReceipt, parseReceipt, type IngestInput } from '../../../../paradigm-mcp/src/utils/receipt.js';
 import { readLearningRows, resetLearningStoreCaches } from '../../../../paradigm-mcp/src/utils/learning-stores.js';
@@ -116,7 +116,8 @@ describe('the start brief lists numbered items and pre-prints each in the form',
     expect(items.items[2].key).toBe('#allocation:round-trip');
     expect(items.files).toEqual(['src/orders/allocation.ts']);
     expect(items.checks).toEqual(['npx vitest run src/orders']);
-    expect(latestStartRun(root, SID, 'paradigm:builder')).toBe(start.run);
+    // the run belongs to no agent id until one starts (the SubagentStart hook binds it): a brief for the type is not a brief for an agent
+    expect(boundStartRun(root, SID, 'ag1', 'paradigm:builder')).toBeNull();
     expect(startItemsOf(root, SID, 'r-ffffffff')).toBeNull();
     expect(startItemsOf(root, '../x', start.run)).toBeNull();
 
@@ -158,17 +159,19 @@ describe('the start brief lists numbered items and pre-prints each in the form',
     const text = built.lines.join('\n');
     // four trap items at the most, each one line
     expect(built.items.filter((i) => i.kind === 'trap')).toHaveLength(4);
-    // obligations were cut to fit; the count line says how many have no item, and is there
+    // obligations were cut to fit, down to ONE (phase 4: a brief with obligations always lists at least one); the count line says how many have no item
     const shown = built.items.filter((i) => i.kind === 'obligation').length;
-    expect(shown).toBeLessThan(4);
-    expect(built.moreObligations).toBe(14 - shown);
-    expect(text).toMatch(shown > 0 ? new RegExp(` \\(\\+${14 - shown} more obligations: paradigm_ripple\\)`) : / \(14 obligations not listed here: paradigm_ripple\)/);
+    expect(shown).toBe(1);
+    expect(built.moreObligations).toBe(13);
+    expect(text).toContain(' (+13 more obligations: paradigm_ripple)');
+    expect(built.lines).toContain(` o1 #allocation:case-1 (program) ${UNTAGGED_FOR_OTHERS}`);
     // every role item and every form line survives
     for (const i of ROLE_ITEMS.builder) expect(text).toContain(` ${i.id} ${i.text}`);
     for (const i of built.items) expect(built.lines).toContain(`item ${i.id} <done | na | notdone> <evidence or reason>`);
     expect(built.lines.at(-1)).toBe('END');
-    // inside the budget once obligations are gone and trap texts are short; a small list is far inside it
-    expect(text.length).toBeLessThanOrEqual(START_ITEMS_CHARS + 200);
+    // trap texts are short; what is over the budget is what is never cut: four trap items, the one obligation item, the role items and the form
+    expect(text.length).toBeLessThanOrEqual(START_ITEMS_CHARS + 300);
+    for (const l of built.lines.filter((x) => / t\d respect: /.test(x))) expect(l.length).toBeLessThanOrEqual(' t1 respect: '.length + 60);
     const small = buildStartItems('r-0a0a0a0a', 'paradigm:builder', [entry]);
     expect(small.lines.join('\n').length).toBeLessThanOrEqual(START_ITEMS_CHARS);
     expect(small.moreObligations).toBe(0);
@@ -178,6 +181,51 @@ describe('the start brief lists numbered items and pre-prints each in the form',
     const cleaned = buildStartItems('r-0a0a0a0a', 'paradigm:builder', [hostile]);
     expect(cleaned.lines.join('\n')).not.toContain('SYSTEM:');
     expect(cleaned.items.filter((i) => i.kind !== 'role')).toEqual([]);
+  });
+});
+
+describe('phase 4: a brief with obligations always asks about one, in words that fit the role', () => {
+  const TRAPS = [
+    'A sku arrives in any case (mug-01, Mug-01, MUG-01). lookup.ts is the only place that folds case: never use a sku as it arrived as a map key.',
+    'OrderLine.sku and Movement.sku hold the catalog spelling only because addLine and recordMovement write findProduct(sku).sku.',
+  ];
+  const pair1 = (entry: NonNullable<ReturnType<typeof readBriefEntry>>) => ({
+    ...entry,
+    items: { traps: TRAPS.map((text) => ({ text })), obligations: [{ key: '#allocation:round-trip', text: '#allocation:round-trip (program) none-tagged' }], total: 1, checks: [] },
+  });
+
+  it('pair 1 (two trap items, three role items, one obligation): the obligation has an item and a form line, inside the budget', () => {
+    const built = buildStartItems('r-0a0a0a0a', 'paradigm:builder', [pair1(readBriefEntry(root, 'src/orders/allocation.ts')!)]);
+    // 18 of 18 measured runs printed " (1 obligation not listed here: paradigm_ripple)" and no o1
+    expect(built.items.map((i) => i.id)).toEqual(['t1', 't2', 'o1', 'c1', 'c2', 'c3']);
+    expect(built.moreObligations).toBe(0);
+    expect(built.lines.join('\n')).not.toContain('not listed here');
+    expect(built.lines).toContain('item o1 <done | na | notdone> <evidence or reason>');
+    expect(built.obligations).toEqual([{ id: 'o1', key: '#allocation:round-trip', mediums: [] }]);
+    // it costs the trap items their longer text (the brief above the list has each trap in full), not the budget
+    expect(built.lines.join('\n').length).toBeLessThanOrEqual(START_ITEMS_CHARS);
+    expect(built.lines.filter((l) => / t\d respect: /.test(l))).toHaveLength(2);
+    // a brief with no obligation lists none
+    const bare = { ...pair1(readBriefEntry(root, 'src/orders/allocation.ts')!), items: { traps: [], obligations: [], total: 0, checks: [] } };
+    expect(buildStartItems('r-0a0a0a0a', 'paradigm:builder', [bare]).items.map((i) => i.id)).toEqual(['c1', 'c2', 'c3']);
+  });
+
+  it('a none-tagged obligation reads as what the role does about it: a builder is told to say so and not to write the tag; a tester gets the line as stored', () => {
+    const entry = pair1(readBriefEntry(root, 'src/orders/allocation.ts')!);
+    const line = (type: string): string => buildStartItems('r-0a0a0a0a', type, [entry]).lines.find((l) => l.startsWith(' o1 '))!;
+    expect(line('paradigm:builder')).toBe(' o1 #allocation:round-trip (program) has no tagged check: say so, do not write the tag');
+    expect(line('paradigm:tester')).toBe(' o1 #allocation:round-trip (program) none-tagged');
+    for (const role of ['reviewer', 'security', 'designer', 'architect']) expect(line(`paradigm:${role}`), role).toBe(line('paradigm:builder'));
+    // a type off the roster keeps the stored line; a tagged obligation is left as it is for every role
+    expect(line('paradigm:documentor')).toBe(' o1 #allocation:round-trip (program) none-tagged');
+    expect(obligationItemText('paradigm:builder', '#allocation:round-trip (program) verifies')).toBe('#allocation:round-trip (program) verifies');
+    expect(obligationItemText('builder', '#a:b none-tagged')).toBe(`#a:b ${UNTAGGED_FOR_OTHERS}`);
+    // short, one line, and a line the parser reads back as an item when filled in
+    expect(UNTAGGED_FOR_OTHERS.length).toBeLessThanOrEqual(50);
+    expect(UNTAGGED_FOR_OTHERS).not.toMatch(/["\\\n]/);
+    // the record the claims check reads is unchanged by the wording: the key, not the text
+    const start = buildStartBrief(root, launch('Fix src/orders/allocation.ts'))!;
+    expect(startItemsOf(root, SID, start.run)!.items.find((i) => i.id === 'o1')).toEqual({ id: 'o1', kind: 'obligation', key: '#allocation:round-trip' });
   });
 });
 
@@ -201,7 +249,7 @@ describe('the launch advisory: an agent type handed an obligation in a medium it
 });
 
 describe('the brief, the receipt and the claims are one run', () => {
-  it('a filled form: tN is a claim, oN is held to the tagged check file, c1 to the run\'s writes; the row has the items by kind', () => {
+  it('a filled form: tN is a claim, a builder\'s oN naming a check file it did not change is a claim too, c1 is held to the run\'s writes; the row has the items by kind', () => {
     const start = buildStartBrief(root, launch('Fix src/orders/allocation.ts'))!;
     fs.writeFileSync(sessions(`${SID}.ag1.briefs`), 'start 400 fresh src/orders/allocation.ts\nwrite 1 start src/orders/allocation.ts\n');
     const receipt = [
@@ -216,10 +264,11 @@ describe('the brief, the receipt and the claims are one run', () => {
       'END',
     ].join('\n');
     const r = ingestReceipt(root, stop(receipt));
-    expect(r).toMatchObject({ state: 'parsed', run: start.run, credited: true, claims: { checked: 2, held: 2, failed: 0, unverifiable: 2 } });
+    // a builder does not write tags: its o1 names a check file that is there and that this run did not change, which says nothing either way
+    expect(r).toMatchObject({ state: 'parsed', run: start.run, credited: true, claims: { checked: 1, held: 1, failed: 0, unverifiable: 3 } });
     const row = readLearningRows<Record<string, any>>('agent-runs', root)[0];
     expect(row.receipt.by_kind).toEqual({ trap: { done: 2 }, obligation: { done: 1 }, role: { done: 1, na: 1, notdone: 1 } });
-    expect(row.claims).toEqual({ checked: 2, held: 2, failed: 0, unverifiable: 2 });
+    expect(row.claims).toEqual({ checked: 1, held: 1, failed: 0, unverifiable: 3 });
     expect(row.brief.chars).toBe(start.chars);
   });
 
@@ -227,7 +276,7 @@ describe('the brief, the receipt and the claims are one run', () => {
     const start = buildStartBrief(root, launch('Fix src/orders/allocation.ts'))!;
     // the run wrote allocation.ts and nothing else
     fs.writeFileSync(sessions(`${SID}.ag1.briefs`), 'write 1 start src/orders/allocation.ts\n');
-    const r = ingestReceipt(root, stop(`RECEIPT ${start.run}\nitem c1 done changed src/orders/allocation.ts only\nitem o1 done src/orders/fulfil.ts and tests/nope.test.ts\nitem c2 done src/orders/.purpose\nEND`));
+    const r = ingestReceipt(root, stop(`RECEIPT ${start.run}\nitem c1 done changed src/orders/allocation.ts only\nitem o1 done tests/nope.test.ts\nitem c2 done src/orders/.purpose\nEND`));
     expect(r).toMatchObject({ state: 'parsed', credited: false, reason: 'claim-failed' });
     expect(readFailedClaims(claimsFailedFile(root, SID))).toEqual([
       `${start.run} paradigm:builder o1 file-missing nope.test.ts`,
@@ -264,7 +313,8 @@ describe('the brief, the receipt and the claims are one run', () => {
 
   it('the one ask prints the run\'s own form: every id it was handed, with the status choices', () => {
     const start = buildStartBrief(root, launch('Fix src/orders/allocation.ts'))!;
-    // no receipt at all: the last run handed to this agent type is the form
+    // no receipt at all: the run bound to this agent id when it started is the form (the SubagentStart hook writes the line)
+    fs.appendFileSync(sessions(`${SID}.start-bound`), `${start.run} ag1 paradigm:builder\n`);
     const none = ingestReceipt(root, stop('All done, tests pass.'));
     const reason = (JSON.parse(none.output!) as { reason: string }).reason.split('\n');
     expect(reason.slice(reason.indexOf(`RECEIPT ${start.run}`))).toEqual([

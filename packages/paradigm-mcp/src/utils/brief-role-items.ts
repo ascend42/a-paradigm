@@ -72,8 +72,31 @@ export const ROLE_ITEMS: Readonly<Record<BriefRole, readonly RoleItem[]>> = Obje
   ],
 });
 
-/** The roles that write source: a bare path in their evidence is read as "I changed this file". */
-export const WRITING_ROLES: readonly BriefRole[] = Object.freeze(['builder', 'tester', 'designer']);
+/**
+ * The roles that write `@covers` tags. Only for these is an obligation item
+ * held to its tag (#receipt-claims), and only these are handed the obligation
+ * as a thing to tag. Phase 4: 24 of 28 builders that truthfully reported their
+ * obligation `done`, naming the test file they wrote, failed for a tag the
+ * builder is told not to write.
+ */
+export const TAGGING_ROLES: readonly BriefRole[] = Object.freeze(['tester']);
+
+/** What a none-tagged obligation's item says to a roster role that does not write tags. Short: it is printed once per item. */
+export const UNTAGGED_FOR_OTHERS = 'has no tagged check: say so, do not write the tag';
+
+/**
+ * An obligation's item line as one agent type reads it. The index stores
+ * `#symbol:name (medium) <state>`; the state word `none-tagged` asks a tester
+ * to write the check and its tag. To any other roster role it would read as
+ * work to do, so it is worded as what that role does about it: say so (the
+ * item is answered `na`, or `done` with a note) and leave the tag alone.
+ * A tester, and a type off the roster, get the line as stored.
+ */
+export function obligationItemText(agentType: string, text: string): string {
+  const role = briefRoleOf(agentType);
+  if (role === null || TAGGING_ROLES.includes(role) || !text.endsWith(' none-tagged')) return text;
+  return `${text.slice(0, -'none-tagged'.length)}${UNTAGGED_FOR_OTHERS}`;
+}
 
 /** The roster role of an agent type (`paradigm:builder`, `builder`), or null for any other type. */
 export function briefRoleOf(agentType: string): BriefRole | null {

@@ -10,7 +10,6 @@ import * as os from 'os';
 import * as path from 'path';
 import { migrateLearningScopes, REPO_HOME_ARTIFACTS } from '../src/commands/migrate-learning-scopes.js';
 import { appendLearningRows, pathFor, resetLearningStoreCaches } from '../../paradigm-mcp/src/utils/learning-stores.js';
-import { readPendingVerdicts } from '../../paradigm-mcp/src/utils/session-work-log.js';
 
 let root: string;
 let prevAuthor: string | undefined;
@@ -30,6 +29,7 @@ afterEach(() => {
 });
 
 describe('migrate learning-stores --scopes', () => {
+  // @covers #migrate-learning-scopes:round-trip seen file
   it('dry run writes nothing; --apply copies own and confirmed authorless rows, stamps migrated; idempotent', async () => {
     const repoFile = path.join(root, '.paradigm', 'events', 'verdicts.jsonl');
     fs.mkdirSync(path.dirname(repoFile), { recursive: true });
@@ -69,8 +69,8 @@ describe('migrate learning-stores --scopes', () => {
     expect(fs.readFileSync(userFile, 'utf8')).toBe(userBefore);
     expect(rows(userFile)).toHaveLength(2);
 
-    // union readers see each verdict once (the frozen repo copies are skipped)
-    expect(readPendingVerdicts(root).map(v => v.nominationId).sort()).toEqual(['n1', 'n3']);
+    // each of this person's verdicts is in the user home once (9.0 removed the reader that consumed them; the rows stay)
+    expect(rows(userFile).map(r => r.nominationId).sort()).toEqual(['n1', 'n3']);
   });
 
   it('S3: restamps S1 raw-username authors with the hashed author, then migrates them as own rows; idempotent', async () => {

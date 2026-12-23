@@ -269,7 +269,11 @@ export function judgeAgentFile(id: string, text: string, opts: { bench?: boolean
     if (old.role !== undefined) next.role = old.role;
     put('description', def.description);
     put('version', V9);
-    for (const key of DEFINITION_KEYS) put(key, (def as unknown as Record<string, unknown>)[key]);
+    for (const key of DEFINITION_KEYS) {
+      // `model` is the person's choice once they have made one: the shipped value fills a gap and never replaces theirs.
+      if (key === 'model' && old.model !== undefined) continue;
+      put(key, (def as unknown as Record<string, unknown>)[key]);
+    }
   }
   const removed: string[] = [];
   for (const [key, value] of Object.entries(old)) {

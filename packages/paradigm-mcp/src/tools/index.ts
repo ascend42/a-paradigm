@@ -84,7 +84,7 @@ import { findFuzzyMatches } from './fuzzy-match.js';
 import { toolCache } from '../utils/tool-cache.js';
 import { searchWorkspace } from '../utils/workspace-loader.js';
 import { loadProtocolIndex } from '../utils/protocol-loader.js';
-import { emitAndProcess } from '../utils/nomination-engine.js';
+import { emitEvent } from '../utils/event-stream.js';
 import { portalRoutes, type PortalRoute } from '../utils/portal-routes.js';
 
 // ────────────────────────────────────────────────────────
@@ -692,7 +692,7 @@ export function removedToolError(name: string): string | null {
     const to = REMOVED_TOOL_MAP[name];
     return to
       ? `${name} was removed in Paradigm 9.0. Call ${familyForm(to)} instead. \`paradigm migrate\` rewrites old names in instruction files, habits and permission lists.`
-      : `${name} was removed in Paradigm 9.0 and nothing replaces it: it changed no behaviour.`;
+      : `${name} was removed in Paradigm 9.0 and nothing replaces it.`;
   }
   if (isDeprecatedAlias(name)) {
     return `${name} was removed in Paradigm 9.0. Call ${familyForm(LEGACY_TOOL_MAP[name])} instead. \`paradigm migrate\` rewrites old names in instruction files, habits and permission lists.`;
@@ -1107,16 +1107,6 @@ export function registerTools(server: Server, getContext: () => ProjectContext, 
               // Health check is optional
             }
 
-            // Count notebook references this session (non-fatal)
-            let notebookReferences: number | undefined;
-            try {
-              const { countNotebookReferences } = await import('../utils/session-work-log.js');
-              const count = countNotebookReferences(ctx.rootDir);
-              if (count > 0) notebookReferences = count;
-            } catch {
-              // Non-fatal
-            }
-
             // Load compliance trend (non-fatal)
             let complianceHealth: { trend: string; dot: string } | undefined;
             try {
@@ -1151,7 +1141,6 @@ export function registerTools(server: Server, getContext: () => ProjectContext, 
               purposeFiles: ctx.aggregation.purposeFiles.length,
               ...(purposeHealthScore !== undefined ? { purposeHealthScore } : {}),
               ...(protocols ? { protocols } : {}),
-              ...(notebookReferences !== undefined ? { notebookReferences } : {}),
               ...(complianceHealth ? { complianceHealth } : {}),
               // T-2026-11-12-001: only when the project is versioned by Warpline
               ...(await (async () => {
@@ -1407,7 +1396,7 @@ export function registerTools(server: Server, getContext: () => ProjectContext, 
           const text = JSON.stringify(gatesOutput, null, 2);
 
           trackToolCall(text.length, name);
-          try { emitAndProcess(ctx.rootDir, { type: 'gate-checked', source: 'mcp-tool-call', tool: 'paradigm_gates_for_route', symbols: dedupedSuggestions.map(s => s.gate), context: `Gate check for ${method} ${route}` }); } catch {}
+          try { emitEvent(ctx.rootDir, { type: 'gate-checked', source: 'mcp-tool-call', tool: 'paradigm_gates_for_route', symbols: dedupedSuggestions.map(s => s.gate), context: `Gate check for ${method} ${route}` }); } catch {}
           return {
             content: [{
               type: 'text',
@@ -1581,7 +1570,7 @@ export function registerTools(server: Server, getContext: () => ProjectContext, 
 // ────────────────────────────────────────────────────────
 
 /**
- * Emit nomination/event-stream events after certain tool calls succeed.
+ * Emit event-stream events after certain tool calls succeed.
  * These were previously inline in each if-branch; now centralized.
  * All emissions are fire-and-forget (non-fatal).
  */
@@ -1597,7 +1586,7 @@ function emitPostDispatchEvents(name: string, args: Record<string, unknown>, roo
   try {
     switch (name) {
       case 'paradigm_sentinel_record':
-        emitAndProcess(rootDir, {
+        emitEvent(rootDir, {
           type: 'error-encountered', source: 'mcp-tool-call', tool: name,
           severity: toStreamSeverity(args.severity),
           context: `Sentinel: ${args.title || args.summary || 'incident recorded'}`,
@@ -1605,7 +1594,7 @@ function emitPostDispatchEvents(name: string, args: Record<string, unknown>, roo
         break;
 
       case 'paradigm_lore_record':
-        emitAndProcess(rootDir, {
+        emitEvent(rootDir, {
           type: 'work-completed', source: 'mcp-tool-call', tool: name,
           symbols: Array.isArray(args.symbols_touched) ? args.symbols_touched.map(String) : [],
           context: `Lore recorded: ${args.title || 'untitled'}`,
@@ -1614,7 +1603,7 @@ function emitPostDispatchEvents(name: string, args: Record<string, unknown>, roo
 
       case 'paradigm_work_log_record':
       case 'paradigm_journal_record':
-        emitAndProcess(rootDir, {
+        emitEvent(rootDir, {
           type: 'work-completed', source: 'mcp-tool-call', tool: name,
           symbols: Array.isArray(args.symbols) ? args.symbols.map(String) : [],
           context: `Work logged: ${args.summary || args.title || 'entry'}`,
@@ -1622,7 +1611,7 @@ function emitPostDispatchEvents(name: string, args: Record<string, unknown>, roo
         break;
 
       case 'paradigm_decision_record':
-        emitAndProcess(rootDir, {
+        emitEvent(rootDir, {
           type: 'decision-made', source: 'mcp-tool-call', tool: name,
           symbols: Array.isArray(args.symbols) ? args.symbols.map(String) : [],
           context: `Decision: ${args.title || args.summary || 'recorded'}`,
@@ -1630,31 +1619,31 @@ function emitPostDispatchEvents(name: string, args: Record<string, unknown>, roo
         break;
 
       case 'paradigm_persona_run':
-        emitAndProcess(rootDir, {
+        emitEvent(rootDir, {
           type: 'work-completed', source: 'mcp-tool-call', tool: name,
           context: `Persona run: ${args.persona || 'unknown'}`,
         });
         break;
 
       case 'paradigm_protocol_record':
-        emitAndProcess(rootDir, {
+        emitEvent(rootDir, {
           type: 'work-completed', source: 'mcp-tool-call', tool: name,
           context: `Protocol recorded: ${args.name || args.id || 'unknown'}`,
         });
         break;
 
       case 'paradigm_reindex':
-        emitAndProcess(rootDir, {
+        emitEvent(rootDir, {
           type: 'work-completed', source: 'mcp-tool-call', tool: name,
           context: 'Index rebuilt',
-        }, { skipNominations: true });
+        });
         break;
 
       default:
         // Purpose/portal file modification events
         if ((name.startsWith('paradigm_purpose_') || name.startsWith('paradigm_portal_')) &&
             (name.includes('_add_') || name.includes('_update_') || name.includes('_remove_'))) {
-          emitAndProcess(rootDir, {
+          emitEvent(rootDir, {
             type: 'file-modified', source: 'mcp-tool-call', tool: name,
             symbols: args.id ? [`#${args.id}`] : args.symbol ? [String(args.symbol)] : [],
             context: `Purpose/portal update via ${name}`,

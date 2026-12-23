@@ -221,11 +221,13 @@ export function listLearningStores(rootDir: string, opts: LearningStoreOptions =
     // ── pipeline ──
     { id: 'event-stream', class: 'pipeline', path: ev('stream.jsonl'), scope: 'project', owner: '#mcp-event-stream',
       count: () => countJsonl(ev('stream.jsonl')) },
-    { id: 'nominations', class: 'pipeline', path: ev('nominations.jsonl'), scope: 'project', owner: '#nomination-engine',
+    // 9.0: nominations, debates, postflight-liveness, verdicts, provisional-mined and notebook-refs have no
+    // writer and no reader in code. Their ids stay so an existing file is still listed, counted and migrated.
+    { id: 'nominations', class: 'pipeline', path: ev('nominations.jsonl'), scope: 'project', owner: '#learning-stores',
       count: () => countJsonl(ev('nominations.jsonl')) },
-    { id: 'debates', class: 'pipeline', path: ev('debates.jsonl'), scope: 'project', owner: '#nomination-engine',
+    { id: 'debates', class: 'pipeline', path: ev('debates.jsonl'), scope: 'project', owner: '#learning-stores',
       count: () => countJsonl(ev('debates.jsonl')) },
-    { id: 'promotion-decisions', class: 'pipeline', path: ev('promotion-decisions.jsonl'), scope: 'project', owner: '#nomination-engine',
+    { id: 'promotion-decisions', class: 'pipeline', path: ev('promotion-decisions.jsonl'), scope: 'project', owner: '#human-ruling',
       count: () => countJsonl(ev('promotion-decisions.jsonl')) },
     { id: 'classroom-certifications', class: 'pipeline', path: ev('classroom-certifications.jsonl'), scope: 'project', owner: '#field-failures',
       count: () => countJsonl(ev('classroom-certifications.jsonl')) },
@@ -235,16 +237,16 @@ export function listLearningStores(rootDir: string, opts: LearningStoreOptions =
       count: () => countJsonl(ev('notebook-refs.jsonl')) },
     { id: 'settlement-liveness', class: 'pipeline', path: ev('settlement-liveness.jsonl'), scope: 'project', owner: '#task-settlement',
       count: () => countJsonl(ev('settlement-liveness.jsonl')) },
-    { id: 'postflight-liveness', class: 'pipeline', path: ev('postflight-liveness.jsonl'), scope: 'project', owner: '#ambient-tools',
+    { id: 'postflight-liveness', class: 'pipeline', path: ev('postflight-liveness.jsonl'), scope: 'project', owner: '#learning-stores',
       count: () => countJsonl(ev('postflight-liveness.jsonl')) },
 
     // Registered for scoped learning S0 (TD-2026-10-28-820). Paths are the
     // legacy repo locations; homeOf/pathFor give the scoped location.
-    { id: 'verdicts', class: 'pipeline', path: ev('verdicts.jsonl'), scope: 'project', owner: '#session-work-log',
+    { id: 'verdicts', class: 'pipeline', path: ev('verdicts.jsonl'), scope: 'project', owner: '#learning-stores',
       count: () => countJsonl(ev('verdicts.jsonl')) },
     { id: 'overrides', class: 'pipeline', path: ev('overrides.jsonl'), scope: 'project', owner: '#override-command',
       count: () => countJsonl(ev('overrides.jsonl')) },
-    { id: 'provisional-mined', class: 'pipeline', path: ev('provisional-mined.jsonl'), scope: 'project', owner: '#provisional-intake',
+    { id: 'provisional-mined', class: 'pipeline', path: ev('provisional-mined.jsonl'), scope: 'project', owner: '#learning-stores',
       count: () => countJsonl(ev('provisional-mined.jsonl')) },
     { id: 'estimate-actuals', class: 'pipeline', path: ev('estimate-actuals.jsonl'), scope: 'project', owner: '#calibration',
       count: () => countJsonl(ev('estimate-actuals.jsonl')) },

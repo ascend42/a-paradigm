@@ -86,6 +86,13 @@ components:
       - '!tool-invoked'
     components:
       - '#ToolCache'
+    situations:
+      - id: component-written-after-load-is-found
+        when: "A .purpose with a new component is written outside the MCP write tools after the server loaded its context."
+        expect:
+          - { medium: message, text: "paradigm_search finds the component without an explicit reindex." }
+        source: assumed
+        ref: "T-2026-10-13-001; packages/paradigm-mcp/src/tools/symbol-freshness.test.ts"
   WisdomTools:
     description: Team wisdom tools (context, record, expert, promote) with global+local merge
     type: tool
@@ -117,6 +124,13 @@ components:
       - mcp
     components:
       - '#ToolCache'
+    situations:
+      - id: find-with-a-file-path
+        when: "An agent calls paradigm_navigate with intent find and a file path that a component names with path:."
+        expect:
+          - { medium: message, text: "The answer holds the file, its owning component and its .purpose; a path that is not there is not invented." }
+        source: assumed
+        ref: "Paradigm 9.0 phase 1 closing measurement, finding J; packages/paradigm-mcp/src/tools/navigate.test.ts"
   SentinelTools:
     description: Incident triage tools (triage, show, resolve, patterns, stats)
     type: tool
@@ -182,6 +196,12 @@ components:
     tags:
       - lore
       - migration
+    situations:
+      - id: read-never-migrates
+        when: "Lore entries in the legacy layout are listed, or one is loaded by id."
+        expect:
+          - { medium: file, text: "No file is moved by a read; a later migration yields exactly the entries the read showed." }
+        source: assumed
   HabitsTools:
     description: Habits CRUD MCP tools (list, check, status, add, edit, remove) and habits loader with 5-step merge, individual .habit file support, and validation. HABIT_CHECK_TYPES in habits-loader.ts is the one list of check types; HabitCheckType, validateHabitDefinition, the evaluator's exhaustive switch and the CLI `habits add` / `habits edit` all derive from it.
     type: tool
@@ -214,7 +234,7 @@ components:
     components:
       - '#SyllabusLoader'
       - '#ScenarioLoader'
-      - '#FieldFailureReducer'
+      - '#classroom-fail-side'
   SyllabusLoader:
     description: 'Per-agent .syllabus artifact loader (The Classroom). Mirrors the protocol-loader machinery: recordSyllabus (write + version bump), loadLatestSyllabus/loadSyllabi, validateSyllabus (recomputes status current/stale/broken/expired — broken on a dangling source ref, stale when a referenced notebook is newer than last_ratified, expired past term_ttl_days), rebuildSyllabusIndex with a health rollup. validateSyllabus is the gate-zero instrument hooked into paradigm_reindex.'
     type: util
@@ -225,7 +245,7 @@ components:
       - curriculum
       - gate-zero
   ScenarioLoader:
-    description: 'Scenario-bank artifact loader (The Classroom). The "no scenario, no assessment" substrate: recordScenario (create-if-absent), loadScenarios/loadScenariosForAgent (filter by probe agent), appendScenarioOutcome (history + repeat_failures bump on a broke), rebuildScenarioIndex (active/retired/byOrigin rollup, hooked into reindex), and recordScenarioFromFailureSync — the sync seam the field-failure reducer uses to convert a break into a field-failure-origin scenario (dedupe on origin_ref).'
+    description: 'Scenario-bank artifact loader (The Classroom). The "no scenario, no assessment" substrate: recordScenario (create-if-absent), loadScenarios/loadScenariosForAgent (filter by probe agent), appendScenarioOutcome (history + repeat_failures bump on a broke), rebuildScenarioIndex (active/retired/byOrigin rollup, hooked into reindex), and recordScenarioFromFailureSync, which converts a break into a field-failure-origin scenario (dedupe on origin_ref); its one caller, the 8.x field-failure reducer, is removed in 9.0.'
     type: util
     anchors:
       - src/utils/scenario-loader.ts:1-310
@@ -233,16 +253,6 @@ components:
       - classroom
       - curriculum
       - scenario-bank
-  FieldFailureReducer:
-    description: 'The Classroom fail-side reducer (wave 1, extended wave 2a). At postflight joins reviewer/human verdicts back to notebook application receipts by orchestrationId; for each real join writes a field-failures.jsonl row, revises the entry down, back-binds the pending certification to overturned, and (wave 2a) converts the break into a field-failure-origin scenario in the bank — the field generates the probe a same-family peer structurally could not.'
-    type: util
-    anchors:
-      - src/utils/field-failure-reducer.ts:1-210
-      - src/utils/field-failures.ts:1-214
-    tags:
-      - classroom
-      - learning-loop
-      - attribution
   AspectSearch:
     description: Three-tier search engine (learned→FTS5→fuzzy) with query normalization and learning loop
     anchors:
@@ -308,6 +318,18 @@ components:
       - ~global-persistence
     components:
       - '#GlobalStore'
+    situations:
+      - id: reset-session-recovers-nothing
+        when: "The server is started with PARADIGM_AUTO_RECOVERY=0 while a checkpoint and a pending handoff are on disk."
+        expect:
+          - { medium: message, text: "The first call carries no preamble, and an explicit recover answers that there is no checkpoint for a reset session." }
+        source: assumed
+        ref: "G-TNT-21; packages/paradigm-mcp/src/tools/auto-recovery-off.test.ts"
+      - id: checkpoint-from-another-branch
+        when: "A checkpoint saved on one git branch is recovered on another."
+        expect:
+          - { medium: message, text: "The recovery banner names both branches; on the same branch there is no note." }
+        source: assumed
   WisdomLoader:
     description: Wisdom loader with global+local merge and scope tagging
     type: loader
@@ -345,6 +367,13 @@ components:
     components:
       - '#ReindexTools'
       - '#IndexLoader'
+    situations:
+      - id: referenced-never-declared-gate
+        when: "A component lists a gate that no .purpose and no portal file declares."
+        expect:
+          - { medium: message, text: "The integrity report lists it as a broken reference; a gate the portal declares is not reported." }
+        source: assumed
+        ref: "T-2026-10-13-001 (the test was written before the fix); packages/paradigm-mcp/src/utils/integrity-checker.test.ts"
   WorkspaceLoader:
     description: Multi-project workspace support. Loads .paradigm-workspace files, reads sibling scan-index.json, filters by exports, provides cross-project search/ripple helpers.
     type: loader
@@ -375,7 +404,7 @@ components:
       - feature
       - university
   task-settlement:
-    description: 'v7 §2 learning-loop closure. settleParentIfComplete settles a parent task when every sibling reaches terminal (done/shelved/crashed), running the wired chain recordWorkLog → runPostflightLearning → autoPromoteJournalEntries with each stage wrapped, then stamping settledAt. Idempotent; orphan tasks self-settle; a reaper crashes abandoned in-progress tasks (stale window). Emits a falsifiable chainLive record to .paradigm/events/settlement-liveness.jsonl (surfaced by paradigm doctor). Triggered from inside task-loader updateTask on any terminal transition. Writes only settledAt/crash markers — never live status (the Cid↔Loid boundary: Loid owns past tense).'
+    description: 'Task settlement. settleParentIfComplete settles a parent task when every sibling reaches terminal (done/shelved/crashed); settleLeafTask settles a standalone task. Settling records one work log entry, refreshes the learned token table and stamps settledAt. Idempotent; orphan tasks self-settle; a reaper crashes abandoned in-progress tasks (stale window). Writes one row to settlement-liveness.jsonl (stages: recordWorkLog). Triggered from inside task-loader updateTask on any terminal transition. Writes only settledAt/crash markers, never live status. 9.0: there is no learning stage. Settlement writes no journal entry, promotes nothing to a notebook and does not write the orchestration marker (a parsed, credited receipt does, #receipt-ingest).'
     type: util
     file: src/utils/task-settlement.ts
   task-loader:
@@ -990,7 +1019,7 @@ aspects:
       This ensures repeated calls produce the same result and prevents
       stale links from accumulating.
   quick-check-escalation:
-    description: Quick-check mode auto-escalates to full orchestration when 2+ escalation signals fire (security, high complexity, 4+ symbols, critical nominations)
+    description: Quick-check mode auto-escalates to full orchestration when 2+ escalation signals fire (security, high complexity, 4+ symbols)
     tags:
       - orchestration
       - enforcement
@@ -1000,7 +1029,7 @@ aspects:
       - '#OrchestrationTools'
     enforcement: |
       Quick-check escalation is conservative: security-adjacent tasks always
-      escalate, as do critical agent nominations. Two or more signals
+      escalate. Two or more signals
       trigger escalation even if individually non-critical. This ensures
       quick-check doesn't greenlight tasks that need full team review.
   advocate-role-prompt:

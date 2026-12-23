@@ -46,10 +46,7 @@ function readLiveness(r: string): Array<Record<string, unknown>> {
 
 beforeEach(() => {
   root = fs.mkdtempSync(path.join(os.tmpdir(), 'task-settlement-test-'));
-  // Isolate journal/notebook writes: the settlement chain calls
-  // autoPromoteJournalEntries, which keys off process.env.HOME. Without a
-  // throwaway HOME, `npm test` promotes real ~/.paradigm journal entries into
-  // notebooks, bypassing the Classroom gate on a developer machine.
+  // A throwaway HOME: nothing here may read or write the real ~/.paradigm.
   homeDir = fs.mkdtempSync(path.join(os.tmpdir(), 'task-settlement-home-'));
   priorHome = process.env.HOME;
   process.env.HOME = homeDir;
@@ -241,24 +238,34 @@ describe('reaper — stale in-progress', () => {
 // ────────────────────────────────────────────────────────
 
 describe('liveness probe — chainLive', () => {
-  it('records chainLive:false and names the stage when a chain stage throws', async () => {
-    // Sever the runPostflightLearning stage.
-    const ambient = await import('../tools/ambient.js');
-    vi.spyOn(ambient, 'runPostflightLearning').mockRejectedValue(new Error('boom'));
+  // Checks #task-settlement (9.0, spec F6): settlement has no learning stage
+  // @keeps the orchestration marker is not written by a task being completed, whatever the journal holds
+  it('a settlement writes no journal entry, promotes nothing and writes no orchestration marker', async () => {
+    // A journal entry that the 8.x chain would have promoted on its own confidence.
+    const journalDir = path.join(homeDir, '.paradigm', 'agents', 'orchestrator', 'journal');
+    fs.mkdirSync(journalDir, { recursive: true });
+    const journalFile = path.join(journalDir, 'LJ-2026-01-01-001.yaml');
+    fs.writeFileSync(journalFile, [
+      'id: LJ-2026-01-01-001', 'agent: orchestrator', 'trigger: pattern_discovered', 'insight: always do the thing',
+      'confidence_before: 0.5', 'confidence_after: 0.95', 'project: p', 'transferable: true', 'tags: [thing]',
+      'timestamp: 2026-01-01T00:00:00.000Z', '',
+    ].join('\n'));
+    const journalBefore = fs.readFileSync(journalFile, 'utf8');
 
     const parent = await createTask(root, { blurb: 'epic' });
     const a = await createTask(root, { blurb: 'a', parentTaskId: parent });
     await completeTask(root, a);
 
     const records = readLiveness(root);
-    const last = records[records.length - 1] as {
-      chainLive: boolean;
-      stages: Record<string, string>;
-    };
-    expect(last.chainLive).toBe(false);
-    expect(last.stages.runPostflightLearning).toBe('threw');
-    // Other stages still ran (record written in finally).
+    const last = records[records.length - 1] as { chainLive: boolean; stages: Record<string, string> };
+    expect(Object.keys(last.stages)).toEqual(['recordWorkLog']);
     expect(last.stages.recordWorkLog).toBe('ok');
+    expect(fs.readFileSync(journalFile, 'utf8')).toBe(journalBefore);
+    expect(fs.readdirSync(journalDir)).toEqual(['LJ-2026-01-01-001.yaml']);
+    expect(fs.existsSync(path.join(homeDir, '.paradigm', 'notebooks'))).toBe(false);
+    expect(fs.existsSync(path.join(root, '.paradigm', 'notebooks'))).toBe(false);
+    expect(fs.existsSync(path.join(root, '.paradigm', '.orchestrated'))).toBe(false);
+    expect(fs.existsSync(path.join(root, '.paradigm', '.sessions'))).toBe(false);
   });
 
   it('records chainLive:true on a clean settlement (silence is signal)', async () => {
@@ -267,7 +274,7 @@ describe('liveness probe — chainLive', () => {
     await completeTask(root, a);
 
     const records = readLiveness(root);
-    const last = records[records.length - 1] as { chainLive: boolean; journalsWritten: number };
+    const last = records[records.length - 1] as { chainLive: boolean };
     expect(last.chainLive).toBe(true);
   });
 });

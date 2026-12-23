@@ -57,9 +57,9 @@ The docs system reads from five data sources:
 
 | Tool | Description |
 |------|-------------|
-| `paradigm_docs_manifest` | Get sidebar structure and symbol counts |
-| `paradigm_docs_page` | Get page data for any symbol, flow, or custom page |
-| `paradigm_docs_search` | Full-text search across all documentation |
+| `paradigm_docs` (op `manifest`) | Get sidebar structure and symbol counts |
+| `paradigm_docs` (op `page`) | Get page data for any symbol, flow, or custom page |
+| `paradigm_docs` (op `search`) | Full-text search across all documentation |
 
 ## Configuration
 
@@ -96,4 +96,4 @@ Custom pages appear in the sidebar under "Getting Started" and integrate with au
 
 ## Extracurricular Placement
 
-This content is categorized as `paradigm-docs` (extracurricular track), meaning it does not appear in the default onboarding sequence but is discoverable via `paradigm_university_search({ category: 'paradigm-docs' })`.
+This content is categorized as `paradigm-docs` (extracurricular track), meaning it does not appear in the default onboarding sequence but is discoverable via `paradigm_university({op: "search", category: 'paradigm-docs' })`.

@@ -132,7 +132,8 @@ export interface NotebookEntry {
    * The Classroom: a field break is recorded as a REFINEMENT ("X except Y"),
    * not a raw decrement. The base claim survives; an exception is appended,
    * each traced to the failure that generated it. Phase 2 grows the engine;
-   * MVP only seeds the structure when reviseDown fires.
+   * Written by 8.x on a field break. Nothing writes it since 9.0: a break
+   * becomes a proposal in the upkeep queue. Old entries keep the block.
    */
   refinement?: {
     /** The original claim, preserved verbatim. */
@@ -231,7 +232,7 @@ export interface NotebookProvenance {
    * - 'manual' (paradigm_notebook add), 'bundled-canonical' (shipped with a
    *   template), 'journal-auto-promote' (legacy, v5 only): seeded tier.
    * - 'external': The Classroom, a study-hall candidate staged from drilling the
-   *   curriculum. NOT promoted; `deliverNotebookEntries` drops it from every
+   *   curriculum. NOT promoted; `rankedNotebookEntries` drops it from every
    *   prompt and tool result until a gated class certifies it.
    */
   source: 'lore' | 'manual' | 'transfer' | 'external' | 'founder' | 'bundled-canonical' | 'journal-auto-promote' | (string & {});

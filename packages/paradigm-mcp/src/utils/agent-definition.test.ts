@@ -96,8 +96,8 @@ describe('the six generated definitions, as they are on disk', () => {
         expect(def.front.description as string).not.toMatch(/\n/);
         expect(typeof def.front.tools).toBe('string');
         expect(Number.isInteger(def.front.maxTurns)).toBe(true);
-        // L1: no definition names a model until the lower-tier measurement sets one
-        expect(def.front.model).toBeUndefined();
+        // L1 (phase 4, decided): the builder and the tester run on the lower tier; the other four inherit the session's model
+        expect(def.front.model).toBe(role === 'builder' || role === 'tester' ? 'haiku' : undefined);
       });
 
       it('names every Paradigm tool under BOTH install names, beside a built-in that always resolves', () => {

@@ -75,6 +75,8 @@ afterEach(() => {
 });
 
 describe('applyTaskStatusFlowBack — intent → local status mapping', () => {
+  // @covers !symphony-status-flowback:observed
+  // @covers #SymphonyEventBridge:round-trip seen record
   it('task-complete flips a local task to done', async () => {
     const id = await createTask(root, { blurb: 'peer work' });
 

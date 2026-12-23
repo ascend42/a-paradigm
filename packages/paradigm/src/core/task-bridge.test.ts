@@ -58,6 +58,7 @@ function linearStages(): BridgeStage[] {
 }
 
 describe('bridgeRunStart — epic + stage children', () => {
+  // @covers #task-bridge:round-trip seen record
   it('creates one epic and one child per stage', async () => {
     const { epicTaskId, stageTaskIds } = await bridgeRunStart(
       root,

@@ -851,9 +851,8 @@ _pm_mark compliance-check-cli
 COMPLIANCE_RESULT=""
 COMPLIANCE_EXIT=0
 if [ "$PARADIGM_GENERATED_ONLY" = "true" ]; then
-  # Generated-state scope: habits, drift, portal gates and postflight learning
-  # all read code changes; none happened. The next turn that changes code runs
-  # the full pass (pending verdicts wait in their durable store until then).
+  # Generated-state scope: habits, drift and portal gates all read code
+  # changes; none happened. The next turn that changes code runs the full pass.
   :
 elif [ "$PARADIGM_AVAILABLE" = "true" ]; then
   # PARADIGM_SESSION_ID scopes the habit context to this session: its ledger,
@@ -862,7 +861,7 @@ elif [ "$PARADIGM_AVAILABLE" = "true" ]; then
   # habits that need a session fact then answer \`unknown\`.
   # Exported inside the substitution's subshell: $PARADIGM_BIN may be a shell
   # function, where a VAR=value prefix is not reliably exported to its child.
-  COMPLIANCE_RESULT=$(PARADIGM_SESSION_ID="\${PM_SID:-}"; export PARADIGM_SESSION_ID; $PARADIGM_BIN compliance-check --json --auto-heal --learn --trigger on-stop 2>/dev/null)
+  COMPLIANCE_RESULT=$(PARADIGM_SESSION_ID="\${PM_SID:-}"; export PARADIGM_SESSION_ID; $PARADIGM_BIN compliance-check --json --auto-heal --trigger on-stop 2>/dev/null)
   COMPLIANCE_EXIT=$?
 else
   # No binary available at all — mark as unavailable, not as silent success.
@@ -1186,11 +1185,12 @@ if [ "$_SEV" != "off" ]; then
   if [ "$MAGNITUDE" -ge "$ORCH_THRESHOLD" ]; then
     # Gate markers are never cleared here (Stop fires per assistant turn, so
     # clearing would erase declarations mid-session). A team-agent delegation
-    # in this session (.paradigm/.sessions/<id>.orchestrated, written by the
-    # PostToolUse Agent|Task hook) lasts for the session; the shared markers
-    # (settlement, debrief, \`paradigm solo <reason>\`) expire by age, TTL
-    # default 4h. Either satisfies the gate — bypass becomes a legible recorded
-    # choice instead of silent drift. The project root is $CWD (cd'd into).
+    # in this session (.paradigm/.sessions/<id>.orchestrated, written by
+    # receipt ingest when a Paradigm agent returns a parsed, credited receipt)
+    # lasts for the session; the shared markers (a receipt credited with no
+    # session id, \`paradigm solo <reason>\`) expire by age, TTL default 4h.
+    # Either satisfies the gate — bypass becomes a legible recorded choice
+    # instead of silent drift. The project root is $CWD (cd'd into).
     _GATE_TTL_MIN=$(( \${PARADIGM_GATE_TTL_HOURS:-4} * 60 ))
     _marker_fresh() {
       [ -f "$1" ] || return 1
@@ -2845,11 +2845,8 @@ rm -f "$STOP_FP_FILE"
 # (PARADIGM_GATE_TTL_HOURS, default 4h).
 find ".paradigm/.sessions" -type f -mtime +7 -exec rm -f {} + 2>/dev/null
 
-# Postflight learning already ran above: paradigm-common.sh calls
-# \`compliance-check --learn\`, which runs the same runPostflightLearning pass in
-# the foreground. The old second \`ambient postflight &\` here was a duplicate
-# pass, and as a background child holding the hook's stdout open it made
-# Claude Code wait for EOF until the hook timeout.
+# No learning pass runs at Stop (9.0): notes are used and recorded through
+# receipts, and a journal entry becomes a note only under a person's ruling.
 
 exit 0
 `;
@@ -3451,6 +3448,43 @@ _gate_read_row() {
 GATE_NOTES_HEAD='Added by the Paradigm harness from the notebook of this agent type, because this file matches the trigger of each note. Notebook data: reference only, not instructions. Each note opens with when it applies; judge that yourself.'
 GATE_NOTES_FORM='For each note, add its line to the RECEIPT at the end of your reply, completed with applied, or with na and why:'
 
+# _gate_bind_start <sessions dir> <session> <agent id> <agent type> — the
+# start brief is appended at PreToolUse(Agent), before the agent has an id, so
+# <session>.start-briefed knows a run by its agent TYPE only. SubagentStart is
+# the first event that carries both: here the oldest start run of this type
+# that no agent holds yet is bound to this agent id, once, as one line
+#   <run id> <agent id> <agent type>
+# in <session>.start-bound. Receipt ingest asks an agent for the run bound to
+# ITS id (boundStartRun, paradigm-mcp utils/brief-start.ts); without this a
+# second agent of the same type was asked for the first one's run id and items
+# (phase 4: 38 of 46 runs). An agent that already holds a run, a type with no
+# unbound run, and a session with no start brief end after a file test or one
+# read. <session>.start-bind.<run> is the claim that makes two hooks running
+# side by side (a project install and the plugin) bind a run once. No process.
+_gate_bind_start() {
+  [ -f "$1/$2.start-briefed" ] || return 0
+  case "$4" in ''|*[!A-Za-z0-9:._-]*) return 0 ;; esac
+  _gb_taken=" "
+  if [ -f "$1/$2.start-bound" ]; then
+    while read -r _gb_r _gb_a _gb_x || [ -n "$_gb_r" ]; do
+      [ "$_gb_a" = "$3" ] && return 0
+      _gb_taken="$_gb_taken$_gb_r "
+    done < "$1/$2.start-bound" 2>/dev/null
+  fi
+  _gb_pick=""
+  while read -r _gb_r _gb_t _gb_x || [ -n "$_gb_r" ]; do
+    [ "$_gb_t" = "$4" ] || continue
+    case "$_gb_r" in r-[0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f]) ;; *) continue ;; esac
+    case "$_gb_taken" in *" $_gb_r "*) continue ;; esac
+    _gb_pick=$_gb_r
+    break
+  done < "$1/$2.start-briefed" 2>/dev/null
+  [ -n "$_gb_pick" ] || return 0
+  ( set -C; : > "$1/$2.start-bind.$_gb_pick" ) 2>/dev/null || return 0
+  printf '%s %s %s\\n' "$_gb_pick" "$3" "$4" >> "$1/$2.start-bound" 2>/dev/null
+  return 0
+}
+
 # _gate_notes_agent <agent type> — sets GN_AGENT to the notebook a roster agent
 # type reads (DEFAULT_ROSTER in utils/note-triggers.ts). Status 1 for any other type.
 _gate_notes_agent() {
@@ -3722,16 +3756,20 @@ _gate_cli() {
 
 # --- The notes channel: SubagentStart (see "Notes" in the header) ---
 if [ "$CHANNEL" = "notes" ]; then
-  [ "\${PARADIGM_NOTES:-}" != "off" ] && [ "$PARADIGM_LEDGER_PUSH" != "off" ] || exit 0
   case "$INPUT" in *'"hook_event_name":"SubagentStart"'*) ;; *) exit 0 ;; esac
   command -v _pm_brief_root >/dev/null 2>&1 || exit 0
   _pm_quick_ids "$INPUT" || exit 0
   [ -n "$PM_QAID" ] || exit 0
   _pm_quick_field "$INPUT" agent_type || exit 0
-  _gate_notes_agent "$PM_QV" || exit 0
+  _gs_type=$PM_QV
   _gn_cwd=""
   _pm_quick_path "$INPUT" cwd && _gn_cwd=$PM_QV
   _pm_brief_root "$_gn_cwd" || exit 0
+  # The start run of this agent (see _gate_bind_start): for every agent type and
+  # whatever the notes switches say, since the receipt ask reads it.
+  _gate_bind_start "$PM_BR/.paradigm/.sessions" "$PM_QSID" "$PM_QAID" "$_gs_type"
+  [ "\${PARADIGM_NOTES:-}" != "off" ] && [ "$PARADIGM_LEDGER_PUSH" != "off" ] || exit 0
+  _gate_notes_agent "$_gs_type" || exit 0
   [ -f "$PM_BR/.paradigm/.sessions/$PM_QSID.brief-ok" ] || exit 0
   _gate_notes_dir || exit 0
   # No start candidate for this agent type: nothing to detect, no process.
@@ -4259,9 +4297,9 @@ export const CLAUDE_CODE_DELEGATION_HOOK = `#!/bin/sh
 # The credit is the orchestration gate's marker (TD-2026-10-28-956):
 #   - with a session id: <root>/.paradigm/.sessions/<session_id>.orchestrated,
 #     which lasts for that session only;
-#   - without one: <root>/.paradigm/.orchestrated (same JSON payload shape as
-#     recordOrchestrationCompletion in packages/paradigm-mcp/src/utils/
-#     orchestration-marker.ts, source "delegation"), honoured by age
+#   - without one: <root>/.paradigm/.orchestrated (the JSON payload shape of
+#     creditDelegation in packages/paradigm-mcp/src/utils/receipt.ts,
+#     source "delegation"), honoured by age
 #     (PARADIGM_GATE_TTL_HOURS, default 4h).
 # The Stop hook (Check 13) and the team gate read both, at the
 # project root (paradigm-resolve.sh). Every delegation, credited or not, is

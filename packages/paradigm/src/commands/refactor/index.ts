@@ -99,6 +99,8 @@ export interface RefactorCommandOptions extends RefactorFlags {
   apply?: boolean;
   /** `continue`: move on without the receipts still missing. */
   skipMissing?: boolean;
+  /** The CLI's commander program, so scope `docs` can run `paradigm docs check` (#docs-check). */
+  program?: import('commander').Command;
 }
 
 const REF_RE = /^[A-Za-z0-9][A-Za-z0-9._/-]{0,99}$/;
@@ -745,11 +747,21 @@ export async function refactorCommand(words: string[] = [], options: RefactorCom
       process.exitCode = 1;
       return;
     }
+    // Scope docs (and project): the count of `paradigm docs check`, the same function. Reads only.
+    const docs = (scope.kind === 'docs' || scope.kind === 'project') && options.program
+      ? (await import('../docs-check/index.js')).docsCheckSummary(root, options.program)
+      : null;
     if (options.json) {
-      jsonOut(assessment);
+      jsonOut(docs ? { ...assessment, docsCheck: { total: docs.total, files: docs.files, filesChecked: docs.filesChecked, byKind: docs.byKind } } : assessment);
       return;
     }
-    for (const line of formatAssessment(assessment)) out(line);
+    const lines = formatAssessment(assessment)
+      .filter((l) => !(docs && l.startsWith('Nothing in scope `docs`')))
+      .map((l) => (docs && l.startsWith('- docs and generated instructions (names') ? '- docs: hand-edited generated docs, always-loaded size, and prose that names no command, tool, hook or key' : l))
+      .filter((l, i, all) => !(l === '' && all[i - 1] === ''));
+    const at = lines.findIndex((l) => l.startsWith('NOT LOOKED AT') || l.startsWith('A DEFAULT RUN WOULD'));
+    if (docs) lines.splice(at < 0 ? lines.length : at, 0, docs.line, '');
+    for (const line of lines) out(line);
     return;
   }
 

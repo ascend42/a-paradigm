@@ -1,3 +1,4 @@
+// @keeps guards the PROTOCOL_IS_SKILL lint against flagging this repository's real protocols that name paths only through target or template_from
 /** D4 (7.12.0): PROTOCOL_IS_SKILL — reverse of SKILL_IS_PROTOCOL. */
 import { describe, it, expect } from 'vitest';
 import * as fs from 'fs';
@@ -37,6 +38,8 @@ describe('PROTOCOL_IS_SKILL', () => {
     // 7.12.0 audit: these 8 name repo paths via target/template_from and used to fire.
     for (const f of ['add-case-study', 'add-hook-script', 'add-portal-gate', 'add-portal-route-with-gates',
       'add-skill', 'add-spec', 'add-upgrade-guide', 'cross-study']) {
+      // The file must be there: "not flagged" also held when it was deleted (9.0 prune batch).
+      expect(fs.existsSync(path.join(dir, `${f}.protocol`)), `${f}.protocol is gone: this case no longer measures it`).toBe(true);
       expect(fired).not.toContain(`${f}.protocol`);
     }
   });

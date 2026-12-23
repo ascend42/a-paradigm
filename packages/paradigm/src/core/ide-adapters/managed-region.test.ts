@@ -1,3 +1,4 @@
+// @keeps guards the managed-region merge: text outside the markers is kept byte for byte, broken markers write nothing, CRLF and notes above an old header survive (T-2026-12-13-002)
 import { describe, expect, it } from 'vitest';
 import { hasHandWrittenLines, mergeManagedRegion, REGION_BEGIN, REGION_END } from './managed-region.js';
 import { WARPLINE_BLOCK_TEXT } from './types.js';

@@ -5,8 +5,12 @@
  * ```iteration-verdict blocks, and promotion is injected as a spy — so no real
  * agents spawn and no files are written.
  */
+// @keeps a belief revision is reported once per round that changed its mind; with no callback the loop writes no file
 
 import { describe, it, expect, vi } from 'vitest';
+import * as fs from 'fs';
+import * as os from 'os';
+import * as path from 'path';
 import { Orchestrator } from './orchestrator.js';
 import type { SpawnResult } from './agent-spawner.js';
 import type { IterationDelta, IterationOptions } from './iteration-types.js';
@@ -53,10 +57,10 @@ function makeResult(opts: {
   };
 }
 
-function makeOrchestrator(results: SpawnResult[]) {
+function makeOrchestrator(results: SpawnResult[], rootDir = '/tmp/iteration-loop-test') {
   const spawn = vi.fn();
   for (const r of results) spawn.mockResolvedValueOnce(r);
-  const orch = new Orchestrator('/tmp/iteration-loop-test');
+  const orch = new Orchestrator(rootDir);
   // Replace the real spawner with a mock — no provider init, no spawning.
   (orch as unknown as { spawner: { spawn: typeof spawn } }).spawner = { spawn };
   return { orch, spawn };
@@ -233,5 +237,20 @@ describe('runIterationLoop promotion gating', () => {
     const res = await orch.runIterationLoop('t', singleRole({ maxRounds: 1 }), promote);
     expect(res.converged).toBe(true);
     expect(promote).not.toHaveBeenCalled();
+  });
+
+  it('with no callback a revised belief is reported on the round and nothing is written under the project (9.0)', async () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'iteration-loop-'));
+    try {
+      const { orch } = makeOrchestrator([
+        makeResult({ delta: { verdict: 'changes-requested', corrections: ['was: x; now: y'], openThreads: ['t'] }, symbols: ['#widget'] }),
+        makeResult({ delta: { verdict: 'approved' } }),
+      ], root);
+      const res = await orch.runIterationLoop('t', singleRole({ maxRounds: 2 }));
+      expect(res.rounds.map((r) => r.promoted)).toEqual([true, false]);
+      expect(fs.readdirSync(root)).toEqual([]);
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+    }
   });
 });

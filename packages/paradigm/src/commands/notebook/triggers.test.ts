@@ -1,3 +1,4 @@
+// @covers #internal-commands:entry behind cli:notebook
 // `paradigm notebook add` and `paradigm notebook triggers --propose`: the CLI
 // side of the one validating writer and of the dry-run trigger report.
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
@@ -38,6 +39,7 @@ afterEach(() => {
 });
 
 describe('paradigm notebook add', () => {
+  // @covers #notebook-trigger-commands:round-trip seen file
   it('writes a triggered note and prints what each trigger item matched', async () => {
     expect(await notebookAddCommand('builder', { root, context: 'When changing how stock is reserved', snippet: 'Reserve inside the order transaction.', trigger: ['file:src/orders/*.ts', 'symbol:#orders'], concept: ['allocation'] })).toBe(true);
     expect(out()).toMatch(/ok {5} file:src\/orders\/\*\.ts {2}matches 1 file: src\/orders\/allocation\.ts/);

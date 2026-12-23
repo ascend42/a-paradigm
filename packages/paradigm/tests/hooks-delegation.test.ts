@@ -136,6 +136,8 @@ function funnel(root: string): Array<Record<string, unknown>> {
 
 for (const noJq of [false, true]) {
   describe(`claude-code-delegation.sh (${noJq ? 'grep fallback' : 'jq'})`, () => {
+    // @covers #delegation-hook:round-trip seen record
+    // @covers #delegation-hook:receipted-reply-is-credited
     it('paradigm:architect + a reply whose receipt parsed → marker + credited funnel row', () => {
       const root = project();
       const r = run(payload(root, 'paradigm:architect', { content: [{ type: 'text', text: 'plan' }] }), { noJq });
@@ -153,6 +155,7 @@ for (const noJq of [false, true]) {
       expect(ingestCalls()[0]).toContain('internal receipt-ingest --event post-agent');
     });
 
+    // @covers #delegation-hook:receipted-reply-is-credited
     it('a reply with no receipt is not credited: the row says uncredited-no-receipt', () => {
       const root = project();
       ingestSays('receipt-state none hold');
@@ -173,6 +176,7 @@ for (const noJq of [false, true]) {
       expect(funnel(root).map((f) => [f.credited, f.receipt])).toEqual([[false, 'uncredited-no-receipt'], [false, 'uncredited-no-receipt']]);
     });
 
+    // @covers $brief-receipt-cycle:background-launch-is-not-a-reply
     it('a background launch acknowledgement is not a reply: nothing credited, no ingest, an .async mark for the stop event', () => {
       const root = project();
       const input = JSON.stringify({
@@ -205,6 +209,7 @@ for (const noJq of [false, true]) {
       expect(ingestCalls()).toEqual([]);
     });
 
+    // @covers $brief-receipt-cycle:unowned-agent-never-blocked
     it('a team agent Paradigm does not own is credited on its real reply, with no receipt; a paradigm:* agent is not', () => {
       const root = project();
       fs.mkdirSync(path.join(root, '.claude', 'agents'), { recursive: true });

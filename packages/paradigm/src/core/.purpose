@@ -46,7 +46,7 @@ components:
       - hooks
       - git
   command-policy:
-    description: Declares the CLI's read-only commands (READ_ONLY_COMMANDS). A read-only command performs no filesystem writes (project or HOME) and no network calls, global hooks included; every entry is proven byte-identical by src/__tests__/readonly-commands.test.ts. Gnomon's auto-edits classifier relies on it.
+    description: Declares the CLI's read-only commands (READ_ONLY_COMMANDS). A read-only command performs no filesystem writes (project or HOME) and no network calls, global hooks included; every entry is proven byte-identical by src/__tests__/readonly-commands.test.ts (`docs check` is listed since 9.0 phase 5). Gnomon's auto-edits classifier relies on it.
     type: utility
     tags:
       - cli
@@ -78,7 +78,7 @@ components:
       - utilities
     path: pipeline-utils.ts
   orchestrator:
-    description: Multi-agent task conductor supporting solo and faceted modes, plus the stateless iteration-loop primitive (re-review / iterate-with-same-role)
+    description: "Multi-agent task conductor supporting solo and faceted modes, plus the stateless iteration-loop primitive (re-review / iterate-with-same-role). Since 9.0 runIterationLoop writes no file: a round that revised a belief says `promoted` on its result and calls `promoteRevision` when the caller gave one. The 8.x default appended to .paradigm/events/iteration-revisions.jsonl, which nothing reads; iteration-revision-log.ts is deleted and an existing file is left alone."
     type: engine
     aspects:
       - ~budget-enforced
@@ -92,14 +92,6 @@ components:
       - orchestration
       - iteration
     path: iteration-types.ts
-  iteration-revision-log:
-    description: Durable agent belief-revision channel written at iteration round boundaries; consumed by postflight learning as self_reflection (kept separate from human-verdict provenance)
-    type: utility
-    tags:
-      - orchestration
-      - iteration
-      - learning-loop
-    path: iteration-revision-log.ts
   team-funnel:
     description: 'Typed reader, summariser and writer for the machine-home team-funnel.jsonl, which the shell hooks append to directly. summarizeTeamFunnel gives first edits (main thread and subagent, and firstEditsByChannel: seen before an edit or after a Bash command wrote the file; a row without `channel` counts as edit), reminders, credited delegations and the per-session invocation rate that paradigm doctor prints. Since 9.0 a delegation row is credited on the agent''s real reply: a paradigm:* agent''s must carry a parsed receipt with no blocker, any other team agent''s must be non-empty with no blocker; its `receipt` field says what was found (parsed, none, uncredited-no-receipt, launched); a background agent''s credited row is written by receipt ingest when the agent stops (source receipt-ingest).'
     type: utility
@@ -129,6 +121,13 @@ components:
     description: Classify tasks and match appropriate agent teams based on triggers
     type: service
     path: agent-matcher.ts
+    situations:
+      - id: task-outside-core-five
+        when: "A product-strategy, learning-loop or research task is described, and the roster holds product, forge and researcher agents whose triggers match."
+        expect:
+          - { medium: program, text: "The suggestions include the matching agent outside the core five, with a confidence level; an agent whose triggers do not match is not suggested." }
+        source: assumed
+        ref: "T-003 (roster reachability); packages/paradigm/src/core/agent-matcher.test.ts"
   agent-prompts:
     description: "Builds the prompts of `paradigm team` orchestration: role text, task, symbols in scope, handoff context, focus areas and the relay output format. The role text is not written here: it is the role's 9.0 definition body from paradigm-mcp #shipped-agents (roleBodyFor, the same text as plugins/paradigm/agents/<id>.md) for the default six, then agent.description from the .agent profile, then the one-line agent.role, then the builder's body. For a role with a definition body the relay summary block is asked for before the receipt form. Also parses relay output and the architect's file plan, and holds the default model per role."
     type: utility
