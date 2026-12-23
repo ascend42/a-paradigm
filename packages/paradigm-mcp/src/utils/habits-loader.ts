@@ -198,6 +198,14 @@ export const REMOVED_SEED_HABIT_IDS: readonly string[] = [
   'aspect-anchors-valid',
   'university-content-valid',
   'university-onboarded',
+  // 9.0 phase 1 closing measurement. Each said one thing and tested another:
+  // `hot-mode-incident` was a second copy of the lore check that looked at
+  // nothing about an incident; `confidence-on-decisions` asked for a confidence
+  // score and tested that a tool was called (and by its pre-7.13 name,
+  // `paradigm_lore_record`, so it could not pass). No check type reads a
+  // lore entry's confidence, so the habit could not test its own claim.
+  'hot-mode-incident',
+  'confidence-on-decisions',
 ];
 
 // ═══════════════════════════════════════════════════════════════════

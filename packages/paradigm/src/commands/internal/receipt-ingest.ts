@@ -12,8 +12,10 @@
  * It parses the receipt at the end of the agent's text and writes the run row
  * (machine home), note-use and flags rows (user home, per repo), the per-run
  * state file the delegation hook reads, and the lines owed to the coordinator
- * (ingestReceipt in paradigm-mcp/src/utils/receipt.ts). It never reads a
- * transcript file.
+ * (ingestReceipt in paradigm-mcp/src/utils/receipt.ts). The reply is never
+ * read from a transcript file; the agent's transcript (`agent_transcript_path`)
+ * is read only to count the run's tool calls, which decide whether a missing
+ * receipt is asked for and whether the return is a delegation at all.
  *
  * stdout: nothing, or ONE line. For SubagentStop it is the hook JSON
  * `{"decision":"block","reason":…}`, printed when the reply had no receipt and

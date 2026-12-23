@@ -519,7 +519,7 @@ export function generateCheckpointProtocol(): string {
 /**
  * Generate habits compliance section for AGENTS.md
  */
-export function generateHabitsSection(): string {
+export function generateHabitsSection(files?: Pick<ParadigmFiles, 'present'>): string {
   const lines: string[] = [];
 
   lines.push('## Habits Compliance');
@@ -541,7 +541,9 @@ export function generateHabitsSection(): string {
   lines.push('| Category | Examples |');
   lines.push('|----------|----------|');
   lines.push('| Discovery | Call `paradigm_ripple` before modifying symbols |');
-  lines.push('| Security | Declare gates for new routes in portal.yaml |');
+  lines.push(files?.present?.portal === false
+    ? '| Security | Declare gates for new routes (`paradigm_purpose`, op `portal_add_route`) |'
+    : '| Security | Declare gates for new routes in portal.yaml |');
   lines.push('| Documentation | Update .purpose files for modified components |');
   lines.push('| Quality | Record lore for sessions modifying 3+ files |');
   lines.push('');
@@ -637,7 +639,9 @@ export function generateWorkspaceSection(files: ParadigmFiles): string {
   lines.push('|------|-------------------|');
   lines.push('| `paradigm_search` | `includeWorkspace: true` — search sibling indices |');
   lines.push('| `paradigm_ripple` | `includeWorkspace: true` — cross-project impact |');
-  lines.push('| `paradigm_gates_for_route` | Automatic — learns from sibling portal.yaml |');
+  lines.push(files.present?.portal === false
+    ? '| `paradigm_gates_for_route` | Automatic — learns from the portal files of sibling projects |'
+    : '| `paradigm_gates_for_route` | Automatic — learns from sibling portal.yaml |');
   lines.push('| `paradigm_reindex` (scope `workspace`) | Rebuild all member indices |');
   lines.push('');
   lines.push('Cross-project symbols are prefixed: ' +
@@ -750,13 +754,23 @@ export function generateEnforcementSection(files: ParadigmFiles): string {
     orchestration: { threshold: 3, detection: 'git-diff', exempt: [] },
   };
   const resolved = resolveAllChecks(config);
-  const named = CHECK_IDS.filter((id) => ENFORCEMENT_CHECK_LABELS[id] !== undefined);
+  // A generated file names a path only when the project has it (types.ts `present`).
+  const hasPortal = files.present?.portal !== false;
+  const hasLore = files.present?.lore !== false;
+  const label = (id: CheckId): string | undefined => {
+    if (!hasPortal && id === 'portal-gates') return 'route code changed in a project with no portal file';
+    if (!hasPortal && id === 'portal-compliance') return 'gates used in code but not declared in a portal file, or the compliance check not running';
+    // The lore check only runs in a project that has the lore folder: without it there is nothing to say.
+    if (!hasLore && id === 'lore-required') return undefined;
+    return ENFORCEMENT_CHECK_LABELS[id];
+  };
+  const named = CHECK_IDS.filter((id) => label(id) !== undefined);
   const blocking = named.filter((id) => resolved[id] === 'block');
   const warning = named.filter((id) => resolved[id] === 'warn');
   const overrides = Object.keys(config.checks).length;
   const levelText =
     `\`${config.level}\`` + (overrides > 0 ? ` with ${overrides} per-check override${overrides === 1 ? '' : 's'}` : '');
-  const list = (ids: readonly CheckId[]): string => ids.map((id) => ENFORCEMENT_CHECK_LABELS[id]).join('; ');
+  const list = (ids: readonly CheckId[]): string => ids.map((id) => label(id)).join('; ');
 
   const lines: string[] = [];
   lines.push('## Automatic Enforcement (Hooks)');
@@ -787,7 +801,9 @@ export function generateEnforcementSection(files: ParadigmFiles): string {
   lines.push('| **Post-write** | Records each edited file for the Stop hook — prints nothing, never blocks |');
   lines.push('');
   if (blocking.length > 0) {
-    lines.push('**If blocked:** Update .purpose files → update portal.yaml if needed → `paradigm_reindex` → finish');
+    lines.push(hasPortal
+      ? '**If blocked:** Update .purpose files → update portal.yaml if needed → `paradigm_reindex` → finish'
+      : '**If blocked:** Update .purpose files → declare gates for a new route (`paradigm_purpose`, op `portal_add_route`) → `paradigm_reindex` → finish');
     lines.push('');
   }
   lines.push(ENFORCEMENT_ANY_LEVEL);

@@ -46,14 +46,20 @@ function run(h: HabitDefinition, ctx: Parameters<typeof buildEvaluationContext>[
 const VERSION_LINE = '^\\s*"version"\\s*:';
 
 describe('one seed list', () => {
-  it('holds the five habits section H keeps or does not rule on, and none it removes', () => {
+  it('holds the three habits section H keeps or does not rule on, and none it removes', () => {
     expect(SEED_HABITS.map((h) => h.id).sort()).toEqual([
       'agent-coverage-validated',
-      'confidence-on-decisions',
       'gates-for-routes',
-      'hot-mode-incident',
       'record-lore-for-significant',
     ]);
+    // 9.0 phase 1 closing measurement: a second copy of the lore check under an incident's name, and a
+    // habit that asked for a confidence score and tested that a tool (by its pre-7.13 name) was called.
+    expect(REMOVED_SEED_HABIT_IDS).toContain('hot-mode-incident');
+    expect(REMOVED_SEED_HABIT_IDS).toContain('confidence-on-decisions');
+    // no seed habit names a tool by its pre-7.13 `paradigm_<family>_<op>` name
+    expect(JSON.stringify(SEED_HABITS)).not.toMatch(/paradigm_lore_record/);
+    // one lore check, not two under different names
+    expect(SEED_HABITS.filter((h) => h.check.type === 'lore-recorded').map((h) => h.id)).toEqual(['record-lore-for-significant']);
     for (const id of REMOVED_SEED_HABIT_IDS) expect(isSeedHabit(id)).toBe(false);
     for (const h of SEED_HABITS) expect(validateHabitDefinition(h).errors).toEqual([]);
   });

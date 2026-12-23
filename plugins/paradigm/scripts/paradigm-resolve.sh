@@ -242,7 +242,9 @@ _pm_session_id() {
 # .team-reminded (the once-per-session team reminder), .ledger-pushed (files
 # whose ledger slice was pushed; a subagent's is <session_id>.<agent_id>.ledger-pushed),
 # .bash-baseline and .bash-seen (the shell channel of that push, below),
-# .bypass-recorded (the Stop hook's one bypass row per session). A session file
+# .bypass-recorded (the Stop hook's one bypass row per session), and the brief
+# state of the Read and start channels (.brief-ok, .bc.<key>, .briefs,
+# .start-briefed, .brief-stale: see the compiled brief index below). A session file
 # lasts for the session. The shared .paradigm/.orchestrated and .solo-declared
 # (written by the MCP server and `paradigm solo`, which have no session id)
 # still expire by age: PARADIGM_GATE_TTL_HOURS, default 4h.
@@ -363,6 +365,230 @@ _pm_quick_state() {
 }
 _pm_quick_slashes() { # <path> — _pm_slashes without a process when there is no backslash
   case "$1" in *\\*) _pm_slashes "$1" ;; *) printf '%s' "$1" ;; esac
+}
+
+# --- The compiled brief index: lookups for the Read channel (9.0) ---
+#
+# `paradigm reindex` stores every source file's finished brief under
+# <root>/.paradigm/.brief/ (#brief-index: `index` is the header, f/<path>.b an
+# entry). The helpers below find the index, turn the path a tool was given
+# into the entry's key and read the per-run state, with builtins only: the
+# Read hook runs on every Read and starts no process until it has something
+# to print.
+#
+# Per-run state, in <root>/.paradigm/.sessions/ (gitignored, swept with the rest):
+#   <session>.brief-ok                 written by the SessionStart hook once it
+#       has checked that git does not track the index. The Read and start
+#       channels deliver nothing without it: a pre-built index that arrives
+#       with a clone is never trusted, and a session id cannot be committed.
+#   <session>[.<agent_id>].bc.<key>    one empty file per file whose brief this
+#       session or subagent already has, by any channel (the key with `/`
+#       written `%`). Created with noclobber: the claim that makes two hooks
+#       running side by side deliver once.
+#   <session>[.<agent_id>].briefs      the run's log, one line per event:
+#       <read|none|edit|bash|start> <chars> <fresh|stale|absent> <key>
+#       write <1|0> <channel or -> <key>    the first write to <key>: 1 when
+#                                           its brief was delivered before it
+#       stale 0 stale <key>                 the "not in the scan" line
+#   <session>.start-briefed            `<run id> <agent type> <chars> <key>` per
+#       file a start brief carried (written by `paradigm internal brief-start`)
+#   <session>.brief-stale              the "not in the scan" line went out
+
+# _pm_unslash <path> — sets PM_UV to <path> with backslashes (single or the
+# doubled form of JSON) as forward slashes. No process.
+_pm_unslash() {
+  PM_UV=$1
+  case "$1" in *\\*) ;; *) return 0 ;; esac
+  _pm_ui=$1
+  PM_UV=""
+  while :; do
+    case "$_pm_ui" in
+      *\\*)
+        _pm_uh=${_pm_ui%%\\*}
+        _pm_ui=${_pm_ui#*\\}
+        case "$_pm_ui" in \\*) _pm_ui=${_pm_ui#\\} ;; esac
+        PM_UV="$PM_UV$_pm_uh/"
+        ;;
+      *) break ;;
+    esac
+  done
+  PM_UV="$PM_UV$_pm_ui"
+}
+
+# _pm_quick_path <json> <field> — _pm_quick_field for a path: sets PM_QV to
+# the value with forward slashes. A Windows path arrives as C:\\x\\y (each
+# backslash doubled by JSON) and is accepted; any other escape (\" \n \u…) is
+# not a path this reads: status 1, and the caller does nothing.
+_pm_quick_path() {
+  PM_QV=""
+  case "$1" in *"\"$2\":\""*) ;; *) return 1 ;; esac
+  _pm_qp=${1#*"\"$2\":\""}
+  _pm_qp=${_pm_qp%%\"*}
+  _pm_qo=""
+  while :; do
+    case "$_pm_qp" in
+      *\\*)
+        _pm_qh=${_pm_qp%%\\*}
+        _pm_qp=${_pm_qp#*\\}
+        case "$_pm_qp" in \\*) _pm_qp=${_pm_qp#\\} ;; *) return 1 ;; esac
+        _pm_qo="$_pm_qo$_pm_qh/"
+        ;;
+      *) break ;;
+    esac
+  done
+  PM_QV="$_pm_qo$_pm_qp"
+  [ -n "$PM_QV" ]
+}
+
+# _pm_brief_root <cwd> — sets PM_BR to the project root that holds a compiled
+# brief index and PM_BRP to the physical root its header records. The root is
+# $CLAUDE_PROJECT_DIR when that is a Paradigm project (as _pm_project_root
+# takes it), else the nearest ancestor of <cwd> with an index. Status 1 when
+# there is no index, or its header is not this version's. No process.
+_pm_brief_root() {
+  PM_BR=""
+  PM_BRP=""
+  _pm_unslash "${CLAUDE_PROJECT_DIR:-}"
+  _pm_bd=${PM_UV%/}
+  if [ -n "$_pm_bd" ] && [ -d "$_pm_bd/.paradigm" ]; then
+    [ -f "$_pm_bd/.paradigm/.brief/index" ] || return 1
+  else
+    _pm_unslash "${1:-$PWD}"
+    _pm_bd=${PM_UV%/}
+    while :; do
+      [ -n "$_pm_bd" ] || return 1
+      [ -f "$_pm_bd/.paradigm/.brief/index" ] && break
+      case "$_pm_bd" in */*) _pm_bd=${_pm_bd%/*} ;; *) return 1 ;; esac
+    done
+  fi
+  # ~/.paradigm is the machine home, never a project
+  _pm_unslash "${HOME:-}"
+  [ "$_pm_bd" = "${PM_UV%/}" ] && return 1
+  _pm_b1=""
+  _pm_b2=""
+  { IFS= read -r _pm_b1; IFS= read -r _pm_b2; } < "$_pm_bd/.paradigm/.brief/index" 2>/dev/null
+  [ "$_pm_b1" = "paradigm-brief-index 1" ] || return 1
+  case "$_pm_b2" in 'root '?*) PM_BRP=${_pm_b2#root } ;; *) return 1 ;; esac
+  PM_BR=$_pm_bd
+  return 0
+}
+
+# _pm_brief_key <root-relative path> — sets PM_BK to the key the index holds
+# the file under and PM_BWT to 1 when the path is inside a linked worktree
+# (.claude/worktrees/<name>/x is the main checkout's x). Status 1, PM_BK
+# empty, for a path the index never holds: a `.` or `..` segment, or a
+# character outside the set isBriefPath allows (paradigm-mcp utils/brief-index.ts).
+_pm_brief_key() {
+  PM_BK=""
+  PM_BWT=""
+  case "$1" in ''|/*|*//*|./*|*/./*|../*|*/../*|*/..|*/.|*/) return 1 ;; esac
+  case "$1" in *[!]A-Za-z0-9_@.+/[\(\)#\$~-]*) return 1 ;; esac
+  [ "${#1}" -le 400 ] || return 1
+  PM_BK=$1
+  case "$1" in .claude/worktrees/*/*) PM_BK=${1#.claude/worktrees/*/}; PM_BWT=1 ;; esac
+  [ -n "$PM_BK" ]
+}
+
+# _pm_brief_rel <absolute path, forward slashes> — after _pm_brief_root: sets
+# PM_BREL (root-relative) and, by _pm_brief_key, PM_BK and PM_BWT.
+# Tries the logical root, the physical one from the header, and on Windows the
+# same drive letter in the other case. Status 1 outside the root.
+_pm_brief_rel() {
+  PM_BREL=""
+  case "$1" in
+    "$PM_BR"/*) PM_BREL=${1#"$PM_BR"/} ;;
+    "$PM_BRP"/*) PM_BREL=${1#"$PM_BRP"/} ;;
+    [A-Za-z]:/*)
+      for _pm_br in "$PM_BR" "$PM_BRP"; do
+        case "$_pm_br" in [A-Za-z]:/*) ;; *) continue ;; esac
+        case "${1#?}" in "${_pm_br#?}"/*) PM_BREL=${1#?}; PM_BREL=${PM_BREL#"${_pm_br#?}"/}; break ;; esac
+      done
+      ;;
+  esac
+  [ -n "$PM_BREL" ] || return 1
+  _pm_brief_key "$PM_BREL"
+}
+
+# _pm_brief_claim_name <key> — sets PM_BM to the key as one file name: `/`
+# written `%`, the last 150 characters when it is longer.
+_pm_brief_claim_name() {
+  _pm_bm=$1
+  PM_BM=""
+  while :; do
+    case "$_pm_bm" in
+      */*) PM_BM="$PM_BM${_pm_bm%%/*}%"; _pm_bm=${_pm_bm#*/} ;;
+      *) break ;;
+    esac
+  done
+  PM_BM="$PM_BM$_pm_bm"
+  while [ "${#PM_BM}" -gt 150 ]; do PM_BM=${PM_BM#?}; done
+  return 0
+}
+
+# _pm_brief_delivered <briefs log> <key> — sets PM_BD to the channel that
+# delivered <key>'s brief in this run (read | none | edit | bash | start) and
+# PM_BDC to its length; PM_BW to 1 when the log already has the key's `write`
+# line. Status 0 when a delivery is recorded. No process.
+_pm_brief_delivered() {
+  PM_BD=""
+  PM_BDC=""
+  PM_BW=""
+  [ -f "$1" ] || return 1
+  while read -r _pm_d1 _pm_d2 _pm_d3 _pm_d4 _pm_d5 || [ -n "$_pm_d1" ]; do
+    [ "$_pm_d4" = "$2" ] || continue
+    case "$_pm_d1" in
+      write) PM_BW=1 ;;
+      read|none|edit|bash|start) [ -n "$PM_BD" ] || { PM_BD=$_pm_d1; PM_BDC=$_pm_d2; } ;;
+    esac
+  done < "$1" 2>/dev/null
+  [ -n "$PM_BD" ]
+}
+
+# _pm_brief_started <start-briefed file> <agent type> <key> — 0 when a start
+# brief handed to an agent of this type carried <key>; PM_BDC is its length.
+# Two agents of one type launched in the same session share this: the second
+# is taken to have the brief the first was given. No process.
+_pm_brief_started() {
+  PM_BDC=""
+  [ -n "$2" ] && [ -f "$1" ] || return 1
+  while read -r _pm_s1 _pm_s2 _pm_s3 _pm_s4 _pm_s5 || [ -n "$_pm_s1" ]; do
+    if [ "$_pm_s2" = "$2" ] && [ "$_pm_s4" = "$3" ]; then PM_BDC=$_pm_s3; return 0; fi
+  done < "$1" 2>/dev/null
+  return 1
+}
+
+# _pm_brief_index_state <absolute file> <root> — sets PM_BIS: absent (no
+# compiled index), stale (the file changed after the index was built; never
+# said inside a linked worktree, whose files are all newer) or fresh.
+_pm_brief_index_state() {
+  PM_BIS=absent
+  [ -f "$2/.paradigm/.brief/index" ] || return 0
+  PM_BIS=fresh
+  [ "${PM_BWT:-}" = "1" ] && return 0
+  [ "$1" -nt "$2/.paradigm/.brief/index" ] && PM_BIS=stale
+  return 0
+}
+
+# _pm_learn_quick <artifact> <json line> <physical root> <sessions dir> —
+# _pm_learn_append for a caller that knows the physical root already (the
+# index header): reads the learn-path cache and appends. Two forks at most (a
+# tab, a missing folder); status 1 on a cache miss, and the caller then uses
+# _pm_learn_append, which asks the CLI once per root.
+_pm_learn_quick() {
+  [ -f "$4/learn-paths" ] || return 1
+  _pm_lqt=$(printf '\t')
+  _pm_lqk="$3$_pm_lqt${PARADIGM_LEARNING_HOME:-}$_pm_lqt$1$_pm_lqt"
+  while IFS= read -r _pm_lql || [ -n "$_pm_lql" ]; do
+    case $_pm_lql in
+      "$_pm_lqk"?*)
+        _pm_lqf=${_pm_lql#"$_pm_lqk"}
+        [ -d "${_pm_lqf%/*}" ] || mkdir -p "${_pm_lqf%/*}" 2>/dev/null
+        printf '%s\n' "$2" >> "$_pm_lqf" 2>/dev/null
+        return 0
+        ;;
+    esac
+  done < "$4/learn-paths"
+  return 1
 }
 
 # The shell channel: a source file written by a Bash command (a heredoc, sed -i, a
@@ -714,22 +940,35 @@ _pm_is_roster_agent() {
 }
 
 # _pm_receipt_state <agent_id> — sets PM_RS to the state receipt ingest left
-# for this agent run (parsed | unparsed | none | unread) and PM_RS_CREDIT to
-# `credit` or `hold` (a parsed receipt carrying a blocker holds the credit),
+# for this agent run (parsed | unparsed | none | unread), PM_RS_CREDIT to
+# `credit` or `hold` (a parsed receipt carrying a blocker holds the credit) and
+# PM_RS_WHY to why a return was not asked or credited (`no-work`: the run made
+# no tool call; `open-blocker`: the session has an unresolved blocker and this
+# return had no receipt; else empty),
 # read from <root>/.paradigm/.sessions/<session>.<agent_id>.receipt, whose one
-# line is `<state> <run> <asked> <credit>`, with builtins.
+# line is `<state> <run> <asked> <credit> <why>`, with builtins.
 # Status 1 (PM_RS empty) when there is none: no stop event was ingested.
 # Needs PM_ROOT; PM_SID may be empty (the file is then named nosid.<agent_id>).
 _pm_receipt_state() {
   PM_RS=""
   PM_RS_CREDIT=""
+  PM_RS_WHY=""
   [ -n "$1" ] && [ -n "$PM_ROOT" ] || return 1
   _pm_rsf="$PM_ROOT/.paradigm/.sessions/${PM_SID:-nosid}.$1.receipt"
   [ -f "$_pm_rsf" ] || return 1
-  read -r PM_RS _pm_rsrun _pm_rsasked PM_RS_CREDIT _pm_rsx < "$_pm_rsf" 2>/dev/null
+  read -r PM_RS _pm_rsrun _pm_rsasked PM_RS_CREDIT _pm_rswhy _pm_rsx < "$_pm_rsf" 2>/dev/null
+  case "$_pm_rswhy" in no-work|open-blocker) PM_RS_WHY=$_pm_rswhy ;; esac
   case "$PM_RS" in parsed|unparsed|none|unread) return 0 ;; esac
   PM_RS=""
   return 1
+}
+
+# _pm_open_blockers — status 0 while this session has an unresolved blocker
+# from a Paradigm agent: receipt ingest keeps one line each in
+# <root>/.paradigm/.sessions/<session>.blockers and removes the file when the
+# last is resolved. One file test. Needs PM_ROOT.
+_pm_open_blockers() {
+  [ -n "$PM_ROOT" ] && [ -s "$PM_ROOT/.paradigm/.sessions/${PM_SID:-nosid}.blockers" ]
 }
 
 # _pm_receipt_ingest <event> <hook stdin json> — hands the payload to

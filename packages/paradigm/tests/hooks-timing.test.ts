@@ -15,12 +15,21 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import { spawn, execFileSync } from 'child_process';
+import { briefHookLine } from '../../paradigm-mcp/src/utils/brief-index.js';
 
 const PLUGIN_SCRIPTS = path.resolve(__dirname, '..', '..', '..', 'plugins', 'paradigm', 'scripts');
 const BUDGET_MS = Number(process.env.PARADIGM_HOOK_BUDGET_MS || 2000);
+/**
+ * The Read hook runs on every Read: the median of 15 runs must stay under
+ * this. Measured on macOS: 5 ms with nothing to say, 7 ms delivering (spec
+ * budgets 25 and 40 ms at p95; 150 and 200 on Windows). Starting node costs
+ * about 66 ms and the CLI several hundred, so either would fail this.
+ */
+const READ_BUDGET_MS = Number(process.env.PARADIGM_READ_HOOK_BUDGET_MS || (process.platform === 'win32' ? 400 : 50));
 
 let root: string;
 let binDir: string;
+const BRIEF = `[paradigm] Brief for packages/p0/src/a.ts (before you change it)\n${'Trap text. '.repeat(100)}`;
 
 function git(cwd: string, ...args: string[]): void {
   execFileSync('git', ['-c', 'user.email=t@t', '-c', 'user.name=t', ...args], { cwd, stdio: 'ignore' });
@@ -36,22 +45,23 @@ function writePurposes(base: string, n: number): void {
 }
 
 /** Run a hook the way Claude Code does; resolve when BOTH pipes hit EOF. */
-function runHook(script: string, input: object, extraEnv: Record<string, string> = {}): Promise<{ ms: number; code: number | null; stderr: string }> {
+function runHook(script: string, input: object, extraEnv: Record<string, string> = {}, args: string[] = []): Promise<{ ms: number; code: number | null; stderr: string; stdout: string }> {
   return new Promise((resolve) => {
-    const start = Date.now();
-    const ch = spawn('/bin/sh', [path.join(PLUGIN_SCRIPTS, script)], {
+    const start = performance.now();
+    const ch = spawn('/bin/sh', [path.join(PLUGIN_SCRIPTS, script), ...args], {
       cwd: root,
       env: { PATH: `${binDir}:/usr/bin:/bin`, HOME: childHome(root), ...extraEnv },
       stdio: ['pipe', 'pipe', 'pipe'],
     });
     let stderr = '';
+    let stdout = '';
     let code: number | null = null;
     let open = 2;
     let exited = false;
     const done = (): void => {
-      if (open === 0 && exited) resolve({ ms: Date.now() - start, code, stderr });
+      if (open === 0 && exited) resolve({ ms: performance.now() - start, code, stderr, stdout });
     };
-    ch.stdout.on('data', () => {});
+    ch.stdout.on('data', (d) => (stdout += d));
     ch.stderr.on('data', (d) => (stderr += d));
     ch.stdout.on('close', () => { open--; done(); });
     ch.stderr.on('close', () => { open--; done(); });
@@ -80,6 +90,18 @@ beforeAll(() => {
   // session 't' edited a.ts through Write/Edit (the touched-files ledger the Stop hook judges)
   fs.mkdirSync(path.join(root, '.paradigm', '.sessions'), { recursive: true });
   fs.writeFileSync(path.join(root, '.paradigm', '.sessions', 't.touched'), 'packages/p0/src/a.ts\n');
+  // A compiled brief index with one entry (the stored shape; #brief-index builds it at reindex), an hour
+  // old, and the SessionStart hook's trust marker for the read-timing session.
+  const briefDir = path.join(root, '.paradigm', '.brief');
+  fs.mkdirSync(path.join(briefDir, 'f', 'packages', 'p0', 'src'), { recursive: true });
+  fs.writeFileSync(path.join(briefDir, 'f', 'packages', 'p0', 'src', 'a.ts.b'), `brief-entry 1 kind=full chars=${BRIEF.length}\n${briefHookLine(BRIEF)}\n`);
+  fs.writeFileSync(path.join(briefDir, 'index'), `paradigm-brief-index 1\nroot ${fs.realpathSync(root)}\n`);
+  const hourAgo = new Date(Date.now() - 3_600_000);
+  fs.utimesSync(path.join(briefDir, 'index'), hourAgo, hourAgo);
+  fs.writeFileSync(path.join(root, '.paradigm', '.sessions', 'rd-timing.brief-ok'), '');
+  fs.writeFileSync(path.join(root, 'packages', 'p0', 'src', 'quiet.ts'), 'export const q = 1;\n');
+  const older = new Date(Date.now() - 7_200_000);
+  fs.utimesSync(path.join(root, 'packages', 'p0', 'src', 'quiet.ts'), older, older);
   // Stub CLI: fast checks, but every "fire-and-forget" verb sleeps 10 s. If any
   // hook backgrounds one without detaching it, the pipe stays open and the
   // EOF-based timing below blows the budget.
@@ -143,6 +165,8 @@ describe('plugin hooks close their pipes within budget', () => {
     ['SubagentStop', 'paradigm-subagent-stop.sh', { hook_event_name: 'SubagentStop', agent_id: 'a1', agent_type: 'paradigm:builder', model: 'claude-haiku-5-5', stop_hook_active: false, last_assistant_message: 'done' }],
     ['SubagentStop (not a team agent)', 'paradigm-subagent-stop.sh', { hook_event_name: 'SubagentStop', agent_id: 'a2', agent_type: 'Explore', stop_hook_active: false, last_assistant_message: 'done' }],
     ['PreToolUse SubagentHandback', 'paradigm-subagent-stop.sh', { hook_event_name: 'PreToolUse', tool_name: 'SubagentHandback', agent_id: 'a1', agent_type: 'paradigm:builder', tool_input: { message: 'report' } }],
+    // the start channel: the CLI is asked for a start brief (the stub answers nothing) and the hook leaves
+    ['PreToolUse Agent (start brief)', 'paradigm-team-gate.sh', { hook_event_name: 'PreToolUse', tool_name: 'Agent', session_id: 'rd-timing', tool_input: { prompt: 'Change packages/p0/src/a.ts', subagent_type: 'paradigm:builder' }, tool_use_id: 'toolu_t1' }],
   ];
   for (const [label, script, input] of cases) {
     it(`${label}: exits and closes the pipe within budget`, async () => {
@@ -152,6 +176,29 @@ describe('plugin hooks close their pipes within budget', () => {
       expect(r.ms).toBeLessThan(BUDGET_MS);
     }, 30_000);
   }
+
+  it('PreToolUse Read: the paths with nothing to say, and a delivery, each stay inside the Read budget (median of 15)', async () => {
+    const read = (file: string, extra: object = {}) =>
+      runHook('paradigm-team-gate.sh', { hook_event_name: 'PreToolUse', tool_name: 'Read', session_id: 'rd-timing', tool_input: { file_path: path.join(root, file) }, ...extra }, { CLAUDE_PROJECT_DIR: root }, ['read']);
+    const median = async (go: (i: number) => ReturnType<typeof read>, says: boolean): Promise<number> => {
+      await go(-1); // the first run of a kind pays for a cold file cache
+      const ms: number[] = [];
+      for (let i = 0; i < 15; i++) {
+        const r = await go(i);
+        expect(r.code).toBe(0);
+        expect(r.stdout !== '').toBe(says);
+        ms.push(r.ms);
+      }
+      return ms.sort((a, b) => a - b)[7];
+    };
+    // scanned and nothing to say; not a source file; already delivered to this run
+    expect(await median(() => read('packages/p0/src/quiet.ts'), false)).toBeLessThan(READ_BUDGET_MS);
+    expect(await median(() => read('README.md'), false)).toBeLessThan(READ_BUDGET_MS);
+    await read('packages/p0/src/a.ts', { agent_id: 'spent', agent_type: 'paradigm:builder' });
+    expect(await median(() => read('packages/p0/src/a.ts', { agent_id: 'spent', agent_type: 'paradigm:builder' }), false)).toBeLessThan(READ_BUDGET_MS);
+    // a delivery: each run is another subagent's first read of the file
+    expect(await median((i) => read('packages/p0/src/a.ts', { agent_id: `ag${i + 2}`, agent_type: 'paradigm:builder' }), true)).toBeLessThan(READ_BUDGET_MS);
+  }, 60_000);
 
   it('the team gate asked the CLI for the ledger slice inside that budget', () => {
     const calls = fs.readFileSync(path.join(binDir, 'paradigm.ledger-slice-calls'), 'utf8');

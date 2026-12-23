@@ -16,7 +16,7 @@ import * as fs from 'fs';
 import * as path from 'path';
 import { buildAgentPromptInternal, PLUGIN_AGENT_ROLES } from './orchestration.js';
 import { ANCHOR_TOOLS, FAMILY_META } from './families.js';
-import { RECEIPT_CODES, parseReceipt } from '../utils/receipt.js';
+import { RECEIPT_CODES, RECEIPT_CODE_LINES, RECEIPT_FORM_OPTIONAL, parseReceipt } from '../utils/receipt.js';
 
 /** Minimal AgentDefinition sufficient for prompt assembly. */
 function agentDef(name: string) {
@@ -156,7 +156,7 @@ describe('plugin agent definitions: tool lists and the receipt form', () => {
         });
       }
 
-      it('ends with the pre-printed receipt form: its own items c1.., the closed code list, END', () => {
+      it('ends with the pre-printed receipt form: its own items c1.., the two optional lines INSIDE the block, END, and nothing after it', () => {
         const at = def.body.lastIndexOf('## Receipt');
         expect(at).toBeGreaterThan(0);
         const section = def.body.slice(at);
@@ -165,21 +165,36 @@ describe('plugin agent definitions: tool lists and the receipt form', () => {
         expect(listed.length).toBeLessThanOrEqual(7);
         expect(listed).toEqual(listed.map((_, i) => `c${i + 1}`));
         const form = /```\n(RECEIPT --\n[\s\S]*?)\n```/.exec(section)![1].split('\n');
-        expect(form.slice(0, listed.length + 2)).toEqual(['RECEIPT --', ...listed.map((id) => `item ${id}`), 'END']);
-        expect(form.slice(listed.length + 2)).toEqual([
-          'Add lines only if needed:  blocker <code> <target> <text>   flag <code> <target> <text>',
-          `Codes: ${RECEIPT_CODES.join(' ')}`,
-        ]);
+        // The optional lines are in the block, above END, to delete or fill in. Printed under END (phase 1) they drew
+        // the agent's own lines there: 3 runs in 12 lost every blocker they wrote.
+        expect(form).toEqual(['RECEIPT --', ...listed.map((id) => `item ${id}`), ...RECEIPT_FORM_OPTIONAL, 'END']);
+        // the fence that closes the form is the end of the definition: nothing instructive follows END
+        expect(def.body.trimEnd().endsWith('END\n```')).toBe(true);
         expect(section).toContain('`done`, `na` or `notdone`');
+        expect(section).toContain('write nothing after `END`');
+        expect(section).toContain('keep it inside the form, above `END`');
         // the form as printed is a form, not a receipt; filled in, it parses with nothing left over
-        expect(parseReceipt(form.join('\n'))).toMatchObject({ present: true, parsed: false, unparsed: 0 });
+        expect(parseReceipt(form.join('\n'))).toMatchObject({ present: true, parsed: false, unparsed: 0, blockers: [], flags: [] });
         const filled = form.map((l) => (l.startsWith('item ') ? `${l} done checked` : l)).join('\n');
-        expect(parseReceipt(filled)).toMatchObject({ parsed: true, ended: true, unparsed: 0 });
+        expect(parseReceipt(filled)).toMatchObject({ parsed: true, ended: true, unparsed: 0, blockers: [], flags: [] });
         expect(parseReceipt(filled).items.map((i) => i.id)).toEqual(listed);
+        const used = form.map((l) => (l.startsWith('item ') ? `${l} notdone` : l.startsWith('blocker') ? 'blocker tool-missing paradigm_ripple not in my tool list' : l)).join('\n');
+        expect(parseReceipt(used).blockers).toEqual([{ code: 'tool-missing', target: 'paradigm_ripple', text: 'not in my tool list' }]);
+      });
+
+      it('defines every code in a few words and says a target is ONE token', () => {
+        const section = def.body.slice(def.body.lastIndexOf('## Receipt'));
+        const before = section.slice(0, section.indexOf('```\nRECEIPT --'));
+        for (const line of RECEIPT_CODE_LINES) expect(before.split('\n'), line).toContain(line);
+        expect(RECEIPT_CODE_LINES).toHaveLength(RECEIPT_CODES.length);
+        expect(before).toContain(' tool-missing      a tool your instructions name is not available to you');
+        expect(before).toContain(' needs-tier        this needs a larger model');
+        expect(before).toContain('`<target>` is ONE token: a file path, a tool name or a `#symbol`.');
       });
 
       it('stays short and repeats none of the statements that were false', () => {
-        expect(def.body.split('\n').length).toBeLessThanOrEqual(80);
+        // 95, not 80: each form now carries the eleven code meanings (codes without them were invented or misused)
+        expect(def.body.split('\n').length).toBeLessThanOrEqual(95);
         expect(def.body).not.toMatch(/WILL block|health\.yaml|paradigm_test_fixtures/);
         expect(def.body).not.toMatch(/paradigm_purpose[^\n]*validate/);
       });
@@ -192,12 +207,26 @@ describe('plugin agent definitions: tool lists and the receipt form', () => {
     for (const role of ['architect', 'reviewer', 'security', 'tester']) expect([...definition(role).project].sort()).toEqual(anchors);
   });
 
-  it('the reviewer and security are told how the change reaches them, and what to answer when it does not', () => {
-    for (const role of ['reviewer', 'security']) {
+  it('the reviewer and security are told how the change reaches them, and what to answer when it does not, in the same words', () => {
+    // The measurement: the security agent was handed file names and no diff, and wrote `flag cannot-observe diff`
+    // after END, where the reviewer's text would have had it write `blocker material-missing diff`.
+    const seeing = (role: string): string => {
       const text = fs.readFileSync(path.join(AGENTS_DIR, `${role}.md`), 'utf8');
-      expect(text).toContain('no shell');
-      expect(text).toContain('diff file');
-      expect(text).toContain('blocker material-missing diff');
+      const at = text.indexOf('## Seeing the change');
+      expect(at).toBeGreaterThan(0);
+      return text.slice(at, text.indexOf('\n## ', at + 5));
+    };
+    const [reviewer, security] = [seeing('reviewer'), seeing('security')];
+    const shared = [
+      'You have no shell, so you cannot run `git diff`. A change reaches you as a diff file named in your task: Read it first, then the changed files as they are now.',
+      "- The task names no diff file and no files: do not guess at them. Fill in the form's `blocker` line as `blocker material-missing diff`, inside the form, and stop.",
+      "- The task names the changed files and no diff file: work from the files as they are now, and fill in the form's `flag` line as `flag material-missing diff`, inside the form.",
+    ];
+    for (const text of [reviewer, security]) {
+      for (const line of shared) expect(text.split('\n')).toContain(line);
+      expect(text).not.toContain('cannot-observe');
     }
+    // the first four lines (heading, blank, how it arrives, blank) and the two cases are the same text
+    expect(reviewer.split('\n').slice(0, 6)).toEqual(security.split('\n').slice(0, 6));
   });
 });

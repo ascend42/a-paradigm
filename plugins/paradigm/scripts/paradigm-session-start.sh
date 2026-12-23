@@ -41,10 +41,48 @@ fi
 # session start. import-edges.json (8.5.0) is the import scan the first-edit
 # hook reads and never builds, so a project upgraded from an older version
 # gets it here, once.
+# The compiled brief index (.paradigm/.brief/index, 9.0) is what the Read hook
+# looks briefs up in and never builds: missing, it is built here the same way.
+# A CLI older than 9.0 does not write it, so that one reason asks for a
+# reindex at most once per gate window (.sessions/brief-index-asked, 4 h by
+# default), not at every session start.
+_PM_REINDEX=false
 if [ ! -f "$ROOT/.paradigm/scan-index.json" ] || [ ! -f "$ROOT/.paradigm/navigator.yaml" ] || [ ! -f "$ROOT/.paradigm/import-edges.json" ]; then
+  _PM_REINDEX=true
+elif [ ! -f "$ROOT/.paradigm/.brief/index" ] && command -v _pm_marker_fresh >/dev/null 2>&1; then
+  if ! _pm_marker_fresh "$ROOT/.paradigm/.sessions/brief-index-asked"; then
+    mkdir -p "$ROOT/.paradigm/.sessions" 2>/dev/null
+    { : > "$ROOT/.paradigm/.sessions/brief-index-asked"; } 2>/dev/null
+    _PM_REINDEX=true
+  fi
+fi
+if [ "$_PM_REINDEX" = true ]; then
   if command -v _pm_resolve_paradigm >/dev/null 2>&1 && _pm_resolve_paradigm "$ROOT"; then
     ( cd "$ROOT" && $PARADIGM_BIN reindex --quiet ) </dev/null >/dev/null 2>&1 &
   fi
+fi
+
+# The brief index is generated on this machine and holds text the Read hook
+# prints into the model's context as it is. An index that git tracks came with
+# the repository, so it is not trusted: the Read and start channels deliver
+# only in a session that has <session>.brief-ok, written here after one
+# `git ls-files` shows nothing tracked under .paradigm/.brief (outside git
+# there is nothing to check). A session id cannot be committed, so a clone
+# cannot bring this marker with it. One git call per session start.
+if [ -n "${PM_SID:-}" ] && command -v _pm_session_file >/dev/null 2>&1; then
+  _pm_bok=true
+  if _pm_btr=$(git -C "$ROOT" ls-files -- .paradigm/.brief 2>/dev/null); then
+    [ -z "$_pm_btr" ] || _pm_bok=false
+  elif [ -e "$ROOT/.git" ]; then
+    _pm_bok=false
+  fi
+  if [ "$_pm_bok" = true ]; then
+    mkdir -p "$ROOT/.paradigm/.sessions" 2>/dev/null
+    { : > "$ROOT/.paradigm/.sessions/$PM_SID.brief-ok"; } 2>/dev/null
+  fi
+  # The Read hook appends its row through the learn-path cache and never
+  # starts the CLI for it when the cache has the line: fill it here.
+  command -v _pm_learn_path >/dev/null 2>&1 && _pm_learn_path team-funnel "$ROOT" >/dev/null 2>&1
 fi
 
 # Behind the installed CLI (#migrate-state): ONE line, at most 160
@@ -143,7 +181,7 @@ NOW=$_pm_t
 # (Aegis M-A) no ring text reaches stdout except numbers printed with %d and
 # hook names from this exact allowlist; a record with any other `hook` value
 # is dropped whole. Keep in sync with HOOK_NAMES in doctor/hook-health.ts.
-HOOK_ALLOW="SessionStart Stop PreToolUse-Bash PreToolUse-Glob PreToolUse-Write UserPromptSubmit PostToolUse-Write PostToolUse-Skill PostToolUse-Agent PostToolUse-Bash SubagentStop PreToolUse-Handback"
+HOOK_ALLOW="SessionStart Stop PreToolUse-Bash PreToolUse-Glob PreToolUse-Write UserPromptSubmit PostToolUse-Write PostToolUse-Skill PostToolUse-Agent PostToolUse-Bash SubagentStop PreToolUse-Handback PreToolUse-Agent"
 
 # One awk pass: per hook, killed and over-budget counts after SINCE, earliest time, total lines.
 SUMMARY=$(awk -v now="$NOW" -v since="$SINCE" -v grace=5000 -v allow="$HOOK_ALLOW" '

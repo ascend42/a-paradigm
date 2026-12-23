@@ -180,6 +180,30 @@ describe('team-funnel', () => {
     expect(s.firstEditSessions).toBe(3); // a bash first edit opens a session in the per-session rate like any other
   });
 
+  it('9.0 rows: a first write of a file briefed on a Read counts as a first edit; a `brief` row is a delivery, not an edit', () => {
+    // the read delivery, then the first write of that file: no push, so no `slice`
+    appendTeamFunnelEvent(dir, { type: 'brief', source: 'team-gate', channel: 'read', file: 'a.ts', session: 's1', kind: 'full', delivered: 'read', brief_chars: 540, index: 'fresh' });
+    appendTeamFunnelEvent(dir, { type: 'edit-advisory', source: 'team-gate', channel: 'edit', file: 'a.ts', session: 's1', delivered: 'read', before_write: true, brief_chars: 540, index: 'fresh', reminded: true });
+    // a start brief for a subagent, and that subagent's first write
+    appendTeamFunnelEvent(dir, { type: 'brief', source: 'brief-start', channel: 'start', session: 's1', agent_type: 'paradigm:builder', delivered: 'start', run: 'r-0a1b2c3d', files: 2, brief_chars: 858, index: 'fresh' });
+    appendTeamFunnelEvent(dir, { type: 'edit-advisory', source: 'team-gate', channel: 'bash', file: 'b.ts', session: 's1', agent_type: 'paradigm:builder', delivered: 'start', before_write: true, reminded: false });
+    // a file written without being read: the 8.5 push, said at the write
+    appendTeamFunnelEvent(dir, { type: 'edit-advisory', source: 'team-gate', channel: 'edit', file: 'c.ts', session: 's2', slice: 'full', delivered: 'edit', before_write: false, index: 'stale', reminded: false });
+    // a reminder with no file behind it is still not a first edit
+    appendTeamFunnelEvent(dir, { type: 'edit-advisory', source: 'team-gate', channel: 'edit', file: 'x.test.ts', session: 's3', reminded: true });
+    const events = readTeamFunnelEvents(dir);
+    expect(events.filter((e) => e.type === 'brief').map((e) => [e.channel, e.delivered, e.run ?? null])).toEqual([['read', 'read', null], ['start', 'start', 'r-0a1b2c3d']]);
+    const s = summarizeTeamFunnel(dir);
+    expect(s.firstEdits).toBe(2); // s1 a.ts and s2 c.ts
+    expect(s.subagentFirstEdits).toBe(1);
+    expect(s.firstEditsByChannel).toEqual({ edit: 2, bash: 1 });
+    expect(s.firstEditSessions).toBe(2);
+    expect(s.reminders).toBe(2);
+    // the share of first writes that had their brief first is readable from the rows
+    const writes = events.filter((e) => e.type === 'edit-advisory' && e.before_write !== undefined);
+    expect(writes.filter((e) => e.before_write).length / writes.length).toBeCloseTo(2 / 3);
+  });
+
   it('per-session rate is null until a first-edit row carries a session', () => {
     appendTeamFunnelEvent(dir, { type: 'edit-advisory', source: 'team-gate', file: 'a.ts' });
     appendTeamFunnelEvent(dir, { type: 'delegation', subagent: 'paradigm:builder', credited: true });

@@ -163,7 +163,7 @@ export function refreshRelayStatus(rootDir: string, opts: RelayOptions = {}): vo
 
 export interface ReceiptLiveness {
   windowDays: number;
-  /** Runs of Paradigm-owned agents (`paradigm:*`) that returned, one per run. Other team agents are not counted. */
+  /** Runs of Paradigm-owned agents (`paradigm:*`) that returned, one per run. Other team agents are not counted, nor is a run that made no tool call and sent no receipt (`reason: no-work`). */
   returns: number;
   parsed: number;
   /** No receipt, or a form nobody filled in. */
@@ -191,6 +191,8 @@ export function receiptLiveness(rootDir: string, opts: RelayOptions = {}): Recei
   }
   for (const r of runs) {
     const state = r.receipt?.state;
+    // A run that made no tool call and sent no receipt was a question answered from context: never asked, and not a gap.
+    if (r.reason === 'no-work' && state !== 'parsed') continue;
     out.returns++;
     if (state === 'parsed') out.parsed++;
     else if (state === 'unread') out.unread++;

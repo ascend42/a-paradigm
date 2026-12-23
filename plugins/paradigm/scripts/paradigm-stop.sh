@@ -78,7 +78,9 @@ MODIFIED_ALL=$(git -c core.quotePath=false diff --name-only --relative HEAD 2>/d
 # hook is not registered): judge the changed files modified since the session
 # started (.sessions/<id>.started, written at SessionStart or by the first
 # hook), or the whole tree when the start is unknown. Without a session id
-# (older hosts, tests) the whole tree is judged, as before.
+# (older hosts, tests) the whole tree of TRACKED changes is judged, as before;
+# new untracked files are judged only when a session can be shown to have made
+# them (below).
 UNATTRIBUTED=""
 _NL='
 '
@@ -105,6 +107,31 @@ if [ -n "$PM_SID" ]; then
   done <<EOF_MODIFIED
 $MODIFIED_ALL
 EOF_MODIFIED
+  # New files. `git diff HEAD` lists tracked files only, so a source file the
+  # session CREATED (Write of a path that was never committed) was not judged
+  # at all: exit 0 and silence. An untracked, not ignored file is judged like a
+  # modified one when this session made it: it is in the ledger, or (no ledger)
+  # it was written since the session started. Any other untracked file is
+  # someone else's and is left out, unlisted (a tree can hold hundreds).
+  # One git call; the ledger match is one grep; the date test is a builtin.
+  _UNTRACKED=$(git -c core.quotePath=false ls-files --others --exclude-standard 2>/dev/null | head -n 2000)
+  if [ -n "$_UNTRACKED" ]; then
+    _NEW=""
+    if [ -f "$LEDGER" ]; then
+      _NEW=$(printf '%s\n' "$_UNTRACKED" | grep -xFf "$LEDGER" 2>/dev/null)
+    elif [ -f "$STARTED" ]; then
+      while IFS= read -r _f; do
+        [ -n "$_f" ] || continue
+        # generated state; a nested repository or linked worktree (git lists it as one `dir/` entry): not this session's files
+        case "$_f" in .paradigm/*|.warpline/*|*/.paradigm/*|*/.warpline/*|*/|.claude/worktrees/*) continue ;; esac
+        [ -f "$_f" ] && [ "$_f" -nt "$STARTED" ] 2>/dev/null && _NEW="$_NEW$_f$_NL"
+      done <<EOF_UNTRACKED
+$_UNTRACKED
+EOF_UNTRACKED
+    fi
+    _NEW=${_NEW%"$_NL"}
+    [ -n "$_NEW" ] && MODIFIED="$MODIFIED$_NEW$_NL"
+  fi
   MODIFIED=${MODIFIED%"$_NL"}
   UNATTRIBUTED=${UNATTRIBUTED%"$_NL"}
   # Whether the start marker predates this run: Check 1 dates an unattributed

@@ -72,8 +72,12 @@ export class ClaudeAdapter implements IDEAdapter {
     sections.push('.paradigm/specs/       \u2192 Detailed specifications');
     sections.push('.paradigm/docs/        \u2192 Commands, patterns, troubleshooting');
     sections.push('.cursorrules           \u2192 IDE instructions (if using Cursor)');
-    sections.push('portal.yaml            \u2192 Security/auth definitions');
-    sections.push('.paradigm/lore/        \u2192 Project timeline and history');
+    // A path is named only when the project has it (types.ts `present`): doctor's
+    // stale-references reported both of these on a new project.
+    const hasPortal = files.present?.portal !== false;
+    const hasLore = files.present?.lore !== false;
+    if (hasPortal) sections.push('portal.yaml            \u2192 Security/auth definitions');
+    if (hasLore) sections.push('.paradigm/lore/        \u2192 Project timeline and history');
     sections.push('```');
     sections.push('');
 
@@ -106,7 +110,7 @@ export class ClaudeAdapter implements IDEAdapter {
     // Agent Onboarding (compressed)
     sections.push('## Agent Onboarding');
     sections.push('');
-    sections.push('**First session:** Call `paradigm_status` \u2192 read `.paradigm/config.yaml` \u2192 check `portal.yaml`');
+    sections.push('**First session:** Call `paradigm_status` \u2192 read `.paradigm/config.yaml`' + (hasPortal ? ' \u2192 check `portal.yaml`' : ''));
     sections.push('');
     sections.push('**Before each task:** `paradigm_ripple` for impact, `paradigm_gates_for_route` for new endpoints');
     sections.push('');
@@ -132,7 +136,9 @@ export class ClaudeAdapter implements IDEAdapter {
     sections.push('**You MUST update Paradigm files when making code changes:**');
     sections.push('');
     sections.push('- Add feature \u2192 create `.purpose` in directory');
-    sections.push('- Add protected route \u2192 update `portal.yaml` with gates');
+    sections.push(hasPortal
+      ? '- Add protected route \u2192 update `portal.yaml` with gates'
+      : '- Add protected route \u2192 declare its gates with `paradigm_purpose` (op `portal_add_route`), which creates the portal file this project does not have yet');
     sections.push('- Add signal/event \u2192 add to `.purpose`');
     sections.push('- Add multi-step flow \u2192 document as `$flow`');
     sections.push('- Rename/delete symbol \u2192 update all references');
@@ -143,7 +149,9 @@ export class ClaudeAdapter implements IDEAdapter {
     sections.push('- Record lore via `paradigm_lore` (op `record`) for sessions modifying 3+ files');
     sections.push('- Use Paradigm logger (`log.component()`, `log.gate()`, etc.) \u2014 never raw console.log');
     sections.push('');
-    sections.push('**Auth requires portal.yaml** if your code has JWT, role checks, ownership checks, or protected endpoints.');
+    sections.push(hasPortal
+      ? '**Auth requires portal.yaml** if your code has JWT, role checks, ownership checks, or protected endpoints.'
+      : '**Auth requires declared gates** (a portal file; this project has none yet) if your code has JWT, role checks, ownership checks, or protected endpoints.');
     sections.push('');
 
     // Native memory hygiene (Memory Steward B1) — stop native-memory dumping at

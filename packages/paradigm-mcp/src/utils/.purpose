@@ -44,13 +44,14 @@ components:
       - 'cd packages/paradigm-mcp && npx vitest run src/tools/classroom-scenario-run.test.ts'
       - 'cd packages/paradigm && npx vitest run src/commands/classroom-rule.test.ts'
   habits-loader:
-    description: "habits-loader.ts: loads habits (seed list, then ~/.paradigm/habits.yaml and habits/*.habit, then the project's) and evaluates them. SEED_HABITS comes from seed-habits.json beside it: the ONE seed list, which the CLI loader and `paradigm habits` import (5 habits since 9.0; REMOVED_SEED_HABIT_IDS names the 15 removed). evaluateHabits answers followed, skipped, partial or unknown per habit; a `block` habit that is skipped blocks on every trigger (blockingEvaluations is the one rule for the summary and for .habits-blocking). file-modified takes `when` (a precondition: patterns plus an optional linePattern) and `linePattern`, answered from the diff by makeGitLineProbe; matchesPattern is contains-or-basename, or a whole-path glob when the pattern has a star."
+    description: "habits-loader.ts: loads habits (seed list, then ~/.paradigm/habits.yaml and habits/*.habit, then the project's) and evaluates them. SEED_HABITS comes from seed-habits.json beside it: the ONE seed list, which the CLI loader and `paradigm habits` import (3 habits since the 9.0 phase 1 fix pass; REMOVED_SEED_HABIT_IDS names the 17 removed). evaluateHabits answers followed, skipped, partial or unknown per habit; a `block` habit that is skipped blocks on every trigger (blockingEvaluations is the one rule for the summary and for .habits-blocking). file-modified takes `when` (a precondition: patterns plus an optional linePattern) and `linePattern`, answered from the diff by makeGitLineProbe; matchesPattern is contains-or-basename, or a whole-path glob when the pattern has a star."
     type: engine
     path: src/utils/habits-loader.ts
     traps:
       - 'A context field left undefined means not known, and the checks that read it answer unknown. Never pass [] or false to mean the caller did not look: that made three habits read skipped on every Stop and let others pass on a constant.'
       - 'unknown never blocks and is never recorded as a practice event (sentinel accepts only followed, skipped, partial). Every caller filters it out before recording.'
       - 'paradigm-mcp must not import from packages/paradigm; the CLI imports this module. The seed list therefore lives here, not in packages/paradigm/src/core/habits/.'
+      - 'Three seed habits since the 9.0 phase 1 fix pass: record-lore-for-significant, gates-for-routes, agent-coverage-validated. hot-mode-incident (a second lore-recorded check that looked at nothing about an incident) and confidence-on-decisions (it asked for a confidence score and tested that a tool was called, by its pre-7.13 name) are in REMOVED_SEED_HABIT_IDS. A habit whose check cannot test what its description claims is deleted, not kept as advisory.'
     checks:
       - 'cd packages/paradigm-mcp && npx vitest run src/utils/habits-loader.test.ts'
       - 'cd packages/paradigm && npx vitest run tests/habits-command.test.ts src/commands/compliance.test.ts'
@@ -609,6 +610,57 @@ components:
     checks:
       - 'cd packages/premise/core && npx vitest run src/import-edges.test.ts'
       - 'cd packages/paradigm && npx vitest run src/commands/reindex/index.test.ts'
+  brief:
+    description: "The one renderer of what Paradigm puts in a model's context about a file (9.0): renderLedgerPush turns a ledger slice into framed, filtered text for the edit, bash and read channels, and buildBrief(ctx, {file, channel}) wraps buildLedgerSlice with it. A brief has parts; only the ledger part is filled, and obligations, situations, notes and items are empty slots that phases 3 and 4 fill."
+    type: utility
+    path: brief.ts
+    components:
+      - '#ledger-slice'
+    tags: [ledger, hooks, security]
+    traps:
+      - "Everything the renderer shows is repository text placed in a prompt unasked (Aegis, 8.5 slice 6). Names must pass safeName, a trap or check over 2,000 raw characters is skipped before any regex runs, invisible unicode is stripped, an item sanitizeForPrompt alters is left out whole and counted in dropped, and a check is shown only when isPlainTestCommand accepts it. Do not relax any of it without a security review."
+      - "The read channel differs from the edit channel in its first line only. The lines after the heading must stay the same for both, because brief.test.ts and ripple.test.ts compare them to prove the same rules ran."
+      - "A description is shown only when the caller passes one, as one About line cut to 300 characters, only for a named component, and it is the first thing the budget cuts. The default stays no description (spec D2); the index adds it only with PARADIGM_BRIEF_DESCRIPTION=on, for the measurement arm."
+      - "TEAM_REMINDER lives here since 9.0 and is repeated word for word in scripts/claude-code-team-gate.sh; hooks-severity.test.ts reads this file to hold the two equal."
+      - "The cut order is still 8.5's: depends-on, recorded dependents, importer names, the hidden-check note, checks, dependency traps, then own traps last. Spec E4 says own traps are never cut; that is not built, so five long traps can still lose their tail."
+    checks:
+      - cd packages/paradigm && npx vitest run src/commands/ripple.test.ts src/commands/internal/brief.test.ts
+  brief-index:
+    description: "The compiled brief index, .paradigm/.brief/ (generated, ignored by its own .gitignore). compileBriefIndex renders every source file's brief once at reindex and stores the finished PreToolUse hook line at f/<path>.b, so the Read hook finds a brief with one file test and no process. A file with nothing to say has no entry; the header file index is written last and dated from the start of the build."
+    type: utility
+    path: brief-index.ts
+    components:
+      - '#brief'
+      - '#import-edges-store'
+    tags: [ledger, hooks, generated, security]
+    traps:
+      - "The entry text is written with every quote and backslash as a JSON unicode escape, so the stored body holds no literal quote. The hook and readBriefEntry both refuse an entry whose body has one: that is what stops a hand-made entry from closing the string and adding a permission decision. Keep briefHookLine and the two readers in step."
+      - "The hook tests staleness with `[ file -nt index ]`, so the header's mtime must be the moment the build STARTED (utimesSync after the write). Dating it from the end makes a file changed during the build read as fresh."
+      - "isBriefPath here and _pm_brief_key in scripts/paradigm-resolve.sh are the same character set and the same refusal of dot segments. A path one accepts and the other refuses is an entry the hook never finds, or a lookup outside f/."
+      - "Entries are written one by one (temp file, then rename) and the header last. A build that dies leaves entries of two generations under the old header; that is by design, each is a true statement about its scan. Do not add a step that needs all entries to be of one generation."
+      - "isBriefSource must match what the hooks call source (no .md, .yaml, .json, .txt, .purpose; nothing under docs/ or .paradigm/; no test path). An entry for a file the hook skips is never read; a file the hook reads but the index skips is silent."
+      - "The index is trusted only in a session whose SessionStart hook wrote <session>.brief-ok after checking git does not track .paradigm/.brief. Text here goes into a model's context as it is, so an index that arrives with a clone must never be delivered."
+      - "An index over BRIEF_INDEX_MAX_ENTRIES (20,000) drops the one-liners first, then files with only import edges; the header says how many. Files left out are silent to the hook, like files with nothing to say."
+    checks:
+      - cd packages/paradigm-mcp && npx vitest run src/utils/brief-index.test.ts
+      - cd packages/paradigm && npx vitest run tests/hooks-severity.test.ts src/commands/reindex/index.test.ts
+  brief-start:
+    description: "A subagent's start brief (9.0). buildStartBrief reads a PreToolUse Agent hook payload and, when the launching prompt names files or #components the compiled index knows, answers one hook JSON line: the same tool input with a harness-marked block appended to its prompt (up to 3 files' stored briefs inside 2,400 characters, and for a paradigm:* agent the RECEIPT run id line) and permissionDecision allow. A prompt that names nothing known gets no answer."
+    type: utility
+    path: brief-start.ts
+    components:
+      - '#brief-index'
+      - '#receipt-ingest'
+    tags: [agents, hooks, ledger, security]
+    traps:
+      - "It returns permissionDecision allow, the only place Paradigm's hooks decide a permission. Without it auto mode sends the changed Agent call to a classifier review that can deny it (spike 1.0b). It must be returned only together with updatedInput, never on a launch it did not change, and never as deny."
+      - "updatedInput replaces the whole tool input. Spread every field the host sent and change prompt only; a dropped field (subagent_type, run_in_background, model) changes what is launched."
+      - "The prompt is searched for paths and symbol names and never copied: not into the funnel row, not into the pending line, not into a log. The pending line reaches the coordinator's context and is checked against the same character set as receipt ingest's PENDING_LINE."
+      - "The run id it mints must match receipt ingest's RUN_ID shape (r- and 8 hex), and <session>.start-briefed is how ingest knows an id was really handed to that agent type. Change the line format there and in startBriefOf and the team gate's _pm_brief_started together."
+      - "Two hooks can run for one launch (a project install and the plugin). The <session>.start.<tool_use_id> claim makes one answer; without it the agent gets two blocks and two run ids."
+      - "The team gate treats a file in <session>.start-briefed as already delivered to any subagent of that type in the session. Two agents of one type launched side by side share that record: the second is taken to have the first's brief."
+    checks:
+      - cd packages/paradigm && npx vitest run src/commands/internal/brief.test.ts
   ledger-slice:
     description: 'buildLedgerSlice(ctx, {symbol} | {file}, opts) is the one builder of what the ledger knows about a symbol or a file: recorded edges, edges derived from TS/JS imports through file ownership, the importing files, traps and checks, and dependencyTraps (the traps of what the target directly depends on, then of what those depend on when slots are left: two hops at most). impact comes from ledgerImpact: the count of direct component dependents, with flows and gates; with no edge recorded or derived it is unknown and edgeReason says why. isTestPath is the one test-file rule, and a file request for a test file is marked testFile. Used by paradigm_ripple, the CLI paradigm ripple and the first-edit hook verb.'
     type: utility
@@ -740,13 +792,19 @@ components:
     path: receipt.ts
     tags: [agents, receipt, telemetry, security]
     traps:
+      - "A receipt whose first line carries a run id that #brief-start handed to this agent type in this session keeps that id as the row's run, so the brief and the receipt are one run; any other claimed id stays claimed_run only. The row's brief field is read from the team gate's per-run log (<session>.<agent_id>.briefs): channels, files, chars, written, before_write and the index state. Ingest never trusts an id it cannot find in <session>.start-briefed."
       - "Only an agent whose definition Paradigm owns is asked for a receipt, needs a parsed one for credit and counts in receipt liveness: today that is the `paradigm:` prefix (isParadigmOwnedAgent in receipt.ts; `paradigm:?*` in the two shell hooks). Any other team agent, such as atelier-mika, has its own protocol: it is never blocked, its row says owned false, its reply is still scanned and a blocker in it still relayed, and it is credited on a non-empty real reply with no blocker. Phase 4's generated project and home agents add a marker line to this test; keep the three places in step."
-      - "Everything an agent wrote is an injection path. Free text is stored stripped of invisible characters and capped at 120 (cleanReceiptText) and is never returned in IngestResult.output or .pending, which reach a model. Those carry fixed words, the agent type, the run id, a code from RECEIPT_CODES and one target token (cleanTarget: no space, 40 characters). Do not add agent text to either."
+      - "Everything an agent wrote is an injection path. Free text is stored stripped of invisible characters and capped at 120 (cleanReceiptText) and is never returned in IngestResult.output or .pending, which reach a model. Those carry fixed words, the agent type, the run id, a code from RECEIPT_CODES and one target token (targetOf: no space, 40 characters, `-` when the agent wrote none). Do not add agent text to either."
       - "The session id is written to agent-runs (machine home) and to file names under .paradigm/.sessions only. note-use and flags join on the random run id. A note's reason is dropped when note-use is configured into the repo home."
       - "Paradigm's own cap on the question is one per agent run: the state file's third field, or stop_hook_active when that file could not be written. The host has no cap on SubagentStop blocks; removing either test can loop an agent."
       - "A block at SubagentStop replaces the report the coordinator receives, so RECEIPT_ASK_TEXT asks for the full report again. The hand-back event never asks and never denies: a denied hand-back loses the report."
-      - "The transcript file is never read: in auto mode it has no final text block. An async_launched tool_response is a launch acknowledgement, not a reply, and hookPayloadToInput returns null for it."
-      - "The state file is one line, `<state> <run> <asked> <credit|hold>`, read by the shell with `read` (_pm_receipt_state in paradigm-resolve.sh). Changing the order breaks the delegation hook."
+      - "The REPLY is never read from a transcript file: in auto mode it has no final text block. The agent's own transcript (SubagentStop's agent_transcript_path; for the hand-back call, <session transcript without .jsonl>/subagents/agent-<agent_id>.jsonl) is read for one thing only, countAgentToolCalls: how many `{\"type\":\"tool_use\",\"id\":…,\"name\":…}` records it holds, the SubagentHandback call left out. A count that cannot be read is null, and null is never taken for zero. An async_launched tool_response is a launch acknowledgement, not a reply, and hookPayloadToInput returns null for it."
+      - "A blocker or flag line whose code is in RECEIPT_CODES is read ANYWHERE in the agent's message (above the header, after END, with no block at all), because agents write them there: 3 of 12 measured runs lost every blocker that way. `item` and `note` lines are block-only. Outside the block an unknown code makes no line (prose starts with `Blocker: I could not` too) and a markdown quote (`> …`) is skipped. The same (kind, code, target) in one message counts once; with target `-` the written code and the text keep two lines apart."
+      - "The ask: a `paradigm:*` agent is asked for a missing receipt only when its run made at least one tool call. A run that made none is recorded `receipt: none, asked: false, reason: no-work`, queues no gap line, is left out of receipt liveness and is NOT credited, receipt or no receipt. PostToolUse(Agent) carries the host's own count (tool_response.totalToolUseCount, which leaves the hand-back out)."
+      - "The credit is per delegation: the run made a tool call (or the count is unknown), sent no blocker, and (a `paradigm:*` agent) its receipt parsed. While the session has an unresolved blocker from a `paradigm:*` agent (<session>.blockers, one line `<agent type> <run> <code> <target>` each) a return with NO receipt credits nothing (`reason: open-blocker`); a worked, receipted return credits and writes the marker. A later worked, clean receipt from the SAME agent type removes that type's lines; the file is removed with its last line. The shell reads it with one file test (_pm_open_blockers)."
+      - "A target is ONE token that looks like a file path (known ending, dotfile, or a folder written with a slash; stored as its basename), a tool name (`paradigm_<name>` with any mcp__…__ prefix or glued-on suffix dropped, a host tool, a snake_case name, or one plain lower-case word that is not the first word of a sentence) or a `#symbol` (targetOf). Anything else is `-` and the words stay in the text. `none`, `n/a` or `-` as the whole of a line with a code other than `other` is nothing to report and is dropped. A code outside the list is stored as `other` with the written code in ReceiptFlag.written and the flags row's written_code, which nothing shows."
+      - "The form prints its two optional lines (RECEIPT_FORM_OPTIONAL) INSIDE the block, above END, and nothing instructive after END: printed under END they drew the agent's own lines there. A form line left as printed (`blocker <code> <target> <why>`) is neither a blocker nor an unparsed line. Each code's meaning is RECEIPT_CODE_MEANINGS; the five definitions in plugins/paradigm/agents and RECEIPT_ASK_TEXT print the same lines (RECEIPT_CODE_LINES), and orchestration-native-subagent.test.ts compares them."
+      - "The state file is one line, `<state> <run> <asked> <credit|hold> <why>`, read by the shell with `read` (_pm_receipt_state in paradigm-resolve.sh). `<why>` is `no-work`, `open-blocker`, `blocker` or `-`. Changing the order of the first four breaks the delegation hook."
       - "The run id is minted here per agent run. The id an agent writes on its RECEIPT line is stored as claimed_run and not trusted as a join key until the brief hook hands ids out (phase 2)."
       - "Claims are not judged in phase 1: every done item is counted in claims.unchecked, so no reader can present it as verified."
     checks:
@@ -761,6 +819,7 @@ components:
       - "Everything here is read-only except refreshRelayStatus. `paradigm relay` and doctor are in READ_ONLY_COMMANDS and must not call it."
       - "relay-status is one line of two digit strings, `<blockers in 7 days> <keys at the threshold>`, parsed by the SessionStart hook with shell `read`."
       - "relay.ts imports types only from receipt.ts, which imports refreshRelayStatus from here at run time. A value import in this direction makes a cycle."
+      - "Receipt liveness also leaves out a run that made no tool call and sent no receipt (agent-runs `reason: no-work`): it was never asked, so it is not a gap. One that sent a receipt anyway counts, as parsed."
       - "Receipt liveness leaves out agents Paradigm does not own (a row with owned false, or with no owned field and an agent type outside paradigm:*): they were never given the form, and hundreds of their returns would read as a failure."
       - "Returns above zero with no parsed receipt is a warn row whose text starts FAIL. Doctor marks both rows as measurements, so neither changes its result."
     checks:
@@ -773,7 +832,7 @@ signals:
 
 flows:
   migrate-state:
-    description: "Readers for the records `paradigm migrate` keeps, shared by the CLI and the MCP status op. <root>/.paradigm/migrate.yaml (committed): the CLI version last migrated with, applied step ids, template install hashes, and the worklist items steps emitted. <root>/.paradigm/.migrate-status (gitignored cache): line 1 is `<cli version> <pending> <migrated with> <the CLI's package.json>`, each later line a pending step id; written by the CLI on apply and on --refresh-status, read by the SessionStart hook. Also behindLine (the one line the hook and doctor show), descriptionOverSizeItems (derived worklist items from #ledger-report) and readMigrateStatus."
+    description: "Readers for the records `paradigm migrate` keeps, shared by the CLI and the MCP status op. <root>/.paradigm/migrate.yaml (committed): the CLI version last migrated with, applied step ids, template install hashes, and the worklist items steps emitted. A project created by init or shift since 9.0 also has `created` {cliVersion, at} and its versioned steps recorded with notNeeded true (#migrate-created). <root>/.paradigm/.migrate-status (gitignored cache): line 1 is `<cli version> <pending> <migrated with> <the CLI's package.json>`, each later line a pending step id; written by the CLI on apply and on --refresh-status, read by the SessionStart hook. Also behindLine (the one line the hook and doctor show), descriptionOverSizeItems (derived worklist items from #ledger-report) and readMigrateStatus."
     type: utility
     path: migrate-state.ts
     traps:

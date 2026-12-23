@@ -21,8 +21,19 @@ components:
       - internal
       - hooks
       - scoped-learning
+  brief-command:
+    description: "`paradigm brief <files...> [--json] [--description]` shows a person each file's brief as the hooks would deliver it, and what the compiled index holds for the Read hook. `paradigm internal brief-start --input <file>` hands a PreToolUse Agent hook payload to #brief-start and prints its one hook JSON line or nothing. `paradigm internal brief --file <rel>` is #ledger-slice-command under its 9.0 name."
+    type: tool
+    parent: '#internal-commands'
+    path: brief.ts
+    tags: [internal, hooks, ledger]
+    traps:
+      - "`paradigm brief` and `internal brief` are in READ_ONLY_COMMANDS and must write nothing. `internal brief-start` writes session files and a funnel row, which is why it is its own verb and not an option of `internal brief`."
+      - "`internal brief-start` prints to a shell script that accepts line 1 only in one exact shape. Nothing else may reach its stdout: no log line, no warning."
+    checks:
+      - cd packages/paradigm && npx vitest run src/commands/internal/brief.test.ts src/__tests__/readonly-commands.test.ts
   ledger-slice-command:
-    description: '`paradigm internal ledger-slice --file <path> --format hook-json [--max-chars 1200] [--team-reminder] [--first] [--channel edit|bash] [--others <n>] [--meta] [--root]` prints the complete hook JSON for the team gate ($first-edit-ledger-push): additionalContext holds the file''s ledger slice (owner, importers, recorded dependents, its traps, the traps of what it depends on, checks), framed as repository data and filtered, or one line saying nothing covers the file. With --channel bash the object says PostToolUse and the text says the file was already changed through the shell. Any error, an unknown format or channel, or a file outside the project prints nothing and exits 1.'
+    description: "`paradigm internal ledger-slice --file <path> --format hook-json [--max-chars 1200] [--team-reminder] [--first] [--channel edit|bash|read] [--others <n>] [--meta] [--root]` prints the complete hook JSON for the team gate ($first-edit-ledger-push): the file's brief from #brief, or one line saying nothing covers the file. `paradigm internal brief` is the same implementation under its 9.0 name and also accepts --format text, --agent-type and --description. Any error, an unknown format or channel, or a file outside the project prints nothing and exits 1."
     type: tool
     parent: '#internal-commands'
     file: packages/paradigm/src/commands/internal/ledger-slice.ts
@@ -43,7 +54,7 @@ components:
       - "One trap, own or a dependency's, is cut at 400 characters (TRAP_CHARS; 300 before 8.5, raised because the handoff test's real trap was 357); a check at 200 (CHECK_CHARS), and a check that is cut ends in an ellipsis, fails isPlainTestCommand and is counted as not shown. The 1,200 budget did not grow with the cut: three 400-character dependency traps do not fit, and the last goes first."
       - "hookEventName must match the event the hook runs on: PreToolUse by default, PostToolUse with --channel bash. Claude Code ignores additionalContext under the wrong event name, and the team gate rejects the line."
       - "AFTER_THE_FACT (bash channel, line 2) is Paradigm's own sentence and sits before DATA_FRAMING; everything after the framing line is repository data. Keep it short: it is inside the 1,200-character budget and is never cut."
-      - "TEAM_REMINDER is Loid's reviewed wording and is repeated in scripts/claude-code-team-gate.sh; change both or hooks-severity.test.ts fails."
+      - "The renderer and TEAM_REMINDER moved to paradigm-mcp utils/brief.ts (#brief) in 9.0 and are re-exported here. The 8.5 name must keep answering hook JSON only and keep its options: installed 8.5 hooks call it with exactly those arguments."
     checks:
       - cd packages/paradigm && npx vitest run src/commands/ripple.test.ts src/__tests__/readonly-commands.test.ts tests/hooks-severity.test.ts
   receipt-ingest-command:
@@ -59,6 +70,7 @@ components:
       - "stdout is read by a shell script and reaches a model. It prints fixed words only: nothing an agent wrote. The SubagentStop hook prints the line only when it is exactly the block shape."
       - "It writes (run rows, state files), so it is not in READ_ONLY_COMMANDS and must not be added."
       - "PARADIGM_RECEIPT_ASK=off records a missing receipt and never asks."
+      - "The payload's agent_transcript_path is read by #receipt-ingest to count the run's tool calls (the ask and the credit need at least one). Nothing else is read from it, and never the reply."
     checks:
       - "cd packages/paradigm-mcp && npx vitest run src/utils/receipt.test.ts"
       - "cd packages/paradigm && npx vitest run tests/hooks-delegation.test.ts"

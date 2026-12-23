@@ -46,6 +46,7 @@ features:
       - '#team-loader'
       - '#manifest-generator'
       - '#model-configurator'
+      - '#migrate-created'
   init-command:
     description: "Initialize Paradigm in a project with smart detection. Generates .paradigm/init-report.md after completion as a first-run orientation artifact. applyDisciplineToConfig resolves `discipline: auto` and applies the stack preset to logging.symbol-mapping and purpose-required; it does not write a stack: key (nothing reads it)."
     type: command
@@ -444,6 +445,19 @@ components:
       - 'cd packages/paradigm && npx vitest run src/commands/migrate/'
     tests:
       - src/commands/migrate/migrate.test.ts
+  migrate-created:
+    description: "A project `paradigm init` or `paradigm shift` has just created is current, and is recorded so. recordCreatedProject writes .paradigm/migrate.yaml for a project that has none: this CLI's version, a `created` stamp {cliVersion, at}, every versioned (non-evergreen) project step in `applied` with notNeeded true, and the sha256 of each template doc init installed. settleCreatedProject then runs migrateRoot in apply mode for a project whose `created` stamp is this version, which leaves the evergreen steps with nothing pending (the reindex) and writes the .migrate-status cache the SessionStart hook reads. init calls both (the second not under --quick); shift calls settleCreatedProject after its own index, sync and hooks. Before this a new project was told by doctor and at every SessionStart that it had never been migrated, 13 steps pending."
+    type: utility
+    path: src/commands/migrate/created.ts
+    tags: [migrate, init, shift]
+    traps:
+      - 'Neither function touches a project that already has a migrate.yaml: that project was made by an earlier version and `paradigm migrate` owns it. The notice must keep appearing there.'
+      - 'notNeeded marks a step as recorded at creation, not run: init does not grow the folders those steps add (prompts/, tasks/, habits/); they are made on first use. A step a LATER release adds is not in the list and is checked like any other.'
+      - 'refresh-hooks reads `created` (surfacesFor in migrations.ts): in a created project it refreshes only the hook surfaces the project has, and with none it is not needed. `paradigm init` installs no hooks, and without this rule a new project would carry "1 step pending (refresh-hooks)" until someone ran migrate. A project with no `created` stamp keeps the old default (git hooks, and Claude Code unless Cursor-only).'
+    checks:
+      - 'cd packages/paradigm && npx vitest run tests/doctor-fresh-project.test.ts tests/shift-fresh-doctor.test.ts src/commands/migrate/'
+    tests:
+      - tests/doctor-fresh-project.test.ts
   migration-registry:
     description: "The migration steps, one object each (id, introducedIn, scope, category, auto, check, apply, optional derive and stillNeeded). Adding a step for a release is one entry here; run order comes from introducedIn, not from position. Evergreen steps are re-checked every run: legacy-tool-names, sync-templates (docs Paradigm installs; a doc is refreshed only when its sha256 matches the install record in migrate.yaml, otherwise left and derived as doc-needs-review), refresh-hooks (hooks install per surface already in use, never --force), then the follow-ups reindex and instruction-files (sync), and the worklist-only description-over-size."
     type: config

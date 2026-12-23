@@ -235,6 +235,12 @@ export function loadParadigmFiles(rootDir: string): ParadigmFiles | null {
     }
   }
 
+  // The optional paths the generated text names, as they are now: a line names one only when it exists.
+  const present = {
+    portal: fs.existsSync(path.join(rootDir, 'portal.yaml')),
+    lore: fs.existsSync(path.join(rootDir, '.paradigm', 'lore')),
+  };
+
   // VOLATILE display metadata (#cache-aligner) — rendered only in CLAUDE.md's
   // trailer, never its KV-cacheable head. We populate symbolCount (changes only
   // on real symbol add/remove — meaningful, low git-churn) and deliberately omit
@@ -272,6 +278,7 @@ export function loadParadigmFiles(rootDir: string): ParadigmFiles | null {
     workspace,
     agents,
     enforcement,
+    present,
     ...(warpline ? { warpline } : {}),
     ...(meta ? { meta } : {}),
   };

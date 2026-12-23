@@ -55,6 +55,10 @@ interface FixtureOptions {
   sources?: Record<string, string>;
   /** Stub `paradigm compliance-check --json` JSON payload. */
   complianceJson?: string;
+  /** Exit status of the stubbed `paradigm compliance-check` (default 0). The real command exits 1 when it found a violation. */
+  complianceExit?: number;
+  /** Content of `.paradigm/.habits-blocking`, which the real compliance-check writes when a block habit was missed. */
+  habitsBlocking?: string;
   /** When true, omit the paradigm stub (simulates missing binary, exit 127). */
   noParadigmStub?: boolean;
   /**
@@ -148,6 +152,8 @@ function seedFixture(opts: FixtureOptions): FixtureResult {
     );
   }
 
+  if (opts.habitsBlocking) fs.writeFileSync(path.join(rootDir, '.paradigm', '.habits-blocking'), opts.habitsBlocking, 'utf8');
+
   // v6.1: seed remediation YAMLs (Wave 5 cases B/C/D/H/J). Note the helper
   // (`paradigm internal active-remediations --json`) is *stubbed* below —
   // the on-disk YAMLs are written for realism + Case J (dir presence) but
@@ -178,7 +184,7 @@ ${learnPathStubLines(path.join(binDir, 'state'))}case "$1" in
     cat <<'JSON'
 ${json}
 JSON
-    exit 0
+    exit ${opts.complianceExit ?? 0}
     ;;
   enforcement)
     # Empty enforcement map → all checks fall back to defaults
@@ -597,6 +603,43 @@ describe('paradigm-common.sh — cohort gating (v6.0.4)', () => {
 // Check 1 requires the .purpose that covers the changed source. It used to
 // pass when ANY Paradigm file was in the judged set.
 // ---------------------------------------------------------------------------
+// 9.0 phase 1 closing measurement, finding G: with a habit set to block, the
+// Stop output named the habit AND said "paradigm compliance-check failed to
+// run (exit 1)". The command had run: exit 1 is how it says it found something.
+describe('a non-zero exit that carries a result is not a failure to run', () => {
+  const base = {
+    rosterCompliance: false,
+    purposes: { 'src/.purpose': 'version: 2.0.0\ncomponents:\n  a:\n    description: A.\n    path: a.ts\n' },
+    sources: { 'src/a.ts': 'export const a = 1;\n' },
+    modified: ['src/a.ts', 'src/.purpose'],
+  };
+  // what the real command printed in the measurement (compliance-habit-block.txt), exit 1
+  const BLOCKED = JSON.stringify({
+    violations: ['Blocking habit not satisfied: Record Lore for Significant Changes — 3 source files modified, no lore entry'],
+    habits: { evaluation: { total: 3, followed: 0, skipped: 3, partial: 0, unknown: 0, blockingViolations: 1, blocksCompletion: true } },
+    driftedCount: 0, healedCount: 0, usedButUndeclaredCount: 0,
+  });
+
+  it('a habit that blocks: the habit is the one finding', () => {
+    const fx = seedFixture({ ...base, complianceJson: BLOCKED, complianceExit: 1, habitsBlocking: 'Record Lore for Significant Changes: 3 source files modified, no lore entry' });
+    cleanups.push(fx.cleanup);
+    const out = parseHookOutput(fx.run().stdout);
+    expect(out.violations).toContain('Blocking habit(s) not satisfied:');
+    expect(out.violations).toContain('Record Lore for Significant Changes: 3 source files modified, no lore entry');
+    expect(out.violations + out.advisory).not.toContain('failed to run');
+    expect(out.violationCount).toBe(1);
+  });
+
+  it('a non-zero exit with no result is still a failure to run, and blocks', () => {
+    for (const json of ['', 'TypeError: cannot read properties of undefined']) {
+      const fx = seedFixture({ ...base, complianceJson: json, complianceExit: 1 });
+      cleanups.push(fx.cleanup);
+      const out = parseHookOutput(fx.run().stdout);
+      expect(out.violations).toContain('paradigm compliance-check failed to run (exit 1).');
+    }
+  });
+});
+
 describe('Check 1 requires the covering .purpose', () => {
   const cleanups: Array<() => void> = [];
   afterEach(() => { while (cleanups.length) cleanups.pop()!(); });
@@ -771,6 +814,138 @@ exit 0
     const r = stop(root, bin, 's4');
     expect(r.status, r.stderr).toBe(0);
     expect(r.stderr).not.toContain('violation(s)');
+  });
+
+  // ── 9.0 phase 1 closing measurement, finding E: a NEW file was not judged ──
+  // The judged set came from `git diff --name-only HEAD`, which lists tracked
+  // files only: a source file created with Write gave exit 0 and silence.
+  describe('a new, untracked source file the session made is judged like a modified one', () => {
+    it('created through Write (in the ledger), covering .purpose untouched: Check 1 blocks and names the file', () => {
+      const { root, bin } = repo();
+      fs.writeFileSync(path.join(root, 'src', 'cart', 'discount.ts'), 'export const pct = 10;\n');
+      session(root, 'n1', ['src/cart/discount.ts']);
+      const r = stop(root, bin, 'n1');
+      expect(r.status, r.stderr).toBe(2);
+      expect(r.stderr).toContain('src/cart -> src/.purpose');
+    });
+
+    it('created in a directory nothing documents: Check 2 blocks', () => {
+      const { root, bin } = repo();
+      fs.mkdirSync(path.join(root, 'lib'), { recursive: true });
+      fs.writeFileSync(path.join(root, 'lib', 'util.ts'), 'export const u = 1;\n');
+      session(root, 'n2', ['lib/util.ts']);
+      const r = stop(root, bin, 'n2');
+      expect(r.status, r.stderr).toBe(2);
+      expect(r.stderr).toContain('no .purpose documents them');
+      expect(r.stderr).toContain('lib');
+    });
+
+    it('with its covering .purpose updated it passes, with nothing said', () => {
+      const { root, bin } = repo();
+      fs.writeFileSync(path.join(root, 'src', 'cart', 'discount.ts'), 'export const pct = 10;\n');
+      fs.appendFileSync(path.join(root, 'src', '.purpose'), '  discount:\n    description: Percent off.\n    path: cart/discount.ts\n');
+      session(root, 'n3', ['src/cart/discount.ts', 'src/.purpose']);
+      const r = stop(root, bin, 'n3');
+      expect(r.status, r.stderr).toBe(0);
+      expect(r.stderr).not.toContain('violation(s)');
+    });
+
+    it('no ledger (the session wrote through the shell): a new file written since the session started is judged, an older one is not', () => {
+      const { root, bin } = repo();
+      const dir = path.join(root, '.paradigm', '.sessions');
+      fs.mkdirSync(dir, { recursive: true });
+      const started = (sid: string): void => {
+        fs.writeFileSync(path.join(dir, `${sid}.started`), '');
+        const at = new Date(Date.now() - 10 * 60 * 1000);
+        fs.utimesSync(path.join(dir, `${sid}.started`), at, at);
+      };
+      // left over from before the session: someone else's
+      fs.writeFileSync(path.join(root, 'src', 'cart', 'old.ts'), 'export const o = 1;\n');
+      const old = new Date(Date.now() - 60 * 60 * 1000);
+      fs.utimesSync(path.join(root, 'src', 'cart', 'old.ts'), old, old);
+      started('n4');
+      const quiet = stop(root, bin, 'n4');
+      expect(quiet.status, quiet.stderr).toBe(0);
+      expect(quiet.stderr).not.toContain('src/cart');
+
+      fs.writeFileSync(path.join(root, 'src', 'cart', 'fresh.ts'), 'export const f = 1;\n');
+      const r = stop(root, bin, 'n4');
+      expect(r.status, r.stderr).toBe(2);
+      expect(r.stderr).toContain('src/cart -> src/.purpose');
+    });
+
+    it('an untracked file this session did not make is not judged, and an ignored one never is', () => {
+      const { root, bin } = repo();
+      fs.writeFileSync(path.join(root, '.gitignore'), 'build/\n');
+      git(root, 'add', '.gitignore');
+      git(root, 'commit', '-qm', 'ignore');
+      fs.writeFileSync(path.join(root, 'src', 'cart', 'theirs.ts'), 'export const t = 1;\n'); // another session's new file
+      fs.mkdirSync(path.join(root, 'build'), { recursive: true });
+      fs.writeFileSync(path.join(root, 'build', 'out.ts'), 'export const b = 1;\n');
+      session(root, 'n5', ['build/out.ts', 'README.md']);
+      const r = stop(root, bin, 'n5');
+      expect(r.status, r.stderr).toBe(0);
+      expect(r.stderr).not.toContain('violation(s)');
+    });
+  });
+
+  // ── Finding F: Check 3 fired on a Map lookup ──
+  describe('Check 3 (routes with no portal.yaml) matches route registrations only', () => {
+    /** Edit cart.ts to `code`, with the covering .purpose updated so that only Check 3 can speak. */
+    function edited(sid: string, code: string): { root: string; bin: string } {
+      const made = repo();
+      fs.writeFileSync(path.join(made.root, 'src', 'cart', 'cart.ts'), code);
+      fs.appendFileSync(path.join(made.root, 'src', '.purpose'), '# updated\n');
+      session(made.root, sid, ['src/cart/cart.ts', 'src/.purpose']);
+      return made;
+    }
+
+    it('the measured false positive: `bySku.get(skuKey(sku))`, a Map lookup, is not a route', () => {
+      const { root, bin } = edited('f1', [
+        'const bySku = new Map<string, number>();',
+        'export function findProduct(sku: string) {',
+        '  const product = bySku.get(skuKey(sku));',
+        '  if (!product) throw new Error(`unknown sku: ${sku}`);',
+        '  return product;',
+        '}',
+        "export const level = (sku: string) => levels.get(findProduct(sku).sku) ?? 0;",
+        "params.get('id'); headers.delete('x-trace'); cache.get(key);",
+        "await axios.get('/api/users'); // a request, not a route",
+        "// app.get('/commented-out', handler)",
+        '',
+      ].join('\n'));
+      const r = stop(root, bin, 'f1');
+      expect(r.status, r.stderr).toBe(0);
+      expect(r.stderr).not.toContain('Route/endpoint');
+    });
+
+    const routes: Array<[string, string]> = [
+      ['Express', "app.get('/orders', listOrders);"],
+      ['a router with a path parameter', 'router.post("/orders/:id", updateOrder);'],
+      ['a template-literal path', 'fastify.get(`/health`, ping);'],
+      ['a NestJS decorator', "  @Get(':id')\n  find() {}"],
+      ['a chained route', '  .route("/orders", get(handler))'],
+    ];
+    for (const [label, code] of routes) {
+      it(`a true positive, ${label}: blocks and names the file`, () => {
+        const { root, bin } = edited('f2', `${code}\n`);
+        const r = stop(root, bin, 'f2');
+        expect(r.status, r.stderr).toBe(2);
+        expect(r.stderr).toContain('Route/endpoint patterns found in modified files but no portal.yaml exists');
+        expect(r.stderr).toContain('src/cart/cart.ts');
+      });
+    }
+
+    it('a route in a NEW file is seen too (finding E), and portal.yaml in the project answers it', () => {
+      const { root, bin } = repo();
+      fs.writeFileSync(path.join(root, 'src', 'cart', 'routes.ts'), "app.delete('/cart/:id', removeLine);\n");
+      fs.appendFileSync(path.join(root, 'src', '.purpose'), '# updated\n');
+      session(root, 'f3', ['src/cart/routes.ts', 'src/.purpose']);
+      expect(stop(root, bin, 'f3').stderr).toContain('Route/endpoint patterns found');
+      fs.writeFileSync(path.join(root, 'portal.yaml'), 'version: "1.0"\ngates: {}\nroutes: {}\n');
+      const r = stop(root, bin, 'f3');
+      expect(r.stderr).not.toContain('Route/endpoint');
+    });
   });
 
   it('still one block per set of violations: the same set is advisory on the next turn', () => {

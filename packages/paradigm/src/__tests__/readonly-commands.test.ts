@@ -71,6 +71,11 @@ const READ_ONLY_CASES: Case[] = [
   { argv: ['notices', '--json'] },
   { argv: ['internal', 'ledger-slice', '--file', 'src/a.ts', '--format', 'hook-json', '--max-chars', '1200', '--team-reminder', '--first', '--meta'] },
   { argv: ['internal', 'ledger-slice', '--file', '../outside.ts'] }, // refused: exit 1, nothing printed
+  { argv: ['internal', 'brief', '--file', 'src/a.ts'] },
+  { argv: ['internal', 'brief', '--file', 'src/a.ts', '--format', 'text', '--agent-type', 'paradigm:builder', '--channel', 'edit', '--description', '--meta'] },
+  { argv: ['internal', 'brief', '--file', '../outside.ts'] }, // refused: exit 1, nothing printed
+  { argv: ['brief', 'src/a.ts'] },
+  { argv: ['brief', 'src/a.ts', 'src/missing.ts', '--json', '--description'] },
   { argv: ['relay'] },
   { argv: ['relay', '--json'] },
   { argv: ['relay', '--days', '7'] },

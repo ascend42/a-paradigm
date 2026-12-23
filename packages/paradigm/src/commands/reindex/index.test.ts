@@ -72,6 +72,27 @@ describe('paradigm reindex', () => {
     expect(Number(printed.symbolCount)).toBeGreaterThan(0);
   });
 
+  it('builds the compiled brief index the Read hook looks briefs up in, and names it in both outputs', async () => {
+    const root = project();
+    fs.mkdirSync(path.join(root, 'src'), { recursive: true });
+    fs.writeFileSync(path.join(root, 'src', 'a.ts'), 'export const a = 1;\n', 'utf8');
+    fs.writeFileSync(path.join(root, 'src', 'b.ts'), "import { a } from './a.js';\nexport const b = a;\n", 'utf8');
+    const io = capture();
+    expect(await reindexCommand(root, {})).toBe(true);
+    expect(io.stdout()).toContain('.paradigm/.brief/index');
+    const header = fs.readFileSync(path.join(root, '.paradigm', '.brief', 'index'), 'utf8').split('\n');
+    expect(header[0]).toBe('paradigm-brief-index 1');
+    expect(header[3]).toBe('entries 2 full 1 none 1'); // b.ts imports within its own folder ledger: the one line
+    // a.ts is imported by b.ts: that is something to say; the entry holds one finished hook line
+    const entry = fs.readFileSync(path.join(root, '.paradigm', '.brief', 'f', 'src', 'a.ts.b'), 'utf8').split('\n');
+    expect(entry[0]).toMatch(/^brief-entry 1 kind=full /);
+    expect(JSON.parse(entry[1]).hookSpecificOutput.additionalContext).toContain('Imported by 1 file: src/b.ts');
+    vi.restoreAllMocks();
+    const json = capture();
+    await reindexCommand(root, { json: true });
+    expect(JSON.parse(json.stdout()).briefIndex).toMatchObject({ entries: 2, full: 1, written: 0 });
+  });
+
   it('--quiet prints nothing on success', async () => {
     const root = project();
     const io = capture();

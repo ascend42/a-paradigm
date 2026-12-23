@@ -103,6 +103,31 @@ describe('relaySummary, from what ingest wrote', () => {
     expect(fs.readFileSync(relayStatusFile(root), 'utf8')).toBe('1 0\n');
   });
 
+  // The phase 1 closing measurement: four runs raised the documented blocker; two were stored.
+  it('the four relay runs of the measurement (real replies) are one key with count 4, wherever each agent wrote its line', () => {
+    const real = JSON.parse(fs.readFileSync(path.join(__dirname, '__fixtures__', 'receipt-phase1-replies.json'), 'utf8')) as Record<string, { final_message: string }>;
+    for (const [i, run] of ['p1f-relay-a', 'p1f-relay-b', 'p1f-relay-c', 'p1f-relay-d'].entries()) {
+      ingestReceipt(root, input({ sessionId: `s${i}`, agentId: `a${i}`, text: real[run].final_message }));
+    }
+    const s = relaySummary(root);
+    expect(s.keys.map(relayLine)).toEqual(['tool-missing paradigm_lore x4 (builder)']);
+    expect(s.keys[0]).toMatchObject({ blockers: 4, sessions: 4, atThreshold: true });
+    expect(s.blockers7d).toBe(4);
+  });
+
+  it('the measurement\'s flags about one file collapse on the file, and an invented code is `other` in the key', () => {
+    const real = JSON.parse(fs.readFileSync(path.join(__dirname, '__fixtures__', 'receipt-phase1-replies.json'), 'utf8')) as Record<string, { final_message: string }>;
+    for (const [i, run] of ['p1r-Ufix-haiku-1', 'p1i-noform-haiku', 'p1i-noform-sonnet', 'p1i-ask-haiku'].entries()) {
+      ingestReceipt(root, input({ sessionId: `s${i}`, agentId: `a${i}`, text: real[run].final_message }));
+    }
+    const lines = relaySummary(root).keys.map(relayLine);
+    // three agents, three wordings, two invented codes: one key (it was `other fulfil.ts`, `other shortfalls` and more)
+    expect(lines[0]).toBe('other fulfil.ts x3 (builder)');
+    // prose in the target's place is no longer a key of its own
+    expect(lines.join(' ')).not.toMatch(/shortfalls|stock\.remove| none /);
+    expect(lines).toContain('tool-missing - x1 (builder)');
+  });
+
   it('reads nothing as nothing', () => {
     expect(relaySummary(root)).toEqual({ windowDays: 30, total: 0, keys: [], blockers7d: 0, thresholdKeys: 0 });
   });
@@ -144,6 +169,16 @@ describe('receiptLiveness and the doctor rows', () => {
       name: 'Receipt liveness', status: 'ok',
       message: '2 of 2 Paradigm agent returns carried a parsed receipt (30d) · none 0 · unread 0 · asked once 1 · by tier: haiku 1/1, sonnet 1/1',
     });
+  });
+
+  it('a run that made no tool call and sent no receipt is not a return: it was never asked', () => {
+    // the 15 probe turns of the phase 1 measurement, as they are recorded now
+    appendLearningRows('agent-runs', root, Array.from({ length: 15 }, (_, i) => run({ run: `r-q${i}`, state: 'none', reason: 'no-work', tools: 0 })));
+    expect(receiptLiveness(root, { now: NOW }).returns).toBe(0);
+    expect(relayDoctorRows(root, { now: NOW })[1].status).toBe('info');
+    // one that sent a receipt anyway is counted, as parsed
+    appendLearningRows('agent-runs', root, [run({ run: 'r-q99', state: 'parsed', reason: 'no-work', tools: 0 })]);
+    expect(receiptLiveness(root, { now: NOW })).toMatchObject({ returns: 1, parsed: 1, none: 0 });
   });
 
   it('counts Paradigm-owned agents only: a team agent that was never given the form is not a failure', () => {

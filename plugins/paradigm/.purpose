@@ -45,7 +45,9 @@ components:
     traps:
       - "A tools list in which nothing resolves refuses to launch; a name that does not resolve is ignored when another does. Keep a built-in tool in every list and both install names for every Paradigm tool."
       - "An allowlist cannot name an op, and a family's annotations are the union of its ops. A read-only role gets no family, only tools that are readOnlyHint in the tools-list fixture."
-      - "The form's two help lines and the code list must equal RECEIPT_FORM_HELP in packages/paradigm-mcp/src/utils/receipt.ts; the test compares them."
+      - "The form ends `blocker <code> <target> <why>`, `flag <code> <target> <what>`, `END`: the two optional lines are INSIDE the block (RECEIPT_FORM_OPTIONAL in packages/paradigm-mcp/src/utils/receipt.ts) and the closing fence is the last line of the file. Nothing instructive may follow END: help printed there drew the agents' own blocker lines outside the block, where they were lost."
+      - "The eleven code lines above the form must equal RECEIPT_CODE_LINES (same file), and the text must say a target is ONE token: a file path, a tool name or a #symbol. The test compares them; that is why a body may be up to 95 lines."
+      - "reviewer.md and security.md say what to do without a diff in the same words (the first six lines of `## Seeing the change`): no diff and no files is `blocker material-missing diff` inside the form; files and no diff is `flag material-missing diff` inside the form. Change both or neither."
       - "A tool the text names in backticks must be in that file's tools line: the test reads both."
     checks:
       - "cd packages/paradigm-mcp && npx vitest run src/tools/orchestration-native-subagent.test.ts"

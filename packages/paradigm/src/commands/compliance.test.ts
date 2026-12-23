@@ -231,7 +231,8 @@ describe('compliance-check on-stop: the project block habits can block', () => {
     expect(habits.session.notKnown.join(' ')).toMatch(/tools: no session start/);
     // No session: tool calls and lore are not known, so neither habit is called skipped or followed.
     const byId = Object.fromEntries(habits.habits.map((h) => [h.id, h.result]));
-    expect(byId['confidence-on-decisions']).toBe('unknown');
+    expect(byId['confidence-on-decisions']).toBeUndefined(); // deleted in 9.0: it tested that a tool was called, not that a confidence was given
+    expect(byId['hot-mode-incident']).toBeUndefined(); // deleted in 9.0: a second copy of the lore check
     expect(byId['record-lore-for-significant']).toBe('unknown');
   });
 });

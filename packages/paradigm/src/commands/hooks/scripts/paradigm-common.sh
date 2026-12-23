@@ -502,8 +502,18 @@ if [ "$_SEV" != "off" ]; then
   if [ -f "portal.yaml" ] || echo "$MODIFIED" | grep -q "portal.yaml"; then
     : # portal.yaml exists or was modified — OK
   else
-    # Check if any modified files contain route-like patterns
-    # Skip: test/spec/fixture files, markdown, and comment-only matches
+    # Does any modified file REGISTER a route? A route registration is a call
+    # on a router with a string path as its first argument, or a routing
+    # decorator/attribute:
+    #   app.get('/orders', ...)   router.post("/orders/:id", ...)   @app.route("/x")
+    #   r.GET("/x", h)   http.HandleFunc("/x", h)   @Get(':id')   #[get("/x")]
+    #   .route("/x", get(handler))
+    # A method named get/delete on anything else is not one: the 9.0 phase 1
+    # measurement blocked on `bySku.get(skuKey(sku))`, a Map lookup. A call on
+    # an HTTP client (axios.get('/api/x')) is a request, not a route.
+    # Skip: test/spec/fixture files, and comment lines.
+    _PM_ROUTE_RE='(^|[^A-Za-z0-9_$])[A-Za-z_$][A-Za-z0-9_$]*\.(get|post|put|patch|delete|head|options|all|route)[[:space:]]*\([[:space:]]*["'"'"'`]/|\.route[[:space:]]*\([[:space:]]*"/|\.(GET|POST|PUT|PATCH|DELETE|Any|Handle|HandleFunc)[[:space:]]*\([[:space:]]*"/|@(Get|Post|Put|Patch|Delete|All)[[:space:]]*\(|#\[(actix_web::)?(get|post|put|patch|delete)[[:space:]]*\('
+    _PM_CLIENT_RE='(^|[^A-Za-z0-9_$])(axios|client|http|https|httpClient|request|requests|got|ky|superagent|supertest|session|agent|fetcher|api|\$http)\.(get|post|put|patch|delete|head|options)[[:space:]]*\('
     ROUTE_FILES=""
     _pm_lines_on "$MODIFIED"
     for file in $MODIFIED; do _pm_lines_off
@@ -512,17 +522,12 @@ if [ "$_SEV" != "off" ]; then
         *test*|*spec*|*fixture*|*__tests__*|*__mocks__*|*.test.*|*.spec.*) continue ;;
       esac
       case "$file" in
-        *.ts|*.js|*.tsx|*.jsx|*.py|*.rs|*.go)
+        *.ts|*.js|*.tsx|*.jsx|*.mjs|*.cjs|*.py|*.rs|*.go)
           if [ -f "$file" ]; then
-            # Grep for route patterns, then filter out comment lines and description strings
-            ROUTE_MATCH=$(grep -nE '\.(get|post|put|patch|delete)\s*\(|router\.|app\.(get|post|put|delete)|@(Get|Post|Put|Delete)|#\[actix_web::(get|post)' "$file" 2>/dev/null \
-              | grep -v '^\s*[0-9]*:\s*//' \
-              | grep -v '^\s*[0-9]*:\s*\*' \
-              | grep -v '^\s*[0-9]*:\s*#' \
-              | grep -v '^\s*[0-9]*:\s*<!--' \
-              | grep -v 'description:' \
-              | grep -v 'summary:' \
-              | grep -v 'comment:' \
+            # Route registrations, minus comment lines (`#[` opens a Rust attribute, not a comment) and client calls
+            ROUTE_MATCH=$(grep -nE "$_PM_ROUTE_RE" "$file" 2>/dev/null \
+              | grep -vE '^[0-9]+:[[:space:]]*(//|\*|/\*|<!--|#([^[]|$))' \
+              | grep -vE "$_PM_CLIENT_RE" \
               | grep -v '@example' \
               | grep -v '@see' \
               || true)
@@ -856,8 +861,17 @@ fi
 # the upfront missing-CLI enforcement block above — gating on PARADIGM_AVAILABLE
 # here avoids a redundant, misleading "run paradigm compliance-check manually"
 # violation when the CLI does not exist to run.
+#
+# A non-zero exit that CARRIES A RESULT is not a failure to run:
+# compliance-check exits 1 when it found something (a blocking habit, drift, a
+# gate used and not declared) and prints the result all the same; Checks 8, 10
+# and 11 below read it. Saying "failed to run (exit 1)" beside the habit that
+# blocked was a second, false finding (9.0 phase 1 measurement). The command
+# did not run only when it left no result.
+_PM_COMPLIANCE_REPORTED=false
+case "$COMPLIANCE_RESULT" in *'"violations"'*) _PM_COMPLIANCE_REPORTED=true ;; esac
 _SEV_COMPLIANCE_RUN=$(_check_severity "portal-compliance" "block")
-if [ "$PARADIGM_AVAILABLE" = "true" ] && [ "$COMPLIANCE_EXIT" -ne 0 ] && [ "$_SEV_COMPLIANCE_RUN" != "off" ]; then
+if [ "$PARADIGM_AVAILABLE" = "true" ] && [ "$COMPLIANCE_EXIT" -ne 0 ] && [ "$_PM_COMPLIANCE_REPORTED" != "true" ] && [ "$_SEV_COMPLIANCE_RUN" != "off" ]; then
   if [ "$_SEV_COMPLIANCE_RUN" = "block" ]; then
     VIOLATIONS="$VIOLATIONS
   - paradigm compliance-check failed to run (exit $COMPLIANCE_EXIT).

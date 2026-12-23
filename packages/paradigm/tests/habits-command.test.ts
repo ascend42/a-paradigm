@@ -135,12 +135,12 @@ describe('paradigm habits list', () => {
     expect(t).toContain('using seed habits only');
 
     await habitsInitCommand({});
-    await habitsToggleCommand('hot-mode-incident', 'disable');
+    await habitsToggleCommand('agent-coverage-validated', 'disable');
     out = [];
     await habitsListCommand({});
     t = text();
     expect(t).toMatch(/Habits \(\d+ active, 1 disabled\)/);
-    expect(t).toContain('OFF hot-mode-incident');
+    expect(t).toContain('OFF agent-coverage-validated');
     expect(t).toContain('Config: .paradigm/habits.yaml');
   });
 });
@@ -222,9 +222,9 @@ describe('paradigm habits add', () => {
     await habitsAddCommand(CUSTOM);
     out = [];
     await habitsAddCommand(CUSTOM);
-    await habitsAddCommand({ ...CUSTOM, id: 'hot-mode-incident' });
+    await habitsAddCommand({ ...CUSTOM, id: 'agent-coverage-validated' });
     expect(text()).toContain('Habit "run-the-tests" already exists.');
-    expect(text()).toContain('Habit "hot-mode-incident" already exists.');
+    expect(text()).toContain('Habit "agent-coverage-validated" already exists.');
     expect(readConfig().habits).toHaveLength(1);
   });
 
@@ -252,17 +252,17 @@ describe('paradigm habits edit', () => {
   });
 
   it('seed habit: writes a severity/enabled override, creating habits.yaml if needed', async () => {
-    await habitsEditCommand('hot-mode-incident', { severity: 'block', enabled: 'false' });
-    expect(readConfig().overrides['hot-mode-incident']).toEqual({ severity: 'block', enabled: false });
+    await habitsEditCommand('agent-coverage-validated', { severity: 'block', enabled: 'false' });
+    expect(readConfig().overrides['agent-coverage-validated']).toEqual({ severity: 'block', enabled: false });
     out = [];
     await habitsListCommand({ json: true });
-    const h = jsonOut().find((x: any) => x.id === 'hot-mode-incident');
+    const h = jsonOut().find((x: any) => x.id === 'agent-coverage-validated');
     expect(h).toMatchObject({ severity: 'block', enabled: false });
   });
 
   it('seed habit: refuses other fields and an empty edit', async () => {
-    await habitsEditCommand('hot-mode-incident', { name: 'Renamed' });
-    await habitsEditCommand('hot-mode-incident', {});
+    await habitsEditCommand('agent-coverage-validated', { name: 'Renamed' });
+    await habitsEditCommand('agent-coverage-validated', {});
     expect(text()).toContain('is a seed habit. Only --severity and --enabled can be changed.');
     expect(text()).toContain('No changes specified.');
     expect(fs.existsSync(habitsFile())).toBe(false);
@@ -311,11 +311,11 @@ describe('paradigm habits remove / enable / disable', () => {
     await habitsAddCommand(CUSTOM);
     out = [];
     await habitsRemoveCommand('ghost', {});
-    await habitsRemoveCommand('hot-mode-incident', { yes: true });
+    await habitsRemoveCommand('agent-coverage-validated', { yes: true });
     await habitsRemoveCommand('run-the-tests', {});
     let t = text();
     expect(t).toContain('Habit not found: ghost');
-    expect(t).toContain('"hot-mode-incident" is a seed habit and cannot be removed.');
+    expect(t).toContain('"agent-coverage-validated" is a seed habit and cannot be removed.');
     expect(t).toContain('Will remove habit: Run the tests (run-the-tests)');
     expect(readConfig().habits).toHaveLength(1);
 
@@ -496,6 +496,82 @@ describe('paradigm habits check', () => {
     // At the 50-entry cap with nothing older than the session left, "not called" is not known.
     crumbs(Array.from({ length: 50 }, (_, i) => ({ tool: 'paradigm_status', at: started + 10 + i })));
     expect(await result('run-the-tests')).toBe('unknown');
+  });
+
+  // ── 9.0 phase 1 closing measurement, finding G ──
+  // `paradigm habits check -t on-stop` run from a shell printed three UNKN
+  // lines ("not known on this path") as if they were three findings, in a
+  // project whose session files were on disk.
+  describe('from a shell: the session is identified when it can be, and unknown is said once when it cannot', () => {
+    /** A session's files as the hooks leave them, with no id in the environment. */
+    function sessionOnDisk(id: string, minutesAgo: number, touched: string[] = []): void {
+      const dir = path.join(root, '.paradigm', '.sessions');
+      fs.mkdirSync(dir, { recursive: true });
+      const at = new Date(Date.now() - minutesAgo * 60 * 1000);
+      for (const [name, body] of [[`${id}.started`, ''], [`${id}.touched`, touched.map((f) => `${f}\n`).join('')]] as const) {
+        fs.writeFileSync(path.join(dir, name), body);
+        fs.utimesSync(path.join(dir, name), at, at);
+      }
+    }
+    const THREE = 'src/a.ts,src/b.ts,src/c.ts';
+
+    it('no session id anywhere: one line says so with the reason, the habits that needed it are named once, none is printed as a finding', async () => {
+      await habitsCheckCommand({ trigger: 'on-stop', files: THREE });
+      const t = text();
+      expect(t).toContain('Session: unknown: no session has run in this project (there is no .paradigm/.sessions).');
+      expect(t).toContain("1 habit that reads this session's tool calls or lore was not judged: record-lore-for-significant");
+      expect(t).toContain('--session <id>');
+      expect(t).not.toMatch(/UNKN/);
+      expect(t).not.toContain('not known on this path');
+      expect(t).toContain('Summary: 0 followed, 0 skipped, 0 partial, 1 unknown');
+      expect(process.exitCode).toBeUndefined();
+
+      out = [];
+      await habitsCheckCommand({ trigger: 'on-stop', files: THREE, json: true });
+      expect(jsonOut().session).toEqual({ id: null, source: 'none', reason: 'no session has run in this project (there is no .paradigm/.sessions)', filesScope: 'tree' });
+    });
+
+    it('one session active here in the last two hours is the session: its facts are used and the habit is judged', async () => {
+      sessionOnDisk('3f228714-d9cd-47d8-a3e8-bc10b20bad5d', 10, ['src/a.ts']);
+      await habitsCheckCommand({ trigger: 'on-stop', files: THREE });
+      const t = text();
+      expect(t).toContain('Session: 3f228714-d9cd-47d8-a3e8-bc10b20bad5d (the only session active here in the last two hours)');
+      expect(t).toMatch(/SKIP record-lore-for-significant \[warn\]\n\s+3 source files modified, no lore entry/);
+      expect(t).toContain('Summary: 0 followed, 1 skipped, 0 partial, 0 unknown');
+
+      out = [];
+      await habitsCheckCommand({ trigger: 'on-stop', files: THREE, json: true });
+      const res = jsonOut();
+      expect(res.session).toEqual({ id: '3f228714-d9cd-47d8-a3e8-bc10b20bad5d', source: 'only-active', filesScope: 'session' });
+      expect(res.evaluation.unknown).toBe(0);
+    });
+
+    it('two active sessions are not guessed between; --session names one', async () => {
+      sessionOnDisk('sess-aaaa', 5);
+      sessionOnDisk('sess-bbbb', 30);
+      await habitsCheckCommand({ trigger: 'on-stop', files: THREE });
+      expect(text()).toContain('Session: unknown: 2 sessions were active in this project in the last two hours, and nothing says which one this is.');
+      expect(text()).not.toMatch(/UNKN/);
+
+      out = [];
+      await habitsCheckCommand({ trigger: 'on-stop', files: THREE, session: 'sess-bbbb' });
+      expect(text()).toContain('Session: sess-bbbb (--session)');
+      expect(text()).toMatch(/SKIP record-lore-for-significant/);
+    });
+
+    it('a session that ended hours ago is not this one', async () => {
+      sessionOnDisk('sess-old1', 5 * 60);
+      await habitsCheckCommand({ trigger: 'on-stop', files: THREE, json: true });
+      expect(jsonOut().session).toMatchObject({ id: null, source: 'none', reason: 'no session was active in this project in the last two hours' });
+    });
+
+    it('a habit that is unknown for another reason keeps its own line', async () => {
+      await habitsCheckCommand({ trigger: 'postflight', files: 'src/routes/x.ts' });
+      const t = text();
+      expect(t).toMatch(/UNKN gates-for-routes \[warn\]\n\s+Whether this change adds routes was not supplied/);
+      expect(t).toContain('1 habit that reads this session');
+      expect(t).toContain('agent-coverage-validated');
+    });
   });
 
   it('flags a portal.yaml with routes to the gates habit', async () => {

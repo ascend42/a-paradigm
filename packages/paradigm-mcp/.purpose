@@ -118,10 +118,14 @@ components:
     tags:
       - mcp
   NavigateTools:
-    description: Codebase navigation tools (find, explore, context) with TTL caching. Writes .paradigm/.nav-called sentinel file after a successful navigate call to signal first-use to hooks.
+    description: Codebase navigation tools (find, explore, context) with TTL caching. Writes .paradigm/.nav-called sentinel file after a successful navigate call to signal first-use to hooks. `find` with a target that is a file or folder of the project (relative, or absolute inside the root) is answered by findByPath from the tree and the ledger (the path, the components whose path or files name it, the nearest .purpose) before any symbol matching.
     type: tool
+    traps:
+      - "A find target that is a path must be tested against the tree BEFORE resolveSymbol and the navigator's symbol table: both match symbol NAMES only, so `src/inventory/stock.ts`, a file a component names with `path:`, came back as `paths: []` and an agent flagged the tool as missing. A path that does not exist falls through to the symbol search unchanged."
+    checks:
+      - "cd packages/paradigm-mcp && npx vitest run src/tools/navigate.test.ts"
     anchors:
-      - src/tools/navigate.ts:1-261
+      - src/tools/navigate.ts:1-413
     tags:
       - mcp
     components:

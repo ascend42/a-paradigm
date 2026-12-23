@@ -5,7 +5,9 @@ components:
     type: utility
     path: scripts/paradigm-common.sh
     traps:
-      - 'git diff --name-only HEAD does not list untracked files: a brand-new source file is not judged by Check 1 or 2, while a brand-new .purpose is counted through git ls-files --others.'
+      - 'git diff --name-only HEAD does not list untracked files, so claude-code-stop.sh adds them: an untracked, not ignored file is judged like a modified one (Checks 1, 2 and 3) when this session made it, which means it is in the Write/Edit ledger, or (no ledger) it is newer than the session start marker. Any other untracked file is left out and not listed. One `git ls-files --others --exclude-standard` call (first 2,000 lines), one grep against the ledger. A nested repository or linked worktree is one `dir/` entry and is skipped, as is .claude/worktrees/. Without a session id only tracked changes are judged, as before. cursor-stop.sh has no ledger and is unchanged.'
+      - 'Check 3 matches route REGISTRATIONS only (_PM_ROUTE_RE): a call on a router with a string path starting with / as its first argument (app.get, router.post, .route, Go r.GET and HandleFunc), a routing decorator (@Get) or a Rust attribute (#[get(…)]). It fired on `bySku.get(skuKey(sku))`, a Map lookup. A call on an HTTP client (_PM_CLIENT_RE: axios, http, request, …) is a request. Comment lines are dropped, but `#[` opens an attribute, not a comment. The check still cannot fire where portal.yaml exists; phase 3 replaces it with the derived http: ways in.'
+      - 'A non-zero exit of compliance-check that carries a result (the text holds "violations") is NOT a failure to run: the command exits 1 when it found a blocking habit, drift or an undeclared gate, and Checks 8, 10 and 11 read the result. Only a non-zero exit with no result is reported as failed to run.'
       - 'PARADIGM_SESSION_ID is exported inside the command substitution, not as a VAR=value prefix: $PARADIGM_BIN can be a shell function, where a prefix is not reliably exported to its child.'
       - 'cursor-*.sh and the no-resolver fallbacks still test [ -d .paradigm ] alone; they do not apply the home rule.'
     checks:
@@ -52,7 +54,8 @@ components:
       - '#receipt-ingest'
     traps:
       - "tool_response.status async_launched is a launch acknowledgement, fired at launch. Never credit it: before 9.0 it satisfied the non-empty test and 945 of 1,006 delegations were credited that way."
-      - "The state file's fourth word decides the credit (credit or hold), whatever the first says: a parsed receipt that carries a blocker is parsed and not credited, and a team agent Paradigm does not own is `none ... credit` after a non-empty reply."
+      - "The state file's fourth word decides the credit (credit or hold), whatever the first says: a parsed receipt that carries a blocker is parsed and not credited, and a team agent Paradigm does not own is `none ... credit` after a non-empty reply. The fifth word says why a rule held it (`no-work`: the run made no tool call; `open-blocker`: the session has an unresolved blocker and the return had no receipt) and goes into the funnel row as `reason`."
+      - "Where this hook decides alone (the ingest could not run, and the agent is not Paradigm's own), it still holds the credit while <session>.blockers has a line (_pm_open_blockers). Do not write the orchestration marker on any path that skips that test."
       - "stdout is empty unless a queued line is delivered, and then it is one hook JSON object built by _pm_pending_deliver. Nothing else may print there."
       - "The wait for the fallback ingest (6 s) must stay inside this hook's 10 s timeout; installed settings entries keep that timeout."
     checks:
@@ -155,7 +158,7 @@ components:
     traps:
       - "The migrate notice prints text taken from a file any process can write (.paradigm/.migrate-status) into the next session: only a digits-only count and version strings of [0-9A-Za-z.+-] (40 characters at most) may be printed, and a cache whose version differs from the CLI's package.json is treated as stale, never printed."
       - "The migrate notice must not start the CLI when the cache is current: the test in tests/hooks-monitor.test.ts asserts no `migrate` call is made for a cached read."
-      - "HOOK_ALLOW in scripts/claude-code-session-start.sh and HOOK_NAMES in commands/doctor/hook-health.ts are the same list of monitor labels; a hook that calls _pm_begin with a new label (PostToolUse-Bash, the shell channel of the team gate) must be added to both or its rows are dropped."
+      - "HOOK_ALLOW in scripts/claude-code-session-start.sh and HOOK_NAMES in commands/doctor/hook-health.ts are the same list of monitor labels; a hook that calls _pm_begin with a new label (PostToolUse-Bash, the shell channel of the team gate; PreToolUse-Agent, its start channel) must be added to both or its rows are dropped. The read channel calls no monitor at all: its start and end records would cost more than the hook."
       - "The same script starts a detached `paradigm reindex` when scan-index.json, navigator.yaml or import-edges.json is missing. import-edges.json is in that list because the first-edit hook reads the import scan and never builds it; drop it and an upgraded project never derives importers."
     description: |
       7.15.2 SessionStart hook (scripts/claude-code-session-start.sh, plugin
@@ -222,6 +225,7 @@ components:
       - git
   paradigm-resolve:
     traps:
+      - "_pm_receipt_state also sets PM_RS_WHY from the state file's fifth word (no-work, open-blocker, else empty). _pm_open_blockers is one file test on <session>.blockers, which only receipt ingest writes and removes."
       - "9.0 agent-return helpers, at the end of the file: _pm_is_roster_agent (the team-agent test the delegation and SubagentStop hooks share), _pm_receipt_state (reads the one-line state file `<state> <run> <asked> <credit|hold>` with `read`), _pm_receipt_ingest (runs `paradigm internal receipt-ingest` with the payload in a file, its stdin /dev/null and its stdout a file, and stops it after PARADIGM_RECEIPT_INGEST_S seconds, default 6) and _pm_pending_deliver. The last splices lines from a plain file into hook JSON with printf: it must keep its character check (no quote, no backslash) and its main-thread test, and print for PreToolUse and PostToolUse only."
       - "_pm_once claims its marker with noclobber (set -C), so of two hooks running side by side exactly one gets status 0. When the marker cannot be written at all it returns 0 every time: a reminder said twice, never lost."
       - "_pm_rel tries (file, root) pairs through _pm_rel_try with two arguments. Do not join them with a separator character; a path may contain any."
@@ -383,7 +387,7 @@ components:
       - roster
       - v6.0.4
   team-invocation-gates:
-    description: 'scripts/claude-code-team-gate.sh (plugin: paradigm-team-gate.sh), registered twice: PreToolUse on Write|Edit|MultiEdit|NotebookEdit (the edit channel) and PostToolUse on Bash (the shell channel). On a session''s first edit of a source file, or after the first Bash command that wrote one, it prints one hook JSON object on stdout whose additionalContext is the file''s ledger slice from `paradigm internal ledger-slice`, plus the team reminder on a main thread that has neither delegated nor declared solo ($first-edit-ledger-push). One push per session or subagent whichever channel comes first; a test file gets no slice and does not use the push up. It never blocks; scripts/claude-code-prompt-gate.sh (UserPromptSubmit) is retired and ships as a no-op.'
+    description: "scripts/claude-code-team-gate.sh (plugin: paradigm-team-gate.sh), one script registered four times ($first-edit-ledger-push). PreToolUse Read with the argument read: the first Read of a source file in a session or subagent run prints that file's stored brief from the compiled index, with builtins only. PreToolUse Agent|Task with the argument start: asks `paradigm internal brief-start` for a subagent's start brief. PreToolUse Write|Edit|MultiEdit|NotebookEdit and PostToolUse Bash: the 8.5 push at or after a write, for a file that was not read first, plus the team reminder on a main thread that has neither delegated nor declared solo. It never blocks or denies."
     type: utility
     components:
       - '#team-funnel'
@@ -397,7 +401,12 @@ components:
     traps:
       - The model never sees stderr of a hook that exits 0. Anything meant for the model goes in the stdout JSON; anything else on stdout breaks the JSON.
       - The script must not build JSON from repository text or parse it. The CLI prints the whole object; the script copies line 1 and reads only the fixed words and integers on the meta line.
-      - TEAM_REMINDER is written twice, here and in commands/internal/ledger-slice.ts. It is Loid's reviewed wording; hooks-severity.test.ts fails when the two differ.
+      - "TEAM_REMINDER is written twice, here and in paradigm-mcp utils/brief.ts. It is Loid's reviewed wording; hooks-severity.test.ts fails when the two differ."
+      - "The read channel runs on every Read. Up to the claim it may use shell builtins only: no cat, grep, sed, git, node or CLI, and no command substitution. hooks-severity.test.ts runs it on a PATH of tripwires and fails when anything but `date` (on a delivery) starts. It is not timed by the hook monitor for the same reason."
+      - "The read channel prints a stored line only when it is exactly one PreToolUse hook object with no literal quote in its text, and never attaches the team reminder. It must never print a permission decision. The start channel prints the CLI's line only in the one shape that allows the call with a changed input."
+      - "Three records decide what a run already has: <session>[.<agent_id>].bc.<key> (one claim file per file, noclobber, shared by all channels), <session>[.<agent_id>].briefs (the log receipt ingest reads) and <session>.start-briefed. The read cap PARADIGM_BRIEF_MAX (3) counts read lines in the log; the edit and bash cap PARADIGM_LEDGER_PUSH_MAX (1) counts ledger-pushed. Merging the two caps takes the push away from a file written without being read."
+      - "Staleness is said, never guessed: an entry for a file newer than the index is printed with one fixed line appended by cutting the stored line before its closing characters; a file with no entry that is newer gets the not-in-the-scan line once per session. Inside a linked worktree (.claude/worktrees/<name>/) every file is newer, so the test is skipped there and the key is the main checkout's path."
+      - "The read and start channels deliver only when <session>.brief-ok exists (written by the SessionStart hook). A session whose SessionStart hook did not run gets no read or start brief and falls back to the edit and bash channels."
       - A subagent's input carries the parent's session_id, so ledger-pushed must stay keyed on session plus agent_id, and team-reminded on the session alone.
       - The session id goes into the machine-home team-funnel row and marker file names only, never into the injected text.
       - Edit the script here and run `node scripts/generate-hooks.mjs`; generated-hooks.ts and plugins/*/scripts are copies.
@@ -437,7 +446,7 @@ components:
       - migration
     traps:
       - Every other existing hook script is still kept unless --force (paradigm-session-start.sh among them, so its hook-name allowlist stays the old one on such an install). A script under one of the upgraded names that Paradigm did not write is never touched.
-      - "The team gate script appears in settings twice, under PreToolUse and under PostToolUse. Each list is searched on its own; a search of the whole hooks object for paradigm-team-gate.sh finds the other one."
+      - "The team gate script appears in settings four times: three PreToolUse entries (the edit matcher with no argument, Read with the argument read, Agent|Task with the argument start) and one PostToolUse Bash entry. teamGateEntry tells the PreToolUse ones apart by the argument; a search for the script name alone finds the wrong one and rewrites its matcher. SubagentStart is not registered: phase 4 adds it in the same loop, with its own argument."
       - "bashChannelMissing is true for any of three gaps: no PostToolUse entry with matcher Bash running the team gate, a team gate without the line `# paradigm-hooks: bash-channel v1`, a Paradigm PreToolUse Bash script without `# paradigm-hooks: bash-baseline v1`. It is only raised when the team gate is installed at project level."
       - Only .claude/settings.json is edited and reported; settings.local.json is the user's.
       - "A .claude/settings.json that exists and does not parse to an object stops the install before any file is written (exit code 1). Never start from an empty object there: the rewrite would drop the user's permissions and env."
@@ -500,8 +509,16 @@ components:
 
 flows:
   $first-edit-ledger-push:
-    description: "A session's first change to a source file puts that file's ledger slice in the model's context, through one of two channels. Edit: PreToolUse on Write/Edit fires before the edit. Shell: PreToolUse Bash records a baseline before the first command, and PostToolUse Bash finds a source file a command wrote, after the fact. Then, on either: once-markers claimed -> CLI verb builds the text -> one hook JSON object on stdout -> one edit-advisory funnel row. Every failure after the claim ends in the fixed team reminder (when one is due) and a row with slice unavailable."
+    description: "How a file's brief reaches the model (9.0: before the write where it can). Start: a subagent's launching prompt gains the briefs of the files it names. Read: the first Read of a source file delivers its stored brief with the file's content. Edit and shell, the fallback for a file written without being read: PreToolUse on Write/Edit and PostToolUse on Bash put the ledger slice in context at or after the write, with the team reminder when one is due. Every delivery is once per file per session or subagent run, and each writes a funnel row."
     steps:
+      - component: '#brief-index'
+        action: "Before any session: `paradigm reindex` (or the SessionStart hook, when .paradigm/.brief/index is missing) renders every source file's brief and stores the finished hook line under .paradigm/.brief/f/. At session start the hook writes <session>.brief-ok once git shows the index is not tracked."
+      - component: '#brief-start'
+        action: "Start channel, PreToolUse Agent|Task: `paradigm internal brief-start` finds the files and #components the launching prompt names, appends their stored briefs and (for a paradigm:* agent) the RECEIPT run id to the prompt through updatedInput with permissionDecision allow, records <session>.start-briefed, and queues one line for the coordinator. A prompt that names nothing known: no output."
+      - component: '#team-invocation-gates'
+        action: "Read channel, PreToolUse Read: on the first Read of a source file in a session or subagent run, with builtins only, find the entry by path, claim <session>[.<agent_id>].bc.<key>, and print the stored line (at most PARADIGM_BRIEF_MAX a run; a file the start brief carried, a test, a doc or a file with no entry prints nothing). This is the delivery that arrives before the write is composed. One `brief` row and one line in <session>[.<agent_id>].briefs."
+      - component: '#team-invocation-gates'
+        action: "Edit and shell channels, first: a file whose brief the read or start channel delivered is not pushed again. Its first write is logged (`write 1 <channel> <key>`) and gets one edit-advisory row with delivered and before_write true; the steps below are for a file written without being read."
       - component: '#precommit-hooks'
         action: "Shell channel only, PreToolUse Bash: before the session's or subagent's first command, write <session>[.<agent_id>].bash-baseline (the git directory, how git paths map to root-relative ones, HEAD, and every source file already modified or untracked). Outside git: `#nogit`. Later calls leave on one file test."
       - component: '#team-invocation-gates'
@@ -513,7 +530,9 @@ flows:
       - component: '#team-invocation-gates'
         action: "Print the CLI's line 1 on stdout when it is exactly {hookSpecificOutput:{hookEventName:PreToolUse,additionalContext}} (PostToolUse on the shell channel); otherwise print the fixed reminder as the same object, or nothing when no reminder is due."
       - component: '#team-funnel'
-        action: "Append one edit-advisory row to the machine-home team-funnel.jsonl: channel (edit or bash), session, agent_type, slice (full, none or unavailable), owner, edges, traps, dep_traps, checks, dropped, edge_reason, chars, reminded."
+        action: "Append one edit-advisory row to the machine-home team-funnel.jsonl: channel (edit or bash), session, agent_type, slice (full, none or unavailable), owner, edges, traps, dep_traps, checks, dropped, edge_reason, chars, delivered, before_write (false here: context added at a write reaches the model after it), brief_chars, index (fresh, stale or absent), reminded."
+      - component: '#receipt-ingest'
+        action: "At the agent's end: the run's agent-runs row gains brief (start_run, channels, files, chars, written, before_write, index) from the run's log, and a receipt that starts with the start brief's run id takes that id as the row's run."
     tags: [hooks, ledger, team-funnel]
 
   $brief-receipt-cycle:

@@ -10,6 +10,7 @@ components:
     path: habits/session-context.ts
     traps:
       - 'Without a session start (no id, or no .started marker) tool calls and lore are NOT known: the breadcrumbs file belongs to whichever MCP process wrote last. Do not fall back to reading it unscoped.'
+      - 'identifySession names the session for a CLI process that was not told it: the id given, else PARADIGM_SESSION_ID, else the ONE session with a start marker or ledger under .paradigm/.sessions whose files changed in the last two hours. None, or two or more, is `none` with a one-sentence reason: never pick the newest of several.'
       - 'Not fed on the Stop path: symbolsTouched (needs the index, too slow for the Stop budget), taskAddsRoutes, commitMessage, hasFlowCoverage, aspectAnchorsValid. Two sessions on one project share one breadcrumbs file, so a call made by the other session can be missed.'
     checks:
       - 'cd packages/paradigm && npx vitest run tests/habits-command.test.ts src/commands/compliance.test.ts'
@@ -105,6 +106,7 @@ components:
       - pillar-0
     path: team-funnel.ts
     traps:
+      - "Since 9.0 a `brief` row is a delivery (channel read or start), not an edit, and an edit-advisory row with before_write is a first write of a file even when it has no slice (its brief came on a Read). isFirstEdit counts the second and never the first; a summary that counts every row, or only rows with slice, misreads sessions that read before they write."
       - 'session is the Claude Code session id. It stays in the machine home; never copy a row to a repo or user store or put the id in text a model reads.'
       - 'An edit-advisory row with no slice is a reminder sent after the first edit and is not counted as a first edit; a row with neither slice nor reminded is a pre-8.5 row and counts as both.'
       - 'invocationRate ignores delegations on purpose (the old series). Do not fold delegation rows into it; they are per Agent call, not per session.'

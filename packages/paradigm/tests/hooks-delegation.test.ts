@@ -246,6 +246,49 @@ for (const noJq of [false, true]) {
       expect(funnel(root)[8]).toMatchObject({ subagent: 'mika', credited: false, receipt: 'launched' });
     });
 
+    // Phase 1 closing measurement, findings C and D.
+    it('a return from a run that made no tool call is not a delegation: no marker, and the row says why', () => {
+      const root = project();
+      const reply = (type: string, agentId: string) =>
+        JSON.stringify({ ...JSON.parse(payload(root, type, { status: 'completed', agentId, totalToolUseCount: 0, content: [{ type: 'text', text: 'The token is X.' }] })), session_id: 's-nw' });
+      // the stop event judged it: a question answered from context, never asked
+      receiptState(root, 's-nw', 'q1', 'none r-0000002a 0 hold no-work');
+      run(reply('paradigm:builder', 'q1'), { noJq });
+      // it sent a receipt anyway: still not a delegation
+      receiptState(root, 's-nw', 'q2', 'parsed r-0000002b 0 hold no-work');
+      run(reply('paradigm:builder', 'q2'), { noJq });
+      expect(fs.existsSync(path.join(root, '.paradigm', '.sessions', 's-nw.orchestrated'))).toBe(false);
+      expect(funnel(root).map((f) => [f.credited, f.receipt, f.reason])).toEqual([[false, 'none', 'no-work'], [false, 'parsed', 'no-work']]);
+      expect(ingestCalls()).toEqual([]);
+    });
+
+    it('while the session has an open blocker, the hook\'s own fallback credit for an agent Paradigm does not own is held', () => {
+      const root = project();
+      fs.mkdirSync(path.join(root, '.claude', 'agents'), { recursive: true });
+      fs.writeFileSync(path.join(root, '.claude', 'agents', 'mika.md'), '---\nname: mika\n---\n');
+      const reply = (agentId: string) =>
+        JSON.stringify({ ...JSON.parse(payload(root, 'mika', { status: 'completed', agentId, content: [{ type: 'text', text: 'report' }] })), session_id: 's-ob' });
+      const credit = path.join(root, '.paradigm', '.sessions', 's-ob.orchestrated');
+      fs.mkdirSync(path.join(root, '.paradigm', '.sessions'), { recursive: true });
+      fs.writeFileSync(path.join(root, '.paradigm', '.sessions', 's-ob.blockers'), 'paradigm:builder r-0000003a tool-missing paradigm_lore\n');
+      // the ingest judged it and held it
+      receiptState(root, 's-ob', 'm1', 'none r-0000003b 0 hold open-blocker');
+      run(reply('m1'), { noJq });
+      // the ingest could not run at the stop (unread), or cannot run here: the hook decides, and the blocker holds
+      receiptState(root, 's-ob', 'm2', 'unread - 0');
+      run(reply('m2'), { noJq });
+      fs.writeFileSync(path.join(learnBin, 'paradigm.fail'), '');
+      run(reply('m3'), { noJq });
+      expect(fs.existsSync(credit)).toBe(false);
+      expect(funnel(root).map((f) => [f.credited, f.reason])).toEqual([[false, 'open-blocker'], [false, 'open-blocker'], [false, 'open-blocker']]);
+      // the blocker resolved (ingest removes the file): the same replies credit again
+      fs.rmSync(path.join(root, '.paradigm', '.sessions', 's-ob.blockers'));
+      run(reply('m4'), { noJq });
+      expect(fs.existsSync(credit)).toBe(true);
+      expect(funnel(root)[3]).toMatchObject({ credited: true });
+      expect(funnel(root)[3].reason).toBeUndefined();
+    });
+
     it('hands the coordinator the queued lines once, as PostToolUse additionalContext, and drops a line outside the safe set', () => {
       const root = project();
       fs.mkdirSync(path.join(root, '.paradigm', '.sessions'), { recursive: true });

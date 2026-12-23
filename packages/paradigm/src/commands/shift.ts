@@ -774,6 +774,18 @@ export async function shiftCommand(options: ShiftOptions = {}) {
     spinner.warn(chalk.yellow(`Hooks warning: ${(error as Error).message}`));
   }
 
+  // A project this run created is current (#migrate-created): init recorded it; with
+  // the index, the instruction files and the hooks now in place, bring the evergreen
+  // steps to "nothing pending" and write the status cache SessionStart reads.
+  if (!isInitialized) {
+    try {
+      const { settleCreatedProject } = await import('./migrate/created.js');
+      await settleCreatedProject(cwd);
+    } catch (error) {
+      log.operation('shift').debug('Could not settle the migrate state of the new project', { error: (error as Error).message });
+    }
+  }
+
   // Step 6: Doctor (verify)
   if (options.verify) {
     spinner.start('Step 6/6: Running health checks...');

@@ -86,6 +86,10 @@ describe('a fresh paradigm shift passes its own doctor', () => {
     expect(text).not.toMatch(/Unrecognized config key/);
     expect(text).not.toMatch(/Prompts directory not found/);
     expect(text).not.toMatch(/missing \.index\.yaml/);
+    // 9.0: a project shift has just created was never "never migrated" (#migrate-created)
+    expect(text).toMatch(/Paradigm version\s+project migrated with (\S+), CLI is \1, 0 steps pending/);
+    expect(text).not.toMatch(/migrated with never/);
+    expect(fs.readFileSync(path.join(root, '.paradigm', '.migrate-status'), 'utf8')).toMatch(/^\S+ 0 \S+ /);
   }, 120_000);
 
   it('a bare sync after shift regenerates what shift wrote, with no backups and copilot-instructions in a region (T-2026-12-13-002)', () => {

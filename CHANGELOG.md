@@ -21,6 +21,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **A relay for what agents report.** A blocker reaches the coordinating session at once, as an agent type, a code and a target. Drawbacks are logged, and identical ones are counted together. `paradigm relay` prints them; `paradigm doctor` shows "Relay" and "Receipt liveness" rows; a session start prints one line when there is something new.
 - **`paradigm classroom rule <agent> <ids...>`:** your ruling, typed in a terminal during a class term, that lets a journal entry be promoted.
 
+- **A file's brief arrives when the file is read.** The first time a session or a subagent reads a source file, a hook adds that file's ledger slice (who imports it, its traps and checks, traps of what it depends on) beside the file's content, before a change is written. Until now it arrived at the first write, which is after the model had composed it. Each file is briefed once per session or subagent, at most three briefs each (`PARADIGM_BRIEF_MAX`).
+- **A compiled brief index.** `paradigm reindex` renders every source file's brief once and stores it in `.paradigm/.brief/` (generated, ignored by git), so the hook on Read starts no program: about 5 ms when it has nothing to say and 7 ms when it delivers, measured on macOS. A file with nothing to say has no entry and the hook is silent. A file changed after the index was built is said to be so, not guessed at.
+- **A subagent starts with the briefs of the files its task names.** When the prompt that launches an agent names files or `#components` the index knows, their briefs (up to three) are added to that prompt, in a block that says the harness added it. A `paradigm:*` agent is also handed the run id its receipt starts with, so the brief and the receipt are recorded as one run. A prompt that names nothing known is left alone.
+- **`paradigm brief <files...>`** prints a file's brief and what the hook holds for it.
+- **Delivery is recorded.** Each funnel row and each agent run now says which channel delivered a brief (`read`, `start`, `edit`, `bash`), whether it came before the first write to that file, how long it was, and whether the index was fresh, stale or absent.
+- **Precision beside recall** in the ledger baseline script: of the files the ledger names for a changed file, the share that changed in the same commit. A ledger that names everything no longer looks good.
+- **Switches:** `PARADIGM_BRIEF=off` turns every brief off, `PARADIGM_BRIEF_READ=off` the one on Read, `PARADIGM_BRIEF_START=off` the one at an agent's start. `PARADIGM_LEDGER_PUSH=off` still works.
+
 ### Changed
 - **`paradigm migrate` no longer overwrites a generated doc that may hold your text.** It records a hash of each doc it installs and refreshes a doc only while it still matches.
 - **`--no-sync` on `paradigm migrate` is honoured.** It was accepted and ignored.
@@ -29,6 +37,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Habits: one list, and no check reports a constant.** Fourteen built-in habits that could not fire, or tested only a file name, are removed. A habit marked `block` can now block, and the two in this repository fire on a real condition. A habit that cannot know its answer reports `unknown`.
 - **The `.purpose` rule requires the file that covers the changed code.** Updating any other Paradigm file used to satisfy it. A `.purpose` written through the MCP tool now clears the block.
 - **Promotion needs your ruling.** `paradigm_classroom_promote` refuses without a ruling recorded by `paradigm classroom rule`.
+- **The push at the first write is now the fallback.** A file whose brief already arrived on a read or at an agent's start is not pushed again when it is written. A file written without being read still gets the 8.5 push, at or after the write.
+- **A project's own hook install gains two entries** (Read, and Agent) the next time `paradigm migrate` or `paradigm hooks install` runs. `paradigm doctor` says when they are missing.
 - **In a folder that is not a Paradigm project, the MCP server starts and does nothing.** Each tool answers that the folder is not a project. It used to index the folder and let write tools create `.paradigm/` there; run `paradigm shift` instead.
 
 ### Fixed
@@ -38,6 +48,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **A project notebook entry cannot replace one of your own corrections** with the same id. Other entries are still overridden by the project, as documented.
 - **`paradigm migrate --all` no longer skips a project for its own session logs.**
 - Journal entries are validated and capped where they are stored, and text carried into prompts can no longer close a code fence.
+- **A blocker written outside the receipt is no longer lost.** An agent that wrote its `blocker` or `flag` line above the form or after `END` had it dropped, and the work was counted as done. Those lines are now read wherever they are in the reply, and the form shows them inside the block.
+- **Receipt codes have meanings, and a target is one token.** Each code is defined in a few words in the form. A target is a file, a tool or a `#symbol`; anything else stays in the text, and a code outside the list is kept as `other` with what was written.
+- **An agent that only answered a question is not asked for a receipt** and is not counted as a delegation. The ask and the credit need a run that made at least one tool call.
+- **A blocked delegation is not credited by a later return.** While an agent's blocker is open in a session, only a return that did work and sent a receipt counts.
+- **The Stop hook sees a new file.** A source file created in the session, never committed, was not checked at all.
+- **The route check no longer fires on a `Map` lookup.** It matches route registrations: a router call with a path, a routing decorator or attribute.
+- **Two built-in habits are removed:** `hot-mode-incident`, a second copy of the lore habit, and `confidence-on-decisions`, which tested that a tool was called and not that a confidence was given.
+- **`paradigm habits check` finds its session,** or says once why it cannot (`--session <id>` names one). A habit that blocks no longer comes with "compliance-check failed to run".
+- **A new project is not told it was never migrated.** `paradigm init` and `paradigm shift` record the project as current.
+- **Generated instructions name `portal.yaml` and `.paradigm/lore/` only where they exist,** so `paradigm doctor` no longer reports its own generator. The `Hook timings` row names where its file is.
+- **`paradigm_navigate` finds a file.** `find` with a file or folder path returned nothing; it now returns the path, the components that own it and the `.purpose` that covers it.
 
 ## [8.5.0] — 2026-12-21
 

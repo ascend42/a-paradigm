@@ -508,8 +508,18 @@ if [ "$_SEV" != "off" ]; then
   if [ -f "portal.yaml" ] || echo "$MODIFIED" | grep -q "portal.yaml"; then
     : # portal.yaml exists or was modified — OK
   else
-    # Check if any modified files contain route-like patterns
-    # Skip: test/spec/fixture files, markdown, and comment-only matches
+    # Does any modified file REGISTER a route? A route registration is a call
+    # on a router with a string path as its first argument, or a routing
+    # decorator/attribute:
+    #   app.get('/orders', ...)   router.post("/orders/:id", ...)   @app.route("/x")
+    #   r.GET("/x", h)   http.HandleFunc("/x", h)   @Get(':id')   #[get("/x")]
+    #   .route("/x", get(handler))
+    # A method named get/delete on anything else is not one: the 9.0 phase 1
+    # measurement blocked on \`bySku.get(skuKey(sku))\`, a Map lookup. A call on
+    # an HTTP client (axios.get('/api/x')) is a request, not a route.
+    # Skip: test/spec/fixture files, and comment lines.
+    _PM_ROUTE_RE='(^|[^A-Za-z0-9_$])[A-Za-z_$][A-Za-z0-9_$]*\\.(get|post|put|patch|delete|head|options|all|route)[[:space:]]*\\([[:space:]]*["'"'"'\`]/|\\.route[[:space:]]*\\([[:space:]]*"/|\\.(GET|POST|PUT|PATCH|DELETE|Any|Handle|HandleFunc)[[:space:]]*\\([[:space:]]*"/|@(Get|Post|Put|Patch|Delete|All)[[:space:]]*\\(|#\\[(actix_web::)?(get|post|put|patch|delete)[[:space:]]*\\('
+    _PM_CLIENT_RE='(^|[^A-Za-z0-9_$])(axios|client|http|https|httpClient|request|requests|got|ky|superagent|supertest|session|agent|fetcher|api|\\$http)\\.(get|post|put|patch|delete|head|options)[[:space:]]*\\('
     ROUTE_FILES=""
     _pm_lines_on "$MODIFIED"
     for file in $MODIFIED; do _pm_lines_off
@@ -518,17 +528,12 @@ if [ "$_SEV" != "off" ]; then
         *test*|*spec*|*fixture*|*__tests__*|*__mocks__*|*.test.*|*.spec.*) continue ;;
       esac
       case "$file" in
-        *.ts|*.js|*.tsx|*.jsx|*.py|*.rs|*.go)
+        *.ts|*.js|*.tsx|*.jsx|*.mjs|*.cjs|*.py|*.rs|*.go)
           if [ -f "$file" ]; then
-            # Grep for route patterns, then filter out comment lines and description strings
-            ROUTE_MATCH=$(grep -nE '\\.(get|post|put|patch|delete)\\s*\\(|router\\.|app\\.(get|post|put|delete)|@(Get|Post|Put|Delete)|#\\[actix_web::(get|post)' "$file" 2>/dev/null \\
-              | grep -v '^\\s*[0-9]*:\\s*//' \\
-              | grep -v '^\\s*[0-9]*:\\s*\\*' \\
-              | grep -v '^\\s*[0-9]*:\\s*#' \\
-              | grep -v '^\\s*[0-9]*:\\s*<!--' \\
-              | grep -v 'description:' \\
-              | grep -v 'summary:' \\
-              | grep -v 'comment:' \\
+            # Route registrations, minus comment lines (\`#[\` opens a Rust attribute, not a comment) and client calls
+            ROUTE_MATCH=$(grep -nE "$_PM_ROUTE_RE" "$file" 2>/dev/null \\
+              | grep -vE '^[0-9]+:[[:space:]]*(//|\\*|/\\*|<!--|#([^[]|$))' \\
+              | grep -vE "$_PM_CLIENT_RE" \\
               | grep -v '@example' \\
               | grep -v '@see' \\
               || true)
@@ -862,8 +867,17 @@ fi
 # the upfront missing-CLI enforcement block above — gating on PARADIGM_AVAILABLE
 # here avoids a redundant, misleading "run paradigm compliance-check manually"
 # violation when the CLI does not exist to run.
+#
+# A non-zero exit that CARRIES A RESULT is not a failure to run:
+# compliance-check exits 1 when it found something (a blocking habit, drift, a
+# gate used and not declared) and prints the result all the same; Checks 8, 10
+# and 11 below read it. Saying "failed to run (exit 1)" beside the habit that
+# blocked was a second, false finding (9.0 phase 1 measurement). The command
+# did not run only when it left no result.
+_PM_COMPLIANCE_REPORTED=false
+case "$COMPLIANCE_RESULT" in *'"violations"'*) _PM_COMPLIANCE_REPORTED=true ;; esac
 _SEV_COMPLIANCE_RUN=$(_check_severity "portal-compliance" "block")
-if [ "$PARADIGM_AVAILABLE" = "true" ] && [ "$COMPLIANCE_EXIT" -ne 0 ] && [ "$_SEV_COMPLIANCE_RUN" != "off" ]; then
+if [ "$PARADIGM_AVAILABLE" = "true" ] && [ "$COMPLIANCE_EXIT" -ne 0 ] && [ "$_PM_COMPLIANCE_REPORTED" != "true" ] && [ "$_SEV_COMPLIANCE_RUN" != "off" ]; then
   if [ "$_SEV_COMPLIANCE_RUN" = "block" ]; then
     VIOLATIONS="$VIOLATIONS
   - paradigm compliance-check failed to run (exit $COMPLIANCE_EXIT).
@@ -1670,7 +1684,9 @@ _pm_session_id() {
 # .team-reminded (the once-per-session team reminder), .ledger-pushed (files
 # whose ledger slice was pushed; a subagent's is <session_id>.<agent_id>.ledger-pushed),
 # .bash-baseline and .bash-seen (the shell channel of that push, below),
-# .bypass-recorded (the Stop hook's one bypass row per session). A session file
+# .bypass-recorded (the Stop hook's one bypass row per session), and the brief
+# state of the Read and start channels (.brief-ok, .bc.<key>, .briefs,
+# .start-briefed, .brief-stale: see the compiled brief index below). A session file
 # lasts for the session. The shared .paradigm/.orchestrated and .solo-declared
 # (written by the MCP server and \`paradigm solo\`, which have no session id)
 # still expire by age: PARADIGM_GATE_TTL_HOURS, default 4h.
@@ -1791,6 +1807,230 @@ _pm_quick_state() {
 }
 _pm_quick_slashes() { # <path> — _pm_slashes without a process when there is no backslash
   case "$1" in *\\\\*) _pm_slashes "$1" ;; *) printf '%s' "$1" ;; esac
+}
+
+# --- The compiled brief index: lookups for the Read channel (9.0) ---
+#
+# \`paradigm reindex\` stores every source file's finished brief under
+# <root>/.paradigm/.brief/ (#brief-index: \`index\` is the header, f/<path>.b an
+# entry). The helpers below find the index, turn the path a tool was given
+# into the entry's key and read the per-run state, with builtins only: the
+# Read hook runs on every Read and starts no process until it has something
+# to print.
+#
+# Per-run state, in <root>/.paradigm/.sessions/ (gitignored, swept with the rest):
+#   <session>.brief-ok                 written by the SessionStart hook once it
+#       has checked that git does not track the index. The Read and start
+#       channels deliver nothing without it: a pre-built index that arrives
+#       with a clone is never trusted, and a session id cannot be committed.
+#   <session>[.<agent_id>].bc.<key>    one empty file per file whose brief this
+#       session or subagent already has, by any channel (the key with \`/\`
+#       written \`%\`). Created with noclobber: the claim that makes two hooks
+#       running side by side deliver once.
+#   <session>[.<agent_id>].briefs      the run's log, one line per event:
+#       <read|none|edit|bash|start> <chars> <fresh|stale|absent> <key>
+#       write <1|0> <channel or -> <key>    the first write to <key>: 1 when
+#                                           its brief was delivered before it
+#       stale 0 stale <key>                 the "not in the scan" line
+#   <session>.start-briefed            \`<run id> <agent type> <chars> <key>\` per
+#       file a start brief carried (written by \`paradigm internal brief-start\`)
+#   <session>.brief-stale              the "not in the scan" line went out
+
+# _pm_unslash <path> — sets PM_UV to <path> with backslashes (single or the
+# doubled form of JSON) as forward slashes. No process.
+_pm_unslash() {
+  PM_UV=$1
+  case "$1" in *\\\\*) ;; *) return 0 ;; esac
+  _pm_ui=$1
+  PM_UV=""
+  while :; do
+    case "$_pm_ui" in
+      *\\\\*)
+        _pm_uh=\${_pm_ui%%\\\\*}
+        _pm_ui=\${_pm_ui#*\\\\}
+        case "$_pm_ui" in \\\\*) _pm_ui=\${_pm_ui#\\\\} ;; esac
+        PM_UV="$PM_UV$_pm_uh/"
+        ;;
+      *) break ;;
+    esac
+  done
+  PM_UV="$PM_UV$_pm_ui"
+}
+
+# _pm_quick_path <json> <field> — _pm_quick_field for a path: sets PM_QV to
+# the value with forward slashes. A Windows path arrives as C:\\\\x\\\\y (each
+# backslash doubled by JSON) and is accepted; any other escape (\\" \\n \\u…) is
+# not a path this reads: status 1, and the caller does nothing.
+_pm_quick_path() {
+  PM_QV=""
+  case "$1" in *"\\"$2\\":\\""*) ;; *) return 1 ;; esac
+  _pm_qp=\${1#*"\\"$2\\":\\""}
+  _pm_qp=\${_pm_qp%%\\"*}
+  _pm_qo=""
+  while :; do
+    case "$_pm_qp" in
+      *\\\\*)
+        _pm_qh=\${_pm_qp%%\\\\*}
+        _pm_qp=\${_pm_qp#*\\\\}
+        case "$_pm_qp" in \\\\*) _pm_qp=\${_pm_qp#\\\\} ;; *) return 1 ;; esac
+        _pm_qo="$_pm_qo$_pm_qh/"
+        ;;
+      *) break ;;
+    esac
+  done
+  PM_QV="$_pm_qo$_pm_qp"
+  [ -n "$PM_QV" ]
+}
+
+# _pm_brief_root <cwd> — sets PM_BR to the project root that holds a compiled
+# brief index and PM_BRP to the physical root its header records. The root is
+# $CLAUDE_PROJECT_DIR when that is a Paradigm project (as _pm_project_root
+# takes it), else the nearest ancestor of <cwd> with an index. Status 1 when
+# there is no index, or its header is not this version's. No process.
+_pm_brief_root() {
+  PM_BR=""
+  PM_BRP=""
+  _pm_unslash "\${CLAUDE_PROJECT_DIR:-}"
+  _pm_bd=\${PM_UV%/}
+  if [ -n "$_pm_bd" ] && [ -d "$_pm_bd/.paradigm" ]; then
+    [ -f "$_pm_bd/.paradigm/.brief/index" ] || return 1
+  else
+    _pm_unslash "\${1:-$PWD}"
+    _pm_bd=\${PM_UV%/}
+    while :; do
+      [ -n "$_pm_bd" ] || return 1
+      [ -f "$_pm_bd/.paradigm/.brief/index" ] && break
+      case "$_pm_bd" in */*) _pm_bd=\${_pm_bd%/*} ;; *) return 1 ;; esac
+    done
+  fi
+  # ~/.paradigm is the machine home, never a project
+  _pm_unslash "\${HOME:-}"
+  [ "$_pm_bd" = "\${PM_UV%/}" ] && return 1
+  _pm_b1=""
+  _pm_b2=""
+  { IFS= read -r _pm_b1; IFS= read -r _pm_b2; } < "$_pm_bd/.paradigm/.brief/index" 2>/dev/null
+  [ "$_pm_b1" = "paradigm-brief-index 1" ] || return 1
+  case "$_pm_b2" in 'root '?*) PM_BRP=\${_pm_b2#root } ;; *) return 1 ;; esac
+  PM_BR=$_pm_bd
+  return 0
+}
+
+# _pm_brief_key <root-relative path> — sets PM_BK to the key the index holds
+# the file under and PM_BWT to 1 when the path is inside a linked worktree
+# (.claude/worktrees/<name>/x is the main checkout's x). Status 1, PM_BK
+# empty, for a path the index never holds: a \`.\` or \`..\` segment, or a
+# character outside the set isBriefPath allows (paradigm-mcp utils/brief-index.ts).
+_pm_brief_key() {
+  PM_BK=""
+  PM_BWT=""
+  case "$1" in ''|/*|*//*|./*|*/./*|../*|*/../*|*/..|*/.|*/) return 1 ;; esac
+  case "$1" in *[!]A-Za-z0-9_@.+/[\\(\\)#\\$~-]*) return 1 ;; esac
+  [ "\${#1}" -le 400 ] || return 1
+  PM_BK=$1
+  case "$1" in .claude/worktrees/*/*) PM_BK=\${1#.claude/worktrees/*/}; PM_BWT=1 ;; esac
+  [ -n "$PM_BK" ]
+}
+
+# _pm_brief_rel <absolute path, forward slashes> — after _pm_brief_root: sets
+# PM_BREL (root-relative) and, by _pm_brief_key, PM_BK and PM_BWT.
+# Tries the logical root, the physical one from the header, and on Windows the
+# same drive letter in the other case. Status 1 outside the root.
+_pm_brief_rel() {
+  PM_BREL=""
+  case "$1" in
+    "$PM_BR"/*) PM_BREL=\${1#"$PM_BR"/} ;;
+    "$PM_BRP"/*) PM_BREL=\${1#"$PM_BRP"/} ;;
+    [A-Za-z]:/*)
+      for _pm_br in "$PM_BR" "$PM_BRP"; do
+        case "$_pm_br" in [A-Za-z]:/*) ;; *) continue ;; esac
+        case "\${1#?}" in "\${_pm_br#?}"/*) PM_BREL=\${1#?}; PM_BREL=\${PM_BREL#"\${_pm_br#?}"/}; break ;; esac
+      done
+      ;;
+  esac
+  [ -n "$PM_BREL" ] || return 1
+  _pm_brief_key "$PM_BREL"
+}
+
+# _pm_brief_claim_name <key> — sets PM_BM to the key as one file name: \`/\`
+# written \`%\`, the last 150 characters when it is longer.
+_pm_brief_claim_name() {
+  _pm_bm=$1
+  PM_BM=""
+  while :; do
+    case "$_pm_bm" in
+      */*) PM_BM="$PM_BM\${_pm_bm%%/*}%"; _pm_bm=\${_pm_bm#*/} ;;
+      *) break ;;
+    esac
+  done
+  PM_BM="$PM_BM$_pm_bm"
+  while [ "\${#PM_BM}" -gt 150 ]; do PM_BM=\${PM_BM#?}; done
+  return 0
+}
+
+# _pm_brief_delivered <briefs log> <key> — sets PM_BD to the channel that
+# delivered <key>'s brief in this run (read | none | edit | bash | start) and
+# PM_BDC to its length; PM_BW to 1 when the log already has the key's \`write\`
+# line. Status 0 when a delivery is recorded. No process.
+_pm_brief_delivered() {
+  PM_BD=""
+  PM_BDC=""
+  PM_BW=""
+  [ -f "$1" ] || return 1
+  while read -r _pm_d1 _pm_d2 _pm_d3 _pm_d4 _pm_d5 || [ -n "$_pm_d1" ]; do
+    [ "$_pm_d4" = "$2" ] || continue
+    case "$_pm_d1" in
+      write) PM_BW=1 ;;
+      read|none|edit|bash|start) [ -n "$PM_BD" ] || { PM_BD=$_pm_d1; PM_BDC=$_pm_d2; } ;;
+    esac
+  done < "$1" 2>/dev/null
+  [ -n "$PM_BD" ]
+}
+
+# _pm_brief_started <start-briefed file> <agent type> <key> — 0 when a start
+# brief handed to an agent of this type carried <key>; PM_BDC is its length.
+# Two agents of one type launched in the same session share this: the second
+# is taken to have the brief the first was given. No process.
+_pm_brief_started() {
+  PM_BDC=""
+  [ -n "$2" ] && [ -f "$1" ] || return 1
+  while read -r _pm_s1 _pm_s2 _pm_s3 _pm_s4 _pm_s5 || [ -n "$_pm_s1" ]; do
+    if [ "$_pm_s2" = "$2" ] && [ "$_pm_s4" = "$3" ]; then PM_BDC=$_pm_s3; return 0; fi
+  done < "$1" 2>/dev/null
+  return 1
+}
+
+# _pm_brief_index_state <absolute file> <root> — sets PM_BIS: absent (no
+# compiled index), stale (the file changed after the index was built; never
+# said inside a linked worktree, whose files are all newer) or fresh.
+_pm_brief_index_state() {
+  PM_BIS=absent
+  [ -f "$2/.paradigm/.brief/index" ] || return 0
+  PM_BIS=fresh
+  [ "\${PM_BWT:-}" = "1" ] && return 0
+  [ "$1" -nt "$2/.paradigm/.brief/index" ] && PM_BIS=stale
+  return 0
+}
+
+# _pm_learn_quick <artifact> <json line> <physical root> <sessions dir> —
+# _pm_learn_append for a caller that knows the physical root already (the
+# index header): reads the learn-path cache and appends. Two forks at most (a
+# tab, a missing folder); status 1 on a cache miss, and the caller then uses
+# _pm_learn_append, which asks the CLI once per root.
+_pm_learn_quick() {
+  [ -f "$4/learn-paths" ] || return 1
+  _pm_lqt=$(printf '\\t')
+  _pm_lqk="$3$_pm_lqt\${PARADIGM_LEARNING_HOME:-}$_pm_lqt$1$_pm_lqt"
+  while IFS= read -r _pm_lql || [ -n "$_pm_lql" ]; do
+    case $_pm_lql in
+      "$_pm_lqk"?*)
+        _pm_lqf=\${_pm_lql#"$_pm_lqk"}
+        [ -d "\${_pm_lqf%/*}" ] || mkdir -p "\${_pm_lqf%/*}" 2>/dev/null
+        printf '%s\\n' "$2" >> "$_pm_lqf" 2>/dev/null
+        return 0
+        ;;
+    esac
+  done < "$4/learn-paths"
+  return 1
 }
 
 # The shell channel: a source file written by a Bash command (a heredoc, sed -i, a
@@ -2142,22 +2382,35 @@ _pm_is_roster_agent() {
 }
 
 # _pm_receipt_state <agent_id> — sets PM_RS to the state receipt ingest left
-# for this agent run (parsed | unparsed | none | unread) and PM_RS_CREDIT to
-# \`credit\` or \`hold\` (a parsed receipt carrying a blocker holds the credit),
+# for this agent run (parsed | unparsed | none | unread), PM_RS_CREDIT to
+# \`credit\` or \`hold\` (a parsed receipt carrying a blocker holds the credit) and
+# PM_RS_WHY to why a return was not asked or credited (\`no-work\`: the run made
+# no tool call; \`open-blocker\`: the session has an unresolved blocker and this
+# return had no receipt; else empty),
 # read from <root>/.paradigm/.sessions/<session>.<agent_id>.receipt, whose one
-# line is \`<state> <run> <asked> <credit>\`, with builtins.
+# line is \`<state> <run> <asked> <credit> <why>\`, with builtins.
 # Status 1 (PM_RS empty) when there is none: no stop event was ingested.
 # Needs PM_ROOT; PM_SID may be empty (the file is then named nosid.<agent_id>).
 _pm_receipt_state() {
   PM_RS=""
   PM_RS_CREDIT=""
+  PM_RS_WHY=""
   [ -n "$1" ] && [ -n "$PM_ROOT" ] || return 1
   _pm_rsf="$PM_ROOT/.paradigm/.sessions/\${PM_SID:-nosid}.$1.receipt"
   [ -f "$_pm_rsf" ] || return 1
-  read -r PM_RS _pm_rsrun _pm_rsasked PM_RS_CREDIT _pm_rsx < "$_pm_rsf" 2>/dev/null
+  read -r PM_RS _pm_rsrun _pm_rsasked PM_RS_CREDIT _pm_rswhy _pm_rsx < "$_pm_rsf" 2>/dev/null
+  case "$_pm_rswhy" in no-work|open-blocker) PM_RS_WHY=$_pm_rswhy ;; esac
   case "$PM_RS" in parsed|unparsed|none|unread) return 0 ;; esac
   PM_RS=""
   return 1
+}
+
+# _pm_open_blockers — status 0 while this session has an unresolved blocker
+# from a Paradigm agent: receipt ingest keeps one line each in
+# <root>/.paradigm/.sessions/<session>.blockers and removes the file when the
+# last is resolved. One file test. Needs PM_ROOT.
+_pm_open_blockers() {
+  [ -n "$PM_ROOT" ] && [ -s "$PM_ROOT/.paradigm/.sessions/\${PM_SID:-nosid}.blockers" ]
 }
 
 # _pm_receipt_ingest <event> <hook stdin json> — hands the payload to
@@ -2336,7 +2589,9 @@ MODIFIED_ALL=$(git -c core.quotePath=false diff --name-only --relative HEAD 2>/d
 # hook is not registered): judge the changed files modified since the session
 # started (.sessions/<id>.started, written at SessionStart or by the first
 # hook), or the whole tree when the start is unknown. Without a session id
-# (older hosts, tests) the whole tree is judged, as before.
+# (older hosts, tests) the whole tree of TRACKED changes is judged, as before;
+# new untracked files are judged only when a session can be shown to have made
+# them (below).
 UNATTRIBUTED=""
 _NL='
 '
@@ -2363,6 +2618,31 @@ if [ -n "$PM_SID" ]; then
   done <<EOF_MODIFIED
 $MODIFIED_ALL
 EOF_MODIFIED
+  # New files. \`git diff HEAD\` lists tracked files only, so a source file the
+  # session CREATED (Write of a path that was never committed) was not judged
+  # at all: exit 0 and silence. An untracked, not ignored file is judged like a
+  # modified one when this session made it: it is in the ledger, or (no ledger)
+  # it was written since the session started. Any other untracked file is
+  # someone else's and is left out, unlisted (a tree can hold hundreds).
+  # One git call; the ledger match is one grep; the date test is a builtin.
+  _UNTRACKED=$(git -c core.quotePath=false ls-files --others --exclude-standard 2>/dev/null | head -n 2000)
+  if [ -n "$_UNTRACKED" ]; then
+    _NEW=""
+    if [ -f "$LEDGER" ]; then
+      _NEW=$(printf '%s\\n' "$_UNTRACKED" | grep -xFf "$LEDGER" 2>/dev/null)
+    elif [ -f "$STARTED" ]; then
+      while IFS= read -r _f; do
+        [ -n "$_f" ] || continue
+        # generated state; a nested repository or linked worktree (git lists it as one \`dir/\` entry): not this session's files
+        case "$_f" in .paradigm/*|.warpline/*|*/.paradigm/*|*/.warpline/*|*/|.claude/worktrees/*) continue ;; esac
+        [ -f "$_f" ] && [ "$_f" -nt "$STARTED" ] 2>/dev/null && _NEW="$_NEW$_f$_NL"
+      done <<EOF_UNTRACKED
+$_UNTRACKED
+EOF_UNTRACKED
+    fi
+    _NEW=\${_NEW%"$_NL"}
+    [ -n "$_NEW" ] && MODIFIED="$MODIFIED$_NEW$_NL"
+  fi
   MODIFIED=\${MODIFIED%"$_NL"}
   UNATTRIBUTED=\${UNATTRIBUTED%"$_NL"}
   # Whether the start marker predates this run: Check 1 dates an unattributed
@@ -2767,14 +3047,27 @@ exit 0
 
 export const CLAUDE_CODE_TEAM_GATE_HOOK = `#!/bin/sh
 # Paradigm Claude Code PreToolUse — first source edit (ledger slice + team reminder)
-# Two channels, one push per session or subagent whichever comes first:
+# and, since 9.0, the brief before the write. Four channels, told apart by the
+# argument the hook entry passes (\`read\`, \`start\`) or by the input's tool_name:
+#   read  PreToolUse on Read: the FIRST read of a source file in a session or
+#         subagent run delivers that file's brief from the compiled index
+#         (.paradigm/.brief/, #brief-index). The context arrives with the
+#         file's content, before the model composes a write. Described under
+#         "The read channel" below.
+#   start PreToolUse on Agent|Task: when the launching prompt names files or
+#         #components the index knows, their briefs are appended to the
+#         subagent's prompt. Described under "The start channel" below.
 #   edit  PreToolUse on Write/Edit/MultiEdit/NotebookEdit: before the session's
-#         first edit of a source file.
+#         first edit of a source file. Context added here reaches the model
+#         after the write has run, so this is the fallback for a file written
+#         without being read.
 #   bash  PostToolUse on Bash: after a command that wrote a source file (a
 #         heredoc, sed -i, a script). A hook cannot know beforehand what a
 #         command will write, so this one tells the model after the fact; the
 #         heading says the file was just changed through the shell.
-# Either adds to the model's context:
+# A file whose brief the read or start channel delivered is not pushed again
+# by edit or bash in the same run (the .bc.<key> claim files, paradigm-resolve.sh).
+# The edit and bash channels add to the model's context:
 #   - the file's ledger slice: who imports it, recorded dependents, traps and
 #     checks (\`paradigm internal ledger-slice\`), for the main thread and, once
 #     each, for every subagent;
@@ -2783,13 +3076,25 @@ export const CLAUDE_CODE_TEAM_GATE_HOOK = `#!/bin/sh
 # A test file (_pm_is_test_path) gets no slice and does not use up the push.
 # paradigm-hooks: team-gate v2 (8.5.0)
 # paradigm-hooks: bash-channel v1 (8.5.0)
+# paradigm-hooks: read-channel v1 (9.0.0)
+# paradigm-hooks: start-channel v1 (9.0.0)
 #
 # Hook type: PreToolUse (matcher: Write|Edit|MultiEdit|NotebookEdit)
 #        and PostToolUse (matcher: Bash)
-# Output: exit 0 and ONE JSON object on stdout,
+#        and PreToolUse (matcher: Read, argument \`read\`)
+#        and PreToolUse (matcher: Agent|Task, argument \`start\`)
+# Not registered on SubagentStart: that event has the agent's type and id but
+# no task, so it is where an agent type's standing notes go (phase 4). The
+# place to add it is a \`SubagentStart\` entry in plugins/paradigm/hooks/hooks.json
+# and in installClaudeCodeHooks (commands/hooks/index.ts), with its own argument.
+# Output: exit 0 and ONE JSON object on stdout, or nothing,
 #   {"hookSpecificOutput":{"hookEventName":"PreToolUse","additionalContext":"…"}}
 # (hookEventName is PostToolUse on the bash channel).
-# It carries no permissionDecision, so the edit's permission flow is untouched.
+# The read, edit and bash channels carry no permissionDecision, so the tool's
+# permission flow is untouched. The start channel alone returns
+# \`permissionDecision: "allow"\` with \`updatedInput\`, and only when it changed
+# the prompt: without the decision, auto mode sends the changed Agent call to
+# a classifier review (spike 1.0b). It never denies and never blocks.
 # Nothing is written to stderr: the model never sees stderr of a hook that
 # exits 0. The CLI builds the whole JSON, so this script never quotes repo
 # text. Its line is printed only when it has exactly that shape; when the CLI
@@ -2805,7 +3110,49 @@ export const CLAUDE_CODE_TEAM_GATE_HOOK = `#!/bin/sh
 #   <session>.team-reminded                 the reminder, once per session
 #   <session>[.<agent_id>].ledger-pushed    files already pushed, one per line
 # Cap: PARADIGM_LEDGER_PUSH_MAX slices per session or subagent (default 1).
-# Kill switches: PARADIGM_TEAM_GATE=off (reminder), PARADIGM_LEDGER_PUSH=off (slice).
+# Kill switches: PARADIGM_TEAM_GATE=off (reminder), PARADIGM_LEDGER_PUSH=off or
+# PARADIGM_BRIEF=off (every brief: read, start, edit and bash),
+# PARADIGM_BRIEF_READ=off (the read channel), PARADIGM_BRIEF_START=off (the
+# start channel).
+#
+# The read channel:
+#   - Quick path, builtins only: no node, no CLI, no git, no \`cat\`. It reads
+#     stdin with \`read\` (the entry passes the argument \`read\`, so the channel is
+#     known before the input is), tests the extension, finds the index and the
+#     key, and tests one claim file. A Read of a file with no entry, of a file
+#     already delivered, of a test, doc or config file, or in a project with
+#     no index ends there. It is not timed by the hook monitor, whose start
+#     and end records cost more than this whole path.
+#   - Once per file per (session, agent id). At most PARADIGM_BRIEF_MAX briefs
+#     per session or subagent run (default 3), counted apart from the edit and
+#     bash channels' PARADIGM_LEDGER_PUSH_MAX, so a file written without being
+#     read still gets its push after three reads were briefed. The one-line
+#     "No ledger entry covers <file>" goes out at most once per run.
+#   - It prints the stored line as it is: one complete hook JSON object the
+#     CLI built at reindex. It is printed only in exactly the stored shape and
+#     only when its text holds no literal quote (the index writes them as
+#     \\u0022), so a hand-made entry cannot add a field to the object. The
+#     team reminder is never attached to a read brief.
+#   - Staleness, said and not guessed: a file with an entry that changed after
+#     the index was built gets its brief with one fixed line saying so; a file
+#     with no entry that is newer than the index gets the line "not in the
+#     scan: run \`paradigm reindex\`", at most once per session. A file with no
+#     entry that is not newer was scanned and had nothing to say: silence.
+#   - Delivers only in a session whose SessionStart hook left <session>.brief-ok
+#     (git does not track the index).
+#
+# The start channel:
+#   - \`paradigm internal brief-start\` reads the hook input from a file and
+#     answers one line: the whole hook object with \`updatedInput\` (the launch
+#     input, its prompt followed by a block that says the harness added it) and
+#     \`permissionDecision: "allow"\`, or nothing when the prompt names no file
+#     or #component the index knows. This script prints that line only in
+#     exactly that shape, and waits for the CLI no longer than the slice wait.
+#   - For a \`paradigm:*\` agent the block ends with the run id its receipt
+#     should start with (\`RECEIPT r-…\`); receipt ingest takes that id as the
+#     run's id, so the brief and the receipt join in agent-runs.
+#   - The coordinator is told in one line by the PostToolUse Agent hook
+#     (the pending queue, _pm_pending_deliver).
 #
 # The bash channel (helpers and their limits: paradigm-resolve.sh):
 #   - It runs on every Bash call, so once the push is spent it leaves after one
@@ -2819,8 +3166,17 @@ export const CLAUDE_CODE_TEAM_GATE_HOOK = `#!/bin/sh
 # Telemetry: one edit-advisory row per emission in the machine-home
 # team-funnel.jsonl, with \`channel\` edit or bash. The session id goes there and
 # nowhere else: never into the injected text, the repo or the user home.
+# Since 9.0 a row also says which channel \`delivered\` the file's brief (read,
+# start, edit, bash), \`before_write\` (true when that was before the first write
+# to the file in this run: read and start; false for edit and bash, whose
+# context arrives after the write), \`brief_chars\` and the \`index\` state (fresh,
+# stale, absent). A read delivery writes its own row, type \`brief\`. A first
+# write of a file whose brief was delivered earlier writes an edit-advisory
+# row with no push. The per-run log <session>[.<agent_id>].briefs carries the
+# same facts for receipt ingest, which adds them to the run's agent-runs row.
 
 case "$0" in */*) _PM_DIR=\${0%/*} ;; *) _PM_DIR=. ;; esac
+GATE_ARG=\${1:-}
 
 # _gate_now — sets _pm_t to the time in milliseconds. Bash 5 (Git Bash on
 # Windows among them) has EPOCHREALTIME, read without starting a process; any
@@ -2842,8 +3198,21 @@ _gate_now() {
 GATE_T0=""
 [ -n "\${EPOCHREALTIME:-}" ] && _gate_now && GATE_T0=$_pm_t
 
-# Read JSON from stdin (hook input)
-INPUT=$(cat)
+# Read JSON from stdin (hook input). The read channel takes it with the \`read\`
+# builtin: Claude Code sends one line, and \`cat\` would be the only process of
+# a Read that has nothing to say. Input that is not one complete line (a test
+# piping pretty JSON) is finished with \`cat\`.
+if [ "$GATE_ARG" = "read" ]; then
+  INPUT=""
+  IFS= read -r INPUT
+  case "$INPUT" in *'}') ;; *) INPUT="$INPUT
+$(cat)" ;; esac
+else
+  INPUT=$(cat)
+fi
+
+# PARADIGM_BRIEF=off is the 9.0 name of PARADIGM_LEDGER_PUSH=off
+[ "\${PARADIGM_BRIEF:-}" = "off" ] && PARADIGM_LEDGER_PUSH=off
 
 # Both kill switches set: nothing to do
 if [ "$PARADIGM_TEAM_GATE" = "off" ] && [ "$PARADIGM_LEDGER_PUSH" = "off" ]; then
@@ -2863,9 +3232,246 @@ CHANNEL=edit
 EVENT=PreToolUse
 case "$INPUT" in
   *'"tool_name":"Bash"'*) CHANNEL=bash ;;
+  *'"tool_name":"Read"'*) CHANNEL=read ;;
+  *'"tool_name":"Agent"'*|*'"tool_name":"Task"'*) CHANNEL=start ;;
   *'"tool_name":"'*) ;;
-  *) [ "$(_pm_json_field "$INPUT" tool_name)" = "Bash" ] && CHANNEL=bash ;;
+  *)
+    case "$(_pm_json_field "$INPUT" tool_name)" in
+      Bash) CHANNEL=bash ;;
+      Read) CHANNEL=read ;;
+      Agent|Task) CHANNEL=start ;;
+    esac
+    ;;
 esac
+
+# _gate_row_tail — sets _gt_r to the fields every 9.0 row may carry, from DELIVERED,
+# BEFORE_WRITE, BRIEF_CHARS and INDEX_STATE (fixed words and digits only).
+_gate_row_tail() {
+  _gt_r=""
+  case "$DELIVERED" in read|none|edit|bash|start) _gt_r="$_gt_r,\\"delivered\\":\\"$DELIVERED\\"" ;; esac
+  case "$BEFORE_WRITE" in true|false) _gt_r="$_gt_r,\\"before_write\\":$BEFORE_WRITE" ;; esac
+  case "$BRIEF_CHARS" in ''|*[!0-9]*) ;; *) _gt_r="$_gt_r,\\"brief_chars\\":$BRIEF_CHARS" ;; esac
+  case "$INDEX_STATE" in fresh|stale|absent) _gt_r="$_gt_r,\\"index\\":\\"$INDEX_STATE\\"" ;; esac
+}
+DELIVERED=""
+BEFORE_WRITE=""
+BRIEF_CHARS=""
+INDEX_STATE=""
+
+# --- The read channel (see the header). Everything up to the claim is builtins. ---
+_gate_read() {
+  BRIEF_MAX=\${PARADIGM_BRIEF_MAX:-3}
+  case "$BRIEF_MAX" in ''|*[!0-9]*) BRIEF_MAX=3 ;; esac
+  [ "$BRIEF_MAX" -gt 0 ] || return 0
+  # A PostToolUse Read is not this hook's event.
+  case "$INPUT" in *'"hook_event_name":"PostToolUse"'*) return 0 ;; esac
+  _pm_quick_ids "$INPUT" || return 0
+  _pm_quick_path "$INPUT" file_path || return 0
+  _gr_f=$PM_QV
+  # Source files only, by the edit channel's rule.
+  case "$_gr_f" in
+    *.md|*.markdown|*.yaml|*.yml|*.json|*.txt|*.purpose) return 0 ;;
+    */docs/*|*/.paradigm/*) return 0 ;;
+    /*|[A-Za-z]:/*) ;;
+    *) return 0 ;;
+  esac
+  _gr_cwd=""
+  _pm_quick_path "$INPUT" cwd && _gr_cwd=$PM_QV
+  _pm_brief_root "$_gr_cwd" || return 0
+  _pm_brief_rel "$_gr_f" || return 0
+  _pm_is_test_path "$PM_BK" && return 0
+  _gr_s="$PM_BR/.paradigm/.sessions"
+  [ -f "$_gr_s/$PM_QSID.brief-ok" ] || return 0
+  _gr_run="$_gr_s/$PM_QSID\${PM_QAID:+.$PM_QAID}"
+  _pm_brief_claim_name "$PM_BK"
+  _gr_claim="$_gr_run.bc.$PM_BM"
+  [ -f "$_gr_claim" ] && return 0
+  _gr_entry="$PM_BR/.paradigm/.brief/f/$PM_BK.b"
+  _gr_type=""
+  if [ -n "$PM_QAID" ]; then
+    _pm_quick_field "$INPUT" agent_type && _gr_type=$PM_QV
+    case "$_gr_type" in *[!a-zA-Z0-9:._-]*) _gr_type="" ;; esac
+    [ -n "$_gr_type" ] || _gr_type=unknown
+    # The start brief already carried this file for an agent of this type.
+    if _pm_brief_started "$_gr_s/$PM_QSID.start-briefed" "$_gr_type" "$PM_BK"; then
+      ( set -C; : > "$_gr_claim" ) 2>/dev/null || return 0
+      printf 'start %s fresh %s\\n' "\${PM_BDC:-0}" "$PM_BK" >> "$_gr_run.briefs" 2>/dev/null
+      return 0
+    fi
+  fi
+  if [ ! -f "$_gr_entry" ]; then
+    # No entry. Not newer than the index: it was scanned and had nothing to
+    # say. Newer (and not in a worktree, where every file is): it is new or
+    # changed since the scan, which is said once per session, not guessed at.
+    [ "$PM_BWT" = "1" ] && return 0
+    [ "$_gr_f" -nt "$PM_BR/.paradigm/.brief/index" ] || return 0
+    ( set -C; : > "$_gr_s/$PM_QSID.brief-stale" ) 2>/dev/null || return 0
+    printf '{"hookSpecificOutput":{"hookEventName":"PreToolUse","additionalContext":"[paradigm] %s is not in the scan (it is new or changed since the scan was built), so no brief is shown for it: run \`paradigm reindex\`."}}\\n' "$PM_BK"
+    printf 'stale 0 stale %s\\n' "$PM_BK" >> "$_gr_run.briefs" 2>/dev/null
+    _gr_kind=unscanned
+    _gr_chars=0
+    INDEX_STATE=stale
+    _gate_read_row
+    return 0
+  fi
+  _gr_meta=""
+  _gr_line=""
+  { IFS= read -r _gr_meta; IFS= read -r _gr_line; } < "$_gr_entry" 2>/dev/null
+  case "$_gr_meta" in *[!a-z0-9=+\\ -]*) return 0 ;; esac
+  case "$_gr_meta" in
+    'brief-entry 1 kind=full '*) _gr_kind=full ;;
+    'brief-entry 1 kind=none '*) _gr_kind=none ;;
+    *) return 0 ;;
+  esac
+  # Exactly one hook object, and no literal quote inside its text.
+  _gr_pre='{"hookSpecificOutput":{"hookEventName":"PreToolUse","additionalContext":"'
+  case "$_gr_line" in "$_gr_pre"*'"}}') ;; *) return 0 ;; esac
+  _gr_body=\${_gr_line#"$_gr_pre"}
+  _gr_body=\${_gr_body%'"}}'}
+  case "$_gr_body" in *'"'*) return 0 ;; esac
+  # The cap: briefs already delivered on a read in this run.
+  _gr_n=0
+  _gr_none=0
+  if [ -f "$_gr_run.briefs" ]; then
+    while read -r _gr_w _gr_rest || [ -n "$_gr_w" ]; do
+      case "$_gr_w" in read) _gr_n=$(( _gr_n + 1 )) ;; none) _gr_none=$(( _gr_none + 1 )) ;; esac
+    done < "$_gr_run.briefs" 2>/dev/null
+  fi
+  if [ "$_gr_kind" = "full" ]; then
+    [ "$_gr_n" -lt "$BRIEF_MAX" ] || return 0
+  else
+    [ "$_gr_none" -lt 1 ] || return 0
+  fi
+  # The claim: of two hooks running side by side (a project install and the
+  # plugin), one delivers.
+  ( set -C; : > "$_gr_claim" ) 2>/dev/null || return 0
+  INDEX_STATE=fresh
+  if [ "$PM_BWT" != "1" ] && [ "$_gr_f" -nt "$PM_BR/.paradigm/.brief/index" ]; then
+    INDEX_STATE=stale
+    _gr_line="$_gr_pre$_gr_body"'\\n(This file changed after the scan this brief was built from: run \`paradigm reindex\` to refresh it.)"}}'
+  fi
+  printf '%s\\n' "$_gr_line"
+  _gr_chars=""
+  for _gr_w in $_gr_meta; do
+    case "$_gr_w" in chars=*) _gr_chars=\${_gr_w#chars=} ;; esac
+  done
+  case "$_gr_chars" in ''|*[!0-9]*) _gr_chars=0 ;; esac
+  _gr_word=read
+  [ "$_gr_kind" = "none" ] && _gr_word=none
+  printf '%s %s %s %s\\n' "$_gr_word" "$_gr_chars" "$INDEX_STATE" "$PM_BK" >> "$_gr_run.briefs" 2>/dev/null
+  _gate_read_row
+  return 0
+}
+# _gate_read_row — the read delivery's funnel row (machine home). \`file\` is a
+# sanitised basename, never the path.
+_gate_read_row() {
+  _gr_base=\${PM_BK##*/}
+  case "$_gr_base" in *[!a-zA-Z0-9._-]*) _gr_base=$(printf '%s' "$_gr_base" | tr -cd 'a-zA-Z0-9._-') ;; esac
+  [ "\${#_gr_base}" -le 60 ] || _gr_base=$(printf '%s' "$_gr_base" | head -c 60)
+  _gr_ts=$(date -u +"%Y-%m-%dT%H:%M:%SZ")
+  # No before_write here: that is a fact about a write, said on the write's row.
+  DELIVERED=read
+  BEFORE_WRITE=""
+  BRIEF_CHARS=$_gr_chars
+  [ "$_gr_kind" = "unscanned" ] && { DELIVERED=""; BRIEF_CHARS=""; }
+  _gate_row_tail
+  _gr_row="{\\"timestamp\\":\\"$_gr_ts\\",\\"type\\":\\"brief\\",\\"source\\":\\"team-gate\\",\\"channel\\":\\"read\\",\\"file\\":\\"$_gr_base\\",\\"session\\":\\"$PM_QSID\\""
+  [ -n "$_gr_type" ] && _gr_row="$_gr_row,\\"agent_type\\":\\"$_gr_type\\""
+  _gr_row="$_gr_row,\\"kind\\":\\"$_gr_kind\\"$_gt_r}"
+  _pm_learn_quick team-funnel "$_gr_row" "$PM_BRP" "$_gr_s" && return 0
+  PM_ROOT=$PM_BR
+  _pm_learn_append team-funnel "$_gr_row" "$PM_BR" 2>/dev/null || true
+}
+if [ "$CHANNEL" = "read" ]; then
+  [ "$PARADIGM_LEDGER_PUSH" != "off" ] && [ "\${PARADIGM_BRIEF_READ:-}" != "off" ] || exit 0
+  command -v _pm_brief_root >/dev/null 2>&1 || exit 0
+  _gate_read
+  exit 0
+fi
+
+# _gate_cli <output file> <paradigm arguments…> — runs the resolved CLI
+# (_pm_resolve_paradigm has set PARADIGM_BIN) in the background with its
+# stdout in <output file> and waits for it until SLICE_BUDGET_MS after the
+# HOOK started, then stops it. Sets SLICE_RC: the CLI's exit status, or 124
+# when it was stopped. Why the budget counts from the start of the hook is
+# told where the edit channel calls this.
+SLICE_BUDGET_MS=3000
+_gate_cli() {
+  GATE_OUT=$1
+  shift
+  mkdir -p "\${GATE_OUT%/*}" 2>/dev/null
+  # node itself is the background job for the project copy, so stopping the
+  # job stops the CLI and not just a subshell around it.
+  if [ "$PARADIGM_BIN" = "_pm_paradigm_local" ]; then
+    node "$_PM_LOCAL_PARADIGM" "$@" </dev/null >"$GATE_OUT" 2>/dev/null &
+  else
+    $PARADIGM_BIN "$@" </dev/null >"$GATE_OUT" 2>/dev/null &
+  fi
+  SLICE_PID=$!
+  if [ -n "$GATE_T0" ]; then
+    SLICE_END=$(( GATE_T0 + SLICE_BUDGET_MS ))
+  else
+    # SECONDS turns 1 at the first clock second, however soon: one less is
+    # what has certainly passed
+    _gt_s=\${SECONDS:-0}
+    case "$_gt_s" in ''|*[!0-9]*) _gt_s=0 ;; esac
+    [ "$_gt_s" -gt 0 ] && _gt_s=$(( _gt_s - 1 ))
+    _gate_now
+    SLICE_END=$(( _pm_t + SLICE_BUDGET_MS - _gt_s * 1000 ))
+    # the hook monitor's start record (the clock _gate_now reads here), when earlier
+    if [ -n "\${_PM_RING:-}" ] && [ -n "\${_PM_T0:-}" ] && [ $(( _PM_T0 + SLICE_BUDGET_MS )) -lt "$SLICE_END" ]; then
+      SLICE_END=$(( _PM_T0 + SLICE_BUDGET_MS ))
+    fi
+  fi
+  SLICE_RC=124
+  while :; do
+    if ! kill -0 "$SLICE_PID" 2>/dev/null; then
+      wait "$SLICE_PID" 2>/dev/null
+      SLICE_RC=$?
+      break
+    fi
+    _gate_now
+    # no sleep that would end after the budget
+    [ $(( _pm_t + 100 )) -lt "$SLICE_END" ] || break
+    sleep 0.1 2>/dev/null || sleep 1
+  done
+  if [ "$SLICE_RC" = "124" ]; then
+    kill "$SLICE_PID" 2>/dev/null
+    wait "$SLICE_PID" 2>/dev/null
+  fi
+  return 0
+}
+
+# --- The start channel (see the header) ---
+if [ "$CHANNEL" = "start" ]; then
+  [ "$PARADIGM_LEDGER_PUSH" != "off" ] && [ "\${PARADIGM_BRIEF_START:-}" != "off" ] || exit 0
+  # PreToolUse only: after the agent ran there is no prompt left to add to.
+  case "$INPUT" in *'"hook_event_name":"PostToolUse"'*) exit 0 ;; esac
+  case "$INPUT" in *'"prompt"'*) ;; *) exit 0 ;; esac
+  if _pm_quick_path "$INPUT" cwd; then IN_CWD=$PM_QV; else IN_CWD=$(_pm_slashes "$(_pm_json_field "$INPUT" cwd)"); fi
+  [ -n "$IN_CWD" ] || IN_CWD="$(pwd)"
+  _pm_project_root "$IN_CWD" || exit 0
+  [ -f "$PM_ROOT/.paradigm/.brief/index" ] || exit 0
+  if _pm_quick_ids "$INPUT"; then PM_SID=$PM_QSID; else _pm_session_id "$INPUT"; fi
+  [ -n "$PM_SID" ] && [ -f "$PM_ROOT/.paradigm/.sessions/$PM_SID.brief-ok" ] || exit 0
+  [ -f "$_PM_DIR/paradigm-hook-monitor.sh" ] && . "$_PM_DIR/paradigm-hook-monitor.sh" && _pm_begin PreToolUse-Agent 5000 2000
+  _pm_resolve_paradigm "$PM_ROOT" || exit 0
+  START_IN="$PM_ROOT/.paradigm/.sessions/.brief-in.$$"
+  START_OUT="$PM_ROOT/.paradigm/.sessions/.brief-out.$$"
+  ( umask 077; printf '%s' "$INPUT" > "$START_IN" ) 2>/dev/null || exit 0
+  _gate_cli "$START_OUT" internal brief-start --root "$PM_ROOT" --input "$START_IN"
+  START_JSON=""
+  if [ "$SLICE_RC" = "0" ]; then
+    IFS= read -r START_JSON < "$START_OUT" 2>/dev/null
+    case "$START_JSON" in *"$(printf '\\r')") START_JSON=\${START_JSON%?} ;; esac
+  fi
+  rm -f "$START_IN" "$START_OUT" 2>/dev/null
+  # Printed only as exactly one hook object that allows the call with a changed input.
+  case "$START_JSON" in
+    '{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"allow","updatedInput":{"'*'}}}') printf '%s\\n' "$START_JSON" ;;
+  esac
+  exit 0
+fi
 
 # Hook self-monitoring (#hook-monitor, fail open): wall time + outcome -> hook-timings.jsonl
 QUICK=false
@@ -2967,6 +3573,39 @@ else
   _pm_is_test_path "\${REL:-$FILE_ABS}" && IS_TEST=true
 fi
 
+# --- What this run already has for the file (9.0): a brief delivered on a
+# Read or in the start brief is not pushed again, and the first write to a
+# file is logged once with whether its brief came before it. Needs a session
+# id; without one the 8.5 behaviour stands.
+BRIEFED=""
+FIRST_WRITE=false
+RUN_STATE=""
+BRIEF_CLAIM=""
+if [ -n "$REL" ] && [ "$IS_TEST" != "true" ] && [ -n "$PM_SID" ] && command -v _pm_brief_key >/dev/null 2>&1 && _pm_brief_key "$REL"; then
+  RUN_STATE="$PM_ROOT/.paradigm/.sessions/$PM_SID\${AGENT_ID:+.$AGENT_ID}"
+  _pm_brief_claim_name "$PM_BK"
+  BRIEF_CLAIM="$RUN_STATE.bc.$PM_BM"
+  BRIEF_KEY=$PM_BK
+  if _pm_brief_delivered "$RUN_STATE.briefs" "$BRIEF_KEY"; then
+    BRIEFED=$PM_BD
+    BRIEF_CHARS=$PM_BDC
+  elif [ -n "$AGENT_ID" ] && _pm_brief_started "$PM_ROOT/.paradigm/.sessions/$PM_SID.start-briefed" "\${AGENT_TYPE:-unknown}" "$BRIEF_KEY"; then
+    BRIEFED=start
+    BRIEF_CHARS=$PM_BDC
+  fi
+  [ "$PM_BW" = "1" ] || FIRST_WRITE=true
+  case "$FILE_ABS" in /*|[A-Za-z]:*) _pm_brief_index_state "$FILE_ABS" "$PM_ROOT" ;; *) _pm_brief_index_state "$PM_ROOT/$REL" "$PM_ROOT" ;; esac
+  INDEX_STATE=$PM_BIS
+fi
+# \`none\` is the read channel's one line "no ledger entry covers this file":
+# all the ledger has, and it was said before the write. A brief this channel
+# or the bash channel delivered earlier is known by the push marker below.
+case "$BRIEFED" in
+  read|start) DELIVERED=$BRIEFED; BEFORE_WRITE=true ;;
+  none) BRIEFED=read; DELIVERED=read; BEFORE_WRITE=true ;;
+  *) BRIEFED=""; BRIEF_CHARS="" ;;
+esac
+
 # --- Team reminder: main thread only, gate unresolved, once per session ---
 REMIND=false
 if [ "$PARADIGM_TEAM_GATE" != "off" ] && [ -z "$AGENT_ID$AGENT_TYPE" ] && ! _pm_gate_resolved; then
@@ -2978,7 +3617,7 @@ fi
 # carries agent_id). Both channels claim the same marker.
 PUSH=false
 NTH=0
-if [ "$PARADIGM_LEDGER_PUSH" != "off" ] && [ "$IS_TEST" != "true" ]; then
+if [ "$PARADIGM_LEDGER_PUSH" != "off" ] && [ "$IS_TEST" != "true" ] && [ -z "$BRIEFED" ]; then
   if [ -n "$REL" ] && [ "$PUSH_MAX" -gt 0 ]; then
     if [ -n "$PM_SID" ]; then
       PUSH_MARK="$PM_ROOT/.paradigm/.sessions/$PM_SID\${AGENT_ID:+.$AGENT_ID}.ledger-pushed"
@@ -3005,7 +3644,31 @@ if [ "$PARADIGM_LEDGER_PUSH" != "off" ] && [ "$IS_TEST" != "true" ]; then
   fi
 fi
 
+# _gate_write_log — the first write to this file in this run, once: one line
+# in the run's log, saying whether its brief was delivered before it.
+_gate_write_log() {
+  [ "$FIRST_WRITE" = "true" ] && [ -n "$RUN_STATE" ] || return 0
+  _gt_b=0
+  [ "$BEFORE_WRITE" = "true" ] && _gt_b=1
+  printf 'write %s %s %s\\n' "$_gt_b" "\${DELIVERED:--}" "$BRIEF_KEY" >> "$RUN_STATE.briefs" 2>/dev/null
+  return 0
+}
+
 if [ "$PUSH" != "true" ] && [ "$REMIND" != "true" ]; then
+  # Nothing to add to the context. A first write of a file whose brief came
+  # earlier still gets its row; any other first write only its log line.
+  if [ "$FIRST_WRITE" = "true" ] && [ -n "$BRIEFED" ]; then
+    _gate_write_log
+    FILE_BASE=$(printf '%s' "\${FILE_PATH##*/}" | tr -cd 'a-zA-Z0-9._-' | head -c 60)
+    TS=$(date -u +"%Y-%m-%dT%H:%M:%SZ")
+    _gate_row_tail
+    ROW="{\\"timestamp\\":\\"$TS\\",\\"type\\":\\"edit-advisory\\",\\"source\\":\\"team-gate\\",\\"channel\\":\\"$CHANNEL\\",\\"file\\":\\"$FILE_BASE\\",\\"session\\":\\"$PM_SID\\""
+    [ -n "$AGENT_TYPE" ] && ROW="$ROW,\\"agent_type\\":\\"$AGENT_TYPE\\""
+    ROW="$ROW$_gt_r,\\"reminded\\":false}"
+    _pm_learn_append team-funnel "$ROW" 2>/dev/null || true
+  else
+    _gate_write_log
+  fi
   exit 0
 fi
 
@@ -3031,7 +3694,6 @@ fi
 # already spent is the larger of bash's SECONDS (whole seconds, rounded down)
 # and the time since the hook monitor's start record; with neither it is 0.
 # When the wait gives up, no process is started before the reminder is printed.
-SLICE_BUDGET_MS=3000
 HOOK_JSON=""
 META=""
 if [ "$PUSH" = "true" ] && _pm_resolve_paradigm "$PM_ROOT"; then
@@ -3042,46 +3704,8 @@ if [ "$PUSH" = "true" ] && _pm_resolve_paradigm "$PM_ROOT"; then
   # a change already made. An older CLI rejects the option and exits non-zero.
   [ "$CHANNEL" = "bash" ] && set -- "$@" --channel bash --others "$OTHERS"
   SLICE_TMP="$PM_ROOT/.paradigm/.sessions/.slice-out.$$"
-  mkdir -p "\${SLICE_TMP%/*}" 2>/dev/null
-  # node itself is the background job for the project copy, so stopping the
-  # job stops the CLI and not just a subshell around it.
-  if [ "$PARADIGM_BIN" = "_pm_paradigm_local" ]; then
-    node "$_PM_LOCAL_PARADIGM" "$@" </dev/null >"$SLICE_TMP" 2>/dev/null &
-  else
-    $PARADIGM_BIN "$@" </dev/null >"$SLICE_TMP" 2>/dev/null &
-  fi
-  SLICE_PID=$!
-  if [ -n "$GATE_T0" ]; then
-    SLICE_END=$(( GATE_T0 + SLICE_BUDGET_MS ))
-  else
-    # SECONDS turns 1 at the first clock second, however soon: one less is
-    # what has certainly passed
-    _gt_s=\${SECONDS:-0}
-    case "$_gt_s" in ''|*[!0-9]*) _gt_s=0 ;; esac
-    [ "$_gt_s" -gt 0 ] && _gt_s=$(( _gt_s - 1 ))
-    _gate_now
-    SLICE_END=$(( _pm_t + SLICE_BUDGET_MS - _gt_s * 1000 ))
-    # the hook monitor's start record (the clock _gate_now reads here), when earlier
-    if [ -n "\${_PM_RING:-}" ] && [ -n "\${_PM_T0:-}" ] && [ $(( _PM_T0 + SLICE_BUDGET_MS )) -lt "$SLICE_END" ]; then
-      SLICE_END=$(( _PM_T0 + SLICE_BUDGET_MS ))
-    fi
-  fi
-  SLICE_RC=124
-  while :; do
-    if ! kill -0 "$SLICE_PID" 2>/dev/null; then
-      wait "$SLICE_PID" 2>/dev/null
-      SLICE_RC=$?
-      break
-    fi
-    _gate_now
-    # no sleep that would end after the budget
-    [ $(( _pm_t + 100 )) -lt "$SLICE_END" ] || break
-    sleep 0.1 2>/dev/null || sleep 1
-  done
-  if [ "$SLICE_RC" = "124" ]; then
-    kill "$SLICE_PID" 2>/dev/null
-    wait "$SLICE_PID" 2>/dev/null
-  elif [ "$SLICE_RC" = "0" ]; then
+  _gate_cli "$SLICE_TMP" "$@"
+  if [ "$SLICE_RC" = "0" ]; then
     HOOK_JSON=$(sed -n 1p "$SLICE_TMP" 2>/dev/null | tr -d '\\r')
     META=$(sed -n 2p "$SLICE_TMP" 2>/dev/null | tr -cd 'a-z0-9=+ -')
     case "$HOOK_JSON" in
@@ -3120,6 +3744,14 @@ if [ -n "$HOOK_JSON" ]; then
   printf '%s\\n' "$HOOK_JSON"
   _meta slice; SLICE=$_PM_MV
   _meta_num chars; CHARS=$_PM_MV
+  # This channel delivered the brief: at or after the write, never before it.
+  DELIVERED=$CHANNEL
+  BEFORE_WRITE=false
+  BRIEF_CHARS=$CHARS
+  if [ -n "$RUN_STATE" ]; then
+    ( set -C; : > "$BRIEF_CLAIM" ) 2>/dev/null
+    printf '%s %s %s %s\\n' "$CHANNEL" "\${CHARS:-0}" "\${INDEX_STATE:-absent}" "$BRIEF_KEY" >> "$RUN_STATE.briefs" 2>/dev/null
+  fi
 else
   [ "$PUSH" = "true" ] && SLICE=unavailable
   if [ "$REMIND" = "true" ]; then
@@ -3139,6 +3771,8 @@ else
   fi
 fi
 [ -n "\${SLICE_TMP:-}" ] && rm -f "$SLICE_TMP" 2>/dev/null
+[ -n "$REL" ] && [ "$IS_TEST" != "true" ] && [ "$BEFORE_WRITE" = "" ] && [ "$FIRST_WRITE" = "true" ] && BEFORE_WRITE=false
+_gate_write_log
 
 # --- Telemetry (machine home: _pm_learn_append). \`file\` is a sanitised
 # basename, never the path. A row means "first source edit" (\`channel\` says
@@ -3167,7 +3801,8 @@ if [ -n "$HOOK_JSON" ]; then
 fi
 case "$CHARS" in *[!0-9]*) CHARS=$(printf '%s' "$CHARS" | tr -cd '0-9') ;; esac
 [ -n "$CHARS" ] && ROW="$ROW,\\"chars\\":$CHARS"
-ROW="$ROW,\\"reminded\\":$REMIND}"
+_gate_row_tail
+ROW="$ROW$_gt_r,\\"reminded\\":$REMIND}"
 _pm_learn_append team-funnel "$ROW" 2>/dev/null || true
 
 exit 0
@@ -3210,10 +3845,15 @@ export const CLAUDE_CODE_DELEGATION_HOOK = `#!/bin/sh
 # delegation to a team agent — a \`paradigm:*\` plugin agent, a project agent in
 # <root>/.claude/agents, or a user-global agent in ~/.claude/agents (by file
 # name <type>.md or \`name:\` frontmatter) — is credited on the agent's real
-# reply, never on a launch acknowledgement. A \`paradigm:*\` agent (its
+# reply, never on a launch acknowledgement, and only when the run did
+# something (at least one tool call: a question answered from context is not a
+# delegation; the row then says \`reason: no-work\`). A \`paradigm:*\` agent (its
 # definition carries the receipt form) needs a RECEIPT parsed from that reply
 # (#receipt-ingest); any other team agent needs a non-empty reply with no
-# blocker line, and is never asked for a receipt:
+# blocker line, and is never asked for a receipt. While the session has an
+# unresolved blocker from a \`paradigm:*\` agent (<session>.blockers), a return
+# with no receipt credits nothing (\`reason: open-blocker\`): only a worked,
+# receipted delegation writes the marker then.
 #   - foreground: the SubagentStop hook (paradigm-subagent-stop.sh) has already
 #     ingested the reply and left <session>.<agent_id>.receipt in
 #     .paradigm/.sessions; this hook reads it. \`parsed\` with no blocker credits.
@@ -3235,7 +3875,8 @@ export const CLAUDE_CODE_DELEGATION_HOOK = `#!/bin/sh
 # The Stop hook (Check 13) and the team gate read both, at the
 # project root (paradigm-resolve.sh). Every delegation, credited or not, is
 # appended to the machine-home team-funnel.jsonl (_pm_learn_append) with a
-# \`receipt\` field (parsed | none | uncredited-no-receipt | launched) for Loid's
+# \`receipt\` field (parsed | none | uncredited-no-receipt | launched) and, for a
+# return a rule held, a \`reason\` (no-work | open-blocker), for Loid's
 # invocation-rate calibration.
 #
 # It is also the one hook of an agent's return that can reach the coordinator:
@@ -3316,6 +3957,7 @@ OWNED=false
 case "$SUBAGENT" in paradigm:?*) OWNED=true ;; esac
 CREDITED=false
 RECEIPT=""
+REASON=""
 if [ "$IS_ROSTER" = "true" ]; then
   if [ "$STATUS" = "async_launched" ]; then
     # A launch acknowledgement, not a reply. The stop event decides the credit.
@@ -3329,8 +3971,11 @@ if [ "$IS_ROSTER" = "true" ]; then
       RECEIPT=none
       [ "$PM_RS" = "parsed" ] && RECEIPT=parsed
       [ "$PM_RS_CREDIT" = "credit" ] && CREDITED=true
+      REASON=$PM_RS_WHY
       # the stop hook could not run the ingest: nothing judged the reply
-      [ "$PM_RS" = "unread" ] && [ "$OWNED" = "false" ] && CREDITED=true
+      if [ "$PM_RS" = "unread" ] && [ "$OWNED" = "false" ]; then
+        if _pm_open_blockers; then REASON=open-blocker; else CREDITED=true; fi
+      fi
     else
       # No stop event was ingested for this run: read the reply here.
       RECEIPT=uncredited-no-receipt
@@ -3341,8 +3986,10 @@ if [ "$IS_ROSTER" = "true" ]; then
           'receipt-state parsed hold') RECEIPT=parsed ;;
           'receipt-state none credit'|'receipt-state unparsed credit') CREDITED=true ;;
         esac
+        # why the ingest held it, from the state it just wrote
+        _pm_receipt_state "$AGENT_ID" && REASON=$PM_RS_WHY
       elif [ "$OWNED" = "false" ]; then
-        CREDITED=true
+        if _pm_open_blockers; then REASON=open-blocker; else CREDITED=true; fi
       fi
     fi
   fi
@@ -3368,7 +4015,10 @@ _SESSION_FIELD=""
 [ -n "$PM_SID" ] && _SESSION_FIELD=",\\"session\\":\\"$PM_SID\\""
 _RECEIPT_FIELD=""
 [ -n "$RECEIPT" ] && _RECEIPT_FIELD=",\\"receipt\\":\\"$RECEIPT\\""
-_pm_learn_append team-funnel "$(printf '{"timestamp":"%s","type":"delegation","source":"delegation-hook","subagent":"%s","credited":%s%s%s}' "$TS" "$SUBAGENT" "$CREDITED" "$_RECEIPT_FIELD" "$_SESSION_FIELD")" || true
+# Why a team agent's return was not credited, when a rule says so (a fixed word).
+_REASON_FIELD=""
+[ "$CREDITED" = "false" ] && case "$REASON" in no-work|open-blocker) _REASON_FIELD=",\\"reason\\":\\"$REASON\\"" ;; esac
+_pm_learn_append team-funnel "$(printf '{"timestamp":"%s","type":"delegation","source":"delegation-hook","subagent":"%s","credited":%s%s%s%s}' "$TS" "$SUBAGENT" "$CREDITED" "$_RECEIPT_FIELD" "$_REASON_FIELD" "$_SESSION_FIELD")" || true
 
 # What the ingest queued for the coordinator (a blocker, a missing receipt):
 # this is the hook whose additionalContext reaches it.
@@ -3532,10 +4182,48 @@ fi
 # session start. import-edges.json (8.5.0) is the import scan the first-edit
 # hook reads and never builds, so a project upgraded from an older version
 # gets it here, once.
+# The compiled brief index (.paradigm/.brief/index, 9.0) is what the Read hook
+# looks briefs up in and never builds: missing, it is built here the same way.
+# A CLI older than 9.0 does not write it, so that one reason asks for a
+# reindex at most once per gate window (.sessions/brief-index-asked, 4 h by
+# default), not at every session start.
+_PM_REINDEX=false
 if [ ! -f "$ROOT/.paradigm/scan-index.json" ] || [ ! -f "$ROOT/.paradigm/navigator.yaml" ] || [ ! -f "$ROOT/.paradigm/import-edges.json" ]; then
+  _PM_REINDEX=true
+elif [ ! -f "$ROOT/.paradigm/.brief/index" ] && command -v _pm_marker_fresh >/dev/null 2>&1; then
+  if ! _pm_marker_fresh "$ROOT/.paradigm/.sessions/brief-index-asked"; then
+    mkdir -p "$ROOT/.paradigm/.sessions" 2>/dev/null
+    { : > "$ROOT/.paradigm/.sessions/brief-index-asked"; } 2>/dev/null
+    _PM_REINDEX=true
+  fi
+fi
+if [ "$_PM_REINDEX" = true ]; then
   if command -v _pm_resolve_paradigm >/dev/null 2>&1 && _pm_resolve_paradigm "$ROOT"; then
     ( cd "$ROOT" && $PARADIGM_BIN reindex --quiet ) </dev/null >/dev/null 2>&1 &
   fi
+fi
+
+# The brief index is generated on this machine and holds text the Read hook
+# prints into the model's context as it is. An index that git tracks came with
+# the repository, so it is not trusted: the Read and start channels deliver
+# only in a session that has <session>.brief-ok, written here after one
+# \`git ls-files\` shows nothing tracked under .paradigm/.brief (outside git
+# there is nothing to check). A session id cannot be committed, so a clone
+# cannot bring this marker with it. One git call per session start.
+if [ -n "\${PM_SID:-}" ] && command -v _pm_session_file >/dev/null 2>&1; then
+  _pm_bok=true
+  if _pm_btr=$(git -C "$ROOT" ls-files -- .paradigm/.brief 2>/dev/null); then
+    [ -z "$_pm_btr" ] || _pm_bok=false
+  elif [ -e "$ROOT/.git" ]; then
+    _pm_bok=false
+  fi
+  if [ "$_pm_bok" = true ]; then
+    mkdir -p "$ROOT/.paradigm/.sessions" 2>/dev/null
+    { : > "$ROOT/.paradigm/.sessions/$PM_SID.brief-ok"; } 2>/dev/null
+  fi
+  # The Read hook appends its row through the learn-path cache and never
+  # starts the CLI for it when the cache has the line: fill it here.
+  command -v _pm_learn_path >/dev/null 2>&1 && _pm_learn_path team-funnel "$ROOT" >/dev/null 2>&1
 fi
 
 # Behind the installed CLI (#migrate-state): ONE line, at most 160
@@ -3634,7 +4322,7 @@ NOW=$_pm_t
 # (Aegis M-A) no ring text reaches stdout except numbers printed with %d and
 # hook names from this exact allowlist; a record with any other \`hook\` value
 # is dropped whole. Keep in sync with HOOK_NAMES in doctor/hook-health.ts.
-HOOK_ALLOW="SessionStart Stop PreToolUse-Bash PreToolUse-Glob PreToolUse-Write UserPromptSubmit PostToolUse-Write PostToolUse-Skill PostToolUse-Agent PostToolUse-Bash SubagentStop PreToolUse-Handback"
+HOOK_ALLOW="SessionStart Stop PreToolUse-Bash PreToolUse-Glob PreToolUse-Write UserPromptSubmit PostToolUse-Write PostToolUse-Skill PostToolUse-Agent PostToolUse-Bash SubagentStop PreToolUse-Handback PreToolUse-Agent"
 
 # One awk pass: per hook, killed and over-budget counts after SINCE, earliest time, total lines.
 SUMMARY=$(awk -v now="$NOW" -v since="$SINCE" -v grace=5000 -v allow="$HOOK_ALLOW" '

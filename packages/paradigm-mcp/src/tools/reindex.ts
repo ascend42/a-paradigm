@@ -8,7 +8,7 @@
 import * as fs from 'fs';
 import * as path from 'path';
 import * as yaml from 'js-yaml';
-import { aggregateFromDirectory, findPurposeParseFailures, invalidateLiveIndex, type AggregationResult, type FlowIndex, type TestableFlow, type FlowStep } from '@a-company/premise-core';
+import { aggregateFromDirectory, buildSymbolIndex, findPurposeParseFailures, invalidateLiveIndex, type AggregationResult, type FlowIndex, type TestableFlow, type FlowStep } from '@a-company/premise-core';
 import { generateScanIndex, serializeScanIndex } from '@a-company/probe-core';
 import { refreshContextSafely, resetFreshnessDebounce, type ProjectContext, type ReloadContextFn } from '../utils/index-loader.js';
 import { trackToolCall } from './context.js';
@@ -28,6 +28,7 @@ import {
 import { isStrictMode } from '../utils/strict-mode.js';
 import { log } from '../utils/mcp-logger.js';
 import { rebuildImportEdges } from '../utils/import-edges-store.js';
+import { compileBriefIndex, type BriefIndexBuild } from '../utils/brief-index.js';
 import {
   checkIntegrity,
   checkComponentAnchors,
@@ -137,6 +138,14 @@ export function summarizeRebuild(result: RebuildResult): Record<string, unknown>
         ms: result.importEdgeStats.ms,
       },
     } : {}),
+    ...(result.briefIndexStats ? {
+      briefIndex: {
+        entries: result.briefIndexStats.entries,
+        full: result.briefIndexStats.full,
+        written: result.briefIndexStats.written,
+        ms: result.briefIndexStats.ms,
+      },
+    } : {}),
     ...(issues > 0 ? { issues } : {}),
     ...(parseFailures.length > 0 ? { purposeParseFailures: parseFailures } : {}),
     ...(danglingCount > 0 ? { danglingCount } : {}),
@@ -211,6 +220,8 @@ export interface RebuildResult {
   personaCount?: number;
   /** #import-edges scan written to .paradigm/import-edges.json; `reread` is the files read this run. */
   importEdgeStats?: { files: number; imports: number; resolved: number; unresolved: number; external: number; ms: number; reread: number };
+  /** #brief-index: the compiled briefs the Read hook looks up, written to .paradigm/.brief/. */
+  briefIndexStats?: BriefIndexBuild;
   aspectGraphStats?: {
     aspects: number;
     anchors: number;
@@ -326,12 +337,30 @@ export async function rebuildStaticFiles(
   // 4b. Import edges (#import-edges): the TS/JS import scan the ledger slice
   //     derives edges from. Warm after the first run. Non-fatal.
   let importEdgeStats: RebuildResult['importEdgeStats'];
+  let importEdgeFiles: string[] | undefined;
   try {
     const build = rebuildImportEdges(rootDir);
+    importEdgeFiles = build.files;
     importEdgeStats = { ...build.data.stats, reread: build.reread };
     filesWritten.push('.paradigm/import-edges.json');
   } catch (e) {
     log.component('#reindex').warn('Import edge scan failed; derived edges are unavailable', {
+      error: (e as Error)?.message ?? String(e),
+    });
+  }
+
+  // 4c. The compiled brief index (#brief-index): every source file's brief,
+  //     rendered once from the ledger and the scan above, for the Read hook
+  //     (which starts no process and so cannot render one). Non-fatal.
+  let briefIndexStats: RebuildResult['briefIndexStats'];
+  try {
+    briefIndexStats = compileBriefIndex(
+      { rootDir, index: ctx?.index ?? buildSymbolIndex(aggregation), aggregation },
+      importEdgeFiles ? { files: importEdgeFiles } : {},
+    );
+    filesWritten.push('.paradigm/.brief/index');
+  } catch (e) {
+    log.component('#reindex').warn('The brief index could not be compiled; the Read hook stays silent', {
       error: (e as Error)?.message ?? String(e),
     });
   }
@@ -539,6 +568,7 @@ export async function rebuildStaticFiles(
     ...(crossFileIssues !== undefined ? { crossFileIssues } : {}),
     ...(purposeParseFailures.length > 0 ? { purposeParseFailures } : {}),
     ...(importEdgeStats ? { importEdgeStats } : {}),
+    ...(briefIndexStats ? { briefIndexStats } : {}),
   };
 }
 

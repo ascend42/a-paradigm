@@ -38,7 +38,9 @@ export interface MigrateStateFile {
   version: string;
   cliVersion: string;
   lastMigrated: string;
-  applied: { id: string; appliedAt: string; cliVersion: string }[];
+  /** Set when init or shift created the project with this version: it started current (#migrate-created). */
+  created?: { cliVersion: string; at: string };
+  applied: { id: string; appliedAt: string; cliVersion: string; notNeeded?: boolean }[];
   templates?: Record<string, string>;
   worklist?: MigrateWorklistItem[];
 }

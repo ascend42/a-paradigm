@@ -92,7 +92,7 @@ export class AgentsAdapter implements IDEAdapter {
     sections.push(generateCheckpointProtocol());
 
     // Habits compliance
-    sections.push(generateHabitsSection());
+    sections.push(generateHabitsSection(files));
 
     // Lore recording
     sections.push(generateLoreSection());

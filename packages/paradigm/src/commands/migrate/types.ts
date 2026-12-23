@@ -123,7 +123,14 @@ export interface MigrationState {
   /** The CLI version this root was last migrated with. */
   cliVersion: string;
   lastMigrated: string;
-  applied: { id: string; appliedAt: string; cliVersion: string }[];
+  /**
+   * Set when `paradigm init` or `paradigm shift` created the project with this
+   * version (#migrate-created): the project started current, so it was never
+   * "never migrated". Absent for a project an earlier version made.
+   */
+  created?: { cliVersion: string; at: string };
+  /** `notNeeded`: recorded at creation, not run: the project was created with the layout the step adds. */
+  applied: { id: string; appliedAt: string; cliVersion: string; notNeeded?: boolean }[];
   /**
    * sha256 of each template doc as Paradigm last wrote it (key: path relative
    * to `.paradigm/`). A file that still has this hash holds no user text and

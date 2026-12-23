@@ -287,12 +287,37 @@ export const TEAM_GATE_MATCHER = POSTWRITE_MATCHER;
  */
 export const TEAM_GATE_BASH_MATCHER = 'Bash';
 
+/**
+ * PreToolUse matcher for the team gate's read channel (9.0): the first Read of
+ * a source file delivers its brief from the compiled index. The entry passes
+ * the argument `read`, so the script knows its channel before it reads stdin.
+ */
+export const TEAM_GATE_READ_MATCHER = 'Read';
+/** PreToolUse matcher for the team gate's start channel (9.0): a subagent's start brief. The entry passes the argument `start`. */
+export const TEAM_GATE_START_MATCHER = 'Agent|Task';
+/** The arguments that tell the script's channels apart. */
+export const TEAM_GATE_READ_ARG = 'read';
+export const TEAM_GATE_START_ARG = 'start';
+
 /** The line every 8.5+ team gate carries; a Paradigm team gate without it predates the ledger push. */
 const TEAM_GATE_V2_MARK = '# paradigm-hooks: team-gate v2';
 /** The line a team gate with the shell channel carries. */
 const TEAM_GATE_BASH_MARK = '# paradigm-hooks: bash-channel v1';
 /** The line the PreToolUse Bash script carries once it records the shell channel's baseline (before that it was a no-op). */
 const BASH_BASELINE_MARK = '# paradigm-hooks: bash-baseline v1';
+/** The line a team gate with the read and start channels carries (9.0). */
+const TEAM_GATE_READ_MARK = '# paradigm-hooks: read-channel v1';
+
+/** The team gate entry of a settings hook list that runs a given channel: `read`, `start`, or the bare command (edit and bash). */
+function teamGateEntry<T extends { hooks?: unknown }>(entries: T[], channel: 'edit' | 'read' | 'start'): T | undefined {
+  return entries.find((h) => {
+    const text = JSON.stringify(h);
+    if (!text.includes('paradigm-team-gate.sh')) return false;
+    const isRead = /paradigm-team-gate\.sh\\?"? read\b/.test(text);
+    const isStart = /paradigm-team-gate\.sh\\?"? start\b/.test(text);
+    return channel === 'read' ? isRead : channel === 'start' ? isStart : !isRead && !isStart;
+  });
+}
 
 /** A script `paradigm hooks install` wrote for Claude Code (all of them open with this header). */
 function isParadigmClaudeHook(content: string): boolean {
@@ -361,6 +386,13 @@ export interface ClaudeHookMigrationState {
    * a Paradigm script without the shell channel.
    */
   bashChannelMissing: boolean;
+  /**
+   * A project-level install from before 9.0: settings has the team gate but no
+   * PreToolUse `Read` entry (or no `Agent|Task` entry) running it, or the
+   * installed team gate is a Paradigm script without the read channel. Briefs
+   * then arrive only at or after the first write.
+   */
+  readChannelMissing: boolean;
 }
 
 /**
@@ -369,7 +401,7 @@ export interface ClaudeHookMigrationState {
  * (that one needs --force). Read-only.
  */
 export function claudeHookMigrationState(rootDir: string): ClaudeHookMigrationState {
-  const state: ClaudeHookMigrationState = { promptGateInSettings: false, teamGateOutdated: false, teamGateMatcherOutdated: false, teamGateForeign: false, bashChannelMissing: false };
+  const state: ClaudeHookMigrationState = { promptGateInSettings: false, teamGateOutdated: false, teamGateMatcherOutdated: false, teamGateForeign: false, bashChannelMissing: false, readChannelMissing: false };
   // settings.json only: it is the file the installer writes, so everything
   // reported here is something `paradigm hooks install` can fix.
   try {
@@ -377,8 +409,11 @@ export function claudeHookMigrationState(rootDir: string): ClaudeHookMigrationSt
     const hooks = settings.hooks ?? {};
     if (JSON.stringify(hooks.UserPromptSubmit ?? []).includes('paradigm-prompt-gate.sh')) state.promptGateInSettings = true;
     const pre = Array.isArray(hooks.PreToolUse) ? (hooks.PreToolUse as SettingsHookEntry[]) : [];
-    const gate = pre.find((h) => JSON.stringify(h).includes('paradigm-team-gate.sh'));
+    const gate = teamGateEntry(pre, 'edit');
     if (gate && gate.matcher !== TEAM_GATE_MATCHER) state.teamGateMatcherOutdated = true;
+    const read = teamGateEntry(pre, 'read');
+    const start = teamGateEntry(pre, 'start');
+    if (gate && (!read || read.matcher !== TEAM_GATE_READ_MATCHER || !start || start.matcher !== TEAM_GATE_START_MATCHER)) state.readChannelMissing = true;
     const post = Array.isArray(hooks.PostToolUse) ? (hooks.PostToolUse as SettingsHookEntry[]) : [];
     const bash = post.find((h) => JSON.stringify(h).includes('paradigm-team-gate.sh'));
     if (gate && (!bash || bash.matcher !== TEAM_GATE_BASH_MATCHER)) state.bashChannelMissing = true;
@@ -390,6 +425,7 @@ export function claudeHookMigrationState(rootDir: string): ClaudeHookMigrationSt
     if (!isParadigmClaudeHook(script)) state.teamGateForeign = true;
     else if (!script.includes(TEAM_GATE_V2_MARK)) state.teamGateOutdated = true;
     else if (!script.includes(TEAM_GATE_BASH_MARK)) state.bashChannelMissing = true;
+    if (isParadigmClaudeHook(script) && !script.includes(TEAM_GATE_READ_MARK)) state.readChannelMissing = true;
   } catch {
     // not installed at project level
   }
@@ -940,13 +976,36 @@ async function installClaudeCodeHooks(rootDir: string, force?: boolean, run: { d
     }],
   };
 
-  const paradigmTeamGate = preToolUseHooks.find(
-    (h) => JSON.stringify(h).includes('paradigm-team-gate.sh'),
-  );
+  const paradigmTeamGate = teamGateEntry(preToolUseHooks, 'edit');
   if (!paradigmTeamGate) {
     preToolUseHooks.push(teamGateHookEntry);
   } else if (paradigmTeamGate.matcher !== TEAM_GATE_MATCHER) {
     paradigmTeamGate.matcher = TEAM_GATE_MATCHER;
+  }
+  // PreToolUse `Read` — the team gate's read channel (9.0): the first Read of
+  // a source file delivers its brief from the compiled index, before a write
+  // is composed. PreToolUse `Agent|Task` — its start channel: a subagent's
+  // start brief. The same script; the argument names the channel. An entry
+  // with another matcher is corrected in place.
+  // (SubagentStart is not registered: it carries no task. Phase 4 adds it
+  // here, with its own argument, for an agent type's standing notes.)
+  for (const [channel, matcher, arg] of [
+    ['read', TEAM_GATE_READ_MATCHER, TEAM_GATE_READ_ARG],
+    ['start', TEAM_GATE_START_MATCHER, TEAM_GATE_START_ARG],
+  ] as const) {
+    const existing = teamGateEntry(preToolUseHooks, channel);
+    if (!existing) {
+      preToolUseHooks.push({
+        matcher,
+        hooks: [{
+          type: 'command',
+          command: `bash "$CLAUDE_PROJECT_DIR/.claude/hooks/paradigm-team-gate.sh" ${arg}`,
+          timeout: 5,
+        }],
+      });
+    } else if (existing.matcher !== matcher) {
+      existing.matcher = matcher;
+    }
   }
   hooks.PreToolUse = preToolUseHooks;
 

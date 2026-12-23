@@ -1,13 +1,26 @@
 #!/bin/sh
 # Paradigm Claude Code PreToolUse — first source edit (ledger slice + team reminder)
-# Two channels, one push per session or subagent whichever comes first:
+# and, since 9.0, the brief before the write. Four channels, told apart by the
+# argument the hook entry passes (`read`, `start`) or by the input's tool_name:
+#   read  PreToolUse on Read: the FIRST read of a source file in a session or
+#         subagent run delivers that file's brief from the compiled index
+#         (.paradigm/.brief/, #brief-index). The context arrives with the
+#         file's content, before the model composes a write. Described under
+#         "The read channel" below.
+#   start PreToolUse on Agent|Task: when the launching prompt names files or
+#         #components the index knows, their briefs are appended to the
+#         subagent's prompt. Described under "The start channel" below.
 #   edit  PreToolUse on Write/Edit/MultiEdit/NotebookEdit: before the session's
-#         first edit of a source file.
+#         first edit of a source file. Context added here reaches the model
+#         after the write has run, so this is the fallback for a file written
+#         without being read.
 #   bash  PostToolUse on Bash: after a command that wrote a source file (a
 #         heredoc, sed -i, a script). A hook cannot know beforehand what a
 #         command will write, so this one tells the model after the fact; the
 #         heading says the file was just changed through the shell.
-# Either adds to the model's context:
+# A file whose brief the read or start channel delivered is not pushed again
+# by edit or bash in the same run (the .bc.<key> claim files, paradigm-resolve.sh).
+# The edit and bash channels add to the model's context:
 #   - the file's ledger slice: who imports it, recorded dependents, traps and
 #     checks (`paradigm internal ledger-slice`), for the main thread and, once
 #     each, for every subagent;
@@ -16,13 +29,25 @@
 # A test file (_pm_is_test_path) gets no slice and does not use up the push.
 # paradigm-hooks: team-gate v2 (8.5.0)
 # paradigm-hooks: bash-channel v1 (8.5.0)
+# paradigm-hooks: read-channel v1 (9.0.0)
+# paradigm-hooks: start-channel v1 (9.0.0)
 #
 # Hook type: PreToolUse (matcher: Write|Edit|MultiEdit|NotebookEdit)
 #        and PostToolUse (matcher: Bash)
-# Output: exit 0 and ONE JSON object on stdout,
+#        and PreToolUse (matcher: Read, argument `read`)
+#        and PreToolUse (matcher: Agent|Task, argument `start`)
+# Not registered on SubagentStart: that event has the agent's type and id but
+# no task, so it is where an agent type's standing notes go (phase 4). The
+# place to add it is a `SubagentStart` entry in plugins/paradigm/hooks/hooks.json
+# and in installClaudeCodeHooks (commands/hooks/index.ts), with its own argument.
+# Output: exit 0 and ONE JSON object on stdout, or nothing,
 #   {"hookSpecificOutput":{"hookEventName":"PreToolUse","additionalContext":"…"}}
 # (hookEventName is PostToolUse on the bash channel).
-# It carries no permissionDecision, so the edit's permission flow is untouched.
+# The read, edit and bash channels carry no permissionDecision, so the tool's
+# permission flow is untouched. The start channel alone returns
+# `permissionDecision: "allow"` with `updatedInput`, and only when it changed
+# the prompt: without the decision, auto mode sends the changed Agent call to
+# a classifier review (spike 1.0b). It never denies and never blocks.
 # Nothing is written to stderr: the model never sees stderr of a hook that
 # exits 0. The CLI builds the whole JSON, so this script never quotes repo
 # text. Its line is printed only when it has exactly that shape; when the CLI
@@ -38,7 +63,49 @@
 #   <session>.team-reminded                 the reminder, once per session
 #   <session>[.<agent_id>].ledger-pushed    files already pushed, one per line
 # Cap: PARADIGM_LEDGER_PUSH_MAX slices per session or subagent (default 1).
-# Kill switches: PARADIGM_TEAM_GATE=off (reminder), PARADIGM_LEDGER_PUSH=off (slice).
+# Kill switches: PARADIGM_TEAM_GATE=off (reminder), PARADIGM_LEDGER_PUSH=off or
+# PARADIGM_BRIEF=off (every brief: read, start, edit and bash),
+# PARADIGM_BRIEF_READ=off (the read channel), PARADIGM_BRIEF_START=off (the
+# start channel).
+#
+# The read channel:
+#   - Quick path, builtins only: no node, no CLI, no git, no `cat`. It reads
+#     stdin with `read` (the entry passes the argument `read`, so the channel is
+#     known before the input is), tests the extension, finds the index and the
+#     key, and tests one claim file. A Read of a file with no entry, of a file
+#     already delivered, of a test, doc or config file, or in a project with
+#     no index ends there. It is not timed by the hook monitor, whose start
+#     and end records cost more than this whole path.
+#   - Once per file per (session, agent id). At most PARADIGM_BRIEF_MAX briefs
+#     per session or subagent run (default 3), counted apart from the edit and
+#     bash channels' PARADIGM_LEDGER_PUSH_MAX, so a file written without being
+#     read still gets its push after three reads were briefed. The one-line
+#     "No ledger entry covers <file>" goes out at most once per run.
+#   - It prints the stored line as it is: one complete hook JSON object the
+#     CLI built at reindex. It is printed only in exactly the stored shape and
+#     only when its text holds no literal quote (the index writes them as
+#     \u0022), so a hand-made entry cannot add a field to the object. The
+#     team reminder is never attached to a read brief.
+#   - Staleness, said and not guessed: a file with an entry that changed after
+#     the index was built gets its brief with one fixed line saying so; a file
+#     with no entry that is newer than the index gets the line "not in the
+#     scan: run `paradigm reindex`", at most once per session. A file with no
+#     entry that is not newer was scanned and had nothing to say: silence.
+#   - Delivers only in a session whose SessionStart hook left <session>.brief-ok
+#     (git does not track the index).
+#
+# The start channel:
+#   - `paradigm internal brief-start` reads the hook input from a file and
+#     answers one line: the whole hook object with `updatedInput` (the launch
+#     input, its prompt followed by a block that says the harness added it) and
+#     `permissionDecision: "allow"`, or nothing when the prompt names no file
+#     or #component the index knows. This script prints that line only in
+#     exactly that shape, and waits for the CLI no longer than the slice wait.
+#   - For a `paradigm:*` agent the block ends with the run id its receipt
+#     should start with (`RECEIPT r-…`); receipt ingest takes that id as the
+#     run's id, so the brief and the receipt join in agent-runs.
+#   - The coordinator is told in one line by the PostToolUse Agent hook
+#     (the pending queue, _pm_pending_deliver).
 #
 # The bash channel (helpers and their limits: paradigm-resolve.sh):
 #   - It runs on every Bash call, so once the push is spent it leaves after one
@@ -52,8 +119,17 @@
 # Telemetry: one edit-advisory row per emission in the machine-home
 # team-funnel.jsonl, with `channel` edit or bash. The session id goes there and
 # nowhere else: never into the injected text, the repo or the user home.
+# Since 9.0 a row also says which channel `delivered` the file's brief (read,
+# start, edit, bash), `before_write` (true when that was before the first write
+# to the file in this run: read and start; false for edit and bash, whose
+# context arrives after the write), `brief_chars` and the `index` state (fresh,
+# stale, absent). A read delivery writes its own row, type `brief`. A first
+# write of a file whose brief was delivered earlier writes an edit-advisory
+# row with no push. The per-run log <session>[.<agent_id>].briefs carries the
+# same facts for receipt ingest, which adds them to the run's agent-runs row.
 
 case "$0" in */*) _PM_DIR=${0%/*} ;; *) _PM_DIR=. ;; esac
+GATE_ARG=${1:-}
 
 # _gate_now — sets _pm_t to the time in milliseconds. Bash 5 (Git Bash on
 # Windows among them) has EPOCHREALTIME, read without starting a process; any
@@ -75,8 +151,21 @@ _gate_now() {
 GATE_T0=""
 [ -n "${EPOCHREALTIME:-}" ] && _gate_now && GATE_T0=$_pm_t
 
-# Read JSON from stdin (hook input)
-INPUT=$(cat)
+# Read JSON from stdin (hook input). The read channel takes it with the `read`
+# builtin: Claude Code sends one line, and `cat` would be the only process of
+# a Read that has nothing to say. Input that is not one complete line (a test
+# piping pretty JSON) is finished with `cat`.
+if [ "$GATE_ARG" = "read" ]; then
+  INPUT=""
+  IFS= read -r INPUT
+  case "$INPUT" in *'}') ;; *) INPUT="$INPUT
+$(cat)" ;; esac
+else
+  INPUT=$(cat)
+fi
+
+# PARADIGM_BRIEF=off is the 9.0 name of PARADIGM_LEDGER_PUSH=off
+[ "${PARADIGM_BRIEF:-}" = "off" ] && PARADIGM_LEDGER_PUSH=off
 
 # Both kill switches set: nothing to do
 if [ "$PARADIGM_TEAM_GATE" = "off" ] && [ "$PARADIGM_LEDGER_PUSH" = "off" ]; then
@@ -96,9 +185,246 @@ CHANNEL=edit
 EVENT=PreToolUse
 case "$INPUT" in
   *'"tool_name":"Bash"'*) CHANNEL=bash ;;
+  *'"tool_name":"Read"'*) CHANNEL=read ;;
+  *'"tool_name":"Agent"'*|*'"tool_name":"Task"'*) CHANNEL=start ;;
   *'"tool_name":"'*) ;;
-  *) [ "$(_pm_json_field "$INPUT" tool_name)" = "Bash" ] && CHANNEL=bash ;;
+  *)
+    case "$(_pm_json_field "$INPUT" tool_name)" in
+      Bash) CHANNEL=bash ;;
+      Read) CHANNEL=read ;;
+      Agent|Task) CHANNEL=start ;;
+    esac
+    ;;
 esac
+
+# _gate_row_tail — sets _gt_r to the fields every 9.0 row may carry, from DELIVERED,
+# BEFORE_WRITE, BRIEF_CHARS and INDEX_STATE (fixed words and digits only).
+_gate_row_tail() {
+  _gt_r=""
+  case "$DELIVERED" in read|none|edit|bash|start) _gt_r="$_gt_r,\"delivered\":\"$DELIVERED\"" ;; esac
+  case "$BEFORE_WRITE" in true|false) _gt_r="$_gt_r,\"before_write\":$BEFORE_WRITE" ;; esac
+  case "$BRIEF_CHARS" in ''|*[!0-9]*) ;; *) _gt_r="$_gt_r,\"brief_chars\":$BRIEF_CHARS" ;; esac
+  case "$INDEX_STATE" in fresh|stale|absent) _gt_r="$_gt_r,\"index\":\"$INDEX_STATE\"" ;; esac
+}
+DELIVERED=""
+BEFORE_WRITE=""
+BRIEF_CHARS=""
+INDEX_STATE=""
+
+# --- The read channel (see the header). Everything up to the claim is builtins. ---
+_gate_read() {
+  BRIEF_MAX=${PARADIGM_BRIEF_MAX:-3}
+  case "$BRIEF_MAX" in ''|*[!0-9]*) BRIEF_MAX=3 ;; esac
+  [ "$BRIEF_MAX" -gt 0 ] || return 0
+  # A PostToolUse Read is not this hook's event.
+  case "$INPUT" in *'"hook_event_name":"PostToolUse"'*) return 0 ;; esac
+  _pm_quick_ids "$INPUT" || return 0
+  _pm_quick_path "$INPUT" file_path || return 0
+  _gr_f=$PM_QV
+  # Source files only, by the edit channel's rule.
+  case "$_gr_f" in
+    *.md|*.markdown|*.yaml|*.yml|*.json|*.txt|*.purpose) return 0 ;;
+    */docs/*|*/.paradigm/*) return 0 ;;
+    /*|[A-Za-z]:/*) ;;
+    *) return 0 ;;
+  esac
+  _gr_cwd=""
+  _pm_quick_path "$INPUT" cwd && _gr_cwd=$PM_QV
+  _pm_brief_root "$_gr_cwd" || return 0
+  _pm_brief_rel "$_gr_f" || return 0
+  _pm_is_test_path "$PM_BK" && return 0
+  _gr_s="$PM_BR/.paradigm/.sessions"
+  [ -f "$_gr_s/$PM_QSID.brief-ok" ] || return 0
+  _gr_run="$_gr_s/$PM_QSID${PM_QAID:+.$PM_QAID}"
+  _pm_brief_claim_name "$PM_BK"
+  _gr_claim="$_gr_run.bc.$PM_BM"
+  [ -f "$_gr_claim" ] && return 0
+  _gr_entry="$PM_BR/.paradigm/.brief/f/$PM_BK.b"
+  _gr_type=""
+  if [ -n "$PM_QAID" ]; then
+    _pm_quick_field "$INPUT" agent_type && _gr_type=$PM_QV
+    case "$_gr_type" in *[!a-zA-Z0-9:._-]*) _gr_type="" ;; esac
+    [ -n "$_gr_type" ] || _gr_type=unknown
+    # The start brief already carried this file for an agent of this type.
+    if _pm_brief_started "$_gr_s/$PM_QSID.start-briefed" "$_gr_type" "$PM_BK"; then
+      ( set -C; : > "$_gr_claim" ) 2>/dev/null || return 0
+      printf 'start %s fresh %s\n' "${PM_BDC:-0}" "$PM_BK" >> "$_gr_run.briefs" 2>/dev/null
+      return 0
+    fi
+  fi
+  if [ ! -f "$_gr_entry" ]; then
+    # No entry. Not newer than the index: it was scanned and had nothing to
+    # say. Newer (and not in a worktree, where every file is): it is new or
+    # changed since the scan, which is said once per session, not guessed at.
+    [ "$PM_BWT" = "1" ] && return 0
+    [ "$_gr_f" -nt "$PM_BR/.paradigm/.brief/index" ] || return 0
+    ( set -C; : > "$_gr_s/$PM_QSID.brief-stale" ) 2>/dev/null || return 0
+    printf '{"hookSpecificOutput":{"hookEventName":"PreToolUse","additionalContext":"[paradigm] %s is not in the scan (it is new or changed since the scan was built), so no brief is shown for it: run `paradigm reindex`."}}\n' "$PM_BK"
+    printf 'stale 0 stale %s\n' "$PM_BK" >> "$_gr_run.briefs" 2>/dev/null
+    _gr_kind=unscanned
+    _gr_chars=0
+    INDEX_STATE=stale
+    _gate_read_row
+    return 0
+  fi
+  _gr_meta=""
+  _gr_line=""
+  { IFS= read -r _gr_meta; IFS= read -r _gr_line; } < "$_gr_entry" 2>/dev/null
+  case "$_gr_meta" in *[!a-z0-9=+\ -]*) return 0 ;; esac
+  case "$_gr_meta" in
+    'brief-entry 1 kind=full '*) _gr_kind=full ;;
+    'brief-entry 1 kind=none '*) _gr_kind=none ;;
+    *) return 0 ;;
+  esac
+  # Exactly one hook object, and no literal quote inside its text.
+  _gr_pre='{"hookSpecificOutput":{"hookEventName":"PreToolUse","additionalContext":"'
+  case "$_gr_line" in "$_gr_pre"*'"}}') ;; *) return 0 ;; esac
+  _gr_body=${_gr_line#"$_gr_pre"}
+  _gr_body=${_gr_body%'"}}'}
+  case "$_gr_body" in *'"'*) return 0 ;; esac
+  # The cap: briefs already delivered on a read in this run.
+  _gr_n=0
+  _gr_none=0
+  if [ -f "$_gr_run.briefs" ]; then
+    while read -r _gr_w _gr_rest || [ -n "$_gr_w" ]; do
+      case "$_gr_w" in read) _gr_n=$(( _gr_n + 1 )) ;; none) _gr_none=$(( _gr_none + 1 )) ;; esac
+    done < "$_gr_run.briefs" 2>/dev/null
+  fi
+  if [ "$_gr_kind" = "full" ]; then
+    [ "$_gr_n" -lt "$BRIEF_MAX" ] || return 0
+  else
+    [ "$_gr_none" -lt 1 ] || return 0
+  fi
+  # The claim: of two hooks running side by side (a project install and the
+  # plugin), one delivers.
+  ( set -C; : > "$_gr_claim" ) 2>/dev/null || return 0
+  INDEX_STATE=fresh
+  if [ "$PM_BWT" != "1" ] && [ "$_gr_f" -nt "$PM_BR/.paradigm/.brief/index" ]; then
+    INDEX_STATE=stale
+    _gr_line="$_gr_pre$_gr_body"'\n(This file changed after the scan this brief was built from: run `paradigm reindex` to refresh it.)"}}'
+  fi
+  printf '%s\n' "$_gr_line"
+  _gr_chars=""
+  for _gr_w in $_gr_meta; do
+    case "$_gr_w" in chars=*) _gr_chars=${_gr_w#chars=} ;; esac
+  done
+  case "$_gr_chars" in ''|*[!0-9]*) _gr_chars=0 ;; esac
+  _gr_word=read
+  [ "$_gr_kind" = "none" ] && _gr_word=none
+  printf '%s %s %s %s\n' "$_gr_word" "$_gr_chars" "$INDEX_STATE" "$PM_BK" >> "$_gr_run.briefs" 2>/dev/null
+  _gate_read_row
+  return 0
+}
+# _gate_read_row — the read delivery's funnel row (machine home). `file` is a
+# sanitised basename, never the path.
+_gate_read_row() {
+  _gr_base=${PM_BK##*/}
+  case "$_gr_base" in *[!a-zA-Z0-9._-]*) _gr_base=$(printf '%s' "$_gr_base" | tr -cd 'a-zA-Z0-9._-') ;; esac
+  [ "${#_gr_base}" -le 60 ] || _gr_base=$(printf '%s' "$_gr_base" | head -c 60)
+  _gr_ts=$(date -u +"%Y-%m-%dT%H:%M:%SZ")
+  # No before_write here: that is a fact about a write, said on the write's row.
+  DELIVERED=read
+  BEFORE_WRITE=""
+  BRIEF_CHARS=$_gr_chars
+  [ "$_gr_kind" = "unscanned" ] && { DELIVERED=""; BRIEF_CHARS=""; }
+  _gate_row_tail
+  _gr_row="{\"timestamp\":\"$_gr_ts\",\"type\":\"brief\",\"source\":\"team-gate\",\"channel\":\"read\",\"file\":\"$_gr_base\",\"session\":\"$PM_QSID\""
+  [ -n "$_gr_type" ] && _gr_row="$_gr_row,\"agent_type\":\"$_gr_type\""
+  _gr_row="$_gr_row,\"kind\":\"$_gr_kind\"$_gt_r}"
+  _pm_learn_quick team-funnel "$_gr_row" "$PM_BRP" "$_gr_s" && return 0
+  PM_ROOT=$PM_BR
+  _pm_learn_append team-funnel "$_gr_row" "$PM_BR" 2>/dev/null || true
+}
+if [ "$CHANNEL" = "read" ]; then
+  [ "$PARADIGM_LEDGER_PUSH" != "off" ] && [ "${PARADIGM_BRIEF_READ:-}" != "off" ] || exit 0
+  command -v _pm_brief_root >/dev/null 2>&1 || exit 0
+  _gate_read
+  exit 0
+fi
+
+# _gate_cli <output file> <paradigm arguments…> — runs the resolved CLI
+# (_pm_resolve_paradigm has set PARADIGM_BIN) in the background with its
+# stdout in <output file> and waits for it until SLICE_BUDGET_MS after the
+# HOOK started, then stops it. Sets SLICE_RC: the CLI's exit status, or 124
+# when it was stopped. Why the budget counts from the start of the hook is
+# told where the edit channel calls this.
+SLICE_BUDGET_MS=3000
+_gate_cli() {
+  GATE_OUT=$1
+  shift
+  mkdir -p "${GATE_OUT%/*}" 2>/dev/null
+  # node itself is the background job for the project copy, so stopping the
+  # job stops the CLI and not just a subshell around it.
+  if [ "$PARADIGM_BIN" = "_pm_paradigm_local" ]; then
+    node "$_PM_LOCAL_PARADIGM" "$@" </dev/null >"$GATE_OUT" 2>/dev/null &
+  else
+    $PARADIGM_BIN "$@" </dev/null >"$GATE_OUT" 2>/dev/null &
+  fi
+  SLICE_PID=$!
+  if [ -n "$GATE_T0" ]; then
+    SLICE_END=$(( GATE_T0 + SLICE_BUDGET_MS ))
+  else
+    # SECONDS turns 1 at the first clock second, however soon: one less is
+    # what has certainly passed
+    _gt_s=${SECONDS:-0}
+    case "$_gt_s" in ''|*[!0-9]*) _gt_s=0 ;; esac
+    [ "$_gt_s" -gt 0 ] && _gt_s=$(( _gt_s - 1 ))
+    _gate_now
+    SLICE_END=$(( _pm_t + SLICE_BUDGET_MS - _gt_s * 1000 ))
+    # the hook monitor's start record (the clock _gate_now reads here), when earlier
+    if [ -n "${_PM_RING:-}" ] && [ -n "${_PM_T0:-}" ] && [ $(( _PM_T0 + SLICE_BUDGET_MS )) -lt "$SLICE_END" ]; then
+      SLICE_END=$(( _PM_T0 + SLICE_BUDGET_MS ))
+    fi
+  fi
+  SLICE_RC=124
+  while :; do
+    if ! kill -0 "$SLICE_PID" 2>/dev/null; then
+      wait "$SLICE_PID" 2>/dev/null
+      SLICE_RC=$?
+      break
+    fi
+    _gate_now
+    # no sleep that would end after the budget
+    [ $(( _pm_t + 100 )) -lt "$SLICE_END" ] || break
+    sleep 0.1 2>/dev/null || sleep 1
+  done
+  if [ "$SLICE_RC" = "124" ]; then
+    kill "$SLICE_PID" 2>/dev/null
+    wait "$SLICE_PID" 2>/dev/null
+  fi
+  return 0
+}
+
+# --- The start channel (see the header) ---
+if [ "$CHANNEL" = "start" ]; then
+  [ "$PARADIGM_LEDGER_PUSH" != "off" ] && [ "${PARADIGM_BRIEF_START:-}" != "off" ] || exit 0
+  # PreToolUse only: after the agent ran there is no prompt left to add to.
+  case "$INPUT" in *'"hook_event_name":"PostToolUse"'*) exit 0 ;; esac
+  case "$INPUT" in *'"prompt"'*) ;; *) exit 0 ;; esac
+  if _pm_quick_path "$INPUT" cwd; then IN_CWD=$PM_QV; else IN_CWD=$(_pm_slashes "$(_pm_json_field "$INPUT" cwd)"); fi
+  [ -n "$IN_CWD" ] || IN_CWD="$(pwd)"
+  _pm_project_root "$IN_CWD" || exit 0
+  [ -f "$PM_ROOT/.paradigm/.brief/index" ] || exit 0
+  if _pm_quick_ids "$INPUT"; then PM_SID=$PM_QSID; else _pm_session_id "$INPUT"; fi
+  [ -n "$PM_SID" ] && [ -f "$PM_ROOT/.paradigm/.sessions/$PM_SID.brief-ok" ] || exit 0
+  [ -f "$_PM_DIR/paradigm-hook-monitor.sh" ] && . "$_PM_DIR/paradigm-hook-monitor.sh" && _pm_begin PreToolUse-Agent 5000 2000
+  _pm_resolve_paradigm "$PM_ROOT" || exit 0
+  START_IN="$PM_ROOT/.paradigm/.sessions/.brief-in.$$"
+  START_OUT="$PM_ROOT/.paradigm/.sessions/.brief-out.$$"
+  ( umask 077; printf '%s' "$INPUT" > "$START_IN" ) 2>/dev/null || exit 0
+  _gate_cli "$START_OUT" internal brief-start --root "$PM_ROOT" --input "$START_IN"
+  START_JSON=""
+  if [ "$SLICE_RC" = "0" ]; then
+    IFS= read -r START_JSON < "$START_OUT" 2>/dev/null
+    case "$START_JSON" in *"$(printf '\r')") START_JSON=${START_JSON%?} ;; esac
+  fi
+  rm -f "$START_IN" "$START_OUT" 2>/dev/null
+  # Printed only as exactly one hook object that allows the call with a changed input.
+  case "$START_JSON" in
+    '{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"allow","updatedInput":{"'*'}}}') printf '%s\n' "$START_JSON" ;;
+  esac
+  exit 0
+fi
 
 # Hook self-monitoring (#hook-monitor, fail open): wall time + outcome -> hook-timings.jsonl
 QUICK=false
@@ -200,6 +526,39 @@ else
   _pm_is_test_path "${REL:-$FILE_ABS}" && IS_TEST=true
 fi
 
+# --- What this run already has for the file (9.0): a brief delivered on a
+# Read or in the start brief is not pushed again, and the first write to a
+# file is logged once with whether its brief came before it. Needs a session
+# id; without one the 8.5 behaviour stands.
+BRIEFED=""
+FIRST_WRITE=false
+RUN_STATE=""
+BRIEF_CLAIM=""
+if [ -n "$REL" ] && [ "$IS_TEST" != "true" ] && [ -n "$PM_SID" ] && command -v _pm_brief_key >/dev/null 2>&1 && _pm_brief_key "$REL"; then
+  RUN_STATE="$PM_ROOT/.paradigm/.sessions/$PM_SID${AGENT_ID:+.$AGENT_ID}"
+  _pm_brief_claim_name "$PM_BK"
+  BRIEF_CLAIM="$RUN_STATE.bc.$PM_BM"
+  BRIEF_KEY=$PM_BK
+  if _pm_brief_delivered "$RUN_STATE.briefs" "$BRIEF_KEY"; then
+    BRIEFED=$PM_BD
+    BRIEF_CHARS=$PM_BDC
+  elif [ -n "$AGENT_ID" ] && _pm_brief_started "$PM_ROOT/.paradigm/.sessions/$PM_SID.start-briefed" "${AGENT_TYPE:-unknown}" "$BRIEF_KEY"; then
+    BRIEFED=start
+    BRIEF_CHARS=$PM_BDC
+  fi
+  [ "$PM_BW" = "1" ] || FIRST_WRITE=true
+  case "$FILE_ABS" in /*|[A-Za-z]:*) _pm_brief_index_state "$FILE_ABS" "$PM_ROOT" ;; *) _pm_brief_index_state "$PM_ROOT/$REL" "$PM_ROOT" ;; esac
+  INDEX_STATE=$PM_BIS
+fi
+# `none` is the read channel's one line "no ledger entry covers this file":
+# all the ledger has, and it was said before the write. A brief this channel
+# or the bash channel delivered earlier is known by the push marker below.
+case "$BRIEFED" in
+  read|start) DELIVERED=$BRIEFED; BEFORE_WRITE=true ;;
+  none) BRIEFED=read; DELIVERED=read; BEFORE_WRITE=true ;;
+  *) BRIEFED=""; BRIEF_CHARS="" ;;
+esac
+
 # --- Team reminder: main thread only, gate unresolved, once per session ---
 REMIND=false
 if [ "$PARADIGM_TEAM_GATE" != "off" ] && [ -z "$AGENT_ID$AGENT_TYPE" ] && ! _pm_gate_resolved; then
@@ -211,7 +570,7 @@ fi
 # carries agent_id). Both channels claim the same marker.
 PUSH=false
 NTH=0
-if [ "$PARADIGM_LEDGER_PUSH" != "off" ] && [ "$IS_TEST" != "true" ]; then
+if [ "$PARADIGM_LEDGER_PUSH" != "off" ] && [ "$IS_TEST" != "true" ] && [ -z "$BRIEFED" ]; then
   if [ -n "$REL" ] && [ "$PUSH_MAX" -gt 0 ]; then
     if [ -n "$PM_SID" ]; then
       PUSH_MARK="$PM_ROOT/.paradigm/.sessions/$PM_SID${AGENT_ID:+.$AGENT_ID}.ledger-pushed"
@@ -238,7 +597,31 @@ if [ "$PARADIGM_LEDGER_PUSH" != "off" ] && [ "$IS_TEST" != "true" ]; then
   fi
 fi
 
+# _gate_write_log — the first write to this file in this run, once: one line
+# in the run's log, saying whether its brief was delivered before it.
+_gate_write_log() {
+  [ "$FIRST_WRITE" = "true" ] && [ -n "$RUN_STATE" ] || return 0
+  _gt_b=0
+  [ "$BEFORE_WRITE" = "true" ] && _gt_b=1
+  printf 'write %s %s %s\n' "$_gt_b" "${DELIVERED:--}" "$BRIEF_KEY" >> "$RUN_STATE.briefs" 2>/dev/null
+  return 0
+}
+
 if [ "$PUSH" != "true" ] && [ "$REMIND" != "true" ]; then
+  # Nothing to add to the context. A first write of a file whose brief came
+  # earlier still gets its row; any other first write only its log line.
+  if [ "$FIRST_WRITE" = "true" ] && [ -n "$BRIEFED" ]; then
+    _gate_write_log
+    FILE_BASE=$(printf '%s' "${FILE_PATH##*/}" | tr -cd 'a-zA-Z0-9._-' | head -c 60)
+    TS=$(date -u +"%Y-%m-%dT%H:%M:%SZ")
+    _gate_row_tail
+    ROW="{\"timestamp\":\"$TS\",\"type\":\"edit-advisory\",\"source\":\"team-gate\",\"channel\":\"$CHANNEL\",\"file\":\"$FILE_BASE\",\"session\":\"$PM_SID\""
+    [ -n "$AGENT_TYPE" ] && ROW="$ROW,\"agent_type\":\"$AGENT_TYPE\""
+    ROW="$ROW$_gt_r,\"reminded\":false}"
+    _pm_learn_append team-funnel "$ROW" 2>/dev/null || true
+  else
+    _gate_write_log
+  fi
   exit 0
 fi
 
@@ -264,7 +647,6 @@ fi
 # already spent is the larger of bash's SECONDS (whole seconds, rounded down)
 # and the time since the hook monitor's start record; with neither it is 0.
 # When the wait gives up, no process is started before the reminder is printed.
-SLICE_BUDGET_MS=3000
 HOOK_JSON=""
 META=""
 if [ "$PUSH" = "true" ] && _pm_resolve_paradigm "$PM_ROOT"; then
@@ -275,46 +657,8 @@ if [ "$PUSH" = "true" ] && _pm_resolve_paradigm "$PM_ROOT"; then
   # a change already made. An older CLI rejects the option and exits non-zero.
   [ "$CHANNEL" = "bash" ] && set -- "$@" --channel bash --others "$OTHERS"
   SLICE_TMP="$PM_ROOT/.paradigm/.sessions/.slice-out.$$"
-  mkdir -p "${SLICE_TMP%/*}" 2>/dev/null
-  # node itself is the background job for the project copy, so stopping the
-  # job stops the CLI and not just a subshell around it.
-  if [ "$PARADIGM_BIN" = "_pm_paradigm_local" ]; then
-    node "$_PM_LOCAL_PARADIGM" "$@" </dev/null >"$SLICE_TMP" 2>/dev/null &
-  else
-    $PARADIGM_BIN "$@" </dev/null >"$SLICE_TMP" 2>/dev/null &
-  fi
-  SLICE_PID=$!
-  if [ -n "$GATE_T0" ]; then
-    SLICE_END=$(( GATE_T0 + SLICE_BUDGET_MS ))
-  else
-    # SECONDS turns 1 at the first clock second, however soon: one less is
-    # what has certainly passed
-    _gt_s=${SECONDS:-0}
-    case "$_gt_s" in ''|*[!0-9]*) _gt_s=0 ;; esac
-    [ "$_gt_s" -gt 0 ] && _gt_s=$(( _gt_s - 1 ))
-    _gate_now
-    SLICE_END=$(( _pm_t + SLICE_BUDGET_MS - _gt_s * 1000 ))
-    # the hook monitor's start record (the clock _gate_now reads here), when earlier
-    if [ -n "${_PM_RING:-}" ] && [ -n "${_PM_T0:-}" ] && [ $(( _PM_T0 + SLICE_BUDGET_MS )) -lt "$SLICE_END" ]; then
-      SLICE_END=$(( _PM_T0 + SLICE_BUDGET_MS ))
-    fi
-  fi
-  SLICE_RC=124
-  while :; do
-    if ! kill -0 "$SLICE_PID" 2>/dev/null; then
-      wait "$SLICE_PID" 2>/dev/null
-      SLICE_RC=$?
-      break
-    fi
-    _gate_now
-    # no sleep that would end after the budget
-    [ $(( _pm_t + 100 )) -lt "$SLICE_END" ] || break
-    sleep 0.1 2>/dev/null || sleep 1
-  done
-  if [ "$SLICE_RC" = "124" ]; then
-    kill "$SLICE_PID" 2>/dev/null
-    wait "$SLICE_PID" 2>/dev/null
-  elif [ "$SLICE_RC" = "0" ]; then
+  _gate_cli "$SLICE_TMP" "$@"
+  if [ "$SLICE_RC" = "0" ]; then
     HOOK_JSON=$(sed -n 1p "$SLICE_TMP" 2>/dev/null | tr -d '\r')
     META=$(sed -n 2p "$SLICE_TMP" 2>/dev/null | tr -cd 'a-z0-9=+ -')
     case "$HOOK_JSON" in
@@ -353,6 +697,14 @@ if [ -n "$HOOK_JSON" ]; then
   printf '%s\n' "$HOOK_JSON"
   _meta slice; SLICE=$_PM_MV
   _meta_num chars; CHARS=$_PM_MV
+  # This channel delivered the brief: at or after the write, never before it.
+  DELIVERED=$CHANNEL
+  BEFORE_WRITE=false
+  BRIEF_CHARS=$CHARS
+  if [ -n "$RUN_STATE" ]; then
+    ( set -C; : > "$BRIEF_CLAIM" ) 2>/dev/null
+    printf '%s %s %s %s\n' "$CHANNEL" "${CHARS:-0}" "${INDEX_STATE:-absent}" "$BRIEF_KEY" >> "$RUN_STATE.briefs" 2>/dev/null
+  fi
 else
   [ "$PUSH" = "true" ] && SLICE=unavailable
   if [ "$REMIND" = "true" ]; then
@@ -372,6 +724,8 @@ else
   fi
 fi
 [ -n "${SLICE_TMP:-}" ] && rm -f "$SLICE_TMP" 2>/dev/null
+[ -n "$REL" ] && [ "$IS_TEST" != "true" ] && [ "$BEFORE_WRITE" = "" ] && [ "$FIRST_WRITE" = "true" ] && BEFORE_WRITE=false
+_gate_write_log
 
 # --- Telemetry (machine home: _pm_learn_append). `file` is a sanitised
 # basename, never the path. A row means "first source edit" (`channel` says
@@ -400,7 +754,8 @@ if [ -n "$HOOK_JSON" ]; then
 fi
 case "$CHARS" in *[!0-9]*) CHARS=$(printf '%s' "$CHARS" | tr -cd '0-9') ;; esac
 [ -n "$CHARS" ] && ROW="$ROW,\"chars\":$CHARS"
-ROW="$ROW,\"reminded\":$REMIND}"
+_gate_row_tail
+ROW="$ROW$_gt_r,\"reminded\":$REMIND}"
 _pm_learn_append team-funnel "$ROW" 2>/dev/null || true
 
 exit 0

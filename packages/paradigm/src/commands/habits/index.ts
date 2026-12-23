@@ -22,6 +22,8 @@ import {
   SEED_HABITS,
   blockingEvaluations,
   readSessionFacts,
+  identifySession,
+  type IdentifiedSession,
   type HabitDefinition,
   type HabitsConfig,
   type HabitTrigger,
@@ -348,7 +350,7 @@ ${yaml.dump(defaultConfig, { lineWidth: 80, noRefs: true })}
 # overrides:
 #   record-lore-for-significant:
 #     severity: block      # Upgrade to blocking
-#   hot-mode-incident:
+#   agent-coverage-validated:
 #     enabled: false        # Disable this habit
 `;
 
@@ -659,6 +661,8 @@ export async function habitsCheckCommand(options: {
   json?: boolean;
   files?: string;
   symbols?: string;
+  /** The host session id. Default: $PARADIGM_SESSION_ID, else the one session active here in the last two hours. */
+  session?: string;
 }): Promise<void> {
   const rootDir = process.cwd();
   const trigger = options.trigger as HabitTrigger;
@@ -675,7 +679,10 @@ export async function habitsCheckCommand(options: {
 
   // Session facts read from disk (ledger, breadcrumbs, lore): see core/habits/session-context.ts.
   // --files overrides the changed-file list; a fact that cannot be read stays undefined.
-  const facts = readSessionFacts(rootDir);
+  // The session is named by --session, by the Stop hook's environment, or is the one session
+  // active here; with none of those the session facts are not known, and that is said ONCE below.
+  const session = identifySession(rootDir, options.session);
+  const facts = readSessionFacts(rootDir, session.id ?? '');
   const filesModified = options.files
     ? options.files.split(',').map((f) => f.trim()).filter(Boolean)
     : facts.filesModified;
@@ -771,6 +778,7 @@ export async function habitsCheckCommand(options: {
         blockingViolations: evaluation.summary.blockingViolations,
         blocksCompletion: evaluation.blocksCompletion,
       },
+      session: { id: session.id ?? null, source: session.source, ...(session.reason ? { reason: session.reason } : {}), filesScope: facts.filesScope },
       notKnown: facts.notKnown,
       habits: evaluation.evaluations.map((e) => ({
         id: e.habit.id,
@@ -784,7 +792,7 @@ export async function habitsCheckCommand(options: {
       recorded: recordedCount,
     }, null, 2));
   } else {
-    printHumanReadableResults(evaluation, recordedCount);
+    printHumanReadableResults(evaluation, recordedCount, session);
   }
 
   // Exit code 1 if blocking violations
@@ -793,15 +801,36 @@ export async function habitsCheckCommand(options: {
   }
 }
 
+/** Check types that read a fact only a session has: its tool calls, its lore. */
+const SESSION_FACT_CHECKS = new Set(['tool-called', 'lore-recorded']);
+
 function printHumanReadableResults(
   evaluation: ReturnType<typeof evaluateHabits>,
-  recordedCount: number
+  recordedCount: number,
+  session: IdentifiedSession,
 ): void {
   const { summary } = evaluation;
 
   console.log(chalk.magenta(`\n  Habits Check (${evaluation.trigger})\n`));
 
+  // With no session, every habit that reads a session fact is unknown for the SAME reason.
+  // That is one thing to say, once: three UNKN lines read as three findings.
+  const unjudged = session.id
+    ? []
+    : evaluation.evaluations.filter((e) => e.result === 'unknown' && SESSION_FACT_CHECKS.has(e.habit.check.type));
+  if (session.id) {
+    const how = session.source === 'given' ? '--session' : session.source === 'env' ? 'PARADIGM_SESSION_ID' : 'the only session active here in the last two hours';
+    console.log(chalk.gray(`  Session: ${session.id} (${how})\n`));
+  } else {
+    console.log(chalk.gray(`  Session: unknown: ${session.reason ?? 'no session id was given'}.`));
+    if (unjudged.length > 0) {
+      console.log(chalk.gray(`  ${unjudged.length} habit${unjudged.length === 1 ? '' : 's'} that read${unjudged.length === 1 ? 's' : ''} this session's tool calls or lore ${unjudged.length === 1 ? 'was' : 'were'} not judged: ${unjudged.map((e) => e.habit.id).join(', ')}`));
+    }
+    console.log(chalk.gray('  Name the session with --session <id> (the Stop hook does this itself).\n'));
+  }
+
   for (const e of evaluation.evaluations) {
+    if (unjudged.includes(e)) continue;
     const icon = e.result === 'followed'
       ? chalk.green('PASS')
       : e.result === 'skipped'

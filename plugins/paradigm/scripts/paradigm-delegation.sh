@@ -4,10 +4,15 @@
 # delegation to a team agent — a `paradigm:*` plugin agent, a project agent in
 # <root>/.claude/agents, or a user-global agent in ~/.claude/agents (by file
 # name <type>.md or `name:` frontmatter) — is credited on the agent's real
-# reply, never on a launch acknowledgement. A `paradigm:*` agent (its
+# reply, never on a launch acknowledgement, and only when the run did
+# something (at least one tool call: a question answered from context is not a
+# delegation; the row then says `reason: no-work`). A `paradigm:*` agent (its
 # definition carries the receipt form) needs a RECEIPT parsed from that reply
 # (#receipt-ingest); any other team agent needs a non-empty reply with no
-# blocker line, and is never asked for a receipt:
+# blocker line, and is never asked for a receipt. While the session has an
+# unresolved blocker from a `paradigm:*` agent (<session>.blockers), a return
+# with no receipt credits nothing (`reason: open-blocker`): only a worked,
+# receipted delegation writes the marker then.
 #   - foreground: the SubagentStop hook (paradigm-subagent-stop.sh) has already
 #     ingested the reply and left <session>.<agent_id>.receipt in
 #     .paradigm/.sessions; this hook reads it. `parsed` with no blocker credits.
@@ -29,7 +34,8 @@
 # The Stop hook (Check 13) and the team gate read both, at the
 # project root (paradigm-resolve.sh). Every delegation, credited or not, is
 # appended to the machine-home team-funnel.jsonl (_pm_learn_append) with a
-# `receipt` field (parsed | none | uncredited-no-receipt | launched) for Loid's
+# `receipt` field (parsed | none | uncredited-no-receipt | launched) and, for a
+# return a rule held, a `reason` (no-work | open-blocker), for Loid's
 # invocation-rate calibration.
 #
 # It is also the one hook of an agent's return that can reach the coordinator:
@@ -110,6 +116,7 @@ OWNED=false
 case "$SUBAGENT" in paradigm:?*) OWNED=true ;; esac
 CREDITED=false
 RECEIPT=""
+REASON=""
 if [ "$IS_ROSTER" = "true" ]; then
   if [ "$STATUS" = "async_launched" ]; then
     # A launch acknowledgement, not a reply. The stop event decides the credit.
@@ -123,8 +130,11 @@ if [ "$IS_ROSTER" = "true" ]; then
       RECEIPT=none
       [ "$PM_RS" = "parsed" ] && RECEIPT=parsed
       [ "$PM_RS_CREDIT" = "credit" ] && CREDITED=true
+      REASON=$PM_RS_WHY
       # the stop hook could not run the ingest: nothing judged the reply
-      [ "$PM_RS" = "unread" ] && [ "$OWNED" = "false" ] && CREDITED=true
+      if [ "$PM_RS" = "unread" ] && [ "$OWNED" = "false" ]; then
+        if _pm_open_blockers; then REASON=open-blocker; else CREDITED=true; fi
+      fi
     else
       # No stop event was ingested for this run: read the reply here.
       RECEIPT=uncredited-no-receipt
@@ -135,8 +145,10 @@ if [ "$IS_ROSTER" = "true" ]; then
           'receipt-state parsed hold') RECEIPT=parsed ;;
           'receipt-state none credit'|'receipt-state unparsed credit') CREDITED=true ;;
         esac
+        # why the ingest held it, from the state it just wrote
+        _pm_receipt_state "$AGENT_ID" && REASON=$PM_RS_WHY
       elif [ "$OWNED" = "false" ]; then
-        CREDITED=true
+        if _pm_open_blockers; then REASON=open-blocker; else CREDITED=true; fi
       fi
     fi
   fi
@@ -162,7 +174,10 @@ _SESSION_FIELD=""
 [ -n "$PM_SID" ] && _SESSION_FIELD=",\"session\":\"$PM_SID\""
 _RECEIPT_FIELD=""
 [ -n "$RECEIPT" ] && _RECEIPT_FIELD=",\"receipt\":\"$RECEIPT\""
-_pm_learn_append team-funnel "$(printf '{"timestamp":"%s","type":"delegation","source":"delegation-hook","subagent":"%s","credited":%s%s%s}' "$TS" "$SUBAGENT" "$CREDITED" "$_RECEIPT_FIELD" "$_SESSION_FIELD")" || true
+# Why a team agent's return was not credited, when a rule says so (a fixed word).
+_REASON_FIELD=""
+[ "$CREDITED" = "false" ] && case "$REASON" in no-work|open-blocker) _REASON_FIELD=",\"reason\":\"$REASON\"" ;; esac
+_pm_learn_append team-funnel "$(printf '{"timestamp":"%s","type":"delegation","source":"delegation-hook","subagent":"%s","credited":%s%s%s%s}' "$TS" "$SUBAGENT" "$CREDITED" "$_RECEIPT_FIELD" "$_REASON_FIELD" "$_SESSION_FIELD")" || true
 
 # What the ingest queued for the coordinator (a blocker, a missing receipt):
 # this is the hook whose additionalContext reaches it.

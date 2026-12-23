@@ -2059,6 +2059,7 @@ habitsCmd
   .option('--json', 'Output as JSON')
   .option('--files <files>', 'Comma-separated files modified (default: git diff)')
   .option('--symbols <symbols>', 'Comma-separated symbols touched')
+  .option('--session <id>', 'The session to judge (default: the Stop hook\'s, else the one session active here in the last two hours)')
   .action(async (options) => {
     const { habitsCheckCommand } = await import('./commands/habits/index.js');
     await habitsCheckCommand(options);
@@ -3216,6 +3217,35 @@ internalCmd
   });
 
 internalCmd
+  .command('brief', { hidden: true })
+  .description('Print the brief of a file as hook JSON or text (the 9.0 name of internal ledger-slice; the compiled brief index stores its read wording)')
+  .requiredOption('--file <path>', 'The file (root-relative or absolute)')
+  .option('--root <dir>', 'Project root (default: cwd)')
+  .option('--agent-type <type>', 'The agent type the brief is for')
+  .option('--format <format>', 'hook-json or text', 'hook-json')
+  .option('--max-chars <n>', 'Budget for the ledger part', '1200')
+  .option('--channel <channel>', 'read (before any change), edit (PreToolUse on an edit) or bash (after a shell command changed the file)', 'read')
+  .option('--team-reminder', 'Append the team reminder line')
+  .option('--first', 'Say this is the first source edit of the session')
+  .option('--others <n>', 'Bash channel: how many other source files the same command changed', '0')
+  .option('--description', "Add the owning component's description line")
+  .option('--meta', 'Print a second line of counts')
+  .action(async (options) => {
+    const { ledgerSliceCommand } = await import('./commands/internal/ledger-slice.js');
+    await ledgerSliceCommand({ ...options, allowText: true });
+  });
+
+internalCmd
+  .command('brief-start', { hidden: true })
+  .description("Build a subagent's start brief from a PreToolUse Agent hook payload: one hook JSON line with updatedInput, or nothing")
+  .option('--root <dir>', 'Project root (default: cwd)')
+  .option('--input <file>', 'File holding the hook stdin object (default: stdin)')
+  .action(async (options) => {
+    const { briefStartCommand } = await import('./commands/internal/brief.js');
+    await briefStartCommand(options);
+  });
+
+internalCmd
   .command('receipt-ingest', { hidden: true })
   .description('Read the receipt at the end of an agent reply from a hook payload and record it (SubagentStop, SubagentHandback, Agent hooks)')
   .option('--root <dir>', 'Project root (default: cwd)')
@@ -3224,6 +3254,17 @@ internalCmd
   .action(async (options) => {
     const { receiptIngestCommand } = await import('./commands/internal/receipt-ingest.js');
     await receiptIngestCommand(options);
+  });
+
+// paradigm brief — what the hooks put in a model's context for a file (9.0, #brief-command)
+program
+  .command('brief <files...>')
+  .description("Show a file's brief: what Paradigm puts in the model's context before the file is changed")
+  .option('--json', 'Output as JSON')
+  .option('--description', "Add the owning component's description line")
+  .action(async (files: string[], options) => {
+    const { briefCommand } = await import('./commands/internal/brief.js');
+    await briefCommand(files, options);
   });
 
 // paradigm relay — what agents flagged in their receipts (9.0, #relay)

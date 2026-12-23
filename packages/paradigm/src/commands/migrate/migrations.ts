@@ -580,14 +580,39 @@ function hookSurfaces(rootDir: string): { claudeCode: boolean; cursor: boolean }
   return { claudeCode: has('.claude') || !cursor, cursor };
 }
 
-async function runHookInstall(rootDir: string, dryRun: boolean): Promise<string[]> {
+/** A git hook Paradigm wrote is in this repository's hooks folder. */
+function hasParadigmGitHook(rootDir: string): boolean {
+  for (const name of ['pre-commit', 'post-commit', 'pre-push']) {
+    try {
+      if (/paradigm/i.test(fs.readFileSync(path.join(rootDir, '.git', 'hooks', name), 'utf8'))) return true;
+    } catch { /* absent, or .git is a file (a linked worktree): not this folder's hooks */ }
+  }
+  return false;
+}
+
+/**
+ * The surfaces to refresh. A project an earlier version made gets the default
+ * above (git hooks, and Claude Code unless it is Cursor-only). A project that
+ * 9.0 CREATED (`created` in migrate.yaml) gets only the surfaces it has: it
+ * was made by `paradigm init`, which installs no hooks, and "refresh" must not
+ * report hooks nobody installed as a pending migration (#migrate-created).
+ */
+function surfacesFor(rootDir: string, created: boolean): { git: boolean; claudeCode: boolean; cursor: boolean } {
+  const s = hookSurfaces(rootDir);
+  if (!created) return { git: true, ...s };
+  let claude = false;
+  try { claude = fs.readdirSync(path.join(rootDir, '.claude', 'hooks')).some((f) => f.startsWith('paradigm-')); } catch { /* none */ }
+  return { git: hasParadigmGitHook(rootDir), claudeCode: claude, cursor: s.cursor };
+}
+
+async function runHookInstall(rootDir: string, dryRun: boolean, created = false): Promise<string[]> {
   const { hooksInstallCommand } = await import('../hooks/index.js');
   const plan = { changed: [] as string[] };
-  const surfaces = hookSurfaces(rootDir);
+  const surfaces = surfacesFor(rootDir, created);
   await inDir(rootDir, async () => {
     // One call per surface: a combined call stops at "not a git repository" before the editors.
     // Never --force: a hook Paradigm did not write is left alone.
-    await hooksInstallCommand({ git: true, dryRun, upgrade: true, plan });
+    if (surfaces.git) await hooksInstallCommand({ git: true, dryRun, upgrade: true, plan });
     if (surfaces.claudeCode) await hooksInstallCommand({ claudeCode: true, dryRun, upgrade: true, plan });
     if (surfaces.cursor) await hooksInstallCommand({ cursor: true, dryRun, upgrade: true, plan });
   });
@@ -600,9 +625,14 @@ const refreshHooks: MigrationStep = {
   description: 'Refresh the hook scripts and settings entries `paradigm hooks install` writes (only hooks Paradigm wrote)',
   category: 'hook',
   auto: true,
-  async check(rootDir) {
+  async check(rootDir, ctx) {
     try {
-      const changed = await runHookInstall(rootDir, true);
+      const created = Boolean(ctx?.state?.created);
+      const s = surfacesFor(rootDir, created);
+      if (created && !s.git && !s.claudeCode && !s.cursor) {
+        return { needed: false, reason: 'No Paradigm hooks in this project: it was created without them (`paradigm hooks install` adds them)' };
+      }
+      const changed = await runHookInstall(rootDir, true, created);
       return changed.length > 0
         ? { needed: true, reason: `${changed.length} hook file(s) out of date`, details: changed }
         : { needed: false, reason: 'Hooks are current' };
@@ -610,9 +640,9 @@ const refreshHooks: MigrationStep = {
       return { needed: false, reason: `Hooks not checked: ${(err as Error).message}` };
     }
   },
-  async apply(rootDir, opts) {
+  async apply(rootDir, opts, ctx) {
     try {
-      const changed = await runHookInstall(rootDir, opts.dryRun === true);
+      const changed = await runHookInstall(rootDir, opts.dryRun === true, Boolean(ctx?.state?.created));
       if (opts.dryRun) return { status: 'skipped', message: `Would refresh ${changed.length} hook file(s)`, filesModified: changed };
       return changed.length > 0
         ? { status: 'applied', message: `Refreshed ${changed.length} hook file(s); they take effect in the next session`, filesModified: changed }
@@ -687,7 +717,8 @@ const instructionFiles: MigrationStep = {
   },
 };
 
-const GENERATED_INDEX_FILES = ['scan-index.json', 'navigator.yaml', 'import-edges.json'];
+// `.brief/index` (9.0) is the compiled brief index the Read hook looks briefs up in.
+const GENERATED_INDEX_FILES = ['scan-index.json', 'navigator.yaml', 'import-edges.json', '.brief/index'];
 
 const reindexStep: MigrationStep = {
   id: 'reindex',

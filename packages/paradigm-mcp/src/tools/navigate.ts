@@ -15,7 +15,8 @@ import type { ToolDefinition } from '../utils/tool-registry.js';
 import type { ProjectContext } from '../utils/index-loader.js';
 import type { NavigateInput, NavigatorConfig } from '../types/navigator.js';
 import { loadNavigatorContext, navigate } from '../utils/navigator-loader.js';
-import { getAllSymbols, resolveSymbol } from '@a-company/premise-core';
+import { buildFileOwnership, getAllSymbols, resolveSymbol } from '@a-company/premise-core';
+import { listProjectFiles } from '../utils/project-files.js';
 import { toolCache } from '../utils/tool-cache.js';
 import { searchWorkspace } from '../utils/workspace-loader.js';
 
@@ -140,6 +141,25 @@ export async function handleNavigateTool(
     };
   }
 
+  // "find" with a file or folder of the project: answered from the tree and the
+  // ledger, before any symbol matching. A path was matched only against symbol
+  // NAMES, so `src/inventory/stock.ts`, a file a component names with `path:`,
+  // came back as `paths: []` (9.0 phase 1 measurement).
+  const byPath = input.intent === 'find' && input.target ? findByPath(ctx, input.target) : null;
+  if (byPath) {
+    let text = JSON.stringify(byPath, null, 2);
+    if (args.response_format === 'concise') {
+      const { skip: _skip, ...concise } = byPath;
+      text = JSON.stringify(concise, null, 2);
+    }
+    try {
+      fs.writeFileSync(path.join(ctx.rootDir, '.paradigm', '.nav-called'), new Date().toISOString(), 'utf8');
+    } catch {
+      // advisory sentinel, as below
+    }
+    return { handled: true, text };
+  }
+
   // "find" takes a user-typed symbol: canonicalize it ("Checkout" / "checkout"
   // → "#checkout"); an ambiguous bare name lists candidates instead of a miss.
   if (input.intent === 'find' && input.target) {
@@ -257,6 +277,61 @@ export async function handleNavigateTool(
   return {
     handled: true,
     text: navigateText,
+  };
+}
+
+/**
+ * "find" for a target that is a path in the project (a file or a folder that
+ * exists, given relative to the root or absolute inside it). Returns the path
+ * itself, the components that own it (the ones whose `path:` or `files:` name
+ * it; for a folder, the owners of the files in it), the `.purpose` that covers
+ * it, and null when the target is not such a path (a symbol, a word, a path
+ * that is not there: the symbol search then runs as before).
+ * Read-only; one directory listing and no index build.
+ */
+function findByPath(ctx: ProjectContext, target: string): Record<string, unknown> | null {
+  const raw = target.trim().replace(/\\/g, '/');
+  if (!raw || /^[@#^$&!%?~]/.test(raw)) return null;
+  if (!raw.includes('/') && !/\.[A-Za-z0-9]{1,8}$/.test(raw)) return null;
+  const root = path.resolve(ctx.rootDir);
+  const abs = path.resolve(root, raw);
+  const rel = path.relative(root, abs).split(path.sep).join('/');
+  if (!rel || rel.startsWith('..') || path.isAbsolute(rel)) return null;
+  let isDir: boolean;
+  try {
+    isDir = fs.statSync(abs).isDirectory();
+  } catch {
+    return null;
+  }
+
+  let files: string[] = [];
+  let owners: string[] = [];
+  let scope: string | null = null;
+  try {
+    const listed = listProjectFiles(root).files;
+    const ownership = buildFileOwnership(root, ctx.aggregation.symbols, ctx.aggregation.purposeFiles, listed);
+    files = isDir ? listed.filter((f) => f.startsWith(`${rel}/`)) : [rel];
+    owners = [...new Set(files.flatMap((f) => ownership.ownersOf(f)))].sort();
+    scope = ownership.scopeOf(isDir ? `${rel}/.` : rel);
+  } catch {
+    // The path exists: say so even when the ledger could not be read.
+  }
+  // `scope:<dir>` names the folder of the nearest ancestor .purpose.
+  const scopeDir = scope ? scope.slice('scope:'.length) : null;
+  const purpose = scopeDir === null ? null : scopeDir === '.' ? '.purpose' : `${scopeDir}/.purpose`;
+  const paths = [isDir ? `${rel}/` : rel];
+  const order = [...(purpose ? [purpose] : []), ...paths];
+  return {
+    intent: 'find',
+    target: rel,
+    paths,
+    symbols: owners,
+    ...(purpose ? { purpose } : {}),
+    skip: [],
+    suggested_order: order,
+    explanation: owners.length > 0
+      ? `${paths[0]} is a ${isDir ? 'folder' : 'file'} of this project, owned by ${owners.join(', ')}${purpose ? ` (declared in ${purpose})` : ''}`
+      : `${paths[0]} is a ${isDir ? 'folder' : 'file'} of this project; no component names it${purpose ? ` (the nearest .purpose is ${purpose})` : ' and no .purpose covers it'}`,
   };
 }
 

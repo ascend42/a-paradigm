@@ -60,6 +60,7 @@ export function saveMigrationState(rootDir: string, state: MigrationState): void
     version: state.version,
     cliVersion: state.cliVersion,
     lastMigrated: state.lastMigrated,
+    ...(state.created ? { created: state.created } : {}),
     applied: state.applied,
   };
   if (state.templates && Object.keys(state.templates).length > 0) {
@@ -294,6 +295,7 @@ export async function migrateRoot(rootDir: string, options: RunOptions = {}): Pr
       version: existing?.version ?? '1.0',
       cliVersion: CLI_VERSION,
       lastMigrated: now,
+      ...(existing?.created ? { created: existing.created } : {}),
       applied: existing ? [...nextApplied.values()] : [...bootstrap, ...[...nextApplied.values()].filter((a) => !bootstrap.some((b) => b.id === a.id))],
       templates: nextTemplates,
       worklist: stored,

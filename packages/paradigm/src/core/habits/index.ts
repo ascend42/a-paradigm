@@ -53,4 +53,4 @@ export {
 } from './evaluator.js';
 
 // Session facts for the Stop path and `paradigm habits check`
-export { readSessionFacts, type SessionFacts } from './session-context.js';
+export { readSessionFacts, identifySession, type SessionFacts, type IdentifiedSession } from './session-context.js';

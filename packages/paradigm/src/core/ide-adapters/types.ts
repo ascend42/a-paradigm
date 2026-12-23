@@ -56,6 +56,15 @@ export interface ParadigmFiles {
     };
   }>;
   /**
+   * Whether the two optional paths the generated text names exist in the
+   * project: `portal.yaml` and `.paradigm/lore/`. A generated instruction file
+   * must not name a path the project does not have (doctor's stale-references
+   * reported both on a new project), so each line that names one has a
+   * wording without the path. Unset: both are taken as present (a caller that
+   * does not know the project). Changes once, when the file is first created.
+   */
+  present?: { portal: boolean; lore: boolean };
+  /**
    * The project's enforcement config (core/enforcement loadEnforcementConfig).
    * Unset is treated as the default level (`none`: every check off), so a
    * generated file never claims the stop hook blocks when it does not. Stable

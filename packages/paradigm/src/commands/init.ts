@@ -778,6 +778,19 @@ export async function initCommand(options: InitOptions) {
     }
   }
 
+  // A project created now is current: record it, so doctor and SessionStart do not
+  // call it "never migrated" (#migrate-created). `paradigm shift` settles the rest
+  // (it passes --quick and runs its own index, sync and hooks after this).
+  if (!options.dryRun) {
+    try {
+      const { recordCreatedProject, settleCreatedProject } = await import('./migrate/created.js');
+      const made = await recordCreatedProject(cwd);
+      if (made.recorded && !options.quick) await settleCreatedProject(cwd);
+    } catch (error) {
+      log.operation('init').debug('Could not record the migrate state of the new project', { error: (error as Error).message });
+    }
+  }
+
   // Display summary
   displaySummary(targetIDE, detection);
 

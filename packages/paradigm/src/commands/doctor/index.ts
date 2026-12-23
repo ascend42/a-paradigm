@@ -967,6 +967,7 @@ export async function doctorCommand(options: DoctorOptions = {}): Promise<boolea
         ...(stale.teamGateOutdated ? ['.claude/hooks/paradigm-team-gate.sh predates 8.5 (no ledger slice; its reminder never reaches the model)'] : []),
         ...(stale.teamGateMatcherOutdated ? ['the team gate matcher misses MultiEdit and NotebookEdit'] : []),
         ...(stale.bashChannelMissing ? ['no hook covers source files written through Bash (the PostToolUse Bash entry or its baseline script is missing), so those get no ledger slice'] : []),
+        ...(stale.readChannelMissing ? ['the team gate has no Read or Agent entry (9.0), so a brief arrives only at or after the first write, never with the first read'] : []),
       ];
       if (stale.teamGateForeign) {
         results.push({

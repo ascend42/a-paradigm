@@ -4,7 +4,8 @@
  * Three questions, each answered with a concrete remedy line:
  *  1. How do the hooks actually perform here? Per-hook p50/p95/max wall time,
  *     timeouts (kills) and over-budget runs, read from the #hook-monitor ring
- *     (.paradigm/events/hook-timings.jsonl). A start record with no end, older
+ *     (hook-timings.jsonl in the machine home, see hookRingDir; the legacy
+ *     .paradigm/events copy is read only when no new ring exists). A start record with no end, older
  *     than its timeout + 5 s, is a hook the host killed.
  *  2. What about this repo makes hooks slow? Nested git repos/worktrees under
  *     the root, the .purpose count, the aspect-anchor line count, and a huge
@@ -55,7 +56,7 @@ const GRACE_MS = 5000;
  * rest. Keep in sync with HOOK_ALLOW in scripts/claude-code-session-start.sh.
  */
 export const HOOK_NAMES: readonly string[] = Object.freeze([
-  'SessionStart', 'Stop', 'PreToolUse-Bash', 'PreToolUse-Glob', 'PreToolUse-Write', 'UserPromptSubmit', 'PostToolUse-Write', 'PostToolUse-Skill', 'PostToolUse-Agent', 'PostToolUse-Bash', 'SubagentStop', 'PreToolUse-Handback',
+  'SessionStart', 'Stop', 'PreToolUse-Bash', 'PreToolUse-Glob', 'PreToolUse-Write', 'UserPromptSubmit', 'PostToolUse-Write', 'PostToolUse-Skill', 'PostToolUse-Agent', 'PostToolUse-Bash', 'SubagentStop', 'PreToolUse-Handback', 'PreToolUse-Agent',
 ]);
 const num = (v: unknown): number | undefined => (typeof v === 'number' && Number.isFinite(v) ? v : undefined);
 
@@ -135,9 +136,23 @@ export function summarizeHookRing(rows: RingRow[], nowMs: number): HookStats[] {
 
 const secs = (ms: number): string => `${(ms / 1000).toFixed(ms < 10000 ? 2 : 1)}s`;
 
-export function hookTimingChecks(stats: HookStats[]): HookHealthCheck[] {
+/** A path for a person to read: the home folder as `~`, forward slashes. */
+function shownPath(file: string, homeDir?: string): string {
+  const slashes = (p: string) => p.split(path.sep).join('/');
+  const f = slashes(file);
+  const h = homeDir ? slashes(homeDir).replace(/\/+$/, '') : '';
+  return h && (f === h || f.startsWith(`${h}/`)) ? `~${f.slice(h.length)}` : f;
+}
+
+/**
+ * `ringFile` is the file the records were read from (hookRingDir): since
+ * scoped learning S2 that is the machine home, not `.paradigm/events/`, which
+ * this row went on naming.
+ */
+export function hookTimingChecks(stats: HookStats[], ringFile?: string, homeDir?: string): HookHealthCheck[] {
   if (stats.length === 0) {
-    return [{ name: 'Hook timings', status: 'info', message: 'No hook timing records yet (.paradigm/events/hook-timings.jsonl)', fix: 'Records appear after the 7.15.2+ plugin hooks run; update the plugin if they never do: `claude plugin update paradigm@a-paradigm`' }];
+    const where = ringFile ? shownPath(ringFile, homeDir) : 'hook-timings.jsonl in the machine home';
+    return [{ name: 'Hook timings', status: 'info', message: `No hook timing records yet (${where})`, fix: 'Records appear after the 7.15.2+ plugin hooks run; update the plugin if they never do: `claude plugin update paradigm@a-paradigm`' }];
   }
   return stats.map((s) => {
     const msg = `p50 ${secs(s.p50)}, p95 ${secs(s.p95)}, max ${secs(s.max)} over ${s.runs} run(s)` +
@@ -421,7 +436,7 @@ export function hookHealthChecks(opts: { rootDir: string; homeDir: string; nowMs
   const events = hookRingDir(opts.rootDir);
   const nowMs = opts.nowMs ?? Date.now();
   return [
-    ...hookTimingChecks(summarizeHookRing(readHookRing(path.join(events, 'hook-timings.jsonl')), nowMs)),
+    ...hookTimingChecks(summarizeHookRing(readHookRing(path.join(events, 'hook-timings.jsonl')), nowMs), path.join(events, 'hook-timings.jsonl'), opts.homeDir),
     ...stopSectionChecks(readStopTiming(path.join(events, 'stop-timing.jsonl'))),
     ...repoTraitChecks(repoTraits(opts.rootDir, 4, opts.projectFiles)),
     ...pluginCacheChecks(opts.rootDir, opts.homeDir),

@@ -2,8 +2,10 @@
  * Session facts for the habit evaluator (#habits-session-context).
  *
  * The Stop path (`paradigm compliance-check --trigger on-stop`) and `paradigm
- * habits check` run in a fresh CLI process: they hold no session. This reads
- * what the session left on disk and says, per fact, whether it is known:
+ * habits check` run in a fresh CLI process: they hold no session. The Stop
+ * hook names it (PARADIGM_SESSION_ID); `habits check` finds it with
+ * identifySession. This reads what the session left on disk and says, per
+ * fact, whether it is known:
  *
  *   - files:  uncommitted tracked changes plus untracked files. With a session
  *             (PARADIGM_SESSION_ID, set by the Stop hook) only those in the
@@ -101,6 +103,64 @@ function loreWrittenSince(rootDir: string, sinceMs: number): boolean {
     if (inner.some((f) => /\.(?:yaml|lore)$/.test(f) && written(path.join(full, f)))) return true;
   }
   return false;
+}
+
+/** A session whose files changed this recently counts as active (`identifySession`). */
+const ACTIVE_WINDOW_MS = 2 * 60 * 60 * 1000;
+
+export interface IdentifiedSession {
+  /** The session id, when one could be named. */
+  id?: string;
+  /** `given`: passed by the caller; `env`: $PARADIGM_SESSION_ID (the Stop hook sets it); `only-active`: the one session with activity here in the last two hours. */
+  source: 'given' | 'env' | 'only-active' | 'none';
+  /** Why no session could be named. One sentence, for the caller to print once. */
+  reason?: string;
+}
+
+const cleanSessionId = (v: string | undefined): string | undefined => (v ?? '').replace(/[^A-Za-z0-9_-]/g, '').slice(0, 80) || undefined;
+
+/**
+ * Name the session a command run from a shell belongs to. A CLI process is
+ * not told its session: the Stop hook exports PARADIGM_SESSION_ID, and
+ * `paradigm habits check` run by hand or by an agent's Bash call has nothing.
+ * Then the session is the ONE with files in .paradigm/.sessions touched in the
+ * last two hours (its start marker, its Write/Edit ledger, or any file the
+ * hooks keep for it). None, or more than one, is not guessed at.
+ */
+export function identifySession(rootDir: string, given?: string, now: number = Date.now()): IdentifiedSession {
+  const explicit = cleanSessionId(given);
+  if (explicit) return { id: explicit, source: 'given' };
+  const env = cleanSessionId(process.env.PARADIGM_SESSION_ID);
+  if (env) return { id: env, source: 'env' };
+
+  const dir = path.join(rootDir, '.paradigm', '.sessions');
+  const known = new Set<string>();
+  const last = new Map<string, number>();
+  let names: string[] = [];
+  try {
+    names = fs.readdirSync(dir);
+  } catch {
+    return { source: 'none', reason: 'no session has run in this project (there is no .paradigm/.sessions)' };
+  }
+  // A session is known by its start marker or its ledger; its other files (<id>.<anything>) only date it.
+  for (const name of names) {
+    const m = /^([A-Za-z0-9_-]{6,80})\.(?:started|touched)$/.exec(name);
+    if (m && m[1] !== 'nosid') known.add(m[1]);
+  }
+  for (const name of names) {
+    const id = name.split('.')[0];
+    if (!known.has(id)) continue;
+    try {
+      const at = fs.statSync(path.join(dir, name)).mtimeMs;
+      if (at > (last.get(id) ?? 0)) last.set(id, at);
+    } catch {
+      // removed while reading
+    }
+  }
+  const active = [...last.entries()].filter(([, at]) => now - at <= ACTIVE_WINDOW_MS).map(([id]) => id);
+  if (active.length === 1) return { id: active[0], source: 'only-active' };
+  if (active.length === 0) return { source: 'none', reason: 'no session was active in this project in the last two hours' };
+  return { source: 'none', reason: `${active.length} sessions were active in this project in the last two hours, and nothing says which one this is` };
 }
 
 /**
