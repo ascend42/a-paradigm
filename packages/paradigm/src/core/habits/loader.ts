@@ -2,7 +2,7 @@
  * Habit Loader - Loads habit definitions from YAML + seeds
  *
  * Merge order (later wins):
- * 1. Built-in seed habits (seed-habits.json)
+ * 1. Built-in seed habits (paradigm-mcp utils/seed-habits.json, the one seed list)
  * 2. Global habits (~/.paradigm/habits.yaml)
  * 3. Project habits (.paradigm/habits.yaml)
  *
@@ -19,9 +19,8 @@ import type {
   HabitTrigger,
 } from './types.js';
 
-// Import seed habits
-import seedHabitsData from './seed-habits.json' with { type: 'json' };
-const SEED_HABITS: HabitDefinition[] = seedHabitsData as HabitDefinition[];
+// The one seed list lives with the evaluator in paradigm-mcp; the CLI has no copy.
+import { SEED_HABITS } from '../../../../paradigm-mcp/src/utils/habits-loader.js';
 
 /** Default TTL for habits cache (30 seconds) */
 const DEFAULT_HABITS_CACHE_TTL_MS = 30 * 1000;
@@ -79,9 +78,9 @@ export function loadHabits(rootDir: string): HabitDefinition[] {
 function loadHabitsFresh(rootDir: string): HabitDefinition[] {
   const habitsById = new Map<string, HabitDefinition>();
 
-  // 1. Seed habits (embedded JSON)
+  // 1. Seed habits (the shared list)
   for (const seed of SEED_HABITS) {
-    habitsById.set(seed.id, { ...seed });
+    habitsById.set(seed.id, { ...seed } as HabitDefinition);
   }
 
   const home = process.env.HOME || process.env.USERPROFILE || '~';

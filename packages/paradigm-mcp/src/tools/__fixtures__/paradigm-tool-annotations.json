@@ -226,11 +226,6 @@
         "readOnlyHint": false,
         "destructiveHint": false
       },
-      "expertise": {
-        "readOnlyHint": true,
-        "destructiveHint": false,
-        "openWorldHint": false
-      },
       "get": {
         "readOnlyHint": true,
         "destructiveHint": false,
@@ -358,10 +353,6 @@
         "readOnlyHint": false,
         "destructiveHint": false
       },
-      "promote": {
-        "readOnlyHint": false,
-        "destructiveHint": false
-      },
       "search": {
         "readOnlyHint": true,
         "destructiveHint": false,
@@ -410,35 +401,10 @@
       }
     },
     "paradigm_ambient": {
-      "engage": {
-        "readOnlyHint": false,
-        "destructiveHint": false
-      },
       "events": {
         "readOnlyHint": true,
         "destructiveHint": false,
         "openWorldHint": false
-      },
-      "health": {
-        "readOnlyHint": true,
-        "destructiveHint": false,
-        "openWorldHint": false
-      },
-      "learn": {
-        "readOnlyHint": false,
-        "destructiveHint": false
-      },
-      "learn_postflight": {
-        "readOnlyHint": false,
-        "destructiveHint": false
-      },
-      "nominations": {
-        "readOnlyHint": false,
-        "destructiveHint": false
-      },
-      "promote": {
-        "readOnlyHint": false,
-        "destructiveHint": false
       },
       "compose": {
         "readOnlyHint": true,
@@ -531,32 +497,6 @@
         "destructiveHint": false
       }
     },
-    "paradigm_assessment": {
-      "arc_close": {
-        "readOnlyHint": false,
-        "destructiveHint": false
-      },
-      "arc_create": {
-        "readOnlyHint": false,
-        "destructiveHint": false
-      },
-      "get": {
-        "readOnlyHint": true,
-        "destructiveHint": false
-      },
-      "list": {
-        "readOnlyHint": true,
-        "destructiveHint": false
-      },
-      "record": {
-        "readOnlyHint": false,
-        "destructiveHint": false
-      },
-      "search": {
-        "readOnlyHint": true,
-        "destructiveHint": false
-      }
-    },
     "paradigm_pipeline": {
       "abort": {
         "readOnlyHint": false,
@@ -587,7 +527,19 @@
         "destructiveHint": false
       }
     },
-    "paradigm_graduation": {},
+    "paradigm_migrate": {
+      "apply": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": true
+      },
+      "status": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      }
+    },
     "paradigm_loop": {
       "create": {
         "readOnlyHint": false,

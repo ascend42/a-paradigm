@@ -1,0 +1,31 @@
+context: 'When the task is: Add a portal gate'
+snippet: >-
+  Add an authorization gate (^symbol) to portal.yaml with description, check expression, and prizes
+
+
+  Steps:
+
+  1. modify portal.yaml: Add gate with required fields: {name}: description: "What this gate checks" type:
+  role|ownership|network|custom location: "where the check happens" check: "expression (e.g., req.user.role ===
+  'admin')" prizes: []
+
+  2. modify portal.yaml: Add the gate to relevant routes: 'METHOD /path': [^existing-gate, ^{name}]
+
+  3. verify: Run: paradigm portal check — verify gate is declared and referenced. Implement the actual check in
+  middleware/code.
+provenance:
+  source: protocol
+  createdBy: paradigm-migrate
+concepts:
+  - protocol-add-portal-gate
+tags:
+  - from-protocol
+trigger:
+  - file: portal.yaml
+id: nb-security-protocol-add-portal-gate
+scope: platform-specific
+home: repo
+publishable: true
+created: '2026-12-23T19:51:17.373Z'
+updated: '2026-12-23T19:51:17.373Z'
+trigger_derived: true

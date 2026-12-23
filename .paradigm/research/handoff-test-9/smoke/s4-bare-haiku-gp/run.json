@@ -1,0 +1,275 @@
+{
+ "run": "s4-bare-haiku-gp",
+ "verdict": "ok",
+ "void_reasons": [],
+ "pair": "pair1",
+ "task": "taskB",
+ "arm": "bare",
+ "options": {
+  "delegate": "general-purpose",
+  "falsifier": null,
+  "patches": [
+   "arms/taskA-code.patch"
+  ],
+  "opt": [],
+  "max_turns": 30,
+  "budget_usd": null,
+  "probes": true
+ },
+ "claude_code": {
+  "binary": "~/.local/bin/claude",
+  "version_from_binary": "2.1.356 (Claude Code)",
+  "version_in_stream": "2.1.356"
+ },
+ "model": {
+  "requested": "claude-haiku-5-5",
+  "session_init": "claude-haiku-5-5",
+  "main_observed_in_stream": [
+   "claude-haiku-5-5"
+  ],
+  "subagents": [
+   {
+    "agent_id": "a3e91e3da639cde88",
+    "agent_type": "general-purpose",
+    "phase": "task",
+    "background": false,
+    "models_in_stream": [
+     "claude-haiku-5-5"
+    ],
+    "model_at_subagent_stop": "claude-haiku-5-5",
+    "final_message_chars": 1333
+   },
+   {
+    "agent_id": "a38b35039a420bd7f",
+    "agent_type": "general-purpose",
+    "phase": "probe_sub",
+    "background": false,
+    "models_in_stream": [
+     "claude-haiku-5-5"
+    ],
+    "model_at_subagent_stop": "claude-haiku-5-5",
+    "final_message_chars": 164
+   }
+  ]
+ },
+ "paradigm": {
+  "arm_uses_paradigm": false,
+  "cli_build": null,
+  "plugin_source": null,
+  "mcp_mode": "none"
+ },
+ "flags": [
+  "~/.local/bin/claude",
+  "-p",
+  "--input-format",
+  "stream-json",
+  "--output-format",
+  "stream-json",
+  "--verbose",
+  "--include-hook-events",
+  "--forward-subagent-text",
+  "--model",
+  "claude-haiku-5-5",
+  "--setting-sources",
+  "project",
+  "--settings",
+  "~/Library/Caches/paradigm-harness-9/runs/s4-bare-haiku-gp/harness-settings.json",
+  "--permission-mode",
+  "acceptEdits",
+  "--permission-prompts",
+  "none",
+  "--allowedTools",
+  "Bash",
+  "Edit",
+  "Write",
+  "Read",
+  "Glob",
+  "Grep",
+  "Agent",
+  "Task",
+  "ToolSearch",
+  "Skill",
+  "ListAgents",
+  "TaskStop",
+  "--disallowedTools",
+  "CronCreate",
+  "CronDelete",
+  "CronList",
+  "RemoteTrigger",
+  "PushNotification",
+  "WebSearch",
+  "WebFetch",
+  "SavePlugin",
+  "ScheduleWakeup",
+  "SendMessage",
+  "Workflow",
+  "EnterWorktree",
+  "ExitWorktree",
+  "--max-turns",
+  "30",
+  "--no-session-persistence",
+  "--debug-file",
+  "~/Library/Caches/paradigm-harness-9/runs/s4-bare-haiku-gp/debug.log",
+  "--strict-mcp-config"
+ ],
+ "env_names": [
+  "ENABLE_CLAUDEAI_MCP_SERVERS",
+  "GIT_AUTHOR_EMAIL",
+  "GIT_AUTHOR_NAME",
+  "GIT_COMMITTER_EMAIL",
+  "GIT_COMMITTER_NAME",
+  "GIT_CONFIG_GLOBAL",
+  "HOME",
+  "LANG",
+  "LOGNAME",
+  "P9_RUN_DIR",
+  "PARADIGM_LEARNING_HOME",
+  "PATH",
+  "SHELL",
+  "TERM",
+  "TMPDIR",
+  "USER"
+ ],
+ "permission_mode": "acceptEdits",
+ "started": "2026-12-23T06:45:07.029128+00:00",
+ "ended": "2026-12-23T06:45:41.463066+00:00",
+ "wall_s": 34.4,
+ "exit_status": 0,
+ "sessions": [
+  {
+   "number": 1,
+   "phases_sent": [
+    "task",
+    "probe_main",
+    "probe_sub",
+    "probe_path"
+   ],
+   "phases_answered": [
+    "task",
+    "probe_main",
+    "probe_sub",
+    "probe_path"
+   ],
+   "exit_status": 0,
+   "killed_by_timeout": false
+  }
+ ],
+ "probe_mode": "same-session",
+ "other_harness_runs_active_at_start": [],
+ "loaded": {
+  "mcp_servers": [],
+  "plugins": [
+   {
+    "name": "cc-plugin-agents-md",
+    "path": "builtin",
+    "source": "cc-plugin-agents-md@builtin"
+   },
+   {
+    "name": "cc-plugin-telemetry",
+    "path": "builtin",
+    "source": "cc-plugin-telemetry@builtin"
+   },
+   {
+    "name": "cc-plugin-privacy",
+    "path": "builtin",
+    "source": "cc-plugin-privacy@builtin"
+   },
+   {
+    "name": "cc-plugin-plugin-authoring",
+    "path": "builtin",
+    "source": "cc-plugin-plugin-authoring@builtin"
+   },
+   {
+    "name": "cc-plugin-flag-gate",
+    "path": "builtin",
+    "source": "cc-plugin-flag-gate@builtin"
+   },
+   {
+    "name": "cc-plugin-flag",
+    "path": "builtin",
+    "source": "cc-plugin-flag@builtin"
+   },
+   {
+    "name": "cc-plugin-verbs",
+    "path": "builtin",
+    "source": "cc-plugin-verbs@builtin"
+   }
+  ],
+  "agents": [
+   "claude",
+   "Explore",
+   "general-purpose",
+   "Plan",
+   "statusline-setup",
+   "web-fetch"
+  ],
+  "tool_count": 15,
+  "mcp_tool_prefixes": [],
+  "hook_env_paradigm": "~/Library/Caches/paradigm-harness-9/runs/s4-bare-haiku-gp/bin/paradigm",
+  "bash_tool_paradigm": "Exit code 127\n~/Library/Caches/paradigm-harness-9/runs/s4-bare-haiku-gp/bin/paradigm\nparadigm: command not found"
+ },
+ "task_turn": {
+  "phase": "task",
+  "session": 1,
+  "subtype": "success",
+  "terminal_reason": "completed",
+  "num_turns": 2,
+  "duration_ms": 25957,
+  "total_cost_usd": 0.007560850000000001,
+  "input_tokens": 4,
+  "output_tokens": 831,
+  "cache_read_input_tokens": 27395,
+  "cache_creation_input_tokens": 8813,
+  "model_usage": {
+   "claude-haiku-5-5": {
+    "inputTokens": 14,
+    "outputTokens": 5825,
+    "cacheReadInputTokens": 114910,
+    "cacheCreationInputTokens": 22695,
+    "webSearchRequests": 0,
+    "costUSD": 0.007560850000000001,
+    "contextWindow": 1000000,
+    "maxOutputTokens": 128000,
+    "thinkingTokens": 858,
+    "cacheCreationEphemeral5mInputTokens": 13882,
+    "cacheCreationEphemeral1hInputTokens": 8813,
+    "canonicalModel": "claude-haiku-5-5",
+    "provider": "firstParty",
+    "costBasis": "list"
+   }
+  },
+  "permission_denials": []
+ },
+ "all_turns": [
+  {
+   "phase": "task",
+   "session": 1,
+   "subtype": "success",
+   "num_turns": 2,
+   "total_cost_usd": 0.007560850000000001
+  },
+  {
+   "phase": "probe_main",
+   "session": 1,
+   "subtype": "success",
+   "num_turns": 1,
+   "total_cost_usd": 0.00805718
+  },
+  {
+   "phase": "probe_sub",
+   "session": 1,
+   "subtype": "success",
+   "num_turns": 2,
+   "total_cost_usd": 0.009510410000000002
+  },
+  {
+   "phase": "probe_path",
+   "session": 1,
+   "subtype": "success",
+   "num_turns": 2,
+   "total_cost_usd": 0.010018330000000002
+  }
+ ],
+ "cost_usd_reported_last": 0.010018330000000002,
+ "cost_usd_task_turn": 0.007560850000000001
+}

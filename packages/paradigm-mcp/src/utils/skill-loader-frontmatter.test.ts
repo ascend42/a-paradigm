@@ -1,3 +1,4 @@
+// @keeps guards the frontmatter wrapper's return shape and error strings, which callers match on
 /**
  * #skill-loader splitFrontmatter — now a strict wrapper over premise-core's
  * shared #frontmatter-parser (D8, 7.12.0). Signature + error strings are a contract.

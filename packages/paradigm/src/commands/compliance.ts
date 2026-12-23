@@ -11,7 +11,6 @@
 
 import * as fs from 'fs';
 import * as path from 'path';
-import { execSync } from 'child_process';
 import chalk from 'chalk';
 import * as yaml from 'js-yaml';
 import { out, header, kv } from '../utils/cli-output.js';
@@ -20,8 +19,11 @@ import {
   loadHabits,
   evaluateHabits,
   buildEvaluationContext,
+  blockingEvaluations,
+  readSessionFacts,
   type HabitTrigger,
 } from '../core/habits/index.js';
+import { atomicWrite, safeRemoveFile } from '../../../paradigm-mcp/src/utils/safe-write.js';
 
 // ════════════════════════════════════════════════════════════════════
 // Types
@@ -34,9 +36,12 @@ interface HabitsResult {
     followed: number;
     skipped: number;
     partial: number;
+    unknown: number;
     blockingViolations: number;
     blocksCompletion: boolean;
   };
+  /** How the habit context was scoped, and each fact that could not be read. */
+  session: { id: string | null; filesScope: 'session' | 'tree'; notKnown: string[] };
   habits: Array<{
     id: string;
     name: string;
@@ -92,16 +97,6 @@ interface PortalResult {
   suggestions?: Array<{ gate: string; didYouMean: string; distance: number }>;
 }
 
-interface PostflightResult {
-  sessionEntries: number;
-  agentsProcessed: string[];
-  journalsWritten: number;
-  journalsByAgent: Record<string, number>;
-  promoted: number;
-  promotedByAgent: Record<string, number>;
-  dryRun: boolean;
-}
-
 interface Violation {
   message: string;
   source: 'habits' | 'drift' | 'portal';
@@ -115,7 +110,6 @@ interface ComplianceCheckResult {
   portal: PortalResult | null;
   violations: string[];
   structuredViolations: Violation[];
-  postflight?: PostflightResult | null;
   /** Present only with --timings. */
   timings?: ComplianceTimings;
 }
@@ -197,31 +191,11 @@ async function runHabitsCheck(
   try {
     const habits = timer.timeSync('habits.load', () => loadHabits(rootDir));
 
-    // Get modified files from git
-    let filesModified: string[] = [];
-    try {
-      const output = timer.timeSync('habits.git-diff', () => execSync('git diff --name-only HEAD', {
-        cwd: rootDir,
-        encoding: 'utf8',
-        timeout: 5000,
-      }));
-      filesModified = output.trim().split('\n').filter(Boolean);
-    } catch {
-      // Git not available
-    }
-
-    // Check git clean status
-    let gitClean: boolean | undefined;
-    try {
-      const status = timer.timeSync('habits.git-status', () => execSync('git status --porcelain', {
-        cwd: rootDir,
-        encoding: 'utf8',
-        timeout: 5000,
-      }));
-      gitClean = status.trim() === '';
-    } catch {
-      // Git not available
-    }
+    // What the session left on disk (ledger, breadcrumbs, lore entries): the
+    // Stop hook exports PARADIGM_SESSION_ID. A fact that cannot be read stays
+    // undefined and the habits that need it answer `unknown`.
+    const facts = timer.timeSync('habits.session-facts', () => readSessionFacts(rootDir));
+    const filesModified = facts.filesModified;
 
     // Check portal.yaml for routes
     const portalPath = path.join(rootDir, 'portal.yaml');
@@ -236,14 +210,17 @@ async function runHabitsCheck(
       }
     }
 
+    // Not fed on this path, so not passed: symbolsTouched (deriving it needs
+    // the index, too slow for the Stop budget), taskAddsRoutes (no task here),
+    // commitMessage, hasFlowCoverage, aspectAnchorsValid.
     const evalContext = buildEvaluationContext({
-      toolsCalled: [],
+      toolsCalled: facts.toolsCalled,
+      toolsCalledComplete: facts.toolsCalledComplete,
       filesModified,
-      symbolsTouched: [],
-      loreRecorded: false,
+      loreRecorded: facts.loreRecorded,
       hasPortalRoutes,
-      taskAddsRoutes: false,
-      gitClean,
+      gitClean: facts.gitClean,
+      lineChanged: facts.lineChanged,
     });
 
     const evaluation = timer.timeSync('habits.evaluate', () => evaluateHabits(habits, trigger, evalContext));
@@ -255,10 +232,14 @@ async function runHabitsCheck(
       try {
         const sentinelDir = path.join(rootDir, '.paradigm', 'sentinel');
         if (fs.existsSync(sentinelDir)) {
-          const { SentinelStorage } = await import('@a-company/sentinel');
-          const storage = new SentinelStorage(sentinelDir);
+          // The database FILE, opened before use (until 9.0 the folder was passed and nothing was ever
+          // recorded here); refused when the folder or the file is a symbolic link (#safe-write).
+          const { openProjectSentinel } = await import('../../../paradigm-mcp/src/utils/practice-store.js');
+          const storage = openProjectSentinel(rootDir);
+          await storage.ensureReady();
 
           for (const e of evaluation.evaluations) {
+            if (e.result === 'unknown') continue; // not an observation of practice
             storage.recordPracticeEvent({
               habitId: e.habit.id,
               habitCategory: e.habit.category,
@@ -272,8 +253,11 @@ async function runHabitsCheck(
             recordedCount++;
           }
         }
-      } catch {
-        // Recording is best-effort
+      } catch (err) {
+        // Recording is best-effort; a refused path is said in one line on stderr (stdout is the hook's JSON).
+        const why = err instanceof Error ? err.message : '';
+        if (why.startsWith('sentinel.db was not opened')) process.stderr.write(`paradigm: ${why}; practice events were not recorded\n`);
+        recordedCount = 0;
       }
     }
     timer.record('habits.sentinel-record', performance.now() - recordStart);
@@ -282,13 +266,30 @@ async function runHabitsCheck(
     const markerPath = path.join(rootDir, '.paradigm', '.habits-blocking');
     try {
       if (trigger === 'on-stop' && evaluation.blocksCompletion) {
-        const blocking = evaluation.evaluations
-          .filter((e) => e.result === 'skipped' && e.habit.severity === 'block')
+        const blocking = blockingEvaluations(evaluation.evaluations)
           .map((e) => `${e.habit.name}: ${e.reason}`);
-        fs.writeFileSync(markerPath, blocking.join('\n'), 'utf8');
+        // Run by the Stop hook in whatever folder was opened: never written or removed through a symbolic link (#safe-write).
+        atomicWrite(rootDir, '.paradigm/.habits-blocking', blocking.join('\n'));
       } else if (trigger === 'on-stop') {
-        if (fs.existsSync(markerPath)) fs.unlinkSync(markerPath);
+        if (fs.existsSync(markerPath)) safeRemoveFile(rootDir, '.paradigm/.habits-blocking');
       }
+    } catch {
+      // Marker file is best-effort
+    }
+
+    // Write/clear .habits-warned: the `warn` habits this Stop found missed.
+    // Until 9.0 a warn result went only into the JSON and the practice events,
+    // which no hook reads, so `warn` reached nobody. The Stop hook now prints
+    // these lines in its advisory (paradigm-common.sh, after Check 8).
+    const warnedPath = path.join(rootDir, '.paradigm', '.habits-warned');
+    try {
+      const warned = trigger === 'on-stop'
+        ? evaluation.evaluations
+          .filter((e) => e.habit.severity === 'warn' && (e.result === 'skipped' || e.result === 'partial'))
+          .map((e) => `${e.habit.name}: ${e.reason}`.replace(/\s+/g, ' ').slice(0, 240))
+        : [];
+      if (warned.length > 0) atomicWrite(rootDir, '.paradigm/.habits-warned', warned.join('\n'));
+      else if (trigger === 'on-stop' && fs.existsSync(warnedPath)) safeRemoveFile(rootDir, '.paradigm/.habits-warned');
     } catch {
       // Marker file is best-effort
     }
@@ -300,9 +301,11 @@ async function runHabitsCheck(
         followed: evaluation.summary.followed,
         skipped: evaluation.summary.skipped,
         partial: evaluation.summary.partial,
+        unknown: evaluation.summary.unknown,
         blockingViolations: evaluation.summary.blockingViolations,
         blocksCompletion: evaluation.blocksCompletion,
       },
+      session: { id: facts.sessionId ?? null, filesScope: facts.filesScope, notKnown: facts.notKnown },
       habits: evaluation.evaluations.map((e) => ({
         id: e.habit.id,
         name: e.habit.name,
@@ -398,20 +401,6 @@ async function runPortalCheck(rootDir: string, timer: SectionTimer): Promise<Por
 }
 
 // ════════════════════════════════════════════════════════════════════
-// Postflight learning pass (inline — no subprocess)
-// ════════════════════════════════════════════════════════════════════
-
-async function runPostflightLearn(rootDir: string): Promise<PostflightResult | null> {
-  try {
-    const { runPostflightLearning } = await import('../../../paradigm-mcp/src/tools/ambient.js');
-    const result = await runPostflightLearning(rootDir);
-    return result as PostflightResult;
-  } catch {
-    return null;
-  }
-}
-
-// ════════════════════════════════════════════════════════════════════
 // Combined compliance check command
 // ════════════════════════════════════════════════════════════════════
 
@@ -419,7 +408,6 @@ export async function complianceCheckCommand(options: {
   json?: boolean;
   autoHeal?: boolean;
   trigger?: string;
-  learn?: boolean;
   timings?: boolean;
 }): Promise<void> {
   // performance.now() counts from process start, so this is the start-up cost
@@ -504,12 +492,6 @@ export async function complianceCheckCommand(options: {
     }
   }
 
-  // Run postflight learning pass (non-blocking, after compliance checks)
-  let postflightResult: PostflightResult | null = null;
-  if (options.learn) {
-    postflightResult = await timer.time('learn', () => runPostflightLearn(rootDir));
-  }
-
   const timings: ComplianceTimings | undefined = options.timings
     ? {
         startupMs: Math.round(startupMs * 10) / 10,
@@ -525,7 +507,6 @@ export async function complianceCheckCommand(options: {
     portal: portalResult,
     violations,
     structuredViolations,
-    postflight: options.learn ? postflightResult : undefined,
     // Only with --timings: the default JSON the Stop hooks parse is unchanged
     ...(timings ? { timings } : {}),
   };
@@ -572,22 +553,6 @@ export async function complianceCheckCommand(options: {
       console.log(`    Status: ${statusColor(portalResult.status)}`);
       if (portalResult.usedButUndeclaredCount > 0) {
         console.log(chalk.red(`    ${portalResult.usedButUndeclaredCount} undeclared gate(s)`));
-      }
-      console.log();
-    }
-
-    if (postflightResult) {
-      console.log(chalk.white('  Postflight Learning:'));
-      if (postflightResult.journalsWritten > 0) {
-        console.log(chalk.green(`    Journals written: ${postflightResult.journalsWritten}`));
-        for (const [agent, count] of Object.entries(postflightResult.journalsByAgent)) {
-          if (count > 0) console.log(chalk.gray(`      ${agent}: ${count} entries`));
-        }
-      } else {
-        console.log(chalk.gray('    No verdicts to learn from'));
-      }
-      if (postflightResult.promoted > 0) {
-        console.log(chalk.green(`    Promoted to notebooks: ${postflightResult.promoted}`));
       }
       console.log();
     }

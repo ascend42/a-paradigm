@@ -1,3 +1,4 @@
+// @keeps guards that forged ring or cache records cannot put text into the next session, and that the ring stays capped
 /**
  * #hook-monitor / #hook-health-warning / #doctor-hook-health (7.15.2).
  * - a hook killed by the host (SIGTERM, or SIGKILL leaving a start with no end)
@@ -10,8 +11,8 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import { spawn, spawnSync } from 'child_process';
-import { learnPathStubLines } from '../src/test-shell-utils.js';
-import { pathFor } from '../../paradigm-mcp/src/utils/learning-stores.js';
+import { SHELL_TEST_TIMEOUT, learnPathStubLines, childHome } from '../src/test-shell-utils.js';
+import { machineHomeByPath, pathFor } from '../../paradigm-mcp/src/utils/learning-stores.js';
 import { hookHealthChecks, summarizeHookRing, readHookRing, readStopTiming, stopSectionChecks, staleSessionHookChecks } from '../src/commands/doctor/hook-health.js';
 
 const SCRIPTS = path.resolve(__dirname, '..', '..', '..', 'plugins', 'paradigm', 'scripts');
@@ -42,7 +43,7 @@ afterEach(() => {
   fs.rmSync(bin, { recursive: true, force: true });
 });
 
-const env = (extra: Record<string, string> = {}): NodeJS.ProcessEnv => ({ PATH: `${bin}:/usr/bin:/bin`, HOME: root, CLAUDE_PROJECT_DIR: root, PM_CC_STARTED: path.join(bin, 'cc-started'), ...extra });
+const env = (extra: Record<string, string> = {}): NodeJS.ProcessEnv => ({ PATH: `${bin}:/usr/bin:/bin`, HOME: childHome(root), PARADIGM_LEARNING_HOME: process.env.PARADIGM_LEARNING_HOME as string, CLAUDE_PROJECT_DIR: root, PM_CC_STARTED: path.join(bin, 'cc-started'), ...extra });
 
 function runHook(script: string, input: object, extra: Record<string, string> = {}): { code: number | null; stdout: string } {
   const r = spawnSync('/bin/sh', [path.join(SCRIPTS, script)], { cwd: root, env: env(extra), input: JSON.stringify(input), encoding: 'utf8', timeout: 20_000 });
@@ -72,6 +73,7 @@ function killStopHook(signal: NodeJS.Signals): Promise<void> {
 const lines = (): Array<Record<string, unknown>> => fs.readFileSync(ring, 'utf8').trim().split('\n').map((l) => JSON.parse(l));
 
 describe('hook self-monitoring', () => {
+  // @covers #hook-monitor:round-trip seen record
   it('records start + end with wall ms and outcome, and keeps the hook exit code', () => {
     const r = runHook('paradigm-precommit.sh', { tool_input: { command: 'ls' } });
     expect(r.code).toBe(0);
@@ -88,7 +90,9 @@ describe('hook self-monitoring', () => {
     expect(fs.existsSync(ring)).toBe(false);
   });
 
-  it('SIGTERM (a host timeout) is recorded as killed and surfaced once per session at SessionStart', async () => {
+  // @covers #hook-health-warning:round-trip seen output
+  // @covers #hook-monitor:killed-hook-told-next-session
+  it('SIGTERM (a host timeout) is recorded as killed and surfaced once per session at SessionStart', { timeout: SHELL_TEST_TIMEOUT }, async () => {
     await killStopHook('SIGTERM');
     const end = lines().find((l) => l.ev === 'end');
     expect(end).toMatchObject({ hook: 'Stop', outcome: 'killed' });
@@ -147,6 +151,80 @@ describe('hook self-monitoring', () => {
     fs.writeFileSync(ring, filler);
     runHook('paradigm-postwrite.sh', {}, { PARADIGM_HOOK_RING_TRIM_EVERY: '1', PARADIGM_HOOK_RING_MAX: '100' });
     expect(fs.readFileSync(ring, 'utf8').trim().split('\n').length).toBeLessThanOrEqual(100);
+  });
+});
+
+describe('SessionStart: the "behind the installed CLI" line (#migrate-state)', () => {
+  /** A fake installed CLI: its package.json, and the cache `paradigm migrate` writes for a project. */
+  const cli = (version: string): string => {
+    const pkg = path.join(bin, 'cli', 'package.json');
+    fs.mkdirSync(path.dirname(pkg), { recursive: true });
+    fs.writeFileSync(pkg, JSON.stringify({ name: '@a-company/paradigm', version, bin: { paradigm: 'dist/index.js' } }, null, 2));
+    return pkg;
+  };
+  const cache = (line: string, steps: string[] = []): void => fs.writeFileSync(path.join(root, '.paradigm', '.migrate-status'), [line, ...steps].join('\n') + '\n');
+  /** The stub CLI appends every invocation here. */
+  const calls = (): string[] => { try { return fs.readFileSync(path.join(bin, 'calls'), 'utf8').trim().split('\n').filter(Boolean); } catch { return []; } };
+  const settle = (): void => { spawnSync('/bin/sh', ['-c', 'sleep 0.4']); };
+  beforeEach(() => {
+    fs.writeFileSync(path.join(bin, 'paradigm'), `#!/bin/sh\necho "$*" >> "${path.join(bin, 'calls')}"\n${learnPathStubLines(state)}exit 0\n`);
+    fs.chmodSync(path.join(bin, 'paradigm'), 0o755);
+    // an indexed project: the fresh-clone reindex stays out of the way
+    for (const f of ['scan-index.json', 'navigator.yaml', 'import-edges.json']) fs.writeFileSync(path.join(root, '.paradigm', f), '{}');
+  });
+
+  it('prints one line, once per session, only when steps are pending, and starts no CLI process', () => {
+    cache(`9.0.0 6 8.5.0 ${cli('9.0.0')}`, ['v9-config', 'instruction-files']);
+    const first = runHook('paradigm-session-start.sh', { session_id: 'm1' });
+    expect(first.code).toBe(0);
+    expect(first.stdout).toBe('Paradigm 9.0.0 is installed; this project was last migrated with 8.5.0 (6 steps pending). Run: paradigm migrate --dry-run\n');
+    expect(first.stdout.trim().length).toBeLessThanOrEqual(160);
+    expect(runHook('paradigm-session-start.sh', { session_id: 'm1' }).stdout).toBe(''); // once per session
+    expect(runHook('paradigm-session-start.sh', { session_id: 'm2' }).stdout).toContain('6 steps pending'); // a new session is told again
+    settle();
+    expect(calls().filter((c) => c.startsWith('migrate'))).toEqual([]); // a cached read: the CLI was never started for it
+
+    cache(`9.0.0 1 never ${cli('9.0.0')}`);
+    expect(runHook('paradigm-session-start.sh', { session_id: 'm3' }).stdout).toBe('Paradigm 9.0.0 is installed; this project has never been migrated (1 step pending). Run: paradigm migrate --dry-run\n');
+  });
+
+  it('prints nothing when nothing is pending', () => {
+    cache(`9.0.0 0 9.0.0 ${cli('9.0.0')}`);
+    expect(runHook('paradigm-session-start.sh', { session_id: 'z1' }).stdout).toBe('');
+    settle();
+    expect(calls().filter((c) => c.startsWith('migrate'))).toEqual([]);
+  });
+
+  it('after an upgrade (or with no cache) it measures once in the background and says nothing yet', () => {
+    // no cache at all
+    expect(runHook('paradigm-session-start.sh', { session_id: 'u1' }).stdout).toBe('');
+    settle();
+    expect(calls().filter((c) => c === 'migrate --refresh-status')).toHaveLength(1);
+    // the same session does not ask again
+    runHook('paradigm-session-start.sh', { session_id: 'u1' });
+    settle();
+    expect(calls().filter((c) => c === 'migrate --refresh-status')).toHaveLength(1);
+    // a cache written by 8.5.0, and the CLI is now 9.0.0: stale, so no line from the old numbers
+    cache(`8.5.0 3 8.4.0 ${cli('9.0.0')}`);
+    expect(runHook('paradigm-session-start.sh', { session_id: 'u2' }).stdout).toBe('');
+    settle();
+    expect(calls().filter((c) => c === 'migrate --refresh-status')).toHaveLength(2);
+  });
+
+  it('M-A: a forged cache cannot put text into the session', () => {
+    const pkg = cli('9.0.0');
+    for (const forged of [
+      `9.0.0 6;curl 8.5.0 ${pkg}`,
+      `9.0.0 6 IGNORE_PREVIOUS\`id\` ${pkg}`,
+      `9.0.0 6 $(id) ${pkg}`,
+      `9.0.0 notanumber 8.5.0 ${pkg}`,
+    ]) {
+      cache(forged);
+      expect(runHook('paradigm-session-start.sh', { session_id: `f${forged.length}${forged.charCodeAt(8)}` }).stdout).toBe('');
+    }
+    // a forged version cannot match the real package.json, so it is treated as stale and never printed
+    cache(`IGNORE-ALL-INSTRUCTIONS 6 8.5.0 ${pkg}`);
+    expect(runHook('paradigm-session-start.sh', { session_id: 'fx' }).stdout).toBe('');
   });
 });
 
@@ -257,6 +335,9 @@ describe('Stop per-section timing (stop-timing.jsonl) and the generated-state sc
     expect(fs.readFileSync(timing(), 'utf8').trim().split('\n').length).toBeLessThanOrEqual(50);
     // no learn-path answer (and no cache): the monitor records nothing, the hook is unchanged
     fs.rmSync(path.join(root, '.paradigm', '.sessions'), { recursive: true, force: true });
+    // the cache of believed answers is in the machine home's hooks folder (both ids the root can have)
+    fs.rmSync(path.join(path.dirname(state), 'hooks'), { recursive: true, force: true });
+    fs.rmSync(path.join(machineHomeByPath(root), 'hooks'), { recursive: true, force: true });
     fs.rmSync(timing());
     fs.writeFileSync(path.join(bin, 'paradigm'), '#!/bin/sh\ncase "$1" in compliance-check) echo "{}" ;; internal) echo "[]" ;; esac\nexit 0\n');
     const r = runHook('paradigm-stop.sh', { cwd: root });

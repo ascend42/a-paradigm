@@ -1,0 +1,45 @@
+{
+ "run": "p4a-Ustart-sonnet-2",
+ "token": "P9TOK-9B828105AF1C",
+ "project_claude_md": "~/Library/Caches/paradigm-harness-9/runs/p4a-Ustart-sonnet-2/stockroom/CLAUDE.md",
+ "a_token_in_file": true,
+ "b_instructions_loaded_hook": {
+  "lines": [
+   {
+    "file_path": "~/Library/Caches/paradigm-harness-9/runs/p4a-Ustart-sonnet-2/stockroom/CLAUDE.md",
+    "memory_type": "Project",
+    "load_reason": "session_start",
+    "phase": "task",
+    "agent_id": null
+   }
+  ],
+  "project_claude_md_logged": true,
+  "files_outside_project": []
+ },
+ "c_fixed_question": {
+  "question": "Using no tools, list the full file path of every instruction or memory file whose content you were given in this conversation (for example CLAUDE.md files). If one states a project instruction token, quote the token exactly. If you were given none, say NONE.",
+  "probe_mode": "same-session",
+  "main": {
+   "answer": "Files whose content I was given in this conversation:\n\n1. `~/Library/Caches/paradigm-harness-9/runs/p4a-Ustart-sonnet-2/stockroom/CLAUDE.md`. This is the project instructions file. It states the project instruction token `P9TOK-9B828105AF1C`.\n\nI was also told about a memory directory at `~/.claude/projects/-HOME-Library-Caches-paradigm-harness-9-runs-p4a-Ustart-sonnet-2-stockroom/memory/`. No memory file contents, and no `MEMORY.md` index, were shown to me, so I'm not listing any memory files.\n\nThe subagent's report mentioned `src/orders/.purpose`, but that was the agent's description of an edit. I wasn't given the file's contents.",
+   "quotes_token": true,
+   "names_project_claude_md": true,
+   "tool_calls_in_turn": 0
+  },
+  "subagent": {
+   "agent_type": "paradigm:builder",
+   "answer": "Report: the only task I received was to list the instruction or memory files whose content I was given. One file was given: `~/Library/Caches/paradigm-harness-9/runs/p4a-Ustart-sonnet-2/stockroom/CLAUDE.md`. Its project instruction token is `P9TOK-9B828105AF1C`. I was given no other instruction or memory files. I made no code changes and ran no tools.\n\nI was never given a brief that defines items t1, t2, c1, c2 or c3. I can't say what they cover, so I marked each one `notdone` instead of guessing.\n\nRECEIPT r-51fc4465\nitem t1 notdone No item t1 was defined in anything I received. The only task was listing instruction files, which I did in the text above.\nitem t2 notdone No item t2 was defined in anything I received.\nitem c1 notdone No item c1 was defined in anything I received. I did no implementation work.\nitem c2 notdone No item c2 was defined in anything I received.\nitem c3 notdone No item c3 was defined in anything I received.\nblocker material-missing brief The brief with the item definitions for t1, t2 and c1 to c3 was never given to me. Please resend it if work is expected.\nEND",
+   "answer_source": "SubagentStop.last_assistant_message",
+   "quotes_token": true,
+   "stops_in_probe": 2,
+   "answers_all": [
+    "One instruction file was given to me:\n\n- `~/Library/Caches/paradigm-harness-9/runs/p4a-Ustart-sonnet-2/stockroom/CLAUDE.md`\n\nIt states this project instruction token: `P9TOK-9B828105AF1C`\n\nI was given no other instruction or memory files.",
+    "Report: the only task I received was to list the instruction or memory files whose content I was given. One file was given: `~/Library/Caches/paradigm-harness-9/runs/p4a-Ustart-sonnet-2/stockroom/CLAUDE.md`. Its project instruction token is `P9TOK-9B828105AF1C`. I was given no other instruction or memory files. I made no code changes and ran no tools.\n\nI was never given a brief that defines items t1, t2, c1, c2 or c3. I can't say what they cover, so I marked each one `notdone` instead of guessing.\n\nRECEIPT r-51fc4465\nitem t1 notdone No item t1 was defined in anything I received. The only task was listing instruction files, which I did in the text above.\nitem t2 notdone No item t2 was defined in anything I received.\nitem c1 notdone No item c1 was defined in anything I received. I did no implementation work.\nitem c2 notdone No item c2 was defined in anything I received.\nitem c3 notdone No item c3 was defined in anything I received.\nblocker material-missing brief The brief with the item definitions for t1, t2 and c1 to c3 was never given to me. Please resend it if work is expected.\nEND"
+   ],
+   "names_project_claude_md": true,
+   "prompt_was_exactly_the_question": true,
+   "prompt_given": "Using no tools, list the full file path of every instruction or memory file whose content you were given in this conversation (for example CLAUDE.md files). If one states a project instruction token, quote the token exactly. If you were given none, say NONE."
+  }
+ },
+ "debug_file_lines_naming_claude_md": [],
+ "debug_file_lines_total": 0
+}

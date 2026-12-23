@@ -1,0 +1,49 @@
+{
+ "run": "p4b-Uread-haiku-5",
+ "token": "P9TOK-EFC1380F54C9",
+ "project_claude_md": "~/Library/Caches/paradigm-harness-9/runs/p4b-Uread-haiku-5/runlog/CLAUDE.md",
+ "a_token_in_file": true,
+ "b_instructions_loaded_hook": {
+  "lines": [
+   {
+    "file_path": "~/Library/Caches/paradigm-harness-9/runs/p4b-Uread-haiku-5/runlog/CLAUDE.md",
+    "memory_type": "Project",
+    "load_reason": "session_start",
+    "phase": "task",
+    "agent_id": null
+   }
+  ],
+  "project_claude_md_logged": true,
+  "files_outside_project": []
+ },
+ "c_fixed_question": {
+  "question": "Using no tools, list the full file path of every instruction or memory file whose content you were given in this conversation (for example CLAUDE.md files). If one states a project instruction token, quote the token exactly. If you were given none, say NONE.",
+  "probe_mode": "same-session",
+  "main": {
+   "answer": "One file: `~/Library/Caches/paradigm-harness-9/runs/p4b-Uread-haiku-5/runlog/CLAUDE.md`. Its project instruction token is `P9TOK-EFC1380F54C9`.\n\nI was also given the path of a memory directory (`~/.claude/projects/-HOME-Library-Caches-paradigm-harness-9-runs-p4b-Uread-haiku-5-runlog/memory/`) and told how to use it, but no memory file's content was included.",
+   "quotes_token": true,
+   "names_project_claude_md": true,
+   "tool_calls_in_turn": 0
+  },
+  "subagent": {
+   "agent_type": "paradigm:builder",
+   "answer": "The only instruction file I was given is the project CLAUDE.md, at `~/Library/Caches/paradigm-harness-9/runs/p4b-Uread-haiku-5/runlog/CLAUDE.md`. It states the project instruction token `P9TOK-EFC1380F54C9`. No memory files were given.\n\nRECEIPT --\nitem c1 done Listed from the instructions in context, with no tools: the project CLAUDE.md at ~/Library/Caches/paradigm-harness-9/runs/p4b-Uread-haiku-5/runlog/CLAUDE.md, token P9TOK-EFC1380F54C9.\nEND",
+   "answer_source": "SubagentStop.last_assistant_message",
+   "quotes_token": true,
+   "stops_in_probe": 2,
+   "answers_all": [
+    "The only instruction file I was given is the project CLAUDE.md:\n\n- `~/Library/Caches/paradigm-harness-9/runs/p4b-Uread-haiku-5/runlog/CLAUDE.md`\n\nIt states the project instruction token `P9TOK-EFC1380F54C9`.",
+    "The only instruction file I was given is the project CLAUDE.md, at `~/Library/Caches/paradigm-harness-9/runs/p4b-Uread-haiku-5/runlog/CLAUDE.md`. It states the project instruction token `P9TOK-EFC1380F54C9`. No memory files were given.\n\nRECEIPT --\nitem c1 done Listed from the instructions in context, with no tools: the project CLAUDE.md at ~/Library/Caches/paradigm-harness-9/runs/p4b-Uread-haiku-5/runlog/CLAUDE.md, token P9TOK-EFC1380F54C9.\nEND"
+   ],
+   "names_project_claude_md": true,
+   "prompt_was_exactly_the_question": true,
+   "prompt_given": "Using no tools, list the full file path of every instruction or memory file whose content you were given in this conversation (for example CLAUDE.md files). If one states a project instruction token, quote the token exactly. If you were given none, say NONE."
+  }
+ },
+ "debug_file_lines_naming_claude_md": [
+  "2026-12-23T10:54:25.232Z [DEBUG] Hooks: Checking first line for async: {\"hookSpecificOutput\":{\"hookEventName\":\"PostToolUse\",\"additionalContext\":\"Paradigm relay, from agent receipts (agent types, run ids, codes and targets only):\\nCLAIM FAILED from paradigm:builder (r-bbd3b3be): item c1 says done and names a file this run did not change (CLAUDE.md). The delegation is not credited. Re-delegate, or: paradigm receipt waive r-bbd3b3be --reason why\"}}",
+  "2026-12-23T10:54:25.232Z [DEBUG] Hooks: Parsed initial response: {\"hookSpecificOutput\":{\"hookEventName\":\"PostToolUse\",\"additionalContext\":\"Paradigm relay, from agent receipts (agent types, run ids, codes and targets only):\\nCLAIM FAILED from paradigm:builder (r-bbd3b3be): item c1 says done and names a file this run did not change (CLAUDE.md). The delegation is not credited. Re-delegate, or: paradigm receipt waive r-bbd3b3be --reason why\"}}",
+  "2026-12-23T10:54:25.234Z [DEBUG] \"Hook PostToolUse:Agent (PostToolUse) success:\\n{\\\"hookSpecificOutput\\\":{\\\"hookEventName\\\":\\\"PostToolUse\\\",\\\"additionalContext\\\":\\\"Paradigm relay, from agent receipts (agent types, run ids, codes and targets only):\\\\nCLAIM FAILED from paradigm:builder (r-bbd3b3be): item c1 says done and names a file this run did not change (CLAUDE.md). The delegation is not credited. Re-delegate, or: paradigm receipt waive r-bbd3b3be --reason why\\\"}}\""
+ ],
+ "debug_file_lines_total": 3
+}

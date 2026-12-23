@@ -23,8 +23,9 @@ interface RemediationFile {
   claimant?: string;
   severity?: 'advise' | 'auto-author' | 'guard';
   reason?: string;
-  expires_at?: string;
-  created?: string;
+  /** js-yaml loads an unquoted ISO timestamp as a Date and a quoted one as a string. */
+  expires_at?: string | Date;
+  created?: string | Date;
   // ...other fields tolerated and ignored for the helper output
 }
 
@@ -35,6 +36,25 @@ export interface RemediationOutput {
   reason: string;
   expires_at?: string;
   created?: string;
+}
+
+/** A timestamp field as it came out of YAML, as an ISO string. A value that is neither a date nor a string is dropped. */
+function isoOf(value: unknown): string | undefined {
+  if (value instanceof Date) return Number.isNaN(value.getTime()) ? undefined : value.toISOString();
+  return typeof value === 'string' && value !== '' ? value : undefined;
+}
+
+/**
+ * True when `expiresAt` names a moment before `nowMs`. Compared as instants,
+ * not as text: an unquoted YAML timestamp is a Date (and `Date < string` is
+ * always false, so an expired remediation used to block for ever:
+ * BUG-V6.1-EXPIRES-AT), and two ISO strings in different offsets do not sort
+ * as text. A value that is not a date is not expired: the remediation stays
+ * active until someone fixes or overrides it.
+ */
+export function isExpired(expiresAt: unknown, nowMs: number = Date.now()): boolean {
+  const ms = expiresAt instanceof Date ? expiresAt.getTime() : typeof expiresAt === 'string' ? Date.parse(expiresAt) : NaN;
+  return Number.isFinite(ms) && ms < nowMs;
 }
 
 /**
@@ -58,7 +78,7 @@ export async function getActiveRemediations(
     return records;
   }
 
-  const nowIso = new Date().toISOString();
+  const nowMs = Date.now();
 
   for (const entry of entries) {
     // Skip hidden files (.gitkeep, .archived, dotfiles) and non-yaml
@@ -89,7 +109,7 @@ export async function getActiveRemediations(
     if (!parsed || typeof parsed !== 'object') continue;
 
     // expires_at filtering — past timestamps are skipped (spec §4)
-    if (parsed.expires_at && parsed.expires_at < nowIso) continue;
+    if (isExpired(parsed.expires_at, nowMs)) continue;
 
     if (!parsed.id || !parsed.claimant || !parsed.severity || !parsed.reason) {
       // Malformed but not parse-broken — skip silently
@@ -101,8 +121,8 @@ export async function getActiveRemediations(
       claimant: parsed.claimant,
       severity: parsed.severity,
       reason: parsed.reason,
-      ...(parsed.expires_at ? { expires_at: parsed.expires_at } : {}),
-      ...(parsed.created ? { created: parsed.created } : {}),
+      ...(isoOf(parsed.expires_at) ? { expires_at: isoOf(parsed.expires_at) } : {}),
+      ...(isoOf(parsed.created) ? { created: isoOf(parsed.created) } : {}),
     });
   }
 

@@ -112,7 +112,8 @@ const driftSchema = z.object({
   'auto-heal-threshold': z.number().optional(),
 }).passthrough();
 
-// Ambient nomination/debate pruning, read by paradigm-mcp utils/nomination-engine.ts.
+// Ambient nomination/debate pruning. 8.x keys: nominations and debates were removed in 9.0, so
+// nothing reads these. Still accepted so an 8.x config validates.
 const ambientSchema = z.object({
   'nomination-ttl-days': z.number().optional(),
   'debate-ttl-days': z.number().optional(),
@@ -122,6 +123,7 @@ const ambientSchema = z.object({
 const mcpSchema = z.object({
   tools: z.object({
     enable: z.array(z.string()).optional(),
+    // 8.x: relisted the per-op tool names 9.0 removed. Still accepted so an 8.x config validates; read by nothing.
     legacy_listing: z.boolean().optional(),
   }).passthrough().optional(),
 }).passthrough();
@@ -207,13 +209,16 @@ const KNOWN_TOP_LEVEL_KEYS = new Set([
   'learning',
   // task sync (sync.provider, sync.github.repo): read by commands/task
   'sync',
-  // read by paradigm-mcp: drift (aspect-graph drift op), ambient (nomination-engine),
+  // read by paradigm-mcp: drift (aspect-graph drift op); ambient is read by nothing since 9.0;
   // mcp (tool-registry), rune (rune-promotion, which also writes it)
   'drift', 'ambient', 'mcp', 'rune',
   // read by core/budget-tracker.ts
   'orchestration',
   // read by commands/scan/index.ts (`scan` is the legacy name of `probe`)
   'scan', 'graph',
+  // 9.0: paradigm_schema is written by the v9-config migration step; mediums is read by
+  // paradigm-mcp medium-map; lore.default_home by lore-home; refactor.findings_home by `paradigm refactor`
+  'paradigm_schema', 'mediums', 'lore', 'refactor',
 ]);
 
 // ============================================================================

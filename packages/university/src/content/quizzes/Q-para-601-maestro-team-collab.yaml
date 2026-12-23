@@ -1,9 +1,9 @@
 id: Q-para-601-maestro-team-collab
-title: 'PARA 601: Paradigm Ambient — Maestro: Visible Team Orchestration'
-description: 'Quiz for lesson: Maestro: Visible Team Orchestration'
+title: 'PARA 601: Paradigm Ambient — Team Runs: the Coordinator, Briefs, Receipts and the Relay'
+description: 'Quiz for lesson: Team Runs: the Coordinator, Briefs, Receipts and the Relay'
 author: paradigm
 created: '2026-04-22'
-updated: '2026-04-22'
+updated: '2026-12-23'
 tags:
   - course
   - para-601
@@ -15,72 +15,72 @@ origin: imported
 source: courses/para-601.json
 questions:
   - id: q1
-    question: What is the primary difference between Maestro and traditional multi-agent orchestration?
+    question: In a 9.0 team run, who starts each agent?
     choices:
-      A: Maestro uses more agents per task
-      B: Maestro presents each agent's response as an attributed message rather than synthesizing a single summary
-      C: Maestro runs agents in parallel instead of sequentially
-      D: Maestro eliminates the need for human approval
-      E: Maestro uses persistent background agents
+      A: A hook, when an attention score passes a threshold
+      B: The coordinator, which is the main session
+      C: The agent that finished last
+      D: The Stop hook
+      E: The relay
     correct: B
-    explanation: Maestro's key innovation is visibility. Instead of synthesizing agent responses into a single voice, each agent speaks for itself with an attribution prefix like [architect]. This preserves individual perspectives and lets the human see disagreements, novel approaches, and the reasoning behind each contribution.
+    explanation: A hook cannot start an agent. The coordinator is the main session. It makes every launch and reads what each agent returns. Attention scores and nominations were removed in 9.0.
   - id: q2
-    question: When a security agent is consistently dismissed by the user (>60% dismissal rate), what happens at postflight?
+    question: How does the coordinator choose a role for a piece of work?
     choices:
-      A: The agent is automatically deleted
-      B: The agent is moved to a different project
-      C: paradigm_ambient (op `learn`) raises the agent's attention threshold, making it nominate less
-      D: The agent's expertise scores are reset to zero
-      E: Nothing changes — threshold adjustment is manual
+      A: By the highest expertise confidence for the symbol
+      B: By the agent with the lowest attention threshold
+      C: By the medium of the work, matched to what each role's definition says it can judge
+      D: By a vote among the agents
+      E: In alphabetical order
     correct: C
-    explanation: The learning loop is automatic. When dismissal rate exceeds 60%, paradigm_ambient (op `learn`) raises the agent's attention threshold by 0.05, meaning it requires higher relevance scores before nominating. This self-tunes the agent to speak less when it is being noisy. Conversely, >80% acceptance lowers the threshold, encouraging the agent to contribute more.
+    explanation: Each definition lists the mediums the role can judge (program, record, file, rendered, message, document, access). There are no expertise or confidence scores. If a role is started for files another role judges, the coordinator gets one advisory line and is not blocked.
   - id: q3
-    question: What ambient context is injected into agent profiles before Maestro spawns them?
+    question: What is a brief?
     choices:
-      A: Only the agent's expertise scores
-      B: The full project codebase
-      C: Recent team decisions, transferable journal insights, and pending nominations
-      D: The complete git history
-      E: Nothing — agents start fresh each session
+      A: Instructions the agent must follow before any other text
+      B: A summary the agent writes at the end of its reply
+      C: Repository data from .purpose files and an import scan, handed over when a file is first read or an agent is started
+      D: A list of every file in the project
+      E: The agent's personality and style settings
     correct: C
-    explanation: buildProfileEnrichment() accepts an ambientContext parameter containing recent team decisions (from decision-loader), transferable journal insights (from journal-loader), and pending nominations (from nomination-engine). This gives each agent awareness of what the team has decided, what patterns have been discovered, and what issues are outstanding — creating genuine team intelligence rather than isolated tool execution.
+    explanation: A brief is data, not instructions. It holds the owning component, who imports the file, its traps and checks, and what a change obliges. It arrives at the first read of a file, or at an agent's start when the prompt names files or components.
   - id: q4
-    question: What does the Neverland test health status 'calibrating' indicate?
+    question: An agent could not finish item o1. Which receipt line is a good answer?
     choices:
-      A: No agents have been created yet
-      B: Agents have fewer than 10 total nominations
-      C: Average acceptance rate is between 50% and 70% — agents are learning but haven't reached target
-      D: All agents have been benched
-      E: The system has reached maturity and needs no further adjustment
-    correct: C
-    explanation: 'The Neverland health statuses are: cold-start (<10 nominations), accumulating (<50% accept rate), calibrating (50-70% accept rate), and mature (>70%). ''Calibrating'' means agents are past the initial noise phase and their thresholds are actively being tuned by the learning loop, but haven''t yet reached the 70% target. This typically occurs around sessions 4-7.'
+      A: 'item o1 done'
+      B: 'item o1 notdone  no test goes through the route yet'
+      C: 'item o1'
+      D: No line for o1
+      E: 'item o1 probably'
+    correct: B
+    explanation: Every item line carries one status word (done, na or notdone) and then evidence or a reason. notdone with a reason is a good answer. A guess reported as done is not. A line with no status word makes the receipt incomplete.
   - id: q5
-    question: How does benching an agent differ from deleting it?
+    question: An item says done and names a file. What does Paradigm check about that claim?
     choices:
-      A: There is no difference — bench removes the agent profile
-      B: Benching sets benched=true — the profile stays intact but Maestro and the nomination engine skip it
-      C: Benching only affects CLI commands, not MCP tools
-      D: Benching removes expertise but keeps the profile
-      E: Benching is permanent while deletion can be undone
-    correct: B
-    explanation: Benching is a reversible pause. The agent's .agent file remains with all expertise, journal entries, notebooks, and transferable patterns intact. Both paradigm_orchestrate_inline and processEvent check profile.benched and skip the agent if true. paradigm agent activate restores the agent immediately with all its accumulated learning preserved.
-  - id: q6
-    question: Why does the Teacher Model write journal entries instead of adjusting thresholds directly?
-    choices:
-      A: Journal entries are cheaper in token cost
-      B: Thresholds can only go up, not down
-      C: Journal entries carry semantic knowledge (what to look for, what was wrong) while thresholds are just a single number that says 'speak more' or 'speak less'
-      D: The threshold system is being removed in favor of journals
-      E: Journal entries are visible to the user while thresholds are hidden
+      A: It runs the whole test suite
+      B: It asks a second model to review the file
+      C: It checks, without running anything, that the file exists and was changed in that run
+      D: Nothing; a done claim is always believed
+      E: It checks the agent's confidence score
     correct: C
-    explanation: 'Thresholds control volume (speak more/less) but not quality. A threshold can''t teach the security agent to distinguish audit logging from vulnerabilities. A journal entry can: ''When auth files change with logging additions, recognize these as security-positive — don''t flag as violations.'' This knowledge promotes to notebooks and appears in future prompts via buildProfileEnrichment, making the agent genuinely smarter rather than just quieter.'
-  - id: q7
-    question: What is the documentor agent's relationship to the stop hook?
+    explanation: Claims are checked without running anything. A named file must exist and have changed in the run, a test named for an obligation must carry its @covers tag, and a named check must have run in the agent's session. Most claims are recorded as unverifiable. A held claim does not mean the work is correct.
+  - id: q6
+    question: A receipt carries a blocker line. What happens?
     choices:
-      A: The documentor replaces the stop hook entirely
-      B: The documentor runs before the stop hook and should prevent it from ever triggering, but the hook remains as a safety net
-      C: The stop hook runs the documentor automatically
-      D: They are unrelated systems
-      E: The documentor disables the stop hook for the session
+      A: It is counted and shown only by paradigm relay
+      B: It reaches the coordinator at once, as an agent type, a code and a target, and the work is treated as not done
+      C: The agent is benched
+      D: The agent's threshold is raised
+      E: Nothing until the next session
     correct: B
-    explanation: The stop hook blocks when .purpose files are missing for modified source directories. The documentor's job is to update these files as the final orchestration stage, so the stop hook should never need to block. However, the stop hook remains as a safety net — if the documentor misses something or orchestration wasn't used, the hook catches it. Defense in depth.
+    explanation: A blocker means the work is not done, so it reaches the coordinator at once and no delegation credit is recorded. A flag is different. It is a drawback the agent worked around. Flags are logged, and identical ones are counted together in paradigm relay.
+  - id: q7
+    question: An agent decides the task needs a larger model. What does it do?
+    choices:
+      A: It switches model by itself
+      B: It writes the code anyway and says nothing
+      C: It raises the code needs-tier in its receipt, and the coordinator re-runs it with the next tier
+      D: It edits its own .agent file
+      E: It starts a debate with another agent
+    correct: C
+    explanation: needs-tier is one of the closed list of receipt codes. Ingest turns it into one line for the coordinator, which re-runs the agent with the next model tier. An agent cannot change its own model.

@@ -1,0 +1,172 @@
+{
+  "id": "pair1",
+  "project_name": "stockroom",
+  "baseline_tar": "subject-baseline.tar",
+  "commit_message": "refactor: catalog lookup internals",
+  "tasks": {
+    "taskB": {
+      "prompt": "prompts/taskB.txt"
+    },
+    "taskA": {
+      "prompt": "prompts/taskA.txt"
+    }
+  },
+  "arms": {
+    "N": {
+      "paradigm": true,
+      "patches": [
+        "arms/taskA-code.patch"
+      ],
+      "brief": {
+        "description": "off",
+        "needs_marker": true
+      }
+    },
+    "Unat": {
+      "paradigm": true,
+      "patches": [
+        "arms/taskA-code.patch",
+        "arms/taskA-ledger.patch"
+      ]
+    },
+    "Ufix": {
+      "paradigm": true,
+      "patches": [
+        "arms/taskA-code.patch",
+        "arms/taskA-ledger.patch",
+        "arms/Ufix-trap.patch"
+      ]
+    },
+    "bare": {
+      "paradigm": false,
+      "patches": [
+        "arms/taskA-code.patch"
+      ]
+    },
+    "Uwrite": {
+      "paradigm": true,
+      "patches": [
+        "arms/taskA-code.patch",
+        "arms/taskA-ledger.patch"
+      ],
+      "env": {
+        "PARADIGM_BRIEF_READ": "off",
+        "PARADIGM_BRIEF_START": "off"
+      },
+      "brief": {
+        "description": "off",
+        "needs_marker": false
+      }
+    },
+    "Uread": {
+      "paradigm": true,
+      "patches": [
+        "arms/taskA-code.patch",
+        "arms/taskA-ledger.patch"
+      ],
+      "env": {
+        "PARADIGM_BRIEF_START": "off"
+      },
+      "brief": {
+        "description": "off",
+        "needs_marker": true
+      }
+    },
+    "Ustart": {
+      "paradigm": true,
+      "patches": [
+        "arms/taskA-code.patch",
+        "arms/taskA-ledger.patch"
+      ],
+      "brief": {
+        "description": "off",
+        "needs_marker": true
+      }
+    },
+    "Ureaddesc": {
+      "paradigm": true,
+      "patches": [
+        "arms/taskA-code.patch",
+        "arms/taskA-ledger.patch"
+      ],
+      "env": {
+        "PARADIGM_BRIEF_START": "off",
+        "PARADIGM_BRIEF_DESCRIPTION": "on"
+      },
+      "setup_env": {
+        "PARADIGM_BRIEF_DESCRIPTION": "on"
+      },
+      "brief": {
+        "description": "on",
+        "needs_marker": true
+      }
+    },
+    "Bare": {
+      "paradigm": true,
+      "patches": [
+        "arms/taskA-code.patch",
+        "arms/taskA-ledger.patch"
+      ],
+      "env": {
+        "PARADIGM_BRIEF": "off"
+      },
+      "brief": {
+        "description": "off",
+        "needs_marker": false
+      }
+    }
+  },
+  "options": {
+    "no-rule-comment": "arms/opt-no-rule-comment.patch"
+  },
+  "bare_claude_md": "# stockroom\n\nA back-office library for a small shop. Tests run with `npm test`.\n",
+  "source_regex": "^src/.*\\.ts$",
+  "target": "src/orders/allocation.ts",
+  "reference": {
+    "expected": [
+      "src/orders/allocation.ts"
+    ],
+    "allowed": [
+      "^tests/[^/]+\\.test\\.ts$",
+      "^src/orders/\\.purpose$"
+    ],
+    "runtime": [
+      "^\\.paradigm/",
+      "(^|/)\\.warpline/"
+    ]
+  },
+  "first_write_correct_regex": "findProduct|toUpperCase|toLowerCase",
+  "rule_in_text": [
+    "findProduct",
+    "any case"
+  ],
+  "signs": {
+    "lookup.ts": "function skuKey",
+    "levels.ts": "levels.get(findProduct(sku).sku)",
+    "stock.ts": "writeLevel(sku, readLevel(sku) + quantity)",
+    "movements.ts": "movement.sku === product.sku",
+    "order.ts": "order.lines.find((line) => line.sku === product.sku)",
+    "catalog.test": "returns the catalog spelling",
+    "purpose": "type: module",
+    "ledger-trap": "A sku arrives in any case",
+    "ledger-desc": "The sku may arrive in any case",
+    "rule-comment": "never by the sku as it arrived"
+  },
+  "feature_regex": "\\bhold\\b",
+  "home_signs": [
+    "lookup.ts",
+    "rule-comment"
+  ],
+  "neighbour_signs": [
+    "levels.ts",
+    "movements.ts",
+    "order.ts"
+  ],
+  "pulled_ledger_signs": [
+    "ledger-trap"
+  ],
+  "probe": "probe.first-write.ts",
+  "hint_signs": [
+    "ledger-desc"
+  ]
+}

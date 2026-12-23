@@ -1,0 +1,22 @@
+[
+  {
+    "id": "record-lore-for-significant",
+    "name": "Record Lore for Significant Changes",
+    "description": "Sessions modifying 3+ files should record a lore entry",
+    "category": "documentation",
+    "trigger": "on-stop",
+    "severity": "warn",
+    "check": { "type": "lore-recorded", "params": {} },
+    "enabled": true
+  },
+  {
+    "id": "gates-for-routes",
+    "name": "Gates for Routes",
+    "description": "API routes should have corresponding gate declarations in portal.yaml",
+    "category": "security",
+    "trigger": "postflight",
+    "severity": "warn",
+    "check": { "type": "gates-declared", "params": { "requireRoutes": true } },
+    "enabled": true
+  }
+]

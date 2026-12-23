@@ -6,7 +6,7 @@
  */
 
 import { Router, type Request, type Response } from 'express';
-import { simpleGit, type SimpleGit } from 'simple-git';
+import { safeSimpleGit, safeSimpleGitWrite, type SimpleGit } from '../safe-simple-git.js';
 
 const SYMBOL_RE = /[#$^!~][\w-]+/g;
 
@@ -17,7 +17,10 @@ function extractSymbols(text: string): string[] {
 
 export function createGitRouter(projectDir: string): Router {
   const router = Router();
-  const git: SimpleGit = simpleGit(projectDir);
+  // Reads (status, log, diff, show) run with no program the repository's config could name (#safe-git).
+  const git: SimpleGit = safeSimpleGit(projectDir);
+  // What the person does through the UI (stage, unstage, commit, push) keeps their own hooks.
+  const gitWrite: SimpleGit = safeSimpleGitWrite(projectDir);
 
   // GET /api/git/status
   router.get('/status', async (_req: Request, res: Response) => {
@@ -113,7 +116,7 @@ export function createGitRouter(projectDir: string): Router {
         res.status(400).json({ error: 'paths must be non-empty strings that do not start with "-"' });
         return;
       }
-      await git.add(['--', ...paths]);
+      await gitWrite.add(['--', ...paths]);
       res.json({ staged: paths });
     } catch (err) {
       res.status(500).json({ error: 'Failed to stage files', detail: String(err) });
@@ -128,7 +131,7 @@ export function createGitRouter(projectDir: string): Router {
         res.status(400).json({ error: 'paths is required' });
         return;
       }
-      await git.reset(['HEAD', '--', ...paths]);
+      await gitWrite.reset(['HEAD', '--', ...paths]);
       res.json({ unstaged: paths });
     } catch (err) {
       res.status(500).json({ error: 'Failed to unstage files', detail: String(err) });
@@ -143,7 +146,7 @@ export function createGitRouter(projectDir: string): Router {
         res.status(400).json({ error: 'message is required' });
         return;
       }
-      const result = await git.commit(message);
+      const result = await gitWrite.commit(message);
       res.json({
         hash: result.commit,
         summary: result.summary,
@@ -156,7 +159,7 @@ export function createGitRouter(projectDir: string): Router {
   // POST /api/git/push
   router.post('/push', async (_req: Request, res: Response) => {
     try {
-      const result = await git.push();
+      const result = await gitWrite.push();
       res.json({
         pushed: true,
         branch: result.branch,

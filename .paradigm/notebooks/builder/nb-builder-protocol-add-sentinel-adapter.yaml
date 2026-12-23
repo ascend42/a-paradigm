@@ -1,0 +1,31 @@
+context: 'When the task is: Add a Sentinel framework adapter'
+snippet: >-
+  Create a framework-specific error capture adapter for Sentinel (Express, Fastify, Hono pattern)
+
+
+  Steps:
+
+  1. create packages/sentinel/src/adapters/{name}.ts (modelled on packages/sentinel/src/adapters/express.ts): Wrap
+  framework error handler to emit Sentinel events. Map routes to symbols. Handle both sync and async errors.
+
+  2. modify packages/sentinel/src/index.ts: Export the new adapter from the package entry point
+
+  3. verify: Test with the target framework — trigger an error and verify Sentinel captures it with correct symbol
+  mapping
+provenance:
+  source: protocol
+  createdBy: paradigm-migrate
+concepts:
+  - protocol-add-sentinel-adapter
+tags:
+  - from-protocol
+trigger:
+  - file: packages/sentinel/src/adapters/express.ts
+  - file: packages/sentinel/src/index.ts
+id: nb-builder-protocol-add-sentinel-adapter
+scope: platform-specific
+home: repo
+publishable: true
+created: '2026-12-23T19:51:17.387Z'
+updated: '2026-12-23T19:51:17.387Z'
+trigger_derived: true

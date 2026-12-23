@@ -1,14 +1,13 @@
 /**
  * The Classroom — fail-side event writers (TD-2026-06-19-007).
  *
- * Append-only JSONL channels. The first two mirror `appendPromotionDecision`
- * (nomination-engine.ts) including MAX_ENTRIES pruning; the exercises ledger
+ * Append-only JSONL channels. The first two are pruned at MAX_ENTRIES; the exercises ledger
  * (classroom-exercises.jsonl) is a source of truth and is never pruned:
  *
  *   .paradigm/events/field-failures.jsonl
- *     One row per attributed field break. The LEFT∘RIGHT join product:
- *     a `dismissed`/`revised` verdict joined back to the notebook application
- *     receipt (notebook-refs.jsonl) by orchestrationId.
+ *     One row per attributed field break. Since 9.0 the one writer is a
+ *     human-confirmed probe break (#probe-runs); the 8.x verdict reducer that
+ *     joined verdicts to notebook-refs is removed. Older rows stay readable.
  *
  *   .paradigm/events/classroom-certifications.jsonl
  *     One `outcome: 'pending'` row per gated promotion; the failure loop
@@ -36,6 +35,7 @@ import {
   rewriteLearningRows,
   type LearningHome,
 } from './learning-stores.js';
+import { appendStateFile, safeMkdirAt } from './safe-write.js';
 
 const EVENTS_DIR = '.paradigm/events';
 const FIELD_FAILURES_FILE = 'field-failures.jsonl';
@@ -123,7 +123,8 @@ export interface ClassroomCertRow {
   agent: string;
   entryId: string;
   concepts: string[];
-  confidenceAtCert: number;
+  /** Not written since 9.0 (it was the journal's self-set confidence_after, Loid I8); older rows carry it. */
+  confidenceAtCert?: number;
   certifiedBy: 'gate' | 'peer' | 'quorum' | 'human';
   outcome: 'pending' | 'survived' | 'overturned';
   /** Set when later-bound to `overturned`. */
@@ -215,9 +216,9 @@ function readJsonl<T>(filePath: string): T[] {
 export function appendFieldFailure(rootDir: string, row: FieldFailureRow): boolean {
   try {
     const dir = path.join(rootDir, EVENTS_DIR);
-    fs.mkdirSync(dir, { recursive: true });
+    safeMkdirAt(dir, { root: rootDir });
     const filePath = path.join(dir, FIELD_FAILURES_FILE);
-    fs.appendFileSync(filePath, JSON.stringify(row) + '\n', 'utf8');
+    appendStateFile(filePath, JSON.stringify(row) + '\n', { root: rootDir });
     // Loid (re-review): NEVER pruned, like the exercises ledger. surviveCertification's break check, the brokeIn
     // exclusions and the reducer's durable dedupe all read it: a pruned break would stop blocking survival, let its
     // orchestration count as an exercise, and let a still-present verdict record the break again.
@@ -371,7 +372,7 @@ export { certEvidenceState, type CertEvidenceState } from '@a-company/premise-co
 
 /**
  * Append one classroom-certification row (always `outcome: 'pending'` at write).
- * Mirrors `appendPromotionDecision` incl. pruning.
+ * Pruned at MAX_ENTRIES.
  */
 export function appendClassroomCertification(rootDir: string, row: ClassroomCertRow): void {
   try {

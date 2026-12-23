@@ -19,6 +19,8 @@
 import * as fs from 'fs';
 import * as path from 'path';
 import * as yaml from 'js-yaml';
+import { atomicWrite } from './safe-write.js';
+import { safeMkdirAt, writeStateFile } from './safe-write.js';
 
 const SCENARIOS_DIR = '.paradigm/curriculum/scenarios';
 const INDEX_FILE = 'index.yaml';
@@ -191,7 +193,7 @@ export async function recordScenario(
 ): Promise<string> {
   const dir = path.join(rootDir, SCENARIOS_DIR);
   if (!fs.existsSync(dir)) {
-    fs.mkdirSync(dir, { recursive: true });
+    safeMkdirAt(dir, { root: rootDir });
   }
 
   const filePath = path.join(dir, `${scenario.id}.scenario`);
@@ -213,7 +215,7 @@ export async function recordScenario(
     ...(scenario.authored_by ? { authored_by: scenario.authored_by } : {}),
   };
 
-  fs.writeFileSync(filePath, yaml.dump(full, { lineWidth: -1, noRefs: true }), 'utf8');
+  writeStateFile(filePath, yaml.dump(full, { lineWidth: -1, noRefs: true }), { root: rootDir });
   return scenario.id;
 }
 
@@ -253,7 +255,7 @@ export async function appendScenarioOutcome(
     scenario.repeat_failures = (scenario.repeat_failures ?? 0) + 1;
   }
 
-  fs.writeFileSync(filePath, yaml.dump(scenario, { lineWidth: -1, noRefs: true }), 'utf8');
+  writeStateFile(filePath, yaml.dump(scenario, { lineWidth: -1, noRefs: true }), { root: rootDir });
   return true;
 }
 
@@ -294,78 +296,10 @@ export async function rebuildScenarioIndex(rootDir: string): Promise<ScenarioInd
     health: { total: scenarios.length, active, retired, byOrigin },
   };
 
-  const dir = path.join(rootDir, SCENARIOS_DIR);
   if (scenarios.length > 0) {
-    if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true });
-    fs.writeFileSync(
-      path.join(dir, INDEX_FILE),
-      yaml.dump(index, { lineWidth: -1, noRefs: true }),
-      'utf8',
-    );
+    // Rebuilt by reindex in whatever folder was opened: never through a symbolic link (#safe-write).
+    atomicWrite(rootDir, `${SCENARIOS_DIR}/${INDEX_FILE}`, yaml.dump(index, { lineWidth: -1, noRefs: true }));
   }
 
   return index;
-}
-
-/**
- * Derive a deterministic scenario id from a field-failure id. Used by the
- * field-failure → scenario converter so the dedupe is structural (one scenario
- * per unique failure).
- */
-export function scenarioIdForFailure(failureId: string): string {
-  return `SC-${failureId}`;
-}
-
-// ────────────────────────────────────────────────────────
-// Sync converter surface (for the field-failure reducer)
-// ────────────────────────────────────────────────────────
-
-/**
- * Sync "create scenario if none exists for this origin_ref". The field-failure
- * reducer is a synchronous postflight pass, so the field-failure → scenario
- * converter needs a sync seam. Dedupe is on `origin_ref` (one scenario per
- * unique failure) so a second postflight pass over the same break does NOT spam
- * the bank.
- *
- * @returns the scenario id if created, or null if a scenario already covers this
- *   origin_ref (already converted).
- */
-export function recordScenarioFromFailureSync(
-  rootDir: string,
-  scenario: Omit<Scenario, 'outcome_history' | 'repeat_failures' | 'status'>,
-): string | null {
-  const dir = path.join(rootDir, SCENARIOS_DIR);
-
-  // Dedupe on origin_ref by scanning existing scenario files.
-  if (scenario.origin_ref && fs.existsSync(dir)) {
-    for (const file of fs.readdirSync(dir)) {
-      if (!file.endsWith('.scenario')) continue;
-      try {
-        const existing = yaml.load(
-          fs.readFileSync(path.join(dir, file), 'utf8'),
-        ) as { origin_ref?: string };
-        if (existing?.origin_ref === scenario.origin_ref) return null;
-      } catch {
-        // skip unparseable
-      }
-    }
-  }
-
-  if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true });
-  const filePath = path.join(dir, `${scenario.id}.scenario`);
-  if (fs.existsSync(filePath)) return null; // id collision = already present
-
-  const full: Scenario = {
-    id: scenario.id,
-    scenario: scenario.scenario,
-    probes: scenario.probes || [],
-    origin: scenario.origin,
-    origin_ref: scenario.origin_ref,
-    expected: scenario.expected,
-    outcome_history: [],
-    repeat_failures: 0,
-    status: 'active',
-  };
-  fs.writeFileSync(filePath, yaml.dump(full, { lineWidth: -1, noRefs: true }), 'utf8');
-  return scenario.id;
 }

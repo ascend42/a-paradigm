@@ -23,6 +23,7 @@ describe('classifyTaskLocal — poison-pill regression (T-002 headline)', () => 
   const task = 'Audit the orchestration engine that is broken and fails';
   const result = classifyTaskLocal(task);
 
+  // @covers #OrchestrationTools:audit-with-bug-words-stays-analysis
   it('classifies an audit-with-bug-language task as analyst work (audit|analysis), NOT bugfix', () => {
     expect(['audit', 'analysis']).toContain(result.type);
     expect(result.type).not.toBe('bugfix');
@@ -33,6 +34,7 @@ describe('classifyTaskLocal — poison-pill regression (T-002 headline)', () => 
     expect(result.recommendedAgents).not.toContain('security');
   });
 
+  // @covers #OrchestrationTools:audit-with-bug-words-stays-analysis
   it('anchors confidence at >= 0.7 via the leading intent verb', () => {
     expect(result.confidence).toBeGreaterThanOrEqual(0.7);
   });

@@ -220,7 +220,7 @@ After `paradigm shift` completes, ALL of these files/directories MUST exist. Cre
 | `.paradigm/flows.yaml` | Flow definitions — skeletal |
 | `.paradigm/tags.yaml` | Tag index — skeletal |
 | `.paradigm/habits.yaml` | Habits index — skeletal |
-| `.paradigm/graduation.yaml` | Graduation tracking — skeletal |
+| `.paradigm/graduation.yaml` | Graduation tracking — skeletal. Removed in 9.0 with habit graduation; `paradigm migrate` moves an existing file to the backup |
 | `portal.yaml` | Security gates (existing) |
 | `.purpose` | Root purpose (existing) |
 | `.premise` | Project premise (existing) |

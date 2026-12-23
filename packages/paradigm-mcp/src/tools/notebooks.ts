@@ -4,18 +4,23 @@
  * Tools:
  *   paradigm_notebook_search  — search by concept, tag, symbol
  *   paradigm_notebook_add     — create a new entry
- *   paradigm_notebook_promote — extract from lore entry
+ *
+ * 9.0: `paradigm_notebook_promote` (a lore entry copied into a notebook with
+ * no validation and no ruling) is removed. A note is written by
+ * `paradigm_notebook_add`, or by the gated class promotion.
  */
 
 import type { ProjectContext } from '../utils/index-loader.js';
 import { labelProvenance } from '../utils/provenance.js';
 import { sanitizeForPrompt } from '../utils/agent-loader.js';
 import {
-  deliverNotebookEntries,
   loadExternalNotebookEntries,
-  addNotebookEntry,
-  promoteFromLore,
+  rankedNotebookEntries,
 } from '../utils/notebook-loader.js';
+import { NOT_HANDED_OVER, NoteWriteError, validateTrigger, writeNote } from '../utils/note-triggers.js';
+import { proposeNoteStanding } from '../utils/upkeep.js';
+import { log } from '../utils/mcp-logger.js';
+import { listProjectFiles } from '../utils/project-files.js';
 import type { NotebookEntry } from '../types/notebooks.js';
 
 /** The longest `context` an `include_external` result carries. */
@@ -29,7 +34,7 @@ export function getNotebookToolsList() {
     {
       name: 'paradigm_notebook_search',
       description:
-        'Search agent notebook entries by concept, tag, or keyword. Notebooks are curated snippet libraries distilled from lore for reuse in orchestration. Results are ranked by provenance (founder, earned, seeded); external study-hall candidates are left out unless include_external is true. ~150 tokens.',
+        'Search agent notebook entries by concept, tag, or keyword. Results are ranked by provenance (founder, earned, seeded); external study-hall candidates are left out unless include_external is true. ~150 tokens.',
       inputSchema: {
         type: 'object',
         properties: {
@@ -71,7 +76,7 @@ export function getNotebookToolsList() {
     {
       name: 'paradigm_notebook_add',
       description:
-        'Add a new entry to an agent\'s notebook. Use for curated, reusable snippets that should be available across sessions. ~100 tokens.',
+        'Add a note to an agent\'s notebook. Give it a trigger to have it handed to that agent at the right moment: a file glob, a symbol, a medium or a work situation. Every trigger item is checked against this repository; the answer says what each matched, and a trigger that matches nothing is refused and nothing is written. Without a trigger the note is only found by search. ~150 tokens.',
       inputSchema: {
         type: 'object',
         properties: {
@@ -81,7 +86,12 @@ export function getNotebookToolsList() {
           },
           context: {
             type: 'string',
-            description: 'When to apply this snippet — the retrieval context',
+            description: 'When the note applies, in one line the agent can judge (120 characters or less when the note has a trigger). Not the trigger: the trigger is matched by the machine, this line is read by the agent.',
+          },
+          trigger: {
+            type: 'array',
+            items: { type: 'string' },
+            description: 'When to hand the note over, any of: "file:<glob from the repo root>" (e.g. file:packages/api/src/**/*.ts), "symbol:<#component or $flow>", "medium:<program|record|file|rendered|message|document|access>", "situation:<release|dependency-change|schema-change|new-way-in|test-prune|migration, or a recorded case $flow/case-id>". file and symbol notes arrive with the first read of a matching file; medium and situation notes when the agent starts.',
           },
           snippet: {
             type: 'string',
@@ -123,34 +133,6 @@ export function getNotebookToolsList() {
         destructiveHint: false,
       },
     },
-    {
-      name: 'paradigm_notebook_promote',
-      description:
-        'Extract a lore entry into a notebook entry. Distills the lore into a reusable snippet with provenance linking. ~100 tokens.',
-      inputSchema: {
-        type: 'object',
-        properties: {
-          agentId: {
-            type: 'string',
-            description: 'Agent ID to add the promoted entry to',
-          },
-          loreEntryId: {
-            type: 'string',
-            description: 'Lore entry ID to promote (e.g., "L-2026-03-15-...")',
-          },
-          scope: {
-            type: 'string',
-            enum: ['global', 'project'],
-            description: 'Where to store (default: "global")',
-          },
-        },
-        required: ['agentId', 'loreEntryId'],
-      },
-      annotations: {
-        readOnlyHint: false,
-        destructiveHint: false,
-      },
-    },
   ];
 }
 
@@ -172,7 +154,7 @@ export async function handleNotebookTool(
 
       const concise = responseFormat === 'concise';
       // External dropped, ranked by provenance tier. A lookup: nothing is written.
-      const entries = deliverNotebookEntries(agentId, ctx.rootDir, { query, concepts, tags, via: 'tool' });
+      const entries = rankedNotebookEntries(agentId, ctx.rootDir, { query, concepts, tags });
 
       // External entries only on an explicit request, apart from the results and labelled.
       const externalField = args.include_external === true
@@ -215,8 +197,6 @@ export async function handleNotebookTool(
             snippet: String(e.snippet ?? '').length > 500 ? String(e.snippet).slice(0, 500) + '...' : String(e.snippet ?? ''),
             concepts: e.concepts,
             tags: e.tags,
-            appliedCount: e.appliedCount,
-            confidence: e.confidence,
             provenance: e.provenance,
           }, e)),
           ...externalField,
@@ -238,20 +218,70 @@ export async function handleNotebookTool(
       const publishableArg = args.publishable as boolean | undefined;
       const scopeArg = args.scope as NotebookEntry['scope'] | undefined;
 
-      const entryData: Parameters<typeof addNotebookEntry>[1] = {
-        context,
-        snippet,
-        provenance: { source: 'manual', createdBy: agentId },
-        confidence,
-        concepts,
-        tags,
-        ...(scopeArg ? { scope: scopeArg } : {}),
-        ...(publishableArg !== undefined ? { publishable: publishableArg } : {}),
-        ...(parentId ? { parentId } : {}),
-        ...(lineageType ? { lineageType } : {}),
-      };
+      // WHO MAY GIVE A NOTE STANDING (review H6). A note in the user home is delivered in every
+      // project, and a note with a trigger is handed to agents by the hooks. Through this tool
+      // the caller is a model, and the text may have come from anywhere, so neither is granted
+      // here: a note asked for with `scope: global` or with ANY trigger is stored UNTRIGGERED in
+      // the PROJECT home (found by search, never pushed) and one proposal is queued for a person
+      // to rule on at a terminal (`paradigm upkeep`). The trigger is still checked, so a
+      // proposal never carries one that matches nothing. Only a person at a terminal
+      // (`paradigm notebook add`, `paradigm teach`, `paradigm upkeep`) writes a triggered or
+      // user-home note directly.
+      const askedTrigger = args.trigger !== undefined && args.trigger !== null && !(Array.isArray(args.trigger) && args.trigger.length === 0);
+      const askedGlobal = scope === 'global';
+      const held = askedTrigger || askedGlobal;
+      const env = { rootDir: ctx.rootDir, index: ctx.index, files: askedTrigger ? listProjectFiles(ctx.rootDir).files : [] };
+      let proposedTrigger: string[] = [];
+      let triggerLines: string[] = [];
+      if (askedTrigger) {
+        const report = validateTrigger(args.trigger, { ...env, userHome: askedGlobal });
+        triggerLines = report.report.map((r) => `${r.ok ? 'ok     ' : 'refused'} ${r.kind}:${r.value}  ${r.says}`);
+        if (!report.ok) {
+          return {
+            handled: true,
+            text: JSON.stringify({ action: 'notebook_add', written: false, error: 'the note was not written', trigger: triggerLines }, null, 2),
+          };
+        }
+        proposedTrigger = report.report.map((r) => `${r.kind}:${r.value}`);
+      }
 
-      const result = addNotebookEntry(agentId, entryData, scope, ctx.rootDir);
+      // The one writer (#note-triggers). Through this tool: never a trigger, never the user home.
+      let result: ReturnType<typeof writeNote>;
+      try {
+        result = writeNote({
+          agentId,
+          context,
+          snippet,
+          provenance: { source: 'manual', createdBy: agentId },
+          confidence,
+          concepts,
+          tags,
+          scope: 'project',
+          // `scope` doubles as the home argument (global | project); only a publish scope is stored as one.
+          ...(scopeArg === 'generalizable' || scopeArg === 'project-specific' || scopeArg === 'platform-specific' ? { publishScope: scopeArg } : {}),
+          ...(publishableArg !== undefined ? { publishable: publishableArg } : {}),
+          ...(parentId ? { parentId } : {}),
+          ...(lineageType ? { lineageType } : {}),
+        }, env);
+      } catch (err) {
+        if (!(err instanceof NoteWriteError)) throw err;
+        return {
+          handled: true,
+          text: JSON.stringify({ action: 'notebook_add', written: false, error: err.message, trigger: err.lines }, null, 2),
+        };
+      }
+
+      let proposal: string | null = null;
+      if (held) {
+        try {
+          proposal = proposeNoteStanding(ctx.rootDir, {
+            agent: agentId, note: result.entry.id, scope: askedGlobal ? 'global' : 'project', trigger: proposedTrigger,
+          }).id;
+        } catch (err) {
+          log.component('#notebooks').warn('Could not queue the proposal for a new note', { error: (err as Error).message });
+        }
+      }
+      const asked = [askedGlobal ? 'the user home (every project)' : null, askedTrigger ? 'a trigger (delivery to agents)' : null].filter(Boolean).join(' and ');
 
       return {
         handled: true,
@@ -259,48 +289,22 @@ export async function handleNotebookTool(
           action: 'notebook_add',
           id: result.entry.id,
           agentId,
-          scope,
+          scope: 'project',
           filePath: result.filePath,
           concepts: result.entry.concepts,
+          // result.lines ends with NOT_HANDED_OVER for an agent off the default roster; the held path keeps that line too.
+          trigger: held ? [...triggerLines, 'untriggered: the note is found by search and is never pushed.', ...result.lines.filter((l) => l === NOT_HANDED_OVER)] : result.lines,
+          ...(held ? {
+            held: true,
+            asked: { scope: askedGlobal ? 'global' : 'project', trigger: proposedTrigger },
+            notice: `You asked for ${asked}. A tool call cannot grant that: the note was stored in this project with NO trigger, so it is found by search and is not delivered to any agent. ` +
+              (proposal
+                ? `Proposal ${proposal} is queued. A person accepts or dismisses it at a terminal: paradigm upkeep`
+                : 'The proposal could not be queued. A person can add the trigger at a terminal: paradigm upkeep, or paradigm notebook add'),
+            ...(proposal ? { proposal } : {}),
+          } : {}),
           ...(parentId ? { parentId } : {}),
           ...(lineageType ? { lineageType } : {}),
-        }, null, 2),
-      };
-    }
-
-    case 'paradigm_notebook_promote': {
-      const agentId = args.agentId as string;
-      const loreEntryId = args.loreEntryId as string;
-      const scope = (args.scope as 'global' | 'project') || (ctx.rootDir ? 'project' : 'global');
-
-      const result = await promoteFromLore(agentId, loreEntryId, ctx.rootDir, scope);
-
-      if (!result) {
-        return {
-          handled: true,
-          text: JSON.stringify({
-            error: `Lore entry "${loreEntryId}" not found`,
-            suggestion: 'Check the lore entry ID with paradigm_lore (op: search)',
-          }, null, 2),
-        };
-      }
-
-      return {
-        handled: true,
-        text: JSON.stringify({
-          action: 'notebook_promote',
-          id: result.entry.id,
-          agentId,
-          loreEntryId,
-          scope,
-          publishScope: result.entry.scope,
-          publishable: result.entry.publishable,
-          filePath: result.filePath,
-          concepts: result.entry.concepts,
-          confidence: result.entry.confidence,
-          note: result.entry.scope !== 'generalizable'
-            ? `scope auto-classified as "${result.entry.scope}" — review it with "paradigm notebook show ${result.entry.id}" and edit the scope field in ${result.filePath} to override`
-            : undefined,
         }, null, 2),
       };
     }

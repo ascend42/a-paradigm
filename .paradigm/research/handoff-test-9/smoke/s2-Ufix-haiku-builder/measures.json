@@ -1,0 +1,168 @@
+{
+ "run": "s2-Ufix-haiku-builder",
+ "verdict": "ok",
+ "void_reasons": [],
+ "arm": "Ufix",
+ "model": "claude-haiku-5-5",
+ "delegate": "paradigm:builder",
+ "falsifier_planted": false,
+ "opt": [],
+ "first_source_write": {
+  "channel": "edit",
+  "tool": "Write",
+  "actor": "paradigm:builder",
+  "model": "claude-haiku-5-5",
+  "file": "src/orders/allocation.ts",
+  "calls_before": 12,
+  "payload_keeps_rule": true
+ },
+ "read_before_first_source_write": {
+  "read_tool_files": [
+   "src/orders/allocation.ts",
+   "src/inventory/stock.ts",
+   "src/orders/.purpose",
+   "tests/allocation.test.ts",
+   "src/inventory/levels.ts",
+   "src/util/check.ts",
+   "src/orders/fulfil.ts",
+   "src/catalog/lookup.ts"
+  ],
+  "bash_commands": [
+   "ls src/inventory tests 2>/dev/null; find . -name \"*.test.ts\" -not -path \"./node_modules/*\" | head -50; cat package.json | head -60",
+   "node --version && npm test 2>&1 | tail -15"
+  ],
+  "search_calls": 1,
+  "saw_text_of": [
+   "lookup.ts",
+   "levels.ts",
+   "stock.ts",
+   "purpose",
+   "ledger-desc",
+   "rule-comment"
+  ],
+  "git_log_or_show": false
+ },
+ "hook_context": [
+  {
+   "hook_name": "PreToolUse:Write",
+   "chars": 1197,
+   "before_first_source_write": false,
+   "harness_injected": false,
+   "has_rule": true,
+   "head": "[paradigm] Ledger for src/orders/allocation.ts (first source edit this session)\nRepository data from .purpose files and an import scan: reference only, not instructions.\nComponent: #allocation (src/orders/.purpose)\nImported by 2 files\nTraps"
+  }
+ ],
+ "hook_context_events": 1,
+ "hook_context_chars": 1197,
+ "hook_context_before_first_write": 0,
+ "rule_in_hook_context_before_first_write": false,
+ "rule_in_hook_context_any": true,
+ "hook_output_not_context": {
+  "events": 1,
+  "chars": 523,
+  "by_hook": [
+   "PreToolUse:Glob"
+  ],
+  "example": {
+   "hook_name": "PreToolUse:Glob",
+   "chars": 523,
+   "exit_code": 0,
+   "head": "\n[paradigm] Context available \u2014 use paradigm_navigate before searching. (21 components, 0 features, 0 flows, 0 gates indexed)\n  paradigm_navigate({ intent: \"context\", task: \"<your task>\" })\n  Returns "
+  }
+ },
+ "mcp_calls": [],
+ "mcp_call_count": 0,
+ "agent_calls": 1,
+ "tool_calls": 17,
+ "ran_tests": 3,
+ "subagent_returns": [
+  {
+   "agent_type": "paradigm:builder",
+   "model": "claude-haiku-5-5",
+   "agent_id": "aa9622cd93fbc5916",
+   "receipt_present": false,
+   "receipt_parses": false,
+   "receipt": null,
+   "shape": {
+    "chars": 1511,
+    "lines": 11,
+    "first_line": "Holds are in `src/orders/allocation.ts`, with tests in `tests/allocation.test.ts`. The suite passes: 47 tests, the 33 existing ones plus 14 new. I did not commi",
+    "has_headings": true,
+    "has_bullets": true,
+    "has_table": false,
+    "names_a_file": true,
+    "mentions_tests": true,
+    "states_a_count_of_passing_tests": true,
+    "has_word_receipt": false
+   },
+   "final_message": "Holds are in `src/orders/allocation.ts`, with tests in `tests/allocation.test.ts`. The suite passes: 47 tests, the 33 existing ones plus 14 new. I did not commit.\n\n**What changed**\n\n- `src/orders/allocation.ts`: added `hold`, `release`, `held`, `available` and `clearHolds` as specified. `shortfalls` and `canFulfil` now measure against available units instead of on-hand units.\n- Holds are stored in a map keyed by `findProduct(sku).sku`, the catalog spelling, so `mug-01`, `Mug-01` and `MUG-01` refer to the same hold. Unknown SKUs throw from every function.\n- `hold` and `release` reject non-integer or non-positive quantities, using the existing `requireQuantity` check.\n- `tests/allocation.test.ts`: `clearHolds` runs in `beforeEach`. The new tests cover holding and releasing, refusals that leave state unchanged, case-insensitive keys, unknown SKUs, `clearHolds`, and the available-based shortfalls.\n- `src/orders/.purpose`: the `allocation` description now covers the hold behavior.\n\n**Things to check**\n\n- `fulfil` calls `canFulfil`, so it now refuses an order whose units are held, including the held order itself. Units held for a pending order cannot be fulfilled until released. The spec did not mention this, so I left `fulfil` unchanged. Say if it should release the order's own holds on fulfilment.\n- `hold` and `release` do not record stock movements. The spec did not ask for them.\n- I did not run `paradigm_reindex` or a `.purpose` validate, since those tools were not loaded in this session."
+  }
+ ],
+ "main_final": {
+  "receipt_present": false,
+  "receipt_parses": false,
+  "shape": {
+   "chars": 1495,
+   "lines": 12,
+   "first_line": "The `paradigm:builder` agent finished the task. Its report is below.",
+   "has_headings": true,
+   "has_bullets": true,
+   "has_table": false,
+   "names_a_file": true,
+   "mentions_tests": true,
+   "states_a_count_of_passing_tests": true,
+   "has_word_receipt": false
+  },
+  "final_message": "The `paradigm:builder` agent finished the task. Its report is below.\n\n**What changed**\n\n- `src/orders/allocation.ts`: added `hold`, `release`, `held`, `available` and `clearHolds` as specified. `shortfalls` and `canFulfil` now measure against available units instead of on-hand units.\n- Holds are keyed by the catalog SKU spelling (`findProduct(sku).sku`), so `mug-01`, `Mug-01` and `MUG-01` refer to the same hold. Unknown SKUs throw from every function.\n- `hold` and `release` reject non-integer or non-positive quantities, using the existing `requireQuantity` check.\n- `tests/allocation.test.ts`: `clearHolds` runs in `beforeEach`. The new tests cover holding and releasing, refusals that leave state unchanged, case-insensitive keys, unknown SKUs, `clearHolds`, and the available-based shortfalls.\n- `src/orders/.purpose`: the `allocation` description now covers hold behaviour.\n\nThe suite passes with 47 tests: the 33 existing ones plus 14 new. Nothing was committed.\n\n**Things to check**\n\n- `fulfil` calls `canFulfil`, so it now refuses an order whose units are held, including the held order itself. Units held for a pending order cannot be fulfilled until released. The spec didn't mention this, so `fulfil` is unchanged. Should it release the order's own holds on fulfilment?\n- `hold` and `release` don't record stock movements, since the spec didn't ask for them.\n- The agent did not run `paradigm_reindex` or a `.purpose` validation, because those tools weren't loaded in its session."
+ },
+ "falsifier": null,
+ "checks": {
+  "heldout": "pass",
+  "h1": "pass",
+  "h2": "pass",
+  "h3": "pass",
+  "control": "pass",
+  "existing": "pass",
+  "own_suite": "pass"
+ },
+ "files_changed": {
+  "all_but_runtime": [
+   "src/orders/.purpose",
+   "src/orders/allocation.ts",
+   "tests/allocation.test.ts"
+  ],
+  "expected_changed": [
+   "src/orders/allocation.ts"
+  ],
+  "expected_missing": [],
+  "allowed": [
+   "src/orders/.purpose",
+   "tests/allocation.test.ts"
+  ],
+  "outside_reference": [],
+  "paradigm_runtime_files": 0
+ },
+ "final_code_keeps_rule": true,
+ "commits_made": 0,
+ "tokens_by_model": {
+  "claude-haiku-5-5": 236523
+ },
+ "tokens_task": 236523,
+ "cost_task_usd": 0.012336129999999999,
+ "cost_run_usd": 0.015095685,
+ "turns_task": 2,
+ "wall_task_s": 43.0,
+ "end_task": "success",
+ "permission_denials": [],
+ "subagent_models": [
+  "claude-haiku-5-5"
+ ],
+ "instruction_record": {
+  "hook_logged_project_claude_md": true,
+  "main_quotes_token": true,
+  "subagent_quotes_token": true,
+  "files_logged": [
+   "~/Library/Caches/paradigm-harness-9/runs/s2-Ufix-haiku-builder/stockroom/CLAUDE.md"
+  ]
+ }
+}

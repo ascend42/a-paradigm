@@ -14,7 +14,10 @@
  *     whether `.paradigm/import-edges.json` exists.
  *
  * A fourth row appears only when a `traps` or `checks` value was ignored by
- * the tolerant reader. The report reads; it never builds the import scan.
+ * the tolerant reader. A "Work map" row (9.0, #work-map) counts components by
+ * ownership state, ways in, obligations by state and tags. The report reads;
+ * it never builds the import scan, and it builds the map only in memory and
+ * only when asked (`buildMap: 'memory'`).
  */
 
 import * as fs from 'fs';
@@ -28,8 +31,11 @@ import {
   normalizeDeclaredPath,
   OWNER_PATH_KEYS,
   type AggregationResult,
+  type MapFile,
+  type MapStats,
   type SymbolEntry,
 } from '@a-company/premise-core';
+import { loadWorkMap } from './work-map-store.js';
 import { readTrapsAndChecks } from '@a-company/purpose-core';
 import { loadImportEdges } from './import-edges-store.js';
 import { listProjectFiles } from './project-files.js';
@@ -73,6 +79,22 @@ export interface LedgerReport {
     /** Recorded component edges with no import behind them. Not drift; listed for inspection only. */
     recordedWithoutImport: Array<{ from: string; to: string }>;
   };
+  /**
+   * The work map's counts (9.0). `state` is `absent` when `.paradigm/map.json`
+   * has not been built; then nothing is counted and nothing is claimed.
+   */
+  map: {
+    state: 'built' | 'absent';
+    generatedAt?: string;
+    stats?: MapStats;
+    /** Source files no component owns: folder-only files plus files no .purpose covers. */
+    unownedFiles?: number;
+    /** Tags that name nothing real, with file and line (at most 500). */
+    invalidTags?: MapFile['checks']['invalid'];
+    /** What the ways-in scan does not see. */
+    notScanned?: string[];
+    worklist?: MapFile['worklist'];
+  };
   /** `traps` / `checks` values the tolerant reader skipped. */
   ignoredTrapsAndChecks: Array<{ symbol: string; field: 'traps' | 'checks'; index?: number; purposeFile: string }>;
   rows: LedgerReportRow[];
@@ -90,6 +112,36 @@ function quantile(sorted: readonly number[], q: number): number {
   return Math.round(sorted[lo] + (sorted[hi] - sorted[lo]) * (at - lo));
 }
 
+/**
+ * The doctor row for the work map. `ok` unless a tag is invalid; never an
+ * error. With no map it says so and counts nothing.
+ */
+export function workMapRow(map: LedgerReport['map']): LedgerReportRow {
+  const s = map.stats;
+  if (map.state === 'absent' || !s) {
+    return {
+      name: 'Work map',
+      status: 'ok',
+      message: 'map.json has not been built, so ownership, ways in, obligations and tags are unknown',
+      fix: 'run paradigm reindex',
+    };
+  }
+  const w = s.waysIn;
+  const o = s.obligations;
+  const message =
+    `components: ${fmt(s.components.explicit)} explicit, ${fmt(s.components.derivedName)} derived by name, ${fmt(s.components.folder)} folder only, ${fmt(s.components.none)} none; ` +
+    `${fmt(s.owners.folder + s.owners.none)} of ${fmt(s.files)} source files have no owning component; ` +
+    `ways in: ${fmt(w.derived)} derived (cli ${fmt(w.byKind.cli)}, mcp ${fmt(w.byKind.mcp)}, http ${fmt(w.byKind.http)}, hook ${fmt(w.byKind.hook)}), ${fmt(w.recorded)} recorded, ${fmt(w.flowsNoneRecorded)} of ${fmt(w.flows)} flows none-recorded; ` +
+    `obligations: ${fmt(o.total)} (verifies ${fmt(o.verifies)}, preserves ${fmt(o.preserves)}${s.handlerOnly > 0 ? ` of which ${fmt(s.handlerOnly)} handler only` : ''}, none-tagged ${fmt(o.noneTagged)}); ` +
+    `tags: ${fmt(s.tags.valid)} valid, ${fmt(s.tags.invalid)} invalid, in ${fmt(s.tags.taggedFiles)} of ${fmt(s.tags.testFiles)} test files`;
+  return {
+    name: 'Work map',
+    status: s.tags.invalid > 0 ? 'warn' : 'ok',
+    message,
+    ...(s.tags.invalid > 0 ? { fix: 'paradigm doctor --json lists each invalid tag with its file and line (ledger.map.invalidTags)' } : {}),
+  };
+}
+
 function sample(items: readonly string[], n = 3): string {
   return items.slice(0, n).join('; ') + (items.length > n ? `; and ${fmt(items.length - n)} more` : '');
 }
@@ -100,7 +152,7 @@ function sample(items: readonly string[], n = 3): string {
  */
 export async function ledgerReport(
   rootDir: string,
-  given: { aggregation?: AggregationResult; files?: readonly string[] } = {},
+  given: { aggregation?: AggregationResult; files?: readonly string[]; buildMap?: 'memory' | false } = {},
 ): Promise<LedgerReport> {
   const root = path.resolve(rootDir);
   const aggregation = given.aggregation ?? (await aggregateFromDirectory(root));
@@ -259,5 +311,20 @@ export async function ledgerReport(
     });
   }
 
-  return { descriptions, paths, edges, ignoredTrapsAndChecks, rows };
+  // ── Work map (9.0): a measurement, never a failure ──
+  const workMap = loadWorkMap({ rootDir: root, aggregation }, { build: given.buildMap === 'memory' ? 'memory' : false });
+  const map: LedgerReport['map'] = workMap
+    ? {
+        state: 'built',
+        generatedAt: workMap.generatedAt,
+        stats: workMap.stats,
+        unownedFiles: workMap.stats.owners.folder + workMap.stats.owners.none,
+        invalidTags: workMap.checks.invalid,
+        notScanned: workMap.waysInNotScanned,
+        worklist: workMap.worklist,
+      }
+    : { state: 'absent' };
+  rows.push(workMapRow(map));
+
+  return { descriptions, paths, edges, map, ignoredTrapsAndChecks, rows };
 }

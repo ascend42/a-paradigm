@@ -1,0 +1,56 @@
+id: L-2026-12-23-ascend-053715-001
+type: insight
+timestamp: '2026-12-23T05:37:15.475Z'
+author: ascend
+agent:
+  provider: anthropic
+  model: claude-opus-4-6
+title: 'Verification as a Paradigm principle: discussion opened, principles inventoried, nothing ruled'
+summary: |-
+  Discussion between the founder and Claude on 2026-12-22 and 2026-12-23, on branch discuss/verification-principles (local, not pushed). Record: .paradigm/research/verification-principles-discussion-2026-12-22.md (summary at the top, "The shape so far"); inventory: .paradigm/research/principles-inventory-2026-12-22.md; task T-2026-12-23-001. Nothing is ruled and nothing was built.
+
+  What started it: another of the founder's projects had thousands of passing tests and its first real record exposed several flaws within hours; two tests had required one of the flaws. The founder wants this fixed at the root, as a Paradigm principle, without more tests.
+
+  The founder's direction so far: verification is something Paradigm must shape at its core; work has an outcome that exists in one or more mediums, and defining the medium and the outcome is the key; every dimension is accounted for and known at planning time; symbols and checks map both ways, minimally, so the test count goes down; each agent knows its purpose provided the proper agent is invoked and handed the proper material; what an agent is handed is built per task from what the change touches and the kind of work; notebooks are the reason for the agent design, and a note has a trigger and a context, which are two things; agents relay back a blocker at once or a drawback for later, kept simple; the truest goal is that lower-tier agents work under the right guard rails.
+
+  Claude's proposals, not yet taken up: the fault is the source of the expected answer, not who writes the test; verification and preservation are different jobs; the symbol kinds give countable obligations, with "the ways in" as a missing dimension; a principle is held by machinery or it is a wish (derived, checked, delivered, or only written); a cycle of evidence-chosen agent, machine-built brief, short receipt, hook-checked claims, collected flags.
+
+  Inventory: Paradigm states 112 principles; 4 are derived, 8 can block, 52 are text only. All five plugin agent definitions exclude every Paradigm MCP tool, so their own protocol steps cannot run; nothing checks an agent's work against its protocol; both project habits marked block can never block; three habits always read skipped at session end; the .purpose check passes if any Paradigm file changed; the gates warning counts strings in a test file.
+
+  Tested 2026-12-23 (Claude Code 2.1.356): subagents started in this repository, general-purpose and paradigm:builder, do receive the user, parent-folder and repository CLAUDE.md files and the project MEMORY.md.
+symbols_touched:
+  - '#verification-principles'
+  - '#paradigm-hooks'
+  - '#notebook-rank'
+  - $first-edit-ledger-push
+learnings:
+  - A headless session in a scratch folder was given the user's global CLAUDE.md and not the folder's own CLAUDE.md, though its project agents and hooks loaded; the same question in this repository listed the project file. Cause not established (the scratch folder has no recorded trust). Both 8.5 handoff tests ran in such folders, so 'no session called a Paradigm tool in 29 runs' does NOT show that a present instruction was ignored. The 8.5 spec and task T-2026-12-21-005 item 5 repeat that reading and need correcting.
+  - Any behavioural test of instructions must record, per run, which instruction files the session was actually given.
+  - Claude told the founder this repository 'uses six gates it never declared', taken from the Stop hook's warning without checking; all six are strings in test fixtures. The real finding is that Paradigm's compliance check matches test files and warns on every run.
+  - Nearly every team agent in the 8.5 arc reported that Paradigm tools were unavailable to it; read one at a time these looked like quirks. Identical flags from separate tasks need to be collected with a count.
+  - 'Atelier''s UI gate is the working model for holding an agent''s principle: triggered by evidence, told once at that moment, an independent agent whose protocol ends in a receipt with named headings, and a capped, waivable block until the receipt exists.'
+  - Every agent in every repository under ~/Documents/GitHub is handed the stray parent CLAUDE.md that describes a project that is not there.
+verification:
+  status: partial
+  details:
+    verified: agent tool allowlists, no SubagentStop hook, block habits that cannot block, empty Stop-path context, fixture gate names, subagent instruction loading (one run each)
+    not_verified: most inventory rows beyond the headline findings; why the scratch folder's CLAUDE.md was not loaded; whether a .purpose written through the MCP tool clears the Stop block
+tags:
+  - discussion
+  - verification
+  - testing
+  - principles
+  - agents
+  - notebooks
+  - arc:verification-principles
+linked_lore:
+  - L-2026-12-22-ascend-143526-001
+  - L-2026-12-21-ascend-172921-001
+linked_tasks:
+  - T-2026-12-23-001
+  - T-2026-12-21-005
+  - T-2026-12-21-004
+git_context:
+  ref: 9ba24bbd24a79ca299ba83ef66f64e088457fa69
+  branch: discuss/verification-principles
+  dirty: true

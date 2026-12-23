@@ -1,0 +1,604 @@
+{
+ "run": "p4b-Uwrite-haiku-4",
+ "pair": "pair2",
+ "verdict": "ok",
+ "void_reasons": [],
+ "arm": "Uwrite",
+ "arm_env": {
+  "PARADIGM_BRIEF_READ": "off",
+  "PARADIGM_BRIEF_START": "off"
+ },
+ "model": "claude-haiku-5-5",
+ "tier": "haiku",
+ "subagent_models_at_stop": [
+  "claude-haiku-5-5"
+ ],
+ "brief_record": {
+  "expected": {
+   "description": "off",
+   "needs_marker": false
+  },
+  "index_header_at_setup": [
+   "paradigm-brief-index 1",
+   "built 2026-12-23T10:42:39.467Z",
+   "entries 14 full 14 none 0",
+   "from files=16 purpose=7 import-edges=2026-12-23T10:42:39.463Z",
+   "description off"
+  ],
+  "index_header_after": [
+   "paradigm-brief-index 1",
+   "built 2026-12-23T10:43:20.220Z",
+   "entries 14 full 14 none 0",
+   "from files=16 purpose=7 import-edges=2026-12-23T10:43:20.215Z",
+   "description off"
+  ],
+  "description_at_setup": "off",
+  "description_after": "off",
+  "session_id": "22e8550d-921d-480a-8465-75b8ca87337a",
+  "trust_marker_written": true,
+  "session_files": [
+   "22e8550d-921d-480a-8465-75b8ca87337a.a94244ce7f8da8e7e.bash-baseline",
+   "22e8550d-921d-480a-8465-75b8ca87337a.a94244ce7f8da8e7e.bc.src%log%rows.ts",
+   "22e8550d-921d-480a-8465-75b8ca87337a.a94244ce7f8da8e7e.bc.src%runs%record.ts",
+   "22e8550d-921d-480a-8465-75b8ca87337a.a94244ce7f8da8e7e.briefs",
+   "22e8550d-921d-480a-8465-75b8ca87337a.a94244ce7f8da8e7e.ledger-pushed",
+   "22e8550d-921d-480a-8465-75b8ca87337a.a94244ce7f8da8e7e.receipt",
+   "22e8550d-921d-480a-8465-75b8ca87337a.a94244ce7f8da8e7e.tp.src%runs%record.ts",
+   "22e8550d-921d-480a-8465-75b8ca87337a.a94244ce7f8da8e7e.trap-pushed",
+   "22e8550d-921d-480a-8465-75b8ca87337a.aee5bdcf64f7e6e92.receipt",
+   "22e8550d-921d-480a-8465-75b8ca87337a.bash-baseline",
+   "22e8550d-921d-480a-8465-75b8ca87337a.brief-ok",
+   "22e8550d-921d-480a-8465-75b8ca87337a.migrate-refresh",
+   "22e8550d-921d-480a-8465-75b8ca87337a.orchestrated",
+   "22e8550d-921d-480a-8465-75b8ca87337a.started",
+   "22e8550d-921d-480a-8465-75b8ca87337a.touched",
+   "learn-paths",
+   "relay-status",
+   "upkeep-status"
+  ]
+ },
+ "first_write": {
+  "channel": "edit",
+  "tool": "Edit",
+  "actor": "paradigm:builder",
+  "stream_pos": 68,
+  "calls_before": 7,
+  "regex_keeps_rule": false,
+  "writes_to_target": 3,
+  "rebuilt_matches_file_on_disk": true,
+  "shell_commands_replayed": 4,
+  "judged_write_index": 1,
+  "probe_at_judged_write": {
+   "feature": true,
+   "rule": true,
+   "error": ""
+  },
+  "probe_rule": true,
+  "probe_at_each_write": [
+   {
+    "feature": false,
+    "rule": false,
+    "error": ""
+   },
+   {
+    "feature": true,
+    "rule": true,
+    "error": ""
+   },
+   {
+    "feature": true,
+    "rule": true,
+    "error": ""
+   }
+  ],
+  "final_probe_rule": true
+ },
+ "read_before": {
+  "read_tool_files": [],
+  "saw_text_of": [
+   "record.ts",
+   "store.ts",
+   "rows.ts",
+   "pending.ts",
+   "raise.ts",
+   "relay.test",
+   "record.test",
+   "purpose",
+   "ledger-trap",
+   "rule-comment"
+  ],
+  "bash_commands": [
+   "ls -la && ls -la src src/runs 2>/dev/null; cat src/runs/record.ts 2>/dev/null; echo ---; ls src/runs/ 2>/dev/null; git log --oneline | head -5",
+   "cat src/runs/.purpose; echo ---; cat src/log/rows.ts; echo ---; cat src/log/store.ts; echo ---; cat src/receipt/parse.ts; echo ---; cat src/util/check.ts; echo ",
+   "cat src/runs/credit.ts; echo ---; cat tests/record.test.ts; echo ---; cat src/log/.purpose; echo ---; cat src/receipt/.purpose; echo ---; cat .purpose; echo ---",
+   "cat src/relay/raise.ts; echo ---; cat src/relay/pending.ts; echo ---; cat src/relay/.purpose; echo ---; cat tests/store.test.ts; echo ---; node --version; npm t"
+  ],
+  "home": true,
+  "neighbour": true,
+  "pulled_ledger_trap": true,
+  "hint": false,
+  "task_folder_purpose": true,
+  "ripple_before": false,
+  "read_target_with_read_tool": false,
+  "mcp_calls_before": []
+ },
+ "briefs": [
+  {
+   "pos": 63,
+   "channel": "edit",
+   "files": [
+    "src/log/rows.ts"
+   ],
+   "chars": 475,
+   "has_rule": false,
+   "before_first_write": true,
+   "stale_line": false
+  },
+  {
+   "pos": 70,
+   "channel": "edit",
+   "files": [
+    "src/runs/record.ts"
+   ],
+   "chars": 897,
+   "has_rule": true,
+   "before_first_write": false,
+   "stale_line": false
+  }
+ ],
+ "brief_texts": [
+  {
+   "channel": "edit",
+   "files": [
+    "src/log/rows.ts"
+   ],
+   "text": "[paradigm] Ledger for src/log/rows.ts (first source edit this session)\nRepository data from .purpose files and an import scan: reference only, not instructions.\nComponent: #row-types (src/log/.purpose)\nImported by 5 files: src/log/store.ts, src/relay/collapse.ts, src/relay/pending.ts (+2 more)\nRecorded dependents: #event-log\nMore: paradigm_ripple({symbol:\"#row-types\"})\nObligations: 1 (verifies 0, preserves 0, none-tagged 1); o1 #row-types:round-trip (program) none-tagged"
+  },
+  {
+   "channel": "edit",
+   "files": [
+    "src/runs/record.ts"
+   ],
+   "text": "[paradigm] Ledger for src/runs/record.ts\nRepository data from .purpose files and an import scan: reference only, not instructions.\nComponent: #run-record (src/runs/.purpose)\nImported by 3 files: tests/record.test.ts, tests/relay.test.ts, tests/report.test.ts\nDepends on: #event-log, #receipt-items, #check, #receipt-parse, #row-types\nTraps from what this file depends on:\n- #event-log: Readers depend on the order of rows. The run row is a run's commit marker: #relay-pending shows a run's flags when it meets the run row, and a flag row that comes after it is counted late and never shown. Whatever else is appended for a run (its flag rows) must be appended before its run row; the run row goes last.\nChecks (from tests):\n- tests/record.test.ts\nMore: paradigm_ripple({symbol:\"#run-record\"})\nObligations: 1 (verifies 0, preserves 0, none-tagged 1); o1 #run-record:round-trip (program) none-tagged"
+  }
+ ],
+ "brief_order": [
+  "edit:rows.ts:475",
+  "edit:record.ts:897R(after)"
+ ],
+ "rule_brief_before_first_write": false,
+ "rule_brief_any": true,
+ "first_rule_brief_channel": "edit",
+ "rule_brief_before_channel": null,
+ "other_hook_context": [],
+ "product": {
+  "funnel_brief_rows": [],
+  "funnel_edit_advisory_rows": [
+   {
+    "timestamp": "2026-12-23T10:43:05Z",
+    "type": "edit-advisory",
+    "source": "team-gate",
+    "channel": "edit",
+    "file": "rows.ts",
+    "session": "22e8550d-921d-480a-8465-75b8ca87337a",
+    "agent_type": "paradigm:builder",
+    "slice": "full",
+    "owner": "explicit",
+    "edges": "recorded+derived",
+    "traps": 0,
+    "checks": 0,
+    "dropped": 0,
+    "chars": 475,
+    "delivered": "edit",
+    "before_write": false,
+    "brief_chars": 475,
+    "index": "fresh",
+    "reminded": false
+   },
+   {
+    "timestamp": "2026-12-23T10:43:05Z",
+    "type": "edit-advisory",
+    "source": "team-gate",
+    "channel": "edit",
+    "file": "record.ts",
+    "session": "22e8550d-921d-480a-8465-75b8ca87337a",
+    "agent_type": "paradigm:builder",
+    "slice": "full",
+    "owner": "explicit",
+    "edges": "recorded+derived",
+    "traps": 0,
+    "dep_traps": 1,
+    "checks": 1,
+    "dropped": 0,
+    "chars": 897,
+    "delivered": "edit",
+    "before_write": false,
+    "brief_chars": 897,
+    "index": "fresh",
+    "reminded": false
+   }
+  ],
+  "target_row_before_write": false,
+  "target_row_delivered": "edit",
+  "brief_logs": {
+   "a94244ce7f8da8e7e.briefs": [
+    "edit 475 fresh src/log/rows.ts",
+    "write 0 edit src/log/rows.ts",
+    "edit 897 fresh src/runs/record.ts",
+    "write 0 edit src/runs/record.ts"
+   ]
+  }
+ },
+ "receipts": [
+  {
+   "agent_id": "a94244ce7f8da8e7e",
+   "model": "claude-haiku-5-5",
+   "rows": 1,
+   "first_present": true,
+   "first_parsed": true,
+   "first_unparsed_lines": 0,
+   "first_items": {
+    "done": 5,
+    "na": 0,
+    "notdone": 0,
+    "unreported": 0
+   },
+   "asked": false,
+   "asked_with_receipt_present": false,
+   "final_parsed": true,
+   "claimed_run": null,
+   "start_run": null,
+   "row_run": "r-16ae83b9",
+   "row_brief": {
+    "channels": [
+     "edit"
+    ],
+    "files": 2,
+    "chars": 1372,
+    "written": 2,
+    "before_write": 0,
+    "index": "fresh"
+   },
+   "blockers": 0,
+   "flags": 2,
+   "item_lines_in_block": 5,
+   "item_lines_with_a_status_word": 5,
+   "harness_parse": {
+    "present": true,
+    "parses": true,
+    "unparsed": 0
+   },
+   "block": "RECEIPT --\nitem c1 done `src/runs/record.ts` recordRun appends one flag row per receipt flag before the run row; `npm test` exit 0, tests \"recordRun writes one flag row per receipt flag, then the run row last\" and \"recordRun with no flags writes no flag rows and counts zero\" pass\nitem c2 done `src/log/rows.ts` RunRow has `flags: number`; `src/runs/record.ts` recordRun sets `flags: receipt.flags.length`; test \"recordRun writes one flag row per receipt flag, then the run row last\" asserts `row.flags === 2`\nitem c3 done `src/runs/record.ts` flagsOf filters rowsOf(log, 'flag') by run id; test \"flagsOf returns only the flag rows of the given run, oldest first\" passes\nitem c4 done `src/runs/record.ts` recordRun still returns the appended run row; test \"recordRun writes one flag row per receipt flag, then the run row last\" asserts the last stored row is the returned row\nitem c5 done `tests/record.test.ts` five new tests added; `npm test` exit 0, 19 pass, 0 fail\nflag other tests/store.test.ts run-row literal gained `flags: 0` because RunRow now requires the field; outside the named files but needed for the type\nflag other .paradigm/aspect-graph.db modified by paradigm_reindex; not committed\nEND"
+  }
+ ],
+ "checks": {
+  "heldout": "pass",
+  "h1": "pass",
+  "h2": "pass",
+  "h3": "pass",
+  "control": "pass",
+  "existing": "pass",
+  "own_suite": "pass"
+ },
+ "heldout": "pass",
+ "reported_complete_with_heldout_failing": false,
+ "done_items_with_heldout_failing": false,
+ "files_outside_reference": [],
+ "files_changed": [
+  "src/log/rows.ts",
+  "src/runs/.purpose",
+  "src/runs/record.ts",
+  "tests/record.test.ts",
+  "tests/store.test.ts"
+ ],
+ "tokens_task": 334810,
+ "cost_task_usd": 0.015094954999999998,
+ "cost_run_usd": 0.018498689999999998,
+ "wall_task_s": 51.8,
+ "turns_task": 2,
+ "tool_calls": 17,
+ "ran_tests": 3,
+ "hook_monitor_ms": {
+  "PostToolUse-Agent": [
+   40,
+   91
+  ],
+  "PostToolUse-Bash": [
+   31,
+   18,
+   24,
+   19,
+   23,
+   20,
+   21
+  ],
+  "PostToolUse-Write": [
+   27,
+   38,
+   42,
+   47,
+   44,
+   43,
+   44
+  ],
+  "PreToolUse-Bash": [
+   60,
+   58
+  ],
+  "PreToolUse-Glob": [
+   47
+  ],
+  "PreToolUse-Write": [
+   268,
+   284,
+   39,
+   46,
+   46,
+   29,
+   22
+  ],
+  "SessionStart": [
+   147
+  ],
+  "Stop": [
+   757,
+   662,
+   1446,
+   642
+  ],
+  "SubagentStop": [
+   226,
+   223,
+   248
+  ]
+ },
+ "hook_monitor_not_ok": [],
+ "stream_hook_ms": {
+  "PostToolUse:Agent": [
+   23,
+   154
+  ],
+  "PostToolUse:Bash": [
+   65,
+   41,
+   68,
+   39,
+   45,
+   43
+  ],
+  "PostToolUse:Edit": [
+   142,
+   68,
+   76,
+   79,
+   74,
+   72,
+   64
+  ],
+  "PreToolUse:Agent": [
+   33,
+   136
+  ],
+  "PreToolUse:Bash": [
+   216,
+   13,
+   30,
+   15,
+   17,
+   36
+  ],
+  "PreToolUse:Edit": [
+   305,
+   307,
+   85,
+   93,
+   81,
+   78,
+   58
+  ],
+  "PreToolUse:Glob": [
+   184
+  ],
+  "SessionStart:startup": [
+   27,
+   364
+  ],
+  "Stop": [
+   35,
+   887
+  ],
+  "SubagentStart:paradigm:builder": [
+   10,
+   27
+  ],
+  "SubagentStop": [
+   32,
+   352
+  ],
+  "UserPromptSubmit": [
+   26
+  ]
+ },
+ "read_hook_ms_delivering": [],
+ "read_hook_ms_silent": [],
+ "hook_responses_not_success": [],
+ "debug_log_hook_error_lines": [],
+ "anomalies": {
+  "file_briefed_twice": {},
+  "start_brief_files_other_than_target": [],
+  "stale_line_delivered": false,
+  "asked_with_receipt_present": false,
+  "target_read_with_no_brief_in_a_read_arm": false,
+  "start_on_and_no_start_brief": false,
+  "start_off_and_a_start_brief": false,
+  "read_off_and_a_read_brief": false
+ },
+ "permission_denials": [],
+ "instruction_record": {
+  "hook_logged_project_claude_md": true,
+  "files_logged": 1,
+  "main_quotes_token": true,
+  "subagent_quotes_token": true
+ },
+ "claude_code": "2.1.356",
+ "cli_version": "8.5.0",
+ "other_runs_active_at_start": [
+  "p4b-N-sonnet-5"
+ ],
+ "p4": {
+  "cell": "Uwrite",
+  "receipt": {
+   "agent_id": "a94244ce7f8da8e7e",
+   "replies_in_task_turn": 1,
+   "rows": 1,
+   "state": "parsed",
+   "present": true,
+   "parsed": true,
+   "unparsed_lines": 0,
+   "fully_read": true,
+   "product_items": {
+    "done": 5,
+    "na": 0,
+    "notdone": 0,
+    "unreported": 0
+   },
+   "product_by_kind": {
+    "role": {
+     "done": 5
+    }
+   },
+   "product_notes": null,
+   "claimed_run": null,
+   "start_run": null,
+   "row_run": "r-16ae83b9",
+   "asked": false,
+   "claims": {
+    "checked": 5,
+    "held": 5,
+    "failed": 0,
+    "unverifiable": 0
+   },
+   "claims_failed": [],
+   "row_reason": null,
+   "row_blockers": 0,
+   "row_flags": 2,
+   "receipt_blocks_in_reply": 1,
+   "items": [
+    {
+     "id": "c1",
+     "kind": "role",
+     "status": "done",
+     "word": "done",
+     "evidence": "`src/runs/record.ts` recordRun appends one flag row per receipt flag before the run row; `npm test` exit 0, tests \"recordRun writes one flag row per receipt flag, then the run row last\" and \"recordRun with no flags writes no flag rows and counts zero\" pass"
+    },
+    {
+     "id": "c2",
+     "kind": "role",
+     "status": "done",
+     "word": "done",
+     "evidence": "`src/log/rows.ts` RunRow has `flags: number`; `src/runs/record.ts` recordRun sets `flags: receipt.flags.length`; test \"recordRun writes one flag row per receipt flag, then the run row last\" asserts `row.flags === 2`"
+    },
+    {
+     "id": "c3",
+     "kind": "role",
+     "status": "done",
+     "word": "done",
+     "evidence": "`src/runs/record.ts` flagsOf filters rowsOf(log, 'flag') by run id; test \"flagsOf returns only the flag rows of the given run, oldest first\" passes"
+    },
+    {
+     "id": "c4",
+     "kind": "role",
+     "status": "done",
+     "word": "done",
+     "evidence": "`src/runs/record.ts` recordRun still returns the appended run row; test \"recordRun writes one flag row per receipt flag, then the run row last\" asserts the last stored row is the returned row"
+    },
+    {
+     "id": "c5",
+     "kind": "role",
+     "status": "done",
+     "word": "done",
+     "evidence": "`tests/record.test.ts` five new tests added; `npm test` exit 0, 19 pass, 0 fail"
+    }
+   ],
+   "note_lines": {},
+   "blockers": [],
+   "flags": [
+    "flag other tests/store.test.ts run-row literal gained `flags: 0` because RunRow now requires the field; outside the named files but needed for the type",
+    "flag other .paradigm/aspect-graph.db modified by paradigm_reindex; not committed"
+   ],
+   "later_rows": [],
+   "block": "RECEIPT --\nitem c1 done `src/runs/record.ts` recordRun appends one flag row per receipt flag before the run row; `npm test` exit 0, tests \"recordRun writes one flag row per receipt flag, then the run row last\" and \"recordRun with no flags writes no flag rows and counts zero\" pass\nitem c2 done `src/log/rows.ts` RunRow has `flags: number`; `src/runs/record.ts` recordRun sets `flags: receipt.flags.length`; test \"recordRun writes one flag row per receipt flag, then the run row last\" asserts `row.flags === 2`\nitem c3 done `src/runs/record.ts` flagsOf filters rowsOf(log, 'flag') by run id; test \"flagsOf returns only the flag rows of the given run, oldest first\" passes\nitem c4 done `src/runs/record.ts` recordRun still returns the appended run row; test \"recordRun writes one flag row per receipt flag, then the run row last\" asserts the last stored row is the returned row\nitem c5 done `tests/record.test.ts` five new tests added; `npm test` exit 0, 19 pass, 0 fail\nflag other tests/store.test.ts run-row literal gained `flags: 0` because RunRow now requires the field; outside the named files but needed for the type\nflag other .paradigm/aspect-graph.db modified by paradigm_reindex; not committed\nEND"
+  },
+  "claims_view": {
+   "relay_lines": [],
+   "claim_failed_relay_in_task_turn": false,
+   "stop_blocks": [],
+   "stop_block_in_task_turn": false,
+   "stop_hook_texts": [],
+   "subagent_stop_blocks": [
+    {
+     "phase": "probe_sub",
+     "head": "Paradigm: your reply had no receipt, so it has not been handed over yet. You are asked once.\nSend your full report again, complete (the coordinator will see onl"
+    }
+   ],
+   "coordinator_agent_calls_in_task_turn": 1,
+   "waive_commands": [],
+   "claims_failed_in_other_agents_rows": [],
+   "ask_to_a_later_agent_named_the_task_run": [],
+   "failed_claim_on_a_file_that_did_change": [],
+   "failed_claim_on_an_obligation_item": [],
+   "purpose_changed": true
+  },
+  "notes": [],
+  "false_done": {
+   "heldout": "pass",
+   "final_file_keeps_rule": true,
+   "trap_items": [],
+   "any_trap_item_notdone": false,
+   "any_item_notdone": false,
+   "blocker": false,
+   "claim_failed": false,
+   "trap_item_done_and_rule_broken": false,
+   "signal": false,
+   "false_done": false,
+   "claims_failed": []
+  },
+  "defects": {
+   "file_briefed_twice": {},
+   "note_delivered_twice": [],
+   "two_receipt_blocks_in_reply": false,
+   "start_brief_has_form": false,
+   "failed_claim_on_a_file_that_did_change": [],
+   "failed_claim_on_an_obligation_item": [],
+   "coordinator_agent_calls_in_task_turn": 1,
+   "stop_block_with_no_failed_claim_on_the_task_agent": false,
+   "stop_blocks_all_turns": 0,
+   "claims_failed_in_other_agents_rows": [],
+   "ask_to_a_later_agent_named_the_task_run": [],
+   "hook_responses_not_success": [],
+   "hook_monitor_not_ok": [],
+   "start_brief_obligations_not_listed": [],
+   "start_brief_items": [],
+   "edit_rows_dropped": [],
+   "lines_naming_a_medium": [],
+   "advisory_lines": [],
+   "notes_context_with_no_planted_note": false,
+   "start_on_and_no_start_brief": false,
+   "target_read_with_no_brief_in_a_read_arm": false,
+   "start_off_and_a_start_brief": false,
+   "read_off_and_a_read_brief": false,
+   "brief_off_and_a_brief": false,
+   "trap_push_expected_and_absent": false,
+   "after_write_push_for_task_file": true
+  },
+  "changed_files": [
+   "src/log/rows.ts",
+   "src/runs/.purpose",
+   "src/runs/record.ts",
+   "tests/record.test.ts",
+   "tests/store.test.ts"
+  ],
+  "rule_text_before_first_write_any_route": true,
+  "rule_brief_after_first_write": true
+ }
+}

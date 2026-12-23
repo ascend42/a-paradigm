@@ -85,7 +85,7 @@ For each violation returned by postflight, provide a specific fix:
 ## Step 6: Check Lore Requirement
 
 Count the source files modified. If 3 or more:
-- Check if a lore entry was recorded (look for `.paradigm/lore/entries/` in modified files)
+- Check if a lore entry was recorded in this session. An entry in the repository (`.paradigm/lore/entries/`) or a private one in the user home both count
 - If not, warn: "You modified X source files — record a lore entry before finishing."
 - Offer to help: "Want me to record a lore entry now?"
 

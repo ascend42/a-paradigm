@@ -264,7 +264,8 @@ export async function handleProtocolsTool(
             name: r.protocol.name,
             description: r.protocol.description,
             score: r.score,
-            status: r.protocol.status,
+            // Computed now: the `status:` line stored in the file is not kept up to date by reindex (9.0).
+            status: validateProtocol(ctx.rootDir, r.protocol).status,
             exemplar: r.protocol.exemplar,
             last_verified: r.protocol.last_verified,
             steps: r.protocol.steps.map(summarizeStep),

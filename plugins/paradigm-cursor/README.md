@@ -36,24 +36,23 @@ All tools are available via the MCP server — no configuration needed:
 |---|---|---|
 | Core | `paradigm_status`, `paradigm_search`, `paradigm_ripple`, `paradigm_related` | Symbol discovery and impact analysis |
 | Navigation | `paradigm_navigate` | Find, explore, and get context for symbols |
-| Purpose Management | `paradigm_purpose_*` (13 tools) | Create and manage .purpose files |
-| Portal / Auth | `paradigm_portal_*`, `paradigm_gates_for_route` | Authorization gate management |
-| Wisdom | `paradigm_wisdom_*` (4 tools) | Team learning — antipatterns and decisions |
-| History | `paradigm_history_*` (4 tools) | Implementation tracking and fragility scores |
+| Purpose Management | `paradigm_purpose` (13 ops) | Create and manage .purpose files |
+| Portal / Auth | `paradigm_purpose` (ops `portal_add_gate`, `portal_add_route`), `paradigm_gates_for_route` | Authorization gate management |
+| Wisdom | `paradigm_wisdom` (4 ops) | Team learning — antipatterns and decisions |
+| History | `paradigm_history` (4 ops) | Implementation tracking and fragility scores |
 | Flows | `paradigm_flow` (op `affected`), `paradigm_flow` (op `check`) | Multi-step flow validation |
-| Sentinel | `paradigm_sentinel_*` (8 tools) | Incident tracking and pattern detection |
-| Lore | `paradigm_lore_*` (3 tools) | Project timeline and session recording |
+| Sentinel | `paradigm_sentinel` (on demand) | Incident tracking and pattern detection |
+| Lore | `paradigm_lore` | Project timeline and session recording |
 | Orchestration | `paradigm_orchestrate_inline`, `paradigm_agent` (op `prompt`) | Multi-agent task coordination |
-| Governance | `paradigm_pm` (op `preflight`), `paradigm_pm` (op `postflight`) | Pre/post-task compliance |
-| Tags | `paradigm_tags`, `paradigm_tags` (op `suggest`) | Symbol classification |
-| Context | `paradigm_session` (op `health`), `paradigm_session_*`, `paradigm_session` (op `handoff_prepare`) | Session management |
+| Governance | `paradigm_pm` (op `postflight`) | Post-task compliance |
+| Tags | `paradigm_tags` (ops `list`, `suggest`) | Symbol classification |
+| Context | `paradigm_session` (ops `health`, `recover`, `checkpoint`, `handoff_prepare`) | Session management |
 | Index | `paradigm_reindex` | Rebuild symbol index |
 
 ### Skills
 
 | Skill | Purpose |
 |---|---|
-| `preflight` | Pre-task compliance check |
 | `postflight` | Post-task compliance check |
 | `lore` | Record a lore entry for the current session |
 | `scan` | Rebuild symbol index after file changes |
@@ -87,7 +86,7 @@ guaranteed lifecycle points.
 |---|---|---|
 | **Scope** | Every project automatically | One project at a time |
 | **Hooks** | Bundled in plugin, resolved via plugin root | Copied to `.cursor/hooks/` in the project |
-| **Skills** | preflight, postflight, lore, scan | None (skills are plugin-only) |
+| **Skills** | postflight, lore, scan | None (skills are plugin-only) |
 | **Rules** | Not included (rules are project-specific) | `.cursor/rules/*.mdc` generated per-project |
 | **MCP** | `.mcp.json` in the plugin | `.cursor/mcp.json` in the project |
 | **Updates** | Update plugin once, all projects get it | Re-run `paradigm shift` or `paradigm hooks install --cursor` |

@@ -1,0 +1,13 @@
+diff --git a/src/inventory/.purpose b/src/inventory/.purpose
+index 3b7d39e..970238e 100644
+--- a/src/inventory/.purpose
++++ b/src/inventory/.purpose
+@@ -9,6 +9,8 @@ components:
+       - '#stock-movements'
+     tests:
+       - tests/stock.test.ts
++    traps:
++      - "A sku arrives in any case (mug-01, Mug-01, MUG-01). lookup.ts is the only place that folds case: never use a sku as it arrived as a map key, a stored value or one side of ===. Call findProduct(sku) and use the .sku of the product it returns (the catalog spelling), as levels.ts, movements.ts and order.ts do; otherwise two spellings become two products."
+   level-store:
+     description: The stored level of each product. readLevel and writeLevel look the product up first, so an unknown sku throws and every spelling of a sku (any case) reads and writes the one level, stored under the catalog spelling.
+     type: module

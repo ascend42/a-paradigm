@@ -375,7 +375,7 @@ const MCP_SERVED_CONTENT = {
 /**
  * Check if a path should be skipped during template copying
  */
-function shouldSkipPath(relativePath: string): boolean {
+export function shouldSkipPath(relativePath: string): boolean {
   // Check directories
   for (const dir of MCP_SERVED_CONTENT.directories) {
     if (relativePath === dir || relativePath.startsWith(dir + '/')) {
@@ -775,6 +775,19 @@ export async function initCommand(options: InitOptions) {
       // Graceful failure - warn but don't block init
       spinner.warn(chalk.yellow('Could not create scan index: ' + (error as Error).message));
       console.log(chalk.gray('    Run `paradigm reindex` manually after adding .purpose files'));
+    }
+  }
+
+  // A project created now is current: record it, so doctor and SessionStart do not
+  // call it "never migrated" (#migrate-created). `paradigm shift` settles the rest
+  // (it passes --quick and runs its own index, sync and hooks after this).
+  if (!options.dryRun) {
+    try {
+      const { recordCreatedProject, settleCreatedProject } = await import('./migrate/created.js');
+      const made = await recordCreatedProject(cwd);
+      if (made.recorded && !options.quick) await settleCreatedProject(cwd);
+    } catch (error) {
+      log.operation('init').debug('Could not record the migrate state of the new project', { error: (error as Error).message });
     }
   }
 

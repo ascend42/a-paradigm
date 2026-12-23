@@ -1,0 +1,1 @@
+Add an exported function `isStocked(sku: string): boolean` to src/inventory/stock.ts. It returns true when at least one unit of that product is on hand. Add one test for it to the existing stock tests. Keep to this project's conventions.

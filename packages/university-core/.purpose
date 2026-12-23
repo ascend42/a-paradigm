@@ -29,10 +29,23 @@ features:
 components:
   university-loader:
     description: '#university-loader: Canonical content read/write + index/search/onboard/validate. resolveContentFile rejects a content file that is a symlink or whose realpath escapes the pack root realpath (same rules as resolveSkillDirs); tested in src/__tests__/content-containment.test.ts'
+    traps:
+      - "This package writes no file itself: saveNote, saveQuiz, savePath, saveDiploma and rebuildUniversityIndex call writeUnderRoot (writer.ts), which goes to the writer a consumer injected with setUniversityCoreWriter (paradigm-mcp utils/university-core-writer.ts: atomicWriteAt with the project root). With no writer injected a write throws. Never add fs.writeFileSync or fs.mkdirSync here: raw-write-lint.test.ts scans this package."
+      - "The scan (scanPackEntries, countPackEntries) reads regular files in real folders only: a content folder, a notes, quizzes or paths folder, or an entry that is a symbolic link is skipped (isRealDir, plainFiles)."
+      - "writeBase takes a pack folder outside the project as the write base only when SaveOptions.packNamedByPerson is true, which the CLI sets from --pack and nothing else sets (discovery, a manifest, a tool argument never do); otherwise it throws PackOutsideProjectError before the injected writer is reached."
+    checks:
+      - cd packages/paradigm-mcp && npx vitest run src/utils/pack-cache-link.test.ts src/utils/lows-review-4.test.ts
   content-base-resolver:
     description: '#content-base-resolver: Dual-layout (content/ + src/content/) base probe, C4-aligned with countPackEntries'
   pack-discovery:
     description: '#pack-discovery: Slim loadPackManifest/discoverPacks/normalizeSections/resolveEntryAddress using raw js-yaml. Single source of pack discovery since v7.11 (the paradigm-mcp pack-loader duplicate was deleted). v7.11 pack.yaml v2 (PACK_SCHEMA_VERSION 2, 1 still accepted): resolveSkillDirs validates the explicit skills: list (relative, no .., realpath inside root, no symlinks at/under the dir, kebab basename, SKILL.md present, SKILL.md frontmatter metadata.paradigm.id === basename so skillCount matches what the skill loader loads) — violations skipped with classifier-only warnings, never fatal; discoverPacks attaches PackLocation.skillDirs (re-resolved on every call, never cached).'
+    traps:
+      - "discoverPacks keeps NO cache (9.0, fourth check N1): it measured 8 ms cold and under 1 ms warm on the Paradigm repository. The cache it replaced was <root>/.paradigm/cache/packs.json, written raw when the MCP server listed its tools, and a repository could ship one whose rootDir values directed discovery. Do not bring a cache back under the project; if one is ever needed it lives in the machine home, through an injected reader and writer."
+      - "A dependency's paradigm.universityPack pointer is data from whoever published the package. inspectNpmPackPointers follows it only when it is relative, does not climb out, and the folder it names is by real path inside the dependency's own real folder; anything else is returned in `ignored` and counted in one warning. Never resolve it with path.resolve alone."
+    checks:
+      - cd packages/university-core && npx vitest run src/__tests__/pack-discovery.test.ts
+      - cd packages/paradigm-mcp && npx vitest run src/utils/pack-cache-link.test.ts
+      - "cd packages/university-core && npx vitest run src/__tests__/pack-pointer-5.test.ts"
   pack-schema:
     description: '#pack-schema: zod Section schema (canonical since v7.11 — the paradigm-mcp copy was deleted) + v7.11 PackSkillRefSchema/PackSkillsArraySchema (MAX_SKILLS_PER_PACK 64). zod 4: custom messages use the unified `error` param (pinned by src/__tests__/pack-schema-messages.test.ts)'
   university-core-logger:

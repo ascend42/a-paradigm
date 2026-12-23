@@ -1,0 +1,12 @@
+
+  Habits Check (on-stop)
+
+  UNKN record-lore-for-significant [warn]
+       Whether lore was recorded this session is not known on this path
+  UNKN confidence-on-decisions [advisory]
+       No record of this session's tool calls on this path
+  UNKN hot-mode-incident [advisory]
+       Whether lore was recorded this session is not known on this path
+
+  Summary: 0 followed, 0 skipped, 0 partial, 3 unknown
+

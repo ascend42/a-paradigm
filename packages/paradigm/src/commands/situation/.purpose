@@ -1,0 +1,45 @@
+version: 2.0.0
+description: "`paradigm situation`: list the situations a project records, and confirm one at a terminal."
+components:
+  situation-command:
+    description: "`paradigm situation list [--assumed] [--json]` prints every situation on a flow or component with its source (confirmed, real-case, assumed), its ref and what a reader skipped; it reads only. `paradigm situation confirm <$flow|#component>/<case-id> --ref <text> [--real-case]` is a person's command: at a terminal it shows the situation, asks once, sets the source through #situation-confirm, and prints which tagged checks now verify and which still preserve because they are tagged behind the way in."
+    type: command
+    path: index.ts
+    components:
+      - '#situation-confirm'
+    tags: [cli, situations, ledger]
+    traps:
+      - "confirm rules only when stdin and stdout are both TTYs. With no terminal it refuses before anything is read or written: an agent's shell tool cannot make an expectation believed through it. No flag answers the question."
+      - "`situation list` is in READ_ONLY_COMMANDS; `situation confirm` is not, because it writes."
+      - "A refusal is one plain line that ends by saying nothing was written, with exit 1."
+    checks:
+      - cd packages/paradigm && npx vitest run src/commands/situation/index.test.ts src/__tests__/readonly-commands.test.ts
+      - cd packages/paradigm-mcp && npx vitest run src/utils/situation-confirm.test.ts
+flows:
+  situation-confirmation:
+    description: "A person says an expectation is right: from the command at a terminal to the .purpose, the ruling row and the checks that then verify."
+    steps:
+      - component: '#situation-command'
+        action: "Refuse without a terminal. Find the situation, show its when, its expectations and the change of source, and ask once; any answer but yes leaves it."
+      - component: '#situation-confirm'
+        action: "Hold the symbol's situation list to the writer's rule, set source and ref on the one member, hold the list again, write the .purpose through the validating writer and read it back."
+      - component: '#situation-confirm'
+        action: "Append one row to .paradigm/events/situation-rulings.jsonl: the situation, the source before and after, the ref, the file."
+      - component: '#work-map-store'
+        action: "Build the map in memory from the tree as it now is and name the test files tagged to the situation: through the real entry they verify, behind the way in they preserve."
+    ways_in: ['cli:situation confirm']
+    situations:
+      - id: no-terminal-nothing-written
+        when: "paradigm situation confirm is run by a process with no terminal."
+        expect:
+          - { medium: access, text: "It refuses with one line and exit 1, and asks nothing." }
+          - { medium: file, text: "No .purpose is changed and no ruling row is written." }
+        source: assumed
+      - id: confirmed-check-verifies
+        when: "A person at a terminal confirms an assumed situation that one test file is tagged to."
+        expect:
+          - { medium: file, text: "The situation reads confirmed with the ref the person gave, and every other key is as written." }
+          - { medium: record, text: "One ruling row holds the situation, assumed to confirmed, and the ref." }
+          - { medium: program, text: "The command names the tagged check as one that now verifies." }
+        source: assumed
+    tags: [cli, situations]

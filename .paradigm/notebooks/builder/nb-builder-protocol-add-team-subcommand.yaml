@@ -1,0 +1,31 @@
+context: 'When the task is: Add a team subcommand'
+snippet: >-
+  Add a subcommand under paradigm team for agent orchestration
+
+
+  Steps:
+
+  1. create packages/paradigm/src/commands/team/{name}.ts (modelled on packages/paradigm/src/commands/team/spawn.ts):
+  Export a function that takes the parent command and adds .command(). May use providers from src/core/providers/.
+
+  2. modify packages/paradigm/src/commands/team/index.ts: Import the new subcommand function and call it with the team
+  parent command
+
+  3. verify: Run: cd packages/paradigm && npm run build && node dist/index.js team {name} --help
+provenance:
+  source: protocol
+  createdBy: paradigm-migrate
+concepts:
+  - protocol-add-team-subcommand
+tags:
+  - from-protocol
+trigger:
+  - file: packages/paradigm/src/commands/team/spawn.ts
+  - file: packages/paradigm/src/commands/team/index.ts
+id: nb-builder-protocol-add-team-subcommand
+scope: platform-specific
+home: repo
+publishable: true
+created: '2026-12-23T19:51:17.485Z'
+updated: '2026-12-23T19:51:17.485Z'
+trigger_derived: true

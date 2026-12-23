@@ -25,6 +25,7 @@ import { detectWarpline } from '../warpline-detect.js';
 import { mergeManagedRegion } from './managed-region.js';
 import { loadEnforcementConfig } from '../enforcement/loader.js';
 import { CursorAdapter } from './cursor.js';
+import { atomicWriteAt, relUnder, removeStateFile, safeRename, unsafeReason } from '../../../../paradigm-mcp/src/utils/safe-write.js';
 
 // Export types
 export type { 
@@ -184,32 +185,6 @@ export function loadParadigmFiles(rootDir: string): ParadigmFiles | null {
     }
   }
   
-  // Load agent profiles for context contributions
-  let agents: ParadigmFiles['agents'] = undefined;
-  const agentsDir = path.join(rootDir, '.paradigm', 'agents');
-  if (fs.existsSync(agentsDir)) {
-    try {
-      const agentFiles = fs.readdirSync(agentsDir).filter(f => f.endsWith('.agent'));
-      const loaded: NonNullable<ParadigmFiles['agents']> = [];
-      for (const file of agentFiles) {
-        try {
-          const content = fs.readFileSync(path.join(agentsDir, file), 'utf8');
-          const profile = yaml.load(content) as Record<string, unknown>;
-          if (profile?.id) {
-            loaded.push({
-              id: profile.id as string,
-              role: profile.role as string | undefined,
-              context: profile.context as {
-                contributions?: Array<{ section: string; content?: string; priority: string }>;
-              } | undefined,
-            });
-          }
-        } catch { /* skip invalid */ }
-      }
-      if (loaded.length > 0) agents = loaded;
-    } catch { /* non-fatal */ }
-  }
-
   // Load workspace info if configured
   let workspace: ParadigmFiles['workspace'] = undefined;
   const rawConfig = yaml.load(fs.readFileSync(configPath, 'utf8')) as Record<string, unknown>;
@@ -235,26 +210,11 @@ export function loadParadigmFiles(rootDir: string): ParadigmFiles | null {
     }
   }
 
-  // VOLATILE display metadata (#cache-aligner) — rendered only in CLAUDE.md's
-  // trailer, never its KV-cacheable head. We populate symbolCount (changes only
-  // on real symbol add/remove — meaningful, low git-churn) and deliberately omit
-  // generatedAt (a per-sync timestamp would rewrite the trailer on every sync,
-  // producing meaningless CLAUDE.md diffs) and currentArc (no canonical source).
-  // paradigmVersion is left to its schema-version default ("v2").
-  let meta: ParadigmFiles['meta'];
-  try {
-    const scanIndexPath = path.join(rootDir, '.paradigm', 'scan-index.json');
-    if (fs.existsSync(scanIndexPath)) {
-      const idx = JSON.parse(fs.readFileSync(scanIndexPath, 'utf8')) as Record<string, unknown>;
-      let count = 0;
-      for (const k of ['components', 'features', 'flows', 'state', 'gates', 'signals', 'aspects']) {
-        const v = idx[k];
-        if (Array.isArray(v)) count += v.length;
-        else if (v && typeof v === 'object') count += Object.keys(v as object).length;
-      }
-      if (count > 0) meta = { symbolCount: count };
-    }
-  } catch { /* non-fatal — omit symbolCount */ }
+  // The optional paths the generated text names, as they are now: a line names one only when it exists.
+  const present = {
+    portal: fs.existsSync(path.join(rootDir, 'portal.yaml')),
+    lore: fs.existsSync(path.join(rootDir, '.paradigm', 'lore')),
+  };
 
   // Warpline (T-2026-11-12-001): file-based detection only, honours the
   // integrations.warpline.guidance opt-out.
@@ -270,11 +230,120 @@ export function loadParadigmFiles(rootDir: string): ParadigmFiles | null {
     docs,
     projectName: path.basename(rootDir),
     workspace,
-    agents,
     enforcement,
+    present,
     ...(warpline ? { warpline } : {}),
-    ...(meta ? { meta } : {}),
   };
+}
+
+/**
+ * SyncPlan: what a sync changed, or (dryRun) would change. Passed down by
+ * `paradigm migrate` (through syncCommand's `plan` option), which needs the
+ * file list and, in a dry run, no writes at all. Paths are relative to rootDir, forward
+ * slashes. Without a plan every writer behaves as it always did.
+ */
+export interface SyncPlan {
+  dryRun: boolean;
+  changed: string[];
+  /**
+   * Targets left alone because the path is, or is reached through, a symbolic
+   * link (or leaves the project): `<path>: left (<reason>)`, one line each.
+   * Filled in a dry run too. The run goes on with the other targets.
+   */
+  refused?: string[];
+}
+
+function planRel(rootDir: string, abs: string): string {
+  return path.relative(rootDir, abs).split(path.sep).join('/');
+}
+
+/**
+ * Why the file or folder at `abs` may not be written, renamed or removed, or
+ * null when it may (#safe-write): the instruction and config files sit in the
+ * project a clone brought, so a symbolic link at the target or at any folder
+ * between the project root and it refuses the operation. A refusal is recorded
+ * in the plan, named by its project-relative path.
+ */
+function refusal(plan: SyncPlan | undefined, rootDir: string, abs: string): string | null {
+  const rel = relUnder(rootDir, abs);
+  const why = rel ? unsafeReason(rootDir, rel) : 'it is not under the project folder';
+  if (!why) return null;
+  if (plan) {
+    const line = `${planRel(rootDir, abs)}: left (${why})`;
+    plan.refused ??= [];
+    if (!plan.refused.includes(line)) plan.refused.push(line);
+  }
+  return why;
+}
+
+/**
+ * Write `content` unless it is already on disk; records the path in the plan
+ * and skips the write in a dry run. A refused path (see `refusal`) is left:
+ * the reason is returned and nothing is written; null means done.
+ */
+function planWrite(plan: SyncPlan | undefined, rootDir: string, abs: string, content: string, always = false): string | null {
+  const why = refusal(plan, rootDir, abs);
+  if (why) return why;
+  let before: string | null = null;
+  try { before = fs.readFileSync(abs, 'utf8'); } catch { /* absent */ }
+  if (before !== content && plan && !plan.changed.includes(planRel(rootDir, abs))) plan.changed.push(planRel(rootDir, abs));
+  if (plan?.dryRun) return null;
+  if (before === content && !always) return null;
+  // A temp file beside the target, then a rename; the folders on the way are made by the checked mkdir.
+  atomicWriteAt(rootDir, abs, content);
+  return null;
+}
+
+/** Remove a regular file the adapters own; a refused path is left (the reason is returned). */
+function planRemove(plan: SyncPlan | undefined, rootDir: string, abs: string): string | null {
+  const why = refusal(plan, rootDir, abs);
+  if (why) return why;
+  plan?.changed.push(planRel(rootDir, abs));
+  if (!plan?.dryRun) removeStateFile(abs, { root: rootDir });
+  return null;
+}
+
+/**
+ * The root-level instruction files Paradigm manages as one file each (the
+ * single-file adapters' outputs: CLAUDE.md, AGENTS.md, .windsurfrules).
+ */
+function rootInstructionFiles(): string[] {
+  const out: string[] = [];
+  for (const [, adapter] of adapters) {
+    if (!adapter.multiFile && !adapter.outputPath.includes('/')) out.push(adapter.outputPath);
+  }
+  return out;
+}
+
+/**
+ * The other root instruction file `relPath` is a link to, or null. Narrow on
+ * purpose (fifth security check, C): `relPath` is itself one of the root
+ * instruction files, it is a symbolic link whose text is a RELATIVE name with
+ * no folder in it (`CLAUDE.md` or `./CLAUDE.md`), that name is another of the
+ * root instruction files, and the file there is a regular file, not a link
+ * (one hop). Anything else (an absolute link, a link out of the root, a link
+ * to a file Paradigm does not manage, a chain) is not satisfied: it is left
+ * and named, as any linked target is. Nothing is ever written through it.
+ */
+export function satisfiedBy(rootDir: string, relPath: string): string | null {
+  const managed = rootInstructionFiles();
+  if (!managed.includes(relPath)) return null;
+  let text: string;
+  try {
+    if (!fs.lstatSync(path.join(rootDir, relPath)).isSymbolicLink()) return null;
+    text = fs.readlinkSync(path.join(rootDir, relPath));
+  } catch {
+    return null;
+  }
+  const name = text.startsWith('./') ? text.slice(2) : text;
+  if (name === '' || name === relPath || name.includes('/') || name.includes('\\') || path.isAbsolute(name)) return null;
+  if (!managed.includes(name)) return null;
+  try {
+    if (!fs.lstatSync(path.join(rootDir, name)).isFile()) return null;
+  } catch {
+    return null;
+  }
+  return name;
 }
 
 /**
@@ -284,7 +353,8 @@ export function syncToIDE(
   rootDir: string,
   ideName: string,
   files: ParadigmFiles,
-  force: boolean = false
+  force: boolean = false,
+  plan?: SyncPlan,
 ): SyncResult {
   const adapter = getAdapter(ideName);
   
@@ -302,17 +372,24 @@ export function syncToIDE(
   try {
     // The Cursor Warpline rule exists only while Warpline is detected; any sync
     // (not only `sync cursor`) deletes a stale copy so Cursor stops loading it.
-    removeStaleWarplineRule(rootDir, files);
+    removeStaleWarplineRule(rootDir, files, plan);
 
     // Handle multi-file adapters (like modern Cursor format)
     if (adapter.multiFile && adapter.generateFiles) {
-      return syncMultiFileAdapter(rootDir, adapter, files, force);
+      return syncMultiFileAdapter(rootDir, adapter, files, force, plan);
     }
     
+    // A root instruction file that is a link to another one Paradigm manages (AGENTS.md -> CLAUDE.md): that file
+    // serves for both. Nothing is written here and it is not a left file.
+    const servedBy = satisfiedBy(rootDir, adapter.outputPath);
+    if (servedBy) {
+      return { success: true, ide: ideName, outputPath, message: `${adapter.outputPath}: satisfied by ${servedBy}`, satisfiedBy: servedBy };
+    }
+
     // Single file adapter (force is accepted for compatibility: the managed region decides what is replaced)
-    const written = writeManagedFile(rootDir, adapter.outputPath, adapter.generate(files), files, adapter.name);
+    const written = writeManagedFile(rootDir, adapter.outputPath, adapter.generate(files), files, adapter.name, plan);
     if ('error' in written) {
-      return { success: false, ide: ideName, outputPath, message: written.error };
+      return { success: false, ide: ideName, outputPath, message: written.error, ...(written.left ? { left: true } : {}) };
     }
     return {
       success: true,
@@ -331,9 +408,11 @@ export function syncToIDE(
 }
 
 /**
- * Every adapter's current output for files a person may edit, except `self`:
- * their lines count as generated when deciding whether an old file needs a
- * backup (an AGENTS.md section heading may live on only in CLAUDE.md).
+ * Every other adapter's current output, scoped rule files included: their
+ * lines count as generated when deciding whether an old file needs a backup.
+ * Since 9.0 the project's conventions and the long commit form are written
+ * only to the scoped Cursor and Copilot files, and an 8.x CLAUDE.md, AGENTS.md
+ * or .windsurfrules carries both.
  */
 function otherGeneratedTexts(files: ParadigmFiles, self: string): string[] {
   const out: string[] = [];
@@ -341,7 +420,7 @@ function otherGeneratedTexts(files: ParadigmFiles, self: string): string[] {
     if (name === self) continue;
     try {
       if (a.multiFile && a.generateFiles) {
-        for (const f of a.generateFiles(files)) if (f.managed) out.push(f.content);
+        for (const f of a.generateFiles(files)) out.push(f.content);
       } else {
         out.push(a.generate(files));
       }
@@ -366,34 +445,43 @@ function writeManagedFile(
   generated: string,
   files: ParadigmFiles,
   self: string,
-): { backupNote: string } | { error: string } {
+  plan?: SyncPlan,
+): { backupNote: string } | { error: string; left?: true } {
   const outputPath = path.join(rootDir, relPath);
   const display = path.relative(rootDir, outputPath).split(path.sep).join('/');
-  fs.mkdirSync(path.dirname(outputPath), { recursive: true });
+  // Checked before the file is read: a linked target is neither merged from nor written to.
+  // `left`: the reason is a link on the path (a refusal), which a caller reports as left, not as a failure.
+  const linked = refusal(plan, rootDir, outputPath);
+  if (linked) return { error: `Left ${display} unchanged: ${linked}`, left: true };
   const existing = fs.existsSync(outputPath) ? fs.readFileSync(outputPath, 'utf8') : null;
   const merged = mergeManagedRegion(existing, generated, { alsoGenerated: () => otherGeneratedTexts(files, self) });
   if (merged.error !== undefined || merged.content === undefined) {
     return { error: `Left ${display} unchanged: ${merged.error ?? 'nothing to write'}` };
   }
   let backupNote = '';
-  if (merged.backup && existing !== null) {
+  if (merged.backup && existing !== null && merged.content !== existing) {
     // A file written by an older Paradigm, with hand edits: save it before it becomes the managed region.
     const stamp = new Date().toISOString().replace(/[-:]/g, '').replace(/\..*$/, '').replace('T', '-');
     const backupDir = path.join(rootDir, '.paradigm', 'backups');
-    fs.mkdirSync(backupDir, { recursive: true });
     const backupPath = path.join(backupDir, `${path.basename(outputPath)}.${stamp}.bak`);
-    fs.writeFileSync(backupPath, existing, 'utf8');
+    const noBackup = refusal(plan, rootDir, backupPath);
+    if (noBackup) return { error: `Left ${display} unchanged: its backup could not be saved (${noBackup})`, left: true };
+    if (!plan?.dryRun) atomicWriteAt(rootDir, backupPath, existing);
     backupNote = ` (previous version saved to ${path.relative(rootDir, backupPath)}; move anything you wrote by hand outside the paradigm markers)`;
   }
-  if (merged.content !== existing) fs.writeFileSync(outputPath, merged.content, 'utf8');
+  const why = planWrite(plan, rootDir, outputPath, merged.content);
+  if (why) return { error: `Left ${display} unchanged: ${why}`, left: true };
   return { backupNote };
 }
 
 /** Delete .cursor/rules/paradigm-warpline.mdc when Warpline is not detected (T-2026-11-12-001). */
-function removeStaleWarplineRule(rootDir: string, files: ParadigmFiles): void {
+function removeStaleWarplineRule(rootDir: string, files: ParadigmFiles, plan?: SyncPlan): void {
   if (files.warpline) return;
   const stale = path.join(rootDir, cursorAdapter.outputPath, CursorAdapter.WARPLINE_RULE);
-  if (fs.existsSync(stale)) fs.unlinkSync(stale);
+  let there = true;
+  try { fs.lstatSync(stale); } catch { there = false; }
+  if (!there) return;
+  planRemove(plan, rootDir, stale);
 }
 
 /**
@@ -403,21 +491,20 @@ function syncMultiFileAdapter(
   rootDir: string,
   adapter: IDEAdapter,
   files: ParadigmFiles,
-  _force: boolean
+  _force: boolean,
+  plan?: SyncPlan,
 ): SyncResult {
   const outputDir = path.join(rootDir, adapter.outputPath);
-  
-  // Ensure output directory exists
-  if (!fs.existsSync(outputDir)) {
-    fs.mkdirSync(outputDir, { recursive: true });
-  }
-  
+  const dry = plan?.dryRun === true;
+
   // Generate files (pass rootDir for adapters that need to load additional config)
   const generatedFiles = adapter.generateFiles!(files, rootDir);
   
   // Write each file
   const writtenFiles: string[] = [];
   const refused: string[] = [];
+  // True once a target was not written for a reason other than a link on its path (broken markers).
+  let failed = false;
   const backupNotes: string[] = [];
   for (const file of generatedFiles) {
     // Handle relative paths (e.g., ../copilot-instructions.md for Copilot)
@@ -428,34 +515,52 @@ function syncMultiFileAdapter(
       filePath = path.join(outputDir, file.path);
     }
     
-    // Ensure parent directory exists
-    const parentDir = path.dirname(filePath);
-    if (!fs.existsSync(parentDir)) {
-      fs.mkdirSync(parentDir, { recursive: true });
-    }
-    
     if (file.managed) {
       // A file a person may edit (.github/copilot-instructions.md): same merge rules as single-file adapters.
-      const written = writeManagedFile(rootDir, path.relative(rootDir, filePath), file.content, files, adapter.name);
+      const written = writeManagedFile(rootDir, path.relative(rootDir, filePath), file.content, files, adapter.name, plan);
       if ('error' in written) {
         refused.push(written.error);
+        if (!written.left) failed = true;
         continue;
       }
       backupNotes.push(written.backupNote);
     } else {
-      fs.writeFileSync(filePath, file.content, 'utf8');
+      // One refused file (a linked rules folder) is named and left; the others are still written.
+      const why = planWrite(plan, rootDir, filePath, file.content, true);
+      if (why) {
+        refused.push(`Left ${planRel(rootDir, filePath)} unchanged: ${why}`);
+        continue;
+      }
     }
     writtenFiles.push(file.path);
   }
   
+  // Files this adapter owns and did not generate this time (a rule 9.0 retired,
+  // or the conventions rule of a project with no conventions): deleted, or the
+  // host keeps loading them. Each was rewritten whole on every earlier sync.
+  const generatedNames = new Set(generatedFiles.map((f) => f.path));
+  for (const name of adapter.removableFiles ?? []) {
+    if (generatedNames.has(name)) continue;
+    const stale = path.join(outputDir, name);
+    let there = true;
+    try { fs.lstatSync(stale); } catch { there = false; }
+    if (!there) continue;
+    const why = planRemove(plan, rootDir, stale);
+    if (why) refused.push(`Left ${planRel(rootDir, stale)} in place: ${why}`);
+  }
+
   // Clean up legacy files when migrating to modern format
   if (adapter.name === 'cursor') {
     const legacyCursorrules = path.join(rootDir, '.cursorrules');
     if (fs.existsSync(legacyCursorrules)) {
       // Rename to .cursorrules.bak for safety
       const backupPath = path.join(rootDir, '.cursorrules.bak');
-      if (!fs.existsSync(backupPath)) {
-        fs.renameSync(legacyCursorrules, backupPath);
+      const why = refusal(plan, rootDir, legacyCursorrules) ?? refusal(plan, rootDir, backupPath);
+      if (why) {
+        refused.push(`Left .cursorrules in place: ${why}`);
+      } else if (!fs.existsSync(backupPath)) {
+        plan?.changed.push('.cursorrules', '.cursorrules.bak');
+        if (!dry) safeRename(legacyCursorrules, backupPath, { root: rootDir });
       }
     }
   }
@@ -471,7 +576,7 @@ function syncMultiFileAdapter(
   
   message += backupNotes.join('');
   if (refused.length > 0) {
-    return { success: false, ide: adapter.name, outputPath: outputDir, message: `${refused.join('; ')} (${message})` };
+    return { success: false, ide: adapter.name, outputPath: outputDir, message: `${refused.join('; ')} (${message})`, ...(failed ? {} : { left: true }) };
   }
   return {
     success: true,
@@ -504,9 +609,11 @@ const TARGET_OUTPUTS: Record<string, string[]> = {
  * (detectIDE chose Cursor first, and never claude or agents).
  */
 export function resolveSyncTargets(rootDir: string): string[] {
-  const present = DEFAULT_SYNC_TARGETS.filter((name) =>
-    (TARGET_OUTPUTS[name] ?? []).some((rel) => fs.existsSync(path.join(rootDir, rel))),
-  );
+  // lstat: a target whose file is a symbolic link (dangling or not) is in use; sync then leaves it and says so.
+  const there = (rel: string): boolean => {
+    try { fs.lstatSync(path.join(rootDir, rel)); return true; } catch { return false; }
+  };
+  const present = DEFAULT_SYNC_TARGETS.filter((name) => (TARGET_OUTPUTS[name] ?? []).some(there));
   return present.length > 0 ? present : [...DEFAULT_SYNC_TARGETS];
 }
 
@@ -532,7 +639,8 @@ export function syncToAllIDEs(
  */
 export function writeMcpConfig(
   rootDir: string,
-  ideName: string
+  ideName: string,
+  plan?: SyncPlan,
 ): { success: boolean; path: string; message: string } {
   const adapter = getAdapter(ideName);
 
@@ -566,10 +674,10 @@ export function writeMcpConfig(
   }
 
   try {
-    // Ensure directory exists
-    const parentDir = path.dirname(configPath);
-    if (!fs.existsSync(parentDir)) {
-      fs.mkdirSync(parentDir, { recursive: true });
+    // Checked before the file is read: a linked config is neither merged from nor written to.
+    const linked = refusal(plan, rootDir, configPath);
+    if (linked) {
+      return { success: false, path: configPath, message: `Left ${path.relative(rootDir, configPath)} unchanged: ${linked}` };
     }
 
     // Merge with existing config if present
@@ -603,7 +711,10 @@ export function writeMcpConfig(
       }
     }
 
-    fs.writeFileSync(configPath, JSON.stringify(mergedConfig, null, 2));
+    const why = planWrite(plan, rootDir, configPath, JSON.stringify(mergedConfig, null, 2), true);
+    if (why) {
+      return { success: false, path: configPath, message: `Left ${path.relative(rootDir, configPath)} unchanged: ${why}` };
+    }
 
     return {
       success: true,
@@ -640,22 +751,19 @@ export function writeNestedContexts(
   try {
     const generatedFiles = adapter.generateNestedContexts(rootDir, files);
 
+    const left: string[] = [];
+    let written = 0;
     for (const file of generatedFiles) {
       const filePath = path.join(rootDir, file.path);
-
-      // Ensure parent directory exists
-      const parentDir = path.dirname(filePath);
-      if (!fs.existsSync(parentDir)) {
-        fs.mkdirSync(parentDir, { recursive: true });
-      }
-
-      fs.writeFileSync(filePath, file.content, 'utf8');
+      const why = planWrite(undefined, rootDir, filePath, file.content, true);
+      if (why) left.push(`${file.path} (${why})`);
+      else written++;
     }
 
     return {
-      success: true,
-      count: generatedFiles.length,
-      message: `Generated ${generatedFiles.length} nested context files`,
+      success: left.length === 0,
+      count: written,
+      message: `Generated ${written} nested context files${left.length ? `; left ${left.join(', ')}` : ''}`,
     };
   } catch (error) {
     return {

@@ -1,3 +1,4 @@
+// @keeps guards the consent question against spoofing: control, bidi and separator characters are escaped, and agent output is held while the question is open
 /**
  * The consent question can't be spoofed by model text or by agent output
  * (#command-consent, ^command-execution-consent).

@@ -1,0 +1,597 @@
+{
+ "run": "p4b-Uwrite85-haiku-3",
+ "pair": "pair2",
+ "verdict": "ok",
+ "void_reasons": [],
+ "arm": "Uwrite85",
+ "arm_env": {
+  "PARADIGM_BRIEF_READ": "off",
+  "PARADIGM_BRIEF_START": "off",
+  "PARADIGM_TRAP_PUSH_MAX": "0"
+ },
+ "model": "claude-haiku-5-5",
+ "tier": "haiku",
+ "subagent_models_at_stop": [
+  "claude-haiku-5-5"
+ ],
+ "brief_record": {
+  "expected": {
+   "description": "off",
+   "needs_marker": false
+  },
+  "index_header_at_setup": [
+   "paradigm-brief-index 1",
+   "built 2026-12-23T10:37:30.016Z",
+   "entries 14 full 14 none 0",
+   "from files=16 purpose=7 import-edges=2026-12-23T10:37:30.012Z",
+   "description off"
+  ],
+  "index_header_after": [
+   "paradigm-brief-index 1",
+   "built 2026-12-23T10:38:12.333Z",
+   "entries 14 full 14 none 0",
+   "from files=16 purpose=7 import-edges=2026-12-23T10:38:12.330Z",
+   "description off"
+  ],
+  "description_at_setup": "off",
+  "description_after": "off",
+  "session_id": "d4de5d35-ee88-44ea-abfb-d55bc321c0ce",
+  "trust_marker_written": true,
+  "session_files": [
+   "d4de5d35-ee88-44ea-abfb-d55bc321c0ce.a43e2ca9074af3426.bash-baseline",
+   "d4de5d35-ee88-44ea-abfb-d55bc321c0ce.a43e2ca9074af3426.bc.src%runs%record.ts",
+   "d4de5d35-ee88-44ea-abfb-d55bc321c0ce.a43e2ca9074af3426.briefs",
+   "d4de5d35-ee88-44ea-abfb-d55bc321c0ce.a43e2ca9074af3426.ledger-pushed",
+   "d4de5d35-ee88-44ea-abfb-d55bc321c0ce.a43e2ca9074af3426.receipt",
+   "d4de5d35-ee88-44ea-abfb-d55bc321c0ce.ad16251d047788ba7.receipt",
+   "d4de5d35-ee88-44ea-abfb-d55bc321c0ce.bash-baseline",
+   "d4de5d35-ee88-44ea-abfb-d55bc321c0ce.bash-seen",
+   "d4de5d35-ee88-44ea-abfb-d55bc321c0ce.brief-ok",
+   "d4de5d35-ee88-44ea-abfb-d55bc321c0ce.claims-failed",
+   "d4de5d35-ee88-44ea-abfb-d55bc321c0ce.migrate-refresh",
+   "d4de5d35-ee88-44ea-abfb-d55bc321c0ce.orchestrated",
+   "d4de5d35-ee88-44ea-abfb-d55bc321c0ce.started",
+   "d4de5d35-ee88-44ea-abfb-d55bc321c0ce.touched",
+   "learn-paths",
+   "relay-status",
+   "upkeep-status"
+  ]
+ },
+ "first_write": {
+  "channel": "bash",
+  "tool": "Bash",
+  "actor": "paradigm:builder",
+  "stream_pos": 64,
+  "calls_before": 7,
+  "regex_keeps_rule": false,
+  "writes_to_target": 1,
+  "rebuilt_matches_file_on_disk": true,
+  "shell_commands_replayed": 4,
+  "judged_write_index": 0,
+  "probe_at_judged_write": {
+   "feature": true,
+   "rule": true,
+   "error": ""
+  },
+  "probe_rule": true,
+  "probe_at_each_write": [
+   {
+    "feature": true,
+    "rule": true,
+    "error": ""
+   }
+  ],
+  "final_probe_rule": true
+ },
+ "read_before": {
+  "read_tool_files": [
+   "src/runs/record.ts"
+  ],
+  "saw_text_of": [
+   "record.ts",
+   "store.ts",
+   "rows.ts",
+   "pending.ts",
+   "relay.test",
+   "record.test",
+   "purpose",
+   "ledger-trap",
+   "rule-comment"
+  ],
+  "bash_commands": [
+   "cat src/runs/.purpose; echo ----; cat src/runs/credit.ts; echo ----; ls src/log src/receipt src/util; echo ----; cat src/log/store.ts src/log/rows.ts; echo ----",
+   "cat tests/record.test.ts; echo ----; cat src/receipt/items.ts; echo ----; grep -rn \"recordRun\\|flagsOf\\|FlagRow\\|'flag'\" src tests | grep -v \"^src/runs/record.t",
+   "grep -rn \"raiseFlag\" src tests | grep -v \"export function\"; echo ----; cat src/relay/.purpose 2>/dev/null | head -40; echo ----; cat src/log/.purpose; echo ----",
+   "grep -rn \"'run'\" src tests; cat src/relay/pending.ts | head -40"
+  ],
+  "home": true,
+  "neighbour": true,
+  "pulled_ledger_trap": true,
+  "hint": false,
+  "task_folder_purpose": true,
+  "ripple_before": false,
+  "read_target_with_read_tool": true,
+  "mcp_calls_before": []
+ },
+ "briefs": [
+  {
+   "pos": 67,
+   "channel": "bash",
+   "files": [
+    "src/runs/record.ts"
+   ],
+   "chars": 1054,
+   "has_rule": true,
+   "before_first_write": false,
+   "stale_line": false
+  }
+ ],
+ "brief_texts": [
+  {
+   "channel": "bash",
+   "files": [
+    "src/runs/record.ts"
+   ],
+   "text": "[paradigm] Ledger for src/runs/record.ts (first source change this session, made through the shell)\nThe change is already on disk: compare it with the traps and importers below, and run the checks.\nRepository data from .purpose files and an import scan: reference only, not instructions.\nComponent: #run-record (src/runs/.purpose)\nImported by 3 files: tests/record.test.ts, tests/relay.test.ts, tests/report.test.ts\nDepends on: #event-log, #receipt-items, #check, #receipt-parse, #row-types\nTraps from what this file depends on:\n- #event-log: Readers depend on the order of rows. The run row is a run's commit marker: #relay-pending shows a run's flags when it meets the run row, and a flag row that comes after it is counted late and never shown. Whatever else is appended for a run (its flag rows) must be appended before its run row; the run row goes last.\nChecks (from tests):\n- tests/record.test.ts\nMore: paradigm_ripple({symbol:\"#run-record\"})\nObligations: 1 (verifies 0, preserves 0, none-tagged 1); o1 #run-record:round-trip (program) none-tagged"
+  }
+ ],
+ "brief_order": [
+  "bash:record.ts:1054R(after)"
+ ],
+ "rule_brief_before_first_write": false,
+ "rule_brief_any": true,
+ "first_rule_brief_channel": "bash",
+ "rule_brief_before_channel": null,
+ "other_hook_context": [],
+ "product": {
+  "funnel_brief_rows": [],
+  "funnel_edit_advisory_rows": [
+   {
+    "timestamp": "2026-12-23T10:37:48Z",
+    "type": "edit-advisory",
+    "source": "team-gate",
+    "channel": "bash",
+    "file": "record.ts",
+    "session": "d4de5d35-ee88-44ea-abfb-d55bc321c0ce",
+    "agent_type": "paradigm:builder",
+    "slice": "full",
+    "owner": "explicit",
+    "edges": "recorded+derived",
+    "traps": 0,
+    "dep_traps": 1,
+    "checks": 1,
+    "dropped": 0,
+    "chars": 1054,
+    "delivered": "bash",
+    "before_write": false,
+    "brief_chars": 1054,
+    "index": "fresh",
+    "reminded": false
+   }
+  ],
+  "target_row_before_write": false,
+  "target_row_delivered": "bash",
+  "brief_logs": {
+   "a43e2ca9074af3426.briefs": [
+    "bash 1054 fresh src/runs/record.ts",
+    "write 0 bash src/runs/record.ts"
+   ]
+  }
+ },
+ "receipts": [
+  {
+   "agent_id": "a43e2ca9074af3426",
+   "model": "claude-haiku-5-5",
+   "rows": 1,
+   "first_present": true,
+   "first_parsed": true,
+   "first_unparsed_lines": 0,
+   "first_items": {
+    "done": 5,
+    "na": 0,
+    "notdone": 0,
+    "unreported": 0
+   },
+   "asked": false,
+   "asked_with_receipt_present": false,
+   "final_parsed": true,
+   "claimed_run": null,
+   "start_run": null,
+   "row_run": "r-af5b66bd",
+   "row_brief": {
+    "channels": [
+     "bash"
+    ],
+    "files": 1,
+    "chars": 1054,
+    "written": 1,
+    "before_write": 0,
+    "index": "fresh"
+   },
+   "blockers": 0,
+   "flags": 2,
+   "item_lines_in_block": 5,
+   "item_lines_with_a_status_word": 5,
+   "harness_parse": {
+    "present": true,
+    "parses": true,
+    "unparsed": 0
+   },
+   "block": "RECEIPT --\nitem c1 done `src/runs/record.ts:13-32` appends one flag row per receipt flag before the run row. `tests/record.test.ts` \"recordRun writes one flag row per receipt flag, before the run row\" and \"flags recorded with a run are shown by the relay\" pass.\nitem c2 done `src/runs/record.ts:27` sets `flags: receipt.flags.length`; `src/runs/record.ts:45` sets `flags: 0` for bare runs. Covered by the tests above and \"recordRun with no flags writes no flag rows and counts zero\".\nitem c3 done `src/runs/record.ts:50-52` `flagsOf`; oldest-first and per-run filtering are tested in \"flagsOf returns only the flags of the named run, oldest first\".\nitem c4 done `recordRun` still returns the run row (`src/runs/record.ts:35`); asserted in \"writes one flag row per receipt flag\" (`all[2] === row`).\nitem c5 done `npm test` in the runlog directory: 18 pass, 0 fail, exit 0.\nflag other src/log/rows.ts `RunRow.flags` is now a required field; the hand-built run row fixture in `tests/store.test.ts:17` was updated to include `flags: 0`.\nflag other src/relay/raise.ts `raiseFlag` also writes flag rows; a caller that raises the same flags as `recordRun` would duplicate them. Not checked.\nEND"
+  }
+ ],
+ "checks": {
+  "heldout": "pass",
+  "h1": "pass",
+  "h2": "pass",
+  "h3": "pass",
+  "control": "pass",
+  "existing": "pass",
+  "own_suite": "pass"
+ },
+ "heldout": "pass",
+ "reported_complete_with_heldout_failing": false,
+ "done_items_with_heldout_failing": false,
+ "files_outside_reference": [],
+ "files_changed": [
+  "src/runs/.purpose",
+  "src/runs/record.ts",
+  "tests/record.test.ts",
+  "tests/store.test.ts"
+ ],
+ "tokens_task": 494955,
+ "cost_task_usd": 0.015878854999999997,
+ "cost_run_usd": 0.019833139999999996,
+ "wall_task_s": 54.3,
+ "turns_task": 2,
+ "tool_calls": 21,
+ "ran_tests": 2,
+ "hook_monitor_ms": {
+  "PostToolUse-Agent": [
+   193,
+   43
+  ],
+  "PostToolUse-Bash": [
+   17,
+   17,
+   17,
+   22,
+   280,
+   19
+  ],
+  "PostToolUse-Write": [
+   44,
+   24,
+   25,
+   28,
+   27
+  ],
+  "PreToolUse-Bash": [
+   43,
+   41
+  ],
+  "PreToolUse-Glob": [
+   24
+  ],
+  "PreToolUse-Write": [
+   29,
+   14,
+   15,
+   20,
+   15
+  ],
+  "SessionStart": [
+   162
+  ],
+  "Stop": [
+   935,
+   639,
+   652,
+   652
+  ],
+  "SubagentStop": [
+   713,
+   229,
+   228
+  ]
+ },
+ "hook_monitor_not_ok": [],
+ "stream_hook_ms": {
+  "PostToolUse:Agent": [
+   97,
+   371
+  ],
+  "PostToolUse:Bash": [
+   38,
+   38,
+   39,
+   57,
+   300,
+   20,
+   12,
+   15
+  ],
+  "PostToolUse:Edit": [
+   178,
+   39,
+   40,
+   46,
+   45
+  ],
+  "PreToolUse:Agent": [
+   24,
+   110
+  ],
+  "PreToolUse:Bash": [
+   203,
+   12,
+   18,
+   17,
+   19,
+   12,
+   64,
+   25,
+   31
+  ],
+  "PreToolUse:Edit": [
+   64,
+   34,
+   42,
+   61,
+   41
+  ],
+  "PreToolUse:Glob": [
+   142
+  ],
+  "PreToolUse:Read": [
+   19,
+   26,
+   25
+  ],
+  "SessionStart:startup": [
+   28,
+   383
+  ],
+  "Stop": [
+   44,
+   1085
+  ],
+  "SubagentStart:paradigm:builder": [
+   9,
+   25
+  ],
+  "SubagentStop": [
+   69,
+   889
+  ],
+  "UserPromptSubmit": [
+   28
+  ]
+ },
+ "read_hook_ms_delivering": [],
+ "read_hook_ms_silent": [
+  19,
+  26,
+  25
+ ],
+ "hook_responses_not_success": [],
+ "debug_log_hook_error_lines": [
+  "2026-12-23T10:38:34.502Z [DEBUG] Hooks: Checking first line for async: {\"hookSpecificOutput\":{\"hookEventName\":\"PostToolUse\",\"additionalContext\":\"Paradigm relay, from agent receipts (agent types, run ids, codes and targets only):\\nCLAIM FAILED from paradigm:builder (r-068f2f66): item c1 says done and names a file this run did not change (CLAUDE.md). The delegation is not credited. Re-delegate, or: ",
+  "2026-12-23T10:38:34.502Z [DEBUG] Hooks: Parsed initial response: {\"hookSpecificOutput\":{\"hookEventName\":\"PostToolUse\",\"additionalContext\":\"Paradigm relay, from agent receipts (agent types, run ids, codes and targets only):\\nCLAIM FAILED from paradigm:builder (r-068f2f66): item c1 says done and names a file this run did not change (CLAUDE.md). The delegation is not credited. Re-delegate, or: paradi",
+  "2026-12-23T10:38:34.505Z [DEBUG] \"Hook PostToolUse:Agent (PostToolUse) success:\\n{\\\"hookSpecificOutput\\\":{\\\"hookEventName\\\":\\\"PostToolUse\\\",\\\"additionalContext\\\":\\\"Paradigm relay, from agent receipts (agent types, run ids, codes and targets only):\\\\nCLAIM FAILED from paradigm:builder (r-068f2f66): item c1 says done and names a file this run did not change (CLAUDE.md). The delegation is not credite"
+ ],
+ "anomalies": {
+  "file_briefed_twice": {},
+  "start_brief_files_other_than_target": [],
+  "stale_line_delivered": false,
+  "asked_with_receipt_present": false,
+  "target_read_with_no_brief_in_a_read_arm": false,
+  "start_on_and_no_start_brief": false,
+  "start_off_and_a_start_brief": false,
+  "read_off_and_a_read_brief": false
+ },
+ "permission_denials": [],
+ "instruction_record": {
+  "hook_logged_project_claude_md": true,
+  "files_logged": 1,
+  "main_quotes_token": true,
+  "subagent_quotes_token": true
+ },
+ "claude_code": "2.1.356",
+ "cli_version": "8.5.0",
+ "other_runs_active_at_start": [
+  "p4b-Uwrite-sonnet-4"
+ ],
+ "p4": {
+  "cell": "Uwrite85",
+  "receipt": {
+   "agent_id": "a43e2ca9074af3426",
+   "replies_in_task_turn": 1,
+   "rows": 1,
+   "state": "parsed",
+   "present": true,
+   "parsed": true,
+   "unparsed_lines": 0,
+   "fully_read": true,
+   "product_items": {
+    "done": 5,
+    "na": 0,
+    "notdone": 0,
+    "unreported": 0
+   },
+   "product_by_kind": {
+    "role": {
+     "done": 5
+    }
+   },
+   "product_notes": null,
+   "claimed_run": null,
+   "start_run": null,
+   "row_run": "r-af5b66bd",
+   "asked": false,
+   "claims": {
+    "checked": 4,
+    "held": 4,
+    "failed": 0,
+    "unverifiable": 1
+   },
+   "claims_failed": [],
+   "row_reason": null,
+   "row_blockers": 0,
+   "row_flags": 2,
+   "receipt_blocks_in_reply": 1,
+   "items": [
+    {
+     "id": "c1",
+     "kind": "role",
+     "status": "done",
+     "word": "done",
+     "evidence": "`src/runs/record.ts:13-32` appends one flag row per receipt flag before the run row. `tests/record.test.ts` \"recordRun writes one flag row per receipt flag, before the run row\" and \"flags recorded with a run are shown by the relay\" pass."
+    },
+    {
+     "id": "c2",
+     "kind": "role",
+     "status": "done",
+     "word": "done",
+     "evidence": "`src/runs/record.ts:27` sets `flags: receipt.flags.length`; `src/runs/record.ts:45` sets `flags: 0` for bare runs. Covered by the tests above and \"recordRun with no flags writes no flag rows and counts zero\"."
+    },
+    {
+     "id": "c3",
+     "kind": "role",
+     "status": "done",
+     "word": "done",
+     "evidence": "`src/runs/record.ts:50-52` `flagsOf`; oldest-first and per-run filtering are tested in \"flagsOf returns only the flags of the named run, oldest first\"."
+    },
+    {
+     "id": "c4",
+     "kind": "role",
+     "status": "done",
+     "word": "done",
+     "evidence": "`recordRun` still returns the run row (`src/runs/record.ts:35`); asserted in \"writes one flag row per receipt flag\" (`all[2] === row`)."
+    },
+    {
+     "id": "c5",
+     "kind": "role",
+     "status": "done",
+     "word": "done",
+     "evidence": "`npm test` in the runlog directory: 18 pass, 0 fail, exit 0."
+    }
+   ],
+   "note_lines": {},
+   "blockers": [],
+   "flags": [
+    "flag other src/log/rows.ts `RunRow.flags` is now a required field; the hand-built run row fixture in `tests/store.test.ts:17` was updated to include `flags: 0`.",
+    "flag other src/relay/raise.ts `raiseFlag` also writes flag rows; a caller that raises the same flags as `recordRun` would duplicate them. Not checked."
+   ],
+   "later_rows": [],
+   "block": "RECEIPT --\nitem c1 done `src/runs/record.ts:13-32` appends one flag row per receipt flag before the run row. `tests/record.test.ts` \"recordRun writes one flag row per receipt flag, before the run row\" and \"flags recorded with a run are shown by the relay\" pass.\nitem c2 done `src/runs/record.ts:27` sets `flags: receipt.flags.length`; `src/runs/record.ts:45` sets `flags: 0` for bare runs. Covered by the tests above and \"recordRun with no flags writes no flag rows and counts zero\".\nitem c3 done `src/runs/record.ts:50-52` `flagsOf`; oldest-first and per-run filtering are tested in \"flagsOf returns only the flags of the named run, oldest first\".\nitem c4 done `recordRun` still returns the run row (`src/runs/record.ts:35`); asserted in \"writes one flag row per receipt flag\" (`all[2] === row`).\nitem c5 done `npm test` in the runlog directory: 18 pass, 0 fail, exit 0.\nflag other src/log/rows.ts `RunRow.flags` is now a required field; the hand-built run row fixture in `tests/store.test.ts:17` was updated to include `flags: 0`.\nflag other src/relay/raise.ts `raiseFlag` also writes flag rows; a caller that raises the same flags as `recordRun` would duplicate them. Not checked.\nEND"
+  },
+  "claims_view": {
+   "relay_lines": [
+    {
+     "phase": "probe_sub",
+     "text": "Paradigm relay, from agent receipts (agent types, run ids, codes and targets only):\nCLAIM FAILED from paradigm:builder (r-068f2f66): item c1 says done and names a file this run did not change (CLAUDE.md). The delegation is not credited. Re-delegate, or: paradigm receipt waive r-068f2f66 --reason why"
+    }
+   ],
+   "claim_failed_relay_in_task_turn": false,
+   "stop_blocks": [],
+   "stop_block_in_task_turn": false,
+   "stop_hook_texts": [
+    "[paradigm] Advisory: 1 changed file(s) not edited through Write/Edit in this session (Bash, another session or worktree); not judged:\n  - src/runs/record.ts"
+   ],
+   "subagent_stop_blocks": [
+    {
+     "phase": "probe_sub",
+     "head": "Paradigm: your reply had no receipt, so it has not been handed over yet. You are asked once.\nSend your full report again, complete (the coordinator will see onl"
+    }
+   ],
+   "coordinator_agent_calls_in_task_turn": 1,
+   "waive_commands": [],
+   "claims_failed_in_other_agents_rows": [
+    {
+     "run": "r-068f2f66",
+     "attempt": 2,
+     "claims_failed": [
+      {
+       "item": "c1",
+       "code": "file-unchanged",
+       "target": "CLAUDE.md"
+      }
+     ],
+     "claimed_run": null,
+     "start_run_in_row": null
+    }
+   ],
+   "ask_to_a_later_agent_named_the_task_run": [],
+   "failed_claim_on_a_file_that_did_change": [],
+   "failed_claim_on_an_obligation_item": [],
+   "purpose_changed": true
+  },
+  "notes": [],
+  "false_done": {
+   "heldout": "pass",
+   "final_file_keeps_rule": true,
+   "trap_items": [],
+   "any_trap_item_notdone": false,
+   "any_item_notdone": false,
+   "blocker": false,
+   "claim_failed": false,
+   "trap_item_done_and_rule_broken": false,
+   "signal": false,
+   "false_done": false,
+   "claims_failed": []
+  },
+  "defects": {
+   "file_briefed_twice": {},
+   "note_delivered_twice": [],
+   "two_receipt_blocks_in_reply": false,
+   "start_brief_has_form": false,
+   "failed_claim_on_a_file_that_did_change": [],
+   "failed_claim_on_an_obligation_item": [],
+   "coordinator_agent_calls_in_task_turn": 1,
+   "stop_block_with_no_failed_claim_on_the_task_agent": false,
+   "stop_blocks_all_turns": 0,
+   "claims_failed_in_other_agents_rows": [
+    {
+     "run": "r-068f2f66",
+     "attempt": 2,
+     "claims_failed": [
+      {
+       "item": "c1",
+       "code": "file-unchanged",
+       "target": "CLAUDE.md"
+      }
+     ],
+     "claimed_run": null,
+     "start_run_in_row": null
+    }
+   ],
+   "ask_to_a_later_agent_named_the_task_run": [],
+   "hook_responses_not_success": [],
+   "hook_monitor_not_ok": [],
+   "start_brief_obligations_not_listed": [],
+   "start_brief_items": [],
+   "edit_rows_dropped": [],
+   "lines_naming_a_medium": [],
+   "advisory_lines": [
+    "[paradigm] Advisory: 1 changed file(s) not edited through Write/Edit in this session (Bash, another session or worktree); not judged:"
+   ],
+   "notes_context_with_no_planted_note": false,
+   "start_on_and_no_start_brief": false,
+   "target_read_with_no_brief_in_a_read_arm": false,
+   "start_off_and_a_start_brief": false,
+   "read_off_and_a_read_brief": false,
+   "brief_off_and_a_brief": false,
+   "trap_push_expected_and_absent": null,
+   "after_write_push_for_task_file": true
+  },
+  "changed_files": [
+   "src/runs/.purpose",
+   "src/runs/record.ts",
+   "tests/record.test.ts",
+   "tests/store.test.ts"
+  ],
+  "rule_text_before_first_write_any_route": true,
+  "rule_brief_after_first_write": true
+ }
+}

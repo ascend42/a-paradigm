@@ -1,3 +1,4 @@
+// @keeps guards that a file name or commit id holding shell syntax, a leading dash or pathspec magic never runs a command or becomes an option
 /**
  * #safe-git / #aspect-graph — anchor paths and commit ids are repo content and
  * never reach a shell. A file named with `$(…)` and backticks, anchored in a
@@ -147,5 +148,61 @@ describe('commit ids are validated before use', () => {
     git('commit', '--quiet', '-am', 'tail');
     expect(gitDiffSinceCommit(root, from, EVIL)).toContain('+// tail');
     expect(gitDiffSinceCommit(root, from.slice(0, 7), EVIL)).toContain('+// tail');
+  });
+});
+
+// L3 (9.0 security review): a repository's own .git/config can name a program
+// git runs on a read-only command (core.fsmonitor on `git status` and `git
+// ls-files`). Paradigm's read-only calls must not run it.
+describe.skipIf(process.platform === 'win32')('read-only git calls do not run what the repository config names', () => {
+  let repo: string;
+  let mark: string;
+  beforeEach(() => {
+    repo = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'safe-git-fsmon-')));
+    mark = path.join(repo, '..', `${path.basename(repo)}-ran`);
+    const g = (...args: string[]) => execFileSync('git', ['-c', 'user.email=t@t', '-c', 'user.name=t', ...args], { cwd: repo, stdio: 'pipe' });
+    g('init', '--quiet');
+    fs.mkdirSync(path.join(repo, 'src'));
+    fs.writeFileSync(path.join(repo, 'src', 'a.ts'), 'export const a = 1;\n');
+    g('add', '-A');
+    g('commit', '--quiet', '-m', 'init');
+    const program = path.join(repo, '..', `${path.basename(repo)}-monitor.sh`);
+    fs.writeFileSync(program, `#!/bin/sh\necho ran >> "${mark}"\nexit 1\n`, { mode: 0o755 });
+    g('config', 'core.fsmonitor', program);
+  });
+  afterEach(() => {
+    for (const p of [repo, mark, path.join(repo, '..', `${path.basename(repo)}-monitor.sh`)]) fs.rmSync(p, { recursive: true, force: true });
+  });
+
+  it('the fixture is real: a plain `git status` runs the program', () => {
+    const env = { ...process.env };
+    for (const k of Object.keys(env)) if (k.startsWith('GIT_CONFIG_')) delete env[k];
+    execFileSync('git', ['status', '--porcelain'], { cwd: repo, stdio: 'pipe', env });
+    expect(fs.existsSync(mark)).toBe(true);
+  });
+
+  it('the project file list (reindex, at SessionStart on a fresh clone), runGit and gitReadArgs do not', async () => {
+    const { listProjectFiles } = await import('./project-files.js');
+    const { runGit, gitReadArgs, gitEnv } = await import('./safe-git.js');
+    const list = listProjectFiles(repo);
+    expect(list.source).toBe('git');
+    expect(list.files).toContain('src/a.ts');
+    runGit(repo, ['status', '--porcelain']);
+    execFileSync('git', gitReadArgs(['status', '--porcelain']), { cwd: repo, stdio: 'pipe', env: gitEnv() });
+    expect(fs.existsSync(mark)).toBe(false);
+    expect(gitReadArgs(['status'])).toEqual(['--no-pager', '-c', 'core.fsmonitor=false', '-c', 'core.hooksPath=/dev/null', 'status']);
+    expect(gitEnv({ A: '1' })).toEqual({ A: '1', GIT_OPTIONAL_LOCKS: '0', GIT_PAGER: 'cat', PAGER: 'cat' });
+  });
+
+  it('hardenGitEnv covers a git child started with no flags at all, keeps entries already there, and is applied once', async () => {
+    const { hardenGitEnv } = await import('./safe-git.js');
+    const env: NodeJS.ProcessEnv = { PATH: process.env.PATH, HOME: process.env.HOME, GIT_CONFIG_COUNT: '1', GIT_CONFIG_KEY_0: 'core.quotePath', GIT_CONFIG_VALUE_0: 'false' };
+    hardenGitEnv(env);
+    hardenGitEnv(env);
+    expect(env).toMatchObject({ GIT_CONFIG_COUNT: '2', GIT_CONFIG_KEY_0: 'core.quotePath', GIT_CONFIG_KEY_1: 'core.fsmonitor', GIT_CONFIG_VALUE_1: 'false', GIT_OPTIONAL_LOCKS: '0', GIT_PAGER: 'cat' });
+    // hooks are not turned off here: a commit made for the person runs their hooks
+    expect(Object.values(env)).not.toContain('core.hooksPath');
+    execFileSync('git', ['status', '--porcelain'], { cwd: repo, stdio: 'pipe', env });
+    expect(fs.existsSync(mark)).toBe(false);
   });
 });

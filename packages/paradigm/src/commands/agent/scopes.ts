@@ -9,6 +9,7 @@
  */
 
 import * as fs from 'fs/promises';
+import { removeStateFile, writeStateFile } from '../../../../paradigm-mcp/src/utils/safe-write.js';
 import * as path from 'path';
 import chalk from 'chalk';
 import * as yaml from 'js-yaml';
@@ -192,9 +193,7 @@ async function loadAdoptionsFile(rootDir: string): Promise<Record<string, unknow
  */
 async function saveAdoptionsFile(rootDir: string, data: Record<string, unknown>): Promise<void> {
   const filePath = path.join(rootDir, ADOPTIONS_FILE);
-  const dir = path.dirname(filePath);
-  await fs.mkdir(dir, { recursive: true });
-  await fs.writeFile(filePath, yaml.dump(data, { lineWidth: 120, noRefs: true, sortKeys: false }), 'utf-8');
+  writeStateFile(filePath, yaml.dump(data, { lineWidth: 120, noRefs: true, sortKeys: false }), { root: rootDir });
 }
 
 /**
@@ -349,9 +348,7 @@ export async function savePendingReview(
     new: newScopes,
   };
 
-  const dir = path.dirname(filePath);
-  await fs.mkdir(dir, { recursive: true });
-  await fs.writeFile(filePath, yaml.dump(data, { lineWidth: 120, noRefs: true, sortKeys: false }), 'utf-8');
+  writeStateFile(filePath, yaml.dump(data, { lineWidth: 120, noRefs: true, sortKeys: false }), { root: rootDir });
 
   log.component('#scopes-pending').info('Pending review saved', { agentId });
 }
@@ -370,9 +367,9 @@ async function removePendingReview(rootDir: string, agentId: string): Promise<vo
     delete data.reviews[agentId];
 
     if (Object.keys(data.reviews).length === 0) {
-      await fs.unlink(filePath);
+      removeStateFile(filePath, { root: rootDir });
     } else {
-      await fs.writeFile(filePath, yaml.dump(data, { lineWidth: 120, noRefs: true, sortKeys: false }), 'utf-8');
+      writeStateFile(filePath, yaml.dump(data, { lineWidth: 120, noRefs: true, sortKeys: false }), { root: rootDir });
     }
   } catch {
     // File doesn't exist or can't be read — nothing to remove

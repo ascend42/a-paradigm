@@ -1,3 +1,4 @@
+// @keeps guards dangling-reference detection: a symbol that is referenced and never declared must be reported (T-2026-10-13-001, written before the fix)
 /**
  * integrity-checker.test — Symbol Integrity Phase 1 (T-2026-10-13-001).
  *
@@ -58,6 +59,7 @@ afterEach(() => {
 });
 
 describe('checkIntegrity — undeclared references', () => {
+  // @covers #IntegrityChecker:referenced-never-declared-gate
   it('reports an undeclared referenced gate (^ghost) as a broken reference', async () => {
     const aggregation = await aggregateFromDirectory(tmpDir);
     const report = checkIntegrity(aggregation, tmpDir);
@@ -66,6 +68,7 @@ describe('checkIntegrity — undeclared references', () => {
     expect(ghost[0].from).toBe('#billing-page');
   });
 
+  // @covers #IntegrityChecker:referenced-never-declared-gate
   it('does not report a portal-declared gate (^authenticated) as broken', async () => {
     const aggregation = await aggregateFromDirectory(tmpDir);
     const report = checkIntegrity(aggregation, tmpDir);

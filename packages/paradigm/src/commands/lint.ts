@@ -20,6 +20,7 @@ import {
   type ParseError,
   type ValidationIssue,
 } from '@a-company/purpose-core';
+import { removeStateFile, writeStateFile } from '../../../paradigm-mcp/src/utils/safe-write.js';
 
 interface LintOptions {
   fix?: boolean;
@@ -169,7 +170,7 @@ function autoQuoteSpecialChars(content: string): string {
  * Attempt to auto-fix common issues
  * Returns the fixed content if fixable, or null if not
  */
-function attemptFix(filePath: string, errors: LintIssue[]): string | null {
+function attemptFix(filePath: string, errors: LintIssue[], rootDir: string): string | null {
   try {
     let content = fs.readFileSync(filePath, 'utf8');
     let modified = false;
@@ -209,9 +210,10 @@ function attemptFix(filePath: string, errors: LintIssue[]): string | null {
     if (modified) {
       // Try to parse the fixed content
       const tempPath = filePath + '.tmp';
-      fs.writeFileSync(tempPath, content);
+      // A scratch copy beside the .purpose file being linted, under the project being linted.
+      writeStateFile(tempPath, content, { root: rootDir });
       const result = parsePurposeFileDetailed(tempPath);
-      fs.unlinkSync(tempPath);
+      removeStateFile(tempPath, { root: rootDir });
       
       if (result.isYamlValid && result.data) {
         // Re-serialize for clean formatting
@@ -296,9 +298,9 @@ function lintFile(filePath: string, rootDir: string, options: LintOptions): File
   
   // Attempt auto-fix if requested
   if (options.fix && errors.length > 0) {
-    const fixedContent = attemptFix(filePath, errors);
+    const fixedContent = attemptFix(filePath, errors, rootDir);
     if (fixedContent) {
-      fs.writeFileSync(filePath, fixedContent);
+      writeStateFile(filePath, fixedContent, { root: rootDir });
       fixed = true;
       // Re-parse to get updated error count
       const reparse = parsePurposeFileDetailed(filePath);
@@ -498,7 +500,7 @@ export async function lintCommand(targetPath: string | undefined, options: LintO
       const populated = options.fix ? suggestions.length : 0;
       if (options.fix) {
         for (const s of suggestions) {
-          fs.writeFileSync(s.purposePath, s.content, 'utf8');
+          writeStateFile(s.purposePath, s.content, { root: rootDir });
         }
       }
       console.log(JSON.stringify({
@@ -520,7 +522,7 @@ export async function lintCommand(targetPath: string | undefined, options: LintO
         console.log(chalk.gray(`    #${comp}`));
       }
       if (options.fix) {
-        fs.writeFileSync(s.purposePath, s.content, 'utf8');
+        writeStateFile(s.purposePath, s.content, { root: rootDir });
         console.log(chalk.green(`    → Created ${s.relativePurposePath}`));
       }
       console.log('');

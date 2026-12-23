@@ -5,7 +5,7 @@ description: |
 
 components:
   lore-record-command:
-    description: Record a new lore entry with optional --confidence flag (0.0-1.0)
+    description: "Record a new lore entry with optional --confidence flag (0.0-1.0). 9.0: --home repo|private or --private chooses where it is written (#lore-home); absent means config lore.default_home, else repo. A private entry is written to the user home and nothing in the repository changes."
     type: command
   lore-assess-command:
     description: Record an assessment verdict (correct/partial/incorrect) on a lore entry with delta computation
@@ -17,7 +17,7 @@ components:
     description: Add a human review (completeness/quality 1-5) to a lore entry
     type: command
   lore-list-command:
-    description: List recent lore entries with filters
+    description: "List recent lore entries with filters. Entries of both homes are listed; a private one is marked [private] (#lore-home)."
     type: command
   lore-show-command:
     description: Show full detail for a single lore entry

@@ -81,6 +81,55 @@ paradigm sync --all
 
 ---
 
+## paradigm migrate
+
+**What it does:** Brings a project up to the installed CLI in one call: the pending version steps in order, then the instruction files, the hooks, and a reindex. Everything mechanical is applied; what needs judgment goes on a worklist.
+
+**When to use:**
+- After updating the CLI or the plugin
+- When `paradigm doctor` or the session start line says the project is behind
+
+**Options:**
+```
+--dry-run          Print exactly what would change; write nothing
+--apply            Apply without prompting
+--status           Pending steps and worklist counts (read-only)
+--list             List all migrations and their status
+--only <ids...>    Run specific migrations by ID
+--category <cat>   Run the migrations of one category
+--no-sync          Skip the follow-ups (instruction files, reindex)
+-f, --force        Re-run migrations that were already applied
+--worklist         Print what is left for a person or an agent, grouped by kind
+--next <n>         With --worklist: a prompt-ready batch of the first <n> items
+--home             Run the home-scope steps against ~/.paradigm (dry run unless --apply)
+--all              Every Paradigm project this machine knows (dry run unless --apply)
+--root <dir>       With --all: also look for projects under <dir>, two levels deep (repeatable)
+--allow-dirty      With --all --apply: also migrate a project with uncommitted tracked changes
+--branch           Work on a new branch paradigm/migrate-<version> (the default under --all --apply)
+--no-branch        With --all --apply: stay on the current branch
+--commit           With --all --apply: one commit per changed project (never pushes)
+--json             Print one JSON document
+-v, --verbose      Show detailed output
+```
+
+**Examples:**
+```bash
+paradigm migrate --dry-run          # this project: what would change
+paradigm migrate --apply            # this project: apply
+paradigm migrate --all              # every project on this machine, as a dry run
+paradigm migrate --all --apply      # home steps once, then each clean project on its own branch
+paradigm migrate --all --apply --commit
+paradigm migrate --worklist --next 5
+```
+
+**Rules it keeps:**
+- `--all` alone writes nothing. With `--apply`, the home steps run first, once, with a backup.
+- A project with uncommitted changes to tracked files is skipped and listed. One whose only such changes are Paradigm's own session files (event logs under `.paradigm/events/`, the work log, session breadcrumbs) counts as clean: it is migrated, shown as `clean (session logs changed)`, and those files are neither touched nor committed.
+- Nothing is committed without `--commit`, and nothing is ever pushed.
+- Home steps never run as a side effect of a project migrate; use `--home`.
+
+---
+
 ## paradigm reindex
 
 **What it does:** Rebuild the symbol index from `.purpose` files and `portal.yaml`: `.paradigm/scan-index.json` (the probe index), `navigator.yaml`, `flow-index.json` and the other generated indexes. It is the CLI form of the MCP tool `paradigm_reindex`. `paradigm reindex` is a deprecated alias.
@@ -88,7 +137,7 @@ paradigm sync --all
 **When to use:**
 - After adding or modifying `.purpose` files
 - After updating `portal.yaml`
-- Before using `paradigm probe` with images
+- Before asking your agent for a probe (the phrase "paradigm probe" with an image; see `.paradigm/specs/probe.md`)
 
 **Options:**
 ```
@@ -209,9 +258,9 @@ paradigm status
 
 ---
 
-## paradigm visualize
+## paradigm graph
 
-**What it does:** Launch the Prism visualizer.
+**What it does:** Launch the interactive symbol relationship graph.
 
 **When to use:**
 - Exploring symbol relationships visually
@@ -220,17 +269,17 @@ paradigm status
 
 **Options:**
 ```
--p, --port <port>   Port to run on (default: 3000)
---no-open           Don't auto-open browser
+-p, --port <port>   Port to run on (default: 3850)
+--no-open           Don't open browser automatically
 ```
 
 **Examples:**
 ```bash
-# Launch visualizer
-paradigm visualize
+# Launch the graph
+paradigm graph
 
 # Custom port
-paradigm visualize -p 8080
+paradigm graph -p 8080
 ```
 
 ---

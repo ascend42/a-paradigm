@@ -1,0 +1,19 @@
+
+  Habits (5 active, 0 disabled)
+
+  postflight:
+    ON gates-for-routes [warn] - Gates for Routes
+       API routes should have corresponding gate declarations in portal.yaml
+    ON agent-coverage-validated [advisory] - Validate Agent Involvement
+       After completing work, verify that agents with relevant expertise were consulted. Check nominations that were surfaced but not acted on.
+
+  on-stop:
+    ON record-lore-for-significant [warn] - Record Lore for Significant Changes
+       Sessions modifying 3+ files should record a lore entry
+    ON confidence-on-decisions [advisory] - Confidence on Decisions
+       When recording lore, include a confidence score (0.0-1.0) to enable calibration tracking over time
+    ON hot-mode-incident [advisory] - Incident Response Acknowledgment
+       During incident response, orchestration enforcement is waived. But a post-incident lore entry is required and a postflight review should be scheduled.
+
+  Config: using seed habits only (run 'paradigm habits init' to customize)
+

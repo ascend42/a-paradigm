@@ -18,6 +18,7 @@ import chalk from 'chalk';
 import * as yaml from 'js-yaml';
 import { log } from '../../utils/logger.js';
 import { out, success, warn, error, header, kv, dim } from '../../utils/cli-output.js';
+import { safeMkdirAt, writeStateFile } from '../../../../paradigm-mcp/src/utils/safe-write.js';
 
 const GLOBAL_AGENTS_DIR = path.join(os.homedir(), '.paradigm', 'agents');
 const AGENT_EXT = '.agent';
@@ -54,10 +55,12 @@ function loadRoster(): RosterFile | null {
 }
 
 function saveRoster(roster: RosterFile): void {
+  // The roster is the project's file (<cwd>/.paradigm/roster.yaml): the project root is the base of the link checks.
+  const at = { root: process.cwd() };
   const rosterPath = getRosterPath();
   const dir = path.dirname(rosterPath);
-  if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true });
-  fs.writeFileSync(rosterPath, yaml.dump(roster, { lineWidth: -1, noRefs: true, sortKeys: false }), 'utf-8');
+  if (!fs.existsSync(dir)) safeMkdirAt(dir, at);
+  writeStateFile(rosterPath, yaml.dump(roster, { lineWidth: -1, noRefs: true, sortKeys: false }), at);
 }
 
 function getAllAgentIds(): string[] {
@@ -202,7 +205,7 @@ export async function rosterInitCommand(options: { force?: boolean; json?: boole
     version: '1.0',
     project: projectName,
     type: projectType,
-    active: suggested.sort(),
+    active: [...suggested].sort(),
   };
 
   saveRoster(roster);
@@ -214,7 +217,7 @@ export async function rosterInitCommand(options: { force?: boolean; json?: boole
       created: true,
       project: projectName,
       type: projectType,
-      active: suggested.sort(),
+      active: [...suggested].sort(),
       count: suggested.length,
       total: allAgents.length,
     }, null, 2));

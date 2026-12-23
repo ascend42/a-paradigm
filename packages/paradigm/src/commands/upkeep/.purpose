@@ -1,0 +1,22 @@
+version: 2.0.0
+description: "`paradigm upkeep`: rule on the proposals about agent notes, at a terminal."
+components:
+  upkeep-command:
+    description: "`paradigm upkeep [--list] [--json]` is the one place a proposal about a note is ruled on. At a terminal it runs the upkeep pass, shows each open proposal with its evidence and the note, takes an answer (a new trigger, keep, a new body, retire, open a task, make a note, dismiss, or skip), applies it through applyRuling (#upkeep) and records the ruling. --list and --json print the open proposals, rule on none and write nothing."
+    type: command
+    path: index.ts
+    components:
+      - '#upkeep'
+      - '#note-triggers'
+    tags: [cli, upkeep, notebooks]
+    traps:
+      - "For a held note that asked for the user home, [t] passes `home: 'user'` and applyRuling moves the note; the command prints no `paradigm teach` line any more. An empty trigger answer there moves the note untriggered."
+      - "At a terminal it also runs the classroom survival sweep (#classroom-decay runSurvivalSweep), which writes the certification ledger only. It must not run for --list, --json or without a terminal: index.test.ts checks all three."
+      - "It rules only when stdin and stdout are both TTYs. With no terminal it refuses before the pass runs, so nothing at all is written: an agent's shell tool cannot rule on, or even queue, a proposal through it. No flag accepts a proposal."
+      - "It calls no model. A model's tokens are spent on a note only inside a term a person started, and what the person types is what is written."
+      - "--json leaves out the na reasons of a proposal: they are agent text, and an agent may run this command."
+      - "An answer the writer refuses (a trigger that matches nothing) leaves the proposal in the queue; an answer that is not offered for that kind of proposal is a skip."
+      - "It is not in READ_ONLY_COMMANDS, because its ruling mode writes; --list and --json being write-free does not change the class."
+    checks:
+      - "cd packages/paradigm && npx vitest run src/commands/upkeep/index.test.ts"
+      - "cd packages/paradigm-mcp && npx vitest run src/utils/upkeep.test.ts"

@@ -31,7 +31,7 @@ import {
   appendGlobalSkillCertRow,
   listSkillScripts,
   isCertificationValid,
-  type SkillEnv,
+  type SkillEnv, skillRootFor,
 } from './skill-loader.js';
 import { appendClassroomCertification } from './field-failures.js';
 import {
@@ -108,7 +108,7 @@ function certify(id: string, opts: { ledger?: boolean } = {}): SkillFile {
     contentHash: computeContentHash({ ...s, metadata: { paradigm: { ...s.metadata.paradigm, trust: 'certified' as const } } }),
   };
   const certified = applyCertification(s, cert);
-  writeSkill(certified);
+  writeSkill(certified, skillRootFor(certified, root));
   if (opts.ledger !== false) appendClassroomCertification(root, buildSkillCertRow(certified, cert));
   return resolveSkill(id, env)!;
 }
@@ -133,6 +133,7 @@ afterEach(() => {
 // ─── Parse / resolve ────────────────────────────────────
 
 describe('parse + resolve', () => {
+  // @covers #skill-loader:round-trip seen file
   it('round-trips SKILL.md', () => {
     const dir = writeSource(globDir(), 'demo-skill', {}, BODY, { 'allowed-tools': 'Read Bash' });
     const s = resolveSkill('demo-skill', env)!;
@@ -358,6 +359,7 @@ describe('projectSkill', () => {
     expect(r3.message).toContain('paradigm skill adopt demo-skill');
   });
 
+  // @covers #skill-projector:round-trip seen file
   it('--target project writes under <root>/.claude/skills; dry-run writes nothing', () => {
     writeSource(globDir(), 'demo-skill');
     certify('demo-skill');
@@ -502,7 +504,7 @@ describe('evaluateCertification', () => {
     expect(r.entryId).toBe(key);
     expect(r.certification).toMatchObject({ approvedBy: 'matt', project: 'proj', scenarios: ['sc-1'] });
     const certified = applyCertification(s, r.certification!);
-    writeSkill(certified);
+    writeSkill(certified, skillRootFor(certified, root));
     const reloaded = resolveSkill('demo-skill', env)!;
     expect(reloaded.metadata.paradigm.trust).toBe('certified');
     const row = buildSkillCertRow(reloaded, r.certification!);
@@ -557,21 +559,21 @@ describe('enrichment — Your Skills', () => {
       sum({ id: 's', name: 'stale-one', status: 'stale' }),
       sum({ id: 'i', name: 'invalid-one', status: 'invalid' }),
     ];
-    const forSteward = buildProfileEnrichment(prof('designer'), [], undefined, undefined, undefined, skills);
+    const forSteward = buildProfileEnrichment(prof('designer'), [], undefined, undefined, skills);
     expect(forSteward).toContain('## Your Skills');
     expect(forSteward).toContain('- pdg-c (uses, certified): does x — /home/.claude/skills/pdg-c');
     expect(forSteward).toMatch(/- p \(owns, PROVISIONAL — not certified, steward only\): does x — \/p\/x/);
     expect(forSteward).not.toContain('stale-one');
     expect(forSteward).not.toContain('invalid-one');
 
-    const forPeer = buildProfileEnrichment(prof('a11y'), [], undefined, undefined, undefined, skills);
+    const forPeer = buildProfileEnrichment(prof('a11y'), [], undefined, undefined, skills);
     expect(forPeer).toContain('pdg-c (uses, certified)');
     expect(forPeer).not.toMatch(/- p \(/);
   });
 
   it('no section when no visible skills', () => {
     expect(buildProfileEnrichment(prof('a11y'), [])).not.toContain('Your Skills');
-    expect(buildProfileEnrichment(prof('a11y'), [], undefined, undefined, undefined, [sum({ status: 'stale' })])).not.toContain('Your Skills');
+    expect(buildProfileEnrichment(prof('a11y'), [], undefined, undefined, [sum({ status: 'stale' })])).not.toContain('Your Skills');
   });
 
   it('resolveAgentSkills builds summaries with projected path + status', () => {

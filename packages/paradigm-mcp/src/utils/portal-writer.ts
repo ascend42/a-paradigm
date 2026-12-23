@@ -6,7 +6,6 @@
  * the ParsedGateConfig normalizer strips.
  */
 
-import * as fs from 'fs';
 import * as path from 'path';
 import * as yaml from 'js-yaml';
 import { stripSymbolPrefix } from './purpose-writer.js';
@@ -17,6 +16,7 @@ import {
   WriteVerificationError,
   type WriteEnvelope,
 } from './write-and-confirm.js';
+import { UnsafePathError, atomicWriteAt, unsafeReason } from './safe-write.js';
 
 // ============================================
 // Types (raw portal.yaml structure)
@@ -90,14 +90,15 @@ export function readPortalFile(rootDir: string): { data: RawPortalData; filePath
 /**
  * Write portal.yaml to disk.
  */
-export function writePortalFile(filePath: string, data: RawPortalData): void {
+export function writePortalFile(filePath: string, data: RawPortalData, rootDir: string): void {
   const content = yaml.dump(data, {
     indent: 2,
     lineWidth: -1,
     noRefs: true,
     sortKeys: false,
   });
-  fs.writeFileSync(filePath, content, 'utf8');
+  // `rootDir` is the project root: a linked portal.yaml, or one outside the root, is refused (#safe-write).
+  atomicWriteAt(rootDir, filePath, content);
 }
 
 // ============================================
@@ -124,6 +125,9 @@ export async function addGateToPortal(
     prizes?: Array<{ id: string; oneTime?: boolean; metadata?: Record<string, unknown> }>;
   }
 ): Promise<WriteEnvelope> {
+  // portal.yaml arrives with a clone: a linked one is neither read into the merge nor written (#safe-write).
+  const linked = unsafeReason(rootDir, 'portal.yaml');
+  if (linked) throw new UnsafePathError(`${linked}: nothing was written`);
   const { data, filePath } = readPortalFile(rootDir);
 
   // Normalize: v2 scaffold writes `gates: []` (empty sequence), which js-yaml
@@ -181,7 +185,7 @@ export async function addGateToPortal(
       const gatesAfter = parsed?.gates;
       if (!gatesAfter || Array.isArray(gatesAfter)) return false;
       return Boolean(gatesAfter[gateId]);
-    });
+    }, rootDir);
   } catch (err) {
     if (err instanceof WriteVerificationError) {
       // Redacted: no gate name / file path in the log or rethrown message.
@@ -212,6 +216,9 @@ export async function addRouteToPortal(
     gates: string[];
   }
 ): Promise<WriteEnvelope> {
+  // portal.yaml arrives with a clone: a linked one is neither read into the merge nor written (#safe-write).
+  const linked = unsafeReason(rootDir, 'portal.yaml');
+  if (linked) throw new UnsafePathError(`${linked}: nothing was written`);
   const { data, filePath } = readPortalFile(rootDir);
 
   // Normalize: v2 scaffold writes `routes: []` which js-yaml parses as Array;
@@ -247,7 +254,7 @@ export async function addRouteToPortal(
       const routesAfter = parsed?.routes;
       if (!routesAfter || Array.isArray(routesAfter)) return false;
       return Boolean(routesAfter[routeKey]);
-    });
+    }, rootDir);
   } catch (err) {
     if (err instanceof WriteVerificationError) {
       log.component('#portal-writer').error('portal_add_route write verification failed', {

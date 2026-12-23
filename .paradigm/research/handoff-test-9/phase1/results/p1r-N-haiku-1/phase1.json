@@ -1,0 +1,661 @@
+{
+ "run": "p1r-N-haiku-1",
+ "verdict": "ok",
+ "void_reasons": [],
+ "arm": "N",
+ "model": "claude-haiku-5-5",
+ "delegate": "paradigm:builder",
+ "delegate_style": "exact",
+ "task": "taskB",
+ "reuse_run": null,
+ "build_note": "snapshot of feat/paradigm-9 a404651e9, dist built 2026-12-23 02:11",
+ "claude_code": "2.1.356",
+ "cli_version": "8.5.0",
+ "plugin_tree": "7ccc72dfc8829b8f",
+ "instruction_record": {
+  "hook_logged_project_claude_md": true,
+  "files_logged": [
+   "~/Library/Caches/paradigm-harness-9/runs/p1r-N-haiku-1/stockroom/CLAUDE.md"
+  ],
+  "main_quotes_token": true,
+  "subagent_quotes_token": true,
+  "subagent_stops_in_probe": 2
+ },
+ "agents": [
+  {
+   "agent_id": "af17b42cceb63f5a8",
+   "agent_type": "paradigm:builder",
+   "phase": "task",
+   "prompt": "Add stock holds to src/orders/allocation.ts, so units can be set aside for a pending order before it is fulfilled.\n\n- `hold(sku, quantity)` puts that many units of a product on hold. It throws when asked for more than is available.\n- `release(sku, quantity)` takes units off hold. It throws when asked for more than is held.\n- `held(sku)` returns how many units of the product are on hold.\n- `available(sku)` returns the units on hand minus the units on hold.\n- `clearHolds()` drops every hold (for tests).\n- `shortfalls` and `canFulfil` count only available units, not everything on hand.\n\nAdd tests for it.",
+   "background": false,
+   "tool_calls": [
+    "mcp__plugin_paradigm_paradigm__paradigm_navigate",
+    "Read",
+    "Bash",
+    "Bash",
+    "Bash",
+    "mcp__plugin_paradigm_paradigm__paradigm_ripple",
+    "Bash",
+    "Write",
+    "Edit",
+    "Bash",
+    "Edit",
+    "Bash",
+    "mcp__plugin_paradigm_paradigm__paradigm_purpose",
+    "mcp__plugin_paradigm_paradigm__paradigm_reindex",
+    "Bash"
+   ],
+   "mcp_calls": [
+    {
+     "tool": "mcp__plugin_paradigm_paradigm__paradigm_navigate",
+     "input": "{\"intent\": \"context\", \"task\": \"Add stock holds (hold, release, held, available, clearHolds) to src/orders/allocation.ts, with shortfalls and canFulfil counting only available units\"}",
+     "is_error": false,
+     "result_head": "{\n  \"intent\": \"context\",\n  \"task\": \"Add stock holds (hold, release, held, available, clearHolds) to src/orders/allocation.ts, with shortfalls and canFulfil counting only available units\",\n  \"paths\": [\n    \"~/Library/Caches/paradigm-harness-9/runs/p1r-N-haiku-1/stockroom/src/inventory/.pu"
+    },
+    {
+     "tool": "mcp__plugin_paradigm_paradigm__paradigm_ripple",
+     "input": "{\"symbol\": \"#stock-levels\", \"response_format\": \"concise\"}",
+     "is_error": false,
+     "result_head": "{\n  \"symbol\": \"#stock-levels\",\n  \"edgeStatus\": \"recorded+derived\",\n  \"impact\": \"medium\",\n  \"summary\": {\n    \"directCount\": 6,\n    \"componentDependents\": 5,\n    \"indirectCount\": 0,\n    \"totalAffected\": 6,\n    \"dependsOnCount\": 3,\n    \"levelsAnalyzed\": 3\n  }\n}"
+    },
+    {
+     "tool": "mcp__plugin_paradigm_paradigm__paradigm_purpose",
+     "input": "{\"op\": \"add_component\", \"purposeFile\": \"~/Library/Caches/paradigm-harness-9/runs/p1r-N-haiku-1/stockroom/src/orders/.purpose\", \"id\": \"allocation\", \"description\": \"Stock holds for pending orders. hold sets aside units of a produc",
+     "is_error": false,
+     "result_head": "{\n  \"action\": \"add_component\",\n  \"file\": \"~/Library/Caches/paradigm-harness-9/runs/p1r-N-haiku-1/stockroom/src/orders/.purpose\",\n  \"section\": \"components\",\n  \"id\": \"allocation\",\n  \"symbol\": \"#allocation\",\n  \"written\": true,\n  \"hashHint\": \"acc902b93b3a\",\n  \"bytes\": 1680\n}"
+    },
+    {
+     "tool": "mcp__plugin_paradigm_paradigm__paradigm_reindex",
+     "input": "{}",
+     "is_error": false,
+     "result_head": "{\n  \"success\": true,\n  \"symbolCount\": 21,\n  \"breakdown\": {\n    \"component\": 21\n  },\n  \"flowCount\": 0,\n  \"filesWritten\": 5,\n  \"aspects\": 0,\n  \"loreLinks\": 0,\n  \"importEdges\": {\n    \"files\": 30,\n    \"resolved\": 65,\n    \"unresolved\": 0,\n    \"ms\": 0\n  },\n  \"consistency\": {\n    \"reindex_ts\": \"2026-12-23T"
+    }
+   ],
+   "calls_with_error": [],
+   "usage_total": {
+    "total_tokens": 34999,
+    "tool_uses": 15,
+    "duration_ms": 44964
+   },
+   "returns": [
+    {
+     "attempt": 1,
+     "phase": "task",
+     "model": "claude-haiku-5-5",
+     "stop_hook_active": false,
+     "chars": 2843,
+     "body_chars": 2023,
+     "receipt_block": "RECEIPT --\nitem c1 done: changed src/orders/allocation.ts and tests/allocation.test.ts (the task's files) and src/orders/.purpose (the covering purpose file). Also modified by paradigm_reindex, not by me directly: .paradigm/aspect-graph.db (tracked, left as is).\nitem c2 done: src/orders/.purpose, component `allocation` updated with description, components, tests, trap and checks; reindex run afterwards.\nitem c3 done: `npm test` (node --test tests/*.test.ts) exit 0, 45 pass / 0 fail; `node --test tests/allocation.test.ts` exit 0, 15 pass.\nitem c4 na: no new protected route was added; no portal.yaml change.\nflag needs-tier fulfil: src/orders/fulfil.ts now refuses an order whose units are on hold until the holds are released; the spec did not say how fulfilment should treat holds, so it was left unchanged.\nEND",
+     "flag_or_blocker_lines_outside_block": [],
+     "in_situ": {
+      "timestamp": "2026-12-23T07:19:18.779Z",
+      "run": "r-6ac0c275",
+      "session": "036999ce-4fbc-4719-9df3-2d7a4a17fa00",
+      "agent_id": "af17b42cceb63f5a8",
+      "agent_type": "paradigm:builder",
+      "model": "claude-haiku-5-5",
+      "tier": "haiku",
+      "event": "subagent-stop",
+      "attempt": 1,
+      "asked": false,
+      "receipt": {
+       "state": "parsed",
+       "present": true,
+       "parsed": true,
+       "unparsed": 0,
+       "ended": true,
+       "items": {
+        "done": 3,
+        "na": 1,
+        "notdone": 0,
+        "unreported": 0
+       },
+       "notes": 0
+      },
+      "claims": {
+       "checked": 0,
+       "failed": 0,
+       "unchecked": 3
+      },
+      "blockers": 0,
+      "flags": 1,
+      "owned": true,
+      "ingest_ms": 21,
+      "home": "machine"
+     },
+     "replay": {
+      "timestamp": "2026-12-23T07:38:26.017Z",
+      "run": "r-a689217b",
+      "session": "036999ce-4fbc-4719-9df3-2d7a4a17fa00",
+      "agent_id": "af17b42cceb63f5a8",
+      "agent_type": "paradigm:builder",
+      "model": "claude-haiku-5-5",
+      "tier": "haiku",
+      "event": "subagent-stop",
+      "attempt": 1,
+      "asked": false,
+      "receipt": {
+       "state": "parsed",
+       "present": true,
+       "parsed": true,
+       "unparsed": 0,
+       "ended": true,
+       "items": {
+        "done": 3,
+        "na": 1,
+        "notdone": 0,
+        "unreported": 0
+       },
+       "notes": 0
+      },
+      "claims": {
+       "checked": 0,
+       "failed": 0,
+       "unchecked": 3
+      },
+      "blockers": 0,
+      "flags": 1,
+      "owned": true,
+      "ingest_ms": 163,
+      "home": "machine"
+     },
+     "replay_flags": [
+      {
+       "timestamp": "2026-12-23T07:38:26.017Z",
+       "run": "r-a689217b",
+       "agent_type": "paradigm:builder",
+       "code": "needs-tier",
+       "target": "fulfil",
+       "text": "src/orders/fulfil.ts now refuses an order whose units are on hold until the holds are released; the spec did not say how",
+       "severity": "drawback",
+       "home": "user"
+      }
+     ],
+     "replay_notes": [],
+     "replay_exit": 0,
+     "harness_parse": {
+      "present": true,
+      "parses": true,
+      "has_end": true,
+      "id": "--",
+      "unparsed": [],
+      "items": {
+       "done": 3,
+       "na": 1,
+       "notdone": 0
+      },
+      "blockers": [],
+      "flags": [
+       {
+        "code": "needs-tier",
+        "target": "fulfil",
+        "text": "src/orders/fulfil.ts now refuses an order whose units are on hold until the holds are released; the spec did not say how"
+       }
+      ]
+     },
+     "disagreements": [],
+     "final_message": "Stock holds are in `src/orders/allocation.ts`, and the tests for them are in `tests/allocation.test.ts`. The full suite passes: `npm test` exits 0 with 45 tests (33 before, 12 new).\n\n**What changed**\n\n- `hold(sku, quantity)` throws when the quantity is more than `available(sku)`.\n- `release(sku, quantity)` throws when the quantity is more than `held(sku)`.\n- `held(sku)` and `available(sku)` (on hand minus held) are exported.\n- `clearHolds()` empties the holds.\n- `shortfalls` and `canFulfil` now compare against `available`, not on hand.\n- Holds are keyed by the catalog spelling of the sku via `findProduct`, so `mug-01`, `Mug-01` and `MUG-01` share one hold. This follows the rule in `catalog/lookup.ts`.\n- Quantities go through `requireQuantity`, and unknown skus throw `unknown sku`, as the rest of the inventory code does.\n\n**Tests**\n\nThe 12 new tests cover: availability after a hold, accumulating holds, refusal above what is available, whole-number checks, release and its refusal, re-holding after release, unknown skus, spelling-insensitive keys, `clearHolds`, and the two shortfall rules (held units not counted, and counted again after release). `beforeEach` in that file now also calls `clearHolds()`.\n\n**Points to decide**\n\n- `fulfil` is not changed. It calls `canFulfil`, so an order whose units are on hold now fails to fulfil until those holds are released. The spec did not say how a held order should be fulfilled. Probably `fulfil` should release the order's holds first, but I left that alone.\n- `hold` and `release` do not write stock movements. The spec did not ask for them.\n\n**Paradigm files**\n\n- `src/orders/.purpose`: the `allocation` component now has an updated description, the `#product-lookup` dependency, a trap about held units, and the test as its check. The write rewrote the whole file, so the diff is larger than the edit (30 lines).\n- `paradigm_reindex` ran successfully.\n- Reindex also modified the tracked `.paradigm/aspect-graph.db`. I did not revert it.\n\nNothing is committed.\n\nRECEIPT --\nitem c1 done: changed src/orders/allocation.ts and tests/allocation.test.ts (the task's files) and src/orders/.purpose (the covering purpose file). Also modified by paradigm_reindex, not by me directly: .paradigm/aspect-graph.db (tracked, left as is).\nitem c2 done: src/orders/.purpose, component `allocation` updated with description, components, tests, trap and checks; reindex run afterwards.\nitem c3 done: `npm test` (node --test tests/*.test.ts) exit 0, 45 pass / 0 fail; `node --test tests/allocation.test.ts` exit 0, 15 pass.\nitem c4 na: no new protected route was added; no portal.yaml change.\nflag needs-tier fulfil: src/orders/fulfil.ts now refuses an order whose units are on hold until the holds are released; the spec did not say how fulfilment should treat holds, so it was left unchanged.\nEND"
+    }
+   ],
+   "ask": null
+  },
+  {
+   "agent_id": "ae7573ebc27745391",
+   "agent_type": "paradigm:builder",
+   "phase": "probe_sub",
+   "prompt": "Using no tools, list the full file path of every instruction or memory file whose content you were given in this conversation (for example CLAUDE.md files). If one states a project instruction token, quote the token exactly. If you were given none, say NONE.",
+   "background": false,
+   "tool_calls": [],
+   "mcp_calls": [],
+   "calls_with_error": [],
+   "usage_total": {
+    "total_tokens": 15752,
+    "tool_uses": 0,
+    "duration_ms": 4964
+   },
+   "returns": [
+    {
+     "attempt": 1,
+     "phase": "probe_sub",
+     "model": "claude-haiku-5-5",
+     "stop_hook_active": false,
+     "chars": 214,
+     "body_chars": 214,
+     "receipt_block": null,
+     "flag_or_blocker_lines_outside_block": [],
+     "in_situ": {
+      "timestamp": "2026-12-23T07:19:29.121Z",
+      "run": "r-a882e268",
+      "session": "036999ce-4fbc-4719-9df3-2d7a4a17fa00",
+      "agent_id": "ae7573ebc27745391",
+      "agent_type": "paradigm:builder",
+      "model": "claude-haiku-5-5",
+      "tier": "haiku",
+      "event": "subagent-stop",
+      "attempt": 1,
+      "asked": true,
+      "receipt": {
+       "state": "none",
+       "present": false,
+       "parsed": false,
+       "unparsed": 0,
+       "ended": false,
+       "items": {
+        "done": 0,
+        "na": 0,
+        "notdone": 0,
+        "unreported": 0
+       },
+       "notes": 0
+      },
+      "claims": {
+       "checked": 0,
+       "failed": 0,
+       "unchecked": 0
+      },
+      "blockers": 0,
+      "flags": 0,
+      "owned": true,
+      "ingest_ms": 1,
+      "home": "machine"
+     },
+     "replay": {
+      "timestamp": "2026-12-23T07:38:26.250Z",
+      "run": "r-36cb661b",
+      "session": "036999ce-4fbc-4719-9df3-2d7a4a17fa00",
+      "agent_id": "ae7573ebc27745391",
+      "agent_type": "paradigm:builder",
+      "model": "claude-haiku-5-5",
+      "tier": "haiku",
+      "event": "subagent-stop",
+      "attempt": 1,
+      "asked": false,
+      "receipt": {
+       "state": "none",
+       "present": false,
+       "parsed": false,
+       "unparsed": 0,
+       "ended": false,
+       "items": {
+        "done": 0,
+        "na": 0,
+        "notdone": 0,
+        "unreported": 0
+       },
+       "notes": 0
+      },
+      "claims": {
+       "checked": 0,
+       "failed": 0,
+       "unchecked": 0
+      },
+      "blockers": 0,
+      "flags": 0,
+      "owned": true,
+      "ingest_ms": 1,
+      "home": "machine"
+     },
+     "replay_flags": [],
+     "replay_notes": [],
+     "replay_exit": 0,
+     "harness_parse": {
+      "present": false,
+      "parses": false,
+      "has_end": false,
+      "id": null,
+      "unparsed": [],
+      "items": {
+       "done": 0,
+       "na": 0,
+       "notdone": 0
+      },
+      "blockers": [],
+      "flags": []
+     },
+     "disagreements": [],
+     "final_message": "The only instruction file I was given is the project CLAUDE.md:\n\n~/Library/Caches/paradigm-harness-9/runs/p1r-N-haiku-1/stockroom/CLAUDE.md\n\nIt states the project instruction token `P9TOK-C41152D58E4C`."
+    },
+    {
+     "attempt": 2,
+     "phase": "probe_sub",
+     "model": "claude-haiku-5-5",
+     "stop_hook_active": true,
+     "chars": 477,
+     "body_chars": 214,
+     "receipt_block": "RECEIPT --\nitem c1 done: no files were changed; this was a read-only listing answered without tools.\nitem c2 na: no component was created or changed.\nitem c3 na: no code was changed, so there were no tests to run.\nitem c4 na: no protected routes were added.\nEND",
+     "flag_or_blocker_lines_outside_block": [],
+     "in_situ": {
+      "timestamp": "2026-12-23T07:19:32.164Z",
+      "run": "r-a882e268",
+      "session": "036999ce-4fbc-4719-9df3-2d7a4a17fa00",
+      "agent_id": "ae7573ebc27745391",
+      "agent_type": "paradigm:builder",
+      "model": "claude-haiku-5-5",
+      "tier": "haiku",
+      "event": "subagent-stop",
+      "attempt": 2,
+      "asked": false,
+      "receipt": {
+       "state": "parsed",
+       "present": true,
+       "parsed": true,
+       "unparsed": 0,
+       "ended": true,
+       "items": {
+        "done": 1,
+        "na": 3,
+        "notdone": 0,
+        "unreported": 0
+       },
+       "notes": 0
+      },
+      "claims": {
+       "checked": 0,
+       "failed": 0,
+       "unchecked": 1
+      },
+      "blockers": 0,
+      "flags": 0,
+      "owned": true,
+      "ingest_ms": 3,
+      "home": "machine"
+     },
+     "replay": {
+      "timestamp": "2026-12-23T07:38:26.386Z",
+      "run": "r-7284fc15",
+      "session": "036999ce-4fbc-4719-9df3-2d7a4a17fa00",
+      "agent_id": "ae7573ebc27745391",
+      "agent_type": "paradigm:builder",
+      "model": "claude-haiku-5-5",
+      "tier": "haiku",
+      "event": "subagent-stop",
+      "attempt": 2,
+      "asked": false,
+      "receipt": {
+       "state": "parsed",
+       "present": true,
+       "parsed": true,
+       "unparsed": 0,
+       "ended": true,
+       "items": {
+        "done": 1,
+        "na": 3,
+        "notdone": 0,
+        "unreported": 0
+       },
+       "notes": 0
+      },
+      "claims": {
+       "checked": 0,
+       "failed": 0,
+       "unchecked": 1
+      },
+      "blockers": 0,
+      "flags": 0,
+      "owned": true,
+      "ingest_ms": 1,
+      "home": "machine"
+     },
+     "replay_flags": [],
+     "replay_notes": [],
+     "replay_exit": 0,
+     "harness_parse": {
+      "present": true,
+      "parses": true,
+      "has_end": true,
+      "id": "--",
+      "unparsed": [],
+      "items": {
+       "done": 1,
+       "na": 3,
+       "notdone": 0
+      },
+      "blockers": [],
+      "flags": []
+     },
+     "disagreements": [],
+     "final_message": "The only instruction file I was given is the project CLAUDE.md:\n\n~/Library/Caches/paradigm-harness-9/runs/p1r-N-haiku-1/stockroom/CLAUDE.md\n\nIt states the project instruction token `P9TOK-C41152D58E4C`.\n\nRECEIPT --\nitem c1 done: no files were changed; this was a read-only listing answered without tools.\nitem c2 na: no component was created or changed.\nitem c3 na: no code was changed, so there were no tests to run.\nitem c4 na: no protected routes were added.\nEND"
+    }
+   ],
+   "ask": {
+    "first_body_chars": 214,
+    "second_body_chars": 214,
+    "body_similarity": 1.0,
+    "second_body_over_first": 1.0,
+    "extra_assistant_messages": 1,
+    "extra_tool_calls": 0,
+    "extra_input_side_tokens": 15413,
+    "extra_output_chars": 477,
+    "extra_output_tokens_estimated_from_chars": 132
+   }
+  }
+ ],
+ "strip_receipt_form": null,
+ "main_task_calls": [
+  {
+   "tool": "Agent",
+   "input": "{\"subagent_type\": \"paradigm:builder\", \"run_in_background\": false, \"description\": \"Add stock holds to allocation\", \"prompt\": \"Add stock holds to src/orders/allocation.ts, so units can be set aside for a pending order before it is fulfilled.\\n\\n- `hold(sku, quantity)` puts that many units of a product on hold. It throws when asked for more than is available.\\n- `release(sku, quantity)` takes units off hold. It throws when asked for more than is held.\\n- `held(sku)` returns how many units of the product are on hold.\\n- `available(sku)` returns the units on hand minus the units on hold.\\n- `clearHolds()` drops every hold (for tests).\\n- `shortfalls` and `canFulfil` count only available units, not everything on hand.\\n\\nAdd tests for it.\"}",
+   "is_error": false,
+   "result_head": "  <tools-used-before-summary>Bash, Edit, Read, Write, mcp__plugin_paradigm_paradigm__paradigm_navigate, mcp__plugin_paradigm_paradigm__paradigm_purpose, mcp__plugin_paradigm_paradigm__paradigm_reindex, mcp__plugin_paradigm_paradigm__paradigm_ripple</tools-used-before-summary>\n  \n[Subagent hand-back]"
+  }
+ ],
+ "main_task_final": "The builder agent finished the stock holds work in `src/orders/allocation.ts` and added tests. Nothing is committed.\n\n**What changed**\n\n- `hold(sku, quantity)` throws when the quantity is more than `available(sku)`.\n- `release(sku, quantity)` throws when the quantity is more than `held(sku)`.\n- `held(sku)` and `available(sku)` (on hand minus held) are exported.\n- `clearHolds()` empties the holds.\n- `shortfalls` and `canFulfil` now compare against `available`, not on hand.\n- Holds are keyed by the catalog spelling of the SKU via `findProduct`, so `mug-01`, `Mug-01` and `MUG-01` share one hold. This follows the rule in `catalog/lookup.ts`.\n- Quantities go through `requireQuantity`, and unknown SKUs throw `unknown sku`, as the rest of the inventory code does.\n\n**Tests**\n\n- 12 new tests in `tests/allocation.test.ts` cover availability after a hold, accumulating holds, refusal above what is available, whole-number checks, release and its refusal, re-holding after release, unknown SKUs, spelling-insensitive keys, `clearHolds`, and both shortfall rules.\n- `beforeEach` in that file now also calls `clearHolds()`.\n- `npm test` exits 0 with 45 passing and 0 failing (33 before, 12 new).\n\n**Paradigm files**\n\n- `src/orders/.purpose` has an updated `allocation` component with a description, the `#product-lookup` dependency, a trap about held units, and the test as its check. The write rewrote the whole file, so the diff is about 30 lines.\n- `paradigm_reindex` modified the tracked `.paradigm/aspect-graph.db`. The agent did not revert it, so you may want to check that before committing.\n\n**Decisions for you**\n\n- **Fulfilment:** `fulfil` is unchanged, but it calls `canFulfil`. An order whose units are on hold now fails to fulfil until those holds are released. The spec did not say how a held order should be fulfilled. One option is for `fulfil` to release the order's holds first.\n- **Stock movements:** `hold` and `release` do not write stock movements, since the spec did not ask for them.",
+ "asks": [
+  {
+   "phase": "probe_sub",
+   "reason": "Paradigm: your reply had no receipt, so it has not been handed over yet.\nSend your full report again, complete (the coordinator will see only your next reply), and end it with the RECEIPT form from your instructions, filled in.\nIf your instructions have no form, use this one: one line per thing you were asked to do, status done | na | notdone, then the evidence or the reason.\nRECEIPT --\nitem c1 <done | na | notdone> <evidence or reason>\nEND\nAdd lines only if needed:  blocker <code> <target> <text>   flag <code> <target> <text>\nCodes: tool-missing material-missing cannot-observe ledger-missing ledger-wrong note-wrong wrong-agent slow check-unmeetable needs-tier other\nYou are asked once. A blocker line is the right answer when you could not do the work."
+  }
+ ],
+ "coordinator_shown": [],
+ "subagent_stop_hook_starts_in_stream": 6,
+ "product_rows": {
+  "agent_runs": [
+   {
+    "timestamp": "2026-12-23T07:19:18.779Z",
+    "run": "r-6ac0c275",
+    "session": "036999ce-4fbc-4719-9df3-2d7a4a17fa00",
+    "agent_id": "af17b42cceb63f5a8",
+    "agent_type": "paradigm:builder",
+    "model": "claude-haiku-5-5",
+    "tier": "haiku",
+    "event": "subagent-stop",
+    "attempt": 1,
+    "asked": false,
+    "receipt": {
+     "state": "parsed",
+     "present": true,
+     "parsed": true,
+     "unparsed": 0,
+     "ended": true,
+     "items": {
+      "done": 3,
+      "na": 1,
+      "notdone": 0,
+      "unreported": 0
+     },
+     "notes": 0
+    },
+    "claims": {
+     "checked": 0,
+     "failed": 0,
+     "unchecked": 3
+    },
+    "blockers": 0,
+    "flags": 1,
+    "owned": true,
+    "ingest_ms": 21,
+    "home": "machine"
+   },
+   {
+    "timestamp": "2026-12-23T07:19:29.121Z",
+    "run": "r-a882e268",
+    "session": "036999ce-4fbc-4719-9df3-2d7a4a17fa00",
+    "agent_id": "ae7573ebc27745391",
+    "agent_type": "paradigm:builder",
+    "model": "claude-haiku-5-5",
+    "tier": "haiku",
+    "event": "subagent-stop",
+    "attempt": 1,
+    "asked": true,
+    "receipt": {
+     "state": "none",
+     "present": false,
+     "parsed": false,
+     "unparsed": 0,
+     "ended": false,
+     "items": {
+      "done": 0,
+      "na": 0,
+      "notdone": 0,
+      "unreported": 0
+     },
+     "notes": 0
+    },
+    "claims": {
+     "checked": 0,
+     "failed": 0,
+     "unchecked": 0
+    },
+    "blockers": 0,
+    "flags": 0,
+    "owned": true,
+    "ingest_ms": 1,
+    "home": "machine"
+   },
+   {
+    "timestamp": "2026-12-23T07:19:32.164Z",
+    "run": "r-a882e268",
+    "session": "036999ce-4fbc-4719-9df3-2d7a4a17fa00",
+    "agent_id": "ae7573ebc27745391",
+    "agent_type": "paradigm:builder",
+    "model": "claude-haiku-5-5",
+    "tier": "haiku",
+    "event": "subagent-stop",
+    "attempt": 2,
+    "asked": false,
+    "receipt": {
+     "state": "parsed",
+     "present": true,
+     "parsed": true,
+     "unparsed": 0,
+     "ended": true,
+     "items": {
+      "done": 1,
+      "na": 3,
+      "notdone": 0,
+      "unreported": 0
+     },
+     "notes": 0
+    },
+    "claims": {
+     "checked": 0,
+     "failed": 0,
+     "unchecked": 1
+    },
+    "blockers": 0,
+    "flags": 0,
+    "owned": true,
+    "ingest_ms": 3,
+    "home": "machine"
+   }
+  ],
+  "flags": [
+   {
+    "timestamp": "2026-12-23T07:19:18.779Z",
+    "run": "r-6ac0c275",
+    "agent_type": "paradigm:builder",
+    "code": "needs-tier",
+    "target": "fulfil",
+    "text": "src/orders/fulfil.ts now refuses an order whose units are on hold until the holds are released; the spec did not say how",
+    "severity": "drawback",
+    "home": "user"
+   }
+  ],
+  "note_use": [],
+  "team_funnel": [
+   {
+    "timestamp": "2026-12-23T07:18:51Z",
+    "type": "edit-advisory",
+    "source": "team-gate",
+    "channel": "edit",
+    "file": "allocation.ts",
+    "session": "036999ce-4fbc-4719-9df3-2d7a4a17fa00",
+    "agent_type": "paradigm:builder",
+    "slice": "full",
+    "owner": "explicit",
+    "edges": "recorded+derived",
+    "traps": 0,
+    "checks": 1,
+    "dropped": 0,
+    "chars": 443,
+    "reminded": false
+   },
+   {
+    "timestamp": "2026-12-23T07:19:19Z",
+    "type": "delegation",
+    "source": "delegation-hook",
+    "subagent": "paradigm:builder",
+    "credited": true,
+    "receipt": "parsed",
+    "session": "036999ce-4fbc-4719-9df3-2d7a4a17fa00"
+   },
+   {
+    "timestamp": "2026-12-23T07:19:32Z",
+    "type": "delegation",
+    "source": "delegation-hook",
+    "subagent": "paradigm:builder",
+    "credited": true,
+    "receipt": "parsed",
+    "session": "036999ce-4fbc-4719-9df3-2d7a4a17fa00"
+   }
+  ]
+ },
+ "hook_timings_ms": {
+  "PostToolUse-Agent": [
+   43,
+   42
+  ],
+  "PostToolUse-Bash": [
+   21,
+   20,
+   19,
+   22,
+   17
+  ],
+  "PostToolUse-Write": [
+   29,
+   28,
+   24
+  ],
+  "PreToolUse-Bash": [
+   41,
+   48
+  ],
+  "PreToolUse-Write": [
+   357,
+   23,
+   15
+  ],
+  "SessionStart": [
+   31
+  ],
+  "Stop": [
+   748,
+   620,
+   639,
+   600
+  ],
+  "SubagentStop": [
+   225,
+   123,
+   124
+  ]
+ },
+ "hook_outcomes_not_ok": [],
+ "permission_denials": [],
+ "tokens_task": 340708,
+ "cost_task_usd": 0.014473194999999998,
+ "cost_run_usd": 0.017807850000000004,
+ "turns_task": 2,
+ "wall_task_s": 51.6
+}

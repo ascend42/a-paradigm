@@ -23,6 +23,7 @@ import * as fs from 'fs';
 import * as path from 'path';
 import * as yaml from 'js-yaml';
 import { AgentProvider, AgentModel } from './agent-provider.js';
+import { safeMkdirAt, writeStateFile } from '../../../paradigm-mcp/src/utils/safe-write.js';
 
 // ============================================================================
 // Registry State
@@ -143,10 +144,10 @@ export async function setConfiguredProvider(
   // Ensure directory exists
   const paradigmDir = path.dirname(configPath);
   if (!fs.existsSync(paradigmDir)) {
-    fs.mkdirSync(paradigmDir, { recursive: true });
+    safeMkdirAt(paradigmDir, { root: rootDir });
   }
 
-  fs.writeFileSync(configPath, yaml.dump(config));
+  writeStateFile(configPath, yaml.dump(config), { root: rootDir });
 }
 
 /**

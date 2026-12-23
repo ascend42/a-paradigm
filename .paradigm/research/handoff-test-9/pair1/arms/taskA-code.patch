@@ -1,0 +1,74 @@
+diff --git a/src/catalog/lookup.ts b/src/catalog/lookup.ts
+index ea913b1..5d1144d 100644
+--- a/src/catalog/lookup.ts
++++ b/src/catalog/lookup.ts
+@@ -1,17 +1,26 @@
+ import { allProducts, type Product } from './products.ts';
+ import { requireText } from '../util/check.ts';
+ 
+-const bySku = new Map<string, Product>(allProducts().map((product) => [product.sku, product]));
++/** The one form every spelling of a sku is matched under: "mug-01", "Mug-01" and "MUG-01" are the same sku. */
++function skuKey(sku: string): string {
++  return sku.toUpperCase();
++}
++
++const bySku = new Map<string, Product>(allProducts().map((product) => [skuKey(product.sku), product]));
+ 
+-/** True when the catalog has a product with this sku. */
++/** True when the catalog has a product with this sku, in any case. */
+ export function hasProduct(sku: string): boolean {
+-  return bySku.has(sku);
++  return typeof sku === 'string' && bySku.has(skuKey(sku));
+ }
+ 
+-/** The product with this sku. Throws on a sku the catalog does not have. */
++/**
++ * The product with this sku, in any case. The returned product carries the catalog spelling of
++ * the sku; callers key their own data by that, never by the sku as it arrived.
++ * Throws on a sku the catalog does not have.
++ */
+ export function findProduct(sku: string): Product {
+   requireText(sku, 'sku');
+-  const product = bySku.get(sku);
++  const product = bySku.get(skuKey(sku));
+   if (!product) throw new Error(`unknown sku: ${sku}`);
+   return product;
+ }
+diff --git a/tests/catalog.test.ts b/tests/catalog.test.ts
+index 33f01e9..fa208b4 100644
+--- a/tests/catalog.test.ts
++++ b/tests/catalog.test.ts
+@@ -13,6 +13,21 @@ test('findProduct throws on an unknown sku', () => {
+   assert.throws(() => findProduct(''), /sku is required/);
+ });
+ 
++test('findProduct matches a sku in any case and returns the catalog spelling', () => {
++  const mug = findProduct('MUG-01');
++  for (const spelling of ['mug-01', 'Mug-01', 'mUg-01', 'MUG-01']) {
++    assert.equal(findProduct(spelling), mug);
++    assert.equal(findProduct(spelling).sku, 'MUG-01');
++  }
++  assert.throws(() => findProduct('nope-00'), /unknown sku: nope-00/);
++});
++
++test('hasProduct matches a sku in any case', () => {
++  assert.equal(hasProduct('tea-eg'), true);
++  assert.equal(hasProduct('Tea-Eg'), true);
++  assert.equal(hasProduct('tea-xx'), false);
++});
++
+ test('hasProduct says whether the catalog has a sku', () => {
+   assert.equal(hasProduct('TEA-EG'), true);
+   assert.equal(hasProduct('TEA-XX'), false);
+@@ -23,6 +38,11 @@ test('every sku is unique', () => {
+   assert.equal(new Set(skus).size, skus.length);
+ });
+ 
++test('no two skus differ only by case', () => {
++  const skus = allProducts().map((product) => product.sku.toUpperCase());
++  assert.equal(new Set(skus).size, skus.length);
++});
++
+ test('productsIn filters by category', () => {
+   assert.deepEqual(productsIn('tea').map((product) => product.sku), ['TEA-EG', 'TEA-SN']);
+   assert.equal(categoryLabel('gifts'), 'Gifts');

@@ -13,6 +13,7 @@ import {
   TokenUsage,
 } from './agent-provider.js';
 import { OrchestrationMode } from './orchestrator.js';
+import { safeMkdirAt, writeStateFile } from '../../../paradigm-mcp/src/utils/safe-write.js';
 
 // ============================================================================
 // Types
@@ -74,9 +75,11 @@ export interface OrchestrationSummary {
 
 export class AuditLogger {
   private logsDir: string;
+  private rootDir: string;
   private currentLog: OrchestrationLog | null = null;
 
   constructor(_rootDir: string) {
+    this.rootDir = _rootDir;
     this.logsDir = path.join(_rootDir, '.paradigm', 'orchestrations');
   }
 
@@ -170,7 +173,7 @@ export class AuditLogger {
       quotingType: '"',
     });
 
-    fs.writeFileSync(filepath, content);
+    writeStateFile(filepath, content, { root: this.rootDir });
   }
 
   // ==========================================================================
@@ -389,7 +392,7 @@ export class AuditLogger {
 
   private ensureLogsDir(): void {
     if (!fs.existsSync(this.logsDir)) {
-      fs.mkdirSync(this.logsDir, { recursive: true });
+      safeMkdirAt(this.logsDir, { root: this.rootDir });
     }
   }
 

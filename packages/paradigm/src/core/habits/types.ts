@@ -28,26 +28,17 @@ export type HabitSeverity = 'advisory' | 'warn' | 'block';
 // One source of truth for check types: the MCP habits-loader, which the
 // evaluator and the `habits add` / `habits edit` validation also use.
 export type { HabitCheckType } from '../../../../paradigm-mcp/src/utils/habits-loader.js';
-import type { HabitCheckType } from '../../../../paradigm-mcp/src/utils/habits-loader.js';
+import type {
+  HabitCheckType,
+  HabitCheck as McpHabitCheck,
+  PracticeResult as McpPracticeResult,
+  EvaluationContext as McpEvaluationContext,
+  EvaluationResult as McpEvaluationResult,
+  HabitEvaluation as McpHabitEvaluation,
+} from '../../../../paradigm-mcp/src/utils/habits-loader.js';
 
-export interface HabitCheckParams {
-  /** For tool-called: list of tool names (any one suffices) */
-  tools?: string[];
-  /** For file-exists: glob patterns that should match */
-  patterns?: string[];
-  /** For symbols-registered: minimum symbols that should be registered */
-  minSymbols?: number;
-  /** For gates-declared: whether portal.yaml must have route entries */
-  requireRoutes?: boolean;
-  /** For commit-message-format: regex pattern(s) the commit message must match */
-  messagePatterns?: string[];
-  /** For flow-coverage: minimum number of flow steps to require for multi-component changes */
-  minSteps?: number;
-  /** For context-checked: list of context tools (paradigm_session_health, paradigm_session_recover, etc.) */
-  contextTools?: string[];
-  /** For aspect-anchored: whether to check anchor validity for touched aspects */
-  checkAnchors?: boolean;
-}
+/** Check parameters: the evaluator's own type (paradigm-mcp habits-loader), so the two cannot drift. */
+export type HabitCheckParams = McpHabitCheck['params'];
 
 export interface HabitCheck {
   type: HabitCheckType;
@@ -82,7 +73,8 @@ export interface HabitsConfig {
 // PRACTICE EVENT TYPES
 // ═══════════════════════════════════════════════════════════════════
 
-export type PracticeResult = 'followed' | 'skipped' | 'partial';
+/** A recorded practice observation. The evaluator's fourth answer, `unknown`, is never recorded. */
+export type PracticeResult = Exclude<McpPracticeResult, 'unknown'>;
 
 export interface PracticeEvent {
   id: string;
@@ -130,50 +122,10 @@ export interface PracticeEventQuery {
 // EVALUATION TYPES
 // ═══════════════════════════════════════════════════════════════════
 
-export interface HabitEvaluation {
-  habit: HabitDefinition;
-  result: PracticeResult;
-  reason: string;
-  evidence?: string[];
-}
-
-export interface EvaluationContext {
-  /** Tool calls made during the session (breadcrumbs) */
-  toolsCalled: string[];
-  /** Files modified during the session */
-  filesModified: string[];
-  /** Symbols touched during the session */
-  symbolsTouched: string[];
-  /** Whether lore was recorded */
-  loreRecorded: boolean;
-  /** Whether portal.yaml exists and has routes */
-  hasPortalRoutes: boolean;
-  /** Whether the task involves routes */
-  taskAddsRoutes: boolean;
-  /** Task description */
-  taskDescription?: string;
-  /** Whether git working tree is clean (all changes committed) */
-  gitClean?: boolean;
-  /** Last commit message (for commit-message-format check) */
-  commitMessage?: string;
-  /** Whether flows exist for multi-component changes (for flow-coverage check) */
-  hasFlowCoverage?: boolean;
-  /** Whether aspects have valid anchors (for aspect-anchored check) */
-  aspectAnchorsValid?: boolean;
-}
-
-export interface EvaluationResult {
-  trigger: HabitTrigger;
-  evaluations: HabitEvaluation[];
-  summary: {
-    total: number;
-    followed: number;
-    skipped: number;
-    partial: number;
-    blockingViolations: number;
-  };
-  blocksCompletion: boolean;
-}
+// The evaluator's own types (paradigm-mcp habits-loader): one definition.
+export type HabitEvaluation = McpHabitEvaluation;
+export type EvaluationContext = McpEvaluationContext;
+export type EvaluationResult = McpEvaluationResult;
 
 // ═══════════════════════════════════════════════════════════════════
 // PRACTICE PROFILE TYPES

@@ -25,6 +25,7 @@ import { glob } from 'glob/raw';
 import { log } from '../../utils/logger.js';
 import { recordLore, resolveAuthor } from '../../core/lore/index.js';
 import type { LoreEntry } from '../../core/lore/types.js';
+import { writeStateFile } from '../../../../paradigm-mcp/src/utils/safe-write.js';
 
 // ── Types ──────────────────────────────────────────────────────────────
 
@@ -243,7 +244,7 @@ function checkOrphanedSymbols(
             // Only add marker if not already present
             if (!content.includes(`# orphan-detected:`) || !content.includes(symbol)) {
               content += `\n# orphan-detected: ${todayISO()} — ${symbol} has 0 cross-references\n`;
-              fs.writeFileSync(purposePath, content, 'utf8');
+              writeStateFile(purposePath, content, { root: _rootDir });
               fixedCount++;
               results.push({
                 check: 'orphaned-symbols', category: 'orphaned', status: 'fixed',
@@ -323,7 +324,7 @@ function checkStalePurpose(
           let content = fs.readFileSync(pf, 'utf8');
           if (!content.includes('# stale-since:')) {
             content += `\n# stale-since: ${todayISO()} — code in ${newestCodeFile} is ${staleDays} days newer\n`;
-            fs.writeFileSync(pf, content, 'utf8');
+            writeStateFile(pf, content, { root: rootDir });
             results.push({
               check: 'stale-purpose', category: 'stale', status: 'fixed',
               file: relPath,
@@ -434,7 +435,7 @@ async function checkPhantomGates(
             }
           }
 
-          fs.writeFileSync(portalPath, yaml.dump(freshPortal, { lineWidth: -1, noRefs: true }), 'utf8');
+          writeStateFile(portalPath, yaml.dump(freshPortal, { lineWidth: -1, noRefs: true }), { root: rootDir });
           results.push({
             check: 'phantom-gates', category: 'phantom', status: 'fixed',
             symbol, file: 'portal.yaml',
@@ -520,7 +521,7 @@ async function checkDeadSignals(
             let content = fs.readFileSync(purposePath, 'utf8');
             if (!content.includes(`# dead-signal: ${symbol}`)) {
               content += `\n# dead-signal: ${symbol} — no handler/listener found (${todayISO()})\n`;
-              fs.writeFileSync(purposePath, content, 'utf8');
+              writeStateFile(purposePath, content, { root: rootDir });
               results.push({
                 check: 'dead-signals', category: 'dead', status: 'fixed',
                 symbol, file: purposePath,
@@ -587,7 +588,7 @@ function checkBrokenFlows(
               let content = fs.readFileSync(purposePath, 'utf8');
               if (!content.includes(`# broken: ${step.symbol}`)) {
                 content += `\n# broken: ${step.symbol} not found — ${flowId} step ${step.id} (${todayISO()})\n`;
-                fs.writeFileSync(purposePath, content, 'utf8');
+                writeStateFile(purposePath, content, { root: rootDir });
                 results.push({
                   check: 'broken-flows', category: 'broken', status: 'fixed',
                   symbol: step.symbol, file: flow.definedIn,
@@ -707,7 +708,7 @@ function checkLoreRot(
             if (!tags.includes('stale')) {
               const updatedTags = [...tags, 'stale'];
               entry.tags = updatedTags;
-              fs.writeFileSync(filePath, yaml.dump(entry, { lineWidth: -1, noRefs: true }), 'utf8');
+              writeStateFile(filePath, yaml.dump(entry, { lineWidth: -1, noRefs: true }), { root: rootDir });
               results.push({
                 check: 'lore-rot', category: 'lore-rot', status: 'fixed',
                 symbol: entryId, file: filePath,
@@ -830,7 +831,7 @@ function checkTagOrphans(
             }
           }
           if (removed) {
-            fs.writeFileSync(tagsPath, yaml.dump(freshData, { lineWidth: -1, noRefs: true }), 'utf8');
+            writeStateFile(tagsPath, yaml.dump(freshData, { lineWidth: -1, noRefs: true }), { root: rootDir });
             results.push({
               check: 'tag-orphans', category: 'tag-orphan', status: 'fixed',
               symbol: tag, file: 'tags.yaml',
@@ -999,7 +1000,7 @@ function checkCoverageDecay(
               `  tags: []`,
               ``,
             ].join('\n');
-            fs.writeFileSync(purposePath, skeleton, 'utf8');
+            writeStateFile(purposePath, skeleton, { root: rootDir });
             generatedCount++;
           } catch {
             // skip directories we can't write to

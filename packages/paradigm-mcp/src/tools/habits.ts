@@ -9,9 +9,9 @@
  */
 
 import * as fs from 'fs';
+import { gitRead } from '../utils/safe-git.js';
 import * as path from 'path';
 import * as yaml from 'js-yaml';
-import { execSync } from 'child_process';
 import type { ProjectContext } from '../utils/index-loader.js';
 import { trackToolCall } from './context.js';
 import { getSessionTracker } from '../utils/session-tracker.js';
@@ -19,11 +19,12 @@ import {
   loadHabits,
   evaluateHabits,
   buildEvaluationContext,
+  blockingEvaluations,
+  makeGitLineProbe,
   validateHabitDefinition,
   saveHabit,
   removeHabit,
   isSeedHabit,
-  lastGraduatedSkipCount,
   type HabitTrigger,
   type HabitCategory,
   type HabitDefinition,
@@ -37,6 +38,7 @@ import {
   getComplianceByCategory,
   getPracticeEvents,
 } from '../utils/practice-store.js';
+import { removeStateFile, writeStateFile } from '../utils/safe-write.js';
 
 // ============================================================================
 // Tool Definitions
@@ -75,7 +77,7 @@ export function getHabitsToolsList() {
     {
       name: 'paradigm_habits_check',
       description:
-        'Evaluate habit compliance for the current session and record practice events. Call at preflight (before implementing), postflight (after implementing), or on-stop (session end). Returns which habits were followed, skipped, or partially met. Returns per-habit follow/skip/partial results and blocking status. ~200 tokens.',
+        'Evaluate habit compliance for the current session and record practice events. Call at preflight (before implementing), postflight (after implementing), or on-stop (session end). Returns per-habit followed/skipped/partial/unknown results (unknown = the input the check reads was not available) and blocking status. ~200 tokens.',
       inputSchema: {
         type: 'object',
         properties: {
@@ -396,7 +398,8 @@ async function handleHabitsCheck(
 ): Promise<string> {
   const trigger = args.trigger as HabitTrigger;
   const filesModified = (args.filesModified as string[]) || [];
-  const symbolsTouched = (args.symbolsTouched as string[]) || [];
+  // Left out by the caller = not known (the symbol checks then answer `unknown`).
+  const symbolsTouched = Array.isArray(args.symbolsTouched) ? (args.symbolsTouched as string[]) : undefined;
   const taskDescription = args.taskDescription as string | undefined;
   const shouldRecord = args.record !== false;
 
@@ -409,19 +412,21 @@ async function handleHabitsCheck(
   const toolsCalled = [...new Set(stats.toolCalls.map((tc) => tc.toolName))];
 
   // Check if lore was recorded
-  const loreRecorded = toolsCalled.includes('paradigm_lore_record');
+  // True when the lore tool ran in this server process; otherwise not known
+  // (the CLI or another session may have recorded it).
+  const loreRecorded = toolsCalled.includes('paradigm_lore_record') ? true : undefined;
 
-  // Check if task adds routes
+  // Whether the task adds routes: read from the task description. Without one
+  // it is not known, and gates-declared answers `unknown`.
   const taskLower = (taskDescription || '').toLowerCase();
-  const taskAddsRoutes = [
-    'endpoint', 'route', 'api', 'handler',
-    'get', 'post', 'put', 'patch', 'delete',
-  ].some((k) => taskLower.includes(k));
+  const taskAddsRoutes = taskDescription
+    ? ['endpoint', 'route', 'api', 'handler', 'get', 'post', 'put', 'patch', 'delete'].some((k) => taskLower.includes(k))
+    : undefined;
 
   // Check if working tree is clean (for git-clean habit)
   let gitClean: boolean | undefined;
   try {
-    const status = execSync('git status --porcelain', {
+    const status = gitRead(['status', '--porcelain'], {
       cwd: ctx.rootDir,
       encoding: 'utf8',
       timeout: 5000,
@@ -441,6 +446,7 @@ async function handleHabitsCheck(
     taskAddsRoutes,
     taskDescription,
     gitClean,
+    lineChanged: makeGitLineProbe(ctx.rootDir),
   });
 
   // Evaluate (MCP = claude or cursor; detect from session context)
@@ -454,18 +460,19 @@ async function handleHabitsCheck(
       const loreEntryId = tracker.getLastLoreEntryId() ?? undefined;
       recordedIds = await recordEvaluationResults(
         ctx.rootDir,
-        evaluation.evaluations.map((e) => ({
+        // `unknown` is not an observation of practice: it is never recorded.
+        evaluation.evaluations.flatMap((e) => e.result === 'unknown' ? [] : [{
           habitId: e.habit.id,
           habitCategory: e.habit.category,
           result: e.result,
           notes: e.reason,
-        })),
+        }]),
         {
           engineer: 'agent',
           sessionId: stats.sessionId,
           loreEntryId,
           taskDescription,
-          symbolsTouched,
+          symbolsTouched: symbolsTouched ?? [],
           filesModified,
         }
       );
@@ -478,20 +485,16 @@ async function handleHabitsCheck(
   const markerPath = path.join(ctx.rootDir, '.paradigm', '.habits-blocking');
   try {
     if (trigger === 'on-stop' && evaluation.blocksCompletion) {
-      const blocking = evaluation.evaluations
-        .filter((e) => e.result === 'skipped' && e.habit.severity === 'block')
+      const blocking = blockingEvaluations(evaluation.evaluations)
         .map((e) => `${e.habit.name}: ${e.reason}`);
-      fs.writeFileSync(markerPath, blocking.join('\n'), 'utf8');
+      writeStateFile(markerPath, blocking.join('\n'), { root: ctx.rootDir });
     } else if (trigger === 'on-stop') {
       // Clear the marker on successful on-stop evaluation
-      if (fs.existsSync(markerPath)) fs.unlinkSync(markerPath);
+      if (fs.existsSync(markerPath)) removeStateFile(markerPath, { root: ctx.rootDir });
     }
   } catch {
     // Marker file is best-effort
   }
-
-  // Include graduation info
-  const graduatedSkipped = lastGraduatedSkipCount;
 
   return JSON.stringify(
     {
@@ -501,13 +504,10 @@ async function handleHabitsCheck(
         followed: evaluation.summary.followed,
         skipped: evaluation.summary.skipped,
         partial: evaluation.summary.partial,
+        unknown: evaluation.summary.unknown,
         blockingViolations: evaluation.summary.blockingViolations,
         blocksCompletion: evaluation.blocksCompletion,
       },
-      ...(graduatedSkipped > 0 ? {
-        graduatedToHooks: graduatedSkipped,
-        graduatedNote: `${graduatedSkipped} habit(s) enforced by hooks (zero context cost). Not re-evaluated here.`,
-      } : {}),
       habits: evaluation.evaluations.map((e) => ({
         id: e.habit.id,
         name: e.habit.name,
@@ -531,27 +531,11 @@ function buildRecommendations(evaluation: EvaluationResult): string[] {
   for (const e of evaluation.evaluations) {
     if (e.result === 'skipped') {
       switch (e.habit.id) {
-        case 'explore-before-implement':
-        case 'ripple-before-modify':
-          recs.push(`Call paradigm_ripple or paradigm_navigate before modifying symbols.`);
-          break;
-        case 'check-fragility':
-          recs.push(`Call paradigm_history (op: fragility) to check for fragile symbols.`);
-          break;
-        case 'wisdom-before-implement':
-          recs.push(`Call paradigm_wisdom (op: context) to check team preferences and antipatterns.`);
-          break;
-        case 'verify-before-done':
-          recs.push(`Call paradigm_pm (op: postflight) to verify compliance before finishing.`);
-          break;
         case 'record-lore-for-significant':
           recs.push(`Call paradigm_lore (op: record) to document this session.`);
           break;
         case 'gates-for-routes':
           recs.push(`Call paradigm_gates_for_route and update portal.yaml for new routes.`);
-          break;
-        case 'purpose-coverage':
-          recs.push(`Update .purpose files using paradigm_purpose({op:'add_component'}).`);
           break;
         case 'changelog-updated':
           recs.push(`Update CHANGELOG.md with the changes made in this phase.`);

@@ -10,7 +10,7 @@ components:
     type: types
     tags: [university, schema]
   AgentTypes:
-    description: "Type definitions for persistent agent identity profiles — AgentProfile (with nickname for attributed responses), AgentPermissions, AgentExpertiseEntry, TransferablePattern, AgentProjectContext (its defaultModel is AgentModelTier: fable, opus, sonnet or haiku, a local copy of the CLI's AgentModel because paradigm-mcp does not import from paradigm), plus v5.0 Renaissance extensions: AgentAttention, AgentLearning, AgentContext, AgentReporting, AgentCollaboration, AgentNomination. v6.0.3+ adds PartnerRef interface ({id, relation?, share_notebooks?: 'off'|'read'|'read-write'}) and partners?: PartnerRef[] field on AgentProfile (excluded from integrityHash). v7.9.1 widens AgentPersonality to KnownStyle/KnownRisk/KnownVerbosity | string (templates use ~25 styles; display-only), TransferablePattern gains deprecated pattern? alias with optional learnedIn/appliedIn, AgentProfile gains behaviors? (unread until skills Phase 1) and tags?, and exports KNOWN_AGENT_KEYS (mirrored in doctor #agent-audit). v7.10.0 adds skills?: AgentSkillRef[] ({id, role: owns|uses}) — in KNOWN_AGENT_KEYS, excluded from integrityHash."
+    description: "Type definitions for persistent agent identity profiles — AgentProfile (with nickname for attributed responses), AgentPermissions, AgentExpertiseEntry, TransferablePattern, AgentProjectContext (its defaultModel is AgentModelTier: fable, opus, sonnet or haiku, a local copy of the CLI's AgentModel because paradigm-mcp does not import from paradigm), plus v5.0 Renaissance extensions: AgentAttention, AgentLearning, AgentContext, AgentReporting, AgentCollaboration, AgentNomination. v6.0.3+ adds PartnerRef interface ({id, relation?, share_notebooks?: 'off'|'read'|'read-write'}) and partners?: PartnerRef[] field on AgentProfile (excluded from integrityHash). v7.9.1 widens AgentPersonality to KnownStyle/KnownRisk/KnownVerbosity | string (templates use ~25 styles; display-only), TransferablePattern gains deprecated pattern? alias with optional learnedIn/appliedIn, AgentProfile gains behaviors? (unread until skills Phase 1) and tags?, and exports KNOWN_AGENT_KEYS (mirrored in doctor #agent-audit). v7.10.0 adds skills?: AgentSkillRef[] ({id, role: owns|uses}) — in KNOWN_AGENT_KEYS, excluded from integrityHash. 9.0 adds the optional definition fields (purpose, judges, observe, writes, rules, tools, paradigm_tools, change_arrives, tier, receipt_checked_by, max_turns, model) and DEFINITION_AGENT_KEYS, which KNOWN_AGENT_KEYS includes; a profile with a one-sentence purpose is a 9.0 definition, read and validated by #agent-definition readRoleDefinition, and personality, expertise, transferable and contexts are absent from the six default-roster templates."
     type: types
     tags: [agent-identity, schema, permissions, attention, learning, collaboration, maestro, partners]
   SkillTypes:
@@ -22,9 +22,9 @@ components:
     type: types
     tags: [notebooks, schema]
   AmbientTypes:
-    description: "Type definitions for ambient coordination — StreamEvent, AttentionScore, Nomination, Debate, SurfacingConfig. v6.0.3+ Nomination gains optional partner_id?: string annotation (written-but-unused at v6.0.3, consumed by Loid in v6.1+ for cross-pair analytics)."
+    description: "Type definitions for the event stream: StreamEvent, EventType, EventSource, EventStreamConfig. 9.0 removed AttentionScore, Nomination, Debate and SurfacingConfig with the nomination engine."
     type: types
-    tags: [ambient, coordination, event-stream, schema, partners]
+    tags: [ambient, event-stream, schema]
   KnowledgeStreamTypes:
     description: "Type definitions for three knowledge streams — WorkLogEntry, JournalEntry, TeamDecision, KnowledgeStream. JournalEntry carries the optional checkable-lesson cue + evidence (LessonEvidence from notebooks.ts), copied to the notebook on promotion."
     type: types

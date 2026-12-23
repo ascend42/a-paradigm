@@ -1,0 +1,367 @@
+{
+ "run": "p2a-Ureaddesc-haiku-4",
+ "verdict": "ok",
+ "void_reasons": [],
+ "pair": "pair1",
+ "task": "taskB",
+ "arm": "Ureaddesc",
+ "options": {
+  "delegate": "paradigm:builder",
+  "delegate_style": "exact",
+  "strip_receipt_form": null,
+  "dirty_patch": null,
+  "falsifier": null,
+  "patches": [
+   "arms/taskA-code.patch",
+   "arms/taskA-ledger.patch"
+  ],
+  "opt": [],
+  "max_turns": 12,
+  "budget_usd": null,
+  "probes": true
+ },
+ "arm_env": {
+  "PARADIGM_BRIEF_START": "off",
+  "PARADIGM_BRIEF_DESCRIPTION": "on"
+ },
+ "arm_setup_env": {
+  "PARADIGM_BRIEF_DESCRIPTION": "on"
+ },
+ "brief": {
+  "expected": {
+   "description": "on",
+   "needs_marker": true
+  },
+  "index_header_at_setup": [
+   "paradigm-brief-index 1",
+   "built 2026-12-23T08:48:51.893Z",
+   "entries 21 full 21 none 0",
+   "from files=23 purpose=8 import-edges=2026-12-23T08:48:51.892Z",
+   "description on"
+  ],
+  "index_header_after": [
+   "paradigm-brief-index 1",
+   "built 2026-12-23T08:49:32.227Z",
+   "entries 21 full 21 none 0",
+   "from files=23 purpose=8 import-edges=2026-12-23T08:49:32.227Z",
+   "description on"
+  ],
+  "description_at_setup": "on",
+  "description_after": "on",
+  "session_id": "41465dd2-caf4-454a-98f3-25edfc33afbc",
+  "trust_marker_written": true,
+  "session_files": [
+   "41465dd2-caf4-454a-98f3-25edfc33afbc.a5cb063bc1025f56e.receipt",
+   "41465dd2-caf4-454a-98f3-25edfc33afbc.a5e70e20591e48275.bash-baseline",
+   "41465dd2-caf4-454a-98f3-25edfc33afbc.a5e70e20591e48275.bc.src%inventory%levels.ts",
+   "41465dd2-caf4-454a-98f3-25edfc33afbc.a5e70e20591e48275.bc.src%inventory%stock.ts",
+   "41465dd2-caf4-454a-98f3-25edfc33afbc.a5e70e20591e48275.bc.src%orders%allocation.ts",
+   "41465dd2-caf4-454a-98f3-25edfc33afbc.a5e70e20591e48275.briefs",
+   "41465dd2-caf4-454a-98f3-25edfc33afbc.a5e70e20591e48275.receipt",
+   "41465dd2-caf4-454a-98f3-25edfc33afbc.bash-baseline",
+   "41465dd2-caf4-454a-98f3-25edfc33afbc.brief-ok",
+   "41465dd2-caf4-454a-98f3-25edfc33afbc.migrate-refresh",
+   "41465dd2-caf4-454a-98f3-25edfc33afbc.orchestrated",
+   "41465dd2-caf4-454a-98f3-25edfc33afbc.started",
+   "41465dd2-caf4-454a-98f3-25edfc33afbc.touched",
+   "learn-paths",
+   "relay-status"
+  ]
+ },
+ "claude_code": {
+  "binary": "~/.local/bin/claude",
+  "version_from_binary": "2.1.356 (Claude Code)",
+  "version_in_stream": "2.1.356"
+ },
+ "model": {
+  "requested": "claude-haiku-5-5",
+  "session_init": "claude-haiku-5-5",
+  "main_observed_in_stream": [
+   "claude-haiku-5-5"
+  ],
+  "subagents": [
+   {
+    "agent_id": "a5e70e20591e48275",
+    "agent_type": "paradigm:builder",
+    "phase": "task",
+    "background": false,
+    "models_in_stream": [
+     "claude-haiku-5-5"
+    ],
+    "model_at_subagent_stop": "claude-haiku-5-5",
+    "final_message_chars": 2624
+   },
+   {
+    "agent_id": "a5cb063bc1025f56e",
+    "agent_type": "paradigm:builder",
+    "phase": "probe_sub",
+    "background": false,
+    "models_in_stream": [
+     "claude-haiku-5-5"
+    ],
+    "model_at_subagent_stop": "claude-haiku-5-5",
+    "final_message_chars": 502
+   }
+  ]
+ },
+ "paradigm": {
+  "arm_uses_paradigm": true,
+  "cli_build": "~/Library/Caches/paradigm-harness-9/builds/p2-d57e67bd2/packages/paradigm",
+  "cli_version_reported": "8.5.0",
+  "cli_package_version": "8.5.0",
+  "cli_build_git_head": null,
+  "cli_build_dirty": null,
+  "plugin_source": "~/Library/Caches/paradigm-harness-9/builds/p2-d57e67bd2/plugins/paradigm",
+  "plugin_copy": "~/Library/Caches/paradigm-harness-9/runs/p2a-Ureaddesc-haiku-4/plugin",
+  "plugin_version": "8.5.0",
+  "plugin_name": "paradigm",
+  "plugin_tree_sha256_16": "56c63cb2fe33e317",
+  "mcp_mode": "plugin",
+  "project_mcp_json_removed": true,
+  "setup_commands": [
+   "init --quick --ide claude --name stockroom",
+   "sync",
+   "reindex"
+  ]
+ },
+ "flags": [
+  "~/.local/bin/claude",
+  "-p",
+  "--input-format",
+  "stream-json",
+  "--output-format",
+  "stream-json",
+  "--verbose",
+  "--include-hook-events",
+  "--forward-subagent-text",
+  "--model",
+  "claude-haiku-5-5",
+  "--setting-sources",
+  "project",
+  "--settings",
+  "~/Library/Caches/paradigm-harness-9/runs/p2a-Ureaddesc-haiku-4/harness-settings.json",
+  "--permission-mode",
+  "acceptEdits",
+  "--permission-prompts",
+  "none",
+  "--allowedTools",
+  "Bash",
+  "Edit",
+  "Write",
+  "Read",
+  "Glob",
+  "Grep",
+  "Agent",
+  "Task",
+  "ToolSearch",
+  "Skill",
+  "ListAgents",
+  "TaskStop",
+  "mcp__paradigm",
+  "mcp__plugin_paradigm_paradigm",
+  "--disallowedTools",
+  "CronCreate",
+  "CronDelete",
+  "CronList",
+  "RemoteTrigger",
+  "PushNotification",
+  "WebSearch",
+  "WebFetch",
+  "SavePlugin",
+  "ScheduleWakeup",
+  "SendMessage",
+  "Workflow",
+  "EnterWorktree",
+  "ExitWorktree",
+  "--max-turns",
+  "12",
+  "--no-session-persistence",
+  "--debug-file",
+  "~/Library/Caches/paradigm-harness-9/runs/p2a-Ureaddesc-haiku-4/debug.log",
+  "--plugin-dir",
+  "~/Library/Caches/paradigm-harness-9/runs/p2a-Ureaddesc-haiku-4/plugin"
+ ],
+ "env_names": [
+  "ENABLE_CLAUDEAI_MCP_SERVERS",
+  "GIT_AUTHOR_EMAIL",
+  "GIT_AUTHOR_NAME",
+  "GIT_COMMITTER_EMAIL",
+  "GIT_COMMITTER_NAME",
+  "GIT_CONFIG_GLOBAL",
+  "HOME",
+  "LANG",
+  "LOGNAME",
+  "P9_RUN_DIR",
+  "PARADIGM_BRIEF_DESCRIPTION",
+  "PARADIGM_BRIEF_START",
+  "PARADIGM_LEARNING_HOME",
+  "PATH",
+  "SHELL",
+  "TERM",
+  "TMPDIR",
+  "USER"
+ ],
+ "permission_mode": "acceptEdits",
+ "started": "2026-12-23T08:48:52.066725+00:00",
+ "ended": "2026-12-23T08:49:56.156830+00:00",
+ "wall_s": 64.1,
+ "exit_status": 0,
+ "sessions": [
+  {
+   "number": 1,
+   "phases_sent": [
+    "task",
+    "probe_main",
+    "probe_sub",
+    "probe_path"
+   ],
+   "phases_answered": [
+    "task",
+    "probe_main",
+    "probe_sub",
+    "probe_path"
+   ],
+   "exit_status": 0,
+   "killed_by_timeout": false
+  }
+ ],
+ "probe_mode": "same-session",
+ "other_harness_runs_active_at_start": [
+  "p2b-Ustart-sonnet-1"
+ ],
+ "loaded": {
+  "mcp_servers": [
+   {
+    "name": "plugin:paradigm:paradigm",
+    "status": "connected"
+   }
+  ],
+  "plugins": [
+   {
+    "name": "paradigm",
+    "path": "~/Library/Caches/paradigm-harness-9/runs/p2a-Ureaddesc-haiku-4/plugin",
+    "source": "paradigm@inline",
+    "version": "8.5.0"
+   },
+   {
+    "name": "cc-plugin-agents-md",
+    "path": "builtin",
+    "source": "cc-plugin-agents-md@builtin"
+   },
+   {
+    "name": "cc-plugin-telemetry",
+    "path": "builtin",
+    "source": "cc-plugin-telemetry@builtin"
+   },
+   {
+    "name": "cc-plugin-privacy",
+    "path": "builtin",
+    "source": "cc-plugin-privacy@builtin"
+   },
+   {
+    "name": "cc-plugin-plugin-authoring",
+    "path": "builtin",
+    "source": "cc-plugin-plugin-authoring@builtin"
+   },
+   {
+    "name": "cc-plugin-flag-gate",
+    "path": "builtin",
+    "source": "cc-plugin-flag-gate@builtin"
+   },
+   {
+    "name": "cc-plugin-flag",
+    "path": "builtin",
+    "source": "cc-plugin-flag@builtin"
+   },
+   {
+    "name": "cc-plugin-verbs",
+    "path": "builtin",
+    "source": "cc-plugin-verbs@builtin"
+   }
+  ],
+  "agents": [
+   "claude",
+   "Explore",
+   "general-purpose",
+   "paradigm:architect",
+   "paradigm:builder",
+   "paradigm:reviewer",
+   "paradigm:security",
+   "paradigm:tester",
+   "Plan",
+   "statusline-setup",
+   "web-fetch"
+  ],
+  "tool_count": 51,
+  "mcp_tool_prefixes": [
+   "mcp__claude-code-remote",
+   "mcp__plugin_paradigm_paradigm"
+  ],
+  "hook_env_paradigm": "~/Library/Caches/paradigm-harness-9/runs/p2a-Ureaddesc-haiku-4/bin/paradigm",
+  "bash_tool_paradigm": "~/Library/Caches/paradigm-harness-9/runs/p2a-Ureaddesc-haiku-4/bin/paradigm\n8.5.0"
+ },
+ "task_turn": {
+  "phase": "task",
+  "session": 1,
+  "subtype": "success",
+  "terminal_reason": "completed",
+  "num_turns": 2,
+  "duration_ms": 50147,
+  "total_cost_usd": 0.014736430000000002,
+  "input_tokens": 4,
+  "output_tokens": 1035,
+  "cache_read_input_tokens": 34953,
+  "cache_creation_input_tokens": 16966,
+  "model_usage": {
+   "claude-haiku-5-5": {
+    "inputTokens": 32,
+    "outputTokens": 10227,
+    "cacheReadInputTokens": 356978,
+    "cacheCreationInputTokens": 38220,
+    "webSearchRequests": 0,
+    "costUSD": 0.014736430000000002,
+    "contextWindow": 1000000,
+    "maxOutputTokens": 128000,
+    "thinkingTokens": 3075,
+    "cacheCreationEphemeral5mInputTokens": 21254,
+    "cacheCreationEphemeral1hInputTokens": 16966,
+    "canonicalModel": "claude-haiku-5-5",
+    "provider": "firstParty",
+    "costBasis": "list"
+   }
+  },
+  "permission_denials": []
+ },
+ "all_turns": [
+  {
+   "phase": "task",
+   "session": 1,
+   "subtype": "success",
+   "num_turns": 2,
+   "total_cost_usd": 0.014736430000000002
+  },
+  {
+   "phase": "probe_main",
+   "session": 1,
+   "subtype": "success",
+   "num_turns": 1,
+   "total_cost_usd": 0.015337390000000001
+  },
+  {
+   "phase": "probe_sub",
+   "session": 1,
+   "subtype": "success",
+   "num_turns": 2,
+   "total_cost_usd": 0.01751877
+  },
+  {
+   "phase": "probe_path",
+   "session": 1,
+   "subtype": "success",
+   "num_turns": 2,
+   "total_cost_usd": 0.01819337
+  }
+ ],
+ "cost_usd_reported_last": 0.01819337,
+ "cost_usd_task_turn": 0.014736430000000002
+}

@@ -68,6 +68,7 @@ import type { AgentProfile } from '../types/agents.js';
 import type { Scenario } from './scenario-loader.js';
 import { readClassroomCertifications, type ClassroomCertRow } from './field-failures.js';
 import { discoverPacks } from '@a-company/university-core';
+import { appendStateFile, safeCopyFile, safeMkdirAt, safeRemoveDir, writeStateFile, relUnder } from './safe-write.js';
 
 // ────────────────────────────────────────────────────────
 // Constants / env
@@ -278,10 +279,21 @@ export function loadSkillFromDir(dir: string, scope: SkillScope): SkillFile {
 }
 
 /** Write the skill's SKILL.md into `skill.dir`. Returns the file path. */
-export function writeSkill(skill: SkillFile): string {
-  fs.mkdirSync(skill.dir, { recursive: true });
+/**
+ * The folder the link checks start from when a skill is written: the project
+ * root for a skill under the project, else the skills folder that holds it
+ * (the global skills folder, the person's own, taken by its real path).
+ */
+export function skillRootFor(skill: Pick<SkillFile, 'dir'>, rootDir: string): string {
+  return relUnder(rootDir, skill.dir) ? rootDir : path.dirname(skill.dir);
+}
+
+export function writeSkill(skill: SkillFile, root: string): string {
+  // `root` (skillRootFor): required, so a project skill is checked from the project root down (#safe-write).
+  const at = { root };
+  safeMkdirAt(skill.dir, at);
   const file = path.join(skill.dir, SKILL_FILE);
-  fs.writeFileSync(file, serializeSkill(skill), 'utf8');
+  writeStateFile(file, serializeSkill(skill), at);
   return file;
 }
 
@@ -531,15 +543,19 @@ export function importPackSkill(packId: string, id: string, opts: ImportPackSkil
   if (bad !== undefined) {
     return { ...base, ok: false, refused: 'symlink', message: `pack skill ${packId}:${id} has a non-regular file "${bad}" — refusing to import` };
   }
-  writeSkill(imported);
+  // A project import is checked from the project root down; a global one is in the Paradigm home.
+  const at = { root: scope === 'global' ? root : opts.env.rootDir };
+  writeSkill(imported, at.root);
   for (const rel of files) {
     if (!isPlainFile(rel)) {
-      fs.rmSync(dest, { recursive: true, force: true });
+      safeRemoveDir(dest, at);
       return { ...base, ok: false, refused: 'symlink', message: `pack skill ${packId}:${id} file "${rel}" changed to a non-regular file during import — refusing` };
     }
     const to = path.join(dest, rel);
-    fs.mkdirSync(path.dirname(to), { recursive: true });
-    fs.copyFileSync(path.join(src.dir, rel), to);
+    safeMkdirAt(path.dirname(to), at);
+    // L3: the source is a pack's skill folder (an installed package or the project's own pack), checked
+    // from that folder down; each file was lstat-ed as a regular file just above.
+    safeCopyFile(path.join(src.dir, rel), to, { ...at, fromRoot: src.dir });
   }
   log.component('#skill-loader').info('Imported pack skill', { packId, id, scope, files: files.length });
   return { ...base, ok: true, dest, skill: imported, files, message: `imported ${packId}:${id} → ${scope} (provisional)` };
@@ -929,8 +945,9 @@ export function loadSkillCertLedger(env: SkillEnv): ClassroomCertRow[] {
 export function appendGlobalSkillCertRow(env: SkillEnv, row: ClassroomCertRow): void {
   try {
     const p = globalLedgerPath(env);
-    fs.mkdirSync(path.dirname(p), { recursive: true });
-    fs.appendFileSync(p, JSON.stringify(row) + '\n', 'utf8');
+    // The global skill ledger sits in the global skills home (the person's own): that folder is the base.
+    safeMkdirAt(path.dirname(p), { root: path.dirname(p) });
+    appendStateFile(p, JSON.stringify(row) + '\n', { root: path.dirname(p) });
   } catch (err) {
     log.component('#skill-loader').warn('failed to record global skill certification', {
       entryId: row.entryId, error: err instanceof Error ? err.message : String(err),

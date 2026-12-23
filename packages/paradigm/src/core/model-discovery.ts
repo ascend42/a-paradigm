@@ -14,6 +14,7 @@ import { promisify } from 'util';
 import * as fs from 'fs';
 import * as path from 'path';
 import { ModelInfo, ModelDiscoveryResult } from '../commands/team/types.js';
+import { removeStateFile, safeMkdirAt, writeStateFile } from '../../../paradigm-mcp/src/utils/safe-write.js';
 
 const execAsync = promisify(exec);
 
@@ -38,10 +39,12 @@ export type EnvironmentType =
  */
 export class ModelDiscovery {
   private cacheFile: string;
+  private rootDir: string;
   private manifestCacheFile: string;
   private cacheTTL = 24 * 60 * 60 * 1000; // 24 hours
 
   constructor(_rootDir: string) {
+    this.rootDir = _rootDir;
     this.cacheFile = path.join(_rootDir, '.paradigm', 'model-cache.json');
     this.manifestCacheFile = path.join(_rootDir, '.paradigm', 'model-manifest-cache.json');
   }
@@ -79,8 +82,8 @@ export class ModelDiscovery {
       // Cache it
       try {
         const dir = path.dirname(this.manifestCacheFile);
-        if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true });
-        fs.writeFileSync(this.manifestCacheFile, JSON.stringify({ ...manifest, _fetchedAt: new Date().toISOString() }, null, 2));
+        if (!fs.existsSync(dir)) safeMkdirAt(dir, { root: this.rootDir });
+        writeStateFile(this.manifestCacheFile, JSON.stringify({ ...manifest, _fetchedAt: new Date().toISOString() }, null, 2), { root: this.rootDir });
       } catch {
         // Ignore cache write errors
       }
@@ -753,9 +756,9 @@ export class ModelDiscovery {
     try {
       const dir = path.dirname(this.cacheFile);
       if (!fs.existsSync(dir)) {
-        fs.mkdirSync(dir, { recursive: true });
+        safeMkdirAt(dir, { root: this.rootDir });
       }
-      fs.writeFileSync(this.cacheFile, JSON.stringify(result, null, 2));
+      writeStateFile(this.cacheFile, JSON.stringify(result, null, 2), { root: this.rootDir });
     } catch {
       // Ignore cache write errors
     }
@@ -767,7 +770,7 @@ export class ModelDiscovery {
   clearCache(): void {
     try {
       if (fs.existsSync(this.cacheFile)) {
-        fs.unlinkSync(this.cacheFile);
+        removeStateFile(this.cacheFile, { root: this.rootDir });
       }
     } catch {
       // Ignore cache clear errors

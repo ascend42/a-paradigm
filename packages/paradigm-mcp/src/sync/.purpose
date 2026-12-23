@@ -28,6 +28,13 @@ components:
     type: service
     file: provider.ts
     tags: [feature, task-management, sync]
+    situations:
+      - id: agent-claim-never-assigned
+        when: "A task claimed by an archetype agent or a peer is projected for a tracker."
+        expect:
+          - { medium: record, text: "The projection has no assignee and carries the label paradigm:agent/<ref> or paradigm:peer/<ref>; only a human claimant becomes the assignee." }
+        source: assumed
+        ref: "Loid's outbound rule, named in packages/paradigm-mcp/src/sync/registry.test.ts"
   github-provider:
     description: GitHub SyncProvider (two-way) — gh-CLI shell-out for issue create/comment/close/reopen/edit + pull via `gh issue view --json`; auth via `gh auth status`; self-registers on load. issueSelector accepts only a number, owner/repo#N or a github.com issue URL (task refs are repo content and become gh arguments) and throws otherwise.
     type: service

@@ -55,12 +55,12 @@ designer       Mika         tier-2   benched
 
 Use this any time you want a snapshot of the team. The display name is the **nickname**; the leftmost column is the **id** — the same handle you pass to every other command.
 
-### `paradigm agent get <id>`
+### `paradigm agent show <id>`
 
 Show one agent in detail: profile fields, partners block, tier, notebook stats, recent activity. Use this to inspect a single agent before benching, activating, or trying to debug a strange invocation.
 
 ```
-$ paradigm agent get scholar
+$ paradigm agent show scholar
 ```
 
 ### `paradigm agent bench <id>`

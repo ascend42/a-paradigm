@@ -1,3 +1,4 @@
+// @keeps guards that a task id never builds a path outside the task store: separators, dots and a planted file
 import { describe, it, expect } from 'vitest';
 import * as fs from 'fs';
 import * as os from 'os';

@@ -18,6 +18,7 @@ import {
   splitDeclared,
   type SymbolEntry,
 } from '@a-company/premise-core';
+import { safeMkdirAt, writeStateFile } from '../../../paradigm-mcp/src/utils/safe-write.js';
 
 export interface BeaconOptions {
   refresh?: boolean;
@@ -315,11 +316,11 @@ export async function beaconCommand(targetPath?: string, options: BeaconOptions 
 
     // Ensure .paradigm directory exists
     if (!fs.existsSync(paradigmDir)) {
-      fs.mkdirSync(paradigmDir, { recursive: true });
+      safeMkdirAt(paradigmDir, { root: cwd });
     }
 
     // Write beacon
-    fs.writeFileSync(beaconPath, beaconContent, 'utf8');
+    writeStateFile(beaconPath, beaconContent, { root: cwd });
     log.component('beacon-file').success('Beacon file written', { path: beaconPath });
 
     spinner?.succeed('Beacon generated');

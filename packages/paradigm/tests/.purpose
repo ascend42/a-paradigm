@@ -68,6 +68,16 @@ components:
       currentStep after the last step. tutorial-curriculum.test.ts covers the generated curriculum's checkpoints.
     type: test
     tags: [test, tutorial]
+  doctor-fresh-project-tests:
+    description: >-
+      doctor-fresh-project.test.ts (9.0 phase 1 fix pass): runs the real CLI from source in an empty git folder with an
+      isolated HOME, `paradigm init`, then requires what #migrate-created promises: migrate.yaml with a `created` stamp
+      and every versioned step notNeeded, the doctor row `Paradigm version` ok with 0 steps pending, a status run with
+      nothing pending, and no migrate line from the real SessionStart hook (with a control project an older version
+      made, which is still told). Also: CLAUDE.md and AGENTS.md generated for a project with no portal.yaml and no
+      lore folder name neither and pass stale-references, and the Hook timings row names the file the ring is read from.
+    type: test
+    tags: [test, doctor, init, migrate]
   shift-fresh-doctor-tests:
     description: >-
       shift-fresh-doctor.test.ts (T-2026-12-13-001): runs the real CLI from source (tsx) in an empty git folder with an

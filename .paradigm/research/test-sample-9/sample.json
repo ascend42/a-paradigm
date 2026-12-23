@@ -1,0 +1,4222 @@
+{
+ "drawn": "2026-12-23",
+ "branch": "feat/paradigm-9",
+ "howToRedraw": {
+  "list": "git ls-files packages/paradigm packages/paradigm-mcp, sorted (plain byte order, `sort`), kept where isTestPath (packages/paradigm-mcp/src/utils/test-path.ts) is true, minus the two .purpose files that sit in tests/ folders",
+  "strata": "package (path segment 2) x kind; kind is 'shell' when the file imports child_process (it starts a process, a shell or git), else 'unit'",
+  "rule": "within each stratum, sorted by path: k = stratumSize / quota (not rounded), offset = k / 2, take index floor(offset + i*k) for i = 0..quota-1 (0-based)",
+  "quota": "60 x stratumSize / 265, rounded: 24, 24, 10, 2",
+  "strata_detail": {
+   "paradigm-mcp unit": {
+    "population": 108,
+    "quota": 24,
+    "k": 4.5,
+    "offset": 2.25,
+    "indices": [
+     2,
+     6,
+     11,
+     15,
+     20,
+     24,
+     29,
+     33,
+     38,
+     42,
+     47,
+     51,
+     56,
+     60,
+     65,
+     69,
+     74,
+     78,
+     83,
+     87,
+     92,
+     96,
+     101,
+     105
+    ]
+   },
+   "paradigm unit": {
+    "population": 107,
+    "quota": 24,
+    "k": 4.458333333333333,
+    "offset": 2.2291666666666665,
+    "indices": [
+     2,
+     6,
+     11,
+     15,
+     20,
+     24,
+     28,
+     33,
+     37,
+     42,
+     46,
+     51,
+     55,
+     60,
+     64,
+     69,
+     73,
+     78,
+     82,
+     86,
+     91,
+     95,
+     100,
+     104
+    ]
+   },
+   "paradigm shell": {
+    "population": 42,
+    "quota": 10,
+    "k": 4.2,
+    "offset": 2.1,
+    "indices": [
+     2,
+     6,
+     10,
+     14,
+     18,
+     23,
+     27,
+     31,
+     35,
+     39
+    ]
+   },
+   "paradigm-mcp shell": {
+    "population": 8,
+    "quota": 2,
+    "k": 4,
+    "offset": 2,
+    "indices": [
+     2,
+     6
+    ]
+   }
+  },
+  "blindSubset": "sample positions 1, 5, 9, ... 57 (every 4th, 15 files)",
+  "caseCount": "cases = it( and test( call sites written in the file, read by hand; a loop that registers several counts once. grepCallSites is the same count by pattern, kept for comparison"
+ },
+ "population": [
+  {
+   "file": "packages/paradigm-mcp/src/sync/providers/github.test.ts",
+   "package": "paradigm-mcp",
+   "kind": "unit",
+   "testCallSites": 16,
+   "lines": 195
+  },
+  {
+   "file": "packages/paradigm-mcp/src/sync/reconcile.test.ts",
+   "package": "paradigm-mcp",
+   "kind": "unit",
+   "testCallSites": 10,
+   "lines": 75
+  },
+  {
+   "file": "packages/paradigm-mcp/src/sync/registry.test.ts",
+   "package": "paradigm-mcp",
+   "kind": "unit",
+   "testCallSites": 9,
+   "lines": 85
+  },
+  {
+   "file": "packages/paradigm-mcp/src/tools/ambient-confidence.test.ts",
+   "package": "paradigm-mcp",
+   "kind": "unit",
+   "testCallSites": 2,
+   "lines": 75
+  },
+  {
+   "file": "packages/paradigm-mcp/src/tools/aspect-roundtrip.test.ts",
+   "package": "paradigm-mcp",
+   "kind": "unit",
+   "testCallSites": 2,
+   "lines": 161
+  },
+  {
+   "file": "packages/paradigm-mcp/src/tools/authority.test.ts",
+   "package": "paradigm-mcp",
+   "kind": "unit",
+   "testCallSites": 6,
+   "lines": 157
+  },
+  {
+   "file": "packages/paradigm-mcp/src/tools/auto-recovery-off.test.ts",
+   "package": "paradigm-mcp",
+   "kind": "unit",
+   "testCallSites": 6,
+   "lines": 118
+  },
+  {
+   "file": "packages/paradigm-mcp/src/tools/brain.test.ts",
+   "package": "paradigm-mcp",
+   "kind": "unit",
+   "testCallSites": 9,
+   "lines": 176
+  },
+  {
+   "file": "packages/paradigm-mcp/src/tools/calibration-loader.test.ts",
+   "package": "paradigm-mcp",
+   "kind": "unit",
+   "testCallSites": 13,
+   "lines": 168
+  },
+  {
+   "file": "packages/paradigm-mcp/src/tools/captain-board.test.ts",
+   "package": "paradigm-mcp",
+   "kind": "unit",
+   "testCallSites": 13,
+   "lines": 351
+  },
+  {
+   "file": "packages/paradigm-mcp/src/tools/captain-debrief-coverage.test.ts",
+   "package": "paradigm-mcp",
+   "kind": "unit",
+   "testCallSites": 5,
+   "lines": 180
+  },
+  {
+   "file": "packages/paradigm-mcp/src/tools/classify-task-local.test.ts",
+   "package": "paradigm-mcp",
+   "kind": "unit",
+   "testCallSites": 11,
+   "lines": 105
+  },
+  {
+   "file": "packages/paradigm-mcp/src/tools/classroom-scenario-run.test.ts",
+   "package": "paradigm-mcp",
+   "kind": "unit",
+   "testCallSites": 18,
+   "lines": 295
+  },
+  {
+   "file": "packages/paradigm-mcp/src/tools/fallback-grep.test.ts",
+   "package": "paradigm-mcp",
+   "kind": "unit",
+   "testCallSites": 3,
+   "lines": 38
+  },
+  {
+   "file": "packages/paradigm-mcp/src/tools/family-op-annotations.test.ts",
+   "package": "paradigm-mcp",
+   "kind": "unit",
+   "testCallSites": 8,
+   "lines": 160
+  },
+  {
+   "file": "packages/paradigm-mcp/src/tools/legacy-deprecation.test.ts",
+   "package": "paradigm-mcp",
+   "kind": "unit",
+   "testCallSites": 7,
+   "lines": 118
+  },
+  {
+   "file": "packages/paradigm-mcp/src/tools/list-tool-definitions.test.ts",
+   "package": "paradigm-mcp",
+   "kind": "unit",
+   "testCallSites": 1,
+   "lines": 28
+  },
+  {
+   "file": "packages/paradigm-mcp/src/tools/loops.test.ts",
+   "package": "paradigm-mcp",
+   "kind": "unit",
+   "testCallSites": 25,
+   "lines": 376
+  },
+  {
+   "file": "packages/paradigm-mcp/src/tools/navigate.test.ts",
+   "package": "paradigm-mcp",
+   "kind": "shell",
+   "testCallSites": 8,
+   "lines": 125
+  },
+  {
+   "file": "packages/paradigm-mcp/src/tools/notebooks-promote-note.test.ts",
+   "package": "paradigm-mcp",
+   "kind": "unit",
+   "testCallSites": 1,
+   "lines": 75
+  },
+  {
+   "file": "packages/paradigm-mcp/src/tools/orchestration-dag-emission.test.ts",
+   "package": "paradigm-mcp",
+   "kind": "unit",
+   "testCallSites": 10,
+   "lines": 180
+  },
+  {
+   "file": "packages/paradigm-mcp/src/tools/orchestration-native-subagent.test.ts",
+   "package": "paradigm-mcp",
+   "kind": "unit",
+   "testCallSites": 15,
+   "lines": 232
+  },
+  {
+   "file": "packages/paradigm-mcp/src/tools/orchestration-repo-state.test.ts",
+   "package": "paradigm-mcp",
+   "kind": "shell",
+   "testCallSites": 6,
+   "lines": 149
+  },
+  {
+   "file": "packages/paradigm-mcp/src/tools/orchestration-undispatchable.test.ts",
+   "package": "paradigm-mcp",
+   "kind": "unit",
+   "testCallSites": 9,
+   "lines": 107
+  },
+  {
+   "file": "packages/paradigm-mcp/src/tools/propose-block.test.ts",
+   "package": "paradigm-mcp",
+   "kind": "unit",
+   "testCallSites": 4,
+   "lines": 146
+  },
+  {
+   "file": "packages/paradigm-mcp/src/tools/provenance-label.test.ts",
+   "package": "paradigm-mcp",
+   "kind": "unit",
+   "testCallSites": 18,
+   "lines": 362
+  },
+  {
+   "file": "packages/paradigm-mcp/src/tools/recovery-banner.test.ts",
+   "package": "paradigm-mcp",
+   "kind": "shell",
+   "testCallSites": 4,
+   "lines": 136
+  },
+  {
+   "file": "packages/paradigm-mcp/src/tools/ripple-slice.test.ts",
+   "package": "paradigm-mcp",
+   "kind": "unit",
+   "testCallSites": 18,
+   "lines": 568
+  },
+  {
+   "file": "packages/paradigm-mcp/src/tools/staged-ops.test.ts",
+   "package": "paradigm-mcp",
+   "kind": "shell",
+   "testCallSites": 7,
+   "lines": 263
+  },
+  {
+   "file": "packages/paradigm-mcp/src/tools/symbol-freshness.test.ts",
+   "package": "paradigm-mcp",
+   "kind": "unit",
+   "testCallSites": 1,
+   "lines": 81
+  },
+  {
+   "file": "packages/paradigm-mcp/src/tools/symbol-resolution.test.ts",
+   "package": "paradigm-mcp",
+   "kind": "unit",
+   "testCallSites": 2,
+   "lines": 83
+  },
+  {
+   "file": "packages/paradigm-mcp/src/tools/symphony-flowback.test.ts",
+   "package": "paradigm-mcp",
+   "kind": "unit",
+   "testCallSites": 7,
+   "lines": 168
+  },
+  {
+   "file": "packages/paradigm-mcp/src/tools/tools-list-budget.test.ts",
+   "package": "paradigm-mcp",
+   "kind": "unit",
+   "testCallSites": 15,
+   "lines": 306
+  },
+  {
+   "file": "packages/paradigm-mcp/src/tools/tools-list-fixture.test.ts",
+   "package": "paradigm-mcp",
+   "kind": "unit",
+   "testCallSites": 1,
+   "lines": 68
+  },
+  {
+   "file": "packages/paradigm-mcp/src/tools/validation.test.ts",
+   "package": "paradigm-mcp",
+   "kind": "unit",
+   "testCallSites": 3,
+   "lines": 46
+  },
+  {
+   "file": "packages/paradigm-mcp/src/utils/agent-loader.test.ts",
+   "package": "paradigm-mcp",
+   "kind": "unit",
+   "testCallSites": 41,
+   "lines": 501
+  },
+  {
+   "file": "packages/paradigm-mcp/src/utils/agent-registry.test.ts",
+   "package": "paradigm-mcp",
+   "kind": "unit",
+   "testCallSites": 10,
+   "lines": 167
+  },
+  {
+   "file": "packages/paradigm-mcp/src/utils/aspect-graph-section-anchors.test.ts",
+   "package": "paradigm-mcp",
+   "kind": "unit",
+   "testCallSites": 5,
+   "lines": 108
+  },
+  {
+   "file": "packages/paradigm-mcp/src/utils/brain/brain-bench.test.ts",
+   "package": "paradigm-mcp",
+   "kind": "unit",
+   "testCallSites": 1,
+   "lines": 76
+  },
+  {
+   "file": "packages/paradigm-mcp/src/utils/brain/brain-crosslink.test.ts",
+   "package": "paradigm-mcp",
+   "kind": "unit",
+   "testCallSites": 10,
+   "lines": 147
+  },
+  {
+   "file": "packages/paradigm-mcp/src/utils/brain/brain-declared.test.ts",
+   "package": "paradigm-mcp",
+   "kind": "unit",
+   "testCallSites": 5,
+   "lines": 73
+  },
+  {
+   "file": "packages/paradigm-mcp/src/utils/brain/brain-false-symbol.test.ts",
+   "package": "paradigm-mcp",
+   "kind": "unit",
+   "testCallSites": 5,
+   "lines": 80
+  },
+  {
+   "file": "packages/paradigm-mcp/src/utils/brain/brain-hardening.test.ts",
+   "package": "paradigm-mcp",
+   "kind": "unit",
+   "testCallSites": 23,
+   "lines": 371
+  },
+  {
+   "file": "packages/paradigm-mcp/src/utils/brain/brain-health.test.ts",
+   "package": "paradigm-mcp",
+   "kind": "unit",
+   "testCallSites": 5,
+   "lines": 90
+  },
+  {
+   "file": "packages/paradigm-mcp/src/utils/brain/brain-isolation.test.ts",
+   "package": "paradigm-mcp",
+   "kind": "unit",
+   "testCallSites": 1,
+   "lines": 21
+  },
+  {
+   "file": "packages/paradigm-mcp/src/utils/brain/brain-leak-probe.test.ts",
+   "package": "paradigm-mcp",
+   "kind": "unit",
+   "testCallSites": 8,
+   "lines": 121
+  },
+  {
+   "file": "packages/paradigm-mcp/src/utils/brain/brain-security.test.ts",
+   "package": "paradigm-mcp",
+   "kind": "unit",
+   "testCallSites": 19,
+   "lines": 235
+  },
+  {
+   "file": "packages/paradigm-mcp/src/utils/brain/brain-suggest.test.ts",
+   "package": "paradigm-mcp",
+   "kind": "unit",
+   "testCallSites": 14,
+   "lines": 229
+  },
+  {
+   "file": "packages/paradigm-mcp/src/utils/brief-index.test.ts",
+   "package": "paradigm-mcp",
+   "kind": "unit",
+   "testCallSites": 10,
+   "lines": 257
+  },
+  {
+   "file": "packages/paradigm-mcp/src/utils/calibration-aggregate.test.ts",
+   "package": "paradigm-mcp",
+   "kind": "unit",
+   "testCallSites": 5,
+   "lines": 75
+  },
+  {
+   "file": "packages/paradigm-mcp/src/utils/compliance-checker.test.ts",
+   "package": "paradigm-mcp",
+   "kind": "unit",
+   "testCallSites": 16,
+   "lines": 229
+  },
+  {
+   "file": "packages/paradigm-mcp/src/utils/decay.test.ts",
+   "package": "paradigm-mcp",
+   "kind": "unit",
+   "testCallSites": 26,
+   "lines": 560
+  },
+  {
+   "file": "packages/paradigm-mcp/src/utils/decide-promotion.test.ts",
+   "package": "paradigm-mcp",
+   "kind": "unit",
+   "testCallSites": 3,
+   "lines": 46
+  },
+  {
+   "file": "packages/paradigm-mcp/src/utils/field-failure-reducer.test.ts",
+   "package": "paradigm-mcp",
+   "kind": "unit",
+   "testCallSites": 16,
+   "lines": 571
+  },
+  {
+   "file": "packages/paradigm-mcp/src/utils/habits-loader.test.ts",
+   "package": "paradigm-mcp",
+   "kind": "shell",
+   "testCallSites": 14,
+   "lines": 274
+  },
+  {
+   "file": "packages/paradigm-mcp/src/utils/history-git.test.ts",
+   "package": "paradigm-mcp",
+   "kind": "shell",
+   "testCallSites": 23,
+   "lines": 455
+  },
+  {
+   "file": "packages/paradigm-mcp/src/utils/index-loader.test.ts",
+   "package": "paradigm-mcp",
+   "kind": "unit",
+   "testCallSites": 7,
+   "lines": 153
+  },
+  {
+   "file": "packages/paradigm-mcp/src/utils/integrity-checker.test.ts",
+   "package": "paradigm-mcp",
+   "kind": "unit",
+   "testCallSites": 4,
+   "lines": 120
+  },
+  {
+   "file": "packages/paradigm-mcp/src/utils/learning-loop-liveness.test.ts",
+   "package": "paradigm-mcp",
+   "kind": "unit",
+   "testCallSites": 5,
+   "lines": 176
+  },
+  {
+   "file": "packages/paradigm-mcp/src/utils/learning-stores.test.ts",
+   "package": "paradigm-mcp",
+   "kind": "unit",
+   "testCallSites": 2,
+   "lines": 63
+  },
+  {
+   "file": "packages/paradigm-mcp/src/utils/lesson-evidence.test.ts",
+   "package": "paradigm-mcp",
+   "kind": "unit",
+   "testCallSites": 24,
+   "lines": 371
+  },
+  {
+   "file": "packages/paradigm-mcp/src/utils/loop-templates.test.ts",
+   "package": "paradigm-mcp",
+   "kind": "unit",
+   "testCallSites": 11,
+   "lines": 145
+  },
+  {
+   "file": "packages/paradigm-mcp/src/utils/lore-legacy.test.ts",
+   "package": "paradigm-mcp",
+   "kind": "unit",
+   "testCallSites": 4,
+   "lines": 80
+  },
+  {
+   "file": "packages/paradigm-mcp/src/utils/no-repo-only-cert-reader.test.ts",
+   "package": "paradigm-mcp",
+   "kind": "unit",
+   "testCallSites": 2,
+   "lines": 55
+  },
+  {
+   "file": "packages/paradigm-mcp/src/utils/nomination-work-completed.test.ts",
+   "package": "paradigm-mcp",
+   "kind": "unit",
+   "testCallSites": 2,
+   "lines": 47
+  },
+  {
+   "file": "packages/paradigm-mcp/src/utils/notebook-loader.test.ts",
+   "package": "paradigm-mcp",
+   "kind": "unit",
+   "testCallSites": 79,
+   "lines": 1295
+  },
+  {
+   "file": "packages/paradigm-mcp/src/utils/personas-sentinel-validation.test.ts",
+   "package": "paradigm-mcp",
+   "kind": "unit",
+   "testCallSites": 2,
+   "lines": 66
+  },
+  {
+   "file": "packages/paradigm-mcp/src/utils/plugin-update-checker.test.ts",
+   "package": "paradigm-mcp",
+   "kind": "unit",
+   "testCallSites": 9,
+   "lines": 105
+  },
+  {
+   "file": "packages/paradigm-mcp/src/utils/portal-routes.test.ts",
+   "package": "paradigm-mcp",
+   "kind": "unit",
+   "testCallSites": 3,
+   "lines": 31
+  },
+  {
+   "file": "packages/paradigm-mcp/src/utils/probe-runs.test.ts",
+   "package": "paradigm-mcp",
+   "kind": "unit",
+   "testCallSites": 30,
+   "lines": 530
+  },
+  {
+   "file": "packages/paradigm-mcp/src/utils/promotion-belief-loop.test.ts",
+   "package": "paradigm-mcp",
+   "kind": "unit",
+   "testCallSites": 19,
+   "lines": 390
+  },
+  {
+   "file": "packages/paradigm-mcp/src/utils/protocol-is-skill.test.ts",
+   "package": "paradigm-mcp",
+   "kind": "unit",
+   "testCallSites": 4,
+   "lines": 49
+  },
+  {
+   "file": "packages/paradigm-mcp/src/utils/purpose-parse-failure.test.ts",
+   "package": "paradigm-mcp",
+   "kind": "unit",
+   "testCallSites": 3,
+   "lines": 52
+  },
+  {
+   "file": "packages/paradigm-mcp/src/utils/receipt.test.ts",
+   "package": "paradigm-mcp",
+   "kind": "unit",
+   "testCallSites": 72,
+   "lines": 836
+  },
+  {
+   "file": "packages/paradigm-mcp/src/utils/refresh-failure.test.ts",
+   "package": "paradigm-mcp",
+   "kind": "unit",
+   "testCallSites": 2,
+   "lines": 84
+  },
+  {
+   "file": "packages/paradigm-mcp/src/utils/relay.test.ts",
+   "package": "paradigm-mcp",
+   "kind": "unit",
+   "testCallSites": 16,
+   "lines": 215
+  },
+  {
+   "file": "packages/paradigm-mcp/src/utils/resolve-project-root.test.ts",
+   "package": "paradigm-mcp",
+   "kind": "unit",
+   "testCallSites": 8,
+   "lines": 192
+  },
+  {
+   "file": "packages/paradigm-mcp/src/utils/safe-git.test.ts",
+   "package": "paradigm-mcp",
+   "kind": "shell",
+   "testCallSites": 8,
+   "lines": 151
+  },
+  {
+   "file": "packages/paradigm-mcp/src/utils/scenario-loader.test.ts",
+   "package": "paradigm-mcp",
+   "kind": "unit",
+   "testCallSites": 5,
+   "lines": 116
+  },
+  {
+   "file": "packages/paradigm-mcp/src/utils/scoped-learning-s2.test.ts",
+   "package": "paradigm-mcp",
+   "kind": "shell",
+   "testCallSites": 11,
+   "lines": 218
+  },
+  {
+   "file": "packages/paradigm-mcp/src/utils/scoped-learning-s3.test.ts",
+   "package": "paradigm-mcp",
+   "kind": "unit",
+   "testCallSites": 19,
+   "lines": 214
+  },
+  {
+   "file": "packages/paradigm-mcp/src/utils/scoped-learning-s4.test.ts",
+   "package": "paradigm-mcp",
+   "kind": "unit",
+   "testCallSites": 7,
+   "lines": 175
+  },
+  {
+   "file": "packages/paradigm-mcp/src/utils/scoped-learning.test.ts",
+   "package": "paradigm-mcp",
+   "kind": "unit",
+   "testCallSites": 23,
+   "lines": 406
+  },
+  {
+   "file": "packages/paradigm-mcp/src/utils/session-recovery.test.ts",
+   "package": "paradigm-mcp",
+   "kind": "unit",
+   "testCallSites": 10,
+   "lines": 181
+  },
+  {
+   "file": "packages/paradigm-mcp/src/utils/skill-loader-frontmatter.test.ts",
+   "package": "paradigm-mcp",
+   "kind": "unit",
+   "testCallSites": 5,
+   "lines": 41
+  },
+  {
+   "file": "packages/paradigm-mcp/src/utils/skill-loader.test.ts",
+   "package": "paradigm-mcp",
+   "kind": "unit",
+   "testCallSites": 51,
+   "lines": 799
+  },
+  {
+   "file": "packages/paradigm-mcp/src/utils/skill-pack-scope.test.ts",
+   "package": "paradigm-mcp",
+   "kind": "unit",
+   "testCallSites": 20,
+   "lines": 299
+  },
+  {
+   "file": "packages/paradigm-mcp/src/utils/staged-guard.test.ts",
+   "package": "paradigm-mcp",
+   "kind": "unit",
+   "testCallSites": 8,
+   "lines": 124
+  },
+  {
+   "file": "packages/paradigm-mcp/src/utils/syllabus-loader.test.ts",
+   "package": "paradigm-mcp",
+   "kind": "unit",
+   "testCallSites": 9,
+   "lines": 232
+  },
+  {
+   "file": "packages/paradigm-mcp/src/utils/symphony-file-request-path.test.ts",
+   "package": "paradigm-mcp",
+   "kind": "unit",
+   "testCallSites": 4,
+   "lines": 61
+  },
+  {
+   "file": "packages/paradigm-mcp/src/utils/task-loader-ids.test.ts",
+   "package": "paradigm-mcp",
+   "kind": "unit",
+   "testCallSites": 2,
+   "lines": 26
+  },
+  {
+   "file": "packages/paradigm-mcp/src/utils/task-loader.test.ts",
+   "package": "paradigm-mcp",
+   "kind": "unit",
+   "testCallSites": 42,
+   "lines": 523
+  },
+  {
+   "file": "packages/paradigm-mcp/src/utils/task-settlement.test.ts",
+   "package": "paradigm-mcp",
+   "kind": "unit",
+   "testCallSites": 11,
+   "lines": 273
+  },
+  {
+   "file": "packages/paradigm-mcp/src/utils/tool-cache.test.ts",
+   "package": "paradigm-mcp",
+   "kind": "unit",
+   "testCallSites": 6,
+   "lines": 85
+  },
+  {
+   "file": "packages/paradigm-mcp/src/utils/tool-family.test.ts",
+   "package": "paradigm-mcp",
+   "kind": "unit",
+   "testCallSites": 10,
+   "lines": 152
+  },
+  {
+   "file": "packages/paradigm-mcp/src/utils/tool-registry.test.ts",
+   "package": "paradigm-mcp",
+   "kind": "unit",
+   "testCallSites": 35,
+   "lines": 422
+  },
+  {
+   "file": "packages/paradigm-mcp/src/utils/unique-record.test.ts",
+   "package": "paradigm-mcp",
+   "kind": "unit",
+   "testCallSites": 10,
+   "lines": 170
+  },
+  {
+   "file": "packages/paradigm-mcp/src/utils/warpline-status.test.ts",
+   "package": "paradigm-mcp",
+   "kind": "unit",
+   "testCallSites": 7,
+   "lines": 78
+  },
+  {
+   "file": "packages/paradigm-mcp/src/utils/wisdom-decisions-removed.test.ts",
+   "package": "paradigm-mcp",
+   "kind": "unit",
+   "testCallSites": 2,
+   "lines": 38
+  },
+  {
+   "file": "packages/paradigm-mcp/src/utils/wisdom-loader.test.ts",
+   "package": "paradigm-mcp",
+   "kind": "unit",
+   "testCallSites": 4,
+   "lines": 74
+  },
+  {
+   "file": "packages/paradigm-mcp/src/utils/work-log-loader.test.ts",
+   "package": "paradigm-mcp",
+   "kind": "unit",
+   "testCallSites": 5,
+   "lines": 64
+  },
+  {
+   "file": "packages/paradigm-mcp/tests/assessment.test.ts",
+   "package": "paradigm-mcp",
+   "kind": "unit",
+   "testCallSites": 3,
+   "lines": 124
+  },
+  {
+   "file": "packages/paradigm-mcp/tests/consistency-manifest.test.ts",
+   "package": "paradigm-mcp",
+   "kind": "unit",
+   "testCallSites": 8,
+   "lines": 160
+  },
+  {
+   "file": "packages/paradigm-mcp/tests/decision-migration.test.ts",
+   "package": "paradigm-mcp",
+   "kind": "unit",
+   "testCallSites": 6,
+   "lines": 246
+  },
+  {
+   "file": "packages/paradigm-mcp/tests/flow-check-merge.test.ts",
+   "package": "paradigm-mcp",
+   "kind": "unit",
+   "testCallSites": 5,
+   "lines": 140
+  },
+  {
+   "file": "packages/paradigm-mcp/tests/lore.test.ts",
+   "package": "paradigm-mcp",
+   "kind": "unit",
+   "testCallSites": 3,
+   "lines": 124
+  },
+  {
+   "file": "packages/paradigm-mcp/tests/orchestration-marker.test.ts",
+   "package": "paradigm-mcp",
+   "kind": "unit",
+   "testCallSites": 7,
+   "lines": 151
+  },
+  {
+   "file": "packages/paradigm-mcp/tests/portal-writer.test.ts",
+   "package": "paradigm-mcp",
+   "kind": "unit",
+   "testCallSites": 9,
+   "lines": 227
+  },
+  {
+   "file": "packages/paradigm-mcp/tests/postflight-aspect-dedup.test.ts",
+   "package": "paradigm-mcp",
+   "kind": "unit",
+   "testCallSites": 3,
+   "lines": 118
+  },
+  {
+   "file": "packages/paradigm-mcp/tests/purpose-writer-flows.test.ts",
+   "package": "paradigm-mcp",
+   "kind": "unit",
+   "testCallSites": 7,
+   "lines": 75
+  },
+  {
+   "file": "packages/paradigm-mcp/tests/university-multi-tenant.test.ts",
+   "package": "paradigm-mcp",
+   "kind": "unit",
+   "testCallSites": 12,
+   "lines": 361
+  },
+  {
+   "file": "packages/paradigm-mcp/tests/university-pack-selector.test.ts",
+   "package": "paradigm-mcp",
+   "kind": "unit",
+   "testCallSites": 8,
+   "lines": 280
+  },
+  {
+   "file": "packages/paradigm-mcp/tests/university-phase0-onboard-search.test.ts",
+   "package": "paradigm-mcp",
+   "kind": "unit",
+   "testCallSites": 12,
+   "lines": 398
+  },
+  {
+   "file": "packages/paradigm-mcp/tests/university-tools-v711.test.ts",
+   "package": "paradigm-mcp",
+   "kind": "unit",
+   "testCallSites": 7,
+   "lines": 108
+  },
+  {
+   "file": "packages/paradigm-mcp/tests/write-and-confirm.test.ts",
+   "package": "paradigm-mcp",
+   "kind": "unit",
+   "testCallSites": 8,
+   "lines": 113
+  },
+  {
+   "file": "packages/paradigm-mcp/tests/yaml-validator.test.ts",
+   "package": "paradigm-mcp",
+   "kind": "unit",
+   "testCallSites": 11,
+   "lines": 180
+  },
+  {
+   "file": "packages/paradigm/platform-ui/src/sections/brain/labels.test.ts",
+   "package": "paradigm",
+   "kind": "unit",
+   "testCallSites": 6,
+   "lines": 64
+  },
+  {
+   "file": "packages/paradigm/platform-ui/src/sections/docs/renderMarkdown.test.ts",
+   "package": "paradigm",
+   "kind": "unit",
+   "testCallSites": 6,
+   "lines": 36
+  },
+  {
+   "file": "packages/paradigm/platform-ui/src/sections/sentinel/incidentCopy.test.ts",
+   "package": "paradigm",
+   "kind": "unit",
+   "testCallSites": 5,
+   "lines": 47
+  },
+  {
+   "file": "packages/paradigm/platform-ui/src/sections/warpline/viewerState.test.ts",
+   "package": "paradigm",
+   "kind": "unit",
+   "testCallSites": 9,
+   "lines": 165
+  },
+  {
+   "file": "packages/paradigm/src/__tests__/integration-build.test.ts",
+   "package": "paradigm",
+   "kind": "shell",
+   "testCallSites": 2,
+   "lines": 32
+  },
+  {
+   "file": "packages/paradigm/src/__tests__/integration-hooks.test.ts",
+   "package": "paradigm",
+   "kind": "unit",
+   "testCallSites": 2,
+   "lines": 31
+  },
+  {
+   "file": "packages/paradigm/src/__tests__/integration-lore-draft.test.ts",
+   "package": "paradigm",
+   "kind": "unit",
+   "testCallSites": 3,
+   "lines": 59
+  },
+  {
+   "file": "packages/paradigm/src/__tests__/integration-tool-cache.test.ts",
+   "package": "paradigm",
+   "kind": "unit",
+   "testCallSites": 6,
+   "lines": 73
+  },
+  {
+   "file": "packages/paradigm/src/__tests__/legacy-tool-names.test.ts",
+   "package": "paradigm",
+   "kind": "unit",
+   "testCallSites": 12,
+   "lines": 181
+  },
+  {
+   "file": "packages/paradigm/src/__tests__/readonly-commands.test.ts",
+   "package": "paradigm",
+   "kind": "shell",
+   "testCallSites": 1,
+   "lines": 333
+  },
+  {
+   "file": "packages/paradigm/src/commands/agent/partners.test.ts",
+   "package": "paradigm",
+   "kind": "unit",
+   "testCallSites": 13,
+   "lines": 120
+  },
+  {
+   "file": "packages/paradigm/src/commands/brain/index.test.ts",
+   "package": "paradigm",
+   "kind": "unit",
+   "testCallSites": 16,
+   "lines": 274
+  },
+  {
+   "file": "packages/paradigm/src/commands/calibrate.test.ts",
+   "package": "paradigm",
+   "kind": "unit",
+   "testCallSites": 10,
+   "lines": 139
+  },
+  {
+   "file": "packages/paradigm/src/commands/classroom-rule.test.ts",
+   "package": "paradigm",
+   "kind": "unit",
+   "testCallSites": 2,
+   "lines": 52
+  },
+  {
+   "file": "packages/paradigm/src/commands/compliance.test.ts",
+   "package": "paradigm",
+   "kind": "shell",
+   "testCallSites": 7,
+   "lines": 238
+  },
+  {
+   "file": "packages/paradigm/src/commands/cost.test.ts",
+   "package": "paradigm",
+   "kind": "unit",
+   "testCallSites": 5,
+   "lines": 109
+  },
+  {
+   "file": "packages/paradigm/src/commands/doctor.test.ts",
+   "package": "paradigm",
+   "kind": "unit",
+   "testCallSites": 26,
+   "lines": 579
+  },
+  {
+   "file": "packages/paradigm/src/commands/doctor/agent-audit.test.ts",
+   "package": "paradigm",
+   "kind": "unit",
+   "testCallSites": 7,
+   "lines": 123
+  },
+  {
+   "file": "packages/paradigm/src/commands/doctor/context-audit.test.ts",
+   "package": "paradigm",
+   "kind": "shell",
+   "testCallSites": 42,
+   "lines": 782
+  },
+  {
+   "file": "packages/paradigm/src/commands/doctor/explain.test.ts",
+   "package": "paradigm",
+   "kind": "unit",
+   "testCallSites": 4,
+   "lines": 52
+  },
+  {
+   "file": "packages/paradigm/src/commands/doctor/history-audit.test.ts",
+   "package": "paradigm",
+   "kind": "shell",
+   "testCallSites": 2,
+   "lines": 63
+  },
+  {
+   "file": "packages/paradigm/src/commands/doctor/learning-liveness.test.ts",
+   "package": "paradigm",
+   "kind": "unit",
+   "testCallSites": 14,
+   "lines": 167
+  },
+  {
+   "file": "packages/paradigm/src/commands/doctor/legacy-names-audit.test.ts",
+   "package": "paradigm",
+   "kind": "unit",
+   "testCallSites": 4,
+   "lines": 83
+  },
+  {
+   "file": "packages/paradigm/src/commands/doctor/mcp-portability-audit.test.ts",
+   "package": "paradigm",
+   "kind": "unit",
+   "testCallSites": 3,
+   "lines": 69
+  },
+  {
+   "file": "packages/paradigm/src/commands/doctor/shared-file-list.test.ts",
+   "package": "paradigm",
+   "kind": "shell",
+   "testCallSites": 13,
+   "lines": 265
+  },
+  {
+   "file": "packages/paradigm/src/commands/enforcement.test.ts",
+   "package": "paradigm",
+   "kind": "unit",
+   "testCallSites": 11,
+   "lines": 144
+  },
+  {
+   "file": "packages/paradigm/src/commands/history/history-from-git.test.ts",
+   "package": "paradigm",
+   "kind": "shell",
+   "testCallSites": 8,
+   "lines": 415
+  },
+  {
+   "file": "packages/paradigm/src/commands/hooks/index.test.ts",
+   "package": "paradigm",
+   "kind": "shell",
+   "testCallSites": 50,
+   "lines": 1168
+  },
+  {
+   "file": "packages/paradigm/src/commands/internal/active-remediations.test.ts",
+   "package": "paradigm",
+   "kind": "unit",
+   "testCallSites": 7,
+   "lines": 185
+  },
+  {
+   "file": "packages/paradigm/src/commands/internal/brief.test.ts",
+   "package": "paradigm",
+   "kind": "unit",
+   "testCallSites": 10,
+   "lines": 345
+  },
+  {
+   "file": "packages/paradigm/src/commands/loop/index.test.ts",
+   "package": "paradigm",
+   "kind": "shell",
+   "testCallSites": 16,
+   "lines": 204
+  },
+  {
+   "file": "packages/paradigm/src/commands/memory/index.test.ts",
+   "package": "paradigm",
+   "kind": "unit",
+   "testCallSites": 28,
+   "lines": 470
+  },
+  {
+   "file": "packages/paradigm/src/commands/migrate-learning-stores.test.ts",
+   "package": "paradigm",
+   "kind": "unit",
+   "testCallSites": 4,
+   "lines": 119
+  },
+  {
+   "file": "packages/paradigm/src/commands/migrate/all.test.ts",
+   "package": "paradigm",
+   "kind": "shell",
+   "testCallSites": 13,
+   "lines": 382
+  },
+  {
+   "file": "packages/paradigm/src/commands/migrate/legacy-tool-names.test.ts",
+   "package": "paradigm",
+   "kind": "unit",
+   "testCallSites": 5,
+   "lines": 127
+  },
+  {
+   "file": "packages/paradigm/src/commands/migrate/migrate.test.ts",
+   "package": "paradigm",
+   "kind": "shell",
+   "testCallSites": 20,
+   "lines": 583
+  },
+  {
+   "file": "packages/paradigm/src/commands/reindex/index.test.ts",
+   "package": "paradigm",
+   "kind": "unit",
+   "testCallSites": 7,
+   "lines": 137
+  },
+  {
+   "file": "packages/paradigm/src/commands/ripple.test.ts",
+   "package": "paradigm",
+   "kind": "unit",
+   "testCallSites": 20,
+   "lines": 608
+  },
+  {
+   "file": "packages/paradigm/src/commands/scan/index.test.ts",
+   "package": "paradigm",
+   "kind": "unit",
+   "testCallSites": 11,
+   "lines": 129
+  },
+  {
+   "file": "packages/paradigm/src/commands/scan/navigator.test.ts",
+   "package": "paradigm",
+   "kind": "unit",
+   "testCallSites": 3,
+   "lines": 37
+  },
+  {
+   "file": "packages/paradigm/src/commands/shift-recommendations.test.ts",
+   "package": "paradigm",
+   "kind": "unit",
+   "testCallSites": 6,
+   "lines": 71
+  },
+  {
+   "file": "packages/paradigm/src/commands/shift.test.ts",
+   "package": "paradigm",
+   "kind": "unit",
+   "testCallSites": 8,
+   "lines": 241
+  },
+  {
+   "file": "packages/paradigm/src/commands/skill/skill.test.ts",
+   "package": "paradigm",
+   "kind": "shell",
+   "testCallSites": 32,
+   "lines": 522
+  },
+  {
+   "file": "packages/paradigm/src/commands/sweep/sweep.test.ts",
+   "package": "paradigm",
+   "kind": "unit",
+   "testCallSites": 9,
+   "lines": 283
+  },
+  {
+   "file": "packages/paradigm/src/commands/sync-always-on.test.ts",
+   "package": "paradigm",
+   "kind": "unit",
+   "testCallSites": 3,
+   "lines": 89
+  },
+  {
+   "file": "packages/paradigm/src/commands/sync-targets.test.ts",
+   "package": "paradigm",
+   "kind": "unit",
+   "testCallSites": 3,
+   "lines": 69
+  },
+  {
+   "file": "packages/paradigm/src/commands/sync-warpline.test.ts",
+   "package": "paradigm",
+   "kind": "unit",
+   "testCallSites": 8,
+   "lines": 148
+  },
+  {
+   "file": "packages/paradigm/src/commands/task/index.test.ts",
+   "package": "paradigm",
+   "kind": "unit",
+   "testCallSites": 31,
+   "lines": 504
+  },
+  {
+   "file": "packages/paradigm/src/commands/team/loader.test.ts",
+   "package": "paradigm",
+   "kind": "unit",
+   "testCallSites": 7,
+   "lines": 125
+  },
+  {
+   "file": "packages/paradigm/src/core/agent-matcher.test.ts",
+   "package": "paradigm",
+   "kind": "unit",
+   "testCallSites": 7,
+   "lines": 130
+  },
+  {
+   "file": "packages/paradigm/src/core/always-on-budget.test.ts",
+   "package": "paradigm",
+   "kind": "unit",
+   "testCallSites": 7,
+   "lines": 129
+  },
+  {
+   "file": "packages/paradigm/src/core/authority.test.ts",
+   "package": "paradigm",
+   "kind": "unit",
+   "testCallSites": 12,
+   "lines": 167
+  },
+  {
+   "file": "packages/paradigm/src/core/calibration.test.ts",
+   "package": "paradigm",
+   "kind": "unit",
+   "testCallSites": 5,
+   "lines": 134
+  },
+  {
+   "file": "packages/paradigm/src/core/config-schema.test.ts",
+   "package": "paradigm",
+   "kind": "unit",
+   "testCallSites": 8,
+   "lines": 83
+  },
+  {
+   "file": "packages/paradigm/src/core/enforcement/loader.test.ts",
+   "package": "paradigm",
+   "kind": "unit",
+   "testCallSites": 6,
+   "lines": 67
+  },
+  {
+   "file": "packages/paradigm/src/core/flow-validator.test.ts",
+   "package": "paradigm",
+   "kind": "unit",
+   "testCallSites": 8,
+   "lines": 173
+  },
+  {
+   "file": "packages/paradigm/src/core/ide-adapters/adapters.test.ts",
+   "package": "paradigm",
+   "kind": "unit",
+   "testCallSites": 6,
+   "lines": 52
+  },
+  {
+   "file": "packages/paradigm/src/core/ide-adapters/base.test.ts",
+   "package": "paradigm",
+   "kind": "unit",
+   "testCallSites": 26,
+   "lines": 285
+  },
+  {
+   "file": "packages/paradigm/src/core/ide-adapters/claude-cache-aligner.test.ts",
+   "package": "paradigm",
+   "kind": "unit",
+   "testCallSites": 5,
+   "lines": 69
+  },
+  {
+   "file": "packages/paradigm/src/core/ide-adapters/enforcement-section.test.ts",
+   "package": "paradigm",
+   "kind": "unit",
+   "testCallSites": 18,
+   "lines": 203
+  },
+  {
+   "file": "packages/paradigm/src/core/ide-adapters/identity-strings.test.ts",
+   "package": "paradigm",
+   "kind": "unit",
+   "testCallSites": 4,
+   "lines": 43
+  },
+  {
+   "file": "packages/paradigm/src/core/ide-adapters/index.test.ts",
+   "package": "paradigm",
+   "kind": "unit",
+   "testCallSites": 17,
+   "lines": 182
+  },
+  {
+   "file": "packages/paradigm/src/core/ide-adapters/managed-region.test.ts",
+   "package": "paradigm",
+   "kind": "unit",
+   "testCallSites": 15,
+   "lines": 129
+  },
+  {
+   "file": "packages/paradigm/src/core/ide-adapters/mcp-env.test.ts",
+   "package": "paradigm",
+   "kind": "unit",
+   "testCallSites": 10,
+   "lines": 94
+  },
+  {
+   "file": "packages/paradigm/src/core/ide-adapters/mcp-env.verify.test.ts",
+   "package": "paradigm",
+   "kind": "shell",
+   "testCallSites": 13,
+   "lines": 174
+  },
+  {
+   "file": "packages/paradigm/src/core/ide-adapters/sync-managed-region.test.ts",
+   "package": "paradigm",
+   "kind": "unit",
+   "testCallSites": 16,
+   "lines": 223
+  },
+  {
+   "file": "packages/paradigm/src/core/ide-adapters/warpline-section.test.ts",
+   "package": "paradigm",
+   "kind": "unit",
+   "testCallSites": 13,
+   "lines": 111
+  },
+  {
+   "file": "packages/paradigm/src/core/iteration-loop.test.ts",
+   "package": "paradigm",
+   "kind": "unit",
+   "testCallSites": 14,
+   "lines": 237
+  },
+  {
+   "file": "packages/paradigm/src/core/lore/filter.test.ts",
+   "package": "paradigm",
+   "kind": "unit",
+   "testCallSites": 23,
+   "lines": 210
+  },
+  {
+   "file": "packages/paradigm/src/core/lore/normalize.test.ts",
+   "package": "paradigm",
+   "kind": "unit",
+   "testCallSites": 14,
+   "lines": 154
+  },
+  {
+   "file": "packages/paradigm/src/core/lore/storage.test.ts",
+   "package": "paradigm",
+   "kind": "unit",
+   "testCallSites": 26,
+   "lines": 431
+  },
+  {
+   "file": "packages/paradigm/src/core/memory/cluster.test.ts",
+   "package": "paradigm",
+   "kind": "unit",
+   "testCallSites": 4,
+   "lines": 56
+  },
+  {
+   "file": "packages/paradigm/src/core/memory/score.test.ts",
+   "package": "paradigm",
+   "kind": "unit",
+   "testCallSites": 12,
+   "lines": 123
+  },
+  {
+   "file": "packages/paradigm/src/core/memory/sync.test.ts",
+   "package": "paradigm",
+   "kind": "unit",
+   "testCallSites": 14,
+   "lines": 388
+  },
+  {
+   "file": "packages/paradigm/src/core/migration-notices.test.ts",
+   "package": "paradigm",
+   "kind": "unit",
+   "testCallSites": 14,
+   "lines": 192
+  },
+  {
+   "file": "packages/paradigm/src/core/no-shell-exec.test.ts",
+   "package": "paradigm",
+   "kind": "shell",
+   "testCallSites": 14,
+   "lines": 234
+  },
+  {
+   "file": "packages/paradigm/src/core/paradigm-config.test.ts",
+   "package": "paradigm",
+   "kind": "unit",
+   "testCallSites": 25,
+   "lines": 344
+  },
+  {
+   "file": "packages/paradigm/src/core/portal-compliance.test.ts",
+   "package": "paradigm",
+   "kind": "unit",
+   "testCallSites": 3,
+   "lines": 54
+  },
+  {
+   "file": "packages/paradigm/src/core/project-counts.test.ts",
+   "package": "paradigm",
+   "kind": "shell",
+   "testCallSites": 10,
+   "lines": 240
+  },
+  {
+   "file": "packages/paradigm/src/core/project-files.test.ts",
+   "package": "paradigm",
+   "kind": "shell",
+   "testCallSites": 23,
+   "lines": 462
+  },
+  {
+   "file": "packages/paradigm/src/core/providers/claude-command-consent.test.ts",
+   "package": "paradigm",
+   "kind": "unit",
+   "testCallSites": 19,
+   "lines": 291
+  },
+  {
+   "file": "packages/paradigm/src/core/providers/command-consent-prompt.test.ts",
+   "package": "paradigm",
+   "kind": "unit",
+   "testCallSites": 6,
+   "lines": 130
+  },
+  {
+   "file": "packages/paradigm/src/core/providers/command-consent-trust.test.ts",
+   "package": "paradigm",
+   "kind": "unit",
+   "testCallSites": 9,
+   "lines": 179
+  },
+  {
+   "file": "packages/paradigm/src/core/providers/command-runner.test.ts",
+   "package": "paradigm",
+   "kind": "unit",
+   "testCallSites": 6,
+   "lines": 122
+  },
+  {
+   "file": "packages/paradigm/src/core/providers/provider-hardening.test.ts",
+   "package": "paradigm",
+   "kind": "unit",
+   "testCallSites": 14,
+   "lines": 194
+  },
+  {
+   "file": "packages/paradigm/src/core/providers/write-guard.test.ts",
+   "package": "paradigm",
+   "kind": "unit",
+   "testCallSites": 12,
+   "lines": 160
+  },
+  {
+   "file": "packages/paradigm/src/core/routing-backfill.test.ts",
+   "package": "paradigm",
+   "kind": "shell",
+   "testCallSites": 8,
+   "lines": 126
+  },
+  {
+   "file": "packages/paradigm/src/core/session-markers-gitignore.test.ts",
+   "package": "paradigm",
+   "kind": "shell",
+   "testCallSites": 6,
+   "lines": 153
+  },
+  {
+   "file": "packages/paradigm/src/core/task-bridge.test.ts",
+   "package": "paradigm",
+   "kind": "unit",
+   "testCallSites": 9,
+   "lines": 187
+  },
+  {
+   "file": "packages/paradigm/src/core/team-funnel.test.ts",
+   "package": "paradigm",
+   "kind": "unit",
+   "testCallSites": 11,
+   "lines": 219
+  },
+  {
+   "file": "packages/paradigm/src/core/university/no-copy-reappears.test.ts",
+   "package": "paradigm",
+   "kind": "unit",
+   "testCallSites": 1,
+   "lines": 48
+  },
+  {
+   "file": "packages/paradigm/src/core/university/storage.test.ts",
+   "package": "paradigm",
+   "kind": "unit",
+   "testCallSites": 22,
+   "lines": 356
+  },
+  {
+   "file": "packages/paradigm/src/core/warpline-block-parity.test.ts",
+   "package": "paradigm",
+   "kind": "unit",
+   "testCallSites": 5,
+   "lines": 126
+  },
+  {
+   "file": "packages/paradigm/src/core/warpline-detect.test.ts",
+   "package": "paradigm",
+   "kind": "unit",
+   "testCallSites": 11,
+   "lines": 94
+  },
+  {
+   "file": "packages/paradigm/src/platform-server/routes/ambient-scoped.test.ts",
+   "package": "paradigm",
+   "kind": "unit",
+   "testCallSites": 2,
+   "lines": 75
+  },
+  {
+   "file": "packages/paradigm/src/platform-server/routes/classroom-evidence.test.ts",
+   "package": "paradigm",
+   "kind": "unit",
+   "testCallSites": 4,
+   "lines": 89
+  },
+  {
+   "file": "packages/paradigm/tests/agent-command.test.ts",
+   "package": "paradigm",
+   "kind": "unit",
+   "testCallSites": 20,
+   "lines": 311
+  },
+  {
+   "file": "packages/paradigm/tests/audit-shipped.test.ts",
+   "package": "paradigm",
+   "kind": "unit",
+   "testCallSites": 20,
+   "lines": 181
+  },
+  {
+   "file": "packages/paradigm/tests/authority-triggers.test.ts",
+   "package": "paradigm",
+   "kind": "unit",
+   "testCallSites": 2,
+   "lines": 163
+  },
+  {
+   "file": "packages/paradigm/tests/check-gnomon-published.test.ts",
+   "package": "paradigm",
+   "kind": "shell",
+   "testCallSites": 4,
+   "lines": 60
+  },
+  {
+   "file": "packages/paradigm/tests/cli-deprecations.test.ts",
+   "package": "paradigm",
+   "kind": "shell",
+   "testCallSites": 6,
+   "lines": 107
+  },
+  {
+   "file": "packages/paradigm/tests/doctor-aspect-coverage.test.ts",
+   "package": "paradigm",
+   "kind": "unit",
+   "testCallSites": 5,
+   "lines": 141
+  },
+  {
+   "file": "packages/paradigm/tests/doctor-fresh-project.test.ts",
+   "package": "paradigm",
+   "kind": "shell",
+   "testCallSites": 14,
+   "lines": 284
+  },
+  {
+   "file": "packages/paradigm/tests/doctor-legacy-permissions.test.ts",
+   "package": "paradigm",
+   "kind": "unit",
+   "testCallSites": 1,
+   "lines": 29
+  },
+  {
+   "file": "packages/paradigm/tests/e2e/plugin-mcp-launch-e2e.mjs",
+   "package": "paradigm",
+   "kind": "shell",
+   "testCallSites": 0,
+   "lines": 162
+  },
+  {
+   "file": "packages/paradigm/tests/gnomon-bump.test.ts",
+   "package": "paradigm",
+   "kind": "unit",
+   "testCallSites": 11,
+   "lines": 124
+  },
+  {
+   "file": "packages/paradigm/tests/gnomon-trampoline.test.ts",
+   "package": "paradigm",
+   "kind": "shell",
+   "testCallSites": 11,
+   "lines": 428
+  },
+  {
+   "file": "packages/paradigm/tests/habits-command.test.ts",
+   "package": "paradigm",
+   "kind": "unit",
+   "testCallSites": 34,
+   "lines": 583
+  },
+  {
+   "file": "packages/paradigm/tests/hooks-advisory.test.ts",
+   "package": "paradigm",
+   "kind": "shell",
+   "testCallSites": 5,
+   "lines": 134
+  },
+  {
+   "file": "packages/paradigm/tests/hooks-delegation.test.ts",
+   "package": "paradigm",
+   "kind": "shell",
+   "testCallSites": 28,
+   "lines": 578
+  },
+  {
+   "file": "packages/paradigm/tests/hooks-help-pointer.test.ts",
+   "package": "paradigm",
+   "kind": "shell",
+   "testCallSites": 3,
+   "lines": 128
+  },
+  {
+   "file": "packages/paradigm/tests/hooks-missing-cli.test.ts",
+   "package": "paradigm",
+   "kind": "shell",
+   "testCallSites": 15,
+   "lines": 354
+  },
+  {
+   "file": "packages/paradigm/tests/hooks-monitor.test.ts",
+   "package": "paradigm",
+   "kind": "shell",
+   "testCallSites": 17,
+   "lines": 355
+  },
+  {
+   "file": "packages/paradigm/tests/hooks-severity.test.ts",
+   "package": "paradigm",
+   "kind": "shell",
+   "testCallSites": 71,
+   "lines": 1791
+  },
+  {
+   "file": "packages/paradigm/tests/hooks-stop-loop-guard.test.ts",
+   "package": "paradigm",
+   "kind": "shell",
+   "testCallSites": 13,
+   "lines": 261
+  },
+  {
+   "file": "packages/paradigm/tests/hooks-stop.test.ts",
+   "package": "paradigm",
+   "kind": "shell",
+   "testCallSites": 32,
+   "lines": 994
+  },
+  {
+   "file": "packages/paradigm/tests/hooks-timing.test.ts",
+   "package": "paradigm",
+   "kind": "shell",
+   "testCallSites": 6,
+   "lines": 228
+  },
+  {
+   "file": "packages/paradigm/tests/init-config-keys.test.ts",
+   "package": "paradigm",
+   "kind": "unit",
+   "testCallSites": 1,
+   "lines": 39
+  },
+  {
+   "file": "packages/paradigm/tests/learn-path.test.ts",
+   "package": "paradigm",
+   "kind": "shell",
+   "testCallSites": 4,
+   "lines": 117
+  },
+  {
+   "file": "packages/paradigm/tests/learning-guard.test.ts",
+   "package": "paradigm",
+   "kind": "shell",
+   "testCallSites": 14,
+   "lines": 221
+  },
+  {
+   "file": "packages/paradigm/tests/lint-command.test.ts",
+   "package": "paradigm",
+   "kind": "unit",
+   "testCallSites": 21,
+   "lines": 309
+  },
+  {
+   "file": "packages/paradigm/tests/migrate-learning-scopes.test.ts",
+   "package": "paradigm",
+   "kind": "unit",
+   "testCallSites": 4,
+   "lines": 142
+  },
+  {
+   "file": "packages/paradigm/tests/near-match.test.ts",
+   "package": "paradigm",
+   "kind": "unit",
+   "testCallSites": 18,
+   "lines": 130
+  },
+  {
+   "file": "packages/paradigm/tests/override.test.ts",
+   "package": "paradigm",
+   "kind": "unit",
+   "testCallSites": 9,
+   "lines": 243
+  },
+  {
+   "file": "packages/paradigm/tests/platform-academy-router.test.ts",
+   "package": "paradigm",
+   "kind": "unit",
+   "testCallSites": 13,
+   "lines": 292
+  },
+  {
+   "file": "packages/paradigm/tests/platform-brain-router.test.ts",
+   "package": "paradigm",
+   "kind": "unit",
+   "testCallSites": 18,
+   "lines": 319
+  },
+  {
+   "file": "packages/paradigm/tests/platform-git-routes.test.ts",
+   "package": "paradigm",
+   "kind": "shell",
+   "testCallSites": 5,
+   "lines": 212
+  },
+  {
+   "file": "packages/paradigm/tests/platform-local-guard.test.ts",
+   "package": "paradigm",
+   "kind": "unit",
+   "testCallSites": 8,
+   "lines": 126
+  },
+  {
+   "file": "packages/paradigm/tests/platform-memory-router.test.ts",
+   "package": "paradigm",
+   "kind": "unit",
+   "testCallSites": 4,
+   "lines": 97
+  },
+  {
+   "file": "packages/paradigm/tests/platform-memory-write-router.test.ts",
+   "package": "paradigm",
+   "kind": "unit",
+   "testCallSites": 13,
+   "lines": 227
+  },
+  {
+   "file": "packages/paradigm/tests/platform-warpline-missing.test.ts",
+   "package": "paradigm",
+   "kind": "shell",
+   "testCallSites": 4,
+   "lines": 116
+  },
+  {
+   "file": "packages/paradigm/tests/platform-warpline-router.test.ts",
+   "package": "paradigm",
+   "kind": "unit",
+   "testCallSites": 3,
+   "lines": 159
+  },
+  {
+   "file": "packages/paradigm/tests/plugin-mcp-launch.test.ts",
+   "package": "paradigm",
+   "kind": "shell",
+   "testCallSites": 25,
+   "lines": 484
+  },
+  {
+   "file": "packages/paradigm/tests/plugin-version.test.ts",
+   "package": "paradigm",
+   "kind": "unit",
+   "testCallSites": 1,
+   "lines": 22
+  },
+  {
+   "file": "packages/paradigm/tests/portal-compliance.test.ts",
+   "package": "paradigm",
+   "kind": "shell",
+   "testCallSites": 23,
+   "lines": 553
+  },
+  {
+   "file": "packages/paradigm/tests/purpose-coverage-command.test.ts",
+   "package": "paradigm",
+   "kind": "unit",
+   "testCallSites": 4,
+   "lines": 83
+  },
+  {
+   "file": "packages/paradigm/tests/purpose-one-parse-rule.test.ts",
+   "package": "paradigm",
+   "kind": "unit",
+   "testCallSites": 6,
+   "lines": 124
+  },
+  {
+   "file": "packages/paradigm/tests/purpose-validate-path.test.ts",
+   "package": "paradigm",
+   "kind": "shell",
+   "testCallSites": 6,
+   "lines": 147
+  },
+  {
+   "file": "packages/paradigm/tests/readme-sync.test.ts",
+   "package": "paradigm",
+   "kind": "unit",
+   "testCallSites": 3,
+   "lines": 29
+  },
+  {
+   "file": "packages/paradigm/tests/release-preflight.test.ts",
+   "package": "paradigm",
+   "kind": "unit",
+   "testCallSites": 14,
+   "lines": 173
+  },
+  {
+   "file": "packages/paradigm/tests/runtime-deps.test.ts",
+   "package": "paradigm",
+   "kind": "unit",
+   "testCallSites": 3,
+   "lines": 61
+  },
+  {
+   "file": "packages/paradigm/tests/sentinel-assets-no-maps.test.ts",
+   "package": "paradigm",
+   "kind": "shell",
+   "testCallSites": 7,
+   "lines": 123
+  },
+  {
+   "file": "packages/paradigm/tests/shift-fresh-doctor.test.ts",
+   "package": "paradigm",
+   "kind": "shell",
+   "testCallSites": 6,
+   "lines": 110
+  },
+  {
+   "file": "packages/paradigm/tests/symphony-command.test.ts",
+   "package": "paradigm",
+   "kind": "unit",
+   "testCallSites": 20,
+   "lines": 362
+  },
+  {
+   "file": "packages/paradigm/tests/teach-home.test.ts",
+   "package": "paradigm",
+   "kind": "unit",
+   "testCallSites": 2,
+   "lines": 65
+  },
+  {
+   "file": "packages/paradigm/tests/team-command.test.ts",
+   "package": "paradigm",
+   "kind": "unit",
+   "testCallSites": 22,
+   "lines": 346
+  },
+  {
+   "file": "packages/paradigm/tests/triage-command.test.ts",
+   "package": "paradigm",
+   "kind": "shell",
+   "testCallSites": 23,
+   "lines": 363
+  },
+  {
+   "file": "packages/paradigm/tests/tutorial-commands.test.ts",
+   "package": "paradigm",
+   "kind": "unit",
+   "testCallSites": 11,
+   "lines": 173
+  },
+  {
+   "file": "packages/paradigm/tests/tutorial-curriculum.test.ts",
+   "package": "paradigm",
+   "kind": "unit",
+   "testCallSites": 2,
+   "lines": 58
+  }
+ ],
+ "stats": {
+  "population": {
+   "files": 265,
+   "testCallSitesByGrep": 2996
+  },
+  "sample": {
+   "files": 60,
+   "cases": 666,
+   "readInFull": 42,
+   "skimmed": 18
+  },
+  "classByFile": {
+   "a": 45,
+   "b": 9,
+   "c": 5,
+   "d": 1
+  },
+  "classByFileRange": {
+   "a": [
+    64,
+    83
+   ],
+   "b": [
+    9,
+    25
+   ],
+   "c": [
+    4,
+    17
+   ],
+   "d": [
+    1,
+    8
+   ]
+  },
+  "classByFileIfAnyComponentTestCounts": {
+   "a": 57,
+   "b": 3,
+   "c": 0,
+   "d": 0
+  },
+  "classByCase": {
+   "a": 507,
+   "b": 47,
+   "c": 57,
+   "d": 55
+  },
+  "tiedToAnObligation": {
+   "files": 54,
+   "filesRange": [
+    81,
+    94
+   ],
+   "cases": 554,
+   "casesTotal": 666
+  },
+  "expectedFromByCaseWeighted": {
+   "restatedCode": 208,
+   "statedRule": 356,
+   "realCase": 98,
+   "cannotTell": 4
+  },
+  "expectedFromFileMajority": {
+   "restatedCode": 12,
+   "statedRule": 30,
+   "realCase": 13,
+   "cannotTell": 1,
+   "mixed": 4
+  },
+  "observes": {
+   "return": 35,
+   "output-or-exit": 27,
+   "record-or-file": 32,
+   "user-visible": 16,
+   "access-both": 4,
+   "side-effect-or-history": 7
+  },
+  "returnValueOnlyFiles": 18,
+  "wayIn": {
+   "none": 34,
+   "mcp-handler": 6,
+   "mcp-registered": 2,
+   "cli-fn": 8,
+   "http": 3,
+   "process": 4,
+   "hook": 3
+  },
+  "flags": {
+   "refusal-no-gate": 11,
+   "pins-behaviour-9.0-removes": 1,
+   "static-count-15-runs-49": 1,
+   "snapshot": 1,
+   "gate-both": 4,
+   "source-lint-cases": 1,
+   "written-before-fix": 1,
+   "mock-restates-dependency": 1,
+   "vacuous-if-files-removed": 1,
+   "cannot-fail-cases": 1,
+   "duplicate-file": 1,
+   "two-cases-skipped-on-a-named-bug": 1,
+   "tests-a-copy": 1,
+   "pins-temporary-state-L244": 1,
+   "stub-cli": 3,
+   "two-cases-skip-when-unbuilt": 1
+  },
+  "byStratum": {
+   "paradigm-mcp unit": {
+    "files": 24,
+    "a": 17,
+    "b": 5,
+    "c": 2,
+    "d": 0,
+    "cases": 314,
+    "prune": 31
+   },
+   "paradigm unit": {
+    "files": 24,
+    "a": 16,
+    "b": 4,
+    "c": 3,
+    "d": 1,
+    "cases": 252,
+    "prune": 22
+   },
+   "paradigm shell": {
+    "files": 10,
+    "a": 10,
+    "b": 0,
+    "c": 0,
+    "d": 0,
+    "cases": 88,
+    "prune": 2
+   },
+   "paradigm-mcp shell": {
+    "files": 2,
+    "a": 2,
+    "b": 0,
+    "c": 0,
+    "d": 0,
+    "cases": 12,
+    "prune": 0
+   }
+  },
+  "pruneWithinTotal": 55,
+  "filesWithAnyPruneWithin": 22
+ },
+ "records": [
+  {
+   "n": 1,
+   "file": "packages/paradigm-mcp/src/sync/registry.test.ts",
+   "stratum": "paradigm-mcp unit",
+   "indexInStratum": 2,
+   "lines": 85,
+   "read": "full",
+   "symbols": [
+    "#sync-provider"
+   ],
+   "class": "b",
+   "classIfAnyComponentTestCounts": "a",
+   "verdict": "TAGGABLE AFTER: a situation on the sync push (\"a task claimed by an agent is never assigned to a person\"); the registry half is an in-memory map with a stub provider",
+   "expectedFrom": {
+    "restatedCode": 45,
+    "statedRule": 55,
+    "realCase": 0,
+    "cannotTell": 0,
+    "note": "\"Loid's outbound rule\" named in the header, no id"
+   },
+   "observes": [
+    "return"
+   ],
+   "wayIn": "none",
+   "cases": 9,
+   "grepCallSites": 9,
+   "pruneWithin": 1,
+   "pruneNote": "L81 repeats what toEqual at L67 and L72 already proves",
+   "defectItWouldCatch": "an archetype claimant written into the assignee field",
+   "evidence": "\"archetype → unassigned + paradigm:agent/<ref> label\" L67",
+   "flags": []
+  },
+  {
+   "n": 2,
+   "file": "packages/paradigm-mcp/src/tools/auto-recovery-off.test.ts",
+   "stratum": "paradigm-mcp unit",
+   "indexInStratum": 6,
+   "lines": 118,
+   "read": "full",
+   "symbols": [
+    "#SessionTracker",
+    "$handoff-roundtrip"
+   ],
+   "class": "a",
+   "classIfAnyComponentTestCounts": "a",
+   "verdict": "TAGGABLE NOW: #SessionTracker round-trip (checkpoint and handoff saved, then recovered or withheld) and a step of $handoff-roundtrip, through the session tool handler",
+   "expectedFrom": {
+    "restatedCode": 0,
+    "statedRule": 100,
+    "realCase": 0,
+    "cannotTell": 0,
+    "note": "G-TNT-21 contract; Aegis 824 H3a"
+   },
+   "observes": [
+    "output-or-exit",
+    "record-or-file"
+   ],
+   "wayIn": "mcp-handler",
+   "cases": 6,
+   "grepCallSites": 6,
+   "pruneWithin": 1,
+   "pruneNote": "L103 repeats L86 through the same handler",
+   "defectItWouldCatch": "text from a reset session returned by recover",
+   "evidence": "\"G-TNT-21: with 0, the first call gets no preamble\" L80",
+   "flags": [
+    "refusal-no-gate"
+   ]
+  },
+  {
+   "n": 3,
+   "file": "packages/paradigm-mcp/src/tools/classify-task-local.test.ts",
+   "stratum": "paradigm-mcp unit",
+   "indexInStratum": 11,
+   "lines": 105,
+   "read": "full",
+   "symbols": [
+    "$agent-orchestration-flow"
+   ],
+   "class": "b",
+   "classIfAnyComponentTestCounts": "a",
+   "verdict": "TAGGABLE AFTER: a situation on $agent-orchestration-flow (\"an audit task whose text says broken goes to analysts, not a fixer roster\"); pure function today",
+   "expectedFrom": {
+    "restatedCode": 35,
+    "statedRule": 0,
+    "realCase": 65,
+    "cannotTell": 0,
+    "note": "T-002, \"the exact misroute that happened in the field\""
+   },
+   "observes": [
+    "return"
+   ],
+   "wayIn": "none",
+   "cases": 11,
+   "grepCallSites": 11,
+   "pruneWithin": 2,
+   "pruneNote": "L40 is inside L90; L90 asserts types and ranges only",
+   "defectItWouldCatch": "an audit task routed to builder and security",
+   "evidence": "\"classifies an audit-with-bug-language task as analyst work\" L26",
+   "flags": []
+  },
+  {
+   "n": 4,
+   "file": "packages/paradigm-mcp/src/tools/legacy-deprecation.test.ts",
+   "stratum": "paradigm-mcp unit",
+   "indexInStratum": 15,
+   "lines": 118,
+   "read": "full",
+   "symbols": [
+    "#legacy-deprecation-notice",
+    "#legacy-tool-rewrite"
+   ],
+   "class": "a",
+   "classIfAnyComponentTestCounts": "a",
+   "verdict": "TAGGABLE NOW: way in exercised (old and new tool names through the registered call handler) and #legacy-tool-rewrite round-trip (rewrite is idempotent)",
+   "expectedFrom": {
+    "restatedCode": 0,
+    "statedRule": 100,
+    "realCase": 0,
+    "cannotTell": 0,
+    "note": "8.3.0 release contract in the header"
+   },
+   "observes": [
+    "output-or-exit"
+   ],
+   "wayIn": "mcp-registered",
+   "cases": 7,
+   "grepCallSites": 7,
+   "pruneWithin": 0,
+   "pruneNote": "",
+   "defectItWouldCatch": "the notice repeated on every call, or the old name no longer running",
+   "evidence": "\"runs the call and adds the notice once per name\" L47",
+   "flags": [
+    "pins-behaviour-9.0-removes"
+   ]
+  },
+  {
+   "n": 5,
+   "file": "packages/paradigm-mcp/src/tools/orchestration-native-subagent.test.ts",
+   "stratum": "paradigm-mcp unit",
+   "indexInStratum": 20,
+   "lines": 232,
+   "read": "full",
+   "symbols": [
+    "#receipt-ingest",
+    "#agent-definitions"
+   ],
+   "class": "a",
+   "classIfAnyComponentTestCounts": "a",
+   "verdict": "TAGGABLE NOW: #agent-definitions round-trip (the five shipped agent files are read, their tool lists checked against the tools list, their printed form parsed by the receipt parser)",
+   "expectedFrom": {
+    "restatedCode": 30,
+    "statedRule": 50,
+    "realCase": 20,
+    "cannotTell": 0,
+    "note": "9.0 phase 1 (L10); two cases cite the measurement (L168, L211)"
+   },
+   "observes": [
+    "record-or-file",
+    "user-visible",
+    "return"
+   ],
+   "wayIn": "none",
+   "cases": 15,
+   "grepCallSites": 15,
+   "pruneWithin": 2,
+   "pruneNote": "L63 and L73 repeat the loops at L46 and L55",
+   "defectItWouldCatch": "an agent definition naming a tool its tool list does not hold",
+   "evidence": "\"can call every Paradigm tool its own text names\" L139",
+   "flags": [
+    "static-count-15-runs-49"
+   ]
+  },
+  {
+   "n": 6,
+   "file": "packages/paradigm-mcp/src/tools/ripple-slice.test.ts",
+   "stratum": "paradigm-mcp unit",
+   "indexInStratum": 24,
+   "lines": 568,
+   "read": "skim",
+   "symbols": [
+    "#ripple-tool",
+    "#ledger-slice"
+   ],
+   "class": "a",
+   "classIfAnyComponentTestCounts": "a",
+   "verdict": "TAGGABLE NOW: way in exercised (paradigm_ripple through its handler) and #ledger-slice round-trip (.purpose and source files on disk in, slice out)",
+   "expectedFrom": {
+    "restatedCode": 35,
+    "statedRule": 65,
+    "realCase": 0,
+    "cannotTell": 0,
+    "note": "the 8.5 ledger rule: say unknown, never \"safe\"; caps and thresholds are restated"
+   },
+   "observes": [
+    "output-or-exit",
+    "record-or-file"
+   ],
+   "wayIn": "mcp-handler",
+   "cases": 18,
+   "grepCallSites": 18,
+   "pruneWithin": 0,
+   "pruneNote": "",
+   "defectItWouldCatch": "impact reported low or \"safe\" when no edge is known",
+   "evidence": "\"says unknown with a reason when no edge is recorded or derived\" L101",
+   "flags": []
+  },
+  {
+   "n": 7,
+   "file": "packages/paradigm-mcp/src/tools/tools-list-fixture.test.ts",
+   "stratum": "paradigm-mcp unit",
+   "indexInStratum": 29,
+   "lines": 68,
+   "read": "full",
+   "symbols": [
+    "#tool-surface"
+   ],
+   "class": "c",
+   "classIfAnyComponentTestCounts": "a",
+   "verdict": "KEEPS: the golden tools list that another test and a second repository read; without it a tool could be dropped or a network tool listed in staged mode unnoticed",
+   "expectedFrom": {
+    "restatedCode": 100,
+    "statedRule": 0,
+    "realCase": 0,
+    "cannotTell": 0,
+    "note": "a fixture regenerated from the code it checks"
+   },
+   "observes": [
+    "output-or-exit"
+   ],
+   "wayIn": "mcp-registered",
+   "cases": 1,
+   "grepCallSites": 1,
+   "pruneWithin": 0,
+   "pruneNote": "",
+   "defectItWouldCatch": "a tool removed or exposed by accident (it also fails on every intended change)",
+   "evidence": "\"matches the live worst-case tools/list exactly\" L57",
+   "flags": [
+    "snapshot"
+   ]
+  },
+  {
+   "n": 8,
+   "file": "packages/paradigm-mcp/src/utils/aspect-graph-section-anchors.test.ts",
+   "stratum": "paradigm-mcp unit",
+   "indexInStratum": 33,
+   "lines": 108,
+   "read": "full",
+   "symbols": [
+    "#aspect-graph"
+   ],
+   "class": "a",
+   "classIfAnyComponentTestCounts": "a",
+   "verdict": "TAGGABLE NOW: #aspect-graph round-trip (anchors materialised into the database, rows read back, drift re-resolved)",
+   "expectedFrom": {
+    "restatedCode": 0,
+    "statedRule": 100,
+    "realCase": 0,
+    "cannotTell": 0,
+    "note": "D9, 7.12.0"
+   },
+   "observes": [
+    "record-or-file",
+    "return"
+   ],
+   "wayIn": "none",
+   "cases": 5,
+   "grepCallSites": 5,
+   "pruneWithin": 0,
+   "pruneNote": "",
+   "defectItWouldCatch": "a heading that only moved reported as drift",
+   "evidence": "\"heading that moved is clean at its new range\" L57",
+   "flags": []
+  },
+  {
+   "n": 9,
+   "file": "packages/paradigm-mcp/src/utils/brain/brain-hardening.test.ts",
+   "stratum": "paradigm-mcp unit",
+   "indexInStratum": 38,
+   "lines": 371,
+   "read": "full",
+   "symbols": [
+    "^brain-default-deny",
+    "#brain-config",
+    "#brain-detect"
+   ],
+   "class": "a",
+   "classIfAnyComponentTestCounts": "a",
+   "verdict": "TAGGABLE NOW: ^brain-default-deny refused and allowed (agent access paused on tamper L215, restored after review L241) plus brain component round-trips",
+   "expectedFrom": {
+    "restatedCode": 5,
+    "statedRule": 85,
+    "realCase": 10,
+    "cannotTell": 0,
+    "note": "Aegis 7.14.0 findings; IBAN cases are the standard published examples"
+   },
+   "observes": [
+    "record-or-file",
+    "access-both",
+    "side-effect-or-history",
+    "return"
+   ],
+   "wayIn": "none",
+   "cases": 23,
+   "grepCallSites": 23,
+   "pruneWithin": 0,
+   "pruneNote": "",
+   "defectItWouldCatch": "a detector going quadratic on a 2MB line; a differently-cased path passing the hard block",
+   "evidence": "\"an out-of-band edit pauses agent access (fail closed)\" L206",
+   "flags": [
+    "gate-both"
+   ]
+  },
+  {
+   "n": 10,
+   "file": "packages/paradigm-mcp/src/utils/brain/brain-security.test.ts",
+   "stratum": "paradigm-mcp unit",
+   "indexInStratum": 42,
+   "lines": 235,
+   "read": "full",
+   "symbols": [
+    "^brain-default-deny",
+    "#brain-config"
+   ],
+   "class": "a",
+   "classIfAnyComponentTestCounts": "a",
+   "verdict": "TAGGABLE NOW: ^brain-default-deny allowed and refused (default private, share opens, zones win L147)",
+   "expectedFrom": {
+    "restatedCode": 10,
+    "statedRule": 90,
+    "realCase": 0,
+    "cannotTell": 0,
+    "note": "the default-deny design; a red-team fixture tree"
+   },
+   "observes": [
+    "record-or-file",
+    "access-both",
+    "return"
+   ],
+   "wayIn": "none",
+   "cases": 19,
+   "grepCallSites": 19,
+   "pruneWithin": 1,
+   "pruneNote": "L129 repeats literals asserted in brain-hardening L85-99",
+   "defectItWouldCatch": "secret text written into the stored index",
+   "evidence": "\"secret-bearing files are quarantined with only path + size kept\" L106",
+   "flags": [
+    "gate-both",
+    "source-lint-cases"
+   ]
+  },
+  {
+   "n": 11,
+   "file": "packages/paradigm-mcp/src/utils/decay.test.ts",
+   "stratum": "paradigm-mcp unit",
+   "indexInStratum": 47,
+   "lines": 560,
+   "read": "skim",
+   "symbols": [
+    "#classroom-decay"
+   ],
+   "class": "a",
+   "classIfAnyComponentTestCounts": "a",
+   "verdict": "TAGGABLE NOW: #classroom-decay round-trip (certification rows written, decay pass run, rows read back)",
+   "expectedFrom": {
+    "restatedCode": 10,
+    "statedRule": 90,
+    "realCase": 0,
+    "cannotTell": 0,
+    "note": "TD-2026-06-19-007, TD-2026-07-01-401, T-2026-11-03-001, \"SPEC §1 GUARD\""
+   },
+   "observes": [
+    "record-or-file",
+    "output-or-exit",
+    "side-effect-or-history"
+   ],
+   "wayIn": "mcp-handler",
+   "cases": 26,
+   "grepCallSites": 26,
+   "pruneWithin": 0,
+   "pruneNote": "",
+   "defectItWouldCatch": "time alone marking a certification survived",
+   "evidence": "\"SPEC §1 GUARD: ... freezing activity and advancing the clock adds nothing\" L279",
+   "flags": []
+  },
+  {
+   "n": 12,
+   "file": "packages/paradigm-mcp/src/utils/integrity-checker.test.ts",
+   "stratum": "paradigm-mcp unit",
+   "indexInStratum": 51,
+   "lines": 120,
+   "read": "full",
+   "symbols": [
+    "#IntegrityChecker"
+   ],
+   "class": "a",
+   "classIfAnyComponentTestCounts": "a",
+   "verdict": "TAGGABLE NOW: #IntegrityChecker round-trip (.purpose and portal files on disk in, report out)",
+   "expectedFrom": {
+    "restatedCode": 0,
+    "statedRule": 0,
+    "realCase": 100,
+    "cannotTell": 0,
+    "note": "T-2026-10-13-001, \"Written FIRST (pre-fix)\""
+   },
+   "observes": [
+    "return"
+   ],
+   "wayIn": "none",
+   "cases": 4,
+   "grepCallSites": 4,
+   "pruneWithin": 0,
+   "pruneNote": "",
+   "defectItWouldCatch": "a reference to a gate declared nowhere going unreported",
+   "evidence": "\"reports an undeclared referenced gate (^ghost) as a broken reference\" L61",
+   "flags": [
+    "written-before-fix"
+   ]
+  },
+  {
+   "n": 13,
+   "file": "packages/paradigm-mcp/src/utils/lore-legacy.test.ts",
+   "stratum": "paradigm-mcp unit",
+   "indexInStratum": 56,
+   "lines": 80,
+   "read": "full",
+   "symbols": [
+    "#lore-legacy"
+   ],
+   "class": "a",
+   "classIfAnyComponentTestCounts": "a",
+   "verdict": "TAGGABLE NOW: #lore-legacy round-trip (migration yields exactly what the read showed; the tree is unchanged by reads)",
+   "expectedFrom": {
+    "restatedCode": 0,
+    "statedRule": 100,
+    "realCase": 0,
+    "cannotTell": 0,
+    "note": "the contract \"reads never migrate\" in the describe title and the .purpose"
+   },
+   "observes": [
+    "record-or-file",
+    "return"
+   ],
+   "wayIn": "none",
+   "cases": 4,
+   "grepCallSites": 4,
+   "pruneWithin": 0,
+   "pruneNote": "",
+   "defectItWouldCatch": "a read moving files; an id with \"..\" building a path",
+   "evidence": "\"migration yields exactly what the read showed\" L53",
+   "flags": [
+    "refusal-no-gate"
+   ]
+  },
+  {
+   "n": 14,
+   "file": "packages/paradigm-mcp/src/utils/personas-sentinel-validation.test.ts",
+   "stratum": "paradigm-mcp unit",
+   "indexInStratum": 60,
+   "lines": 66,
+   "read": "full",
+   "symbols": [
+    "#persona-sentinel-validation"
+   ],
+   "class": "b",
+   "classIfAnyComponentTestCounts": "a",
+   "verdict": "TAGGABLE AFTER: a situation against the real store (\"an older failure followed by a newer pass reads as pass\"); today the store is a mock whose ordering the test writes itself",
+   "expectedFrom": {
+    "restatedCode": 0,
+    "statedRule": 0,
+    "realCase": 100,
+    "cannotTell": 0,
+    "note": "an ordering fault, no id"
+   },
+   "observes": [
+    "return"
+   ],
+   "wayIn": "none",
+   "cases": 2,
+   "grepCallSites": 2,
+   "pruneWithin": 0,
+   "pruneNote": "",
+   "defectItWouldCatch": "an older failure outliving a newer pass (it would not notice the real store changing its order)",
+   "evidence": "\"an older fail followed by a newer pass reads as pass\" L46",
+   "flags": [
+    "mock-restates-dependency"
+   ]
+  },
+  {
+   "n": 15,
+   "file": "packages/paradigm-mcp/src/utils/protocol-is-skill.test.ts",
+   "stratum": "paradigm-mcp unit",
+   "indexInStratum": 65,
+   "lines": 49,
+   "read": "full",
+   "symbols": [
+    "#protocol-loader"
+   ],
+   "class": "a",
+   "classIfAnyComponentTestCounts": "a",
+   "verdict": "TAGGABLE NOW: #protocol-loader round-trip in part (this repository's real protocol files in, lint findings out)",
+   "expectedFrom": {
+    "restatedCode": 0,
+    "statedRule": 50,
+    "realCase": 50,
+    "cannotTell": 0,
+    "note": "D4, 7.12.0; the 7.12.0 audit of 8 real protocols"
+   },
+   "observes": [
+    "return"
+   ],
+   "wayIn": "none",
+   "cases": 4,
+   "grepCallSites": 4,
+   "pruneWithin": 0,
+   "pruneNote": "",
+   "defectItWouldCatch": "the lint firing on protocols that name paths through target",
+   "evidence": "\"is silent on real protocols that name paths only via target/template_from\" L33",
+   "flags": [
+    "vacuous-if-files-removed"
+   ]
+  },
+  {
+   "n": 16,
+   "file": "packages/paradigm-mcp/src/utils/relay.test.ts",
+   "stratum": "paradigm-mcp unit",
+   "indexInStratum": 69,
+   "lines": 215,
+   "read": "skim",
+   "symbols": [
+    "#relay",
+    "$relay-flag"
+   ],
+   "class": "a",
+   "classIfAnyComponentTestCounts": "a",
+   "verdict": "TAGGABLE NOW: #relay round-trip (what ingest wrote is what the summary and the cache file read) and steps of $relay-flag",
+   "expectedFrom": {
+    "restatedCode": 0,
+    "statedRule": 75,
+    "realCase": 25,
+    "cannotTell": 0,
+    "note": "9.0 spec section G; two cases replay real replies from the measurement"
+   },
+   "observes": [
+    "record-or-file",
+    "return"
+   ],
+   "wayIn": "none",
+   "cases": 16,
+   "grepCallSites": 16,
+   "pruneWithin": 0,
+   "pruneNote": "",
+   "defectItWouldCatch": "a flag's free text reaching the relay line",
+   "evidence": "\"the four relay runs of the measurement (real replies) are one key with count 4\" L107",
+   "flags": []
+  },
+  {
+   "n": 17,
+   "file": "packages/paradigm-mcp/src/utils/scoped-learning.test.ts",
+   "stratum": "paradigm-mcp unit",
+   "indexInStratum": 74,
+   "lines": 406,
+   "read": "full",
+   "symbols": [
+    "#learning-stores",
+    "#repo-id"
+   ],
+   "class": "a",
+   "classIfAnyComponentTestCounts": "a",
+   "verdict": "TAGGABLE NOW: #learning-stores round-trip (rows appended, read back with their home) and #repo-id against the vectors in the pinned seam.json",
+   "expectedFrom": {
+    "restatedCode": 15,
+    "statedRule": 80,
+    "realCase": 5,
+    "cannotTell": 0,
+    "note": "TD-2026-10-28-820, findings F1-F7; the seam contract file of another package"
+   },
+   "observes": [
+    "record-or-file",
+    "output-or-exit",
+    "return"
+   ],
+   "wayIn": "mcp-handler",
+   "cases": 23,
+   "grepCallSites": 23,
+   "pruneWithin": 1,
+   "pruneNote": "L380 is covered by the contract vectors at L385",
+   "defectItWouldCatch": "user-home learning data written into the repository",
+   "evidence": "\"rejects a user write into the repo\" L120",
+   "flags": [
+    "refusal-no-gate"
+   ]
+  },
+  {
+   "n": 18,
+   "file": "packages/paradigm-mcp/src/utils/skill-pack-scope.test.ts",
+   "stratum": "paradigm-mcp unit",
+   "indexInStratum": 78,
+   "lines": 299,
+   "read": "skim",
+   "symbols": [
+    "#skill-loader",
+    "#skill-projector"
+   ],
+   "class": "a",
+   "classIfAnyComponentTestCounts": "a",
+   "verdict": "TAGGABLE NOW: #skill-loader round-trip (a pack skill imported, then resolved at project scope with its provenance)",
+   "expectedFrom": {
+    "restatedCode": 0,
+    "statedRule": 100,
+    "realCase": 0,
+    "cannotTell": 0,
+    "note": "v7.11 pack scope rule and its fix pass"
+   },
+   "observes": [
+    "record-or-file",
+    "return"
+   ],
+   "wayIn": "none",
+   "cases": 20,
+   "grepCallSites": 20,
+   "pruneWithin": 0,
+   "pruneNote": "",
+   "defectItWouldCatch": "a pack skill projected into the user's skills as trusted",
+   "evidence": "\"projectSkill refuses a pack skill even with allowProvisional\" L195",
+   "flags": [
+    "refusal-no-gate"
+   ]
+  },
+  {
+   "n": 19,
+   "file": "packages/paradigm-mcp/src/utils/task-loader.test.ts",
+   "stratum": "paradigm-mcp unit",
+   "indexInStratum": 83,
+   "lines": 523,
+   "read": "skim",
+   "symbols": [
+    "#task-loader"
+   ],
+   "class": "a",
+   "classIfAnyComponentTestCounts": "a",
+   "verdict": "TAGGABLE NOW: #task-loader round-trip (create, in-progress, done, read back with index counts)",
+   "expectedFrom": {
+    "restatedCode": 65,
+    "statedRule": 30,
+    "realCase": 5,
+    "cannotTell": 0,
+    "note": "mostly the loader's own tables; T-2026-06-13-004 for one guard"
+   },
+   "observes": [
+    "record-or-file",
+    "return"
+   ],
+   "wayIn": "none",
+   "cases": 42,
+   "grepCallSites": 42,
+   "pruneWithin": 4,
+   "pruneNote": "L347 and L357 restate the transition table; L143 and L156 are trivial",
+   "defectItWouldCatch": "a new id colliding with an old one after a gap in the sequence",
+   "evidence": "\"rolls over past gaps (max+1, not count+1)\" L97",
+   "flags": []
+  },
+  {
+   "n": 20,
+   "file": "packages/paradigm-mcp/src/utils/tool-registry.test.ts",
+   "stratum": "paradigm-mcp unit",
+   "indexInStratum": 87,
+   "lines": 422,
+   "read": "skim",
+   "symbols": [
+    "#tool-aliases"
+   ],
+   "class": "c",
+   "classIfAnyComponentTestCounts": "a",
+   "verdict": "KEEPS: the registry's activation and dispatch rules (an inactive module's tool runs but is never listed)",
+   "expectedFrom": {
+    "restatedCode": 95,
+    "statedRule": 5,
+    "realCase": 0,
+    "cannotTell": 0,
+    "note": "the registry's own behaviour with stub modules"
+   },
+   "observes": [
+    "return"
+   ],
+   "wayIn": "none",
+   "cases": 35,
+   "grepCallSites": 35,
+   "pruneWithin": 16,
+   "pruneNote": "14 detector cases L325-419 restate an existence check and their true side is covered by the tools-list fixture; L356 and L371 take their expected answer from the machine or from the same expression and cannot fail; L51 and L170 are trivial",
+   "defectItWouldCatch": "an inactive module's tool appearing in the list",
+   "evidence": "\"dispatches inactive modules as hidden tools (7.13 aliases), never listing them\" L286",
+   "flags": [
+    "cannot-fail-cases"
+   ]
+  },
+  {
+   "n": 21,
+   "file": "packages/paradigm-mcp/src/utils/work-log-loader.test.ts",
+   "stratum": "paradigm-mcp unit",
+   "indexInStratum": 92,
+   "lines": 64,
+   "read": "full",
+   "symbols": [
+    "#work-log-loader"
+   ],
+   "class": "a",
+   "classIfAnyComponentTestCounts": "a",
+   "verdict": "TAGGABLE NOW: #work-log-loader round-trip (entry recorded, loaded by id past two decoys)",
+   "expectedFrom": {
+    "restatedCode": 0,
+    "statedRule": 0,
+    "realCase": 100,
+    "cannotTell": 0,
+    "note": "a regression; the old pattern is pinned at L21, no id"
+   },
+   "observes": [
+    "record-or-file",
+    "return"
+   ],
+   "wayIn": "none",
+   "cases": 5,
+   "grepCallSites": 5,
+   "pruneWithin": 0,
+   "pruneNote": "",
+   "defectItWouldCatch": "lookup for an agent id with a hyphen returning the wrong entry",
+   "evidence": "\"reads the entry from its own date folder, not from the scan of every folder\" L38",
+   "flags": []
+  },
+  {
+   "n": 22,
+   "file": "packages/paradigm-mcp/tests/flow-check-merge.test.ts",
+   "stratum": "paradigm-mcp unit",
+   "indexInStratum": 96,
+   "lines": 140,
+   "read": "full",
+   "symbols": [],
+   "class": "b",
+   "classIfAnyComponentTestCounts": "b",
+   "verdict": "TAGGABLE AFTER: a component for tools/flows.ts (no symbol found); the way in mcp:paradigm_flow_check is then derivable",
+   "expectedFrom": {
+    "restatedCode": 0,
+    "statedRule": 0,
+    "realCase": 100,
+    "cannotTell": 0,
+    "note": "v6.6.2 Bug 1"
+   },
+   "observes": [
+    "output-or-exit"
+   ],
+   "wayIn": "mcp-handler",
+   "cases": 5,
+   "grepCallSites": 5,
+   "pruneWithin": 0,
+   "pruneNote": "",
+   "defectItWouldCatch": "a flow written in .purpose reported \"not found\" by flow check",
+   "evidence": "\"validates a .purpose-defined flow from flow-index.json when no flows.yaml exists (Bug 1)\" L58",
+   "flags": []
+  },
+  {
+   "n": 23,
+   "file": "packages/paradigm-mcp/tests/purpose-writer-flows.test.ts",
+   "stratum": "paradigm-mcp unit",
+   "indexInStratum": 101,
+   "lines": 75,
+   "read": "full",
+   "symbols": [],
+   "class": "b",
+   "classIfAnyComponentTestCounts": "b",
+   "verdict": "TAGGABLE AFTER: a component for purpose-writer.ts (no symbol found) and a situation (\"an array-form flow with no name\"); pure function today",
+   "expectedFrom": {
+    "restatedCode": 40,
+    "statedRule": 0,
+    "realCase": 60,
+    "cannotTell": 0,
+    "note": "v6.6.2 Bug 3"
+   },
+   "observes": [
+    "return"
+   ],
+   "wayIn": "none",
+   "cases": 7,
+   "grepCallSites": 7,
+   "pruneWithin": 2,
+   "pruneNote": "L14 and L67 assert the identity cases",
+   "defectItWouldCatch": "a key named \"undefined\" written into a flows block",
+   "evidence": "\"skips array entries with no name instead of writing an undefined key (Bug 3)\" L28",
+   "flags": []
+  },
+  {
+   "n": 24,
+   "file": "packages/paradigm-mcp/tests/university-tools-v711.test.ts",
+   "stratum": "paradigm-mcp unit",
+   "indexInStratum": 105,
+   "lines": 108,
+   "read": "full",
+   "symbols": [
+    "#UniversityTools"
+   ],
+   "class": "a",
+   "classIfAnyComponentTestCounts": "a",
+   "verdict": "TAGGABLE NOW: way in exercised (the two university tools through their handler) and round-trip (a pack on disk, its note body returned)",
+   "expectedFrom": {
+    "restatedCode": 0,
+    "statedRule": 100,
+    "realCase": 0,
+    "cannotTell": 0,
+    "note": "v7.11 surface rule in the header"
+   },
+   "observes": [
+    "output-or-exit"
+   ],
+   "wayIn": "mcp-handler",
+   "cases": 7,
+   "grepCallSites": 7,
+   "pruneWithin": 1,
+   "pruneNote": "L55 repeats what the tools-list fixture pins",
+   "defectItWouldCatch": "an absolute path in pack_list output",
+   "evidence": "\"pack_list surfaces pack skills with trust external\" L80",
+   "flags": []
+  },
+  {
+   "n": 25,
+   "file": "packages/paradigm/platform-ui/src/sections/sentinel/incidentCopy.test.ts",
+   "stratum": "paradigm unit",
+   "indexInStratum": 2,
+   "lines": 47,
+   "read": "full",
+   "symbols": [],
+   "class": "b",
+   "classIfAnyComponentTestCounts": "b",
+   "verdict": "TAGGABLE AFTER: a component for incidentCopy.ts (none found) and a rendered situation (\"a status filter hides every incident\")",
+   "expectedFrom": {
+    "restatedCode": 60,
+    "statedRule": 40,
+    "realCase": 0,
+    "cannotTell": 0,
+    "note": "exact strings; the titles state a rule with no id"
+   },
+   "observes": [
+    "return"
+   ],
+   "wayIn": "none",
+   "cases": 5,
+   "grepCallSites": 5,
+   "pruneWithin": 0,
+   "pruneNote": "",
+   "defectItWouldCatch": "\"1 incidents\"; a resolve action offered on a closed incident",
+   "evidence": "\"says a filter is hiding incidents instead of claiming none were recorded\" L25",
+   "flags": []
+  },
+  {
+   "n": 26,
+   "file": "packages/paradigm/src/__tests__/integration-tool-cache.test.ts",
+   "stratum": "paradigm unit",
+   "indexInStratum": 6,
+   "lines": 73,
+   "read": "full",
+   "symbols": [
+    "#ToolCache"
+   ],
+   "class": "d",
+   "classIfAnyComponentTestCounts": "a",
+   "verdict": "PRUNE CANDIDATE: duplicates packages/paradigm-mcp/src/utils/tool-cache.test.ts from the other package; L68 restates the constructor argument",
+   "expectedFrom": {
+    "restatedCode": 100,
+    "statedRule": 0,
+    "realCase": 0,
+    "cannotTell": 0,
+    "note": "the cache's own behaviour"
+   },
+   "observes": [
+    "return"
+   ],
+   "wayIn": "none",
+   "cases": 6,
+   "grepCallSites": 6,
+   "pruneWithin": 5,
+   "pruneNote": "only L24 (expiry after the TTL) has no obvious twin in the other file",
+   "defectItWouldCatch": "for L24 only: an entry that never expires",
+   "evidence": "\"caches and returns computed values\" L12",
+   "flags": [
+    "duplicate-file"
+   ]
+  },
+  {
+   "n": 27,
+   "file": "packages/paradigm/src/commands/classroom-rule.test.ts",
+   "stratum": "paradigm unit",
+   "indexInStratum": 11,
+   "lines": 52,
+   "read": "full",
+   "symbols": [
+    "#classroom-rule-command",
+    "#human-ruling"
+   ],
+   "class": "a",
+   "classIfAnyComponentTestCounts": "a",
+   "verdict": "TAGGABLE NOW: #human-ruling round-trip (the ruling is recorded, the gated promotion then accepts it; without it the promotion refuses)",
+   "expectedFrom": {
+    "restatedCode": 0,
+    "statedRule": 100,
+    "realCase": 0,
+    "cannotTell": 0,
+    "note": "9.0 slice 1.7 and the trap in the .purpose (no tool may certify its own promotion)"
+   },
+   "observes": [
+    "record-or-file",
+    "user-visible",
+    "output-or-exit"
+   ],
+   "wayIn": "cli-fn",
+   "cases": 2,
+   "grepCallSites": 2,
+   "pruneWithin": 0,
+   "pruneNote": "",
+   "defectItWouldCatch": "a ruling recorded with no terminal, or after a typed no",
+   "evidence": "\"with no terminal it records nothing ... and the promotion still refuses\" L32",
+   "flags": [
+    "refusal-no-gate"
+   ]
+  },
+  {
+   "n": 28,
+   "file": "packages/paradigm/src/commands/doctor/explain.test.ts",
+   "stratum": "paradigm unit",
+   "indexInStratum": 15,
+   "lines": 52,
+   "read": "full",
+   "symbols": [
+    "#doctor-explain"
+   ],
+   "class": "b",
+   "classIfAnyComponentTestCounts": "a",
+   "verdict": "TAGGABLE AFTER: a situation through cli:doctor --explain (\"12 detail lines are all shown\"); pure formatting today",
+   "expectedFrom": {
+    "restatedCode": 60,
+    "statedRule": 40,
+    "realCase": 0,
+    "cannotTell": 0,
+    "note": "output fragments; ordering rule stated in a title"
+   },
+   "observes": [
+    "return"
+   ],
+   "wayIn": "none",
+   "cases": 4,
+   "grepCallSites": 4,
+   "pruneWithin": 0,
+   "pruneNote": "",
+   "defectItWouldCatch": "findings listed in the wrong order of severity; details cut to five",
+   "evidence": "\"prints what the check looks at, every detail line and the fix\" L32",
+   "flags": []
+  },
+  {
+   "n": 29,
+   "file": "packages/paradigm/src/commands/internal/active-remediations.test.ts",
+   "stratum": "paradigm unit",
+   "indexInStratum": 20,
+   "lines": 185,
+   "read": "full",
+   "symbols": [
+    "#active-remediations"
+   ],
+   "class": "a",
+   "classIfAnyComponentTestCounts": "a",
+   "verdict": "TAGGABLE NOW: #active-remediations round-trip in its read half (remediation files on disk in, active records out)",
+   "expectedFrom": {
+    "restatedCode": 0,
+    "statedRule": 100,
+    "realCase": 0,
+    "cannotTell": 0,
+    "note": "v6.1 spec §2 and §12 #3"
+   },
+   "observes": [
+    "return"
+   ],
+   "wayIn": "none",
+   "cases": 7,
+   "grepCallSites": 7,
+   "pruneWithin": 0,
+   "pruneNote": "",
+   "defectItWouldCatch": "an archived remediation read as active",
+   "evidence": "\"does NOT read the .archived/ subdirectory\" L160",
+   "flags": [
+    "two-cases-skipped-on-a-named-bug"
+   ]
+  },
+  {
+   "n": 30,
+   "file": "packages/paradigm/src/commands/migrate/legacy-tool-names.test.ts",
+   "stratum": "paradigm unit",
+   "indexInStratum": 24,
+   "lines": 127,
+   "read": "full",
+   "symbols": [
+    "#legacy-tool-names-migration"
+   ],
+   "class": "a",
+   "classIfAnyComponentTestCounts": "a",
+   "verdict": "TAGGABLE NOW: #legacy-tool-names-migration round-trip (files rewritten, originals in the backup, second run a no-op)",
+   "expectedFrom": {
+    "restatedCode": 0,
+    "statedRule": 100,
+    "realCase": 0,
+    "cannotTell": 0,
+    "note": "8.3.0: settings permissions are never rewritten because a family entry widens the grant"
+   },
+   "observes": [
+    "record-or-file",
+    "return"
+   ],
+   "wayIn": "none",
+   "cases": 5,
+   "grepCallSites": 5,
+   "pruneWithin": 0,
+   "pruneNote": "",
+   "defectItWouldCatch": "a permission entry rewritten to a wider one; the managed region touched",
+   "evidence": "\"rewrites the fixture, keeps YAML valid, leaves the managed region and other files alone\" L58",
+   "flags": [
+    "refusal-no-gate"
+   ]
+  },
+  {
+   "n": 31,
+   "file": "packages/paradigm/src/commands/scan/navigator.test.ts",
+   "stratum": "paradigm unit",
+   "indexInStratum": 28,
+   "lines": 37,
+   "read": "full",
+   "symbols": [
+    "#navigator-generator"
+   ],
+   "class": "b",
+   "classIfAnyComponentTestCounts": "a",
+   "verdict": "TAGGABLE AFTER: a situation (\"a gate declared in a portal file maps to that folder\"); pure function, and whether #navigator-generator names this file I did not confirm",
+   "expectedFrom": {
+    "restatedCode": 65,
+    "statedRule": 0,
+    "realCase": 35,
+    "cannotTell": 0,
+    "note": "mapping restated; L28 reads as a regression with no id"
+   },
+   "observes": [
+    "return"
+   ],
+   "wayIn": "none",
+   "cases": 3,
+   "grepCallSites": 3,
+   "pruneWithin": 0,
+   "pruneNote": "",
+   "defectItWouldCatch": "a gate mapped to its parent folder",
+   "evidence": "\"maps a directory filePath (portal gates) to that directory, not its parent\" L28",
+   "flags": []
+  },
+  {
+   "n": 32,
+   "file": "packages/paradigm/src/commands/sync-targets.test.ts",
+   "stratum": "paradigm unit",
+   "indexInStratum": 33,
+   "lines": 69,
+   "read": "full",
+   "symbols": [
+    "$ide-sync-flow"
+   ],
+   "class": "a",
+   "classIfAnyComponentTestCounts": "a",
+   "verdict": "TAGGABLE NOW: steps of $ide-sync-flow (bare sync writes or refreshes the instruction files on disk)",
+   "expectedFrom": {
+    "restatedCode": 0,
+    "statedRule": 0,
+    "realCase": 100,
+    "cannotTell": 0,
+    "note": "T-2026-12-13-002 item 4"
+   },
+   "observes": [
+    "record-or-file",
+    "user-visible",
+    "output-or-exit"
+   ],
+   "wayIn": "cli-fn",
+   "cases": 3,
+   "grepCallSites": 3,
+   "pruneWithin": 0,
+   "pruneNote": "",
+   "defectItWouldCatch": "a fresh project given one editor's file and no others",
+   "evidence": "\"writes every target shift writes in a project with none of them\" L44",
+   "flags": []
+  },
+  {
+   "n": 33,
+   "file": "packages/paradigm/src/core/agent-matcher.test.ts",
+   "stratum": "paradigm unit",
+   "indexInStratum": 37,
+   "lines": 130,
+   "read": "full",
+   "symbols": [
+    "#agent-matcher",
+    "$agent-orchestration-flow"
+   ],
+   "class": "b",
+   "classIfAnyComponentTestCounts": "a",
+   "verdict": "TAGGABLE AFTER: a situation on $agent-orchestration-flow (\"a product-strategy task reaches an agent outside the core five\"); the header says the orchestrator seam is untested",
+   "expectedFrom": {
+    "restatedCode": 15,
+    "statedRule": 0,
+    "realCase": 85,
+    "cannotTell": 0,
+    "note": "T-003; rosters invented in the test"
+   },
+   "observes": [
+    "return"
+   ],
+   "wayIn": "none",
+   "cases": 7,
+   "grepCallSites": 7,
+   "pruneWithin": 1,
+   "pruneNote": "L88 is a weaker repeat of L63-80; the assertion at L127 cannot fail",
+   "defectItWouldCatch": "agents outside the core five never suggested",
+   "evidence": "\"surfaces product/North for a product-strategy task\" L63",
+   "flags": []
+  },
+  {
+   "n": 34,
+   "file": "packages/paradigm/src/core/enforcement/loader.test.ts",
+   "stratum": "paradigm unit",
+   "indexInStratum": 42,
+   "lines": 67,
+   "read": "full",
+   "symbols": [
+    "#enforcement-resolve"
+   ],
+   "class": "a",
+   "classIfAnyComponentTestCounts": "a",
+   "verdict": "TAGGABLE NOW: #enforcement-resolve round-trip (config.yaml on disk in, the values the Stop hook reads out)",
+   "expectedFrom": {
+    "restatedCode": 50,
+    "statedRule": 50,
+    "realCase": 0,
+    "cannotTell": 0,
+    "note": "three cases take their expected value from the code's own functions (L32, L40, L65)"
+   },
+   "observes": [
+    "return"
+   ],
+   "wayIn": "none",
+   "cases": 6,
+   "grepCallSites": 6,
+   "pruneWithin": 0,
+   "pruneNote": "",
+   "defectItWouldCatch": "a threshold of 0 read as unset",
+   "evidence": "\"keeps a threshold of 0 (every change orchestrates) rather than defaulting\" L48",
+   "flags": []
+  },
+  {
+   "n": 35,
+   "file": "packages/paradigm/src/core/ide-adapters/claude-cache-aligner.test.ts",
+   "stratum": "paradigm unit",
+   "indexInStratum": 46,
+   "lines": 69,
+   "read": "full",
+   "symbols": [
+    "#cache-aligner"
+   ],
+   "class": "c",
+   "classIfAnyComponentTestCounts": "a",
+   "verdict": "KEEPS: the head of the generated CLAUDE.md stays byte-identical when only version, counts, date or arc change",
+   "expectedFrom": {
+    "restatedCode": 0,
+    "statedRule": 100,
+    "realCase": 0,
+    "cannotTell": 0,
+    "note": "the cache-aligner rule; T-2026-11-06-002"
+   },
+   "observes": [
+    "return"
+   ],
+   "wayIn": "none",
+   "cases": 5,
+   "grepCallSites": 5,
+   "pruneWithin": 1,
+   "pruneNote": "L64 checks two headings exist",
+   "defectItWouldCatch": "a version string moved into the cached head",
+   "evidence": "\"keeps the head byte-identical when only version/counts/date/arc change\" L29",
+   "flags": []
+  },
+  {
+   "n": 36,
+   "file": "packages/paradigm/src/core/ide-adapters/mcp-env.test.ts",
+   "stratum": "paradigm unit",
+   "indexInStratum": 51,
+   "lines": 94,
+   "read": "full",
+   "symbols": [
+    "#mcp-config-portability"
+   ],
+   "class": "c",
+   "classIfAnyComponentTestCounts": "a",
+   "verdict": "KEEPS: the PATH form per platform and per client (append or static, POSIX or Windows, which clients get none)",
+   "expectedFrom": {
+    "restatedCode": 70,
+    "statedRule": 30,
+    "realCase": 0,
+    "cannotTell": 0,
+    "note": "forms restated; \"no absolute cwd\" stated as the reason at L45"
+   },
+   "observes": [
+    "return"
+   ],
+   "wayIn": "none",
+   "cases": 10,
+   "grepCallSites": 10,
+   "pruneWithin": 0,
+   "pruneNote": "",
+   "defectItWouldCatch": "the inherited PATH replaced instead of appended; an absolute path committed in .mcp.json",
+   "evidence": "\"Claude Code adapter emits append/expansion PATH\" L36",
+   "flags": []
+  },
+  {
+   "n": 37,
+   "file": "packages/paradigm/src/core/lore/filter.test.ts",
+   "stratum": "paradigm unit",
+   "indexInStratum": 55,
+   "lines": 210,
+   "read": "full",
+   "symbols": [
+    "#lore-filter"
+   ],
+   "class": "c",
+   "classIfAnyComponentTestCounts": "a",
+   "verdict": "KEEPS (borderline prune): filter precedence and bounds, one option per case over three in-memory entries",
+   "expectedFrom": {
+    "restatedCode": 95,
+    "statedRule": 5,
+    "realCase": 0,
+    "cannotTell": 0,
+    "note": "the filter's own branches"
+   },
+   "observes": [
+    "return"
+   ],
+   "wayIn": "none",
+   "cases": 23,
+   "grepCallSites": 23,
+   "pruneWithin": 1,
+   "pruneNote": "L57 is inside L152",
+   "defectItWouldCatch": "tags matched with AND instead of OR; a date bound off by one side",
+   "evidence": "\"hasAgent takes precedence over authorType\" L88",
+   "flags": []
+  },
+  {
+   "n": 38,
+   "file": "packages/paradigm/src/core/memory/sync.test.ts",
+   "stratum": "paradigm unit",
+   "indexInStratum": 60,
+   "lines": 388,
+   "read": "skim",
+   "symbols": [
+    "#memory-steward-sync"
+   ],
+   "class": "a",
+   "classIfAnyComponentTestCounts": "a",
+   "verdict": "TAGGABLE NOW: #memory-steward-sync round-trip (the file rewritten, the backup equal to the earlier content, nothing left half-written)",
+   "expectedFrom": {
+    "restatedCode": 0,
+    "statedRule": 85,
+    "realCase": 15,
+    "cannotTell": 0,
+    "note": "Memory Steward B2: never delete, never demote a section the user wrote"
+   },
+   "observes": [
+    "record-or-file",
+    "user-visible",
+    "return"
+   ],
+   "wayIn": "none",
+   "cases": 14,
+   "grepCallSites": 14,
+   "pruneWithin": 0,
+   "pruneNote": "",
+   "defectItWouldCatch": "a section the user wrote moved to the archive; a partial write after an error",
+   "evidence": "\"NEVER demotes a level-2 (##) section\" L241",
+   "flags": []
+  },
+  {
+   "n": 39,
+   "file": "packages/paradigm/src/core/providers/claude-command-consent.test.ts",
+   "stratum": "paradigm unit",
+   "indexInStratum": 64,
+   "lines": 291,
+   "read": "skim",
+   "symbols": [
+    "^command-execution-consent",
+    "#command-consent"
+   ],
+   "class": "a",
+   "classIfAnyComponentTestCounts": "a",
+   "verdict": "TAGGABLE NOW: ^command-execution-consent allowed (L77, L127) and refused (L58, L97, L147), with the log line",
+   "expectedFrom": {
+    "restatedCode": 0,
+    "statedRule": 100,
+    "realCase": 0,
+    "cannotTell": 0,
+    "note": "the gate declared in portal.yaml"
+   },
+   "observes": [
+    "access-both",
+    "side-effect-or-history",
+    "record-or-file",
+    "output-or-exit"
+   ],
+   "wayIn": "none",
+   "cases": 19,
+   "grepCallSites": 19,
+   "pruneWithin": 0,
+   "pruneNote": "",
+   "defectItWouldCatch": "a command run with nobody at a terminal to consent",
+   "evidence": "\"unset + not a TTY: run_command is not offered, and a call is refused without asking\" L58",
+   "flags": [
+    "gate-both"
+   ]
+  },
+  {
+   "n": 40,
+   "file": "packages/paradigm/src/core/providers/write-guard.test.ts",
+   "stratum": "paradigm unit",
+   "indexInStratum": 69,
+   "lines": 160,
+   "read": "skim",
+   "symbols": [
+    "#write-guard"
+   ],
+   "class": "a",
+   "classIfAnyComponentTestCounts": "a",
+   "verdict": "TAGGABLE NOW: #write-guard exercised on real files and links, allowed and refused; it behaves as a gate and has no gate symbol",
+   "expectedFrom": {
+    "restatedCode": 0,
+    "statedRule": 100,
+    "realCase": 0,
+    "cannotTell": 0,
+    "note": "the write deny-list stated in the header"
+   },
+   "observes": [
+    "record-or-file",
+    "return"
+   ],
+   "wayIn": "none",
+   "cases": 12,
+   "grepCallSites": 12,
+   "pruneWithin": 0,
+   "pruneNote": "",
+   "defectItWouldCatch": "a write reaching .git/hooks through a symlinked folder",
+   "evidence": "\"refuses a target that is a symlink, a hard link, or reached through a symlinked folder\" L72",
+   "flags": [
+    "refusal-no-gate"
+   ]
+  },
+  {
+   "n": 41,
+   "file": "packages/paradigm/src/core/university/storage.test.ts",
+   "stratum": "paradigm unit",
+   "indexInStratum": 73,
+   "lines": 356,
+   "read": "full",
+   "symbols": [
+    "#UniversityStorage"
+   ],
+   "class": "a",
+   "classIfAnyComponentTestCounts": "a",
+   "verdict": "TAGGABLE NOW: #UniversityStorage round-trip (a note saved and read from disk; a pack folder indexed and searched)",
+   "expectedFrom": {
+    "restatedCode": 40,
+    "statedRule": 45,
+    "realCase": 15,
+    "cannotTell": 0,
+    "note": "spec \"SURFACE 2\"; C4 and D2 regressions; four cases test the option parser library on a tree built inside the test"
+   },
+   "observes": [
+    "record-or-file",
+    "return"
+   ],
+   "wayIn": "none",
+   "cases": 22,
+   "grepCallSites": 22,
+   "pruneWithin": 4,
+   "pruneNote": "L332-355 would pass if the real CLI lost the setting they describe",
+   "defectItWouldCatch": "an empty content/ folder hiding a populated src/content/",
+   "evidence": "\"skips an EMPTY content/ and resolves a populated src/content/ (C4 regression)\" L112",
+   "flags": [
+    "tests-a-copy"
+   ]
+  },
+  {
+   "n": 42,
+   "file": "packages/paradigm/tests/agent-command.test.ts",
+   "stratum": "paradigm unit",
+   "indexInStratum": 78,
+   "lines": 311,
+   "read": "skim",
+   "symbols": [
+    "#command-coverage-tests"
+   ],
+   "class": "a",
+   "classIfAnyComponentTestCounts": "a",
+   "verdict": "TAGGABLE NOW: the agent commands round-trip (.agent and roster files written, then listed and shown)",
+   "expectedFrom": {
+    "restatedCode": 75,
+    "statedRule": 20,
+    "realCase": 5,
+    "cannotTell": 0,
+    "note": "printed fragments and defaults; one named regression at L242"
+   },
+   "observes": [
+    "output-or-exit",
+    "record-or-file",
+    "user-visible"
+   ],
+   "wayIn": "cli-fn",
+   "cases": 20,
+   "grepCallSites": 20,
+   "pruneWithin": 3,
+   "pruneNote": "L109, L147 and L306 assert one message string each",
+   "defectItWouldCatch": "an auto-created agent saved to the home instead of the project",
+   "evidence": "\"agent-sync-autocreate-scope: auto-created agent is saved in the project it was created for\" L242",
+   "flags": []
+  },
+  {
+   "n": 43,
+   "file": "packages/paradigm/tests/doctor-legacy-permissions.test.ts",
+   "stratum": "paradigm unit",
+   "indexInStratum": 82,
+   "lines": 29,
+   "read": "full",
+   "symbols": [
+    "#legacy-tool-names-migration"
+   ],
+   "class": "a",
+   "classIfAnyComponentTestCounts": "a",
+   "verdict": "TAGGABLE NOW: way in exercised (doctor prints each legacy permission entry with what the wider entry would also allow)",
+   "expectedFrom": {
+    "restatedCode": 0,
+    "statedRule": 100,
+    "realCase": 0,
+    "cannotTell": 0,
+    "note": "8.3.0"
+   },
+   "observes": [
+    "output-or-exit",
+    "user-visible",
+    "record-or-file"
+   ],
+   "wayIn": "cli-fn",
+   "cases": 1,
+   "grepCallSites": 1,
+   "pruneWithin": 0,
+   "pruneNote": "",
+   "defectItWouldCatch": "the settings file changed by doctor; the widening note missing",
+   "evidence": "\"reports each entry with the widening note\" L16",
+   "flags": []
+  },
+  {
+   "n": 44,
+   "file": "packages/paradigm/tests/lint-command.test.ts",
+   "stratum": "paradigm unit",
+   "indexInStratum": 86,
+   "lines": 309,
+   "read": "skim",
+   "symbols": [
+    "#lint-command"
+   ],
+   "class": "a",
+   "classIfAnyComponentTestCounts": "a",
+   "verdict": "TAGGABLE NOW: #lint-command round-trip (a broken .purpose in, the report and exit status out; --fix writes a file that then parses)",
+   "expectedFrom": {
+    "restatedCode": 60,
+    "statedRule": 25,
+    "realCase": 15,
+    "cannotTell": 0,
+    "note": "message fragments; T-2026-12-14-001 for three cases"
+   },
+   "observes": [
+    "output-or-exit",
+    "record-or-file",
+    "user-visible"
+   ],
+   "wayIn": "cli-fn",
+   "cases": 21,
+   "grepCallSites": 21,
+   "pruneWithin": 1,
+   "pruneNote": "L123 asserts silence",
+   "defectItWouldCatch": "lint accepting a file that strict YAML rejects",
+   "evidence": "\"T-2026-12-14-001: lint reports a .purpose file that strict YAML rejects\" L285",
+   "flags": []
+  },
+  {
+   "n": 45,
+   "file": "packages/paradigm/tests/platform-brain-router.test.ts",
+   "stratum": "paradigm unit",
+   "indexInStratum": 91,
+   "lines": 319,
+   "read": "full",
+   "symbols": [
+    "^brain-owner-write",
+    "^local-only",
+    "#BrainRouter"
+   ],
+   "class": "a",
+   "classIfAnyComponentTestCounts": "a",
+   "verdict": "TAGGABLE NOW: ^brain-owner-write refused (L232) and allowed (L272); ^local-only refused and allowed (L142-153); the HTTP way in",
+   "expectedFrom": {
+    "restatedCode": 10,
+    "statedRule": 90,
+    "realCase": 0,
+    "cannotTell": 0,
+    "note": "the five \"Pins\" in the header; a leak-probe corpus built apart from the router"
+   },
+   "observes": [
+    "output-or-exit",
+    "access-both",
+    "record-or-file",
+    "side-effect-or-history",
+    "user-visible"
+   ],
+   "wayIn": "http",
+   "cases": 18,
+   "grepCallSites": 18,
+   "pruneWithin": 1,
+   "pruneNote": "L224 asserts three arrays exist",
+   "defectItWouldCatch": "a gated file name returned by /find",
+   "evidence": "\"leak probe: /find and /health never expose a gated sentinel or gated path\" L305",
+   "flags": [
+    "gate-both"
+   ]
+  },
+  {
+   "n": 46,
+   "file": "packages/paradigm/tests/platform-warpline-router.test.ts",
+   "stratum": "paradigm unit",
+   "indexInStratum": 95,
+   "lines": 159,
+   "read": "full",
+   "symbols": [
+    "#WarplineRouter"
+   ],
+   "class": "a",
+   "classIfAnyComponentTestCounts": "a",
+   "verdict": "TAGGABLE NOW: way in exercised (the fabric routes over HTTP, served in-process and through the daemon)",
+   "expectedFrom": {
+    "restatedCode": 0,
+    "statedRule": 100,
+    "realCase": 0,
+    "cannotTell": 0,
+    "note": "\"READ-ONLY LAW\" and byte identity, stated in the header"
+   },
+   "observes": [
+    "output-or-exit"
+   ],
+   "wayIn": "http",
+   "cases": 3,
+   "grepCallSites": 3,
+   "pruneWithin": 1,
+   "pruneNote": "L139 reads the router's internal list; L150 proves the same over HTTP",
+   "defectItWouldCatch": "the fabric lane accepting a write; the daemon answering with different bytes",
+   "evidence": "\"serves the fabric lane byte-identically in-process vs daemon-backed\" L93",
+   "flags": [
+    "refusal-no-gate"
+   ]
+  },
+  {
+   "n": 47,
+   "file": "packages/paradigm/tests/release-preflight.test.ts",
+   "stratum": "paradigm unit",
+   "indexInStratum": 100,
+   "lines": 173,
+   "read": "skim",
+   "symbols": [
+    "#release-publish"
+   ],
+   "class": "a",
+   "classIfAnyComponentTestCounts": "a",
+   "verdict": "TAGGABLE NOW: #release-publish exercised with an injected runner and registry (refuses, or runs publish once)",
+   "expectedFrom": {
+    "restatedCode": 30,
+    "statedRule": 55,
+    "realCase": 15,
+    "cannotTell": 0,
+    "note": "the release rule in the header; three cases pin exact text in package.json and workflow files"
+   },
+   "observes": [
+    "return",
+    "record-or-file"
+   ],
+   "wayIn": "none",
+   "cases": 14,
+   "grepCallSites": 14,
+   "pruneWithin": 0,
+   "pruneNote": "",
+   "defectItWouldCatch": "publish running when the pinned dependency is not on npm",
+   "evidence": "\"refuses, without running changeset publish, when the pinned version is not on npm\" L122",
+   "flags": []
+  },
+  {
+   "n": 48,
+   "file": "packages/paradigm/tests/team-command.test.ts",
+   "stratum": "paradigm unit",
+   "indexInStratum": 104,
+   "lines": 346,
+   "read": "skim",
+   "symbols": [
+    "#command-coverage-tests"
+   ],
+   "class": "a",
+   "classIfAnyComponentTestCounts": "a",
+   "verdict": "TAGGABLE NOW: the team commands round-trip (a handoff file written, then accepted and read back from state)",
+   "expectedFrom": {
+    "restatedCode": 85,
+    "statedRule": 15,
+    "realCase": 0,
+    "cannotTell": 0,
+    "note": "printed fragments and error strings"
+   },
+   "observes": [
+    "output-or-exit",
+    "record-or-file",
+    "user-visible"
+   ],
+   "wayIn": "cli-fn",
+   "cases": 22,
+   "grepCallSites": 22,
+   "pruneWithin": 4,
+   "pruneNote": "L56, L68, L97 and L308 assert one message each",
+   "defectItWouldCatch": "accept leaving the handoff pending",
+   "evidence": "\"accept marks the handoff accepted and makes the target the current agent\" L140",
+   "flags": []
+  },
+  {
+   "n": 49,
+   "file": "packages/paradigm/src/commands/compliance.test.ts",
+   "stratum": "paradigm shell",
+   "indexInStratum": 2,
+   "lines": 238,
+   "read": "full",
+   "symbols": [
+    "#compliance-check-timings",
+    "#habits-loader"
+   ],
+   "class": "a",
+   "classIfAnyComponentTestCounts": "a",
+   "verdict": "TAGGABLE NOW: #habits-loader round-trip through the compliance command (this repository's two block habits, a real git tree, the block decision and marker file)",
+   "expectedFrom": {
+    "restatedCode": 15,
+    "statedRule": 60,
+    "realCase": 25,
+    "cannotTell": 0,
+    "note": "9.0 slice 1.5 (inventory H20, H21); the repository's own habit files as input"
+   },
+   "observes": [
+    "output-or-exit",
+    "record-or-file",
+    "user-visible"
+   ],
+   "wayIn": "cli-fn",
+   "cases": 7,
+   "grepCallSites": 7,
+   "pruneWithin": 0,
+   "pruneNote": "",
+   "defectItWouldCatch": "a block habit that can never block",
+   "evidence": "\"sync-plugin-version: blocks when the CLI version line changed and plugin.json did not; not otherwise\" L170",
+   "flags": []
+  },
+  {
+   "n": 50,
+   "file": "packages/paradigm/src/commands/history/history-from-git.test.ts",
+   "stratum": "paradigm shell",
+   "indexInStratum": 6,
+   "lines": 415,
+   "read": "skim",
+   "symbols": [
+    "$history-derivation",
+    "#history-commands"
+   ],
+   "class": "a",
+   "classIfAnyComponentTestCounts": "a",
+   "verdict": "TAGGABLE NOW: steps of $history-derivation with real git and the installed hooks (commit, rebase, squash, amend, worktree, shallow clone)",
+   "expectedFrom": {
+    "restatedCode": 0,
+    "statedRule": 100,
+    "realCase": 0,
+    "cannotTell": 0,
+    "note": "\"Falsifiers F1-F8\" for T-2026-11-06-001"
+   },
+   "observes": [
+    "output-or-exit",
+    "record-or-file",
+    "side-effect-or-history"
+   ],
+   "wayIn": "process",
+   "cases": 8,
+   "grepCallSites": 8,
+   "pruneWithin": 0,
+   "pruneNote": "",
+   "defectItWouldCatch": "a commit leaving the tree dirty; a squash merge losing symbols",
+   "evidence": "\"F1: 10 commits on each of two branches and a pull --rebase leave the tree clean\" L120",
+   "flags": []
+  },
+  {
+   "n": 51,
+   "file": "packages/paradigm/src/commands/migrate/migrate.test.ts",
+   "stratum": "paradigm shell",
+   "indexInStratum": 10,
+   "lines": 583,
+   "read": "skim",
+   "symbols": [
+    "#migration-runner",
+    "$migrate-state"
+   ],
+   "class": "a",
+   "classIfAnyComponentTestCounts": "a",
+   "verdict": "TAGGABLE NOW: #migration-runner round-trip (dry run writes nothing, apply once, second run changes nothing) and $migrate-state",
+   "expectedFrom": {
+    "restatedCode": 15,
+    "statedRule": 85,
+    "realCase": 0,
+    "cannotTell": 0,
+    "note": "9.0 spec I2"
+   },
+   "observes": [
+    "record-or-file",
+    "output-or-exit",
+    "user-visible"
+   ],
+   "wayIn": "cli-fn",
+   "cases": 20,
+   "grepCallSites": 20,
+   "pruneWithin": 0,
+   "pruneNote": "",
+   "defectItWouldCatch": "a dry run that writes; a second run that makes a backup",
+   "evidence": "\"applies once, then a second run has nothing to do, changes no file and makes no backup\" L109",
+   "flags": [
+    "refusal-no-gate",
+    "pins-temporary-state-L244"
+   ]
+  },
+  {
+   "n": 52,
+   "file": "packages/paradigm/src/core/project-counts.test.ts",
+   "stratum": "paradigm shell",
+   "indexInStratum": 14,
+   "lines": 240,
+   "read": "skim",
+   "symbols": [
+    "#project-counts",
+    "#doctor-honest-counts"
+   ],
+   "class": "a",
+   "classIfAnyComponentTestCounts": "a",
+   "verdict": "TAGGABLE NOW: #project-counts round-trip (a git project on disk in, the counts status and doctor print out)",
+   "expectedFrom": {
+    "restatedCode": 30,
+    "statedRule": 70,
+    "realCase": 0,
+    "cannotTell": 0,
+    "note": "\"each number has one definition\" in the header"
+   },
+   "observes": [
+    "return"
+   ],
+   "wayIn": "none",
+   "cases": 10,
+   "grepCallSites": 10,
+   "pruneWithin": 1,
+   "pruneNote": "L207 restates two constant lists",
+   "defectItWouldCatch": "status and doctor disagreeing on how many .purpose files exist",
+   "evidence": "\"counts .purpose files from the shared list\" L140",
+   "flags": []
+  },
+  {
+   "n": 53,
+   "file": "packages/paradigm/tests/check-gnomon-published.test.ts",
+   "stratum": "paradigm shell",
+   "indexInStratum": 18,
+   "lines": 60,
+   "read": "full",
+   "symbols": [
+    "#check-gnomon-published"
+   ],
+   "class": "a",
+   "classIfAnyComponentTestCounts": "a",
+   "verdict": "TAGGABLE NOW: #check-gnomon-published run as a process against a stub npm (passes, refuses, fails closed)",
+   "expectedFrom": {
+    "restatedCode": 0,
+    "statedRule": 0,
+    "realCase": 100,
+    "cannotTell": 0,
+    "note": "the 8.0.2 publish (npm_config_json printed the version in quotes)"
+   },
+   "observes": [
+    "output-or-exit",
+    "user-visible"
+   ],
+   "wayIn": "process",
+   "cases": 4,
+   "grepCallSites": 4,
+   "pruneWithin": 0,
+   "pruneNote": "",
+   "defectItWouldCatch": "the guard refusing a version that is on npm",
+   "evidence": "\"passes inside npm publish --json (npm_config_json=true), the changesets case\" L46",
+   "flags": [
+    "refusal-no-gate"
+   ]
+  },
+  {
+   "n": 54,
+   "file": "packages/paradigm/tests/hooks-advisory.test.ts",
+   "stratum": "paradigm shell",
+   "indexInStratum": 23,
+   "lines": 134,
+   "read": "full",
+   "symbols": [
+    "#hook-advisory"
+   ],
+   "class": "a",
+   "classIfAnyComponentTestCounts": "a",
+   "verdict": "TAGGABLE NOW: way in exercised (the Stop hook script run in a shell) and its printed warning",
+   "expectedFrom": {
+    "restatedCode": 0,
+    "statedRule": 0,
+    "realCase": 100,
+    "cannotTell": 0,
+    "note": "a fault: a warn-level check printed nothing"
+   },
+   "observes": [
+    "output-or-exit",
+    "user-visible"
+   ],
+   "wayIn": "hook",
+   "cases": 5,
+   "grepCallSites": 5,
+   "pruneWithin": 1,
+   "pruneNote": "L101 reads the script's source text",
+   "defectItWouldCatch": "a check set to warn behaving as off",
+   "evidence": "\"claude-code-stop.sh passes (exit 0) and prints the Check 1 warning under Advisory:\" L113",
+   "flags": [
+    "stub-cli"
+   ]
+  },
+  {
+   "n": 55,
+   "file": "packages/paradigm/tests/hooks-monitor.test.ts",
+   "stratum": "paradigm shell",
+   "indexInStratum": 27,
+   "lines": 355,
+   "read": "skim",
+   "symbols": [
+    "#doctor-hook-health",
+    "#hook-health-warning",
+    "$migrate-state"
+   ],
+   "class": "a",
+   "classIfAnyComponentTestCounts": "a",
+   "verdict": "TAGGABLE NOW: ways in exercised (SessionStart and Stop hook scripts) with the line a person is shown and the stored ring",
+   "expectedFrom": {
+    "restatedCode": 0,
+    "statedRule": 40,
+    "realCase": 60,
+    "cannotTell": 0,
+    "note": "7.15.2: hooks killed by the host; \"M-A\" forged-record cases"
+   },
+   "observes": [
+    "output-or-exit",
+    "user-visible",
+    "record-or-file",
+    "side-effect-or-history"
+   ],
+   "wayIn": "hook",
+   "cases": 17,
+   "grepCallSites": 17,
+   "pruneWithin": 0,
+   "pruneNote": "",
+   "defectItWouldCatch": "a killed Stop hook never reported; forged text reaching the next session",
+   "evidence": "\"SIGTERM (a host timeout) is recorded as killed and surfaced once per session at SessionStart\" L91",
+   "flags": [
+    "stub-cli"
+   ]
+  },
+  {
+   "n": 56,
+   "file": "packages/paradigm/tests/hooks-timing.test.ts",
+   "stratum": "paradigm shell",
+   "indexInStratum": 31,
+   "lines": 228,
+   "read": "skim",
+   "symbols": [
+    "#stop-hook-timing"
+   ],
+   "class": "a",
+   "classIfAnyComponentTestCounts": "a",
+   "verdict": "TAGGABLE NOW: ways in exercised (each plugin hook script, timed to pipe close)",
+   "expectedFrom": {
+    "restatedCode": 0,
+    "statedRule": 0,
+    "realCase": 100,
+    "cannotTell": 0,
+    "note": "7.15.2: stalls up to the 30 s hook timeout"
+   },
+   "observes": [
+    "output-or-exit",
+    "user-visible"
+   ],
+   "wayIn": "hook",
+   "cases": 6,
+   "grepCallSites": 6,
+   "pruneWithin": 0,
+   "pruneNote": "",
+   "defectItWouldCatch": "a hook holding its pipe open until the host times it out",
+   "evidence": "\"Stop: blocks (missing anchors) and closes the pipe fast, ignoring nested worktrees\" L138",
+   "flags": [
+    "stub-cli"
+   ]
+  },
+  {
+   "n": 57,
+   "file": "packages/paradigm/tests/platform-warpline-missing.test.ts",
+   "stratum": "paradigm shell",
+   "indexInStratum": 35,
+   "lines": 116,
+   "read": "full",
+   "symbols": [
+    "#WarplineRouter"
+   ],
+   "class": "a",
+   "classIfAnyComponentTestCounts": "a",
+   "verdict": "TAGGABLE NOW: way in exercised (HTTP routes with the optional engine absent)",
+   "expectedFrom": {
+    "restatedCode": 0,
+    "statedRule": 60,
+    "realCase": 40,
+    "cannotTell": 0,
+    "note": "rule in the header; \"proved end to end on a packed tarball\""
+   },
+   "observes": [
+    "output-or-exit",
+    "user-visible"
+   ],
+   "wayIn": "http",
+   "cases": 4,
+   "grepCallSites": 4,
+   "pruneWithin": 0,
+   "pruneNote": "",
+   "defectItWouldCatch": "a missing optional package crashing the server or printing an absolute path",
+   "evidence": "\"answers every engine route 503 with what to install, never a path\" L62",
+   "flags": []
+  },
+  {
+   "n": 58,
+   "file": "packages/paradigm/tests/sentinel-assets-no-maps.test.ts",
+   "stratum": "paradigm shell",
+   "indexInStratum": 39,
+   "lines": 123,
+   "read": "full",
+   "symbols": [
+    "#sentinel-assets-copy"
+   ],
+   "class": "a",
+   "classIfAnyComponentTestCounts": "a",
+   "verdict": "TAGGABLE NOW: #sentinel-assets-copy round-trip (a tree copied, the copy listed with no source map)",
+   "expectedFrom": {
+    "restatedCode": 15,
+    "statedRule": 0,
+    "realCase": 85,
+    "cannotTell": 0,
+    "note": "performance audit 2026-11-24, finding 9"
+   },
+   "observes": [
+    "record-or-file",
+    "output-or-exit"
+   ],
+   "wayIn": "process",
+   "cases": 7,
+   "grepCallSites": 7,
+   "pruneWithin": 0,
+   "pruneNote": "",
+   "defectItWouldCatch": "a source map shipped in the published package",
+   "evidence": "\"copies every file except source maps, at any depth and in any case\" L37",
+   "flags": [
+    "two-cases-skip-when-unbuilt"
+   ]
+  },
+  {
+   "n": 59,
+   "file": "packages/paradigm-mcp/src/tools/recovery-banner.test.ts",
+   "stratum": "paradigm-mcp shell",
+   "indexInStratum": 2,
+   "lines": 136,
+   "read": "full",
+   "symbols": [
+    "#SessionTracker",
+    "$handoff-roundtrip"
+   ],
+   "class": "a",
+   "classIfAnyComponentTestCounts": "a",
+   "verdict": "TAGGABLE NOW: #SessionTracker round-trip (checkpoint saved on one branch, recovered on another with the note)",
+   "expectedFrom": {
+    "restatedCode": 0,
+    "statedRule": 0,
+    "realCase": 0,
+    "cannotTell": 100,
+    "note": "a \"Contract\" list in the header with no id"
+   },
+   "observes": [
+    "record-or-file",
+    "return"
+   ],
+   "wayIn": "none",
+   "cases": 4,
+   "grepCallSites": 4,
+   "pruneWithin": 0,
+   "pruneNote": "",
+   "defectItWouldCatch": "a checkpoint from another branch shown without saying so",
+   "evidence": "\"annotates when recovering on a DIFFERENT branch than the checkpoint\" L85",
+   "flags": []
+  },
+  {
+   "n": 60,
+   "file": "packages/paradigm-mcp/src/utils/safe-git.test.ts",
+   "stratum": "paradigm-mcp shell",
+   "indexInStratum": 6,
+   "lines": 151,
+   "read": "full",
+   "symbols": [
+    "#safe-git",
+    "#aspect-graph"
+   ],
+   "class": "a",
+   "classIfAnyComponentTestCounts": "a",
+   "verdict": "TAGGABLE NOW: #safe-git exercised with real git and a hostile file name (nothing runs, the diff still maps)",
+   "expectedFrom": {
+    "restatedCode": 0,
+    "statedRule": 100,
+    "realCase": 0,
+    "cannotTell": 0,
+    "note": "the rule in the header: repo content never reaches a shell"
+   },
+   "observes": [
+    "side-effect-or-history",
+    "return",
+    "output-or-exit"
+   ],
+   "wayIn": "process",
+   "cases": 8,
+   "grepCallSites": 8,
+   "pruneWithin": 0,
+   "pruneNote": "",
+   "defectItWouldCatch": "a file name containing $(...) executed",
+   "evidence": "\"runs no command and still maps the shifted lines through git diff\" L54",
+   "flags": [
+    "refusal-no-gate"
+   ]
+  }
+ ],
+ "blindCheck": {
+  "files": 15,
+  "agree": 14,
+  "disagree": [
+   {
+    "n": 1,
+    "file": "packages/paradigm-mcp/src/sync/registry.test.ts",
+    "first": "a",
+    "second": "b",
+    "kept": "b"
+   }
+  ],
+  "note": "One reader, one context: a self-consistency check, weaker than an independent reviewer. See blind-check.md."
+ },
+ "symbolGaps": {
+  "distinctComponentAndFlowSymbolsNamed": 66,
+  "gatesTouched": {
+   "count": 4,
+   "ids": [
+    "^brain-default-deny",
+    "^brain-owner-write",
+    "^local-only",
+    "^command-execution-consent"
+   ],
+   "missingAllowedOrRefused": 0
+  },
+  "portalGatesNotTouchedBySample": [
+   "^authenticated-session",
+   "^read-only",
+   "^write-capable",
+   "^gate-check"
+  ],
+  "signals": {
+   "symbolsDeclaringSignals": 2,
+   "signals": [
+    "!orchestration-started",
+    "!orchestration-completed",
+    "!oracle-record-appended"
+   ],
+   "observedInSampledTests": 0
+  },
+  "flows": {
+   "named": 6,
+   "withSituations": 1,
+   "walkedInOrderByASampledTest_reading": 2,
+   "partly_reading": 2,
+   "notAtAll_reading": 1,
+   "noStepsRecorded": 1
+  },
+  "refusalTestedWithNoGateSymbol_files": 11,
+  "aFilesRestingOnComponentRoundTripOnly": 26,
+  "aFilesWithGateFlowOrRealWayIn": 19
+ }
+}

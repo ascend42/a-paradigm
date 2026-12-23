@@ -25,3 +25,6 @@ id: nb-conductor-design-mn540o60
 appliedCount: 0
 created: '2026-03-24T21:11:24.504Z'
 updated: '2026-03-24T21:11:24.504Z'
+trigger:
+  - file: packages/paradigm/platform-ui/src/sections/team/store/teamStore.ts
+trigger_derived: true

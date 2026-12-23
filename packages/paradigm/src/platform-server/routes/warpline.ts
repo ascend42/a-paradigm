@@ -54,10 +54,11 @@
 import { Router, type Request, type Response } from 'express';
 import * as path from 'node:path';
 import * as fs from 'node:fs';
-import { simpleGit, type SimpleGit } from 'simple-git';
+import { safeSimpleGit, type SimpleGit } from '../safe-simple-git.js';
 
 import type { PlatformWsContext } from '../ws/index.js';
 import { log } from '../../../../paradigm-mcp/src/utils/mcp-logger.js';
+import { safeMkdirAt } from '../../../../paradigm-mcp/src/utils/safe-write.js';
 
 // ── Concurrency control ──────────────────────────────────────────────────────
 //
@@ -124,7 +125,8 @@ export interface WarplineRouterOptions {
 
 export function createWarplineRouter(projectDir: string, ws?: PlatformWsContext, options: WarplineRouterOptions = {}): Router {
   const router = Router();
-  const git: SimpleGit = simpleGit(projectDir);
+  // read-only calls (branch, log, rev-parse): the repository's config can name no program (#safe-git)
+  const git: SimpleGit = safeSimpleGit(projectDir);
   const ledgerPath = path.join(projectDir, '.warpline', 'oracle.jsonl');
 
   const semaphore = new Semaphore(MAX_CONCURRENT);
@@ -510,7 +512,8 @@ function attachLedgerWatch(ledgerPath: string, onRecord: (record: Record<string,
   };
 
   try {
-    fs.mkdirSync(dir, { recursive: true });
+    // The ledger's own folder is the base (the route resolved it from the project it serves).
+    safeMkdirAt(dir, { root: dir });
     const watcher = fs.watch(dir, (_event, filename) => {
       if (!filename || filename === 'oracle.jsonl') fire();
     });

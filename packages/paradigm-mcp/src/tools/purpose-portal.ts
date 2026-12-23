@@ -10,6 +10,7 @@ import * as fs from 'fs';
 import * as path from 'path';
 import type { Tool } from '@modelcontextprotocol/sdk/types.js';
 import type { ProjectContext } from '../utils/index-loader.js';
+import { UnsafePathError } from '../utils/safe-write.js';
 import {
   resolvePurposeFilePath,
   readPurposeFile,
@@ -32,6 +33,9 @@ import {
   validatePurposeFile,
   findPurposeFiles,
   readTrapsAndChecks,
+  checkSituationsForWrite,
+  readSituations,
+  type Situation,
 } from '@a-company/purpose-core';
 import { declaredPathsOf } from '@a-company/premise-core';
 import type {
@@ -166,6 +170,17 @@ const purposeAddComponentTool: Tool = {
         items: { type: 'string' },
         description:
           'The existing commands that prove a change here whole (e.g. "npx vitest run src/cart"). Delivered with the traps to whoever next edits this component\'s files. [] removes.',
+      },
+      situations: {
+        type: 'array',
+        items: { type: 'object' },
+        description:
+          'Concrete cases, each { id (kebab-case), when (plain words, at most 240 chars), expect: [{ medium: program|record|file|rendered|message|document|access, text }] (1 to 4), source?: assumed }. This tool writes assumed only: confirmed and real-case are a person\'s ruling (`paradigm situation confirm`, at a terminal) and are refused here on a new or changed case. A case passed back with the same when and expect keeps the source it has. [] removes.',
+      },
+      ways_in: {
+        type: 'array',
+        items: { type: 'string' },
+        description: 'How this is triggered, one "<kind>:<id>" each (kinds: cli, mcp, http, hook, ui, file, job), for what derivation cannot see. [] removes.',
       },
     },
     required: ['purposeFile', 'id', 'description'],
@@ -317,6 +332,17 @@ const purposeAddFlowTool: Tool = {
           required: ['component', 'action'],
         },
         description: 'Ordered steps in the flow',
+      },
+      situations: {
+        type: 'array',
+        items: { type: 'object' },
+        description:
+          'Concrete cases, each { id (kebab-case), when (plain words, at most 240 chars), expect: [{ medium: program|record|file|rendered|message|document|access, text }] (1 to 4), source?: assumed }. This tool writes assumed only: confirmed and real-case are a person\'s ruling (`paradigm situation confirm`, at a terminal) and are refused here on a new or changed case. A case passed back with the same when and expect keeps the source it has. [] removes.',
+      },
+      ways_in: {
+        type: 'array',
+        items: { type: 'string' },
+        description: 'How this is triggered, one "<kind>:<id>" each (kinds: cli, mcp, http, hook, ui, file, job), for what derivation cannot see. [] removes.',
       },
     },
     required: ['purposeFile', 'id', 'description'],
@@ -661,6 +687,21 @@ export async function handlePurposePortalTool(
   ctx: ProjectContext,
   reloadContext: () => Promise<void>,
 ): Promise<{ handled: boolean; text: string }> {
+  try {
+    return await dispatchPurposePortalTool(name, args, ctx, reloadContext);
+  } catch (err) {
+    // A path outside the project, or one behind a symbolic link (#safe-write): said as the tool's error, nothing written.
+    if (err instanceof UnsafePathError) return { handled: true, text: JSON.stringify({ error: err.message }) };
+    throw err;
+  }
+}
+
+async function dispatchPurposePortalTool(
+  name: string,
+  args: Record<string, unknown>,
+  ctx: ProjectContext,
+  reloadContext: () => Promise<void>,
+): Promise<{ handled: boolean; text: string }> {
   switch (name) {
     case 'paradigm_purpose_init':
       return handlePurposeInit(args, ctx, reloadContext);
@@ -733,7 +774,7 @@ async function handlePurposeInit(
 
   if (context !== undefined) data.context = context;
 
-  writePurposeFile(filePath, data);
+  writePurposeFile(filePath, data, ctx.rootDir);
   await reloadContext();
 
   return ok({
@@ -757,9 +798,9 @@ async function handleAddComponent(
   const {
     purposeFile, id, description, section = 'components',
     file, status, endpoints, tests, flows, gates, signals, aspects, components,
-    type: componentType, parent, traps, checks,
+    type: componentType, parent, traps, checks, situations, ways_in: waysIn,
   } = args as {
-    traps?: unknown; checks?: unknown;
+    traps?: unknown; checks?: unknown; situations?: unknown; ways_in?: unknown;
     purposeFile: string; id: string; description: string;
     section?: 'components' | 'features';
     file?: string; status?: string;
@@ -779,6 +820,9 @@ async function handleAddComponent(
       .join(', ');
     return err(`traps and checks take a list of non-empty strings. Not usable: ${bad}. Nothing was written.`);
   }
+  // situations / ways_in: what a reader would skip or read down, the writer refuses.
+  const cases = checkSituationsForWrite({ situations, ways_in: waysIn });
+  if (!cases.ok) return err(`${cases.errors.join('; ')}. Nothing was written.`);
 
   const filePath = resolvePurposeFilePath(purposeFile, ctx.rootDir);
   const data = readPurposeFile(filePath);
@@ -815,12 +859,23 @@ async function handleAddComponent(
     if (given.checks.length > 0) item.checks = given.checks;
     else delete item.checks;
   }
+  if (situations !== undefined && situations !== null) {
+    const standing = situationsAsAnAgentMayWrite(cases.situations, item.situations);
+    if (!standing.ok) return err(`${standing.error} Nothing was written.`);
+    if (standing.situations.length > 0) item.situations = standing.situations;
+    else delete item.situations;
+  }
+  if (waysIn !== undefined && waysIn !== null) {
+    if (cases.waysIn.length > 0) item.ways_in = cases.waysIn;
+    else delete item.ways_in;
+  }
 
   existing[bareId] = item;
   (data as Record<string, unknown>)[sec] = existing;
 
   // v5.38.0: atomic write + read-back verify with WriteEnvelope fields.
   const envelope = await writePurposeFileAndConfirm(
+    ctx.rootDir,
     filePath,
     data,
     (parsed) => {
@@ -911,7 +966,7 @@ async function handleAddAspect(
     ...(enforcement && { enforcement }),
   };
 
-  writePurposeFile(filePath, data);
+  writePurposeFile(filePath, data, ctx.rootDir);
 
   // Verify the aspect persisted (defense against silent no-op)
   const verifyAspects = readPurposeFile(filePath).aspects;
@@ -962,7 +1017,7 @@ async function handleAddSignal(
     ...(signalData && { data: signalData }),
   };
 
-  writePurposeFile(filePath, fileData);
+  writePurposeFile(filePath, fileData, ctx.rootDir);
 
   // Verify the signal persisted (defense against silent no-op)
   const verifySignals = readPurposeFile(filePath).signals;
@@ -984,17 +1039,65 @@ async function handleAddSignal(
 
 // --- 5. paradigm_purpose_add_flow ---
 
+/**
+ * The situations an MCP write may store (review M3 / I6). `confirmed` and
+ * `real-case` say a PERSON stands behind an expectation, and a check tagged to
+ * such a situation verifies. A model calling this tool cannot grant that:
+ *   - a NEW situation, or one whose `when` or `expect` differs from what the
+ *     file holds, is accepted only as `assumed`;
+ *   - a situation passed back with the same `when` and `expect` keeps the
+ *     source and ref the file already has, whatever the call says (so a
+ *     rewrite of the list neither mints nor strips a ruling).
+ * The ruling itself is `paradigm situation confirm`, at a terminal.
+ */
+function situationsAsAnAgentMayWrite(
+  given: readonly Situation[],
+  existing: unknown,
+): { ok: true; situations: Situation[] } | { ok: false; error: string } {
+  // What the file holds, read as a reader reads it (so `source` is always one of the three words).
+  const had = new Map(readSituations({ situations: existing }).situations.map((s) => [s.id, s]));
+  const words = (s: Situation): string => JSON.stringify([s.when, s.expect.map((e) => [e.medium, e.text])]);
+  const out: Situation[] = [];
+  const refused: string[] = [];
+  for (const g of given) {
+    const old = had.get(g.id);
+    if (old && words(old) === words(g)) {
+      const { ref: _ref, ...rest } = g;
+      out.push({ ...rest, source: old.source, ...(old.ref !== undefined ? { ref: old.ref } : {}) });
+    } else if (g.source !== 'assumed') {
+      refused.push(g.id);
+    } else {
+      out.push(g);
+    }
+  }
+  if (refused.length > 0) {
+    return {
+      ok: false,
+      error: `This tool writes a new or changed situation as assumed only (${refused.join(', ')}: source ${refused.length === 1 ? 'is' : 'are'} not assumed). ` +
+        'confirmed and real-case are a person\'s ruling: write the case as assumed, then a person runs `paradigm situation confirm <symbol>/<id> --ref "<what confirms it>"` at a terminal.',
+    };
+  }
+  return { ok: true, situations: out };
+}
+
 async function handleAddFlow(
   args: Record<string, unknown>,
   ctx: ProjectContext,
   reloadContext: () => Promise<void>,
 ): Promise<{ handled: boolean; text: string }> {
-  const { purposeFile, id, description, gates, signals, components, steps } = args as {
+  const { purposeFile, id, description, gates, signals, components, steps, situations, ways_in: waysIn } = args as {
     purposeFile: string; id: string; description: string;
     gates?: string[]; signals?: string[];
     components?: string[];
     steps?: Array<{ component: string; action: string; description?: string }>;
+    situations?: unknown; ways_in?: unknown;
   };
+
+  // situations / ways_in: what a reader would skip or read down, the writer
+  // refuses. A `confirmed` or `real-case` source with no `ref` is refused, so
+  // a believed expectation cannot be made by typing the word.
+  const cases = checkSituationsForWrite({ situations, ways_in: waysIn });
+  if (!cases.ok) return err(`${cases.errors.join('; ')}. Nothing was written.`);
 
   const filePath = resolvePurposeFilePath(purposeFile, ctx.rootDir);
   const data = readPurposeFile(filePath);
@@ -1010,11 +1113,23 @@ async function handleAddFlow(
     ...(components && { components: components.map(c => ensurePrefix(c, '#')) }),
     ...(steps && { steps }),
   };
+  // A flow written again keeps the situations and ways in it had, unless new
+  // ones are passed ([] removes).
+  const before = flows[bareId] as FlowDefinition | undefined;
+  let keptSituations: FlowDefinition['situations'] = before?.situations;
+  if (situations !== undefined && situations !== null) {
+    const standing = situationsAsAnAgentMayWrite(cases.situations, before?.situations);
+    if (!standing.ok) return err(`${standing.error} Nothing was written.`);
+    keptSituations = standing.situations;
+  }
+  const keptWaysIn = waysIn !== undefined && waysIn !== null ? cases.waysIn : before?.ways_in;
+  if (Array.isArray(keptWaysIn) && keptWaysIn.length > 0) flowDef.ways_in = keptWaysIn;
+  if (Array.isArray(keptSituations) && keptSituations.length > 0) flowDef.situations = keptSituations;
 
   flows[bareId] = flowDef;
   data.flows = flows;
 
-  writePurposeFile(filePath, data);
+  writePurposeFile(filePath, data, ctx.rootDir);
 
   // Verify the flow persisted (defense against silent no-op)
   const verifyFlows = normalizeFlowsToRecord(readPurposeFile(filePath).flows);
@@ -1060,7 +1175,7 @@ async function handleAddGate(
     ...(signals && { signals: signals.map(s => ensurePrefix(s, '!')) }),
   };
 
-  writePurposeFile(filePath, data);
+  writePurposeFile(filePath, data, ctx.rootDir);
 
   // Verify the gate persisted (defense against silent no-op)
   const verifyGates = readPurposeFile(filePath).gates;
@@ -1107,7 +1222,7 @@ async function handleAddState(
 
   data.states[bareId] = stateDef as PurposeFile['states'] extends Record<string, infer V> ? V : never;
 
-  writePurposeFile(filePath, data);
+  writePurposeFile(filePath, data, ctx.rootDir);
 
   // Verify the state persisted (defense against silent no-op)
   const verifyStates = readPurposeFile(filePath).states;
@@ -1181,6 +1296,7 @@ async function handleLink(
 
   // v5.38.0: atomic write + read-back verify with WriteEnvelope fields.
   const envelope = await writePurposeFileAndConfirm(
+    ctx.rootDir,
     filePath,
     data,
     (parsed) => {
@@ -1256,6 +1372,7 @@ async function handleRemove(
   // v5.38.0: atomic write + read-back verify. Verify expects the id NOT to
   // appear in the target section after the write.
   const envelope = await writePurposeFileAndConfirm(
+    ctx.rootDir,
     filePath,
     data,
     (parsed) => {

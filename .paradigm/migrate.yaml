@@ -1,6 +1,6 @@
 version: "1.0"
-cliVersion: 3.34.0
-lastMigrated: "2026-03-12T18:56:09.434Z"
+cliVersion: 9.0.0
+lastMigrated: "2026-12-23T19:51:20.678Z"
 applied:
   - id: legacy-file-to-directory
     appliedAt: "2026-03-12T18:40:11.722Z"
@@ -51,8 +51,37 @@ applied:
     appliedAt: "2026-03-12T18:40:11.722Z"
     cliVersion: 3.29.0
   - id: sync-templates
-    appliedAt: "2026-03-12T18:40:11.724Z"
-    cliVersion: 3.29.0
+    appliedAt: "2026-12-23T19:51:16.178Z"
+    cliVersion: 9.0.0
   - id: refresh-hooks
-    appliedAt: "2026-03-12T18:40:11.724Z"
-    cliVersion: 3.29.0
+    appliedAt: "2026-12-23T19:51:16.178Z"
+    cliVersion: 9.0.0
+  - id: v9-config
+    appliedAt: "2026-12-23T19:51:16.178Z"
+    cliVersion: 9.0.0
+  - id: v9-project-notebooks
+    appliedAt: "2026-12-23T19:51:16.178Z"
+    cliVersion: 9.0.0
+  - id: v9-graduation
+    appliedAt: "2026-12-23T19:51:16.178Z"
+    cliVersion: 9.0.0
+  - id: v9-protocols
+    appliedAt: "2026-12-23T19:51:16.178Z"
+    cliVersion: 9.0.0
+  - id: reindex
+    appliedAt: "2026-12-23T19:51:16.178Z"
+    cliVersion: 9.0.0
+  - id: instruction-files
+    appliedAt: "2026-12-23T19:51:16.178Z"
+    cliVersion: 9.0.0
+templates:
+  docs/error-patterns.md: 6cc35ac8a32dabb2065c89ade25382c715fe93c0b8aca7169d851568a678d2e2
+  docs/queries.md: 0e76d70bb398dc8d282c96bbfd8aa44ec6cfc85e2987cf6d34d8f38a779aaf1c
+  docs/troubleshooting.md: eac3787b491b877f263ce3f98b1c544dd9b2c8d5374f53cd3aed2322b1a4995f
+  prompts/implement-ftux.md: 7aeb894c7e5c6bd1ccee32caca0ed1b7850acc90ff44676f89f1aee97dda37bb
+  prompts/implement-sandbox.md: 570059efaf91053db1c9d47d44b12ce52401f7cc69ffc40c82c7bb8fb0bff3f0
+  prompts/read-docs.md: f6395fa9106b43d96f72c32a97c63efb0c086be0f2de1c91b0b2b8cf7fa4dcfa
+  specs/.index.yaml: 5da3653fb80f7c54c0255c2d46aa816568f6bd9dd0d21fc150ec7b77fc8c8554
+  specs/context.md: 8a4b1cd8808512ef759a2cc938a8fe3f86cce89d7318b3fd7d0b1f4563c80094
+  specs/purpose.md: 37b466fe1b8ce18e9e58879fef51baf211e32ceeb2e7d9de7abfd8466c638342
+  specs/symbols.md: 4a1d79e076651a1210d36e84aa74535d6bfc3df1fdc4c7150c4b63f5cd2ca685

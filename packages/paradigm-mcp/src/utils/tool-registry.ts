@@ -71,7 +71,7 @@ export interface ToolModule {
 /** True when any discovered pack has entries or ships skills. Never throws. */
 export function detectUniversityPacks(rootDir: string): boolean {
   try {
-    // Discovery writes a cache under .paradigm/ — only probe Paradigm projects.
+    // Only probe Paradigm projects (discovery itself writes nothing).
     if (!fs.existsSync(path.join(rootDir, '.paradigm'))) return false;
     if (discoverPacks(rootDir).some(p => countPackEntries(p.rootDir) > 0 || (p.skillDirs?.length ?? 0) > 0)) {
       return true;
@@ -176,21 +176,18 @@ export function toListedTool(def: ToolDefinition): ToolDefinition {
 export interface McpToolsConfig {
   /** On-demand tools/families to list by default (config.yaml `mcp.tools.enable`) */
   enable: string[];
-  /** Relist the pre-7.13 per-op surface alongside families (`mcp.tools.legacy_listing`) */
-  legacyListing: boolean;
 }
 
-/** Read `mcp.tools.{enable,legacy_listing}` from .paradigm/config.yaml. Never throws. */
+/** Read `mcp.tools.enable` from .paradigm/config.yaml (`legacy_listing`, 8.x, is ignored). Never throws. */
 export function readMcpToolsConfig(rootDir: string): McpToolsConfig {
-  const result: McpToolsConfig = { enable: [], legacyListing: false };
+  const result: McpToolsConfig = { enable: [] };
   try {
     const configPath = path.join(rootDir, '.paradigm', 'config.yaml');
     if (!fs.existsSync(configPath)) return result;
     const doc = yaml.load(fs.readFileSync(configPath, 'utf-8')) as
-      { mcp?: { tools?: { enable?: unknown; legacy_listing?: unknown } } } | null;
+      { mcp?: { tools?: { enable?: unknown } } } | null;
     const tools = doc?.mcp?.tools;
     if (Array.isArray(tools?.enable)) result.enable = tools!.enable.map(String);
-    if (tools?.legacy_listing === true) result.legacyListing = true;
   } catch {
     // Malformed config → defaults
   }

@@ -1,18 +1,19 @@
 /**
- * Task Settlement — #task-settlement (v7 §2-rev2, the learning-loop closure).
+ * Task Settlement — #task-settlement.
  *
  * When every sibling under a parent task reaches a terminal state, the parent
- * *settles*: it runs the wired learning chain exactly once and stamps
- * `settledAt`. This is the joint the audit found open — today `task_done` feeds
- * nothing. Settlement makes the framework's "self-improving" claim falsifiable
- * via a per-stage liveness probe (`.paradigm/events/settlement-liveness.jsonl`).
+ * *settles*: it records one work-log entry for the task DAG, refreshes the
+ * learned token table, writes one row to `settlement-liveness.jsonl` and stamps
+ * `settledAt`, exactly once.
  *
- * Ownership boundary (Cid ↔ Loid): settlement writes ONLY `settledAt` + the
- * crash/orphan markers on the parent and the learning stores. It NEVER writes
- * live `status`. The dependency arrow is one-way: status → settlement → learning.
+ * Paradigm 9.0 (spec F6): settlement has no learning stage. It writes no
+ * journal entry, promotes nothing to a notebook, and does not write the
+ * orchestration marker: the Stop gate is satisfied by a parsed, credited
+ * receipt from a Paradigm agent (#receipt-ingest), never by a task being
+ * marked done.
  *
- * Scope (v7.0): MCP-world only. The CLI orchestrator's in-memory `markComplete`
- * is fast-follow (a thin `core/task-bridge.ts` adapter — see §2.1).
+ * Ownership boundary: settlement writes ONLY `settledAt` + the crash/orphan
+ * markers on the parent. It NEVER writes live `status`.
  *
  * Circular-import note: this module imports `task-loader` and `task-loader`'s
  * `updateTask` calls back into here. The hook side uses a lazy/dynamic import
@@ -23,7 +24,6 @@
 
 import { log } from './mcp-logger.js';
 import { loadTask, loadTasks, type Task, type TaskStatus } from './task-loader.js';
-import { recordOrchestrationCompletion } from './orchestration-marker.js';
 import { appendLearningRows } from './learning-stores.js';
 
 
@@ -62,12 +62,8 @@ interface LivenessRecord {
   settledAs: SettledAs;
   stages: {
     recordWorkLog: StageOutcome;
-    runPostflightLearning: StageOutcome;
-    autoPromoteJournalEntries: StageOutcome;
   };
-  journalsWritten: number;
-  promoted: number;
-  /** Every non-skipped stage === 'ok'. The falsifiable health signal. */
+  /** Every non-skipped stage === 'ok'. */
   chainLive: boolean;
 }
 
@@ -220,7 +216,7 @@ export async function settleParentIfComplete(
 /**
  * Leaf-level settlement — the decoupled trigger (T-2026-06-13-004).
  *
- * `settleParentIfComplete` only fires the learning chain for a task that has a
+ * `settleParentIfComplete` only settles a task that has a
  * `parentTaskId` AND whose whole sibling-set is terminal. The common case — a
  * STANDALONE (parentless) task completing on its own — matched neither gate and
  * fired NOTHING: no journal, no liveness record, silently. This closes that gap.
@@ -261,13 +257,9 @@ export async function settleLeafTask(rootDir: string, task: Task): Promise<void>
 }
 
 /**
- * Run the wired learning chain for a settling parent, with each stage wrapped in
- * its own try/catch, record the per-stage liveness in a `finally` (so a mid-chain
- * throw still records WHICH stage died), then stamp `settledAt` (+ crash/orphan
- * markers) on the parent.
- *
- * Chain (this round — no debrief; that's Cid/Round 4b):
- *   recordWorkLog → runPostflightLearning → autoPromoteJournalEntries
+ * Settle one node: record the work log entry (its own try/catch), refresh the
+ * learned token table, record the liveness row in a `finally`, then stamp
+ * `settledAt` (+ crash/orphan markers) on the parent.
  */
 async function runSettlementChain(
   rootDir: string,
@@ -278,15 +270,10 @@ async function runSettlementChain(
 ): Promise<void> {
   const stages: LivenessRecord['stages'] = {
     recordWorkLog: 'skipped',
-    runPostflightLearning: 'skipped',
-    autoPromoteJournalEntries: 'skipped',
   };
-  let journalsWritten = 0;
-  let promoted = 0;
 
-  // T-013 (Loid past-tense, TD-2026-06-14-467): claimant-accuracy guard. The
-  // learning this settlement promotes must attribute to the agent that actually
-  // did the work. An epic is typically claimed by a generic 'orchestrator' (or
+  // T-013 (TD-2026-06-14-467): claimant-accuracy guard. The work log entry
+  // must attribute to the agent that actually did the work. An epic is typically claimed by a generic 'orchestrator' (or
   // unclaimed), so settling under it would credit the wrong notebook. When the
   // parent's claimant is absent or the generic orchestrator, re-attribute to the
   // DOMINANT child archetype (the one that owns the most child tasks).
@@ -325,42 +312,10 @@ async function runSettlementChain(
       });
     }
 
-    // ── Stage 2: runPostflightLearning (ambient) ──
-    try {
-      const { runPostflightLearning } = await import('../tools/ambient.js');
-      const result = await runPostflightLearning(rootDir, { claimant: claimantRef });
-      journalsWritten = result.journalsWritten ?? 0;
-      promoted = result.promoted ?? 0;
-      stages.runPostflightLearning = 'ok';
-    } catch (err) {
-      stages.runPostflightLearning = 'threw';
-      log.component('#task-settlement').warn('Settlement stage threw: runPostflightLearning', {
-        parentTaskId, error: err instanceof Error ? err.message : String(err),
-      });
-    }
-
-    // ── Stage 3: autoPromoteJournalEntries (nomination-engine) ──
-    // runPostflightLearning already promotes per-agent; this is the explicit
-    // belt-and-suspenders promotion for the parent's claimant, and the stage the
-    // probe asserts is live (a reviewer can sever it and watch the probe scream).
-    try {
-      const { autoPromoteJournalEntries } = await import('./nomination-engine.js');
-      const res = autoPromoteJournalEntries(rootDir, claimantRef);
-      promoted += res.promoted ?? 0;
-      stages.autoPromoteJournalEntries = 'ok';
-    } catch (err) {
-      stages.autoPromoteJournalEntries = 'threw';
-      log.component('#task-settlement').warn('Settlement stage threw: autoPromoteJournalEntries', {
-        parentTaskId, error: err instanceof Error ? err.message : String(err),
-      });
-    }
-
     // ── Adjacent: aggregate-on-settle (#calibration, governance T-011) ──
     // Fold the actuals captured during this run into the learned token table so
-    // story-points stay current WITHOUT a manual `paradigm calibrate`. This
-    // closes the calibration half of the loop the same moment the learning half
-    // settles. Best-effort, idempotent, never breaks settlement. Not a tracked
-    // liveness stage — the probe asserts the learning chain; this is adjacent.
+    // story-points stay current WITHOUT a manual `paradigm calibrate`.
+    // Best-effort, idempotent, never breaks settlement. Not a tracked stage.
     try {
       const { rebuildLearnedTable } = await import('./calibration-aggregate.js');
       const res = rebuildLearnedTable(rootDir);
@@ -377,30 +332,14 @@ async function runSettlementChain(
       });
     }
   } finally {
-    const live = chainLive(stages);
     const record: LivenessRecord = {
       ts: new Date().toISOString(),
       parentTaskId,
       settledAs,
       stages,
-      journalsWritten,
-      promoted,
-      chainLive: live,
+      chainLive: chainLive(stages),
     };
     appendLiveness(rootDir, record);
-
-    // Enforcement marker (T-005): a settlement whose learning chain ran
-    // end-to-end (chainLive) is the PRIMARY v7-native "real work completed"
-    // signal. Only then do we satisfy the Stop-hook orchestration gate. A
-    // mid-chain throw (chainLive===false) deliberately writes no marker — no
-    // real cross-check occurred. `verdicts` = count of non-skipped 'ok' stages.
-    if (live) {
-      const verdicts = Object.values(stages).filter(s => s === 'ok').length;
-      recordOrchestrationCompletion(rootDir, { verdicts, source: 'settlement' });
-    }
-
-    // Calibration capture (Part F) — write-only, gated on cheapness. See note in
-    // the build report: deferred wholesale in v7.0 (no cheap actuals projection).
 
     // Stamp settledAt (+ markers) on the settling node. In the normal path this is
     // the parent; in the orphan path `parent` is the orphan CHILD that self-settled

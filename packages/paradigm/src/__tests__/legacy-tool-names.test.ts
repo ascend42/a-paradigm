@@ -1,3 +1,4 @@
+// @keeps guards that no renamed legacy tool name returns to an agent-facing surface, and that the rename codemod is idempotent over every real target file
 /**
  * 7.13.0 MCP surface cut — reference hygiene (T-2026-09-26-005).
  *

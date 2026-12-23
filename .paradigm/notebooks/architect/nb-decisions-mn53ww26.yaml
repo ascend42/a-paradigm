@@ -23,3 +23,6 @@ id: nb-decisions-mn53ww26
 appliedCount: 0
 created: '2026-03-24T21:08:28.110Z'
 updated: '2026-03-24T21:08:28.110Z'
+trigger:
+  - file: portal.yaml
+trigger_derived: true

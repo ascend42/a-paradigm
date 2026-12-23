@@ -1,3 +1,4 @@
+// @keeps guards the walk: hard-blocked folders, symlinks out of the root and secret-bearing files never reach the store by name
 /**
  * Brain security: default-deny, hard-blocks, symlinks, detectors-before-persist,
  * quarantine minimality, storage isolation, fail-closed gates, choke-point lint.
@@ -111,7 +112,9 @@ describe('detectors run before persistence', () => {
       expect(Object.keys(r!).sort()).toEqual(['ext', 'id', 'kind', 'relpath', 'size', 'status']);
     }
     expect(indexText).not.toContain(HEADING_SENTINEL);
-    expect(indexText).not.toMatch(/AKIA|sk-ant-|ghp_|xoxb-|PRIVATE KEY|4111|123-45-6789|ERIKSSON/);
+    // The index carries the brain's own root hash, 16 random hex digits that can hold
+    // "4111" by chance (it did once in CI): the hash is not project content.
+    expect(indexText.split(rootHash).join('')).not.toMatch(/AKIA|sk-ant-|ghp_|xoxb-|PRIVATE KEY|4111|123-45-6789|ERIKSSON/);
   });
   it('chat exports become third-party-data, folder flagged, zone appended', () => {
     for (const rel of THIRD_PARTY_FILES) expect(rec(rel)?.status, rel).toBe('third-party-data');
@@ -144,6 +147,8 @@ describe('gates: default-deny, tighten-only, fail-closed', () => {
     version: 1, root: '/x', default_gate: 'private', share: [], zones: [], agent_access: 'off',
     limits: { max_file_bytes: 1, max_files: 1, parse_ms: 1 },
   };
+  // @covers ^brain-default-deny:refused
+  // @covers ^brain-default-deny:allowed
   it('default gate is private; share lowers to open; zones win over share', () => {
     expect(resolveGate('a.md', base)).toBe('private');
     const c = { ...base, share: ['Pub/**', 'Health/**'], zones: [{ glob: 'health/**', gate: 'medical' as const, source: 'name' as const }] };
@@ -183,6 +188,7 @@ describe('gates: default-deny, tighten-only, fail-closed', () => {
 });
 
 describe('egress + purge', () => {
+  // @covers #brain-purge:round-trip seen file
   it('egress summary and purge (archives egress, removes storage, leaves root alone)', () => {
     const other = path.join(sb.tmp, 'purge-me');
     fs.mkdirSync(other);

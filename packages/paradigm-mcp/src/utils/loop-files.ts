@@ -25,6 +25,7 @@ import {
   type LoopIssue,
 } from '@a-company/gnomon/loops';
 import { log } from './mcp-logger.js';
+import { removeStateFile, safeMkdirAt, safeRename, writeStateFile, safeRemoveLink } from './safe-write.js';
 
 export const LOOPS_DIR = path.join('.paradigm', 'loops');
 const ID_RE = /^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$/;
@@ -167,7 +168,7 @@ export function checkedLoopsDir(rootDir: string, create = false): string | null 
   }
   if (!fs.existsSync(dir)) {
     if (!create) return null;
-    fs.mkdirSync(dir, { recursive: true });
+    safeMkdirAt(dir, { root: rootDir });
   }
   const realRoot = fs.realpathSync(rootDir);
   const realDir = fs.realpathSync(dir);
@@ -188,20 +189,19 @@ function regularFile(rootDir: string, p: string): fs.Stats | null {
 function atomicWrite(rootDir: string, p: string, text: string): void {
   regularFile(rootDir, p);
   const tmp = `${p}.tmp-${process.pid}-${Math.random().toString(36).slice(2)}`;
-  fs.writeFileSync(tmp, text, { flag: 'wx' });
+  writeStateFile(tmp, text, { root: rootDir, exclusive: true });
   try {
-    fs.renameSync(tmp, p);
+    safeRename(tmp, p, { root: rootDir });
   } catch (e) {
-    fs.rmSync(tmp, { force: true });
+    removeStateFile(tmp, { root: rootDir });
     throw e;
   }
 }
 
 /** Remove a file or a symlink itself (unlink never follows the link). */
-function removeEntry(p: string): boolean {
+function removeEntry(rootDir: string, p: string): boolean {
   if (!lstatOrNull(p)) return false;
-  fs.unlinkSync(p);
-  return true;
+  return removeStateFile(p, { root: rootDir }) || safeRemoveLink(p, { root: rootDir });
 }
 
 const readText = (rootDir: string, p: string): string | null => (regularFile(rootDir, p) ? fs.readFileSync(p, 'utf8') : null);
@@ -318,12 +318,12 @@ export function validateLoopFile(rootDir: string, file: string, opts: { write?: 
   if (out.ok && out.json !== undefined) {
     if (opts.write !== false) {
       const st = lstatOrNull(jsonPath);
-      if (st && !st.isFile()) removeEntry(jsonPath); // a symlink or other entry at the target is replaced, never followed
+      if (st && !st.isFile()) removeEntry(rootDir, jsonPath); // a symlink or other entry at the target is replaced, never followed
       const prior = lstatOrNull(jsonPath) ? fs.readFileSync(jsonPath, 'utf8') : null;
       if (prior !== out.json) atomicWrite(rootDir, jsonPath, out.json);
     }
     result.compiledFile = rel(rootDir, jsonPath);
-  } else if (removeEntry(jsonPath)) {
+  } else if (removeEntry(rootDir, jsonPath)) {
     result.removedStale = true;
   }
   log.component('#loop-files').info('Loop validated', { id, ok: result.ok, errors: result.errors.length });
@@ -341,7 +341,7 @@ export interface LoopValidateAllResult {
 export function validateAllLoops(rootDir: string, opts: { write?: boolean } = {}): LoopValidateAllResult {
   const results = listLoopFiles(rootDir).map((f) => validateLoopFile(rootDir, f, opts));
   const orphans = orphanLoopJson(rootDir);
-  const removedOrphans = opts.write === false ? [] : orphans.filter((o) => removeEntry(path.join(rootDir, o)));
+  const removedOrphans = opts.write === false ? [] : orphans.filter((o) => removeEntry(rootDir, path.join(rootDir, o)));
   return { results, orphans, removedOrphans };
 }
 

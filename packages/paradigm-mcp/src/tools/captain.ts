@@ -24,7 +24,6 @@ import { handleRippleTool } from './ripple.js';
 import { handleWisdomTool } from './wisdom.js';
 import { handleProtocolsTool } from './protocols.js';
 import { handleLoreTool } from './lore.js';
-import { recordOrchestrationCompletion } from '../utils/orchestration-marker.js';
 import type { ToolDefinition } from '../utils/tool-registry.js';
 import type {
   ContextBrief,
@@ -43,7 +42,7 @@ import type {
 } from '../types/captain.js';
 import type { Task, Claimant } from '../utils/task-loader.js';
 import { queueCoverageGapTask, PURPOSE_COVERAGE_TASK_TAG } from '../utils/purpose-coverage-queue.js';
-import { readLearningRows } from '../utils/learning-stores.js';
+import { appendStateFile, removeStateFile, safeMkdirAt, writeStateFile } from '../utils/safe-write.js';
 
 // ────────────────────────────────────────────────────────
 // Tool Definitions
@@ -187,7 +186,7 @@ async function handleCaptainBrief(
   try {
     // Clear .cid-briefed marker — new session starts fresh
     if (fs.existsSync(briefedMarkerPath)) {
-      fs.unlinkSync(briefedMarkerPath);
+      removeStateFile(briefedMarkerPath, { root: ctx.rootDir });
     }
     // Write .cid-session marker
     const sessionMarker: CidSessionMarker = {
@@ -195,8 +194,8 @@ async function handleCaptainBrief(
       taskDescription: taskDescription.slice(0, 200),
       depth,
     };
-    fs.mkdirSync(paradigmDir, { recursive: true });
-    fs.writeFileSync(sessionMarkerPath, JSON.stringify(sessionMarker, null, 2), 'utf8');
+    safeMkdirAt(paradigmDir, { root: ctx.rootDir });
+    writeStateFile(sessionMarkerPath, JSON.stringify(sessionMarker, null, 2), { root: ctx.rootDir });
   } catch {
     // Session marker write is non-fatal
   }
@@ -538,7 +537,7 @@ async function handleCaptainBrief(
       depth,
       coverageScore,
     };
-    fs.writeFileSync(sessionMarkerPath, JSON.stringify(sessionMarker, null, 2), 'utf8');
+    writeStateFile(sessionMarkerPath, JSON.stringify(sessionMarker, null, 2), { root: ctx.rootDir });
   } catch {
     // Non-fatal
   }
@@ -605,8 +604,8 @@ async function handleCaptainDebrief(
 
   const appendPending = (entry: Record<string, unknown>) => {
     try {
-      fs.mkdirSync(paradigmDir, { recursive: true });
-      fs.appendFileSync(pendingReviewPath, JSON.stringify(entry) + '\n', 'utf8');
+      safeMkdirAt(paradigmDir, { root: ctx.rootDir });
+      appendStateFile(pendingReviewPath, JSON.stringify(entry) + '\n', { root: ctx.rootDir });
     } catch {
       // Pending review append is non-fatal
     }
@@ -676,58 +675,7 @@ async function handleCaptainDebrief(
     // Lore recording is non-fatal
   }
 
-  // ── Step 4b: Postflight liveness check + self-heal (v7 §3) ──
-  // Did the learning chain actually run for this session? Read the liveness probe
-  // (.paradigm/events/settlement-liveness.jsonl). If postflight did NOT run, Cid
-  // SELF-HEALS by running it himself, then clears the stop hook normally. If the
-  // self-heal throws, Cid proposes an ADVISE block (never guard) — a learning-loop
-  // gap must not deadlock the human. Hard refuse stays reserved for correctness
-  // gates (missing .purpose), which the stop hook still enforces separately.
-  const postflight: {
-    ranThisSession: boolean;
-    selfHealed: boolean;
-    selfHealError?: string;
-    blockProposed: boolean;
-  } = { ranThisSession: false, selfHealed: false, blockProposed: false };
-
-  postflight.ranThisSession = sessionPostflightRan(paradigmDir);
-
-  if (!postflight.ranThisSession) {
-    try {
-      const { runPostflightLearning } = await import('./ambient.js');
-      await runPostflightLearning(ctx.rootDir, { claimant: 'navigation' });
-      postflight.selfHealed = true;
-      log.flow('$captain-board').info('Cid self-healed postflight (no prior liveness record)', {
-        orchestrationId,
-      });
-    } catch (err) {
-      postflight.selfHealError = err instanceof Error ? err.message : String(err);
-      log.flow('$captain-board').warn('Cid postflight self-heal threw — proposing advise block', {
-        orchestrationId, error: postflight.selfHealError,
-      });
-      try {
-        const { handleProposeBlockTool } = await import('./propose-block.js');
-        await handleProposeBlockTool(
-          'paradigm_propose_block',
-          {
-            claimant: 'navigation',
-            severity: 'advise', // NEVER guard — learning-loop gap must not deadlock the human.
-            reason: `Postflight learning did not run and Cid's self-heal failed: ${postflight.selfHealError}`,
-            unblock_hint: 'Run `paradigm_ambient` (op `learn_postflight`) manually, or inspect .paradigm/events/settlement-liveness.jsonl for the severed stage.',
-          },
-          ctx,
-        );
-        postflight.blockProposed = true;
-      } catch {
-        // Even the advise-block proposal is best-effort.
-      }
-    }
-  }
-
   // ── Step 5: Write .cid-briefed marker ───────────────
-  // Always clears the stop hook (learning-loop liveness is advise-only, not a
-  // hard gate). The unconditional write is preserved by design — Part C adds the
-  // self-heal BEFORE the clear, it does NOT turn the clear into a hard refuse.
   let stopHookCleared = false;
   try {
     const marker: CidBriefedMarker = {
@@ -736,14 +684,14 @@ async function handleCaptainDebrief(
       touchedFiles,
       coverageScore: scoreAfter,
     };
-    fs.mkdirSync(paradigmDir, { recursive: true });
-    fs.writeFileSync(briefedMarkerPath, JSON.stringify(marker, null, 2), 'utf8');
+    safeMkdirAt(paradigmDir, { root: ctx.rootDir });
+    writeStateFile(briefedMarkerPath, JSON.stringify(marker, null, 2), { root: ctx.rootDir });
     stopHookCleared = true;
   } catch {
     // Marker write is non-fatal
   }
 
-  // ── Step 6: Build sessionInsights for Loid ──────────
+  // ── Step 6: Build sessionInsights (a summary of the session, in the report) ──
   const sessionInsights: SessionInsights = {
     taskDescription: sessionSummary,
     orchestrationId,
@@ -822,11 +770,6 @@ async function handleCaptainDebrief(
     // Session log parsing is non-fatal
   }
 
-  // Real agent verdicts parsed from the session log (BEFORE the synthetic
-  // fallback below). Only these count toward the enforcement marker — a
-  // fabricated 'session' fallback contribution is not a real cross-check.
-  const realVerdicts = sessionInsights.agentContributions.length;
-
   // Fallback: if no contributions were parsed, create one from the session summary
   if (sessionInsights.agentContributions.length === 0) {
     sessionInsights.agentContributions.push({
@@ -837,14 +780,9 @@ async function handleCaptainDebrief(
     });
   }
 
-  // Enforcement marker (T-005): a debrief that recorded REAL agent verdicts
-  // (parsed contributions > 0) is a completion signal for orchestration that
-  // produced verdicts without a full task-DAG settlement. Satisfy the Stop-hook
-  // gate here. A debrief with no real contributions (only the synthetic
-  // fallback) writes nothing — no real cross-check occurred.
-  if (realVerdicts > 0) {
-    recordOrchestrationCompletion(ctx.rootDir, { verdicts: realVerdicts, source: 'debrief' });
-  }
+  // The debrief writes no orchestration marker (9.0, spec H1): the Stop gate is
+  // satisfied by a parsed, credited receipt from a Paradigm agent, which receipt
+  // ingest records (#receipt-ingest), or by `paradigm solo <reason>`.
 
   // ── Assemble debrief report ───────────────────────────
   const report: DebriefReport = {
@@ -860,65 +798,16 @@ async function handleCaptainDebrief(
       delta: scoreAfter - scoreBefore,
     },
     stopHookCleared,
-    postflight,
     sessionInsights,
   };
 
-  const learningHandoff = [
-    '',
-    '━━━ LEARNING HANDOFF (→ Loid) ━━━━━━━━━━━━━━━━━━━━━',
-    '',
-    "Cid has prepared session insights for Loid's learning pass.",
-    'Call paradigm_ambient (op: learn_postflight) with the sessionInsights',
-    'from this debrief to complete the session.',
-    '',
-    'sessionInsights available in: debrief.sessionInsights',
-  ].join('\n');
-
   const reportJson = JSON.stringify(report, null, 2);
-  const text = reportJson + '\n' + learningHandoff;
+  const text = reportJson;
   trackToolCall(text.length, 'paradigm_captain_debrief');
   return { handled: true, text };
 }
 
-// ────────────────────────────────────────────────────────
-// Postflight liveness check (v7 §3 — Cid session-close self-heal)
-// ────────────────────────────────────────────────────────
-
-/** Window for "this session ran postflight" — recent settlements only. */
-const POSTFLIGHT_WINDOW_MS = 6 * 60 * 60 * 1000; // 6h
-
 export { PURPOSE_COVERAGE_TASK_TAG };
-
-/**
- * Did the learning chain's postflight stage actually run for this session?
- * Reads `.paradigm/events/settlement-liveness.jsonl` (written by §2 settlement)
- * and returns true iff a recent record shows `runPostflightLearning === 'ok'`.
- *
- * A severed chain (postflight commented out / threw) writes a record with the
- * stage as `threw`/`skipped` → `chainLive:false` → this returns false → Cid
- * self-heals. No file at all (no settlement happened) also returns false.
- */
-function sessionPostflightRan(paradigmDir: string): boolean {
-  try {
-    // Union of the machine home and the frozen legacy repo log (scoped learning S2).
-    const rows = readLearningRows<{ ts?: string; stages?: { runPostflightLearning?: string } }>(
-      'settlement-liveness', path.dirname(paradigmDir),
-    ).sort((a, b) => String(a.ts ?? '').localeCompare(String(b.ts ?? '')));
-    const cutoff = Date.now() - POSTFLIGHT_WINDOW_MS;
-    // Scan recent records (last 50) for a live postflight stage.
-    for (const rec of rows.slice(-50)) {
-      const ts = rec.ts ? new Date(rec.ts).getTime() : NaN;
-      if (Number.isNaN(ts) || ts < cutoff) continue;
-      if (rec.stages?.runPostflightLearning === 'ok') return true;
-    }
-  } catch {
-    // Read failure → treat as "did not run" so Cid self-heals rather than
-    // silently skipping the loop.
-    return false;
-  }
-  return false;
-}
 
 // ────────────────────────────────────────────────────────
 // Captain Board Handler (#captain-board — v7 §3)

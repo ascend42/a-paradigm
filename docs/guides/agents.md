@@ -1,158 +1,77 @@
 # Paradigm Agents Guide
 
-> Persistent AI agent identities — what they are, how to manage them, how they learn.
-> Covers the `paradigm agent` CLI + `paradigm_agent_*` MCP tools.
+What a Paradigm agent is in 9.0, the six that ship as the default roster, the bench, and what an agent is handed and hands back. Covers the `paradigm agent` CLI and the `paradigm_agent` MCP tool.
 
 ## 1. What an agent is
 
-A Paradigm agent is a `.agent` YAML file describing a persistent identity that carries personality, expertise, and a notebook of learned patterns across sessions and projects. When you run `paradigm shift` and ask your AI client to "design a feature", an architect agent picks it up. When you say "implement", a builder picks it up. The same identity comes back next session, with the symbols it has touched still in its expertise table.
+A Paradigm agent is a short definition in a `.agent` file plus a notebook of notes. The definition holds what Paradigm reads:
 
-An agent profile contains:
+| Field | Meaning |
+|---|---|
+| `purpose` | one sentence: what the agent is for |
+| `judges` | the mediums it can observe: `program`, `record`, `file`, `rendered`, `message`, `document`, `access` |
+| `observe` | how it observes (running commands, rendering, reading a diff) |
+| `writes` | what it may change: source, `tests-only`, or nothing |
+| `rules` | a few rules that hold for every task |
+| `tools`, `paradigm_tools` | the tools it is given |
+| `tier` | its starting model (`floor`). The way up is the agent's own `blocker needs-tier`, which the coordinator is told about |
 
-- `id` and optional `nickname`
-- `role` and `description`
-- `personality` — `style`, `risk`, `verbosity`
-- `expertise[]` — symbols the agent has worked on, with confidence scores and session counts
-- `transferable[]` — patterns learned in one project that apply elsewhere
-- `contexts{}` — per-project state (focus areas, last active, sessions on project)
-- optional `permissions` — advisory path / tool / dangerous-action scopes
+9.0 removed `personality`, `expertise`, `transferable`, `contexts` and `behaviors` from the six default definitions and from the bundled bench templates. Those were numbers and prose an agent gave itself, and nothing checked them. An agent prompt no longer prints confidence or success rates.
 
-Profiles live in two places:
+## 2. The default six
 
-- `~/.paradigm/agents/<id>.agent` — global, shared across all projects
-- `.paradigm/agents/<id>.agent` — project-local, overrides global when both exist
+| Id | Writes | Judges | Purpose |
+|---|---|---|---|
+| `builder` | source and `.purpose` | program, record, file | implements |
+| `tester` | tests only | program, record, file, message, access | finds out whether the work does its job |
+| `reviewer` | nothing | document | re-checks each item of a receipt against the diff |
+| `security` | nothing | access | gates, and ways in that reach data |
+| `designer` | UI source | rendered | builds and corrects UI; judges a rendered result by rendering it |
+| `architect` | nothing | document | design; whether the recorded situations are the real ones |
 
-## 2. The core team
+The six plugin agents (`plugins/paradigm/agents/*.md`) are generated from each role's `.agent` template and one shared body by `packages/paradigm/scripts/generate-agents.mjs`. `paradigm_orchestrate_inline`, `paradigm_agent` op `prompt` and `paradigm team` hand a role the same text. CI fails when a generated file was edited by hand.
 
-`paradigm shift` rosters a core team of agents on first run, plus specialty roles that activate based on project type or manual addition. All are tier-1 / tier-2 / tier-3 — the tier maps to a default model (opus / sonnet / haiku) but can be overridden in `.paradigm/config.yaml`'s `model-resolution` block.
+The reviewer and security agents have no shell. Hand them a diff as a file.
 
-### Core agents
+The medium map says which agent types can observe which medium. A project overrides it in `.paradigm/config.yaml` under `mediums:`. `paradigm doctor` has a "Medium judges" row: mediums your situations use that no agent on your roster can judge.
 
-| Agent | Tier | Role |
-|-------|------|------|
-| **architect** | tier-1 | Designs systems, writes specs, plans features. Does not write implementation code. |
-| **builder** | tier-3 | Implements code per architect specs. Fresh-context principle — never carries assumptions across tasks. |
-| **reviewer** | tier-2 | Two-stage review: spec compliance, then code quality. Hands back to builder for fixes. |
-| **security** | tier-1 | Audits for auth, secrets, injection, ownership checks. Reads `portal.yaml`. |
-| **tester** | tier-3 | Writes and runs tests. Methodical, conservative. |
-| **documentor** | tier-3 | Final orchestration stage. Updates `.purpose` files, `portal.yaml`, lore. Never touches source code. |
-| **Rune** (compliance) | tier-1 | Owns symbol/aspect enforcement. Graduates checks through a four-state promotion lifecycle: `candidate` → `active` → `enforcing` → `blocking`. Uses `paradigm_compliance` (op `promote`) to advance each concern. On the default roster `paradigm shift` writes for a new project; on an older project without him, run `paradigm agent roster add compliance`. Being on the roster turns no check on by itself: enforcement still defaults to `none`. |
+## 3. The roster and the bench
 
-### Specialty agents
-
-| Agent | Tier | Role |
-|-------|------|------|
-| **ftux (Nora)** | tier-1 | First-time user experience simulator. Reads only user-facing surfaces (README, --help, error strings) — never source. Produces friction reports at `.paradigm/ftux/reports/YYYY-MM-DD.md`. Runs after builder when the task touches a user-visible surface, before documentor. |
-| **Cid** (`cid`, captain) | tier-1 | Navigation + coverage captain. Briefs the team on what to read before a task; debriefs at the end on what was missed. |
-| **Loid** (`forge`, agent intelligence officer) | tier-1 | Learning officer. Synthesizes patterns from postflight verdicts into agent journals → notebooks → wisdom. |
-| **Topo** (`cartographer`) | tier-2 | Generates and maintains `arch.yaml` — a structured architectural map committed alongside `.purpose` files. Uses `paradigm_graph` (op `arch_status`) and `paradigm_graph` (op `arch_diagram`). |
-
-The full list of role tiers (architect, ftux, security, advocate, product, operations, sales, legal, ethicist, futurist all tier-1; many more tier-2 / tier-3) is at `packages/paradigm-mcp/src/tools/orchestration.ts:181`.
-
-## 3. The roster vs. activation model
-
-Two layers control who orchestrates on a given project:
-
-1. **The agent profile** (`<id>.agent`) — does the identity exist?
-2. **The project roster** (`.paradigm/roster.yaml`) — is the agent active on _this_ project?
-
-A profile in `~/.paradigm/agents/` is _available_ globally. A roster entry in `.paradigm/roster.yaml` makes it _active_ for orchestration here. An agent can be benched on this project while still active on others.
-
-```yaml
-# .paradigm/roster.yaml
-version: '1.0'
-active:
-  - advocate
-  - architect
-  - builder
-  - compliance
-  - debugger
-  - documentor
-  - qa
-  - reviewer
-  - security
-  - tester
-```
-
-This is the roster `paradigm shift` writes for a project type it does not recognise. Other project types get more agents.
-
-When you `paradigm agent bench <id>`, the agent is removed from this project's roster — Maestro skips it. `paradigm agent activate <id>` adds it back. Both operate on the per-project roster, not the global profile.
-
-### Why bench an agent
-
-Each agent in an orchestration pulls token budget. Practical orchestration sweet spot is 3-4 agents in parallel — beyond 5+ the marginal value of an additional voice usually doesn't beat the cost. Common reasons to bench:
-
-- Agent has 0% accept rate on its recent nominations (Neverland threshold rising)
-- Project doesn't need that specialty (e.g. no UI ⇒ bench `designer`)
-- Agent is a lower-tier duplicate of a more active one
-
-`paradigm agent roster` shows active vs. benched with current expertise summary.
-
-## 4. CLI commands
-
-Surface lives at `paradigm agent <subcommand>`. All commands are at `packages/paradigm/src/commands/agent/`.
-
-### Listing and showing
+Paradigm bundles 68 agent templates. Six are the default roster. The other 62 are on the bench: installed, not dispatched.
 
 ```bash
-paradigm agent list                  # global + project profiles, top expertise
-paradigm agent list --json           # JSON output
-paradigm agent list --global         # only global
-paradigm agent list --project        # only project-local
-
-paradigm agent show <id>             # full profile detail
-paradigm agent show <id> --json
-```
-
-`list` shows top 3 expertise entries per agent; `show` shows the full table (top 20 in human output, all in `--json`).
-
-### Roster management
-
-```bash
-paradigm agent roster                # show active vs. benched
-paradigm agent bench <id>            # remove from this project's roster
-paradigm agent activate <id>         # add to this project's roster
-
-paradigm agent roster init           # create initial roster from project type
-paradigm agent roster add <ids...>   # add one or more
+paradigm agent list                 # every profile
+paradigm agent show <id>            # one profile
+paradigm agent activate <id>        # bring a benched agent in
+paradigm agent bench <id>           # take one out; nothing is deleted
+paradigm agent roster init          # write the six defaults to .paradigm/roster.yaml
+paradigm agent roster add <ids...>  # add to this project's roster
 paradigm agent roster remove <ids...>
 ```
 
-### Creating and bootstrapping
+`paradigm shift` and `paradigm agent roster init` write the same six for every project type, and print other agents a project of that type may want, as a suggestion. An existing `roster.yaml` is not changed.
+
+On a machine that used 8.x, `paradigm migrate --home` benches every non-default agent Paradigm shipped (it deletes none) and gives the six defaults the 9.0 fields. An agent you made yourself is left alone. See [the 9.0 migration guide](./v9-migration.md).
+
+## 4. Other CLI commands
 
 ```bash
-paradigm agent create <id> --global                      # default scope is global
-paradigm agent create <id> --role "..." --description "..."
-paradigm agent create <id> --deny-paths ".env*,*.key"    # advisory deny patterns
-
-paradigm agent sync <id>             # bootstrap expertise from existing lore
-paradigm agent sync <id> --dry-run   # preview without writing
+paradigm agent create <id>      # a new .agent file in ~/.paradigm/agents/
+paradigm agent sync-global      # materialize the bundled set into ~/.paradigm/agents/
+paradigm agent scopes <id>      # show approved scopes
+paradigm agent review [id]      # review pending scope changes
+paradigm agent approve <id>
+paradigm agent deny <id>
 ```
 
-`create` always writes to the global `~/.paradigm/agents/`. The CLI has no option for a project-only profile. `sync` walks `.paradigm/lore/entries/` and seeds `expertise[]` from `symbols_touched` arrays in past lore entries, so a freshly-created agent has a working memory of what got touched in the codebase.
+`paradigm agent sync` was removed in 9.0. Nothing replaces it: the expertise it wrote into a profile is no longer read. Lore is the record of who touched what.
 
-### Permission scopes (advisory)
+## 5. The skills
 
-```bash
-paradigm agent scopes <id>           # show current approved scopes
-paradigm agent review [id]           # review pending scope changes
-paradigm agent approve <id>          # quick-approve pending changes
-paradigm agent deny <id>             # deny pending changes
-```
-
-See §6 below for what these scopes do (and don't).
-
-## 5. The `paradigm:agents` skill
-
-Claude Code users get a higher-level wrapper at `/paradigm:agents`, which combines the CLI commands with status checks. Subcommands recognized by the skill:
-
-- `roster` (default) — show active + benched with expertise summaries
-- `onboard` — check default agents (architect, builder, tester, reviewer, security, documentor) and create + sync any missing
-- `bench <id>`, `activate <id>` — wrap the CLI calls
-- `show <id>` — full agent detail (calls `paradigm_agent` (op `get`))
-- `install <source>` — accepts `github:user/repo[/path]`: the skill fetches a `.agent` YAML from a GitHub repo and saves it to `~/.paradigm/agents/`. This is a skill-level step, not a CLI command.
-
-The skill checks `paradigm_ambient` (op `health`) first so it can show Neverland metrics (accept rate, threshold, notebook count) alongside the roster.
+- `/paradigm:agents`: the roster and the bench; activate, bench, show, install from GitHub.
+- `/paradigm:team`: what agents did this session, from their receipts.
+- `/paradigm:health`: whether briefs, receipts, the relay and the map are working.
+- `/paradigm:teach`: write a note with a trigger into an agent's notebook.
 
 ## 6. Adoption contracts (advisory permissions)
 
@@ -227,135 +146,82 @@ The setting is per user, found through your account's home folder (not `$HOME`).
 
 **Every command is logged.** Each `run_command`, whether it ran or was refused, is appended to `~/.paradigm/logs/<project-hash>/agent-commands.jsonl` (mode 0600, outside the repo so neither the repo nor the agent can edit it). Each line has the project, command (cut to 4 KB, with its full length), folder, exit code, agent and time. Environment values are never written. Set `DEBUG=1` to also see each command in the Paradigm log output on stderr.
 
-## 7. How agents learn
+## 7. What an agent is handed, and what it hands back
 
-Three storage tiers feed the learning loop:
+This replaced the 8.x learning loop. The full description is in [Briefs, receipts and notes](./briefs-receipts-notes.md).
 
-1. **Lore** (`.paradigm/lore/entries/YYYY-MM-DD/L-*.lore`) — narrative timeline of sessions. Records `symbols_touched`, `confidence`, `summary`. Project-local.
-2. **Journals** (per-agent, in `~/.paradigm/agents/<id>/journal/`) — what the agent learned this session. Includes `trigger` (correction_received, confidence_miss, pattern_discovered, etc.), `insight`, `transferable: bool`, `confidence_before/after`.
-3. **Notebooks** (`.paradigm/notebooks/<agent>/nb-*.yaml`) — promoted patterns the agent has applied with measurable results. Carries `appliedCount`, `successRate`, `scope` (`generalizable | project-specific | platform-specific`), `publishable: bool`.
+- **A brief at the start.** When a launch prompt names files or `#components` the index knows, their briefs (up to three) are added to the prompt, with a numbered checklist: one item per trap, one per obligation, a few for the role.
+- **A brief on first read.** The first time the agent reads a source file it gets that file's brief.
+- **Its notes.** A roster agent gets its notes whose trigger is true of the work: up to 5 at the start, up to 3 with a file, at most 8 a run.
+- **A receipt at the end.** Each item `done`, `na` or `notdone`, with evidence; a `blocker` if the work is not done; `flag` lines for drawbacks. A hook reads it when the agent stops.
+- **The relay.** A blocker reaches the coordinating session at once. `paradigm relay` prints flags by code and target.
 
-Promotion flow: lore entry → journal (postflight, when something was learned) → notebook (when `appliedCount` and `confidence` cross thresholds, with human approval gate per the promotion-pipelines spec).
+A delegation is credited when the agent's reply carries a receipt that parses, not when the agent is launched. A claim that fails its check costs that credit.
 
-`paradigm agent sync <id>` is the bootstrap path — it walks lore and seeds expertise. The continuous path is the postflight learning loop:
-
-- `paradigm ambient postflight` runs at session end (auto-fired by the stop hook)
-- Reads pending verdicts from `.paradigm/events/verdicts.jsonl` (durable, not cleared on session start)
-- Writes journal entries; promotes high-confidence repeat patterns to notebooks
-- Updates expertise scores using a `0.7 * existing + 0.3 * new` rolling average
-
-Each record has a home: `repo` (committed, shared), `user` (just you) or `machine` (this computer). See [Where learning lives](./learning-scopes.md) for teach's "This repo or just you?" question, the migration, visibility and the commit guard.
-
-See §9 of the [University guide](./university.md) for the related project-pack content surface — University holds first-party teaching content, separate from agent-learned notebooks.
+Nothing is learned automatically. 9.0 removed automatic promotion of journal entries, nominations, debates, attention thresholds and applied counters. A note is written by `paradigm notebook add` (or `paradigm_notebook` op `add`) with a trigger. The Classroom still exists as a gated term a person runs, and `paradigm classroom rule` is the person's ruling that lets one entry be promoted. Proposals about existing notes are ruled on in `paradigm upkeep`.
 
 ## 8. MCP tools
 
-All agent tools accept JSON args. Defined in `packages/paradigm-mcp/src/tools/agents.ts`.
+`paradigm_agent` is one family tool with an `op`:
 
-| Tool | What it does |
-|------|--------------|
-| `paradigm_agent` (op `list`) | List all profiles. `scope: "all" \| "global" \| "project"`. Returns top expertise + state per agent. |
-| `paradigm_agent` (op `get`) | Full profile by id or nickname. Includes integrity check, transferable patterns, project contexts. |
-| `paradigm_agent` (op `expertise`) | Find best agents for a symbol. Returns ranked list with confidence + sessions. `response_format: "concise"` returns just the top agent. |
-| `paradigm_agent` (op `bench`) | Bench an agent (per-project). |
-| `paradigm_agent` (op `activate`) | Activate a benched agent (per-project). |
-| `paradigm_agent` (op `prompt`) | Fetch the role prompt for an agent. Used by orchestration to seed Task-tool contexts. Enum: `advocate, architect, builder, compliance, ftux, tester, reviewer, security, documentor`. |
+| Call | Does |
+|---|---|
+| `paradigm_agent({op:'list'})` | the roster and the bench |
+| `paradigm_agent({op:'get', id})` | one definition |
+| `paradigm_agent({op:'prompt', id})` | the text the role is handed. Read-only |
+| `paradigm_agent({op:'activate', id})`, `({op:'bench', id})` | move an agent in or out |
+| `paradigm_notebook({op:'add', ...})` | write a note through the validating writer |
+| `paradigm_notebook({op:'search', ...})` | find notes |
+| `paradigm_orchestrate_inline` | plan a multi-agent task |
 
-Two related tools used during orchestration:
-
-- `paradigm_orchestrate_inline` — runs the multi-agent flow. In Claude Code, agents launch as isolated `Task` tool contexts (true multi-agent — separate memory per agent). In Cursor and other IDEs without Task tool support, agents run sequentially in the same context (sequential roleplay). Configured via `orchestration.default_mode` in `agents.yaml`, defaults to `faceted`.
-- `paradigm_ambient` (op `health`) — Neverland health (accept rate, notebook count, threshold drift) — surfaced by the `paradigm:agents` skill in its roster output.
+The orchestration mode is set by `orchestration.default_mode` in `.paradigm/agents.yaml`.
 
 ## 9. Common workflows
 
 ### First time on a project
 
 ```bash
-paradigm shift                       # writes the default roster for the project type (includes Rune)
-paradigm agent roster                # confirm active list
-paradigm agent sync architect        # seed expertise from existing lore
-paradigm agent sync builder
+paradigm shift          # writes the six-agent roster
+paradigm doctor         # the "Medium judges" row names a medium nobody can judge
 ```
-
-`shift` does the agents.yaml + roster init for you; the explicit `sync` calls are useful when joining a project that already has lore but no agent profiles synced yet.
 
 ### Adding a specialty agent
 
 ```bash
-paradigm agent create designer --global \
-  --role "UI/UX specialist; reads .purpose and design tokens; writes specs"
-paradigm agent activate designer
+paradigm agent activate mobile
+paradigm agent roster add mobile
 ```
 
-### When an agent stops being useful
+A bench agent is not one of the six generated definitions. Paradigm does not ask it for a receipt and does not block it.
 
-```bash
-paradigm agent roster                # check accept rate / threshold
-paradigm agent show <id>             # see expertise + transferable patterns
-paradigm agent bench <id>            # take it out of orchestration
-```
+### An agent keeps getting a note that does not apply
 
-The agent stays available globally. Reactivate later with `paradigm agent activate <id>`.
+Do nothing. After 3 `na` answers from 3 runs with no `applied` in its last 10 deliveries, the note is no longer handed over. It stays on disk and in search. Your own notes never go quiet this way. A proposal to correct or retire it appears in `paradigm upkeep`.
 
-### When orchestration feels too slow
+### An agent reports it cannot observe something
 
-Three or four agents in parallel is the practical sweet spot. Bench specialists you don't need:
-
-```bash
-paradigm agent bench performance
-paradigm agent bench seo
-paradigm agent bench i18n
-```
-
-Each removed agent saves both token budget and orchestration latency. Reactivate per task when you actually need them.
+Its receipt carries `flag cannot-observe <target>` or a blocker. Start the agent that can judge that medium, or activate one.
 
 ## 10. The `.agent` file format
 
-Minimum viable profile, written by `paradigm agent create`:
+A default definition, trimmed (`packages/paradigm/templates/agents/tester.agent`):
 
 ```yaml
-id: architect
-nickname: architect
-role: System architect specializing in distributed architecture
-description: Deliberate and precise; designs systems, writes specs
-version: 1.0.0
-personality:
-  style: deliberate
-  risk: conservative
-  verbosity: detailed
-expertise: []
-transferable: []
-contexts: {}
-created: '2026-04-18T12:00:00.000Z'
-updated: '2026-04-18T12:00:00.000Z'
+id: tester
+role: Unit and integration test engineer
+version: 9.0.0
+purpose: You find out whether the work does its job, by running it and observing the outcome where it exists.
+judges: [program, record, file, message, access]
+observe: [running commands, reading stored records, opening produced files]
+writes: tests-only
+rules:
+  - You are handed obligations and situations. A check for one observes its outcome in the medium it names, not a return value alone.
+tools: [Read, Grep, Glob, Edit, Write, Bash]
+paradigm_tools: [status, search, related, ripple, navigate, gates_for_route, retrieve]
+tier: { floor: haiku }
 ```
 
-After `paradigm agent sync` and a few sessions:
-
-```yaml
-expertise:
-  - symbol: "#auth-middleware"
-    confidence: 0.85
-    sessions: 7
-    lastTouch: "2026-04-15T14:22:10Z"
-  - symbol: "$checkout-flow"
-    confidence: 0.62
-    sessions: 3
-    lastTouch: "2026-04-12T09:11:02Z"
-transferable:
-  - id: pattern-jwt-rotation
-    description: "Rotate JWT signing keys via #key-rotation gate before expiring sessions"
-    learnedIn: project-a
-    appliedIn: [project-b, project-c]
-    successRate: 1.0
-contexts:
-  project-a:
-    focus: ["#auth-middleware", "$checkout-flow"]
-    sessionsInProject: 12
-    lastActive: "2026-04-15T14:22:10Z"
-```
-
----
+`permissions` (section 6) and `partners` (section 11) are still read. A definition holds no checklist: the items an agent answers arrive in its brief.
 
 ## 11. Partners (v6.0.3)
 
@@ -439,15 +305,4 @@ For the full team analysis behind this protocol — including the rejected-for-n
 
 ---
 
-## Audience track map
-
-- **First-time on a project:** §1, §2, §3, §9 ("First time on a project")
-- **Customizing the team:** §3, §4 ("Roster management"), §9 ("Adding a specialty agent", "When an agent stops being useful")
-- **Building agent permissions:** §6, §10
-- **Understanding the learning loop:** §7, §8
-- **Pairing agents:** §11
-- **Framework bugs surfaced by agents:** §12
-
----
-
-*Source of truth for the shipped surface: `packages/paradigm/src/commands/agent/*.ts`, `packages/paradigm-mcp/src/tools/agents.ts`, `packages/paradigm-mcp/src/tools/orchestration.ts` (tier + role-prompt definitions). Skill at `plugins/paradigm/skills/agents/SKILL.md`.*
+*Source of truth: `packages/paradigm/templates/agents/*.agent`, `packages/paradigm/scripts/generate-agents.mjs`, `packages/paradigm/src/commands/agent/*.ts`, `packages/paradigm-mcp/src/tools/agents.ts`.*

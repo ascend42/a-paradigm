@@ -6,7 +6,7 @@
  * a handoff is recommended.
  */
 
-import { execSync } from 'child_process';
+import { gitRead } from '../utils/safe-git.js';
 import type { ProjectContext } from '../utils/index-loader.js';
 import {
   getSessionTracker,
@@ -47,7 +47,7 @@ export function resetSession() {
 /**
  * Extract breadcrumb info (summary + symbol) from a tool call's arguments.
  */
-function extractBreadcrumbInfo(toolName: string, args: Record<string, unknown>): { summary: string; symbol?: string } {
+export function extractBreadcrumbInfo(toolName: string, args: Record<string, unknown>): { summary: string; symbol?: string } {
   switch (toolName) {
     case 'paradigm_search':
       return {
@@ -117,30 +117,20 @@ function extractBreadcrumbInfo(toolName: string, args: Record<string, unknown>):
       return { summary: `Listed tasks (status: ${args.status || 'open'})` };
     case 'paradigm_task_update':
       return { summary: `Updated task ${args.id}` };
-    case 'paradigm_assessment_record':
-      return {
-        summary: `Assessment: ${(args.title as string || '').slice(0, 60)} → ${args.arc_id}`,
-        symbol: Array.isArray(args.symbols) ? (args.symbols as string[])[0] : undefined,
-      };
-    case 'paradigm_assessment_list':
-      return { summary: args.arc_id ? `Listed entries in ${args.arc_id}` : 'Listed assessment arcs' };
-    case 'paradigm_assessment_search':
-      return {
-        summary: `Searched assessments${args.symbol ? ` for ${args.symbol}` : ''}`,
-        symbol: args.symbol as string | undefined,
-      };
-    case 'paradigm_assessment_arc_create':
-      return { summary: `Created arc: ${args.id}` };
-    case 'paradigm_assessment_arc_close':
-      return { summary: `Closed arc: ${args.arc_id}` };
+    // A lore entry may be PRIVATE (#lore-home: it lives in the user home and nothing of it may
+    // reach the repository). The breadcrumb file is in the repository, so a lore write is
+    // recorded in fixed words: never the title, the summary or any other argument (review B2).
+    case 'paradigm_lore_record':
+      return { summary: 'Recorded a lore entry' };
+    case 'paradigm_lore_update':
+      return { summary: 'Updated a lore entry' };
     default: {
-      // Generic fallback: strip paradigm_ prefix, pick first meaningful arg
+      // The fallback names the tool and nothing else. It used to add the first string argument,
+      // which put the text of any tool without a case above (a private lore title, a note) into
+      // .paradigm/session-breadcrumbs.json. A `symbol` argument is kept when it is a symbol id.
       const shortName = toolName.replace(/^paradigm_/, '');
-      const firstArg = Object.values(args).find(v => typeof v === 'string' && v.length > 0) as string | undefined;
-      return {
-        summary: firstArg ? `${shortName}: ${firstArg.slice(0, 60)}` : shortName,
-        symbol: (args.symbol as string) || undefined,
-      };
+      const symbol = typeof args.symbol === 'string' && /^[#$^!~]?[A-Za-z0-9][A-Za-z0-9._/-]{0,80}$/.test(args.symbol) ? args.symbol : undefined;
+      return { summary: shortName, symbol };
     }
   }
 }
@@ -690,7 +680,7 @@ function loadRecoveryData(rootDir: string): RecoveryData {
  */
 function detectCurrentBranch(rootDir: string): string | undefined {
   try {
-    const branch = execSync('git rev-parse --abbrev-ref HEAD', {
+    const branch = gitRead(['rev-parse', '--abbrev-ref', 'HEAD'], {
       cwd: rootDir,
       encoding: 'utf8',
       stdio: ['ignore', 'pipe', 'ignore'],
@@ -891,26 +881,6 @@ export async function buildRecoveryPreamble(rootDir: string): Promise<string | n
     }
   } catch {
     // Lore not initialized yet — skip
-  }
-
-  // Surface critical/high nominations from the ambient system
-  try {
-    const { loadNominations } = await import('../utils/nomination-engine.js');
-    const urgent = loadNominations(rootDir, { pending_only: true })
-      .filter(n => n.urgency === 'critical' || n.urgency === 'high');
-
-    if (urgent.length > 0) {
-      lines.push('');
-      lines.push('Ambient nominations (urgent):');
-      for (const n of urgent.slice(0, 5)) {
-        lines.push(`  [${n.urgency}] ${n.brief}`);
-      }
-      if (urgent.length > 5) {
-        lines.push(`  ... and ${urgent.length - 5} more. Use paradigm_ambient (op: nominations) to see all.`);
-      }
-    }
-  } catch {
-    // Nomination engine not initialized — skip
   }
 
   lines.push('');

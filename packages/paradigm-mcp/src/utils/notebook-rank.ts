@@ -1,8 +1,8 @@
 /**
  * Notebook ranking (Paradigm 8.5.0, ledger trust and delivery, item 5).
  *
- * One rule for which notebook entries an agent receives, used by every delivery
- * path through `deliverNotebookEntries` (notebook-loader.ts). Entries are ranked
+ * One rule for the order of notebook entries, used by the ranked lookup
+ * `rankedNotebookEntries` (notebook-loader.ts) behind notebook search. Entries are ranked
  * by where they came from before the confidence they declare for themselves:
  * a hand-added entry's confidence is whatever its author typed, so it carries
  * no information and never orders the founder or seeded tiers.
@@ -16,7 +16,7 @@ import type { NotebookEntry } from '../types/notebooks.js';
 
 /**
  * Default prior confidence: the value a missing or non-numeric `confidence`
- * reads as, and the "uninformed" baseline of `notebookPrior`.
+ * reads as.
  */
 export const DEFAULT_PRIOR = 0.5;
 
@@ -56,6 +56,8 @@ type ProvenanceLike = {
   tags?: unknown;
   concepts?: unknown;
   readFrom?: unknown;
+  /** A loader tag, never stored: a human ruling row in the USER home names this project entry's journal id (notebook-loader). */
+  ruled?: unknown;
 };
 
 /** `External`, `"external "` and `[external]` (a one-item YAML list) all read as external. */
@@ -98,6 +100,8 @@ export function hasExternalOrigin(entry: ProvenanceLike | null | undefined): boo
 export interface ProvenanceTierContext {
   /** The entry's certification reads `survived` (evidenced). Lifts the foraged-origin hold. */
   survived?: boolean;
+  /** A human ruling row in the user home names this entry's journal id: what lets a PROJECT file's gated promotion rank earned. */
+  ruled?: boolean;
 }
 
 /**
@@ -106,6 +110,11 @@ export interface ProvenanceTierContext {
  * - excluded: {@link isExternalEntry}.
  * - seeded, whatever else it claims: an entry with an external origin
  *   ({@link hasExternalOrigin}) until its certification reads `survived`.
+ * - A file read from the PROJECT notebook directory caps at seeded, whatever
+ *   its `source`, `trust` or `loreEntryId` says: anyone who can write or merge
+ *   a file there could claim any of them (review M2). One way up: a gated
+ *   promotion (`lore` with an `LJ-` id) whose human ruling row is in the USER
+ *   home (the loader's `ruled` tag, or `ctx.ruled`) is earned. Never founder.
  * - founder (2): `source` is `founder` or starts with `creator`, and the file
  *   was not read from the project notebook directory. Minted only by editing a
  *   file in the user's own home; no tool can set it.
@@ -124,12 +133,16 @@ export function provenanceTier(entry: ProvenanceLike, ctx: ProvenanceTierContext
   const p = entry?.provenance;
   const source = typeof p?.source === 'string' ? p.source : '';
   const fromProject = entry?.readFrom === 'project';
-  if (source === 'founder' || source.startsWith('creator')) return fromProject ? TIER_SEEDED : TIER_FOUNDER;
+  if (fromProject) {
+    const gated = source === 'lore' && typeof p?.loreEntryId === 'string' && p.loreEntryId.startsWith('LJ-');
+    return gated && (ctx.ruled === true || entry?.ruled === true) ? TIER_EARNED : TIER_SEEDED;
+  }
+  if (source === 'founder' || source.startsWith('creator')) return TIER_FOUNDER;
   if (source === 'lore') {
     return typeof p?.loreEntryId === 'string' && p.loreEntryId.startsWith('LJ-') ? TIER_EARNED : TIER_SEEDED;
   }
   if (source === 'transfer') return TIER_EARNED;
-  if (p?.trust === 'certified' && !fromProject) return TIER_EARNED;
+  if (p?.trust === 'certified') return TIER_EARNED;
   return TIER_SEEDED;
 }
 
@@ -161,17 +174,19 @@ function createdMs(entry: NotebookEntry): number {
  * reordered. External entries are dropped.
  *
  * Order:
- * 1. Entries with confidence under 0.5 come after every entry at or above 0.5,
- *    whatever their tier.
- * 2. Tier: founder, then earned, then seeded.
- * 3. Within seeded: a held foraged-origin entry (certification not yet
+ * 1. Tier: founder, then earned, then seeded.
+ * 2. Within seeded: a held foraged-origin entry (certification not yet
  *    `survived`) comes after every other seeded entry, so a recent `created`
  *    or a concept match cannot carry it up.
- * 4. Within earned only: confidence, highest first (the gate writes it and
- *    `reviseDown` lowers it).
- * 5. Count of task concepts the entry matches, highest first.
- * 6. `created`, newest first.
- * 7. `id`, ascending.
+ * 3. Count of task concepts the entry matches, highest first.
+ * 4. `created`, newest first.
+ * 5. `id`, ascending.
+ *
+ * Stored `confidence` is not a key at any step (9.0, Loid I8). Until then an
+ * entry under 0.5 was placed after every other, whatever its tier, and the
+ * earned tier was ordered by it: both read a number its author typed (for a
+ * promoted note, the journal's own confidence_after). An old file that
+ * carries the field loads and is ranked by the keys above.
  *
  * `lastAppliedAt`, `updated` and `appliedCount` are deliberately not sort keys:
  * delivery stamps all three, so using any of them would make a delivered entry
@@ -187,37 +202,75 @@ export function rankNotebookEntries(
   const wanted = new Set((concepts ?? []).map(normalizeConcept).filter(Boolean));
 
   const keyed: Array<{
-    entry: NotebookEntry; tier: ProvenanceTier; held: number; confidence: number; low: number; matched: number; created: number; id: string;
+    entry: NotebookEntry; tier: ProvenanceTier; held: number; matched: number; created: number; id: string;
   }> = [];
   for (const entry of entries) {
     const survived = survivedIds?.has(String(entry.id)) ?? false;
     const tier = provenanceTier(entry, { survived });
     if (tier === TIER_EXCLUDED) continue;
-    const confidence = readConfidence(entry);
     let matched = 0;
     if (wanted.size > 0) {
       const own = new Set((Array.isArray(entry.concepts) ? entry.concepts : []).map(c => normalizeConcept(String(c))));
       for (const c of wanted) if (own.has(c)) matched++;
     }
     keyed.push({
-      entry, tier, confidence, matched,
+      entry, tier, matched,
       // Held: foraged origin, certification not yet `survived`. Always seeded tier.
       held: hasExternalOrigin(entry) && !survived ? 1 : 0,
-      low: confidence < DEFAULT_PRIOR ? 1 : 0,
       created: createdMs(entry),
       id: String(entry.id ?? ''),
     });
   }
 
   keyed.sort((a, b) =>
-    a.low - b.low
-    || b.tier - a.tier
+    b.tier - a.tier
     || a.held - b.held
-    || (a.tier === TIER_EARNED ? b.confidence - a.confidence : 0)
     || b.matched - a.matched
     || b.created - a.created
     || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
 
   const ranked = keyed.map(k => k.entry);
   return typeof limit === 'number' && limit > 0 ? ranked.slice(0, limit) : ranked;
+}
+
+// ── Trigger delivery order (Paradigm 9.0, spec F2) ──
+
+export interface TriggeredNoteKey {
+  entry: NotebookEntry;
+  /** Specificity of the trigger item that matched: 0 file, 1 symbol, 2 situation, 3 medium. */
+  specificity: number;
+}
+
+/**
+ * Order notes whose trigger matched, for one delivery. Returns a new array;
+ * external entries are dropped.
+ *
+ * 1. Tier: founder, then earned, then seeded (`provenanceTier`; a
+ *    foraged-origin entry is seeded here whatever it claims).
+ * 2. Trigger specificity: file, symbol, situation, medium.
+ * 3. `created`, newest first.
+ * 4. `id`, ascending.
+ *
+ * Stored `confidence` is not a key at any step: it is what the author typed.
+ * Neither are the legacy counters, nor a held-rate (removed: it measured the
+ * run's claims, not the note).
+ */
+export function rankTriggeredNotes<T extends TriggeredNoteKey>(notes: readonly T[]): T[] {
+  const keyed: Array<{ note: T; tier: ProvenanceTier; created: number; id: string }> = [];
+  for (const note of notes) {
+    const tier = provenanceTier(note.entry);
+    if (tier === TIER_EXCLUDED) continue;
+    keyed.push({
+      note,
+      tier,
+      created: createdMs(note.entry),
+      id: String(note.entry.id ?? ''),
+    });
+  }
+  keyed.sort((a, b) =>
+    b.tier - a.tier
+    || a.note.specificity - b.note.specificity
+    || b.created - a.created
+    || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+  return keyed.map((k) => k.note);
 }

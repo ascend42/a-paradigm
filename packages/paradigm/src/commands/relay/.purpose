@@ -1,0 +1,16 @@
+version: 2.0.0
+description: "`paradigm relay`: what agents flagged in their receipts, for this project."
+components:
+  relay-command:
+    description: "`paradigm relay [--json] [--days <n>]` prints the open flags of the last 30 days from relaySummary (#relay): a count line, then the keys grouped by code, each as `<code> <target> x<count> (<agent types>)` with first and last seen, marked when some were blockers or the key has come up 3 or more times across 2 or more sessions. --json prints the summary object. Read-only."
+    type: command
+    path: index.ts
+    components:
+      - '#relay'
+    tags: [cli, relay]
+    traps:
+      - "It is in READ_ONLY_COMMANDS: it must not write, so it never refreshes the SessionStart cache or marks anything as seen."
+      - "A flag's free text is not printed in either format. An agent can run this command, and that text is whatever an earlier agent wrote."
+    checks:
+      - "cd packages/paradigm && npx vitest run src/__tests__/readonly-commands.test.ts"
+      - "cd packages/paradigm-mcp && npx vitest run src/utils/relay.test.ts"

@@ -1,0 +1,94 @@
+
+🩺 Paradigm Doctor
+
+Checking Paradigm setup...
+
+ℹ [doctor] Running health checks
+  ✓ .paradigm/                     Directory exists
+  ✓ .paradigm/config.yaml          Valid YAML
+  ✓ .paradigm/specs/logger.md      Present
+  ✓ .paradigm/specs/probe.md       Present
+  ✓ .paradigm/specs/symbols.md     Present
+  ✓ .paradigm/docs/                Directory exists
+  ✓ .paradigm/prompts/             Served by the MCP server (paradigm://prompts)
+  ✓ Docs-class indexes             All docs-class directories have .index.yaml
+  ✓ .paradigm/scan-index.json      Fresh
+  ✓ .premise                       Present
+  ✓ .purpose                       Present
+  ✓ Purpose-required               All required directories have .purpose files
+  ✓ Project file list              git (61 files)
+  ✓ Purpose files parse            All 8 .purpose files parse
+  ✓ Clarification markers          No unresolved markers
+  ⠂ Aspect coverage                21:0 components:aspects (no aspects defined)
+  ○ Claude Code hooks              No hooks installed
+    └─ Fix: paradigm hooks install
+  ✓ History                        derived from git; index generated and ignored
+  ✓ Agent profile keys             All profile keys recognized
+  ✓ Roster dispatchability         Every roster agent is dispatchable
+  ✓ MCP config portability         Project MCP configs name no machine-specific folder
+  ✓ Legacy tool names              No pre-7.13 tool names in agent instructions or permissions
+  ⠂ Team funnel (30d)              first edits 0 · reminders 0 · delegations 4 · orchestrated 0 · solo 0 · bypass 0 · invocation per session n/a · by event n/a · legible n/a
+  ⠂ Learning liveness              NO DATA: neither liveness probe has recorded a completion — the loop cannot be shown to be alive
+    └─ Fix: Complete a task through the task DAG (settlement) or run postflight; if completions happen and this stays empty, a probe is dead.
+  ⠂ Learning stores                33 registered · all empty · 33 empty
+  ⠂ Learning census                hook-timings: repo 0 (legacy 72) · user 0 · machine 72 · last write 2026-12-23
+  ⠂ Learning census                team-funnel: repo 0 (legacy 6) · user 0 · machine 6 · last write 2026-12-23
+  ⠂ Learning census                agent-runs: repo 0 · user 0 · machine 9 · last write 2026-12-23
+  ⠂ Learning census                flags: repo 0 · user 2 · machine 0 · last write 2026-12-23
+  ⚠ Paradigm version               project migrated with never, CLI is 8.5.0, 13 steps pending (add-prompts-directory, add-tag-bank-config, add-wisdom-directory, add-history-directory, add-lore-directory, add-tasks-directory, add-protocols-directory, add-habits-directory, add-component-types-config, sync-templates, refresh-hooks, reindex, instruction-files)
+    └─ Fix: paradigm migrate   (preview with --dry-run)
+  ✓ Ledger description size        21 components; median 91 chars, p90 215; 0 over 4,000; largest #product-lookup 235 (src/catalog/.purpose)
+  ✓ Ledger paths                   All 40 declared paths exist
+  ✓ Ledger edges                   Every component names a file; 63 imports resolved across 30 TS/JS files
+  ⚠ Relay                          1 open key (2 flags, 30d) · top: tool-missing paradigm_lore x2 (builder) · blockers in 7d: 2 · raised 3+ times across 2+ sessions: 0
+    └─ Fix: paradigm relay
+  ✓ Receipt liveness               6 of 6 Paradigm agent returns carried a parsed receipt (30d) · none 0 · unread 0 · asked once 3 · by tier: haiku 6/6
+  ✓ Notebook founder tier          0 of 0 notebook entries rank in the founder tier
+  ✓ Hook PostToolUse-Agent         p50 0.04s, p95 0.12s, max 0.12s over 6 run(s)
+  ✓ Hook PostToolUse-Bash          p50 0.02s, p95 0.02s, max 0.02s over 3 run(s)
+  ✓ Hook PreToolUse-Bash           p50 0.04s, p95 0.05s, max 0.05s over 3 run(s)
+  ✓ Hook SessionStart              p50 0.04s, p95 0.04s, max 0.04s over 3 run(s)
+  ✓ Hook Stop                      p50 0.05s, p95 0.06s, max 0.06s over 12 run(s)
+  ✓ Hook SubagentStop              p50 0.12s, p95 0.23s, max 0.23s over 9 run(s)
+  ✓ Stop sections                  12 run(s) recorded, none slow; last 0.06s (slowest section read-input 0.03s)
+  ✓ Hook trait: nested repos       None under the root
+  ✓ Hook trait: .purpose / anchors 8 .purpose file(s), 0 anchor line(s)
+  ✓ Hook trait: untracked tree     0 untracked file(s)
+  ⠂ Plugin cache                   No Claude Code plugin install record (~/.claude/plugins/installed_plugins.json)
+  ⠂ Learning guard                 learning guard: not installed (no git pre-commit hook)
+    └─ Fix: Run `paradigm hooks install` to refuse commits of user/machine learning rows
+
+Classroom / learning health
+  No certifications yet — the learning loop has not turned. This is normal for a fresh project.
+  Survival: no exercise events recorded yet (spec sub-phase 1): no cert can survive.
+ℹ [doctor:context-audit] Running context audit checks
+✖ [doctor:context-audit] Context audit found issues {"errors":1,"warnings":0,"advisories":1,"duration":"15ms"}
+
+  Context Audit
+  ─────────────
+  ✗ stale-references               2 dead path references in instruction files
+    │ CLAUDE.md: .paradigm/lore
+    │ CLAUDE.md: portal.yaml
+    └─ Fix: Update or remove dead paths from instruction files
+  ✓ convention-contradictions      No contradictions detected
+  ✓ undocumented-stack             No major dependencies to document
+  ✓ purpose-coverage               88% purpose coverage (7/8 source directories)
+  ℹ orphaned-symbols               1 isolated symbol (declared, with no connection to another symbol)
+    │ #input-checks
+    └─ Fix: Wire isolated symbols into features or flows, or remove them from .purpose files (paradigm integrity lists them)
+  ✓ stale-portal                   No portal.yaml found (no routes to check)
+  ✓ instruction-vagueness          No vague language detected
+  ✓ config-schema-validation       config.yaml schema is valid
+  ✓ purpose-file-health            8 .purpose files, all under 500 lines
+  ✓ always-on-budget               claude-code: 6,909 chars (~1,728 tokens est.) under the 12,000-char cap
+    │ CLAUDE.md [claude-code]: 6,909 chars, ~1,728 tokens est.
+  ✓ always-on-budget               census outside Paradigm (informational, not capped)
+    │ MCP tool schemas: not measured
+
+1 error, 1 missing, 1 advisory, 2 ledger measurements found.
+
+Run the suggested commands to fix issues.
+Troubleshooting guide: .paradigm/docs/troubleshooting.md
+Explain each issue: paradigm doctor --explain
+
+✖ [doctor] Health checks found issues {"errors":1,"warnings":0,"missing":1,"advisories":1,"duration":"276ms"}

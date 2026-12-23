@@ -21,7 +21,7 @@ History has three sources, merged on read:
 | Source | Where | Id |
 |--------|-------|----|
 | `git` | Derived from each commit reachable from HEAD that carries symbols. Cached per SHA in the machine home (`<state dir>/<repoId>/history/commits.jsonl`), never in the repository | `h-<sha12>` |
-| `authored` | `paradigm history record / validate` and the MCP `paradigm_history_record / _validate` tools append to `log.jsonl` | `h-<base36 ms><4 random>` |
+| `authored` | `paradigm history record / validate` and the MCP `paradigm_history (op record) / _validate` tools append to `log.jsonl` | `h-<base36 ms><4 random>` |
 | `legacy` | Rows the pre-v4 post-commit hook appended to `log.jsonl` (frozen, still read) | `h0001`, or `h0001@<sha7>` when two branches minted the same one |
 
 ```
@@ -201,13 +201,13 @@ Fragility levels:
 
 ## MCP Tools
 
-### paradigm_history_context
+### paradigm_history (op context)
 
 Get history before modifying symbols.
 
 ```json
 {
-  "name": "paradigm_history_context",
+  "name": "paradigm_history (op context)",
   "arguments": {
     "symbols": ["#checkout", "#payment-form"]
   }
@@ -216,13 +216,13 @@ Get history before modifying symbols.
 
 **Returns:** Summary, recent changes, contributors, co-change patterns for each symbol.
 
-### paradigm_history_record
+### paradigm_history (op record)
 
 Record an implementation event.
 
 ```json
 {
-  "name": "paradigm_history_record",
+  "name": "paradigm_history (op record)",
   "arguments": {
     "type": "implement",
     "symbols": ["#checkout"],
@@ -234,13 +234,13 @@ Record an implementation event.
 }
 ```
 
-### paradigm_history_validate
+### paradigm_history (op validate)
 
 Record test results.
 
 ```json
 {
-  "name": "paradigm_history_validate",
+  "name": "paradigm_history (op validate)",
   "arguments": {
     "implementation_id": "h-3f9c2a1b7d4e",
     "result": "pass",
@@ -249,13 +249,13 @@ Record test results.
 }
 ```
 
-### paradigm_history_fragility
+### paradigm_history (op fragility)
 
 Check fragility before modifying.
 
 ```json
 {
-  "name": "paradigm_history_fragility",
+  "name": "paradigm_history (op fragility)",
   "arguments": {
     "symbols": ["#search", "#checkout"]
   }
@@ -331,12 +331,12 @@ Example:
 ```
 Agent: "I need to modify #search to add filters"
 
-1. Call paradigm_history_fragility(symbols: ["#search"])
+1. Call paradigm_history({op: "fragility", symbols: ["#search"]})
    → fragility: "high"
    → reason: "3 rollbacks in last 10 changes"
    → recommendation: "Add extra test coverage"
 
-2. Call paradigm_history_context(symbols: ["#search"])
+2. Call paradigm_history({op: "context", symbols: ["#search"]})
    → Recent: 2 rollbacks, 1 performance issue
    → Co-changes: often changes with #search-index
    → Contributors: carol (human), builder (agent)
@@ -345,7 +345,7 @@ Agent: "I need to modify #search to add filters"
 
 4. Commit with a `Symbols: #search` trailer (the commit becomes a history row)
 
-5. After tests pass, call paradigm_history_validate(...)
+5. After tests pass, call paradigm_history({op: "validate", ...})
 ```
 
 ## Best Practices

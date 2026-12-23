@@ -1,0 +1,36 @@
+context: 'When the task is: Add an IDE adapter'
+snippet: >-
+  Create an IDE-specific adapter for generating instruction files from .paradigm/ config
+
+
+  Steps:
+
+  1. create packages/paradigm/src/core/ide-adapters/{name}.ts (modelled on
+  packages/paradigm/src/core/ide-adapters/cursor.ts): Extend base adapter. Override detect() and generate() methods. Use
+  shared helpers from base.ts for section generation.
+
+  2. modify packages/paradigm/src/core/ide-adapters/base.ts: Add any reusable generation functions that multiple
+  adapters could use
+
+  3. modify packages/paradigm/src/commands/sync.ts: Import and register the new adapter in the sync command's adapter
+  list
+
+  4. verify: Run: paradigm sync — verify the new IDE's instruction file is generated correctly
+provenance:
+  source: protocol
+  createdBy: paradigm-migrate
+concepts:
+  - protocol-add-ide-adapter
+tags:
+  - from-protocol
+trigger:
+  - file: packages/paradigm/src/core/ide-adapters/cursor.ts
+  - file: packages/paradigm/src/core/ide-adapters/base.ts
+  - file: packages/paradigm/src/commands/sync.ts
+id: nb-builder-protocol-add-ide-adapter
+scope: platform-specific
+home: repo
+publishable: true
+created: '2026-12-23T19:51:17.247Z'
+updated: '2026-12-23T19:51:17.247Z'
+trigger_derived: true

@@ -38,7 +38,7 @@ Common issues and their solutions.
 ## Probe Not Finding Elements
 
 ### Symptoms
-- `paradigm probe` returns empty results
+- A probe (the phrase "paradigm probe" said to your agent with an image) returns empty results
 - Components/features not showing up
 - "Uncovered elements" for everything
 

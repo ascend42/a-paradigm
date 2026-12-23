@@ -1,0 +1,2 @@
+portal: {"status": "violations", "declaredButUnusedCount": 1, "usedButUndeclaredCount": 1, "properlyDeclaredCount": 0, "declaredButUnused": ["authenticated"], "usedButUndeclared": ["source-gate"], "properlyDeclared": []}
+violations: ['1 gate(s) used in code but not declared in portal.yaml: source-gate']

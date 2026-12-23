@@ -23,13 +23,14 @@
  */
 
 import { createHash } from 'crypto';
-import { execFileSync } from 'child_process';
+import { gitRead } from './safe-git.js';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import * as yaml from 'js-yaml';
 import type { LearningHome } from '../types/knowledge-streams.js';
-import { repoIdSegment, resetRepoIdCache } from './repo-id.js';
+import { pathIdSegment, repoIdSegment, resetRepoIdCache } from './repo-id.js';
+import { NO_HOME_OUTSIDE_PROJECT, appendStateFile, homeInsideProject, writeStateFile } from './safe-write.js';
 
 export type { LearningHome } from '../types/knowledge-streams.js';
 
@@ -221,11 +222,13 @@ export function listLearningStores(rootDir: string, opts: LearningStoreOptions =
     // ── pipeline ──
     { id: 'event-stream', class: 'pipeline', path: ev('stream.jsonl'), scope: 'project', owner: '#mcp-event-stream',
       count: () => countJsonl(ev('stream.jsonl')) },
-    { id: 'nominations', class: 'pipeline', path: ev('nominations.jsonl'), scope: 'project', owner: '#nomination-engine',
+    // 9.0: nominations, debates, postflight-liveness, verdicts, provisional-mined and notebook-refs have no
+    // writer and no reader in code. Their ids stay so an existing file is still listed, counted and migrated.
+    { id: 'nominations', class: 'pipeline', path: ev('nominations.jsonl'), scope: 'project', owner: '#learning-stores',
       count: () => countJsonl(ev('nominations.jsonl')) },
-    { id: 'debates', class: 'pipeline', path: ev('debates.jsonl'), scope: 'project', owner: '#nomination-engine',
+    { id: 'debates', class: 'pipeline', path: ev('debates.jsonl'), scope: 'project', owner: '#learning-stores',
       count: () => countJsonl(ev('debates.jsonl')) },
-    { id: 'promotion-decisions', class: 'pipeline', path: ev('promotion-decisions.jsonl'), scope: 'project', owner: '#nomination-engine',
+    { id: 'promotion-decisions', class: 'pipeline', path: ev('promotion-decisions.jsonl'), scope: 'project', owner: '#human-ruling',
       count: () => countJsonl(ev('promotion-decisions.jsonl')) },
     { id: 'classroom-certifications', class: 'pipeline', path: ev('classroom-certifications.jsonl'), scope: 'project', owner: '#field-failures',
       count: () => countJsonl(ev('classroom-certifications.jsonl')) },
@@ -235,16 +238,16 @@ export function listLearningStores(rootDir: string, opts: LearningStoreOptions =
       count: () => countJsonl(ev('notebook-refs.jsonl')) },
     { id: 'settlement-liveness', class: 'pipeline', path: ev('settlement-liveness.jsonl'), scope: 'project', owner: '#task-settlement',
       count: () => countJsonl(ev('settlement-liveness.jsonl')) },
-    { id: 'postflight-liveness', class: 'pipeline', path: ev('postflight-liveness.jsonl'), scope: 'project', owner: '#ambient-tools',
+    { id: 'postflight-liveness', class: 'pipeline', path: ev('postflight-liveness.jsonl'), scope: 'project', owner: '#learning-stores',
       count: () => countJsonl(ev('postflight-liveness.jsonl')) },
 
     // Registered for scoped learning S0 (TD-2026-10-28-820). Paths are the
     // legacy repo locations; homeOf/pathFor give the scoped location.
-    { id: 'verdicts', class: 'pipeline', path: ev('verdicts.jsonl'), scope: 'project', owner: '#session-work-log',
+    { id: 'verdicts', class: 'pipeline', path: ev('verdicts.jsonl'), scope: 'project', owner: '#learning-stores',
       count: () => countJsonl(ev('verdicts.jsonl')) },
     { id: 'overrides', class: 'pipeline', path: ev('overrides.jsonl'), scope: 'project', owner: '#override-command',
       count: () => countJsonl(ev('overrides.jsonl')) },
-    { id: 'provisional-mined', class: 'pipeline', path: ev('provisional-mined.jsonl'), scope: 'project', owner: '#provisional-intake',
+    { id: 'provisional-mined', class: 'pipeline', path: ev('provisional-mined.jsonl'), scope: 'project', owner: '#learning-stores',
       count: () => countJsonl(ev('provisional-mined.jsonl')) },
     { id: 'estimate-actuals', class: 'pipeline', path: ev('estimate-actuals.jsonl'), scope: 'project', owner: '#calibration',
       count: () => countJsonl(ev('estimate-actuals.jsonl')) },
@@ -252,6 +255,19 @@ export function listLearningStores(rootDir: string, opts: LearningStoreOptions =
       count: () => countJsonl(ev('team-funnel.jsonl')) },
     { id: 'compliance-history', class: 'pipeline', path: ev('compliance-history.jsonl'), scope: 'project', owner: '#compliance-checker',
       count: () => countJsonl(ev('compliance-history.jsonl')) },
+    // Paradigm 9.0: receipt ingest and the relay. Never written to these repo
+    // paths by default (machine and user homes); listed so the census names them.
+    { id: 'agent-runs', class: 'pipeline', path: ev('agent-runs.jsonl'), scope: 'project', owner: '#receipt-ingest',
+      count: () => countJsonl(ev('agent-runs.jsonl')) },
+    { id: 'note-use', class: 'pipeline', path: ev('note-use.jsonl'), scope: 'project', owner: '#receipt-ingest',
+      count: () => countJsonl(ev('note-use.jsonl')) },
+    { id: 'flags', class: 'pipeline', path: ev('flags.jsonl'), scope: 'project', owner: '#relay',
+      count: () => countJsonl(ev('flags.jsonl')) },
+    // Paradigm 9.0 notes: deliveries (machine) and the upkeep queue (user).
+    { id: 'note-deliveries', class: 'pipeline', path: ev('note-deliveries.jsonl'), scope: 'project', owner: '#note-index',
+      count: () => countJsonl(ev('note-deliveries.jsonl')) },
+    { id: 'upkeep-queue', class: 'pipeline', path: ev('upkeep-queue.jsonl'), scope: 'project', owner: '#upkeep',
+      count: () => countJsonl(ev('upkeep-queue.jsonl')) },
 
     // ── policy (D3: habits are hook policy, not a learning store) ──
     { id: 'habits', class: 'policy', path: p('habits'), scope: 'project', owner: '#habits',
@@ -297,12 +313,14 @@ export const LEARNING_HOMES: readonly LearningHome[] = ['repo', 'user', 'machine
 export type LearningArtifact =
   // repo by default
   | 'notebooks' | 'decisions' | 'wisdom' | 'habits' | 'agent-state' | 'overrides'
-  | 'classroom-certifications' | 'classroom-exercises' | 'notebook-refs'
+  | 'classroom-certifications' | 'classroom-exercises' | 'notebook-refs' | 'lore'
   // user by default
   | 'journals' | 'verdicts' | 'provisional-mined' | 'nominations' | 'debates'
   | 'promotion-decisions' | 'estimate-actuals' | 'learned-token-estimates'
+  | 'note-use' | 'flags' | 'upkeep-queue' | 'refactor-runs'
   // machine by default
-  | 'hook-timings' | 'settlement-liveness' | 'postflight-liveness' | 'team-funnel' | 'compliance-history';
+  | 'hook-timings' | 'settlement-liveness' | 'postflight-liveness' | 'team-funnel' | 'compliance-history'
+  | 'agent-runs' | 'note-deliveries' | 'note-stats';
 
 interface ArtifactSpec {
   defaultHome: LearningHome;
@@ -344,6 +362,31 @@ export const ARTIFACTS: Readonly<Record<LearningArtifact, ArtifactSpec>> = {
   'postflight-liveness': { defaultHome: 'machine', rel: ['events', 'postflight-liveness.jsonl'] },
   'team-funnel': { defaultHome: 'machine', rel: ['events', 'team-funnel.jsonl'] },
   'compliance-history': { defaultHome: 'machine', rel: ['events', 'compliance-history.jsonl'] },
+  // Paradigm 9.0 (#receipt-ingest, #relay): what agents report in their receipts.
+  // agent-runs carries the host session id, so it is machine-only and is the
+  // only one of the three that may. note-use and flags are joined to it by the
+  // random run id; they default to the user home so a hook never dirties the
+  // tree on an agent return, and config may flip either to `repo`.
+  'agent-runs': { defaultHome: 'machine', rel: ['events', 'agent-runs.jsonl'] },
+  'note-use': { defaultHome: 'user', rel: ['events', 'note-use.jsonl'] },
+  'flags': { defaultHome: 'user', rel: ['events', 'flags.jsonl'] },
+  // Paradigm 9.0 notes (#note-index, #note-use, #upkeep). note-deliveries is
+  // written by the hooks at the moment a note is handed over and carries the
+  // session id, so it is machine-only. note-stats is the reducer's derived
+  // file. upkeep-queue holds proposals and rulings about a person's notes:
+  // user home, per repo.
+  'note-deliveries': { defaultHome: 'machine', rel: ['events', 'note-deliveries.jsonl'] },
+  'note-stats': { defaultHome: 'machine', rel: ['note-stats.json'] },
+  'upkeep-queue': { defaultHome: 'user', rel: ['events', 'upkeep-queue.jsonl'] },
+  // Paradigm 9.0 (#lore-home): lore has two homes. `repo` is `.paradigm/lore/`
+  // as before (public in a public repository). `user` is the same layout per
+  // repo in the user home, for entries a person records as private; it never
+  // enters the repository. The default home of a new entry is config
+  // `lore.default_home` (repo | private), read by utils/lore-home.ts.
+  'lore': { defaultHome: 'repo', rel: ['lore'] },
+  // #refactor-run: the closed run records of `paradigm refactor`, one file per
+  // run. They list a project's weaknesses, so they live in the user home.
+  'refactor-runs': { defaultHome: 'user', rel: ['refactor'] },
 };
 
 /** Registry row id → artifact, for the `home` column of listLearningStores. */
@@ -356,6 +399,8 @@ const REGISTRY_ARTIFACT: Record<string, LearningArtifact> = {
   'postflight-liveness': 'postflight-liveness', 'habits': 'habits', 'verdicts': 'verdicts',
   'overrides': 'overrides', 'provisional-mined': 'provisional-mined', 'estimate-actuals': 'estimate-actuals',
   'team-funnel': 'team-funnel', 'compliance-history': 'compliance-history',
+  'agent-runs': 'agent-runs', 'note-use': 'note-use', 'flags': 'flags',
+  'note-deliveries': 'note-deliveries', 'upkeep-queue': 'upkeep-queue',
 };
 
 export function isLearningHome(v: unknown): v is LearningHome {
@@ -385,15 +430,56 @@ export function readLearningHomeConfig(root: string): LearningHomeConfig | null 
 }
 
 /**
+ * True for an artifact the machine keeps (registry default `machine`): hook
+ * timings, the team funnel, agent runs, note deliveries, compliance history,
+ * the liveness logs, note stats. Their rows carry session ids and timings.
+ */
+export function isMachineKept(artifact: LearningArtifact): boolean {
+  return ARTIFACTS[artifact].defaultHome === 'machine';
+}
+
+/** Env override for the home of machine-kept artifacts: `hook-timings=user,team-funnel=user`. */
+export const MACHINE_KEPT_HOME_ENV = 'PARADIGM_MACHINE_KEPT_HOME';
+
+/**
+ * Where the PERSON has said a machine-kept artifact lives, or null: the env
+ * override first, then `learning.default_home.<artifact>` in the person's own
+ * `~/.paradigm/config.yaml`. Only `machine` and `user` are taken: a row with
+ * a session id is never written under a project root, so `repo` is not a
+ * value here. A repository's config is not read. Never throws.
+ */
+function machineKeptOverride(artifact: LearningArtifact): LearningHome | null {
+  const take = (v: unknown): LearningHome | null => (v === 'machine' || v === 'user' ? v : null);
+  const env = process.env[MACHINE_KEPT_HOME_ENV];
+  if (env) {
+    for (const pair of env.split(',')) {
+      const [k, v] = pair.split('=').map((x) => x.trim());
+      if (k === artifact && take(v)) return take(v);
+    }
+  }
+  try {
+    return take(readLearningHomeConfig(safeHomeDir())?.learning?.default_home?.[artifact]);
+  } catch {
+    return null;
+  }
+}
+
+/**
  * The home a record of `artifact` lives in. Precedence: the entry's own `home`
  * > config `learning.default_home.<artifact>` > the registry default. Invalid
  * values at any level fall through to the next.
+ *
+ * A machine-kept artifact (isMachineKept) takes neither the entry's `home`
+ * nor the repository's config: both are repository data, and its rows carry
+ * session ids. Only the person moves one (machineKeptOverride), and never
+ * into a repository.
  */
 export function homeOf(
   artifact: LearningArtifact,
   entry?: { home?: unknown } | null,
   config?: LearningHomeConfig | null,
 ): LearningHome {
+  if (isMachineKept(artifact)) return machineKeptOverride(artifact) ?? 'machine';
   if (entry && isLearningHome(entry.home)) return entry.home;
   const configured = config?.learning?.default_home?.[artifact];
   if (isLearningHome(configured)) return configured;
@@ -448,6 +534,11 @@ export function assertHomePlacement(home: LearningHome, filePath: string, root: 
   const inside = isInside(filePath, root);
   if (home !== 'repo' && inside) {
     throw new LearningHomeError(`refusing to write ${home}-home learning data under the repo root: ${filePath}`);
+  }
+  // The same judgment as the writer and the session state (#safe-write homeInsideProject): a learning home that
+  // lies inside ANY project is not a home, whichever project is asking.
+  if (home !== 'repo' && homeInsideProject(filePath, root)) {
+    throw new LearningHomeError(`refusing to write ${home}-home learning data: ${NO_HOME_OUTSIDE_PROJECT}`);
   }
   if (home === 'repo' && !inside) {
     throw new LearningHomeError(`repo-home learning data must live under the repo root: ${filePath}`);
@@ -527,6 +618,18 @@ function machineBase(r: string, opts: PathForOptions): string {
  */
 export function machineHomeFor(root: string, opts: PathForOptions = {}): string {
   return machineBase(path.resolve(root), opts);
+}
+
+/**
+ * The per-repo machine home keyed by the root's REAL PATH hash, whatever id
+ * the repository supplies (#session-state: the state that judges agents).
+ * Computes only; creates nothing. Throws LearningHomeError with no home dir.
+ */
+export function machineHomeByPath(root: string, opts: PathForOptions = {}): string {
+  const r = path.resolve(root);
+  const override = opts.learningHome ?? process.env.PARADIGM_LEARNING_HOME;
+  if (override) return path.join(override, 'machine', pathIdSegment(r));
+  return path.join(machineStateDir(opts), pathIdSegment(r));
 }
 
 /** The raw location of `artifact` in `home` (no guard, no mapping). */
@@ -650,10 +753,10 @@ function parseJsonl<T>(file: string): T[] {
 }
 
 /** Trim a JSONL file to its last `maxLines` rows. Non-fatal. */
-export function pruneJsonl(file: string, maxLines: number): void {
+export function pruneJsonl(file: string, maxLines: number, root?: string): void {
   try {
     const lines = fs.readFileSync(file, 'utf8').split('\n').filter(l => l.trim());
-    if (lines.length > maxLines) fs.writeFileSync(file, lines.slice(-maxLines).join('\n') + '\n', 'utf8');
+    if (lines.length > maxLines) writeStateFile(file, lines.slice(-maxLines).join('\n') + '\n', root ? { root } : {});
   } catch {
     /* non-fatal */
   }
@@ -684,9 +787,9 @@ export function appendLearningRows<T extends object>(
   const home = effectiveHome(homeOf(artifact, { home: opts.home ?? first?.home }, config), root, opts);
   const file = pathFor(artifact, home, root, opts);
   if (rows.length === 0) return file;
-  fs.mkdirSync(path.dirname(file), { recursive: true });
-  fs.appendFileSync(file, rows.map(r => JSON.stringify({ ...r, home })).join('\n') + '\n', 'utf8');
-  if (opts.maxLines) pruneJsonl(file, opts.maxLines);
+  // Repo home, user home or machine home: never through a symbolic link at any folder below the home's base (#safe-write, N2).
+  appendStateFile(file, rows.map(r => JSON.stringify({ ...r, home })).join('\n') + '\n', home === 'repo' ? { root: path.resolve(root) } : {});
+  if (opts.maxLines) pruneJsonl(file, opts.maxLines, home === 'repo' ? path.resolve(root) : undefined);
   return file;
 }
 
@@ -775,7 +878,7 @@ export function rewriteLearningRows<T extends object>(
           return line;
         }
       });
-      if (fileChanged && !opts.dryRun) fs.writeFileSync(loc.file, updated.join('\n') + '\n', 'utf8');
+      if (fileChanged && !opts.dryRun) writeStateFile(loc.file, updated.join('\n') + '\n', { root: root });
     } catch {
       /* non-fatal */
     }
@@ -812,20 +915,13 @@ export function certificationsByHome<T extends { home?: unknown; legacy?: unknow
   return out;
 }
 
-/** Group samples by home: calibration never pools populations silently. */
-export function groupByHome<T extends { home?: LearningHome }>(rows: T[], fallback: LearningHome): Record<LearningHome, T[]> {
-  const out: Record<LearningHome, T[]> = { repo: [], user: [], machine: [] };
-  for (const r of rows) out[isLearningHome(r.home) ? r.home : fallback].push(r);
-  return out;
-}
-
 const _authorCache = new Map<string, string>();
 
 const hash12 = (v: string): string => createHash('sha256').update(v).digest('hex').slice(0, 12);
 
 function gitUserEmail(cwd: string | undefined): string | null {
   try {
-    const out = execFileSync('git', ['config', '--get', 'user.email'], {
+    const out = gitRead(['config', '--get', 'user.email'], {
       cwd: cwd ?? process.cwd(),
       encoding: 'utf8',
       timeout: 5000,
@@ -926,13 +1022,13 @@ function newestMtime(p: string, isDir: boolean): number {
   }
 }
 
-const isDataFile = (f: string) => isYaml(f) || f.endsWith('.json') || f.endsWith('.jsonl') || f.endsWith('.habit');
+const isDataFile = (f: string) => isYaml(f) || f.endsWith('.json') || f.endsWith('.jsonl') || f.endsWith('.habit') || f.endsWith('.lore');
 
-/** Per-artifact counts of `.paradigm/.sessions/learn-path-skips` (tab-separated, artifact in column 2). */
+/** Per-artifact counts of the machine home's `hooks/learn-path-skips` (#session-state; tab-separated, artifact in column 2). */
 export function learnPathSkipCounts(root: string): Record<string, number> {
   const by: Record<string, number> = {};
   try {
-    const lines = fs.readFileSync(path.join(path.resolve(root), '.paradigm', '.sessions', 'learn-path-skips'), 'utf8').split('\n');
+    const lines = fs.readFileSync(path.join(machineHomeByPath(root), 'hooks', 'learn-path-skips'), 'utf8').split('\n');
     for (const l of lines) {
       if (!l.trim()) continue;
       const artifact = (l.split('\t')[1] ?? 'unknown').replace(/[^a-z0-9-]/gi, '').slice(0, 40) || 'unknown';

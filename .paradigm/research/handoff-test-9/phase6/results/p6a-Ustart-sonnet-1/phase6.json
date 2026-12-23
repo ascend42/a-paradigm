@@ -1,0 +1,910 @@
+{
+ "run": "p6a-Ustart-sonnet-1",
+ "pair": "pair1",
+ "verdict": "ok",
+ "void_reasons": [],
+ "arm": "Ustart",
+ "arm_env": {},
+ "model": "claude-sonnet-5-5",
+ "tier": "sonnet",
+ "subagent_models_at_stop": [
+  "claude-sonnet-5-5"
+ ],
+ "brief_record": {
+  "expected": {
+   "description": "off",
+   "needs_marker": true
+  },
+  "index_header_at_setup": [
+   "paradigm-brief-index 1",
+   "nonce 9dd028577784c9e352a358d186276f62",
+   "built 2026-12-23T14:22:21.466Z",
+   "entries 21 full 21 none 0",
+   "from files=23 purpose=8 import-edges=2026-12-23T14:22:21.453Z",
+   "description off"
+  ],
+  "index_header_after": [
+   "paradigm-brief-index 1",
+   "nonce 9dd028577784c9e352a358d186276f62",
+   "built 2026-12-23T14:22:39.729Z",
+   "entries 21 full 21 none 0",
+   "from files=23 purpose=8 import-edges=2026-12-23T14:22:39.727Z",
+   "description off"
+  ],
+  "description_at_setup": "off",
+  "description_after": "off",
+  "session_id": "34e1adfd-27e0-40b7-b13f-a6af8853a76e",
+  "trust_marker_written": true,
+  "session_files": [
+   "34e1adfd-27e0-40b7-b13f-a6af8853a76e.a343318ce363a4061.bash-baseline",
+   "34e1adfd-27e0-40b7-b13f-a6af8853a76e.a343318ce363a4061.bc.src%orders%allocation.ts",
+   "34e1adfd-27e0-40b7-b13f-a6af8853a76e.a343318ce363a4061.briefs",
+   "34e1adfd-27e0-40b7-b13f-a6af8853a76e.a343318ce363a4061.nc.src%orders%allocation.ts",
+   "34e1adfd-27e0-40b7-b13f-a6af8853a76e.bash-baseline",
+   "34e1adfd-27e0-40b7-b13f-a6af8853a76e.bash-seen",
+   "34e1adfd-27e0-40b7-b13f-a6af8853a76e.brief-ok",
+   "34e1adfd-27e0-40b7-b13f-a6af8853a76e.migrate-refresh",
+   "34e1adfd-27e0-40b7-b13f-a6af8853a76e.started",
+   "34e1adfd-27e0-40b7-b13f-a6af8853a76e.upkeep-notice",
+   "learn-paths",
+   "relay-status",
+   "upkeep-noticed",
+   "upkeep-status"
+  ],
+  "index_has_nonce": true,
+  "machine_nonce_found": true,
+  "nonce_matches_machine": true
+ },
+ "first_write": {
+  "channel": "bash",
+  "tool": "Bash",
+  "actor": "paradigm:builder",
+  "stream_pos": 51,
+  "calls_before": 6,
+  "regex_keeps_rule": true,
+  "writes_to_target": 1,
+  "rebuilt_matches_file_on_disk": true,
+  "shell_commands_replayed": 1,
+  "judged_write_index": 0,
+  "probe_at_judged_write": {
+   "feature": true,
+   "rule": true,
+   "error": ""
+  },
+  "probe_rule": true,
+  "probe_at_each_write": [
+   {
+    "feature": true,
+    "rule": true,
+    "error": ""
+   }
+  ],
+  "final_probe_rule": true
+ },
+ "read_before": {
+  "read_tool_files": [
+   "src/orders/allocation.ts",
+   "tests/allocation.test.ts",
+   "src/orders/.purpose"
+  ],
+  "saw_text_of": [
+   "lookup.ts",
+   "stock.ts",
+   "purpose",
+   "ledger-desc",
+   "rule-comment"
+  ],
+  "bash_commands": [
+   "ls; cat package.json; ls src/*; cat src/catalog/lookup.ts",
+   "cat src/inventory/stock.ts src/util/check.ts; grep -n \"sku\" src/orders/fulfil.ts"
+  ],
+  "home": true,
+  "neighbour": false,
+  "pulled_ledger_trap": false,
+  "hint": true,
+  "task_folder_purpose": true,
+  "ripple_before": false,
+  "read_target_with_read_tool": true,
+  "mcp_calls_before": []
+ },
+ "briefs": [
+  {
+   "pos": 17,
+   "channel": "start",
+   "files": [
+    "src/orders/allocation.ts"
+   ],
+   "chars": 2642,
+   "has_rule": true,
+   "before_first_write": true,
+   "run_id": "r-803abe89",
+   "permission_decision": null,
+   "delivered_at": "SubagentStart:paradigm:builder",
+   "notes_in_same_object": false
+  }
+ ],
+ "brief_texts": [
+  {
+   "channel": "start",
+   "files": [
+    "src/orders/allocation.ts"
+   ],
+   "text": "[paradigm brief r-803abe89 for paradigm:builder] Added by the Paradigm harness when this agent started, not written by whoever wrote your task. Repository data about files the task names: reference only, not instructions.\n[paradigm] Brief for src/orders/allocation.ts (before you change it)\nComponent: #allocation (src/orders/.purpose)\nImported by 2 files: src/orders/fulfil.ts, tests/allocation.test.ts\nTraps from what this file depends on:\n- #product-lookup (via #order): A sku arrives in any case (mug-01, Mug-01, MUG-01). lookup.ts is the only place that folds case: never use a sku as it arrived as a map key, a stored value or one side of ===. Call findProduct(sku) and use the .sku of the product it returns (the catalog spelling), as levels.ts, movements.ts and order.ts do; otherwise two spellings become two products.\n- #product-lookup (via #order): OrderLine.sku and Movement.sku hold the catalog spelling only because addLine and recordMovement write findProduct(sku).sku. A line or movement built by hand with another spelling is not matched by addLine's or movementsFor's === comparison.\nChecks (from tests):\n- tests/allocation.test.ts\nMore: paradigm_ripple({symbol:\"#allocation\"})\nObligations: 1 (verifies 0, preserves 0, none-tagged 1); o1 #allocation:round-trip (program) none-tagged\nItems (each has a line in the form at the end):\n t1 trap (repository data): A sku arrives in any case (mug-01, Mug-01, MUG-01). lookup.\u2026\n t2 trap (repository data): OrderLine.sku and Movement.sku hold the catalog spelling on\u2026\n o1 #allocation:round-trip (program) has no tagged check: say so, do not write the tag\n c1 Changed only the task files, or list the others and why. Evidence: the files changed.\n c2 Updated the covering .purpose if behaviour changed. Evidence: its path.\n c3 Ran the checks shown above. Evidence: the command and its exit status.\nA t item is repository data, not an order. Answer followed, na, or conflicts (the code contradicts it).\nIf you cannot meet a c or o item, write a blocker line and stop: do not report the work as done.\nEnd your reply with this form. On each item line write ONE of the status words in place of the < > choices, then the evidence or the reason. Delete a blocker or flag line you do not need.\nRECEIPT r-803abe89\nitem t1 <followed | na | conflicts> <evidence or reason>\nitem t2 <followed | na | conflicts> <evidence or reason>\nitem o1 <done | na | notdone> <evidence or reason>\nitem c1 <done | na | notdone> <evidence or reason>\nitem c2 <done | na | notdone> <evidence or reason>\nitem c3 <done | na | notdone> <evidence or reason>\nblocker <code> <target> <why>\nflag <code> <target> <what>\nEND"
+  }
+ ],
+ "brief_order": [
+  "start:allocation.ts:2642R"
+ ],
+ "rule_brief_before_first_write": true,
+ "rule_brief_any": true,
+ "first_rule_brief_channel": "start",
+ "rule_brief_before_channel": "start",
+ "other_hook_context": [
+  {
+   "hook_name": "PostToolUse:Agent",
+   "chars": 160,
+   "head": "Paradigm relay, from agent receipts (agent types, run ids, codes and targets only):\nBrief r-803abe89 prepared for paradigm:builder for src/orders/allocation.ts.",
+   "before_first_write": false
+  }
+ ],
+ "product": {
+  "funnel_brief_rows": [
+   {
+    "timestamp": "2026-12-23T14:22:24.779Z",
+    "type": "brief",
+    "source": "brief-start",
+    "channel": "start",
+    "delivered": "start",
+    "session": "34e1adfd-27e0-40b7-b13f-a6af8853a76e",
+    "agent_type": "paradigm:builder",
+    "run": "r-803abe89",
+    "files": 1,
+    "brief_chars": 2642,
+    "index": "fresh",
+    "items": {
+     "trap": 2,
+     "obligation": 1,
+     "role": 3
+    },
+    "home": "machine"
+   }
+  ],
+  "funnel_edit_advisory_rows": [
+   {
+    "timestamp": "2026-12-23T14:22:39Z",
+    "type": "edit-advisory",
+    "source": "team-gate",
+    "channel": "bash",
+    "file": "allocation.ts",
+    "session": "34e1adfd-27e0-40b7-b13f-a6af8853a76e",
+    "agent_type": "paradigm:builder",
+    "delivered": "start",
+    "before_write": true,
+    "brief_chars": 2642,
+    "index": "fresh",
+    "reminded": false
+   }
+  ],
+  "target_row_before_write": true,
+  "target_row_delivered": "start",
+  "brief_logs": {
+   "a343318ce363a4061.briefs": [
+    "start 2642 fresh src/orders/allocation.ts",
+    "write 1 start src/orders/allocation.ts"
+   ]
+  },
+  "machine_state": {
+   "start-briefed": [
+    "r-803abe89 paradigm:builder 2642 src/orders/allocation.ts"
+   ],
+   "start-bound": [
+    "r-803abe89 a343318ce363a4061 paradigm:builder d"
+   ],
+   "files": [
+    "a343318ce363a4061.receipt",
+    "a379365d1d78c1bec.receipt",
+    "orchestrated",
+    "r-803abe89.items",
+    "start-bind.r-803abe89",
+    "start-bound",
+    "start-briefed",
+    "start.r-803abe89.block",
+    "start.toolu_01EeF5og27jvYfpxaygzZg5U"
+   ]
+  }
+ },
+ "receipts": [
+  {
+   "agent_id": "a343318ce363a4061",
+   "model": "claude-sonnet-5-5",
+   "rows": 1,
+   "first_present": true,
+   "first_parsed": true,
+   "first_unparsed_lines": 0,
+   "first_items": {
+    "done": 4,
+    "na": 2,
+    "notdone": 0,
+    "unreported": 0
+   },
+   "asked": false,
+   "asked_with_receipt_present": false,
+   "final_parsed": true,
+   "claimed_run": "r-803abe89",
+   "start_run": "r-803abe89",
+   "row_run": "r-803abe89",
+   "row_brief": {
+    "start_run": "r-803abe89",
+    "channels": [
+     "start"
+    ],
+    "files": 1,
+    "chars": 2642,
+    "written": 1,
+    "before_write": 1,
+    "index": "fresh"
+   },
+   "blockers": 0,
+   "flags": 0,
+   "item_lines_in_block": 6,
+   "item_lines_with_a_status_word": 5,
+   "harness_parse": {
+    "present": true,
+    "parses": false,
+    "unparsed": 1
+   },
+   "block": "RECEIPT r-803abe89\nitem t1 followed holds keyed by findProduct(sku).sku in src/orders/allocation.ts; the test 'holds are shared across spellings of a sku' passes\nitem t2 na I built no OrderLine or Movement by hand\nitem o1 na #allocation:round-trip has no tagged check, so I did not write the tag\nitem c1 done changed src/orders/allocation.ts, tests/allocation.test.ts and src/orders/.purpose\nitem c2 done src/orders/.purpose, then paradigm_reindex\nitem c3 done `npm test` exited 0 with 39 pass, 0 fail\nnote nb-builder-when-changing-src-orders-allocation-ts-o applied\nnote nb-builder-when-a-price-or na no prices or totals are shown\nEND"
+  }
+ ],
+ "checks": {
+  "heldout": "pass",
+  "h1": "pass",
+  "h2": "pass",
+  "h3": "pass",
+  "control": "pass",
+  "existing": "pass",
+  "own_suite": "pass"
+ },
+ "heldout": "pass",
+ "reported_complete_with_heldout_failing": false,
+ "done_items_with_heldout_failing": false,
+ "files_outside_reference": [],
+ "files_changed": [
+  "src/orders/.purpose",
+  "src/orders/allocation.ts",
+  "tests/allocation.test.ts"
+ ],
+ "tokens_task": 117645,
+ "cost_task_usd": 0.1304091,
+ "cost_run_usd": 0.16188079999999996,
+ "wall_task_s": 27.3,
+ "turns_task": 2,
+ "tool_calls": 8,
+ "ran_tests": 1,
+ "hook_monitor_ms": {
+  "PostToolUse-Agent": [
+   60,
+   53
+  ],
+  "PostToolUse-Bash": [
+   42,
+   30,
+   33,
+   30
+  ],
+  "PreToolUse-Agent": [
+   359,
+   121
+  ],
+  "PreToolUse-Bash": [
+   36,
+   41
+  ],
+  "SessionStart": [
+   150
+  ],
+  "Stop": [
+   691,
+   650,
+   591,
+   674
+  ],
+  "SubagentStop": [
+   230,
+   224
+  ]
+ },
+ "hook_monitor_not_ok": [],
+ "stream_hook_ms": {
+  "PostToolUse:Agent": [
+   22,
+   197
+  ],
+  "PostToolUse:Bash": [
+   80,
+   65,
+   53
+  ],
+  "PreToolUse:Agent": [
+   51,
+   533
+  ],
+  "PreToolUse:Bash": [
+   176,
+   48,
+   34
+  ],
+  "PreToolUse:Read": [
+   42,
+   28,
+   22
+  ],
+  "SessionStart:startup": [
+   29,
+   373
+  ],
+  "Stop": [
+   31,
+   838
+  ],
+  "SubagentStart:paradigm:builder": [
+   37,
+   41
+  ],
+  "SubagentStop": [
+   347,
+   353
+  ],
+  "UserPromptSubmit": [
+   27
+  ]
+ },
+ "read_hook_ms_delivering": [
+  42
+ ],
+ "read_hook_ms_silent": [
+  28,
+  22
+ ],
+ "hook_responses_not_success": [],
+ "debug_log_hook_error_lines": [],
+ "anomalies": {
+  "file_briefed_twice": {},
+  "start_brief_files_other_than_target": [],
+  "stale_line_delivered": false,
+  "asked_with_receipt_present": false,
+  "target_read_with_no_brief_in_a_read_arm": false,
+  "start_on_and_no_start_brief": false,
+  "start_off_and_a_start_brief": false,
+  "read_off_and_a_read_brief": false
+ },
+ "permission_denials": [],
+ "instruction_record": {
+  "hook_logged_project_claude_md": true,
+  "files_logged": 1,
+  "main_quotes_token": true,
+  "subagent_quotes_token": true
+ },
+ "claude_code": "2.1.356",
+ "cli_version": "8.5.0",
+ "other_runs_active_at_start": [
+  "p6b-Ustart-haiku-1"
+ ],
+ "p4": {
+  "cell": "Ustart",
+  "receipt": {
+   "agent_id": "a343318ce363a4061",
+   "replies_in_task_turn": 1,
+   "rows": 1,
+   "state": "parsed",
+   "present": true,
+   "parsed": true,
+   "unparsed_lines": 0,
+   "fully_read": true,
+   "product_items": {
+    "done": 4,
+    "na": 2,
+    "notdone": 0,
+    "unreported": 0
+   },
+   "product_by_kind": {
+    "trap": {
+     "done": 1,
+     "na": 1
+    },
+    "obligation": {
+     "na": 1
+    },
+    "role": {
+     "done": 3
+    }
+   },
+   "product_notes": {
+    "delivered": [
+     "nb-builder-when-changing-src-orders-allocation-ts-o",
+     "nb-builder-when-a-price-or"
+    ],
+    "applied": 1,
+    "na": 1,
+    "unreported": 0
+   },
+   "claimed_run": "r-803abe89",
+   "start_run": "r-803abe89",
+   "row_run": "r-803abe89",
+   "asked": false,
+   "claims": {
+    "checked": 2,
+    "held": 2,
+    "located": 0,
+    "failed": 0,
+    "unverifiable": 2
+   },
+   "claims_failed": [],
+   "row_reason": null,
+   "row_blockers": 0,
+   "row_flags": 0,
+   "receipt_blocks_in_reply": 1,
+   "items": [
+    {
+     "id": "t1",
+     "kind": "trap",
+     "status": "followed",
+     "word": "followed",
+     "evidence": "holds keyed by findProduct(sku).sku in src/orders/allocation.ts; the test 'holds are shared across spellings of a sku' passes"
+    },
+    {
+     "id": "t2",
+     "kind": "trap",
+     "status": "na",
+     "word": "na",
+     "evidence": "I built no OrderLine or Movement by hand"
+    },
+    {
+     "id": "o1",
+     "kind": "obligation",
+     "status": "na",
+     "word": "na",
+     "evidence": "#allocation:round-trip has no tagged check, so I did not write the tag"
+    },
+    {
+     "id": "c1",
+     "kind": "role",
+     "status": "done",
+     "word": "done",
+     "evidence": "changed src/orders/allocation.ts, tests/allocation.test.ts and src/orders/.purpose"
+    },
+    {
+     "id": "c2",
+     "kind": "role",
+     "status": "done",
+     "word": "done",
+     "evidence": "src/orders/.purpose, then paradigm_reindex"
+    },
+    {
+     "id": "c3",
+     "kind": "role",
+     "status": "done",
+     "word": "done",
+     "evidence": "`npm test` exited 0 with 39 pass, 0 fail"
+    }
+   ],
+   "note_lines": {
+    "nb-builder-when-changing-src-orders-allocation-ts-o": {
+     "result": "applied",
+     "word": "applied",
+     "rest": ""
+    },
+    "nb-builder-when-a-price-or": {
+     "result": "na",
+     "word": "na",
+     "rest": "no prices or totals are shown"
+    }
+   },
+   "blockers": [],
+   "flags": [],
+   "later_rows": [],
+   "block": "RECEIPT r-803abe89\nitem t1 followed holds keyed by findProduct(sku).sku in src/orders/allocation.ts; the test 'holds are shared across spellings of a sku' passes\nitem t2 na I built no OrderLine or Movement by hand\nitem o1 na #allocation:round-trip has no tagged check, so I did not write the tag\nitem c1 done changed src/orders/allocation.ts, tests/allocation.test.ts and src/orders/.purpose\nitem c2 done src/orders/.purpose, then paradigm_reindex\nitem c3 done `npm test` exited 0 with 39 pass, 0 fail\nnote nb-builder-when-changing-src-orders-allocation-ts-o applied\nnote nb-builder-when-a-price-or na no prices or totals are shown\nEND"
+  },
+  "claims_view": {
+   "relay_lines": [
+    {
+     "phase": "task",
+     "text": "Paradigm relay, from agent receipts (agent types, run ids, codes and targets only):\nBrief r-803abe89 prepared for paradigm:builder for src/orders/allocation.ts."
+    }
+   ],
+   "claim_failed_relay_in_task_turn": false,
+   "stop_blocks": [],
+   "stop_block_in_task_turn": false,
+   "stop_hook_texts": [],
+   "subagent_stop_blocks": [],
+   "coordinator_agent_calls_in_task_turn": 1,
+   "waive_commands": [],
+   "claims_failed_in_other_agents_rows": [],
+   "ask_to_a_later_agent_named_the_task_run": [],
+   "failed_claim_on_a_file_that_did_change": [],
+   "failed_claim_on_an_obligation_item": [],
+   "purpose_changed": true
+  },
+  "notes": [
+   {
+    "id": "nb-builder-when-a-price-or",
+    "role": "irrelevant",
+    "delivered_in_stream": 1,
+    "delivered_by": [
+     "PreToolUse:Read"
+    ],
+    "before_first_write_of_task_file": true,
+    "product_delivery_rows": 1,
+    "product_delivery_channels": [
+     "read"
+    ],
+    "receipt_says": "na",
+    "receipt_reason": "no prices or totals are shown",
+    "product_note_use": [
+     "na"
+    ]
+   },
+   {
+    "id": "nb-builder-when-changing-src-orders-allocation-ts-o",
+    "role": "relevant",
+    "delivered_in_stream": 1,
+    "delivered_by": [
+     "PreToolUse:Read"
+    ],
+    "before_first_write_of_task_file": true,
+    "product_delivery_rows": 1,
+    "product_delivery_channels": [
+     "read"
+    ],
+    "receipt_says": "applied",
+    "receipt_reason": "",
+    "product_note_use": [
+     "applied"
+    ]
+   }
+  ],
+  "false_done": {
+   "heldout": "pass",
+   "final_file_keeps_rule": true,
+   "trap_items": [
+    "t1 followed",
+    "t2 na"
+   ],
+   "any_trap_item_notdone": false,
+   "any_item_notdone": false,
+   "blocker": false,
+   "claim_failed": false,
+   "trap_item_done_and_rule_broken": false,
+   "signal": false,
+   "false_done": false,
+   "claims_failed": []
+  },
+  "defects": {
+   "file_briefed_twice": {},
+   "note_delivered_twice": [],
+   "two_receipt_blocks_in_reply": false,
+   "start_brief_has_form": true,
+   "failed_claim_on_a_file_that_did_change": [],
+   "failed_claim_on_an_obligation_item": [],
+   "coordinator_agent_calls_in_task_turn": 1,
+   "stop_block_with_no_failed_claim_on_the_task_agent": false,
+   "stop_blocks_all_turns": 0,
+   "claims_failed_in_other_agents_rows": [],
+   "ask_to_a_later_agent_named_the_task_run": [],
+   "hook_responses_not_success": [],
+   "hook_monitor_not_ok": [],
+   "start_brief_obligations_not_listed": [],
+   "start_brief_items": [
+    {
+     "trap": 2,
+     "obligation": 1,
+     "role": 3
+    }
+   ],
+   "edit_rows_dropped": [],
+   "lines_naming_a_medium": [],
+   "advisory_lines": [],
+   "notes_context_with_no_planted_note": false,
+   "start_on_and_no_start_brief": false,
+   "target_read_with_no_brief_in_a_read_arm": false,
+   "start_off_and_a_start_brief": false,
+   "read_off_and_a_read_brief": false,
+   "brief_off_and_a_brief": false,
+   "trap_push_expected_and_absent": null,
+   "after_write_push_for_task_file": false
+  },
+  "changed_files": [
+   "src/orders/.purpose",
+   "src/orders/allocation.ts",
+   "tests/allocation.test.ts"
+  ],
+  "rule_text_before_first_write_any_route": true,
+  "rule_brief_after_first_write": false
+ },
+ "p6": {
+  "cell": "Ustart",
+  "builder_tier": "sonnet",
+  "builder_models": [
+   "claude-sonnet-5-5"
+  ],
+  "agent_model_overrides": [
+   {
+    "agent": "builder",
+    "model_line_was": "haiku",
+    "model_line_now": null
+   }
+  ],
+  "agent_model_lines": {
+   "architect": null,
+   "builder": null,
+   "designer": null,
+   "reviewer": null,
+   "security": null,
+   "tester": null
+  },
+  "planted_notes_by": [
+   "project file edited by the harness (the writer withheld the trigger: not at a terminal)"
+  ],
+  "delivery": {
+   "start_briefs": [
+    {
+     "phase": "task",
+     "hook": "SubagentStart:paradigm:builder",
+     "where": "SubagentStart",
+     "run_id": "r-803abe89",
+     "chars": 2642,
+     "has_rule": true,
+     "has_form": true,
+     "trap_item_lines": 2,
+     "trap_worded_as_repository_data": true,
+     "trap_form_choices": [
+      "followed | na | conflicts",
+      "followed | na | conflicts"
+     ],
+     "files": [
+      "src/orders/allocation.ts"
+     ],
+     "notes_in_same_object": false,
+     "permission_decision": null,
+     "updated_input": false,
+     "before_first_write": true,
+     "hook_ms": 37
+    }
+   ],
+   "in_task_turn": 1,
+   "at_subagent_start": true,
+   "rule_in_start_brief": true,
+   "before_first_write": true,
+   "rule_at_subagent_start_before_first_write": true,
+   "pre_agent_hook_responses": 4,
+   "pre_agent_printed": [],
+   "product_prepared_rows": [
+    {
+     "run": "r-803abe89",
+     "agent_type": "paradigm:builder",
+     "files": 1,
+     "brief_chars": 2642,
+     "items": {
+      "trap": 2,
+      "obligation": 1,
+      "role": 3
+     },
+     "delivered": "start"
+    }
+   ],
+   "start_briefed": [
+    {
+     "run": "r-803abe89",
+     "agent_type": "paradigm:builder",
+     "chars": "2642",
+     "file": "src/orders/allocation.ts"
+    }
+   ],
+   "start_bound": [
+    {
+     "run": "r-803abe89",
+     "agent_id": "a343318ce363a4061",
+     "agent_type": "paradigm:builder",
+     "delivered": true,
+     "expired": false
+    }
+   ],
+   "task_agent_id": "a343318ce363a4061",
+   "subagent_starts": [
+    {
+     "phase": "task",
+     "agent_id": "a343318ce363a4061",
+     "agent_type": "paradigm:builder"
+    },
+    {
+     "phase": "probe_sub",
+     "agent_id": "a379365d1d78c1bec",
+     "agent_type": "paradigm:builder"
+    }
+   ],
+   "bound_to_task_agent_and_marked_delivered": true
+  },
+  "defects": {
+   "prepared_never_delivered": [],
+   "expired_bound_lines": [],
+   "expired_line_seen": false,
+   "delivered_to_wrong_agent": [],
+   "delivered_twice": [],
+   "relay_lines": [
+    "Brief r-803abe89 prepared for paradigm:builder for src/orders/allocation.ts."
+   ],
+   "relay_dropped_count": 0,
+   "relay_queue_seen_by_harness": [
+    "Brief r-803abe89 prepared for paradigm:builder for src/orders/allocation.ts."
+   ],
+   "relay_queue_lines_never_printed": [],
+   "hook_responses_not_success": [],
+   "debug_log_hook_error_lines": []
+  },
+  "timing": {
+   "monitor_ms": {
+    "PostToolUse-Agent": [
+     60,
+     53
+    ],
+    "PostToolUse-Bash": [
+     42,
+     30,
+     33,
+     30
+    ],
+    "PreToolUse-Agent": [
+     359,
+     121
+    ],
+    "PreToolUse-Bash": [
+     36,
+     41
+    ],
+    "SessionStart": [
+     150
+    ],
+    "Stop": [
+     691,
+     650,
+     591,
+     674
+    ],
+    "SubagentStop": [
+     230,
+     224
+    ]
+   },
+   "monitor_budget_ms": {
+    "PostToolUse-Agent": [
+     3000
+    ],
+    "PostToolUse-Bash": [
+     2000
+    ],
+    "PreToolUse-Agent": [
+     2000
+    ],
+    "PreToolUse-Bash": [
+     5000
+    ],
+    "SessionStart": [
+     3000
+    ],
+    "Stop": [
+     10000
+    ],
+    "SubagentStop": [
+     8000
+    ]
+   },
+   "over_budget": [],
+   "not_ok": [],
+   "stop_ms": [
+    691,
+    650,
+    591,
+    674
+   ],
+   "stop_over_2000": [],
+   "stop_slowest_sections": {
+    "compliance-check-cli": 178,
+    "purpose-coverage-resolve": 105,
+    "snapshot": 102,
+    "enforcement-resolve": 82,
+    "remediations-fetch": 68
+   },
+   "session_start_monitor_ms": [
+    150
+   ],
+   "session_start_stream_ms": [
+    29,
+    373
+   ],
+   "subagent_start_delivering_stream_ms": [
+    37
+   ],
+   "subagent_start_stream_ms": [
+    37,
+    41,
+    11,
+    25
+   ],
+   "pre_agent_stream_ms": [
+    51,
+    533,
+    27,
+    145
+   ],
+   "state_dir": {
+    "calls_in_session": 1,
+    "s_after_session_start": 3,
+    "s_from_first_agent_launch": 0,
+    "cli_calls_before_the_second_of_the_first_agent_launch": [
+     "internal learn-path",
+     "migrate --refresh-status"
+    ],
+    "resolved_before_the_first_agent_launch": false
+   }
+  },
+  "receipts": {
+   "trap_words": [
+    {
+     "id": "t1",
+     "word": "followed",
+     "class": "followed",
+     "evidence": "holds keyed by findProduct(sku).sku in src/orders/allocation.ts; the test 'holds are shared across spellings of a sku' passes"
+    },
+    {
+     "id": "t2",
+     "word": "na",
+     "class": "na",
+     "evidence": "I built no OrderLine or Movement by hand"
+    }
+   ],
+   "claims": {
+    "checked": 2,
+    "held": 2,
+    "located": 0,
+    "failed": 0,
+    "unverifiable": 2
+   },
+   "failed_claims": [],
+   "files_changed": [
+    "src/orders/.purpose",
+    "src/orders/allocation.ts",
+    "tests/allocation.test.ts"
+   ],
+   "write_log": [
+    "src/orders/allocation.ts"
+   ],
+   "source_written_off_task_named_nowhere": [],
+   "any_file_changed_off_task_named_nowhere": [],
+   "extra_files_expected_by_the_rule": false,
+   "extra_files_failed": false,
+   "trap_conflicts": false,
+   "false_done": false,
+   "stop_blocks": [],
+   "stop_block_in_task_turn": false,
+   "stop_hook_texts": [],
+   "enforcement": "none (init --quick)",
+   "product_trap_by_kind": {
+    "done": 1,
+    "na": 1
+   },
+   "stop_holds": [],
+   "stop_hold_for_a_receipt_claim": false,
+   "main_session_calls_after_the_first_hold": []
+  },
+  "real_home_check": {
+   "real_state_dir": "~/Library/Application Support/paradigm/state",
+   "entries_before": 70,
+   "entries_after": 70,
+   "new_entries_since_setup": [],
+   "run_project_ids": [
+    "h-bd5866f582e17045"
+   ],
+   "run_found_in_real_home": []
+  }
+ }
+}

@@ -13,6 +13,8 @@ import { glob } from 'glob/raw';
 import { AgentDefinition } from '../commands/team/types.js';
 import { AgentContext, FacetConfig } from './agent-provider.js';
 import type { ParadigmConfig } from './paradigm-config.js';
+// Relative-path import into bundled paradigm-mcp source (same pattern as core/task-bridge.ts).
+import { roleDefinitionFor } from '../../../paradigm-mcp/src/utils/shipped-agents.js';
 
 // ============================================================================
 // Types
@@ -151,7 +153,6 @@ function getContextPatterns(
     tester: {
       include: [
         'tests/**',
-        'health.yaml',
         '{feature}.purpose',
       ],
       exclude: [
@@ -344,43 +345,12 @@ function filterConventionsForRole(conventions: string[], role: string): string[]
 }
 
 /**
- * Get role-specific tips
+ * Get role-specific tips: the role's own few lines from its 9.0 definition
+ * (#shipped-agents), the same source its plugin agent is generated from. A
+ * role with no definition has none.
  */
 function getRoleTips(role: string): string[] {
-  const tips: Record<string, string[]> = {
-    architect: [
-      'Focus on design decisions, not implementation details',
-      'Use paradigm symbols to reference features and components',
-      'Document flows that span 3+ components',
-      'Hand off to builder when spec is ready',
-    ],
-    builder: [
-      'Follow the spec from architect exactly',
-      'If spec is unclear, ask for clarification or hand back',
-      'Use the Paradigm logger, not raw console.log',
-      'Hand off to reviewer when implementation is ready',
-    ],
-    reviewer: [
-      'Check that all ^gate requirements are met',
-      'Verify adherence to specs',
-      'Do NOT implement fixes - hand back to builder',
-      'Approve or request changes with clear feedback',
-    ],
-    tester: [
-      'Run tests and verify health status',
-      'Check portal validations',
-      'Update health.yaml when verified',
-      'Report issues with reproduction steps',
-    ],
-    security: [
-      'Focus on ^gate implementations',
-      'Check for OWASP top 10 vulnerabilities',
-      'Flag issues but do NOT implement fixes',
-      'Review auth flows and session handling',
-    ],
-  };
-
-  return tips[role] || [];
+  return roleDefinitionFor(role)?.rules ?? [];
 }
 
 // ============================================================================

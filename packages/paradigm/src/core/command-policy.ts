@@ -21,26 +21,10 @@
 
 import type { Command } from 'commander';
 
-/**
- * Full command paths (space-separated, primary names, no aliases). Options
- * do not change the class: every option of a listed command must stay
- * read-only. A command whose options can write (`--fix`, `--output`) does
- * not belong here.
- */
-export const READ_ONLY_COMMANDS: readonly string[] = Object.freeze([
-  'status',
-  'doctor',
-  'ripple',
-  'integrity',
-  'purpose validate',
-  'portal validate',
-  'task ls',
-  'task show',
-  'lore list',
-  'lore show',
-  'notices',
-  'internal ledger-slice',
-]);
+// The two lists live in paradigm-mcp's utils/read-only-commands.ts, so the brief's check filter (#brief,
+// which shows a `paradigm ...` check command only for a read-only verb) reads the same ones: one source.
+import { READ_ONLY_COMMANDS, READ_ONLY_WHEN } from '../../../paradigm-mcp/src/utils/read-only-commands.js';
+export { READ_ONLY_COMMANDS, READ_ONLY_WHEN };
 
 const READ_ONLY = new Set(READ_ONLY_COMMANDS);
 
@@ -54,4 +38,19 @@ export function commandPath(cmd: Command): string {
 export function isReadOnlyCommand(pathOrCmd: string | Command): boolean {
   const p = typeof pathOrCmd === 'string' ? pathOrCmd : commandPath(pathOrCmd);
   return READ_ONLY.has(p);
+}
+
+/** isReadOnlyCommand, plus the commands that read only for the words they were given (READ_ONLY_WHEN). */
+export function isReadOnlyInvocation(cmd: Command): boolean {
+  const p = commandPath(cmd);
+  if (READ_ONLY.has(p)) return true;
+  const rule = READ_ONLY_WHEN[p];
+  if (!rule) return false;
+  try {
+    // A variadic argument arrives as one array among the processed arguments.
+    const args = (cmd.processedArgs ?? cmd.args ?? []).flat().filter((a): a is string => typeof a === 'string');
+    return rule(args, cmd.opts());
+  } catch {
+    return false;
+  }
 }

@@ -1,0 +1,5 @@
+{"total": 3, "followed": 0, "skipped": 3, "partial": 0, "unknown": 0, "blockingViolations": 1, "blocksCompletion": true}
+['Blocking habit not satisfied: Record Lore for Significant Changes — 3 source files modified, no lore entry']
+record-lore-for-significant | block | skipped | 3 source files modified, no lore entry
+confidence-on-decisions | advisory | skipped | None of [paradigm_lore_record] were called this session
+hot-mode-incident | advisory | skipped | 3 source files modified, no lore entry

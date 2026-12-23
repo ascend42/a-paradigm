@@ -152,11 +152,8 @@ describe('bundled seeds', () => {
       { id: 'a11y-audit', role: 'uses' },
     ]);
     expect(a11y.skills).toEqual([{ id: 'a11y-audit', role: 'owns' }]);
-    expect(Object.keys(designer.behaviors)).not.toContain('design-system-maintenance');
-    expect(Object.keys(designer.behaviors)).not.toContain('review-checklist');
-    expect(Object.keys(designer.behaviors)).not.toContain('ui-build-protocol');
-    expect(Object.keys(designer.behaviors)).not.toContain('design-options-protocol');
-    expect(Object.keys(designer.behaviors)).toEqual(['design-foundations', 'platform-awareness', 'tool-fluency', 'anti-patterns']);
+    // 9.0 (#agent-definition): the designer's template is a definition and carries no `behaviors` at all.
+    expect(designer.behaviors).toBeUndefined();
   });
 });
 

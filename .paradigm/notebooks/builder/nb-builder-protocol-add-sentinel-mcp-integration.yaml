@@ -1,0 +1,31 @@
+context: 'When the task is: Add Sentinel MCP tools'
+snippet: >-
+  Bridge Sentinel SDK data to MCP by adding paradigm_sentinel_* tools
+
+
+  Steps:
+
+  1. modify packages/paradigm-mcp/src/tools/sentinel.ts: Add tool definition. Sentinel tools all live in one file — do
+  not create a separate file.
+
+  2. modify packages/paradigm-mcp/src/tools/sentinel.ts: Add case for the new tool. Query Sentinel storage or server
+  API.
+
+  3. verify: Run: cd packages/paradigm-mcp && npm run build. Test tool with a running Sentinel instance.
+provenance:
+  source: protocol
+  createdBy: paradigm-migrate
+concepts:
+  - protocol-add-sentinel-mcp-integration
+tags:
+  - from-protocol
+trigger:
+  - file: packages/paradigm-mcp/src/tools/sentinel.ts
+  - symbol: '#sentinel-tools'
+id: nb-builder-protocol-add-sentinel-mcp-integration
+scope: platform-specific
+home: repo
+publishable: true
+created: '2026-12-23T19:51:17.414Z'
+updated: '2026-12-23T19:51:17.414Z'
+trigger_derived: true

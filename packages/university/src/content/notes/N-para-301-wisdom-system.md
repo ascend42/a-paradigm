@@ -43,7 +43,7 @@ api-001:
 
 Through v5, "decisions" were a third type of wisdom recorded via `paradigm_wisdom({op:'record', type: 'decision', ... })`. v6.0 split decisions out into their own store:
 
-- **Tool:** `paradigm_decision` (op `record`) (CLI: `paradigm decision record`)
+- **Tool:** `paradigm_decision` (op `record`)
 - **Storage:** `.paradigm/decisions/TD-*.yaml` — topic-addressable, not date-partitioned
 - **Companion:** Each recorded decision auto-writes a lore `insight` entry so the project timeline still shows the moment the decision was made
 - **Search:** `paradigm_decision` (op `search`) (filter by status, participant, symbol, tag, date range)

@@ -7,6 +7,7 @@
 
 import * as fs from 'fs';
 import * as path from 'path';
+import { DEFAULT_ROSTER } from '../../../paradigm-mcp/src/utils/roster.js';
 // glob/raw, never 'glob': the package root is a prebuilt bundle with its own frozen minimatch npm audit can't see (#audit-shipped)
 import { Glob } from 'glob/raw';
 
@@ -67,50 +68,30 @@ export function detectProjectType(cwd: string): ProjectType {
 }
 
 /**
- * Suggested agent rosters by project type.
+ * Bench agents a project of each type may want to activate (`paradigm agent
+ * activate <id>`). None of them is put on a roster: they are a suggestion
+ * printed once, and each is handed nothing until a person activates it.
+ * (Until 9.0 these lists WERE the roster `paradigm shift` wrote: 10 to 26
+ * agents a project, when 94% of delegations went to seven types.)
  */
-export const ROSTER_SUGGESTIONS: Record<ProjectType, string[]> = {
-  'saas-web-app': [
-    'advocate', 'architect', 'builder', 'compliance', 'reviewer', 'tester', 'security', 'documentor',
-    'designer', 'copywriter', 'performance', 'devops', 'dba', 'e2e',
-    'dx', 'seo', 'pm', 'product', 'sales', 'legal', 'a11y', 'qa',
-    'debugger', 'release', 'narrator', 'analyst',
-  ],
-  'web-app': [
-    'advocate', 'architect', 'builder', 'compliance', 'reviewer', 'tester', 'security', 'documentor',
-    'designer', 'copywriter', 'performance', 'devops', 'e2e', 'seo',
-    'a11y', 'qa', 'debugger',
-  ],
-  'backend-api': [
-    'advocate', 'architect', 'builder', 'compliance', 'reviewer', 'tester', 'security', 'documentor',
-    'devops', 'dba', 'performance', 'dx', 'qa', 'debugger', 'release', 'analyst',
-  ],
-  'ios-app': [
-    'advocate', 'architect', 'builder', 'compliance', 'reviewer', 'tester', 'security', 'documentor',
-    'designer', 'mobile', 'performance', 'a11y', 'qa', 'debugger',
-  ],
-  'macos-app': [
-    'advocate', 'architect', 'builder', 'compliance', 'reviewer', 'tester', 'security', 'documentor',
-    'designer', 'performance', 'qa', 'debugger',
-  ],
-  'flutter-app': [
-    'advocate', 'architect', 'builder', 'compliance', 'reviewer', 'tester', 'security', 'documentor',
-    'designer', 'mobile', 'performance', 'a11y', 'debugger',
-  ],
-  'game': [
-    'advocate', 'architect', 'builder', 'compliance', 'reviewer', 'tester', 'documentor',
-    'gamedev', '3d', 'audio', 'designer', 'performance', 'debugger',
-  ],
-  'rust-project': [
-    'advocate', 'architect', 'builder', 'compliance', 'reviewer', 'tester', 'security', 'documentor',
-    'performance', 'debugger', 'qa',
-  ],
-  'python-project': [
-    'advocate', 'architect', 'builder', 'compliance', 'reviewer', 'tester', 'security', 'documentor',
-    'performance', 'debugger', 'qa', 'analyst',
-  ],
-  'generic': [
-    'advocate', 'architect', 'builder', 'compliance', 'reviewer', 'tester', 'security', 'documentor',
-    'debugger', 'qa',
-  ],
+export const BENCH_SUGGESTIONS: Record<ProjectType, string[]> = {
+  'saas-web-app': ['advocate', 'compliance', 'documentor', 'copywriter', 'performance', 'devops', 'dba', 'e2e', 'dx', 'seo', 'pm', 'product', 'sales', 'legal', 'a11y', 'qa', 'debugger', 'release', 'narrator', 'analyst'],
+  'web-app': ['advocate', 'compliance', 'documentor', 'copywriter', 'performance', 'devops', 'e2e', 'seo', 'a11y', 'qa', 'debugger'],
+  'backend-api': ['advocate', 'compliance', 'documentor', 'devops', 'dba', 'performance', 'dx', 'qa', 'debugger', 'release', 'analyst'],
+  'ios-app': ['advocate', 'compliance', 'documentor', 'mobile', 'performance', 'a11y', 'qa', 'debugger'],
+  'macos-app': ['advocate', 'compliance', 'documentor', 'performance', 'qa', 'debugger'],
+  'flutter-app': ['advocate', 'compliance', 'documentor', 'mobile', 'performance', 'a11y', 'debugger'],
+  'game': ['advocate', 'compliance', 'documentor', 'gamedev', '3d', 'audio', 'performance', 'debugger'],
+  'rust-project': ['advocate', 'compliance', 'documentor', 'performance', 'debugger', 'qa'],
+  'python-project': ['advocate', 'compliance', 'documentor', 'performance', 'debugger', 'qa', 'analyst'],
+  'generic': ['advocate', 'compliance', 'documentor', 'debugger', 'qa'],
 };
+
+/**
+ * The roster `paradigm shift` and `paradigm agent roster init` write, for every
+ * project type: the default roster (#default-roster), the one list in
+ * paradigm-mcp utils/roster.ts.
+ */
+export const ROSTER_SUGGESTIONS: Record<ProjectType, string[]> = Object.fromEntries(
+  (Object.keys(BENCH_SUGGESTIONS) as ProjectType[]).map((type) => [type, [...DEFAULT_ROSTER]]),
+) as Record<ProjectType, string[]>;

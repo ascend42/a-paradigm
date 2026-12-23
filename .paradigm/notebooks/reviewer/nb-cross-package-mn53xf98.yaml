@@ -23,3 +23,7 @@ appliedCount: 10
 created: '2026-03-24T21:08:52.988Z'
 updated: '2026-07-01T23:30:43.823Z'
 lastAppliedAt: '2026-07-01T23:30:43.823Z'
+trigger:
+  - file: plugins/paradigm/.claude-plugin/plugin.json
+  - file: package.json
+trigger_derived: true

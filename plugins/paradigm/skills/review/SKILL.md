@@ -1,78 +1,65 @@
 ---
 name: review
-description: Review recent changes for Paradigm compliance and code quality. Use when the user says "review my changes", "check my code", "am I good to commit", or after implementation before committing.
-allowed-tools: Read, Grep, Glob
+description: Have the reviewer agent check recent changes and return a receipt. Use when the user says "review my changes", "check my code", "am I good to commit", or after implementation before committing.
+allowed-tools: Bash, Read, Agent
 ---
 
-# Paradigm Code Review
+# Review
 
-You are reviewing recent changes for compliance, quality, and convention adherence.
-This is a read-only review — flag issues but do not modify code.
+This skill is a launcher. The review is done by the `paradigm:reviewer` agent, which
+reads only, and comes back as a receipt. Do not review the diff yourself in its place.
 
-## Changes to Review
+## Step 1: Write the diff to a file
 
-Diff summary:
-!`git diff --stat HEAD 2>/dev/null`
+The reviewer has no shell, so hand it the diff as a file outside the repository:
 
-Changed files:
-!`git diff --name-only HEAD 2>/dev/null`
+```bash
+f=$(mktemp) && git diff HEAD > "$f" && echo "$f"
+git diff --name-only HEAD
+```
 
-Recent commits (if any):
-!`git log --oneline -5 2>/dev/null`
+If the diff is empty, say there is nothing to review and stop. If the work is already
+committed, diff against the base branch instead (`git diff main...HEAD`).
 
-## Step 1: Spec Compliance
+## Step 2: Start the reviewer
 
-For each modified source file, check:
+Start one `paradigm:reviewer` agent. In the prompt give:
 
-1. **Symbol coverage**: Does a `.purpose` file exist that covers this directory?
-   Use Glob to check for `.purpose` in the file's directory and parent directories.
+- the path of the diff file;
+- the changed files, by path (the launch hook attaches the brief for files it knows:
+  owner, traps, obligations, existing checks);
+- if a builder ran in this session, its receipt, so each `done` item is re-checked.
 
-2. **Portal compliance**: If the file contains route definitions (`.get(`, `.post(`,
-   `app.use(`), check that `portal.yaml` has matching entries.
+Ask for findings with `file:line`, or none. Do not ask for a minimum number of
+findings.
 
-3. **Logger usage**: If the file has `console.log` or `console.error`, flag it —
-   Paradigm projects should use the symbol-typed logger.
+If the change adds or alters a route, a gate, or an auth check, also start
+`paradigm:security` with the same diff file. If it changes rendered UI and the
+project has a designer on its roster, `paradigm:designer` judges the rendered result
+by rendering it.
 
-4. **Aspect anchors**: If the file is referenced by any `~aspect` anchors, verify
-   the anchored code still exists at the expected location.
+## Step 3: Read the receipt
 
-## Step 2: Code Quality
-
-For each modified file, read it and check:
-
-1. **Error handling**: Are errors caught and handled appropriately?
-2. **Input validation**: Is user input validated at system boundaries?
-3. **Security**: Any hardcoded secrets, SQL injection risks, XSS vectors?
-4. **Naming**: Do symbols follow kebab-case (IDs) or PascalCase (classes)?
-
-## Step 3: Convention Check
-
-Check against Paradigm conventions:
-
-1. **Commit message format**: If commits exist, do they follow `type(#symbol): description`?
-2. **Symbol references**: Are new symbols properly prefixed (`#`, `$`, `^`, `!`, `~`)?
-3. **Tags**: Are new components tagged appropriately in `.purpose`?
-
-## Step 4: Compile Review
+The reviewer ends with:
 
 ```
-Code Review
-===========
-
-Files Reviewed: N
-Issues Found: X (Y critical, Z advisory)
-
-Critical:
-  [file:line] — description → fix suggestion
-
-Advisory:
-  [file:line] — description → suggestion
-
-Compliance:
-  [PASS/FAIL] .purpose coverage
-  [PASS/FAIL] portal.yaml coverage
-  [PASS/FAIL] Logger usage (no raw console.log)
-  [PASS/FAIL] Aspect anchor integrity
-
-Verdict: Ready to commit / Needs fixes
+RECEIPT <run id>
+item <id> <done | na | notdone> <evidence or reason>
+flag <code> <target> <what>
+END
 ```
+
+Show the user:
+
+- each finding with its `file:line`;
+- each item the reviewer could not check, with its reason (`cannot-observe` means it
+  had no way to see the thing it was asked to judge: say who can);
+- any `blocker`: the review is not complete.
+
+## Step 4: Verdict
+
+Say one of: ready to commit; fixes needed (list them); review incomplete (say what
+was not checked). A review with nothing found and items left unchecked is incomplete,
+not clean.
+
+Do not commit for the user.

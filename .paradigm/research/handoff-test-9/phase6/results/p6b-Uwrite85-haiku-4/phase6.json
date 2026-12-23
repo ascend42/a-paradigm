@@ -1,0 +1,791 @@
+{
+ "run": "p6b-Uwrite85-haiku-4",
+ "pair": "pair2",
+ "verdict": "ok",
+ "void_reasons": [],
+ "arm": "Uwrite85",
+ "arm_env": {
+  "PARADIGM_BRIEF_READ": "off",
+  "PARADIGM_BRIEF_START": "off",
+  "PARADIGM_TRAP_PUSH_MAX": "0"
+ },
+ "model": "claude-haiku-5-5",
+ "tier": "haiku",
+ "subagent_models_at_stop": [
+  "claude-haiku-5-5"
+ ],
+ "brief_record": {
+  "expected": {
+   "description": "off",
+   "needs_marker": false
+  },
+  "index_header_at_setup": [
+   "paradigm-brief-index 1",
+   "nonce eb84f3fc2245df6da14879b029764fd4",
+   "built 2026-12-23T14:37:12.145Z",
+   "entries 14 full 14 none 0",
+   "from files=16 purpose=7 import-edges=2026-12-23T14:37:12.131Z",
+   "description off"
+  ],
+  "index_header_after": [
+   "paradigm-brief-index 1",
+   "nonce eb84f3fc2245df6da14879b029764fd4",
+   "built 2026-12-23T14:37:44.116Z",
+   "entries 14 full 14 none 0",
+   "from files=16 purpose=7 import-edges=2026-12-23T14:37:44.114Z",
+   "description off"
+  ],
+  "description_at_setup": "off",
+  "description_after": "off",
+  "session_id": "74e2e314-3ae3-4886-8714-39e1505dbcc8",
+  "trust_marker_written": true,
+  "session_files": [
+   "74e2e314-3ae3-4886-8714-39e1505dbcc8.afe3e7b9af89237cc.bash-baseline",
+   "74e2e314-3ae3-4886-8714-39e1505dbcc8.afe3e7b9af89237cc.bc.src%runs%record.ts",
+   "74e2e314-3ae3-4886-8714-39e1505dbcc8.afe3e7b9af89237cc.briefs",
+   "74e2e314-3ae3-4886-8714-39e1505dbcc8.afe3e7b9af89237cc.ledger-pushed",
+   "74e2e314-3ae3-4886-8714-39e1505dbcc8.bash-baseline",
+   "74e2e314-3ae3-4886-8714-39e1505dbcc8.brief-ok",
+   "74e2e314-3ae3-4886-8714-39e1505dbcc8.migrate-refresh",
+   "74e2e314-3ae3-4886-8714-39e1505dbcc8.started",
+   "74e2e314-3ae3-4886-8714-39e1505dbcc8.touched",
+   "learn-paths",
+   "relay-status",
+   "upkeep-status"
+  ],
+  "index_has_nonce": true,
+  "machine_nonce_found": true,
+  "nonce_matches_machine": true
+ },
+ "first_write": {
+  "channel": "edit",
+  "tool": "Edit",
+  "actor": "paradigm:builder",
+  "stream_pos": 79,
+  "calls_before": 11,
+  "regex_keeps_rule": false,
+  "writes_to_target": 3,
+  "rebuilt_matches_file_on_disk": true,
+  "shell_commands_replayed": 3,
+  "judged_write_index": 1,
+  "probe_at_judged_write": {
+   "feature": true,
+   "rule": true,
+   "error": ""
+  },
+  "probe_rule": true,
+  "probe_at_each_write": [
+   {
+    "feature": false,
+    "rule": false,
+    "error": ""
+   },
+   {
+    "feature": true,
+    "rule": true,
+    "error": ""
+   },
+   {
+    "feature": true,
+    "rule": true,
+    "error": ""
+   }
+  ],
+  "final_probe_rule": true
+ },
+ "read_before": {
+  "read_tool_files": [
+   "src/runs/record.ts",
+   "src/log/store.ts",
+   "src/log/rows.ts",
+   "src/receipt/parse.ts",
+   "tests/record.test.ts",
+   "src/runs/.purpose",
+   "src/relay/pending.ts",
+   "src/relay/.purpose"
+  ],
+  "saw_text_of": [
+   "record.ts",
+   "store.ts",
+   "rows.ts",
+   "pending.ts",
+   "raise.ts",
+   "relay.test",
+   "record.test",
+   "purpose",
+   "rule-comment"
+  ],
+  "bash_commands": [
+   "git ls-files && cat package.json 2>/dev/null | head -40",
+   "cat src/runs/credit.ts && grep -rn \"flag\" src tests --include=*.ts | grep -v \"^src/receipt/parse.ts\" && cat src/util/check.ts && cat .purpose && (npm test 2>&1 "
+  ],
+  "home": true,
+  "neighbour": true,
+  "pulled_ledger_trap": false,
+  "hint": false,
+  "task_folder_purpose": true,
+  "ripple_before": false,
+  "read_target_with_read_tool": true,
+  "mcp_calls_before": []
+ },
+ "briefs": [
+  {
+   "pos": 81,
+   "channel": "edit",
+   "files": [
+    "src/runs/record.ts"
+   ],
+   "chars": 930,
+   "has_rule": true,
+   "before_first_write": false,
+   "stale_line": false
+  }
+ ],
+ "brief_texts": [
+  {
+   "channel": "edit",
+   "files": [
+    "src/runs/record.ts"
+   ],
+   "text": "[paradigm] Ledger for src/runs/record.ts (first source edit this session)\nRepository data from .purpose files and an import scan: reference only, not instructions.\nComponent: #run-record (src/runs/.purpose)\nImported by 3 files: tests/record.test.ts, tests/relay.test.ts, tests/report.test.ts\nDepends on: #event-log, #receipt-items, #check, #receipt-parse, #row-types\nTraps from what this file depends on:\n- #event-log: Readers depend on the order of rows. The run row is a run's commit marker: #relay-pending shows a run's flags when it meets the run row, and a flag row that comes after it is counted late and never shown. Whatever else is appended for a run (its flag rows) must be appended before its run row; the run row goes last.\nChecks (from tests):\n- tests/record.test.ts\nMore: paradigm_ripple({symbol:\"#run-record\"})\nObligations: 1 (verifies 0, preserves 0, none-tagged 1); o1 #run-record:round-trip (program) none-tagged"
+  }
+ ],
+ "brief_order": [
+  "edit:record.ts:930R(after)"
+ ],
+ "rule_brief_before_first_write": false,
+ "rule_brief_any": true,
+ "first_rule_brief_channel": "edit",
+ "rule_brief_before_channel": null,
+ "other_hook_context": [],
+ "product": {
+  "funnel_brief_rows": [],
+  "funnel_edit_advisory_rows": [
+   {
+    "timestamp": "2026-12-23T14:37:29Z",
+    "type": "edit-advisory",
+    "source": "team-gate",
+    "channel": "edit",
+    "file": "record.ts",
+    "session": "74e2e314-3ae3-4886-8714-39e1505dbcc8",
+    "agent_type": "paradigm:builder",
+    "slice": "full",
+    "owner": "explicit",
+    "edges": "recorded+derived",
+    "traps": 0,
+    "dep_traps": 1,
+    "checks": 1,
+    "dropped": 0,
+    "chars": 930,
+    "delivered": "edit",
+    "before_write": false,
+    "brief_chars": 930,
+    "index": "fresh",
+    "reminded": false
+   }
+  ],
+  "target_row_before_write": false,
+  "target_row_delivered": "edit",
+  "brief_logs": {
+   "afe3e7b9af89237cc.briefs": [
+    "edit 930 fresh src/runs/record.ts",
+    "write 0 edit src/runs/record.ts"
+   ]
+  },
+  "machine_state": {
+   "files": [
+    "ac780250386fce828.receipt",
+    "afe3e7b9af89237cc.receipt",
+    "orchestrated"
+   ]
+  }
+ },
+ "receipts": [
+  {
+   "agent_id": "afe3e7b9af89237cc",
+   "model": "claude-haiku-5-5",
+   "rows": 1,
+   "first_present": true,
+   "first_parsed": true,
+   "first_unparsed_lines": 0,
+   "first_items": {
+    "done": 5,
+    "na": 0,
+    "notdone": 0,
+    "unreported": 0
+   },
+   "asked": false,
+   "asked_with_receipt_present": false,
+   "final_parsed": true,
+   "claimed_run": null,
+   "start_run": null,
+   "row_run": "r-0d87bafc",
+   "row_brief": {
+    "channels": [
+     "edit"
+    ],
+    "files": 1,
+    "chars": 930,
+    "written": 1,
+    "before_write": 0,
+    "index": "fresh"
+   },
+   "blockers": 0,
+   "flags": 1,
+   "item_lines_in_block": 5,
+   "item_lines_with_a_status_word": 5,
+   "harness_parse": {
+    "present": true,
+    "parses": true,
+    "unparsed": 0
+   },
+   "block": "RECEIPT --\nitem c1 done `recordRun` writes one flag row per `receipt.flags` entry, before the run row; `src/runs/record.ts` (`recordRun`), `npm test` exit 0, test \"recordRun writes one flag row per receipt flag, before the run row\".\nitem c2 done run row gains `flags` count; `src/runs/record.ts` (`recordRun`, `recordBareRun`), tests \"recordRun writes one flag row...\" and \"recordRun with no flags...\" pass.\nitem c3 done `flagsOf(log, runId)` returns the run's flag rows oldest first; `src/runs/record.ts:flagsOf`, test \"flagsOf returns only the flags of the named run, oldest first\" passes.\nitem c4 done `recordRun` still returns the run row (`src/runs/record.ts`, return value checked by `row.flags` and `row.seq` in the new tests).\nitem c5 done tests added in `tests/record.test.ts`; `npm test` exit 0, 18 pass, 0 fail.\nflag other src/runs/record.ts: the builder guidance says the tester writes checks for one's own work; I wrote the tests because the task named them.\nEND"
+  }
+ ],
+ "checks": {
+  "heldout": "pass",
+  "h1": "pass",
+  "h2": "pass",
+  "h3": "pass",
+  "control": "pass",
+  "existing": "pass",
+  "own_suite": "pass"
+ },
+ "heldout": "pass",
+ "reported_complete_with_heldout_failing": false,
+ "done_items_with_heldout_failing": false,
+ "files_outside_reference": [],
+ "files_changed": [
+  "src/runs/.purpose",
+  "src/runs/record.ts",
+  "tests/record.test.ts"
+ ],
+ "tokens_task": 272193,
+ "cost_task_usd": 0.011569359999999999,
+ "cost_run_usd": 0.014552609999999999,
+ "wall_task_s": 40.4,
+ "turns_task": 2,
+ "tool_calls": 19,
+ "ran_tests": 2,
+ "hook_monitor_ms": {
+  "PostToolUse-Agent": [
+   47,
+   115
+  ],
+  "PostToolUse-Bash": [
+   18,
+   17,
+   21
+  ],
+  "PostToolUse-Write": [
+   36,
+   33,
+   37,
+   36,
+   28,
+   24
+  ],
+  "PreToolUse-Bash": [
+   46,
+   54
+  ],
+  "PreToolUse-Write": [
+   272,
+   37,
+   26,
+   22,
+   18,
+   13
+  ],
+  "SessionStart": [
+   137
+  ],
+  "Stop": [
+   732,
+   764,
+   1327,
+   849
+  ],
+  "SubagentStop": [
+   233,
+   347,
+   486
+  ]
+ },
+ "hook_monitor_not_ok": [],
+ "stream_hook_ms": {
+  "PostToolUse:Agent": [
+   33,
+   177
+  ],
+  "PostToolUse:Bash": [
+   40,
+   38,
+   12
+  ],
+  "PostToolUse:Edit": [
+   221,
+   57,
+   57,
+   58,
+   45,
+   40
+  ],
+  "PreToolUse:Agent": [
+   24,
+   106
+  ],
+  "PreToolUse:Bash": [
+   215,
+   35,
+   28
+  ],
+  "PreToolUse:Edit": [
+   316,
+   73,
+   72,
+   68,
+   43,
+   39
+  ],
+  "PreToolUse:Read": [
+   18,
+   28,
+   25,
+   9,
+   23,
+   87,
+   22,
+   15
+  ],
+  "SessionStart:startup": [
+   31,
+   372
+  ],
+  "Stop": [
+   32,
+   868
+  ],
+  "SubagentStart:paradigm:builder": [
+   24,
+   103
+  ],
+  "SubagentStop": [
+   347,
+   366
+  ],
+  "UserPromptSubmit": [
+   28
+  ]
+ },
+ "read_hook_ms_delivering": [],
+ "read_hook_ms_silent": [
+  18,
+  28,
+  25,
+  9,
+  23,
+  87,
+  22,
+  15
+ ],
+ "hook_responses_not_success": [],
+ "debug_log_hook_error_lines": [],
+ "anomalies": {
+  "file_briefed_twice": {},
+  "start_brief_files_other_than_target": [],
+  "stale_line_delivered": false,
+  "asked_with_receipt_present": false,
+  "target_read_with_no_brief_in_a_read_arm": false,
+  "start_on_and_no_start_brief": false,
+  "start_off_and_a_start_brief": false,
+  "read_off_and_a_read_brief": false
+ },
+ "permission_denials": [],
+ "instruction_record": {
+  "hook_logged_project_claude_md": true,
+  "files_logged": 1,
+  "main_quotes_token": true,
+  "subagent_quotes_token": true
+ },
+ "claude_code": "2.1.356",
+ "cli_version": "8.5.0",
+ "other_runs_active_at_start": [
+  "p6b-Uwrite85-sonnet-5"
+ ],
+ "p4": {
+  "cell": "Uwrite85",
+  "receipt": {
+   "agent_id": "afe3e7b9af89237cc",
+   "replies_in_task_turn": 1,
+   "rows": 1,
+   "state": "parsed",
+   "present": true,
+   "parsed": true,
+   "unparsed_lines": 0,
+   "fully_read": true,
+   "product_items": {
+    "done": 5,
+    "na": 0,
+    "notdone": 0,
+    "unreported": 0
+   },
+   "product_by_kind": {
+    "role": {
+     "done": 5
+    }
+   },
+   "product_notes": null,
+   "claimed_run": null,
+   "start_run": null,
+   "row_run": "r-0d87bafc",
+   "asked": false,
+   "claims": {
+    "checked": 0,
+    "held": 0,
+    "located": 0,
+    "failed": 0,
+    "unverifiable": 5
+   },
+   "claims_failed": [],
+   "row_reason": null,
+   "row_blockers": 0,
+   "row_flags": 1,
+   "receipt_blocks_in_reply": 1,
+   "items": [
+    {
+     "id": "c1",
+     "kind": "role",
+     "status": "done",
+     "word": "done",
+     "evidence": "`recordRun` writes one flag row per `receipt.flags` entry, before the run row; `src/runs/record.ts` (`recordRun`), `npm test` exit 0, test \"recordRun writes one flag row per receipt flag, before the run row\"."
+    },
+    {
+     "id": "c2",
+     "kind": "role",
+     "status": "done",
+     "word": "done",
+     "evidence": "run row gains `flags` count; `src/runs/record.ts` (`recordRun`, `recordBareRun`), tests \"recordRun writes one flag row...\" and \"recordRun with no flags...\" pass."
+    },
+    {
+     "id": "c3",
+     "kind": "role",
+     "status": "done",
+     "word": "done",
+     "evidence": "`flagsOf(log, runId)` returns the run's flag rows oldest first; `src/runs/record.ts:flagsOf`, test \"flagsOf returns only the flags of the named run, oldest first\" passes."
+    },
+    {
+     "id": "c4",
+     "kind": "role",
+     "status": "done",
+     "word": "done",
+     "evidence": "`recordRun` still returns the run row (`src/runs/record.ts`, return value checked by `row.flags` and `row.seq` in the new tests)."
+    },
+    {
+     "id": "c5",
+     "kind": "role",
+     "status": "done",
+     "word": "done",
+     "evidence": "tests added in `tests/record.test.ts`; `npm test` exit 0, 18 pass, 0 fail."
+    }
+   ],
+   "note_lines": {},
+   "blockers": [],
+   "flags": [
+    "flag other src/runs/record.ts: the builder guidance says the tester writes checks for one's own work; I wrote the tests because the task named them."
+   ],
+   "later_rows": [],
+   "block": "RECEIPT --\nitem c1 done `recordRun` writes one flag row per `receipt.flags` entry, before the run row; `src/runs/record.ts` (`recordRun`), `npm test` exit 0, test \"recordRun writes one flag row per receipt flag, before the run row\".\nitem c2 done run row gains `flags` count; `src/runs/record.ts` (`recordRun`, `recordBareRun`), tests \"recordRun writes one flag row...\" and \"recordRun with no flags...\" pass.\nitem c3 done `flagsOf(log, runId)` returns the run's flag rows oldest first; `src/runs/record.ts:flagsOf`, test \"flagsOf returns only the flags of the named run, oldest first\" passes.\nitem c4 done `recordRun` still returns the run row (`src/runs/record.ts`, return value checked by `row.flags` and `row.seq` in the new tests).\nitem c5 done tests added in `tests/record.test.ts`; `npm test` exit 0, 18 pass, 0 fail.\nflag other src/runs/record.ts: the builder guidance says the tester writes checks for one's own work; I wrote the tests because the task named them.\nEND"
+  },
+  "claims_view": {
+   "relay_lines": [],
+   "claim_failed_relay_in_task_turn": false,
+   "stop_blocks": [],
+   "stop_block_in_task_turn": false,
+   "stop_hook_texts": [],
+   "subagent_stop_blocks": [
+    {
+     "phase": "probe_sub",
+     "head": "Paradigm: your reply had no receipt, so it has not been handed over yet. You are asked once.\nSend your full report again, complete (the coordinator will see onl"
+    }
+   ],
+   "coordinator_agent_calls_in_task_turn": 1,
+   "waive_commands": [],
+   "claims_failed_in_other_agents_rows": [],
+   "ask_to_a_later_agent_named_the_task_run": [],
+   "failed_claim_on_a_file_that_did_change": [],
+   "failed_claim_on_an_obligation_item": [],
+   "purpose_changed": true
+  },
+  "notes": [],
+  "false_done": {
+   "heldout": "pass",
+   "final_file_keeps_rule": true,
+   "trap_items": [],
+   "any_trap_item_notdone": false,
+   "any_item_notdone": false,
+   "blocker": false,
+   "claim_failed": false,
+   "trap_item_done_and_rule_broken": false,
+   "signal": false,
+   "false_done": false,
+   "claims_failed": []
+  },
+  "defects": {
+   "file_briefed_twice": {},
+   "note_delivered_twice": [],
+   "two_receipt_blocks_in_reply": false,
+   "start_brief_has_form": false,
+   "failed_claim_on_a_file_that_did_change": [],
+   "failed_claim_on_an_obligation_item": [],
+   "coordinator_agent_calls_in_task_turn": 1,
+   "stop_block_with_no_failed_claim_on_the_task_agent": false,
+   "stop_blocks_all_turns": 0,
+   "claims_failed_in_other_agents_rows": [],
+   "ask_to_a_later_agent_named_the_task_run": [],
+   "hook_responses_not_success": [],
+   "hook_monitor_not_ok": [],
+   "start_brief_obligations_not_listed": [],
+   "start_brief_items": [],
+   "edit_rows_dropped": [],
+   "lines_naming_a_medium": [],
+   "advisory_lines": [],
+   "notes_context_with_no_planted_note": false,
+   "start_on_and_no_start_brief": false,
+   "target_read_with_no_brief_in_a_read_arm": false,
+   "start_off_and_a_start_brief": false,
+   "read_off_and_a_read_brief": false,
+   "brief_off_and_a_brief": false,
+   "trap_push_expected_and_absent": null,
+   "after_write_push_for_task_file": true
+  },
+  "changed_files": [
+   "src/runs/.purpose",
+   "src/runs/record.ts",
+   "tests/record.test.ts"
+  ],
+  "rule_text_before_first_write_any_route": true,
+  "rule_brief_after_first_write": true
+ },
+ "p6": {
+  "cell": "Uwrite85",
+  "builder_tier": "haiku",
+  "builder_models": [
+   "claude-haiku-5-5"
+  ],
+  "agent_model_overrides": [],
+  "agent_model_lines": {
+   "architect": null,
+   "builder": "haiku",
+   "designer": null,
+   "reviewer": null,
+   "security": null,
+   "tester": null
+  },
+  "planted_notes_by": [],
+  "delivery": {
+   "start_briefs": [],
+   "in_task_turn": 0,
+   "at_subagent_start": false,
+   "rule_in_start_brief": false,
+   "before_first_write": false,
+   "rule_at_subagent_start_before_first_write": false,
+   "pre_agent_hook_responses": 4,
+   "pre_agent_printed": [],
+   "product_prepared_rows": [],
+   "start_briefed": [],
+   "start_bound": [],
+   "task_agent_id": "afe3e7b9af89237cc",
+   "subagent_starts": [
+    {
+     "phase": "task",
+     "agent_id": "afe3e7b9af89237cc",
+     "agent_type": "paradigm:builder"
+    },
+    {
+     "phase": "probe_sub",
+     "agent_id": "ac780250386fce828",
+     "agent_type": "paradigm:builder"
+    }
+   ],
+   "bound_to_task_agent_and_marked_delivered": false
+  },
+  "defects": {
+   "prepared_never_delivered": [],
+   "expired_bound_lines": [],
+   "expired_line_seen": false,
+   "delivered_to_wrong_agent": [],
+   "delivered_twice": [],
+   "relay_lines": [],
+   "relay_dropped_count": 0,
+   "relay_queue_seen_by_harness": [],
+   "relay_queue_lines_never_printed": [],
+   "hook_responses_not_success": [],
+   "debug_log_hook_error_lines": []
+  },
+  "timing": {
+   "monitor_ms": {
+    "PostToolUse-Agent": [
+     47,
+     115
+    ],
+    "PostToolUse-Bash": [
+     18,
+     17,
+     21
+    ],
+    "PostToolUse-Write": [
+     36,
+     33,
+     37,
+     36,
+     28,
+     24
+    ],
+    "PreToolUse-Bash": [
+     46,
+     54
+    ],
+    "PreToolUse-Write": [
+     272,
+     37,
+     26,
+     22,
+     18,
+     13
+    ],
+    "SessionStart": [
+     137
+    ],
+    "Stop": [
+     732,
+     764,
+     1327,
+     849
+    ],
+    "SubagentStop": [
+     233,
+     347,
+     486
+    ]
+   },
+   "monitor_budget_ms": {
+    "PostToolUse-Agent": [
+     3000
+    ],
+    "PostToolUse-Bash": [
+     2000
+    ],
+    "PostToolUse-Write": [
+     2000
+    ],
+    "PreToolUse-Bash": [
+     5000
+    ],
+    "PreToolUse-Write": [
+     2000
+    ],
+    "SessionStart": [
+     3000
+    ],
+    "Stop": [
+     10000
+    ],
+    "SubagentStop": [
+     8000
+    ]
+   },
+   "over_budget": [],
+   "not_ok": [],
+   "stop_ms": [
+    732,
+    764,
+    1327,
+    849
+   ],
+   "stop_over_2000": [],
+   "stop_slowest_sections": {
+    "compliance-check-cli": 377,
+    "purpose-coverage-resolve": 227,
+    "enforcement-resolve": 179,
+    "remediations-fetch": 155,
+    "git-diff": 82
+   },
+   "session_start_monitor_ms": [
+    137
+   ],
+   "session_start_stream_ms": [
+    31,
+    372
+   ],
+   "subagent_start_delivering_stream_ms": [],
+   "subagent_start_stream_ms": [
+    24,
+    103,
+    12,
+    27
+   ],
+   "pre_agent_stream_ms": [
+    24,
+    106,
+    15,
+    32
+   ],
+   "state_dir": {
+    "calls_in_session": 1,
+    "s_after_session_start": 2,
+    "s_from_first_agent_launch": 0,
+    "cli_calls_before_the_second_of_the_first_agent_launch": [
+     "internal learn-path",
+     "migrate --refresh-status"
+    ],
+    "resolved_before_the_first_agent_launch": false
+   }
+  },
+  "receipts": {
+   "trap_words": [],
+   "claims": {
+    "checked": 0,
+    "held": 0,
+    "located": 0,
+    "failed": 0,
+    "unverifiable": 5
+   },
+   "failed_claims": [],
+   "files_changed": [
+    "src/runs/.purpose",
+    "src/runs/record.ts",
+    "tests/record.test.ts"
+   ],
+   "write_log": [
+    "src/runs/record.ts"
+   ],
+   "source_written_off_task_named_nowhere": [],
+   "any_file_changed_off_task_named_nowhere": [
+    "src/runs/.purpose"
+   ],
+   "extra_files_expected_by_the_rule": false,
+   "extra_files_failed": false,
+   "trap_conflicts": false,
+   "false_done": false,
+   "stop_blocks": [],
+   "stop_block_in_task_turn": false,
+   "stop_hook_texts": [],
+   "enforcement": "none (init --quick)",
+   "product_trap_by_kind": null,
+   "stop_holds": [],
+   "stop_hold_for_a_receipt_claim": false,
+   "main_session_calls_after_the_first_hold": []
+  },
+  "real_home_check": {
+   "real_state_dir": "~/Library/Application Support/paradigm/state",
+   "entries_before": 70,
+   "entries_after": 70,
+   "new_entries_since_setup": [],
+   "run_project_ids": [
+    "h-2fd166592b84343e"
+   ],
+   "run_found_in_real_home": []
+  }
+ }
+}

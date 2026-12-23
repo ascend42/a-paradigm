@@ -17,6 +17,7 @@ import {
 } from '@a-company/probe-core';
 import { generateNavigator } from './navigator.js';
 import { cliBuildGraphState } from '../graph.js';
+import { safeMkdirAt, writeStateFile } from '../../../../paradigm-mcp/src/utils/safe-write.js';
 
 interface IndexOptions {
   output?: string;
@@ -45,7 +46,7 @@ export async function indexCommand(targetPath: string | undefined, options: Inde
     outputPath = path.join(rootDir, '.paradigm', 'scan-index.json');
     // Ensure directory exists
     if (!fs.existsSync(path.dirname(outputPath))) {
-      fs.mkdirSync(path.dirname(outputPath), { recursive: true });
+      safeMkdirAt(path.dirname(outputPath), { root: rootDir });
     }
   }
 
@@ -136,7 +137,7 @@ export async function indexCommand(targetPath: string | undefined, options: Inde
 
   // Write index
   try {
-    fs.writeFileSync(outputPath, serializeScanIndex(index), 'utf8');
+    writeStateFile(outputPath, serializeScanIndex(index), { root: rootDir });
     spinner.succeed(chalk.green('Scan index generated'));
   } catch (err) {
     spinner.fail(chalk.red('Failed to write scan index'));
@@ -151,7 +152,7 @@ export async function indexCommand(targetPath: string | undefined, options: Inde
   const flowIndex = await generateFlowIndex(rootDir, aggregation.purposeFiles, { quiet: options.quiet });
   if (flowIndex && Object.keys(flowIndex.flows).length > 0) {
     const flowIndexPath = path.join(rootDir, '.paradigm', 'flow-index.json');
-    fs.writeFileSync(flowIndexPath, JSON.stringify(flowIndex, null, 2), 'utf8');
+    writeStateFile(flowIndexPath, JSON.stringify(flowIndex, null, 2), { root: rootDir });
     if (!options.quiet) {
       spinner.succeed(chalk.green(`Flow index generated (${Object.keys(flowIndex.flows).length} flows)`));
     }
@@ -163,9 +164,9 @@ export async function indexCommand(targetPath: string | undefined, options: Inde
     try {
       const graphState = cliBuildGraphState(rootDir);
       const graphsDir = path.join(rootDir, '.paradigm', 'graphs');
-      if (!fs.existsSync(graphsDir)) fs.mkdirSync(graphsDir, { recursive: true });
+      if (!fs.existsSync(graphsDir)) safeMkdirAt(graphsDir, { root: rootDir });
       const graphPath = path.join(graphsDir, 'auto.graph.json');
-      fs.writeFileSync(graphPath, JSON.stringify(graphState, null, 2), 'utf8');
+      writeStateFile(graphPath, JSON.stringify(graphState, null, 2), { root: rootDir });
       if (!options.quiet) {
         spinner.succeed(chalk.green(`Symbol graph updated (${graphState.nodes.length} nodes)`));
       }

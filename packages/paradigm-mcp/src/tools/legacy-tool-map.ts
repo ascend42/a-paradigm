@@ -1,20 +1,22 @@
 /**
- * Legacy tool map — SINGLE SOURCE OF TRUTH for the 7.13 MCP surface cut.
+ * Legacy tool map: the pre-7.13 per-op tool names and the family op each became.
  *
- * Every pre-7.13 registered tool name maps to its 7.13 home:
  *   - family op:  { tool: 'paradigm_lore', op: 'record' }  → paradigm_lore({ op: 'record', ... })
  *   - anchor:     { tool: 'paradigm_search' }              → name unchanged
  *   - folded:     { tool: 'paradigm_status', args: { check: 'plugins' } }
  *
- * Consumers: hidden-alias dispatch (tools/index.ts), breadcrumb/toolsCalled
- * canonicalization, B2's reference codemod (scripts/migrate-tool-names.mjs) and
- * the `paradigm doctor` legacy-name check and the `legacy-tool-names` migration
- * (legacy-tool-rewrite.ts). Legacy names stay callable as hidden aliases through
- * 8.x; since 8.3.0 each call returns a deprecation notice (once per name per
- * server process). They are removed in Paradigm 9.0.
+ * 9.0: the old names are no longer callable. A call to one returns an error
+ * that names the family form (tools/index.ts resolveToolCall). What remains of
+ * this table is internal and one-way:
+ *   - it is the list of ops each family has, and the key each handler,
+ *     breadcrumb and toolsCalled entry is recorded under (#tool-family);
+ *   - `paradigm migrate` (legacy-tool-rewrite.ts) and the `paradigm doctor`
+ *     legacy-name row use it to find and rewrite old names in instruction
+ *     files, habits and permission lists.
+ * REMOVED_TOOL_MAP holds the names 9.0 removed: whole families, and single ops
+ * of a family that stays.
  *
  * NO runtime imports — keep this file parseable/importable standalone.
- * Generated once from the registered tool list (184 names), then committed.
  */
 
 export interface LegacyToolTarget {
@@ -29,17 +31,10 @@ export interface LegacyToolTarget {
 export const LEGACY_TOOL_MAP: Record<string, LegacyToolTarget> = {
   paradigm_agent_activate: { tool: 'paradigm_agent', op: 'activate' },
   paradigm_agent_bench: { tool: 'paradigm_agent', op: 'bench' },
-  paradigm_agent_expertise: { tool: 'paradigm_agent', op: 'expertise' },
   paradigm_agent_get: { tool: 'paradigm_agent', op: 'get' },
   paradigm_agent_list: { tool: 'paradigm_agent', op: 'list' },
   paradigm_agent_prompt: { tool: 'paradigm_agent', op: 'prompt' },
-  paradigm_ambient_engage: { tool: 'paradigm_ambient', op: 'engage' },
   paradigm_ambient_events: { tool: 'paradigm_ambient', op: 'events' },
-  paradigm_ambient_health: { tool: 'paradigm_ambient', op: 'health' },
-  paradigm_ambient_learn: { tool: 'paradigm_ambient', op: 'learn' },
-  paradigm_ambient_learn_postflight: { tool: 'paradigm_ambient', op: 'learn_postflight' },
-  paradigm_ambient_nominations: { tool: 'paradigm_ambient', op: 'nominations' },
-  paradigm_ambient_promote: { tool: 'paradigm_ambient', op: 'promote' },
   paradigm_arch_diagram: { tool: 'paradigm_graph', op: 'arch_diagram' },
   paradigm_arch_status: { tool: 'paradigm_graph', op: 'arch_status' },
   paradigm_aspect_check: { tool: 'paradigm_aspect', op: 'check' },
@@ -50,12 +45,6 @@ export const LEGACY_TOOL_MAP: Record<string, LegacyToolTarget> = {
   paradigm_aspect_heatmap: { tool: 'paradigm_aspect', op: 'heatmap' },
   paradigm_aspect_search: { tool: 'paradigm_aspect', op: 'search' },
   paradigm_aspect_suggest_scan: { tool: 'paradigm_aspect', op: 'suggest_scan' },
-  paradigm_assessment_arc_close: { tool: 'paradigm_assessment', op: 'arc_close' },
-  paradigm_assessment_arc_create: { tool: 'paradigm_assessment', op: 'arc_create' },
-  paradigm_assessment_get: { tool: 'paradigm_assessment', op: 'get' },
-  paradigm_assessment_list: { tool: 'paradigm_assessment', op: 'list' },
-  paradigm_assessment_record: { tool: 'paradigm_assessment', op: 'record' },
-  paradigm_assessment_search: { tool: 'paradigm_assessment', op: 'search' },
   paradigm_authority_claim: { tool: 'paradigm_authority', op: 'claim' },
   paradigm_authority_release: { tool: 'paradigm_authority', op: 'release' },
   paradigm_brain_search: { tool: 'paradigm_brain', op: 'search' },
@@ -81,8 +70,6 @@ export const LEGACY_TOOL_MAP: Record<string, LegacyToolTarget> = {
   paradigm_flow_check: { tool: 'paradigm_flow', op: 'check' },
   paradigm_flows_affected: { tool: 'paradigm_flow', op: 'affected' },
   paradigm_gates_for_route: { tool: 'paradigm_gates_for_route' },
-  paradigm_graduate_check: { tool: 'paradigm_graduation', op: 'check' },
-  paradigm_graduate_status: { tool: 'paradigm_graduation', op: 'status' },
   paradigm_graph_generate: { tool: 'paradigm_graph', op: 'generate' },
   paradigm_graph_slice: { tool: 'paradigm_graph', op: 'slice' },
   paradigm_habits_add: { tool: 'paradigm_habits', op: 'add' },
@@ -118,9 +105,10 @@ export const LEGACY_TOOL_MAP: Record<string, LegacyToolTarget> = {
   paradigm_lore_search: { tool: 'paradigm_lore', op: 'search' },
   paradigm_lore_timeline: { tool: 'paradigm_lore', op: 'timeline' },
   paradigm_lore_update: { tool: 'paradigm_lore', op: 'update' },
+  paradigm_migrate_apply: { tool: 'paradigm_migrate', op: 'apply' },
+  paradigm_migrate_status: { tool: 'paradigm_migrate', op: 'status' },
   paradigm_navigate: { tool: 'paradigm_navigate' },
   paradigm_notebook_add: { tool: 'paradigm_notebook', op: 'add' },
-  paradigm_notebook_promote: { tool: 'paradigm_notebook', op: 'promote' },
   paradigm_notebook_search: { tool: 'paradigm_notebook', op: 'search' },
   paradigm_orchestrate_inline: { tool: 'paradigm_orchestrate_inline' },
   paradigm_persona_add_step: { tool: 'paradigm_persona', op: 'add_step' },
@@ -231,3 +219,42 @@ export const LEGACY_TOOL_MAP: Record<string, LegacyToolTarget> = {
 
 /** Number of legacy names in the map. */
 export const LEGACY_TOOL_COUNT = Object.keys(LEGACY_TOOL_MAP).length;
+
+/**
+ * Names 9.0 removed, a whole family or single ops of a family that stays, and
+ * what to call instead (null: nothing replaces it). Not callable. The error a call returns, the doctor row and the
+ * migrate rewrite read this; LEGACY_TOOL_MAP must not hold them, since every
+ * key there is a registered handler.
+ *   - paradigm_assessment: every op only forwarded to lore since 5.36. An
+ *     assessment is a lore entry; an arc is an `arc:<id>` tag.
+ *   - paradigm_graduation: a habit's tier changed nothing. The one reader, the
+ *     habit evaluator's skip of a habit "graduated to a hook", loaded the store
+ *     with a require() the built server cannot resolve, so it never skipped.
+ *   - the paradigm_ambient ops of the 8.x learning machinery (spec F6) and
+ *     paradigm_notebook op `promote`: a note is written by paradigm_notebook op
+ *     `add`, which validates its trigger; a journal entry becomes a note only
+ *     through paradigm_classroom op `promote`, under a person's ruling.
+ *   - paradigm_agent op `expertise`: it ranked agents by a per-symbol
+ *     confidence score that nothing has written since 9.0 stopped updating
+ *     profiles from lore. Work is routed by medium (`judges`), not by score.
+ */
+export const REMOVED_TOOL_MAP: Record<string, LegacyToolTarget | null> = {
+  paradigm_assessment_arc_close: { tool: 'paradigm_lore', op: 'update' },
+  paradigm_assessment_arc_create: { tool: 'paradigm_lore', op: 'record' },
+  paradigm_assessment_get: { tool: 'paradigm_lore', op: 'get' },
+  paradigm_assessment_list: { tool: 'paradigm_lore', op: 'search' },
+  paradigm_assessment_record: { tool: 'paradigm_lore', op: 'record' },
+  paradigm_assessment_search: { tool: 'paradigm_lore', op: 'search' },
+  paradigm_assessment: { tool: 'paradigm_lore' },
+  paradigm_graduate_check: null,
+  paradigm_graduate_status: null,
+  paradigm_graduation: null,
+  paradigm_ambient_engage: null,
+  paradigm_ambient_health: null,
+  paradigm_ambient_learn: null,
+  paradigm_ambient_learn_postflight: null,
+  paradigm_ambient_nominations: null,
+  paradigm_ambient_promote: null,
+  paradigm_notebook_promote: null,
+  paradigm_agent_expertise: null,
+};

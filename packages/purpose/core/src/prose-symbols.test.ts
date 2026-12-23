@@ -1,10 +1,11 @@
+// @keeps guards which prefixed words in prose are symbols: an environment variable, a hex colour or a framework alias must never become a reference stub
 /**
  * Which prefixed tokens in a description are read as symbol references.
  * A token that is not a symbol must never become a reference stub.
  */
 import { describe, it, expect } from 'vitest';
 import { extractSymbolReferences, proseSymbolId } from './aggregator.js';
-import type { ParsedPurposeFile } from './types.js';
+import type { ParsedPurposeFile } from './aggregator.js';
 
 function refsFor(description: string, extra: Record<string, unknown> = {}): string[] {
   const parsed = [

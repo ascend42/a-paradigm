@@ -13,6 +13,11 @@
  *     (also the files that import the seed or that it imports, and the files
  *     of components one import edge from its owner). The derived arm needs a
  *     premise-core with the import scan (8.5.0 on); it is null before that.
+ *     Beside recall, each arm reports PRECISION: of the files the ledger names
+ *     for a seed, the share that did change in that commit (median, mean and
+ *     p90 over the seeds whose named set is not empty; the share of seeds that
+ *     name nothing is given apart). A ledger that names everything has high
+ *     recall and precision near zero, so the two are read together.
  *
  * Usage:
  *   node packages/paradigm/scripts/ledger-baseline.mjs [root] [options]
@@ -769,6 +774,8 @@ function measureRecall() {
     namedFiles.delete(seed);
     return {
       hit: others.filter((f) => fileLevel.has(f) || byOwner.paths.some((d) => covers(d, f))).length,
+      // For precision: the changed files that are IN the named set (files still tracked; the seed is not in it).
+      namedHit: others.filter((f) => namedFiles.has(f)).length,
       size: namedFiles.size,
       importEdges: fileLevel.size,
     };
@@ -823,6 +830,18 @@ function measureRecall() {
       // Variant: a file with no explicit owner falls back to its scope's files.
       const scopeHit = owners.length ? hit : scope === null ? 0 : others.filter((f) => scopeOf(f) === scope).length;
       const withImports = derived ? derivedFor(seed, owners, others) : null;
+      // Precision: of the files named (the sets whose sizes are reported below, which hold tracked files only and
+      // never the seed), the share that changed in this commit. Null when the set is empty: nothing was named.
+      const namedSize = Math.max(0, named.size - (named.paths.some((d) => covers(d, seed)) && currentSet.has(seed) ? 1 : 0));
+      const namedSizeWithScope = owners.length
+        ? Math.max(0, named.size - 1)
+        : scope === null
+          ? 0
+          : Math.max(0, scopeSize(scope) - (currentSet.has(seed) ? 1 : 0));
+      const tracked = others.filter((f) => currentSet.has(f));
+      const namedHit = tracked.filter((f) => named.paths.some((d) => covers(d, f))).length;
+      const scopeNamedHit = owners.length ? namedHit : scope === null ? 0 : tracked.filter((f) => scopeOf(f) === scope).length;
+      const ratio = (hits, size) => (size > 0 ? Math.min(1, hits / size) : null);
       const row = {
         owned: owners.length > 0,
         scoped: scope !== null,
@@ -831,13 +850,12 @@ function measureRecall() {
         importEdges: withImports ? withImports.importEdges : null,
         recall: hit / others.length,
         recallWithScope: scopeHit / others.length,
+        precision: ratio(namedHit, namedSize),
+        precisionDerived: withImports ? ratio(withImports.namedHit, withImports.size) : null,
+        precisionWithScope: ratio(scopeNamedHit, namedSizeWithScope),
         // The seed itself is not counted in the named set.
-        namedSize: Math.max(0, named.size - (named.paths.some((d) => covers(d, seed)) && currentSet.has(seed) ? 1 : 0)),
-        namedSizeWithScope: owners.length
-          ? Math.max(0, named.size - 1)
-          : scope === null
-            ? 0
-            : Math.max(0, scopeSize(scope) - (currentSet.has(seed) ? 1 : 0)),
+        namedSize,
+        namedSizeWithScope,
         neighbours: named.neighbours,
         file: seed,
       };
@@ -856,27 +874,35 @@ function measureRecall() {
   const distinct = new Map();
   for (const s of seeds) distinct.set(s.file, s);
   const distinctRows = [...distinct.values()];
-  const summarize = (recallKey, sizeKey) => ({
-    medianRecall: round(median(seeds.map((s) => s[recallKey]))),
-    meanRecall: round(seeds.reduce((sum, s) => sum + s[recallKey], 0) / (seeds.length || 1)),
-    p90Recall: round(quantile(seeds.map((s) => s[recallKey]), 0.9)),
-    seedsWithRecallZero: share(seeds.filter((s) => s[recallKey] === 0).length, seeds.length),
-    medianNamedSetSize: median(seeds.map((s) => s[sizeKey])),
-    p90NamedSetSize: round(quantile(seeds.map((s) => s[sizeKey]), 0.9), 0),
-  });
+  const summarize = (recallKey, sizeKey, precisionKey) => {
+    // Precision is defined only where something was named.
+    const precisions = seeds.map((s) => s[precisionKey]).filter((v) => v !== null);
+    return {
+      medianRecall: round(median(seeds.map((s) => s[recallKey]))),
+      meanRecall: round(seeds.reduce((sum, s) => sum + s[recallKey], 0) / (seeds.length || 1)),
+      p90Recall: round(quantile(seeds.map((s) => s[recallKey]), 0.9)),
+      seedsWithRecallZero: share(seeds.filter((s) => s[recallKey] === 0).length, seeds.length),
+      medianPrecision: precisions.length ? round(median(precisions)) : null,
+      meanPrecision: precisions.length ? round(precisions.reduce((sum, v) => sum + v, 0) / precisions.length) : null,
+      p90Precision: precisions.length ? round(quantile(precisions, 0.9)) : null,
+      seedsNamingNothing: share(seeds.length - precisions.length, seeds.length),
+      medianNamedSetSize: median(seeds.map((s) => s[sizeKey])),
+      p90NamedSetSize: round(quantile(seeds.map((s) => s[sizeKey]), 0.9), 0),
+    };
+  };
 
   return {
     window: { commitsRead: commits.length, commitsWithTwoOrMoreSourceFiles: eligible, seeds: seeds.length, distinctSeedFiles: distinctRows.length },
-    recorded: summarize('recall', 'namedSize'),
+    recorded: summarize('recall', 'namedSize', 'precision'),
     // Recorded edges plus import edges, over the same seeds. Null when the measured premise-core has no import scan.
     recordedPlusDerived: derived
       ? {
-          ...summarize('recallDerived', 'namedSizeDerived'),
+          ...summarize('recallDerived', 'namedSizeDerived', 'precisionDerived'),
           seedsWithAnImportEdge: share(seeds.filter((s) => s.importEdges > 0).length, seeds.length),
           seedsNamedOnlyByImports: share(seeds.filter((s) => s.recall === 0 && s.recallDerived > 0).length, seeds.length),
         }
       : null,
-    recordedWithScopeFallback: summarize('recallWithScope', 'namedSizeWithScope'),
+    recordedWithScopeFallback: summarize('recallWithScope', 'namedSizeWithScope', 'precisionWithScope'),
     noOwner: {
       seedsWithNoExplicitOwner: share(seeds.filter((s) => !s.owned).length, seeds.length),
       seedsWithNoOwnerOfAnyKind: share(seeds.filter((s) => !s.owned && !s.scoped).length, seeds.length),
@@ -901,7 +927,7 @@ function measureRecall() {
 
   return {
     method:
-      'Today\'s ledger against past commits. Owner = component whose path/paths/file/files/anchors names the file or a directory containing it (longest match). Recorded named set = files named by the owner and by symbols one recorded edge away (references and referencedBy). Recorded plus derived adds the files that import the seed, the files it imports, and the files named by components one import edge from its owner (premise-core scanImportEdges, buildFileOwnership, buildImportGraph); folders (scope:<dir>) are not expanded.',
+      'Today\'s ledger against past commits. Owner = component whose path/paths/file/files/anchors names the file or a directory containing it (longest match). Recorded named set = files named by the owner and by symbols one recorded edge away (references and referencedBy). Recorded plus derived adds the files that import the seed, the files it imports, and the files named by components one import edge from its owner (premise-core scanImportEdges, buildFileOwnership, buildImportGraph); folders (scope:<dir>) are not expanded. Precision = of the tracked files an arm names for a seed (the seed left out), the share that changed in the same commit; it is taken over the seeds whose named set is not empty, and seedsNamingNothing is the share left out.',
     derived: derived
       ? {
           available: true,
@@ -965,7 +991,9 @@ try {
       `no explicit owner: ${m2.noOwner.seedsWithNoExplicitOwner}; median named set ${m2.recorded.medianNamedSetSize}; ` +
       `with scope fallback: median recall ${m2.recordedWithScopeFallback.medianRecall}, median set ${m2.recordedWithScopeFallback.medianNamedSetSize}`,
   );
-  const arm = (name, a) => `${name}: mean recall ${a.meanRecall}, recall 0 ${a.seedsWithRecallZero}, median named set ${a.medianNamedSetSize}`;
+  const arm = (name, a) =>
+    `${name}: recall median ${a.medianRecall} mean ${a.meanRecall} p90 ${a.p90Recall}, recall 0 ${a.seedsWithRecallZero}; ` +
+    `precision median ${a.medianPrecision} mean ${a.meanPrecision} p90 ${a.p90Precision} (names nothing: ${a.seedsNamingNothing}); median named set ${a.medianNamedSetSize}`;
   say(
     `[ledger-baseline] M2 arms. ${arm('recorded', m2.recorded)}. ` +
       (m2.recordedPlusDerived ? `${arm('recorded+derived', m2.recordedPlusDerived)}.` : 'recorded+derived: not available on this premise-core.'),

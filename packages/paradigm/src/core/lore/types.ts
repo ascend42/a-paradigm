@@ -37,6 +37,8 @@ export type LoreType = 'agent-session' | 'human-note' | 'review' | 'incident' | 
 export type KnowledgeStream = 'work-log' | 'journal' | 'decision' | 'auto';
 
 export interface LoreEntry {
+  /** Where the entry lives (9.0, #lore-home): `repo` is `.paradigm/lore/`, `private` the user home per repository. Set by readers from the place the file was read. */
+  home?: 'repo' | 'private';
   id: string; // "L-2026-03-02-ascend-143025-001"
   type?: LoreType;
   timestamp: string; // ISO 8601

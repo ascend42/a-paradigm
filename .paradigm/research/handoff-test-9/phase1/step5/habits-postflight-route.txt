@@ -1,0 +1,10 @@
+
+  Habits Check (postflight)
+
+  UNKN gates-for-routes [warn]
+       Whether this change adds routes was not supplied
+  UNKN agent-coverage-validated [advisory]
+       No record of this session's tool calls on this path
+
+  Summary: 0 followed, 0 skipped, 0 partial, 2 unknown
+

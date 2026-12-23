@@ -15,17 +15,19 @@
 
 import * as fs from 'fs';
 import * as path from 'path';
+import { writeStateFile } from './safe-write.js';
 import * as os from 'os';
 import * as crypto from 'crypto';
 import * as yaml from 'js-yaml';
 import type { NotebookEntry, NotebookProvenance, NotebookScope } from '../types/notebooks.js';
 import { assertHomePlacement, effectiveHome, hasRepoHome, isLearningHome, pathFor, type LearningHome } from './learning-stores.js';
 import { stampProvenance } from './provenance.js';
-import { DEFAULT_PRIOR, hasExternalOrigin, isExternalEntry, normalizeConcept, rankNotebookEntries } from './notebook-rank.js';
+import { findHumanRuling } from './human-ruling.js';
+import { DEFAULT_PRIOR, hasExternalOrigin, isExternalEntry, normalizeConcept, provenanceTier, rankNotebookEntries, TIER_FOUNDER } from './notebook-rank.js';
 import { certEvidenceState } from '@a-company/premise-core';
 import { readClassroomCertifications } from './field-failures.js';
-import { getNotebookReferences, recordNotebookReference } from './session-work-log.js';
 import { log } from './mcp-logger.js';
+import { safeMkdirAt } from './safe-write.js';
 
 // Defined in notebook-rank.ts (a leaf module); re-exported so callers keep importing them from here.
 export { DEFAULT_PRIOR, normalizeConcept };
@@ -135,16 +137,16 @@ export function loadNotebookEntries(
 ): NotebookEntry[] {
   const { entries } = loadEntriesWithPaths(agentId, rootDir);
   const result = applyEntryFilter(Array.from(entries.values()), filter);
-  // A hand-written or foraged entry can lack the counter; a missing one sorts as 0, never NaN.
-  const applied = (e: NotebookEntry): number =>
-    typeof e.appliedCount === 'number' && Number.isFinite(e.appliedCount) ? e.appliedCount : 0;
-  return result.sort((x, y) => applied(y) - applied(x));
+  // By id, so the order is the same on every read. Not by `appliedCount`: the
+  // stored counter is not written since 9.0 and never orders anything.
+  return result.sort((x, y) => (String(x.id) < String(y.id) ? -1 : String(x.id) > String(y.id) ? 1 : 0));
 }
 
 /**
- * Every entry an agent has (global, then project overriding the same id), plus
- * the file each one was read from. Counter and revision writes go to that
- * file: an entry's filename need not match the `id` inside it.
+ * Every entry an agent has (user home, then project overriding the same id,
+ * except a founder-tier user-home entry, which is kept), plus the file each
+ * one was read from. A revision is written to that file: an entry's
+ * filename need not match the `id` inside it.
  */
 function loadEntriesWithPaths(
   agentId: string,
@@ -161,14 +163,49 @@ function loadEntriesWithPaths(
   const globalDir = path.join(globalNotebooksDir(), agentId);
   loadEntriesFromDir(globalDir, entries, 'user', 'global', paths);
 
-  // Load project entries (override global with same id)
+  // Load project entries: a project entry overrides a user-home entry of the
+  // same id, so a project can specialise a generic note. One exception (Aegis,
+  // T-2026-12-21-004 item 4): a FOUNDER-tier user-home entry is never replaced.
+  // That tier is minted only by the founder editing a file in their own home;
+  // anyone who can merge to the repository could otherwise swap the text of the
+  // founder's own correction by reusing its id. The founder entry is kept, the
+  // project entry is left out of the read, and one warning names the id.
   const projectDir = path.join(rootDir, PROJECT_NOTEBOOKS_DIR, agentId);
   // With no repo home (root is the home dir, or not a git repo) a project dir
   // is user data, and may BE the global dir (review F4).
   if (path.resolve(projectDir) !== path.resolve(globalDir)) {
-    loadEntriesFromDir(projectDir, entries, hasRepoHome(rootDir) ? 'repo' : 'user', 'project', paths);
+    const projectEntries = new Map<string, NotebookEntry>();
+    const projectPaths = new Map<string, string>();
+    loadEntriesFromDir(projectDir, projectEntries, hasRepoHome(rootDir) ? 'repo' : 'user', 'project', projectPaths, (journalId) => findHumanRuling(rootDir, agentId, journalId) !== null);
+    for (const [id, entry] of projectEntries) {
+      const userEntry = entries.get(id);
+      // provenanceTier reads the entry's real readFrom ('global' here), so a
+      // founder claim made by a project file is never founder tier.
+      if (userEntry && provenanceTier(userEntry) === TIER_FOUNDER) {
+        log.component('#notebook-loader').warn('project notebook entry has the id of a founder-tier user-home entry; the founder entry is kept', {
+          agentId,
+          id: String(id).slice(0, 120),
+        });
+        continue;
+      }
+      entries.set(id, entry);
+      const file = projectPaths.get(id);
+      if (file) paths.set(id, file);
+    }
   }
   return { entries, paths };
+}
+
+/**
+ * An agent's entries as the loader reads them, with the file each came from
+ * (9.0: the note index compiles from this, and the validating writer finds
+ * the file of an entry it revises). Read-only.
+ */
+export function loadNotebookEntriesWithPaths(
+  agentId: string,
+  rootDir: string,
+): { entries: Map<string, NotebookEntry>; paths: Map<string, string> } {
+  return loadEntriesWithPaths(agentId, rootDir);
 }
 
 function applyEntryFilter(
@@ -213,6 +250,8 @@ function loadEntriesFromDir(
   home: LearningHome,
   readFrom: 'project' | 'global',
   paths?: Map<string, string>,
+  /** Project entries only: whether a human ruling row in the USER home names this journal id (review M2). */
+  ruled?: (journalId: string) => boolean,
 ): void {
   if (!fs.existsSync(dir)) return;
 
@@ -230,51 +269,19 @@ function loadEntriesFromDir(
         if (entry?.id) {
           // The physical home wins over a stale field: the file is where it is.
           // readFrom is always set here, so a file cannot claim another directory.
-          entries.set(entry.id, { ...entry, home, readFrom });
+          // `ruled` is a loader tag like readFrom: set here for every project entry (so a file's own
+          // `ruled: true` is overwritten) and never for a user-home one.
+          const { ruled: _claimed, ...asStored } = entry as NotebookEntry & { ruled?: unknown };
+          const journalId = asStored.provenance?.source === 'lore' && typeof asStored.provenance.loreEntryId === 'string' ? asStored.provenance.loreEntryId : '';
+          entries.set(entry.id, {
+            ...asStored, home, readFrom,
+            ...(readFrom === 'project' ? { ruled: journalId !== '' && ruled !== undefined && ruled(journalId) } : {}),
+          } as NotebookEntry);
           paths?.set(entry.id, filePath);
         }
       } catch { /* skip invalid */ }
     }
   } catch { /* dir read error */ }
-}
-
-/**
- * Derive the prior confidence the notebook already holds for a set of concepts.
- *
- * This is the read side of the promotion belief loop: before promoting a journal
- * entry, we want to know what the notebook currently believes about the same
- * concepts. Concepts are normalized the same way promotion derives them, so a
- * structured tag (`symbol:payment-form`) and a bare slug (`payment-form`) match.
- *
- * Returns the MAX confidence across matching entries (the strongest existing
- * belief), or {@link DEFAULT_PRIOR} when no entry matches. The `found` flag
- * distinguishes "no prior on record" from a real entry that happens to sit at
- * the default value — useful for the promotion-decision instrument.
- *
- * NOTE: This is an INSTRUMENT, not a gate. It only measures; it does not decide
- * which entries promote.
- */
-export function notebookPrior(
-  agentId: string,
-  concepts: string[],
-  rootDir: string
-): { value: number; found: boolean } {
-  const normalized = Array.from(
-    new Set((concepts || []).map(normalizeConcept).filter(Boolean))
-  );
-  if (normalized.length === 0) {
-    return { value: DEFAULT_PRIOR, found: false };
-  }
-
-  const matches = loadNotebookEntries(agentId, rootDir, { concepts: normalized });
-  if (matches.length === 0) {
-    return { value: DEFAULT_PRIOR, found: false };
-  }
-
-  const value = Math.max(
-    ...matches.map(m => (typeof m.confidence === 'number' ? m.confidence : DEFAULT_PRIOR))
-  );
-  return { value, found: true };
 }
 
 /**
@@ -289,96 +296,44 @@ export function searchNotebooks(
 }
 
 // ────────────────────────────────────────────────────────
-// Delivery (8.5.0): the one path from the notebook to an agent
+// Ranked lookup
 // ────────────────────────────────────────────────────────
 
-export interface DeliverNotebookOptions {
+export interface RankedNotebookOptions {
   /** Task concepts: filter to entries matching any of them, and rank by how many match. */
   concepts?: string[];
-  /** Tag filter (tool path). */
+  /** Tag filter. */
   tags?: string[];
-  /** Free-text filter (tool path). When given it replaces the concept and tag filters, as `searchNotebooks` does. */
+  /** Free-text filter. When given it replaces the concept and tag filters, as `searchNotebooks` does. */
   query?: string;
   /** Keep the top N after ranking. Omitted: all. */
   limit?: number;
-  /**
-   * - 'orchestration': the snippets are placed in an agent prompt. Requires `orchestrationId`.
-   * - 'tool': the entries are returned from `paradigm_notebook`. A lookup; nothing is written.
-   */
-  via: 'orchestration' | 'tool';
-  /** The attribution join key. Counting happens only under one. */
-  orchestrationId?: string;
-  /**
-   * Whether a fresh delivery also rewrites each entry's file (`appliedCount`,
-   * `lastAppliedAt`, `updated`). Default true. Pass false from a caller classed
-   * read-only (`paradigm_agent` op `prompt`): the receipt row is still written,
-   * and no entry file is touched.
-   */
-  count?: boolean;
 }
 
 /**
  * Load an agent's notebook entries, drop external ones, rank them
- * (`rankNotebookEntries`), keep `limit`, and record the delivery.
- *
- * What is recorded:
- * - via 'orchestration' with an `orchestrationId`: a receipt row in notebook-refs
- *   carrying the id, and `appliedCount` + `lastAppliedAt` on each entry's file.
- *   Once per entry per orchestrationId: a second delivery of the same entry to
- *   the same agent under the same id writes nothing.
- * - the same with `count: false`: the receipt row only. No entry file is opened
- *   for writing, so the caller stays read-only in effect on notebook entries.
- * - via 'tool': nothing. A notebook search is read-only: no receipt row and no
- *   entry file write, so the tool stays a lookup that needs no approval.
- * - via 'orchestration' without an `orchestrationId`: nothing.
- *
- * Recording is best-effort and never throws; the entries are returned either way.
+ * (`rankNotebookEntries`) and keep `limit`. A lookup: it writes nothing, to no
+ * entry file and to no log. Since 9.0 a note reaches an agent through its
+ * trigger (#note-index, the start brief and the first read of a file), and
+ * its use is recorded by receipt ingest in the note-use log (#note-use).
  */
-export function deliverNotebookEntries(
+export function rankedNotebookEntries(
   agentId: string,
   rootDir: string,
-  opts: DeliverNotebookOptions,
+  opts: RankedNotebookOptions = {},
 ): NotebookEntry[] {
-  const { entries, paths } = loadEntriesWithPaths(agentId, rootDir);
+  const { entries } = loadEntriesWithPaths(agentId, rootDir);
   const all = Array.from(entries.values());
   const filtered = opts.query
     ? all.filter(e => matchesQuery(e, opts.query!))
     : applyEntryFilter(all, { concepts: opts.concepts, tags: opts.tags });
   const internal = filtered.filter(e => !isExternalEntry(e));
-  const delivered = rankNotebookEntries(internal, {
+  return rankNotebookEntries(internal, {
     limit: opts.limit,
     concepts: opts.concepts,
     // Read the certification ledger only when a foraged-origin entry is in play.
     survivedIds: internal.some(hasExternalOrigin) ? survivedEntryIds(agentId, rootDir) : undefined,
   });
-  if (delivered.length === 0) return delivered;
-
-  if (opts.via !== 'orchestration') return delivered;
-
-  try {
-    if (!opts.orchestrationId) {
-      log.component('#notebook-loader').warn('notebook delivery without an orchestrationId is not counted', { agentId });
-      return delivered;
-    }
-    const already = new Set<string>();
-    for (const ref of getNotebookReferences(rootDir)) {
-      if (ref.orchestrationId !== opts.orchestrationId || ref.agentId !== agentId) continue;
-      for (const id of ref.notebookEntryIds ?? []) already.add(id);
-    }
-    const fresh = delivered.filter(e => !already.has(e.id));
-    if (fresh.length > 0) {
-      recordNotebookReference(rootDir, agentId, fresh.map(e => ({ id: e.id, home: e.home })), opts.orchestrationId);
-      if (opts.count !== false) {
-        for (const e of fresh) {
-          const filePath = paths.get(e.id);
-          if (filePath) markApplied(filePath);
-        }
-      }
-    }
-  } catch (err) {
-    log.component('#notebook-loader').warn('failed to record notebook delivery', { agentId, error: String(err) });
-  }
-  return delivered;
 }
 
 /**
@@ -523,7 +478,13 @@ export function addNotebookEntry(
   agentId: string,
   entry: Omit<NotebookEntry, 'id' | 'created' | 'updated' | 'appliedCount'>,
   scope: 'global' | 'project',
-  rootDir?: string
+  rootDir?: string,
+  /**
+   * Fields that can only be derived once the entry's id is known (a gated
+   * promotion's ledger-checked evidence is about THIS id). Called once, before
+   * the one write, so no caller rewrites the file afterwards (review N8).
+   */
+  derive?: (entry: NotebookEntry) => Partial<Pick<NotebookEntry, 'evidence'>> | undefined,
 ): { entry: NotebookEntry; filePath: string } {
   if (!isSafeNotebookAgentId(agentId)) {
     throw new Error(`Invalid agent id "${String(agentId).slice(0, 80)}": use lowercase letters, digits, "-" and "_"`);
@@ -555,7 +516,7 @@ export function addNotebookEntry(
   }
 
   if (!fs.existsSync(dir)) {
-    fs.mkdirSync(dir, { recursive: true });
+    safeMkdirAt(dir, { root: rootDir });
   }
 
   // Collision guard (T-2026-06-25-012): the base id is concept-derived, so two
@@ -590,7 +551,11 @@ export function addNotebookEntry(
   );
 
   // readFrom is a loader tag, never stored (a caller may pass a loaded entry back in).
-  const { readFrom: _readFrom, ...storable } = entry as typeof entry & { readFrom?: unknown };
+  // The three counters are not written since 9.0: the record of use is the
+  // note-use log (#note-use). A loaded entry passed back in loses them here.
+  const {
+    readFrom: _readFrom, ruled: _ruled, appliedCount: _applied, lastAppliedAt: _lastApplied, appliedAndBrokeCount: _broke, ...storable
+  } = entry as typeof entry & { readFrom?: unknown; ruled?: unknown; appliedCount?: unknown };
   const fullEntry: NotebookEntry = {
     ...storable,
     concepts: normalizedConcepts,
@@ -598,18 +563,21 @@ export function addNotebookEntry(
     scope: resolvedScope,
     home,
     publishable: entry.publishable ?? true,
-    // Persist confidence explicitly. The NotebookEntry type requires a number,
-    // but callers (e.g. autoPromoteJournalEntries before the open-loop fix) could
-    // omit it, leaving the stored entry's confidence silently absent → any future
-    // prior read would be garbage. Default to 0.5 (DEFAULT_PRIOR) when a caller
-    // gives us nothing to anchor on. No ratchet: latest measurement wins.
-    confidence: entry.confidence ?? 0.5,
-    appliedCount: 0,
+    // No default confidence is written (9.0, Loid I8): the number was only ever what its author typed.
+    // A caller that passes one has it stored as given.
     created: now,
     updated: now,
   };
 
   stampProvenance(fullEntry, 'notebook');
+  if (derive) {
+    try {
+      const derived = derive(fullEntry);
+      if (derived?.evidence !== undefined) fullEntry.evidence = derived.evidence;
+    } catch (e) {
+      log.component('#notebook-loader').warn('a derived field could not be computed; the entry is written without it', { id, error: (e as Error).message });
+    }
+  }
   const fileName = `${id}${NOTEBOOK_EXT}`;
   const filePath = path.join(dir, fileName);
 
@@ -619,200 +587,14 @@ export function addNotebookEntry(
     sortKeys: false,
   });
 
-  fs.writeFileSync(filePath, content, 'utf-8');
+  // A repo notebook or the user home: never through a symbolic link (#safe-write, N2).
+  writeStateFile(filePath, content, { root: rootDir });
 
   return { entry: fullEntry, filePath };
 }
 
 /**
- * Promote a lore entry into a notebook entry.
- */
-export async function promoteFromLore(
-  agentId: string,
-  loreEntryId: string,
-  rootDir: string,
-  scope: 'global' | 'project' = 'global'
-): Promise<{ entry: NotebookEntry; filePath: string } | null> {
-  // Dynamic import to avoid circular deps
-  const { loadLoreEntry } = await import('./lore-loader.js');
-
-  const loreEntry = await loadLoreEntry(rootDir, loreEntryId);
-  if (!loreEntry) return null;
-
-  // Extract concepts from symbols and tags
-  const concepts: string[] = [];
-  if (loreEntry.symbols_touched) {
-    for (const sym of loreEntry.symbols_touched) {
-      // Strip prefix and convert to concept
-      const clean = sym.replace(/^[#$^!~]/, '').toLowerCase();
-      concepts.push(clean);
-    }
-  }
-
-  // Build snippet from summary + body
-  let snippet = loreEntry.summary || '';
-  if (loreEntry.body) {
-    snippet += '\n\n' + loreEntry.body;
-  }
-
-  const provenance: NotebookProvenance = {
-    source: 'lore',
-    loreEntryId,
-    originProject: path.basename(rootDir),
-    createdBy: agentId,
-  };
-
-  return addNotebookEntry(
-    agentId,
-    {
-      context: loreEntry.title || `Promoted from ${loreEntryId}`,
-      snippet,
-      provenance,
-      confidence: loreEntry.confidence ?? 0.7,
-      concepts,
-      tags: loreEntry.tags || [],
-    },
-    scope,
-    rootDir
-  );
-}
-
-/** Rewrite one entry file with `appliedCount` + 1 and a fresh `lastAppliedAt`. */
-function markApplied(filePath: string): boolean {
-  try {
-    const entry = yaml.load(fs.readFileSync(filePath, 'utf-8')) as NotebookEntry;
-    if (!entry) return false;
-    entry.appliedCount = (entry.appliedCount || 0) + 1;
-    // The Classroom: stamp the application receipt timestamp so the decay
-    // pass can tell a recently-used entry from a silent one.
-    entry.lastAppliedAt = new Date().toISOString();
-    entry.updated = entry.lastAppliedAt;
-    fs.writeFileSync(filePath, yaml.dump(entry, {
-      lineWidth: 120,
-      noRefs: true,
-      sortKeys: false,
-    }), 'utf-8');
-    return true;
-  } catch {
-    return false;
-  }
-}
-
-/**
- * Increment the applied count for a notebook entry. The entry is found by the
- * `id` inside its file, the way the loader reads it, so an entry whose
- * filename differs from its id is counted too (T-2026-12-21-003). Production
- * delivery counts through {@link deliverNotebookEntries}, which adds the
- * once-per-orchestration rule; this is the unconditional primitive.
- */
-export function incrementApplied(
-  agentId: string,
-  entryId: string,
-  rootDir: string
-): boolean {
-  const filePath = loadEntriesWithPaths(agentId, rootDir).paths.get(entryId);
-  return filePath ? markApplied(filePath) : false;
-}
-
-/**
- * The Classroom (TD-2026-06-19-007) — the fail side of the learning loop.
- *
- * Records that an entry, after being applied, BROKE in the field: bumps
- * `appliedAndBrokeCount` and revises `confidence` DOWN. Uses the SAME latest-wins
- * entry-update path `incrementApplied` uses — there is NO ratchet and no second
- * store of truth; the YAML file is rewritten in place.
- *
- * MVP penalty is a FLAT decrement, clamped at ≥ 0. The principled form is
- * severity-weighted / Bayesian on the applied↔broke ratio (decision §4) — this is
- * the seam: replace `MVP_PENALTY` with `f(failure.severity, appliedCount, appliedAndBrokeCount)`.
- *
- * REFINEMENT CAPTURE ("X except Y") — Phase 2 (TD-2026-06-19-007):
- * On an attributed break this records a STRUCTURED exception, not a prose rewrite.
- *   - `refinement.base` ("the X") is seeded ONCE from the entry's snippet/context.
- *   - an exception `{when, then, sourceFailureId}` is appended where:
- *       when = the break CONTEXT (the field-failure detail — what actually broke),
- *       then = the corrective. The scenario bank's `expected` is only a
- *              `{must: survive|reject}` flag and carries NO corrective prose, so
- *              the `then` is a clear STUB. The PROSE rewrite of the corrective is
- *              authored at the gated `/paradigm:class review` `refine` verdict
- *              (the skill, where an LLM + the human gate live) — the reducer is
- *              mechanical only and runs NO model. That division is intentional
- *              per the spec ("refine rewrites X except Y" is a gated arm).
- *   - DEDUPE: an exception is appended at most ONCE per `sourceFailureId`,
- *     mirroring the reducer's one-revision-per-(entryId, orchestrationId) guard.
- *     This is defense-in-depth: even if the reducer's durable guard is bypassed,
- *     the exception list never accrues a duplicate for the same break.
- *
- * The entry is located by the `id` inside its file (the loader's key), not by filename.
- *
- * @returns true if an entry was found and revised, false otherwise.
- */
-const MVP_PENALTY = 0.15;
-
-/** Sentinel `then` corrective — the prose is authored at the gated class review. */
-const REFINE_THEN_STUB = 'needs authoring in gated class review (/paradigm:class refine)';
-
-export function reviseDown(
-  agentName: string,
-  entryId: string,
-  failure: { failureId: string; signal: string; detail: string; severity?: string },
-  rootDir: string
-): boolean {
-  // The file the loader read this id from; its name need not be `${entryId}.yaml` (T-2026-12-21-003).
-  const loadedFrom = loadEntriesWithPaths(agentName, rootDir).paths.get(entryId);
-
-  for (const filePath of loadedFrom ? [loadedFrom] : []) {
-    try {
-      const content = fs.readFileSync(filePath, 'utf-8');
-      const entry = yaml.load(content) as NotebookEntry;
-      if (!entry) continue;
-
-      // Fail-side mirror of appliedCount.
-      entry.appliedAndBrokeCount = (entry.appliedAndBrokeCount || 0) + 1;
-
-      // Latest-wins confidence revision (no ratchet). FLAT for the MVP; the
-      // severity-weighted/Bayesian form plugs in here (decision §4).
-      const current = typeof entry.confidence === 'number' ? entry.confidence : DEFAULT_PRIOR;
-      entry.confidence = Math.max(0, current - MVP_PENALTY);
-
-      // REFINEMENT CAPTURE ("base EXCEPT when→then"). The reducer captures the
-      // structural exception MECHANICALLY (no model); the corrective PROSE is
-      // authored at the gated /paradigm:class refine verdict — hence the stub.
-      const now = new Date().toISOString();
-      // base ("the X") is the entry's original claim — set ONCE, never rewritten here.
-      const base = entry.refinement?.base ?? (entry.context || entry.snippet || '').slice(0, 200);
-      const exceptions = entry.refinement?.exceptions ?? [];
-      // DEDUPE: skip if this exact break already produced an exception (mirrors
-      // the reducer's one-revision-per-(entryId, orchestrationId) guard).
-      const alreadyCaptured = exceptions.some(ex => ex.sourceFailureId === failure.failureId);
-      if (!alreadyCaptured) {
-        exceptions.push({
-          // when = the break CONTEXT (what actually broke), not the bare signal.
-          when: (failure.detail || failure.signal).slice(0, 200),
-          // then = corrective; authored later at the gated review (no prose here).
-          then: REFINE_THEN_STUB,
-          sourceFailureId: failure.failureId,
-        });
-      }
-      entry.refinement = { base, exceptions, revisedAt: now };
-      entry.lineageType = 'refine';
-      entry.updated = now;
-
-      fs.writeFileSync(filePath, yaml.dump(entry, {
-        lineWidth: 120,
-        noRefs: true,
-        sortKeys: false,
-      }), 'utf-8');
-      return true;
-    } catch { /* skip */ }
-  }
-
-  return false;
-}
-
-/**
- * A located notebook entry plus where on disk it lives — the unit the decay pass
- * iterates. `scope` records which store the file was read from so a writer can
+ * A located notebook entry plus where on disk it lives. `scope` records which store the file was read from so a writer can
  * round-trip it in place.
  */
 export interface LocatedNotebookEntry {
@@ -823,12 +605,11 @@ export interface LocatedNotebookEntry {
 }
 
 /**
- * The Classroom decay pass (TD-2026-06-19-007): enumerate EVERY notebook entry
- * across every agent, in both project and global scope. Best-effort — an
- * unreadable dir or file is skipped, never thrown. Project and global entries
- * with the same id are BOTH returned (the decay pass mutates files in place, so
- * it must see each physical file; this differs from {@link loadNotebookEntries}
- * which dedupes by id for context loading).
+ * Enumerate EVERY notebook entry across every agent, in both project and
+ * global scope. Read-only. Best-effort — an unreadable dir or file is skipped,
+ * never thrown. Project and global entries with the same id are BOTH returned
+ * (each physical file; this differs from {@link loadNotebookEntries}, which
+ * dedupes by id).
  */
 export function listAllAgentNotebookEntries(rootDir: string): LocatedNotebookEntry[] {
   const located: LocatedNotebookEntry[] = [];
@@ -865,38 +646,4 @@ export function listAllAgentNotebookEntries(rootDir: string): LocatedNotebookEnt
   scan(globalNotebooksDir(), 'global');
   scan(path.join(rootDir, PROJECT_NOTEBOOKS_DIR), 'project');
   return located;
-}
-
-/**
- * The Classroom decay pass (TD-2026-06-19-007) — UNUSED-ENTRY DECAY. "Silence is
- * signal": an entry that has not been applied in a long time, and was barely
- * applied to begin with, gently loses a little confidence. CONSERVATIVE by
- * design — never deletes, decrements by a small clamped amount, and writes
- * through the SAME latest-wins YAML path `incrementApplied`/`reviseDown` use.
- *
- * @param located the file to decay (from {@link listAllAgentNotebookEntries}).
- * @param decrement how much confidence to shed (clamped at ≥ 0).
- * @returns true if the file was written (confidence actually changed), else false.
- */
-export function decayUnusedEntry(
-  located: LocatedNotebookEntry,
-  decrement: number,
-): boolean {
-  const { entry, filePath } = located;
-  const current = typeof entry.confidence === 'number' ? entry.confidence : DEFAULT_PRIOR;
-  const next = Math.max(0, current - decrement);
-  if (next === current) return false; // already at floor — nothing to write
-
-  try {
-    entry.confidence = next;
-    entry.updated = new Date().toISOString();
-    fs.writeFileSync(filePath, yaml.dump(entry, {
-      lineWidth: 120,
-      noRefs: true,
-      sortKeys: false,
-    }), 'utf-8');
-    return true;
-  } catch {
-    return false;
-  }
 }

@@ -133,6 +133,11 @@ jobs:
       - name: Install dependencies
         uses: ./.github/actions/install-deps
 
+      # Before the build, which regenerates them: the committed agent definitions must be what the templates generate.
+      - name: Generated agent definitions are current
+        working-directory: packages/paradigm
+        run: node scripts/generate-agents.mjs --check
+
       - name: Build all packages
         run: npm run build
 
@@ -150,8 +155,10 @@ jobs:
         if: needs.changes.outputs.sentinel == 'true'
         run: npm run test --workspace=@a-company/sentinel
 
-      # Root script runs the per-project typechecks (paradigm-mcp, paradigm —
-      # which also checks the paradigm-mcp sources it bundles — sentinel).
+      # Root script runs the per-project typechecks (purpose-core, premise-core,
+      # paradigm-mcp, paradigm — which also checks the paradigm-mcp sources it
+      # bundles — sentinel). The core packages' paths are in the `typecheck`
+      # filter above through the `core` anchor.
       # T-2026-10-21-032: the old root `tsc --noEmit` had no tsconfig and never
       # checked a file.
       - name: Typecheck

@@ -1,3 +1,4 @@
+// @covers #loop-mcp:round-trip seen file
 /**
  * #loop-mcp / #loop-files — the paradigm_loop family (file ops) over a temp repo: create (yaml, definition,
  * template), update, validate (compiled JSON written, stale JSON removed), list, get, the on-demand listing and
@@ -62,6 +63,7 @@ afterEach(() => {
 });
 
 describe('paradigm_loop file ops', () => {
+  // @covers #loop-mcp:entry behind mcp:paradigm_loop#create
   it('create writes the YAML and the compiled JSON; a second create is refused', () => {
     const r = runLoopOp(root, 'create', { yaml: GOOD_YAML });
     expect(r).toMatchObject({ id: 'tiny', ok: true, written: true, file: '.paradigm/loops/tiny.yaml', compiledFile: '.paradigm/loops/tiny.loop.json' });
@@ -94,6 +96,7 @@ describe('paradigm_loop file ops', () => {
     expect((r.errors as any[]).map((e) => e.code)).toContain('FILE_ID_MISMATCH');
   });
 
+  // @covers #loop-mcp:entry behind mcp:paradigm_loop#update
   it('update replaces an existing loop and refuses a missing one', () => {
     runLoopOp(root, 'create', { yaml: GOOD_YAML });
     const next = GOOD_YAML.replace('start: a', 'title: Tiny\nstart: a');
@@ -102,6 +105,7 @@ describe('paradigm_loop file ops', () => {
     expect(runLoopOp(root, 'update', { id: 'nope', yaml: GOOD_YAML.replace('id: tiny', 'id: nope') })).toMatchObject({ error: expect.stringContaining('use create') });
   });
 
+  // @covers #loop-mcp:entry behind mcp:paradigm_loop#validate
   it('validate writes the compiled JSON on success and removes a stale one on failure', () => {
     fs.mkdirSync(loopsDir(), { recursive: true });
     fs.writeFileSync(file('tiny.yaml'), GOOD_YAML);
@@ -116,6 +120,8 @@ describe('paradigm_loop file ops', () => {
     expect(fs.existsSync(file('tiny.loop.json'))).toBe(false);
   });
 
+  // @covers #loop-mcp:entry behind mcp:paradigm_loop#get
+  // @covers #loop-mcp:entry behind mcp:paradigm_loop#list
   it('list reports validity and the compiled state; get returns YAML, issues and compiled JSON', () => {
     fs.mkdirSync(loopsDir(), { recursive: true });
     fs.writeFileSync(file('tiny.yaml'), GOOD_YAML);
@@ -279,6 +285,8 @@ describe('paradigm_loop family surface', () => {
     expect(FEATURE_DETECTORS.loops!(root)).toBe(true);
   });
 
+  // @covers #loop-mcp:entry via mcp:paradigm_loop#list
+  // @covers #loop-mcp:entry via mcp:paradigm_loop#create
   it('on-demand: not listed by default, listed after activation, and family dispatch works', async () => {
     fs.mkdirSync(loopsDir(), { recursive: true });
     const h = server(root);
@@ -328,7 +336,7 @@ describe('paradigm_loop kernel ops (LP7, build step 12)', () => {
 
   it('create sends op create with the compiled source hash, so the kernel attributes the file to this agent', async () => {
     const srv = server(root);
-    const res = lastJson((await srv.call('paradigm_loop_create', { yaml: GOOD_YAML })).content[0]!.text);
+    const res = lastJson((await srv.call('paradigm_loop', { op: 'create', yaml: GOOD_YAML })).content[0]!.text);
     expect(res.written).toBe(true);
     expect(sent).toHaveLength(1);
     const compiled = JSON.parse(fs.readFileSync(file('tiny.loop.json'), 'utf8'));
@@ -342,7 +350,7 @@ describe('paradigm_loop kernel ops (LP7, build step 12)', () => {
     });
     expect(await runLoopKernelOp(root, 'run', { id: 'tiny' })).toMatchObject({ needsGnomon: true, error: expect.stringMatching(/^needs Gnomon running/) });
     const srv = server(root);
-    const res = lastJson((await srv.call('paradigm_loop_create', { yaml: GOOD_YAML })).content[0]!.text);
+    const res = lastJson((await srv.call('paradigm_loop', { op: 'create', yaml: GOOD_YAML })).content[0]!.text);
     expect(res.written).toBe(true);
     expect(res.kernel).toMatchObject({ needsGnomon: true });
   });

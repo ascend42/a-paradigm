@@ -434,6 +434,19 @@ describe('the code scan and the gate-file list cover the same tree', () => {
     }
   });
 
+  // @keeps the gate scan reads calls, not comments: a doc line that shows the call form named gates "name" and "x" as undeclared
+  it('inside git: a gate call written in a comment line is not a gate in use', async () => {
+    projectWithForeignTrees();
+    write(root, 'src/doc.ts', "/** A `requireGate('name')` call refuses access. */\n//   checkGate('x')\n *     a `requireGate('star-line')` call in a block comment\nexport const a = 1;\n");
+    if (!hasCodeScanner()) return;
+    const gates = findGateReferences(root).map((r) => r.gate);
+    for (const g of ['name', 'x', 'star-line']) expect(gates).not.toContain(g);
+    expect((await checkPortalCompliance(root)).usedButUndeclared).toEqual([]);
+    // the same call as code on the next line is still seen
+    write(root, 'src/doc.ts', "// the form:\nrequireGate('real-one');\n");
+    expect(findGateReferences(root).map((r) => r.gate)).toContain('real-one');
+  });
+
   it('inside git: an undeclared gate in the project\'s own tracked code still blocks', async () => {
     projectWithForeignTrees();
     write(root, 'src/admin.ts', "requireGate('admin-gate');\n");

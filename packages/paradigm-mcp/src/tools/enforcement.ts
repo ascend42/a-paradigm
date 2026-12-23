@@ -9,6 +9,7 @@ import * as fs from 'fs';
 import * as path from 'path';
 import * as yaml from 'js-yaml';
 import { trackToolCall } from './context.js';
+import { writeStateFile } from '../utils/safe-write.js';
 
 interface ToolContext {
   rootDir: string;
@@ -33,8 +34,8 @@ const CHECK_IDS = [
   'purpose-required-patterns',
   'drift-detection',
   'portal-compliance',
-  'graduation-tracking',
   'orchestration-required',
+  'receipt-claims',
 ] as const;
 
 type CheckId = typeof CHECK_IDS[number];
@@ -56,8 +57,8 @@ const PRESETS: Record<EnforcementLevel, Record<CheckId, CheckSeverity>> = {
     'purpose-required-patterns': 'block',
     'drift-detection':           'block',
     'portal-compliance':         'block',
-    'graduation-tracking':       'warn',
     'orchestration-required':    'block',
+    'receipt-claims':            'block',
   },
   balanced: {
     'purpose-coverage':          'block',
@@ -71,8 +72,8 @@ const PRESETS: Record<EnforcementLevel, Record<CheckId, CheckSeverity>> = {
     'purpose-required-patterns': 'warn',
     'drift-detection':           'warn',
     'portal-compliance':         'warn',
-    'graduation-tracking':       'off',
     'orchestration-required':    'warn',
+    'receipt-claims':            'block',
   },
   minimal: {
     'purpose-coverage':          'warn',
@@ -86,8 +87,8 @@ const PRESETS: Record<EnforcementLevel, Record<CheckId, CheckSeverity>> = {
     'purpose-required-patterns': 'off',
     'drift-detection':           'off',
     'portal-compliance':         'off',
-    'graduation-tracking':       'off',
     'orchestration-required':    'off',
+    'receipt-claims':            'off',
   },
   none: {
     'purpose-coverage':          'off',
@@ -101,8 +102,8 @@ const PRESETS: Record<EnforcementLevel, Record<CheckId, CheckSeverity>> = {
     'purpose-required-patterns': 'off',
     'drift-detection':           'off',
     'portal-compliance':         'off',
-    'graduation-tracking':       'off',
     'orchestration-required':    'off',
+    'receipt-claims':            'off',
   },
 };
 
@@ -135,7 +136,7 @@ function loadConfig(rootDir: string): ConfigYaml {
 
 function saveConfig(rootDir: string, config: ConfigYaml): void {
   const configPath = path.join(rootDir, '.paradigm', 'config.yaml');
-  fs.writeFileSync(configPath, yaml.dump(config, { lineWidth: 120, noRefs: true }), 'utf8');
+  writeStateFile(configPath, yaml.dump(config, { lineWidth: 120, noRefs: true }), { root: rootDir });
 }
 
 function resolveEffective(config: ConfigYaml): Record<CheckId, CheckSeverity> & { orchestrationThreshold: number } {
@@ -361,7 +362,7 @@ export async function handleEnforcementTool(
             raw.enforcement = {};
           }
           (raw.enforcement as Record<string, unknown>).level = response;
-          fs.writeFileSync(configPath, yaml.dump(raw, { lineWidth: -1, noRefs: true, sortKeys: false }), 'utf8');
+          writeStateFile(configPath, yaml.dump(raw, { lineWidth: -1, noRefs: true, sortKeys: false }), { root: ctx.rootDir });
         }
       }
       text = JSON.stringify({ ok: true, message: `Symbol tracking enabled at "${response}". Rune is now active.`, level: response });

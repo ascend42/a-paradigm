@@ -26,7 +26,8 @@ import { agentsConfigured } from './team/loader.js';
 import { hooksInstallCommand } from './hooks/index.js';
 import { detectDiscipline } from '../core/discipline.js';
 import { detectProjectRole } from './workspace/index.js';
-import { detectProjectType, ROSTER_SUGGESTIONS } from '../core/project-type.js';
+import { detectProjectType, BENCH_SUGGESTIONS, ROSTER_SUGGESTIONS } from '../core/project-type.js';
+import { DEFAULT_ROSTER, isDefaultRosterAgent, type RosterAgent } from '../../../paradigm-mcp/src/utils/roster.js';
 import { ensureGuaranteedFiles } from './shift-files.js';
 import { getRecommendations, formatRecommendations, formatFirstPrompt } from './shift-recommendations.js';
 import { out } from '../utils/cli-output.js';
@@ -44,33 +45,23 @@ import type { AdoptionsFile } from './agent/scopes-types.js';
 // ============================================================================
 
 /**
- * The 8 core agent IDs present in every Paradigm project.
- * Agents in the roster but not in this set are classified as "ecosystem".
+ * The core agents of every Paradigm project: the default roster
+ * (#default-roster, the one list in paradigm-mcp utils/roster.ts). An agent
+ * on a project's roster that is not in it is classified as "ecosystem".
  */
-const CORE_AGENT_IDS = new Set([
-  'architect',
-  'builder',
-  'reviewer',
-  'security',
-  'advocate',
-  'tester',
-  'compliance',
-  'documentor',
-]);
+const CORE_AGENT_IDS: ReadonlySet<string> = new Set(DEFAULT_ROSTER);
 
 /**
- * Fallback metadata for core agents when .agent profiles are unavailable.
- * Maps agent ID → { nickname, role }.
+ * Fallback nickname and role for a core agent whose .agent profile is not
+ * installed. One row per default-roster role (the type holds it to the list).
  */
-const CORE_AGENT_META: Record<string, { nickname: string; role: string }> = {
+const CORE_AGENT_META: Record<RosterAgent, { nickname: string; role: string }> = {
   architect: { nickname: 'Arky', role: 'System design, specifications' },
-  builder: { nickname: 'Kit', role: 'Implementation, tests' },
-  reviewer: { nickname: 'Judge', role: 'Code quality, compliance' },
-  security: { nickname: 'Aegis', role: 'Auth flows, vulnerability scanning' },
-  advocate: { nickname: 'Jinx', role: 'Stress testing, edge cases' },
-  tester: { nickname: 'Probe', role: 'Unit and integration tests' },
-  compliance: { nickname: 'Rune', role: 'Symbol compliance enforcement' },
-  documentor: { nickname: 'Scribe', role: '.purpose, portal.yaml maintenance' },
+  builder: { nickname: 'Kit', role: 'Implementation' },
+  reviewer: { nickname: 'Judge', role: 'Review of a change against its brief' },
+  security: { nickname: 'Aegis', role: 'Auth flows, access checks' },
+  tester: { nickname: 'Probe', role: 'Checks for obligations' },
+  designer: { nickname: 'Mika', role: 'Rendered interface' },
 };
 
 // ============================================================================
@@ -106,7 +97,7 @@ function buildAgentSummaries(
     }
 
     // Fallback to known core agent metadata
-    if (!nickname && CORE_AGENT_META[agentId]) {
+    if (!nickname && isDefaultRosterAgent(agentId)) {
       nickname = CORE_AGENT_META[agentId].nickname;
       role = CORE_AGENT_META[agentId].role;
     }
@@ -534,9 +525,13 @@ export async function shiftCommand(options: ShiftOptions = {}) {
     try {
       const projectType = detectProjectType(cwd);
       const suggested = ROSTER_SUGGESTIONS[projectType] || ROSTER_SUGGESTIONS['generic'];
-      const rosterData = { version: '1.0', project: projectName, type: projectType, active: suggested.sort() };
+      const rosterData = { version: '1.0', project: projectName, type: projectType, active: [...suggested].sort() };
       fs.writeFileSync(rosterPath, yaml.dump(rosterData, { lineWidth: -1, noRefs: true }), 'utf8');
       console.log(chalk.green(`  ✓ Agent roster set: ${chalk.cyan(suggested.length)} agents for ${chalk.cyan(projectType)}`));
+      const bench = BENCH_SUGGESTIONS[projectType] ?? [];
+      if (bench.length > 0) {
+        console.log(chalk.gray(`    On request for ${projectType}: ${bench.join(', ')} (paradigm agent activate <id>)`));
+      }
     } catch (e) {
       log.operation('shift').debug('Roster setup failed', { error: (e as Error).message });
     }
@@ -772,6 +767,18 @@ export async function shiftCommand(options: ShiftOptions = {}) {
     spinner.succeed(chalk.green('Hooks installed (git + Claude Code + Cursor)'));
   } catch (error) {
     spinner.warn(chalk.yellow(`Hooks warning: ${(error as Error).message}`));
+  }
+
+  // A project this run created is current (#migrate-created): init recorded it; with
+  // the index, the instruction files and the hooks now in place, bring the evergreen
+  // steps to "nothing pending" and write the status cache SessionStart reads.
+  if (!isInitialized) {
+    try {
+      const { settleCreatedProject } = await import('./migrate/created.js');
+      await settleCreatedProject(cwd);
+    } catch (error) {
+      log.operation('shift').debug('Could not settle the migrate state of the new project', { error: (error as Error).message });
+    }
   }
 
   // Step 6: Doctor (verify)

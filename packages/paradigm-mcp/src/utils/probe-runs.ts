@@ -11,8 +11,14 @@
  *           the scenario came from a field failure) under orchestrationId
  *           `scn:<scenarioId>`, in the cert's own home; then surviveCertification
  *           (the floor gate decides: two distinct scenarios clear it).
- *   broke → an attributable `probe-break` field-failure row, reviseDown of the
- *           entry, and the cert overturned.
+ *   broke → an attributable `probe-break` field-failure row, the cert
+ *           overturned, and ONE `body-revision` proposal in the upkeep queue
+ *           (#upkeep). The entry file is not touched: a person revises,
+ *           retires or keeps the note with `paradigm upkeep` (9.0, spec F4).
+ *
+ * A counted run ends with the survival sweep (#classroom-decay), so every
+ * other pending cert whose evidence now clears the floor is offered survival
+ * inside the same human-started term.
  *
  * Founder rulings (2026-11-04): nothing here runs on its own or spends model
  * tokens; probes run inside a class term the human starts, so a confirmed run
@@ -37,7 +43,13 @@ import {
 } from './field-failures.js';
 import { currentAuthor, effectiveHome, rewriteLearningRows, type LearningHome } from './learning-stores.js';
 import { appendScenarioOutcome, isSafeScenarioId, loadScenario, type Scenario } from './scenario-loader.js';
-import { loadNotebookEntries, reviseDown } from './notebook-loader.js';
+import { loadNotebookEntries } from './notebook-loader.js';
+import { runSurvivalSweep } from './decay.js';
+import { proposeProbeRevision } from './upkeep.js';
+import { findRunRuling, missingRunRulingMessage } from './human-ruling.js';
+
+/** Why a run the caller called confirmed did not count: no person recorded the confirmation. */
+export const NO_RUN_RULING = 'no terminal confirmation: recorded unconfirmed';
 
 export interface ProbeRunInput {
   scenarioId: string;
@@ -46,7 +58,12 @@ export interface ProbeRunInput {
   /** Who ran the probe. Must not be the learner. */
   assessor: string;
   result: 'held' | 'broke';
-  /** True only after the human confirmed the result. Unconfirmed runs (drills) never count. */
+  /**
+   * What the CALLER says: true when it believes a person confirmed the result. It is not taken as
+   * the confirmation (9.0, Loid I5): a run counts as confirmed only when a person recorded a
+   * run-ruling row for it at a terminal (`paradigm classroom confirm-run`, #human-ruling).
+   * Otherwise it is recorded unconfirmed, like a drill, and flips no certification.
+   */
   humanConfirmed: boolean;
   /** The class term the human started. A confirmed run without one (or with 'ad-hoc') counts nothing. */
   term?: string;
@@ -62,12 +79,16 @@ export interface ProbeRunResult {
   counted: boolean;
   /** Why the run did not count (absent when it did). */
   refusedReason?: string;
+  /** Set when the caller called the run confirmed and no person had: what a person does next. */
+  next?: string;
   /** The outcome row landed on the scenario. */
   outcomeRecorded: boolean;
   /** The bound cert flipped to survived on this run. */
   survived: boolean;
   /** The bound cert flipped to overturned on this run. */
   overturned: boolean;
+  /** broke: the id of the `body-revision` proposal queued for `paradigm upkeep`. Absent when one was already open for the note. */
+  revisionProposed?: string;
   /** The home the evidence is written to (the cert's home, mapped through effectiveHome). */
   certHome?: LearningHome;
   /** Loid F2: a legacy scenario with no authored_by counted, but its author is unknown. */
@@ -199,11 +220,21 @@ export async function recordProbeRun(rootDir: string, input: ProbeRunInput): Pro
   const orchestrationId = scenarioRunId(scenario.id);
   const term = typeof input.term === 'string' ? input.term.trim() : '';
 
+  // The confirmation is a person's row, never the caller's word.
+  // `ruled`: a person confirmed this scenario, entry and result at some time. `confirmed`: they did
+  // so for the certification now under test (at or after it was written), which is what counts.
+  const claimed = input.humanConfirmed === true;
+  const q = { scenarioId: scenario.id, entryId: input.entryId, result: input.result, term };
+  const ruled = claimed && findRunRuling(rootDir, q) !== null;
+  const confirmed = ruled && (cert ? findRunRuling(rootDir, { ...q, since: cert.ts }) !== null : true);
   let refusedReason: string | undefined;
-  if (input.humanConfirmed !== true) refusedReason = 'not human-confirmed: drills never count';
+  if (!claimed) refusedReason = 'not human-confirmed: drills never count';
+  else if (!ruled) refusedReason = NO_RUN_RULING;
   else if (!term || term === NO_TERM) refusedReason = 'no class term';
   else if (!cert) refusedReason = 'no pending certification for this entry';
   else refusedReason = refusalFor(input, scenario, probe.agent, cert, now.getTime(), rootDir);
+  // a confirmation given before this certification existed confirms nothing about it
+  if (!refusedReason && !confirmed) refusedReason = NO_RUN_RULING;
   // Loid F4: idempotency is judged BEFORE the outcome row, so that row says so.
   if (!refusedReason && cert && writeHome) {
     if (input.result === 'held'
@@ -227,7 +258,7 @@ export async function recordProbeRun(rootDir: string, input: ProbeRunInput): Pro
     agent: probe.agent,
     result: input.result === 'held' ? 'survived' : 'broke',
     assessor: input.assessor,
-    human_confirmed: input.humanConfirmed === true,
+    human_confirmed: confirmed,
     at: nowIso,
     learning_ref: input.entryId,
     ...(refusedReason ? { refused: refusedReason } : {}),
@@ -242,6 +273,7 @@ export async function recordProbeRun(rootDir: string, input: ProbeRunInput): Pro
     outcomeRecorded,
     ...(writeHome ? { certHome: writeHome } : {}),
     ...(notes.length ? { notes } : {}),
+    ...(claimed && !confirmed ? { next: missingRunRulingMessage(scenario.id, input.entryId, input.result, term && term !== NO_TERM ? term : undefined) } : {}),
   };
   if (refusedReason || !cert || !writeHome) {
     log.component('#probe-runs').info('scenario run recorded, not counted', {
@@ -276,10 +308,12 @@ export async function recordProbeRun(rootDir: string, input: ProbeRunInput): Pro
     log.component('#probe-runs').info('probe held', {
       scenarioId: scenario.id, entryId: input.entryId, kinds, survived,
     });
+    runSurvivalSweep(rootDir);
     return counted({ survived });
   }
 
-  // broke: an attributable field break, revised down and overturned.
+  // broke: an attributable field break. The cert is overturned and a revision
+  // is PROPOSED; the entry file is not rewritten here.
   // Judge 1: re-check right before the write, so two racing breaks write one row.
   const still = firstPendingCert(rootDir, input.entryId);
   if (!still || still.ts !== cert.ts || breakAlreadyRecorded(rootDir, input.entryId, orchestrationId, cert.ts)) {
@@ -305,12 +339,20 @@ export async function recordProbeRun(rootDir: string, input: ProbeRunInput): Pro
     attribution: 'attributable',
   });
   if (!wrote) return { ...result, refusedReason: 'field failure could not be written' };
-  reviseDown(cert.agent, input.entryId, { failureId, signal: 'probe-break', detail, severity: 'high' }, rootDir);
   const overturned = overturnCertification(rootDir, input.entryId, failureId);
+  let revisionProposed: string | undefined;
+  try {
+    revisionProposed = proposeProbeRevision(rootDir, {
+      agent: cert.agent, note: input.entryId, noteHome: writeHome === 'repo' || writeHome === 'user' ? writeHome : undefined, scenarioId: scenario.id, failureId, at: nowIso,
+    })?.id;
+  } catch (err) {
+    log.component('#probe-runs').warn('could not queue the revision proposal', { entryId: input.entryId, error: (err as Error).message });
+  }
   log.component('#probe-runs').info('probe broke the learning', {
-    scenarioId: scenario.id, entryId: input.entryId, overturned,
+    scenarioId: scenario.id, entryId: input.entryId, overturned, revisionProposed,
   });
-  return counted({ overturned });
+  runSurvivalSweep(rootDir);
+  return counted({ overturned, ...(revisionProposed ? { revisionProposed } : {}) });
 }
 
 /**

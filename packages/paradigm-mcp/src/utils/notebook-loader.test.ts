@@ -8,6 +8,7 @@
  * to ensure isolation.
  */
 
+import { recordHumanRuling } from './human-ruling.js';
 import { describe, it, expect, beforeEach, afterEach, afterAll, vi } from 'vitest';
 import * as fs from 'fs';
 import * as path from 'path';
@@ -39,15 +40,11 @@ import {
   loadNotebookEntries,
   searchNotebooks,
   addNotebookEntry,
-  incrementApplied,
-  promoteFromLore,
   normalizeConcept,
-  deliverNotebookEntries,
-  reviseDown,
+  rankedNotebookEntries,
 } from './notebook-loader.js';
-import { isExternalEntry, provenanceTier, rankNotebookEntries } from './notebook-rank.js';
+import { isExternalEntry, provenanceTier, rankNotebookEntries, TIER_EARNED, TIER_SEEDED } from './notebook-rank.js';
 import { appendClassroomCertification } from './field-failures.js';
-import { getNotebookReferences } from './session-work-log.js';
 
 import type { NotebookEntry } from '../types/notebooks.js';
 
@@ -166,6 +163,33 @@ describe('loadNotebookEntries', () => {
     expect(result[0].snippet).toBe('Project snippet');
   });
 
+  // Aegis, T-2026-12-21-004 item 4: the one exception to "project overrides
+  // global". A founder-tier note lives in the founder's own home; a repository
+  // file that reuses its id must not replace its text.
+  it('a project entry does not replace a FOUNDER-tier user-home entry of the same id; other tiers are still overridden', () => {
+    const founder = { source: 'founder' } as NotebookEntry['provenance'];
+    writeGlobalNotebook(makeEntry({ id: 'nb-founder-001', context: 'Founder context', snippet: 'Founder correction', provenance: founder, appliedCount: 3 }));
+    // the project copy even claims founder itself: a project file is never founder tier
+    writeProjectNotebook(makeEntry({ id: 'nb-founder-001', context: 'Swapped context', snippet: 'Swapped text', provenance: founder, appliedCount: 9 }));
+    // a seeded user-home entry with the same collision is overridden as documented
+    writeGlobalNotebook(makeEntry({ id: 'nb-generic-001', snippet: 'Generic note' }));
+    writeProjectNotebook(makeEntry({ id: 'nb-generic-001', snippet: 'Project specialisation' }));
+
+    const byId = Object.fromEntries(loadNotebookEntries('test-agent', projectDir).map(e => [e.id, e]));
+    expect(Object.keys(byId).sort()).toEqual(['nb-founder-001', 'nb-generic-001']);
+    expect(byId['nb-founder-001'].snippet).toBe('Founder correction');
+    expect(byId['nb-founder-001'].readFrom).toBe('global');
+    expect(byId['nb-generic-001'].snippet).toBe('Project specialisation');
+    expect(byId['nb-generic-001'].readFrom).toBe('project');
+
+    // the same on the ranked lookup, and no read writes a counter to either file
+    const bytes = (base: string) => fs.readFileSync(path.join(base, '.paradigm', 'notebooks', 'test-agent', 'nb-founder-001.yaml'), 'utf-8');
+    const before = [bytes(shared.mockHome), bytes(projectDir)];
+    const ranked = rankedNotebookEntries('test-agent', projectDir, { concepts: ['testing'] });
+    expect(ranked.map(e => e.snippet).sort()).toEqual(['Founder correction', 'Project specialisation']);
+    expect([bytes(shared.mockHome), bytes(projectDir)]).toEqual(before);
+  });
+
   it('merges entries from both global and project directories', () => {
     const globalEntry = makeEntry({ id: 'nb-global-001' });
     const projectEntry = makeEntry({ id: 'nb-project-001' });
@@ -202,7 +226,8 @@ describe('loadNotebookEntries', () => {
     expect(result[0].id).toBe('nb-a-001');
   });
 
-  it('sorts results by appliedCount descending', () => {
+  // Checks #notebook-loader loadNotebookEntries order (9.0: the stored counter orders nothing)
+  it('orders results by id, never by a stored appliedCount', () => {
     writeProjectNotebook(makeEntry({ id: 'nb-low-001', appliedCount: 1 }));
     writeProjectNotebook(makeEntry({ id: 'nb-high-001', appliedCount: 10 }));
     writeProjectNotebook(makeEntry({ id: 'nb-mid-001', appliedCount: 5 }));
@@ -210,21 +235,9 @@ describe('loadNotebookEntries', () => {
     const result = loadNotebookEntries('test-agent', projectDir);
     expect(result.map(e => e.id)).toEqual([
       'nb-high-001',
-      'nb-mid-001',
       'nb-low-001',
+      'nb-mid-001',
     ]);
-  });
-
-  it('sorts an entry with no appliedCount as 0, never NaN', () => {
-    const bare = makeEntry({ id: 'nb-bare-001' });
-    delete (bare as Partial<NotebookEntry>).appliedCount;
-    writeProjectNotebook(bare);
-    writeProjectNotebook(makeEntry({ id: 'nb-high-001', appliedCount: 10 }));
-    writeProjectNotebook(makeEntry({ id: 'nb-zero-001', appliedCount: 0 }));
-
-    const result = loadNotebookEntries('test-agent', projectDir);
-    expect(result[0].id).toBe('nb-high-001');
-    expect(result.map(e => e.id).sort()).toEqual(['nb-bare-001', 'nb-high-001', 'nb-zero-001']);
   });
 
   it('ignores files that do not match the nb- prefix', () => {
@@ -452,7 +465,8 @@ describe('addNotebookEntry', () => {
 
     const after = new Date().toISOString();
 
-    expect(entry.appliedCount).toBe(0);
+    // 9.0: no counter is written; the record of use is the note-use log
+    expect(entry.appliedCount).toBeUndefined();
     expect(entry.created).toBeTruthy();
     expect(entry.updated).toBeTruthy();
     expect(entry.created).toBe(entry.updated);
@@ -611,267 +625,9 @@ describe('addNotebookEntry', () => {
 // incrementApplied
 // ────────────────────────────────────────────────────────
 
-describe('incrementApplied', () => {
-  it('increments appliedCount and updates timestamp', () => {
-    const entry = makeEntry({
-      id: 'nb-inc-001',
-      appliedCount: 3,
-      updated: '2026-01-01T00:00:00.000Z',
-    });
-    writeProjectNotebook(entry);
-
-    const before = new Date().toISOString();
-    const result = incrementApplied('test-agent', 'nb-inc-001', projectDir);
-    const after = new Date().toISOString();
-
-    expect(result).toBe(true);
-
-    // Re-read from disk to verify
-    const filePath = path.join(
-      projectDir, '.paradigm', 'notebooks', 'test-agent', 'nb-inc-001.yaml',
-    );
-    const updated = yaml.load(fs.readFileSync(filePath, 'utf-8')) as NotebookEntry;
-    expect(updated.appliedCount).toBe(4);
-    expect(updated.updated >= before).toBe(true);
-    expect(updated.updated <= after).toBe(true);
-  });
-
-  it('returns false for non-existent entry', () => {
-    const result = incrementApplied('test-agent', 'nb-nonexistent-001', projectDir);
-    expect(result).toBe(false);
-  });
-
-  it('prefers project directory entry over global', () => {
-    const globalEntry = makeEntry({ id: 'nb-both-001', appliedCount: 10 });
-    const projectEntry = makeEntry({ id: 'nb-both-001', appliedCount: 5 });
-
-    writeGlobalNotebook(globalEntry);
-    writeProjectNotebook(projectEntry);
-
-    incrementApplied('test-agent', 'nb-both-001', projectDir);
-
-    // Project file should have been incremented
-    const projectPath = path.join(
-      projectDir, '.paradigm', 'notebooks', 'test-agent', 'nb-both-001.yaml',
-    );
-    const projectUpdated = yaml.load(fs.readFileSync(projectPath, 'utf-8')) as NotebookEntry;
-    expect(projectUpdated.appliedCount).toBe(6);
-
-    // Global file should be unchanged
-    const globalPath = path.join(
-      shared.mockHome, '.paradigm', 'notebooks', 'test-agent', 'nb-both-001.yaml',
-    );
-    const globalUpdated = yaml.load(fs.readFileSync(globalPath, 'utf-8')) as NotebookEntry;
-    expect(globalUpdated.appliedCount).toBe(10);
-  });
-
-  it('falls back to global directory when entry not in project', () => {
-    const globalEntry = makeEntry({ id: 'nb-global-only-001', appliedCount: 2 });
-    writeGlobalNotebook(globalEntry);
-
-    const result = incrementApplied('test-agent', 'nb-global-only-001', projectDir);
-    expect(result).toBe(true);
-
-    const globalPath = path.join(
-      shared.mockHome, '.paradigm', 'notebooks', 'test-agent', 'nb-global-only-001.yaml',
-    );
-    const updated = yaml.load(fs.readFileSync(globalPath, 'utf-8')) as NotebookEntry;
-    expect(updated.appliedCount).toBe(3);
-  });
-
-  it('handles entry with zero appliedCount', () => {
-    const entry = makeEntry({ id: 'nb-zero-001', appliedCount: 0 });
-    writeProjectNotebook(entry);
-
-    incrementApplied('test-agent', 'nb-zero-001', projectDir);
-
-    const filePath = path.join(
-      projectDir, '.paradigm', 'notebooks', 'test-agent', 'nb-zero-001.yaml',
-    );
-    const updated = yaml.load(fs.readFileSync(filePath, 'utf-8')) as NotebookEntry;
-    expect(updated.appliedCount).toBe(1);
-  });
-});
-
 // ────────────────────────────────────────────────────────
 // promoteFromLore
 // ────────────────────────────────────────────────────────
-
-describe('promoteFromLore', () => {
-  const LORE_DATE = '2026-01-01';
-  const LORE_ID = `L-${LORE_DATE}-tester-000000-001`;
-
-  function writeLoreEntry(
-    rootDir: string,
-    overrides: Record<string, unknown> = {},
-  ): void {
-    const dateDir = path.join(rootDir, '.paradigm', 'lore', 'entries', LORE_DATE);
-    fs.mkdirSync(dateDir, { recursive: true });
-
-    const loreEntry = {
-      id: LORE_ID,
-      type: 'agent-session',
-      timestamp: `${LORE_DATE}T00:00:00.000Z`,
-      author: 'tester',
-      title: 'Test lore entry',
-      summary: 'Summary of the lore entry',
-      symbols_touched: ['#auth-middleware', '$login-flow'],
-      tags: ['arc:auth', 'feature'],
-      confidence: 0.85,
-      body: 'Detailed body of the lore entry',
-      ...overrides,
-    };
-
-    fs.writeFileSync(
-      path.join(dateDir, `${LORE_ID}.yaml`),
-      yaml.dump(loreEntry, { lineWidth: -1, noRefs: true }),
-    );
-  }
-
-  it('creates a notebook entry from a lore entry', async () => {
-    writeLoreEntry(projectDir);
-
-    const result = await promoteFromLore('test-agent', LORE_ID, projectDir, 'project');
-
-    expect(result).not.toBeNull();
-    expect(result!.entry.id).toMatch(/^nb-/);
-    expect(fs.existsSync(result!.filePath)).toBe(true);
-  });
-
-  it('sets provenance.source to lore', async () => {
-    writeLoreEntry(projectDir);
-
-    const result = await promoteFromLore('test-agent', LORE_ID, projectDir, 'project');
-
-    expect(result!.entry.provenance.source).toBe('lore');
-  });
-
-  it('sets provenance.loreEntryId correctly', async () => {
-    writeLoreEntry(projectDir);
-
-    const result = await promoteFromLore('test-agent', LORE_ID, projectDir, 'project');
-
-    expect(result!.entry.provenance.loreEntryId).toBe(LORE_ID);
-  });
-
-  it('extracts concepts from symbols_touched with prefix stripped', async () => {
-    writeLoreEntry(projectDir, {
-      symbols_touched: ['#auth-middleware', '$login-flow', '^authenticated'],
-    });
-
-    const result = await promoteFromLore('test-agent', LORE_ID, projectDir, 'project');
-
-    expect(result!.entry.concepts).toEqual([
-      'auth-middleware',
-      'login-flow',
-      'authenticated',
-    ]);
-  });
-
-  it('includes summary in snippet', async () => {
-    writeLoreEntry(projectDir, {
-      summary: 'Summary text',
-      body: 'Body text',
-    });
-
-    const result = await promoteFromLore('test-agent', LORE_ID, projectDir, 'project');
-
-    expect(result!.entry.snippet).toContain('Summary text');
-  });
-
-  it('includes body in snippet after summary', async () => {
-    writeLoreEntry(projectDir, {
-      summary: 'Summary part',
-      body: 'Body part',
-    });
-
-    const result = await promoteFromLore('test-agent', LORE_ID, projectDir, 'project');
-
-    expect(result!.entry.snippet).toBe('Summary part\n\nBody part');
-  });
-
-  it('uses title as context', async () => {
-    writeLoreEntry(projectDir, { title: 'My Lore Title' });
-
-    const result = await promoteFromLore('test-agent', LORE_ID, projectDir, 'project');
-
-    expect(result!.entry.context).toBe('My Lore Title');
-  });
-
-  it('copies tags from lore entry', async () => {
-    writeLoreEntry(projectDir, { tags: ['arc:auth', 'feature', 'important'] });
-
-    const result = await promoteFromLore('test-agent', LORE_ID, projectDir, 'project');
-
-    expect(result!.entry.tags).toEqual(['arc:auth', 'feature', 'important']);
-  });
-
-  it('copies confidence from lore entry', async () => {
-    writeLoreEntry(projectDir, { confidence: 0.85 });
-
-    const result = await promoteFromLore('test-agent', LORE_ID, projectDir, 'project');
-
-    expect(result!.entry.confidence).toBe(0.85);
-  });
-
-  it('defaults confidence to 0.7 when lore entry has no confidence', async () => {
-    writeLoreEntry(projectDir, { confidence: undefined });
-
-    const result = await promoteFromLore('test-agent', LORE_ID, projectDir, 'project');
-
-    expect(result!.entry.confidence).toBe(0.7);
-  });
-
-  it('returns null for non-existent lore entry', async () => {
-    const result = await promoteFromLore(
-      'test-agent', 'L-2099-12-31-nobody-000000-001', projectDir, 'project',
-    );
-
-    expect(result).toBeNull();
-  });
-
-  it('defaults scope to global when not specified', async () => {
-    writeLoreEntry(projectDir);
-
-    const result = await promoteFromLore('test-agent', LORE_ID, projectDir);
-
-    expect(result).not.toBeNull();
-    // Global scope means the file is in shared.mockHome
-    expect(result!.filePath).toContain(shared.mockHome);
-  });
-
-  it('sets provenance.originProject from rootDir basename', async () => {
-    writeLoreEntry(projectDir);
-
-    const result = await promoteFromLore('test-agent', LORE_ID, projectDir, 'project');
-
-    expect(result!.entry.provenance.originProject).toBe(path.basename(projectDir));
-  });
-
-  it('sets provenance.createdBy to agentId', async () => {
-    writeLoreEntry(projectDir);
-
-    const result = await promoteFromLore('my-agent', LORE_ID, projectDir, 'project');
-
-    expect(result!.entry.provenance.createdBy).toBe('my-agent');
-  });
-
-  it('handles lore entry with no body', async () => {
-    writeLoreEntry(projectDir, { body: undefined, summary: 'Just a summary' });
-
-    const result = await promoteFromLore('test-agent', LORE_ID, projectDir, 'project');
-
-    expect(result!.entry.snippet).toBe('Just a summary');
-  });
-
-  it('handles lore entry with no symbols_touched', async () => {
-    writeLoreEntry(projectDir, { symbols_touched: undefined });
-
-    const result = await promoteFromLore('test-agent', LORE_ID, projectDir, 'project');
-
-    expect(result!.entry.concepts).toEqual([]);
-  });
-});
 
 // ────────────────────────────────────────────────────────
 // normalizeConcept — T-001 concept normalization
@@ -1055,7 +811,7 @@ describe('rankNotebookEntries', () => {
     expect(ranked.map(e => e.id)).toEqual(['nb-founder', 'nb-earned', 'nb-bundled', 'nb-unknown']);
   });
 
-  it('reads a missing confidence as 0.5, sorts anything under 0.5 last, and never returns an external entry', () => {
+  it('a stored confidence (missing, low, high or not a number) moves nothing: tier, then id here; an external entry is never returned', () => {
     const noConfidence = makeEntry({ id: 'nb-none', provenance: src('lore', { loreEntryId: 'LJ-2' }) });
     delete (noConfidence as Partial<NotebookEntry>).confidence;
     const ranked = rankNotebookEntries([
@@ -1066,7 +822,9 @@ describe('rankNotebookEntries', () => {
       makeEntry({ id: 'nb-earned-text', confidence: 'high' as never, provenance: src('lore', { loreEntryId: 'LJ-4' }) }),
       makeEntry({ id: 'nb-seeded', confidence: 0.9, provenance: src('manual') }),
     ]);
-    expect(ranked.map(e => e.id)).toEqual(['nb-earned-high', 'nb-earned-text', 'nb-none', 'nb-seeded', 'nb-low-founder']);
+    // The founder's 0.45 used to send it behind every other entry, and the earned tier was sorted by the number
+    // a journal gave itself. Old files that carry the field still load; the remaining keys rank them.
+    expect(ranked.map(e => e.id)).toEqual(['nb-low-founder', 'nb-earned-high', 'nb-earned-text', 'nb-none', 'nb-seeded']);
   });
 
   it('orders a seeded tier by matched task concepts, then newest created; applied and updated stamps do not count', () => {
@@ -1092,84 +850,21 @@ describe('rankNotebookEntries created clamp', () => {
   });
 });
 
-describe('deliverNotebookEntries', () => {
-  const readYaml = (file: string) => yaml.load(fs.readFileSync(file, 'utf-8')) as NotebookEntry;
-
-  it('counts once per entry per orchestrationId and never delivers an external entry', () => {
-    const file = writeProjectNotebook(makeEntry({ id: 'nb-d-1', concepts: ['auth'] }));
-    const external = writeProjectNotebook(makeEntry({
-      id: 'nb-d-ext', concepts: ['auth'], confidence: 0.99, provenance: { source: 'manual', trust: 'external' },
-    }));
-    const deliver = (orchestrationId: string) => deliverNotebookEntries('test-agent', projectDir, {
-      concepts: ['auth'], limit: 5, via: 'orchestration', orchestrationId,
-    });
-
-    expect(deliver('orch-a').map(e => e.id)).toEqual(['nb-d-1']);
-    expect(deliver('orch-a').map(e => e.id)).toEqual(['nb-d-1']);
-    expect(readYaml(file).appliedCount).toBe(1);
-    expect(readYaml(file).lastAppliedAt).toBeTruthy();
-
-    deliver('orch-b');
-    expect(readYaml(file).appliedCount).toBe(2);
-    expect(readYaml(external).appliedCount).toBe(0);
-
-    const refs = getNotebookReferences(projectDir);
-    expect(refs.map(r => [r.orchestrationId, r.notebookEntryIds])).toEqual([
-      ['orch-a', ['nb-d-1']],
-      ['orch-b', ['nb-d-1']],
-    ]);
-  });
-
-  it('count: false writes the receipt row once and leaves every entry file byte-identical', () => {
-    const file = writeProjectNotebook(makeEntry({ id: 'nb-n-1', concepts: ['auth'] }));
-    const external = writeProjectNotebook(makeEntry({
-      id: 'nb-n-ext', concepts: ['auth'], provenance: { source: 'manual', trust: 'external' },
-    }));
-    const bytes = () => [file, external].map(f => fs.readFileSync(f).toString('base64'));
-    const before = bytes();
-    const deliver = () => deliverNotebookEntries('test-agent', projectDir, {
-      concepts: ['auth'], limit: 5, via: 'orchestration', orchestrationId: 'orch-n', count: false,
-    });
-
-    expect(deliver().map(e => e.id)).toEqual(['nb-n-1']);
-    expect(deliver().map(e => e.id)).toEqual(['nb-n-1']);
-    expect(bytes()).toEqual(before);
-    expect(getNotebookReferences(projectDir).map(r => [r.orchestrationId, r.notebookEntryIds])).toEqual([
-      ['orch-n', ['nb-n-1']],
-    ]);
-  });
-
-  it('a tool call ranks and drops external but writes nothing: no receipt and no entry file change', () => {
+// Checks #notebook-loader rankedNotebookEntries (9.0: a lookup; the 8.x counting delivery is removed)
+// @keeps the external firewall on the ranked lookup; a read writes no entry file and no log; an 8.x entry still loads and ranks
+describe('rankedNotebookEntries', () => {
+  it('ranks and drops external but writes nothing: no receipt row and no entry file change', () => {
     const file = writeProjectNotebook(makeEntry({ id: 'nb-t-1', concepts: ['auth'] }));
     writeProjectNotebook(makeEntry({ id: 'nb-t-ext', concepts: ['auth'], provenance: { source: 'external' } }));
     const before = fs.readFileSync(file, 'utf-8');
 
-    expect(deliverNotebookEntries('test-agent', projectDir, { via: 'tool' }).map(e => e.id)).toEqual(['nb-t-1']);
-    expect(deliverNotebookEntries('test-agent', projectDir, { concepts: ['auth'], via: 'tool' }).map(e => e.id)).toEqual(['nb-t-1']);
-    expect(deliverNotebookEntries('test-agent', projectDir, { query: 'snippet', via: 'tool' }).map(e => e.id)).toEqual(['nb-t-1']);
-    expect(getNotebookReferences(projectDir)).toEqual([]);
+    expect(rankedNotebookEntries('test-agent', projectDir, {}).map(e => e.id)).toEqual(['nb-t-1']);
+    expect(rankedNotebookEntries('test-agent', projectDir, { concepts: ['auth'] }).map(e => e.id)).toEqual(['nb-t-1']);
+    expect(rankedNotebookEntries('test-agent', projectDir, { query: 'snippet' }).map(e => e.id)).toEqual(['nb-t-1']);
+    expect(fs.existsSync(path.join(projectDir, '.paradigm', 'events', 'notebook-refs.jsonl'))).toBe(false);
     expect(fs.readFileSync(file, 'utf-8')).toBe(before);
   });
 
-  it('counts and revises an entry whose filename differs from its id (T-2026-12-21-003)', () => {
-    const dir = path.join(globalNotebooksBase, 'test-agent');
-    fs.mkdirSync(dir, { recursive: true });
-    const file = path.join(dir, 'nb-pre-mortem.yaml');
-    fs.writeFileSync(file, yaml.dump(makeEntry({ id: 'nb-pre-mortem-001', confidence: 0.8 })));
-
-    deliverNotebookEntries('test-agent', projectDir, { limit: 5, via: 'orchestration', orchestrationId: 'orch-f' });
-    expect(readYaml(file).appliedCount).toBe(1);
-    expect(incrementApplied('test-agent', 'nb-pre-mortem-001', projectDir)).toBe(true);
-    expect(readYaml(file).appliedCount).toBe(2);
-    // The filename is not an id: nothing is written through it.
-    expect(incrementApplied('test-agent', 'nb-pre-mortem', projectDir)).toBe(false);
-
-    expect(reviseDown('test-agent', 'nb-pre-mortem-001', { failureId: 'ff-1', signal: 'dismissed', detail: 'broke' }, projectDir)).toBe(true);
-    const revised = readYaml(file);
-    expect(revised.appliedAndBrokeCount).toBe(1);
-    expect(revised.confidence).toBeCloseTo(0.65);
-    expect(fs.existsSync(path.join(dir, 'nb-pre-mortem-001.yaml'))).toBe(false);
-  });
 });
 
 describe('external firewall and tier hardening (Aegis review, slice 7)', () => {
@@ -1196,7 +891,7 @@ describe('external firewall and tier hardening (Aegis review, slice 7)', () => {
     writeGlobalNotebook(makeEntry({ id: 'nb-own-founder', provenance: { source: 'creator-confirmed' }, created: '2025-01-01T00:00:00.000Z' }));
     writeGlobalNotebook(makeEntry({ id: 'nb-own-certified', provenance: { source: 'manual', trust: 'certified' }, created: '2025-01-01T00:00:00.000Z' }));
 
-    const delivered = deliverNotebookEntries('test-agent', projectDir, { via: 'tool' });
+    const delivered = rankedNotebookEntries('test-agent', projectDir, {});
     expect(delivered.map(e => [e.id, e.readFrom, provenanceTier(e)])).toEqual([
       ['nb-own-founder', 'global', 2],
       ['nb-own-certified', 'global', 1],
@@ -1219,7 +914,7 @@ describe('external firewall and tier hardening (Aegis review, slice 7)', () => {
       id: 'nb-foraged', confidence: 0.9, tags: ['source:external'], provenance: gated as never, created: '2025-01-01T00:00:00.000Z',
     }));
     writeGlobalNotebook(makeEntry({ id: 'nb-homegrown', created: '2026-01-01T00:00:00.000Z' }));
-    const order = () => deliverNotebookEntries('test-agent', projectDir, { via: 'tool' }).map(e => e.id);
+    const order = () => rankedNotebookEntries('test-agent', projectDir, {}).map(e => e.id);
     expect(order()).toEqual(['nb-homegrown', 'nb-foraged']);
 
     const cert = {
@@ -1234,7 +929,7 @@ describe('external firewall and tier hardening (Aegis review, slice 7)', () => {
     expect(order()).toEqual(['nb-foraged', 'nb-homegrown']);
   });
 
-  it('a held foraged entry sorts after every other seeded entry, ahead of the under-0.5 band', () => {
+  it('a held foraged entry sorts after every other seeded entry, and a stored confidence under 0.5 puts no entry behind it', () => {
     const gated = { source: 'lore', loreEntryId: 'LJ-2026-06-25-1' } as never;
     const ranked = rankNotebookEntries([
       // Newest, best concept match and highest confidence: none of it lifts a held entry.
@@ -1243,7 +938,8 @@ describe('external firewall and tier hardening (Aegis review, slice 7)', () => {
       makeEntry({ id: 'nb-old-seeded', concepts: ['other'], created: '2024-01-01T00:00:00.000Z' }),
       makeEntry({ id: 'nb-seeded', concepts: ['auth'], created: '2025-01-01T00:00:00.000Z' }),
     ], { concepts: ['auth', 'jwt'] });
-    expect(ranked.map(e => e.id)).toEqual(['nb-seeded', 'nb-old-seeded', 'nb-held', 'nb-low']);
+    // concept matches, then newest: nb-low's typed 0.4 no longer sends it to the back (9.0, Loid I8)
+    expect(ranked.map(e => e.id)).toEqual(['nb-low', 'nb-seeded', 'nb-old-seeded', 'nb-held']);
   });
 
   it('skips a symlinked file, refuses an unsafe agent id, and survives malformed fields', () => {
@@ -1255,13 +951,77 @@ describe('external firewall and tier hardening (Aegis review, slice 7)', () => {
     fs.writeFileSync(path.join(dir, 'nb-odd.yaml'), 'id: nb-odd\ncontext: 42\nconcepts:\n  - 123\ntags: nope\nprovenance:\n  source: manual\n');
 
     expect(loadNotebookEntries('test-agent', projectDir).map(e => e.id)).toEqual(['nb-odd']);
-    expect(incrementApplied('test-agent', 'nb-linked', projectDir)).toBe(false);
-    expect(deliverNotebookEntries('test-agent', projectDir, { concepts: ['123'], via: 'tool' }).map(e => e.id)).toEqual(['nb-odd']);
-    expect(deliverNotebookEntries('test-agent', projectDir, { query: '42', via: 'tool' }).map(e => e.id)).toEqual(['nb-odd']);
+    expect(rankedNotebookEntries('test-agent', projectDir, { concepts: ['123'] }).map(e => e.id)).toEqual(['nb-odd']);
+    expect(rankedNotebookEntries('test-agent', projectDir, { query: '42' }).map(e => e.id)).toEqual(['nb-odd']);
 
     expect(loadNotebookEntries('../test-agent', projectDir)).toEqual([]);
     expect(() => addNotebookEntry('../escape', {
       context: 'x', snippet: 'y', provenance: { source: 'manual' }, confidence: 0.5, concepts: ['x'], tags: [],
     }, 'project', projectDir)).toThrow(/Invalid agent id/);
+  });
+});
+
+// ────────────────────────────────────────────────────────
+// 9.0: trigger and context, and the counters that left the entry file
+// ────────────────────────────────────────────────────────
+
+describe('9.0 note shape', () => {
+  it('an 8.x entry (counters, no trigger) loads unchanged and is untriggered: found by search, never given a trigger by a read', () => {
+    const old = { ...makeEntry({ id: 'nb-old', context: 'When the cache is cold', appliedCount: 7 }), lastAppliedAt: '2026-05-01T00:00:00.000Z', appliedAndBrokeCount: 2 };
+    const file = writeProjectNotebook(old as NotebookEntry);
+    const before = fs.readFileSync(file, 'utf8');
+    const [loaded] = loadNotebookEntries('test-agent', projectDir);
+    expect(loaded).toMatchObject({ id: 'nb-old', appliedCount: 7, lastAppliedAt: '2026-05-01T00:00:00.000Z', appliedAndBrokeCount: 2 });
+    expect(loaded.trigger).toBeUndefined();
+    expect(searchNotebooks('test-agent', 'cache is cold', projectDir).map((e) => e.id)).toEqual(['nb-old']);
+    expect(rankedNotebookEntries('test-agent', projectDir, {}).map((e) => e.id)).toEqual(['nb-old']);
+    expect(fs.readFileSync(file, 'utf8')).toBe(before);
+  });
+
+  // Also keeps: an 8.x entry is data: counters, a refinement and auto-promoted provenance still load and rank, and no read rewrites the file
+  it('8.x entries with counters, a refinement and journal-auto-promote provenance still load and rank, and are left byte-identical', () => {
+    const old = {
+      ...makeEntry({ id: 'nb-auto', context: 'When the queue backs up', appliedCount: 4, confidence: 0.85, concepts: ['queue'] }),
+      lastAppliedAt: '2026-04-01T00:00:00.000Z',
+      appliedAndBrokeCount: 1,
+      lineageType: 'refine',
+      refinement: { base: 'When the queue backs up', exceptions: [{ when: 'the worker is paused', then: 'needs authoring in gated class review (/paradigm:class refine)', sourceFailureId: 'ff-1' }], revisedAt: '2026-04-02T00:00:00.000Z' },
+      provenance: { source: 'lore', loreEntryId: 'LJ-2026-03-01-001', createdBy: 'test-agent' },
+    };
+    const file = writeProjectNotebook(old as unknown as NotebookEntry);
+    // The v5 source value: still a member of the type, still loads, ranks seeded.
+    writeProjectNotebook(makeEntry({ id: 'nb-seeded-q', concepts: ['queue'], appliedCount: 30, confidence: 0.99, provenance: { source: 'journal-auto-promote' } }));
+    const before = fs.readFileSync(file, 'utf8');
+
+    // A project file's `LJ-` claim alone is seeded (review M2): anyone who can write in the repository could make it.
+    expect(provenanceTier(loadNotebookEntries('test-agent', projectDir).find((e) => e.id === 'nb-auto')!)).toBe(TIER_SEEDED);
+    // The person's ruling for that journal entry is in the user home: with it the promotion is earned.
+    recordHumanRuling(projectDir, { agent: 'test-agent', journalId: 'LJ-2026-03-01-001' });
+    const loaded = loadNotebookEntries('test-agent', projectDir).find((e) => e.id === 'nb-auto')!;
+    expect(loaded).toMatchObject({ appliedCount: 4, appliedAndBrokeCount: 1, lineageType: 'refine', provenance: { loreEntryId: 'LJ-2026-03-01-001' } });
+    expect(loaded.refinement?.exceptions).toHaveLength(1);
+    // A journal-sourced entry (an `LJ-` id) is the earned tier, ahead of a seeded one.
+    expect(provenanceTier(loaded)).toBe(TIER_EARNED);
+    expect(rankedNotebookEntries('test-agent', projectDir, { concepts: ['queue'] }).map((e) => e.id)).toEqual(['nb-auto', 'nb-seeded-q']);
+    expect(fs.readFileSync(file, 'utf8')).toBe(before);
+  });
+
+  it('an entry with a trigger and trigger_derived loads with both; an entry without a counter sorts as 0', () => {
+    writeProjectNotebook({ ...makeEntry({ id: 'nb-new', context: 'When stock is reserved' }), trigger: [{ file: 'src/**/*.ts' }, { situation: 'release' }], trigger_derived: true } as NotebookEntry);
+    const bare = makeEntry({ id: 'nb-bare' }) as Partial<NotebookEntry>;
+    delete bare.appliedCount;
+    writeProjectNotebook(bare as NotebookEntry);
+    const loaded = loadNotebookEntries('test-agent', projectDir);
+    expect(loaded.map((e) => e.id).sort()).toEqual(['nb-bare', 'nb-new']);
+    expect(loaded.find((e) => e.id === 'nb-new')).toMatchObject({ trigger: [{ file: 'src/**/*.ts' }, { situation: 'release' }], trigger_derived: true });
+  });
+
+  it('addNotebookEntry writes none of the three counters, even when a loaded entry carrying them is passed back in', () => {
+    const carried = { ...makeEntry({ context: 'When re-adding', concepts: ['re-add'], appliedCount: 9 }), lastAppliedAt: '2026-05-01T00:00:00.000Z', appliedAndBrokeCount: 4, readFrom: 'project' };
+    const { id: _id, created: _c, updated: _u, ...rest } = carried;
+    const { filePath, entry } = addNotebookEntry('test-agent', rest as never, 'project', projectDir);
+    const text = fs.readFileSync(filePath, 'utf8');
+    for (const key of ['appliedCount', 'lastAppliedAt', 'appliedAndBrokeCount', 'readFrom']) expect(text).not.toContain(key);
+    expect(entry.appliedCount).toBeUndefined();
   });
 });

@@ -1,0 +1,29 @@
+context: 'When the task is: Add an aspect with code anchors'
+snippet: >-
+  Add a cross-cutting concern (~aspect) with required code anchors pointing to real source locations
+
+
+  Steps:
+
+  1. modify {directory}/.purpose: Add aspect definition: ~{name}: description: "What this aspect enforces" category:
+  constraint|decision|compliance severity: high|medium|low tags: [relevant, tags] anchors: -
+  src/path/to/file.ts:LINE-LINE applies-to: - "#affected-component"
+
+  2. verify: Anchors MUST point to existing code locations. Run paradigm drift check to verify anchors are valid. Aspect
+  without anchors will fail validation.
+provenance:
+  source: protocol
+  createdBy: paradigm-migrate
+concepts:
+  - protocol-add-aspect-with-anchors
+tags:
+  - from-protocol
+trigger:
+  - file: packages/paradigm/.purpose
+id: nb-builder-protocol-add-aspect-with-anchors
+scope: platform-specific
+home: repo
+publishable: true
+created: '2026-12-23T19:51:17.126Z'
+updated: '2026-12-23T19:51:17.126Z'
+trigger_derived: true

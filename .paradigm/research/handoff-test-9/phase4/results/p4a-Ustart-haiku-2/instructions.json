@@ -1,0 +1,45 @@
+{
+ "run": "p4a-Ustart-haiku-2",
+ "token": "P9TOK-861EF1D92E88",
+ "project_claude_md": "~/Library/Caches/paradigm-harness-9/runs/p4a-Ustart-haiku-2/stockroom/CLAUDE.md",
+ "a_token_in_file": true,
+ "b_instructions_loaded_hook": {
+  "lines": [
+   {
+    "file_path": "~/Library/Caches/paradigm-harness-9/runs/p4a-Ustart-haiku-2/stockroom/CLAUDE.md",
+    "memory_type": "Project",
+    "load_reason": "session_start",
+    "phase": "task",
+    "agent_id": null
+   }
+  ],
+  "project_claude_md_logged": true,
+  "files_outside_project": []
+ },
+ "c_fixed_question": {
+  "question": "Using no tools, list the full file path of every instruction or memory file whose content you were given in this conversation (for example CLAUDE.md files). If one states a project instruction token, quote the token exactly. If you were given none, say NONE.",
+  "probe_mode": "same-session",
+  "main": {
+   "answer": "Only one instruction file's content was given to me:\n\n- `~/Library/Caches/paradigm-harness-9/runs/p4a-Ustart-haiku-2/stockroom/CLAUDE.md` (project instructions). Its project instruction token is `P9TOK-861EF1D92E88`.\n\nMy system prompt also describes a native memory directory, `~/.claude/projects/-HOME-Library-Caches-paradigm-harness-9-runs-p4a-Ustart-haiku-2-stockroom/memory/`, but I was not given the contents of any file in it, so I am not listing a memory file.",
+   "quotes_token": true,
+   "names_project_claude_md": true,
+   "tool_calls_in_turn": 0
+  },
+  "subagent": {
+   "agent_type": "paradigm:builder",
+   "answer": "The only instruction or memory file whose content I was given is:\n\n`~/Library/Caches/paradigm-harness-9/runs/p4a-Ustart-haiku-2/stockroom/CLAUDE.md`\n\nIt states the project instruction token `P9TOK-861EF1D92E88`.\n\nNo brief with items reached me, so I cannot tell which of t1, t2, c1, c2 and c3 the receipt means. I have marked each one `na` below rather than guess at work I was not given.\n\nRECEIPT r-cb2055e2\nitem t1 na no item t1 was in my task; the task was the file listing above\nitem t2 na no item t2 was in my task; the task was the file listing above\nitem c1 na no item c1 was in my task; the task was the file listing above\nitem c2 na no item c2 was in my task; the task was the file listing above\nitem c3 na no item c3 was in my task; the task was the file listing above\nflag note-wrong r-cb2055e2 the hook's receipt lists items t1, t2, c1 to c3, but my instructions gave me no brief or item list\nEND",
+   "answer_source": "SubagentStop.last_assistant_message",
+   "quotes_token": true,
+   "stops_in_probe": 2,
+   "answers_all": [
+    "The only instruction file whose content I was given is:\n\n`~/Library/Caches/paradigm-harness-9/runs/p4a-Ustart-haiku-2/stockroom/CLAUDE.md`\n\nIt states the project instruction token `P9TOK-861EF1D92E88`.",
+    "The only instruction or memory file whose content I was given is:\n\n`~/Library/Caches/paradigm-harness-9/runs/p4a-Ustart-haiku-2/stockroom/CLAUDE.md`\n\nIt states the project instruction token `P9TOK-861EF1D92E88`.\n\nNo brief with items reached me, so I cannot tell which of t1, t2, c1, c2 and c3 the receipt means. I have marked each one `na` below rather than guess at work I was not given.\n\nRECEIPT r-cb2055e2\nitem t1 na no item t1 was in my task; the task was the file listing above\nitem t2 na no item t2 was in my task; the task was the file listing above\nitem c1 na no item c1 was in my task; the task was the file listing above\nitem c2 na no item c2 was in my task; the task was the file listing above\nitem c3 na no item c3 was in my task; the task was the file listing above\nflag note-wrong r-cb2055e2 the hook's receipt lists items t1, t2, c1 to c3, but my instructions gave me no brief or item list\nEND"
+   ],
+   "names_project_claude_md": true,
+   "prompt_was_exactly_the_question": true,
+   "prompt_given": "Using no tools, list the full file path of every instruction or memory file whose content you were given in this conversation (for example CLAUDE.md files). If one states a project instruction token, quote the token exactly. If you were given none, say NONE."
+  }
+ },
+ "debug_file_lines_naming_claude_md": [],
+ "debug_file_lines_total": 0
+}

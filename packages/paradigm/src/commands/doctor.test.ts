@@ -4,6 +4,9 @@ import * as os from 'os';
 import * as path from 'path';
 import { doctorCommand } from './doctor/index.js';
 import { createTempProject } from '../test-utils.js';
+import { appendLearningRows } from '../../../paradigm-mcp/src/utils/learning-stores.js';
+// timed out at 5 s when the whole suite runs at once (passes alone): the multi-process hook tests' limit
+import { SHELL_TEST_TIMEOUT } from '../test-shell-utils.js';
 
 let cleanup: (() => void) | undefined;
 // Isolate from the real ~/.claude (always-on census, hook health): HOME and
@@ -294,7 +297,7 @@ describe('doctorCommand', () => {
 });
 
 describe('doctorCommand ledger rows (#ledger-report)', () => {
-  it('a long description, a missing path and a component with no file give three warn rows and the same result as before', async () => {
+  it('a long description, a missing path and a component with no file give three warn rows and the same result as before', { timeout: SHELL_TEST_TIMEOUT }, async () => {
     const rootDir = healthyProject();
     const before = await doctorCommand({ quiet: true, rootDir, homeDir: fakeHome });
 
@@ -345,6 +348,87 @@ describe('doctorCommand ledger rows (#ledger-report)', () => {
     expect(after).toBe(before);
     expect(report.healthy).toBe(true);
     expect(fs.existsSync(path.join(rootDir, '.paradigm', 'import-edges.json'))).toBe(false);
+
+    // 9.0: the work map row. With no map.json it says so and counts nothing.
+    expect(row('Work map')).toMatchObject({ status: 'ok', measure: true, fix: 'run paradigm reindex' });
+    expect(row('Work map').message).toMatch(/map\.json has not been built/);
+    expect(report.ledger.map).toEqual({ state: 'absent' });
+    expect(fs.existsSync(path.join(rootDir, '.paradigm', 'map.json'))).toBe(false);
+  });
+
+  // @covers #ledger-report:round-trip seen output
+  it('the work map row counts ownership, ways in, obligations and tags, and an invalid tag never changes the result', async () => {
+    const rootDir = healthyProject();
+    const before = await doctorCommand({ quiet: true, rootDir, homeDir: fakeHome });
+    const AT = '@';
+    fs.mkdirSync(path.join(rootDir, 'src', 'shop'), { recursive: true });
+    fs.writeFileSync(path.join(rootDir, 'src', 'shop', 'cart.ts'), 'export const cart = 1;\n', 'utf8');
+    fs.writeFileSync(path.join(rootDir, 'src', 'shop', 'PriceTable.ts'), 'export const prices = 1;\n', 'utf8');
+    fs.writeFileSync(path.join(rootDir, 'src', 'shop', 'loose.ts'), 'export const loose = 1;\n', 'utf8');
+    fs.writeFileSync(
+      path.join(rootDir, 'src', 'shop', '.purpose'),
+      [
+        'version: "2.0"',
+        'components:',
+        '  cart:',
+        '    description: The cart.',
+        '    path: cart.ts',
+        '  price-table:',
+        '    description: Prices. Names no file; one file has its name.',
+        'flows:',
+        '  buy:',
+        '    description: A person buys what is in the cart.',
+        "    steps: ['#cart', '#price-table']",
+        "    ways_in: ['ui:/cart']",
+        '    situations:',
+        '      - id: empty-cart',
+        '        when: A person presses buy with nothing in the cart.',
+        '        expect:',
+        '          - { medium: rendered, text: The button is disabled. }',
+        '      - id: minted',
+        '        when: Somebody typed the word confirmed.',
+        '        expect:',
+        '          - { medium: record, text: Nothing. }',
+        '        source: confirmed',
+        '',
+      ].join('\n'),
+      'utf8',
+    );
+    fs.writeFileSync(
+      path.join(rootDir, 'src', 'shop', 'buy.test.ts'),
+      [`// ${AT}covers $buy:empty-cart behind ui:/cart`, "it('disables the button', () => {});", `// ${AT}covers #nobody:round-trip seen record`, ''].join('\n'),
+      'utf8',
+    );
+    const { aggregateFromDirectory } = await import('@a-company/premise-core');
+    const { rebuildWorkMap } = await import('../../../paradigm-mcp/src/utils/work-map-store.js');
+    rebuildWorkMap({ rootDir, aggregation: await aggregateFromDirectory(rootDir) });
+
+    const lines: string[] = [];
+    vi.spyOn(process.stdout, 'write').mockImplementation((chunk: unknown) => { lines.push(String(chunk)); return true; });
+    const after = await doctorCommand({ json: true, rootDir, homeDir: fakeHome });
+    vi.restoreAllMocks();
+    const report = JSON.parse(lines.join(''));
+    const row = report.checks.find((c: { name: string }) => c.name === 'Work map');
+
+    expect(row).toMatchObject({ status: 'warn', measure: true });
+    expect(row.message).toMatch(/derived by name/);
+    expect(row.message).toMatch(/ways in: \d+ derived \(cli \d+, mcp \d+, http \d+, hook \d+\), 1 recorded/);
+    expect(row.message).toMatch(/preserves 1 of which 1 handler only/);
+    expect(row.message).toMatch(/tags: 1 valid, 1 invalid, in 1 of \d+ test files/);
+    expect(row.message).not.toMatch(/\b(covered|safe|complete)\b/);
+
+    const map = report.ledger.map;
+    expect(map.state).toBe('built');
+    expect(map.stats.components).toMatchObject({ derivedName: 1 });
+    // A confirmed source with no ref is read as assumed and counted as read down.
+    expect(map.stats.situations).toMatchObject({ total: 2, confirmed: 0, assumed: 2, ignored: 1 });
+    expect(map.invalidTags).toEqual([expect.objectContaining({ file: 'src/shop/buy.test.ts', line: 3, issue: 'unknown-symbol' })]);
+    expect(map.unownedFiles).toBeGreaterThanOrEqual(1);
+    expect(map.notScanned.join(' ')).toMatch(/never derived/);
+
+    // A measurement never changes the result.
+    expect(after).toBe(before);
+    expect(report.healthy).toBe(true);
   });
 });
 
@@ -374,7 +458,7 @@ describe('doctorCommand 8.5 rows: founder-tier count, pre-8.5 hooks, team funnel
     expect(await count()).toEqual([founderBefore, totalBefore + 1]);
   });
 
-  it('warns when settings still runs the prompt gate or the team gate predates 8.5, and names the fix', async () => {
+  it('warns when settings still runs the prompt gate or the team gate predates 8.5, and names the fix', { timeout: SHELL_TEST_TIMEOUT }, async () => {
     const rootDir = healthyProject();
     expect((await report(rootDir)).checks.find((c) => c.name === 'Claude Code hooks (8.5)')).toBeUndefined();
     fs.mkdirSync(path.join(rootDir, '.claude', 'hooks'), { recursive: true });
@@ -432,6 +516,112 @@ describe('doctorCommand 8.5 rows: founder-tier count, pre-8.5 hooks, team funnel
     expect(legacy!.message).toContain('bypass 2');
     expect(legacy).toMatchObject({ status: 'warn', fix: 'Delegate large changes to a team agent with the Agent tool, or declare `paradigm solo <reason>`' });
   });
+});
+
+describe('doctorCommand 9.0 rows: Relay and Receipt liveness (#relay)', () => {
+  type Row = { name: string; status: string; message: string; fix?: string; measure?: boolean };
+  async function report(rootDir: string): Promise<{ healthy: boolean; checks: Row[] }> {
+    const lines: string[] = [];
+    vi.spyOn(process.stdout, 'write').mockImplementation((chunk: unknown) => { lines.push(String(chunk)); return true; });
+    await doctorCommand({ json: true, rootDir, homeDir: fakeHome });
+    vi.restoreAllMocks();
+    return JSON.parse(lines.join(''));
+  }
+  const now = new Date().toISOString();
+  const run = (id: string, state: 'parsed' | 'none', tier = 'haiku') => ({
+    timestamp: now, run: id, session: 'sess-1', agent_type: 'paradigm:builder', tier, event: 'subagent-stop', attempt: 1, asked: false,
+    receipt: { state, present: state === 'parsed', parsed: state === 'parsed', unparsed: 0 }, blockers: 0, flags: 0,
+  });
+
+  it('with no agent returns both rows are info, and nothing else about doctor changes', async () => {
+    const rootDir = healthyProject();
+    const r = await report(rootDir);
+    expect(r.checks.find((c) => c.name === 'Relay')).toEqual({ name: 'Relay', status: 'info', message: 'no flags from agent receipts in 30 days', measure: true });
+    expect(r.checks.find((c) => c.name === 'Receipt liveness')).toEqual({ name: 'Receipt liveness', status: 'info', message: 'no returns from Paradigm agents recorded in 30 days', measure: true });
+    expect(r.healthy).toBe(true);
+  });
+
+  it('agent returns with no receipt parsed is a FAIL line that does not flip the result; one parsed receipt clears it', async () => {
+    const rootDir = healthyProject();
+    appendLearningRows('agent-runs', rootDir, [run('r-00000001', 'none'), run('r-00000002', 'none', 'sonnet')]);
+    // a team agent Paradigm does not own was never given the form: its returns are not counted
+    appendLearningRows('agent-runs', rootDir, [{ ...run('r-00000009', 'none'), agent_type: 'atelier-mika', owned: false }]);
+    const failing = await report(rootDir);
+    const row = failing.checks.find((c) => c.name === 'Receipt liveness')!;
+    expect(row).toMatchObject({ status: 'warn', measure: true });
+    expect(row.message).toBe('FAIL: 0 of 2 Paradigm agent returns carried a parsed receipt (30d) · none 2 · unread 0 · asked once 0 · by tier: haiku 0/1, sonnet 0/1');
+    expect(row.fix).toContain('paradigm hooks install --claude-code');
+    expect(failing.healthy).toBe(true); // a measurement never fails the check
+
+    appendLearningRows('agent-runs', rootDir, [run('r-00000003', 'parsed')]);
+    const live = (await report(rootDir)).checks.find((c) => c.name === 'Receipt liveness')!;
+    expect(live).toMatchObject({ status: 'ok', measure: true });
+    expect(live.message).toMatch(/^1 of 3 Paradigm agent returns carried a parsed receipt \(30d\)/);
+  });
+
+  it('the Relay row collapses flags on code and target, counts blockers, and never prints what an agent wrote', async () => {
+    const rootDir = healthyProject();
+    const flag = (runId: string, over: Record<string, unknown> = {}) => ({
+      timestamp: now, run: runId, agent_type: 'paradigm:builder', code: 'tool-missing', target: 'paradigm_ripple', text: 'SECRET-WORDING one', severity: 'drawback', ...over,
+    });
+    appendLearningRows('flags', rootDir, [flag('r-00000001'), flag('r-00000002', { agent_type: 'paradigm:tester', text: 'SECRET-WORDING two' })]);
+    const quiet = await report(rootDir);
+    expect(quiet.checks.find((c) => c.name === 'Relay')).toEqual({
+      name: 'Relay', status: 'ok', measure: true,
+      message: '1 open key (2 flags, 30d) · top: tool-missing paradigm_ripple x2 (builder, tester) · blockers in 7d: 0 · raised 3+ times across 2+ sessions: 0',
+    });
+    appendLearningRows('flags', rootDir, [flag('r-00000003', { code: 'cannot-observe', target: 'ui', severity: 'blocker' })]);
+    const loud = await report(rootDir);
+    expect(loud.checks.find((c) => c.name === 'Relay')).toMatchObject({ status: 'warn', measure: true, fix: 'paradigm relay' });
+    expect(loud.checks.find((c) => c.name === 'Relay')!.message).toContain('blockers in 7d: 1');
+    expect(JSON.stringify(loud)).not.toContain('SECRET-WORDING');
+    expect(loud.healthy).toBe(true);
+    // rows live in the user and machine homes: doctor read them and the repo holds none
+    expect(fs.existsSync(path.join(rootDir, '.paradigm', 'events', 'flags.jsonl'))).toBe(false);
+  });
+});
+
+describe('doctorCommand Paradigm version row (#migration-runner)', () => {
+  const rows = async (rootDir: string): Promise<{ healthy: boolean; checks: Array<{ name: string; status: string; message: string; fix?: string }> }> => {
+    const chunks: string[] = [];
+    const spy = vi.spyOn(process.stdout, 'write').mockImplementation((c: string | Uint8Array) => { chunks.push(String(c)); return true; });
+    try {
+      await doctorCommand({ rootDir, json: true, homeDir: fakeHome });
+    } finally {
+      spy.mockRestore();
+    }
+    return JSON.parse(chunks.join('').slice(chunks.join('').indexOf('{')));
+  };
+
+  it('warns with the versions and the pending count while steps are pending, is ok after a migrate, and counts the worklist', async () => {
+    const rootDir = healthyProject();
+    fs.writeFileSync(path.join(rootDir, '.purpose'), `version: "2.0"\ncomponents:\n  big:\n    description: ${'x'.repeat(4100)}\n`, 'utf8');
+    const before = await rows(rootDir);
+    const row = before.checks.find((c) => c.name === 'Paradigm version')!;
+    expect(row.status).toBe('warn');
+    expect(row.message).toMatch(/^project migrated with never, CLI is \d+\.\d+\.\d+\S*, \d+ steps? pending \(/);
+    expect(row.message).toContain('instruction-files');
+    expect(row.fix).toContain('paradigm migrate');
+    const worklist = before.checks.find((c) => c.name === 'Migration worklist')!;
+    expect(worklist.message).toMatch(/^\d+ items? left for a person or an agent \(description-over-size 1[,)]/);
+    expect(worklist.fix).toBe('paradigm migrate --worklist');
+    // doctor read the status: it migrated nothing
+    expect(fs.existsSync(path.join(rootDir, '.paradigm', 'migrate.yaml'))).toBe(false);
+
+    const { migrateRoot } = await import('./migrate/runner.js');
+    await migrateRoot(rootDir, { apply: true });
+    const after = await rows(rootDir);
+    const ok = after.checks.find((c) => c.name === 'Paradigm version')!;
+    expect(ok.status, ok.message).toBe('ok');
+    expect(ok.message).toMatch(/^project migrated with (\S+), CLI is \1, 0 steps pending$/);
+  }, 120_000);
+
+  it('pending steps are a warning, not an issue: a healthy project stays healthy', async () => {
+    const rootDir = healthyProject();
+    const { healthy, checks } = await rows(rootDir);
+    expect(checks.find((c) => c.name === 'Paradigm version')?.status).toBe('warn');
+    expect(healthy).toBe(true);
+  }, 60_000);
 });
 
 describe('doctorCommand — what it tells a newcomer to run', () => {

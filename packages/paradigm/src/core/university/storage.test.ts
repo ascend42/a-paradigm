@@ -1,3 +1,4 @@
+// @covers #UniversityStorage:round-trip seen file
 /**
  * University storage — Phase 2 (CLI pack-selector parity) tests.
  *
@@ -14,7 +15,10 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import * as yaml from 'js-yaml';
-import { Command } from 'commander';
+import * as net from 'net';
+import { spawn } from 'child_process';
+import { createRequire } from 'module';
+import { pathToFileURL } from 'url';
 import {
   loadPackIndex,
   searchContent,
@@ -257,9 +261,20 @@ describe('back-compat — no-packRoot path is byte-identical', () => {
       id: 'N-x', title: 'X', type: 'note', author: 't', created: '2026-05-31', updated: '2026-05-31',
       tags: [], symbols: [], difficulty: 'beginner', prerequisites: [],
     };
-    const fp = saveNote(mkTmp(), fm, 'body', packRoot);
+    // The pack is a folder outside the project: written only because the person named it (--pack).
+    const fp = saveNote(mkTmp(), fm, 'body', packRoot, { packNamedByPerson: true });
     expect(fp).toBe(path.join(packRoot, 'content', 'notes', 'N-x.md'));
     expect(fs.readFileSync(fp, 'utf8')).toContain('pack_id: ai-literacy');
+  });
+
+  it('saveNote with a packRoot outside the project that nobody named is refused: nothing is written there', () => {
+    const packRoot = makePack('content', { withPackYaml: true });
+    const fm: UniversityFrontmatter = {
+      id: 'N-refused', title: 'X', type: 'note', author: 't', created: '2026-05-31', updated: '2026-05-31',
+      tags: [], symbols: [], difficulty: 'beginner', prerequisites: [],
+    };
+    expect(() => saveNote(mkTmp(), fm, 'body', packRoot)).toThrow(/outside the project and was not named with --pack/);
+    expect(fs.existsSync(path.join(packRoot, 'content', 'notes', 'N-refused.md'))).toBe(false);
   });
 
   it('saveNote WITH a packRoot but NO pack.yaml stamps NOTHING (never the dir basename)', () => {
@@ -271,7 +286,8 @@ describe('back-compat — no-packRoot path is byte-identical', () => {
       id: 'N-x', title: 'X', type: 'note', author: 't', created: '2026-05-31', updated: '2026-05-31',
       tags: [], symbols: [], difficulty: 'beginner', prerequisites: [],
     };
-    const fp = saveNote(mkTmp(), fm, 'body', packRoot);
+    // The pack is a folder outside the project: written only because the person named it (--pack).
+    const fp = saveNote(mkTmp(), fm, 'body', packRoot, { packNamedByPerson: true });
     expect(fp).toBe(path.join(packRoot, 'content', 'notes', 'N-x.md'));
     expect(fs.readFileSync(fp, 'utf8')).not.toContain('pack_id');
   });
@@ -292,65 +308,60 @@ describe('loadNote / loadQuiz honor packRoot dual-base', () => {
 });
 
 /**
- * A2 mechanism test (§Phase 3). index.ts calls program.parse() at module load
- * and doesn't export `program`, so we reproduce the exact parent+sub --port
- * tree here and assert enablePositionalOptions() makes the subcommand --port
- * win — the deterministic Commander behavior the fix relies on. Also asserts a
- * sibling parent+sub command still parses (program-global blast-radius guard).
+ * A2 (v6.6.5): `university` and its `serve` subcommand both declare `--port`.
+ * Without enablePositionalOptions() on the program and on `university`,
+ * Commander hands `serve` the parent's default (3839) instead of the port the
+ * person typed.
+ *
+ * Until the 9.0 prune batch this block rebuilt a copy of the command tree and
+ * parsed that, so it passed whatever src/index.ts did. It now starts the real
+ * CLI and reads the port the server reports. Measured by removing the line:
+ * it fails (the server comes up on 3839) when program.enablePositionalOptions()
+ * is dropped from src/index.ts. Dropping only the call on `university` changes
+ * nothing while the program-level call is there.
  */
-describe('A2 — enablePositionalOptions parent/sub --port resolution', () => {
-  function buildTree() {
-    const program = new Command();
-    program.exitOverride();
-    program.enablePositionalOptions();
+// @covers #internal-commands:entry via cli:university
+describe('A2: the real CLI gives `university serve --port` its own value', () => {
+  const CLI = path.resolve(__dirname, '..', '..', 'index.ts');
+  const TSX = pathToFileURL(createRequire(__filename).resolve('tsx')).href;
 
-    const uni = program.command('university');
-    uni.enablePositionalOptions();
-
-    let serveOpts: Record<string, unknown> | undefined;
-    uni.command('serve')
-      .option('-p, --port <port>', 'Port', '3839')
-      .option('--no-open', 'no open')
-      .option('--pack <id>', 'pack')
-      .action((o) => { serveOpts = o; });
-
-    let bareOpts: Record<string, unknown> | undefined;
-    uni.option('-p, --port <port>', 'Port', '3839')
-      .action((o) => { bareOpts = o; });
-
-    // sibling parent+sub command to guard the program-global change
-    let watchOpts: Record<string, unknown> | undefined;
-    const portal = program.command('portal');
-    portal.enablePositionalOptions();
-    portal.command('watch')
-      .option('-p, --port <port>', 'Port', '9999')
-      .action((o) => { watchOpts = o; });
-
-    return { program, getServe: () => serveOpts, getBare: () => bareOpts, getWatch: () => watchOpts };
+  function freePort(): Promise<number> {
+    return new Promise((resolve, reject) => {
+      const srv = net.createServer();
+      srv.once('error', reject);
+      srv.listen(0, '127.0.0.1', () => {
+        const { port } = srv.address() as net.AddressInfo;
+        srv.close(() => resolve(port));
+      });
+    });
   }
 
-  it('subcommand --port wins over the parent default', async () => {
-    const t = buildTree();
-    await t.program.parseAsync(['node', 'cli', 'university', 'serve', '--port', '4000', '--no-open']);
-    expect(t.getServe()?.port).toBe('4000');
-  });
-
-  it('bare parent --port still parses (backward compat)', async () => {
-    const t = buildTree();
-    await t.program.parseAsync(['node', 'cli', 'university', '--port', '4001']);
-    expect(t.getBare()?.port).toBe('4001');
-  });
-
-  it('sibling parent+sub command (portal watch) still parses its own --port', async () => {
-    const t = buildTree();
-    await t.program.parseAsync(['node', 'cli', 'portal', 'watch', '--port', '5005']);
-    expect(t.getWatch()?.port).toBe('5005');
-  });
-
-  it('subcommand still parses its other options alongside --port', async () => {
-    const t = buildTree();
-    await t.program.parseAsync(['node', 'cli', 'university', 'serve', '--port', '4002', '--pack', 'ai-literacy']);
-    expect(t.getServe()?.port).toBe('4002');
-    expect(t.getServe()?.pack).toBe('ai-literacy');
-  });
+  it('serves on the port typed after the subcommand, not the parent default 3839', async () => {
+    const port = await freePort();
+    expect(port).not.toBe(3839);
+    const cwd = fs.mkdtempSync(path.join(os.tmpdir(), 'uni-a2-'));
+    const child = spawn(process.execPath, ['--import', TSX, CLI, 'university', 'serve', '--port', String(port), '--no-open'], {
+      cwd,
+      env: { ...process.env, HOME: cwd, USERPROFILE: cwd, NO_COLOR: '1' },
+      stdio: ['ignore', 'pipe', 'pipe'],
+    });
+    try {
+      const line = await new Promise<string>((resolve, reject) => {
+        let seen = '';
+        const timer = setTimeout(() => reject(new Error(`no "Academy running" line within 40s. Output:\n${seen}`)), 40_000);
+        const onData = (chunk: Buffer) => {
+          seen += chunk.toString();
+          const m = /Academy running at (\S+)/.exec(seen);
+          if (m) { clearTimeout(timer); resolve(m[1]); }
+        };
+        child.stdout.on('data', onData);
+        child.stderr.on('data', onData);
+        child.once('exit', (code) => { clearTimeout(timer); reject(new Error(`the CLI exited (${code}) before serving. Output:\n${seen}`)); });
+      });
+      expect(line).toBe(`http://localhost:${port}/academy`);
+    } finally {
+      child.kill('SIGKILL');
+      fs.rmSync(cwd, { recursive: true, force: true });
+    }
+  }, 60_000);
 });

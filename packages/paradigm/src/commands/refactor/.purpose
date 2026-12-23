@@ -1,0 +1,92 @@
+version: 2.0.0
+description: "`paradigm refactor`: the whole-project pass over a project's Paradigm layer. quick reads only; the default depth migrates on a branch, assesses before and after, writes the report and closes; deep also hands out work orders for agents the session launches."
+components:
+  refactor-command:
+    description: "`paradigm refactor [scope] [depth] | status | continue | close`. quick builds the mechanical assessment (#assessment) and prints it. The default depth refuses a dirty tree (unless --allow-dirty), a symlinked .paradigm and an unreadable config, takes a first statement, makes the branch paradigm/refactor-<yyyymmdd>, runs #migration-runner in apply mode and then as a dry run (the second-run proof), assesses again, writes report.md, report.json and run.json under .paradigm/refactor/, and closes. deep stops after the assessment and prints work orders (#refactor-run): the team stage, then after `continue` the work stage, then the close. close writes one lore entry in the home chosen at the start (--private, --public, config refactor.findings_home, asked once at a terminal, private otherwise). status prints the change against the first statement and reads only. Scope home hands over to `paradigm migrate --home` (a dry run unless --apply). User page: docs/commands/refactor.md."
+    type: command
+    path: index.ts
+    components:
+      - '#refactor-vocabulary'
+      - '#refactor-run'
+      - '#assessment'
+      - '#migration-runner'
+      - '#lore-home'
+    tags: [cli, refactor, ledger]
+    traps:
+      - "`continue` on a stage whose orders carry no token (a run record from before order ids) cannot be answered by any receipt: it must say so, exit non-zero and name `paradigm refactor close` plus the run again (unanswerableMessage). `status` says the same. It never prints the ordinary waiting message for such orders."
+      - "quick and status are read-only and proven so (READ_ONLY_WHEN in #command-policy): no file in the project or the home may be written, .paradigm/map.json included, and no migrate step runs. The depths that write must not share their code path without leaving that rule."
+      - "It calls no model and starts no agent. At deep it prints work orders and stops; the session launches the agents and `continue` reads their receipts from agent-runs. Do not add a provider call here."
+      - "Every statement that is compared with another (before, after, status, close) is assessed from a map built in memory from the tree as it is (assess(..., fresh)). Reading .paradigm/map.json there shows the tree as of the last reindex and hides what changed since."
+      - "The first assessment runs BEFORE the branch is made and before anything is written, so a scope that does not exist is refused with the tree untouched."
+      - "continue and close refuse when the run's branch is not the one checked out. Without that a stale run record would be continued, and a public lore entry written, on whatever branch is checked out, the default one included."
+      - "The branch this process made is removed again only when git status is byte-equal to what it was right after the branch was made. Never remove a branch on any weaker test: a public lore entry or one migrated file makes it differ."
+      - "git is asked for the changed files with GIT_OPTIONAL_LOCKS=0 and diff.autoRefreshIndex=false, so .git/index is not rewritten, and with a base that matches a plain ref name: a base is never passed to git unchecked."
+    checks:
+      - cd packages/paradigm && npx vitest run src/commands/refactor src/__tests__/readonly-commands.test.ts
+      - cd packages/paradigm-mcp && npx vitest run src/utils/assessment.test.ts
+  refactor-run:
+    description: "The record of one refactor run and what is computed from it. RefactorRun (.paradigm/refactor/run.json): stage, scope, depth, started, the first statement ever taken in the project (carried from run to run), this run's statement before migrate, and what each stage did. damageNumbers turns an assessment into named counts; damageChange lists the ones that differ between two statements. teamOrders and workOrders build the work orders of deep within the spec's bounds (5 launches of 7 items; 4 launches and 30 items). matchReceipts pairs parsed receipts with orders by role. statementLines is the closing statement in its fixed form. archiveRun copies a closed run to the user home (learning artifact refactor-runs), where `paradigm trial report` reads it."
+    type: utility
+    path: run.ts
+    tags: [refactor, run-record]
+    traps:
+      - ".paradigm/refactor/ ignores itself in git (a .gitignore holding `*`, written by writeRefactorFile through selfIgnore). The report lists a project's weaknesses: never write a file of it anywhere else in the repository, and never rely on .paradigm/.gitignore for it, which exists only after a sync."
+      - "Only kinds in WORK_ROLE_OF_KIND are handed to an agent. A prune-candidate is for a person to judge and must never become a work item; a test is never deleted by this command or by an agent it briefs."
+      - "A receipt is matched to an order by agent role and by being returned after the hand-out, and is used once. The CLI cannot pre-assign a run id: the launch hook mints it."
+      - "damageRows cuts the DAMAGE block out of #assessment's formatAssessment so there is one wording of those lines. Do not format a damage line here."
+    checks:
+      - cd packages/paradigm && npx vitest run src/commands/refactor/run.test.ts
+  refactor-vocabulary:
+    description: "The words `paradigm refactor` understands, as one registry: scope words (project, ledger, tests, docs, agents, home), a path or a symbol, depth words (quick, default, deep, with --quick, --plan and --deep), the other words (status, continue, close) and the reserved ones. parseRefactorWords reads the words in any order and returns one plain line for anything else; vocabularyHelp is the command's help text. `runs` marks what this version executes: every word does; `home deep` and the reserved words are named and not built."
+    type: utility
+    path: vocabulary.ts
+    tags: [cli, refactor]
+    traps:
+      - "The registry is the only list of words: the command's help reads it and the skill launcher will. Adding a word is one entry here, never a second list in prose."
+      - "A scope word wins over a folder of the same name; write `./tests` for the folder. A word is a path only when it names something under the root."
+    checks:
+      - cd packages/paradigm && npx vitest run src/commands/refactor/vocabulary.test.ts
+flows:
+  paradigm-refactor:
+    description: "The whole-project pass: migrate, assess, team, work, close. The words are read; at quick the project is assessed and the report printed; at the default depth the migration is applied on a branch, the project assessed before and after, the report written and the run closed with one lore entry; at deep the run stops twice to hand work orders to the session and resumes on `continue`."
+    steps:
+      - component: '#refactor-vocabulary'
+        action: "parseRefactorWords reads the scope and depth words in any order; an unknown word, two scopes or two depths end the run with one line and exit 1."
+      - component: '#refactor-command'
+        action: "At quick: hook state and the branch's changed files are gathered, the assessment built and printed, nothing written. Otherwise: the tree, the .paradigm folder and the config are checked, the first statement taken, the lore home chosen, the branch made and the run record written."
+      - component: '#migration-runner'
+        action: "migrateRoot applies the pending steps (each replaced file backed up), then runs again as a dry run; the run record holds the steps, the files changed, the backups and what the second run would still change."
+      - component: '#assessment'
+        action: "buildAssessment counts each section for the scope from a map built in memory; the report files are written under .paradigm/refactor/."
+      - component: '#refactor-run'
+        action: "At deep: teamOrders, and after `continue` workOrders, are printed and recorded; matchReceipts counts the receipts the agents returned. The command starts none of them."
+      - component: '#refactor-command'
+        action: "close takes the final statement, records one lore entry through #lore-home in the chosen home, archives the run to the user home, and prints the statement with what to do next."
+    ways_in: ['cli:refactor']
+    situations:
+      - id: quick-writes-nothing
+        when: "A person runs paradigm refactor project quick in a project that has no map file."
+        expect:
+          - { medium: program, text: "The report is printed with counts read from the tree, and the command exits 0." }
+          - { medium: file, text: "No file in the project or the home is created or changed, the map file included." }
+        source: assumed
+      - id: status-reads-only
+        when: "A person runs paradigm refactor status, with a closed run recorded or with none."
+        expect:
+          - { medium: program, text: "Each counted line that differs from the first statement is printed, or that no run is recorded; the command exits 0." }
+          - { medium: file, text: "No file in the project or the home is created or changed." }
+        source: assumed
+      - id: default-depth-on-a-branch
+        when: "A person runs paradigm refactor with no depth word in a clean git repository checked out on its default branch."
+        expect:
+          - { medium: program, text: "The statement is printed: what was done, the damage lines, each number that changed, and one line saying to review the branch and merge it themselves." }
+          - { medium: file, text: "The migration's changes are in the working tree on a new branch paradigm/refactor-<date>; the default branch and HEAD are unchanged; nothing is committed. The report and run.json are under .paradigm/refactor/, which git ignores." }
+          - { medium: record, text: "One lore entry exists, in the user home when neither --public nor a terminal chose otherwise, and its text is in no file of the repository." }
+        source: assumed
+      - id: deep-hands-out-work-orders
+        when: "A person runs paradigm refactor deep, their session starts the agents it names, and they run paradigm refactor continue after each hand-out."
+        expect:
+          - { medium: program, text: "The first call prints the team launches, each with a prompt line, items, files and obligation keys, and says the session must start them. continue names the missing receipts, or prints the work launches, or closes." }
+          - { medium: record, text: "run.json holds every order handed out and the run id of the receipt that answered it; no agent was started and no model called by the command." }
+        source: assumed
+    tags: [cli, refactor]

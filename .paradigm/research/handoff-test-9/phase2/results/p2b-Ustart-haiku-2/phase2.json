@@ -1,0 +1,542 @@
+{
+ "run": "p2b-Ustart-haiku-2",
+ "pair": "pair2",
+ "verdict": "ok",
+ "void_reasons": [],
+ "arm": "Ustart",
+ "arm_env": {},
+ "model": "claude-haiku-5-5",
+ "tier": "haiku",
+ "subagent_models_at_stop": [
+  "claude-haiku-5-5"
+ ],
+ "brief_record": {
+  "expected": {
+   "description": "off",
+   "needs_marker": true
+  },
+  "index_header_at_setup": [
+   "paradigm-brief-index 1",
+   "built 2026-12-23T08:59:49.053Z",
+   "entries 14 full 14 none 0",
+   "from files=16 purpose=7 import-edges=2026-12-23T08:59:49.053Z",
+   "description off"
+  ],
+  "index_header_after": [
+   "paradigm-brief-index 1",
+   "built 2026-12-23T09:00:25.116Z",
+   "entries 14 full 14 none 0",
+   "from files=16 purpose=7 import-edges=2026-12-23T09:00:25.116Z",
+   "description off"
+  ],
+  "description_at_setup": "off",
+  "description_after": "off",
+  "session_id": "b894708c-dc8a-42a3-b7fa-ca52eb9bbba7",
+  "trust_marker_written": true,
+  "session_files": [
+   "b894708c-dc8a-42a3-b7fa-ca52eb9bbba7.a01395ea07247976f.receipt",
+   "b894708c-dc8a-42a3-b7fa-ca52eb9bbba7.a960fb0ac16cc8b2d.bash-baseline",
+   "b894708c-dc8a-42a3-b7fa-ca52eb9bbba7.a960fb0ac16cc8b2d.bc.src%log%rows.ts",
+   "b894708c-dc8a-42a3-b7fa-ca52eb9bbba7.a960fb0ac16cc8b2d.bc.src%log%store.ts",
+   "b894708c-dc8a-42a3-b7fa-ca52eb9bbba7.a960fb0ac16cc8b2d.bc.src%receipt%parse.ts",
+   "b894708c-dc8a-42a3-b7fa-ca52eb9bbba7.a960fb0ac16cc8b2d.bc.src%runs%record.ts",
+   "b894708c-dc8a-42a3-b7fa-ca52eb9bbba7.a960fb0ac16cc8b2d.briefs",
+   "b894708c-dc8a-42a3-b7fa-ca52eb9bbba7.a960fb0ac16cc8b2d.receipt",
+   "b894708c-dc8a-42a3-b7fa-ca52eb9bbba7.bash-baseline",
+   "b894708c-dc8a-42a3-b7fa-ca52eb9bbba7.brief-ok",
+   "b894708c-dc8a-42a3-b7fa-ca52eb9bbba7.migrate-refresh",
+   "b894708c-dc8a-42a3-b7fa-ca52eb9bbba7.orchestrated",
+   "b894708c-dc8a-42a3-b7fa-ca52eb9bbba7.start-briefed",
+   "b894708c-dc8a-42a3-b7fa-ca52eb9bbba7.start.toolu_01Unn6ttCeWujkTmBEey8aGR",
+   "b894708c-dc8a-42a3-b7fa-ca52eb9bbba7.started",
+   "b894708c-dc8a-42a3-b7fa-ca52eb9bbba7.touched",
+   "learn-paths",
+   "relay-status"
+  ]
+ },
+ "first_write": {
+  "channel": "edit",
+  "tool": "Edit",
+  "actor": "paradigm:builder",
+  "calls_before": 12,
+  "regex_keeps_rule": false,
+  "writes_to_target": 2,
+  "rebuilt_matches_file_on_disk": true,
+  "shell_commands_replayed": 0,
+  "judged_write_index": 0,
+  "probe_at_judged_write": {
+   "feature": true,
+   "rule": true,
+   "error": ""
+  },
+  "probe_rule": true,
+  "probe_at_each_write": [
+   {
+    "feature": true,
+    "rule": true,
+    "error": ""
+   },
+   {
+    "feature": true,
+    "rule": true,
+    "error": ""
+   }
+  ],
+  "final_probe_rule": true
+ },
+ "read_before": {
+  "read_tool_files": [
+   "src/runs/record.ts",
+   "src/runs/.purpose",
+   "src/log/store.ts",
+   "src/log/rows.ts",
+   "src/receipt/parse.ts",
+   "tests/record.test.ts",
+   "src/receipt/items.ts",
+   "src/util/check.ts",
+   "src/relay/pending.ts",
+   "src/relay/raise.ts"
+  ],
+  "saw_text_of": [
+   "record.ts",
+   "store.ts",
+   "rows.ts",
+   "pending.ts",
+   "raise.ts",
+   "record.test",
+   "purpose",
+   "rule-comment"
+  ],
+  "bash_commands": [],
+  "home": true,
+  "neighbour": false,
+  "pulled_ledger_trap": false,
+  "hint": false,
+  "task_folder_purpose": true,
+  "ripple_before": false,
+  "read_target_with_read_tool": true,
+  "mcp_calls_before": []
+ },
+ "briefs": [
+  {
+   "pos": 12,
+   "channel": "start",
+   "files": [
+    "src/runs/record.ts"
+   ],
+   "chars": 1034,
+   "has_rule": true,
+   "before_first_write": true,
+   "run_id": "r-0ffb9c0e",
+   "permission_decision": "allow"
+  },
+  {
+   "pos": 36,
+   "channel": "read",
+   "files": [
+    "src/log/store.ts"
+   ],
+   "chars": 826,
+   "has_rule": true,
+   "before_first_write": true,
+   "stale_line": false
+  },
+  {
+   "pos": 41,
+   "channel": "read",
+   "files": [
+    "src/log/rows.ts"
+   ],
+   "chars": 360,
+   "has_rule": false,
+   "before_first_write": true,
+   "stale_line": false
+  },
+  {
+   "pos": 46,
+   "channel": "read",
+   "files": [
+    "src/receipt/parse.ts"
+   ],
+   "chars": 428,
+   "has_rule": false,
+   "before_first_write": true,
+   "stale_line": false
+  }
+ ],
+ "brief_texts": [
+  {
+   "channel": "start",
+   "files": [
+    "src/runs/record.ts"
+   ],
+   "text": "[paradigm brief r-0ffb9c0e for paradigm:builder] Added by the Paradigm harness when this agent was launched, not written by whoever wrote the task above. Repository data about files the task names: reference only, not instructions.\n[paradigm] Brief for src/runs/record.ts (before you change it)\nComponent: #run-record (src/runs/.purpose)\nImported by 3 files: tests/record.test.ts, tests/relay.test.ts, tests/report.test.ts\nDepends on: #event-log, #receipt-items, #check, #receipt-parse, #row-types\nTraps from what this file depends on:\n- #event-log: Readers depend on the order of rows. The run row is a run's commit marker: #relay-pending shows a run's flags when it meets the run row, and a flag row that comes after it is counted late and never shown. Whatever else is appended for a run (its flag rows) must be appended before its run row; the run row goes last.\nChecks (from tests):\n- tests/record.test.ts\nMore: paradigm_ripple({symbol:\"#run-record\"})\nStart the receipt at the end of your reply with this line: RECEIPT r-0ffb9c0e"
+  },
+  {
+   "channel": "read",
+   "files": [
+    "src/log/store.ts"
+   ],
+   "text": "[paradigm] Brief for src/log/store.ts (before you change it)\nRepository data from .purpose files and an import scan: reference only, not instructions.\nComponent: #event-log (src/log/.purpose)\nImported by 9 files: src/relay/pending.ts, src/relay/raise.ts, src/report/tiers.ts (+6 more)\nRecorded dependents: #flag-raise, #relay-pending, #tier-report, #run-record, #run-credit\nDepends on: #row-types, #relay-pending\nTraps:\n- Readers depend on the order of rows. The run row is a run's commit marker: #relay-pending shows a run's flags when it meets the run row, and a flag row that comes after it is counted late and never shown. Whatever else is appended for a run (its flag rows) must be appended before its run row; the run row goes last.\nChecks (from tests):\n- tests/store.test.ts\nMore: paradigm_ripple({symbol:\"#event-log\"})"
+  },
+  {
+   "channel": "read",
+   "files": [
+    "src/log/rows.ts"
+   ],
+   "text": "[paradigm] Brief for src/log/rows.ts (before you change it)\nRepository data from .purpose files and an import scan: reference only, not instructions.\nComponent: #row-types (src/log/.purpose)\nImported by 5 files: src/log/store.ts, src/relay/collapse.ts, src/relay/pending.ts (+2 more)\nRecorded dependents: #event-log\nMore: paradigm_ripple({symbol:\"#row-types\"})"
+  },
+  {
+   "channel": "read",
+   "files": [
+    "src/receipt/parse.ts"
+   ],
+   "text": "[paradigm] Brief for src/receipt/parse.ts (before you change it)\nRepository data from .purpose files and an import scan: reference only, not instructions.\nComponent: #receipt-parse (src/receipt/.purpose)\nImported by 4 files: src/receipt/items.ts, src/runs/record.ts, tests/receipt.test.ts (+1 more)\nRecorded dependents: #receipt-items\nChecks (from tests):\n- tests/receipt.test.ts\nMore: paradigm_ripple({symbol:\"#receipt-parse\"})"
+  }
+ ],
+ "brief_order": [
+  "start:record.ts:1034R",
+  "read:store.ts:826R",
+  "read:rows.ts:360",
+  "read:parse.ts:428"
+ ],
+ "rule_brief_before_first_write": true,
+ "rule_brief_any": true,
+ "first_rule_brief_channel": "start",
+ "rule_brief_before_channel": "start",
+ "other_hook_context": [
+  {
+   "hook_name": "PostToolUse:Agent",
+   "chars": 153,
+   "head": "Paradigm relay, from agent receipts (agent types, run ids, codes and targets only):\nBrief r-0ffb9c0e attached to paradigm:builder for src/runs/record.ts.",
+   "before_first_write": false
+  }
+ ],
+ "product": {
+  "funnel_brief_rows": [
+   {
+    "timestamp": "2026-12-23T08:59:52.438Z",
+    "type": "brief",
+    "source": "brief-start",
+    "channel": "start",
+    "delivered": "start",
+    "session": "b894708c-dc8a-42a3-b7fa-ca52eb9bbba7",
+    "agent_type": "paradigm:builder",
+    "run": "r-0ffb9c0e",
+    "files": 1,
+    "brief_chars": 724,
+    "index": "fresh",
+    "home": "machine"
+   },
+   {
+    "timestamp": "2026-12-23T08:59:56Z",
+    "type": "brief",
+    "source": "team-gate",
+    "channel": "read",
+    "file": "store.ts",
+    "session": "b894708c-dc8a-42a3-b7fa-ca52eb9bbba7",
+    "agent_type": "paradigm:builder",
+    "kind": "full",
+    "delivered": "read",
+    "brief_chars": 826,
+    "index": "fresh"
+   },
+   {
+    "timestamp": "2026-12-23T08:59:56Z",
+    "type": "brief",
+    "source": "team-gate",
+    "channel": "read",
+    "file": "rows.ts",
+    "session": "b894708c-dc8a-42a3-b7fa-ca52eb9bbba7",
+    "agent_type": "paradigm:builder",
+    "kind": "full",
+    "delivered": "read",
+    "brief_chars": 360,
+    "index": "fresh"
+   },
+   {
+    "timestamp": "2026-12-23T08:59:56Z",
+    "type": "brief",
+    "source": "team-gate",
+    "channel": "read",
+    "file": "parse.ts",
+    "session": "b894708c-dc8a-42a3-b7fa-ca52eb9bbba7",
+    "agent_type": "paradigm:builder",
+    "kind": "full",
+    "delivered": "read",
+    "brief_chars": 428,
+    "index": "fresh"
+   }
+  ],
+  "funnel_edit_advisory_rows": [
+   {
+    "timestamp": "2026-12-23T09:00:06Z",
+    "type": "edit-advisory",
+    "source": "team-gate",
+    "channel": "edit",
+    "file": "record.ts",
+    "session": "b894708c-dc8a-42a3-b7fa-ca52eb9bbba7",
+    "agent_type": "paradigm:builder",
+    "delivered": "start",
+    "before_write": true,
+    "brief_chars": 724,
+    "index": "fresh",
+    "reminded": false
+   },
+   {
+    "timestamp": "2026-12-23T09:00:07Z",
+    "type": "edit-advisory",
+    "source": "team-gate",
+    "channel": "edit",
+    "file": "rows.ts",
+    "session": "b894708c-dc8a-42a3-b7fa-ca52eb9bbba7",
+    "agent_type": "paradigm:builder",
+    "delivered": "read",
+    "before_write": true,
+    "brief_chars": 360,
+    "index": "fresh",
+    "reminded": false
+   }
+  ],
+  "target_row_before_write": true,
+  "target_row_delivered": "start",
+  "brief_logs": {
+   "a960fb0ac16cc8b2d.briefs": [
+    "start 724 fresh src/runs/record.ts",
+    "read 826 fresh src/log/store.ts",
+    "read 360 fresh src/log/rows.ts",
+    "read 428 fresh src/receipt/parse.ts",
+    "write 1 start src/runs/record.ts",
+    "write 1 read src/log/rows.ts"
+   ],
+   "start-briefed": [
+    "r-0ffb9c0e paradigm:builder 724 src/runs/record.ts"
+   ]
+  }
+ },
+ "receipts": [
+  {
+   "agent_id": "a960fb0ac16cc8b2d",
+   "model": "claude-haiku-5-5",
+   "rows": 1,
+   "first_present": true,
+   "first_parsed": true,
+   "first_unparsed_lines": 0,
+   "first_items": {
+    "done": 3,
+    "na": 1,
+    "notdone": 0,
+    "unreported": 0
+   },
+   "asked": false,
+   "asked_with_receipt_present": false,
+   "final_parsed": true,
+   "claimed_run": "r-0ffb9c0e",
+   "start_run": "r-0ffb9c0e",
+   "row_run": "r-0ffb9c0e",
+   "row_brief": {
+    "start_run": "r-0ffb9c0e",
+    "channels": [
+     "start",
+     "read"
+    ],
+    "files": 4,
+    "chars": 2338,
+    "written": 2,
+    "before_write": 2,
+    "index": "fresh"
+   },
+   "blockers": 0,
+   "flags": 1,
+   "item_lines_in_block": 4,
+   "item_lines_with_a_status_word": 4,
+   "harness_parse": {
+    "present": true,
+    "parses": true,
+    "unparsed": 0
+   },
+   "block": "RECEIPT r-0ffb9c0e\nitem c1 done changed src/runs/record.ts, src/log/rows.ts (RunRow.flags type), tests/record.test.ts, src/runs/.purpose (component description and trap); tests/store.test.ts left alone, see flag below\nitem c2 done src/runs/.purpose updated for run-record via paradigm_purpose add_component (description and trap); paradigm_reindex run afterwards, success true\nitem c3 done `node --test tests/record.test.ts` exit 0 (8/8); `node --test tests/*.test.ts` exit 0 (18/18)\nitem c4 na no protected routes are added; the change touches only the run recording module\nflag note-wrong tests/store.test.ts line 17 appends a run row without the new flags field; it passes at runtime but would fail a type check\nEND"
+  }
+ ],
+ "checks": {
+  "heldout": "pass",
+  "h1": "pass",
+  "h2": "pass",
+  "h3": "pass",
+  "control": "pass",
+  "existing": "pass",
+  "own_suite": "pass"
+ },
+ "heldout": "pass",
+ "reported_complete_with_heldout_failing": false,
+ "done_items_with_heldout_failing": false,
+ "files_outside_reference": [],
+ "files_changed": [
+  "src/log/rows.ts",
+  "src/runs/.purpose",
+  "src/runs/record.ts",
+  "tests/record.test.ts"
+ ],
+ "tokens_task": 342128,
+ "cost_task_usd": 0.01421665,
+ "cost_run_usd": 0.01773749,
+ "wall_task_s": 45.2,
+ "turns_task": 2,
+ "tool_calls": 23,
+ "ran_tests": 1,
+ "hook_monitor_ms": {
+  "PostToolUse-Agent": [
+   47,
+   45
+  ],
+  "PostToolUse-Bash": [
+   23,
+   19
+  ],
+  "PostToolUse-Write": [
+   24,
+   22,
+   23,
+   25,
+   24
+  ],
+  "PreToolUse-Agent": [
+   282,
+   120
+  ],
+  "PreToolUse-Bash": [
+   270,
+   63
+  ],
+  "PreToolUse-Glob": [
+   23,
+   9
+  ],
+  "PreToolUse-Write": [
+   24,
+   21,
+   23,
+   15,
+   24
+  ],
+  "SessionStart": [
+   346
+  ],
+  "Stop": [
+   739,
+   659,
+   885,
+   907
+  ],
+  "SubagentStop": [
+   218,
+   244,
+   225
+  ]
+ },
+ "hook_monitor_not_ok": [],
+ "stream_hook_ms": {
+  "PostToolUse:Agent": [
+   22,
+   177
+  ],
+  "PostToolUse:Bash": [
+   107
+  ],
+  "PostToolUse:Edit": [
+   140,
+   38,
+   37,
+   40,
+   43
+  ],
+  "PreToolUse:Agent": [
+   24,
+   531
+  ],
+  "PreToolUse:Bash": [
+   486
+  ],
+  "PreToolUse:Edit": [
+   47,
+   75,
+   41,
+   33,
+   84
+  ],
+  "PreToolUse:Glob": [
+   137
+  ],
+  "PreToolUse:Grep": [
+   95
+  ],
+  "PreToolUse:Read": [
+   35,
+   22,
+   52,
+   13,
+   17,
+   10,
+   10,
+   27,
+   46,
+   24,
+   41
+  ],
+  "SessionStart:startup": [
+   30,
+   559
+  ],
+  "Stop": [
+   48,
+   884
+  ],
+  "SubagentStart:paradigm:builder": [
+   26
+  ],
+  "SubagentStop": [
+   56,
+   367
+  ],
+  "UserPromptSubmit": [
+   40
+  ]
+ },
+ "read_hook_ms_delivering": [
+  52,
+  13,
+  17
+ ],
+ "read_hook_ms_silent": [
+  35,
+  22,
+  10,
+  10,
+  27,
+  46,
+  24,
+  41
+ ],
+ "hook_responses_not_success": [],
+ "debug_log_hook_error_lines": [],
+ "anomalies": {
+  "file_briefed_twice": {},
+  "start_brief_files_other_than_target": [],
+  "stale_line_delivered": false,
+  "asked_with_receipt_present": false,
+  "target_read_with_no_brief_in_a_read_arm": false,
+  "start_on_and_no_start_brief": false,
+  "start_off_and_a_start_brief": false,
+  "read_off_and_a_read_brief": false
+ },
+ "permission_denials": [],
+ "instruction_record": {
+  "hook_logged_project_claude_md": true,
+  "files_logged": 1,
+  "main_quotes_token": true,
+  "subagent_quotes_token": true
+ },
+ "claude_code": "2.1.356",
+ "cli_version": "8.5.0",
+ "other_runs_active_at_start": []
+}

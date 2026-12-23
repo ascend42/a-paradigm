@@ -20,6 +20,7 @@
  *           └── {id}-{slug}.yaml
  */
 
+import { findProjectRoot, isProjectRoot, isUserHomeDir } from './project-root.js';
 import * as fs from 'fs';
 import * as path from 'path';
 import * as os from 'os';
@@ -31,6 +32,7 @@ import type {
   WisdomDecision,
   WisdomPreferences,
 } from '../types/wisdom.js';
+import { safeMkdirAt, writeStateFile } from './safe-write.js';
 
 // ─── Global directory ────────────────────────────────────────────────
 
@@ -40,7 +42,7 @@ import type {
 export function getGlobalDir(): string {
   const dir = path.join(os.homedir(), '.paradigm');
   if (!fs.existsSync(dir)) {
-    fs.mkdirSync(dir, { recursive: true });
+    safeMkdirAt(dir);
   }
   return dir;
 }
@@ -62,13 +64,13 @@ export function getGlobalDir(): string {
  *   3. walk UP from the hint (or cwd) to the nearest ancestor containing `.paradigm/`;
  *   4. the first explicit candidate even without `.paradigm/` (a named project that
  *      is simply not initialised yet beats a random cwd);
- *   5. cwd — the last-resort fallback (previous behaviour).
+ *   5. cwd: the last-resort fallback.
+ *
+ * "Contains `.paradigm/`" always means isProjectRoot (./project-root.ts): the
+ * user's home is never a project, although `~/.paradigm` exists. A result from
+ * step 4 or 5 is not a project; project-scoped writes are skipped for it.
  */
 export function resolveProjectRoot(hint?: string): string {
-  const hasParadigm = (dir: string): boolean => {
-    try { return fs.existsSync(path.join(dir, '.paradigm')); } catch { return false; }
-  };
-
   // A client that does not interpolate its config (e.g. a Cursor build that leaves
   // PARADIGM_PROJECT_DIR=${workspaceFolder} literal) hands us `${...}`: never a path.
   const usable = (v: string | undefined): v is string => !!v && !!v.trim() && !/\$\{[^}]*\}/.test(v);
@@ -78,26 +80,25 @@ export function resolveProjectRoot(hint?: string): string {
     if (usable(env)) explicit.push(path.resolve(env.trim()));
   }
 
-  // (1)+(2): an explicit candidate that is actually a Paradigm project.
+  // (1)+(2): an explicit candidate that is actually a Paradigm project
+  // (isProjectRoot: holds `.paradigm/` and is not the user's home).
   for (const c of explicit) {
-    if (hasParadigm(c)) return c;
+    if (isProjectRoot(c)) return c;
   }
 
-  // (3): walk up from the hint (or cwd) looking for `.paradigm/`.
+  // (3): walk up from the hint (or cwd) to the nearest project root. The home
+  // folder is passed over: `~/.paradigm` is the machine home, not a project.
   const start = path.resolve(usable(hint) && hint !== '.' ? hint : process.cwd());
-  let dir = start;
-  // eslint-disable-next-line no-constant-condition
-  while (true) {
-    if (hasParadigm(dir)) return dir;
-    const parent = path.dirname(dir);
-    if (parent === dir) break; // reached filesystem root
-    dir = parent;
-  }
+  const found = findProjectRoot(start);
+  if (found) return found;
 
-  // (4): a named-but-uninitialised project beats a random cwd.
-  if (explicit.length) return explicit[0];
+  // (4): a named-but-uninitialised project beats a random cwd (never the home).
+  const named = explicit.find((c) => !isUserHomeDir(c));
+  if (named) return named;
 
-  // (5): last resort — previous behaviour.
+  // (5): last resort: the cwd. It is NOT a project (the caller checks with
+  // isProjectRoot before any project-scoped write; the server refuses to
+  // start when it is the home).
   return process.cwd();
 }
 
@@ -118,11 +119,11 @@ export function getSessionDir(rootDir: string): string {
   const hash = getProjectHash(rootDir);
   const dir = path.join(getGlobalDir(), 'sessions', hash);
   if (!fs.existsSync(dir)) {
-    fs.mkdirSync(dir, { recursive: true });
+    safeMkdirAt(dir, { root: rootDir });
   }
   const handoffsDir = path.join(dir, 'pending-handoffs');
   if (!fs.existsSync(handoffsDir)) {
-    fs.mkdirSync(handoffsDir, { recursive: true });
+    safeMkdirAt(handoffsDir, { root: rootDir });
   }
   return dir;
 }
@@ -139,7 +140,7 @@ export function writeProjectMeta(rootDir: string): void {
     path: path.resolve(rootDir),
     lastSeen: new Date().toISOString(),
   };
-  fs.writeFileSync(metaPath, JSON.stringify(meta, null, 2));
+  writeStateFile(metaPath, JSON.stringify(meta, null, 2), { root: rootDir });
 }
 
 // ─── Handoffs ────────────────────────────────────────────────────────
@@ -164,7 +165,7 @@ export interface PendingHandoff {
 export function writePendingHandoff(rootDir: string, handoff: PendingHandoff): void {
   const sessionDir = getSessionDir(rootDir);
   const filePath = path.join(sessionDir, 'pending-handoffs', `${handoff.id}.json`);
-  fs.writeFileSync(filePath, JSON.stringify(handoff, null, 2));
+  writeStateFile(filePath, JSON.stringify(handoff, null, 2), { root: rootDir });
 }
 
 /**
@@ -215,7 +216,7 @@ export function markHandoffDelivered(rootDir: string, handoffId: string): void {
     const content = fs.readFileSync(filePath, 'utf8');
     const handoff = JSON.parse(content) as PendingHandoff;
     handoff.status = 'delivered';
-    fs.writeFileSync(filePath, JSON.stringify(handoff, null, 2));
+    writeStateFile(filePath, JSON.stringify(handoff, null, 2), { root: rootDir });
   } catch {
     // Silently fail — not critical
   }
@@ -229,7 +230,7 @@ export function markHandoffDelivered(rootDir: string, handoffId: string): void {
 export function getGlobalWisdomDir(): string {
   const dir = path.join(getGlobalDir(), 'wisdom');
   if (!fs.existsSync(dir)) {
-    fs.mkdirSync(dir, { recursive: true });
+    safeMkdirAt(dir);
   }
   return dir;
 }
@@ -329,7 +330,7 @@ export function recordGlobalAntipattern(antipattern: Omit<WisdomAntipattern, 'ad
     added: new Date().toISOString(),
   });
 
-  fs.writeFileSync(filePath, yaml.dump(data, { lineWidth: -1 }));
+  writeStateFile(filePath, yaml.dump(data, { lineWidth: -1 }));
 }
 
 /**
@@ -338,7 +339,7 @@ export function recordGlobalAntipattern(antipattern: Omit<WisdomAntipattern, 'ad
 export function recordGlobalDecision(decision: WisdomDecision): void {
   const decisionsDir = path.join(getGlobalWisdomDir(), 'decisions');
   if (!fs.existsSync(decisionsDir)) {
-    fs.mkdirSync(decisionsDir, { recursive: true });
+    safeMkdirAt(decisionsDir);
   }
 
   const slug = decision.title
@@ -348,5 +349,5 @@ export function recordGlobalDecision(decision: WisdomDecision): void {
   const fileName = `${decision.id}-${slug}.yaml`;
   const filePath = path.join(decisionsDir, fileName);
 
-  fs.writeFileSync(filePath, yaml.dump(decision, { lineWidth: -1 }));
+  writeStateFile(filePath, yaml.dump(decision, { lineWidth: -1 }));
 }

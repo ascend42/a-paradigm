@@ -10,6 +10,7 @@ describe('doctor --explain', () => {
     expect(explainFindings([])).toHaveLength(1);
   });
 
+  // @covers #doctor-explain:explain-shows-every-detail-line
   it('explains every failing, missing, warning and advisory check, most severe first', () => {
     const findings: ExplainableFinding[] = [
       OK,
@@ -29,6 +30,7 @@ describe('doctor --explain', () => {
     expect(text).not.toContain('.purpose\n');
   });
 
+  // @covers #doctor-explain:explain-shows-every-detail-line
   it('prints what the check looks at, every detail line and the fix', () => {
     const details = Array.from({ length: 12 }, (_, i) => `GET /api/route-${i}`);
     const lines = explainFindings([

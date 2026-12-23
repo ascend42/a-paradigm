@@ -1,3 +1,4 @@
+// @keeps pins what the Stop hook is handed: with no config, or an unknown level, every check is off and the threshold is 3; a threshold of 0 is kept
 /**
  * resolveForHooks: what `paradigm enforcement resolve --json` prints for the
  * Stop hook. Every check severity plus orchestrationThreshold (default 3).
@@ -31,6 +32,9 @@ describe('resolveForHooks', () => {
     expect(orchestrationThreshold).toBe(7);
     expect(checks).toEqual(resolveAllChecks(config));
     expect(Object.keys(checks).sort()).toEqual([...CHECK_IDS].sort());
+    // The rule, stated apart from the code under test (9.0 prune batch: the line above compares the
+    // function with a function it calls): at `strict` no check is off.
+    expect(Object.values(checks).filter((v) => v !== 'block' && v !== 'warn')).toEqual([]);
   });
 
   it('defaults to threshold 3 and the none preset with no config file', () => {
@@ -38,6 +42,9 @@ describe('resolveForHooks', () => {
     expect(out.orchestrationThreshold).toBe(3);
     const { orchestrationThreshold: _t, ...checks } = out;
     expect(checks).toEqual(getPreset('none'));
+    // `none` means every check is off, whatever getPreset returns.
+    expect(Object.keys(checks).length).toBe(CHECK_IDS.length);
+    expect(Object.values(checks).filter((v) => v !== 'off')).toEqual([]);
   });
 
   it('a non-numeric threshold falls back to 3', () => {
@@ -63,5 +70,8 @@ describe('resolveForHooks', () => {
     const out = resolveForHooks(load('version: "1.0"\nproject: t\nenforcement:\n  level: paranoid\n'));
     const { orchestrationThreshold: _t, ...checks } = out;
     expect(checks).toEqual(getPreset('none'));
+    // `none` means every check is off, whatever getPreset returns.
+    expect(Object.keys(checks).length).toBe(CHECK_IDS.length);
+    expect(Object.values(checks).filter((v) => v !== 'off')).toEqual([]);
   });
 });

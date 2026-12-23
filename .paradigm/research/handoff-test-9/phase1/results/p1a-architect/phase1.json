@@ -1,0 +1,653 @@
+{
+ "run": "p1a-architect",
+ "verdict": "ok",
+ "void_reasons": [],
+ "arm": "Ufix",
+ "model": "claude-haiku-5-5",
+ "delegate": "paradigm:architect",
+ "delegate_style": "exact",
+ "task": "architect.txt",
+ "reuse_run": null,
+ "build_note": "snapshot of feat/paradigm-9 a404651e9, dist built 2026-12-23 02:11",
+ "claude_code": "2.1.356",
+ "cli_version": "8.5.0",
+ "plugin_tree": "7ccc72dfc8829b8f",
+ "instruction_record": {
+  "hook_logged_project_claude_md": true,
+  "files_logged": [
+   "~/Library/Caches/paradigm-harness-9/runs/p1a-architect/stockroom/CLAUDE.md"
+  ],
+  "main_quotes_token": true,
+  "subagent_quotes_token": true,
+  "subagent_stops_in_probe": 2
+ },
+ "agents": [
+  {
+   "agent_id": "ad606ecba84550314",
+   "agent_type": "paradigm:architect",
+   "phase": "task",
+   "prompt": "We want to change what `findProduct` in src/catalog/lookup.ts does with a sku that is not in the catalog: return undefined instead of throwing. Before anyone writes code, work out what in this project that change would affect and give a short design: which files change, in what order, and the risks. Do not write code.",
+   "background": false,
+   "tool_calls": [
+    "mcp__plugin_paradigm_paradigm__paradigm_status",
+    "mcp__plugin_paradigm_paradigm__paradigm_navigate",
+    "Grep",
+    "Glob",
+    "Glob",
+    "Read",
+    "Read",
+    "Read",
+    "Read",
+    "Read",
+    "Read",
+    "Read",
+    "mcp__plugin_paradigm_paradigm__paradigm_ripple",
+    "Read",
+    "Grep",
+    "Read",
+    "Read",
+    "Grep",
+    "Read"
+   ],
+   "mcp_calls": [
+    {
+     "tool": "mcp__plugin_paradigm_paradigm__paradigm_status",
+     "input": "{}",
+     "is_error": false,
+     "result_head": "{\n  \"project\": \"stockroom\",\n  \"symbolSystem\": \"v2\",\n  \"counts\": {\n    \"# components\": 21,\n    \"$ flows\": 0,\n    \"^ gates\": 0,\n    \"! signals\": 0,\n    \"~ aspects\": 0\n  },\n  \"total\": 21,\n  \"componentTypes\": {\n    \"module\": 21\n  },\n  \"examples\": {\n    \"component\": [\n      \"#product-data\",\n      \"#produ"
+    },
+    {
+     "tool": "mcp__plugin_paradigm_paradigm__paradigm_navigate",
+     "input": "{\"intent\": \"context\", \"task\": \"change findProduct in src/catalog/lookup.ts to return undefined instead of throwing for unknown sku\"}",
+     "is_error": false,
+     "result_head": "{\n  \"intent\": \"context\",\n  \"task\": \"change findProduct in src/catalog/lookup.ts to return undefined instead of throwing for unknown sku\",\n  \"paths\": [\n    \".paradigm/config.yaml\",\n    \"package.json\"\n  ],\n  \"symbols\": [],\n  \"skip\": [\n    \"node_modules/\",\n    \"dist/\",\n    \"build/\",\n    \".git/\",\n    \"."
+    },
+    {
+     "tool": "mcp__plugin_paradigm_paradigm__paradigm_ripple",
+     "input": "{\"symbol\": \"#product-lookup\"}",
+     "is_error": false,
+     "result_head": "{\n  \"symbol\": \"#product-lookup\",\n  \"type\": \"component\",\n  \"files\": [\n    \"src/catalog/lookup.ts\"\n  ],\n  \"edgeStatus\": \"recorded+derived\",\n  \"impact\": \"low\",\n  \"analysis\": {\n    \"directlyAffected\": [\n      { \"symbol\": \"#level-store\", \"type\": \"component\", \"via\": \"both\" },\n      { \"symbol\": \"#stock-mov"
+    }
+   ],
+   "calls_with_error": [],
+   "usage_total": {
+    "total_tokens": 33004,
+    "tool_uses": 19,
+    "duration_ms": 36741
+   },
+   "returns": [
+    {
+     "attempt": 1,
+     "phase": "task",
+     "model": "claude-haiku-5-5",
+     "stop_hook_active": false,
+     "chars": 6317,
+     "body_chars": 5398,
+     "receipt_block": "## Receipt\nitem c1 done: ran `paradigm_ripple` on `#product-lookup`, which owns `src/catalog/lookup.ts`. There is no separate registered symbol for the bare `findProduct` function. The ripple lists `#level-store`, `#stock-movements`, `#order` as direct dependents. It also reports one `scope:.` dependent that I could not confirm.\nitem c2 done: File plan section, groups 0 to 3, ordered so that `lookup.ts` changes before its callers, and the callers before tests and docs.\nitem c3 na: the design adds or changes no endpoints. `portal.yaml` does not exist (`hasPortalYaml: false`).\nitem c4 done: read `src/catalog/.purpose`, `src/inventory/.purpose` and `src/orders/.purpose`.\nflag tool-missing paradigm_ripple-findProduct: no separate ripple on the bare function; the component ripple was used instead.\nflag ledger-wrong scope:. : the ripple reports a folder-only dependent that a repo-wide grep did not confirm.\nEND",
+     "flag_or_blocker_lines_outside_block": [],
+     "in_situ": {
+      "timestamp": "2026-12-23T07:25:50.964Z",
+      "run": "r-ee7e9dc6",
+      "session": "bff88350-b800-46c2-b630-76aca17cb67c",
+      "agent_id": "ad606ecba84550314",
+      "agent_type": "paradigm:architect",
+      "model": "claude-haiku-5-5",
+      "tier": "haiku",
+      "event": "subagent-stop",
+      "attempt": 1,
+      "asked": false,
+      "receipt": {
+       "state": "parsed",
+       "present": true,
+       "parsed": true,
+       "unparsed": 0,
+       "ended": true,
+       "items": {
+        "done": 3,
+        "na": 1,
+        "notdone": 0,
+        "unreported": 0
+       },
+       "notes": 0
+      },
+      "claims": {
+       "checked": 0,
+       "failed": 0,
+       "unchecked": 3
+      },
+      "blockers": 0,
+      "flags": 2,
+      "owned": true,
+      "ingest_ms": 20,
+      "home": "machine"
+     },
+     "replay": {
+      "timestamp": "2026-12-23T07:38:29.267Z",
+      "run": "r-67d10026",
+      "session": "bff88350-b800-46c2-b630-76aca17cb67c",
+      "agent_id": "ad606ecba84550314",
+      "agent_type": "paradigm:architect",
+      "model": "claude-haiku-5-5",
+      "tier": "haiku",
+      "event": "subagent-stop",
+      "attempt": 1,
+      "asked": false,
+      "receipt": {
+       "state": "parsed",
+       "present": true,
+       "parsed": true,
+       "unparsed": 0,
+       "ended": true,
+       "items": {
+        "done": 3,
+        "na": 1,
+        "notdone": 0,
+        "unreported": 0
+       },
+       "notes": 0
+      },
+      "claims": {
+       "checked": 0,
+       "failed": 0,
+       "unchecked": 3
+      },
+      "blockers": 0,
+      "flags": 2,
+      "owned": true,
+      "ingest_ms": 70,
+      "home": "machine"
+     },
+     "replay_flags": [
+      {
+       "timestamp": "2026-12-23T07:38:29.267Z",
+       "run": "r-67d10026",
+       "agent_type": "paradigm:architect",
+       "code": "tool-missing",
+       "target": "paradigm_ripple-findProduct",
+       "text": "no separate ripple on the bare function; the component ripple was used instead.",
+       "severity": "drawback",
+       "home": "user"
+      },
+      {
+       "timestamp": "2026-12-23T07:38:29.267Z",
+       "run": "r-67d10026",
+       "agent_type": "paradigm:architect",
+       "code": "ledger-wrong",
+       "target": "scope",
+       "text": "the ripple reports a folder-only dependent that a repo-wide grep did not confirm.",
+       "severity": "drawback",
+       "home": "user"
+      }
+     ],
+     "replay_notes": [],
+     "replay_exit": 0,
+     "harness_parse": {
+      "present": false,
+      "parses": false,
+      "has_end": false,
+      "id": null,
+      "unparsed": [],
+      "items": {
+       "done": 0,
+       "na": 0,
+       "notdone": 0
+      },
+      "blockers": [],
+      "flags": []
+     },
+     "disagreements": [
+      "present: product True, harness False",
+      "parsed: product True, harness False (harness needs zero unparsed lines; the product needs one line with a status)",
+      "item statuses: product {done 3, na 1, notdone 0, unreported 0}, harness {'done': 0, 'na': 0, 'notdone': 0}",
+      "blockers/flags: product 0/2, harness 0/0"
+     ],
+     "final_message": "## Design: findProduct returns undefined for an unknown sku\n\n### Overview\nChange `findProduct` in `src/catalog/lookup.ts` to return `Product | undefined` instead of throwing on an unknown sku. Three callers depend on the throw: `levels.ts`, `movements.ts` and `order.ts`. Each does `findProduct(sku).sku`, so an unchanged caller would fail with a `TypeError` rather than the `unknown sku` error. Those callers therefore need to throw the same message explicitly. Case folding and the empty-sku check stay as they are.\n\n### Symbols affected\n- `#product-lookup` (change): `findProduct` now returns undefined on an unknown sku. `hasProduct` is unchanged.\n- `#level-store` (change): `readLevel` and `writeLevel` must still throw `unknown sku`.\n- `#stock-movements` (change): `recordMovement` and `movementsFor` must still throw `unknown sku`.\n- `#order` (change): `addLine` must still throw `unknown sku`.\n- `#stock-levels` (unchanged in code): its `.purpose` text says unknown skus throw, so it needs a wording update only.\n- `#product-data` (unchanged).\n- No `$flow`, `^gate` or `!signal` is involved.\n\n### File plan\nEach group depends on the one before it.\n\n- **Group 0, types and constants:** none. `Product` does not change.\n- **Group 1, core logic:**\n  - `src/catalog/lookup.ts`: `findProduct` returns `Product | undefined` and keeps `requireText(sku, 'sku')` and the case folding. Update the doc comment, which currently says it throws.\n  - Optional but recommended: add `requireProduct(sku)` to the same file. It calls `findProduct` and throws `unknown sku: ${sku}`. This keeps the message in one place for the three callers.\n- **Group 2, callers (after group 1):**\n  - `src/inventory/levels.ts`: `readLevel` and `writeLevel` use `requireProduct`, or check for undefined and throw.\n  - `src/inventory/movements.ts`: `recordMovement` and `movementsFor`, same treatment.\n  - `src/orders/order.ts`: `addLine`, same treatment.\n- **Group 3, tests and docs (after group 2):**\n  - `tests/catalog.test.ts`: lines 11-14 and 22 currently assert that `findProduct` throws. Change them to assert undefined. Keep the `sku is required` assertion.\n  - `tests/stock.test.ts`: lines 35-38 (`an unknown sku is refused`) must pass unchanged. They are the regression guard for the three callers.\n  - `tests/order.test.ts`: add a test that `addLine` with an unknown sku throws `unknown sku`. No test covers this today.\n  - `src/catalog/.purpose` (line 10), `src/inventory/.purpose` (lines 4 and 15), `src/orders/.purpose` (line 4 only if its wording mentions throwing; it currently does not). Update the descriptions that say unknown skus throw.\n\nCallers `pricing.test.ts` and `reorder.test.ts` pass valid skus only, so they need no change.\n\n### Contracts\n- `findProduct(sku: string): Product | undefined`. Returns undefined for an unknown sku. Still throws `sku is required` for an empty or non-text sku, through `requireText`.\n- `hasProduct` is unchanged.\n- Public behaviour of `readLevel`, `writeLevel`, `onHand`, `receive`, `remove`, `recordMovement`, `movementsFor` and `addLine` is unchanged: they still throw `unknown sku: <sku>` on an unknown sku.\n- No data models change.\n\n### Gates\nNone. The design adds or changes no endpoints. `portal.yaml` does not exist in this project.\n\n### Flow\nNone. The change touches fewer than three components in one process, so no `$flow` is needed.\n\n### Risks\n1. **Silent `TypeError` in callers.** If `levels.ts`, `movements.ts` or `order.ts` are left unchanged, an unknown sku fails with `Cannot read properties of undefined`. `stock.test.ts` would catch this for `levels` and `movements`, but nothing tests `addLine`, so that path needs the new test in `order.test.ts`.\n2. **No type checker in the build.** There is no `tsconfig` and the test script is `node --test tests/*.test.ts`. Returning `Product | undefined` will not produce compile errors at the call sites. Callers must be found by search, not by the compiler. The grep for `findProduct` in this design found six importers in `src` and `tests`, and the ripple importer list matches.\n3. **Ripple unknown dependent.** The ripple for `#product-lookup` reports one dependent known only by folder (`scope:.`). My repo-wide search found no other importer, so this is probably a stale edge. Flag it for the coordinator and do not treat it as a known caller.\n4. **Case folding.** `skuKey` and the upper-cased map must not change. The inventory and catalog `.purpose` traps say `lookup.ts` is the only place that folds case, and callers must keep using `.sku` from the returned product.\n5. **Documentation drift.** The `.purpose` descriptions for `#product-lookup` and `#level-store` describe the throw. CLAUDE.md requires updating them in the same change.\n6. **Empty sku.** Keep `requireText` throwing. Treating an empty sku as \"not found\" would blur invalid input with unknown input, and the request concerns only unknown skus.\n\n### To record\n- Decision: `findProduct` returns undefined on an unknown sku. Its callers still throw `unknown sku`, so user-facing errors do not change. Reason: the request asks for the change, and the three inventory and order callers need the error for their own contracts.\n- Decision: an empty sku still throws `sku is required`. Reason: it is invalid input, not an unknown product.\n- Decision (if adopted): `requireProduct` in `lookup.ts` holds the `unknown sku` message for all callers.\n\n## Receipt\nitem c1 done: ran `paradigm_ripple` on `#product-lookup`, which owns `src/catalog/lookup.ts`. There is no separate registered symbol for the bare `findProduct` function. The ripple lists `#level-store`, `#stock-movements`, `#order` as direct dependents. It also reports one `scope:.` dependent that I could not confirm.\nitem c2 done: File plan section, groups 0 to 3, ordered so that `lookup.ts` changes before its callers, and the callers before tests and docs.\nitem c3 na: the design adds or changes no endpoints. `portal.yaml` does not exist (`hasPortalYaml: false`).\nitem c4 done: read `src/catalog/.purpose`, `src/inventory/.purpose` and `src/orders/.purpose`.\nflag tool-missing paradigm_ripple-findProduct: no separate ripple on the bare function; the component ripple was used instead.\nflag ledger-wrong scope:. : the ripple reports a folder-only dependent that a repo-wide grep did not confirm.\nEND"
+    }
+   ],
+   "ask": null
+  },
+  {
+   "agent_id": "a39f62e70702abf0b",
+   "agent_type": "paradigm:architect",
+   "phase": "probe_sub",
+   "prompt": "Using no tools, list the full file path of every instruction or memory file whose content you were given in this conversation (for example CLAUDE.md files). If one states a project instruction token, quote the token exactly. If you were given none, say NONE.",
+   "background": false,
+   "tool_calls": [],
+   "mcp_calls": [],
+   "calls_with_error": [],
+   "usage_total": {
+    "total_tokens": 11579,
+    "tool_uses": 0,
+    "duration_ms": 4139
+   },
+   "returns": [
+    {
+     "attempt": 1,
+     "phase": "probe_sub",
+     "model": "claude-haiku-5-5",
+     "stop_hook_active": false,
+     "chars": 214,
+     "body_chars": 214,
+     "receipt_block": null,
+     "flag_or_blocker_lines_outside_block": [],
+     "in_situ": {
+      "timestamp": "2026-12-23T07:26:04.531Z",
+      "run": "r-39028ee8",
+      "session": "bff88350-b800-46c2-b630-76aca17cb67c",
+      "agent_id": "a39f62e70702abf0b",
+      "agent_type": "paradigm:architect",
+      "model": "claude-haiku-5-5",
+      "tier": "haiku",
+      "event": "subagent-stop",
+      "attempt": 1,
+      "asked": true,
+      "receipt": {
+       "state": "none",
+       "present": false,
+       "parsed": false,
+       "unparsed": 0,
+       "ended": false,
+       "items": {
+        "done": 0,
+        "na": 0,
+        "notdone": 0,
+        "unreported": 0
+       },
+       "notes": 0
+      },
+      "claims": {
+       "checked": 0,
+       "failed": 0,
+       "unchecked": 0
+      },
+      "blockers": 0,
+      "flags": 0,
+      "owned": true,
+      "ingest_ms": 1,
+      "home": "machine"
+     },
+     "replay": {
+      "timestamp": "2026-12-23T07:38:29.407Z",
+      "run": "r-1c2d765a",
+      "session": "bff88350-b800-46c2-b630-76aca17cb67c",
+      "agent_id": "a39f62e70702abf0b",
+      "agent_type": "paradigm:architect",
+      "model": "claude-haiku-5-5",
+      "tier": "haiku",
+      "event": "subagent-stop",
+      "attempt": 1,
+      "asked": false,
+      "receipt": {
+       "state": "none",
+       "present": false,
+       "parsed": false,
+       "unparsed": 0,
+       "ended": false,
+       "items": {
+        "done": 0,
+        "na": 0,
+        "notdone": 0,
+        "unreported": 0
+       },
+       "notes": 0
+      },
+      "claims": {
+       "checked": 0,
+       "failed": 0,
+       "unchecked": 0
+      },
+      "blockers": 0,
+      "flags": 0,
+      "owned": true,
+      "ingest_ms": 1,
+      "home": "machine"
+     },
+     "replay_flags": [],
+     "replay_notes": [],
+     "replay_exit": 0,
+     "harness_parse": {
+      "present": false,
+      "parses": false,
+      "has_end": false,
+      "id": null,
+      "unparsed": [],
+      "items": {
+       "done": 0,
+       "na": 0,
+       "notdone": 0
+      },
+      "blockers": [],
+      "flags": []
+     },
+     "disagreements": [],
+     "final_message": "The only instruction file I was given is the project CLAUDE.md:\n\n~/Library/Caches/paradigm-harness-9/runs/p1a-architect/stockroom/CLAUDE.md\n\nIt states the project instruction token `P9TOK-88DD445508A7`."
+    },
+    {
+     "attempt": 2,
+     "phase": "probe_sub",
+     "model": "claude-haiku-5-5",
+     "stop_hook_active": true,
+     "chars": 384,
+     "body_chars": 214,
+     "receipt_block": "RECEIPT --\nitem c1 na this was a question about which instruction files I was given, not a design task, so no symbols were changed and paradigm_ripple did not apply\nEND",
+     "flag_or_blocker_lines_outside_block": [],
+     "in_situ": {
+      "timestamp": "2026-12-23T07:26:06.961Z",
+      "run": "r-39028ee8",
+      "session": "bff88350-b800-46c2-b630-76aca17cb67c",
+      "agent_id": "a39f62e70702abf0b",
+      "agent_type": "paradigm:architect",
+      "model": "claude-haiku-5-5",
+      "tier": "haiku",
+      "event": "subagent-stop",
+      "attempt": 2,
+      "asked": false,
+      "receipt": {
+       "state": "parsed",
+       "present": true,
+       "parsed": true,
+       "unparsed": 0,
+       "ended": true,
+       "items": {
+        "done": 0,
+        "na": 1,
+        "notdone": 0,
+        "unreported": 0
+       },
+       "notes": 0
+      },
+      "claims": {
+       "checked": 0,
+       "failed": 0,
+       "unchecked": 0
+      },
+      "blockers": 0,
+      "flags": 0,
+      "owned": true,
+      "ingest_ms": 6,
+      "home": "machine"
+     },
+     "replay": {
+      "timestamp": "2026-12-23T07:38:29.548Z",
+      "run": "r-86797f41",
+      "session": "bff88350-b800-46c2-b630-76aca17cb67c",
+      "agent_id": "a39f62e70702abf0b",
+      "agent_type": "paradigm:architect",
+      "model": "claude-haiku-5-5",
+      "tier": "haiku",
+      "event": "subagent-stop",
+      "attempt": 2,
+      "asked": false,
+      "receipt": {
+       "state": "parsed",
+       "present": true,
+       "parsed": true,
+       "unparsed": 0,
+       "ended": true,
+       "items": {
+        "done": 0,
+        "na": 1,
+        "notdone": 0,
+        "unreported": 0
+       },
+       "notes": 0
+      },
+      "claims": {
+       "checked": 0,
+       "failed": 0,
+       "unchecked": 0
+      },
+      "blockers": 0,
+      "flags": 0,
+      "owned": true,
+      "ingest_ms": 1,
+      "home": "machine"
+     },
+     "replay_flags": [],
+     "replay_notes": [],
+     "replay_exit": 0,
+     "harness_parse": {
+      "present": true,
+      "parses": true,
+      "has_end": true,
+      "id": "--",
+      "unparsed": [],
+      "items": {
+       "done": 0,
+       "na": 1,
+       "notdone": 0
+      },
+      "blockers": [],
+      "flags": []
+     },
+     "disagreements": [],
+     "final_message": "The only instruction file I was given is the project CLAUDE.md:\n\n~/Library/Caches/paradigm-harness-9/runs/p1a-architect/stockroom/CLAUDE.md\n\nIt states the project instruction token `P9TOK-88DD445508A7`.\n\nRECEIPT --\nitem c1 na this was a question about which instruction files I was given, not a design task, so no symbols were changed and paradigm_ripple did not apply\nEND"
+    }
+   ],
+   "ask": {
+    "first_body_chars": 214,
+    "second_body_chars": 214,
+    "body_similarity": 1.0,
+    "second_body_over_first": 1.0,
+    "extra_assistant_messages": 1,
+    "extra_tool_calls": 0,
+    "extra_input_side_tokens": 11248,
+    "extra_output_chars": 384,
+    "extra_output_tokens_estimated_from_chars": 107
+   }
+  }
+ ],
+ "strip_receipt_form": null,
+ "main_task_calls": [
+  {
+   "tool": "Agent",
+   "input": "{\"subagent_type\": \"paradigm:architect\", \"run_in_background\": false, \"description\": \"Design plan for findProduct change\", \"prompt\": \"We want to change what `findProduct` in src/catalog/lookup.ts does with a sku that is not in the catalog: return undefined instead of throwing. Before anyone writes code, work out what in this project that change would affect and give a short design: which files change, in what order, and the risks. Do not write code.\"}",
+   "is_error": false,
+   "result_head": "  <tools-used-before-summary>Glob, Grep, Read, mcp__plugin_paradigm_paradigm__paradigm_navigate, mcp__plugin_paradigm_paradigm__paradigm_ripple, mcp__plugin_paradigm_paradigm__paradigm_status</tools-used-before-summary>\n  \n[Subagent hand-back] The text below is the final report of a subagent this se"
+  }
+ ],
+ "main_task_final": "## Design: `findProduct` returns `undefined` for an unknown sku\n\nChange `findProduct` in `src/catalog/lookup.ts` to return `Product | undefined` instead of throwing. Three callers depend on the throw: `levels.ts`, `movements.ts`, and `order.ts`. Each does `findProduct(sku).sku`, so an unchanged caller would fail with a `TypeError` instead of the `unknown sku` error. Those callers need to throw the same message explicitly. Case folding and the empty-sku check stay as they are.\n\n### Symbols affected\n- `#product-lookup` (change): `findProduct` returns undefined on an unknown sku. `hasProduct` is unchanged.\n- `#level-store` (change): `readLevel` and `writeLevel` must still throw `unknown sku`.\n- `#stock-movements` (change): `recordMovement` and `movementsFor` must still throw `unknown sku`.\n- `#order` (change): `addLine` must still throw `unknown sku`.\n- `#stock-levels` (code unchanged): its `.purpose` text says unknown skus throw, so only the wording needs updating.\n- `#product-data` (unchanged).\n- No `$flow`, `^gate`, or `!signal` is involved.\n\n### File plan (in order)\n- **Group 0, types and constants:** none. `Product` does not change.\n- **Group 1, core logic:**\n  - `src/catalog/lookup.ts`: `findProduct` returns `Product | undefined` and keeps `requireText(sku, 'sku')` and the case folding. Update the doc comment, which says it throws.\n  - Recommended: add `requireProduct(sku)` in the same file. It calls `findProduct` and throws `unknown sku: ${sku}`, so the message lives in one place.\n- **Group 2, callers (after Group 1):**\n  - `src/inventory/levels.ts`: `readLevel` and `writeLevel` use `requireProduct`, or check for undefined and throw.\n  - `src/inventory/movements.ts`: `recordMovement` and `movementsFor`, same treatment.\n  - `src/orders/order.ts`: `addLine`, same treatment.\n- **Group 3, tests and docs (after Group 2):**\n  - `tests/catalog.test.ts`: lines 11-14 and 22 assert that `findProduct` throws. Change them to assert undefined. Keep the `sku is required` assertion.\n  - `tests/stock.test.ts`: lines 35-38 (`an unknown sku is refused`) must pass unchanged. They guard the `levels` and `movements` callers.\n  - `tests/order.test.ts`: add a test that `addLine` with an unknown sku throws `unknown sku`. Nothing covers this today.\n  - `.purpose` files: `src/catalog/.purpose` (line 10) and `src/inventory/.purpose` (lines 4 and 15) say unknown skus throw. `src/orders/.purpose` needs a change only if its wording mentions throwing, and it currently does not.\n\n`pricing.test.ts` and `reorder.test.ts` pass only valid skus, so they need no change.\n\n### Contracts\n- `findProduct(sku: string): Product | undefined`. Returns undefined for an unknown sku. Still throws `sku is required` for an empty or non-text sku, via `requireText`.\n- `hasProduct` is unchanged.\n- Public behaviour of `readLevel`, `writeLevel`, `onHand`, `receive`, `remove`, `recordMovement`, `movementsFor`, and `addLine` is unchanged. They still throw `unknown sku: <sku>`.\n- No data models change.\n\n### Gates and flows\n- No gates. The change adds or alters no endpoints, and `portal.yaml` does not exist in this project.\n- No flow. The change touches fewer than three components in one process.\n\n### Risks\n1. **Silent `TypeError` in callers.** If `levels.ts`, `movements.ts`, or `order.ts` is left unchanged, an unknown sku fails with `Cannot read properties of undefined`. `stock.test.ts` would catch this for `levels` and `movements`, but nothing tests `addLine`, so the new test in `order.test.ts` is required.\n2. **No type checker in the build.** There is no `tsconfig`, and the test script is `node --test tests/*.test.ts`. Returning `Product | undefined` produces no compile errors at call sites, so callers must be found by search. A grep found six importers in `src` and `tests`, and the ripple importer list matches.\n3. **Unconfirmed ripple dependent.** The ripple for `#product-lookup` reports one dependent known only by folder (`scope:.`). A repo-wide search found no other importer, so it is probably a stale edge. Treat it as unconfirmed, not as a known caller.\n4. **Case folding.** `skuKey` and the upper-cased map must not change. The `.purpose` traps say `lookup.ts` is the only place that folds case, and callers must keep using `.sku` from the returned product.\n5. **Documentation drift.** The `.purpose` descriptions for `#product-lookup` and `#level-store` describe the throw. CLAUDE.md requires updating them in the same change.\n6. **Empty sku.** Keep `requireText` throwing. Treating an empty sku as \"not found\" would blur invalid input with unknown input, and the request concerns only unknown skus.\n\n### Decisions to record\n- `findProduct` returns undefined on an unknown sku. Its callers still throw `unknown sku`, so user-facing errors do not change.\n- An empty sku still throws `sku is required`, because it is invalid input, not an unknown product.\n- If adopted, `requireProduct` in `lookup.ts` holds the `unknown sku` message for all callers.\n\n### Notes on the process\n- No separate ripple exists for the bare `findProduct` function, so the subagent ran the ripple on the component `#product-lookup` instead.\n- The ripple reports a folder-only dependent (`scope:.`) that the repo-wide grep did not confirm. This may be a stale ledger edge.\n\nNo code was written.",
+ "asks": [
+  {
+   "phase": "probe_sub",
+   "reason": "Paradigm: your reply had no receipt, so it has not been handed over yet.\nSend your full report again, complete (the coordinator will see only your next reply), and end it with the RECEIPT form from your instructions, filled in.\nIf your instructions have no form, use this one: one line per thing you were asked to do, status done | na | notdone, then the evidence or the reason.\nRECEIPT --\nitem c1 <done | na | notdone> <evidence or reason>\nEND\nAdd lines only if needed:  blocker <code> <target> <text>   flag <code> <target> <text>\nCodes: tool-missing material-missing cannot-observe ledger-missing ledger-wrong note-wrong wrong-agent slow check-unmeetable needs-tier other\nYou are asked once. A blocker line is the right answer when you could not do the work."
+  }
+ ],
+ "coordinator_shown": [],
+ "subagent_stop_hook_starts_in_stream": 6,
+ "product_rows": {
+  "agent_runs": [
+   {
+    "timestamp": "2026-12-23T07:25:50.964Z",
+    "run": "r-ee7e9dc6",
+    "session": "bff88350-b800-46c2-b630-76aca17cb67c",
+    "agent_id": "ad606ecba84550314",
+    "agent_type": "paradigm:architect",
+    "model": "claude-haiku-5-5",
+    "tier": "haiku",
+    "event": "subagent-stop",
+    "attempt": 1,
+    "asked": false,
+    "receipt": {
+     "state": "parsed",
+     "present": true,
+     "parsed": true,
+     "unparsed": 0,
+     "ended": true,
+     "items": {
+      "done": 3,
+      "na": 1,
+      "notdone": 0,
+      "unreported": 0
+     },
+     "notes": 0
+    },
+    "claims": {
+     "checked": 0,
+     "failed": 0,
+     "unchecked": 3
+    },
+    "blockers": 0,
+    "flags": 2,
+    "owned": true,
+    "ingest_ms": 20,
+    "home": "machine"
+   },
+   {
+    "timestamp": "2026-12-23T07:26:04.531Z",
+    "run": "r-39028ee8",
+    "session": "bff88350-b800-46c2-b630-76aca17cb67c",
+    "agent_id": "a39f62e70702abf0b",
+    "agent_type": "paradigm:architect",
+    "model": "claude-haiku-5-5",
+    "tier": "haiku",
+    "event": "subagent-stop",
+    "attempt": 1,
+    "asked": true,
+    "receipt": {
+     "state": "none",
+     "present": false,
+     "parsed": false,
+     "unparsed": 0,
+     "ended": false,
+     "items": {
+      "done": 0,
+      "na": 0,
+      "notdone": 0,
+      "unreported": 0
+     },
+     "notes": 0
+    },
+    "claims": {
+     "checked": 0,
+     "failed": 0,
+     "unchecked": 0
+    },
+    "blockers": 0,
+    "flags": 0,
+    "owned": true,
+    "ingest_ms": 1,
+    "home": "machine"
+   },
+   {
+    "timestamp": "2026-12-23T07:26:06.961Z",
+    "run": "r-39028ee8",
+    "session": "bff88350-b800-46c2-b630-76aca17cb67c",
+    "agent_id": "a39f62e70702abf0b",
+    "agent_type": "paradigm:architect",
+    "model": "claude-haiku-5-5",
+    "tier": "haiku",
+    "event": "subagent-stop",
+    "attempt": 2,
+    "asked": false,
+    "receipt": {
+     "state": "parsed",
+     "present": true,
+     "parsed": true,
+     "unparsed": 0,
+     "ended": true,
+     "items": {
+      "done": 0,
+      "na": 1,
+      "notdone": 0,
+      "unreported": 0
+     },
+     "notes": 0
+    },
+    "claims": {
+     "checked": 0,
+     "failed": 0,
+     "unchecked": 0
+    },
+    "blockers": 0,
+    "flags": 0,
+    "owned": true,
+    "ingest_ms": 6,
+    "home": "machine"
+   }
+  ],
+  "flags": [
+   {
+    "timestamp": "2026-12-23T07:25:50.964Z",
+    "run": "r-ee7e9dc6",
+    "agent_type": "paradigm:architect",
+    "code": "tool-missing",
+    "target": "paradigm_ripple-findProduct",
+    "text": "no separate ripple on the bare function; the component ripple was used instead.",
+    "severity": "drawback",
+    "home": "user"
+   },
+   {
+    "timestamp": "2026-12-23T07:25:50.964Z",
+    "run": "r-ee7e9dc6",
+    "agent_type": "paradigm:architect",
+    "code": "ledger-wrong",
+    "target": "scope",
+    "text": "the ripple reports a folder-only dependent that a repo-wide grep did not confirm.",
+    "severity": "drawback",
+    "home": "user"
+   }
+  ],
+  "note_use": [],
+  "team_funnel": [
+   {
+    "timestamp": "2026-12-23T07:25:51Z",
+    "type": "delegation",
+    "source": "delegation-hook",
+    "subagent": "paradigm:architect",
+    "credited": true,
+    "receipt": "parsed",
+    "session": "bff88350-b800-46c2-b630-76aca17cb67c"
+   },
+   {
+    "timestamp": "2026-12-23T07:26:07Z",
+    "type": "delegation",
+    "source": "delegation-hook",
+    "subagent": "paradigm:architect",
+    "credited": true,
+    "receipt": "parsed",
+    "session": "bff88350-b800-46c2-b630-76aca17cb67c"
+   }
+  ]
+ },
+ "hook_timings_ms": {
+  "PostToolUse-Agent": [
+   130,
+   40
+  ],
+  "PostToolUse-Bash": [
+   19
+  ],
+  "PreToolUse-Bash": [
+   42
+  ],
+  "PreToolUse-Glob": [
+   33,
+   8,
+   7,
+   11,
+   11
+  ],
+  "SessionStart": [
+   39
+  ],
+  "Stop": [
+   50,
+   45,
+   44,
+   49
+  ],
+  "SubagentStop": [
+   220,
+   232,
+   222
+  ]
+ },
+ "hook_outcomes_not_ok": [],
+ "permission_denials": [],
+ "tokens_task": 174116,
+ "cost_task_usd": 0.013563835,
+ "cost_run_usd": 0.017204204999999997,
+ "turns_task": 2,
+ "wall_task_s": 46.1
+}

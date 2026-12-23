@@ -1,14 +1,14 @@
 /**
- * Event Stream — emit, store, query, and score events for ambient coordination
+ * Event Stream — emit, store and query events
  *
  * Events are stored as JSONL in .paradigm/events/stream.jsonl (append-only).
  * The stream is bounded by max_events (default 1000) with automatic pruning.
  */
 
+import { safeAppend, writeStateFile } from './safe-write.js';
 import * as fs from 'fs';
 import * as path from 'path';
-import type { StreamEvent, EventType, EventSource, AttentionScore } from '../types/ambient.js';
-import type { AgentAttention } from '../types/agents.js';
+import type { StreamEvent, EventType, EventSource } from '../types/ambient.js';
 
 const EVENTS_DIR = '.paradigm/events';
 const STREAM_FILE = 'stream.jsonl';
@@ -45,13 +45,11 @@ export function emitEvent(rootDir: string, event: Omit<StreamEvent, 'id' | 'time
 
   // Persist to file
   try {
-    const dir = path.join(rootDir, EVENTS_DIR);
-    fs.mkdirSync(dir, { recursive: true });
-    const streamPath = getStreamPath(rootDir);
-    fs.appendFileSync(streamPath, JSON.stringify(full) + '\n', 'utf8');
+    // Inside the repository: never through a symbolic link a clone brought (#safe-write, N2).
+    const streamPath = safeAppend(rootDir, `${EVENTS_DIR}/${STREAM_FILE}`, JSON.stringify(full) + '\n');
 
     // Prune if over limit
-    pruneIfNeeded(streamPath);
+    pruneIfNeeded(streamPath, rootDir);
   } catch {
     // File write failure is non-fatal — memory stream still works
   }
@@ -59,7 +57,7 @@ export function emitEvent(rootDir: string, event: Omit<StreamEvent, 'id' | 'time
   return full;
 }
 
-function pruneIfNeeded(streamPath: string) {
+function pruneIfNeeded(streamPath: string, rootDir: string) {
   try {
     const stat = fs.statSync(streamPath);
     // Prune if file exceeds ~500KB (rough estimate of 1000 events)
@@ -68,7 +66,7 @@ function pruneIfNeeded(streamPath: string) {
       const lines = content.trim().split('\n');
       if (lines.length > DEFAULT_MAX_EVENTS) {
         const kept = lines.slice(-DEFAULT_MAX_EVENTS);
-        fs.writeFileSync(streamPath, kept.join('\n') + '\n', 'utf8');
+        writeStateFile(streamPath, kept.join('\n') + '\n', { root: rootDir });
       }
     }
   } catch {
@@ -118,104 +116,6 @@ function loadEventsFromDisk(rootDir: string): StreamEvent[] {
     return events;
   } catch {
     return [...memoryStream];
-  }
-}
-
-// ── Attention Scoring ──
-
-export function scoreEventForAgent(
-  event: StreamEvent,
-  agentId: string,
-  attention: AgentAttention
-): AttentionScore {
-  let symbolMatch = 0;
-  let pathMatch = 0;
-  let conceptMatch = 0;
-  let signalMatch = 0;
-
-  // Symbol pattern matching
-  if (attention.symbols?.length && event.symbols?.length) {
-    for (const pattern of attention.symbols) {
-      for (const symbol of event.symbols) {
-        if (matchGlob(pattern, symbol)) {
-          symbolMatch = Math.max(symbolMatch, 1.0);
-        }
-      }
-    }
-  }
-
-  // Path pattern matching
-  if (attention.paths?.length && event.path) {
-    for (const pattern of attention.paths) {
-      if (matchGlob(pattern, event.path)) {
-        pathMatch = 1.0;
-        break;
-      }
-    }
-  }
-
-  // Concept matching (keyword overlap)
-  if (attention.concepts?.length) {
-    const eventText = [
-      event.context || '',
-      ...(event.keywords || []),
-      event.type || '',
-    ].join(' ').toLowerCase();
-
-    let matched = 0;
-    for (const concept of attention.concepts) {
-      if (concept && eventText.includes(concept.toLowerCase())) {
-        matched++;
-      }
-    }
-    if (attention.concepts.length > 0) {
-      conceptMatch = matched / attention.concepts.length;
-    }
-  }
-
-  // Signal type matching
-  if (attention.signals?.length) {
-    for (const signal of attention.signals) {
-      if (signal.type === event.type) {
-        signalMatch = 1.0;
-        break;
-      }
-    }
-  }
-
-  // Weighted scoring: primary dimension gets 0.5 weight, secondary dimensions contribute 0.15 each
-  // This prevents every match from being 1.0 and creates gradient between partial and full matches
-  const dimensions = [symbolMatch, pathMatch, conceptMatch, signalMatch].sort((a, b) => b - a);
-  const score = dimensions[0] * 0.5 + dimensions[1] * 0.2 + dimensions[2] * 0.15 + dimensions[3] * 0.15;
-  const threshold = attention.threshold ?? 0.6;
-
-  return {
-    agentId,
-    score,
-    breakdown: { symbolMatch, pathMatch, conceptMatch, signalMatch },
-    shouldNominate: score >= threshold,
-    quietReason: score < threshold ? 'below-threshold' : undefined,
-  };
-}
-
-/**
- * Simple glob matcher supporting * and ** patterns.
- */
-function matchGlob(pattern: string, value: string): boolean {
-  // Exact match
-  if (pattern === value) return true;
-
-  // * matches any single segment
-  // ** matches any number of segments
-  const regex = pattern
-    .replace(/\*\*/g, '§§')
-    .replace(/\*/g, '[^/]*')
-    .replace(/§§/g, '.*');
-
-  try {
-    return new RegExp(`^${regex}$`).test(value);
-  } catch {
-    return false;
   }
 }
 

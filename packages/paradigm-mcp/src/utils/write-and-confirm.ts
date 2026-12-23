@@ -23,6 +23,7 @@ import * as path from 'path';
 
 import { log } from './mcp-logger.js';
 import { isStrictMode } from './strict-mode.js';
+import { removeStateFile, safeRename, writeStateFile } from './safe-write.js';
 
 /**
  * Envelope returned by writeAndConfirm. Additive fields — existing consumers
@@ -58,38 +59,58 @@ export class WriteVerificationError extends Error {
 // Per-install HMAC key
 // ---------------------------------------------------------------------------
 
-const HMAC_KEY_FILE = '.paradigm-install-key';
+/** The key's file, in the person's Paradigm home (a rootless write is accepted only inside one). */
+const HMAC_KEY_REL = path.join('.paradigm', 'install-key');
+/** Where the key was kept before 9.0 (the home folder itself). Read once to carry the key over; never written, never removed. */
+const HMAC_KEY_FILE_OLD = '.paradigm-install-key';
 const HMAC_BUILD_FALLBACK = 'paradigm-v5.38.0-hmac-fallback-key';
 let cachedKey: Buffer | null = null;
+
+function readKey(file: string): Buffer | null {
+  try {
+    const hex = fs.readFileSync(file, 'utf-8').trim();
+    return /^[0-9a-f]{64}$/i.test(hex) ? Buffer.from(hex, 'hex') : null;
+  } catch {
+    return null;
+  }
+}
 
 /**
  * Load (or bootstrap) a deterministic per-install HMAC key.
  *
- * Key is stored at `~/.paradigm-install-key` and generated on first use.
- * If the filesystem is read-only or the home directory is unavailable,
- * we fall back to a fixed build-time constant. The fallback is not secure
- * against an adversary who reads our source; the full design assumes
- * hashHint is advisory, not cryptographic.
+ * The key is stored at `~/.paradigm/install-key` and generated on first use.
+ * A key at the old place, `~/.paradigm-install-key`, is copied there the
+ * first time (the old file is left as it is and not read again once the new
+ * one exists). The file is placed exclusively: of two processes starting at
+ * once, one stores its key and the other reads that one back, so both agree.
+ * When the key cannot be stored (a read-only file system, no home) the
+ * process uses a key of its own for its lifetime; with no home at all, a
+ * fixed build-time constant. hashHint is advisory, not cryptographic.
  */
 function getHmacKey(): Buffer {
   if (cachedKey) return cachedKey;
   try {
     const home = os.homedir();
-    const keyPath = path.join(home, HMAC_KEY_FILE);
-    if (fs.existsSync(keyPath)) {
-      const hex = fs.readFileSync(keyPath, 'utf-8').trim();
-      if (/^[0-9a-f]{64}$/i.test(hex)) {
-        cachedKey = Buffer.from(hex, 'hex');
+    const keyPath = path.join(home, HMAC_KEY_REL);
+    const stored = readKey(keyPath);
+    if (stored) {
+      cachedKey = stored;
+      return cachedKey;
+    }
+    const key = readKey(path.join(home, HMAC_KEY_FILE_OLD)) ?? crypto.randomBytes(32);
+    try {
+      writeStateFile(keyPath, key.toString('hex'), { mode: 0o600, exclusive: true });
+    } catch (err) {
+      // Another process stored one first: that is the install's key.
+      const theirs = (err as NodeJS.ErrnoException).code === 'EEXIST' ? readKey(keyPath) : null;
+      if (theirs) {
+        cachedKey = theirs;
         return cachedKey;
       }
+      // Otherwise not stored (a read-only file system, a refused path): this process keeps its key in memory.
+      log.component('#write-and-confirm').warn('install key not stored; hashHint will differ between processes', { reason: (err as Error).name });
     }
-    const fresh = crypto.randomBytes(32);
-    try {
-      fs.writeFileSync(keyPath, fresh.toString('hex'), { encoding: 'utf-8', mode: 0o600 });
-    } catch {
-      // Non-fatal: readonly fs or similar. Still use the fresh key in-memory.
-    }
-    cachedKey = fresh;
+    cachedKey = key;
     return cachedKey;
   } catch {
     cachedKey = Buffer.from(HMAC_BUILD_FALLBACK);
@@ -116,17 +137,18 @@ export function computeHashHint(content: string | Buffer): string {
  * then renames into place. Ensures either the old content or the new
  * content is observable — never a partial write.
  */
-function atomicWrite(filePath: string, content: string): void {
+function atomicWrite(filePath: string, content: string, root?: string): void {
+  const at = root ? { root } : {};
   const dir = path.dirname(filePath);
   // Collision-resistant .tmp name to survive concurrent writers
   const tmpName = `.${path.basename(filePath)}.${process.pid}.${Date.now()}.${crypto.randomBytes(4).toString('hex')}.tmp`;
   const tmpPath = path.join(dir, tmpName);
   try {
-    fs.writeFileSync(tmpPath, content, { encoding: 'utf-8' });
-    fs.renameSync(tmpPath, filePath);
+    writeStateFile(tmpPath, content, at);
+    safeRename(tmpPath, filePath, at);
   } catch (err) {
     // Cleanup .tmp if rename failed
-    try { fs.unlinkSync(tmpPath); } catch { /* ignore */ }
+    try { removeStateFile(tmpPath, at); } catch { /* ignore */ }
     throw err;
   }
 }
@@ -149,8 +171,10 @@ export async function writeAndConfirm(
   filePath: string,
   content: string,
   verify: (readBack: string) => boolean,
+  root?: string,
 ): Promise<WriteEnvelope> {
-  atomicWrite(filePath, content);
+  // `root`: the project root, required for a file under a project (#safe-write).
+  atomicWrite(filePath, content, root);
 
   let readBack: string;
   try {

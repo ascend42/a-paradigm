@@ -25,6 +25,7 @@ import * as os from 'os';
 import { log } from './mcp-logger.js';
 import { MARKER_FILE, PROJECTED_PREFIX, skillKey, isValidSkillId, isSemver } from './skill-loader.js';
 import type { SkillUsageRow, ProjectionMarker } from '../types/skills.js';
+import { appendStateFile, safeMkdirAt, writeStateFile } from './safe-write.js';
 
 const EVENTS_DIR = '.paradigm/events';
 export const SKILL_USAGE_FILE = 'skill-usage.jsonl';
@@ -33,13 +34,13 @@ const MAX_ENTRIES = 500;
 export function appendSkillUsage(rootDir: string, row: SkillUsageRow): void {
   try {
     const dir = path.join(rootDir, EVENTS_DIR);
-    fs.mkdirSync(dir, { recursive: true });
+    safeMkdirAt(dir, { root: rootDir });
     const filePath = path.join(dir, SKILL_USAGE_FILE);
     const full: SkillUsageRow = { ...row, entryId: row.entryId ?? skillKey(row.skillId, row.version) };
-    fs.appendFileSync(filePath, JSON.stringify(full) + '\n', 'utf8');
+    appendStateFile(filePath, JSON.stringify(full) + '\n', { root: rootDir });
     const lines = fs.readFileSync(filePath, 'utf8').trim().split('\n').filter(l => l.trim());
     if (lines.length > MAX_ENTRIES) {
-      fs.writeFileSync(filePath, lines.slice(-MAX_ENTRIES).join('\n') + '\n', 'utf8');
+      writeStateFile(filePath, lines.slice(-MAX_ENTRIES).join('\n') + '\n', { root: rootDir });
     }
     log.signal('!skill-used').info('Skill used', { skillId: row.skillId, version: row.version, host: row.host });
   } catch (err) {

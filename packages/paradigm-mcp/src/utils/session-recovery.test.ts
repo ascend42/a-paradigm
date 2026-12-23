@@ -112,6 +112,7 @@ describe('resolveProjectRoot — stable project root, independent of cwd', () =>
 });
 
 describe('breadcrumb rotation — recover never returns the CURRENT session', () => {
+  // @covers #SessionTracker:round-trip seen record
   it('preserves the prior session and loadPreviousSession returns IT, not the current one', () => {
     const proj = initProject(path.join(tmp, 'proj'));
     // A prior run left its breadcrumbs on disk (local).

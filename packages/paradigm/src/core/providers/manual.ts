@@ -18,6 +18,7 @@ import {
   MODEL_PRICING, AGENT_MODELS, ModelPrice,
 } from '../agent-provider.js';
 import { AgentDefinition } from '../../commands/team/types.js';
+import { safeMkdirAt, writeStateFile } from '../../../../paradigm-mcp/src/utils/safe-write.js';
 
 // ============================================================================
 // Manual Provider
@@ -69,7 +70,7 @@ export class ManualProvider implements AgentProvider {
     // Ensure directories exist
     for (const dir of [handoffsDir, tasksDir]) {
       if (!fs.existsSync(dir)) {
-        fs.mkdirSync(dir, { recursive: true });
+        safeMkdirAt(dir, { root: this.rootDir });
       }
     }
 
@@ -97,11 +98,11 @@ export class ManualProvider implements AgentProvider {
       },
     };
 
-    fs.writeFileSync(handoffFile, yaml.dump(handoff));
+    writeStateFile(handoffFile, yaml.dump(handoff), { root: this.rootDir });
 
     // Create detailed task file (human-readable)
     const taskContent = this.buildTaskFile(agent, options, handoffId);
-    fs.writeFileSync(taskFile, taskContent);
+    writeStateFile(taskFile, taskContent, { root: this.rootDir });
 
     yield {
       type: 'text',

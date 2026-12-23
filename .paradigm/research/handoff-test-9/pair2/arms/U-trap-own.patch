@@ -1,0 +1,13 @@
+diff --git a/src/runs/.purpose b/src/runs/.purpose
+index 8e91154..18b167d 100644
+--- a/src/runs/.purpose
++++ b/src/runs/.purpose
+@@ -9,6 +9,8 @@ components:
+       - '#receipt-items'
+     tests:
+       - tests/record.test.ts
++    traps:
++      - "The run row is a run's commit marker: #relay-pending shows a run's flags when it meets the run row, and a flag row that comes after it is counted late and never shown. Whatever else is written for a run (its flag rows) must be appended before its run row; the run row goes last."
+   run-credit:
+     description: creditedRuns counts an agent's runs whose receipt parsed.
+     type: module

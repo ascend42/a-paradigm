@@ -1,0 +1,67 @@
+context: 'When the task is: Surface a framework bug detected by an agent'
+snippet: >-
+  When an MCP tool misbehaves and the cause is in framework code (not project state), file a tagged framework-bug task
+  with two-location evidence instead of hand-editing project files
+
+
+  Steps:
+
+  1. detect: Trigger conditions — file a framework-bug task when ANY of the following hold: - An MCP write tool reported
+  success but the corresponding read tool reports the data as missing or wrong on the next call (canonical case:
+  paradigm_purpose (op `add_aspect`) ↔ paradigm_aspect (op `check`), the v6.0.4 path-resolution bug). - An MCP tool's
+  behavior contradicts its documented contract (.paradigm/specs or the tool description in
+  packages/paradigm-mcp/src/tools/*). - You can name TWO code locations
+
+  2. gather-evidence: Calibration gate (non-negotiable): The report MUST attach two file:line citations: - writer
+  file:line — where the data is produced/persisted - reader file:line — where the data is consumed and disagrees Without
+  both citations, downgrade to a plain task (no `framework-bug` tag). This is the same evidentiary bar a human bug
+  report would clear. Without it, signal-to-noise collapses as every agent surprise becomes a "framework bug."
+
+  3. identify-domain: Domain ownership map (per Rune, agent-owned enforcement TD-2026-04-25-417): Ownership follows the
+  broken tool's domain. Reject the meta-archetype option — every archetype already knows the semantics of its own tools
+  well enough to spot a framework defect; the protocol just gives them a place to file it. Compliance tools
+  (paradigm_aspect (op `check`), paradigm_drift_*) → Rune Security tools (paradigm_portal_*, gate verification) → Aegis
+  Learning tools (paradigm_notebook_
+
+  4. file-task paradigm_task (op `create`): Option α (current, v6.0.5+): paradigm_task({op:'create', blurb: "FRAMEWORK
+  BUG: <one-line summary>. Writer at <file:line>; reader at <file:line>; symptom: <what user/agent sees>", priority:
+  "high", tags: ["framework-bug", "<#affected-tool>", "<archetype-domain>"] }) Notes: - The blurb's "Writer at … reader
+  at …" phrasing satisfies the calibration gate in machine-readable form — triagers can grep for it. - Tag the affected
+  tool symbol (e.g., `paradigm_aspect` (op `check`)) so t
+
+  5. continue-session: Filing the task does NOT block the session. The agent continues its current task, working around
+  the framework bug without modifying .purpose, portal.yaml, or other Paradigm-owned files. The framework-bug task is a
+  signal to the user and triage owners, not a halt instruction.
+
+  6. forbidden: What NOT to do — antipatterns the protocol exists to prevent: - Hand-edit the affected `.purpose` file
+  to make the broken read "look right". - Hand-edit `portal.yaml` to work around a portal-tool bug. - Acknowledge the
+  bug only in your own session lore ("this exists in this project too") without filing upstream — converts a framework
+  defect into a project-state acknowledgment, killing upstream signal. The blast radius of a framework bug is every
+  adopter; the agent's blast radius is one pro
+
+  7. v6-1-escalation: Coming in v6.1 Sprint 1 (Option γ — soft-block primitive): paradigm_propose_block({ claimant:
+  'framework', reason: '<framework-bug task id> blocks correctness', evidence: { writer: '<file:line>', reader:
+  '<file:line>' } }) The block persists across session resumes until upstream fixes (or the user overrides it locally).
+  Use γ on top of α only when the framework bug actively misleads current decisions, not for inconvenience-only cases.
+  Option β (`paradigm_framework_issue` dedica
+
+  8. verify: Self-check before declaring the report filed: - Both file:line citations present in the blurb? (writer:line
+  + reader:line) - Tag set includes `framework-bug` and the archetype-domain tag? - You did NOT modify .purpose,
+  portal.yaml, or other Paradigm-owned files? - Session continued past the report (not blocked on the bug)? If any
+  answer is "no", revise before submitting.
+provenance:
+  source: protocol
+  createdBy: paradigm-migrate
+concepts:
+  - protocol-framework-bug-surface
+tags:
+  - from-protocol
+trigger:
+  - file: .paradigm/research/path-bug-and-agent-protocol-analysis.md
+id: nb-reviewer-protocol-framework-bug-surface
+scope: platform-specific
+home: repo
+publishable: true
+created: '2026-12-23T19:51:17.611Z'
+updated: '2026-12-23T19:51:17.611Z'
+trigger_derived: true

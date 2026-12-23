@@ -6,12 +6,11 @@
 #
 # Hook type: preToolUse
 # Matcher: Edit|Write
-# Exit 0 = allow, Exit 2 = block with stderr message
+# Exit 0 always: the count is read from a workspace file, so it only advises (9.0).
 #
-# Graduated enforcement:
+# Graduated advice:
 #   1-2 uncovered edits → silent pass (exit 0)
-#   3-4 uncovered edits → warn via stderr (exit 0)
-#   5+  uncovered edits → BLOCK (exit 2 + stderr)
+#   3+  uncovered edits → warn via stderr (exit 0)
 
 # Read JSON from stdin (hook input)
 INPUT=$(cat)
@@ -66,7 +65,7 @@ esac
 
 # Skip .paradigm, .claude, and .cursor directories
 case "$REL_PATH" in
-  .paradigm/*|.claude/*|.cursor/*) exit 0 ;;
+  .paradigm/*|*/.paradigm/*|.claude/*|.cursor/*) exit 0 ;;
 esac
 
 # Check if target file has a covering .purpose file
@@ -132,14 +131,16 @@ elif [ "$UNCOVERED_COUNT" -le 4 ]; then
   echo "  Use: paradigm_purpose (op: init) + paradigm_purpose (op: add_component)" >&2
   exit 0
 else
-  # Block — too many uncovered edits
+  # Advisory only (9.0, L1): the count comes from .paradigm/.pending-review, a
+  # file in the workspace that the repository or an agent can write, so it
+  # never decides whether an edit goes ahead. The Stop hook still reads the
+  # working tree itself.
   echo "" >&2
-  echo "[paradigm] BLOCKED: $UNCOVERED_COUNT source files modified without .purpose coverage." >&2
-  echo "  You must update .purpose files before continuing." >&2
+  echo "[paradigm] Warning: $UNCOVERED_COUNT source files modified without .purpose coverage." >&2
+  echo "  Update .purpose files before finishing." >&2
   echo "  Steps:" >&2
   echo "    1. paradigm_purpose (op: init) — create .purpose in uncovered directories" >&2
   echo "    2. paradigm_purpose (op: add_component) — register code units" >&2
   echo "    3. paradigm_reindex — rebuild the index" >&2
-  echo "  Then retry your edit." >&2
-  exit 2
+  exit 0
 fi

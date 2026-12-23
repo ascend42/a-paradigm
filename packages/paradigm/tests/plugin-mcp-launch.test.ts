@@ -1,3 +1,4 @@
+// @keeps guards the plugin's MCP launch across npm's devEngines rule, CRLF checkouts and Windows shims: the project copy first, a copy committed to git never run, npx pinned and last
 /**
  * The Claude Code plugin's MCP launch must start in a project whose devEngines require pnpm.
  *

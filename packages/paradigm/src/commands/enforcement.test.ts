@@ -14,7 +14,7 @@ import {
   isValidLevel,
   getPreset,
 } from '../core/enforcement/index.js';
-import { enforcementSetCommand, enforcementResolveCommand, ENFORCEMENT_SYNC_NOTE } from './enforcement.js';
+import { enforcementSetCommand, enforcementResolveCommand } from './enforcement.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 
@@ -84,8 +84,8 @@ describe('enforcementSetCommand', () => {
       await enforcementSetCommand('balanced');
       const text = chunks.join('');
       expect(text).toContain('Enforcement level set to');
-      expect(text).toContain('`paradigm sync` regenerates CLAUDE.md: hand edits to that file are overwritten.');
-      expect(text).not.toMatch(/Run `paradigm sync`/);
+      // 9.0: no generated instruction file states the level, so there is nothing to regenerate
+      expect(text).not.toMatch(/paradigm sync/);
       expect(fs.readFileSync(path.join(root, '.paradigm', 'config.yaml'), 'utf8')).toMatch(/level: balanced/);
     } finally {
       cwd.mockRestore();
@@ -94,10 +94,6 @@ describe('enforcementSetCommand', () => {
     }
   });
 
-  it('the note names both facts: the file is stale, and sync overwrites hand edits', () => {
-    expect(ENFORCEMENT_SYNC_NOTE.join(' ')).toMatch(/still states the old level/);
-    expect(ENFORCEMENT_SYNC_NOTE.join(' ')).toMatch(/hand edits to that file are overwritten/);
-  });
 });
 
 describe('paradigm enforcement resolve --json', () => {

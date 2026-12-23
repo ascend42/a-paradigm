@@ -19,8 +19,9 @@
  * conflict (T-2026-11-06-001).
  */
 import * as fs from 'fs';
+import { gitRead, gitWrite } from '../../../paradigm-mcp/src/utils/safe-git.js';
 import * as path from 'path';
-import { execFileSync } from 'child_process';
+import { safeMkdirAt, writeStateFile } from '../../../paradigm-mcp/src/utils/safe-write.js';
 
 /** Hook-written session markers (paths relative to `.paradigm/`). */
 export const SESSION_MARKERS: readonly string[] = Object.freeze([
@@ -28,6 +29,7 @@ export const SESSION_MARKERS: readonly string[] = Object.freeze([
   '.orchestrated',
   '.pending-review',
   '.habits-blocking',
+  '.habits-warned',
   '.session-started',
   '.solo-declared',
   '.stop-hook-active',
@@ -36,10 +38,12 @@ export const SESSION_MARKERS: readonly string[] = Object.freeze([
   '.team-reminded',
   '.team-bypass-recorded',
   '.ledger-pushed',
+  // left by the 8.x navigate reminder, removed in 9.0: nothing writes them now, a clone may still hold them
   '.nav-called',
   '.nav-reminded',
   '.cid-briefed',
   '.cid-session',
+  // left by the 8.x habit graduation tracker, removed in 9.0
   '.graduation-failures/',
   '.memory-last-review',
   // per-session hook state: Write/Edit ledger, delegation credit, last blocked set, reminders
@@ -48,6 +52,8 @@ export const SESSION_MARKERS: readonly string[] = Object.freeze([
   'events/hook-timings.jsonl',
   'events/stop-timing.jsonl',
   '.hook-health-warned',
+  // #migrate-state: pending-step count per CLI version, read by the SessionStart hook
+  '.migrate-status',
 ]);
 
 /**
@@ -72,8 +78,14 @@ export const GENERATED_STATE: readonly string[] = Object.freeze([
   // #import-edges: the TS/JS import scan, rebuilt by reindex and on the first ledger slice
   'import-edges.json',
   'import-edges.json.*.tmp',
+  // #work-map: ownership, ways in and the check map, rebuilt by reindex
+  'map.json',
+  'map.json.*.tmp',
   'navigator.yaml',
   'manifest.consistency.json',
+  // the MCP server's record of tool calls in this session: per machine, per session, never history
+  // (review B2: it is also the one repository file a tool argument could reach)
+  'session-breadcrumbs.json',
   'session-breadcrumbs.prev.json',
   // Machine-churn event logs only: per-machine hook, liveness and gate
   // telemetry. team-funnel.jsonl is machine-only too (founder ruling, Loid:
@@ -119,7 +131,7 @@ export function sessionMarkersBlock(): string {
  * Write or refresh the managed block in `<paradigmDir>/.gitignore`.
  * Returns true when the file changed.
  */
-export function ensureSessionMarkersGitignore(paradigmDir: string): boolean {
+export function ensureSessionMarkersGitignore(paradigmDir: string, opts: { dryRun?: boolean } = {}): boolean {
   const file = path.join(paradigmDir, '.gitignore');
   const before = fs.existsSync(file) ? fs.readFileSync(file, 'utf8') : '';
   const block = sessionMarkersBlock();
@@ -132,8 +144,9 @@ export function ensureSessionMarkersGitignore(paradigmDir: string): boolean {
     after = (before && !before.endsWith('\n') ? before + '\n' : before) + (before ? '\n' : '') + block + '\n';
   }
   if (after === before) return false;
-  fs.mkdirSync(paradigmDir, { recursive: true });
-  fs.writeFileSync(file, after, 'utf8');
+  if (opts.dryRun) return true;
+  safeMkdirAt(paradigmDir, { root: path.dirname(path.resolve(paradigmDir)) });
+  writeStateFile(file, after, { root: path.dirname(path.resolve(paradigmDir)) });
   return true;
 }
 
@@ -171,10 +184,10 @@ export function isManagedIgnore(rel: string): boolean {
  * matches. No shell is involved (git runs through execFileSync). Returns the
  * untracked paths, relative to rootDir; [] outside a git repository.
  */
-export function untrackGeneratedState(rootDir: string): string[] {
+export function untrackGeneratedState(rootDir: string, opts: { dryRun?: boolean } = {}): string[] {
   let tracked: string;
   try {
-    tracked = execFileSync('git', ['-c', 'core.quotePath=false', 'ls-files', '-z', '--', '.paradigm', ':(glob)**/.paradigm/**'], {
+    tracked = gitRead(['-c', 'core.quotePath=false', 'ls-files', '-z', '--', '.paradigm', ':(glob)**/.paradigm/**'], {
       cwd: rootDir,
       encoding: 'utf8',
       stdio: ['ignore', 'pipe', 'ignore'],
@@ -198,9 +211,10 @@ export function untrackGeneratedState(rootDir: string): string[] {
     files.push(f);
     if (at > 0) nested.add(f.slice(0, at - 1));
   }
-  for (const dir of nested) ensureSessionMarkersGitignore(path.join(rootDir, dir, '.paradigm'));
+  for (const dir of nested) ensureSessionMarkersGitignore(path.join(rootDir, dir, '.paradigm'), opts);
+  if (opts.dryRun) return files;
   for (let i = 0; i < files.length; i += 200) {
-    execFileSync('git', ['rm', '--cached', '--quiet', '--', ...files.slice(i, i + 200)], {
+    gitWrite(['rm', '--cached', '--quiet', '--', ...files.slice(i, i + 200)], {
       cwd: rootDir,
       stdio: 'ignore',
     });
@@ -227,7 +241,7 @@ export function historyGitattributesBlock(): string {
  * replaced in place and lines outside it are kept. Returns true when the file
  * changed.
  */
-export function ensureHistoryGitattributes(rootDir: string): boolean {
+export function ensureHistoryGitattributes(rootDir: string, opts: { dryRun?: boolean } = {}): boolean {
   const file = path.join(rootDir, '.gitattributes');
   const before = fs.existsSync(file) ? fs.readFileSync(file, 'utf8') : '';
   const block = historyGitattributesBlock();
@@ -240,7 +254,8 @@ export function ensureHistoryGitattributes(rootDir: string): boolean {
     after = (before && !before.endsWith('\n') ? before + '\n' : before) + (before ? '\n' : '') + block + '\n';
   }
   if (after === before) return false;
-  fs.writeFileSync(file, after, 'utf8');
+  if (opts.dryRun) return true;
+  writeStateFile(file, after, { root: rootDir });
   return true;
 }
 

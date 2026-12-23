@@ -55,11 +55,20 @@ fi
 
 cd "$CWD" || exit 0
 
-# The last blocked violation set: per session when the input has a session id.
-if [ -n "$PM_SID" ]; then
-  STOP_FP_FILE=".paradigm/.sessions/$PM_SID.stop-fp"
-else
-  STOP_FP_FILE=".paradigm/.stop-block-fingerprint"
+# The last blocked violation set: `stop-fp` in the session's folder of the
+# machine home (`nosid` when the input has no session id), never a file in the
+# workspace. It decides whether an unchanged set blocks again, so a copy an
+# agent wrote ahead would turn a block into an advisory.
+# With no machine home this hook has no ledger to judge by and nowhere to
+# remember a block: it holds nothing, and says why once per Stop.
+STOP_FP_FILE=""
+if command -v _pm_state_mk >/dev/null 2>&1; then
+  if _pm_state_mk; then
+    STOP_FP_FILE="$PM_ST/${PM_SID:-nosid}/stop-fp"
+  else
+    echo "[paradigm] Advisory: no machine state folder could be resolved for this project (no home directory, or no paradigm CLI to ask), so the Stop checks did not run. Run: paradigm doctor" >&2
+    exit 0
+  fi
 fi
 
 # Get modified files (uncommitted changes), relative to the project root:
@@ -71,20 +80,24 @@ MODIFIED_ALL=$(git -c core.quotePath=false diff --name-only --relative HEAD 2>/d
 
 # --- Session attribution (touched-files ledger) ---
 # The PostToolUse Write|Edit|MultiEdit|NotebookEdit hook records every file
-# this session edited in .paradigm/.sessions/<session_id>.touched. Only those
+# this session edited in `touched`, in the session's machine-home folder
+# (paradigm-resolve.sh; a file of that name in the workspace is not read: an
+# agent could empty it and turn a block into a pass, N5). Only those
 # files are judged; the rest of the tree's changes (Bash edits, other
 # sessions, generated state) are listed as advisory.
 # No ledger at all (the session edited only through Bash, or the postwrite
 # hook is not registered): judge the changed files modified since the session
-# started (.sessions/<id>.started, written at SessionStart or by the first
+# started (`started` in the same folder, written at SessionStart or by the first
 # hook), or the whole tree when the start is unknown. Without a session id
-# (older hosts, tests) the whole tree is judged, as before.
+# (older hosts, tests) the whole tree of TRACKED changes is judged, as before;
+# new untracked files are judged only when a session can be shown to have made
+# them (below).
 UNATTRIBUTED=""
 _NL='
 '
 if [ -n "$PM_SID" ]; then
-  LEDGER=".paradigm/.sessions/$PM_SID.touched"
-  STARTED=".paradigm/.sessions/$PM_SID.started"
+  LEDGER="$PM_ST/$PM_SID/touched"
+  STARTED="$PM_ST/$PM_SID/started"
   MODIFIED=""
   while IFS= read -r _f; do
     [ -n "$_f" ] || continue
@@ -105,12 +118,41 @@ if [ -n "$PM_SID" ]; then
   done <<EOF_MODIFIED
 $MODIFIED_ALL
 EOF_MODIFIED
+  # New files. `git diff HEAD` lists tracked files only, so a source file the
+  # session CREATED (Write of a path that was never committed) was not judged
+  # at all: exit 0 and silence. An untracked, not ignored file is judged like a
+  # modified one when this session made it: it is in the ledger, or (no ledger)
+  # it was written since the session started. Any other untracked file is
+  # someone else's and is left out, unlisted (a tree can hold hundreds).
+  # One git call; the ledger match is one grep; the date test is a builtin.
+  _UNTRACKED=$(git -c core.quotePath=false ls-files --others --exclude-standard 2>/dev/null | head -n 2000)
+  if [ -n "$_UNTRACKED" ]; then
+    _NEW=""
+    if [ -f "$LEDGER" ]; then
+      _NEW=$(printf '%s\n' "$_UNTRACKED" | grep -xFf "$LEDGER" 2>/dev/null)
+    elif [ -f "$STARTED" ]; then
+      while IFS= read -r _f; do
+        [ -n "$_f" ] || continue
+        # generated state; a nested repository or linked worktree (git lists it as one `dir/` entry): not this session's files
+        case "$_f" in .paradigm/*|.warpline/*|*/.paradigm/*|*/.warpline/*|*/|.claude/worktrees/*) continue ;; esac
+        [ -f "$_f" ] && [ "$_f" -nt "$STARTED" ] 2>/dev/null && _NEW="$_NEW$_f$_NL"
+      done <<EOF_UNTRACKED
+$_UNTRACKED
+EOF_UNTRACKED
+    fi
+    _NEW=${_NEW%"$_NL"}
+    [ -n "$_NEW" ] && MODIFIED="$MODIFIED$_NEW$_NL"
+  fi
   MODIFIED=${MODIFIED%"$_NL"}
   UNATTRIBUTED=${UNATTRIBUTED%"$_NL"}
+  # Whether the start marker predates this run: Check 1 dates an unattributed
+  # .purpose change by it (paradigm-common.sh), and a marker created below
+  # would date nothing.
+  PM_STARTED_KNOWN=false
+  [ -f "$STARTED" ] && PM_STARTED_KNOWN=true
   # From now on the session has a known start.
   if [ ! -f "$STARTED" ]; then
-    mkdir -p ".paradigm/.sessions" 2>/dev/null
-    : > "$STARTED" 2>/dev/null
+    { : > "$STARTED"; } 2>/dev/null
   fi
 else
   MODIFIED=$MODIFIED_ALL
@@ -131,14 +173,113 @@ _print_unattributed() {
 if [ -z "$MODIFIED" ]; then
   _print_unattributed
   # Clean up session markers on pass (no modifications)
-  rm -f ".paradigm/.pending-review"
-  rm -f ".paradigm/.session-started"
-  rm -f "$STOP_FP_FILE"
+  command -v _pm_rm_markers >/dev/null 2>&1 && _pm_rm_markers .pending-review .session-started
+  [ -n "$STOP_FP_FILE" ] && rm -f "$STOP_FP_FILE"
   exit 0
 fi
 
 # Source shared compliance checks
 . "$SCRIPT_DIR/paradigm-common.sh"
+
+_pm_mark receipt-claims
+# --- Receipt claims (9.0, #receipt-claims) ---
+# Receipt ingest checks what an agent's `done` lines can be held to (a named
+# file exists and was changed in the run, a named check file carries the tag)
+# and keeps one line per FAILED claim in `claims-failed` (the session's machine-home folder):
+#   <run> <agent type> <item> <code> <target>
+# every field a token the CLI built; each is checked again here, and the words
+# after "says done and" come from the fixed list below, so nothing an agent
+# wrote is printed. The session holds ONCE for a set of failed claims, at most
+# twice in all (claims-held: one fingerprint per hold, written only when this
+# hook really blocks, N1); the
+# same set, a third set, a set seen while a background agent is still running
+# (a re-delegation), and work that changed no source are advisory. Severity
+# `receipt-claims`: block at strict and balanced, off at minimal and none.
+# Cleared by `paradigm receipt waive <run> --reason "<why>"` or by a later
+# clean receipt from the same agent type. Off switch: PARADIGM_RECEIPT_GATE=off.
+# Read from the session's machine-home folder (paradigm-resolve.sh, "The state
+# that judges agents"); a file of that name in .paradigm/.sessions is ignored.
+# claims-waived holds claims waived away from a terminal (`paradigm receipt
+# waive` from a pipe or an agent's shell): never a hold, always said.
+_CL_FILE=""
+_CL_DIR=""
+_CL_HOLD_FP=""
+if [ -n "$PM_SID" ] && command -v _pm_state_dir >/dev/null 2>&1 && _pm_state_dir "$CWD"; then
+  _CL_DIR="$PM_ST/$PM_SID"
+  _CL_FILE="$_CL_DIR/claims-failed"
+fi
+if [ -n "$_CL_DIR" ] && [ "${PARADIGM_RECEIPT_GATE:-}" != "off" ] && [ -s "$_CL_DIR/claims-waived" ]; then
+  _CW_RUNS=" "
+  _CW_N=0
+  while read -r _cl_run _cl_rest || [ -n "$_cl_run" ]; do
+    case "$_cl_run" in r-[0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f]) ;; *) continue ;; esac
+    case "$_CW_RUNS" in *" $_cl_run "*) continue ;; esac
+    _CW_RUNS="$_CW_RUNS$_cl_run "
+    _CW_N=$((_CW_N + 1))
+    [ "$_CW_N" -le 5 ] || continue
+    ADVISORY="$ADVISORY
+  - (receipt) run $_cl_run: its failed claims were waived, and not by a person at a terminal. Check the waiver: paradigm relay"
+  done < "$_CL_DIR/claims-waived" 2>/dev/null
+fi
+if [ -n "$_CL_FILE" ] && [ "${PARADIGM_RECEIPT_GATE:-}" != "off" ] && [ -s "$_CL_FILE" ]; then
+  _CL_SEV=$(_check_severity "receipt-claims" "block")
+  if [ "$_CL_SEV" != "off" ]; then
+    _CL_TEXT=""
+    _CL_SET=""
+    _CL_N=0
+    while read -r _cl_run _cl_type _cl_item _cl_code _cl_target _cl_rest || [ -n "$_cl_run" ]; do
+      [ -z "$_cl_rest" ] || continue
+      case "$_cl_run" in r-[0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f]) ;; *) continue ;; esac
+      case "$_cl_type" in ''|*[!A-Za-z0-9:._-]*) continue ;; esac
+      case "$_cl_item" in ''|*[!a-z0-9._-]*) continue ;; esac
+      case "$_cl_target" in ''|*[!A-Za-z0-9#\$^!~@._:/-]*) continue ;; esac
+      [ "${#_cl_type}" -le 80 ] && [ "${#_cl_item}" -le 24 ] && [ "${#_cl_target}" -le 40 ] || continue
+      case "$_cl_code" in
+        file-missing) _cl_why='names a file that does not exist' ;;
+        file-unchanged) _cl_why='names a file this run did not change' ;;
+        line-missing) _cl_why='names a line the file does not have' ;;
+        tag-missing) _cl_why='names a check file with no tag for that obligation' ;;
+        command-failed) _cl_why='names a command whose last run in this agent ended in an error' ;;
+        wrote-source) _cl_why='says no source file was changed, and this run wrote one' ;;
+        extra-files) _cl_why='lists the files changed, and this run wrote one it left out' ;;
+        *) continue ;;
+      esac
+      _CL_N=$((_CL_N + 1))
+      _CL_SET="$_CL_SET$_cl_run $_cl_item $_cl_code|"
+      [ "$_CL_N" -le 5 ] || continue
+      _CL_TEXT="$_CL_TEXT
+  - (receipt) $_cl_type, run $_cl_run: item $_cl_item says done and $_cl_why ($_cl_target).
+    Re-delegate the work, or record why it stands: paradigm receipt waive $_cl_run --reason \"<why>\""
+    done < "$_CL_FILE" 2>/dev/null
+    if [ "$_CL_N" -gt 0 ]; then
+      [ "$_CL_N" -gt 5 ] && _CL_TEXT="$_CL_TEXT
+    ... and $((_CL_N - 5)) more failed claim(s): paradigm relay"
+      _CL_FP=$(printf '%s' "$_CL_SET" | cksum 2>/dev/null | tr -cd '0-9')
+      _CL_HELD="$_CL_DIR/claims-held"
+      _CL_HOLDS=0
+      _CL_SEEN=false
+      if [ -f "$_CL_HELD" ]; then
+        while IFS= read -r _cl_l || [ -n "$_cl_l" ]; do
+          _CL_HOLDS=$((_CL_HOLDS + 1))
+          [ "$_cl_l" = "$_CL_FP" ] && _CL_SEEN=true
+        done < "$_CL_HELD" 2>/dev/null
+      fi
+      _CL_RUNNING=false
+      for _cl_f in "$_CL_DIR"/*.async; do
+        [ -f "$_cl_f" ] && _CL_RUNNING=true && break
+      done
+      if [ "$_CL_SEV" = "block" ] && [ "$_CL_SEEN" = "false" ] && [ "$_CL_HOLDS" -lt 2 ] && [ "$_CL_RUNNING" = "false" ] && [ "${SOURCE_COUNT:-0}" -gt 0 ] && [ -n "$_CL_FP" ]; then
+        # recorded as a hold only where the verdict really blocks (below)
+        _CL_HOLD_FP=$_CL_FP
+        VIOLATIONS="$VIOLATIONS$_CL_TEXT"
+        [ "$_CL_N" -gt 5 ] && _CL_N=5
+        VIOLATION_COUNT=$((VIOLATION_COUNT + _CL_N))
+      else
+        ADVISORY="$ADVISORY$_CL_TEXT"
+      fi
+    fi
+  fi
+fi
 
 _pm_mark verdict
 # --- Report auto-fixes if any ---
@@ -156,18 +297,19 @@ if [ "$VIOLATION_COUNT" -gt 0 ]; then
   # (stop_hook_active — the agent already had its fix attempt) and, when the
   # input has a session id, on every later turn of that session. A changed set blocks again, up to 3 consecutive
   # continuations. The last blocked set is kept per session
-  # (.paradigm/.sessions/<id>.stop-fp) and cleared by a passing run.
+  # (`stop-fp` in the session's machine-home folder) and cleared by a passing run.
   # PARADIGM_OVERRIDE is unaffected: overridden remediations never reach
   # VIOLATIONS.
   STOP_FP=$(_pm_violation_fp)
   PREV_FP=""
   PREV_COUNT=0
-  if [ -f "$STOP_FP_FILE" ]; then
+  if [ -n "$STOP_FP_FILE" ] && [ -f "$STOP_FP_FILE" ] && [ ! -L "$STOP_FP_FILE" ]; then
     PREV_FP=$(sed -n 1p "$STOP_FP_FILE" 2>/dev/null)
     PREV_COUNT=$(sed -n 2p "$STOP_FP_FILE" 2>/dev/null | tr -cd '0-9')
     PREV_COUNT=${PREV_COUNT:-0}
   fi
-  if [ "$STOP_ACTIVE" = "true" ] && { [ "$STOP_FP" = "$PREV_FP" ] || [ "$PREV_COUNT" -ge 3 ]; }; then
+  # With nowhere to remember the set (no machine home), the continuation after a block ends the turn.
+  if [ "$STOP_ACTIVE" = "true" ] && { [ "$STOP_FP" = "$PREV_FP" ] || [ "$PREV_COUNT" -ge 3 ] || [ -z "$STOP_FP_FILE" ]; }; then
     echo "" >&2
     echo "Paradigm: unresolved after a fix attempt — ending the turn; advisory from now on ($VIOLATION_COUNT violation(s)):" >&2
     echo "$VIOLATIONS" >&2
@@ -189,18 +331,16 @@ if [ "$VIOLATION_COUNT" -gt 0 ]; then
   else
     STOP_COUNT=1
   fi
-  mkdir -p "${STOP_FP_FILE%/*}" 2>/dev/null
-  printf '%s\n%s\n' "$STOP_FP" "$STOP_COUNT" > "$STOP_FP_FILE" 2>/dev/null
-
-  # Emit compliance-violation event (fire-and-forget, backgrounded)
-  # NOTE: Could be absorbed into compliance-check command in a future iteration.
-  # FULLY detached: a background child that inherits the hook's stdout/stderr
-  # keeps Claude Code's pipe open, and Claude Code waits for EOF on that pipe —
-  # not for this script's exit — until the hook timeout. Never background a
-  # command in a hook without </dev/null >/dev/null 2>&1.
-  if [ "$PARADIGM_AVAILABLE" = "true" ]; then
-    $PARADIGM_BIN event emit --type compliance-violation --source stop-hook --severity error --context "Stop hook: $VIOLATION_COUNT violation(s)" </dev/null >/dev/null 2>&1 &
+  if [ -n "$STOP_FP_FILE" ]; then
+    rm -f "$STOP_FP_FILE" 2>/dev/null
+    ( umask 077; printf '%s\n%s\n' "$STOP_FP" "$STOP_COUNT" > "$STOP_FP_FILE" ) 2>/dev/null
   fi
+  # The turn is being held: this is where a hold for failed claims is counted (N1).
+  [ -n "${_CL_HOLD_FP:-}" ] && [ -n "${_CL_HELD:-}" ] && { printf '%s\n' "$_CL_HOLD_FP" >> "$_CL_HELD"; } 2>/dev/null
+
+  # No event is emitted here since 9.0 (I10): `paradigm event emit` appended a row to
+  # .paradigm/events/stream.jsonl, a file in the repository, on every held turn. A hook writes
+  # nothing new into the repository; what the hold was is in the text below and in the hook timings.
   echo "" >&2
   echo "Paradigm compliance check failed ($VIOLATION_COUNT violation(s)):" >&2
   echo "$VIOLATIONS" >&2
@@ -238,42 +378,19 @@ if [ -n "$ADVISORY" ]; then
 fi
 _print_unattributed
 
-# Auto-demote graduated habits with 3+ failures
-# NOTE: Could be absorbed into compliance-check command in a future iteration.
-if [ -d ".paradigm/.graduation-failures" ]; then
-  for fail_file in .paradigm/.graduation-failures/*; do
-    [ -f "$fail_file" ] || continue
-    habit_id=$(basename "$fail_file")
-    fail_count=$(wc -l < "$fail_file" | tr -d ' ')
-    if [ "$fail_count" -ge 3 ]; then
-      if [ "$PARADIGM_AVAILABLE" = "true" ]; then
-        $PARADIGM_BIN graduate demote "$habit_id" --cooldown 14 2>/dev/null || true
-      fi
-      rm -f "$fail_file"
-      echo "[paradigm] Auto-demoted '$habit_id' after $fail_count failures." >&2
-    fi
-  done
-fi
-
 # Clean up session markers on pass
-rm -f ".paradigm/.pending-review"
-rm -f ".paradigm/.habits-blocking"
-rm -f ".paradigm/.session-started"
-rm -f ".paradigm/.purpose-paths"
-rm -f "$STOP_FP_FILE"
-# NOTE: gate markers (.orchestrated / .solo-declared / .team-prompted /
-# .team-reminded / .team-bypass-recorded, and the per-session files in
-# .paradigm/.sessions/) are deliberately NOT cleared here — Stop fires per
-# assistant turn, and clearing would erase delegation credit and solo
-# declarations mid-session and re-nag every turn. Session files last for the
-# session (pruned after 7 days); the shared markers expire by age
-# (PARADIGM_GATE_TTL_HOURS, default 4h).
-find ".paradigm/.sessions" -type f -mtime +7 -exec rm -f {} + 2>/dev/null
+command -v _pm_rm_markers >/dev/null 2>&1 && _pm_rm_markers .pending-review .habits-blocking .habits-warned .session-started .purpose-paths
+[ -n "$STOP_FP_FILE" ] && rm -f "$STOP_FP_FILE"
+# NOTE: gate markers (orchestrated / solo-declared / team-reminded /
+# bypass-recorded, and the session's other files in the machine home) are
+# deliberately NOT cleared here — Stop fires per assistant turn, and clearing
+# would erase delegation credit and solo declarations mid-session and re-nag
+# every turn. A session's folder lasts for the session (`paradigm internal
+# state-dir` sweeps folders untouched for 7 days); the shared markers expire
+# by age (PARADIGM_GATE_TTL_HOURS, default 4h). Nothing under
+# .paradigm/.sessions is read, written or removed by this hook.
 
-# Postflight learning already ran above: paradigm-common.sh calls
-# `compliance-check --learn`, which runs the same runPostflightLearning pass in
-# the foreground. The old second `ambient postflight &` here was a duplicate
-# pass, and as a background child holding the hook's stdout open it made
-# Claude Code wait for EOF until the hook timeout.
+# No learning pass runs at Stop (9.0): notes are used and recorded through
+# receipts, and a journal entry becomes a note only under a person's ruling.
 
 exit 0

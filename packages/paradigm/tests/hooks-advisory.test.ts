@@ -7,7 +7,7 @@ import { describe, it, expect, afterEach } from 'vitest';
 import * as fs from 'fs';
 import * as path from 'path';
 import { spawnSync } from 'child_process';
-import { SH, SYS_PATH, baseEnv, pathValue, shellPath, tempDir } from '../src/test-shell-utils.js';
+import { SH, SHELL_TEST_TIMEOUT, SYS_PATH, baseEnv, pathValue, shellPath, tempDir, childHome } from '../src/test-shell-utils.js';
 
 const SCRIPTS = path.resolve(__dirname, '..', 'src', 'commands', 'hooks', 'scripts');
 const COMMON_SH = path.join(SCRIPTS, 'paradigm-common.sh');
@@ -61,7 +61,6 @@ const ALL_OFF = {
   'purpose-required-patterns': 'off',
   'drift-detection': 'off',
   'portal-compliance': 'off',
-  'graduation-tracking': 'off',
   'orchestration-required': 'off',
 };
 
@@ -72,7 +71,7 @@ function run(map: Record<string, string>, opts: { covered?: boolean } = {}): { a
   const script = `SCRIPT_DIR="${shellPath(SCRIPTS)}"; cd "${shellPath(root)}"; MODIFIED="src/a.ts"; . "${shellPath(COMMON_SH)}" >/dev/null 2>&1
 echo "VC=$VIOLATION_COUNT"; echo "$ADVISORY"`;
   const r = spawnSync(SH, ['-c', script], {
-    env: { ...baseEnv(), PATH: pathValue([bin, ...SYS_PATH]), HOME: root },
+    env: { ...baseEnv(), PATH: pathValue([bin, ...SYS_PATH]), HOME: childHome(root) },
     encoding: 'utf8',
   });
   const out = r.stdout.replace(/\r\n/g, '\n');
@@ -84,19 +83,19 @@ describe('a `warn` severity on an early check reaches the output', () => {
     const { advisory, violations } = run({ ...ALL_OFF, 'purpose-coverage': 'warn' });
     expect(violations).toBe(0);
     expect(advisory).toContain('(warn) Source files in 1 director(ies) modified without .purpose updates');
-  });
+  }, SHELL_TEST_TIMEOUT);
 
   it('Check 2 (purpose-exists: warn) is in ADVISORY after all checks ran', () => {
     const { advisory, violations } = run({ ...ALL_OFF, 'purpose-exists': 'warn' }, { covered: false });
     expect(violations).toBe(0);
     expect(advisory).toContain('(warn) Directories with modified source files that no .purpose documents');
-  });
+  }, SHELL_TEST_TIMEOUT);
 
   it('with every check off there is no warning (control)', () => {
     const { advisory, violations } = run(ALL_OFF);
     expect(violations).toBe(0);
     expect(advisory).not.toContain('(warn)');
-  });
+  }, SHELL_TEST_TIMEOUT);
 
   it('the script initialises ADVISORY once, beside VIOLATIONS, and never resets it', () => {
     const src = fs.readFileSync(COMMON_SH, 'utf8').replace(/\r\n/g, '\n');
@@ -110,6 +109,8 @@ describe('a `warn` severity on an early check reaches the output', () => {
 });
 
 describe('the Stop hook prints an early-check warning', () => {
+  // @covers #hook-advisory:round-trip seen output
+  // @covers #hook-advisory:early-warn-reaches-output
   it('claude-code-stop.sh passes (exit 0) and prints the Check 1 warning under "Advisory:"', () => {
     const root = project();
     const bin = stubBin({ ...ALL_OFF, 'purpose-coverage': 'warn' });
@@ -123,12 +124,12 @@ describe('the Stop hook prints an early-check warning', () => {
     const r = spawnSync(SH, [shellPath(path.join(SCRIPTS, 'claude-code-stop.sh'))], {
       input: JSON.stringify({ stop_hook_active: false }),
       cwd: root,
-      env: { ...baseEnv(), PATH: pathValue([bin, ...SYS_PATH]), HOME: root, CLAUDE_PROJECT_DIR: root },
+      env: { ...baseEnv(), PATH: pathValue([bin, ...SYS_PATH]), HOME: childHome(root), CLAUDE_PROJECT_DIR: root },
       encoding: 'utf8',
       timeout: 20_000,
     });
     expect(r.status).toBe(0);
     expect(r.stderr).toContain('[paradigm] Advisory:');
     expect(r.stderr).toContain('(warn) Source files in');
-  });
+  }, SHELL_TEST_TIMEOUT);
 });

@@ -1,0 +1,329 @@
+{
+  "explore-before-implement": [
+    {
+      "name": "Explore Before Implementing",
+      "description": "Call ripple/navigate/search before modifying existing symbols to understand impact",
+      "category": "discovery",
+      "trigger": "preflight",
+      "severity": "advisory",
+      "check": {
+        "type": "tool-called",
+        "params": {
+          "tools": [
+            "paradigm_ripple",
+            "paradigm_navigate",
+            "paradigm_search",
+            "paradigm_related"
+          ]
+        }
+      },
+      "enabled": true
+    }
+  ],
+  "ripple-before-modify": [
+    {
+      "name": "Ripple Before Modifying",
+      "description": "Run ripple analysis before modifying symbols with dependents",
+      "category": "discovery",
+      "trigger": "preflight",
+      "severity": "advisory",
+      "check": {
+        "type": "tool-called",
+        "params": {
+          "tools": [
+            "paradigm_ripple"
+          ]
+        }
+      },
+      "enabled": true
+    }
+  ],
+  "check-fragility": [
+    {
+      "name": "Check Fragility",
+      "description": "Check history fragility for symbols before modifying frequently-broken code",
+      "category": "discovery",
+      "trigger": "preflight",
+      "severity": "advisory",
+      "check": {
+        "type": "tool-called",
+        "params": {
+          "tools": [
+            "paradigm_history_fragility"
+          ]
+        }
+      },
+      "enabled": true
+    }
+  ],
+  "wisdom-before-implement": [
+    {
+      "name": "Check Team Wisdom",
+      "description": "Check team wisdom (preferences, antipatterns, decisions) before implementing",
+      "category": "collaboration",
+      "trigger": "preflight",
+      "severity": "advisory",
+      "check": {
+        "type": "tool-called",
+        "params": {
+          "tools": [
+            "paradigm_wisdom_context",
+            "paradigm_wisdom_expert"
+          ]
+        }
+      },
+      "enabled": true
+    }
+  ],
+  "verify-before-done": [
+    {
+      "name": "Verify Before Done",
+      "description": "Run postflight compliance checks before finishing a session",
+      "category": "verification",
+      "trigger": "on-stop",
+      "severity": "warn",
+      "check": {
+        "type": "tool-called",
+        "params": {
+          "tools": [
+            "paradigm_pm_postflight"
+          ]
+        }
+      },
+      "enabled": true
+    }
+  ],
+  "postflight-compliance": [
+    {
+      "name": "Postflight Compliance",
+      "description": "Ensure postflight checks pass without errors before finishing",
+      "category": "verification",
+      "trigger": "on-stop",
+      "severity": "advisory",
+      "check": {
+        "type": "tool-called",
+        "params": {
+          "tools": [
+            "paradigm_pm_postflight",
+            "paradigm_reindex"
+          ]
+        }
+      },
+      "enabled": true
+    }
+  ],
+  "test-new-components": [
+    {
+      "name": "Test New Components",
+      "description": "New components should have associated tests or test plan documented",
+      "category": "testing",
+      "trigger": "postflight",
+      "severity": "advisory",
+      "check": {
+        "type": "tests-exist",
+        "params": {
+          "patterns": [
+            "**/*.test.*",
+            "**/*.spec.*",
+            "**/tests/**"
+          ]
+        }
+      },
+      "enabled": true
+    }
+  ],
+  "purpose-coverage": [
+    {
+      "name": "Purpose File Coverage",
+      "description": "All modified source directories should have .purpose file coverage",
+      "category": "documentation",
+      "trigger": "postflight",
+      "severity": "warn",
+      "check": {
+        "type": "file-exists",
+        "params": {
+          "patterns": [
+            "**/.purpose"
+          ]
+        }
+      },
+      "enabled": true
+    }
+  ],
+  "commit-message-symbols": [
+    {
+      "name": "Commit Message Format",
+      "description": "Commit messages should follow type(#symbol): format and include a Symbols: trailer",
+      "category": "documentation",
+      "trigger": "on-commit",
+      "severity": "advisory",
+      "check": {
+        "type": "commit-message-format",
+        "params": {
+          "messagePatterns": [
+            "^(feat|fix|refactor|chore|docs|test|style|perf|ci|build)\\(",
+            "Symbols:"
+          ]
+        }
+      },
+      "enabled": true
+    }
+  ],
+  "flow-coverage-for-multi-component": [
+    {
+      "name": "Flow Coverage",
+      "description": "Changes spanning 3+ components should have a documented $flow",
+      "category": "documentation",
+      "trigger": "postflight",
+      "severity": "advisory",
+      "check": {
+        "type": "flow-coverage",
+        "params": {
+          "minSteps": 3
+        }
+      },
+      "enabled": true
+    }
+  ],
+  "context-session-awareness": [
+    {
+      "name": "Context Awareness",
+      "description": "Use session recovery or context check tools for session continuity",
+      "category": "discovery",
+      "trigger": "preflight",
+      "severity": "advisory",
+      "check": {
+        "type": "context-checked",
+        "params": {
+          "contextTools": [
+            "paradigm_session_health",
+            "paradigm_session_recover",
+            "paradigm_session_checkpoint"
+          ]
+        }
+      },
+      "enabled": true
+    }
+  ],
+  "aspect-anchors-valid": [
+    {
+      "name": "Aspect Anchors Valid",
+      "description": "Aspects touched during the session should have their code anchors validated",
+      "category": "verification",
+      "trigger": "postflight",
+      "severity": "advisory",
+      "check": {
+        "type": "aspect-anchored",
+        "params": {
+          "checkAnchors": true
+        }
+      },
+      "enabled": true
+    }
+  ],
+  "confidence-on-decisions": [
+    {
+      "name": "Confidence on Decisions",
+      "description": "When recording lore, include a confidence score (0.0-1.0) to enable calibration tracking over time",
+      "category": "documentation",
+      "trigger": "on-stop",
+      "severity": "advisory",
+      "check": {
+        "type": "tool-called",
+        "params": {
+          "tools": [
+            "paradigm_lore_record"
+          ]
+        }
+      },
+      "enabled": true
+    }
+  ],
+  "university-content-valid": [
+    {
+      "name": "University Content Valid",
+      "description": "Validate university content integrity (CLI: paradigm university validate) when content changes",
+      "category": "quality",
+      "trigger": "on-stop",
+      "severity": "advisory",
+      "check": {
+        "type": "tool-called",
+        "params": {
+          "tools": [
+            "paradigm_university_validate"
+          ]
+        }
+      },
+      "enabled": false
+    }
+  ],
+  "university-onboarded": [
+    {
+      "name": "University Onboarding",
+      "description": "Call paradigm_university({op:'search'}) at session start for project-specific learning content",
+      "category": "discovery",
+      "trigger": "preflight",
+      "severity": "advisory",
+      "check": {
+        "type": "tool-called",
+        "params": {
+          "tools": [
+            "paradigm_university_search"
+          ]
+        }
+      },
+      "enabled": false
+    }
+  ],
+  "orchestration-required": [
+    {
+      "name": "Orchestrate Complex Tasks",
+      "description": "Tasks affecting 3+ files or touching security symbols should use paradigm_orchestrate_inline to determine which agents are needed. Ensures security review, test coverage, and documentation.",
+      "category": "collaboration",
+      "trigger": "preflight",
+      "severity": "warn",
+      "check": {
+        "type": "tool-called",
+        "params": {
+          "tools": [
+            "paradigm_orchestrate_inline"
+          ]
+        }
+      },
+      "enabled": true
+    }
+  ],
+  "hot-mode-incident": [
+    {
+      "name": "Incident Response Acknowledgment",
+      "description": "During incident response, orchestration enforcement is waived. But a post-incident lore entry is required and a postflight review should be scheduled.",
+      "category": "collaboration",
+      "trigger": "on-stop",
+      "severity": "advisory",
+      "check": {
+        "type": "lore-recorded",
+        "params": {}
+      },
+      "enabled": true
+    }
+  ],
+  "agent-coverage-validated": [
+    {
+      "name": "Validate Agent Involvement",
+      "description": "After completing work, verify that agents with relevant expertise were consulted. Check nominations that were surfaced but not acted on.",
+      "category": "collaboration",
+      "trigger": "postflight",
+      "severity": "advisory",
+      "check": {
+        "type": "tool-called",
+        "params": {
+          "tools": [
+            "paradigm_ambient_nominations",
+            "paradigm_agent_list"
+          ]
+        }
+      },
+      "enabled": true
+    }
+  ]
+}

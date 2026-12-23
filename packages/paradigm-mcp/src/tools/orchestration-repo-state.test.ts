@@ -80,6 +80,7 @@ afterEach(() => {
 });
 
 describe('logOrchestration repo state', () => {
+  // @covers #OrchestrationTools:round-trip seen record
   it('records baseCommit and dirty=false on a clean repo', () => {
     git(['init', '-q']);
     fs.writeFileSync(path.join(root, 'a.txt'), 'a');

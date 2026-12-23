@@ -9,6 +9,7 @@
  */
 
 import * as fs from 'fs/promises';
+import { writeStateFile } from '../../../../paradigm-mcp/src/utils/safe-write.js';
 import * as path from 'path';
 import * as crypto from 'crypto';
 import * as yaml from 'js-yaml';
@@ -96,9 +97,6 @@ export async function loadAdoptions(rootDir: string): Promise<AdoptionsFile | nu
  */
 export async function saveAdoptions(rootDir: string, adoptions: AdoptionsFile): Promise<void> {
   const filePath = path.join(rootDir, ADOPTIONS_FILE);
-  const dir = path.dirname(filePath);
-
-  await fs.mkdir(dir, { recursive: true });
 
   // Compute integrity hash before serialization
   const integrityHash = computeAdoptionHash(adoptions.agents);
@@ -119,7 +117,7 @@ export async function saveAdoptions(rootDir: string, adoptions: AdoptionsFile): 
     quotingType: '"',
   });
 
-  await fs.writeFile(filePath, content, 'utf-8');
+  writeStateFile(filePath, content, { root: rootDir });
 }
 
 /**

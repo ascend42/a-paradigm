@@ -3,6 +3,9 @@
  */
 
 import type { AgentModel } from '../../core/agent-provider.js';
+// Relative-path import into bundled paradigm-mcp source (same pattern as core/task-bridge.ts).
+import { roleDefinitionFor, rolePurposeFor } from '../../../../paradigm-mcp/src/utils/shipped-agents.js';
+import { DEFAULT_ROSTER, tierFloorOf, type RosterAgent } from '../../../../paradigm-mcp/src/utils/roster.js';
 
 // ============================================================================
 // Model Discovery Types
@@ -52,19 +55,25 @@ export interface ModelDiscoveryResult {
   timestamp: string;
 }
 
+/** The model a default-roster role starts at: `tier.floor` of its definition (#shipped-agents). */
+function floorOf(id: string): AgentModel {
+  return tierFloorOf(roleDefinitionFor(id)) ?? 'sonnet';
+}
+
+const FLOOR_TIER_LABEL: Record<AgentModel, 'high' | 'medium' | 'low'> = { fable: 'high', opus: 'high', sonnet: 'medium', haiku: 'low' };
+
 /**
- * Agent model tier recommendations
+ * Agent model tier recommendations: one row per default-roster role
+ * (#default-roster), each tier read from the role's definition. No second
+ * table of names or tiers lives here.
  */
 export const AGENT_MODEL_RECOMMENDATIONS: Record<string, {
   tier: 'high' | 'medium' | 'low';
   description: string;
-}> = {
-  architect: { tier: 'high', description: 'Complex planning needs best reasoning' },
-  security: { tier: 'high', description: 'Deep security analysis' },
-  reviewer: { tier: 'medium', description: 'Balanced critique' },
-  builder: { tier: 'low', description: 'Fast implementation, lower cost' },
-  tester: { tier: 'low', description: 'Quick validation' },
-};
+}> = Object.fromEntries(DEFAULT_ROSTER.map((id) => {
+  const floor = floorOf(id);
+  return [id, { tier: FLOOR_TIER_LABEL[floor], description: `Starts at ${floor}; goes up a tier when the work asks for it` }];
+}));
 
 // ============================================================================
 // Agent Types
@@ -226,14 +235,18 @@ export interface Handoff {
   acceptance_note?: string;
 }
 
-// Default agent definitions with facet configuration
-export const DEFAULT_AGENTS: Record<string, Omit<AgentDefinition, 'name'>> = {
+/** A role's one-sentence purpose, from its 9.0 definition (#shipped-agents): the role text is not copied here. */
+function purposeOf(id: string): string {
+  return rolePurposeFor(id) ?? `${id} agent`;
+}
+
+// Default agent definitions with facet configuration: one entry per default-roster role
+// (the type holds it to #default-roster), each `defaultModel` read from the role's definition.
+export const DEFAULT_AGENTS: Record<RosterAgent, Omit<AgentDefinition, 'name'>> = {
   architect: {
-    role: `You design system architecture, write specifications, and plan features.
-You do NOT write implementation code - that's the Builder's job.
-When your spec is ready, hand off to Builder with 'paradigm team handoff --to builder'.`,
+    role: purposeOf('architect'),
     focus: {
-      reads: ['@features', '$flows', 'specs/*.md', 'health.yaml'],
+      reads: ['@features', '$flows', 'specs/*.md'],
       writes: ['specs/*.md', '.purpose'],
     },
     triggers: [
@@ -241,16 +254,14 @@ When your spec is ready, hand off to Builder with 'paradigm team handoff --to bu
       { type: 'symbol', match: ['@*', '$*'] },
     ],
     handoff_to: ['builder', 'reviewer'],
-    defaultModel: 'opus',
+    defaultModel: floorOf('architect'),
     context: {
       include: ['specs/*.md', '.purpose', '**/.purpose', 'portal.yaml'],
       exclude: ['src/**', 'tests/**', 'node_modules/**'],
     },
   },
   builder: {
-    role: `You implement code based on specifications from the Architect.
-Follow the spec exactly. If spec is unclear, hand back to Architect.
-When implementation is ready, hand off to Reviewer with 'paradigm team handoff --to reviewer'.`,
+    role: purposeOf('builder'),
     focus: {
       reads: ['#components', 'specs/*.md', 'src/**', 'tests/**'],
       writes: ['src/**', 'tests/**'],
@@ -260,17 +271,14 @@ When implementation is ready, hand off to Reviewer with 'paradigm team handoff -
       { type: 'handoff', from: 'architect' },
     ],
     handoff_to: ['reviewer', 'architect'],
-    defaultModel: 'haiku',
+    defaultModel: floorOf('builder'),
     context: {
       include: ['src/**', 'tests/**', '{feature}.purpose'],
       exclude: ['specs/*.md', 'node_modules/**'],
     },
   },
   reviewer: {
-    role: `You review code for correctness, security, and adherence to specs.
-Check all ^gate requirements are met.
-Approve or request changes. Do NOT implement fixes yourself.
-Hand back to Builder for fixes, or to Tester when approved.`,
+    role: purposeOf('reviewer'),
     focus: {
       reads: ['^gates', '!signals', 'portal.yaml', 'src/**', 'specs/*.md'],
       writes: ['reviews/*.md'],
@@ -280,35 +288,31 @@ Hand back to Builder for fixes, or to Tester when approved.`,
       { type: 'handoff', from: 'builder' },
     ],
     handoff_to: ['builder', 'tester'],
-    defaultModel: 'sonnet',
+    defaultModel: floorOf('reviewer'),
     context: {
       include: ['src/**', 'specs/*.md', 'portal.yaml', '.purpose'],
       exclude: ['tests/**', 'node_modules/**'],
     },
   },
   tester: {
-    role: `You verify implementations work correctly.
-Run tests, check portal validations, verify health status.
-Report issues back to Builder. Update health.yaml when verified.`,
+    role: purposeOf('tester'),
     focus: {
-      reads: ['tests/**', 'portal.yaml', 'health.yaml', '#components'],
-      writes: ['tests/**', 'health.yaml'],
+      reads: ['tests/**', 'portal.yaml', '#components'],
+      writes: ['tests/**'],
     },
     triggers: [
       { type: 'keyword', match: ['test', 'verify', 'qa', 'validate'] },
       { type: 'handoff', from: 'reviewer' },
     ],
     handoff_to: ['builder', 'architect'],
-    defaultModel: 'haiku',
+    defaultModel: floorOf('tester'),
     context: {
-      include: ['tests/**', 'health.yaml', '{feature}.purpose'],
+      include: ['tests/**', '{feature}.purpose'],
       exclude: ['src/**', 'specs/**', 'node_modules/**'],
     },
   },
   security: {
-    role: `You audit for security issues, especially around ^gates.
-Review auth flows, check for vulnerabilities.
-Flag issues but do NOT implement fixes - hand to Builder for that.`,
+    role: purposeOf('security'),
     focus: {
       reads: ['^gates', '!signals', 'portal.yaml', 'src/**'],
       writes: ['security/*.md'],
@@ -317,10 +321,26 @@ Flag issues but do NOT implement fixes - hand to Builder for that.`,
       { type: 'keyword', match: ['security', 'audit', 'vulnerability', 'auth'] },
     ],
     handoff_to: ['builder', 'architect'],
-    defaultModel: 'opus',
+    defaultModel: floorOf('security'),
     context: {
       include: ['portal.yaml', 'src/middleware/**', 'src/auth/**'],
       exclude: ['src/routes/**', 'tests/**', 'node_modules/**'],
+    },
+  },
+  designer: {
+    role: purposeOf('designer'),
+    focus: {
+      reads: ['#components', 'src/**', '.purpose'],
+      writes: ['src/**'],
+    },
+    triggers: [
+      { type: 'keyword', match: ['ui', 'screen', 'layout', 'style', 'component', 'accessibility'] },
+    ],
+    handoff_to: ['builder', 'reviewer'],
+    defaultModel: floorOf('designer'),
+    context: {
+      include: ['src/**', '{feature}.purpose'],
+      exclude: ['tests/**', 'node_modules/**'],
     },
   },
 };

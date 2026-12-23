@@ -8,7 +8,7 @@
 import * as fs from 'fs';
 import * as path from 'path';
 import * as yaml from 'js-yaml';
-import { aggregateFromDirectory, findPurposeParseFailures, invalidateLiveIndex, type AggregationResult, type FlowIndex, type TestableFlow, type FlowStep } from '@a-company/premise-core';
+import { aggregateFromDirectory, buildSymbolIndex, findPurposeParseFailures, invalidateLiveIndex, type AggregationResult, type FlowIndex, type TestableFlow, type FlowStep } from '@a-company/premise-core';
 import { generateScanIndex, serializeScanIndex } from '@a-company/probe-core';
 import { refreshContextSafely, resetFreshnessDebounce, type ProjectContext, type ReloadContextFn } from '../utils/index-loader.js';
 import { trackToolCall } from './context.js';
@@ -28,6 +28,13 @@ import {
 import { isStrictMode } from '../utils/strict-mode.js';
 import { log } from '../utils/mcp-logger.js';
 import { rebuildImportEdges } from '../utils/import-edges-store.js';
+import { rebuildWorkMap } from '../utils/work-map-store.js';
+import type { MapStats } from '@a-company/premise-core';
+import { briefIndexDir, compileBriefIndex, removeLegacyBriefDir, type BriefIndexBuild } from '../utils/brief-index.js';
+import { sweepStaleTemps } from '../utils/safe-write.js';
+import { atomicWrite, safeMkdir, unsafeReason } from '../utils/safe-write.js';
+import { compileNoteIndex, type NoteIndexBuild } from '../utils/note-index.js';
+import { runUpkeepPass } from '../utils/upkeep.js';
 import {
   checkIntegrity,
   checkComponentAnchors,
@@ -137,6 +144,36 @@ export function summarizeRebuild(result: RebuildResult): Record<string, unknown>
         ms: result.importEdgeStats.ms,
       },
     } : {}),
+    ...(result.workMapStats ? {
+      workMap: {
+        files: result.workMapStats.files,
+        ownedByComponent: result.workMapStats.owners.explicit + result.workMapStats.owners.derivedName,
+        waysIn: result.workMapStats.waysIn.derived,
+        obligations: result.workMapStats.obligations.total,
+        tagged: result.workMapStats.obligations.verifies + result.workMapStats.obligations.preserves,
+        invalidTags: result.workMapStats.tags.invalid,
+        ms: result.workMapStats.ms,
+      },
+    } : {}),
+    ...(result.noteIndexStats ? {
+      noteIndex: {
+        compiled: result.noteIndexStats.compiled,
+        untriggered: result.noteIndexStats.untriggered,
+        dropped: result.noteIndexStats.dropped,
+        files: result.noteIndexStats.fileEntries,
+        ms: result.noteIndexStats.ms,
+      },
+    } : {}),
+    ...(result.briefIndexStats ? {
+      briefIndex: {
+        entries: result.briefIndexStats.entries,
+        full: result.briefIndexStats.full,
+        written: result.briefIndexStats.written,
+        ms: result.briefIndexStats.ms,
+        // Nothing was written or removed, and the hooks deliver no briefs: say why.
+        ...(result.briefIndexStats.refused ? { refused: `brief index refused: ${result.briefIndexStats.refused}` } : {}),
+      },
+    } : {}),
     ...(issues > 0 ? { issues } : {}),
     ...(parseFailures.length > 0 ? { purposeParseFailures: parseFailures } : {}),
     ...(danglingCount > 0 ? { danglingCount } : {}),
@@ -211,6 +248,12 @@ export interface RebuildResult {
   personaCount?: number;
   /** #import-edges scan written to .paradigm/import-edges.json; `reread` is the files read this run. */
   importEdgeStats?: { files: number; imports: number; resolved: number; unresolved: number; external: number; ms: number; reread: number };
+  /** #work-map: ownership, ways in and the check map, written to .paradigm/map.json. */
+  workMapStats?: MapStats;
+  /** #brief-index: the compiled briefs the Read hook looks up, written to .paradigm/.brief/. */
+  briefIndexStats?: BriefIndexBuild;
+  /** #note-index: the compiled trigger index of the roster agents' notes, written to the machine home. */
+  noteIndexStats?: NoteIndexBuild;
   aspectGraphStats?: {
     aspects: number;
     anchors: number;
@@ -280,10 +323,15 @@ export async function rebuildStaticFiles(
   }
 
   // Ensure .paradigm directory exists
-  const paradigmDir = path.join(rootDir, '.paradigm');
-  if (!fs.existsSync(paradigmDir)) {
-    fs.mkdirSync(paradigmDir, { recursive: true });
+  // Every generated file below is written through #safe-write. A `.paradigm`
+  // that is a symbolic link (or resolves outside this folder) came with the
+  // repository: nothing is written through it.
+  const paradigmProblem = unsafeReason(rootDir, '.paradigm');
+  if (paradigmProblem) {
+    log.component('#reindex').warn('Reindex refused: nothing was written', { why: paradigmProblem });
+    throw new Error(`reindex refused: ${paradigmProblem}. Nothing was written.`);
   }
+  safeMkdir(rootDir, '.paradigm');
 
   // v5.38.0: scan portal.yaml for transformation classes (non-content).
   auditPortalTransformations(rootDir, tracker);
@@ -299,26 +347,19 @@ export async function rebuildStaticFiles(
     },
     { projectName },
   );
-  const scanIndexPath = path.join(paradigmDir, 'scan-index.json');
-  fs.writeFileSync(scanIndexPath, serializeScanIndex(scanIndex), 'utf8');
+  atomicWrite(rootDir, '.paradigm/scan-index.json', serializeScanIndex(scanIndex));
   filesWritten.push('.paradigm/scan-index.json');
 
   // 3. Generate and write navigator.yaml
   const navigatorData = buildNavigatorData(rootDir, aggregation);
-  const navigatorPath = path.join(paradigmDir, 'navigator.yaml');
-  fs.writeFileSync(
-    navigatorPath,
-    yaml.dump(navigatorData, { indent: 2, lineWidth: 120, noRefs: true, sortKeys: false }),
-    'utf8',
-  );
+  atomicWrite(rootDir, '.paradigm/navigator.yaml', yaml.dump(navigatorData, { indent: 2, lineWidth: 120, noRefs: true, sortKeys: false }));
   filesWritten.push('.paradigm/navigator.yaml');
 
   // 4. Generate and write flow-index.json
   const flowIndex = generateFlowIndex(rootDir, aggregation.purposeFiles);
   let flowCount = 0;
   if (flowIndex && Object.keys(flowIndex.flows).length > 0) {
-    const flowIndexPath = path.join(paradigmDir, 'flow-index.json');
-    fs.writeFileSync(flowIndexPath, JSON.stringify(flowIndex, null, 2), 'utf8');
+    atomicWrite(rootDir, '.paradigm/flow-index.json', JSON.stringify(flowIndex, null, 2));
     filesWritten.push('.paradigm/flow-index.json');
     flowCount = Object.keys(flowIndex.flows).length;
   }
@@ -326,12 +367,71 @@ export async function rebuildStaticFiles(
   // 4b. Import edges (#import-edges): the TS/JS import scan the ledger slice
   //     derives edges from. Warm after the first run. Non-fatal.
   let importEdgeStats: RebuildResult['importEdgeStats'];
+  let importEdgeFiles: string[] | undefined;
   try {
     const build = rebuildImportEdges(rootDir);
+    importEdgeFiles = build.files;
     importEdgeStats = { ...build.data.stats, reread: build.reread };
     filesWritten.push('.paradigm/import-edges.json');
   } catch (e) {
     log.component('#reindex').warn('Import edge scan failed; derived edges are unavailable', {
+      error: (e as Error)?.message ?? String(e),
+    });
+  }
+
+  // 4b'. The work map (#work-map): who owns which file, the ways in, and the
+  //      tags test files carry, held against the obligations each symbol has.
+  //      Before the brief index, whose briefs read it. Non-fatal.
+  let workMapStats: RebuildResult['workMapStats'];
+  try {
+    workMapStats = rebuildWorkMap({ rootDir, aggregation }, importEdgeFiles).stats;
+    filesWritten.push('.paradigm/map.json');
+  } catch (e) {
+    log.component('#reindex').warn('The work map could not be built; obligations read as unknown', {
+      error: (e as Error)?.message ?? String(e),
+    });
+  }
+
+  // 4c. The compiled brief index (#brief-index): every source file's brief,
+  //     rendered once from the ledger and the scan above, for the Read hook
+  //     (which starts no process and so cannot render one). Non-fatal.
+  let briefIndexStats: RebuildResult['briefIndexStats'];
+  try {
+    briefIndexStats = compileBriefIndex(
+      { rootDir, index: ctx?.index ?? buildSymbolIndex(aggregation), aggregation },
+      importEdgeFiles ? { files: importEdgeFiles } : {},
+    );
+    if (!briefIndexStats.refused) filesWritten.push('(machine home) brief/index');
+    // Temp files an interrupted write left behind (`<name>.<pid>.<8 hex>.tmp`), older than a day: in .paradigm and in the index.
+    try {
+      const swept = sweepStaleTemps(rootDir, '.paradigm') + sweepStaleTemps(briefIndexDir(rootDir), 'f');
+      if (swept > 0) log.component('#reindex').info('Temp files of interrupted writes were removed', { count: swept });
+    } catch { /* nothing to sweep */ }
+    // Where the index was before it left the workspace: nothing reads it. A real folder inside the root is removed; a link is left and said.
+    const legacy = removeLegacyBriefDir(rootDir);
+    if (legacy === 'link-left') {
+      briefIndexStats.legacy = 'link-left';
+      log.component('#reindex').warn('.paradigm/.brief is a symbolic link: it was left where it is. Nothing reads it; remove it by hand');
+    } else if (legacy === 'removed') briefIndexStats.legacy = 'removed';
+  } catch (e) {
+    log.component('#reindex').warn('The brief index could not be compiled; the Read hook stays silent', {
+      error: (e as Error)?.message ?? String(e),
+    });
+  }
+
+  // 4d. Notes (#note-index, #upkeep): the roster agents' triggered notes,
+  //     compiled into the machine home for the Read and SubagentStart hooks
+  //     (never into the repository: a user-home note is a person's own text),
+  //     then the upkeep pass: the note-use log reduced to note-stats.json and
+  //     the quiet list, and new proposals queued. No entry file is written.
+  //     The order of earned notes reads the stats of the previous pass. Non-fatal.
+  let noteIndexStats: RebuildResult['noteIndexStats'];
+  try {
+    const noteCtx = { rootDir, index: ctx?.index ?? buildSymbolIndex(aggregation), aggregation };
+    noteIndexStats = compileNoteIndex(noteCtx);
+    runUpkeepPass(rootDir, { index: noteCtx.index });
+  } catch (e) {
+    log.component('#reindex').warn('The note index could not be compiled; the hooks deliver no notes', {
       error: (e as Error)?.message ?? String(e),
     });
   }
@@ -418,7 +518,11 @@ export async function rebuildStaticFiles(
   let universityStats: RebuildResult['universityStats'];
   try {
     const uniDir = path.join(rootDir, '.paradigm', 'university');
-    if (fs.existsSync(uniDir)) {
+    // university-core writes the index through the injected safe writer; checked here too, so the refusal is logged with its reason.
+    const uniProblem = unsafeReason(rootDir, '.paradigm/university/index.yaml');
+    if (uniProblem) {
+      log.component('#reindex').warn('University index not rebuilt: nothing was written', { why: uniProblem });
+    } else if (fs.existsSync(uniDir)) {
       const uniIndex = rebuildUniversityIndex(rootDir);
       if (uniIndex.totalContent > 0 || uniIndex.diplomaCount > 0) {
         universityStats = {
@@ -501,8 +605,7 @@ export async function rebuildStaticFiles(
   // Write the manifest even if empty — downstream consumers (stop hook,
   // paradigm doctor) rely on its presence as a signal that reindex ran.
   try {
-    const manifestPath = path.join(paradigmDir, 'manifest.consistency.json');
-    fs.writeFileSync(manifestPath, JSON.stringify(consistency, null, 2), 'utf-8');
+    atomicWrite(rootDir, '.paradigm/manifest.consistency.json', JSON.stringify(consistency, null, 2));
     filesWritten.push('.paradigm/manifest.consistency.json');
   } catch {
     // Non-fatal; log only.
@@ -539,6 +642,9 @@ export async function rebuildStaticFiles(
     ...(crossFileIssues !== undefined ? { crossFileIssues } : {}),
     ...(purposeParseFailures.length > 0 ? { purposeParseFailures } : {}),
     ...(importEdgeStats ? { importEdgeStats } : {}),
+    ...(workMapStats ? { workMapStats } : {}),
+    ...(briefIndexStats ? { briefIndexStats } : {}),
+    ...(noteIndexStats ? { noteIndexStats } : {}),
   };
 }
 

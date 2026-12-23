@@ -1,5 +1,7 @@
 # The Paradigm Classroom — Experience Vision
 
+**Status:** partly superseded by Paradigm 9.0 (2026-12-23). Delivery of notes into prompts, the counters and automatic promotion are removed; the Classroom remains as a gated term a person runs. See [paradigm-9.md](./paradigm-9.md).
+
 > Status: **vision / not yet built**. Produced 2026-06-24 by a multi-agent design session
 > (Loid · Sheila · Mika · North · Nora · Arky, synthesized by Loid) — see lore
 > `L-2026-06-24-ascend-201503-001` (the convene that surfaced the cold-start) and the

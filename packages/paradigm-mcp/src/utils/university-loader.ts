@@ -14,6 +14,9 @@
  * unified write contract (spec §3).
  */
 
+// The core writes through an injected writer: wire the safe one before any save reaches it.
+import './university-core-writer.js';
+
 export {
   // pack resolution
   resolveDefaultPackRoot,

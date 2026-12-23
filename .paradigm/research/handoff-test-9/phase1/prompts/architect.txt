@@ -1,0 +1,1 @@
+We want to change what `findProduct` in src/catalog/lookup.ts does with a sku that is not in the catalog: return undefined instead of throwing. Before anyone writes code, work out what in this project that change would affect and give a short design: which files change, in what order, and the risks. Do not write code.

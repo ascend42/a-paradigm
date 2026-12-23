@@ -19,7 +19,7 @@
  *     which §1.4 accepts.
  *   - `normalizeSections` — REIMPLEMENTED with the original body verbatim
  *     (§1.5 Option B), backed by the copied `pack-schema.ts` (zod only).
- *   - `discoverPacks` + npm-pointer scan + cache — MOVED nearly verbatim
+ *   - `discoverPacks` + npm-pointer scan — MOVED nearly verbatim
  *     (they only use fs/path + loadPackManifest).
  *   - `resolveEntryAddress` — MOVED verbatim (pure string logic).
  *   - `PackLoadError` — MOVED verbatim.
@@ -27,8 +27,8 @@
  * Security contract preserved:
  *   - Manifest-parse failures surface as classifier-only errors — never leaks
  *     file contents, pack internals, or fs paths beyond caller-supplied dirs.
- *   - Discovery cache at `.paradigm/cache/packs.json` keyed by node_modules
- *     mtime so `npm install` invalidates it.
+ *   - No discovery cache: nothing is written under the project, and a
+ *     `.paradigm/cache/packs.json` a repository ships is never read.
  *   - Direct deps only; does NOT walk transitive deps.
  */
 
@@ -50,7 +50,6 @@ import { getUniversityCoreLogger } from './logger.js';
 
 const FIRST_PARTY_PACKAGE_NAME = '@a-company/university';
 const LOCAL_UNIVERSITY_DIR = '.paradigm/university';
-const CACHE_REL_PATH = '.paradigm/cache/packs.json';
 
 /**
  * Error classes emitted by pack-discovery. Classifier strings only — never file
@@ -283,30 +282,16 @@ export function safeLoadPackId(packRoot: string): string | null {
 // Discovery
 // ─────────────────────────────────────────────────────────────
 
-interface PackCacheFile {
-  version: 1;
-  node_modules_mtime_ms?: number;
-  local_university_mtime_ms?: number;
-  packs: Array<{
-    manifest: PackManifest;
-    rootDir: string;
-    source: PackLocation['source'];
-    parentPackId?: string;
-  }>;
-}
-
 /**
  * Discover packs from three sources. Returns merged list in precedence
  * order (first-party → npm → local). Caller may apply id-collision policy;
  * this function does NOT dedupe by id (that's a resolution concern).
  */
 export function discoverPacks(projectRoot: string): PackLocation[] {
-  // Try cache fast path. skillDirs are never cached — they are re-resolved
-  // (and re-validated against the filesystem) on every discovery.
-  const cached = tryReadCache(projectRoot);
-  if (cached) {
-    return cached.map(withSkillDirs);
-  }
+  // No cache (9.0, fourth security check N1): discovery reads the folders every
+  // time. It measured 8 ms cold and under 1 ms warm on the Paradigm repository,
+  // and the cache it replaced was a file under the project that a clone could
+  // ship (its `rootDir` values directed discovery) or replace with a link.
   return discoverPacksUncached(projectRoot).map(withSkillDirs);
 }
 
@@ -507,10 +492,26 @@ function discoverPacksUncached(projectRoot: string): PackLocation[] {
     }
   }
 
-  // Persist cache (best-effort — cache failures never block discovery)
-  tryWriteCache(projectRoot, packs);
-
   return packs;
+}
+
+/** Why a dependency's pack pointer was not followed. */
+export type IgnoredPackPointerReason = 'absolute' | 'climbs' | 'outside';
+
+/** What the scan of the direct dependencies found: the pack folders to load, and the pointers it did not follow. */
+export interface NpmPackPointers {
+  packRoots: string[];
+  ignored: Array<{ dep: string; reason: IgnoredPackPointerReason }>;
+}
+
+function realOrNull(p: string): string | null {
+  try { return fs.realpathSync(p); } catch { return null; }
+}
+
+/** True when `child` is `parent` or below it (both already real paths). */
+function within(child: string, parent: string): boolean {
+  const rel = path.relative(parent, child);
+  return rel === '' || (rel !== '..' && !rel.startsWith(`..${path.sep}`) && !path.isAbsolute(rel));
 }
 
 /**
@@ -518,16 +519,28 @@ function discoverPacksUncached(projectRoot: string): PackLocation[] {
  * direct deps: reads the project's root `package.json` and looks at the
  * union of dependencies/devDependencies/peerDependencies keys — it does NOT
  * walk lockfiles or recurse into transitive deps.
+ *
+ * A pointer is a path INSIDE the dependency's own package folder (fifth
+ * security check, D). A package.json is data from whoever published the
+ * package, and the pack it names is read, listed as a write target and
+ * scanned for skills, so the pointer is followed only when:
+ *   - it is relative (an absolute path is ignored: `absolute`),
+ *   - it has no `..` segment that leaves the package (`climbs`),
+ *   - the folder it names, by REAL path, is inside the package folder's real
+ *     path (a link inside the package that points elsewhere: `outside`).
+ * The package folder itself may be a link (npm link, pnpm): its real path is
+ * the base. Ignored pointers are returned and counted, never followed.
  */
-function discoverNpmPackagePointers(projectRoot: string): string[] {
+export function inspectNpmPackPointers(projectRoot: string): NpmPackPointers {
+  const found: NpmPackPointers = { packRoots: [], ignored: [] };
   const pkgPath = path.join(projectRoot, 'package.json');
-  if (!fs.existsSync(pkgPath)) return [];
+  if (!fs.existsSync(pkgPath)) return found;
 
   let rootPkg: { dependencies?: Record<string, string>; devDependencies?: Record<string, string>; peerDependencies?: Record<string, string> };
   try {
     rootPkg = JSON.parse(fs.readFileSync(pkgPath, 'utf8'));
   } catch {
-    return [];
+    return found;
   }
 
   const depNames = new Set<string>([
@@ -535,17 +548,17 @@ function discoverNpmPackagePointers(projectRoot: string): string[] {
     ...Object.keys(rootPkg.devDependencies || {}),
     ...Object.keys(rootPkg.peerDependencies || {}),
   ]);
-  if (depNames.size === 0) return [];
+  if (depNames.size === 0) return found;
 
   const nodeModulesRoot = path.join(projectRoot, 'node_modules');
-  if (!fs.existsSync(nodeModulesRoot)) return [];
+  if (!fs.existsSync(nodeModulesRoot)) return found;
 
-  const results: string[] = [];
   for (const depName of depNames) {
     // Skip the well-known first-party package (already handled in source 1)
     if (depName === FIRST_PARTY_PACKAGE_NAME) continue;
 
-    const depPkgPath = path.join(nodeModulesRoot, depName, 'package.json');
+    const depDir = path.join(nodeModulesRoot, depName);
+    const depPkgPath = path.join(depDir, 'package.json');
     if (!fs.existsSync(depPkgPath)) continue;
 
     let depPkg: { paradigm?: { universityPack?: string } };
@@ -558,17 +571,45 @@ function discoverNpmPackagePointers(projectRoot: string): string[] {
     const pointerField = depPkg.paradigm?.universityPack;
     if (typeof pointerField !== 'string' || pointerField.length === 0) continue;
 
-    const packRoot = path.resolve(path.dirname(depPkgPath), pointerField);
+    if (path.isAbsolute(pointerField) || /^[A-Za-z]:/.test(pointerField) || pointerField.startsWith('\\')) {
+      found.ignored.push({ dep: depName, reason: 'absolute' });
+      continue;
+    }
+    const packRoot = path.resolve(depDir, pointerField);
+    const rel = path.relative(depDir, packRoot);
+    if (rel === '..' || rel.startsWith(`..${path.sep}`) || path.isAbsolute(rel)) {
+      found.ignored.push({ dep: depName, reason: 'climbs' });
+      continue;
+    }
     if (!fs.existsSync(path.join(packRoot, PACK_MANIFEST_FILENAME))) continue;
+    const depReal = realOrNull(depDir);
+    const packReal = realOrNull(packRoot);
+    if (!depReal || !packReal || !within(packReal, depReal)) {
+      found.ignored.push({ dep: depName, reason: 'outside' });
+      continue;
+    }
 
-    results.push(packRoot);
+    found.packRoots.push(packRoot);
   }
 
   // Field name is a const for docstring traceability; reference it so a rename
   // does not silently decouple the pointer field.
   void PACKAGE_JSON_POINTER_FIELD;
 
-  return results;
+  return found;
+}
+
+function discoverNpmPackagePointers(projectRoot: string): string[] {
+  const found = inspectNpmPackPointers(projectRoot);
+  if (found.ignored.length > 0) {
+    getUniversityCoreLogger().warn('pack pointers not followed: outside the package that declares them', {
+      count: found.ignored.length,
+      absolute: found.ignored.filter((i) => i.reason === 'absolute').length,
+      climbs: found.ignored.filter((i) => i.reason === 'climbs').length,
+      outside: found.ignored.filter((i) => i.reason === 'outside').length,
+    });
+  }
+  return found.packRoots;
 }
 
 /**
@@ -660,83 +701,4 @@ export function resolveEntryAddress(address: string, context: AddressContext): R
   }
 
   return { packId: context.activePack, entryId };
-}
-
-// ─────────────────────────────────────────────────────────────
-// Cache
-// ─────────────────────────────────────────────────────────────
-
-function getNodeModulesMtimeMs(projectRoot: string): number | undefined {
-  try {
-    const s = fs.statSync(path.join(projectRoot, 'node_modules'));
-    return s.mtime.getTime();
-  } catch {
-    return undefined;
-  }
-}
-
-function getLocalUniversityMtimeMs(projectRoot: string): number | undefined {
-  try {
-    const s = fs.statSync(path.join(projectRoot, LOCAL_UNIVERSITY_DIR));
-    return s.mtime.getTime();
-  } catch {
-    return undefined;
-  }
-}
-
-/**
- * TD-2026-10-27-833 (Aegis H2): when the Paradigm MCP runs staged for a Gnomon local session
- * (PARADIGM_GNOMON_STAGED=1) the discovery cache is neither read nor written: a read op must not write into the
- * repo's .paradigm/, and a cache a model planted there must not steer discovery.
- */
-const stagedNoCache = (): boolean => process.env.PARADIGM_GNOMON_STAGED === '1';
-
-function tryReadCache(projectRoot: string): PackLocation[] | null {
-  if (stagedNoCache()) return null;
-  const cachePath = path.join(projectRoot, CACHE_REL_PATH);
-  if (!fs.existsSync(cachePath)) return null;
-
-  let cached: PackCacheFile;
-  try {
-    cached = JSON.parse(fs.readFileSync(cachePath, 'utf8'));
-  } catch {
-    return null;
-  }
-
-  if (cached.version !== 1 || !Array.isArray(cached.packs)) return null;
-
-  // Compare mtime keys — if either changed, invalidate
-  const nmMtime = getNodeModulesMtimeMs(projectRoot);
-  const luMtime = getLocalUniversityMtimeMs(projectRoot);
-  if (cached.node_modules_mtime_ms !== nmMtime) return null;
-  if (cached.local_university_mtime_ms !== luMtime) return null;
-
-  return cached.packs.map(p => ({
-    manifest: p.manifest,
-    rootDir: p.rootDir,
-    source: p.source,
-    ...(p.parentPackId ? { parentPackId: p.parentPackId } : {}),
-  }));
-}
-
-function tryWriteCache(projectRoot: string, packs: PackLocation[]): void {
-  if (stagedNoCache()) return;
-  const cachePath = path.join(projectRoot, CACHE_REL_PATH);
-  try {
-    fs.mkdirSync(path.dirname(cachePath), { recursive: true });
-    const body: PackCacheFile = {
-      version: 1,
-      node_modules_mtime_ms: getNodeModulesMtimeMs(projectRoot),
-      local_university_mtime_ms: getLocalUniversityMtimeMs(projectRoot),
-      packs: packs.map(p => ({
-        manifest: p.manifest,
-        rootDir: p.rootDir,
-        source: p.source,
-        ...(p.parentPackId ? { parentPackId: p.parentPackId } : {}),
-      })),
-    };
-    fs.writeFileSync(cachePath, JSON.stringify(body, null, 2), 'utf8');
-  } catch {
-    // cache is best-effort — never block discovery on cache failure
-  }
 }

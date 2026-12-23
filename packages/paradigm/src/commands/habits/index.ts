@@ -10,7 +10,6 @@
 
 import * as fs from 'fs';
 import * as path from 'path';
-import { execSync } from 'child_process';
 import chalk from 'chalk';
 import * as yaml from 'js-yaml';
 import {
@@ -20,16 +19,21 @@ import {
   evaluateHabits,
   buildEvaluationContext,
   HABIT_CHECK_TYPES,
+  SEED_HABITS,
+  blockingEvaluations,
+  readSessionFacts,
+  identifySession,
+  type IdentifiedSession,
   type HabitDefinition,
   type HabitsConfig,
   type HabitTrigger,
 } from '../../core/habits/index.js';
-import seedHabitsData from '../../core/habits/seed-habits.json' with { type: 'json' };
+import { removeStateFile, safeMkdirAt, writeStateFile } from '../../../../paradigm-mcp/src/utils/safe-write.js';
 
 const HABITS_FILE = '.paradigm/habits.yaml';
 
 // The same seed list the loader merges, so every built-in habit can be edited.
-const SEED_HABIT_IDS = new Set((seedHabitsData as Array<{ id: string }>).map((h) => h.id));
+const SEED_HABIT_IDS = new Set(SEED_HABITS.map((h) => h.id));
 
 const VALID_CATEGORIES = ['discovery', 'verification', 'testing', 'documentation', 'collaboration', 'security'] as const;
 const VALID_TRIGGERS = ['preflight', 'postflight', 'on-stop', 'on-commit'] as const;
@@ -88,14 +92,15 @@ function loadConfigFile(filePath: string): HabitsConfig {
 }
 
 function writeConfigFile(filePath: string, config: HabitsConfig): void {
-  fs.writeFileSync(filePath, yaml.dump(config, { lineWidth: 80, noRefs: true }), 'utf8');
+  // The project's habits file (under the folder the command runs in) or the global one in the Paradigm home.
+  writeStateFile(filePath, yaml.dump(config, { lineWidth: 80, noRefs: true }), { root: process.cwd() });
 }
 
 function ensureProjectConfig(rootDir: string): string {
   const configPath = path.join(rootDir, HABITS_FILE);
   if (!fs.existsSync(configPath)) {
     const dir = path.dirname(configPath);
-    if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true });
+    if (!fs.existsSync(dir)) safeMkdirAt(dir, { root: rootDir });
     const initial: HabitsConfig = { version: '1.0', habits: [], overrides: {} };
     writeConfigFile(configPath, initial);
   }
@@ -202,10 +207,11 @@ export async function habitsStatusCommand(options: {
   } | null = null;
 
   try {
-    const { SentinelStorage } = await import('@a-company/sentinel');
     const sentinelDir = path.join(rootDir, '.paradigm', 'sentinel');
     if (fs.existsSync(sentinelDir)) {
-      const storage = new SentinelStorage(path.join(sentinelDir, 'sentinel.db'));
+      // Refused (the catch below reports no data) when the folder or the file is a symbolic link (#safe-write).
+      const { openProjectSentinel } = await import('../../../../paradigm-mcp/src/utils/practice-store.js');
+      const storage = openProjectSentinel(rootDir);
       await storage.ensureReady();
       const period = options.period || '30d';
       const days = parseInt(period.replace('d', ''), 10) || 30;
@@ -312,17 +318,13 @@ export async function habitsInitCommand(options: {
   // Ensure directory exists
   const dir = path.dirname(configPath);
   if (!fs.existsSync(dir)) {
-    fs.mkdirSync(dir, { recursive: true });
+    safeMkdirAt(dir, { root: rootDir });
   }
 
   const defaultConfig: HabitsConfig = {
     version: '1.0',
     habits: [],
-    overrides: {
-      'verify-before-done': {
-        severity: 'warn',
-      },
-    },
+    overrides: {},
   };
 
   const content = `# Paradigm Habits Configuration
@@ -344,18 +346,18 @@ ${yaml.dump(defaultConfig, { lineWidth: 80, noRefs: true })}
 #     check:
 #       type: tool-called
 #       params:
-#         tools: [paradigm_pm (op: postflight)]
+#         tools: [paradigm_lore (op: record)]
 #     enabled: true
 #
 # Override seed habits:
 # overrides:
-#   verify-before-done:
+#   record-lore-for-significant:
 #     severity: block      # Upgrade to blocking
-#   check-fragility:
+#   gates-for-routes:
 #     enabled: false        # Disable this habit
 `;
 
-  fs.writeFileSync(configPath, content, 'utf8');
+  writeStateFile(configPath, content, { root: rootDir });
   invalidateHabitsCache(rootDir);
 
   console.log(chalk.green(`Created ${HABITS_FILE}`));
@@ -662,6 +664,8 @@ export async function habitsCheckCommand(options: {
   json?: boolean;
   files?: string;
   symbols?: string;
+  /** The host session id. Default: $PARADIGM_SESSION_ID, else the one session active here in the last two hours. */
+  session?: string;
 }): Promise<void> {
   const rootDir = process.cwd();
   const trigger = options.trigger as HabitTrigger;
@@ -676,27 +680,20 @@ export async function habitsCheckCommand(options: {
     return;
   }
 
-  // Parse --files and --symbols
+  // Session facts read from disk (ledger, breadcrumbs, lore): see core/habits/session-context.ts.
+  // --files overrides the changed-file list; a fact that cannot be read stays undefined.
+  // The session is named by --session, by the Stop hook's environment, or is the one session
+  // active here; with none of those the session facts are not known, and that is said ONCE below.
+  const session = identifySession(rootDir, options.session);
+  const facts = readSessionFacts(rootDir, session.id ?? '');
   const filesModified = options.files
     ? options.files.split(',').map((f) => f.trim()).filter(Boolean)
-    : getGitModifiedFiles(rootDir);
+    : facts.filesModified;
 
+  // Without --symbols the touched symbols are not known (not: none).
   const symbolsTouched = options.symbols
     ? options.symbols.split(',').map((s) => s.trim()).filter(Boolean)
-    : [];
-
-  // Check if git working tree is clean
-  let gitClean: boolean | undefined;
-  try {
-    const status = execSync('git status --porcelain', {
-      cwd: rootDir,
-      encoding: 'utf8',
-      timeout: 5000,
-    });
-    gitClean = status.trim() === '';
-  } catch {
-    // Git not available
-  }
+    : undefined;
 
   // Check portal.yaml
   const portalPath = path.join(rootDir, 'portal.yaml');
@@ -711,15 +708,17 @@ export async function habitsCheckCommand(options: {
     }
   }
 
-  // Build evaluation context
+  // taskAddsRoutes, commitMessage, hasFlowCoverage and aspectAnchorsValid are
+  // not known to this command: the checks that read them answer `unknown`.
   const evalContext = buildEvaluationContext({
-    toolsCalled: [],  // CLI has no session breadcrumbs
+    toolsCalled: facts.toolsCalled,
+    toolsCalledComplete: facts.toolsCalledComplete,
     filesModified,
     symbolsTouched,
-    loreRecorded: false,
+    loreRecorded: facts.loreRecorded,
     hasPortalRoutes,
-    taskAddsRoutes: false,
-    gitClean,
+    gitClean: facts.gitClean,
+    lineChanged: facts.lineChanged,
   });
 
   // Evaluate
@@ -731,26 +730,30 @@ export async function habitsCheckCommand(options: {
     try {
       const sentinelDir = path.join(rootDir, '.paradigm', 'sentinel');
       if (fs.existsSync(sentinelDir)) {
-        const { SentinelStorage } = await import('@a-company/sentinel');
-        const storage = new SentinelStorage(path.join(sentinelDir, 'sentinel.db'));
+        const { openProjectSentinel } = await import('../../../../paradigm-mcp/src/utils/practice-store.js');
+        const storage = openProjectSentinel(rootDir);
         await storage.ensureReady();
 
         for (const e of evaluation.evaluations) {
+          if (e.result === 'unknown') continue; // not an observation of practice
           storage.recordPracticeEvent({
             habitId: e.habit.id,
             habitCategory: e.habit.category,
             result: e.result,
             engineer: 'agent',
             sessionId: `cli-${Date.now().toString(36)}`,
-            symbolsTouched,
+            symbolsTouched: symbolsTouched ?? [],
             filesModified,
             notes: e.reason,
           });
           recordedCount++;
         }
       }
-    } catch {
-      // Recording is best-effort
+    } catch (err) {
+      // Recording is best-effort; a refused path is said in one line.
+      const why = err instanceof Error ? err.message : '';
+      if (why.startsWith('sentinel.db was not opened')) process.stderr.write(`paradigm: ${why}; practice events were not recorded\n`);
+      recordedCount = 0;
     }
   }
 
@@ -758,12 +761,11 @@ export async function habitsCheckCommand(options: {
   const markerPath = path.join(rootDir, '.paradigm', '.habits-blocking');
   try {
     if (trigger === 'on-stop' && evaluation.blocksCompletion) {
-      const blocking = evaluation.evaluations
-        .filter((e) => e.result === 'skipped' && e.habit.severity === 'block')
+      const blocking = blockingEvaluations(evaluation.evaluations)
         .map((e) => `${e.habit.name}: ${e.reason}`);
-      fs.writeFileSync(markerPath, blocking.join('\n'), 'utf8');
+      writeStateFile(markerPath, blocking.join('\n'), { root: rootDir });
     } else if (trigger === 'on-stop') {
-      if (fs.existsSync(markerPath)) fs.unlinkSync(markerPath);
+      if (fs.existsSync(markerPath)) removeStateFile(markerPath, { root: rootDir });
     }
   } catch {
     // Marker file is best-effort
@@ -778,9 +780,12 @@ export async function habitsCheckCommand(options: {
         followed: evaluation.summary.followed,
         skipped: evaluation.summary.skipped,
         partial: evaluation.summary.partial,
+        unknown: evaluation.summary.unknown,
         blockingViolations: evaluation.summary.blockingViolations,
         blocksCompletion: evaluation.blocksCompletion,
       },
+      session: { id: session.id ?? null, source: session.source, ...(session.reason ? { reason: session.reason } : {}), filesScope: facts.filesScope },
+      notKnown: facts.notKnown,
       habits: evaluation.evaluations.map((e) => ({
         id: e.habit.id,
         name: e.habit.name,
@@ -793,7 +798,7 @@ export async function habitsCheckCommand(options: {
       recorded: recordedCount,
     }, null, 2));
   } else {
-    printHumanReadableResults(evaluation, recordedCount);
+    printHumanReadableResults(evaluation, recordedCount, session);
   }
 
   // Exit code 1 if blocking violations
@@ -802,33 +807,43 @@ export async function habitsCheckCommand(options: {
   }
 }
 
-function getGitModifiedFiles(rootDir: string): string[] {
-  try {
-    const output = execSync('git diff --name-only HEAD', {
-      cwd: rootDir,
-      encoding: 'utf8',
-      timeout: 5000,
-    });
-    return output.trim().split('\n').filter(Boolean);
-  } catch {
-    return [];
-  }
-}
+/** Check types that read a fact only a session has: its tool calls, its lore. */
+const SESSION_FACT_CHECKS = new Set(['tool-called', 'lore-recorded']);
 
 function printHumanReadableResults(
   evaluation: ReturnType<typeof evaluateHabits>,
-  recordedCount: number
+  recordedCount: number,
+  session: IdentifiedSession,
 ): void {
   const { summary } = evaluation;
 
   console.log(chalk.magenta(`\n  Habits Check (${evaluation.trigger})\n`));
 
+  // With no session, every habit that reads a session fact is unknown for the SAME reason.
+  // That is one thing to say, once: three UNKN lines read as three findings.
+  const unjudged = session.id
+    ? []
+    : evaluation.evaluations.filter((e) => e.result === 'unknown' && SESSION_FACT_CHECKS.has(e.habit.check.type));
+  if (session.id) {
+    const how = session.source === 'given' ? '--session' : session.source === 'env' ? 'PARADIGM_SESSION_ID' : 'the only session active here in the last two hours';
+    console.log(chalk.gray(`  Session: ${session.id} (${how})\n`));
+  } else {
+    console.log(chalk.gray(`  Session: unknown: ${session.reason ?? 'no session id was given'}.`));
+    if (unjudged.length > 0) {
+      console.log(chalk.gray(`  ${unjudged.length} habit${unjudged.length === 1 ? '' : 's'} that read${unjudged.length === 1 ? 's' : ''} this session's tool calls or lore ${unjudged.length === 1 ? 'was' : 'were'} not judged: ${unjudged.map((e) => e.habit.id).join(', ')}`));
+    }
+    console.log(chalk.gray('  Name the session with --session <id> (the Stop hook does this itself).\n'));
+  }
+
   for (const e of evaluation.evaluations) {
+    if (unjudged.includes(e)) continue;
     const icon = e.result === 'followed'
       ? chalk.green('PASS')
       : e.result === 'skipped'
         ? (e.habit.severity === 'block' ? chalk.red('BLOCK') : chalk.yellow('SKIP'))
-        : chalk.gray('PART');
+        : e.result === 'unknown'
+          ? chalk.gray('UNKN')
+          : chalk.gray('PART');
 
     const severity = e.habit.severity === 'block'
       ? chalk.red(e.habit.severity)
@@ -841,7 +856,7 @@ function printHumanReadableResults(
   }
 
   console.log();
-  console.log(chalk.white(`  Summary: ${summary.followed} followed, ${summary.skipped} skipped, ${summary.partial} partial`));
+  console.log(chalk.white(`  Summary: ${summary.followed} followed, ${summary.skipped} skipped, ${summary.partial} partial, ${summary.unknown} unknown`));
 
   if (summary.blockingViolations > 0) {
     console.log(chalk.red(`  ${summary.blockingViolations} blocking violation(s) — exit code 1`));

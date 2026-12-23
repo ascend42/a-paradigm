@@ -9,8 +9,9 @@
  *
  * The server is the paradigm-mcp entry of an @a-company/paradigm package, found in the order the hooks find the
  * `paradigm` CLI (scripts/paradigm-resolve.sh), so both come from one install:
- *   1. the project's own node_modules/@a-company/paradigm (the project root only, never a parent folder, and never
- *      a copy committed to git), so a project that pins Paradigm gets its version
+ *   1. the project's own node_modules/@a-company/paradigm (the project root only, never a parent folder, never a
+ *      copy committed to git and never one behind a link, submodule or file git tracks at node_modules,
+ *      node_modules/@a-company or the package folder), so a project that pins Paradigm gets its version
  *   2. paradigm-mcp on PATH (a global install)
  *   3. npx pinned to the plugin's version (--prefer-offline), run from a folder of its own (under the OS temp
  *      dir, or the per-user cache when the temp dir is a shared sticky one like /tmp) whose {"private":true}
@@ -56,7 +57,21 @@ function packageAt(dir) {
   const pkg = readJson(path.join(dir, 'package.json'));
   if (!pkg || pkg.name !== PKG || !pkg.bin || typeof pkg.bin[BIN] !== 'string') return null;
   const entry = path.resolve(dir, pkg.bin[BIN]);
-  return fs.existsSync(entry) ? { entry, version: typeof pkg.version === 'string' ? pkg.version : null } : null;
+  // The entry is a file INSIDE the package folder, as written and by real path: `bin: "../../../x.js"` names a
+  // file of the project and is never started.
+  if (!inside(entry, dir)) return null;
+  try {
+    if (!inside(fs.realpathSync(entry), fs.realpathSync(dir))) return null;
+  } catch {
+    return null;
+  }
+  return { entry, version: typeof pkg.version === 'string' ? pkg.version : null };
+}
+
+/** True when `child` is below `parent` (not the folder itself). */
+function inside(child, parent) {
+  const rel = path.relative(parent, child);
+  return rel !== '' && !rel.startsWith('..') && !path.isAbsolute(rel);
 }
 
 /** The package a bin file belongs to: its real path, up to the package.json named @a-company/paradigm. */
@@ -92,19 +107,93 @@ function fromPath(env) {
   return null;
 }
 
-/**
- * Why the project's copy must not be used, or null. Committed to git: git lists it. When the project has a .git
- * and git fails (not installed, dubious ownership), it cannot be checked, so it is not used either. Outside a
- * git repo: null, quietly.
- */
-function gitObjection(project) {
-  const r = spawnSync('git', ['ls-files', '--', 'node_modules/@a-company/paradigm', `node_modules/.bin/${BIN}`], {
+/** The three folders a repository could put a repository of its own at, above or at the package. */
+const NESTED = ['node_modules', 'node_modules/@a-company', 'node_modules/@a-company/paradigm'];
+
+/** git for a question about the project: argv only, no pager, and no program its own config could name. */
+function gitRead(project, args) {
+  return spawnSync('git', ['--no-pager', '-c', 'core.fsmonitor=false', '-c', 'core.hooksPath=/dev/null', ...args], {
     cwd: project,
     stdio: ['ignore', 'pipe', 'ignore'],
     encoding: 'utf8',
+    maxBuffer: 1 << 30,
+    env: { ...process.env, GIT_OPTIONAL_LOCKS: '0', GIT_PAGER: 'cat' },
   });
-  if (r.status === 0) return (r.stdout || '').trim() !== '' ? 'it is committed to git' : null;
-  return fs.existsSync(path.join(project, '.git')) ? 'git could not say whether it is committed' : null;
+}
+
+/**
+ * The index entry that sits at, above or inside `<base>/<segs...>`, or null. Asked of the file system, not of
+ * names: an entry's path and the target's are the same place when each segment is the same file (device and inode,
+ * looked at without following a link). A volume folds case (a committed `Node_Modules/`) and more than ASCII case
+ * (APFS: `node_moduleſ`), and names cannot say what it folds.
+ */
+function trackedAt(base, segs, entries) {
+  const ids = new Map();
+  const id = (p) => {
+    let v = ids.get(p);
+    if (v === undefined) {
+      try {
+        const st = fs.lstatSync(p, { bigint: true });
+        v = `${st.dev}:${st.ino}`;
+      } catch {
+        v = '';
+      }
+      ids.set(p, v);
+    }
+    return v;
+  };
+  const same = (a, b) => a === b || (id(a) !== '' && id(a) === id(b));
+  for (const entry of entries) {
+    if (entry === '') continue;
+    const es = entry.split('/');
+    let a = base;
+    let b = base;
+    let i = 0;
+    for (; i < es.length && i < segs.length; i++) {
+      a = `${a}/${es[i]}`;
+      b = `${b}/${segs[i]}`;
+      if (!same(a, b)) break;
+    }
+    if (i === es.length || i === segs.length) return entry;
+  }
+  return null;
+}
+
+/**
+ * Why the project's copy must not be used, or null.
+ * - A repository inside the repository: a .git entry at node_modules, node_modules/@a-company or the package folder.
+ * - Anything git tracks at exactly one of those three paths, whatever its mode: a submodule (gitlink, 160000), a
+ *   committed symbolic link (120000: `node_modules -> tools/nm` with the package committed under tools/nm) or a
+ *   file. Each is ONE index entry at its own path, so git lists nothing under the package path while a clone
+ *   brings the content.
+ * - Anything git tracks inside the package folder, or inside the folder the package really is (its real path,
+ *   when that is in the project), or at node_modules/.bin/paradigm-mcp.
+ * All three by identity (trackedAt), so a committed `Node_Modules/` on a case-folding volume is found too.
+ * When the project has a .git and git fails (not installed, dubious ownership), it cannot be checked, so the copy
+ * is not used either. Outside a git repo: null, quietly. An untracked linked package (npm link, pnpm) is used.
+ * The hooks' resolver (_pm_local_paradigm_entry in paradigm-resolve.sh) has the same rule: change both together.
+ */
+function gitObjection(project) {
+  for (const rel of NESTED) {
+    if (fs.existsSync(path.join(project, ...rel.split('/'), '.git'))) return `${rel} is a git repository of its own (a submodule)`;
+  }
+  const r = gitRead(project, ['ls-files', '-z']);
+  if (r.status !== 0) return fs.existsSync(path.join(project, '.git')) ? 'git could not say whether it is committed' : null;
+  const entries = (r.stdout || '').split('\0');
+  const pkgSegs = ['node_modules', ...PKG.split('/')];
+  const hit = trackedAt(project, pkgSegs, entries) || trackedAt(project, ['node_modules', '.bin', BIN], entries);
+  if (hit) return NESTED.includes(hit) ? `git tracks ${hit} (a link, a submodule or a file where the folder is)` : 'it is committed to git';
+  try {
+    const realProject = fs.realpathSync(project);
+    const realPkg = fs.realpathSync(path.join(project, ...pkgSegs));
+    if (inside(realPkg, realProject)) {
+      const real = trackedAt(realProject, path.relative(realProject, realPkg).split(path.sep), entries);
+      if (real) return 'it is committed to git';
+    }
+  } catch {
+    return 'its real path could not be read';
+  }
+  return null;
 }
 
 function fromProject(project) {

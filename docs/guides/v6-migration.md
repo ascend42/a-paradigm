@@ -1,5 +1,7 @@
 # v6 Migration Guide
 
+Note, 2026-12-23: this guide covers the 5.x to 6.0 upgrade and is kept as a record. For Paradigm 9.0 see [Migrating to 9.0](./v9-migration.md).
+
 > Upgrading from v5.x → v6.0, and post-v6.0 behavioral changes through v6.3. What broke, what to do, and how the migration shims keep you safe if you skip a release.
 
 ## TL;DR — the six v6.0 breaking changes

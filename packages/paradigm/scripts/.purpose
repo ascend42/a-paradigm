@@ -2,12 +2,25 @@ name: scripts
 description: "Build and packaging scripts for @a-company/paradigm"
 context:
   - "generate-hooks.mjs: regenerates the bundled hook scripts (build, check:hooks)"
+  - "generate-agents.mjs: regenerates the six plugin agent definitions from templates/agents (build, check:agents)"
   - "sync-readme.mjs: copies the root README.md to packages/paradigm/README.md at prepack (TD-2026-10-22-220)"
   - "copy-sentinel-assets.mjs: copies the built Sentinel UI into dist/sentinel-ui without source maps (build:sentinel-assets); --check runs at prepack"
 components:
   generate-hooks:
     description: "Generates the bundled hook scripts from their sources; --check fails on drift"
     tags: [build]
+  generate-agents:
+    description: "Generates plugins/paradigm/agents/<id>.md for the default roster of six (architect, builder, designer, reviewer, security, tester) and packages/paradigm-mcp/src/utils/generated-agent-definitions.ts, from templates/agents/<id>.agent and the one body source (paradigm-mcp agent-definition.ts, bundled in memory with esbuild). `npm run build` runs it after generate-hooks; `--check` writes nothing and exits 1 when a generated file is missing, was edited by hand, or is a .md with no template in the roster. `--agents-dir` and `--definitions-file` redirect the outputs for tests."
+    path: generate-agents.mjs
+    tags: [build, agents, generated]
+    traps:
+      - "The reader it uses is tolerant, for files a project wrote; the generator is not. A template value the reader drops or cuts (an unknown medium or tool, a rule over 320 characters, a sixth rule, a fifth observe line) stops the run with the field named. Do not loosen this to a warning: a silently shortened rule ships."
+      - "It needs esbuild and js-yaml at run time. esbuild is not a declared dependency of this package: it arrives with tsup. If tsup is ever replaced, declare esbuild."
+      - "ROSTER here, DEFAULT_ROSTER in paradigm-mcp note-triggers.ts and BRIEF_ROLES in brief-role-items.ts are three lists of the same six ids; agent-definition.test.ts holds them equal."
+      - "The generated files are pinned to LF in .gitattributes and --check compares with CRLF folded to LF. The vitest suite compares bytes."
+    checks:
+      - "node packages/paradigm/scripts/generate-agents.mjs --check"
+      - "cd packages/paradigm-mcp && npx vitest run src/utils/agent-definition.test.ts"
   readme-sync:
     description: >-
       The root README.md is the single source; prepack copies it to packages/paradigm/README.md so npm

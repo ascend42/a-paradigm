@@ -2,9 +2,10 @@
  * MCP Tools - Actions AI can invoke on Paradigm data
  *
  * 7.13 surface cut: tools/list = 11 anchors + 21 op families (+ on-demand
- * families when enabled/activated). Every pre-7.13 name stays callable as a
- * hidden alias (see legacy-tool-map.ts); family calls resolve to the canonical
- * legacy name before dispatch, so handlers run unchanged.
+ * families when enabled/activated). Family calls resolve to the canonical
+ * per-op handler name before dispatch (legacy-tool-map.ts), so handlers run
+ * unchanged. 9.0: the pre-7.13 per-op names are no longer callable; a call to
+ * one returns an error naming the family form.
  *
  * Uses ToolRegistry for tiered tool listing and Map-based dispatch.
  * Inline tools (search, related, status, gates_for_route, plugin_check,
@@ -33,12 +34,13 @@ import {
 import { refreshContextSafely, type ProjectContext, type ReloadContextFn } from '../utils/index-loader.js';
 import { ToolRegistry, type ToolModule, type ToolDefinition, toListedTool, readMcpToolsConfig, FEATURE_DETECTORS } from '../utils/tool-registry.js';
 import { defineFamily, familyOpsFromMap, isDeprecatedAlias, compactDefinition, ANCHOR_DESC_MAX, ANCHOR_PROP_DESC_MAX, OP_ANNOTATIONS_SCHEMA, type ToolFamily, type OpAnnotationsDocument } from '../utils/tool-family.js';
-import { LEGACY_TOOL_MAP } from './legacy-tool-map.js';
+import { LEGACY_TOOL_MAP, REMOVED_TOOL_MAP } from './legacy-tool-map.js';
 import { gnomonStaged, GNOMON_STAGED_REFUSAL, STAGED_REFUSED_FAMILIES } from '../utils/gnomon-staged.js';
 import { ANCHOR_TOOLS, DEFAULT_FAMILIES, FAMILY_META, LOCAL_ONLY_OPS, ON_DEMAND, findOnDemand } from './families.js';
 import { getWisdomToolsList, handleWisdomTool } from './wisdom.js';
 import { getHistoryToolsList, handleHistoryTool } from './history.js';
 import { getNavigateToolsList, handleNavigateTool } from './navigate.js';
+import { resolveLoreHome } from '../utils/lore-home.js';
 import { getContextToolsList, handleContextTool, trackToolCall, addToolBreadcrumb, firstCallRecoveryPreamble } from './context.js';
 import { getSessionTracker } from '../utils/session-tracker.js';
 import { getSentinelToolsList, handleSentinelTool } from './sentinel.js';
@@ -51,7 +53,7 @@ import { getPmToolsList, handlePmTool } from './pm.js';
 import { getReindexToolsList, handleReindexTool } from './reindex.js';
 import { getLoreToolsList, handleLoreTool } from './lore.js';
 import { getHabitsToolsList, handleHabitsTool } from './habits.js';
-import { getGraduationToolsList, handleGraduationTool } from './graduation.js';
+import { getMigrateToolsList, handleMigrateTool } from './migrate.js';
 import { getAspectGraphToolsList, handleAspectGraphTool } from './aspect-graph.js';
 import { getTasksToolsList, handleTasksTool } from './tasks.js';
 import { getPersonaToolsList, handlePersonaTool } from './personas.js';
@@ -76,7 +78,6 @@ import { getStreamsToolsList, handleStreamsTool } from './streams.js';
 import { getAmbientToolsList, handleAmbientTool } from './ambient.js';
 import { getEnforcementToolsList, handleEnforcementTool } from './enforcement.js';
 import { getArchToolsList, handleArchTool } from './arch.js';
-import { getAssessmentToolsList, handleAssessmentTool } from './assessment.js';
 import { getLoopsToolsList, handleLoopsTool } from './loops.js';
 import { ARCH_FILE } from '../utils/arch-loader.js';
 import { grepForReferences } from './fallback-grep.js';
@@ -84,9 +85,8 @@ import { findFuzzyMatches } from './fuzzy-match.js';
 import { toolCache } from '../utils/tool-cache.js';
 import { searchWorkspace } from '../utils/workspace-loader.js';
 import { loadProtocolIndex } from '../utils/protocol-loader.js';
-import { emitAndProcess } from '../utils/nomination-engine.js';
+import { emitEvent } from '../utils/event-stream.js';
 import { portalRoutes, type PortalRoute } from '../utils/portal-routes.js';
-import { log } from '../utils/mcp-logger.js';
 
 // ────────────────────────────────────────────────────────
 // Tool Registry Setup
@@ -98,7 +98,7 @@ import { log } from '../utils/mcp-logger.js';
  * Tiers:
  *   core     — always loaded (context, navigate, tags, purpose-portal, pm, reindex, docs)
  *   feature  — auto-detected (lore, agents, orchestration, habits, notebooks, etc.)
- *   advanced — on-demand (conductor, platform, pipeline, graduation)
+ *   advanced — on-demand (conductor, platform, pipeline)
  *
  * The registry provides tiered listing via getActiveTools() and
  * Map-based dispatch via dispatch().
@@ -343,17 +343,6 @@ export function buildRegistry(rootDir: string, reloadContext?: ReloadContextFn):
         fs.existsSync(path.join(rootDir, '.paradigm', 'scan-index.json')),
     },
     {
-      // 7.13: was never registered (dead since its introduction); now reachable
-      // as the on-demand paradigm_assessment family / hidden aliases.
-      // 8.3.0: every op is [DEPRECATED] (forwards to lore). Advanced tier, so it
-      // is active only after paradigm_tool_activate({feature:'assessment'}) and
-      // never auto-loads from `.paradigm/lore` (the old co-load detector).
-      key: 'assessment',
-      tier: 'advanced',
-      getToolsList: getAssessmentToolsList as () => ToolDefinition[],
-      handleTool: wrap(handleAssessmentTool),
-    },
-    {
       // Gnomon loops (LP1): file ops on .paradigm/loops/*.yaml; on-demand paradigm_loop family.
       key: 'loops',
       tier: 'feature',
@@ -391,10 +380,11 @@ export function buildRegistry(rootDir: string, reloadContext?: ReloadContextFn):
       handleTool: wrap(handlePipelineTool),
     },
     {
-      key: 'graduation',
+      // #migrate-tools: status (read-only) and apply (a write; it reloads the index it rebuilt)
+      key: 'migrate',
       tier: 'advanced',
-      getToolsList: getGraduationToolsList,
-      handleTool: wrap(handleGraduationTool),
+      getToolsList: getMigrateToolsList,
+      handleTool: wrapWithReload(handleMigrateTool),
     },
   ]);
 
@@ -562,7 +552,7 @@ function getInlineToolDefinitions() {
       inputSchema: {
         type: 'object',
         properties: {
-          feature: { type: 'string', description: 'sentinel, symphony, classroom, habits, persona, university, assessment, conductor, platform, pipeline, graduation, test_fixtures, brain' },
+          feature: { type: 'string', description: 'sentinel, symphony, classroom, habits, persona, university, conductor, platform, pipeline, migrate, test_fixtures, brain' },
         },
         required: ['feature'],
       },
@@ -634,12 +624,13 @@ function onDemandDefinition(surface: ToolSurface, name: string): ToolDefinition 
 
 /**
  * tools/list for the 7.13 surface: anchors + default families + on-demand
- * entries that are config-enabled or session-activated. With
- * `mcp.tools.legacy_listing: true` the pre-7.13 per-op tools are relisted too.
+ * entries that are config-enabled or session-activated. 9.0: the
+ * `mcp.tools.legacy_listing` switch that relisted the pre-7.13 per-op tools
+ * is gone with the names; the key is read by nothing.
  */
 export function listSurfaceTools(
   surface: ToolSurface,
-  registry: ToolRegistry,
+  _registry: ToolRegistry,
   rootDir: string,
   activated: ReadonlySet<string> = new Set(),
 ): ToolDefinition[] {
@@ -653,14 +644,6 @@ export function listSurfaceTools(
     } else if (!enabled.has(meta.name) && !activated.has(meta.name)) continue;
     const def = onDemandDefinition(surface, meta.name);
     if (def) out.push(def);
-  }
-  if (cfg.legacyListing) {
-    const seen = new Set(out.map(t => t.name));
-    for (const t of [...(getInlineToolDefinitions() as ToolDefinition[]), ...registry.getActiveTools()]) {
-      if (seen.has(t.name)) continue;
-      seen.add(t.name);
-      out.push(toListedTool(t));
-    }
   }
   return out;
 }
@@ -687,12 +670,41 @@ export interface RegisteredTools {
 }
 
 export type ResolvedToolCall =
-  | { canonical: string; args: Record<string, unknown>; deprecatedAlias?: string }
+  | { canonical: string; args: Record<string, unknown> }
   | { error: string };
 
+/** Human-readable family form of a per-op target, e.g. "paradigm_lore({op:'record'})". */
+function familyForm(t: { tool: string; op?: string; args?: Record<string, string> }): string {
+  const parts = [
+    ...(t.op ? [`op:'${t.op}'`] : []),
+    ...Object.entries(t.args ?? {}).map(([k, v]) => `${k}:'${v}'`),
+  ];
+  return parts.length ? `${t.tool}({${parts.join(', ')}})` : t.tool;
+}
+
 /**
- * Resolve a requested tool name to the CANONICAL LEGACY NAME the existing
- * handlers (and breadcrumbs / toolsCalled) key on.
+ * The error for a name 9.0 no longer answers to, or null when `name` is not
+ * one: a pre-7.13 per-op name (paradigm_lore_record), or a tool whose family
+ * was removed (paradigm_assessment, paradigm_graduation). It says what to call
+ * instead and how to fix the text that still holds the old name.
+ */
+export function removedToolError(name: string): string | null {
+  if (Object.prototype.hasOwnProperty.call(REMOVED_TOOL_MAP, name)) {
+    const to = REMOVED_TOOL_MAP[name];
+    return to
+      ? `${name} was removed in Paradigm 9.0. Call ${familyForm(to)} instead. \`paradigm migrate\` rewrites old names in instruction files, habits and permission lists.`
+      : `${name} was removed in Paradigm 9.0 and nothing replaces it.`;
+  }
+  if (isDeprecatedAlias(name)) {
+    return `${name} was removed in Paradigm 9.0. Call ${familyForm(LEGACY_TOOL_MAP[name])} instead. \`paradigm migrate\` rewrites old names in instruction files, habits and permission lists.`;
+  }
+  return null;
+}
+
+/**
+ * Resolve a requested tool name to the canonical per-op handler name the
+ * handlers (and breadcrumbs / toolsCalled) key on. A removed name resolves to
+ * an error, never to a handler.
  */
 export function resolveToolCall(surface: ToolSurface, name: string, args: Record<string, unknown>): ResolvedToolCall {
   const fam = surface.families.get(name);
@@ -711,61 +723,9 @@ export function resolveToolCall(surface: ToolSurface, name: string, args: Record
       return { canonical: legacy, args: rest };
     }
   }
-  if (isDeprecatedAlias(name)) return { canonical: name, args, deprecatedAlias: name };
+  const removed = removedToolError(name);
+  if (removed) return { error: removed };
   return { canonical: name, args };
-}
-
-/** Human-readable 7.13 form of a legacy name, e.g. "paradigm_lore({op:'record'})". */
-function modernForm(legacy: string): string {
-  const t = LEGACY_TOOL_MAP[legacy];
-  if (!t) return legacy;
-  const parts = [
-    ...(t.op ? [`op:'${t.op}'`] : []),
-    ...Object.entries(t.args ?? {}).map(([k, v]) => `${k}:'${v}'`),
-  ];
-  return parts.length ? `${t.tool}({${parts.join(', ')}})` : t.tool;
-}
-
-/** Paradigm major version that removes the legacy per-op tool names. */
-export const LEGACY_REMOVAL_VERSION = '9.0';
-
-/** Legacy / deprecated names already warned about in this server process. */
-const deprecationWarned = new Set<string>();
-
-/** Test hook: forget which names were warned about. */
-export function resetDeprecationNotices(): void {
-  deprecationWarned.clear();
-}
-
-/**
- * Deprecation lines for one call (8.3.0), each at most once per name per process:
- *  - a legacy alias (`paradigm_lore_record`) → the family/op form, removed in 9.0;
- *  - any paradigm_assessment op (all [DEPRECATED], forward to lore).
- * `requested` is the name the client called; `canonical` the resolved legacy name.
- */
-export function deprecationNotices(requested: string, canonical: string): string[] {
-  const out: string[] = [];
-  if (isDeprecatedAlias(requested) && !deprecationWarned.has(requested)) {
-    deprecationWarned.add(requested);
-    const t = LEGACY_TOOL_MAP[requested];
-    const how = [
-      ...(t.op ? [`op "${t.op}"`] : []),
-      ...Object.entries(t.args ?? {}).map(([k, v]) => `${k} "${v}"`),
-    ].join(' and ');
-    const line = `${requested} is deprecated; call ${t.tool}${how ? ` with ${how}` : ''}. Old names are removed in Paradigm ${LEGACY_REMOVAL_VERSION}.`;
-    log.component('#tool-family').warn('Deprecated legacy tool name called', { tool: requested, replacement: modernForm(requested) });
-    out.push(line);
-  }
-  if (LEGACY_TOOL_MAP[canonical]?.tool === 'paradigm_assessment') {
-    const key = `assessment:${canonical}`;
-    if (!deprecationWarned.has(key)) {
-      deprecationWarned.add(key);
-      const op = LEGACY_TOOL_MAP[canonical].op;
-      log.component('#tool-family').warn('Deprecated assessment op called', { tool: canonical, op });
-      out.push(`paradigm_assessment op "${op}" is deprecated; assessments are lore entries, so call paradigm_lore (arcs are arc:* tags). paradigm_assessment is removed in Paradigm ${LEGACY_REMOVAL_VERSION}.`);
-    }
-  }
-  return out;
 }
 
 /**
@@ -798,14 +758,33 @@ export function listToolDefinitions(rootDir: string = process.cwd()): ToolDefini
   return out;
 }
 
-export function registerTools(server: Server, getContext: () => ProjectContext, reloadContext?: ReloadContextFn): RegisteredTools {
+/**
+ * What every tool answers when the server runs in a folder that is not a
+ * Paradigm project (#project-root): no `.paradigm/` at or above it, or the
+ * user's home, where `.paradigm` is the machine home.
+ */
+export const NOT_A_PROJECT_MESSAGE =
+  'This folder is not a Paradigm project. Run `paradigm shift` in a project folder, or open the session there.';
+
+export interface RegisterToolsOptions {
+  /**
+   * Set when the server has no project: the folder it was started in. Tools
+   * are listed as usual and every call answers NOT_A_PROJECT_MESSAGE before
+   * anything is read or written (no context, no breadcrumb, no handler). One
+   * path for an ordinary folder with no `.paradigm/` and for the home.
+   */
+  noProjectRoot?: string;
+}
+
+export function registerTools(server: Server, getContext: () => ProjectContext, reloadContext?: ReloadContextFn, opts: RegisterToolsOptions = {}): RegisteredTools {
   // Build the tool registry with all modules organized by tier
-  const ctx0 = getContext();
+  const noProject = opts.noProjectRoot !== undefined;
+  const ctx0 = noProject ? { rootDir: opts.noProjectRoot as string } : getContext();
   const registry = buildRegistry(ctx0.rootDir, reloadContext);
   const surface = buildToolSurface(registry);
   // Config-enabled on-demand features (mcp.tools.enable) also activate their advanced-tier
   // registry module, so an advanced module (e.g. assessment) is active only when asked for.
-  for (const k of readMcpToolsConfig(ctx0.rootDir).enable) {
+  for (const k of noProject ? [] : readMcpToolsConfig(ctx0.rootDir).enable) {
     for (const key of findOnDemand(k)?.keys ?? []) registry.activateAdvanced(key);
   }
   /** On-demand tools activated this session via paradigm_tool_activate */
@@ -815,7 +794,7 @@ export function registerTools(server: Server, getContext: () => ProjectContext, 
   server.setRequestHandler(
     ListToolsRequestSchema,
     async () => {
-      const tools = listSurfaceTools(surface, registry, getContext().rootDir, activatedOnDemand);
+      const tools = listSurfaceTools(surface, registry, noProject ? ctx0.rootDir : getContext().rootDir, activatedOnDemand);
       // Aegis M2: the staged Gnomon mode never lists a network/exec family
       return { tools: gnomonStaged() ? tools.filter((t) => !STAGED_REFUSED_FAMILIES.includes(t.name)) : tools };
     }
@@ -826,24 +805,21 @@ export function registerTools(server: Server, getContext: () => ProjectContext, 
     CallToolRequestSchema,
     async (request) => {
       const { name: requestedName, arguments: rawArgs } = request.params;
+      // No project: one clear line, before any context, breadcrumb or handler.
+      if (noProject) {
+        return { content: [{ type: 'text', text: NOT_A_PROJECT_MESSAGE }], isError: true };
+      }
       // 7.13: resolve family/anchor/alias → canonical legacy name. Breadcrumbs,
       // toolsCalled and post-dispatch events all key on the canonical name.
       const resolved = resolveToolCall(surface, requestedName, (rawArgs ?? {}) as Record<string, unknown>);
       const resolveError = 'error' in resolved ? resolved.error : null;
       const name = 'error' in resolved ? requestedName : resolved.canonical;
       const args = ('error' in resolved ? (rawArgs ?? {}) : resolved.args) as Record<string, any>;
-      // Aegis M2: a network/exec family refuses in the staged Gnomon mode, by its family name or a legacy per-op name
+      // Aegis M2: a network/exec family refuses in the staged Gnomon mode
       if (gnomonStaged() && (STAGED_REFUSED_FAMILIES.includes(requestedName) || STAGED_REFUSED_FAMILIES.includes(LEGACY_TOOL_MAP[name]?.tool ?? ''))) {
         return { content: [{ type: 'text', text: JSON.stringify({ error: GNOMON_STAGED_REFUSAL, tool: requestedName }) }], isError: true };
       }
       addToolBreadcrumb(name, args);
-      if (!('error' in resolved) && resolved.deprecatedAlias) {
-        getSessionTracker().addBreadcrumb(
-          'tool-deprecated-alias',
-          `Deprecated alias ${requestedName} → ${modernForm(requestedName)} (removed in ${LEGACY_REMOVAL_VERSION})`,
-          { tool: name },
-        );
-      }
       const ctx = getContext();
       // Symbol Integrity Phase 1: pick up .purpose/portal edits made outside
       // the MCP write tools (in place — same ctx object), and drop cached tool
@@ -1132,16 +1108,6 @@ export function registerTools(server: Server, getContext: () => ProjectContext, 
               // Health check is optional
             }
 
-            // Count notebook references this session (non-fatal)
-            let notebookReferences: number | undefined;
-            try {
-              const { countNotebookReferences } = await import('../utils/session-work-log.js');
-              const count = countNotebookReferences(ctx.rootDir);
-              if (count > 0) notebookReferences = count;
-            } catch {
-              // Non-fatal
-            }
-
             // Load compliance trend (non-fatal)
             let complianceHealth: { trend: string; dot: string } | undefined;
             try {
@@ -1176,7 +1142,6 @@ export function registerTools(server: Server, getContext: () => ProjectContext, 
               purposeFiles: ctx.aggregation.purposeFiles.length,
               ...(purposeHealthScore !== undefined ? { purposeHealthScore } : {}),
               ...(protocols ? { protocols } : {}),
-              ...(notebookReferences !== undefined ? { notebookReferences } : {}),
               ...(complianceHealth ? { complianceHealth } : {}),
               // T-2026-11-12-001: only when the project is versioned by Warpline
               ...(await (async () => {
@@ -1432,7 +1397,7 @@ export function registerTools(server: Server, getContext: () => ProjectContext, 
           const text = JSON.stringify(gatesOutput, null, 2);
 
           trackToolCall(text.length, name);
-          try { emitAndProcess(ctx.rootDir, { type: 'gate-checked', source: 'mcp-tool-call', tool: 'paradigm_gates_for_route', symbols: dedupedSuggestions.map(s => s.gate), context: `Gate check for ${method} ${route}` }); } catch {}
+          try { emitEvent(ctx.rootDir, { type: 'gate-checked', source: 'mcp-tool-call', tool: 'paradigm_gates_for_route', symbols: dedupedSuggestions.map(s => s.gate), context: `Gate check for ${method} ${route}` }); } catch {}
           return {
             content: [{
               type: 'text',
@@ -1518,7 +1483,7 @@ export function registerTools(server: Server, getContext: () => ProjectContext, 
             const enabledByConfig = readMcpToolsConfig(ctx.rootDir).enable.some(k => findOnDemand(k)?.name === meta.name);
             const already = activatedOnDemand.has(meta.name) || enabledByConfig;
             activatedOnDemand.add(meta.name);
-            // Keep the legacy advanced-tier bookkeeping in sync (conductor/platform/pipeline/graduation).
+            // Keep the legacy advanced-tier bookkeeping in sync (conductor/platform/pipeline).
             for (const k of meta.keys ?? []) registry.activateAdvanced(k);
             if (!already) {
               // Tell the host to re-fetch tools/list (Claude Code honours list_changed).
@@ -1581,13 +1546,6 @@ export function registerTools(server: Server, getContext: () => ProjectContext, 
 
       })(); // end IIFE for tool dispatch
 
-      // 8.3.0: a call through a legacy alias, or to a deprecated family, still runs and carries a
-      // deprecation notice as an extra text item (once per name per server process).
-      const notices = deprecationNotices(requestedName, name);
-      if (notices.length > 0) {
-        toolResult.content = [...(toolResult.content ?? []), ...notices.map((text) => ({ type: 'text', text }))];
-      }
-
       // Prepend the recovery preamble to the first tool response
       if (recoveryPreamble) {
         const first = toolResult.content?.[0];
@@ -1613,7 +1571,7 @@ export function registerTools(server: Server, getContext: () => ProjectContext, 
 // ────────────────────────────────────────────────────────
 
 /**
- * Emit nomination/event-stream events after certain tool calls succeed.
+ * Emit event-stream events after certain tool calls succeed.
  * These were previously inline in each if-branch; now centralized.
  * All emissions are fire-and-forget (non-fatal).
  */
@@ -1629,24 +1587,28 @@ function emitPostDispatchEvents(name: string, args: Record<string, unknown>, roo
   try {
     switch (name) {
       case 'paradigm_sentinel_record':
-        emitAndProcess(rootDir, {
+        emitEvent(rootDir, {
           type: 'error-encountered', source: 'mcp-tool-call', tool: name,
           severity: toStreamSeverity(args.severity),
           context: `Sentinel: ${args.title || args.summary || 'incident recorded'}`,
         });
         break;
 
-      case 'paradigm_lore_record':
-        emitAndProcess(rootDir, {
+      case 'paradigm_lore_record': {
+        // The stream is a file in the repository. A PRIVATE entry (#lore-home) leaves nothing of
+        // itself there: no title and no symbols, only that an entry was recorded (review B2).
+        const privateEntry = resolveLoreHome(rootDir, args.home) === 'private';
+        emitEvent(rootDir, {
           type: 'work-completed', source: 'mcp-tool-call', tool: name,
-          symbols: Array.isArray(args.symbols_touched) ? args.symbols_touched.map(String) : [],
-          context: `Lore recorded: ${args.title || 'untitled'}`,
+          symbols: !privateEntry && Array.isArray(args.symbols_touched) ? args.symbols_touched.map(String) : [],
+          context: privateEntry ? 'Lore recorded (private)' : `Lore recorded: ${args.title || 'untitled'}`,
         });
         break;
+      }
 
       case 'paradigm_work_log_record':
       case 'paradigm_journal_record':
-        emitAndProcess(rootDir, {
+        emitEvent(rootDir, {
           type: 'work-completed', source: 'mcp-tool-call', tool: name,
           symbols: Array.isArray(args.symbols) ? args.symbols.map(String) : [],
           context: `Work logged: ${args.summary || args.title || 'entry'}`,
@@ -1654,7 +1616,7 @@ function emitPostDispatchEvents(name: string, args: Record<string, unknown>, roo
         break;
 
       case 'paradigm_decision_record':
-        emitAndProcess(rootDir, {
+        emitEvent(rootDir, {
           type: 'decision-made', source: 'mcp-tool-call', tool: name,
           symbols: Array.isArray(args.symbols) ? args.symbols.map(String) : [],
           context: `Decision: ${args.title || args.summary || 'recorded'}`,
@@ -1662,31 +1624,31 @@ function emitPostDispatchEvents(name: string, args: Record<string, unknown>, roo
         break;
 
       case 'paradigm_persona_run':
-        emitAndProcess(rootDir, {
+        emitEvent(rootDir, {
           type: 'work-completed', source: 'mcp-tool-call', tool: name,
           context: `Persona run: ${args.persona || 'unknown'}`,
         });
         break;
 
       case 'paradigm_protocol_record':
-        emitAndProcess(rootDir, {
+        emitEvent(rootDir, {
           type: 'work-completed', source: 'mcp-tool-call', tool: name,
           context: `Protocol recorded: ${args.name || args.id || 'unknown'}`,
         });
         break;
 
       case 'paradigm_reindex':
-        emitAndProcess(rootDir, {
+        emitEvent(rootDir, {
           type: 'work-completed', source: 'mcp-tool-call', tool: name,
           context: 'Index rebuilt',
-        }, { skipNominations: true });
+        });
         break;
 
       default:
         // Purpose/portal file modification events
         if ((name.startsWith('paradigm_purpose_') || name.startsWith('paradigm_portal_')) &&
             (name.includes('_add_') || name.includes('_update_') || name.includes('_remove_'))) {
-          emitAndProcess(rootDir, {
+          emitEvent(rootDir, {
             type: 'file-modified', source: 'mcp-tool-call', tool: name,
             symbols: args.id ? [`#${args.id}`] : args.symbol ? [String(args.symbol)] : [],
             context: `Purpose/portal update via ${name}`,

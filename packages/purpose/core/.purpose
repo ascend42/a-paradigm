@@ -95,6 +95,8 @@ components:
   purpose-core-aggregator:
     description: '#purpose-core-aggregator: Combines multiple .purpose files. Exports DEFAULT_PURPOSE_IGNORE (7.13.0) — the discovery ignore list findPurposeFiles uses. findPurposeFiles/getAllPurposeFiles take an opt-in { respectGitignore } (T-2026-10-27-003): drops .purpose files git check-ignore reports (build and release output such as a gitignored release/*.app bundle copy), falling back to NON_GIT_RELEASE_IGNORE (**/release/**) outside a git work tree. Default off; the premise index (INDEX_DISCOVERY), the MCP purpose validate and symbol rename, and `paradigm purpose validate` opt in. getAllPurposeFilesCached passes the same options through.'
   purpose-coverage:
+    traps:
+      - "filterGitIgnored starts git itself (this package has no dependency): its argv begins with GIT_READ_FLAGS, an inlined copy of gitReadArgs in packages/paradigm-mcp/src/utils/safe-git.ts, the source of truth. paradigm-mcp's git-spawn-lint.test.ts holds the two equal and fails on a git child here that does not spread the constant first."
     description: >-
       #purpose-coverage: src/coverage.ts (T-2026-10-27-003). One definition of
       directory coverage for Cid's brief and debrief. resolvePurposeCoverage(root,
@@ -132,6 +134,16 @@ components:
       - performance
   symbol-extractor:
     description: '#symbol-extractor: Extracts symbols from purpose data'
+  purpose-situations:
+    description: "The 9.0 additions to a .purpose item, read by tolerant readers in parser.ts: situations on a flow or component (id, when, expect in a medium, source, ref), ways_in (`<kind>:<id>`), and the closed lists MEDIUMS, EXPECTATION_SOURCES and WAY_IN_KINDS in types.ts. readSituations and readWaysIn skip or read down a malformed value and report it; checkSituationsForWrite is the writer's rule and refuses the same values."
+    path: src/parser.ts
+    tags: [core, parser, map]
+    traps:
+      - "The Zod schema does not check these keys (the flow schemas are passthrough so the keys survive): read them only with readSituations and readWaysIn, never directly."
+      - "A source of confirmed or real-case with no ref is read as assumed and refused by the writer. Do not relax this: it is what stops a believed expectation being made by typing the word."
+      - "extractFlows copies only named keys into the flow item; situations and ways_in are carried by flowCases. A new flow key the index must see has to be added there."
+    checks:
+      - cd packages/purpose/core && npx vitest run src/one-parse-rule.test.ts
 signals:
   parse-success:
     description: '!parse-success: .purpose file parsed successfully'

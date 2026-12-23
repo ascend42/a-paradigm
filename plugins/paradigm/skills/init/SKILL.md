@@ -65,7 +65,7 @@ npx @a-company/paradigm scan auto
 Sync the Paradigm context to Claude Code's instruction file:
 
 ```bash
-npx @a-company/paradigm sync --claude
+npx @a-company/paradigm sync claude
 ```
 
 ## Step 6: Report Results
@@ -77,8 +77,8 @@ Call `paradigm_status` again and report to the user:
 3. Whether `portal.yaml` was created (if routes were detected)
 4. Next steps:
    - "Your project is now set up with Paradigm"
-   - "CLAUDE.md has been generated — I'll follow these conventions automatically"
-   - "Use `/paradigm:doctor` to check health anytime"
+   - "CLAUDE.md now has a short generated Paradigm section (at most 2,500 characters). What I need for a file arrives as a brief when I read it"
+   - "Use `/paradigm:doctor` to check health anytime, and say `paradigm refactor quick` for a first read of how far the project's claims are held"
    - "Use `/paradigm:scan` after major file changes to rebuild the index"
 
 ## Error Handling

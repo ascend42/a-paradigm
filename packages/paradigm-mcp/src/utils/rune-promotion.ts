@@ -1,6 +1,7 @@
 import * as fs from 'fs';
 import * as path from 'path';
 import * as yaml from 'js-yaml';
+import { writeStateFile } from './safe-write.js';
 
 export type PromotionState = 'pending' | 'snoozed' | 'opted-in' | 'never';
 export type PromotionResponse = 'minimal' | 'balanced' | 'snooze' | 'never';
@@ -85,7 +86,7 @@ export function recordPromotion(rootDir: string, response: PromotionResponse): v
 
   rune.promotion = promo;
   raw.rune = rune;
-  fs.writeFileSync(p, yaml.dump(raw, { lineWidth: -1, noRefs: true, sortKeys: false, quotingType: "'" }), 'utf8');
+  writeStateFile(p, yaml.dump(raw, { lineWidth: -1, noRefs: true, sortKeys: false, quotingType: "'" }), { root: rootDir });
 }
 
 export function shouldPromote(rootDir: string, signals: PromotionSignal[]): boolean {

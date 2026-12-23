@@ -1,3 +1,4 @@
+// @keeps guards what counts as a placeholder .purpose and which ancestor covers a folder: a stub never covers, and a mention that is only a suffix of a longer name does not match
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import * as fs from 'fs';
 import * as os from 'os';

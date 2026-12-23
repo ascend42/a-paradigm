@@ -25,6 +25,8 @@ const WHAT_IT_CHECKS: Record<string, string> = {
     'Measures every component description in the .purpose files and lists the ones over 4,000 characters. A long entry is returned whole to whoever asks about the component. Nothing is enforced.',
   'Ledger paths':
     'Checks that each path, paths, file, files, tests and anchors value a component declares names something on disk, tried against the .purpose directory, each directory above it, then the project root.',
+  'Work map':
+    'Counts from .paradigm/map.json (built by paradigm reindex): components by how the ledger reaches their files (a path they name, a file found by their name, their folder only, nothing), ways in derived from portal routes, bin entries, commands, tool names and hooks, obligations by the state of their tagged checks (verifies, preserves, none-tagged), and @covers / @keeps tags that are valid or invalid. A tag is a claim, not a test result. A measurement: it never fails doctor.',
   'Ledger edges':
     'Counts the components that name no file and the imports the TS/JS scan could not resolve, and says whether .paradigm/import-edges.json exists. A component with no file gets import edges and the first-edit slice only through its folder.',
   'Ledger traps and checks':

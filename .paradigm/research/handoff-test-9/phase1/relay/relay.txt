@@ -1,0 +1,8 @@
+
+Relay
+1 open key, 2 flags in 30 days; 2 blockers in the last 7.
+
+tool-missing  2
+  tool-missing paradigm_lore x2 (builder)  first 2026-12-23, last 2026-12-23  [2 as blocker]
+
+Keys collect on code and target. The text agents wrote with a flag is stored and not shown.

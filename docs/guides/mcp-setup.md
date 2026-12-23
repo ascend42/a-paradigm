@@ -73,7 +73,7 @@ Before setting up MCP, ensure you have:
 2. **Node.js 24+** — Required for the MCP server
 3. **A supported AI client** — Claude Code, Cursor, Claude Desktop, Continue, or Cline
 
-> **Claude Code users:** The fastest path is the Claude Code plugin — it handles both enforcement hooks and MCP in one step. See [Claude Code Plugin](#claude-code-plugin) below. If you prefer manual config without the plugin, see [Claude Code (Manual)](#claude-code-manual) in the Manual Setup section.
+**Claude Code users:** The fastest path is the Claude Code plugin — it handles both enforcement hooks and MCP in one step. See [Claude Code Plugin](#claude-code-plugin) below. If you prefer manual config without the plugin, see [Claude Code (Manual)](#claude-code-manual) in the Manual Setup section.
 
 Verify your project is set up:
 
@@ -220,7 +220,7 @@ What Paradigm tools do you have access to?
 
 You should see `paradigm_status`, `paradigm_search`, `paradigm_ripple`, `paradigm_navigate`, and others listed.
 
-> **Note:** Manual config only enables MCP tools. It does not install enforcement hooks or skills. For hooks, run `paradigm hooks install --claude-code` separately. For the full experience (hooks + MCP + skills + agents), use the plugin instead.
+**Note:** Manual config only enables MCP tools. It does not install enforcement hooks or skills. For hooks, run `paradigm hooks install --claude-code` separately. For the full experience (hooks + MCP + skills + agents), use the plugin instead.
 
 ### Cursor
 
@@ -356,49 +356,24 @@ Tools are actions Claude can invoke:
 | `paradigm_status` | (none) | Get project overview with symbol counts |
 | `paradigm_gates_for_route` | `route`, `method?` | Suggest which gates should protect a route |
 
-### Agent Workflow Protocol
+### When to call a tool
 
-For best results, follow this "query before modify" protocol:
+Since 9.0 nothing tells an agent to call a tool before each task. What a file needs an agent to know arrives in its brief when the file is first read. The tools are for looking things up.
 
-| Before doing this... | Call this tool |
-|---------------------|----------------|
-| Modifying a symbol | `paradigm_ripple` with the symbol |
-| Understanding code | `paradigm_navigate` with explore intent |
-| Checking dependencies | `paradigm_related` for connections |
-| Getting oriented | `paradigm_status` for project overview |
-| Monitoring session | `paradigm_session` (op `health`) every 10-15 tool calls |
+| You want | Call |
+|---|---|
+| What a change to a symbol touches: edges, traps, checks, obligations | `paradigm_ripple` with the symbol |
+| Where something is | `paradigm_navigate`, `paradigm_search` |
+| What a symbol is connected to | `paradigm_related` |
+| The project in one screen | `paradigm_status` |
+| The gates for a new endpoint | `paradigm_gates_for_route` |
+| Session health on a long session | `paradigm_session` (op `health`) |
 
-**Why this matters:**
-- **Fresh data**: Always current from live project index
-- **Safer changes**: Understand impact before modifying
+`paradigm_ripple` never says a symbol is safe. With no recorded or derived edge it answers `impact: "unknown"`, which is not evidence that nothing depends on the symbol. See [`paradigm ripple`](../commands/ripple.md) for a real answer.
 
-The MCP server also provides a `paradigm://context/agent-protocol` resource with detailed workflow instructions. Claude Desktop users should read this resource at session start.
+A per-op tool name from before 7.13 (the family name with the op joined on by an underscore) is no longer callable. The call returns an error that names the form to use, such as `paradigm_lore({op:'record'})`. `paradigm migrate` rewrites old names in instruction files, habits and permission lists.
 
-### Example Conversations
-
-**Impact Analysis:**
-> **You:** "What would break if I removed the ^authenticated gate?"
->
-> **Claude:** *[calls paradigm_ripple with symbol="^authenticated"]*
-> "Removing ^authenticated would affect 12 features directly: #checkout, #profile, #settings, #dashboard... and 8 more features indirectly through ^admin-only which requires it."
-
-**Finding Related Code:**
-> **You:** "What components are used by the checkout feature?"
->
-> **Claude:** *[calls paradigm_related with symbol="#checkout"]*
-> "The #checkout feature uses these components: #CheckoutForm, #PaymentProcessor, #CartSummary, and #AddressSelector."
-
-**Route Protection:**
-> **You:** "What gates should I add to POST /api/admin/users?"
->
-> **Claude:** *[calls paradigm_gates_for_route with route="/api/admin/users", method="POST"]*
-> "Based on your project's patterns, I'd suggest: ^authenticated (required for all API routes) and ^admin-only (route is in /admin/ path)."
-
-**Project Overview:**
-> **You:** "Give me an overview of this project's structure."
->
-> **Claude:** *[calls paradigm_status]*
-> "This project has 45 features, 89 components, 12 gates, 8 flows, and 23 signals. The main feature areas are #user-management, #billing, and #reporting..."
+Longer guidance is served on demand: read `paradigm://guidance` for the list of topics, for example `paradigm://guidance/mcp-workflow` and `paradigm://guidance/briefs-and-receipts`.
 
 ---
 

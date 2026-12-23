@@ -11,9 +11,11 @@
  */
 
 import * as fs from 'fs';
+import { gitRead } from '../../../../paradigm-mcp/src/utils/safe-git.js';
 import * as path from 'path';
 import * as yaml from 'js-yaml';
-import { execSync, execFileSync } from 'child_process';
+import { removeStateFile, writeStateFile } from '../../../../paradigm-mcp/src/utils/safe-write.js';
+import { execFileSync } from 'child_process';
 import type { LoreEntry, LoreFilter, LoreTimeline, LoreAssessment } from './types.js';
 import { applyLoreFilter } from './filter.js';
 import { normalizeLoreEntry } from './normalize.js';
@@ -25,7 +27,20 @@ import {
   migrateLegacyEntries as migrateLegacy,
   planLegacyMigration,
   readLoreEntriesWithLegacy,
+  oneLine,
 } from '../../../../paradigm-mcp/src/utils/lore-legacy.js';
+import {
+  loadPrivateLoreEntries,
+  mergeLoreByHome,
+  privateLoreEntryPath,
+  privateLoreIds,
+  recordPrivateLoreEntry,
+  resolveLoreHome,
+  touchLoreRecorded,
+  type LoreHome,
+  type PrivateLoreEntry,
+} from '../../../../paradigm-mcp/src/utils/lore-home.js';
+import { safeRemoveDir } from '../../../../paradigm-mcp/src/utils/safe-write.js';
 
 const LORE_DIR = '.paradigm/lore';
 const ENTRIES_DIR = 'entries';
@@ -49,7 +64,8 @@ function resolveEntryPath(rootDir: string, dateStr: string, entryId: string): st
   // Fall back to .yaml (legacy)
   const yamlPath = path.join(dirPath, `${entryId}.yaml`);
   if (fs.existsSync(yamlPath)) return yamlPath;
-  return null;
+  // A private entry (#lore-home) is edited where it lives, outside the repository.
+  return privateLoreEntryPath(rootDir, entryId);
 }
 
 /**
@@ -58,9 +74,9 @@ function resolveEntryPath(rootDir: string, dateStr: string, entryId: string): st
  */
 export function captureGitContext(cwd: string): LoreEntry['git_context'] | undefined {
   try {
-    const ref = execSync('git rev-parse HEAD', { cwd, encoding: 'utf8', stdio: ['pipe', 'pipe', 'pipe'] }).trim();
-    const branch = execSync('git rev-parse --abbrev-ref HEAD', { cwd, encoding: 'utf8', stdio: ['pipe', 'pipe', 'pipe'] }).trim();
-    const status = execSync('git status --porcelain', { cwd, encoding: 'utf8', stdio: ['pipe', 'pipe', 'pipe'] }).trim();
+    const ref = gitRead(['rev-parse', 'HEAD'], { cwd, encoding: 'utf8', stdio: ['pipe', 'pipe', 'pipe'] }).trim();
+    const branch = gitRead(['rev-parse', '--abbrev-ref', 'HEAD'], { cwd, encoding: 'utf8', stdio: ['pipe', 'pipe', 'pipe'] }).trim();
+    const status = gitRead(['status', '--porcelain'], { cwd, encoding: 'utf8', stdio: ['pipe', 'pipe', 'pipe'] }).trim();
     return { ref, branch, dirty: status.length > 0 };
   } catch {
     return undefined;
@@ -71,6 +87,8 @@ export function captureGitContext(cwd: string): LoreEntry['git_context'] | undef
 export interface RecordLoreOptions {
   /** When true, validate that symbols_touched/symbols_created exist in .purpose files or symbol index */
   validateSymbols?: boolean;
+  /** Where the entry is recorded (#lore-home). Absent: config `lore.default_home`, else `repo`. */
+  home?: LoreHome;
 }
 
 /** Result of symbol validation during lore recording */
@@ -194,6 +212,17 @@ export async function recordLore(
     validation = validateLoreSymbols(rootDir, allSymbols);
   }
 
+  // #lore-home: a private entry is written to the user home; nothing in the repository is touched.
+  if (resolveLoreHome(rootDir, options?.home ?? entry.home) === 'private') {
+    if (!entry.author) entry.author = resolveAuthor();
+    if (!entry.git_context) entry.git_context = captureGitContext(rootDir);
+    entry.id = recordPrivateLoreEntry(rootDir, entry as unknown as PrivateLoreEntry);
+    entry.home = 'private';
+    touchLoreRecorded(rootDir);
+    return { validation };
+  }
+  delete entry.home;
+
   // Write path: settle legacy entries first so ids are allocated against the real layout.
   migrateLegacyEntries(rootDir);
 
@@ -202,10 +231,6 @@ export async function recordLore(
   if (!/^\d{4}-\d{2}-\d{2}$/.test(dateStr)) throw new Error('Invalid lore timestamp: must start YYYY-MM-DD');
   const datePath = path.join(lorePath, ENTRIES_DIR, dateStr);
 
-  // Ensure directory exists
-  if (!fs.existsSync(datePath)) {
-    fs.mkdirSync(datePath, { recursive: true });
-  }
 
   // Resolve author if not set
   if (!entry.author) {
@@ -228,10 +253,12 @@ export async function recordLore(
 
   // Write entry as .lore
   const entryPath = path.join(datePath, `${entry.id}.lore`);
-  fs.writeFileSync(entryPath, yaml.dump(entry, { lineWidth: -1, noRefs: true }));
+  // In the repository (.paradigm/lore): never through a symbolic link a clone brought (#safe-write, N2).
+  writeStateFile(entryPath, yaml.dump(entry, { lineWidth: -1, noRefs: true }), { root: rootDir });
 
   // Rebuild timeline index
   await rebuildTimeline(rootDir);
+  touchLoreRecorded(rootDir);
 
   return { validation };
 }
@@ -286,7 +313,9 @@ export function draftLoreFromBreadcrumbs(
 export async function loadLoreEntries(rootDir: string, filter?: LoreFilter): Promise<LoreEntry[]> {
   // Read-only: legacy root-level entries are shown as they will look after
   // migration, without moving any file (write paths migrate).
-  const entries = readLoreEntriesWithLegacy(rootDir, resolveAuthor, normalizeLoreEntry, filter);
+  const repo = readLoreEntriesWithLegacy(rootDir, resolveAuthor, normalizeLoreEntry, filter);
+  // Both homes, each entry labelled with the one it was read from (#lore-home).
+  const entries = mergeLoreByHome(repo, loadPrivateLoreEntries(rootDir, normalizeLoreEntry, filter));
   return filter ? applyLoreFilter(entries, filter) : entries;
 }
 
@@ -355,7 +384,7 @@ export async function rebuildTimeline(rootDir: string): Promise<void> {
   if (fs.existsSync(configPath)) {
     try {
       const config = yaml.load(fs.readFileSync(configPath, 'utf8')) as Record<string, unknown>;
-      project = (config.project as string) || (config.name as string) || 'unknown';
+      project = oneLine(config.project) || oneLine(config.name) || 'unknown';
     } catch {
       // Use default
     }
@@ -369,15 +398,7 @@ export async function rebuildTimeline(rootDir: string): Promise<void> {
     authors: Array.from(authors),
   };
 
-  // Ensure lore directory exists
-  if (!fs.existsSync(lorePath)) {
-    fs.mkdirSync(lorePath, { recursive: true });
-  }
-
-  fs.writeFileSync(
-    path.join(lorePath, TIMELINE_FILE),
-    yaml.dump(timeline, { lineWidth: -1, noRefs: true })
-  );
+  writeStateFile(path.join(lorePath, TIMELINE_FILE), yaml.dump(timeline, { lineWidth: -1, noRefs: true }), { root: rootDir });
 }
 
 /**
@@ -406,7 +427,8 @@ export async function addReview(
 
   // Update entry with review
   entry.review = review;
-  fs.writeFileSync(entryPath, yaml.dump(entry, { lineWidth: -1, noRefs: true }));
+  // In the repository (.paradigm/lore): never through a symbolic link a clone brought (#safe-write, N2).
+  writeStateFile(entryPath, yaml.dump(entry, { lineWidth: -1, noRefs: true }), { root: rootDir });
 
   return true;
 }
@@ -452,7 +474,8 @@ export async function addAssessment(
     entry.assessment_delta = verdictToScore(assessment.verdict) - entry.confidence;
   }
 
-  fs.writeFileSync(entryPath, yaml.dump(entry, { lineWidth: -1, noRefs: true }));
+  // In the repository (.paradigm/lore): never through a symbolic link a clone brought (#safe-write, N2).
+  writeStateFile(entryPath, yaml.dump(entry, { lineWidth: -1, noRefs: true }), { root: rootDir });
 
   return true;
 }
@@ -525,7 +548,8 @@ export async function updateLoreEntry(
   if (partial.assessment !== undefined) entry.assessment = partial.assessment;
   if (partial.assessment_delta !== undefined) entry.assessment_delta = partial.assessment_delta;
 
-  fs.writeFileSync(entryPath, yaml.dump(entry, { lineWidth: -1, noRefs: true }));
+  // In the repository (.paradigm/lore): never through a symbolic link a clone brought (#safe-write, N2).
+  writeStateFile(entryPath, yaml.dump(entry, { lineWidth: -1, noRefs: true }), { root: rootDir });
   await rebuildTimeline(rootDir);
   return true;
 }
@@ -542,13 +566,13 @@ export async function deleteLoreEntry(rootDir: string, entryId: string): Promise
   const entryPath = resolveEntryPath(rootDir, dateStr, entryId);
   if (!entryPath) return false;
 
-  fs.unlinkSync(entryPath);
+  if (!removeStateFile(entryPath, { root: rootDir })) return false;
 
   // Clean up empty date directory
   const dateDir = path.dirname(entryPath);
   const remaining = fs.readdirSync(dateDir).filter(isLoreFile);
   if (remaining.length === 0) {
-    fs.rmdirSync(dateDir);
+    safeRemoveDir(dateDir, { root: rootDir, emptyOnly: true });
   }
 
   await rebuildTimeline(rootDir);
@@ -581,5 +605,6 @@ export function generateLoreId(
   timestamp: string,
   reserved?: ReadonlySet<string>,
 ): string {
-  return allocateLoreId(rootDir, dateStr, sanitizeAuthor(author), timestamp, reserved);
+  // The private home's ids of that date are reserved too, so the two homes never share an id (#lore-home).
+  return allocateLoreId(rootDir, dateStr, sanitizeAuthor(author), timestamp, new Set([...(reserved ?? []), ...privateLoreIds(rootDir, dateStr)]));
 }

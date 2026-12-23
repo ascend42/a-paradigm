@@ -1,0 +1,49 @@
+id: TD-2026-12-23-666
+timestamp: '2026-12-23T05:43:58.374Z'
+title: 'Paradigm 9.0: principles held by machinery; one branch, gated phases, one release'
+decision: >-
+  Paradigm 9.0 changes the core from telling agents what to do to handing each agent what it needs and checking what
+  comes back: nothing counts as a principle unless something derives it, checks it, or delivers it at the moment it
+  matters. Its six parts: (1) a ledger that is derived and checked, with agents writing only reasons, situations and
+  traps; (2) outcomes and obligations: situations with an expected result and its source, obligations per medium from
+  the symbols a change touches, checks that name what they discharge, and "not run" never reported as passed; (3) agents
+  defined by the medium they judge, handed a machine-built brief per task and returning a receipt that is checked on
+  return; (4) notebook notes with a trigger and a context, delivered when the trigger matches, with a record of use that
+  revises and retires them; (5) a relay that raises blockers at once and collects drawbacks for later; (6) effect claims
+  measured as part of the release. 9.0 also removes principle text nothing holds, checks that cannot fire or be acted
+  on, duplicated wordings, and the legacy tool names. It is built on one branch (feat/paradigm-9) in gated phases, each
+  ending in a measurement, and nothing is published until all of it is done: one pull request, verification, merge, then
+  the founder publishes to npm.
+rationale: >-
+  Founder, 2026-12-23: the proposal "matches what I want for nine"; no intermediate versions ("I don't even care about
+  publishing until it's all done"); then "let's move to a spec for 9.0 and begin working with the team until this is
+  fully ready for me to publish to npm after PR and verification and merging". Evidence behind it: thousands of passing
+  tests in another project while its first real record exposed flaws in hours; an inventory of 112 stated principles in
+  which 12 are held by something that works without anyone remembering and 52 by text alone; team agents that cannot run
+  the tools their protocols name and are checked for nothing but a non-empty reply; five cases in the 8.5 arc of a check
+  reporting what it had not measured. Record: .paradigm/research/verification-principles-discussion-2026-12-22.md and
+  principles-inventory-2026-12-22.md.
+participants:
+  - id: founder
+    role: human
+    stance: supported
+  - id: claude
+    role: agent
+    stance: proposed
+alternatives_considered:
+  - option: Releases 8.6 and 8.7 leading up to 9.0
+    rejected_because: >-
+      The founder does not want intermediate versions; phases are justified by measurement between steps, releases are
+      not.
+  - option: A patch release now for the plain defects
+    rejected_because: Publishing does not matter until it is all done; the fixes reach the founder's sessions through the branch build.
+  - option: More tests, more always-loaded text, or gates that wait on a person
+    rejected_because: Test sprawl and prompts are the problems being solved.
+status: active
+tags:
+  - paradigm-9
+  - verification
+  - principles
+  - agents
+  - release
+  - arc:paradigm-9

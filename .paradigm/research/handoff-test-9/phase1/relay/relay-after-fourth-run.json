@@ -1,0 +1,21 @@
+{
+  "windowDays": 30,
+  "total": 2,
+  "keys": [
+    {
+      "code": "tool-missing",
+      "target": "paradigm_lore",
+      "count": 2,
+      "blockers": 2,
+      "agents": [
+        "builder"
+      ],
+      "sessions": 2,
+      "first": "2026-12-23T07:30:30.818Z",
+      "last": "2026-12-23T07:31:04.092Z",
+      "atThreshold": false
+    }
+  ],
+  "blockers7d": 2,
+  "thresholdKeys": 0
+}

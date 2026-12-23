@@ -1,16 +1,16 @@
 ---
 id: N-para-401-agent-identity
-title: Agent Identity & Expertise Profiles
+title: 'Agent Identity: Definitions, Not Profiles'
 type: note
 author: paradigm
 created: '2026-04-22'
-updated: '2026-04-22'
+updated: '2026-12-23'
 tags:
   - course
   - para-401
   - agent-files-are
   - two-storage-scopes
-  - expertise-auto-updates-via
+  - definitions-not-profiles
 symbols: []
 difficulty: beginner
 estimatedMinutes: 3
@@ -20,80 +20,43 @@ origin: imported
 source: courses/para-401.json
 ---
 
-## Agent Identity & Expertise Profiles
+## Agent Identity: Definitions, Not Profiles
 
-Every Claude session starts blank. The project remembers — via lore, protocols, aspects — but the agent doesn't. An architect that has successfully designed auth systems 14 times has no memory of that expertise. The orchestrator cannot route tasks to the most qualified agent because qualification is not tracked.
+Updated for Paradigm 9.0. Earlier releases gave each agent a profile with a personality, per-symbol expertise scores and success rates. Those were numbers an agent gave itself, and nothing checked them. 9.0 replaced them with a short definition that holds only what Paradigm reads.
 
-Agent identity files (`.agent`) solve this with persistent YAML profiles that track expertise, personality, and cross-project patterns. They **overlay** the existing `agents.yaml` system and are fully backward compatible — when no `.agent` files exist, everything works exactly as before.
+### What a `.agent` file holds
 
-### Storage & Merge Priority
+- **`purpose`**: one sentence saying what the agent is for
+- **`judges`**: the mediums it can observe: `program`, `record`, `file`, `rendered`, `message`, `document`, `access`
+- **`observe`**: how it observes (running commands, rendering, reading a diff)
+- **`writes`**: what it may change: `source`, `tests-only` or `none`
+- **`rules`**: a few rules that hold for every task
+- **`tools`** and **`paradigm_tools`**: the tools it is given
+- **`tier`**: its starting model (`floor`); the way up is the agent's own `blocker needs-tier`
 
-Profiles live in two locations:
+The fields `personality`, `expertise`, `transferable`, `contexts` and `behaviors` are gone from the six default agents and from the bundled bench templates. Recording lore no longer changes an agent's file, and an agent prompt no longer prints a confidence or a success rate.
 
-- **Global** (`~/.paradigm/agents/architect.agent`) — travels across projects
-- **Project** (`.paradigm/agents/builder.agent`) — project-level overrides
+### Two storage scopes
 
-Merge priority: **project `.agent` > global `.agent` > `agents.yaml`**. This means a project can override a global agent's default model or focus areas without modifying the shared identity.
+- `~/.paradigm/agents/<id>.agent`: the machine home, used in every project
+- `.paradigm/agents/<id>.agent`: a project's own definition, which takes priority
 
-### Profile Structure
+### The six defaults and the bench
 
-Each `.agent` file contains:
+The default roster is builder, tester, reviewer, security, designer and architect. Their plugin definitions are generated from the `.agent` templates and one shared body, so a role's wording lives in one place. Every other bundled agent is on the bench: installed, not dispatched.
 
-- **`id`** — Agent identifier (e.g., "architect")
-- **`personality`** — Style (deliberate/rapid/exploratory/methodical), risk tolerance (conservative/balanced/aggressive), and verbosity (minimal/concise/detailed)
-- **`expertise`** — Per-symbol entries with confidence (0.0-1.0), session count, and last touch date
-- **`transferable`** — Cross-project patterns with success rates and linked protocols/lore
-- **`contexts`** — Per-project adaptations: focus areas, preferred model, session count
+### Who should do this work?
 
-### Expertise Auto-Population
+Not a score. The medium map says which agent types can observe which medium: `rendered` goes to the designer, `access` to security and the tester, `document` to the reviewer and the architect. When an agent is handed an obligation in a medium it cannot observe, the coordinator is told who can judge it. `paradigm doctor` has a "Medium judges" row for mediums nobody on the roster can judge.
 
-When lore is recorded with `paradigm_lore` (op `record`), the relevant agent's expertise scores update automatically via exponential moving average:
+### What an agent carries between sessions
 
-```
-For each symbol in symbols_touched:
-  if existing entry:
-    sessions++
-    confidence = 0.7 * old_confidence + 0.3 * lore_confidence
-  else:
-    create entry with confidence = lore_confidence (or 0.5 default)
-```
-
-Assessment verdicts from `paradigm_lore` (op `assess`) also feed into expertise. A verdict of `correct` nudges confidence up, `incorrect` nudges it down.
-
-### Querying Expertise
-
-`paradigm_agent` (op `expertise`) takes a symbol and returns agents ranked by confidence:
-
-```
-paradigm_agent({op:'expertise', symbol: "#payment-service" })
-// Returns: [{ agentId: "architect", confidence: 0.92, sessions: 14 }, ...]
-```
-
-This enables **symbol-to-agent routing** — the orchestrator can prefer the agent most experienced with the symbols a task touches.
-
-### Orchestration Enrichment
-
-When `paradigm_orchestrate_inline` builds agent prompts, agents with `.agent` profiles receive a preamble:
-
-```markdown
-## Agent Identity: architect
-**Style:** deliberate | **Risk:** conservative | **Verbosity:** concise
-
-## Your Expertise on Relevant Symbols
-- #auth-middleware: confidence 0.92 (14 sessions)
-- $checkout-flow: confidence 0.88 (8 sessions)
-
-## Transferable Patterns
-- portal-gate-pattern: 95% success (learned in a-paradigm, applied in 2 projects)
-```
-
-This goes BEFORE the role-specific prompt, giving the agent self-awareness about its strengths.
+Its notes. A note has a trigger and is handed to the agent when the trigger is true of its work. What the agent did with it (`applied` or `na`) is read from its receipt.
 
 ### CLI Commands
 
-- `paradigm agent list` — Show all profiles with top expertise
-- `paradigm agent show <id>` — Full profile with expertise table
-- `paradigm agent create <id> --global` — Create new identity file
-- `paradigm agent sync <id>` — Bootstrap expertise from existing project lore
-
-Agent identities are a foundation for future capabilities: curated notebooks, model cascading, and knowledge graduation across projects.
+- `paradigm agent list`: show every definition
+- `paradigm agent show <id>`: one definition
+- `paradigm agent create <id>`: create a new `.agent` file in `~/.paradigm/agents/`
+- `paradigm agent activate <id>` and `paradigm agent bench <id>`: bring a benched agent in, or take one out
+- `paradigm agent roster add <id>`: put an agent on this project's roster

@@ -29,6 +29,7 @@ describe('team-funnel', () => {
     fs.rmSync(dir, { recursive: true, force: true });
   });
 
+  // @covers #team-funnel:round-trip seen record
   it('appends and reads typed events', () => {
     appendTeamFunnelEvent(dir, { type: 'eligible', source: 'prompt-gate', matched: 'implement' });
     appendTeamFunnelEvent(dir, { type: 'solo-declared', reason: 'trivial', note: 'one-liner' });
@@ -137,6 +138,34 @@ describe('team-funnel', () => {
     expect(s.legibleRate).toBe(0);
   });
 
+  it('9.0 delegation rows: only a parsed receipt is a credit; a background launch and a reply with no receipt are not', () => {
+    const now = new Date().toISOString();
+    const filePath = path.join(dir, FUNNEL);
+    fs.mkdirSync(path.dirname(filePath), { recursive: true });
+    const edit = (session: string) => `{"timestamp":"${now}","type":"edit-advisory","source":"team-gate","file":"a.ts","session":"${session}","slice":"full","reminded":true}`;
+    fs.writeFileSync(filePath, [
+      edit('fg'), edit('bg'), edit('bg-none'), edit('old-host'), edit('blocked'),
+      // foreground: the delegation hook read the stop event's state
+      `{"timestamp":"${now}","type":"delegation","source":"delegation-hook","subagent":"paradigm:builder","credited":true,"receipt":"parsed","session":"fg"}`,
+      // background: a launch acknowledgement, then the credited row from receipt ingest at the stop
+      `{"timestamp":"${now}","type":"delegation","source":"delegation-hook","subagent":"paradigm:builder","credited":false,"receipt":"launched","session":"bg"}`,
+      `{"timestamp":"${now}","type":"delegation","source":"receipt-ingest","subagent":"paradigm:builder","credited":true,"receipt":"parsed","session":"bg"}`,
+      // background, and the agent never gave a receipt: the launch row is all there is
+      `{"timestamp":"${now}","type":"delegation","source":"delegation-hook","subagent":"paradigm:tester","credited":false,"receipt":"launched","session":"bg-none"}`,
+      `{"timestamp":"${now}","type":"delegation","source":"delegation-hook","subagent":"paradigm:tester","credited":false,"receipt":"uncredited-no-receipt","session":"old-host"}`,
+      // a parsed receipt that carried a blocker holds the credit
+      `{"timestamp":"${now}","type":"delegation","source":"delegation-hook","subagent":"paradigm:tester","credited":false,"receipt":"parsed","session":"blocked"}`,
+    ].join('\n') + '\n');
+
+    const events = readTeamFunnelEvents(dir);
+    expect(events.filter((e) => e.type === 'delegation').map((e) => e.receipt)).toEqual(['parsed', 'launched', 'parsed', 'launched', 'uncredited-no-receipt', 'parsed']);
+    const s = summarizeTeamFunnel(dir);
+    expect(s.delegations).toBe(2);
+    expect(s.firstEditSessions).toBe(5);
+    expect(s.teamSessions).toBe(2); // fg and bg
+    expect(s.sessionInvocationRate).toBeCloseTo(2 / 5);
+  });
+
   it('`channel` splits first edits: seen before an edit, or after a Bash command wrote the file', () => {
     appendTeamFunnelEvent(dir, { type: 'edit-advisory', source: 'team-gate', channel: 'edit', file: 'a.ts', session: 's1', slice: 'full', reminded: true });
     appendTeamFunnelEvent(dir, { type: 'edit-advisory', source: 'team-gate', channel: 'bash', file: 'b.ts', session: 's2', slice: 'full', dep_traps: 2, reminded: true });
@@ -150,6 +179,30 @@ describe('team-funnel', () => {
     expect(s.subagentFirstEdits).toBe(1);
     expect(s.firstEditsByChannel).toEqual({ edit: 2, bash: 2 });
     expect(s.firstEditSessions).toBe(3); // a bash first edit opens a session in the per-session rate like any other
+  });
+
+  it('9.0 rows: a first write of a file briefed on a Read counts as a first edit; a `brief` row is a delivery, not an edit', () => {
+    // the read delivery, then the first write of that file: no push, so no `slice`
+    appendTeamFunnelEvent(dir, { type: 'brief', source: 'team-gate', channel: 'read', file: 'a.ts', session: 's1', kind: 'full', delivered: 'read', brief_chars: 540, index: 'fresh' });
+    appendTeamFunnelEvent(dir, { type: 'edit-advisory', source: 'team-gate', channel: 'edit', file: 'a.ts', session: 's1', delivered: 'read', before_write: true, brief_chars: 540, index: 'fresh', reminded: true });
+    // a start brief for a subagent, and that subagent's first write
+    appendTeamFunnelEvent(dir, { type: 'brief', source: 'brief-start', channel: 'start', session: 's1', agent_type: 'paradigm:builder', delivered: 'start', run: 'r-0a1b2c3d', files: 2, brief_chars: 858, index: 'fresh' });
+    appendTeamFunnelEvent(dir, { type: 'edit-advisory', source: 'team-gate', channel: 'bash', file: 'b.ts', session: 's1', agent_type: 'paradigm:builder', delivered: 'start', before_write: true, reminded: false });
+    // a file written without being read: the 8.5 push, said at the write
+    appendTeamFunnelEvent(dir, { type: 'edit-advisory', source: 'team-gate', channel: 'edit', file: 'c.ts', session: 's2', slice: 'full', delivered: 'edit', before_write: false, index: 'stale', reminded: false });
+    // a reminder with no file behind it is still not a first edit
+    appendTeamFunnelEvent(dir, { type: 'edit-advisory', source: 'team-gate', channel: 'edit', file: 'x.test.ts', session: 's3', reminded: true });
+    const events = readTeamFunnelEvents(dir);
+    expect(events.filter((e) => e.type === 'brief').map((e) => [e.channel, e.delivered, e.run ?? null])).toEqual([['read', 'read', null], ['start', 'start', 'r-0a1b2c3d']]);
+    const s = summarizeTeamFunnel(dir);
+    expect(s.firstEdits).toBe(2); // s1 a.ts and s2 c.ts
+    expect(s.subagentFirstEdits).toBe(1);
+    expect(s.firstEditsByChannel).toEqual({ edit: 2, bash: 1 });
+    expect(s.firstEditSessions).toBe(2);
+    expect(s.reminders).toBe(2);
+    // the share of first writes that had their brief first is readable from the rows
+    const writes = events.filter((e) => e.type === 'edit-advisory' && e.before_write !== undefined);
+    expect(writes.filter((e) => e.before_write).length / writes.length).toBeCloseTo(2 / 3);
   });
 
   it('per-session rate is null until a first-edit row carries a session', () => {

@@ -3,13 +3,18 @@
  */
 
 import { Command } from 'commander';
+import { hardenGitEnv } from '../../paradigm-mcp/src/utils/safe-git.js';
 import chalk from 'chalk';
 import { createRequire } from 'node:module';
 import { registerUtilCommands } from './commands/util/index.js';
 import { ENFORCEMENT_SET_DESCRIPTION } from './core/enforcement/types.js';
+import { vocabularyHelp } from './commands/refactor/vocabulary.js';
 
 const require = createRequire(import.meta.url);
 const { version: VERSION } = require('../package.json');
+
+// Every git child this CLI starts, from any module: no fsmonitor program from the repository's config, no pager, no optional locks (#safe-git).
+hardenGitEnv();
 
 const program = new Command();
 
@@ -45,11 +50,15 @@ program.enablePositionalOptions();
 // `paradigm notices ack`. The `notices` commands handle notices themselves.
 program.hook('preAction', async (_thisCommand, actionCommand) => {
   try {
-    const { commandPath, isReadOnlyCommand } = await import('./core/command-policy.js');
+    const { commandPath, isReadOnlyInvocation } = await import('./core/command-policy.js');
     const cmdPath = commandPath(actionCommand);
     if (cmdPath === 'notices' || cmdPath.startsWith('notices ')) return;
+    // The home folder is never a project (#project-root): ~/.paradigm is the
+    // machine home, so nothing project-scoped is checked or written there.
+    const { isUserHomeDir } = await import('../../paradigm-mcp/src/utils/project-root.js');
+    if (isUserHomeDir(process.cwd())) return;
     const { checkAndEmitMigrationNotices } = await import('./core/migration-notices.js');
-    await checkAndEmitMigrationNotices(process.cwd(), { readOnly: isReadOnlyCommand(cmdPath) });
+    await checkAndEmitMigrationNotices(process.cwd(), { readOnly: isReadOnlyInvocation(actionCommand) });
   } catch {
     // Never let migration-notice machinery interfere with command execution.
   }
@@ -349,14 +358,27 @@ program
 // paradigm migrate
 const migrateCmd = program
   .command('migrate')
-  .description('Detect and apply migrations to bring project up to date')
-  .option('--dry-run', 'Preview changes without applying')
-  .option('--apply', 'Apply all auto migrations without prompting')
+  .description('Bring this project up to the installed CLI: pending steps, instruction files, hooks, reindex (one call)')
+  .option('--dry-run', 'Print exactly what would change; write nothing')
+  .option('--apply', 'Apply without prompting')
   .option('-f, --force', 'Re-run previously applied migrations')
   .option('--only <ids...>', 'Run specific migrations by ID')
-  .option('--category <cat>', 'Run migrations in a category (directory, config, template, hook)')
-  .option('--no-sync', 'Skip template sync')
+  .option('--category <cat>', 'Run migrations in a category (directory, config, template, hook, schema, format, agent, docs)')
+  .option('--no-sync', 'Skip the follow-ups (instruction files, reindex)')
   .option('--list', 'List all migrations and their status')
+  .option('--status', 'Pending steps and worklist counts (read-only)')
+  .option('--worklist', 'Print what is left for a person or an agent, grouped by kind')
+  .option('--next <n>', 'With --worklist: a prompt-ready batch of the first <n> items')
+  .option('--home', 'Run the home-scope steps against ~/.paradigm (dry run unless --apply)')
+  .option('--all', 'Every Paradigm project this machine knows (dry run unless --apply). Never writes the home: that is --home')
+  .option('--root <dir>', 'The project to migrate (default: the current folder). With --all: also look for projects under <dir>, two levels deep (repeatable)', (dir: string, list: string[] = []) => [...list, dir])
+  .option('--allow-dirty', 'With --all --apply: also migrate a project with uncommitted tracked changes')
+  .option('--branch', 'Work on a new branch paradigm/migrate-<version> (the default under --all --apply)')
+  .option('--no-branch', 'With --all --apply: stay on the current branch')
+  .option('--commit', 'With --all --apply: one commit per changed project (never pushes)')
+  .option('--json', 'Print one JSON document')
+  .option('--refuse-default-branch', 'Refuse to apply on the default branch', false)
+  .option('--refresh-status', 'Rewrite the SessionStart status cache', false)
   .option('-v, --verbose', 'Show detailed output')
   .action(async (options) => {
     const { migrateCommand } = await import('./commands/migrate/index.js');
@@ -1479,7 +1501,7 @@ historyCmd
 // paradigm hooks <command>
 const hooksCmd = program
   .command('hooks')
-  .description('Git hooks for automatic history capture');
+  .description('Install, remove and check the hooks Paradigm runs: git hooks, Claude Code hooks and Cursor hooks');
 
 hooksCmd
   .command('install')
@@ -1779,6 +1801,8 @@ loreCmd
   .option('--link-lore <ids>', 'Comma-separated lore entry IDs to link')
   .option('--link-commits <shas>', 'Comma-separated git commit SHAs to link')
   .option('--confidence <number>', 'Confidence in correctness (0.0 to 1.0)')
+  .option('--home <home>', 'Where to record it: repo (.paradigm/lore/) or private (your user home, never in the repository). Default: config lore.default_home, else repo')
+  .option('--private', 'The same as --home private')
   .action(async (options) => {
     const { loreRecordCommand } = await import('./commands/lore/record.js');
     await loreRecordCommand(options);
@@ -2042,6 +2066,7 @@ habitsCmd
   .option('--json', 'Output as JSON')
   .option('--files <files>', 'Comma-separated files modified (default: git diff)')
   .option('--symbols <symbols>', 'Comma-separated symbols touched')
+  .option('--session <id>', 'The session to judge (default: the Stop hook\'s, else the one session active here in the last two hours)')
   .action(async (options) => {
     const { habitsCheckCommand } = await import('./commands/habits/index.js');
     await habitsCheckCommand(options);
@@ -2111,37 +2136,6 @@ habitsCmd
   .action(async () => {
     const { habitsListCommand } = await import('./commands/habits/index.js');
     await habitsListCommand({});
-  });
-
-// paradigm graduate - Automation tier graduation
-const graduateCmd = program
-  .command('graduate')
-  .description('Automation tier graduation — migrate habits to hooks');
-
-graduateCmd
-  .command('status', { isDefault: true })
-  .description('Show current automation tier of every habit')
-  .option('--json', 'Output as JSON')
-  .action(async (options) => {
-    const { graduateStatusCommand } = await import('./commands/graduate/index.js');
-    await graduateStatusCommand(options);
-  });
-
-graduateCmd
-  .command('promote <habitId>')
-  .description('Graduate a habit to hook tier (skip MCP evaluation)')
-  .action(async (habitId) => {
-    const { graduatePromoteCommand } = await import('./commands/graduate/index.js');
-    await graduatePromoteCommand(habitId);
-  });
-
-graduateCmd
-  .command('demote <habitId>')
-  .description('Demote a habit from hook back to habit tier')
-  .option('--cooldown <days>', 'Cooldown period in days before re-graduation', '14')
-  .action(async (habitId, options) => {
-    const { graduateDemoteCommand } = await import('./commands/graduate/index.js');
-    await graduateDemoteCommand(habitId, options);
   });
 
 // paradigm persona - Actor-driven journey testing
@@ -2424,6 +2418,17 @@ docsCmd
     await docsScaffoldCommand({ dryRun: options.dryRun, quiet: options.quiet });
   });
 
+// paradigm docs check: names in docs that no longer exist (9.0, #docs-check). Reads only.
+docsCmd
+  .command('check [paths...]')
+  .description('List names in this project\'s docs that no longer exist: commands, MCP tools and ops, hook scripts, config keys, old versions presented as current. Reads only; exit 1 when any is found')
+  .option('--root <dir>', 'The project (default: the current folder)')
+  .option('--json', 'Output as JSON')
+  .action(async (paths: string[], options) => {
+    const { docsCheckCommand } = await import('./commands/docs-check/index.js');
+    await docsCheckCommand(paths, options, program);
+  });
+
 // Default docs action: launch serve (bare `paradigm docs`)
 docsCmd
   .action(async () => {
@@ -2698,27 +2703,6 @@ symphonyCmd
     await symphonyStatusCommand({});
   });
 
-// paradigm ambient <command> — Ambient coordination tools
-const ambientCmd = program
-  .command('ambient')
-  .description('Ambient coordination — nominations, verdicts, and learning loop');
-
-ambientCmd
-  .command('postflight')
-  .description('Run postflight learning pass — converts pending verdicts into journal entries and promotes high-confidence entries to notebooks')
-  .option('--dry-run', 'Preview what would be written without writing')
-  .option('--project <path>', 'Project root (defaults to cwd)')
-  .action(async (options) => {
-    const { ambientPostflightCommand } = await import('./commands/ambient.js');
-    await ambientPostflightCommand(options);
-  });
-
-ambientCmd
-  .action(async () => {
-    const { ambientPostflightCommand } = await import('./commands/ambient.js');
-    await ambientPostflightCommand({});
-  });
-
 // paradigm calibrate — rebuild the learned token-estimate table from captured actuals
 program
   .command('calibrate')
@@ -2738,6 +2722,35 @@ program
   .action(async (entryIds: string[], options) => {
     const { teachHomeCommand } = await import('./commands/teach.js');
     const ok = await teachHomeCommand({ home: options.home, ids: entryIds, json: options.json });
+    if (!ok) process.exitCode = 1;
+  });
+
+// paradigm classroom rule — the recorded human ruling the gated promotion needs (#human-ruling)
+const classroomCmd = program
+  .command('classroom')
+  .description('The Classroom: the human side of the gated learning term');
+
+classroomCmd
+  .command('rule <agent> <journalIds...>')
+  .description('Record your "promote" ruling for journal entries, at a terminal. paradigm_classroom op promote refuses an entry with no ruling. Shows each entry and asks once; no flag skips the question.')
+  .option('--allow-refined', 'Let a reworded form be stored instead of the entry\'s own text; needs --refined and exactly one id')
+  .option('--refined <text>', 'The refined text to store: it is shown before you answer, and only this text may be promoted')
+  .option('--term <name>', 'The class term this ruling belongs to')
+  .action(async (agent: string, journalIds: string[], options) => {
+    const { classroomRuleCommand } = await import('./commands/classroom-rule.js');
+    const ok = await classroomRuleCommand(process.cwd(), { agent, journalIds, allowRefined: options.allowRefined, refined: options.refined, term: options.term });
+    if (!ok) process.exitCode = 1;
+  });
+
+// paradigm classroom confirm-run — a person's confirmation of one scenario run (#human-ruling)
+classroomCmd
+  .command('confirm-run <scenarioId> <entryId>')
+  .description('Confirm, at a terminal, that you saw a scenario run end as held or broke. paradigm_classroom op scenario_run counts a run as confirmed only with this record; without it the run is stored unconfirmed and changes no certification. Asks once; no flag skips the question.')
+  .requiredOption('--result <result>', 'held (the learning held under the probe) or broke')
+  .option('--term <name>', 'The class term the run belongs to')
+  .action(async (scenarioId: string, entryId: string, options) => {
+    const { classroomConfirmRunCommand } = await import('./commands/classroom-rule.js');
+    const ok = await classroomConfirmRunCommand(process.cwd(), { scenarioId, entryId, result: options.result, term: options.term });
     if (!ok) process.exitCode = 1;
   });
 
@@ -2790,6 +2803,47 @@ notebookCmd
   .action(async (options) => {
     const { notebookExportCommand } = await import('./commands/notebook/index.js');
     await notebookExportCommand(options);
+  });
+
+const collectOption = (value: string, previous: string[] = []): string[] => [...previous, value];
+
+notebookCmd
+  .command('add <agent>')
+  .description('Add a note to an agent\'s notebook through the validating writer: every --trigger item is checked against this repository, and a trigger that matches nothing is refused')
+  .requiredOption('--context <line>', 'When the note applies: one line the agent can judge (120 characters or less with a trigger)')
+  .option('--snippet <text>', 'What to do')
+  .option('--snippet-file <file>', 'Read the body from a file')
+  .option('--trigger <item>', 'file:<glob>, symbol:<#name>, medium:<name> or situation:<id> (repeat for more)', collectOption)
+  .option('--concept <name>', 'A concept tag for search (repeat for more)', collectOption)
+  .option('--tag <name>', 'A classification tag (repeat for more)', collectOption)
+  .option('--global', 'Write to your home (~/.paradigm/notebooks) instead of this repository')
+  .option('--mine', 'Your own note: needs a terminal, writes to your home only, delivered first and never made quiet by agents')
+  .option('--json', 'Output as JSON')
+  .action(async (agent: string, options) => {
+    const { notebookAddCommand } = await import('./commands/notebook/triggers.js');
+    await notebookAddCommand(agent, options);
+  });
+
+notebookCmd
+  .command('trigger <agent> <id>')
+  .description('Give an existing note a trigger, through the same validation as `add`: prints what each item matched, and refuses a trigger that matches nothing')
+  .requiredOption('--trigger <item>', 'file:<glob>, symbol:<#name>, medium:<name> or situation:<id> (repeat for more)', collectOption)
+  .option('--context <line>', 'Replace the context line (a triggered note needs one line of 120 characters or less)')
+  .option('--json', 'Output as JSON')
+  .action(async (agent: string, id: string, options) => {
+    const { notebookTriggerCommand } = await import('./commands/notebook/triggers.js');
+    await notebookTriggerCommand(agent, id, options);
+  });
+
+notebookCmd
+  .command('triggers')
+  .description('Report the triggers that could be derived for existing notes (--propose). A dry run: it prints ids and triggers, never note text, and writes nothing')
+  .option('--propose', 'Report what could be derived')
+  .option('--agent <id>', 'Limit to this agent (repeat for more; default: the roster)', collectOption)
+  .option('--json', 'Output as JSON')
+  .action(async (options) => {
+    const { notebookTriggersCommand } = await import('./commands/notebook/triggers.js');
+    await notebookTriggersCommand(options);
   });
 
 notebookCmd
@@ -2911,7 +2965,7 @@ skillCmd
 // paradigm agent <command> — Agent identity management
 const agentCmd = program
   .command('agent')
-  .description('Agent identity management — persistent profiles with expertise tracking');
+  .description('Agent profiles and the project roster: list, show, create, bench and activate');
 
 agentCmd
   .command('list')
@@ -2927,7 +2981,7 @@ agentCmd
 
 agentCmd
   .command('show <id>')
-  .description('Show full agent profile with expertise table')
+  .description('Show one agent profile in full')
   .option('--json', 'Output as JSON')
   .action(async (id, options) => {
     const { agentShowCommand } = await import('./commands/agent/index.js');
@@ -2939,21 +2993,12 @@ agentCmd
   .description('Create a new .agent identity file')
   .option('-r, --role <role>', 'Agent role description')
   .option('-d, --description <desc>', 'Extended description')
+  .option('-p, --purpose <sentence>', 'One sentence: what the role is for (the 9.0 purpose)')
   .option('-g, --global', 'Create in global ~/.paradigm/agents/ (default)')
   .option('--deny-paths <patterns>', 'Comma-separated glob patterns to deny (e.g., ".env*,*.key")')
   .action(async (id, options) => {
     const { agentCreateCommand } = await import('./commands/agent/index.js');
     await agentCreateCommand(id, { ...options, global: options.global !== false });
-  });
-
-agentCmd
-  .command('sync <id>')
-  .description('Bootstrap expertise from existing project lore')
-  .option('-n, --dry-run', 'Show what would change without writing')
-  .option('--json', 'Output as JSON')
-  .action(async (id, options) => {
-    const { agentSyncCommand } = await import('./commands/agent/index.js');
-    await agentSyncCommand(id, options);
   });
 
 agentCmd
@@ -3007,7 +3052,7 @@ rosterCmd
 
 agentCmd
   .command('bench <id>')
-  .description('Bench an agent — Maestro will skip it during orchestration')
+  .description('Bench an agent: take it off this project\'s roster, so orchestration does not dispatch it')
   .action(async (id) => {
     const { agentBenchCommand } = await import('./commands/agent/index.js');
     await agentBenchCommand(id);
@@ -3015,7 +3060,7 @@ agentCmd
 
 agentCmd
   .command('activate <id>')
-  .description('Activate a benched agent — restore to Maestro orchestration')
+  .description('Activate a benched agent: put it back on this project\'s roster')
   .action(async (id) => {
     const { agentActivateCommand } = await import('./commands/agent/index.js');
     await agentActivateCommand(id);
@@ -3127,7 +3172,6 @@ program
   .option('--json', 'Output as JSON')
   .option('--auto-heal', 'Auto-heal drift violations')
   .option('--trigger <event>', 'Trigger context (e.g., on-stop)', 'on-stop')
-  .option('--learn', 'Run postflight learning pass (convert session verdicts to journal entries)')
   .option('--timings', 'Report how long each section took (adds a "timings" key to --json)')
   .action(async (options) => {
     const { complianceCheckCommand } = await import('./commands/compliance.js');
@@ -3168,6 +3212,15 @@ internalCmd
   });
 
 internalCmd
+  .command('state-dir', { hidden: true })
+  .description('Print the machine-home folder that holds the session state judging agents (hook readers and writers)')
+  .option('--root <dir>', 'Project root (default: cwd)')
+  .action(async (options) => {
+    const { stateDirCommand } = await import('./commands/internal/learn-path.js');
+    await stateDirCommand(options);
+  });
+
+internalCmd
   .command('ledger-slice', { hidden: true })
   .description('Print the first-source-edit hook JSON for a file: its ledger slice (team gate: PreToolUse on an edit, PostToolUse after a Bash write)')
   .requiredOption('--file <path>', 'File about to be edited (root-relative or absolute)')
@@ -3182,6 +3235,205 @@ internalCmd
   .action(async (options) => {
     const { ledgerSliceCommand } = await import('./commands/internal/ledger-slice.js');
     await ledgerSliceCommand(options);
+  });
+
+internalCmd
+  .command('brief', { hidden: true })
+  .description('Print the brief of a file as hook JSON or text (the 9.0 name of internal ledger-slice; the compiled brief index stores its read wording)')
+  .requiredOption('--file <path>', 'The file (root-relative or absolute)')
+  .option('--root <dir>', 'Project root (default: cwd)')
+  .option('--agent-type <type>', 'The agent type the brief is for')
+  .option('--format <format>', 'hook-json or text', 'hook-json')
+  .option('--max-chars <n>', 'Budget for the ledger part', '1200')
+  .option('--channel <channel>', 'read (before any change), edit (PreToolUse on an edit) or bash (after a shell command changed the file)', 'read')
+  .option('--team-reminder', 'Append the team reminder line')
+  .option('--first', 'Say this is the first source edit of the session')
+  .option('--others <n>', 'Bash channel: how many other source files the same command changed', '0')
+  .option('--description', "Add the owning component's description line")
+  .option('--meta', 'Print a second line of counts')
+  .action(async (options) => {
+    const { ledgerSliceCommand } = await import('./commands/internal/ledger-slice.js');
+    await ledgerSliceCommand({ ...options, allowText: true });
+  });
+
+internalCmd
+  .command('note-start', { hidden: true })
+  .description("Build a roster agent's start notes from a SubagentStart hook payload: one hook JSON line, or nothing (#note-index)")
+  .option('--root <dir>', 'Project root (default: cwd)')
+  .option('--input <file>', 'File holding the hook stdin object (default: stdin)')
+  .action(async (options) => {
+    const { noteStartCommand } = await import('./commands/internal/note-start.js');
+    await noteStartCommand(options);
+  });
+
+internalCmd
+  .command('brief-start', { hidden: true })
+  .description("Prepare a subagent's start brief from a PreToolUse Agent hook payload: stashed for SubagentStart, nothing printed")
+  .option('--root <dir>', 'Project root (default: cwd)')
+  .option('--input <file>', 'File holding the hook stdin object (default: stdin)')
+  .action(async (options) => {
+    const { briefStartCommand } = await import('./commands/internal/brief.js');
+    await briefStartCommand(options);
+  });
+
+internalCmd
+  .command('receipt-ingest', { hidden: true })
+  .description('Read the receipt at the end of an agent reply from a hook payload and record it (SubagentStop, SubagentHandback, Agent hooks)')
+  .option('--root <dir>', 'Project root (default: cwd)')
+  .option('--input <file>', 'File holding the hook stdin object (default: stdin)')
+  .option('--event <event>', 'subagent-stop, handback or post-agent (default: read from the object)')
+  .action(async (options) => {
+    const { receiptIngestCommand } = await import('./commands/internal/receipt-ingest.js');
+    await receiptIngestCommand(options);
+  });
+
+internalCmd
+  .command('map', { hidden: true })
+  .description('Print the work map built in memory: ownership, ways in, obligations by state, tags (9.0, #work-map). Writes nothing')
+  .option('--root <dir>', 'Project root (default: cwd)')
+  .option('--json', 'Output as JSON')
+  .option('--symbol <symbol>', 'Print the obligation list for one symbol')
+  .option('--file <file...>', 'Print the obligation list for a change to these files')
+  .option('--untagged', 'Print the tagging list: obligations with no tagged check for the symbols this branch changed, and the tests beside them')
+  .option('--for <target>', 'With --untagged: one symbol, or a path, in place of the branch\'s changes')
+  .option('--base <ref>', 'With --untagged: the git ref the changes are taken against (default main)')
+  .action(async (options) => {
+    const { mapCommand } = await import('./commands/internal/map.js');
+    await mapCommand(options);
+  });
+
+// paradigm repo-id — the id that keys this project's stores, and a person's confirmation of it (9.0, #repo-id-command)
+program
+  .command('repo-id [action] [path]')
+  .description('Show the id this project\'s private and learning stores are keyed by, and the folders registered on this machine; `confirm` (at a terminal) lets this folder use an id; `forget <path>` (at a terminal) removes a folder from the registry')
+  .option('--json', 'Output as JSON')
+  .action(async (action: string | undefined, target: string | undefined, options) => {
+    const { repoIdCommand } = await import('./commands/repo-id.js');
+    await repoIdCommand(action, options, {}, target);
+  });
+
+// paradigm situation — what should happen in a concrete case, and who said so (9.0, #situation-command)
+const situationCmd = program
+  .command('situation')
+  .description('Situations recorded on flows and components: list them, or confirm one at a terminal');
+
+situationCmd
+  .command('list')
+  .description('List every recorded situation with where its expectation came from (confirmed, real-case, assumed). Writes nothing')
+  .option('--assumed', 'Only the situations whose expectation is assumed')
+  .option('--json', 'Output as JSON')
+  .action(async (options) => {
+    const { situationListCommand } = await import('./commands/situation/index.js');
+    await situationListCommand(options);
+  });
+
+situationCmd
+  .command('confirm <situation>')
+  .description('Set a situation to confirmed (or real-case) with what confirms it. A person\'s command: needs a terminal, asks once. <situation> is $flow/case-id or #component/case-id')
+  .option('--ref <text>', 'What confirms it: the words, quoted, or the record, task or incident it came from')
+  .option('--real-case', 'Set the source to real-case instead of confirmed')
+  .action(async (situation: string, options) => {
+    const { situationConfirmCommand } = await import('./commands/situation/index.js');
+    await situationConfirmCommand(situation, options);
+  });
+
+// paradigm refactor: the whole-project pass over the Paradigm layer (9.0, #refactor-command).
+program
+  .command('refactor [words...]')
+  .description("Refactors this project's Paradigm layer and lists what is left; it does not change source behaviour. quick reads only; the default migrates on a branch, assesses and writes the report; deep also hands out work orders for agents")
+  .option('--quick', 'The same as the word quick')
+  .option('--plan', 'An alias of quick')
+  .option('--deep', 'The same as the word deep')
+  .option('--no-team', 'With deep: no team or work stage (the default depth)')
+  .option('--items <n>', 'With deep: the most worklist items handed to agents (at most 30)')
+  .option('--allow-dirty', 'Run on a tree with uncommitted changes to tracked files')
+  .option('--private', 'Record the closing lore entry in your user home, never in the repository (the default away from a terminal)')
+  .option('--public', 'Record the closing lore entry in .paradigm/lore/ in this repository')
+  .option('--apply', 'With the scope home: apply the home steps (a dry run without it)')
+  .option('--skip-missing', 'With continue: move on without the receipts still missing')
+  .option('--root <dir>', 'The project to work on (default: the current folder)')
+  .option('--json', 'One JSON document: the assessment at quick; the run, the statement and any work orders otherwise')
+  .option('--base <ref>', "The git ref this branch's changes are taken against (default main)")
+  .addHelpText('after', () => `\n${vocabularyHelp().join('\n')}`)
+  .action(async (words: string[], options) => {
+    const { refactorCommand } = await import('./commands/refactor/index.js');
+    await refactorCommand(words, { ...options, program });
+  });
+
+// paradigm trial: the field trial's hand-back for one project (9.0, #trial-command)
+const trialCmd = program
+  .command('trial')
+  .description('Field trial of a branch build: note a finding, and collect one report for this project');
+
+trialCmd
+  .command('note <words...>')
+  .description('Record one finding in your own words (kept outside the repository)')
+  .option('--root <dir>', 'The project (default: the current folder)')
+  .option('--json', 'Output as JSON')
+  .action(async (words: string[], options) => {
+    const { trialNoteCommand } = await import('./commands/trial/index.js');
+    await trialNoteCommand(words, options);
+  });
+
+trialCmd
+  .command('report')
+  .description('One Markdown file for this project: the refactor run, migrate result, hook timings, receipts, flags and your notes. No file contents, no home paths')
+  .option('--out <file>', 'Where to write it (default: .paradigm/refactor/trial-report.md, which is not committed)')
+  .option('--stdout', 'Print it instead of writing a file')
+  .option('--root <dir>', 'The project (default: the current folder)')
+  .option('--json', 'The same as data')
+  .action(async (options) => {
+    const { trialReportCommand } = await import('./commands/trial/index.js');
+    await trialReportCommand(options);
+  });
+
+// paradigm brief — what the hooks put in a model's context for a file (9.0, #brief-command)
+program
+  .command('brief <files...>')
+  .description("Show a file's brief: what Paradigm puts in the model's context before the file is changed")
+  .option('--json', 'Output as JSON')
+  .option('--description', "Add the owning component's description line")
+  .option('--agent <type>', "Add the notes an agent of this type gets with its first read of the file (builder, paradigm:tester, ...)")
+  .action(async (files: string[], options) => {
+    const { briefCommand } = await import('./commands/internal/brief.js');
+    await briefCommand(files, options);
+  });
+
+// paradigm upkeep — rule on the proposals about notes, at a terminal (9.0, #upkeep)
+program
+  .command('upkeep')
+  .description('Rule on the proposals about agent notes (a trigger correction, a revision, a retirement, a note from a recurring flag). Needs a terminal; --list shows what waits')
+  .option('--list', 'List the open proposals and rule on none (needs no terminal, writes nothing)')
+  .option('--json', 'The open proposals as JSON (needs no terminal, writes nothing)')
+  .action(async (options) => {
+    const { upkeepCommand } = await import('./commands/upkeep/index.js');
+    await upkeepCommand(options);
+  });
+
+// paradigm relay — what agents flagged in their receipts (9.0, #relay)
+program
+  .command('relay')
+  .description('Show what agents flagged in their receipts, collected by code and target')
+  .option('--json', 'Output as JSON')
+  .option('--days <n>', 'Window in days (default 30)')
+  .action(async (options) => {
+    const { relayCommand } = await import('./commands/relay/index.js');
+    await relayCommand(options);
+  });
+
+// paradigm receipt — the recorded way past a failed receipt claim (9.0, #receipt-command)
+const receiptCmd = program
+  .command('receipt')
+  .description('Agent receipts: waive a failed claim');
+
+receiptCmd
+  .command('waive <run>')
+  .description('Record why a failed receipt claim stands, and release the Stop hold for that run. <run> is the id the hook names (r-1a2b3c4d)')
+  .option('--reason <why>', 'Why the claim stands, at least 8 characters')
+  .option('--json', 'Output as JSON')
+  .action(async (run: string, options) => {
+    const { receiptWaiveCommand } = await import('./commands/receipt/index.js');
+    await receiptWaiveCommand(run, options);
   });
 
 // paradigm override — public CLI to clear active soft-block remediations (v6.1 Wave 3)

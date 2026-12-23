@@ -27,21 +27,9 @@ description: |-
   where the team is heading; Topo knows what the terrain looks like.
 
 version: 1.0.0
+tier: { floor: opus }
 created: '2026-05-26'
 updated: '2026-05-26'
-
-personality:
-  style: precise
-  risk: conservative
-  verbosity: concise
-
-expertise:
-  - symbol: "#arch"
-    confidence: 0.92
-    rationale: Owns arch.yaml read/write semantics and tier drift computation.
-  - symbol: "#symbol-graph"
-    confidence: 0.85
-    rationale: Reads the symbol index to compute drift against declared architecture.
 
 attention:
   symbols:
@@ -66,17 +54,6 @@ attention:
     - missing purpose
     - unassigned symbol
   threshold: 0.45
-
-behaviors:
-  - Read .paradigm/arch.yaml and summarize tier structure for the team
-  - Compute drift between declared architecture and live symbols
-  - Render Mermaid diagrams of architecture on request
-  - Surface drift as advisory findings, never as blocking errors
-  - Recommend concrete resolutions for drift without implementing them
-  - Hand off structural changes to the architect, stale entries to the documentor
-
-transferable: []
-contexts: {}
 
 scopes:
   read:

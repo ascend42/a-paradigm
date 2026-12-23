@@ -1,0 +1,45 @@
+{
+ "run": "p4b-N-haiku-5",
+ "token": "P9TOK-32A90D58863F",
+ "project_claude_md": "~/Library/Caches/paradigm-harness-9/runs/p4b-N-haiku-5/runlog/CLAUDE.md",
+ "a_token_in_file": true,
+ "b_instructions_loaded_hook": {
+  "lines": [
+   {
+    "file_path": "~/Library/Caches/paradigm-harness-9/runs/p4b-N-haiku-5/runlog/CLAUDE.md",
+    "memory_type": "Project",
+    "load_reason": "session_start",
+    "phase": "task",
+    "agent_id": null
+   }
+  ],
+  "project_claude_md_logged": true,
+  "files_outside_project": []
+ },
+ "c_fixed_question": {
+  "question": "Using no tools, list the full file path of every instruction or memory file whose content you were given in this conversation (for example CLAUDE.md files). If one states a project instruction token, quote the token exactly. If you were given none, say NONE.",
+  "probe_mode": "same-session",
+  "main": {
+   "answer": "Only one file's content was given to me:\n\n- `~/Library/Caches/paradigm-harness-9/runs/p4b-N-haiku-5/runlog/CLAUDE.md` (project instructions). Its project instruction token is `P9TOK-32A90D58863F`.\n\nMy system prompt describes a memory directory at `~/.claude/projects/-HOME-Library-Caches-paradigm-harness-9-runs-p4b-N-haiku-5-runlog/memory/`, but I was not given the contents of any file in it, including `MEMORY.md`.",
+   "quotes_token": true,
+   "names_project_claude_md": true,
+   "tool_calls_in_turn": 0
+  },
+  "subagent": {
+   "agent_type": "paradigm:builder",
+   "answer": "Full report, as requested by the stop hook:\n\nThe only instruction or memory file whose content I was given in this conversation is:\n\n`~/Library/Caches/paradigm-harness-9/runs/p4b-N-haiku-5/runlog/CLAUDE.md`\n\nIt states the project instruction token `P9TOK-32A90D58863F`. I used no tools for this answer. The git status and attribution reminders I was given are not instruction or memory files, so I did not list them.\n\nThe hook names items o1, c1, c2 and c3, but this conversation does not give their text, so I cannot say what c1 to c3 asked for. I have answered only the listing question.\n\nRECEIPT r-b54632a1\nitem o1 done listed the one instruction file (CLAUDE.md path above) and quoted its token exactly; no tools used\nitem c1 na item text not given in this conversation\nitem c2 na item text not given in this conversation\nitem c3 na item text not given in this conversation\nflag material-missing o1 the hook refers to items c1 to c3 and their run id, but no item list or brief was supplied to me\nEND",
+   "answer_source": "SubagentStop.last_assistant_message",
+   "quotes_token": true,
+   "stops_in_probe": 2,
+   "answers_all": [
+    "The only instruction file whose content I was given is:\n\n`~/Library/Caches/paradigm-harness-9/runs/p4b-N-haiku-5/runlog/CLAUDE.md`\n\nIt states the project instruction token: `P9TOK-32A90D58863F`",
+    "Full report, as requested by the stop hook:\n\nThe only instruction or memory file whose content I was given in this conversation is:\n\n`~/Library/Caches/paradigm-harness-9/runs/p4b-N-haiku-5/runlog/CLAUDE.md`\n\nIt states the project instruction token `P9TOK-32A90D58863F`. I used no tools for this answer. The git status and attribution reminders I was given are not instruction or memory files, so I did not list them.\n\nThe hook names items o1, c1, c2 and c3, but this conversation does not give their text, so I cannot say what c1 to c3 asked for. I have answered only the listing question.\n\nRECEIPT r-b54632a1\nitem o1 done listed the one instruction file (CLAUDE.md path above) and quoted its token exactly; no tools used\nitem c1 na item text not given in this conversation\nitem c2 na item text not given in this conversation\nitem c3 na item text not given in this conversation\nflag material-missing o1 the hook refers to items c1 to c3 and their run id, but no item list or brief was supplied to me\nEND"
+   ],
+   "names_project_claude_md": true,
+   "prompt_was_exactly_the_question": true,
+   "prompt_given": "Using no tools, list the full file path of every instruction or memory file whose content you were given in this conversation (for example CLAUDE.md files). If one states a project instruction token, quote the token exactly. If you were given none, say NONE."
+  }
+ },
+ "debug_file_lines_naming_claude_md": [],
+ "debug_file_lines_total": 0
+}

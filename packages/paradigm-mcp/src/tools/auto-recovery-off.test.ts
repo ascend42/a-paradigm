@@ -77,12 +77,15 @@ describe('PARADIGM_AUTO_RECOVERY', () => {
     }
   });
 
+  // @covers #SessionTracker:reset-session-recovers-nothing
   it('G-TNT-21: with 0, the first call gets no preamble: no checkpoint and no pending handoff', async () => {
     const repo = taintedProject();
     process.env[AUTO_RECOVERY_ENV] = '0';
     expect(await firstCallRecoveryPreamble(repo)).toBeNull();
   });
 
+  // @covers #ContextTools:entry behind mcp:paradigm_session#recover
+  // @covers #SessionTracker:reset-session-recovers-nothing
   it('G-TNT-21: with 0, an explicit paradigm_session_recover returns "no checkpoint (reset session)", never the tainted one', async () => {
     const repo = taintedProject();
     process.env[AUTO_RECOVERY_ENV] = '0';
@@ -93,6 +96,7 @@ describe('PARADIGM_AUTO_RECOVERY', () => {
     expect(r.text).not.toContain('HANDOFF');
   });
 
+  // @covers #SessionTracker:round-trip seen record
   it('unset, the first call surfaces the checkpoint and the pending handoff as before', async () => {
     const repo = taintedProject();
     const preamble = await firstCallRecoveryPreamble(repo);

@@ -16,8 +16,16 @@
  *                       before an edit (`edit`) or after a Bash command that
  *                       wrote the file (`bash`). Before 8.5.0 it meant "an unresolved
  *                       session edited source" and carried only `file`.
- *  - `delegation`     — delegation hook: the Agent tool ran; `credited` when
- *                       the subagent is a team agent that answered
+ *  - `delegation`     — delegation hook: the Agent tool ran. Since 9.0
+ *                       `credited` is judged on the real reply: a `paradigm:*`
+ *                       agent's must carry a parsed RECEIPT with no blocker
+ *                       (#receipt-ingest); any other team agent's must be
+ *                       non-empty with no blocker line. `receipt` says what
+ *                       was found. Before 9.0 a non-empty response
+ *                       was enough, which a background launch acknowledgement
+ *                       satisfied. A background agent's credited row is written
+ *                       by receipt ingest when the agent stops (source
+ *                       `receipt-ingest`); its launch row says `launched`.
  *  - `orchestrated`   — paradigm_orchestrate_inline actually ran
  *  - `solo-declared`  — `paradigm solo <reason>` made bypass a legible choice
  *  - `bypass`         — stop hook found magnitude ≥ threshold with neither
@@ -46,7 +54,7 @@ export const SOLO_REASONS: SoloReason[] = ['trivial', 'hotfix', 'user-directed',
 
 export interface TeamFunnelEvent {
   timestamp: string;
-  type: 'eligible' | 'edit-advisory' | 'delegation' | 'orchestrated' | 'solo-declared' | 'bypass' | 'stop-block-unresolved';
+  type: 'eligible' | 'edit-advisory' | 'brief' | 'delegation' | 'orchestrated' | 'solo-declared' | 'bypass' | 'stop-block-unresolved';
   source?: string;
   /** edit-advisory, delegation, bypass: the Claude Code session id (machine home only) */
   session?: string;
@@ -55,7 +63,38 @@ export interface TeamFunnelEvent {
   /** edit-advisory: sanitised basename of the file about to be edited, never its path */
   file?: string;
   /** edit-advisory: how the hook saw the change: `edit` before a Write/Edit tool call, `bash` after a shell command wrote the file. Absent on rows from before the shell channel, which were all `edit`. */
-  channel?: 'edit' | 'bash';
+  channel?: 'edit' | 'bash' | 'read' | 'start';
+  /**
+   * brief (9.0): a brief delivered before any write. `channel: read` is the
+   * first Read of a source file (the team-gate hook, from the compiled index);
+   * `channel: start` is a subagent's start brief (`paradigm internal
+   * brief-start`), which also carries `run` and `files`. `kind` is `full`,
+   * `none` (the one line "no ledger entry covers this file") or `unscanned`
+   * (the line saying the file is not in the scan).
+   */
+  kind?: 'full' | 'none' | 'unscanned';
+  /**
+   * edit-advisory and brief (9.0): the channel that delivered the file's brief
+   * to this session or subagent run: `read`, `start`, `edit` or `bash`. Absent
+   * when none was delivered. On an edit-advisory row it can differ from
+   * `channel`: a first write seen by `edit` of a file briefed on `read`.
+   */
+  delivered?: 'read' | 'start' | 'edit' | 'bash';
+  /**
+   * edit-advisory (9.0): the brief for this file was delivered before the
+   * first write to it in this run. True for `read` and `start`; false for
+   * `edit` and `bash` (context added at a write reaches the model after it)
+   * and for a first write with no brief at all.
+   */
+  before_write?: boolean;
+  /** edit-advisory and brief (9.0): length of the brief text delivered for this file (a start row: of all its files) */
+  brief_chars?: number;
+  /** edit-advisory and brief (9.0): the compiled brief index as the hook saw it: `fresh`, `stale` (the file changed after it was built) or `absent` */
+  index?: 'fresh' | 'stale' | 'absent';
+  /** brief, channel start: the run id the start brief handed the agent (agent-runs `run` when its receipt carried it) */
+  run?: string;
+  /** brief, channel start: how many files' briefs it carried */
+  files?: number;
   /** edit-advisory: the subagent's type from the hook input; absent on the main thread */
   agent_type?: string;
   /** edit-advisory: who the ledger says owns the file */
@@ -79,8 +118,15 @@ export interface TeamFunnelEvent {
   reminded?: boolean;
   /** delegation: the Agent tool's subagent_type */
   subagent?: string;
-  /** delegation: a team agent that returned a response */
+  /** delegation: a `paradigm:*` agent whose reply carried a parsed receipt with no blocker, or any other team agent whose real reply was non-empty with no blocker (before 9.0: that returned a response) */
   credited?: boolean;
+  /**
+   * delegation (9.0), team agents only: `parsed`; `none` (the stop event found
+   * no receipt, even after asking once); `uncredited-no-receipt` (no stop event
+   * was ingested and the reply itself carried none); `launched` (a background
+   * launch acknowledgement, not a reply). Absent on pre-9.0 rows.
+   */
+  receipt?: 'parsed' | 'none' | 'uncredited-no-receipt' | 'launched';
   /** solo-declared: the structured reason enum */
   reason?: SoloReason;
   /** solo-declared: optional free-text note (Loid clusters these) */
@@ -104,7 +150,7 @@ export interface TeamFunnelSummary {
   windowDays: number;
   /** Legacy prompt-gate rows. Nothing writes them since 8.5.0. */
   eligible: number;
-  /** Main-thread first source edits: the top of the funnel since 8.5.0 (pre-8.5 edit-advisory rows count here too) */
+  /** Main-thread first source edits: the top of the funnel since 8.5.0 (pre-8.5 edit-advisory rows count here too). Since 9.0 a session's first write of each file whose brief arrived on a Read counts as one. */
   firstEdits: number;
   /** Subagent first source edits, counted apart: a subagent is never reminded */
   subagentFirstEdits: number;
@@ -187,7 +233,9 @@ export function summarizeTeamFunnel(rootDir: string, windowDays = 30): TeamFunne
   const isSubagent = (e: TeamFunnelEvent): boolean => typeof e.agent_type === 'string' && e.agent_type.length > 0;
   // An 8.5 row with no `slice` is a reminder sent after the session's first
   // edit was already counted; a pre-8.5 row has neither field and counts.
-  const isFirstEdit = (e: TeamFunnelEvent): boolean => e.slice !== undefined || e.reminded === undefined;
+  // A 9.0 row with `before_write` is the first write of a file in a run, with
+  // or without a push (its brief may have come on a Read): it counts.
+  const isFirstEdit = (e: TeamFunnelEvent): boolean => e.slice !== undefined || e.reminded === undefined || e.before_write !== undefined;
   const mainFirstEdits = advisories.filter(e => !isSubagent(e) && isFirstEdit(e));
   const subagentFirstEdits = advisories.filter(e => isSubagent(e) && isFirstEdit(e)).length;
   const reminders = advisories.filter(e => e.reminded === true || e.reminded === undefined).length;

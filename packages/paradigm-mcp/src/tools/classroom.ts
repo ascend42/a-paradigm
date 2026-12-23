@@ -11,7 +11,8 @@
  *   paradigm_scenario_run     — record one scenario run; a human-confirmed cross-lens
  *                               run of a pending notebook cert writes exercise evidence
  *   paradigm_classroom_status — read-only per-agent: field-failures + certs + repeat-rate
- *   paradigm_classroom_promote — gated single-entry promotion (certifiedBy: peer|quorum)
+ *   paradigm_classroom_promote — gated single-entry promotion (certifiedBy: peer|quorum),
+ *                               written through the validating note writer (#gated-promotion)
  *
  * Handlers are THIN: they delegate to syllabus-loader / scenario-loader / the
  * wave-1 field-failures ledger. paradigm_classroom_status is the same rollup the
@@ -36,7 +37,8 @@ import {
 } from '../utils/scenario-loader.js';
 import { readHomedExerciseEvents, readFieldFailures } from '../utils/field-failures.js';
 import { recordProbeRun, readReprobeMode } from '../utils/probe-runs.js';
-import { gatedPromoteJournalEntry } from '../utils/nomination-engine.js';
+import { gatedPromoteJournalEntry } from '../utils/gated-promotion.js';
+import { listProjectFiles } from '../utils/project-files.js';
 // The repeat-failure-rate rollup is the ONE canonical formula in premise-core
 // (TD-2026-06-19-007) — shared with `paradigm doctor` so the metric never
 // drifts between the MCP tool and the CLI. The cert WRITER stays in
@@ -163,7 +165,7 @@ export function getClassroomToolsList() {
     {
       name: 'paradigm_scenario_run',
       description:
-        'Record one scenario run against one learning. The outcome always lands on the scenario. It counts as classroom evidence only when the human confirmed the result, the entry is a NOTEBOOK id with a pending cert, and neither the assessor nor the scenario author is the learner. held = an adversarial-probe exercise (two distinct scenarios clear the survival floor); broke = a probe-break field failure that revises the entry down and overturns the cert. Run only inside a class term the human started: a confirmed run with no term (or term ad-hoc) is recorded but counts nothing. ~120 tokens.',
+        'Record one scenario run against one learning. The outcome always lands on the scenario. It counts as classroom evidence only when a person recorded the confirmation of the result at a terminal (`paradigm classroom confirm-run`; `human_confirmed: true` alone confirms nothing), the entry is a NOTEBOOK id with a pending cert, and neither the assessor nor the scenario author is the learner. held = an adversarial-probe exercise (two distinct scenarios clear the survival floor); broke = a probe-break field failure that revises the entry down and overturns the cert. Run only inside a class term the human started: a confirmed run with no term (or term ad-hoc) is recorded but counts nothing. ~120 tokens.',
       inputSchema: {
         type: 'object',
         properties: {
@@ -171,7 +173,7 @@ export function getClassroomToolsList() {
           entryId: { type: 'string', description: 'The learning it targeted: a notebook entry id (binds a pending cert) or a journal id (stand; binds nothing)' },
           assessor: { type: 'string', description: 'Who ran the probe (must not be the learner)' },
           result: { type: 'string', enum: ['held', 'broke'] },
-          human_confirmed: { type: 'boolean', description: 'True only after the human confirmed the result; drills pass false' },
+          human_confirmed: { type: 'boolean', description: 'False for a drill. True only after a person recorded the confirmation at a terminal (paradigm classroom confirm-run <scenarioId> <entryId> --result <held|broke>); true without that record is stored as unconfirmed and changes no certification' },
           term: { type: 'string', description: 'Class term id (needed for a confirmed run to count)' },
           reason: { type: 'string', description: 'Short note: why it held or how it broke' },
         },
@@ -192,7 +194,7 @@ export function getClassroomToolsList() {
     {
       name: 'paradigm_classroom_promote',
       description:
-        'Gated promotion of a SINGLE journal entry to the notebook (TD-2026-06-25-044, the "two-loops" resolution). This is the gated `/class` sign-off path: a human ruling IS the gate, so there is NO confidence-0.8 threshold. Writes a `pending` certification stamped certifiedBy: peer|quorum (NOT the legacy `gate`). Checks the journal entry\'s optional `evidence` against the ledgers and returns `evidenceStrength` plus a `warnings` list when it is none or confounded-only (advisory: never refuses). ~100 tokens.',
+        'Gated promotion of a SINGLE journal entry to the notebook: the only way a journal entry becomes an earned note. A human ruling is the gate and must be on record: the person runs `paradigm classroom rule <agent> <journalId>` at a terminal first; without that row this refuses and writes nothing (`refinedForm` needs a ruling given with --allow-refined). The note is written by the validating note writer. Give `trigger` to have the note handed to the agent; every item is checked against this repository and one that matches nothing refuses the promotion. Without a trigger the note is written but not delivered (search only) until a trigger is added through `paradigm upkeep` or by editing the entry; the result says so. Writes a `pending` certification stamped certifiedBy: peer|quorum. Checks the journal entry\'s optional `evidence` against the ledgers and returns `evidenceStrength` plus a `warnings` list when it is confounded-only or contradicted (advisory: never refuses). ~100 tokens.',
       inputSchema: {
         type: 'object',
         properties: {
@@ -215,6 +217,11 @@ export function getClassroomToolsList() {
           homeConfirmed: {
             type: 'boolean',
             description: "The human saw the candidate's home at sign-off and kept it: records home_source explicit.",
+          },
+          trigger: {
+            type: 'array',
+            items: { type: 'string' },
+            description: 'When to hand the promoted note over, any of: "file:<glob from the repo root>", "symbol:<#component or $flow>", "medium:<program|record|file|rendered|message|document|access>", "situation:<release|dependency-change|schema-change|new-way-in|test-prune|migration, or a recorded case $flow/case-id>". With a trigger the context line must be 120 characters or less. Omit: the note is written untriggered and is not delivered.',
           },
         },
         required: ['agent', 'journalId'],
@@ -478,6 +485,11 @@ export async function handleClassroomTool(
           refinedForm: args.refinedForm as string | undefined,
           home: args.home === 'repo' || args.home === 'user' ? args.home : undefined,
           homeConfirmed: args.homeConfirmed === true,
+          // The validating writer (#note-triggers) checks each trigger item against
+          // this repository; the project's files are listed only when one is given.
+          ...(args.trigger !== undefined
+            ? { trigger: args.trigger, env: { files: listProjectFiles(ctx.rootDir).files, index: ctx.index } }
+            : { env: { files: [], index: ctx.index } }),
         },
       );
       return { handled: true, text: JSON.stringify(result, null, 2) };

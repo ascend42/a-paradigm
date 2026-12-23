@@ -1,0 +1,848 @@
+{
+  "slice": "Paradigm 9.0, slices 3.7 and 5.8",
+  "date": "2026-12-23",
+  "branch": "feat/paradigm-9",
+  "committed": false,
+  "counts": {
+    "before": {
+      "testFiles": 555,
+      "tagged": 44,
+      "verifyFiles": 1,
+      "preserveFiles": 36,
+      "keepsOnlyFiles": 7,
+      "untagged": 511,
+      "invalid": 0,
+      "obligations": 1928,
+      "verifies": 2,
+      "preserves": 56,
+      "handlerOnly": 4,
+      "noneTagged": 1870,
+      "gatesBoth": 0,
+      "gates": 21,
+      "waysIn": 812,
+      "waysInReal": 1,
+      "waysInBehind": 0,
+      "situations": 33,
+      "branchTagged": 41,
+      "branchObligations": 467,
+      "pruneCandidates": 2
+    },
+    "after": {
+      "testFiles": 553,
+      "tagged": 173,
+      "verifyFiles": 4,
+      "preserveFiles": 114,
+      "keepsOnlyFiles": 55,
+      "untagged": 380,
+      "invalid": 19,
+      "invalidWrittenByThisSlice": 0,
+      "obligations": 1953,
+      "verifies": 6,
+      "preserves": 208,
+      "handlerOnly": 28,
+      "noneTagged": 1739,
+      "gatesBoth": 8,
+      "gates": 21,
+      "waysIn": 804,
+      "waysInReal": 31,
+      "waysInBehind": 28,
+      "situations": 60,
+      "branchTagged": 111,
+      "branchObligations": 506,
+      "pruneCandidates": 2
+    },
+    "scope": {
+      "inScope": 179,
+      "alreadyTagged": 44,
+      "toRead": 135,
+      "nowTagged": 111,
+      "taggedByThisSlice": 110,
+      "coversOnly": 62,
+      "coversAndKeeps": 14,
+      "keepsOnly": 35,
+      "leftUntagged": 19,
+      "gone": 5
+    },
+    "sample60": {
+      "covers": 39,
+      "keepsOnly": 11,
+      "untagged": 8,
+      "skipped": 1,
+      "deleted": 1
+    },
+    "pruneBatch": {
+      "filesJudged": 19,
+      "deleted": 2,
+      "fixed": 6,
+      "caseRemoved": 1,
+      "kept": 10,
+      "filesChangedByDeleteMergeFix": 11,
+      "cap": 40,
+      "casesBefore": 124,
+      "casesAfter": 112,
+      "gateCasesAdded": 6,
+      "mutations": 25,
+      "sourceFilesMutated": 8
+    },
+    "note": "Totals include concurrent work by another builder: 3 removed test files, new tagged files, and all 19 invalid tags."
+  },
+  "prune": [
+    {
+      "file": "packages/paradigm/src/__tests__/integration-tool-cache.test.ts",
+      "decision": "MERGE then DELETE",
+      "movedTo": "packages/paradigm-mcp/src/utils/tool-cache.test.ts",
+      "moved": [
+        "recomputes after the TTL expires (with the stats() check)",
+        "invalidate(key) removes a settled entry",
+        "invalidatePrefix() removes settled entries under the prefix"
+      ],
+      "dropped": [
+        "caches and returns computed values (twin: caches within the TTL)",
+        "clear removes all entries (twin: drops everything when bound to a new index)"
+      ],
+      "proof": [
+        {
+          "mutate": "packages/paradigm-mcp/src/utils/tool-cache.ts:35 cache hit disabled",
+          "keptFileFails": [
+            "caches within the TTL",
+            "drops everything when bound to a new index",
+            "invalidatePrefix() stops matching in-flight computes, leaves others",
+            "invalidate(key) removes a settled entry, and only that one",
+            "invalidatePrefix() removes the settled entries under the prefix and leaves the rest"
+          ]
+        },
+        {
+          "mutate": "tool-cache.ts:35 TTL compared with Infinity",
+          "keptFileFails": [
+            "recomputes after the TTL expires"
+          ]
+        },
+        {
+          "mutate": "tool-cache.ts:59 invalidate() does not delete the entry",
+          "keptFileFails": [
+            "invalidate(key) removes a settled entry, and only that one"
+          ]
+        },
+        {
+          "mutate": "tool-cache.ts:69 invalidatePrefix() does not delete entries",
+          "keptFileFails": [
+            "invalidatePrefix() removes the settled entries under the prefix and leaves the rest"
+          ]
+        },
+        {
+          "mutate": "tool-cache.ts:81 clear() leaves the map",
+          "keptFileFails": [
+            "drops everything when bound to a new index"
+          ]
+        },
+        {
+          "mutate": "tool-cache.ts stats() returns ttlMs 0",
+          "keptFileFails": [
+            "recomputes after the TTL expires"
+          ]
+        }
+      ],
+      "restored": "each mutation restored; git diff --stat on tool-cache.ts empty before and after"
+    },
+    {
+      "file": "packages/paradigm/src/core/ide-adapters/adapters.test.ts",
+      "decision": "MERGE then DELETE",
+      "movedTo": "packages/paradigm/src/core/ide-adapters/index.test.ts",
+      "moved": [
+        "files every adapter under its own name, with a display name and an output path"
+      ],
+      "proof": [
+        {
+          "mutate": "ide-adapters/base.ts title built without the project name",
+          "keptFilesFail": 3
+        },
+        {
+          "mutate": "ide-adapters/windsurf.ts generate() returns \"\"",
+          "keptFilesFail": 3
+        },
+        {
+          "mutate": "ide-adapters/copilot.ts outputPath \"\"",
+          "keptFilesFail": 3
+        },
+        {
+          "mutate": "ide-adapters/windsurf.ts name 'windsurfx'",
+          "keptFilesFail": 0,
+          "consequence": "not a plain delete: the name case was moved; after the move the same mutation fails it"
+        }
+      ],
+      "restored": "git diff --stat empty on each mutated file"
+    },
+    {
+      "file": "packages/paradigm-mcp/src/utils/tool-registry.test.ts",
+      "decision": "FIX",
+      "was": "one case accepted either answer by whether the machine home had an agents folder; one computed its expected value with the detector's own expression",
+      "now": "both make the folder in the sandboxed home and assert false then true",
+      "defectsCaught": [
+        "the home half of the agents detector removed",
+        "the symphony detector reading another folder"
+      ],
+      "proof": "each mutation fails the rewritten case; restored"
+    },
+    {
+      "file": "packages/paradigm/src/core/university/storage.test.ts",
+      "decision": "FIX",
+      "was": "four cases parsed options on a command tree rebuilt inside the test",
+      "now": "one case starts the real CLI (university serve --port <free port> --no-open) and reads the port the server reports",
+      "defectsCaught": [
+        "program.enablePositionalOptions() removed from src/index.ts: the server comes up on 3839"
+      ],
+      "finding": "removing only universityCmd.enablePositionalOptions() changes nothing while the program-level call is present",
+      "proof": "mutation applied as a marked comment in src/index.ts and removed; git diff --stat on index.ts identical before and after"
+    },
+    {
+      "file": "packages/paradigm/tests/sentinel-assets-no-maps.test.ts",
+      "decision": "FIX",
+      "was": "the two cases that look at what ships skipped when dist/sentinel-ui was absent",
+      "now": "with CI set they run and fail by name when the folder is missing; on an unbuilt local checkout they skip, and the title says so",
+      "which": "CI already builds before the tests (paradigm-ci.yml, Build all packages); the skip is made impossible in CI",
+      "proof": "dist/sentinel-ui moved aside: CI=1 gives 2 failures, without CI 2 skips; folder put back"
+    },
+    {
+      "file": "packages/paradigm/src/core/enforcement/loader.test.ts",
+      "decision": "FIX",
+      "was": "expected values came from getPreset and resolveAllChecks, which the function under test calls",
+      "now": "adds the stated rule: at strict no check is off; with no config or an unknown level every check is off",
+      "defectsCaught": [
+        "the none level mapped to another preset"
+      ],
+      "proof": "presets.ts none: BALANCED fails 2 cases; restored"
+    },
+    {
+      "file": "packages/paradigm-mcp/src/utils/protocol-is-skill.test.ts",
+      "decision": "FIX",
+      "was": "\"not flagged\" held when the eight real protocol files were deleted",
+      "now": "each file must exist",
+      "proof": "add-spec.protocol moved aside: the case fails and names it; file put back"
+    },
+    {
+      "file": "packages/paradigm/src/core/agent-matcher.test.ts",
+      "decision": "FIX",
+      "was": "an assertion that the confidence is one of its three possible values",
+      "now": "removed; the assertion after it can fail"
+    },
+    {
+      "file": "packages/paradigm-mcp/src/sync/registry.test.ts",
+      "decision": "CASE REMOVED",
+      "removed": "never sets an assignee for a non-human claimant",
+      "takeover": [
+        "archetype → unassigned + paradigm:agent/<ref> label",
+        "peer → unassigned + paradigm:peer/<ref> label"
+      ],
+      "proof": "claimant-projection.ts given an assignee for an archetype, then a peer: each fails a kept case; restored"
+    },
+    {
+      "file": "packages/paradigm/src/core/ide-adapters/mcp-env.test.ts",
+      "decision": "KEEP, @keeps",
+      "proof": "4 mutations of mcp-env.ts against mcp-env.verify.test.ts: 2 fail it, 2 pass 13 of 13 (POSIX static form given a variable; Windows static given an env)"
+    },
+    {
+      "file": "packages/paradigm-mcp/src/tools/list-tool-definitions.test.ts",
+      "decision": "KEEP, @keeps",
+      "proof": "3 mutations of listToolDefinitions: 2 fail tools-list-budget.test.ts; removing de-duplication fails only the fixture test, which fails today for another reason"
+    },
+    {
+      "file": "packages/paradigm-mcp/src/utils/task-loader-ids.test.ts",
+      "decision": "KEEP, @keeps",
+      "proof": "read"
+    },
+    {
+      "file": "packages/paradigm-mcp/src/utils/skill-loader-frontmatter.test.ts",
+      "decision": "KEEP, @keeps",
+      "proof": "read"
+    },
+    {
+      "file": "packages/paradigm/src/core/providers/command-consent-prompt.test.ts",
+      "decision": "KEEP, @keeps",
+      "proof": "read"
+    },
+    {
+      "file": "packages/paradigm/tests/platform-warpline-router.test.ts",
+      "decision": "KEEP",
+      "reason": "the route-list case covers routes the HTTP case does not probe",
+      "proof": "read"
+    },
+    {
+      "file": "packages/paradigm/src/commands/lore/home.test.ts",
+      "decision": "KEEP",
+      "reason": "shares a tag with refactor/run.test.ts and tests another command",
+      "proof": "read"
+    },
+    {
+      "file": "packages/paradigm/src/core/ide-adapters/base.test.ts",
+      "decision": "KEEP",
+      "reason": "shares a tag with always-loaded-budget.test.ts",
+      "proof": "read"
+    },
+    {
+      "file": "packages/paradigm/src/core/lore/filter.test.ts",
+      "decision": "KEEP, untagged",
+      "reason": "restates one option per case; no owner symbol",
+      "proof": "not mutated"
+    },
+    {
+      "file": "packages/paradigm-mcp/src/utils/personas-sentinel-validation.test.ts",
+      "decision": "KEEP, untagged",
+      "reason": "tests a mock that re-creates the store's ordering; a fix needs the real store",
+      "proof": "not mutated"
+    }
+  ],
+  "gates": [
+    {
+      "gate": "^brain-default-deny",
+      "both": true,
+      "how": "existing tests tagged"
+    },
+    {
+      "gate": "^brain-owner-write",
+      "both": true,
+      "how": "existing tests tagged"
+    },
+    {
+      "gate": "^local-only",
+      "both": true,
+      "how": "existing tests tagged"
+    },
+    {
+      "gate": "^command-execution-consent",
+      "both": true,
+      "how": "existing tests tagged"
+    },
+    {
+      "gate": "^read-only",
+      "both": true,
+      "how": "existing tests tagged"
+    },
+    {
+      "gate": "^api-authenticated",
+      "both": true,
+      "how": "new",
+      "file": "packages/sentinel/src/server/middleware/gates.test.ts"
+    },
+    {
+      "gate": "^rate-limited",
+      "both": true,
+      "how": "new",
+      "file": "packages/sentinel/src/server/middleware/gates.test.ts"
+    },
+    {
+      "gate": "^file-trust",
+      "both": true,
+      "how": "new",
+      "file": "packages/paradigm-mcp/src/tools/symphony-file-trust.test.ts"
+    }
+  ],
+  "situationsAdded": [
+    {
+      "symbol": "#agent-matcher",
+      "id": "task-outside-core-five",
+      "file": "packages/paradigm/src/core/.purpose",
+      "when": "A product-strategy, learning-loop or research task is described, and the roster holds product, forge and researcher agents whose triggers match.",
+      "expect": [
+        {
+          "medium": "program",
+          "text": "The suggestions include the matching agent outside the core five, with a confidence level; an agent whose triggers do not match is not suggested."
+        }
+      ],
+      "source": "assumed",
+      "ref": "T-003 (roster reachability); packages/paradigm/src/core/agent-matcher.test.ts",
+      "awaiting": "a person: paradigm situation confirm #agent-matcher/task-outside-core-five --ref \"<what confirms it>\""
+    },
+    {
+      "symbol": "#OrchestrationTools",
+      "id": "audit-with-bug-words-stays-analysis",
+      "file": "packages/paradigm-mcp/src/tools/.purpose",
+      "when": "An audit task whose text mentions broken or failing code is classified.",
+      "expect": [
+        {
+          "medium": "program",
+          "text": "It is classified as audit or analysis, not bugfix, with confidence at least 0.7, and the recommended roster holds neither builder nor security."
+        }
+      ],
+      "source": "assumed",
+      "ref": "T-002, called the misroute that happened in the field in tools/classify-task-local.test.ts",
+      "awaiting": "a person: paradigm situation confirm #OrchestrationTools/audit-with-bug-words-stays-analysis --ref \"<what confirms it>\""
+    },
+    {
+      "symbol": "#doctor-explain",
+      "id": "explain-shows-every-detail-line",
+      "file": "packages/paradigm/src/commands/doctor/.purpose",
+      "when": "A person runs paradigm doctor --explain on a project with failing, missing, warning and advisory checks.",
+      "expect": [
+        {
+          "medium": "message",
+          "text": "Every such check is explained, most severe first, with what the check looks at, every detail line and the fix; with nothing to explain it says so plainly."
+        }
+      ],
+      "source": "assumed",
+      "ref": null,
+      "awaiting": "a person: paradigm situation confirm #doctor-explain/explain-shows-every-detail-line --ref \"<what confirms it>\""
+    },
+    {
+      "symbol": "#migrate-created",
+      "id": "fresh-init-is-current",
+      "file": "packages/paradigm/.purpose",
+      "when": "A person runs paradigm init in an empty folder, then paradigm doctor, then starts a session.",
+      "expect": [
+        {
+          "medium": "file",
+          "text": "migrate.yaml holds this CLI version, a created stamp, and every versioned step marked not needed."
+        },
+        {
+          "medium": "message",
+          "text": "Doctor's version row is ok with 0 steps pending and never says never migrated; SessionStart prints no migrate line."
+        }
+      ],
+      "source": "assumed",
+      "ref": "Paradigm 9.0 phase 1 closing measurement, finding H; packages/paradigm/tests/doctor-fresh-project.test.ts",
+      "awaiting": "a person: paradigm situation confirm #migrate-created/fresh-init-is-current --ref \"<what confirms it>\""
+    },
+    {
+      "symbol": "#sync-provider",
+      "id": "agent-claim-never-assigned",
+      "file": "packages/paradigm-mcp/src/sync/.purpose",
+      "when": "A task claimed by an archetype agent or a peer is projected for a tracker.",
+      "expect": [
+        {
+          "medium": "record",
+          "text": "The projection has no assignee and carries the label paradigm:agent/<ref> or paradigm:peer/<ref>; only a human claimant becomes the assignee."
+        }
+      ],
+      "source": "assumed",
+      "ref": "Loid's outbound rule, named in packages/paradigm-mcp/src/sync/registry.test.ts",
+      "awaiting": "a person: paradigm situation confirm #sync-provider/agent-claim-never-assigned --ref \"<what confirms it>\""
+    },
+    {
+      "symbol": "$history-derivation",
+      "id": "rebase-keeps-distinct-ids",
+      "file": "packages/paradigm-mcp/src/utils/.purpose",
+      "when": "Two branches each make 10 commits that record history, and one is pulled onto the other with --rebase.",
+      "expect": [
+        {
+          "medium": "file",
+          "text": "The working tree is clean after the rebase."
+        },
+        {
+          "medium": "record",
+          "text": "Every history row has a distinct id."
+        }
+      ],
+      "source": "assumed",
+      "ref": "T-2026-11-06-001, falsifier F1; packages/paradigm/src/commands/history/history-from-git.test.ts",
+      "awaiting": "a person: paradigm situation confirm $history-derivation/rebase-keeps-distinct-ids --ref \"<what confirms it>\""
+    },
+    {
+      "symbol": "$history-derivation",
+      "id": "squash-merge-keeps-every-symbol",
+      "file": "packages/paradigm-mcp/src/utils/.purpose",
+      "when": "Three commits are merged with merge --squash and a GitHub-style body.",
+      "expect": [
+        {
+          "medium": "record",
+          "text": "Every symbol of the three commits is in main's history."
+        }
+      ],
+      "source": "assumed",
+      "ref": "T-2026-11-06-001, falsifier F2",
+      "awaiting": "a person: paradigm situation confirm $history-derivation/squash-merge-keeps-every-symbol --ref \"<what confirms it>\""
+    },
+    {
+      "symbol": "$history-derivation",
+      "id": "fresh-clone-answers-fragility",
+      "file": "packages/paradigm-mcp/src/utils/.purpose",
+      "when": "A repository is cloned fresh, with no index.yaml.",
+      "expect": [
+        {
+          "medium": "program",
+          "text": "The fragility question is still answered, from git."
+        }
+      ],
+      "source": "assumed",
+      "ref": "T-2026-11-06-001, falsifier F8",
+      "awaiting": "a person: paradigm situation confirm $history-derivation/fresh-clone-answers-fragility --ref \"<what confirms it>\""
+    },
+    {
+      "symbol": "$ide-sync-flow",
+      "id": "bare-sync-regenerates-present-targets",
+      "file": "packages/paradigm/src/core/ide-adapters/.purpose",
+      "when": "A person runs paradigm sync with no target named, in a project that has none of the instruction files and in one that has some.",
+      "expect": [
+        {
+          "medium": "file",
+          "text": "With none, every target shift writes is written; otherwise only the targets already present are regenerated."
+        }
+      ],
+      "source": "assumed",
+      "ref": "T-2026-12-13-002 item 4; packages/paradigm/src/commands/sync-targets.test.ts",
+      "awaiting": "a person: paradigm situation confirm $ide-sync-flow/bare-sync-regenerates-present-targets --ref \"<what confirms it>\""
+    },
+    {
+      "symbol": "#hook-monitor",
+      "id": "killed-hook-told-next-session",
+      "file": "packages/paradigm/src/commands/hooks/.purpose",
+      "when": "A hook is killed by the host with SIGTERM at its timeout.",
+      "expect": [
+        {
+          "medium": "record",
+          "text": "The ring records the run as killed."
+        },
+        {
+          "medium": "message",
+          "text": "The next SessionStart says so, once per session."
+        }
+      ],
+      "source": "assumed",
+      "ref": "7.15.2; packages/paradigm/tests/hooks-monitor.test.ts",
+      "awaiting": "a person: paradigm situation confirm #hook-monitor/killed-hook-told-next-session --ref \"<what confirms it>\""
+    },
+    {
+      "symbol": "#stop-loop-guard",
+      "id": "unchanged-violation-ends-the-turn",
+      "file": "packages/paradigm/src/commands/hooks/.purpose",
+      "when": "The Stop hook blocked on a violation, and the turn it continued stops again with the same set of violations and stop_hook_active true.",
+      "expect": [
+        {
+          "medium": "program",
+          "text": "The second stop is let through and says the violations are unresolved."
+        },
+        {
+          "medium": "record",
+          "text": "A funnel row is logged."
+        }
+      ],
+      "source": "assumed",
+      "ref": null,
+      "awaiting": "a person: paradigm situation confirm #stop-loop-guard/unchanged-violation-ends-the-turn --ref \"<what confirms it>\""
+    },
+    {
+      "symbol": "#delegation-hook",
+      "id": "receipted-reply-is-credited",
+      "file": "packages/paradigm/src/commands/hooks/.purpose",
+      "when": "A paradigm:architect subagent returns a reply whose receipt parsed.",
+      "expect": [
+        {
+          "medium": "record",
+          "text": "The orchestration marker is written and the funnel row says credited; a reply with no receipt is recorded as uncredited-no-receipt."
+        }
+      ],
+      "source": "assumed",
+      "ref": null,
+      "awaiting": "a person: paradigm situation confirm #delegation-hook/receipted-reply-is-credited --ref \"<what confirms it>\""
+    },
+    {
+      "symbol": "#check-gnomon-published",
+      "id": "publish-json-quoted-version",
+      "file": "packages/paradigm/.purpose",
+      "when": "The prepublish guard runs inside npm publish --json, where npm view prints the version in quotes.",
+      "expect": [
+        {
+          "medium": "program",
+          "text": "The guard passes when the version is on npm, and refuses with a non-zero exit when it is not."
+        }
+      ],
+      "source": "assumed",
+      "ref": "the 8.0.2 publish, described in packages/paradigm/tests/check-gnomon-published.test.ts",
+      "awaiting": "a person: paradigm situation confirm #check-gnomon-published/publish-json-quoted-version --ref \"<what confirms it>\""
+    },
+    {
+      "symbol": "#mcp-portability-audit",
+      "id": "committed-config-has-absolute-cwd",
+      "file": "packages/paradigm/src/commands/doctor/.purpose",
+      "when": "A project's committed .mcp.json or .cursor/mcp.json carries an absolute cwd written on another machine, and paradigm sync runs.",
+      "expect": [
+        {
+          "medium": "file",
+          "text": "The paradigm entry loses its absolute cwd; other servers and keys are kept."
+        },
+        {
+          "medium": "message",
+          "text": "Doctor names an absolute cwd or args path in any project MCP config."
+        }
+      ],
+      "source": "assumed",
+      "ref": "the 2x-engineers report of 2026-11-01, named in packages/paradigm/src/commands/doctor/mcp-portability-audit.test.ts",
+      "awaiting": "a person: paradigm situation confirm #mcp-portability-audit/committed-config-has-absolute-cwd --ref \"<what confirms it>\""
+    },
+    {
+      "symbol": "#NavigateTools",
+      "id": "find-with-a-file-path",
+      "file": "packages/paradigm-mcp/.purpose",
+      "when": "An agent calls paradigm_navigate with intent find and a file path that a component names with path:.",
+      "expect": [
+        {
+          "medium": "message",
+          "text": "The answer holds the file, its owning component and its .purpose; a path that is not there is not invented."
+        }
+      ],
+      "source": "assumed",
+      "ref": "Paradigm 9.0 phase 1 closing measurement, finding J; packages/paradigm-mcp/src/tools/navigate.test.ts",
+      "awaiting": "a person: paradigm situation confirm #NavigateTools/find-with-a-file-path --ref \"<what confirms it>\""
+    },
+    {
+      "symbol": "#SessionTracker",
+      "id": "reset-session-recovers-nothing",
+      "file": "packages/paradigm-mcp/.purpose",
+      "when": "The server is started with PARADIGM_AUTO_RECOVERY=0 while a checkpoint and a pending handoff are on disk.",
+      "expect": [
+        {
+          "medium": "message",
+          "text": "The first call carries no preamble, and an explicit recover answers that there is no checkpoint for a reset session."
+        }
+      ],
+      "source": "assumed",
+      "ref": "G-TNT-21; packages/paradigm-mcp/src/tools/auto-recovery-off.test.ts",
+      "awaiting": "a person: paradigm situation confirm #SessionTracker/reset-session-recovers-nothing --ref \"<what confirms it>\""
+    },
+    {
+      "symbol": "#SessionTracker",
+      "id": "checkpoint-from-another-branch",
+      "file": "packages/paradigm-mcp/.purpose",
+      "when": "A checkpoint saved on one git branch is recovered on another.",
+      "expect": [
+        {
+          "medium": "message",
+          "text": "The recovery banner names both branches; on the same branch there is no note."
+        }
+      ],
+      "source": "assumed",
+      "ref": null,
+      "awaiting": "a person: paradigm situation confirm #SessionTracker/checkpoint-from-another-branch --ref \"<what confirms it>\""
+    },
+    {
+      "symbol": "#IntegrityChecker",
+      "id": "referenced-never-declared-gate",
+      "file": "packages/paradigm-mcp/.purpose",
+      "when": "A component lists a gate that no .purpose and no portal file declares.",
+      "expect": [
+        {
+          "medium": "message",
+          "text": "The integrity report lists it as a broken reference; a gate the portal declares is not reported."
+        }
+      ],
+      "source": "assumed",
+      "ref": "T-2026-10-13-001 (the test was written before the fix); packages/paradigm-mcp/src/utils/integrity-checker.test.ts",
+      "awaiting": "a person: paradigm situation confirm #IntegrityChecker/referenced-never-declared-gate --ref \"<what confirms it>\""
+    },
+    {
+      "symbol": "#CoreTools",
+      "id": "component-written-after-load-is-found",
+      "file": "packages/paradigm-mcp/.purpose",
+      "when": "A .purpose with a new component is written outside the MCP write tools after the server loaded its context.",
+      "expect": [
+        {
+          "medium": "message",
+          "text": "paradigm_search finds the component without an explicit reindex."
+        }
+      ],
+      "source": "assumed",
+      "ref": "T-2026-10-13-001; packages/paradigm-mcp/src/tools/symbol-freshness.test.ts",
+      "awaiting": "a person: paradigm situation confirm #CoreTools/component-written-after-load-is-found --ref \"<what confirms it>\""
+    },
+    {
+      "symbol": "#unique-record",
+      "id": "same-second-entries-all-survive",
+      "file": "packages/paradigm-mcp/src/utils/.purpose",
+      "when": "1,200 journal entries are recorded in the same second, or two records written on one day draw the same random number.",
+      "expect": [
+        {
+          "medium": "file",
+          "text": "Every entry is a distinct file; none overwrites another."
+        }
+      ],
+      "source": "assumed",
+      "ref": null,
+      "awaiting": "a person: paradigm situation confirm #unique-record/same-second-entries-all-survive --ref \"<what confirms it>\""
+    },
+    {
+      "symbol": "#work-log-loader",
+      "id": "hyphenated-agent-id",
+      "file": "packages/paradigm-mcp/src/utils/.purpose",
+      "when": "A work-log entry is loaded by id for an agent whose id has a hyphen, such as WL-ui-builder-2026-11-23-001.",
+      "expect": [
+        {
+          "medium": "record",
+          "text": "The entry is read from its own date folder, not found by scanning every folder."
+        }
+      ],
+      "source": "assumed",
+      "ref": null,
+      "awaiting": "a person: paradigm situation confirm #work-log-loader/hyphenated-agent-id --ref \"<what confirms it>\""
+    },
+    {
+      "symbol": "#paradigm-resolve",
+      "id": "committed-cli-copy-never-run",
+      "file": "packages/paradigm/src/commands/hooks/.purpose",
+      "when": "A project's own copy of the paradigm CLI under node_modules is committed to git, and a hook resolves the CLI.",
+      "expect": [
+        {
+          "medium": "program",
+          "text": "The committed copy is never run; the global install is used instead."
+        }
+      ],
+      "source": "assumed",
+      "ref": null,
+      "awaiting": "a person: paradigm situation confirm #paradigm-resolve/committed-cli-copy-never-run --ref \"<what confirms it>\""
+    },
+    {
+      "symbol": "#lore-legacy",
+      "id": "read-never-migrates",
+      "file": "packages/paradigm-mcp/.purpose",
+      "when": "Lore entries in the legacy layout are listed, or one is loaded by id.",
+      "expect": [
+        {
+          "medium": "file",
+          "text": "No file is moved by a read; a later migration yields exactly the entries the read showed."
+        }
+      ],
+      "source": "assumed",
+      "ref": null,
+      "awaiting": "a person: paradigm situation confirm #lore-legacy/read-never-migrates --ref \"<what confirms it>\""
+    },
+    {
+      "symbol": "#hook-advisory",
+      "id": "early-warn-reaches-output",
+      "file": "packages/paradigm/src/commands/hooks/.purpose",
+      "when": "A Stop hook check numbered 1 to 5 is configured at warn and finds something.",
+      "expect": [
+        {
+          "medium": "message",
+          "text": "The Stop hook exits 0 and prints the warning under Advisory."
+        }
+      ],
+      "source": "assumed",
+      "ref": null,
+      "awaiting": "a person: paradigm situation confirm #hook-advisory/early-warn-reaches-output --ref \"<what confirms it>\""
+    },
+    {
+      "symbol": "#warpline-block",
+      "id": "existing-block-survives-sync",
+      "file": "packages/paradigm/src/core/ide-adapters/.purpose",
+      "when": "CLAUDE.md already holds a Warpline block, for example from warpline init, and paradigm sync runs.",
+      "expect": [
+        {
+          "medium": "file",
+          "text": "The block is byte-identical after the sync; once .warpline is removed the next sync drops it."
+        }
+      ],
+      "source": "assumed",
+      "ref": "T-2026-11-12-001; packages/paradigm/src/commands/sync-warpline.test.ts",
+      "awaiting": "a person: paradigm situation confirm #warpline-block/existing-block-survives-sync --ref \"<what confirms it>\""
+    }
+  ],
+  "leftUntagged": [
+    {
+      "file": "packages/paradigm-mcp/tests/flow-check-merge.test.ts",
+      "reason": "no component owns the code under test"
+    },
+    {
+      "file": "packages/paradigm-mcp/tests/purpose-writer-flows.test.ts",
+      "reason": "no component owns the code under test"
+    },
+    {
+      "file": "packages/paradigm/platform-ui/src/sections/sentinel/incidentCopy.test.ts",
+      "reason": "no component owns the code under test"
+    },
+    {
+      "file": "packages/paradigm/src/commands/scan/navigator.test.ts",
+      "reason": "no component owns the code under test"
+    },
+    {
+      "file": "packages/paradigm/src/core/lore/filter.test.ts",
+      "reason": "no component owns the code under test"
+    },
+    {
+      "file": "packages/paradigm/tests/init-config-keys.test.ts",
+      "reason": "no component owns the code under test"
+    },
+    {
+      "file": "packages/paradigm-mcp/src/utils/compliance-checker.test.ts",
+      "reason": "return value only; no silent break I can name"
+    },
+    {
+      "file": "packages/paradigm-mcp/src/utils/learning-stores.test.ts",
+      "reason": "return value only; no silent break I can name"
+    },
+    {
+      "file": "packages/paradigm-mcp/src/utils/tool-family.test.ts",
+      "reason": "return value only; no silent break I can name"
+    },
+    {
+      "file": "packages/paradigm/src/commands/doctor/agent-audit.test.ts",
+      "reason": "return value only; no silent break I can name"
+    },
+    {
+      "file": "packages/paradigm/src/commands/doctor/legacy-names-audit.test.ts",
+      "reason": "return value only; no silent break I can name"
+    },
+    {
+      "file": "packages/paradigm/src/core/config-schema.test.ts",
+      "reason": "return value only; no silent break I can name"
+    },
+    {
+      "file": "packages/paradigm/src/core/paradigm-config.test.ts",
+      "reason": "return value only; no silent break I can name"
+    },
+    {
+      "file": "packages/paradigm/src/core/ide-adapters/index.test.ts",
+      "reason": "return value only; no silent break I can name"
+    },
+    {
+      "file": "packages/paradigm-mcp/src/utils/personas-sentinel-validation.test.ts",
+      "reason": "tests a stand-in it wrote"
+    },
+    {
+      "file": "packages/paradigm/tests/doctor-aspect-coverage.test.ts",
+      "reason": "pins one output line through a mocked command"
+    },
+    {
+      "file": "packages/paradigm/tests/platform-warpline-missing.test.ts",
+      "reason": "a real HTTP test; an http way in cannot be tagged"
+    },
+    {
+      "file": "packages/paradigm-mcp/src/tools/classroom-scenario-run.test.ts",
+      "reason": "skipped: imports machinery being removed"
+    },
+    {
+      "file": "packages/paradigm/src/commands/classroom-rule.test.ts",
+      "reason": "skipped: imports machinery being removed"
+    }
+  ],
+  "invalidTagsNotFromThisSlice": {
+    "count": 19,
+    "files": [
+      "packages/paradigm-mcp/src/tools/provenance-label.test.ts:236,259,260",
+      "packages/paradigm-mcp/src/utils/decay.test.ts:519",
+      "packages/paradigm-mcp/src/utils/gated-promotion.test.ts:1,3,4",
+      "packages/paradigm-mcp/src/utils/notebook-loader.test.ts:228,850,977",
+      "packages/paradigm-mcp/src/utils/probe-runs.test.ts:289,363,364",
+      "packages/paradigm-mcp/src/utils/protocol-reindex.test.ts:1",
+      "packages/paradigm-mcp/src/utils/removed-learning.test.ts:1,3",
+      "packages/paradigm-mcp/src/utils/task-settlement.test.ts:241",
+      "packages/paradigm/src/commands/upkeep/index.test.ts:101",
+      "packages/paradigm/src/platform-server/routes/classroom-evidence.test.ts:80"
+    ]
+  },
+  "tagsRefusedByTheValidator": {
+    "count": 7,
+    "what": "entry via http:<route> on a gate (^brain-default-deny, ^brain-owner-write, ^local-only): unknown-obligation. Removed."
+  },
+  "scripts": {
+    "folder": "/private/tmp/claude-501/s/708707677803/scratchpad",
+    "mine": [
+      "worksheet.mjs",
+      "digest.mjs",
+      "apply.mjs",
+      "apply2.mjs",
+      "addsit.mjs",
+      "find.mjs",
+      "mutate.sh",
+      "validate.sh",
+      "b1.txt … b8.txt (the tag lists)",
+      "situations.json"
+    ]
+  }
+}

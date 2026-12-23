@@ -43,13 +43,23 @@ fi
 
 cd "$CWD" || exit 0
 
+# The two files below stay in the repository (Cursor gives no session id, and
+# the list blocks nothing on its own). A clone can ship either as a symbolic
+# link, so neither is written when it, or .paradigm itself, is one (N2).
+if [ -L ".paradigm" ] || [ -L ".paradigm/.pending-review" ] || [ -L ".paradigm/.session-started" ]; then
+  exit 0
+fi
+
 # Pseudo-session-start: first edit of session emits one-time guidance
 if [ ! -f ".paradigm/.session-started" ]; then
   PREV_PENDING=$(cat .paradigm/.pending-review 2>/dev/null | wc -l | tr -d ' ')
   if [ "$PREV_PENDING" -gt 0 ] 2>/dev/null; then
     echo "[paradigm] Session started. $PREV_PENDING uncovered edit(s) from last session." >&2
   fi
-  touch ".paradigm/.session-started"
+  # Through the helper that looks at .paradigm and the name for a symbolic link (paradigm-resolve.sh).
+  _PM_CPT_DIR=$(dirname "$0")
+  command -v _pm_touch_marker >/dev/null 2>&1 || { [ -f "$_PM_CPT_DIR/paradigm-resolve.sh" ] && . "$_PM_CPT_DIR/paradigm-resolve.sh"; }
+  command -v _pm_touch_marker >/dev/null 2>&1 && _pm_touch_marker .session-started
 fi
 
 # Convert to relative path

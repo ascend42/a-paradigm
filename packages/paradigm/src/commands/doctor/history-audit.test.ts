@@ -1,3 +1,4 @@
+// @keeps guards the audit of an unmigrated history store: old post-commit hook, tracked index.yaml, no merge=union, duplicate ids (T-2026-11-06-001)
 /**
  * #doctor history storage audit (T-2026-11-06-001): an unmigrated repository
  * (pre-v4 post-commit, tracked index.yaml, no merge=union, duplicate legacy

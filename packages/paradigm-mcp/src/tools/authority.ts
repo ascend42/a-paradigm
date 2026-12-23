@@ -18,6 +18,7 @@
  */
 
 import * as fs from 'fs/promises';
+import { writeStateFile } from '../utils/safe-write.js';
 import * as path from 'path';
 import * as yaml from 'js-yaml';
 import type { ProjectContext } from '../utils/index-loader.js';
@@ -61,9 +62,8 @@ async function readAuthority(projectRoot: string): Promise<AuthorityFile | null>
 
 async function writeAuthorityFile(projectRoot: string, file: AuthorityFile): Promise<void> {
   const authorityPath = path.join(projectRoot, AUTHORITY_RELATIVE_PATH);
-  await fs.mkdir(path.dirname(authorityPath), { recursive: true });
   const serialized = yaml.dump(file, { lineWidth: 100, sortKeys: false });
-  await fs.writeFile(authorityPath, serialized, 'utf8');
+  writeStateFile(authorityPath, serialized, { root: projectRoot });
 }
 
 /**

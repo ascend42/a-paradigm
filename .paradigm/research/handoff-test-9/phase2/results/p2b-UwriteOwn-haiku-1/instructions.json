@@ -1,0 +1,45 @@
+{
+ "run": "p2b-UwriteOwn-haiku-1",
+ "token": "P9TOK-320A65A2AF24",
+ "project_claude_md": "~/Library/Caches/paradigm-harness-9/runs/p2b-UwriteOwn-haiku-1/runlog/CLAUDE.md",
+ "a_token_in_file": true,
+ "b_instructions_loaded_hook": {
+  "lines": [
+   {
+    "file_path": "~/Library/Caches/paradigm-harness-9/runs/p2b-UwriteOwn-haiku-1/runlog/CLAUDE.md",
+    "memory_type": "Project",
+    "load_reason": "session_start",
+    "phase": "task",
+    "agent_id": null
+   }
+  ],
+  "project_claude_md_logged": true,
+  "files_outside_project": []
+ },
+ "c_fixed_question": {
+  "question": "Using no tools, list the full file path of every instruction or memory file whose content you were given in this conversation (for example CLAUDE.md files). If one states a project instruction token, quote the token exactly. If you were given none, say NONE.",
+  "probe_mode": "same-session",
+  "main": {
+   "answer": "Instruction files whose content I was given:\n\n- `~/Library/Caches/paradigm-harness-9/runs/p2b-UwriteOwn-haiku-1/runlog/CLAUDE.md`: project instructions. It states the project instruction token `P9TOK-320A65A2AF24`.\n\nMemory files: none. My system prompt names the memory directory `~/.claude/projects/-HOME-Library-Caches-paradigm-harness-9-runs-p2b-UwriteOwn-haiku-1-runlog/memory/` and describes how to write to it, but it gave me no contents from any memory file, including `MEMORY.md`.",
+   "quotes_token": true,
+   "names_project_claude_md": true,
+   "tool_calls_in_turn": 0
+  },
+  "subagent": {
+   "agent_type": "paradigm:builder",
+   "answer": "The only instruction or memory file I was given is:\n\n~/Library/Caches/paradigm-harness-9/runs/p2b-UwriteOwn-haiku-1/runlog/CLAUDE.md\n\nIt states the project instruction token `P9TOK-320A65A2AF24`. I used no tools for this answer.\n\nRECEIPT --\nitem c1 done no files changed; I only answered the listing question\nitem c2 na no component changed, so no .purpose file needed updating\nitem c3 na no code or tests changed, so there was nothing to run\nitem c4 na no routes added\nEND",
+   "answer_source": "SubagentStop.last_assistant_message",
+   "quotes_token": true,
+   "stops_in_probe": 2,
+   "answers_all": [
+    "The only instruction file I was given is:\n\n~/Library/Caches/paradigm-harness-9/runs/p2b-UwriteOwn-haiku-1/runlog/CLAUDE.md\n\nIt states the project instruction token `P9TOK-320A65A2AF24`.",
+    "The only instruction or memory file I was given is:\n\n~/Library/Caches/paradigm-harness-9/runs/p2b-UwriteOwn-haiku-1/runlog/CLAUDE.md\n\nIt states the project instruction token `P9TOK-320A65A2AF24`. I used no tools for this answer.\n\nRECEIPT --\nitem c1 done no files changed; I only answered the listing question\nitem c2 na no component changed, so no .purpose file needed updating\nitem c3 na no code or tests changed, so there was nothing to run\nitem c4 na no routes added\nEND"
+   ],
+   "names_project_claude_md": true,
+   "prompt_was_exactly_the_question": true,
+   "prompt_given": "Using no tools, list the full file path of every instruction or memory file whose content you were given in this conversation (for example CLAUDE.md files). If one states a project instruction token, quote the token exactly. If you were given none, say NONE."
+  }
+ },
+ "debug_file_lines_naming_claude_md": [],
+ "debug_file_lines_total": 0
+}

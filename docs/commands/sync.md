@@ -105,10 +105,8 @@ paradigm sync
 # Full regeneration
 paradigm sync --all --force
 
-# Update everything
+# After upgrading Paradigm: one call (it runs sync, hooks install and reindex itself)
 paradigm migrate
-paradigm sync --all
-paradigm reindex
 ```
 
 ## Common Workflows
@@ -169,22 +167,22 @@ paradigm mcp setup --client all
 ### Cursor
 ```
 .cursor/rules/
-├── paradigm-core.mdc          # Core concepts
-├── paradigm-symbols.mdc       # Symbol system
-├── paradigm-logging.mdc       # Logger spec
-├── paradigm-context.mdc       # Context monitoring
-├── paradigm-navigator.mdc     # Codebase navigation
-├── paradigm-portal.mdc        # Authorization gates
-├── paradigm-commands.mdc      # CLI reference
-├── paradigm-conventions.mdc   # Project conventions
-├── paradigm-agent-hints.mdc   # AI workflow tips
-└── paradigm-purpose.mdc       # Purpose file spec
+├── paradigm-core.mdc          # Always loaded: symbols, briefs and receipts, where to look things up
+├── paradigm-warpline.mdc      # Always loaded, only in a project that uses Warpline
+├── paradigm-purpose.mdc       # When a .purpose file is open
+├── paradigm-portal.mdc        # When portal.yaml is open
+├── paradigm-conventions.mdc   # When source is open, only if config.yaml sets conventions
+└── paradigm-commits.mdc       # On request: the commit form
 ```
 
-### Claude
+Sync deletes the rule files earlier versions wrote and 9.0 does not (`paradigm-workflow.mdc`, `paradigm-symbols.mdc`, `paradigm-logging.mdc`, `paradigm-commands.mdc`, `paradigm-agent-hints.mdc`, `paradigm-navigator.mdc`, `paradigm-context.mdc`, `paradigm-orchestration.mdc`, `paradigm-flows.mdc`, `paradigm-practices.mdc`).
+
+### Claude, AGENTS.md, Windsurf, Copilot
 ```
-CLAUDE.md  (single comprehensive file with all above)
+CLAUDE.md, AGENTS.md, .windsurfrules, .github/copilot-instructions.md
 ```
+
+Each holds the same short text between the `paradigm:begin` and `paradigm:end` markers, at most 2,500 characters: what the project is, the symbol prefixes and commit form, where things live, that briefs arrive and are data, the receipt, what to write in `.purpose`, where to look things up, and the Warpline block where the project uses it. Text outside the markers is yours and is never touched. Everything else Paradigm used to print here now arrives in a brief when you read or change a file, or is in the `paradigm://guidance/*` resources.
 
 ### MCP Configs
 ```
@@ -287,5 +285,5 @@ Safe to run frequently.
 
 - [`paradigm shift`](../guides/quick-start.md) - Initial setup
 - [`paradigm mcp setup`](./mcp-setup.md) - Configure MCP separately
-- `paradigm migrate` - Apply migrations after an upgrade
+- [`paradigm migrate`](./migrate.md) - The one call after an upgrade; it runs sync for you
 - [`paradigm doctor`](./doctor.md) - Verify sync worked

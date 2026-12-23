@@ -13,6 +13,7 @@ import * as path from 'path';
 import * as yaml from 'js-yaml';
 import { spawn } from 'child_process';
 import { Orchestrator, OrchestrationOptions, OrchestrationResult } from './orchestrator.js';
+import { appendStateFile, removeStateFile, safeMkdirAt, writeStateFile } from '../../../paradigm-mcp/src/utils/safe-write.js';
 
 /**
  * osascript argv for a desktop notification. The message (which carries task
@@ -237,7 +238,7 @@ export class BackgroundOrchestrator {
         if (artifact.action === 'created') {
           const filePath = path.join(this.rootDir, artifact.path);
           if (fs.existsSync(filePath)) {
-            fs.unlinkSync(filePath);
+            removeStateFile(filePath, { root: this.rootDir });
           }
         }
         // For modified files, would need git to revert
@@ -333,12 +334,12 @@ export class BackgroundOrchestrator {
         case 'file':
           // Write to status file
           const statusFile = path.join(this.orchestrationsDir, `${id}.status`);
-          fs.writeFileSync(statusFile, JSON.stringify({
+          writeStateFile(statusFile, JSON.stringify({
             id,
             status: orch.status,
             completed: orch.completed,
             task: orch.task,
-          }));
+          }), { root: this.rootDir });
           break;
 
         case 'webhook':
@@ -354,7 +355,7 @@ export class BackgroundOrchestrator {
 
   private ensureOrchestrationDir(): void {
     if (!fs.existsSync(this.orchestrationsDir)) {
-      fs.mkdirSync(this.orchestrationsDir, { recursive: true });
+      safeMkdirAt(this.orchestrationsDir, { root: this.rootDir });
     }
   }
 
@@ -367,7 +368,7 @@ export class BackgroundOrchestrator {
 
   private saveOrchestration(orch: BackgroundOrchestration): void {
     const metaFile = path.join(this.orchestrationsDir, `${orch.id}.yaml`);
-    fs.writeFileSync(metaFile, yaml.dump(orch));
+    writeStateFile(metaFile, yaml.dump(orch), { root: this.rootDir });
   }
 
   private spawnOrchestration(
@@ -391,7 +392,12 @@ export class BackgroundOrchestrator {
         await orchestrator.initialize();
 
         // Write output to file
-        const outputStream = fs.createWriteStream(orch!.outputFile, { flags: 'a' });
+        // The output file is under <root>/.paradigm: each line is appended through the link-refusing writer (#safe-write).
+        const outputFile = orch!.outputFile;
+        const outputStream = {
+          write: (text: string): void => { try { appendStateFile(outputFile, text, { root: this.rootDir }); } catch { /* refused or unwritable: the run goes on without the file */ } },
+          end: (): void => undefined,
+        };
 
         const result = await orchestrator.orchestrate(task, {
           ...options,

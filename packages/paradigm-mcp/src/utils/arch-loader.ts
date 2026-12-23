@@ -12,6 +12,7 @@ import * as yaml from 'js-yaml';
 import type { ProjectContext } from './index-loader.js';
 import { getSymbolsByType } from '@a-company/premise-core';
 import { log } from './mcp-logger.js';
+import { safeMkdirAt, writeStateFile } from './safe-write.js';
 
 export const ARCH_FILE = '.paradigm/arch.yaml';
 
@@ -49,8 +50,8 @@ export function loadArchMap(rootDir: string): ArchMap | null {
 export function saveArchMap(rootDir: string, map: ArchMap): void {
   const archPath = path.join(rootDir, ARCH_FILE);
   const dir = path.dirname(archPath);
-  if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true });
-  fs.writeFileSync(archPath, yaml.dump(map, { lineWidth: -1, noRefs: true }), 'utf8');
+  if (!fs.existsSync(dir)) safeMkdirAt(dir, { root: rootDir });
+  writeStateFile(archPath, yaml.dump(map, { lineWidth: -1, noRefs: true }), { root: rootDir });
 }
 
 export function getArchDrift(

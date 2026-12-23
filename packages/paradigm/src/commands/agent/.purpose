@@ -8,6 +8,9 @@ components:
     description: "CLI: paradigm agent list, show, create, sync — manages .agent identity files with permission scoping (--deny-paths) and permissions display. sync auto-creates a missing agent in the PROJECT (.paradigm/agents, since its expertise comes from this project's lore) and saves to the scope it created in; an existing agent is saved back where it was loaded from (project file wins, else global). The `agent create` CLI default (global) is unchanged."
     type: command-group
     tags: [feature, agent-identity, permissions, cli]
+    traps:
+      - "`agent create` writes the 9.0 shape (id, role, description, version, purpose, observe, writes, rules, tools, tier), most restrictive defaults (writes: none, three read tools). Never write personality, expertise, transferable or contexts: such a file shows as an 8.x profile, not yet migrated, the moment it is made."
+      - "bench and activate edit the project's roster.yaml only. With no roster, the first one is listUnbenchedAgentIds (minus or plus the agent): never every profile in the home, which would roster the agents the 9.0 home migration benched. `agent roster` shows a home `benched: true` profile as benched only when the project has no roster."
   AdoptionCRUD:
     description: "CRUD for .paradigm/adoptions.yaml — load, save, add, remove adoption records. Handles kebab/camelCase normalization, roster migration, and SHA-256 integrity hashing for tamper detection."
     type: module
@@ -29,19 +32,15 @@ components:
     type: module
     tags: [feature, agent-partners, partners-primitive]
   SyncGlobalCommand:
-    description: "CLI: paradigm agent sync-global — copies the ~67 bundled canonical .agent profiles from <packageRoot>/templates/agents/ into ~/.paradigm/agents/. Default skip-if-exists preserves user customizations; --force overwrites; --dry-run previews. Fixes the frozen-roster problem so npm update + sync-global gets the full team."
+    description: "CLI: paradigm agent sync-global — copies the 68 bundled canonical .agent profiles from <packageRoot>/templates/agents/ into ~/.paradigm/agents/. Default skip-if-exists preserves user customizations; --force overwrites; --dry-run previews. Fixes the frozen-roster problem so npm update + sync-global gets the full team. Since 9.0 the six default-roster templates (architect, builder, designer, reviewer, security, tester) are 9.0 definitions: under 60 lines, with purpose, judges, observe, writes, rules, tools, paradigm_tools, tier and receipt_checked_by, and without personality, expertise, transferable, behaviors, collaboration, contexts, scopes or configurable. They keep `attention`, which #agent-registry still reads for plan triggers. The other 62 are unchanged."
+    traps:
+      - 'The 62 bench templates were reduced mechanically for 9.0: personality, expertise, transferable, contexts and behaviors removed (391 KB to 156 KB), `tier: { floor }` added from the old AGENT_TIERS table. They are still 8.x-shaped profiles (no purpose, judges or rules), so a bench agent launched through orchestration gets its description or role as its body. Do not add those fields back: roster.test.ts fails.'
     type: command
     tags: [feature, agent-identity, cli, university-cli]
 
 signals:
   agent-created:
     description: Emitted when a new .agent file is created via paradigm agent create
-    tags: [agent-identity]
-  agent-synced:
-    description: Emitted when agent expertise is rebuilt from project lore history
-    tags: [agent-identity]
-  expertise-updated:
-    description: Emitted when agent expertise auto-updates after lore recording
     tags: [agent-identity]
   scopes-approved:
     description: Emitted when a user approves an agent's scoped permissions

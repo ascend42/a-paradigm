@@ -52,7 +52,7 @@ The llms.txt standard provides a plain-text project summary optimized for LLM co
 - Gates and protected routes
 - Conventions
 
-Regenerate with: `paradigm sync-llms`
+Regenerate with: `paradigm util sync-llms`
 
 llms.txt is useful for RAG pipelines, chat interfaces, and any context where a quick project overview is needed without the full instruction set.
 
@@ -64,7 +64,7 @@ llms.txt is useful for RAG pipelines, chat interfaces, and any context where a q
 | llms.txt | Project summary | Any LLM consuming project info | What the project is, what exists, how it is structured |
 | CLAUDE.md | Claude-specific instructions | Claude Code / Claude API | Superset of AGENTS.md with Claude-specific features |
 
-All three can coexist. `paradigm sync --all` regenerates AGENTS.md alongside other IDE files. `paradigm sync-llms` handles llms.txt separately because it is not IDE-specific.
+All three can coexist. `paradigm sync --all` regenerates AGENTS.md alongside other IDE files. `paradigm util sync-llms` handles llms.txt separately because it is not IDE-specific.
 
 ## Enhanced MCP Tool Descriptions
 

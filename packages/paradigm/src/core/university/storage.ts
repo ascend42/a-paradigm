@@ -14,6 +14,8 @@
  * exactly one place (university-core) and are never redefined here.
  */
 
+// The core writes through an injected writer: wire the safe one before any save reaches it.
+import '../../../../paradigm-mcp/src/utils/university-core-writer.js';
 import {
   resolveContentBase as coreResolveContentBase,
   countPackEntries as coreCountPackEntries,
@@ -99,24 +101,29 @@ export function saveNote(
   frontmatter: UniversityFrontmatter,
   body: string,
   packRoot?: string,
+  // `packNamedByPerson`: true only when the person named the pack with --pack. A pack folder outside the
+  // project is written to on that fact alone (university-core refuses it otherwise).
+  named: { packNamedByPerson?: boolean } = {},
 ): string {
   const fm = stampPackId(frontmatter, packRoot);
   return coreSaveNote(rootDir, fm, body, {
     packRoot,
     stampPackId: false,
     resolveDefaultPack: false,
+    packNamedByPerson: named.packNamedByPerson === true,
   });
 }
 
 /**
  * saveQuiz — same exact write contract as {@link saveNote}.
  */
-export function saveQuiz(rootDir: string, quiz: UniversityQuiz, packRoot?: string): string {
+export function saveQuiz(rootDir: string, quiz: UniversityQuiz, packRoot?: string, named: { packNamedByPerson?: boolean } = {}): string {
   const stamped = stampPackId(quiz, packRoot);
   return coreSaveQuiz(rootDir, stamped, {
     packRoot,
     stampPackId: false,
     resolveDefaultPack: false,
+    packNamedByPerson: named.packNamedByPerson === true,
   });
 }
 

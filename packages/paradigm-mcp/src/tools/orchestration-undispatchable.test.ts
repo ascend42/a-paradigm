@@ -1,3 +1,4 @@
+// @keeps guards the planner against silently dropping an agent it cannot dispatch, and against concept triggers matching as substrings
 /**
  * Tests for undispatchable reporting in planAgentSequence (TD-2026-09-26-846).
  *

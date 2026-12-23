@@ -27,6 +27,8 @@ import {
   type EnforcementBoundary,
 } from '../types/data-policy.js';
 import { log } from './mcp-logger.js';
+import { appendStateFile, safeMkdirAt, safeRemoveDir, safeRename, writeStateFile } from './safe-write.js';
+import { isSafeId, isSafeIdPath, safeId, safeIdPath } from './safe-id.js';
 
 // ────────────────────────────────────────────────────────
 // Types
@@ -313,7 +315,7 @@ const DEFAULT_TRUST: TrustConfig = {
 function migrateFromLegacyMail(): void {
   if (fs.existsSync(LEGACY_MAIL_DIR) && !fs.existsSync(SCORE_DIR)) {
     try {
-      fs.renameSync(LEGACY_MAIL_DIR, SCORE_DIR);
+      safeRename(LEGACY_MAIL_DIR, SCORE_DIR);
     } catch {
       // If rename fails (cross-device), just create fresh
     }
@@ -324,7 +326,7 @@ export function ensureScoreDirs(): void {
   migrateFromLegacyMail();
   for (const dir of [AGENTS_DIR, THREADS_DIR, FILE_REQUESTS_DIR]) {
     if (!fs.existsSync(dir)) {
-      fs.mkdirSync(dir, { recursive: true });
+      safeMkdirAt(dir);
     }
   }
 }
@@ -332,14 +334,24 @@ export function ensureScoreDirs(): void {
 /** @deprecated Use ensureScoreDirs() */
 export const ensureMailDirs = ensureScoreDirs;
 
+/**
+ * A Symphony agent id is `<project>/<role>` (a human's: `human/<project>/<role>`): one to three safe names
+ * (#safe-id). It comes from a caller (a role), a file (identity.json) or a network frame (a message's sender and
+ * recipients) and becomes folders under ~/.paradigm/score/agents.
+ */
+export function isAgentId(agentId: unknown): agentId is string {
+  return isSafeIdPath(agentId, 3);
+}
+
+/** The agent's folder. Throws UnsafeIdError for an id that is not safe names: no path is built from it. */
 export function getAgentDir(agentId: string): string {
-  return path.join(AGENTS_DIR, agentId);
+  return path.join(AGENTS_DIR, ...safeIdPath(agentId, 3, 'agent').split('/'));
 }
 
 function ensureAgentDir(agentId: string): string {
   const dir = getAgentDir(agentId);
   if (!fs.existsSync(dir)) {
-    fs.mkdirSync(dir, { recursive: true });
+    safeMkdirAt(dir);
   }
   return dir;
 }
@@ -369,9 +381,9 @@ export function readJsonlFile<T>(filePath: string): T[] {
 export function appendJsonlLine<T>(filePath: string, item: T): void {
   const dir = path.dirname(filePath);
   if (!fs.existsSync(dir)) {
-    fs.mkdirSync(dir, { recursive: true });
+    safeMkdirAt(dir);
   }
-  fs.appendFileSync(filePath, JSON.stringify(item) + '\n', 'utf-8');
+  appendStateFile(filePath, JSON.stringify(item) + '\n');
 }
 
 // ────────────────────────────────────────────────────────
@@ -425,21 +437,18 @@ export function registerAgent(
     label,
   };
 
-  fs.writeFileSync(
-    path.join(agentDir, 'identity.json'),
-    JSON.stringify(identity, null, 2),
-    'utf-8'
-  );
+  writeStateFile(path.join(agentDir, 'identity.json'), JSON.stringify(identity, null, 2), { root: projectDir });
 
   return identity;
 }
 
 export function unregisterAgent(agentId: string): boolean {
+  if (!isAgentId(agentId)) return false;
   const agentDir = getAgentDir(agentId);
   if (!fs.existsSync(agentDir)) return false;
 
   try {
-    fs.rmSync(agentDir, { recursive: true, force: true });
+    safeRemoveDir(agentDir);
     return true;
   } catch {
     return false;
@@ -507,6 +516,7 @@ export function getMyIdentity(projectDir: string): AgentIdentity | null {
 }
 
 export function markAgentPollTime(agentId: string, statusBlurb?: string): void {
+  if (!isAgentId(agentId)) return;
   const identityPath = path.join(getAgentDir(agentId), 'identity.json');
   if (!fs.existsSync(identityPath)) return;
 
@@ -516,20 +526,21 @@ export function markAgentPollTime(agentId: string, statusBlurb?: string): void {
     if (statusBlurb !== undefined) {
       identity.statusBlurb = statusBlurb || undefined;
     }
-    fs.writeFileSync(identityPath, JSON.stringify(identity, null, 2), 'utf-8');
+    writeStateFile(identityPath, JSON.stringify(identity, null, 2));
   } catch {
     // Best-effort
   }
 }
 
 export function updateAgentStatus(agentId: string, statusBlurb: string): void {
+  if (!isAgentId(agentId)) return;
   const identityPath = path.join(getAgentDir(agentId), 'identity.json');
   if (!fs.existsSync(identityPath)) return;
 
   try {
     const identity = JSON.parse(fs.readFileSync(identityPath, 'utf-8')) as AgentIdentity;
     identity.statusBlurb = statusBlurb || undefined;
-    fs.writeFileSync(identityPath, JSON.stringify(identity, null, 2), 'utf-8');
+    writeStateFile(identityPath, JSON.stringify(identity, null, 2));
   } catch {
     // Best-effort
   }
@@ -603,6 +614,7 @@ function ackPath(agentId: string): string {
  * Returns { hasNew, inboxSize } without reading any message content.
  */
 export function peekInbox(agentId: string): { hasNew: boolean; inboxSize: number } {
+  if (!isAgentId(agentId)) return { hasNew: false, inboxSize: 0 };
   const filePath = inboxPath(agentId);
   if (!fs.existsSync(filePath)) return { hasNew: false, inboxSize: 0 };
 
@@ -642,7 +654,7 @@ export function recordAckSize(agentId: string): void {
   try {
     const size = fs.existsSync(filePath) ? fs.statSync(filePath).size : 0;
     ensureAgentDir(agentId);
-    fs.writeFileSync(ackSizePath, JSON.stringify({ size }), 'utf-8');
+    writeStateFile(ackSizePath, JSON.stringify({ size }));
   } catch {
     // Best-effort
   }
@@ -654,6 +666,7 @@ export function appendToInbox(agentId: string, message: SymphonyMessage): void {
 }
 
 export function readInbox(agentId: string, afterAck?: string): SymphonyMessage[] {
+  if (!isAgentId(agentId)) return [];
   const messages = readJsonlFile<SymphonyMessage>(inboxPath(agentId));
 
   if (!afterAck) {
@@ -684,6 +697,7 @@ export function appendToOutbox(agentId: string, message: SymphonyMessage): void 
  * new-message slicing before inline Ring 1 filtering is applied.
  */
 export function readOutboxRaw(agentId: string): SymphonyMessage[] {
+  if (!isAgentId(agentId)) return [];
   return readJsonlFile<SymphonyMessage>(outboxPath(agentId));
 }
 
@@ -694,10 +708,11 @@ export function readOutbox(agentId: string): SymphonyMessage[] {
 export function acknowledgeMessages(agentId: string, lastMessageId: string): void {
   const filePath = ackPath(agentId);
   ensureAgentDir(agentId);
-  fs.writeFileSync(filePath, JSON.stringify({ lastAck: lastMessageId }), 'utf-8');
+  writeStateFile(filePath, JSON.stringify({ lastAck: lastMessageId }));
 }
 
 export function readAck(agentId: string): string | null {
+  if (!isAgentId(agentId)) return null;
   const filePath = ackPath(agentId);
   if (!fs.existsSync(filePath)) return null;
 
@@ -725,9 +740,9 @@ export function garbageCollect(agentId: string): number {
 
   // Rewrite file
   if (kept.length === 0) {
-    if (fs.existsSync(filePath)) fs.writeFileSync(filePath, '', 'utf-8');
+    if (fs.existsSync(filePath)) writeStateFile(filePath, '');
   } else {
-    fs.writeFileSync(filePath, kept.map(m => JSON.stringify(m)).join('\n') + '\n', 'utf-8');
+    writeStateFile(filePath, kept.map(m => JSON.stringify(m)).join('\n') + '\n');
   }
 
   return removed;
@@ -737,8 +752,9 @@ export function garbageCollect(agentId: string): number {
 // Thread Management
 // ────────────────────────────────────────────────────────
 
+/** The thread's file. Throws UnsafeIdError for an id that is not one safe name (#safe-id). */
 function threadPath(threadId: string): string {
-  return path.join(THREADS_DIR, `${threadId}.json`);
+  return path.join(THREADS_DIR, `${safeId(threadId, 'thread')}.json`);
 }
 
 export function createThread(topic: string, initiator: Participant): ThreadMeta {
@@ -758,11 +774,13 @@ export function createThread(topic: string, initiator: Participant): ThreadMeta 
     messageCount: 0,
   };
 
-  fs.writeFileSync(threadPath(id), JSON.stringify(thread, null, 2), 'utf-8');
+  writeStateFile(threadPath(id), JSON.stringify(thread, null, 2));
   return thread;
 }
 
 export function loadThread(threadId: string): ThreadMeta | null {
+  // An id that is not one safe name (from a caller, a message's threadRoot) names no thread: nothing is read.
+  if (!isSafeId(threadId)) return null;
   const filePath = threadPath(threadId);
   if (!fs.existsSync(filePath)) return null;
 
@@ -801,7 +819,7 @@ export function updateThread(threadId: string, partial: Partial<ThreadMeta>): bo
   if (!thread) return false;
 
   const updated = { ...thread, ...partial };
-  fs.writeFileSync(threadPath(threadId), JSON.stringify(updated, null, 2), 'utf-8');
+  writeStateFile(threadPath(threadId), JSON.stringify(updated, null, 2));
   return true;
 }
 
@@ -884,6 +902,8 @@ export function routeMessage(message: SymphonyMessage): number {
   if (message.recipients && message.recipients.length > 0) {
     // Direct message — deliver to specified recipients
     for (const recipient of message.recipients) {
+      // A recipient id is the sender's data (a caller's, or a network frame's): one that is not an agent id is skipped.
+      if (!isAgentId(recipient?.id)) continue;
       appendToInbox(recipient.id, message);
       deliveryCount++;
     }
@@ -923,8 +943,9 @@ export function routeMessage(message: SymphonyMessage): number {
 // File Pipeline
 // ────────────────────────────────────────────────────────
 
+/** The request's file. Throws UnsafeIdError for an id that is not one safe name (#safe-id). */
 function fileRequestPath(requestId: string): string {
-  return path.join(FILE_REQUESTS_DIR, `${requestId}.json`);
+  return path.join(FILE_REQUESTS_DIR, `${safeId(requestId, 'file request')}.json`);
 }
 
 export function loadTrustConfig(): TrustConfig {
@@ -973,11 +994,13 @@ export function createFileRequest(params: {
     createdAt: new Date().toISOString(),
   };
 
-  fs.writeFileSync(fileRequestPath(requestId), JSON.stringify(record, null, 2), 'utf-8');
+  writeStateFile(fileRequestPath(requestId), JSON.stringify(record, null, 2));
   return record;
 }
 
 export function loadFileRequest(requestId: string): FileRequestRecord | null {
+  // An id that is not one safe name names no request: nothing is read.
+  if (!isSafeId(requestId)) return null;
   const filePath = fileRequestPath(requestId);
   if (!fs.existsSync(filePath)) return null;
 
@@ -1077,7 +1100,7 @@ export function approveFileRequest(
     record.status = 'approved';
     record.resolvedAt = new Date().toISOString();
     record.delivery = delivery;
-    fs.writeFileSync(fileRequestPath(requestId), JSON.stringify(record, null, 2), 'utf-8');
+    writeStateFile(fileRequestPath(requestId), JSON.stringify(record, null, 2), { root: projectDir });
 
     // Send delivery message to requester
     const deliveryMessage = buildMessage({
@@ -1109,7 +1132,7 @@ export function denyFileRequest(requestId: string, reason?: string): boolean {
   record.status = 'denied';
   record.resolvedAt = new Date().toISOString();
   record.denyReason = reason;
-  fs.writeFileSync(fileRequestPath(requestId), JSON.stringify(record, null, 2), 'utf-8');
+  writeStateFile(fileRequestPath(requestId), JSON.stringify(record, null, 2));
 
   // Send denial message to requester
   const denialMessage = buildMessage({
@@ -1187,13 +1210,11 @@ export function expireOldRequests(): number {
   for (const record of requests) {
     const age = Date.now() - new Date(record.createdAt).getTime();
     if (age > FILE_REQUEST_TTL_MS) {
+      // The id is the record's own field (a file's content): a record whose id is not one safe name is left as it is.
+      if (!isSafeId(record.request?.requestId)) continue;
       record.status = 'expired';
       record.resolvedAt = new Date().toISOString();
-      fs.writeFileSync(
-        fileRequestPath(record.request.requestId),
-        JSON.stringify(record, null, 2),
-        'utf-8'
-      );
+      writeStateFile(fileRequestPath(record.request.requestId), JSON.stringify(record, null, 2));
       expired++;
     }
   }

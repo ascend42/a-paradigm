@@ -41,6 +41,7 @@ const rows = (db: Awaited<ReturnType<typeof openAspectGraph>>): Row[] => {
 };
 
 describe('aspect-graph section anchors', () => {
+  // @covers #AspectGraph:round-trip seen record
   it('materialize resolves heading/block to the current section range; line anchor unchanged', async () => {
     const db = await openAspectGraph(root);
     materializeAspects(db, [aspect(['docs/guide.md#Setup', 'docs/guide.md#^rule-1', 'src.ts:15-20'])], root);

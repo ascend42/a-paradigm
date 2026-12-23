@@ -42,9 +42,17 @@ import {
 } from './lesson-evidence.js';
 import { appendExerciseEvents, appendFieldFailure, makeFailureId, type FieldFailureRow } from './field-failures.js';
 import { recordJournalEntry } from './journal-loader.js';
-import { autoPromoteJournalEntries, gatedPromoteJournalEntry } from './nomination-engine.js';
+import { gatedPromoteJournalEntry } from './gated-promotion.js';
 import { loadNotebookEntries } from './notebook-loader.js';
 import type { LessonEvidence } from '../types/notebooks.js';
+import { recordHumanRuling } from './human-ruling.js';
+// 9.0 slice 1.7: a gated promotion needs a recorded human ruling (#human-ruling).
+// These tests are about what happens after the ruling, so each promotion is ruled first.
+const ruledPromote: typeof gatedPromoteJournalEntry = (root, agent, journalId, opts) => {
+  recordHumanRuling(root, { agent, journalId, allowRefined: Boolean(opts?.refinedForm), ...(opts?.refinedForm ? { refinedForm: opts.refinedForm } : {}) });
+  return gatedPromoteJournalEntry(root, agent, journalId, opts);
+};
+
 
 let root: string;
 let prevHome: string | undefined;
@@ -268,7 +276,7 @@ describe('gated promotion: evidence warns on the wrong direction, notes on absen
 
   it('no evidence (legacy): promotes, strength none, NO warning, one info note', () => {
     const j = journal({ tags: ['no-evidence'] });
-    const res = gatedPromoteJournalEntry(root, 'kit', j.id, { certifiedBy: 'peer' });
+    const res = ruledPromote(root, 'kit', j.id, { certifiedBy: 'peer' });
     expect(res.promoted).toBe(true);
     expect(res.evidenceStrength).toBe('none');
     expect(res.warnings).toBeUndefined();
@@ -279,7 +287,7 @@ describe('gated promotion: evidence warns on the wrong direction, notes on absen
     fs.mkdirSync(path.join(root, '.paradigm', 'decisions'), { recursive: true });
     fs.writeFileSync(path.join(root, '.paradigm', 'decisions', 'TD-9.yaml'), 'id: TD-9\n');
     const j = journal({ tags: ['cited-evidence'], evidence: [{ ref: 'TD-9', kind: 'source', verdict: 'helped' }] });
-    const res = gatedPromoteJournalEntry(root, 'kit', j.id, { certifiedBy: 'peer' });
+    const res = ruledPromote(root, 'kit', j.id, { certifiedBy: 'peer' });
     expect(res.evidenceStrength).toBe('cited');
     expect(res.warnings).toBeUndefined();
     expect(res.notes?.[0]).toMatch(/citations only/);
@@ -290,7 +298,7 @@ describe('gated promotion: evidence warns on the wrong direction, notes on absen
     // the failure names the entry this lesson becomes (stable id nb-<agent>-<concept>)
     appendFieldFailure(root, failure('orch-c', ['nb-kit-confounded-evidence', 'nb-b'], true));
     const j = journal({ tags: ['confounded-evidence'], evidence: [{ ref: makeFailureId('orch-c', 'nb-kit-confounded-evidence'), kind: 'field-failure', verdict: 'hurt' }] });
-    const res = gatedPromoteJournalEntry(root, 'kit', j.id, { certifiedBy: 'peer' });
+    const res = ruledPromote(root, 'kit', j.id, { certifiedBy: 'peer' });
     expect(res.promoted).toBe(true);
     expect(res.evidenceStrength).toBe('confounded-only');
     expect(res.warnings?.[0]).toMatch(/confounded/);
@@ -300,7 +308,7 @@ describe('gated promotion: evidence warns on the wrong direction, notes on absen
     appendFieldFailure(root, failure('orch-h', ['nb-kit-contradicted-evidence']));
     const ref = makeFailureId('orch-h', 'nb-kit-contradicted-evidence');
     const j = journal({ tags: ['contradicted-evidence'], evidence: [{ ref, kind: 'field-failure', verdict: 'helped' }] });
-    const res = gatedPromoteJournalEntry(root, 'kit', j.id, { certifiedBy: 'peer' });
+    const res = ruledPromote(root, 'kit', j.id, { certifiedBy: 'peer' });
     expect(res.promoted).toBe(true);
     expect(res.evidenceStrength).toBe('contradicted');
     expect(res.warnings?.[0]).toMatch(/contradicted/);
@@ -312,7 +320,7 @@ describe('gated promotion: evidence warns on the wrong direction, notes on absen
       { ts: '2026-11-01T00:00:00.000Z', certEntryId: 'nb-someone-else', orchestrationId: 'sc-run-7', agent: 'kit', kind: 'adversarial-probe' },
     ]);
     const j = journal({ tags: ['unbound-probe'], evidence: [{ ref: 'sc-run-7', kind: 'probe-run', verdict: 'helped' }] });
-    const res = gatedPromoteJournalEntry(root, 'kit', j.id, { certifiedBy: 'peer' });
+    const res = ruledPromote(root, 'kit', j.id, { certifiedBy: 'peer' });
     expect(res.evidenceStrength).toBe('none');
     expect(notebook(res.notebookId)?.evidence).toBeUndefined();
   });
@@ -327,7 +335,7 @@ describe('gated promotion: evidence warns on the wrong direction, notes on absen
       cue: 'adding a route behind auth',
       evidence: [{ ref: 'sc-run-9', kind: 'probe-run', verdict: 'no-effect' }, { ref: 'sc-run-gone', kind: 'probe-run', verdict: 'helped' }],
     });
-    const res = gatedPromoteJournalEntry(root, 'kit', j.id, { certifiedBy: 'peer', refinedForm: 'use requireAuth()' });
+    const res = ruledPromote(root, 'kit', j.id, { certifiedBy: 'peer', refinedForm: 'use requireAuth()' });
     expect(res.promoted).toBe(true);
     expect(res.notebookId).toBe('nb-kit-supported-evidence');
     expect(res.evidenceStrength).toBe('supported');
@@ -338,26 +346,5 @@ describe('gated promotion: evidence warns on the wrong direction, notes on absen
     // F6: the author's verdict (no-effect) is not copied; the unresolved row is dropped.
     expect(nb?.evidence).toEqual([{ ref: 'sc-run-9', kind: 'probe-run', verdict: 'helped' }]);
     expect(nb?.snippet).toBe('use requireAuth()'); // the human's refine path is unchanged
-  });
-});
-
-describe('auto promotion stores derived evidence too (F6)', () => {
-  it('never copies the author verdict onto the notebook entry', () => {
-    appendFieldFailure(root, failure('orch-auto', ['nb-kit-auto-evidence']));
-    const ref = makeFailureId('orch-auto', 'nb-kit-auto-evidence');
-    recordJournalEntry('kit', {
-      trigger: 'pattern_discovered',
-      insight: 'auto-promoted lesson',
-      confidence_after: 0.95,
-      project: 'lesson-proj',
-      transferable: false,
-      tags: ['auto-evidence'],
-      evidence: [{ ref, kind: 'field-failure', verdict: 'helped' }, { ref: 'nope', kind: 'probe-run', verdict: 'helped' }],
-    });
-    const res = autoPromoteJournalEntries(root, 'kit');
-    const promoted = res.entries.find(e => e.notebookId.includes('auto-evidence'));
-    expect(promoted).toBeTruthy();
-    const nb = loadNotebookEntries('kit', root).find(e => e.id === promoted?.notebookId);
-    expect(nb?.evidence).toEqual([{ ref, kind: 'field-failure', verdict: 'hurt' }]);
   });
 });

@@ -1,3 +1,4 @@
+// @keeps guards doctor's one file list: agent worktree copies, Warpline state and build trees are never counted, in git or outside it
 // #doctor-shared-file-list: doctor's checks read one #project-files list per run instead of walking
 // the tree five times. Agent worktree copies (.claude/worktrees/), Warpline state and Swift build
 // trees are never counted, in a git project or outside one.

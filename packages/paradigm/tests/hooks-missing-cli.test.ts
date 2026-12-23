@@ -1,3 +1,4 @@
+// @keeps guards the fail-closed path when the CLI cannot be found: a loud block, npx never called, and a copy of the CLI committed to the repository never run
 /**
  * hooks-missing-cli.test — how the hooks find the paradigm CLI, and the
  * fail-closed behavior of paradigm-common.sh when it cannot be resolved.
@@ -21,7 +22,7 @@ import * as path from 'path';
 import { spawnSync } from 'child_process';
 import {
   BASH, SH, SYS_PATH, SHELL_TEST_TIMEOUT, baseEnv, msysPath, nodeOnlyDir, pathValue, realPath, shellPath, tempDir,
-} from '../src/test-shell-utils.js';
+ childHome } from '../src/test-shell-utils.js';
 
 const SCRIPTS = path.resolve(__dirname, '..', 'src', 'commands', 'hooks', 'scripts');
 const COMMON_SH = path.join(SCRIPTS, 'paradigm-common.sh');
@@ -206,6 +207,7 @@ esac
 });
 
 describe('paradigm-resolve.sh — the project copy', { timeout: SHELL_TEST_TIMEOUT }, () => {
+  // @covers #paradigm-resolve:round-trip seen output
   it("the project's own @a-company/paradigm runs without npx, even under a path with spaces", () => {
     // npx fails the way npm 11 does in a repo whose devEngines require pnpm.
     const npxStub = `#!/bin/sh
@@ -253,6 +255,7 @@ exit 1
     expect(ran(r, '.local-ran')).toBe(true);
   });
 
+  // @covers #paradigm-resolve:committed-cli-copy-never-run
   it('a copy committed to git is never run (the global one is used instead)', () => {
     const r = run({
       

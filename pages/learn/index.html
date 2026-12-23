@@ -300,8 +300,8 @@ Symbols: <b class="s-c">#</b>fabric-mirror, <b class="s-c">#</b>fabric-mirror-sy
             <dl class="do">
               <div><dt>Do</dt><dd>Say “what does this affect?” before the change.</dd></div>
               <div><dt>Instead of</dt><dd>Finding out from a failing test.</dd></div>
-              <div><dt>Why</dt><dd>The instructions Paradigm generates for your agent ask for it before each task, and there is a skill for it, <code>/paradigm:ripple</code>.</dd></div>
-              <div class="ev"><dt>Evidence</dt><dd><!-- ref:learn.p2-evidence --><a href="https://github.com/ascend42/a-paradigm/blob/011817dac849245d59698499d9e0851d10adf800/packages/paradigm/src/core/ide-adapters/claude.ts#L111">packages/paradigm/src/core/ide-adapters/claude.ts:111</a><!-- /ref -->. A caution we owe you: until <!-- ref:release.ripple-fix -->7.15.0<!-- /ref -->, ripple could report <!-- fact:paradigm.ripple-false-safe -->0 dependents and &quot;safe to proceed&quot;<!-- /fact --> for a gate in use. Update before you rely on it.</dd></div>
+              <div><dt>Why</dt><dd>Paradigm hands the answer over without being asked. A file’s brief reaches the agent when it first reads the file: who imports it, its traps and checks, and what a change obliges. <code>paradigm ripple</code> gives the same for a symbol when you ask.</dd></div>
+              <div class="ev"><dt>Evidence</dt><dd><!-- ref:learn.p2-evidence -->paradigm brief &lt;file&gt; prints a file's brief; paradigm ripple '#&lt;symbol&gt;' prints a symbol's<!-- /ref -->. A caution we owe you: until <!-- ref:release.ripple-fix -->7.15.0<!-- /ref -->, ripple could report <!-- fact:paradigm.ripple-false-safe -->0 dependents and &quot;safe to proceed&quot;<!-- /fact --> for a gate in use. It now returns edges, traps, checks and obligations, says so when it has no edges, and never calls a symbol safe. Update before you rely on it.</dd></div>
             </dl>
           </li>
           <li class="practice" id="p-enforcement">

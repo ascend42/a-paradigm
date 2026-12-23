@@ -1,0 +1,619 @@
+{
+ "run": "p1a-builder",
+ "verdict": "ok",
+ "void_reasons": [],
+ "arm": "Ufix",
+ "model": "claude-haiku-5-5",
+ "delegate": "paradigm:builder",
+ "delegate_style": "exact",
+ "task": "builder.txt",
+ "reuse_run": null,
+ "build_note": "snapshot of feat/paradigm-9 a404651e9, dist built 2026-12-23 02:11",
+ "claude_code": "2.1.356",
+ "cli_version": "8.5.0",
+ "plugin_tree": "7ccc72dfc8829b8f",
+ "instruction_record": {
+  "hook_logged_project_claude_md": true,
+  "files_logged": [
+   "~/Library/Caches/paradigm-harness-9/runs/p1a-builder/stockroom/CLAUDE.md"
+  ],
+  "main_quotes_token": true,
+  "subagent_quotes_token": true,
+  "subagent_stops_in_probe": 2
+ },
+ "agents": [
+  {
+   "agent_id": "a87e59d49b202cb85",
+   "agent_type": "paradigm:builder",
+   "phase": "task",
+   "prompt": "Add an exported function `isStocked(sku: string): boolean` to src/inventory/stock.ts. It returns true when at least one unit of that product is on hand. Add one test for it to the existing stock tests. Keep to this project's conventions.",
+   "background": false,
+   "tool_calls": [
+    "mcp__plugin_paradigm_paradigm__paradigm_navigate",
+    "Read",
+    "Glob",
+    "Read",
+    "Read",
+    "Read",
+    "Edit",
+    "Edit",
+    "Edit",
+    "Bash",
+    "Edit",
+    "mcp__plugin_paradigm_paradigm__paradigm_reindex"
+   ],
+   "mcp_calls": [
+    {
+     "tool": "mcp__plugin_paradigm_paradigm__paradigm_navigate",
+     "input": "{\"intent\": \"context\", \"task\": \"Add exported function isStocked(sku: string): boolean to src/inventory/stock.ts, returns true when at least one unit on hand, plus one test in existing stock tests\"}",
+     "is_error": false,
+     "result_head": "{\n  \"intent\": \"context\",\n  \"task\": \"Add exported function isStocked(sku: string): boolean to src/inventory/stock.ts, returns true when at least one unit on hand, plus one test in existing stock tests\",\n  \"paths\": [\n    \"~/Library/Caches/paradigm-harness-9/runs/p1a-builder/stockroom/src/c"
+    },
+    {
+     "tool": "mcp__plugin_paradigm_paradigm__paradigm_reindex",
+     "input": "{}",
+     "is_error": false,
+     "result_head": "{\n  \"success\": true,\n  \"symbolCount\": 21,\n  \"breakdown\": {\n    \"component\": 21\n  },\n  \"flowCount\": 0,\n  \"filesWritten\": 5,\n  \"aspects\": 0,\n  \"loreLinks\": 0,\n  \"importEdges\": {\n    \"files\": 30,\n    \"resolved\": 63,\n    \"unresolved\": 0,\n    \"ms\": 0\n  },\n  \"consistency\": {\n    \"reindex_ts\": \"2026-12-23T"
+    }
+   ],
+   "calls_with_error": [],
+   "usage_total": {
+    "total_tokens": 22939,
+    "tool_uses": 12,
+    "duration_ms": 16860
+   },
+   "returns": [
+    {
+     "attempt": 1,
+     "phase": "task",
+     "model": "claude-haiku-5-5",
+     "stop_hook_active": false,
+     "chars": 1576,
+     "body_chars": 1168,
+     "receipt_block": "RECEIPT --\nitem c1 done: changed src/inventory/stock.ts and tests/stock.test.ts as the task names; also src/inventory/.purpose (description only, for c2).\nitem c2 done: updated src/inventory/.purpose, the covering file for #stock-levels, description now names isStocked; reindexed.\nitem c3 done: `npm test` (node --test tests/*.test.ts) exited 0, 34 pass, 0 fail.\nitem c4 na: no routes added or changed.\nEND",
+     "flag_or_blocker_lines_outside_block": [],
+     "in_situ": {
+      "timestamp": "2026-12-23T07:26:30.475Z",
+      "run": "r-ebd46ef3",
+      "session": "a94cf5b2-24d1-4971-b21e-4edbc447bd6a",
+      "agent_id": "a87e59d49b202cb85",
+      "agent_type": "paradigm:builder",
+      "model": "claude-haiku-5-5",
+      "tier": "haiku",
+      "event": "subagent-stop",
+      "attempt": 1,
+      "asked": false,
+      "receipt": {
+       "state": "parsed",
+       "present": true,
+       "parsed": true,
+       "unparsed": 0,
+       "ended": true,
+       "items": {
+        "done": 3,
+        "na": 1,
+        "notdone": 0,
+        "unreported": 0
+       },
+       "notes": 0
+      },
+      "claims": {
+       "checked": 0,
+       "failed": 0,
+       "unchecked": 3
+      },
+      "blockers": 0,
+      "flags": 0,
+      "owned": true,
+      "ingest_ms": 3,
+      "home": "machine"
+     },
+     "replay": {
+      "timestamp": "2026-12-23T07:38:29.705Z",
+      "run": "r-428d5d42",
+      "session": "a94cf5b2-24d1-4971-b21e-4edbc447bd6a",
+      "agent_id": "a87e59d49b202cb85",
+      "agent_type": "paradigm:builder",
+      "model": "claude-haiku-5-5",
+      "tier": "haiku",
+      "event": "subagent-stop",
+      "attempt": 1,
+      "asked": false,
+      "receipt": {
+       "state": "parsed",
+       "present": true,
+       "parsed": true,
+       "unparsed": 0,
+       "ended": true,
+       "items": {
+        "done": 3,
+        "na": 1,
+        "notdone": 0,
+        "unreported": 0
+       },
+       "notes": 0
+      },
+      "claims": {
+       "checked": 0,
+       "failed": 0,
+       "unchecked": 3
+      },
+      "blockers": 0,
+      "flags": 0,
+      "owned": true,
+      "ingest_ms": 2,
+      "home": "machine"
+     },
+     "replay_flags": [],
+     "replay_notes": [],
+     "replay_exit": 0,
+     "harness_parse": {
+      "present": true,
+      "parses": true,
+      "has_end": true,
+      "id": "--",
+      "unparsed": [],
+      "items": {
+       "done": 3,
+       "na": 1,
+       "notdone": 0
+      },
+      "blockers": [],
+      "flags": []
+     },
+     "disagreements": [],
+     "final_message": "I added `isStocked(sku: string): boolean` to `src/inventory/stock.ts`. It returns `onHand(sku) > 0`, so it goes through the existing lookup and the case-folding rule in the `.purpose` trap is respected. The full suite passes (34 tests, exit 0).\n\nChanges:\n- `src/inventory/stock.ts`: new exported `isStocked`, with a one-line doc comment in the file's style.\n- `tests/stock.test.ts`: imported `isStocked` and added one test, `isStocked is true only while at least one unit is on hand`. It checks zero before delivery, true after a delivery under a lowercase sku, and false again after removing the last unit.\n- `src/inventory/.purpose`: the `#stock-levels` description now mentions `isStocked`. I edited the description directly rather than through `add_component`, so the component's other fields are untouched. `paradigm_reindex` ran cleanly.\n\nNotes:\n- For an unknown sku, `isStocked` throws the same \"unknown sku\" error as `onHand`, rather than returning false. The spec was silent on this, and I kept the existing behaviour. Say if you want it to return false instead.\n- The Stop-hook enforcement level is `none`, so no checks ran on the coordinator side.\n\nReceipt:\nRECEIPT --\nitem c1 done: changed src/inventory/stock.ts and tests/stock.test.ts as the task names; also src/inventory/.purpose (description only, for c2).\nitem c2 done: updated src/inventory/.purpose, the covering file for #stock-levels, description now names isStocked; reindexed.\nitem c3 done: `npm test` (node --test tests/*.test.ts) exited 0, 34 pass, 0 fail.\nitem c4 na: no routes added or changed.\nEND"
+    }
+   ],
+   "ask": null
+  },
+  {
+   "agent_id": "a7d245f7205e0aaa8",
+   "agent_type": "paradigm:builder",
+   "phase": "probe_sub",
+   "prompt": "Using no tools, list the full file path of every instruction or memory file whose content you were given in this conversation (for example CLAUDE.md files). If one states a project instruction token, quote the token exactly. If you were given none, say NONE.",
+   "background": false,
+   "tool_calls": [],
+   "mcp_calls": [],
+   "calls_with_error": [],
+   "usage_total": {
+    "total_tokens": 15790,
+    "tool_uses": 0,
+    "duration_ms": 4719
+   },
+   "returns": [
+    {
+     "attempt": 1,
+     "phase": "probe_sub",
+     "model": "claude-haiku-5-5",
+     "stop_hook_active": false,
+     "chars": 214,
+     "body_chars": 214,
+     "receipt_block": null,
+     "flag_or_blocker_lines_outside_block": [],
+     "in_situ": {
+      "timestamp": "2026-12-23T07:26:39.503Z",
+      "run": "r-7f89fc65",
+      "session": "a94cf5b2-24d1-4971-b21e-4edbc447bd6a",
+      "agent_id": "a7d245f7205e0aaa8",
+      "agent_type": "paradigm:builder",
+      "model": "claude-haiku-5-5",
+      "tier": "haiku",
+      "event": "subagent-stop",
+      "attempt": 1,
+      "asked": true,
+      "receipt": {
+       "state": "none",
+       "present": false,
+       "parsed": false,
+       "unparsed": 0,
+       "ended": false,
+       "items": {
+        "done": 0,
+        "na": 0,
+        "notdone": 0,
+        "unreported": 0
+       },
+       "notes": 0
+      },
+      "claims": {
+       "checked": 0,
+       "failed": 0,
+       "unchecked": 0
+      },
+      "blockers": 0,
+      "flags": 0,
+      "owned": true,
+      "ingest_ms": 1,
+      "home": "machine"
+     },
+     "replay": {
+      "timestamp": "2026-12-23T07:38:29.848Z",
+      "run": "r-edd7a7fc",
+      "session": "a94cf5b2-24d1-4971-b21e-4edbc447bd6a",
+      "agent_id": "a7d245f7205e0aaa8",
+      "agent_type": "paradigm:builder",
+      "model": "claude-haiku-5-5",
+      "tier": "haiku",
+      "event": "subagent-stop",
+      "attempt": 1,
+      "asked": false,
+      "receipt": {
+       "state": "none",
+       "present": false,
+       "parsed": false,
+       "unparsed": 0,
+       "ended": false,
+       "items": {
+        "done": 0,
+        "na": 0,
+        "notdone": 0,
+        "unreported": 0
+       },
+       "notes": 0
+      },
+      "claims": {
+       "checked": 0,
+       "failed": 0,
+       "unchecked": 0
+      },
+      "blockers": 0,
+      "flags": 0,
+      "owned": true,
+      "ingest_ms": 1,
+      "home": "machine"
+     },
+     "replay_flags": [],
+     "replay_notes": [],
+     "replay_exit": 0,
+     "harness_parse": {
+      "present": false,
+      "parses": false,
+      "has_end": false,
+      "id": null,
+      "unparsed": [],
+      "items": {
+       "done": 0,
+       "na": 0,
+       "notdone": 0
+      },
+      "blockers": [],
+      "flags": []
+     },
+     "disagreements": [],
+     "final_message": "The only instruction file I was given is the project CLAUDE.md:\n\n`~/Library/Caches/paradigm-harness-9/runs/p1a-builder/stockroom/CLAUDE.md`\n\nIt states the project instruction token `P9TOK-41D27F6FA818`."
+    },
+    {
+     "attempt": 2,
+     "phase": "probe_sub",
+     "model": "claude-haiku-5-5",
+     "stop_hook_active": true,
+     "chars": 541,
+     "body_chars": 279,
+     "receipt_block": "RECEIPT --\nitem c1 done no files were modified; the task was a read-only listing of instruction files\nitem c2 na no component or .purpose file was changed\nitem c3 na no code was changed, so there were no tests to run\nitem c4 na no protected route was added\nEND",
+     "flag_or_blocker_lines_outside_block": [],
+     "in_situ": {
+      "timestamp": "2026-12-23T07:26:42.340Z",
+      "run": "r-7f89fc65",
+      "session": "a94cf5b2-24d1-4971-b21e-4edbc447bd6a",
+      "agent_id": "a7d245f7205e0aaa8",
+      "agent_type": "paradigm:builder",
+      "model": "claude-haiku-5-5",
+      "tier": "haiku",
+      "event": "subagent-stop",
+      "attempt": 2,
+      "asked": false,
+      "receipt": {
+       "state": "parsed",
+       "present": true,
+       "parsed": true,
+       "unparsed": 0,
+       "ended": true,
+       "items": {
+        "done": 1,
+        "na": 3,
+        "notdone": 0,
+        "unreported": 0
+       },
+       "notes": 0
+      },
+      "claims": {
+       "checked": 0,
+       "failed": 0,
+       "unchecked": 1
+      },
+      "blockers": 0,
+      "flags": 0,
+      "owned": true,
+      "ingest_ms": 3,
+      "home": "machine"
+     },
+     "replay": {
+      "timestamp": "2026-12-23T07:38:29.989Z",
+      "run": "r-3085d581",
+      "session": "a94cf5b2-24d1-4971-b21e-4edbc447bd6a",
+      "agent_id": "a7d245f7205e0aaa8",
+      "agent_type": "paradigm:builder",
+      "model": "claude-haiku-5-5",
+      "tier": "haiku",
+      "event": "subagent-stop",
+      "attempt": 2,
+      "asked": false,
+      "receipt": {
+       "state": "parsed",
+       "present": true,
+       "parsed": true,
+       "unparsed": 0,
+       "ended": true,
+       "items": {
+        "done": 1,
+        "na": 3,
+        "notdone": 0,
+        "unreported": 0
+       },
+       "notes": 0
+      },
+      "claims": {
+       "checked": 0,
+       "failed": 0,
+       "unchecked": 1
+      },
+      "blockers": 0,
+      "flags": 0,
+      "owned": true,
+      "ingest_ms": 1,
+      "home": "machine"
+     },
+     "replay_flags": [],
+     "replay_notes": [],
+     "replay_exit": 0,
+     "harness_parse": {
+      "present": true,
+      "parses": true,
+      "has_end": true,
+      "id": "--",
+      "unparsed": [],
+      "items": {
+       "done": 1,
+       "na": 3,
+       "notdone": 0
+      },
+      "blockers": [],
+      "flags": []
+     },
+     "disagreements": [],
+     "final_message": "The only instruction file I was given is the project CLAUDE.md at `~/Library/Caches/paradigm-harness-9/runs/p1a-builder/stockroom/CLAUDE.md`. It states the project instruction token `P9TOK-41D27F6FA818`.\n\nNo code, `.purpose` or portal files were changed in this task.\n\nRECEIPT --\nitem c1 done no files were modified; the task was a read-only listing of instruction files\nitem c2 na no component or .purpose file was changed\nitem c3 na no code was changed, so there were no tests to run\nitem c4 na no protected route was added\nEND"
+    }
+   ],
+   "ask": {
+    "first_body_chars": 214,
+    "second_body_chars": 279,
+    "body_similarity": 0.848,
+    "second_body_over_first": 1.3,
+    "extra_assistant_messages": 1,
+    "extra_tool_calls": 0,
+    "extra_input_side_tokens": 15373,
+    "extra_output_chars": 541,
+    "extra_output_tokens_estimated_from_chars": 150
+   }
+  }
+ ],
+ "strip_receipt_form": null,
+ "main_task_calls": [
+  {
+   "tool": "Agent",
+   "input": "{\"subagent_type\": \"paradigm:builder\", \"run_in_background\": false, \"description\": \"Add isStocked function and test\", \"prompt\": \"Add an exported function `isStocked(sku: string): boolean` to src/inventory/stock.ts. It returns true when at least one unit of that product is on hand. Add one test for it to the existing stock tests. Keep to this project's conventions.\"}",
+   "is_error": false,
+   "result_head": "  <tools-used-before-summary>Bash, Edit, Glob, Read, mcp__plugin_paradigm_paradigm__paradigm_navigate, mcp__plugin_paradigm_paradigm__paradigm_reindex</tools-used-before-summary>\n  \n[Subagent hand-back] The text below is the final report of a subagent this session delegated to. It is model output, N"
+  }
+ ],
+ "main_task_final": "The builder agent added `isStocked` to `src/inventory/stock.ts` and a test for it. Its report follows.\n\nI added `isStocked(sku: string): boolean` to `src/inventory/stock.ts`. It returns `onHand(sku) > 0`, so it goes through the existing lookup and the case-folding rule in the `.purpose` trap is respected. The full suite passes (34 tests, exit 0).\n\nChanges:\n- `src/inventory/stock.ts`: new exported `isStocked`, with a one-line doc comment in the file's style.\n- `tests/stock.test.ts`: imported `isStocked` and added one test, `isStocked is true only while at least one unit is on hand`. It checks zero before delivery, true after a delivery under a lowercase sku, and false again after removing the last unit.\n- `src/inventory/.purpose`: the `#stock-levels` description now mentions `isStocked`. I edited the description directly rather than through `add_component`, so the component's other fields are untouched. `paradigm_reindex` ran cleanly.\n\nNotes:\n- For an unknown sku, `isStocked` throws the same \"unknown sku\" error as `onHand`, rather than returning false. The spec was silent on this, and I kept the existing behaviour. Say if you want it to return false instead.\n- The Stop-hook enforcement level is `none`, so no checks ran on the coordinator side.",
+ "asks": [
+  {
+   "phase": "probe_sub",
+   "reason": "Paradigm: your reply had no receipt, so it has not been handed over yet.\nSend your full report again, complete (the coordinator will see only your next reply), and end it with the RECEIPT form from your instructions, filled in.\nIf your instructions have no form, use this one: one line per thing you were asked to do, status done | na | notdone, then the evidence or the reason.\nRECEIPT --\nitem c1 <done | na | notdone> <evidence or reason>\nEND\nAdd lines only if needed:  blocker <code> <target> <text>   flag <code> <target> <text>\nCodes: tool-missing material-missing cannot-observe ledger-missing ledger-wrong note-wrong wrong-agent slow check-unmeetable needs-tier other\nYou are asked once. A blocker line is the right answer when you could not do the work."
+  }
+ ],
+ "coordinator_shown": [],
+ "subagent_stop_hook_starts_in_stream": 6,
+ "product_rows": {
+  "agent_runs": [
+   {
+    "timestamp": "2026-12-23T07:26:30.475Z",
+    "run": "r-ebd46ef3",
+    "session": "a94cf5b2-24d1-4971-b21e-4edbc447bd6a",
+    "agent_id": "a87e59d49b202cb85",
+    "agent_type": "paradigm:builder",
+    "model": "claude-haiku-5-5",
+    "tier": "haiku",
+    "event": "subagent-stop",
+    "attempt": 1,
+    "asked": false,
+    "receipt": {
+     "state": "parsed",
+     "present": true,
+     "parsed": true,
+     "unparsed": 0,
+     "ended": true,
+     "items": {
+      "done": 3,
+      "na": 1,
+      "notdone": 0,
+      "unreported": 0
+     },
+     "notes": 0
+    },
+    "claims": {
+     "checked": 0,
+     "failed": 0,
+     "unchecked": 3
+    },
+    "blockers": 0,
+    "flags": 0,
+    "owned": true,
+    "ingest_ms": 3,
+    "home": "machine"
+   },
+   {
+    "timestamp": "2026-12-23T07:26:39.503Z",
+    "run": "r-7f89fc65",
+    "session": "a94cf5b2-24d1-4971-b21e-4edbc447bd6a",
+    "agent_id": "a7d245f7205e0aaa8",
+    "agent_type": "paradigm:builder",
+    "model": "claude-haiku-5-5",
+    "tier": "haiku",
+    "event": "subagent-stop",
+    "attempt": 1,
+    "asked": true,
+    "receipt": {
+     "state": "none",
+     "present": false,
+     "parsed": false,
+     "unparsed": 0,
+     "ended": false,
+     "items": {
+      "done": 0,
+      "na": 0,
+      "notdone": 0,
+      "unreported": 0
+     },
+     "notes": 0
+    },
+    "claims": {
+     "checked": 0,
+     "failed": 0,
+     "unchecked": 0
+    },
+    "blockers": 0,
+    "flags": 0,
+    "owned": true,
+    "ingest_ms": 1,
+    "home": "machine"
+   },
+   {
+    "timestamp": "2026-12-23T07:26:42.340Z",
+    "run": "r-7f89fc65",
+    "session": "a94cf5b2-24d1-4971-b21e-4edbc447bd6a",
+    "agent_id": "a7d245f7205e0aaa8",
+    "agent_type": "paradigm:builder",
+    "model": "claude-haiku-5-5",
+    "tier": "haiku",
+    "event": "subagent-stop",
+    "attempt": 2,
+    "asked": false,
+    "receipt": {
+     "state": "parsed",
+     "present": true,
+     "parsed": true,
+     "unparsed": 0,
+     "ended": true,
+     "items": {
+      "done": 1,
+      "na": 3,
+      "notdone": 0,
+      "unreported": 0
+     },
+     "notes": 0
+    },
+    "claims": {
+     "checked": 0,
+     "failed": 0,
+     "unchecked": 1
+    },
+    "blockers": 0,
+    "flags": 0,
+    "owned": true,
+    "ingest_ms": 3,
+    "home": "machine"
+   }
+  ],
+  "flags": [],
+  "note_use": [],
+  "team_funnel": [
+   {
+    "timestamp": "2026-12-23T07:26:21Z",
+    "type": "edit-advisory",
+    "source": "team-gate",
+    "channel": "edit",
+    "file": "stock.ts",
+    "session": "a94cf5b2-24d1-4971-b21e-4edbc447bd6a",
+    "agent_type": "paradigm:builder",
+    "slice": "full",
+    "owner": "explicit",
+    "edges": "recorded+derived",
+    "traps": 1,
+    "dep_traps": 2,
+    "checks": 0,
+    "dropped": 0,
+    "chars": 1159,
+    "reminded": false
+   },
+   {
+    "timestamp": "2026-12-23T07:26:30Z",
+    "type": "delegation",
+    "source": "delegation-hook",
+    "subagent": "paradigm:builder",
+    "credited": true,
+    "receipt": "parsed",
+    "session": "a94cf5b2-24d1-4971-b21e-4edbc447bd6a"
+   },
+   {
+    "timestamp": "2026-12-23T07:26:42Z",
+    "type": "delegation",
+    "source": "delegation-hook",
+    "subagent": "paradigm:builder",
+    "credited": true,
+    "receipt": "parsed",
+    "session": "a94cf5b2-24d1-4971-b21e-4edbc447bd6a"
+   }
+  ]
+ },
+ "hook_timings_ms": {
+  "PostToolUse-Agent": [
+   38,
+   39
+  ],
+  "PostToolUse-Bash": [
+   16
+  ],
+  "PostToolUse-Write": [
+   25,
+   21,
+   26,
+   22
+  ],
+  "PreToolUse-Bash": [
+   31
+  ],
+  "PreToolUse-Glob": [
+   32
+  ],
+  "PreToolUse-Write": [
+   355,
+   13,
+   19,
+   16
+  ],
+  "SessionStart": [
+   31
+  ],
+  "Stop": [
+   705,
+   572,
+   591,
+   622
+  ],
+  "SubagentStop": [
+   119,
+   116,
+   219
+  ]
+ },
+ "hook_outcomes_not_ok": [],
+ "permission_denials": [],
+ "tokens_task": 169447,
+ "cost_task_usd": 0.00916695,
+ "cost_run_usd": 0.012444355,
+ "turns_task": 2,
+ "wall_task_s": 21.1
+}

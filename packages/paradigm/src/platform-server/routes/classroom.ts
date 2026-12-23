@@ -36,12 +36,19 @@
  *   GET /certifications — cert rows with a derived `loop: 'gated'|'legacy'` and
  *                         `evidenceState` (pending|unproven|survived|overturned).
  *   GET /refinements    — field-failure rows (the overturned/refinement signal).
- *   GET /rapsheet       — per-entry learning lineage: born (cert) ⋈ applied
- *                         (notebook-refs) ⋈ broke (field-failures). `breaks: []`
- *                         means UNTESTED, never "passed".
+ *   GET /rapsheet       — per-entry learning lineage: born (cert) ⋈ use
+ *                         (note-stats, derived from the note-use log) ⋈ broke
+ *                         (field-failures). `breaks: []` means UNTESTED, never
+ *                         "passed".
  *   GET /locker         — per-agent notebook vetting (project roster only):
  *                         each entry's trust tier + applied/broke counts, split
  *                         VETTED (certified) vs BACKLOG (provisional/external).
+ *
+ * Paradigm 9.0: `appliedCount` in both payloads is the number of runs whose
+ * receipt said the note was applied (note-stats, read-only; 0 until the
+ * reducer has run). The 8.x sources, `notebook-refs.jsonl` and the counters
+ * stored in entry files, are not read. `lastAppliedAt` is no longer derived:
+ * the rap sheet returns `not_available_in_9: ['lastAppliedAt']` on each row.
  */
 
 import { Router, type Request, type Response } from 'express';
@@ -51,6 +58,7 @@ import * as path from 'path';
 import * as yaml from 'js-yaml';
 import { certEvidenceState, isEvidencedSurvival } from '@a-company/premise-core';
 import type { PlatformWsContext } from '../ws/index.js';
+import { readNoteStats } from '../../../../paradigm-mcp/src/utils/note-index.js';
 
 // ── Types ────────────────────────────────────────────────────────────
 
@@ -86,19 +94,6 @@ interface FieldFailureRow {
   detail?: string;
   scenarioId?: string;
   sourceEvent?: string;
-  [key: string]: unknown;
-}
-
-/**
- * A notebook-reference event — the "applied" join. Each row records that one
- * orchestration consulted a set of notebook entries. The Rap Sheet joins these
- * to certs (born) and field-failures (broke) by entryId / orchestrationId.
- */
-interface NotebookRefRow {
-  timestamp?: string;
-  agentId?: string;
-  notebookEntryIds?: string[];
-  orchestrationId?: string;
   [key: string]: unknown;
 }
 
@@ -328,7 +323,6 @@ export function createClassroomRouter(projectDir: string, _wsContext?: PlatformW
   const curriculumDir = path.join(projectDir, '.paradigm', 'curriculum');
   const certsPath = path.join(projectDir, '.paradigm', 'events', 'classroom-certifications.jsonl');
   const failuresPath = path.join(projectDir, '.paradigm', 'events', 'field-failures.jsonl');
-  const refsPath = path.join(projectDir, '.paradigm', 'events', 'notebook-refs.jsonl');
 
   // ── GET /status ────────────────────────────────────────────
   // The Academy's front door. `bootstrapped` gates the Doorway vs. the Board.
@@ -444,7 +438,7 @@ export function createClassroomRouter(projectDir: string, _wsContext?: PlatformW
 
   // ── GET /rapsheet ──────────────────────────────────────────
   // The learning lineage: one row per certified entry, joining the three loop
-  // spines — born (the cert), applied (notebook-refs by entryId), broke (field-
+  // spines — born (the cert), applied (note-stats by entryId), broke (field-
   // failures by entryId). This is the "why did this break" payload — and, just
   // as load-bearing, the honest null: a cert applied many times with ZERO breaks
   // is NOT proven safe, only UNTESTED, so `breaks: []` is surfaced as exactly
@@ -453,7 +447,8 @@ export function createClassroomRouter(projectDir: string, _wsContext?: PlatformW
   router.get('/rapsheet', (_req: Request, res: Response) => {
     try {
       const certs = readJsonlSafe<ClassroomCertRow>(certsPath);
-      const refs = readJsonlSafe<NotebookRefRow>(refsPath);
+      // Derived from the note-use log by the reducer; read-only here, null before its first run.
+      const noteStats = readNoteStats(projectDir)?.notes ?? {};
       const failures = readJsonlSafe<FieldFailureRow>(failuresPath);
       const now = Date.now();
 
@@ -462,17 +457,10 @@ export function createClassroomRouter(projectDir: string, _wsContext?: PlatformW
         .map(c => {
           const entryId = c.entryId as string;
 
-          // APPLIED: every orchestration whose ref-set named this entry. An
-          // application is a delivery under an orchestrationId; a keyless row
-          // (written before the join key existed) cannot be joined to a break
-          // and is not counted.
-          const applications = refs.filter(r =>
-            typeof r.orchestrationId === 'string' && r.orchestrationId.length > 0
-            && (r.notebookEntryIds ?? []).includes(entryId));
-          const appliedTimes = applications
-            .map(r => r.timestamp)
-            .filter((t): t is string => typeof t === 'string')
-            .sort();
+          // APPLIED: runs whose receipt said the note was applied. A claim by the
+          // agent (exposure), not proof that the note held.
+          const use = noteStats[entryId];
+          const appliedCount = typeof use?.applied === 'number' ? use.applied : 0;
 
           // BROKE: field-failures that attributed a break back to this entry.
           const breaks = failures
@@ -498,8 +486,9 @@ export function createClassroomRouter(projectDir: string, _wsContext?: PlatformW
             // `survived` row reads `unproven`.
             evidenceState: certEvidenceState(c, { now }),
             bornTs: c.ts,
-            appliedCount: applications.length,
-            lastAppliedAt: appliedTimes.length ? appliedTimes[appliedTimes.length - 1] : undefined,
+            appliedCount,
+            deliveries: typeof use?.deliveries === 'number' ? use.deliveries : 0,
+            not_available_in_9: ['lastAppliedAt'],
             breaks,
           };
         });
@@ -525,6 +514,8 @@ export function createClassroomRouter(projectDir: string, _wsContext?: PlatformW
   // never as vetted. Read-only — surfaces vetting STATE, never mutates it.
   router.get('/locker', (_req: Request, res: Response) => {
     try {
+      const noteStats = readNoteStats(projectDir)?.notes ?? {};
+      const failures = readJsonlSafe<FieldFailureRow>(failuresPath);
       const enrolled = readSyllabi(curriculumDir)
         .map(s => s.agent)
         .filter((a): a is string => typeof a === 'string');
@@ -544,8 +535,9 @@ export function createClassroomRouter(projectDir: string, _wsContext?: PlatformW
               trust,
               scope: e.scope,
               confidence: typeof e.confidence === 'number' ? e.confidence : undefined,
-              appliedCount: e.appliedCount ?? 0,
-              brokeCount: e.appliedAndBrokeCount ?? 0,
+              // 9.0: from note-stats and the field-failures ledger, never from the entry file.
+              appliedCount: (e.id ? noteStats[e.id]?.applied : undefined) ?? 0,
+              brokeCount: e.id ? failures.filter(f => f.attribution !== 'confounded' && (f.attributedEntryIds ?? []).includes(e.id as string)).length : 0,
               publishable: e.publishable !== false,
               vetted: trust === 'certified',
             };

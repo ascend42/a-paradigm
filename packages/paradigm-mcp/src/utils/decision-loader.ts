@@ -25,6 +25,7 @@ import type {
 } from '../types/knowledge-streams.js';
 import { log } from './mcp-logger.js';
 import { stampProvenance } from './provenance.js';
+import { safeMkdirAt, writeStateFile } from './safe-write.js';
 
 const DECISIONS_DIR = '.paradigm/decisions';
 const LORE_DIR = '.paradigm/lore';
@@ -51,6 +52,8 @@ export function recordDecision(
       full = stampProvenance({ id, timestamp: now.toISOString(), ...entry }, 'decision');
       return yaml.dump(full, { lineWidth: 120, noRefs: true });
     },
+    '.yaml',
+    rootDir,
   );
 
   return full;
@@ -85,7 +88,7 @@ export function updateDecision(
 
   const dir = path.join(rootDir, DECISIONS_DIR);
   const filePath = path.join(dir, `${id}.yaml`);
-  fs.writeFileSync(filePath, yaml.dump(updated, { lineWidth: 120, noRefs: true }), 'utf8');
+  writeStateFile(filePath, yaml.dump(updated, { lineWidth: 120, noRefs: true }), { root: rootDir });
 
   return updated;
 }
@@ -159,9 +162,9 @@ export function writeCompanionLoreEntry(rootDir: string, decisionId: string): st
     }, 'lore');
 
     const loreEntriesDir = path.join(rootDir, LORE_DIR, 'entries', today);
-    fs.mkdirSync(loreEntriesDir, { recursive: true });
+    safeMkdirAt(loreEntriesDir, { root: rootDir });
     const filePath = path.join(loreEntriesDir, `${loreId}.lore`);
-    fs.writeFileSync(filePath, yaml.dump(loreEntry, { lineWidth: 120, noRefs: true }), 'utf8');
+    writeStateFile(filePath, yaml.dump(loreEntry, { lineWidth: 120, noRefs: true }), { root: rootDir });
 
     return loreId;
   } catch (err) {

@@ -4,8 +4,18 @@ description: |
   Contains agent management, budget tracking, IDE adapters, provider registry,
   and all internal logic that powers the CLI commands.
 components:
+  habits-session-context:
+    description: "habits/session-context.ts readSessionFacts(root, sessionId?): what a fresh CLI process can know about the session, for `paradigm compliance-check --trigger on-stop` and `paradigm habits check`. Files: uncommitted tracked changes plus untracked files, limited to the session's Write/Edit ledger and files modified since .paradigm/.sessions/<id>.started when a session id is given ($PARADIGM_SESSION_ID, exported by the Stop hook). Tools: the MCP breadcrumbs (.paradigm/session-breadcrumbs.json) since the session started, marked incomplete at the 50-entry cap. Lore: an entry file under .paradigm/lore/entries written since the start. notKnown lists each fact that could not be read; those stay undefined and the habits that need them answer unknown."
+    type: utility
+    path: habits/session-context.ts
+    traps:
+      - 'Without a session start (no id, or no .started marker) tool calls and lore are NOT known: the breadcrumbs file belongs to whichever MCP process wrote last. Do not fall back to reading it unscoped.'
+      - 'identifySession names the session for a CLI process that was not told it: the id given, else PARADIGM_SESSION_ID, else the ONE session with a start marker or ledger under .paradigm/.sessions whose files changed in the last two hours. None, or two or more, is `none` with a one-sentence reason: never pick the newest of several.'
+      - 'Not fed on the Stop path: symbolsTouched (needs the index, too slow for the Stop budget), taskAddsRoutes, commitMessage, hasFlowCoverage, aspectAnchorsValid. Two sessions on one project share one breadcrumbs file, so a call made by the other session can be missed.'
+    checks:
+      - 'cd packages/paradigm && npx vitest run tests/habits-command.test.ts src/commands/compliance.test.ts'
   enforcement-levels:
-    description: "enforcement/types.ts ENFORCEMENT_LEVELS (strict, balanced, minimal, none; none is the default and turns every check off) is the single list of valid levels: the EnforcementLevel type, presets.ts isValidLevel, the `paradigm enforcement set` help (ENFORCEMENT_SET_DESCRIPTION, used by src/index.ts) and the invalid-level error in commands/enforcement.ts all derive from it, so none can no longer be left out. After `enforcement set`, commands/enforcement.ts ENFORCEMENT_SYNC_NOTE says a generated CLAUDE.md still states the old level and that `paradigm sync` regenerates the file, overwriting hand edits (syncToIDE keeps only the Warpline block), so it never sends a user with a hand-written CLAUDE.md to sync blind (#enforcement-section)."
+    description: "enforcement/types.ts ENFORCEMENT_LEVELS (strict, balanced, minimal, none; none is the default and turns every check off) is the single list of valid levels: the EnforcementLevel type, presets.ts isValidLevel, the `paradigm enforcement set` help (ENFORCEMENT_SET_DESCRIPTION, used by src/index.ts) and the invalid-level error in commands/enforcement.ts all derive from it, so none can no longer be left out. After `enforcement set`, commands/enforcement.ts Since 9.0 no generated instruction file states the level, so `enforcement set` prints no sync note."
     type: utility
     path: enforcement/types.ts
     tests:
@@ -29,19 +39,24 @@ components:
       - doctor
       - sync
   session-markers-gitignore:
-    description: ensureSessionMarkersGitignore writes an idempotent managed block into .paradigm/.gitignore listing every hook-written session marker (.purpose-paths, .orchestrated, .pending-review, .solo-declared, .sessions/, ...) and the generated state in GENERATED_STATE (scan-index.json, flow-index.json, import-edges.json, navigator.yaml, manifest.consistency.json, session-breadcrumbs.prev.json, the machine-only event logs (compliance-history, team-funnel, postflight-liveness, settlement-liveness, hook-timings trim temp files), lore/timeline.yaml, the generated protocols/personas/curriculum/scenarios/university index.yaml and history/index.yaml (generated from git + log.jsonl since T-2026-11-06-001, overriding the #78 rule that history/ stays committed); the hand-written docs .index.yaml files, the learning event logs (verdicts, overrides, debates, nominations, promotion-decisions, classroom-certifications, notebook-refs, session-log, stream.jsonl and its .last-processed cursor) and history/log.jsonl stay committed). Called by `paradigm init` and `paradigm sync` so no project commits per-session hook state or rebuilt indexes. User lines outside the block are preserved. untrackGeneratedState(rootDir), called by `paradigm sync`, runs `git rm --cached` (execFileSync, no shell) on tracked files isManagedIgnore matches (session markers and generated state) in .paradigm/ and in nested .paradigm/ folders, writing the managed block into each nested folder's .gitignore; files stay on disk and a second run is a no-op. ensureHistoryGitattributes(rootDir), called by init and sync, writes an idempotent managed block in the root .gitattributes: `.paradigm/history/log.jsonl merge=union`, so authored history rows from two branches merge without a conflict; hasHistoryGitattributes reports it for doctor.
+    description: ensureSessionMarkersGitignore writes an idempotent managed block into .paradigm/.gitignore listing every hook-written session marker (.purpose-paths, .orchestrated, .pending-review, .solo-declared, .sessions/, ...) and the generated state in GENERATED_STATE (scan-index.json, flow-index.json, import-edges.json, navigator.yaml, manifest.consistency.json, session-breadcrumbs.prev.json, the machine-only event logs (compliance-history, team-funnel, postflight-liveness, settlement-liveness, hook-timings trim temp files), lore/timeline.yaml, the generated protocols/personas/curriculum/scenarios/university index.yaml and history/index.yaml (generated from git + log.jsonl since T-2026-11-06-001, overriding the #78 rule that history/ stays committed); the hand-written docs .index.yaml files, the learning event logs (verdicts, overrides, debates, nominations, promotion-decisions, classroom-certifications, notebook-refs, session-log, stream.jsonl and its .last-processed cursor) and history/log.jsonl stay committed). Called by `paradigm init` and `paradigm sync` so no project commits per-session hook state or rebuilt indexes. User lines outside the block are preserved. untrackGeneratedState(rootDir), called by `paradigm sync`, runs `git rm --cached` (execFileSync, no shell) on tracked files isManagedIgnore matches (session markers and generated state) in .paradigm/ and in nested .paradigm/ folders, writing the managed block into each nested folder's .gitignore; files stay on disk and a second run is a no-op. ensureHistoryGitattributes(rootDir), called by init and sync, writes an idempotent managed block in the root .gitattributes: `.paradigm/history/log.jsonl merge=union`, so authored history rows from two branches merge without a conflict; hasHistoryGitattributes reports it for doctor. SESSION_MARKERS also lists .migrate-status (the pending-step count `paradigm migrate` caches for the SessionStart hook). ensureSessionMarkersGitignore takes {dryRun} and returns whether the file would change, for `paradigm migrate --dry-run`. migrate/git.ts isSessionWritten reads both lists to tell a session log from work in progress.
     file: session-markers-gitignore.ts
     type: utility
     tags:
       - hooks
       - git
   command-policy:
-    description: Declares the CLI's read-only commands (READ_ONLY_COMMANDS). A read-only command performs no filesystem writes (project or HOME) and no network calls, global hooks included; every entry is proven byte-identical by src/__tests__/readonly-commands.test.ts. Gnomon's auto-edits classifier relies on it.
+    description: Declares the CLI's read-only commands (READ_ONLY_COMMANDS). A read-only command performs no filesystem writes (project or HOME) and no network calls, global hooks included; every entry is proven byte-identical by src/__tests__/readonly-commands.test.ts (`docs check` is listed since 9.0 phase 5). Gnomon's auto-edits classifier relies on it.
     type: utility
     tags:
       - cli
       - policy
     path: command-policy.ts
+    traps:
+      - "READ_ONLY_COMMANDS and READ_ONLY_WHEN are defined in packages/paradigm-mcp/src/utils/read-only-commands.ts and re-exported here, because the brief shows a `paradigm ...` check command to an agent only when it is on these lists. Adding a command that writes makes agents be told to run it."
+      - "READ_ONLY_WHEN holds the commands that read only for some words: `refactor` at depth quick (the word, --quick or --plan). isReadOnlyInvocation is what the preAction hook asks; isReadOnlyCommand alone does not know them. A new rule needs a harness case for each read-only form."
+    checks:
+      - cd packages/paradigm && npx vitest run src/__tests__/readonly-commands.test.ts
   migration-notices:
     description: One-time migration notices (v6.0.4 cohort C). Prints to stderr once per process; on a read-only command it writes nothing, on a write command it writes the acknowledgement marker. Silenced by `paradigm notices ack <id>`, any write command, or PARADIGM_NO_NOTICES=1 (no write).
     type: utility
@@ -49,6 +64,10 @@ components:
       - cli
       - migration
     path: migration-notices.ts
+    traps:
+      - "acknowledgeNotice is reached from the CLI preAction for ANY write command in whatever folder it is run: the marker is written with atomicWrite and read with lstat (markerState). A symbolic link at the marker or at .paradigm is not an acknowledgement and is never written through; the notice says so. This is the only write the preAction makes."
+    checks:
+      - cd packages/paradigm && npx vitest run tests/raw-write-9.test.ts
   pipeline-types:
     description: Spec pipeline type definitions — 5 stages, 3 gate modes, pipeline state, templates
     type: model
@@ -64,7 +83,7 @@ components:
       - utilities
     path: pipeline-utils.ts
   orchestrator:
-    description: Multi-agent task conductor supporting solo and faceted modes, plus the stateless iteration-loop primitive (re-review / iterate-with-same-role)
+    description: "Multi-agent task conductor supporting solo and faceted modes, plus the stateless iteration-loop primitive (re-review / iterate-with-same-role). Since 9.0 runIterationLoop writes no file: a round that revised a belief says `promoted` on its result and calls `promoteRevision` when the caller gave one. The 8.x default appended to .paradigm/events/iteration-revisions.jsonl, which nothing reads; iteration-revision-log.ts is deleted and an existing file is left alone."
     type: engine
     aspects:
       - ~budget-enforced
@@ -78,16 +97,8 @@ components:
       - orchestration
       - iteration
     path: iteration-types.ts
-  iteration-revision-log:
-    description: Durable agent belief-revision channel written at iteration round boundaries; consumed by postflight learning as self_reflection (kept separate from human-verdict provenance)
-    type: utility
-    tags:
-      - orchestration
-      - iteration
-      - learning-loop
-    path: iteration-revision-log.ts
   team-funnel:
-    description: 'Typed reader, summariser and writer for the machine-home team-funnel.jsonl, which the shell hooks append to directly. summarizeTeamFunnel gives first edits (main thread and subagent, and firstEditsByChannel: seen before an edit or after a Bash command wrote the file; a row without `channel` counts as edit), reminders, credited delegations and the per-session invocation rate that paradigm doctor prints.'
+    description: 'Typed reader, summariser and writer for the machine-home team-funnel.jsonl, which the shell hooks append to directly. summarizeTeamFunnel gives first edits (main thread and subagent, and firstEditsByChannel: seen before an edit or after a Bash command wrote the file; a row without `channel` counts as edit), reminders, credited delegations and the per-session invocation rate that paradigm doctor prints. Since 9.0 a delegation row is credited on the agent''s real reply: a paradigm:* agent''s must carry a parsed receipt with no blocker, any other team agent''s must be non-empty with no blocker; its `receipt` field says what was found (parsed, none, uncredited-no-receipt, launched); a background agent''s credited row is written by receipt ingest when the agent stops (source receipt-ingest).'
     type: utility
     tags:
       - orchestration
@@ -96,6 +107,7 @@ components:
       - pillar-0
     path: team-funnel.ts
     traps:
+      - "Since 9.0 a `brief` row is a delivery (channel read or start), not an edit, and an edit-advisory row with before_write is a first write of a file even when it has no slice (its brief came on a Read). isFirstEdit counts the second and never the first; a summary that counts every row, or only rows with slice, misreads sessions that read before they write."
       - 'session is the Claude Code session id. It stays in the machine home; never copy a row to a repo or user store or put the id in text a model reads.'
       - 'An edit-advisory row with no slice is a reminder sent after the first edit and is not counted as a first edit; a row with neither slice nor reminded is a pre-8.5 row and counts as both.'
       - 'invocationRate ignores delegations on purpose (the old series). Do not fold delegation rows into it; they are per Agent call, not per session.'
@@ -114,8 +126,15 @@ components:
     description: Classify tasks and match appropriate agent teams based on triggers
     type: service
     path: agent-matcher.ts
+    situations:
+      - id: task-outside-core-five
+        when: "A product-strategy, learning-loop or research task is described, and the roster holds product, forge and researcher agents whose triggers match."
+        expect:
+          - { medium: program, text: "The suggestions include the matching agent outside the core five, with a confidence level; an agent whose triggers do not match is not suggested." }
+        source: assumed
+        ref: "T-003 (roster reachability); packages/paradigm/src/core/agent-matcher.test.ts"
   agent-prompts:
-    description: Generate agent-specific prompts with role context and handoff data. Persona precedence is hardcoded ROLE_PROMPTS constant (wins for the core 5 + pm) → rich agent.description from the .agent profile (drives the ~62 other archetypes) → one-line agent.role → generic builder. Builder prompt includes Fresh Context Principle; reviewer prompt uses two-stage review protocol (spec compliance then code quality) with minimum 3 categorized findings.
+    description: "Builds the prompts of `paradigm team` orchestration: role text, task, symbols in scope, handoff context, focus areas and the relay output format. The role text is not written here: it is the role's 9.0 definition body from paradigm-mcp #shipped-agents (roleBodyFor, the same text as plugins/paradigm/agents/<id>.md) for the default six, then agent.description from the .agent profile, then the one-line agent.role, then the builder's body. For a role with a definition body the relay summary block is asked for before the receipt form. Also parses relay output and the architect's file plan, and holds the default model per role."
     type: utility
     path: agent-prompts.ts
   model-discovery:
@@ -139,7 +158,7 @@ components:
       - ~budget-enforced
     path: budget-tracker.ts
   context-builder:
-    description: Build AI context from symbols, files, and role-specific includes/excludes
+    description: "Build AI context from symbols, files, and role-specific includes/excludes. The tips it prints for a role are that role's rules from its 9.0 definition (paradigm-mcp #shipped-agents); no role text is written here."
     type: service
     path: context-builder.ts
   flow-validator:
@@ -147,7 +166,7 @@ components:
     type: service
     path: flow-validator.ts
   portal-compliance:
-    description: Validate portal.yaml gates are used in routes and routes reference declared gates. v5.37.12 fail-closed (discriminated PortalLoadResult). v5.38.0 imports classifyYamlError from @a-company/portal-core and attaches near-match suggestions to undeclared / unused gates via the #near-match helper. rg and grep get the pattern after -e and the root after --, so a gate pattern starting with - is never an option. listGateFiles (the .purpose and portal.yaml files that count as gate sources) is computed once per checkPortalCompliance run from #project-files and passed to findGateReferences and extractNestedDeclaredGates (both still take it as an optional argument); it used to be a `find` from the root, run twice. Inside git a .purpose or nested portal.yaml in a gitignored directory, a submodule or a nested repository is therefore not a gate source (ignore rules that match the gate file names themselves send the whole list to the walk; see #project-files). The code-scan skip list plus #project-files PRUNE_DIRS are left out in both modes. The code scan (rg, or grep) covers the same tree as the gate-file list: a function-style hit (checkGate / requireGate / @Gate) counts only when its file is in the project file list, so a gate used and declared only inside a submodule, nested repository or gitignored directory is neither used nor declared, instead of used but undeclared. findGateReferences(rootDir, gateFiles?, projectFiles?) takes the list for that. Known fail-open paths, not changed here: runGrep reads any grep failure as no matches, and the compliance-check command turns a thrown portal check into a null result. checkPortalCompliance(rootDir, {projectFiles?, onTiming?}): projectFiles reuses a list the caller already has (doctor), onTiming reports the wall time of file-list, gate-files, references and nested-declared, and onFileList hands back the list that was used (compliance-check --timings).
+    description: Validate portal.yaml gates are used in routes and routes reference declared gates. v5.37.12 fail-closed (discriminated PortalLoadResult). v5.38.0 imports classifyYamlError from @a-company/portal-core and attaches near-match suggestions to undeclared / unused gates via the #near-match helper. rg and grep get the pattern after -e and the root after --, so a gate pattern starting with - is never an option. listGateFiles (the .purpose and portal.yaml files that count as gate sources) is computed once per checkPortalCompliance run from #project-files and passed to findGateReferences and extractNestedDeclaredGates (both still take it as an optional argument); it used to be a `find` from the root, run twice. Inside git a .purpose or nested portal.yaml in a gitignored directory, a submodule or a nested repository is therefore not a gate source (ignore rules that match the gate file names themselves send the whole list to the walk; see #project-files). The code-scan skip list plus #project-files PRUNE_DIRS are left out in both modes. The code scan (rg, or grep) covers the same tree as the gate-file list: a function-style hit (checkGate / requireGate / @Gate) counts only when its file is in the project file list, so a gate used and declared only inside a submodule, nested repository or gitignored directory is neither used nor declared, instead of used but undeclared. findGateReferences(rootDir, gateFiles?, projectFiles?) takes the list for that. Known fail-open paths, not changed here: runGrep reads any grep failure as no matches, and the compliance-check command turns a thrown portal check into a null result. checkPortalCompliance(rootDir, {projectFiles?, onTiming?}): projectFiles reuses a list the caller already has (doctor), onTiming reports the wall time of file-list, gate-files, references and nested-declared, and onFileList hands back the list that was used (compliance-check --timings). The code scan (checkGate, requireGate, @Gate strings) skips test files and fixture folders by isTestOrFixturePath (paradigm-mcp utils/test-path.ts), so a gate named in a test is not a gate in use; `paradigm doctor` Portal compliance uses the same function.
     type: service
     path: portal-compliance.ts
     tests:
@@ -164,8 +183,7 @@ components:
       .purpose files the index did not read. countLoreEntries counts entry files under
       .paradigm/lore/entries (the .lore extension, and yaml for older entries).
       describeGateCounts and GATE_COUNT_SCOPE give the words printed next to a gate count.
-      FOLLOW-UPS, count sources that still do not read this module. (1) The navigate-remind
-      PreToolUse hook counts symbols from scan-index.json with jq. (2) The platform overview
+      FOLLOW-UPS, count sources that still do not read this module. (1) Was the navigate-remind hook, removed in 9.0. (2) The platform overview
       route (platform-server/routes/overview.ts getSymbolCounts and getLoreStats) counts
       scan-index symbols, stubs included, and reads only top-level yaml files as lore.
       (3) addFlow in packages/probe/core/src/generator.ts emits no flow edges into
@@ -254,7 +272,7 @@ aspects:
       - models
     anchors:
       - orchestrator.ts:130-136
-      - agent-prompts.ts:298-305
+      - agent-prompts.ts:77-84
     applies-to:
       - '#orchestrator'
       - '#agent-prompts'
@@ -267,25 +285,6 @@ aspects:
       - agent-matcher.ts:196-218
     applies-to:
       - '#agent-matcher'
-  ~fresh-context-principle:
-    description: Builder prompt enforces Fresh Context Principle — each builder task runs in separate clean context with no assumptions carried from prior tasks
-    tags:
-      - orchestration
-      - prompts
-    anchors:
-      - agent-prompts.ts:118-123
-    applies-to:
-      - '#agent-prompts'
-  ~reviewer-two-stage-minimum-3:
-    description: Reviewer prompt uses two-stage review (spec compliance then code quality) with Stage 1 blocking Stage 2; every review must produce at least 3 categorized findings
-    tags:
-      - orchestration
-      - prompts
-      - review
-    anchors:
-      - agent-prompts.ts:156-182
-    applies-to:
-      - '#agent-prompts'
   ~model-discovery-order:
     description: Model discovery follows a 3-tier fallback — API providers first, then remote manifest (cached 7 days), then hardcoded presets
     tags:
@@ -336,7 +335,7 @@ aspects:
       - context
       - roles
     anchors:
-      - context-builder.ts:95-183
+      - context-builder.ts:97-184
     applies-to:
       - '#context-builder'
   ~flow-mermaid-generation:
@@ -387,7 +386,7 @@ aspects:
     applies-to:
       - '#background-orchestrator'
   habits-loader:
-    description: Habits engine — 5-step merge loader (seeds → global yaml → global .habit → project yaml → project .habit), validation, and individual .habit file support
+    description: 'habits/loader.ts: the CLI side of habit loading, a 5-step merge (seed list, global habits.yaml, global .habit files, project habits.yaml, project .habit files) with a TTL cache. The seed list is SEED_HABITS imported from paradigm-mcp utils/habits-loader.ts (seed-habits.json there); this package has no copy. evaluator.ts re-exports the evaluator, blockingEvaluations, makeGitLineProbe and matchesPattern from the same module; types.ts takes its evaluation types from it.'
     tags:
       - habits
       - loading

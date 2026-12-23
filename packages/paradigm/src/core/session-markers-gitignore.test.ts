@@ -4,12 +4,14 @@ import * as os from 'os';
 import * as path from 'path';
 import { execFileSync } from 'child_process';
 import { ensureHistoryGitattributes, ensureSessionMarkersGitignore, hasHistoryGitattributes, historyGitattributesBlock, SESSION_MARKERS, untrackGeneratedState } from './session-markers-gitignore.js';
+import { SHELL_TEST_TIMEOUT } from '../test-shell-utils.js';
 
 const dirs: string[] = [];
 afterEach(() => { for (const d of dirs.splice(0)) fs.rmSync(d, { recursive: true, force: true }); });
 const tmp = (): string => { const d = fs.mkdtempSync(path.join(os.tmpdir(), 'pdg-gi-')); dirs.push(d); return d; };
 
 describe('ensureSessionMarkersGitignore', () => {
+  // @covers #session-markers-gitignore:round-trip seen file
   it('creates .paradigm/.gitignore with every marker, idempotently', () => {
     const p = path.join(tmp(), '.paradigm');
     expect(ensureSessionMarkersGitignore(p)).toBe(true);
@@ -119,7 +121,7 @@ describe('ensureSessionMarkersGitignore', () => {
     expect(git('ls-files', '-o', '--exclude-standard', '--', '.paradigm/events')).not.toContain('hook-timings');
     // outside a git repository: a no-op
     expect(untrackGeneratedState(tmp())).toEqual([]);
-  });
+  }, SHELL_TEST_TIMEOUT);
 });
 
 describe('ensureHistoryGitattributes', () => {

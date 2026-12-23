@@ -28,7 +28,7 @@ In v6.0 the decision (D3 in the locked v6 synthesis) was to give decisions a sin
 
 ## The New Tools
 
-The decision store is reached through two MCP tools (CLI: `paradigm decision record` / `paradigm decision search`):
+The decision store is reached through two MCP tools (there is no CLI command for either):
 
 - **`paradigm_decision` (op `record`)** — Records a new decision. Required: `title`, `decision`, `rationale`, `participants`. Optional: `alternatives_considered`, `symbols_affected`, `status`, `tags`, `context`, `consequences`, `superseded_by`, `supersedes`. Returns the canonical `TD-*` id and the companion lore id.
 - **`paradigm_decision` (op `search`)** — Filters the store by `status`, `participant`, `symbol`, `tag`, `dateFrom`, `dateTo`. Pass `summary: true` for an aggregate view.

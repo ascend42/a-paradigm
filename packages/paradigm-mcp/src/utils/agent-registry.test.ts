@@ -1,3 +1,4 @@
+// @keeps guards dispatch resolution: a roster agent with a profile and no agents.yaml entry must not be dropped silently (TD-2026-09-26-846)
 /**
  * Tests for agent-registry.ts — roster + .agent profiles are authoritative for
  * dispatch; agents.yaml is an optional overlay (TD-2026-09-26-846).
@@ -8,7 +9,7 @@
 
 import { describe, it, expect } from 'vitest';
 import { resolveDispatchableAgents, AGENTS_YAML_DEPRECATION } from './agent-registry.js';
-import { ROLE_PROMPTS } from './role-prompts.js';
+import { roleBodyFor } from './shipped-agents.js';
 import type { AgentProfile } from '../types/agents.js';
 import type { AgentManifest } from '../tools/orchestration.js';
 
@@ -68,14 +69,25 @@ describe('resolveDispatchableAgents', () => {
     expect(r.undispatchable).toEqual([{ name: 'showrunner', reason: 'no-profile' }]);
   });
 
-  it("reports a benched profile as 'benched'", () => {
+  it("reports a benched profile as 'benched' when the project has no roster", () => {
     const r = resolveDispatchableAgents(ROOT, {
-      roster: ['composer'],
+      roster: null,
       manifest: null,
-      profiles: [profile('composer', { benched: true })],
+      profiles: [profile('composer', { benched: true }), profile('builder')],
     });
     expect(r.agents.composer).toBeUndefined();
+    expect(Object.keys(r.agents)).toEqual(['builder']);
     expect(r.undispatchable).toEqual([{ name: 'composer', reason: 'benched' }]);
+  });
+
+  it('dispatches a benched home profile the project rosters: the roster entry wins over the flag', () => {
+    const r = resolveDispatchableAgents(ROOT, {
+      roster: ['builder', 'composer'],
+      manifest: null,
+      profiles: [profile('composer', { benched: true }), profile('builder')],
+    });
+    expect(Object.keys(r.agents).sort()).toEqual(['builder', 'composer']);
+    expect(r.undispatchable).toEqual([]);
   });
 
   it('uses the union of profile and manifest ids when there is no roster', () => {
@@ -129,13 +141,14 @@ describe('resolveDispatchableAgents', () => {
     expect(r.undispatchable).toEqual([]);
   });
 
-  it('falls back to ROLE_PROMPTS then profile.role when agents.yaml has no entry', () => {
+  it('falls back to the shipped definition body, then profile.role, when agents.yaml has no entry', () => {
     const r = resolveDispatchableAgents(ROOT, {
       roster: ['architect', 'forge'],
       manifest: null,
       profiles: [profile('architect'), profile('forge')],
     });
-    expect(r.agents.architect.role).toBe(ROLE_PROMPTS.architect);
+    expect(r.agents.architect.role).toBe(roleBodyFor('architect'));
+    expect(r.agents.architect.role).toContain('# Architect');
     expect(r.agents.forge.role).toBe('forge role');
     expect(r.agents.forge.defaultModel).toBeUndefined();
   });

@@ -51,7 +51,7 @@ vi.mock('os', async (importOriginal) => {
 });
 
 // Imported AFTER the os mock.
-import { runDecayPass, decayPassLogLevel, SURVIVAL_WINDOW_DAYS } from './decay.js';
+import { runSurvivalSweep, survivalSweepLogLevel, SURVIVAL_WINDOW_DAYS } from './decay.js';
 import {
   appendClassroomCertification,
   readClassroomCertifications,
@@ -175,11 +175,11 @@ afterAll(() => {
 // 1. SURVIVED FLIP
 // ────────────────────────────────────────────────────────
 
-describe('runDecayPass — survival is minted by exercise, never by time', () => {
+describe('runSurvivalSweep — survival is minted by exercise, never by time', () => {
   it('an aged pending cert with NO exercise does NOT survive: it is unproven and stays pending', () => {
     appendClassroomCertification(projectDir, pendingCert({ ts: daysAgo(20) }));
 
-    const result = runDecayPass(projectDir, { now: NOW });
+    const result = runSurvivalSweep(projectDir, { now: NOW });
 
     expect(result.certsSurvived).toBe(0);
     expect(result.certsUnproven).toBe(1);
@@ -194,7 +194,7 @@ describe('runDecayPass — survival is minted by exercise, never by time', () =>
     appendClassroomCertification(projectDir, pendingCert({ ts: daysAgo(20) }));
     exercise('nb-decay-agent-x', 1, 1); // 2 receipts, 1 adversarial probe
 
-    const result = runDecayPass(projectDir, { now: NOW });
+    const result = runSurvivalSweep(projectDir, { now: NOW });
 
     expect(result.certsSurvived).toBe(1);
     expect(result.certsUnproven).toBe(0);
@@ -209,7 +209,7 @@ describe('runDecayPass — survival is minted by exercise, never by time', () =>
     appendClassroomCertification(projectDir, pendingCert({ ts: daysAgo(20) }));
     exercise('nb-decay-agent-x', 5, 0);
 
-    expect(runDecayPass(projectDir, { now: NOW }).certsSurvived).toBe(0);
+    expect(runSurvivalSweep(projectDir, { now: NOW }).certsSurvived).toBe(0);
     expect(readClassroomCertifications(projectDir)[0].outcome).toBe('pending');
   });
 
@@ -218,7 +218,7 @@ describe('runDecayPass — survival is minted by exercise, never by time', () =>
     const row: ExerciseEvent = { ts: daysAgo(5), certEntryId: 'nb-decay-agent-x', orchestrationId: 'sc-run-1', agent: AGENT, kind: 'adversarial-probe' };
     appendExerciseEvents(projectDir, [row, row, row]);
 
-    expect(runDecayPass(projectDir, { now: NOW }).certsSurvived).toBe(0);
+    expect(runSurvivalSweep(projectDir, { now: NOW }).certsSurvived).toBe(0);
   });
 
   it('receipts from before the cert, or from an orchestration that broke the entry, do not count', () => {
@@ -236,7 +236,7 @@ describe('runDecayPass — survival is minted by exercise, never by time', () =>
       attribution: 'confounded',
     });
 
-    expect(runDecayPass(projectDir, { now: NOW }).certsSurvived).toBe(0);
+    expect(runSurvivalSweep(projectDir, { now: NOW }).certsSurvived).toBe(0);
     expect(readClassroomCertifications(projectDir)[0].outcome).toBe('pending');
   });
 
@@ -288,14 +288,14 @@ describe('runDecayPass — survival is minted by exercise, never by time', () =>
     const survivedCount = () => readClassroomCertifications(projectDir).filter(c => c.outcome === 'survived').length;
 
     // t0: survival does not wait on age, so the evidenced certs may survive NOW.
-    const atT0 = runDecayPass(projectDir, { now: NOW });
+    const atT0 = runSurvivalSweep(projectDir, { now: NOW });
     expect(atT0.certsSurvived).toBe(2);
     const afterT0 = survivedCount();
     expect(afterT0).toBe(2);
 
     // Activity is frozen: no new exercise rows. Only the clock moves.
     for (const days of [SURVIVAL_WINDOW_DAYS + 1, 60, 365, 3650]) {
-      runDecayPass(projectDir, { now: NOW + days * DAY });
+      runSurvivalSweep(projectDir, { now: NOW + days * DAY });
     }
 
     expect(survivedCount() - afterT0).toBe(0);
@@ -311,7 +311,7 @@ describe('runDecayPass — survival is minted by exercise, never by time', () =>
     const before = survivedCount();
 
     for (const days of [0, SURVIVAL_WINDOW_DAYS + 1, 60, 365, 3650]) {
-      runDecayPass(projectDir, { now: NOW + days * DAY });
+      runSurvivalSweep(projectDir, { now: NOW + days * DAY });
     }
 
     expect(survivedCount() - before).toBe(0);
@@ -321,7 +321,7 @@ describe('runDecayPass — survival is minted by exercise, never by time', () =>
     appendClassroomCertification(projectDir, pendingCert({ ts: daysAgo(3) }));
     exercise('nb-decay-agent-x', 1, 1, 1);
 
-    const result = runDecayPass(projectDir, { now: NOW });
+    const result = runSurvivalSweep(projectDir, { now: NOW });
 
     expect(result.certsSurvived).toBe(1);
     expect(result.certsUnproven).toBe(0);
@@ -331,7 +331,7 @@ describe('runDecayPass — survival is minted by exercise, never by time', () =>
   it('a young pending cert that misses the floor is neither survived nor counted unproven', () => {
     appendClassroomCertification(projectDir, pendingCert({ ts: daysAgo(3) }));
 
-    const result = runDecayPass(projectDir, { now: NOW });
+    const result = runSurvivalSweep(projectDir, { now: NOW });
 
     expect(result.certsSurvived).toBe(0);
     expect(result.certsUnproven).toBe(0);
@@ -347,7 +347,7 @@ describe('runDecayPass — survival is minted by exercise, never by time', () =>
     appendClassroomCertification(projectDir, pendingCert({ entryId, ts: daysAgo(20) }));
     exercise(entryId, 1, 1);
 
-    const result = runDecayPass(projectDir, { now: NOW });
+    const result = runSurvivalSweep(projectDir, { now: NOW });
 
     expect(result.certsSurvived).toBe(1);
     expect(readClassroomCertifications(projectDir).map(c => c.outcome)).toEqual(['overturned', 'survived']);
@@ -360,7 +360,7 @@ describe('runDecayPass — survival is minted by exercise, never by time', () =>
     // A break landed on this entry → it must NOT be treated as a survivor.
     appendFieldFailure(projectDir, fieldFailure(entryId));
 
-    const result = runDecayPass(projectDir, { now: NOW });
+    const result = runSurvivalSweep(projectDir, { now: NOW });
 
     expect(result.certsSurvived).toBe(0);
     expect(readClassroomCertifications(projectDir)[0].outcome).toBe('pending');
@@ -370,10 +370,10 @@ describe('runDecayPass — survival is minted by exercise, never by time', () =>
     appendClassroomCertification(projectDir, pendingCert({ ts: daysAgo(20) }));
     exercise('nb-decay-agent-x', 1, 1);
 
-    const first = runDecayPass(projectDir, { now: NOW });
+    const first = runSurvivalSweep(projectDir, { now: NOW });
     expect(first.certsSurvived).toBe(1);
 
-    const second = runDecayPass(projectDir, { now: NOW });
+    const second = runSurvivalSweep(projectDir, { now: NOW });
     expect(second.certsSurvived).toBe(0);
 
     const survived = readClassroomCertifications(projectDir).filter(c => c.outcome === 'survived');
@@ -385,7 +385,7 @@ describe('runDecayPass — survival is minted by exercise, never by time', () =>
 // 2. METRIC HONESTY — the 0.25 proof
 // ────────────────────────────────────────────────────────
 
-describe('runDecayPass — metric honesty (the denominator is real)', () => {
+describe('runSurvivalSweep — metric honesty (the denominator is real)', () => {
   it('1 overturned + 3 exercised survivors ⇒ repeat-failure-rate = 0.25 (not 1.0)', () => {
     const overturnedEntry = 'nb-decay-agent-broke';
     appendClassroomCertification(projectDir, {
@@ -404,7 +404,7 @@ describe('runDecayPass — metric honesty (the denominator is real)', () => {
     const before = computeRepeatFailureRate(readCertsForRollup(projectDir), { requireExercise: true });
     expect(before.overall).toBe(1);
 
-    const result = runDecayPass(projectDir, { now: NOW });
+    const result = runSurvivalSweep(projectDir, { now: NOW });
     expect(result.certsSurvived).toBe(3);
 
     const after = computeRepeatFailureRate(readCertsForRollup(projectDir), { requireExercise: true });
@@ -427,7 +427,7 @@ describe('runDecayPass — metric honesty (the denominator is real)', () => {
       outcome: 'overturned',
     });
 
-    runDecayPass(projectDir, { now: NOW });
+    runSurvivalSweep(projectDir, { now: NOW });
     const [legacy] = readClassroomCertifications(projectDir);
     expect(legacy.outcome).toBe('survived'); // no data migration
     expect(certEvidenceState(legacy, { now: NOW, survivalWindowDays: SURVIVAL_WINDOW_DAYS })).toBe('unproven');
@@ -437,15 +437,15 @@ describe('runDecayPass — metric honesty (the denominator is real)', () => {
   });
 });
 
-describe('runDecayPass — logs the unproven delta, not the same count every pass (ruling 6)', () => {
-  it('decayPassLogLevel: info on change, debug on the same count, none when idle', () => {
+describe('runSurvivalSweep — logs the unproven delta, not the same count every pass (ruling 6)', () => {
+  it('survivalSweepLogLevel: info on change, debug on the same count, none when idle', () => {
     const r = (certsSurvived: number, certsUnproven: number, entriesDecayed = 0) => ({ certsSurvived, certsUnproven, entriesDecayed });
-    expect(decayPassLogLevel(r(0, 2), undefined)).toBe('info');
-    expect(decayPassLogLevel(r(0, 2), 2)).toBe('debug');
-    expect(decayPassLogLevel(r(0, 3), 2)).toBe('info');
-    expect(decayPassLogLevel(r(1, 2), 2)).toBe('info');
-    expect(decayPassLogLevel(r(0, 0), 0)).toBe('none');
-    expect(decayPassLogLevel(r(0, 0), 2)).toBe('info');
+    expect(survivalSweepLogLevel(r(0, 2), undefined)).toBe('info');
+    expect(survivalSweepLogLevel(r(0, 2), 2)).toBe('debug');
+    expect(survivalSweepLogLevel(r(0, 3), 2)).toBe('info');
+    expect(survivalSweepLogLevel(r(1, 2), 2)).toBe('info');
+    expect(survivalSweepLogLevel(r(0, 0), 0)).toBe('none');
+    expect(survivalSweepLogLevel(r(0, 0), 2)).toBe('info');
   });
 
   it('two identical passes over one root log the summary at info only once', () => {
@@ -456,13 +456,13 @@ describe('runDecayPass — logs the unproven delta, not the same count every pas
       return true;
     });
     try {
-      runDecayPass(projectDir, { now: NOW });
-      runDecayPass(projectDir, { now: NOW });
-      runDecayPass(projectDir, { now: NOW });
+      runSurvivalSweep(projectDir, { now: NOW });
+      runSurvivalSweep(projectDir, { now: NOW });
+      runSurvivalSweep(projectDir, { now: NOW });
     } finally {
       spy.mockRestore();
     }
-    expect(writes.filter(w => w.includes('decay pass complete'))).toHaveLength(1);
+    expect(writes.filter(w => w.includes('survival sweep complete'))).toHaveLength(1);
   });
 });
 
@@ -516,45 +516,19 @@ describe('paradigm_classroom_status — reads unproven honestly', () => {
 // 3. UNUSED DECAY — silence is signal
 // ────────────────────────────────────────────────────────
 
-describe('runDecayPass — unused decay', () => {
-  it('decays an entry idle past the idle window with low appliedCount', () => {
-    const id = 'nb-decay-agent-idle';
-    writeProjectNotebook(makeEntry({ id, appliedCount: 1, confidence: 0.8, lastAppliedAt: daysAgo(60) }));
-
-    const result = runDecayPass(projectDir, { now: NOW });
-
-    expect(result.entriesDecayed).toBe(1);
-    const entry = readProjectNotebook(id);
-    expect(entry.confidence).toBeLessThan(0.8);
-  });
-
-  it('does NOT decay a recently-applied entry', () => {
-    const id = 'nb-decay-agent-fresh';
-    writeProjectNotebook(makeEntry({ id, appliedCount: 1, confidence: 0.8, lastAppliedAt: daysAgo(2) }));
-
-    const result = runDecayPass(projectDir, { now: NOW });
-
-    expect(result.entriesDecayed).toBe(0);
-    expect(readProjectNotebook(id).confidence).toBe(0.8);
-  });
-
-  it('does NOT decay a well-used entry even if idle', () => {
-    const id = 'nb-decay-agent-popular';
-    writeProjectNotebook(makeEntry({ id, appliedCount: 50, confidence: 0.8, lastAppliedAt: daysAgo(90) }));
-
-    const result = runDecayPass(projectDir, { now: NOW });
-
-    expect(result.entriesDecayed).toBe(0);
-    expect(readProjectNotebook(id).confidence).toBe(0.8);
-  });
-
-  it('does NOT decay a never-applied entry (no lastAppliedAt)', () => {
-    const id = 'nb-decay-agent-virgin';
-    writeProjectNotebook(makeEntry({ id, appliedCount: 0, confidence: 0.8, lastAppliedAt: undefined }));
-
-    const result = runDecayPass(projectDir, { now: NOW });
-
-    expect(result.entriesDecayed).toBe(0);
-    expect(readProjectNotebook(id).confidence).toBe(0.8);
+// Checks #classroom-decay (9.0): the sweep writes the certification ledger only
+// @keeps a notebook entry file is never rewritten for silence; an 8.x entry with counters is left byte-identical
+describe('runSurvivalSweep — never opens a notebook entry (the 8.x unused decay is removed)', () => {
+  it('an idle, barely-applied entry keeps its confidence and its bytes, pass after pass', () => {
+    const file = writeProjectNotebook(makeEntry({
+      id: 'nb-decay-agent-idle', appliedCount: 1, lastAppliedAt: daysAgo(90), confidence: 0.8,
+    }));
+    const before = fs.readFileSync(file, 'utf8');
+    for (let i = 0; i < 3; i++) {
+      const result = runSurvivalSweep(projectDir, { now: NOW + i * DAY });
+      expect(result).toEqual({ certsSurvived: 0, certsUnproven: 0 });
+    }
+    expect(fs.readFileSync(file, 'utf8')).toBe(before);
+    expect(readProjectNotebook('nb-decay-agent-idle').confidence).toBe(0.8);
   });
 });

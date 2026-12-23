@@ -1,0 +1,28 @@
+context: 'When the task is: Add a new skill'
+snippet: >-
+  Create a new Claude Code plugin skill with SKILL.md
+
+
+  Steps:
+
+  1. create plugins/paradigm/skills/{name}/SKILL.md (modelled on plugins/paradigm/skills/lore/SKILL.md): YAML
+  frontmatter with name + description, then markdown instructions. Description is what triggers the skill.
+
+  2. verify: Ensure the skill name and description match a user-triggerable phrase. The skill auto-registers from the
+  directory structure.
+provenance:
+  source: protocol
+  createdBy: paradigm-migrate
+concepts:
+  - protocol-add-skill
+tags:
+  - from-protocol
+trigger:
+  - file: plugins/paradigm/skills/lore/SKILL.md
+id: nb-reviewer-protocol-add-skill
+scope: platform-specific
+home: repo
+publishable: true
+created: '2026-12-23T19:51:17.434Z'
+updated: '2026-12-23T19:51:17.434Z'
+trigger_derived: true

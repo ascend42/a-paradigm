@@ -1,3 +1,4 @@
+// @covers #active-remediations:round-trip seen output
 /**
  * v6.1 Sprint 1 Wave 5 — Case I + helper coverage
  *
@@ -18,7 +19,7 @@ import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
-import { getActiveRemediations } from './active-remediations.js';
+import { isExpired, getActiveRemediations } from './active-remediations.js';
 
 let tmpRoot: string;
 
@@ -40,20 +41,13 @@ describe('getActiveRemediations — helper contract', () => {
   // -------------------------------------------------------------------------
   // Case I: expires_at filtering
   //
-  // BUG-V6.1-EXPIRES-AT (uncovered by Wave 5 tests, 2026-04-27): js-yaml's
-  // default schema parses ISO 8601 timestamp strings into JS `Date` objects.
-  // The helper compares `parsed.expires_at < nowIso` where `nowIso` is a
-  // string. `Date < string` coerces both to numbers (Date → ms, string →
-  // NaN), and NaN comparisons are always false. Result: expired remediations
-  // are NEVER filtered, so the Stop hook will block indefinitely on stale
-  // remediations whose `expires_at` has passed. Spec §2 documents
-  // expires_at as a user-facing contract; this is a v6.1.0-rc.1 release
-  // blocker. Tests I.1/I.2 are skipped pending fix; I.3 (no expires_at)
-  // and the schema-discipline tests below cover the rest of the contract.
-  // Fix sketch: at parse time, coerce `parsed.expires_at` via
-  // `value instanceof Date ? value.toISOString() : value`.
+  // BUG-V6.1-EXPIRES-AT (found 2026-04-27, fixed in 9.0): js-yaml loads an
+  // unquoted ISO timestamp as a Date. The helper compared it to a string with
+  // `<`, which is always false for a Date, so an expired remediation was
+  // never filtered and a `guard` blocked the Stop hook for ever. It now
+  // compares instants (isExpired) and prints ISO strings.
   // -------------------------------------------------------------------------
-  it.skip('I.1: filters out remediation whose expires_at is in the past (BLOCKED on BUG-V6.1-EXPIRES-AT)', async () => {
+  it('I.1: filters out remediation whose expires_at is in the past', async () => {
     const past = new Date(Date.now() - 60_000).toISOString(); // 1 min ago
     writeRemediation(
       'rmd-expired',
@@ -72,7 +66,7 @@ describe('getActiveRemediations — helper contract', () => {
     expect(records.find((r) => r.id === 'rmd-expired')).toBeUndefined();
   });
 
-  it.skip('I.2: keeps remediation whose expires_at is in the future (BLOCKED on BUG-V6.1-EXPIRES-AT — output shape returns Date, not string)', async () => {
+  it('I.2: keeps remediation whose expires_at is in the future, and prints it as an ISO string', async () => {
     const future = new Date(Date.now() + 3_600_000).toISOString(); // 1h ahead
     writeRemediation(
       'rmd-future',
@@ -91,6 +85,27 @@ describe('getActiveRemediations — helper contract', () => {
     const found = records.find((r) => r.id === 'rmd-future');
     expect(found).toBeDefined();
     expect(found!.expires_at).toBe(future);
+  });
+
+  it('I.2b: a quoted timestamp, another offset, and a value that is not a date', async () => {
+    const body = (id: string, expires: string) => `id: ${id}\nclaimant: compliance\nseverity: guard\nreason: r\nexpires_at: ${expires}\n`;
+    // quoted (a string after YAML), an hour ago
+    writeRemediation('rmd-quoted-past', body('rmd-quoted-past', `"${new Date(Date.now() - 3_600_000).toISOString()}"`));
+    // 30 minutes ahead, written in +14:00: as text it sorts after any UTC "now" only by luck; as an instant it is in the future
+    const ahead = new Date(Date.now() + 1_800_000 + 14 * 3_600_000).toISOString().replace('Z', '+14:00');
+    writeRemediation('rmd-offset-future', body('rmd-offset-future', `"${ahead}"`));
+    // 30 minutes ago, written in -12:00: as text it can sort after "now"; as an instant it is past
+    const behind = new Date(Date.now() - 1_800_000 - 12 * 3_600_000).toISOString().replace('Z', '-12:00');
+    writeRemediation('rmd-offset-past', body('rmd-offset-past', `"${behind}"`));
+    writeRemediation('rmd-not-a-date', body('rmd-not-a-date', 'whenever'));
+
+    const ids = (await getActiveRemediations(tmpRoot)).map((r) => r.id);
+    expect(ids).not.toContain('rmd-quoted-past');
+    expect(ids).toContain('rmd-offset-future');
+    expect(ids).not.toContain('rmd-offset-past');
+    expect(ids).toContain('rmd-not-a-date'); // unreadable expiry: stays active, never silently dropped
+    expect(isExpired(new Date(Date.now() - 1))).toBe(true);
+    expect(isExpired(undefined)).toBe(false);
   });
 
   it('I.3: keeps remediation with no expires_at (never-expires semantics)', async () => {

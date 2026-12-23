@@ -7,7 +7,6 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import { syncCommand } from './sync.js';
-import { ClaudeAdapter } from '../core/ide-adapters/claude.js';
 import { createTempProject } from '../test-utils.js';
 
 let cleanup: (() => void) | undefined;
@@ -66,10 +65,9 @@ describe('sync always-on warning', () => {
     fs.appendFileSync(path.join(rootDir, '.paradigm', 'config.yaml'), '\ncontext:\n  always-on-max-chars: 10\n', 'utf8');
     await syncCommand('claude', { mcp: false, force: true });
     expect(stdout).toContain('Always-on claude-code');
-    // Only the trailer (volatile by design) may differ; the cache-aligned head is untouched.
+    // The warning changes nothing in the file: the generated region is byte-stable (#cache-aligner).
     const over = fs.readFileSync(path.join(rootDir, 'CLAUDE.md'), 'utf8');
-    expect(under).toContain(ClaudeAdapter.TRAILER_MARKER);
-    expect(ClaudeAdapter.headOf(over)).toBe(ClaudeAdapter.headOf(under));
+    expect(over).toBe(under);
   });
 
   it('I3: a mixed-case target still warns for its adapter surface', async () => {

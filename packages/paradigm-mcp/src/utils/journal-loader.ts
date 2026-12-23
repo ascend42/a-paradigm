@@ -87,10 +87,101 @@ function journalIdFor(now: Date, suffix: string): string {
 // Write Operations
 // ────────────────────────────────────────────────────────
 
+/** A journal agent id is joined into a path under the user home: a plain name, no separators, no `..`. */
+const JOURNAL_AGENT_ID_RE = /^[A-Za-z0-9][A-Za-z0-9._-]{0,79}$/;
+
+const JOURNAL_TRIGGERS: readonly JournalTrigger[] = [
+  'correction_received', 'confidence_miss', 'pattern_discovered', 'debate_loss',
+  'failure_analysis', 'human_feedback', 'self_reflection',
+];
+
+/** Size limits on what a journal entry stores (it is read back into prompts and promoted to notebooks). */
+export const JOURNAL_LIMITS = { insight: 4000, field: 2000, short: 200, tags: 24, tag: 80 } as const;
+
+function clamp01(value: unknown): number | undefined {
+  return typeof value === 'number' && Number.isFinite(value) ? Math.min(1, Math.max(0, value)) : undefined;
+}
+
+function capped(value: unknown, max: number): string | undefined {
+  return typeof value === 'string' && value.trim() ? value.slice(0, max) : undefined;
+}
+
+/**
+ * Validate and clamp a journal entry. The writer does this itself, so every
+ * caller (the MCP tool, lore routing, the postflight pass, provisional intake)
+ * gets the same guarantees, not only the tool handler:
+ *   - the agent id is a plain name (it names a folder under the user home);
+ *   - the trigger is a known one and the insight is non-empty text, capped;
+ *   - confidences are finite and inside [0, 1], or dropped;
+ *   - the provenance envelope is normalized, and an external (foraged) entry's
+ *     confidence_after is held to its source-tier ceiling;
+ *   - tags and pattern fields are strings, capped in size and number.
+ * Throws on an entry that cannot be stored safely (bad agent id, unknown
+ * trigger, no insight, unreadable provenance).
+ */
+export function normalizeJournalEntryInput(
+  agentId: unknown,
+  entry: Omit<JournalEntry, 'id' | 'timestamp' | 'agent'>,
+): Omit<JournalEntry, 'id' | 'timestamp' | 'agent'> {
+  if (typeof agentId !== 'string' || !JOURNAL_AGENT_ID_RE.test(agentId) || agentId.includes('..')) {
+    throw new Error('journal: the agent id must be a plain name (letters, digits, dot, dash, underscore)');
+  }
+  const raw = (entry ?? {}) as Record<string, unknown>;
+  if (!JOURNAL_TRIGGERS.includes(raw.trigger as JournalTrigger)) {
+    throw new Error(`journal: unknown trigger (one of ${JOURNAL_TRIGGERS.join(', ')})`);
+  }
+  const insight = capped(raw.insight, JOURNAL_LIMITS.insight);
+  if (!insight) throw new Error('journal: insight must be non-empty text');
+
+  const envelope = normalizeJournalProvenance(raw.provenance);
+  if (envelope.error) throw new Error(`journal: ${envelope.error}`);
+
+  const tags = Array.isArray(raw.tags)
+    ? raw.tags.filter((t): t is string => typeof t === 'string' && t.trim() !== '').map(t => t.slice(0, JOURNAL_LIMITS.tag)).slice(0, JOURNAL_LIMITS.tags)
+    : undefined;
+
+  const before = clamp01(raw.confidence_before);
+  let after = clamp01(raw.confidence_after);
+  if (isExternalEntry({ provenance: envelope.provenance })) {
+    const cap = externalConfidenceCap(tags);
+    after = after === undefined ? cap : Math.min(after, cap);
+  }
+
+  const p = raw.pattern as Record<string, unknown> | undefined;
+  const patternId = p && typeof p === 'object' ? capped(p.id, JOURNAL_LIMITS.short) : undefined;
+  const appliesWhen = p && typeof p === 'object' ? capped(p.applies_when, JOURNAL_LIMITS.field) : undefined;
+  const correctApproach = p && typeof p === 'object' ? capped(p.correct_approach, JOURNAL_LIMITS.field) : undefined;
+  const pattern = patternId && appliesWhen && correctApproach
+    ? { id: patternId, applies_when: appliesWhen, correct_approach: correctApproach }
+    : undefined;
+
+  // Everything else the entry carries (home, home_source, evidence, ...) is
+  // kept as given; the fields below replace their raw values.
+  const { trigger: _t, insight: _i, confidence_before: _b, confidence_after: _a, pattern: _p, tags: _g, provenance: _v,
+    project: _pr, transferable: _tr, linked_work_log: _l, cue: _c, ...rest } = raw;
+  const linked = capped(raw.linked_work_log, JOURNAL_LIMITS.short);
+  const cue = capped(raw.cue, JOURNAL_LIMITS.field);
+  return {
+    ...(rest as Partial<JournalEntry>),
+    trigger: raw.trigger as JournalTrigger,
+    insight,
+    project: capped(raw.project, JOURNAL_LIMITS.short) ?? 'unknown',
+    transferable: raw.transferable === true,
+    ...(before !== undefined ? { confidence_before: before } : {}),
+    ...(after !== undefined ? { confidence_after: after } : {}),
+    ...(pattern ? { pattern } : {}),
+    ...(linked ? { linked_work_log: linked } : {}),
+    ...(tags ? { tags } : {}),
+    ...(cue ? { cue } : {}),
+    ...(envelope.provenance ? { provenance: envelope.provenance } : {}),
+  };
+}
+
 export function recordJournalEntry(
   agentId: string,
   entry: Omit<JournalEntry, 'id' | 'timestamp' | 'agent'>
 ): JournalEntry {
+  const clean = normalizeJournalEntryInput(agentId, entry);
   const now = new Date();
   // Never overwrite: two entries recorded in the same second used to collide
   // about once in 999 and the second replaced the first.
@@ -99,7 +190,7 @@ export function recordJournalEntry(
     getJournalDir(agentId),
     (suffix) => journalIdFor(now, suffix),
     (id) => {
-      full = stampProvenance({ id, agent: agentId, timestamp: now.toISOString(), ...entry }, 'journal');
+      full = stampProvenance({ id, agent: agentId, timestamp: now.toISOString(), ...clean }, 'journal');
       return yaml.dump(full, { lineWidth: 120, noRefs: true });
     },
   );

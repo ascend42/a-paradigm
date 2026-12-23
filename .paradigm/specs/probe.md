@@ -7,7 +7,7 @@ The Paradigm Probe protocol enables **visual discovery** — AI agents can analy
 ## How It Works
 
 1. User attaches an image (screenshot, mockup, diagram)
-2. User says "paradigm probe" (or a variant)
+2. User says "paradigm probe" (or a variant) to the agent. This is a phrase, not a CLI command: the CLI's own probe command is `paradigm util probe index`, which rebuilds the index
 3. AI analyzes the image and identifies visual elements
 4. AI cross-references with `.paradigm/probe-index.json`
 5. AI returns structured mapping of UI → code

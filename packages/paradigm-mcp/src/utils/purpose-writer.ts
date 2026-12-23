@@ -26,6 +26,7 @@ import {
   type WriteEnvelope,
 } from './write-and-confirm.js';
 import { log } from './mcp-logger.js';
+import { UnsafePathError, atomicWriteAt, boundedPath, linkOnPath, relUnder, safeMkdirAt, unsafeReason } from './safe-write.js';
 
 // ============================================
 // Symbol Prefix Utilities
@@ -63,17 +64,43 @@ export function ensurePrefix(name: string, prefix: SymbolPrefix): string {
  * Resolve a .purpose file path. Accepts either:
  * - A path ending in .purpose (used as-is)
  * - A directory path (appends /.purpose)
+ *
+ * The path must stay inside the project root (#safe-write, fourth check N4):
+ * a path that climbs out with `..`, an absolute path outside the root, and a
+ * path that reaches its file through a symbolic link are refused
+ * (UnsafePathError) before anything is read or written. An absolute path
+ * INSIDE the root is taken as its project-relative form.
+ *
+ * A symbolic link at a folder on the way is refused even when it points back
+ * into the project (a monorepo that links a package folder into another
+ * place): the message names the link and the real path to pass instead, so
+ * every .purpose file has one path it is written by.
  */
 export function resolvePurposeFilePath(fileOrDir: string, rootDir: string): string {
-  const resolved = path.isAbsolute(fileOrDir)
-    ? fileOrDir
-    : path.resolve(rootDir, fileOrDir);
-
-  if (resolved.endsWith('.purpose')) {
-    return resolved;
+  const given = typeof fileOrDir === 'string' ? fileOrDir : '';
+  const asPurpose = (p: string): string => (p.endsWith('.purpose') ? p : path.join(p, '.purpose'));
+  const rel = path.isAbsolute(given) ? relUnder(rootDir, asPurpose(given)) : asPurpose(given === '' ? '.' : given);
+  const abs = rel ? boundedPath(rootDir, rel) : null;
+  if (!rel || !abs) {
+    // A link that leaves the project is named; anything else is simply outside.
+    const link = rel && !path.isAbsolute(rel) ? linkOnPath(rootDir, rel) : null;
+    if (link) throw new UnsafePathError(`${link} is a symbolic link that leaves the project: nothing was read or written through it`);
+    throw new UnsafePathError(`${given || '(empty path)'} is outside the project: a .purpose file is read and written only inside the project root`);
   }
-
-  return path.join(resolved, '.purpose');
+  const link = linkOnPath(rootDir, rel);
+  if (link) {
+    let hint = '';
+    try {
+      const rootReal = fs.realpathSync.native(rootDir);
+      const target = fs.realpathSync.native(path.join(rootReal, link));
+      const targetRel = relUnder(rootReal, target);
+      const rest = rel.split(path.sep).join('/').slice(link.length).replace(/^\//, '');
+      if (targetRel) hint = `. Use the real path instead: ${[targetRel.split(path.sep).join('/'), rest].filter(Boolean).join('/')}`;
+    } catch { /* a dangling link: no real path to offer */ }
+    throw new UnsafePathError(`${link} is a symbolic link: Paradigm does not read or write a .purpose file through one${hint}`);
+  }
+  // As written under the root the caller gave (not its real form), so messages and indexes keep the caller's spelling.
+  return path.join(path.resolve(rootDir), path.relative(fs.realpathSync.native(rootDir), abs));
 }
 
 // ============================================
@@ -98,14 +125,16 @@ export function readPurposeFile(filePath: string): PurposeFile {
 /**
  * Write a PurposeFile to disk. Creates parent directories if needed.
  */
-export function writePurposeFile(filePath: string, data: PurposeFile): void {
+export function writePurposeFile(filePath: string, data: PurposeFile, rootDir: string): void {
+  // `rootDir` is the project root: the file and every folder between the root and it are checked for a
+  // symbolic link, and a path outside the root is refused (#safe-write).
   const dir = path.dirname(filePath);
   if (!fs.existsSync(dir)) {
-    fs.mkdirSync(dir, { recursive: true });
+    safeMkdirAt(dir, { root: rootDir });
   }
 
   const content = serializePurposeFile(data);
-  fs.writeFileSync(filePath, content, 'utf8');
+  atomicWriteAt(rootDir, filePath, content);
 }
 
 /**
@@ -120,14 +149,19 @@ export function writePurposeFile(filePath: string, data: PurposeFile): void {
  * Throws if the mutation didn't land. Logs are redacted.
  */
 export async function writePurposeFileAndConfirm(
+  rootDir: string,
   filePath: string,
   data: PurposeFile,
   verify: (parsed: PurposeFile) => boolean,
   surface: string = 'purpose.yaml',
 ): Promise<WriteEnvelope> {
+  // `rootDir` is the project root; a file outside it, or behind a symbolic link, is refused before any write.
+  const rel = relUnder(rootDir, filePath);
+  const why = rel ? unsafeReason(rootDir, rel) : `${path.basename(filePath)} is outside the project`;
+  if (why) throw new UnsafePathError(`${why}: nothing was written`);
   const dir = path.dirname(filePath);
   if (!fs.existsSync(dir)) {
-    fs.mkdirSync(dir, { recursive: true });
+    safeMkdirAt(dir, { root: rootDir });
   }
 
   const content = serializePurposeFile(data);
@@ -143,7 +177,7 @@ export async function writePurposeFileAndConfirm(
       } catch {
         return false;
       }
-    });
+    }, rootDir);
   } catch (err) {
     if (err instanceof WriteVerificationError) {
       // Redacted: log the classifier surface and stage only.
@@ -210,6 +244,9 @@ export function normalizeFlowsToRecord(
     record[flow.name] = {
       description: flow.description,
       steps: flow.steps,
+      // Kept as written (9.0): a flow moved to record form does not lose its cases.
+      ...(flow.situations !== undefined ? { situations: flow.situations } : {}),
+      ...(flow.ways_in !== undefined ? { ways_in: flow.ways_in } : {}),
     };
   }
   return record;
@@ -382,8 +419,13 @@ export async function renameSymbolAcrossFiles(
     }
 
     if (modified) {
-      writePurposeFile(filePath, data);
-      modifiedFiles.push(filePath);
+      try {
+        writePurposeFile(filePath, data, rootDir);
+        modifiedFiles.push(filePath);
+      } catch (err) {
+        // A .purpose file reached through a symbolic link is left as it is; the rename goes on with the others.
+        if (!(err instanceof UnsafePathError)) throw err;
+      }
     }
   }
 

@@ -1,16 +1,16 @@
 ---
 id: N-para-701-per-project-rosters
-title: 'Lesson 5: Per-Project Rosters'
+title: 'Lesson 5: The Six-Agent Roster and the Bench'
 type: note
 author: paradigm
 created: '2026-04-22'
-updated: '2026-04-22'
+updated: '2026-12-23'
 tags:
   - course
   - para-701
-  - rosteryaml-at-paradigmrosteryaml
-  - no-rosteryaml-
-  - project-type-detection
+  - roster
+  - bench
+  - default-six
 symbols: []
 difficulty: beginner
 estimatedMinutes: 6
@@ -20,179 +20,126 @@ origin: imported
 source: courses/para-701.json
 ---
 
-## The Problem: 54 Agents Everywhere
+## Six on the roster, the rest on the bench
 
-Without project-level rosters, all 54 global agents are available to every project. This creates three problems:
+Paradigm bundles 68 agent templates. Six are the default roster: builder, tester, reviewer, security, designer and architect. The other 62 are the bench. A bench agent is installed and is handed nothing until you bring it in.
 
-1. **Noise** — The orchestrator considers 54 agents when planning, even though a backend API project does not need a designer, copywriter, or SEO agent. More candidates means more evaluation time and potentially irrelevant agents being included in plans.
+Before 9.0 a roster was picked by project type, and a project with no `roster.yaml` treated every installed agent as active. In 9.0 `paradigm shift` and `paradigm agent roster init` write the same six for every project type.
 
-2. **Irrelevance** — Agents that have no domain expertise for the project (gamedev on a SaaS app, legal on an open-source tool) waste attention by scoring events and producing nominations that will never be acted on.
+```
+$ paradigm agent roster init
 
-3. **Global benching is broken** — Before rosters, benching an agent (setting `benched: true` on the `.agent` file) was a global operation. Benching the gamedev agent for your SaaS project also benched it for your game project. There was no per-project control.
+Agent Roster Initialized
 
-## The Solution: roster.yaml
+  Project: shop
+  Detected type: generic
+  Active agents: 6 of 68
 
-The `roster.yaml` file at `.paradigm/roster.yaml` lists exactly which agents are active on this project:
+  architect, builder, designer, reviewer, security, tester
+
+✓ Roster written to .paradigm/roster.yaml
+  Modify with paradigm agent roster add/remove <agent-id>
+```
+
+The file it writes:
 
 ```yaml
-# .paradigm/roster.yaml
-version: "1.0"
-project: dealoracle
-type: saas-web-app
-
+version: '1.0'
+project: shop
+type: generic
 active:
   - architect
   - builder
+  - designer
   - reviewer
-  - tester
   - security
-  - documentor
-  - designer          # Mika
-  - copywriter         # Wren
-  - performance        # Bolt
-  - devops             # Atlas
-  - dba                # Vault
-  - e2e                # Ghost
-  - dx                 # Helix
-  - seo                # Beacon
-  - pm                 # Yuki
-  - product            # North
-  - advocate           # Jinx
-  - debugger           # Trace
-  - release            # Ship
+  - tester
 ```
 
-Agents not listed are not active on this project. They still exist globally at `~/.paradigm/agents/` but the orchestrator will not consider them when planning work for this project.
+An existing `roster.yaml` is never changed by `init`.
 
-## Backward Compatibility
+## What the six are for
 
-The key design decision: **no roster.yaml = all agents available**. Existing projects that never created a roster continue working exactly as before. The `isAgentActive()` function implements this:
+| Id | Writes | Judges |
+|---|---|---|
+| `builder` | source and `.purpose` | program, record, file |
+| `tester` | tests only | program, record, file, message, access |
+| `reviewer` | nothing | document |
+| `security` | nothing | access |
+| `designer` | UI source | rendered |
+| `architect` | nothing | document |
 
-```typescript
-function isAgentActive(agentId: string, rootDir: string): boolean {
-  const roster = loadProjectRoster(rootDir);
-  if (!roster) return true;  // No roster = all active
-  return roster.includes(agentId);
-}
-```
+"Judges" is the list of mediums a role can observe. A role is chosen for work by its medium, not by a score.
 
-This ensures zero breaking changes. You opt into roster filtering by creating the file. Until then, the system behaves as it always has.
+## Reading a definition
 
-## Project Type Detection
-
-When running `paradigm shift` (the project initialization command), the system auto-detects the project type from filesystem signals:
-
-```typescript
-function detectProjectType(cwd: string): ProjectType {
-  const signals = {
-    hasPackageJson: exists('package.json'),
-    hasSupabase: exists('supabase/'),
-    hasNextConfig: exists('next.config.*'),
-    hasSwiftPackage: exists('Package.swift'),
-    hasGodotProject: exists('project.godot'),
-    hasCargoToml: exists('Cargo.toml'),
-    hasPubspecYaml: exists('pubspec.yaml'),
-    hasPrisma: exists('prisma/'),
-    hasDockerfile: exists('Dockerfile'),
-  };
-
-  if (signals.hasGodotProject) return 'game';
-  if (signals.hasSwiftPackage) return 'ios-app';
-  if (signals.hasPubspecYaml) return 'flutter-app';
-  if (signals.hasSupabase && signals.hasNextConfig) return 'saas-web-app';
-  if (signals.hasNextConfig) return 'web-app';
-  if (signals.hasCargoToml) return 'rust-project';
-  if (signals.hasPrisma || signals.hasDockerfile) return 'backend-api';
-  return 'generic';
-}
-```
-
-Detected types include `saas-web-app`, `web-app`, `backend-api`, `ios-app`, `flutter-app`, `game`, `rust-project`, and `generic`. Each type maps to a suggested roster.
-
-## Suggested Rosters by Type
-
-Each project type has a pre-defined suggested roster. These are starting points, not mandatory configurations:
-
-| Project Type | Typical Size | Notable Inclusions | Notable Exclusions |
-|---|---|---|---|
-| saas-web-app | ~24 agents | Full stack: designer, dba, seo, sales, legal | gamedev, 3d, audio, streaming |
-| web-app | ~15 agents | Frontend-focused: designer, seo, a11y | dba, sales, legal |
-| backend-api | ~13 agents | Backend-focused: dba, dx, performance | designer, copywriter, seo |
-| ios-app | ~12 agents | Mobile: mobile (Swift), a11y, performance | dba, seo, devops |
-| game | ~11 agents | Game-specific: gamedev, 3d, audio | seo, legal, sales, dba |
-| flutter-app | ~11 agents | Cross-platform: mobile, a11y | dba, seo, devops |
-| generic | ~8 agents | Core only: architect through documentor + debugger + qa | All specialists |
-
-The `generic` roster is intentionally minimal: architect, builder, reviewer, tester, security, documentor, debugger, and qa. These 8 agents provide the baseline quality coverage (design, build, review, test, secure, document, debug, validate) that every project needs.
-
-## CLI Commands for Roster Management
-
-Roster management is done through the CLI:
-
-```bash
-# Interactive roster setup (suggests based on project type)
-paradigm agents roster
-
-# Activate specific agents
-paradigm agents activate designer copywriter security devops dba
-
-# Deactivate agents
-paradigm agents deactivate gamedev 3d audio streaming
-
-# List active agents for this project
-paradigm agents list              # Shows only active roster
-paradigm agents list --all        # Shows all global + active status
-
-# Activate a pod (all agents in the pod)
-paradigm agents activate --pod ship-pod
-```
-
-Activate and deactivate modify the `roster.yaml` file — they never modify global `.agent` files. This is the key architectural decision: the roster is a project-level filter over global agents. Agents are not "installed" or "removed" per project; they are "active" or "inactive" based on whether they appear in the roster.
-
-## Orchestrator Integration
-
-The orchestrator's planning phase reads the roster before selecting agents:
-
-```typescript
-function getActiveAgents(rootDir: string): string[] {
-  const rosterPath = path.join(rootDir, '.paradigm', 'roster.yaml');
-  if (fs.existsSync(rosterPath)) {
-    const roster = yaml.load(fs.readFileSync(rosterPath, 'utf8'));
-    return roster.active || [];
-  }
-  // Fallback: all global agents (backward compat)
-  return getAllGlobalAgents().map(a => a.id);
-}
-```
-
-The returned list gates which agents are considered during orchestration planning. If the security agent is not in the roster, it will not be included in orchestration plans, will not receive event notifications, and will not self-nominate contributions. It is effectively invisible on this project.
-
-## paradigm shift Integration
-
-During `paradigm shift` (first-time project setup), the roster step runs after team initialization:
+`paradigm agent show <id>` prints what a 9.0 definition holds: its purpose, what it judges, how it observes, what it writes, its tier and model, whether it is on the roster or the bench, and where its file lives.
 
 ```
-Step 2b/6: Agent roster setup...
+$ paradigm agent show tester
 
-  Detected project type: SaaS web app (React + Supabase + Vercel)
-
-  Suggested roster (20 agents):
-    Core:       architect, builder, reviewer, tester, security, documentor
-    Design:     designer (Mika), copywriter (Wren), a11y (Aria)
-    Data:       dba (Vault), performance (Bolt), analyst (Sage)
-    Infra:      devops (Atlas), seo (Beacon), release (Ship)
-    Product:    pm (Yuki), product (North)
-    Quality:    e2e (Ghost), qa (Shield), advocate (Jinx)
-
-  Accept suggested roster? [Y/n]
-
-  Roster saved to .paradigm/roster.yaml (20 agents active)
+  Role: Unit and integration test engineer
+  Purpose: You find out whether the work does its job, by running it and observing the outcome where it exists.
+  Judges: program, record, file, message, access
+  Observes by: running commands; reading stored records; opening produced files
+  Writes: tests-only
+  Tier: haiku floor, runs on haiku
+  Receipt checked by: reviewer
+  Paradigm tools: status, search, related, ripple, navigate, gates_for_route, retrieve
+  Standing: roster
+  File: ~/.paradigm/agents/tester.agent (global)
 ```
 
-The human can accept the suggestion, modify it, or skip (which creates no roster file, keeping all agents active). On existing projects, running `paradigm shift` again offers to create a roster based on the detected type.
+`paradigm agent list` shows the same in two lines for each agent. A bench agent has no definition, and the list says so:
 
-## Why Rosters Are Not Agent Behavior
+```
+  advocate (Jinx) — Devil's advocate and assumption breaker
+    No 9.0 definition | Tier: opus floor, inherits the session's model
+    On the bench | ~/.paradigm/agents/advocate.agent
 
-Rosters are a filtering mechanism, not a behavior modifier. An agent's `.agent` file defines who it is (personality, expertise, behaviors, attention). The roster defines whether it is active on this project. If the designer is not in the roster, it does not mean the designer "knows" it is inactive — it simply is not invoked.
+  architect (Arky) — System architect
+    You design. You analyse the request, choose an approach and write a specification a builder can follow.
+    Judges: document | Writes: none | Tier: sonnet floor, inherits the session's model
+    On the roster | ~/.paradigm/agents/architect.agent
+```
 
-This separation is important: when you activate the designer on a project, it arrives with its full personality, expertise, notebooks, and transferable patterns intact. Nothing about the agent changed. The roster just opened the door.
+A profile that still carries 8.x fields (personality, expertise, transferable patterns) is labelled "8.x profile, not yet migrated". The next step is `paradigm migrate`.
+
+## Bench and activate
+
+The roster is per project. Benching an agent removes it from this project's `roster.yaml`. Nothing is deleted.
+
+```
+$ paradigm agent bench designer
+
+  Agent "designer" removed from this project's roster.
+  Orchestration does not dispatch it in this project. Its profile stays where it is.
+
+$ paradigm agent activate designer
+
+  ▶ Agent "designer" added to this project's roster.
+  Orchestration can dispatch it in this project. The roster is per project.
+```
+
+After `bench`, `paradigm agent show designer` prints `Standing: bench`. The `.agent` file, the agent's notebook and its project state are all still on disk.
+
+`paradigm agent roster add <ids...>` and `paradigm agent roster remove <ids...>` do the same for several agents at once.
+
+## What a bench agent does not get
+
+- Orchestration does not dispatch it.
+- It is handed no notes. Only the six roster roles get notes by trigger.
+- It has no generated plugin agent. The six plugin agents are generated from the six templates.
+
+## Moving from 8.x
+
+On a machine that used 8.x, `paradigm migrate --home` is a dry run that lists every file and field it would change. With `--apply` it gives the six defaults the 9.0 fields, removes personality, expertise, transferable, contexts and behaviors from every agent Paradigm shipped, and marks the shipped agents outside the six as benched. It deletes none. An agent you made yourself is left alone. Each file is backed up first.
+
+A project's own `roster.yaml` is not touched by the migration.
+
+## What to remember
+
+- The default roster is six agents, the same for every project type.
+- Everything else Paradigm ships is on the bench: installed, not dispatched, handed no notes.
+- `bench` and `activate` change one project's `roster.yaml` and delete nothing.
+- `paradigm agent show` prints the 9.0 definition, the standing and the file.

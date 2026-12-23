@@ -8,6 +8,23 @@ components:
     description: "paradigm notebook list, show, export — manages agent notebook entries"
     type: command-group
     tags: [feature, notebooks, agent-identity, cli]
+  notebook-trigger-commands:
+    description: "`paradigm notebook add <agent> --context <line> --snippet <text> [--trigger <kind:value>]...` writes a note through the one validating writer (#note-triggers) and prints what each trigger item matched, or why it is refused. `paradigm notebook triggers --propose` is a dry run: the triggers that could be derived for the roster agents' untriggered notes, as ids and triggers only."
+    type: command
+    path: triggers.ts
+    components:
+      - '#note-triggers'
+    tags: [notebooks, cli, triggers]
+    traps:
+      - "`add` away from a terminal with a trigger or --global does NOT write what was asked: heldAdd stores the note untriggered in the project and queues one upkeep proposal (the MCP tool's rule). A test that expects a triggered or home note from notebookAddCommand must pass `isTerminal: () => true`."
+      - "stampMine is the one place a note is marked as a person's own (founder provenance, human-taught tag); `--mine` and `paradigm teach --home user` both call it, each after its own terminal check."
+      - "add calls writeNote and nothing else: it must not write an entry file itself. A refusal sets the exit code and writes nothing."
+      - "triggers --propose writes nothing and prints no note text. Applying its result is a `paradigm migrate` step, which marks each trigger trigger_derived."
+      - "noteEnv reads the file list and the symbol index fresh on each call; `paradigm upkeep` uses the same function, so a trigger typed there is checked against the tree as it is."
+      - "`notebook add --mine` is the only writer of the founder tier: terminal only (stdin and stdout TTYs), user home only, provenance `source: founder` (MINE_PROVENANCE, exactly what provenanceTier reads). Never add an MCP path or a flag that skips the terminal check: an agent would give its own note a standing that never goes quiet."
+      - "`notebook trigger <agent> <id>` goes through reviseNote, the same validation as a new note. It must refuse a trigger that matches nothing and leave the file as it was. `paradigm upkeep` adds no trigger to an untriggered note: do not write a text that says it does."
+    checks:
+      - "cd packages/paradigm && npx vitest run src/commands/notebook/triggers.test.ts"
 
 signals:
   notebook-created:

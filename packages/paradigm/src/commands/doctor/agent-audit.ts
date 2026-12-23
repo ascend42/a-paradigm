@@ -27,9 +27,14 @@ export const KNOWN_AGENT_KEYS: readonly string[] = [
   // Framework-written metadata not modeled on AgentProfile (registry install
   // provenance + the `protected` flag on core templates).
   'scope', 'registry', 'distribution', 'installedAt', 'protected',
+  // The 9.0 definition (#agent-definition; DEFINITION_AGENT_KEYS in paradigm-mcp).
+  'purpose', 'judges', 'observe', 'writes', 'rules', 'tools', 'paradigm_tools',
+  'change_arrives', 'tier', 'max_turns', 'model',
+  // Written by an early 9.0 migration and read by nothing: known, so a migrated file is not flagged for it.
+  'receipt_checked_by',
 ];
 
-/** Keys that are declared but not yet read by any runtime consumer. */
+/** An 8.x key 9.0 reads nowhere; `paradigm migrate` removes it from the agents Paradigm ships. */
 const UNREAD_KEYS = ['behaviors'] as const;
 
 export interface AgentAuditResult {
@@ -37,8 +42,6 @@ export interface AgentAuditResult {
   unreadKeys: Array<{ file: string; keys: ['behaviors'] }>;
   /** Active roster ids with no .agent in project/global and not in agents.yaml */
   rosterGaps: string[];
-  /** Active roster ids whose resolved profile has `benched: true` */
-  benchedOnRoster: string[];
   /**
    * `behaviors.<block>` entries still present in a profile whose content has
    * been migrated to a skill (a skill's provenance.migratedFrom is
@@ -150,7 +153,6 @@ export function auditAgents(rootDir: string, opts: { globalDir?: string; globalS
   }
 
   const rosterGaps: string[] = [];
-  const benchedOnRoster: string[] = [];
   for (const id of roster ?? []) {
     // A file only counts if it parses AND declares the matching id — the
     // loader keys profiles by `id`, so a file with a missing/mismatched id
@@ -163,12 +165,8 @@ export function auditAgents(rootDir: string, opts: { globalDir?: string; globalS
       if (!manifestAgents.includes(id)) rosterGaps.push(id);
       continue;
     }
-    // Project overrides global (mirrors the loader's merge priority)
-    const benched = projectData && 'benched' in projectData
-      ? projectData.benched
-      : globalData?.benched;
-    if (benched === true) benchedOnRoster.push(id);
+    // `benched: true` on a rostered agent's profile is not a gap: the roster entry wins (resolveDispatchableAgents).
   }
 
-  return { unknownKeys, unreadKeys, rosterGaps, benchedOnRoster, migratedBehaviors };
+  return { unknownKeys, unreadKeys, rosterGaps, migratedBehaviors };
 }

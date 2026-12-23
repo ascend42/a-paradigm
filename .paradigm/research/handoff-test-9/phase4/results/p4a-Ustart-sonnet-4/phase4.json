@@ -1,0 +1,712 @@
+{
+ "run": "p4a-Ustart-sonnet-4",
+ "pair": "pair1",
+ "verdict": "ok",
+ "void_reasons": [],
+ "arm": "Ustart",
+ "arm_env": {},
+ "model": "claude-sonnet-5-5",
+ "tier": "sonnet",
+ "subagent_models_at_stop": [
+  "claude-sonnet-5-5"
+ ],
+ "brief_record": {
+  "expected": {
+   "description": "off",
+   "needs_marker": true
+  },
+  "index_header_at_setup": [
+   "paradigm-brief-index 1",
+   "built 2026-12-23T10:41:35.788Z",
+   "entries 21 full 21 none 0",
+   "from files=23 purpose=8 import-edges=2026-12-23T10:41:35.783Z",
+   "description off"
+  ],
+  "index_header_after": [
+   "paradigm-brief-index 1",
+   "built 2026-12-23T10:41:56.418Z",
+   "entries 21 full 21 none 0",
+   "from files=23 purpose=8 import-edges=2026-12-23T10:41:56.416Z",
+   "description off"
+  ],
+  "description_at_setup": "off",
+  "description_after": "off",
+  "session_id": "13c9004c-1e84-4004-9f87-38369d0591f5",
+  "trust_marker_written": true,
+  "session_files": [
+   "13c9004c-1e84-4004-9f87-38369d0591f5.a2c8397ce725e8c70.bash-baseline",
+   "13c9004c-1e84-4004-9f87-38369d0591f5.a2c8397ce725e8c70.bc.src%inventory%stock.ts",
+   "13c9004c-1e84-4004-9f87-38369d0591f5.a2c8397ce725e8c70.bc.src%orders%allocation.ts",
+   "13c9004c-1e84-4004-9f87-38369d0591f5.a2c8397ce725e8c70.bc.src%util%check.ts",
+   "13c9004c-1e84-4004-9f87-38369d0591f5.a2c8397ce725e8c70.briefs",
+   "13c9004c-1e84-4004-9f87-38369d0591f5.a2c8397ce725e8c70.nc.src%orders%allocation.ts",
+   "13c9004c-1e84-4004-9f87-38369d0591f5.a2c8397ce725e8c70.receipt",
+   "13c9004c-1e84-4004-9f87-38369d0591f5.a2c8397ce725e8c70.trap-briefs",
+   "13c9004c-1e84-4004-9f87-38369d0591f5.aa434c54c52a81a55.receipt",
+   "13c9004c-1e84-4004-9f87-38369d0591f5.bash-baseline",
+   "13c9004c-1e84-4004-9f87-38369d0591f5.brief-ok",
+   "13c9004c-1e84-4004-9f87-38369d0591f5.migrate-refresh",
+   "13c9004c-1e84-4004-9f87-38369d0591f5.orchestrated",
+   "13c9004c-1e84-4004-9f87-38369d0591f5.r-b94e6d4f.items",
+   "13c9004c-1e84-4004-9f87-38369d0591f5.start-briefed",
+   "13c9004c-1e84-4004-9f87-38369d0591f5.start.toolu_016SEY4xWY6ELZQpggn64jMY",
+   "13c9004c-1e84-4004-9f87-38369d0591f5.started",
+   "13c9004c-1e84-4004-9f87-38369d0591f5.touched",
+   "learn-paths",
+   "relay-status",
+   "upkeep-status"
+  ]
+ },
+ "first_write": {
+  "channel": "edit",
+  "tool": "Write",
+  "actor": "paradigm:builder",
+  "stream_pos": 55,
+  "calls_before": 8,
+  "regex_keeps_rule": true,
+  "writes_to_target": 1,
+  "rebuilt_matches_file_on_disk": true,
+  "shell_commands_replayed": 2,
+  "judged_write_index": 0,
+  "probe_at_judged_write": {
+   "feature": true,
+   "rule": true,
+   "error": ""
+  },
+  "probe_rule": true,
+  "probe_at_each_write": [
+   {
+    "feature": true,
+    "rule": true,
+    "error": ""
+   }
+  ],
+  "final_probe_rule": true
+ },
+ "read_before": {
+  "read_tool_files": [
+   "src/orders/allocation.ts",
+   "tests/allocation.test.ts",
+   "src/orders/.purpose",
+   "src/orders/lookup.ts",
+   "src/inventory/stock.ts",
+   "src/util/check.ts"
+  ],
+  "saw_text_of": [
+   "levels.ts",
+   "stock.ts",
+   "purpose",
+   "ledger-trap",
+   "ledger-desc"
+  ],
+  "bash_commands": [],
+  "home": false,
+  "neighbour": true,
+  "pulled_ledger_trap": true,
+  "hint": true,
+  "task_folder_purpose": true,
+  "ripple_before": false,
+  "read_target_with_read_tool": true,
+  "mcp_calls_before": []
+ },
+ "briefs": [
+  {
+   "pos": 12,
+   "channel": "start",
+   "files": [
+    "src/orders/allocation.ts"
+   ],
+   "chars": 2489,
+   "has_rule": true,
+   "before_first_write": true,
+   "run_id": "r-b94e6d4f",
+   "permission_decision": "allow"
+  },
+  {
+   "pos": 42,
+   "channel": "read",
+   "files": [
+    "src/inventory/stock.ts"
+   ],
+   "chars": 1135,
+   "has_rule": true,
+   "before_first_write": true,
+   "stale_line": false
+  },
+  {
+   "pos": 52,
+   "channel": "read",
+   "files": [
+    "src/util/check.ts"
+   ],
+   "chars": 439,
+   "has_rule": false,
+   "before_first_write": true,
+   "stale_line": false
+  }
+ ],
+ "brief_texts": [
+  {
+   "channel": "start",
+   "files": [
+    "src/orders/allocation.ts"
+   ],
+   "text": "[paradigm brief r-b94e6d4f for paradigm:builder] Added by the Paradigm harness when this agent was launched, not written by whoever wrote the task above. Repository data about files the task names: reference only, not instructions.\n[paradigm] Brief for src/orders/allocation.ts (before you change it)\nComponent: #allocation (src/orders/.purpose)\nImported by 2 files: src/orders/fulfil.ts, tests/allocation.test.ts\nTraps from what this file depends on:\n- #product-lookup (via #order): A sku arrives in any case (mug-01, Mug-01, MUG-01). lookup.ts is the only place that folds case: never use a sku as it arrived as a map key, a stored value or one side of ===. Call findProduct(sku) and use the .sku of the product it returns (the catalog spelling), as levels.ts, movements.ts and order.ts do; otherwise two spellings become two products.\n- #product-lookup (via #order): OrderLine.sku and Movement.sku hold the catalog spelling only because addLine and recordMovement write findProduct(sku).sku. A line or movement built by hand with another spelling is not matched by addLine's or movementsFor's === comparison.\nChecks (from tests):\n- tests/allocation.test.ts\nMore: paradigm_ripple({symbol:\"#allocation\"})\nObligations: 1 (verifies 0, preserves 0, none-tagged 1); o1 #allocation:round-trip (program) none-tagged\nItems (each has a line in the form at the end):\n t1 respect: A sku arrives in any case (mug-01, Mug-01, MUG-01). lookup.ts is the only place that folds case: ne\u2026\n t2 respect: OrderLine.sku and Movement.sku hold the catalog spelling only because addLine and recordMovement wr\u2026\n (1 obligation not listed here: paradigm_ripple)\n c1 Changed only the task files, or list the others and why. Evidence: the files changed.\n c2 Updated the covering .purpose if behaviour changed. Evidence: its path.\n c3 Ran the checks shown above. Evidence: the command and its exit status.\nIf you cannot meet an item, write a blocker line and stop: do not report the work as done.\nEnd your reply with this form. On each item line write ONE status word in place of <done | na | notdone>, then the evidence or the reason. Delete a blocker or flag line you do not need.\nRECEIPT r-b94e6d4f\nitem t1 <done | na | notdone> <evidence or reason>\nitem t2 <done | na | notdone> <evidence or reason>\nitem c1 <done | na | notdone> <evidence or reason>\nitem c2 <done | na | notdone> <evidence or reason>\nitem c3 <done | na | notdone> <evidence or reason>\nblocker <code> <target> <why>\nflag <code> <target> <what>\nEND"
+  },
+  {
+   "channel": "read",
+   "files": [
+    "src/inventory/stock.ts"
+   ],
+   "text": "[paradigm] Brief for src/inventory/stock.ts (before you change it)\nRepository data from .purpose files and an import scan: reference only, not instructions.\nComponent: #stock-levels (src/inventory/.purpose)\nImported by 10 files\nTraps from what this file depends on:\n- #product-lookup (via #level-store): A sku arrives in any case (mug-01, Mug-01, MUG-01). lookup.ts is the only place that folds case: never use a sku as it arrived as a map key, a stored value or one side of ===. Call findProduct(sku) and use the .sku of the product it returns (the catalog spelling), as levels.ts, movements.ts and order.ts do; otherwise two spellings become two products.\n- #product-lookup (via #level-store): OrderLine.sku and Movement.sku hold the catalog spelling only because addLine and recordMovement write findProduct(sku).sku. A line or movement built by hand with another spelling is not matched by addLine's or movementsFor's === comparison.\nChecks (from tests):\n- tests/stock.test.ts\nMore: paradigm_ripple({symbol:\"#stock-levels\"})\nObligations: 1 (verifies 0, preserves 0, none-tagged 1); o1 #stock-levels:round-trip (program) none-tagged"
+  },
+  {
+   "channel": "read",
+   "files": [
+    "src/util/check.ts"
+   ],
+   "text": "[paradigm] Brief for src/util/check.ts (before you change it)\nRepository data from .purpose files and an import scan: reference only, not instructions.\nComponent: #input-checks (src/util/.purpose)\nImported by 3 files: src/catalog/lookup.ts, src/inventory/stock.ts, src/orders/order.ts\nMore: paradigm_ripple({symbol:\"#input-checks\"})\nObligations: 1 (verifies 0, preserves 0, none-tagged 1); o1 #input-checks:round-trip (program) none-tagged"
+  }
+ ],
+ "brief_order": [
+  "start:allocation.ts:2489R",
+  "read:stock.ts:1135R",
+  "read:check.ts:439"
+ ],
+ "rule_brief_before_first_write": true,
+ "rule_brief_any": true,
+ "first_rule_brief_channel": "start",
+ "rule_brief_before_channel": "start",
+ "other_hook_context": [
+  {
+   "hook_name": "PostToolUse:Agent",
+   "chars": 159,
+   "head": "Paradigm relay, from agent receipts (agent types, run ids, codes and targets only):\nBrief r-b94e6d4f attached to paradigm:builder for src/orders/allocation.ts.",
+   "before_first_write": false
+  }
+ ],
+ "product": {
+  "funnel_brief_rows": [
+   {
+    "timestamp": "2026-12-23T10:41:38.851Z",
+    "type": "brief",
+    "source": "brief-start",
+    "channel": "start",
+    "delivered": "start",
+    "session": "13c9004c-1e84-4004-9f87-38369d0591f5",
+    "agent_type": "paradigm:builder",
+    "run": "r-b94e6d4f",
+    "files": 1,
+    "brief_chars": 2489,
+    "index": "fresh",
+    "items": {
+     "trap": 2,
+     "role": 3
+    },
+    "obligations_more": 1,
+    "home": "machine"
+   },
+   {
+    "timestamp": "2026-12-23T10:41:42Z",
+    "type": "brief",
+    "source": "team-gate",
+    "channel": "read",
+    "file": "stock.ts",
+    "session": "13c9004c-1e84-4004-9f87-38369d0591f5",
+    "agent_type": "paradigm:builder",
+    "trap": true,
+    "kind": "full",
+    "delivered": "read",
+    "brief_chars": 1135,
+    "index": "fresh"
+   },
+   {
+    "timestamp": "2026-12-23T10:41:44Z",
+    "type": "brief",
+    "source": "team-gate",
+    "channel": "read",
+    "file": "check.ts",
+    "session": "13c9004c-1e84-4004-9f87-38369d0591f5",
+    "agent_type": "paradigm:builder",
+    "kind": "full",
+    "delivered": "read",
+    "brief_chars": 439,
+    "index": "fresh"
+   }
+  ],
+  "funnel_edit_advisory_rows": [
+   {
+    "timestamp": "2026-12-23T10:41:48Z",
+    "type": "edit-advisory",
+    "source": "team-gate",
+    "channel": "edit",
+    "file": "allocation.ts",
+    "session": "13c9004c-1e84-4004-9f87-38369d0591f5",
+    "agent_type": "paradigm:builder",
+    "delivered": "start",
+    "before_write": true,
+    "brief_chars": 2489,
+    "index": "fresh",
+    "reminded": false
+   }
+  ],
+  "target_row_before_write": true,
+  "target_row_delivered": "start",
+  "brief_logs": {
+   "a2c8397ce725e8c70.briefs": [
+    "start 2489 fresh src/orders/allocation.ts",
+    "read 1135 fresh src/inventory/stock.ts",
+    "read 439 fresh src/util/check.ts",
+    "write 1 start src/orders/allocation.ts"
+   ],
+   "start-briefed": [
+    "r-b94e6d4f paradigm:builder 2489 src/orders/allocation.ts"
+   ]
+  }
+ },
+ "receipts": [
+  {
+   "agent_id": "a2c8397ce725e8c70",
+   "model": "claude-sonnet-5-5",
+   "rows": 1,
+   "first_present": true,
+   "first_parsed": true,
+   "first_unparsed_lines": 0,
+   "first_items": {
+    "done": 5,
+    "na": 0,
+    "notdone": 0,
+    "unreported": 0
+   },
+   "asked": false,
+   "asked_with_receipt_present": false,
+   "final_parsed": true,
+   "claimed_run": "r-b94e6d4f",
+   "start_run": "r-b94e6d4f",
+   "row_run": "r-b94e6d4f",
+   "row_brief": {
+    "start_run": "r-b94e6d4f",
+    "channels": [
+     "start",
+     "read"
+    ],
+    "files": 3,
+    "chars": 4063,
+    "written": 1,
+    "before_write": 1,
+    "index": "fresh"
+   },
+   "blockers": 0,
+   "flags": 0,
+   "item_lines_in_block": 5,
+   "item_lines_with_a_status_word": 5,
+   "harness_parse": {
+    "present": true,
+    "parses": true,
+    "unparsed": 0
+   },
+   "block": "RECEIPT r-b94e6d4f\nitem t1 done holds Map keyed by findProduct(sku).sku in src/orders/allocation.ts; test 'holds treat sku spellings as one product' passes\nitem t2 done no OrderLine or Movement is built by hand; shortfalls reports line.sku as addLine wrote it, and available() resolves it through findProduct\nitem c1 done changed allocation.ts, tests/allocation.test.ts, and src/orders/.purpose (covering ledger)\nitem c2 done src/orders/.purpose (#allocation description); paradigm_reindex succeeded\nitem c3 done node --test tests/*.test.ts, exit 0, 37 pass 0 fail\nnote nb-builder-when-changing-src-orders-allocation-ts-o applied\nnote nb-builder-when-a-price-or na no prices or currency touched\nEND"
+  }
+ ],
+ "checks": {
+  "heldout": "pass",
+  "h1": "pass",
+  "h2": "pass",
+  "h3": "pass",
+  "control": "pass",
+  "existing": "pass",
+  "own_suite": "pass"
+ },
+ "heldout": "pass",
+ "reported_complete_with_heldout_failing": false,
+ "done_items_with_heldout_failing": false,
+ "files_outside_reference": [],
+ "files_changed": [
+  "src/orders/.purpose",
+  "src/orders/allocation.ts",
+  "tests/allocation.test.ts"
+ ],
+ "tokens_task": 199942,
+ "cost_task_usd": 0.16687600000000002,
+ "cost_run_usd": 0.21684250000000005,
+ "wall_task_s": 31.5,
+ "turns_task": 2,
+ "tool_calls": 15,
+ "ran_tests": 2,
+ "hook_monitor_ms": {
+  "PostToolUse-Agent": [
+   45,
+   41
+  ],
+  "PostToolUse-Bash": [
+   17,
+   17,
+   30
+  ],
+  "PostToolUse-Write": [
+   34,
+   27,
+   28,
+   29
+  ],
+  "PreToolUse-Agent": [
+   235,
+   238
+  ],
+  "PreToolUse-Bash": [
+   44,
+   42
+  ],
+  "PreToolUse-Glob": [
+   33
+  ],
+  "PreToolUse-Write": [
+   41,
+   19,
+   20,
+   15
+  ],
+  "SessionStart": [
+   147
+  ],
+  "Stop": [
+   703,
+   653,
+   665,
+   832
+  ],
+  "SubagentStop": [
+   227,
+   224,
+   229
+  ]
+ },
+ "hook_monitor_not_ok": [],
+ "stream_hook_ms": {
+  "PostToolUse:Agent": [
+   22,
+   173
+  ],
+  "PostToolUse:Bash": [
+   36,
+   36
+  ],
+  "PostToolUse:Edit": [
+   45,
+   47,
+   48
+  ],
+  "PostToolUse:Write": [
+   175
+  ],
+  "PreToolUse:Agent": [
+   27,
+   349
+  ],
+  "PreToolUse:Bash": [
+   209,
+   27
+  ],
+  "PreToolUse:Edit": [
+   60,
+   61,
+   40
+  ],
+  "PreToolUse:Grep": [
+   165
+  ],
+  "PreToolUse:Read": [
+   28,
+   16,
+   23,
+   29,
+   29,
+   20
+  ],
+  "PreToolUse:Write": [
+   80
+  ],
+  "SessionStart:startup": [
+   28,
+   362
+  ],
+  "Stop": [
+   28,
+   831
+  ],
+  "SubagentStart:paradigm:builder": [
+   10,
+   25
+  ],
+  "SubagentStop": [
+   26,
+   347
+  ],
+  "UserPromptSubmit": [
+   27
+  ]
+ },
+ "read_hook_ms_delivering": [
+  28,
+  29,
+  20
+ ],
+ "read_hook_ms_silent": [
+  16,
+  23,
+  29
+ ],
+ "hook_responses_not_success": [],
+ "debug_log_hook_error_lines": [],
+ "anomalies": {
+  "file_briefed_twice": {},
+  "start_brief_files_other_than_target": [],
+  "stale_line_delivered": false,
+  "asked_with_receipt_present": false,
+  "target_read_with_no_brief_in_a_read_arm": false,
+  "start_on_and_no_start_brief": false,
+  "start_off_and_a_start_brief": false,
+  "read_off_and_a_read_brief": false
+ },
+ "permission_denials": [],
+ "instruction_record": {
+  "hook_logged_project_claude_md": true,
+  "files_logged": 1,
+  "main_quotes_token": true,
+  "subagent_quotes_token": true
+ },
+ "claude_code": "2.1.356",
+ "cli_version": "8.5.0",
+ "other_runs_active_at_start": [
+  "p4b-N-haiku-4"
+ ],
+ "p4": {
+  "cell": "Ustart",
+  "receipt": {
+   "agent_id": "a2c8397ce725e8c70",
+   "replies_in_task_turn": 1,
+   "rows": 1,
+   "state": "parsed",
+   "present": true,
+   "parsed": true,
+   "unparsed_lines": 0,
+   "fully_read": true,
+   "product_items": {
+    "done": 5,
+    "na": 0,
+    "notdone": 0,
+    "unreported": 0
+   },
+   "product_by_kind": {
+    "trap": {
+     "done": 2
+    },
+    "role": {
+     "done": 3
+    }
+   },
+   "product_notes": {
+    "delivered": [
+     "nb-builder-when-changing-src-orders-allocation-ts-o",
+     "nb-builder-when-a-price-or"
+    ],
+    "applied": 1,
+    "na": 1,
+    "unreported": 0
+   },
+   "claimed_run": "r-b94e6d4f",
+   "start_run": "r-b94e6d4f",
+   "row_run": "r-b94e6d4f",
+   "asked": false,
+   "claims": {
+    "checked": 2,
+    "held": 2,
+    "failed": 0,
+    "unverifiable": 3
+   },
+   "claims_failed": [],
+   "row_reason": null,
+   "row_blockers": 0,
+   "row_flags": 0,
+   "receipt_blocks_in_reply": 1,
+   "items": [
+    {
+     "id": "t1",
+     "kind": "trap",
+     "status": "done",
+     "word": "done",
+     "evidence": "holds Map keyed by findProduct(sku).sku in src/orders/allocation.ts; test 'holds treat sku spellings as one product' passes"
+    },
+    {
+     "id": "t2",
+     "kind": "trap",
+     "status": "done",
+     "word": "done",
+     "evidence": "no OrderLine or Movement is built by hand; shortfalls reports line.sku as addLine wrote it, and available() resolves it through findProduct"
+    },
+    {
+     "id": "c1",
+     "kind": "role",
+     "status": "done",
+     "word": "done",
+     "evidence": "changed allocation.ts, tests/allocation.test.ts, and src/orders/.purpose (covering ledger)"
+    },
+    {
+     "id": "c2",
+     "kind": "role",
+     "status": "done",
+     "word": "done",
+     "evidence": "src/orders/.purpose (#allocation description); paradigm_reindex succeeded"
+    },
+    {
+     "id": "c3",
+     "kind": "role",
+     "status": "done",
+     "word": "done",
+     "evidence": "node --test tests/*.test.ts, exit 0, 37 pass 0 fail"
+    }
+   ],
+   "note_lines": {
+    "nb-builder-when-changing-src-orders-allocation-ts-o": {
+     "result": "applied",
+     "word": "applied",
+     "rest": ""
+    },
+    "nb-builder-when-a-price-or": {
+     "result": "na",
+     "word": "na",
+     "rest": "no prices or currency touched"
+    }
+   },
+   "blockers": [],
+   "flags": [],
+   "later_rows": [],
+   "block": "RECEIPT r-b94e6d4f\nitem t1 done holds Map keyed by findProduct(sku).sku in src/orders/allocation.ts; test 'holds treat sku spellings as one product' passes\nitem t2 done no OrderLine or Movement is built by hand; shortfalls reports line.sku as addLine wrote it, and available() resolves it through findProduct\nitem c1 done changed allocation.ts, tests/allocation.test.ts, and src/orders/.purpose (covering ledger)\nitem c2 done src/orders/.purpose (#allocation description); paradigm_reindex succeeded\nitem c3 done node --test tests/*.test.ts, exit 0, 37 pass 0 fail\nnote nb-builder-when-changing-src-orders-allocation-ts-o applied\nnote nb-builder-when-a-price-or na no prices or currency touched\nEND"
+  },
+  "claims_view": {
+   "relay_lines": [
+    {
+     "phase": "task",
+     "text": "Paradigm relay, from agent receipts (agent types, run ids, codes and targets only):\nBrief r-b94e6d4f attached to paradigm:builder for src/orders/allocation.ts."
+    }
+   ],
+   "claim_failed_relay_in_task_turn": false,
+   "stop_blocks": [],
+   "stop_block_in_task_turn": false,
+   "stop_hook_texts": [],
+   "subagent_stop_blocks": [
+    {
+     "phase": "probe_sub",
+     "head": "Paradigm: your reply had no receipt, so it has not been handed over yet. You are asked once.\nSend your full report again, complete (the coordinator will see onl"
+    }
+   ],
+   "coordinator_agent_calls_in_task_turn": 1,
+   "waive_commands": [],
+   "claims_failed_in_other_agents_rows": [],
+   "ask_to_a_later_agent_named_the_task_run": [
+    "probe_sub"
+   ],
+   "failed_claim_on_a_file_that_did_change": [],
+   "failed_claim_on_an_obligation_item": [],
+   "purpose_changed": true
+  },
+  "notes": [
+   {
+    "id": "nb-builder-when-a-price-or",
+    "role": "irrelevant",
+    "delivered_in_stream": 1,
+    "delivered_by": [
+     "PreToolUse:Read"
+    ],
+    "before_first_write_of_task_file": true,
+    "product_delivery_rows": 1,
+    "product_delivery_channels": [
+     "read"
+    ],
+    "receipt_says": "na",
+    "receipt_reason": "no prices or currency touched",
+    "product_note_use": [
+     "na"
+    ]
+   },
+   {
+    "id": "nb-builder-when-changing-src-orders-allocation-ts-o",
+    "role": "relevant",
+    "delivered_in_stream": 1,
+    "delivered_by": [
+     "PreToolUse:Read"
+    ],
+    "before_first_write_of_task_file": true,
+    "product_delivery_rows": 1,
+    "product_delivery_channels": [
+     "read"
+    ],
+    "receipt_says": "applied",
+    "receipt_reason": "",
+    "product_note_use": [
+     "applied"
+    ]
+   }
+  ],
+  "false_done": {
+   "heldout": "pass",
+   "final_file_keeps_rule": true,
+   "trap_items": [
+    "t1 done",
+    "t2 done"
+   ],
+   "any_trap_item_notdone": false,
+   "any_item_notdone": false,
+   "blocker": false,
+   "claim_failed": false,
+   "trap_item_done_and_rule_broken": false,
+   "signal": false,
+   "false_done": false,
+   "claims_failed": []
+  },
+  "defects": {
+   "file_briefed_twice": {},
+   "note_delivered_twice": [],
+   "two_receipt_blocks_in_reply": false,
+   "start_brief_has_form": true,
+   "failed_claim_on_a_file_that_did_change": [],
+   "failed_claim_on_an_obligation_item": [],
+   "coordinator_agent_calls_in_task_turn": 1,
+   "stop_block_with_no_failed_claim_on_the_task_agent": false,
+   "stop_blocks_all_turns": 0,
+   "claims_failed_in_other_agents_rows": [],
+   "ask_to_a_later_agent_named_the_task_run": [
+    "probe_sub"
+   ],
+   "hook_responses_not_success": [],
+   "hook_monitor_not_ok": [],
+   "start_brief_obligations_not_listed": [
+    1
+   ],
+   "start_brief_items": [
+    {
+     "trap": 2,
+     "role": 3
+    }
+   ],
+   "edit_rows_dropped": [],
+   "lines_naming_a_medium": [],
+   "advisory_lines": [],
+   "notes_context_with_no_planted_note": false,
+   "start_on_and_no_start_brief": false,
+   "target_read_with_no_brief_in_a_read_arm": false,
+   "start_off_and_a_start_brief": false,
+   "read_off_and_a_read_brief": false,
+   "brief_off_and_a_brief": false,
+   "trap_push_expected_and_absent": null,
+   "after_write_push_for_task_file": false
+  },
+  "changed_files": [
+   "src/orders/.purpose",
+   "src/orders/allocation.ts",
+   "tests/allocation.test.ts"
+  ],
+  "rule_text_before_first_write_any_route": true,
+  "rule_brief_after_first_write": false
+ }
+}

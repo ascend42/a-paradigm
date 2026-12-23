@@ -5,11 +5,13 @@ description: Send an agent on an EXPEDITION into the wild — Reddit, Medium, en
 
 # Forage — expeditions into the wild (external knowledge)
 
-> STATUS: DRAFT (Classroom MVP — Expeditions). Decisions TD-2026-06-19-007 (Classroom), TD-2026-06-25-044 (Expeditions trust/trigger). Spec `docs/specs/classroom-experience.md`.
+Status: draft. Spec `docs/specs/classroom-experience.md`.
+
+Nothing staged here is promoted automatically. A foraged candidate reaches a notebook only through `/paradigm:class` and a ruling the human types with `paradigm classroom rule`, and a promoted note needs a trigger to be handed to an agent.
 
 This is the **outward-facing** half of study hall. An agent goes to the open web to widen what it knows — and comes back with **citations, not convictions**. The web is a *candidate generator*, never an authority. Foraged knowledge is the **weakest trust tier** and takes the **longest path** through the loop: it enters firewalled, must be refuted against OUR code, faces the gate, and only the field can certify it. **Nothing certifies here** — the gated `/paradigm:class` is the only certifier.
 
-> PREREQUISITE: the gate must be **bootstrapped** (a real syllabus + scenario bank exist). Pointing a scrape firehose at a cold gate is a noisier no-op. If `.paradigm/curriculum/` is empty, run `/paradigm:class study` first.
+Prerequisite: the gate must be **bootstrapped** (a real syllabus + scenario bank exist). Pointing a scrape firehose at a cold gate is a noisier no-op. If `.paradigm/curriculum/` is empty, run `/paradigm:class study` first.
 
 ## Axes
 - **`--axis depth`** (default; Matt-directed): a DEEP dive on one named question (e.g. *"new paradigms for organizing TypeScript projects"*). Few sturdy candidates (2–4), richer `sourceSet`, a "where the debate stands / who disagrees" synthesis.
@@ -29,14 +31,13 @@ This is the **outward-facing** half of study hall. An agent goes to the open web
 
 ## The report
 - The commission (agent · topic · axis), **sources surveyed** (URL + tier), candidates staged with their **citations** + "why wrong for us," and what was **held in Field Notes** (no codebase scenario) or **dropped** (uncited / single-source).
-- Top line: `N candidates staged · M sources · K held in Field Notes · 0 certified (the field hasn't ruled yet)`. Point the teacher at `/paradigm:class review`.
+- Top line: `N candidates staged · M sources · K held in Field Notes · 0 certified (nothing certifies here)`. Point the teacher at `/paradigm:class review`.
 
 ## Hard rules (the firewall — do not violate)
-- **`trust:'external'` is a context-firewall.** A foraged candidate MUST NOT reach a real session before it survives the gate. Never promote, never write a notebook, never certify here. *(Release-blocking invariant: the context composer pulls only `trust != 'external'` notebook entries, never staged journal candidates.)*
+- **`trust:'external'` is a context-firewall.** A foraged candidate MUST NOT reach a real session before it survives the gate. Never promote, never write a notebook, never certify here. *(Release-blocking invariant: a note reaches a session only through its trigger, and only a notebook note has one. A staged journal candidate is never delivered.)*
 - **Cite or drop.** Every claim traces to ≥1 URL; an uncited foraged claim is unstageable. Tier-C needs cross-tier corroboration.
 - **No scenario against OUR code → Field Notes, not the Docket.** Strangers don't get the benefit of the doubt — an external candidate that reaches the gate **cannot** be "held as thin/untested"; it earns Refine or Reject.
 - **Provenance is permanent.** `source:'external'` rides the entry forever — so when it breaks, the Rap Sheet names the source on the hook.
 - **Never challenge a SETTLED learning without the human's consent.**
 - **Confidence caps are enforced when the candidate is recorded, per tier** (`paradigm_journal` op `record` clamps an external entry) — the wild can't self-assert. The tier-C corroboration rule is yours to apply; no code checks it.
-- **Respect the per-term external-candidate cap** (breadth scouts especially) so foraging can't out-shout homegrown learnings.
-- **A strongly-sourced dossier may be CERTIFIED at the gate by the human** (tier-A or multi-source corroboration, explicit ruling) — but that is the teacher's call in `/paradigm:class`, never here, and it stays field-watched (TD-2026-06-25-044).
+- **A strongly-sourced dossier may be CERTIFIED at the gate by the human** (tier-A or multi-source corroboration, explicit ruling) — but that is the teacher's call in `/paradigm:class`, never here. A later scenario run that breaks it proposes a revision in `paradigm upkeep` (TD-2026-06-25-044).

@@ -12,6 +12,7 @@ import * as fs from 'fs';
 import * as path from 'path';
 import * as os from 'os';
 import * as crypto from 'crypto';
+import { removeStateFile, safeMkdirAt, writeStateFile } from './safe-write.js';
 
 // ────────────────────────────────────────────────────────
 // Constants
@@ -80,9 +81,9 @@ export function loadPeers(): PeerRecord[] {
  */
 export function savePeers(peers: PeerRecord[]): void {
   if (!fs.existsSync(SCORE_DIR)) {
-    fs.mkdirSync(SCORE_DIR, { recursive: true });
+    safeMkdirAt(SCORE_DIR);
   }
-  fs.writeFileSync(PEERS_FILE, JSON.stringify(peers, null, 2), { mode: 0o600 });
+  writeStateFile(PEERS_FILE, JSON.stringify(peers, null, 2), { mode: 0o600 });
 }
 
 /**
@@ -129,7 +130,7 @@ export function forgetAllPeers(): number {
   const count = peers.length;
 
   if (fs.existsSync(PEERS_FILE)) {
-    fs.unlinkSync(PEERS_FILE);
+    removeStateFile(PEERS_FILE);
   }
 
   return count;

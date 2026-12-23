@@ -6,6 +6,7 @@
  */
 
 import * as fs from 'fs';
+import { LEGACY_BRIEF_INDEX_DIR, briefIndexRefusal } from '../../../../paradigm-mcp/src/utils/brief-index.js';
 import * as path from 'path';
 import * as yaml from 'js-yaml';
 import chalk from 'chalk';
@@ -74,138 +75,6 @@ interface DoctorOptions {
    * off the developer's real ~/.claude.
    */
   homeDir?: string;
-}
-
-/**
- * Learning-liveness rollup (T-2026-06-13-004; D7 in 7.12.0): journals-written
- * over a REAL denominator of completions, read from the UNION of both probe
- * files — postflight-liveness.jsonl (one row per postflight pass) and
- * settlement-liveness.jsonl (one row per task-DAG settlement). Before 7.12.0
- * doctor read only the postflight file, which was absent in practice, so the
- * alarm was blind while 13 settlements recorded journalsWritten:0.
- *
- * Levels (NO DATA IS NEVER GREEN):
- *   red    — 0 journals over ≥ FLATLINE_MIN_COMPLETIONS completions (flatline)
- *   amber  — journals/completions < AMBER_RATIO over ≥ AMBER_MIN_COMPLETIONS
- *   nodata — no rows at all (alarm: the probe itself may be dead)
- *   thin   — some rows but < FLATLINE_MIN_COMPLETIONS (too few to judge)
- *   green  — otherwise
- * Plus probeSilent: ≥ 5 settlement rows but ZERO postflight rows (the
- * postflight probe never fires). Pure + exported for unit tests.
- *
- * NO DOUBLE COUNTING: a task-DAG settlement runs runPostflightLearning, so one
- * completion can write BOTH a settlement row and a postflight row. Rows that
- * share a task id across the two files collapse into one completion (journals =
- * the max of the pair). Rows that cannot be paired — today postflight rows carry
- * only a sessionId, never a task id — are counted as max(postflight,
- * settlement) completions over each file's own window, never the sum; the
- * journals numerator comes from that same dominant file (tie → postflight, the
- * journal writer itself) so the ratio's numerator and denominator always come
- * from one probe.
- */
-export interface LearningLivenessRecord {
-  journalsWritten?: number;
-  ts?: string;
-  /** Which probe file the row came from. Unset rows count as postflight. */
-  source?: 'postflight' | 'settlement';
-  /** Task/orchestration id when the row carries one (settlement: parentTaskId). */
-  taskId?: string;
-}
-
-export type LearningLivenessLevel = 'red' | 'amber' | 'nodata' | 'thin' | 'green';
-
-export interface LearningLivenessSummary {
-  /** Denominator: completions observed in the window. Always ≥ 0, never null. */
-  completions: number;
-  /** Numerator: journals written across the window. */
-  journalsWritten: number;
-  /** True when completions ≥ FLATLINE_MIN and journalsWritten === 0. */
-  flatline: boolean;
-  /** The window size applied. */
-  windowSize: number;
-  level: LearningLivenessLevel;
-  /** ≥ PROBE_SILENT_MIN settlement rows and no postflight rows (whole input, not windowed). */
-  probeSilent: boolean;
-  postflightRows: number;
-  settlementRows: number;
-}
-
-const FLATLINE_MIN_COMPLETIONS = 5;
-const AMBER_MIN_COMPLETIONS = 10;
-const AMBER_RATIO = 0.2;
-const PROBE_SILENT_MIN = 5;
-
-export function summarizeLearningLiveness(
-  records: LearningLivenessRecord[],
-  window = 20,
-): LearningLivenessSummary {
-  const jw = (r: LearningLivenessRecord) => (typeof r.journalsWritten === 'number' ? r.journalsWritten : 0);
-  const sum = (rs: LearningLivenessRecord[]) => rs.reduce((n, r) => n + jw(r), 0);
-  const pfWin = records.filter(r => r.source !== 'settlement').slice(-window);
-  const stWin = records.filter(r => r.source === 'settlement').slice(-window);
-
-  // Pair rows that share a task id across the two files (one completion).
-  const stByKey = new Map<string, LearningLivenessRecord>();
-  for (const r of stWin) if (r.taskId) stByKey.set(r.taskId, r);
-  const pairedKeys = new Set<string>();
-  let pairedJournals = 0;
-  for (const r of pfWin) {
-    const st = r.taskId ? stByKey.get(r.taskId) : undefined;
-    if (st && r.taskId && !pairedKeys.has(r.taskId)) {
-      pairedKeys.add(r.taskId);
-      pairedJournals += Math.max(jw(r), jw(st));
-    }
-  }
-  const isPaired = (r: LearningLivenessRecord) => !!r.taskId && pairedKeys.has(r.taskId);
-  const pfRest = pfWin.filter(r => !isPaired(r));
-  const stRest = stWin.filter(r => !isPaired(r));
-  // Unpairable rows: max, not sum; numerator from the same dominant probe.
-  const rest = stRest.length > pfRest.length ? stRest : pfRest;
-  const completions = pairedKeys.size + rest.length;
-  const journalsWritten = pairedJournals + sum(rest);
-  const flatline = completions >= FLATLINE_MIN_COMPLETIONS && journalsWritten === 0;
-  const postflightRows = records.filter(r => r.source === 'postflight').length;
-  const settlementRows = records.filter(r => r.source === 'settlement').length;
-  const probeSilent = settlementRows >= PROBE_SILENT_MIN && postflightRows === 0;
-
-  let level: LearningLivenessLevel;
-  if (completions === 0) level = 'nodata';
-  else if (flatline) level = 'red';
-  else if (completions >= AMBER_MIN_COMPLETIONS && journalsWritten / completions < AMBER_RATIO) level = 'amber';
-  else if (completions < FLATLINE_MIN_COMPLETIONS) level = 'thin';
-  else level = 'green';
-
-  return { completions, journalsWritten, flatline, windowSize: window, level, probeSilent, postflightRows, settlementRows };
-}
-
-/**
- * Read BOTH liveness probe files and return the union, ordered by ts. A row
- * without ts inherits the ts of the nearest preceding row in its OWN file
- * ('' before the first), so it keeps its file position; ties break on
- * postflight-first file order. That is a total order, so the comparator is
- * consistent even when only some rows carry ts. Exported for tests.
- */
-export function readLearningLivenessRecords(rootDir: string): LearningLivenessRecord[] {
-  const tag = (source: 'postflight' | 'settlement') => (r: Record<string, unknown>): LearningLivenessRecord => ({
-    journalsWritten: typeof r.journalsWritten === 'number' ? r.journalsWritten : undefined,
-    ts: typeof r.ts === 'string' ? r.ts : undefined,
-    source,
-    taskId: ['taskId', 'parentTaskId', 'orchestrationId']
-      .map(k => r[k]).find((v): v is string => typeof v === 'string' && v.length > 0),
-  });
-  const withSortKey = (rows: LearningLivenessRecord[]) => {
-    let last = '';
-    return rows.map(r => ({ r, key: (last = r.ts ?? last) }));
-  };
-  const rows = [
-    // Union of the machine home and the frozen legacy repo logs (scoped learning S2).
-    ...withSortKey(readLearningRows<Record<string, unknown>>('postflight-liveness', rootDir).map(tag('postflight'))),
-    ...withSortKey(readLearningRows<Record<string, unknown>>('settlement-liveness', rootDir).map(tag('settlement'))),
-  ];
-  return rows
-    .map((x, i) => ({ ...x, i }))
-    .sort((a, b) => a.key.localeCompare(b.key) || a.i - b.i)
-    .map(x => x.r);
 }
 
 /** Project-relative troubleshooting doc; doctor names it only when it exists. */
@@ -430,6 +299,33 @@ export async function doctorCommand(options: DoctorOptions = {}): Promise<boolea
             message: 'Not generated',
             fix: 'paradigm reindex',
           });
+        }
+
+        // The compiled brief index (#brief-index, in the machine home): said only when
+        // a build would be refused, there is none, or a folder from before the move is still in the repository.
+        const briefRefused = briefIndexRefusal(cwd);
+        if (briefRefused) {
+          results.push({
+            name: 'Brief index',
+            status: 'warn',
+            message: `brief index refused: ${briefRefused}. Reindex writes nothing there and the Read hook shows no briefs`,
+            fix: 'Replace the symbolic link with a real folder, then: paradigm reindex',
+          });
+        }
+        // No index at all is not said: SessionStart builds one, and `paradigm migrate` lists the reindex.
+        // Nothing reads `.paradigm/.brief/` any more. A real folder is removed by reindex; a link is left and said here.
+        try {
+          const legacy = fs.lstatSync(path.join(cwd, ...LEGACY_BRIEF_INDEX_DIR.split('/')));
+          results.push({
+            name: 'Old brief folder',
+            status: 'warn',
+            message: legacy.isSymbolicLink()
+              ? '.paradigm/.brief is a symbolic link left in the repository. Nothing reads it and reindex does not follow or remove it'
+              : '.paradigm/.brief is left over from before the brief index moved to the machine home. Nothing reads it',
+            fix: legacy.isSymbolicLink() ? 'Remove the link by hand: rm .paradigm/.brief' : 'paradigm reindex',
+          });
+        } catch {
+          // not there: the usual case
         }
       }
     } else {
@@ -964,9 +860,12 @@ export async function doctorCommand(options: DoctorOptions = {}): Promise<boolea
       const stale = claudeHookMigrationState(cwd);
       const problems = [
         ...(stale.promptGateInSettings ? ['.claude/settings.json still runs the retired prompt gate'] : []),
+        ...(stale.navigateReminderInSettings ? ['.claude/settings.json still runs the navigate reminder, removed in 9.0 (it printed where no model reads)'] : []),
         ...(stale.teamGateOutdated ? ['.claude/hooks/paradigm-team-gate.sh predates 8.5 (no ledger slice; its reminder never reaches the model)'] : []),
         ...(stale.teamGateMatcherOutdated ? ['the team gate matcher misses MultiEdit and NotebookEdit'] : []),
         ...(stale.bashChannelMissing ? ['no hook covers source files written through Bash (the PostToolUse Bash entry or its baseline script is missing), so those get no ledger slice'] : []),
+        ...(stale.readChannelMissing ? ['the team gate has no Read or Agent entry (9.0), so a brief arrives only at or after the first write, never with the first read'] : []),
+        ...(stale.notesChannelMissing ? ['the team gate has no SubagentStart entry or no notes channel (9.0), so agents are handed no notebook notes'] : []),
       ];
       if (stale.teamGateForeign) {
         results.push({
@@ -1085,7 +984,7 @@ export async function doctorCommand(options: DoctorOptions = {}): Promise<boolea
         results.push({
           name: 'Agent profile keys',
           status: 'info',
-          message: `\`behaviors:\` present in ${audit.unreadKeys.length} profiles — unread until skills (Phase 1)`,
+          message: `\`behaviors:\` present in ${audit.unreadKeys.length} profile${audit.unreadKeys.length === 1 ? '' : 's'}: 9.0 does not read it. \`paradigm migrate\` removes it from the agents Paradigm ships (the file is backed up first)`,
         });
       }
       for (const mb of audit.migratedBehaviors) {
@@ -1099,15 +998,12 @@ export async function doctorCommand(options: DoctorOptions = {}): Promise<boolea
         results.push({ name: 'Agent profile keys', status: 'ok', message: 'All profile keys recognized' });
       }
 
-      if (audit.rosterGaps.length > 0 || audit.benchedOnRoster.length > 0) {
-        const bits: string[] = [];
-        if (audit.rosterGaps.length > 0) bits.push(`no profile: ${audit.rosterGaps.join(', ')}`);
-        if (audit.benchedOnRoster.length > 0) bits.push(`benched: ${audit.benchedOnRoster.join(', ')}`);
+      if (audit.rosterGaps.length > 0) {
         results.push({
           name: 'Roster dispatchability',
           status: 'warn',
-          message: `${audit.rosterGaps.length + audit.benchedOnRoster.length} roster agent(s) cannot be dispatched — ${bits.join('; ')}`,
-          fix: '`paradigm agent sync-global` to install bundled profiles, or deactivate the agent (remove it from .paradigm/roster.yaml; clear `benched: true` on benched profiles)',
+          message: `${audit.rosterGaps.length} roster agent(s) cannot be dispatched — no profile: ${audit.rosterGaps.join(', ')}`,
+          fix: '`paradigm agent sync-global` to install bundled profiles, or deactivate the agent (remove it from .paradigm/roster.yaml)',
         });
       } else {
         results.push({ name: 'Roster dispatchability', status: 'ok', message: 'Every roster agent is dispatchable' });
@@ -1228,88 +1124,10 @@ export async function doctorCommand(options: DoctorOptions = {}): Promise<boolea
       // Telemetry is advisory — never fail doctor on it.
     }
 
-    // Learning liveness — ONE check (T-2026-06-13-004, D7 7.12.0). Merges the
-    // older "Learning-loop liveness" chain probe (v7 §2.3: per-stage
-    // ok|threw|skipped + chainLive on each settlement row) with the journals-
-    // over-completions rollup read from BOTH probe files. They used to be two
-    // lines, so a FLATLINE ✗ printed right under a green "chain live" ✓. Now the
-    // chain state is a sub-detail and the status is the WORST of the two: a
-    // flatline can never display alongside a green liveness line. No data is an
-    // alarm, never green — a missing probe must not pass as healthy.
-    try {
-      // Chain sub-detail from settlement rows (severed stages).
-      type Chain = { status: CheckResult['status']; text: string; fix?: string };
-      let chain: Chain | undefined;
-      const settlementRows = readLearningRows<Record<string, unknown>>('settlement-liveness', cwd) as Array<{
-        chainLive?: boolean; stages?: Record<string, string>;
-      }>;
-      if (settlementRows.length > 0) {
-        const window = settlementRows.slice(-20);
-        const dead = window.filter(r => r.chainLive === false);
-        const dead5 = settlementRows.slice(-5).filter(r => r.chainLive === false);
-        // Name the failing stage(s) from the most recent dead record.
-        const lastDead = dead.length > 0 ? dead[dead.length - 1] : undefined;
-        const failingStages = lastDead?.stages
-          ? Object.entries(lastDead.stages).filter(([, v]) => v === 'threw').map(([k]) => k)
-          : [];
-        const stageNote = failingStages.length > 0 ? ` (stage: ${failingStages.join(', ')})` : '';
-        const chainFix = 'A settlement-chain stage is throwing. Inspect .paradigm/events/settlement-liveness.jsonl and the named stage.';
-        if (dead5.length >= 3) {
-          chain = { status: 'error', text: `DEAD CHAIN: ${dead5.length}/5 recent settlements severed${stageNote} — the learning loop is not closing`, fix: chainFix };
-        } else if (dead.length > 0) {
-          chain = { status: 'warn', text: `chain severed in ${dead.length}/${window.length} recent settlements${stageNote}`, fix: chainFix };
-        } else {
-          chain = { status: 'ok', text: `chain live (${window.length} recent settlements)` };
-        }
-      }
-
-      const s = summarizeLearningLiveness(readLearningLivenessRecords(cwd));
-      const ratio = `${s.journalsWritten} journals / ${s.completions} completions`;
-      const src = `(postflight ${s.postflightRows}, settlement ${s.settlementRows} rows)`;
-      const fix = 'Inspect .paradigm/events/{postflight,settlement}-liveness.jsonl. Check verdicts are recorded (paradigm_ambient (op: engage)) and that postflight journals on completion.';
-      let live: { status: CheckResult['status']; message: string; fix?: string };
-      switch (s.level) {
-        case 'nodata':
-          live = {
-            // Not 'ok' (never green), but not a doctor failure either — a fresh
-            // project legitimately has no completions yet.
-            status: 'info',
-            message: 'NO DATA: neither liveness probe has recorded a completion — the loop cannot be shown to be alive',
-            fix: 'Complete a task through the task DAG (settlement) or run postflight; if completions happen and this stays empty, a probe is dead.',
-          };
-          break;
-        case 'red':
-          live = { status: 'error', message: `FLATLINE: ${ratio} ${src} — the loop is turning but producing no learnings`, fix };
-          break;
-        case 'amber':
-          live = { status: 'warn', message: `LOW: ${ratio} ${src} — below ${AMBER_RATIO} journals per completion`, fix };
-          break;
-        case 'thin':
-          live = { status: 'info', message: `${ratio} ${src} — too few completions to judge (need ${FLATLINE_MIN_COMPLETIONS})` };
-          break;
-        default:
-          live = { status: 'ok', message: `${ratio} over last ${s.completions} completion${s.completions === 1 ? '' : 's'} ${src}` };
-      }
-
-      const rank: Record<CheckResult['status'], number> = { ok: 0, info: 1, missing: 2, warn: 3, error: 4 };
-      const chainWorse = !!chain && rank[chain.status] > rank[live.status];
-      const status = chainWorse ? chain!.status : live.status;
-      const message = chain?.status === 'error'
-        ? `${chain.text} · ${live.message}`
-        : chain ? `${live.message} · ${chain.text}` : live.message;
-      const checkFix = chainWorse ? chain!.fix : (live.fix ?? chain?.fix);
-      results.push({ name: 'Learning liveness', status, message, ...(checkFix ? { fix: checkFix } : {}) });
-      if (s.probeSilent) {
-        results.push({
-          name: 'Learning liveness probe',
-          status: 'warn',
-          message: `probe silent: ${s.settlementRows} settlement rows but 0 postflight-liveness rows — the postflight probe is not firing`,
-          fix: 'postflight-liveness.jsonl is written by runPostflightLearning on each non-dry-run pass; check it is reached.',
-        });
-      }
-    } catch {
-      // Probe read is advisory — never fail doctor on it.
-    }
+    // The 8.x "Learning liveness" row (journals per completion) is removed in
+    // 9.0 with the learning pass it measured. Its replacement is the Receipt
+    // liveness row below (#relay): agent returns above 0 with 0 receipts parsed
+    // is the failure.
 
     // Learning-store census (D5, 7.12.0): every store the registry knows, with
     // class + count. Read-only; informational.
@@ -1422,6 +1240,45 @@ export async function doctorCommand(options: DoctorOptions = {}): Promise<boolea
   }
 
   // ──────────────────────────────────────────────────────────────────────
+  // Paradigm version (#migration-runner): the CLI version this project was last
+  // migrated with against the installed one, the steps still pending, and the
+  // migration worklist. A status run: checks only, nothing is written. Warns
+  // only when a step is pending; the text is the SessionStart hook's line.
+  // ──────────────────────────────────────────────────────────────────────
+  if (!contextOnly && fs.existsSync(path.join(cwd, '.paradigm', 'config.yaml'))) {
+    try {
+      const { migrateRoot } = await import('../migrate/runner.js');
+      const { report } = await migrateRoot(cwd, { status: true });
+      const last = report.migratedWith ?? 'never';
+      const home = report.homePending > 0 ? `; ${report.homePending} home step${report.homePending === 1 ? '' : 's'} pending (\`paradigm migrate --home\`)` : '';
+      results.push(report.pending > 0
+        ? {
+            name: 'Paradigm version',
+            status: 'warn',
+            message: `project migrated with ${last}, CLI is ${report.cliVersion}, ${report.pending} step${report.pending === 1 ? '' : 's'} pending (${report.steps.map((s) => s.id).join(', ')})${home}`,
+            fix: 'paradigm migrate   (preview with --dry-run)',
+            // Shown as a warning, never an issue: a project one migrate behind is not unhealthy.
+            measure: true,
+          }
+        : {
+            name: 'Paradigm version',
+            status: 'ok',
+            message: `project migrated with ${last}, CLI is ${report.cliVersion}, 0 steps pending${home}`,
+          });
+      if (report.worklist.total > 0) {
+        results.push({
+          name: 'Migration worklist',
+          status: 'info',
+          message: `${report.worklist.total} item${report.worklist.total === 1 ? '' : 's'} left for a person or an agent (${Object.entries(report.worklist.byKind).map(([k, n]) => `${k} ${n}`).join(', ')})`,
+          fix: 'paradigm migrate --worklist',
+        });
+      }
+    } catch (err) {
+      results.push({ name: 'Paradigm version', status: 'info', message: `migration status skipped: ${(err as Error).message}` });
+    }
+  }
+
+  // ──────────────────────────────────────────────────────────────────────
   // Ledger (8.5.0, #ledger-report): description size, declared paths that
   // name nothing, and how far derived edges reach. Each row is ok or warn,
   // never error. Read-only: the import scan is read, never built here.
@@ -1432,6 +1289,61 @@ export async function doctorCommand(options: DoctorOptions = {}): Promise<boolea
       results.push(...ledger.rows.map((row) => ({ ...row, measure: true })));
     } catch (err) {
       results.push({ name: 'Ledger', status: 'info', message: `ledger report skipped: ${(err as Error).message}` });
+    }
+  }
+
+  // Relay and Receipt liveness (9.0, #relay): what agents flagged in their
+  // receipts, and whether receipts are being read at all. Measurements: agent
+  // returns with no receipt parsed is shown as a FAIL line and never changes
+  // what doctor returns. Read-only.
+  if (!contextOnly && fs.existsSync(path.join(cwd, '.paradigm'))) {
+    try {
+      const { repoIdDoctorRows } = await import('../../../../paradigm-mcp/src/utils/repo-id.js');
+      results.push(...repoIdDoctorRows(cwd));
+      const { relayDoctorRows } = await import('../../../../paradigm-mcp/src/utils/relay.js');
+      results.push(...relayDoctorRows(cwd).map((row) => ({ ...row, measure: true })));
+    } catch (err) {
+      results.push({ name: 'Relay', status: 'info', message: `relay not read: ${(err as Error).message}` });
+    }
+  }
+
+  // Upkeep (9.0, #upkeep): proposals about notes that wait for a person's
+  // ruling. A row only when the queue is non-empty; a measurement, so it
+  // never changes what doctor returns. Read-only: doctor is a read-only
+  // command (#command-policy), so the pass that reduces the note-use log and
+  // queues new proposals runs in `paradigm reindex` and `paradigm upkeep`.
+  if (!contextOnly && fs.existsSync(path.join(cwd, '.paradigm'))) {
+    try {
+      const { upkeepDoctorRows } = await import('../../../../paradigm-mcp/src/utils/upkeep.js');
+      results.push(...upkeepDoctorRows(cwd).map((row) => ({ ...row, measure: true })));
+    } catch (err) {
+      results.push({ name: 'Upkeep', status: 'info', message: `upkeep queue not read: ${(err as Error).message}` });
+    }
+  }
+
+  // Note triggers (9.0, #note-index): how many notes of the agents that receive
+  // notes have no trigger, and how many have one that resolved to no file.
+  // Counts only, from the compiled manifest; a measurement. Read-only.
+  if (!contextOnly && fs.existsSync(path.join(cwd, '.paradigm'))) {
+    try {
+      const { noteTriggerDoctorRows } = await import('../../../../paradigm-mcp/src/utils/note-index.js');
+      results.push(...noteTriggerDoctorRows(cwd).map((row) => ({ ...row, measure: true })));
+    } catch (err) {
+      results.push({ name: 'Note triggers', status: 'info', message: `note index not read: ${(err as Error).message}` });
+    }
+  }
+
+  // Medium judges (9.0, #medium-map): the mediums this project's obligations
+  // and situations use that no agent on the roster can judge (a `rendered`
+  // expectation with no designer), and any `mediums:` value in config.yaml the
+  // tolerant reader left out. Measurements: never change what doctor returns.
+  // Read-only.
+  if (!contextOnly && fs.existsSync(path.join(cwd, '.paradigm'))) {
+    try {
+      const { mediumDoctorRows } = await import('../../../../paradigm-mcp/src/utils/medium-map.js');
+      results.push(...(await mediumDoctorRows(cwd)).map((row) => ({ ...row, measure: true })));
+    } catch (err) {
+      results.push({ name: 'Medium judges', status: 'info', message: `medium map not read: ${(err as Error).message}` });
     }
   }
 

@@ -24,3 +24,6 @@ id: nb-platform-ui-mn540j6c
 appliedCount: 0
 created: '2026-03-24T21:11:18.036Z'
 updated: '2026-03-24T21:11:18.036Z'
+trigger:
+  - medium: rendered
+trigger_derived: true

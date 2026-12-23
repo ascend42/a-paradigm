@@ -25,6 +25,16 @@ describe('adapter registry', () => {
     expect(adapters.has('claude')).toBe(true);
     expect(adapters.has('agents')).toBe(true);
   });
+
+  // Moved from adapters.test.ts (9.0 prune batch): the one case of that file no other test caught.
+  // An adapter filed under one key and naming itself another would be synced under a name nothing looks up.
+  it('files every adapter under its own name, with a display name and an output path', () => {
+    for (const [key, adapter] of adapters) {
+      expect(adapter.name).toBe(key);
+      expect(adapter.displayName.length).toBeGreaterThan(0);
+      expect(adapter.outputPath.length).toBeGreaterThan(0);
+    }
+  });
 });
 
 describe('getAdapter', () => {
@@ -142,33 +152,12 @@ describe('loadParadigmFiles', () => {
     expect(files!.docs.troubleshooting).toBeDefined();
   });
 
-  it('populates meta.symbolCount from the scan-index (volatile trailer, #cache-aligner)', () => {
-    const scanIndexContent = JSON.stringify({
-      $meta: { project: 'test' },
-      components: { '#a': {}, '#b': {}, '#c': {} }, // 3
-      features: {},
-      flows: { '$f': {} },                          // 1
-      state: {},
-      gates: { '^g': {} },                          // 1
-      signals: {},
-      aspects: { '~x': {}, '~y': {} },              // 2
-    });
-    const { rootDir, cleanup: c } = createTempProject({ withScanIndex: true, scanIndexContent });
+  it('reads no symbol count: the generated text carries nothing that changes on a reindex', () => {
+    const { rootDir, cleanup: c } = createTempProject({ withScanIndex: true, scanIndexContent: JSON.stringify({ components: { '#a': {} } }) });
     cleanup = c;
     const files = loadParadigmFiles(rootDir);
     expect(files).not.toBeNull();
-    expect(files!.meta?.symbolCount).toBe(7);
-    // generatedAt is deliberately NOT populated (would churn CLAUDE.md every sync).
-    expect(files!.meta?.generatedAt).toBeUndefined();
-  });
-
-  it('omits meta when no scan-index is present (no crash)', () => {
-    const { rootDir, cleanup: c } = createTempProject();
-    cleanup = c;
-    const files = loadParadigmFiles(rootDir);
-    expect(files).not.toBeNull();
-    // No scan-index → symbolCount cannot be computed → meta stays undefined.
-    expect(files!.meta?.symbolCount).toBeUndefined();
+    expect(files).not.toHaveProperty('meta');
   });
 });
 

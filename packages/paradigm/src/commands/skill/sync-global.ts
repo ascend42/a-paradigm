@@ -15,6 +15,7 @@ import * as path from 'path';
 import { fileURLToPath } from 'url';
 import { log } from '../../utils/logger.js';
 import { out, success, warn, dim, error } from '../../utils/cli-output.js';
+import { safeCopyFile, safeMkdirAt, safeRemoveDir } from '../../../../paradigm-mcp/src/utils/safe-write.js';
 
 export interface SkillSyncGlobalOptions {
   force?: boolean;
@@ -53,12 +54,13 @@ export function resolveBundledSkillsDir(): string | null {
 }
 
 function copyDir(src: string, dest: string): void {
-  fs.mkdirSync(dest, { recursive: true });
+  safeMkdirAt(dest);
   for (const entry of fs.readdirSync(src, { withFileTypes: true })) {
     const s = path.join(src, entry.name);
     const d = path.join(dest, entry.name);
     if (entry.isDirectory()) copyDir(s, d);
-    else if (entry.isFile()) fs.copyFileSync(s, d);
+    // The source is a skill this package ships (its own folder is the base); the destination is in the Paradigm home.
+    else if (entry.isFile()) safeCopyFile(s, d, { fromRoot: src });
   }
 }
 
@@ -99,7 +101,7 @@ export async function skillSyncGlobalCommand(options: SkillSyncGlobalOptions = {
       continue;
     }
     if (!options.dryRun) {
-      if (exists) fs.rmSync(dest, { recursive: true, force: true });
+      if (exists) safeRemoveDir(dest);
       copyDir(src, dest);
     }
     (exists ? result.overwritten : result.added).push(id);

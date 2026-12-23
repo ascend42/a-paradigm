@@ -101,13 +101,6 @@ export const GUARANTEED_FILES: GuaranteedFile[] = [
     ].join('\n') + '\n',
   },
   {
-    path: '.paradigm/graduation.yaml',
-    defaultContent: [
-      'version: "1.0"',
-      'graduations: []',
-    ].join('\n') + '\n',
-  },
-  {
     path: 'portal.yaml',
     defaultContent: [
       'version: "2.0"',
@@ -134,9 +127,6 @@ export const GUARANTEED_FILES: GuaranteedFile[] = [
 
   // ── Event Streams ──────────────────────────────────────────────────────
   { path: '.paradigm/events/stream.jsonl', defaultContent: '' },
-  { path: '.paradigm/events/nominations.jsonl', defaultContent: '' },
-  { path: '.paradigm/events/debates.jsonl', defaultContent: '' },
-  { path: '.paradigm/events/notebook-refs.jsonl', defaultContent: '' },
   { path: '.paradigm/events/session-log.jsonl', defaultContent: '' },
 
   // ── History & Knowledge ────────────────────────────────────────────────

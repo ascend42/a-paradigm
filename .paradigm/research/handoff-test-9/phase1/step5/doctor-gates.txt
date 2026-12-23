@@ -1,0 +1,6 @@
+  ✓ portal.yaml                    Valid (1 gate in this file, 0 routes)
+  ✓ Gates                          1 declared (1 in 1 portal.yaml file); same count as paradigm status
+  ✗ Portal compliance              1 gates used but not declared
+    └─ Fix: paradigm portal check
+    └─ Fix: Delegate large changes to a team agent with the Agent tool, or declare `paradigm solo <reason>`
+  ✓ stale-portal                   All 0 portal routes have a handler path in source

@@ -46,6 +46,7 @@ features:
       - '#team-loader'
       - '#manifest-generator'
       - '#model-configurator'
+      - '#migrate-created'
   init-command:
     description: "Initialize Paradigm in a project with smart detection. Generates .paradigm/init-report.md after completion as a first-run orientation artifact. applyDisciplineToConfig resolves `discipline: auto` and applies the stack preset to logging.symbol-mapping and purpose-required; it does not write a stack: key (nothing reads it)."
     type: command
@@ -64,12 +65,16 @@ features:
     components:
       - '#setup-wizard'
   migrate-command:
-    description: Version-aware project migration — detects project state, applies pending migrations, tracks applied migrations in migrate.yaml
+    description: "`paradigm migrate`: the one call that brings a project up to the installed CLI (pending steps, docs, hooks, reindex, instruction files). Also --all (every known project), --home (~/.paradigm), --worklist, --status, --list. Prints only; the work is #migration-runner and #migrate-all. User page: docs/commands/migrate.md."
     type: command
     components:
       - '#migration-detector'
       - '#migration-runner'
       - '#migration-registry'
+      - '#migrate-all'
+      - '#migrate-home'
+      - '#migrate-worklist'
+      - '#migrate-git'
   doctor-command:
     description: Health check and diagnostics for Paradigm setup. Includes a Purpose files parse check (error result naming each .purpose that does not parse under the shared purpose-core rule, T-2026-12-14-001), clarification marker scanning, context audit (9 checks including config schema validation and purpose file health), and AI instruction file quality.
     type: command
@@ -155,7 +160,7 @@ features:
       - '#probe-handler'
       - '#image-processor'
   sync-command:
-    description: 'Generate IDE instruction files from .paradigm/ config (CLAUDE.md, .cursorrules, etc.). After a successful claude / cursor / agents sync (single or --all), prints one warn() line per regenerated always-on surface over the #always-on-budget cap (context.always-on-max-chars), keyed by the resolved adapter name (lowercased), so a mixed-case target still warns; measures only, never changes what is generated or its section order (#cache-aligner head stays byte-stable). With no [ide] and no --all it syncs resolveSyncTargets (the targets already in the project, or every shift target when none), writes their MCP configs, and fails like a single-target sync when one target fails (T-2026-12-13-002; sync-targets.test.ts).'
+    description: 'Generate IDE instruction files from .paradigm/ config (CLAUDE.md, .cursorrules, etc.). After a successful claude / cursor / agents sync (single or --all), prints one warn() line per regenerated always-on surface over the #always-on-budget cap (context.always-on-max-chars), keyed by the resolved adapter name (lowercased), so a mixed-case target still warns; measures only, never changes what is generated or its section order (#cache-aligner head stays byte-stable). With no [ide] and no --all it syncs resolveSyncTargets (the targets already in the project, or every shift target when none), writes their MCP configs, and fails like a single-target sync when one target fails (T-2026-12-13-002; sync-targets.test.ts). syncCommand takes plan (SyncPlan) and --dry-run: with either, nothing is written and plan.changed lists what a real run would change (instruction files, MCP configs, .paradigm/.gitignore, .gitattributes, files it would untrack); `paradigm migrate` calls it this way.'
     type: command
     flows:
       - $sync-flow
@@ -423,18 +428,142 @@ components:
     related: ["#gnomon-shim"]
     tests:
       - tests/check-gnomon-published.test.ts
+    situations:
+      - id: publish-json-quoted-version
+        when: "The prepublish guard runs inside npm publish --json, where npm view prints the version in quotes."
+        expect:
+          - { medium: program, text: "The guard passes when the version is on npm, and refuses with a non-zero exit when it is not." }
+        source: assumed
+        ref: "the 8.0.2 publish, described in packages/paradigm/tests/check-gnomon-published.test.ts"
   migration-detector:
-    description: Detects project state by reading migrate.yaml, config.yaml, and filesystem to determine pending migrations
+    description: "Step order and shared helpers for migrate: orderSteps (by introducedIn, oldest first, evergreen last, stable), stepsFor(scope), the CLI version and its package.json path, backupDirFor/backupFile (<root>/.paradigm/migrate-backup/<cli version>-<timestamp>/, made only when a step backs something up, never overwriting a copy already there; the folder ignores itself in git), homeRoot. detectProjectState is the older health read kept for callers."
     type: detector
     file: src/commands/migrate/detector.ts
   migration-runner:
-    description: Executes migrations sequentially, records results to migrate.yaml state
+    description: "migrateRoot(root, options): the one implementation of a migration run, for a project or (scope home) for ~/.paradigm. Checks every step in order, applies the pending automatic ones, then checks and applies the follow-ups (reindex, then instruction files) against the tree the earlier steps left. Returns a MigrateReport (steps, files changed, files left, backups, worklist counts, home steps pending) and prints nothing. Without apply it writes nothing. On apply it saves migrate.yaml only when its content changes and writes the status cache (#migrate-state)."
     type: engine
     file: src/commands/migrate/runner.ts
+    traps:
+      - 'A dry run, --status and --refresh-status must write nothing to the tree (the refresh writes only the gitignored .paradigm/.migrate-status). migrate.test.ts hashes the tree before and after.'
+      - 'A second applying run must change no file and make no backup: saveMigrationState is called only when the state content changes, never just to bump lastMigrated.'
+      - 'A project run never runs a home step; it only counts them (countHomePending). Home steps run from `--home` and from nothing else: `--all` checks and reports them, with or without --apply.'
+      - 'A `.paradigm` that is a symbolic link, or resolves outside the root, is refused before any step is checked (paradigmDirProblem): the report carries `refused` and no step reads or writes through the link.'
+      - 'Files changed is a snapshot diff of the watched folders with generated state left out (SKIP_DIRS: migrate-backup, refactor, .brief and the rest). A new generated folder must be added there or every run reports hundreds of files.'
+      - 'The commands the steps call (sync, hooks install, reindex) print and read process.cwd(): steps run them inside inDir() and the runner silences stdout and stderr, or --json stops being one document.'
+    checks:
+      - 'cd packages/paradigm && npx vitest run src/commands/migrate/'
+    tests:
+      - src/commands/migrate/migrate.test.ts
+  migrate-created:
+    description: "A project `paradigm init` or `paradigm shift` has just created is current, and is recorded so. recordCreatedProject writes .paradigm/migrate.yaml for a project that has none: this CLI's version, a `created` stamp {cliVersion, at}, every versioned (non-evergreen) project step in `applied` with notNeeded true, and the sha256 of each template doc init installed. settleCreatedProject then runs migrateRoot in apply mode for a project whose `created` stamp is this version, which leaves the evergreen steps with nothing pending (the reindex) and writes the .migrate-status cache the SessionStart hook reads. init calls both (the second not under --quick); shift calls settleCreatedProject after its own index, sync and hooks. Before this a new project was told by doctor and at every SessionStart that it had never been migrated, 13 steps pending."
+    type: utility
+    path: src/commands/migrate/created.ts
+    tags: [migrate, init, shift]
+    traps:
+      - 'Neither function touches a project that already has a migrate.yaml: that project was made by an earlier version and `paradigm migrate` owns it. The notice must keep appearing there.'
+      - 'notNeeded marks a step as recorded at creation, not run: init does not grow the folders those steps add (prompts/, tasks/, habits/); they are made on first use. A step a LATER release adds is not in the list and is checked like any other.'
+      - 'refresh-hooks reads `created` (surfacesFor in migrations.ts): in a created project it refreshes only the hook surfaces the project has, and with none it is not needed. `paradigm init` installs no hooks, and without this rule a new project would carry "1 step pending (refresh-hooks)" until someone ran migrate. A project with no `created` stamp keeps the old default (git hooks, and Claude Code unless Cursor-only).'
+    checks:
+      - 'cd packages/paradigm && npx vitest run tests/doctor-fresh-project.test.ts tests/shift-fresh-doctor.test.ts src/commands/migrate/'
+    tests:
+      - tests/doctor-fresh-project.test.ts
+    situations:
+      - id: fresh-init-is-current
+        when: "A person runs paradigm init in an empty folder, then paradigm doctor, then starts a session."
+        expect:
+          - { medium: file, text: "migrate.yaml holds this CLI version, a created stamp, and every versioned step marked not needed." }
+          - { medium: message, text: "Doctor's version row is ok with 0 steps pending and never says never migrated; SessionStart prints no migrate line." }
+        source: assumed
+        ref: "Paradigm 9.0 phase 1 closing measurement, finding H; packages/paradigm/tests/doctor-fresh-project.test.ts"
   migration-registry:
-    description: Ordered array of self-contained migration steps covering legacy, directory, config, template, hook and format migrations (incl. lore-legacy-entries, 7.15.2, which moves legacy root-level lore entries now that lore reads never migrate)
+    description: "The migration steps, one object each (id, introducedIn, scope, category, auto, check, apply, optional derive and stillNeeded). Adding a step for a release is one entry here; run order comes from introducedIn, not from position. Evergreen steps are re-checked every run: legacy-tool-names, sync-templates (docs Paradigm installs; a doc is refreshed only when its sha256 matches the install record in migrate.yaml, otherwise left and derived as doc-needs-review), refresh-hooks (hooks install per surface already in use, never --force), then the follow-ups reindex and instruction-files (sync), and the worklist-only description-over-size. The 9.0.0 steps are spread in from #migrate-v9-steps. reindex is needed when map.json is missing; refresh-hooks lists what the installer's claudeHookMigrationState says is out of date."
     type: config
     file: src/commands/migrate/migrations.ts
+    traps:
+      - 'reindex is registered before instruction-files on purpose: the generated instruction files print the indexed symbol count, so the other order makes a second run change CLAUDE.md.'
+      - 'A step check() must report exactly what apply() would change, by running the same command function in dry-run mode with a plan; a looser check makes the second run non-empty.'
+      - 'A home step must leave ~/.paradigm readable by the previous release (it may add keys and move files to the backup). The rule is written on HomeStepRule in types.ts.'
+  migrate-v9-steps:
+    description: "The Paradigm 9.0 migration steps. v9-config appends paradigm_schema to config.yaml and nothing else (mediums stays absent). v9-home-agents and v9-project-agents give the six default profiles the 9.0 definition fields from the shipped definitions and remove personality, expertise, transferable, contexts and behaviors as whole blocks (`model` comes from the shipped definition, which carries one for builder and tester only, and only when the file has none: a person's own `model:` is never replaced); in the home every other agent Paradigm ships also loses those fields, gains `tier` from its bundled template (bundledTierOf) and is marked benched; an agent Paradigm does not ship and a hand-written profile of a default id are left. v9-graduation moves .paradigm/graduation.yaml and .paradigm/.graduation-failures/ to the backup. v9-home-notebooks and v9-project-notebooks append a trigger derived by proposeTriggers (#note-triggers) with trigger_derived: true to untriggered notes of the six. v9-home-habits and v9-project-habits remove copies of removed seed habits whose text equals the shipped text (removed-seed-habits.json). v9-protocols turns a protocol whose steps name existing files or symbols into a project note with that trigger and moves the protocol to the backup. Each step: a read-only check, a dry run that lists every file and what changes in it, a backup before every write, and derived worklist items (agent-hand-edited, agent-unreadable, agent-project-copy, habit-edited, protocol-undecided) for what needs a person."
+    type: config
+    path: src/commands/migrate/v9-steps.ts
+    tags: [migrate, v9]
+    components:
+      - '#migrate-safe-fs'
+      - '#migration-registry'
+    traps:
+      - "A note is changed only by APPENDING the trigger lines to its text, then checking the parsed result equals the old entry plus the two keys. Never re-dump a note: founder-tier text, key order, provenance and the 8.x counters must stay byte for byte."
+      - "An 8.x agent field is removed as a WHOLE block or not at all. The previous release prints e.confidence.toFixed(2) for every expertise entry, so an entry left without its number crashes it; a profile with no expertise key reads there as an empty list. Overrides in habits.yaml are never touched: 8.5 still honours them."
+      - "An agent step never writes id, role or permissions (AGENT_FIELDS_FIXED): the integrity hash covers exactly those, and a changed one reads as a tampered profile."
+      - "Benching happens in the home step only and only for agents Paradigm ships. A project's roster.yaml is never read or written by a step, and an agent with no bundled template is a person's own: not stripped, not benched."
+      - "A protocol path is only ever looked up in the project's own file list. Never resolve, stat or read a path a protocol names: `../../x`, an absolute path or a placeholder must simply match nothing."
+      - "v9-protocols does not rebuild protocols/index.yaml: rebuildProtocolIndex re-validates every protocol and rewrites its `status`, which would change the files this step leaves for a person."
+      - "A versioned step runs once per root. What it could not decide must be a derive() item computed on read, not something a later run of the step will pick up."
+      - "Home steps must read nothing outside <home>/.paradigm: the home has no project, so the note environment there is an empty file list and an empty index (homeNoteEnv). Do not call aggregateFromDirectory on the home folder."
+      - "The agents step writes `tier: { floor }` only and no `receipt_checked_by`. A tier or `up_when` a person's file already has is left as written."
+      - "A benching is `benched` in `added` OR in `replaced`: an 8.5 profile carries `benched: false`, which is a replace. Count both, or the dry run undercounts."
+    checks:
+      - cd packages/paradigm && npx vitest run src/commands/migrate/v9-steps.test.ts
+    situations:
+      - id: second-apply-changes-nothing
+        when: "A person runs paradigm migrate --apply twice on a project, or paradigm migrate --home --apply twice on a home, written by the previous release."
+        expect:
+          - { medium: file, text: "After the first run every replaced or removed file is in one folder under migrate-backup as it was. The second run changes no file and makes no backup." }
+          - { medium: program, text: "The second run reports no step applied and no file changed." }
+        source: assumed
+  migrate-safe-fs:
+    description: "The file rules the 9.0 steps and the refactor run go through: boundedPath (a path is used only when, after realpath of its deepest existing folder, it is still under the root), paradigmDirProblem (a .paradigm that is a link or leaves the root), readDataFile (a regular file, not a link, at most 1 MB), loadYamlData (one mapping; refuses a document whose aliases expand past 50,000 values; says whether anchors are used), atomicWrite (a temp file beside the target, then a rename; never through a link), backupOnce (never overwrites; the first copy in a run is the original), selfIgnore (a .gitignore holding `*`), removeAfterBackup (removes only after the backup holds the same bytes)."
+    type: utility
+    path: src/commands/migrate/safe-fs.ts
+    tags: [migrate, security]
+    traps:
+      - "boundedPath, isInside and atomicWrite are paradigm-mcp's #safe-write (packages/paradigm-mcp/src/utils/safe-write.ts), re-exported: one writer for both packages. atomicWrite refuses a symbolic link at the target and at every folder between the root and it. Do not give this file its own writer again."
+      - "The runner refuses when .paradigm/migrate.yaml is there and cannot be read (migrationStateProblem in paradigm-mcp utils/migrate-state.ts). An unreadable state file read as a first run would apply every step again and then replace the file. Check: cd packages/paradigm && npx vitest run src/commands/migrate/state-safety.test.ts"
+      - "Nothing here, and no step, may execute or import anything a project file names. YAML is loaded as data with js-yaml's default schema."
+      - "A step that would re-dump a file must leave it when loadYamlData says it uses anchors: a dump writes every alias out in full, which is how an alias bomb becomes a large file."
+    checks:
+      - cd packages/paradigm && npx vitest run src/commands/migrate/v9-steps.test.ts
+  trial-pack:
+    description: "scripts/trial-pack.mjs: packs the BUILT CLI and the plugin into a folder a person installs into another project without publishing. It builds nothing and refuses when dist/ is missing. The package is copied to a temp folder, given the version <version>-<tag> there, and packed with npm scripts off, so the working tree is not changed. Writes the tarball, plugin/ and INSTALL.txt (the exact install, launch and go-back commands) under --out, default ~/.paradigm/trial/<version>-<tag>/. --dry-run prints the plan and the commands."
+    type: script
+    path: scripts/trial-pack.mjs
+    tags: [trial, release]
+    traps:
+      - "It packs only the package's own `files`. Nothing from a project or from ~/.paradigm may be read or packed, and an --out that already holds a tarball is refused, never overwritten."
+    checks:
+      - cd packages/paradigm && npx vitest run src/commands/trial/trial.test.ts
+  migrate-all:
+    description: "`paradigm migrate --all`: discoverProjects reads the records the MCP server leaves (~/.paradigm/sessions/<hash>/_project-meta.json; the learning home keys projects by a hash and stores no path) plus any --root folder scanned two levels deep, de-duplicated by real path, without temp directories, node_modules, the home itself or worktrees of a listed project. migrateAll runs #migration-runner in each. Alone it is a dry run. The home is checked and reported and never written, with or without --apply. Discovery is bounded (DISCOVERY_MAX projects, SCAN_DIR_MAX folders per --root) and the command lists every project found before opening one. A project whose config does not read as a YAML mapping (configProblem), or whose .paradigm is a symbolic link, is skipped and named. With --apply: a dirty project skipped (one whose only uncommitted tracked changes are session-written files, isSessionWritten in git.ts, counts as clean and is reported as `clean (session logs changed)`; those files are left alone and never committed), work on a new branch paradigm/migrate-<version> restored when nothing changed, a commit only with --commit."
+    type: engine
+    path: src/commands/migrate/all.ts
+    traps:
+      - 'It writes into other repositories. It must never push, never commit without --commit, never reuse an existing paradigm/migrate-<version> branch, and never stage a file the migration did not change (the user may have untracked files).'
+      - 'One failing project must not stop the run; only a project error makes the exit status non-zero (a skip does not).'
+      - 'migrateAll passes apply: false for the home on every path. `~/.paradigm` is shared by every project on the machine, some still on the previous release: only `paradigm migrate --home --apply` (or `paradigm refactor home --apply`) may write it.'
+    checks:
+      - 'cd packages/paradigm && npx vitest run src/commands/migrate/all.test.ts'
+    tests:
+      - src/commands/migrate/all.test.ts
+  migrate-home:
+    description: "Home-scope migration steps (scope: home on a step): run once per machine against ~/.paradigm (agent roster, notebooks, user habits) by `paradigm migrate --home` (a dry run unless --apply), never from a project migrate and never from --all. The command prints the home path before it reads it. State is ~/.paradigm/migrate.yaml and backups ~/.paradigm/migrate-backup/<version>-<timestamp>/. The 9.0 home steps are v9-home-agents, v9-home-notebooks and v9-home-habits (#migrate-v9-steps)."
+    type: model
+    path: src/commands/migrate/types.ts
+    traps:
+      - 'Both vitest setups point HOME at an empty temp folder before any module loads, and the MCP agent loader resolves ~/.paradigm/agents per call. commands/agent/index.ts, roster.ts and sync-global.ts still fix the folder at import: fine under the sandbox, wrong for a test that changes HOME afterwards.'
+  migrate-worklist:
+    description: "What migrate cannot do itself, as { id, kind, target, why, role?, file? }. Derived items come from a step's derive() on every read and are never stored. Items a step emits from apply() are stored in <root>/.paradigm/migrate.yaml (committed) with the step id and dropped as soon as the step's stillNeeded() returns false. `paradigm migrate --worklist` (grouped by kind, --next <n> for a prompt-ready batch, --json) and doctor show the union."
+    type: utility
+    path: src/commands/migrate/worklist.ts
+    traps:
+      - "The evergreen `work-map` step is worklist only: its derive() lists the work map's kinds (flow-no-situation, refusal-no-gate, tag-invalid, prune-candidate, file-no-owner) built in memory on every read. A prune-candidate item is a file for a person to judge; no step may act on one."
+    checks:
+      - cd packages/paradigm && npx vitest run src/commands/migrate/migrate.test.ts
+  migrate-git:
+    description: "The git side of a migration: gitState (branch, default branch, dirty tracked files, whether the dirt is only under .paradigm/), createBranch, restoreBranch, isSessionWritten (event logs, the work log, breadcrumbs, hook markers and rebuilt indexes under any .paradigm/), dirtyOnlySessionLogs and sessionLogPaths, and commitFiles for --commit (commits the given files by path, so nothing else in the index goes with them). There is no push."
+    type: utility
+    path: src/commands/migrate/git.ts
+    traps:
+      - 'No function here may push.'
   init-handler:
     description: Handles paradigm init command logic
     type: handler
@@ -567,7 +696,7 @@ components:
     description: Manages git hooks (post-commit sync-commit delegate, pre-push no-op, pre-commit learning guard); v4 writes no history
     type: handler
   claude-code-hooks-installer:
-    description: Installs Claude Code Stop and PreToolUse hooks for paradigm file enforcement and auto-reindex. Includes paradigm-navigate-remind.sh PreToolUse hook (Glob|Grep matcher) that fires once per session to prompt navigate-first behaviour.
+    description: Installs Claude Code Stop and PreToolUse hooks for paradigm file enforcement and auto-reindex. 9.0 removed the navigate reminder (it printed to stderr at exit 0, which no model reads) and the retired prompt gate; the installer deletes an installed copy Paradigm wrote and its settings entry.
     type: installer
   sentinel-launcher:
     description: Launches the Sentinel codebase intelligence UI

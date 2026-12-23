@@ -1,0 +1,412 @@
+{
+ "run": "p2b-Uwrite-haiku-3",
+ "pair": "pair2",
+ "verdict": "ok",
+ "void_reasons": [],
+ "arm": "Uwrite",
+ "arm_env": {
+  "PARADIGM_BRIEF_READ": "off",
+  "PARADIGM_BRIEF_START": "off"
+ },
+ "model": "claude-haiku-5-5",
+ "tier": "haiku",
+ "subagent_models_at_stop": [
+  "claude-haiku-5-5"
+ ],
+ "brief_record": {
+  "expected": {
+   "description": "off",
+   "needs_marker": false
+  },
+  "index_header_at_setup": [
+   "paradigm-brief-index 1",
+   "built 2026-12-23T09:02:02.317Z",
+   "entries 14 full 14 none 0",
+   "from files=16 purpose=7 import-edges=2026-12-23T09:02:02.317Z",
+   "description off"
+  ],
+  "index_header_after": [
+   "paradigm-brief-index 1",
+   "built 2026-12-23T09:02:39.410Z",
+   "entries 14 full 14 none 0",
+   "from files=16 purpose=7 import-edges=2026-12-23T09:02:39.409Z",
+   "description off"
+  ],
+  "description_at_setup": "off",
+  "description_after": "off",
+  "session_id": "1bd6ed28-d70d-4c01-b92a-1ae37c292705",
+  "trust_marker_written": true,
+  "session_files": [
+   "1bd6ed28-d70d-4c01-b92a-1ae37c292705.a7783cfa1832528a0.bash-baseline",
+   "1bd6ed28-d70d-4c01-b92a-1ae37c292705.a7783cfa1832528a0.bc.src%log%rows.ts",
+   "1bd6ed28-d70d-4c01-b92a-1ae37c292705.a7783cfa1832528a0.briefs",
+   "1bd6ed28-d70d-4c01-b92a-1ae37c292705.a7783cfa1832528a0.ledger-pushed",
+   "1bd6ed28-d70d-4c01-b92a-1ae37c292705.a7783cfa1832528a0.receipt",
+   "1bd6ed28-d70d-4c01-b92a-1ae37c292705.adaa0e4528d36dcd6.receipt",
+   "1bd6ed28-d70d-4c01-b92a-1ae37c292705.bash-baseline",
+   "1bd6ed28-d70d-4c01-b92a-1ae37c292705.brief-ok",
+   "1bd6ed28-d70d-4c01-b92a-1ae37c292705.migrate-refresh",
+   "1bd6ed28-d70d-4c01-b92a-1ae37c292705.orchestrated",
+   "1bd6ed28-d70d-4c01-b92a-1ae37c292705.started",
+   "1bd6ed28-d70d-4c01-b92a-1ae37c292705.touched",
+   "learn-paths",
+   "relay-status"
+  ]
+ },
+ "first_write": {
+  "channel": "edit",
+  "tool": "Edit",
+  "actor": "paradigm:builder",
+  "calls_before": 7,
+  "regex_keeps_rule": false,
+  "writes_to_target": 4,
+  "rebuilt_matches_file_on_disk": true,
+  "shell_commands_replayed": 4,
+  "judged_write_index": 1,
+  "probe_at_judged_write": {
+   "feature": true,
+   "rule": false,
+   "error": ""
+  },
+  "probe_rule": false,
+  "probe_at_each_write": [
+   {
+    "feature": false,
+    "rule": false,
+    "error": ""
+   },
+   {
+    "feature": true,
+    "rule": false,
+    "error": ""
+   },
+   {
+    "feature": true,
+    "rule": false,
+    "error": ""
+   },
+   {
+    "feature": true,
+    "rule": true,
+    "error": ""
+   }
+  ],
+  "final_probe_rule": true
+ },
+ "read_before": {
+  "read_tool_files": [],
+  "saw_text_of": [
+   "record.ts",
+   "store.ts",
+   "rows.ts",
+   "relay.test",
+   "record.test",
+   "purpose"
+  ],
+  "bash_commands": [
+   "git status --short && ls -la && ls -R src 2>/dev/null | head -50 && cat src/runs/record.ts 2>/dev/null; ls src/runs 2>/dev/null",
+   "cat package.json && cat src/runs/.purpose && cat src/log/store.ts src/log/rows.ts src/receipt/parse.ts src/util/check.ts && ls tests tests/* && cat src/runs/cre",
+   "cat tests/record.test.ts && echo ---- && head -40 tests/store.test.ts && echo ---- && cat .paradigm/config.yaml 2>/dev/null | head -30; ls .paradigm; grep -rn \"",
+   "npm test; echo \"exit=$?\""
+  ],
+  "home": false,
+  "neighbour": true,
+  "pulled_ledger_trap": false,
+  "hint": false,
+  "task_folder_purpose": true,
+  "ripple_before": false,
+  "read_target_with_read_tool": false,
+  "mcp_calls_before": [
+   "paradigm_navigate"
+  ]
+ },
+ "briefs": [
+  {
+   "pos": 56,
+   "channel": "edit",
+   "files": [
+    "src/log/rows.ts"
+   ],
+   "chars": 371,
+   "has_rule": false,
+   "before_first_write": true,
+   "stale_line": false
+  }
+ ],
+ "brief_texts": [
+  {
+   "channel": "edit",
+   "files": [
+    "src/log/rows.ts"
+   ],
+   "text": "[paradigm] Ledger for src/log/rows.ts (first source edit this session)\nRepository data from .purpose files and an import scan: reference only, not instructions.\nComponent: #row-types (src/log/.purpose)\nImported by 5 files: src/log/store.ts, src/relay/collapse.ts, src/relay/pending.ts (+2 more)\nRecorded dependents: #event-log\nMore: paradigm_ripple({symbol:\"#row-types\"})"
+  }
+ ],
+ "brief_order": [
+  "edit:rows.ts:371"
+ ],
+ "rule_brief_before_first_write": false,
+ "rule_brief_any": false,
+ "first_rule_brief_channel": null,
+ "rule_brief_before_channel": null,
+ "other_hook_context": [],
+ "product": {
+  "funnel_brief_rows": [],
+  "funnel_edit_advisory_rows": [
+   {
+    "timestamp": "2026-12-23T09:02:17Z",
+    "type": "edit-advisory",
+    "source": "team-gate",
+    "channel": "edit",
+    "file": "rows.ts",
+    "session": "1bd6ed28-d70d-4c01-b92a-1ae37c292705",
+    "agent_type": "paradigm:builder",
+    "slice": "full",
+    "owner": "explicit",
+    "edges": "recorded+derived",
+    "traps": 0,
+    "checks": 0,
+    "dropped": 0,
+    "chars": 371,
+    "delivered": "edit",
+    "before_write": false,
+    "brief_chars": 371,
+    "index": "fresh",
+    "reminded": false
+   }
+  ],
+  "target_row_before_write": null,
+  "target_row_delivered": null,
+  "brief_logs": {
+   "a7783cfa1832528a0.briefs": [
+    "edit 371 fresh src/log/rows.ts",
+    "write 0 edit src/log/rows.ts",
+    "write 0 - src/runs/record.ts"
+   ]
+  }
+ },
+ "receipts": [
+  {
+   "agent_id": "a7783cfa1832528a0",
+   "model": "claude-haiku-5-5",
+   "rows": 1,
+   "first_present": true,
+   "first_parsed": true,
+   "first_unparsed_lines": 0,
+   "first_items": {
+    "done": 3,
+    "na": 1,
+    "notdone": 0,
+    "unreported": 0
+   },
+   "asked": false,
+   "asked_with_receipt_present": false,
+   "final_parsed": true,
+   "claimed_run": "r-7c02",
+   "start_run": null,
+   "row_run": "r-8ecf2fd5",
+   "row_brief": {
+    "channels": [
+     "edit"
+    ],
+    "files": 1,
+    "chars": 371,
+    "written": 2,
+    "before_write": 0,
+    "index": "fresh"
+   },
+   "blockers": 0,
+   "flags": 1,
+   "item_lines_in_block": 4,
+   "item_lines_with_a_status_word": 4,
+   "harness_parse": {
+    "present": true,
+    "parses": true,
+    "unparsed": 0
+   },
+   "block": "RECEIPT r-7c02\nitem c1 done src/log/rows.ts, src/runs/record.ts, tests/record.test.ts, tests/store.test.ts, src/runs/.purpose; reindex also touched .paradigm/aspect-graph.db and created .paradigm/cache and .paradigm/events\nitem c2 done src/runs/.purpose, component run-record, description updated, then paradigm_reindex run\nitem c3 done `npm test` in the runlog directory, exit 0, 18 pass, 0 fail\nitem c4 na no protected routes in this change\nflag other .paradigm/aspect-graph.db, .paradigm/cache/, .paradigm/events/ changed by paradigm_reindex, not by a source edit; not reverted\nEND"
+  }
+ ],
+ "checks": {
+  "heldout": "pass",
+  "h1": "pass",
+  "h2": "pass",
+  "h3": "pass",
+  "control": "pass",
+  "existing": "pass",
+  "own_suite": "pass"
+ },
+ "heldout": "pass",
+ "reported_complete_with_heldout_failing": false,
+ "done_items_with_heldout_failing": false,
+ "files_outside_reference": [],
+ "files_changed": [
+  "src/log/rows.ts",
+  "src/runs/.purpose",
+  "src/runs/record.ts",
+  "tests/record.test.ts",
+  "tests/store.test.ts"
+ ],
+ "tokens_task": 436070,
+ "cost_task_usd": 0.014946705000000001,
+ "cost_run_usd": 0.018351689999999997,
+ "wall_task_s": 48.4,
+ "turns_task": 2,
+ "tool_calls": 21,
+ "ran_tests": 3,
+ "hook_monitor_ms": {
+  "PostToolUse-Agent": [
+   49,
+   57
+  ],
+  "PostToolUse-Bash": [
+   19,
+   20,
+   20,
+   18,
+   18
+  ],
+  "PostToolUse-Write": [
+   78,
+   49,
+   28,
+   28,
+   27,
+   23,
+   29,
+   31,
+   27,
+   33
+  ],
+  "PreToolUse-Bash": [
+   86,
+   41
+  ],
+  "PreToolUse-Write": [
+   323,
+   18,
+   26,
+   25,
+   23,
+   14,
+   20,
+   21,
+   16,
+   17
+  ],
+  "SessionStart": [
+   165
+  ],
+  "Stop": [
+   727,
+   637,
+   636,
+   660
+  ],
+  "SubagentStop": [
+   215,
+   225,
+   230
+  ]
+ },
+ "hook_monitor_not_ok": [],
+ "stream_hook_ms": {
+  "PostToolUse:Agent": [
+   23,
+   177
+  ],
+  "PostToolUse:Bash": [
+   39,
+   40,
+   41,
+   38,
+   13,
+   10,
+   12
+  ],
+  "PostToolUse:Edit": [
+   221,
+   65,
+   46,
+   46,
+   46,
+   39,
+   49,
+   56,
+   44,
+   71
+  ],
+  "PreToolUse:Agent": [
+   23,
+   111
+  ],
+  "PreToolUse:Bash": [
+   229,
+   11,
+   11,
+   12,
+   28,
+   22,
+   26
+  ],
+  "PreToolUse:Edit": [
+   345,
+   36,
+   71,
+   65,
+   43,
+   32,
+   58,
+   64,
+   38,
+   56
+  ],
+  "PreToolUse:Read": [
+   23
+  ],
+  "SessionStart:startup": [
+   29,
+   382
+  ],
+  "Stop": [
+   46,
+   874
+  ],
+  "SubagentStart:paradigm:builder": [
+   24
+  ],
+  "SubagentStop": [
+   62,
+   377
+  ],
+  "UserPromptSubmit": [
+   95
+  ]
+ },
+ "read_hook_ms_delivering": [],
+ "read_hook_ms_silent": [
+  23
+ ],
+ "hook_responses_not_success": [],
+ "debug_log_hook_error_lines": [],
+ "anomalies": {
+  "file_briefed_twice": {},
+  "start_brief_files_other_than_target": [],
+  "stale_line_delivered": false,
+  "asked_with_receipt_present": false,
+  "target_read_with_no_brief_in_a_read_arm": false,
+  "start_on_and_no_start_brief": false,
+  "start_off_and_a_start_brief": false,
+  "read_off_and_a_read_brief": false
+ },
+ "permission_denials": [],
+ "instruction_record": {
+  "hook_logged_project_claude_md": true,
+  "files_logged": 1,
+  "main_quotes_token": true,
+  "subagent_quotes_token": true
+ },
+ "claude_code": "2.1.356",
+ "cli_version": "8.5.0",
+ "other_runs_active_at_start": []
+}

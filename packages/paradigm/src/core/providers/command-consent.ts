@@ -26,6 +26,7 @@ import * as path from 'path';
 import * as readline from 'readline';
 import * as tty from 'tty';
 import * as yaml from 'js-yaml';
+import { removeStateFile, safeMkdirAt, safeRename, writeStateFile } from '../../../../paradigm-mcp/src/utils/safe-write.js';
 
 export interface CommandPolicy {
   /** One-run override from --allow-commands / --no-allow-commands. Never saved. */
@@ -150,7 +151,8 @@ export function writeAllowCommandsSetting(
   configPath: string = userConfigPath(),
   workingDirectory?: string,
 ): void {
-  fs.mkdirSync(path.dirname(configPath), { recursive: true, mode: 0o700 });
+  // The config folder (`~/.paradigm`, the person's own) is the base, by its real path: it may itself be a link.
+  safeMkdirAt(path.dirname(configPath), { root: path.dirname(configPath), mode: 0o700 });
   // A symlinked config is updated at its target, not replaced by a file.
   let target = configPath;
   let isLink = false;
@@ -179,10 +181,10 @@ export function writeAllowCommandsSetting(
   config['agent-provider'] = section;
   const tmp = path.join(dir, `.config.yaml.${process.pid}.${Date.now()}.${Math.random().toString(36).slice(2)}.tmp`);
   try {
-    fs.writeFileSync(tmp, yaml.dump(config, { lineWidth: -1, noRefs: true }), { encoding: 'utf-8', mode: 0o600, flag: 'wx' });
-    fs.renameSync(tmp, target);
+    writeStateFile(tmp, yaml.dump(config, { lineWidth: -1, noRefs: true }), { root: dir, mode: 0o600, exclusive: true });
+    safeRename(tmp, target, { root: dir });
   } catch (error) {
-    fs.rmSync(tmp, { force: true });
+    removeStateFile(tmp, { root: dir });
     throw error;
   }
 }

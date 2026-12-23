@@ -1,3 +1,4 @@
+// @keeps guards activation and dispatch: an inactive module's tool still runs when called and is never listed
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import * as fs from 'fs';
 import * as path from 'path';
@@ -29,6 +30,16 @@ function makeModule(
     },
     detect,
   };
+}
+
+/** The suite's sandboxed home. Refuses to hand back a real home, so no test here can write into one. */
+function sandboxHome(): string {
+  const home = os.homedir();
+  const real = process.env.PARADIGM_TEST_REAL_HOME;
+  if (!real || path.resolve(home) === path.resolve(real) || !fs.realpathSync(home).startsWith(fs.realpathSync(os.tmpdir()))) {
+    throw new Error(`the test home is not the sandbox: ${home}`);
+  }
+  return home;
 }
 
 let tmpDir: string;
@@ -353,26 +364,31 @@ describe('FEATURE_DETECTORS', () => {
       expect(FEATURE_DETECTORS.agents(tmpDir)).toBe(true);
     });
 
-    it('returns true when ~/.paradigm/agents/ exists globally', () => {
-      const globalDir = path.join(os.homedir(), '.paradigm', 'agents');
-      // This test checks the real global dir, which may or may not exist.
-      // We verify the detector function runs without error and returns a boolean.
-      const result = FEATURE_DETECTORS.agents(tmpDir);
-      if (fs.existsSync(globalDir)) {
-        expect(result).toBe(true);
-      } else {
-        // No local dir and no global dir
-        expect(result).toBe(false);
+    it('returns true when only the home has .paradigm/agents/, and false when neither does', () => {
+      // HOME is the suite's empty sandbox (vitest.setup.ts), so the home folder is made here.
+      // This used to branch on whether the machine's real home had the folder and accept either answer.
+      const globalDir = path.join(sandboxHome(), '.paradigm', 'agents');
+      expect(FEATURE_DETECTORS.agents(tmpDir)).toBe(false);
+      fs.mkdirSync(globalDir, { recursive: true });
+      try {
+        expect(FEATURE_DETECTORS.agents(tmpDir)).toBe(true);
+      } finally {
+        fs.rmSync(globalDir, { recursive: true, force: true });
       }
     });
   });
 
   describe('symphony', () => {
-    it('checks ~/.paradigm/score/ directory', () => {
-      const scoreDir = path.join(os.homedir(), '.paradigm', 'score');
-      const expected = fs.existsSync(scoreDir);
-
-      expect(FEATURE_DETECTORS.symphony(tmpDir)).toBe(expected);
+    it('is true only when the home has .paradigm/score/', () => {
+      // The expected value used to be computed with the detector's own expression.
+      const scoreDir = path.join(sandboxHome(), '.paradigm', 'score');
+      expect(FEATURE_DETECTORS.symphony(tmpDir)).toBe(false);
+      fs.mkdirSync(scoreDir, { recursive: true });
+      try {
+        expect(FEATURE_DETECTORS.symphony(tmpDir)).toBe(true);
+      } finally {
+        fs.rmSync(scoreDir, { recursive: true, force: true });
+      }
     });
   });
 

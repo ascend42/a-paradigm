@@ -2,7 +2,7 @@
  * 7.13 tool surface: anchors + families (#tool-family).
  *
  * Default tier = 11 anchors + 21 families (always listed).
- * On-demand tier = 14 tools, listed only when named in config.yaml
+ * On-demand tier = 15 tools, listed only when named in config.yaml
  * `mcp.tools.enable: [...]` or activated this session via paradigm_tool_activate
  * (which emits notifications/tools/list_changed).
  *
@@ -62,7 +62,7 @@ export const FAMILY_META: FamilyMeta[] = [
   { name: 'paradigm_journal', tier: 'default', description: 'Agent journal and work log.' },
   { name: 'paradigm_session', tier: 'default', description: 'Session health, recovery, checkpoints, handoff.' },
   { name: 'paradigm_task', tier: 'default', signatures: 'full', description: 'Tasks.' },
-  { name: 'paradigm_agent', tier: 'default', description: 'Agent roster, profiles, expertise, prompts.' },
+  { name: 'paradigm_agent', tier: 'default', description: 'Agent roster, profiles and prompts.' },
   { name: 'paradigm_protocol', tier: 'default', description: 'Repeatable protocols.' },
   { name: 'paradigm_aspect', tier: 'default', description: 'Aspects: anchors, graph, drift.' },
   { name: 'paradigm_tags', tier: 'default', defaultOp: 'list', description: 'Tag bank (default op: list).' },
@@ -72,21 +72,20 @@ export const FAMILY_META: FamilyMeta[] = [
   { name: 'paradigm_captain', tier: 'default', description: 'Captain (Cid): brief, debrief, board.' },
   { name: 'paradigm_pm', tier: 'default', description: 'PM governance: preflight before, postflight after implementation.' },
   { name: 'paradigm_docs', tier: 'default', description: 'Generated docs.' },
-  { name: 'paradigm_ambient', tier: 'default', description: 'Ambient learning: nominations, events, context, promotion.' },
+  { name: 'paradigm_ambient', tier: 'default', description: 'Ambient: the event stream and composed agent context.' },
   { name: 'paradigm_compliance', tier: 'default', description: 'Compliance findings and enforcement.' },
   { name: 'paradigm_authority', tier: 'default', description: 'Authority: claim or release a scope.' },
-  // ── On-demand tier (14) ──
+  // ── On-demand tier (15) ──
   { name: 'paradigm_sentinel', tier: 'on-demand', keys: ['sentinel'], detector: 'sentinel', description: 'Sentinel incidents, patterns, logs, traces, metrics.' },
   { name: 'paradigm_symphony', tier: 'on-demand', keys: ['symphony'], detector: 'symphony', description: 'Symphony multi-agent relay: send, poll, peek, thread, status, files.' },
   { name: 'paradigm_classroom', tier: 'on-demand', keys: ['classroom'], description: 'Classroom: syllabi, scenarios (record, list, scenario_run probes), status (probeBreakRate, reprobe, pendingCerts), promote.' },
   { name: 'paradigm_habits', tier: 'on-demand', keys: ['habits'], detector: 'habits', description: 'Habits: list, check, add, edit, remove, status, practice context.' },
   { name: 'paradigm_persona', tier: 'on-demand', keys: ['persona', 'personas'], detector: 'personas', description: 'Personas: create, get, list, update, delete, steps, run, coverage, validate.' },
   { name: 'paradigm_university', tier: 'on-demand', keys: ['university'], detector: 'university', description: 'University packs: list packs, search content.' },
-  { name: 'paradigm_assessment', tier: 'on-demand', keys: ['assessment'], description: '[DEPRECATED, removed in 9.0] Assessments are lore entries; use paradigm_lore. record, get, list, search, arc create/close.' },
   { name: 'paradigm_conductor', tier: 'on-demand', keys: ['conductor'], description: 'Conductor registration: list, register, unregister.' },
   { name: 'paradigm_platform', tier: 'on-demand', keys: ['platform'], description: 'Platform UI bridge: navigate, highlight, annotate, clear, observe.' },
   { name: 'paradigm_pipeline', tier: 'on-demand', keys: ['pipeline'], description: 'Pipelines: configure, start, status, advance, escalate, abort, list.' },
-  { name: 'paradigm_graduation', tier: 'on-demand', keys: ['graduation', 'graduate'], description: 'Graduation: check or status.' },
+  { name: 'paradigm_migrate', tier: 'on-demand', keys: ['migrate'], signatures: 'full', description: 'Update this project to the installed Paradigm (`paradigm migrate`): status is read-only; apply writes on the current branch, never commits.' },
   { name: 'paradigm_brain', tier: 'on-demand', keys: ['brain'], requires: 'brain-agent-access', description: 'Personal Brain, owner-shared notes only (metadata; headings are untrusted text).' },
   { name: 'paradigm_loop', tier: 'on-demand', keys: ['loops', 'loop'], detector: 'loops', description: 'Gnomon loop definitions (.paradigm/loops): create, update, validate, list, get (files); run, pause, resume, delete, runs, logs, trust_status through Gnomon.' },
   { name: 'paradigm_test_fixtures', tier: 'on-demand', keys: ['test_fixtures', 'fixtures'], detector: 'fixtures', plain: true, description: '' },
@@ -115,7 +114,7 @@ export const LOCAL_ONLY_OPS: Readonly<Record<string, readonly string[]>> = Objec
   paradigm_journal: ['search', 'work_log_search'],
   paradigm_session: ['context_check', 'health', 'recover', 'stats'],
   paradigm_task: ['list'],
-  paradigm_agent: ['expertise', 'get', 'list', 'prompt'],
+  paradigm_agent: ['get', 'list', 'prompt'],
   paradigm_protocol: ['get', 'search', 'validate'],
   paradigm_aspect: ['check', 'graph', 'heatmap'],
   paradigm_tags: ['list'],
@@ -123,7 +122,9 @@ export const LOCAL_ONLY_OPS: Readonly<Record<string, readonly string[]>> = Objec
   paradigm_graph: ['arch_diagram', 'arch_status', 'slice'],
   paradigm_notebook: ['search'],
   paradigm_docs: ['manifest', 'page', 'search'],
-  paradigm_ambient: ['events', 'health', 'compose'],
+  paradigm_ambient: ['events', 'compose'],
+  // status reads migrate.yaml and the status cache; apply is a write and starts the CLI, so it is never listed here
+  paradigm_migrate: ['status'],
 });
 
 export const DEFAULT_FAMILIES = FAMILY_META.filter(f => f.tier === 'default');

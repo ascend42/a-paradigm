@@ -9,6 +9,7 @@
 import * as path from 'path';
 import chalk from 'chalk';
 import { AuditLogger } from '../../core/audit-logger.js';
+import { writeStateFile } from '../../../../paradigm-mcp/src/utils/safe-write.js';
 
 // ============================================================================
 // Types
@@ -58,8 +59,7 @@ export async function teamExportCommand(
 
   // Output
   if (options.output) {
-    const fs = await import('fs');
-    fs.writeFileSync(options.output, output);
+    writeStateFile(options.output, output, { root: rootDir });
     console.log(chalk.green(`✓ Exported to ${options.output}`));
   } else {
     console.log(output);

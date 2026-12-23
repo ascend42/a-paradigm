@@ -15,8 +15,8 @@
  *      every reader matches the suffix as `\d+`).
  */
 
-import * as fs from 'fs';
 import * as path from 'path';
+import { safeMkdirAt, writeStateFile } from './safe-write.js';
 
 const SHORT_SPACE = 999;
 const LONG_TRIES = 200;
@@ -34,12 +34,15 @@ export function writeUniqueRecord(
   idFor: (suffix: string) => string,
   contentFor: (id: string) => string,
   ext = '.yaml',
+  root?: string,
 ): string {
-  fs.mkdirSync(dir, { recursive: true });
+  // `root`: the project root when `dir` is under a project; left out only for a folder in the Paradigm home.
+  const at = root ? { root } : {};
+  safeMkdirAt(dir, at);
   const tryWrite = (suffix: string): string | null => {
     const id = idFor(suffix);
     try {
-      fs.writeFileSync(path.join(dir, `${id}${ext}`), contentFor(id), { encoding: 'utf8', flag: 'wx' });
+      writeStateFile(path.join(dir, `${id}${ext}`), contentFor(id), { ...at, exclusive: true });
       return id;
     } catch (e) {
       if (isExists(e)) return null;

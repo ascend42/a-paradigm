@@ -1,3 +1,5 @@
+// @covers #internal-commands:entry behind cli:lint
+// @covers #lint-command:round-trip seen output
 /**
  * `paradigm lint` (#lint): drives lintCommand against temp project fixtures.
  * Covers error detection on malformed .purpose files, the --fix repair path,

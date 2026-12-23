@@ -4,16 +4,16 @@
  */
 
 import chalk from 'chalk';
+import { gitRead } from '../../../../paradigm-mcp/src/utils/safe-git.js';
 import * as readline from 'readline';
 import { loadQuiz, saveDiploma } from '../../core/university/index.js';
 import type { Diploma } from '../../core/university/types.js';
 import { resolvePackContext, hasSelector, type SelectorOptions } from './selectors.js';
-import { execSync } from 'child_process';
 import * as os from 'os';
 
 function resolveStudent(): string {
   try {
-    return execSync('git config user.name', { encoding: 'utf-8', timeout: 3000 }).trim()
+    return gitRead(['config', 'user.name'], { encoding: 'utf-8', timeout: 3000 }).trim()
       .toLowerCase().replace(/[^a-z0-9-]/g, '-').replace(/-+/g, '-').slice(0, 20) || 'unknown';
   } catch {
     try { return os.userInfo().username; } catch { return 'unknown'; }

@@ -5,7 +5,9 @@ description: Autonomous self-study — each active agent follows its approved cu
 
 # Study Hall — autonomous staging (no teacher present)
 
-> STATUS: DRAFT (Classroom MVP wave 2c) — pending founder review. Decision TD-2026-06-19-007; spec `docs/specs/classroom.md`.
+Status: draft. Spec `docs/specs/classroom.md`.
+
+Nothing staged here is promoted automatically, in 9.0 or later. A staged entry reaches a notebook only through `/paradigm:class` and a ruling the human types with `paradigm classroom rule`, and a promoted note needs a trigger to be handed to an agent.
 
 This is the **self-study** half of the Classroom. Agents follow their *approved* curriculum and stage candidate learnings, but **nothing certifies here** and drills never count as evidence. It spends model tokens, so **nothing schedules it by default**: it runs when the human starts it. Because it can only stage (never write notebooks, never promote), the human may choose to schedule it (`/loop` or `/schedule`); that is their call, never a default. The gated `/paradigm:class` is the only certifier.
 

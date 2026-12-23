@@ -20,6 +20,7 @@ import { resolveContained } from '../../utils/path-containment.js';
 import type { CommandGate } from './command-consent.js';
 import { checkWrite, writeChecked } from './write-guard.js';
 import { runShellCommand } from './command-runner.js';
+import { appendStateFile, safeMkdirAt } from '../../../../paradigm-mcp/src/utils/safe-write.js';
 
 /** How deep search_files descends. */
 export const SEARCH_MAX_DEPTH = 20;
@@ -194,7 +195,7 @@ export async function executeTool(
         log.component('claude-provider').debug('write_file refused', { path: String(input.path), reason: verdict.reason });
         return `Error: ${verdict.reason}`;
       }
-      writeChecked(verdict.real, content);
+      writeChecked(verdict.real, content, root);
       if (verdict.review) {
         ctx.reviewWrites?.add(verdict.review);
         log.component('claude-provider').debug('write_file wrote a file to review', { file: verdict.review });
@@ -309,15 +310,11 @@ export function recordCommand(
     ...(entry.refused ? { refused: entry.refused } : {}),
   });
   try {
-    fs.mkdirSync(path.dirname(ctx.commandLogPath), { recursive: true, mode: 0o700 });
-    const { O_WRONLY, O_APPEND, O_CREAT } = fs.constants;
-    const O_NOFOLLOW = fs.constants.O_NOFOLLOW ?? 0;
-    const fd = fs.openSync(ctx.commandLogPath, O_WRONLY | O_APPEND | O_CREAT | O_NOFOLLOW, 0o600);
-    try {
-      fs.writeSync(fd, `${JSON.stringify(entry)}\n`);
-    } finally {
-      fs.closeSync(fd);
-    }
+    // `<home>/.paradigm/logs/<project hash>/agent-commands.jsonl` (commandLogPathFor): the `.paradigm` folder, two up, is the base.
+    const logBase = path.resolve(path.dirname(ctx.commandLogPath), '..', '..');
+    safeMkdirAt(path.dirname(ctx.commandLogPath), { root: logBase, mode: 0o700 });
+    // O_APPEND | O_CREAT | O_NOFOLLOW, and no link at any folder on the way (#safe-write).
+    appendStateFile(ctx.commandLogPath, `${JSON.stringify(entry)}\n`, { root: logBase, mode: 0o600 });
   } catch {
     // The log must not break the agent run.
   }

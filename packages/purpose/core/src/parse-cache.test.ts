@@ -1,3 +1,4 @@
+// @keeps guards the parse cache: a same-size edit inside one mtime tick is still caught, and the cached result equals a fresh parse
 /**
  * Tests for #purpose-parse-cache and DEFAULT_PURPOSE_IGNORE.
  */

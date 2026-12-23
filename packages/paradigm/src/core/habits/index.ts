@@ -44,5 +44,13 @@ export {
 export {
   evaluateHabits,
   buildEvaluationContext,
+  blockingEvaluations,
+  makeGitLineProbe,
+  matchesPattern,
   HABIT_CHECK_TYPES,
+  SEED_HABITS,
+  REMOVED_SEED_HABIT_IDS,
 } from './evaluator.js';
+
+// Session facts for the Stop path and `paradigm habits check`
+export { readSessionFacts, identifySession, type SessionFacts, type IdentifiedSession } from './session-context.js';

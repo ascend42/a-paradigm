@@ -162,7 +162,7 @@ $ paradigm ripple '#init-handler'
   Impact level:      Medium
 ```
 
-: Source: `pages/captures/paradigm-ripple.txt`, run {{paradigm.ripple-example.measured}}; the build copies the capture, shortened to these lines. We also print what it got wrong: until 7.15.0, ripple could report {{paradigm.ripple-false-safe}} for a gate that was in use (`CHANGELOG.md:347`).
+: Source: `pages/captures/paradigm-ripple.txt`, run {{paradigm.ripple-example.measured}}; the build copies the capture, shortened to these lines. We also print what it got wrong: until 7.15.0, ripple could report {{paradigm.ripple-false-safe}} for a gate that was in use (`CHANGELOG.md:347`). It now returns edges, traps, checks and obligations, and never calls a symbol safe.
 
 2. Change the code
 : The agent makes the change and updates the `.purpose` file in the same edit. The index picks it up on commit, or on demand:
@@ -227,10 +227,11 @@ Every row has its evidence. Built rows and untested rows sit in one list on purp
 Built
 - The map: `.purpose` files and `portal.yaml`, indexed into five kinds of symbol. — `paradigm status`: {{paradigm.symbols-total}} symbols.
 - The MCP server, with a tool list held under a tested budget. — {{paradigm.budget-test}} tests pass, run {{paradigm.budget-test.measured}}.
-- Impact analysis: `paradigm ripple` and its MCP tool. — real answer above; a false "safe" was fixed in 7.15.0.
+- Impact analysis: `paradigm ripple` and its MCP tool return a symbol's edges, traps, checks and obligations, and never call a symbol safe. — real answer above, captured before the answer changed shape; a false "safe" was fixed in 7.15.0, and the word left every answer in 8.5.0.
 - Hooks and enforcement levels. Off by default. — `loader.ts:21`; `CHANGELOG.md:311`.
 - Decisions and lore kept in the repo. — {{paradigm.decisions}} decisions, {{paradigm.lore}} lore entries.
 - A clean dependency audit on install. — `npm audit`, {{paradigm.audit-vulns.measured}}.
+- Paradigm 9.0: a file's brief arrives when the file is read, each agent returns a receipt that is read and checked, and a map joins symbols to the checks that claim them. `paradigm migrate` brings a project up to date; `paradigm refactor` states what is held and what is not. — the 9.0.0 entry at the top of the changelog; the test suites run for the release.
 
 In progress
 - Looking up the gates for a route. The tool returns an {{paradigm.gates-for-route}} today. — `CHANGELOG.md:301`; the task is open.

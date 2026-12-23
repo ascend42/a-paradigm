@@ -409,7 +409,7 @@ Cross-file relocations (content found in a different file) are never auto-applie
 1. Run `paradigm_aspect` (op `drift`) to see current drift status
 2. For each **modified** anchor, read the current code and update the anchor in `.purpose`
 3. For each **missing** anchor, remove the aspect or point it at the new location
-4. Run `paradigm scan` to re-materialize the aspect graph with updated hashes
+4. Run `paradigm reindex` to re-materialize the aspect graph with updated hashes
 5. The stop hook will pass once all anchors are clean or auto-healed
 
 ### Wiring Config to Code (Follow-Up)

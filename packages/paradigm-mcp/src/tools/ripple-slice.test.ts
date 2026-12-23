@@ -565,4 +565,45 @@ describe('paradigm_ripple ledger slice', () => {
     expect(brief.blastRadius.affectedSymbols).toContain('#view');
     expect(brief.blastRadius.affectedSymbols.filter((s: string) => s.startsWith('scope:'))).toEqual([]);
   });
+
+  // @covers #ledger-slice:round-trip seen file
+  it('carries obligations (9.0) beside every 8.5 key, with a state for each and unknown said out loud', async () => {
+    const AT = '@';
+    write('src/store.test.ts', `// ${AT}covers #store:round-trip seen record\nit('reads back what was stored', () => {});\n`);
+    const store = (await ripple({ symbol: '#store' })).json;
+    for (const key of ['symbol', 'type', 'files', 'edgeStatus', 'impact', 'analysis', 'traps', 'checks', 'summary', 'reviewScope']) {
+      expect(store).toHaveProperty(key);
+    }
+    // The first ripple built the map, as it builds the import scan.
+    expect(fs.existsSync(path.join(root, '.paradigm', 'map.json'))).toBe(true);
+    expect(store.obligations).toMatchObject({
+      symbols: ['#store'],
+      total: 1,
+      counts: { verifies: 0, preserves: 1, noneTagged: 0, unknown: 0 },
+      map: 'built',
+    });
+    expect(store.obligations.obligations).toEqual([
+      {
+        id: 'o1',
+        symbol: '#store',
+        name: 'round-trip',
+        medium: 'program',
+        status: 'tagged',
+        discharge: 'preserves',
+        checks: ['src/store.test.ts'],
+        state: 'has a check that preserves',
+      },
+    ]);
+    expect((await ripple({ symbol: '#view' })).json.obligations.obligations[0]).toMatchObject({ status: 'none-tagged', state: 'has no tagged check', checks: [] });
+
+    // A file only its folder names: the ledger cannot say, and says that.
+    const ctx = await loadProjectContext(root);
+    const loose = buildLedgerSlice(ctx, { file: 'src/helper.ts' });
+    if (!loose.ok) throw new Error('no slice');
+    expect(loose.slice.obligations).toMatchObject({
+      total: 0,
+      unknown: [{ file: 'src/helper.ts', reason: 'no-owner', text: 'no ledger here: search for usages before changing exports' }],
+    });
+    for (const answer of [store, loose.slice]) expect(JSON.stringify(answer)).not.toMatch(/\b(covered|safe|complete)\b/i);
+  });
 });

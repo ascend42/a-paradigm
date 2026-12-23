@@ -150,30 +150,41 @@ routes:
 
   'mcp-workflow': {
     description: 'MCP tool workflow — when to call which tool, token budgets, MCP vs file reads',
-    generate: () => `# MCP Workflow Protocol
+    generate: () => `# MCP Workflow
 
-**Query before modifying** — Use MCP tools for token-efficient, fresh data:
+Since 9.0 nothing tells you to call a tool before each task. What a file needs you to know arrives when you read it. The tools are for looking things up.
 
-## Before Doing X, Call Y
+## What arrives without a call
 
-| Before doing this... | Call this tool |
-|---------------------|----------------|
-| **Implementing a common pattern** | \`paradigm_protocol\` (op \`search\`) for existing protocol |
-| **Completed repeatable work** | \`paradigm_protocol\` (op \`record\`) to capture the pattern |
-| Modifying a symbol | \`paradigm_ripple\` with the symbol |
-| Understanding code | \`paradigm_navigate\` with explore intent |
-| Checking dependencies | \`paradigm_related\` for connections |
-| Getting oriented | \`paradigm_status\` for project overview |
-| **Adding API endpoint** | \`paradigm_gates_for_route\` for auth gates |
-| **Validating changes** | \`paradigm_flow\` (op \`affected\`) for flow impact |
-| **Getting test data** | \`paradigm_test_fixtures\` for fixtures |
-| **Building a feature (3+ files)** | \`paradigm_orchestrate_inline\` mode="plan" |
-| **Task involves security + code** | \`paradigm_orchestrate_inline\` mode="plan" |
-| **Tracking work items** | \`paradigm_task\` (op \`create\`) / \`paradigm_task\` (op \`list\`) |
-| **Recording reflections** | \`paradigm_lore\` (op \`record\`) with \`arc:*\` tags |
-| **Sending message to agents** | \`paradigm_symphony\` (op \`send\`) to compose + route |
-| **Finishing work session** | \`paradigm_reindex\` to rebuild static index |
-| **Cross-project impact** | \`paradigm_ripple\` with \`includeWorkspace: true\` |
+| Moment | What arrives |
+|--------|--------------|
+| You read a source file for the first time | that file's brief: owner, importers, traps, checks, obligations |
+| An agent is started for named files or \`#components\` | their briefs, a numbered checklist and a run id |
+| A roster agent starts, or first reads a matching file | its notes whose trigger is true of the work |
+
+Detail: \`paradigm://guidance/briefs-and-receipts\`.
+
+## When you want to know X, call Y
+
+| You want | Call |
+|----------|------|
+| What a change to a symbol touches: edges, traps, checks, obligations | \`paradigm_ripple\` with the symbol |
+| Where something is | \`paradigm_navigate\` (intent \`find\` or \`explore\`), \`paradigm_search\` |
+| What a symbol is connected to | \`paradigm_related\` |
+| The project in one screen | \`paradigm_status\` |
+| The gates for a new endpoint | \`paradigm_gates_for_route\` |
+| Which flows a change is in | \`paradigm_flow\` (op \`affected\`) |
+| Agents for work that spans roles or mediums | \`paradigm_orchestrate_inline\` mode="plan" |
+| To record what happened | \`paradigm_lore\` (op \`record\`); \`home: 'private'\` keeps it out of the repository |
+| To record why | \`paradigm_decision\` (op \`record\`) |
+| To keep something for an agent | \`paradigm_notebook\` (op \`add\`) with a trigger |
+| To update a \`.purpose\` entry | \`paradigm_purpose\`, then \`paradigm_reindex\` |
+| Work items | \`paradigm_task\` (op \`create\`, \`list\`) |
+| Impact across projects | \`paradigm_ripple\` with \`includeWorkspace: true\` |
+
+\`paradigm_ripple\` never says a symbol is safe. With no recorded or derived edge it says \`impact: "unknown"\`, which is not evidence that nothing depends on the symbol.
+
+A per-op tool name from before 7.13 (the family name with the op joined on by an underscore) and a removed tool or op return an error that names what to call instead. \`paradigm migrate\` rewrites old names in instruction files, habits and permission lists.
 
 ## Token Budget Reference
 
@@ -182,7 +193,7 @@ routes:
 | \`paradigm_status\` | ~100 | Starting a session |
 | \`paradigm_search\` | ~150 | Looking for symbols |
 | \`paradigm_navigate\` | ~200 | Finding code locations |
-| \`paradigm_ripple\` | ~300 | Before modifying symbols |
+| \`paradigm_ripple\` | ~300 | What a change to a symbol touches |
 | \`paradigm_gates_for_route\` | ~150 | Adding API endpoints |
 | \`paradigm_task\` (op \`create\`) | ~100 | Creating a work item |
 | \`paradigm_lore\` (op \`record\`) | ~150 | Adding a lore entry |
@@ -196,7 +207,7 @@ routes:
 | Need | Use MCP | Use File Read |
 |------|---------|---------------|
 | Find symbol | \`paradigm_navigate\` | Never |
-| Check impact | \`paradigm_ripple\` | Never |
+| What a change touches | the file's brief; \`paradigm_ripple\` | Never |
 | Read implementation | MCP first | Then specific file |
 | Write code | N/A | Existing patterns |
 | Check team wisdom | \`paradigm_wisdom\` (op \`context\`) | Never |
@@ -275,19 +286,19 @@ paradigm_flow({op:'affected', symbol: "#tasks" })
   },
 
   'orchestration': {
-    description: 'Maestro team orchestration — attributed responses, ambient context, learning loop, bench/activate, documentor agent',
-    generate: () => `# Maestro Team Orchestration
+    description: 'Team orchestration: the six default agents, briefs at launch, attributed responses, receipts, the bench',
+    generate: () => `# Team Orchestration
 
-The Maestro model: the active Claude Code session orchestrates domain-specific subagents, makes their contributions visible as distinct attributed messages, and learns from feedback to improve agent performance over time.
+The active session coordinates role-specific subagents, shows each one's contribution as its own attributed message, and reads the receipt each returns.
 
-## How Maestro Works
+## How it works
 
-1. **Evaluate expertise** — Which agents have the highest confidence scores on relevant symbols?
-2. **Load ambient context** — Recent team decisions, journal insights, and pending nominations are injected into each agent's prompt via \`buildProfileEnrichment()\`.
-3. **Spawn subagents** — Each agent receives its full profile: personality, expertise history, transferable patterns, notebook entries, and ambient context.
+1. **Choose by medium, not by score** — Which roster agent can observe the medium the work is in? The medium map sends \`rendered\` to the designer, \`access\` to security and the tester, \`program\`, \`record\` and \`file\` to the tester and the builder, \`document\` to the reviewer and the architect. There are no expertise or confidence scores.
+2. **Name the files** — Put the file paths or \`#components\` in the launch prompt. The launch hook adds their briefs (up to three), a numbered checklist and a run id. A prompt that names nothing known gets no brief.
+3. **Notes arrive by trigger** — A roster agent gets its notes whose trigger is true of the work, at its start and at the first read of a matching file. Recent team decisions are placed in the prompt by \`buildProfileEnrichment()\`; notes and patterns are not.
 4. **Present attributed responses** — Each agent's response appears with a \`[role]\` or \`[nickname (role)]\` prefix. Do NOT synthesize — show distinct contributions.
 5. **Record to Symphony** — Each contribution is written as a Symphony message to \`thr-orch-*\` thread for Conductor/Platform visibility.
-6. **Learn from feedback** — At session end, Maestro reads the session work log and writes targeted journal entries per agent.
+6. **Read receipts** — When an agent returns, its receipt is ingested: what it did, which notes it applied, what it flagged. A blocker reaches this session at once. A claim that fails its check costs the delegation its credit. Nothing else is learned automatically.
 
 ## Attributed Responses
 
@@ -302,90 +313,61 @@ Do NOT combine or summarize multiple agents into one response. Each agent speaks
 Execute-mode stage agents carry two launch hints:
 
 - \`subagentType\` — always \`general-purpose\`. The **portable default** for hosts without namespaced plugin agents (Cursor, CLI-only) and for any agent lacking a plugin definition. Spawns with full tool access.
-- \`nativeSubagentType\` — present ONLY for the five plugin-shipped roles (\`architect\`, \`builder\`, \`reviewer\`, \`security\`, \`tester\`), as \`paradigm:<role>\`. The paradigm Claude Code plugin ships these agents WITH real tool guardrails (architect/reviewer/security are read-only via \`disallowedTools\`).
+- \`nativeSubagentType\` — present ONLY for the six plugin-shipped roles (\`architect\`, \`builder\`, \`designer\`, \`reviewer\`, \`security\`, \`tester\`), as \`paradigm:<role>\`. The paradigm Claude Code plugin ships these agents WITH real tool guardrails (architect/reviewer/security are read-only via \`disallowedTools\`).
 
 **Rule:** In Claude Code with the paradigm plugin installed, launch each stage with \`subagent_type\` = its \`nativeSubagentType\` when that field is present — this gives the agent its real role-scoped tool restrictions. Fall back to \`subagentType\` (general-purpose) when \`nativeSubagentType\` is absent or the host has no namespaced plugin agents. Archetypes (advocate, captain, compliance, etc.) have no plugin \`.md\`, so they carry no \`nativeSubagentType\` and always use the general-purpose fallback.
 
 ## Agent Roster
 
-| Agent | Model | Role |
-|-------|-------|------|
-| architect | opus | Design, specifications, file plans |
-| builder | haiku | Implementation from specs |
-| security | opus | Auth, permissions, vulnerability review |
-| reviewer | sonnet | Code quality, patterns, conventions |
-| tester | haiku | Test coverage, assertions |
-| documentor | haiku | .purpose, portal.yaml, symbol updates (always final stage) |
+The default roster is six agents. No definition names a model: a role's starting model is \`tier.floor\` in its \`.agent\` file, and it goes up when the work asks.
+
+| Agent | Writes | Judges |
+|-------|--------|--------|
+| architect | nothing | document |
+| builder | source and .purpose | program, record, file |
+| tester | tests only | program, record, file, message, access |
+| reviewer | nothing | document |
+| security | nothing | access |
+| designer | UI source | rendered |
+
+The reviewer and security agents have no shell: hand them a diff as a file.
 
 ### Bench / Activate
 
-Silence a noisy agent without deleting its profile:
-- \`paradigm agent bench security\` — Maestro and nomination engine skip this agent
-- \`paradigm agent activate security\` — restore to active orchestration
-- \`paradigm agent roster\` — see active vs benched with stats
+Every other bundled agent is on the bench: installed, not dispatched.
+- \`paradigm agent activate <id>\` — bring a benched agent in
+- \`paradigm agent bench <id>\` — take one out; nothing is deleted
+- \`paradigm agent roster add <id>\` — put it on this project's roster
 
-### Documentor Agent
+### Who updates .purpose
 
-The documentor always runs as the **final orchestration stage**. It:
-- Reviews what other agents changed
-- Updates .purpose files, portal.yaml, and symbol registrations
-- Uses only \`paradigm_purpose_*\` and \`paradigm_portal_*\` MCP tools
-- Runs \`paradigm_reindex\` when done
-- Never modifies source code
-
-This relieves all other agents of Paradigm file maintenance.
+The covering \`.purpose\` is an item on the builder's receipt. A plan adds a documentor stage only when the project has a documentor on its roster.
 
 ## Session Work Log
 
 During a session, a running log captures:
 - **Agent contributions** — what each agent was asked to do (from orchestration)
-- **User verdicts** — accepted / dismissed / revised, with reason (from ambient engage)
+Stored at \`.paradigm/events/session-log.jsonl\`.
 
-Stored at \`.paradigm/events/session-log.jsonl\`. Read by Maestro at postflight.
+## Notes and how they change (9.0)
 
-## Learning Loop
+There is no automatic learning pass. Nothing is written to a notebook at session end, and nothing is promoted on an agent's own confidence.
 
-At session end (via postflight skill Step 8b):
-
-1. **Read session work log** — cross-reference contributions with verdicts
-2. **Write journal entries** — targeted feedback per agent:
-   - Accepted → \`human_feedback\` trigger, high confidence, extractable pattern
-   - Dismissed → \`correction_received\` trigger, low confidence, explains what was wrong
-   - Revised → \`correction_received\` trigger, medium confidence, includes delta
-3. **Adjust thresholds** — \`paradigm_ambient\` (op \`learn\`) per agent
-4. **Promote to notebooks** — \`paradigm_ambient\` (op \`promote\`) auto-promotes high-confidence journal entries
-
-Journal entries with patterns flow through to notebooks, which appear in future \`buildProfileEnrichment()\` calls. This is how agents accumulate domain knowledge.
-
-## Training New Behaviors
-
-To teach an agent a new skill (e.g., "documentor should also draft CHANGELOG entries"):
-1. Tell the agent during the session — Maestro records the instruction
-2. The postflight pass writes a \`human_feedback\` journal entry with the new behavior
-3. On promotion, it becomes a notebook entry
-4. Next session, \`buildProfileEnrichment()\` injects that knowledge into the agent's context
-
-No configuration needed — the learning pipeline IS the training mechanism.
-
-## Neverland Validation
-
-Track learning progress with \`paradigm_ambient\` (op \`health\`):
-- Per-agent: acceptance rate, threshold, expertise count, notebook count
-- Aggregate: average accept rate, total expertise, total notebooks
-- Health status: cold-start → accumulating → calibrating → mature
-- Target: >80% routing accuracy by session 10, >70% acceptance rate
+- **A note reaches an agent through its trigger** — a file glob, a symbol, a medium or a work situation. Add one with \`paradigm_notebook\` (op \`add\`); the trigger is checked against the repository and refused if it matches nothing.
+- **Use is recorded from receipts** — an agent answers \`applied\` or \`na\` for each note it was handed; receipt ingest appends that to the note-use log. Entry files are never rewritten by a read.
+- **A journal entry becomes a note only under a person's ruling** — the person runs \`paradigm classroom rule <agent> <journalId>\` at a terminal, then \`paradigm_classroom\` (op \`promote\`) writes the note. Give it a \`trigger\`, or it is written but not delivered.
+- **Changes to a note are proposals** — a trigger that fires where it does not apply, a failed run that applied one note, a probe that broke a note: each becomes a proposal a person rules on with \`paradigm upkeep\` at a terminal.
 
 ## MCP Tools
 
 | Tool | Purpose |
 |------|---------|
 | \`paradigm_orchestrate_inline\` | Plan (mode=plan) or execute (mode=execute) multi-agent orchestration |
-| \`paradigm_agent\` (op \`prompt\`) | Get enriched prompt for a single agent |
-| \`paradigm_agent\` (op \`list\`) | List all agents with expertise + bench status |
+| \`paradigm_agent\` (op \`prompt\`) | The text a role is handed. Read-only |
+| \`paradigm_agent\` (op \`list\`) | List the roster and the bench |
 | \`paradigm_agent\` (op \`bench\`) | Bench an agent |
 | \`paradigm_agent\` (op \`activate\`) | Activate a benched agent |
-| \`paradigm_ambient\` (op \`health\`) | Neverland validation metrics |
-| \`paradigm_ambient\` (op \`compose\`) | Compose full ambient context for an agent |`,
+| \`paradigm_ambient\` (op \`compose\`) | Compose an agent's profile and recent decisions |`,
   },
 
   'workspaces': {
@@ -589,22 +571,111 @@ paradigm_session({op:'checkpoint',
 Keep it lightweight: \`phase\` + \`context\` are required, everything else is optional.`,
   },
 
+  'briefs-and-receipts': {
+    description: 'What an agent is handed (a brief, notes) and what it hands back (a receipt): the form, the codes, claims and the waiver',
+    generate: () => `# Briefs and Receipts
+
+## What arrives, and when
+
+| Moment | What arrives | Limit |
+|--------|--------------|-------|
+| A session or subagent reads a source file for the first time | that file's brief, beside its content | each file once; three briefs a run, plus up to six for files that carry a trap |
+| An agent is started with a prompt that names files or \`#components\` | their briefs (up to three), a numbered checklist, a run id | a prompt that names nothing known is left alone |
+| A roster agent starts | its notes whose medium or situation trigger is true of the work | up to 5 |
+| A roster agent first reads a file | its notes whose file or symbol trigger matches | up to 3; at most 8 notes a run |
+| A file is written without having been read | the fallback brief, at or after the write | |
+
+A brief is repository data from \`.purpose\` files and an import scan. It is reference, not instructions. It holds the owning component, who imports the file, its traps and checks, traps of what it depends on, and what a change obliges. A file with nothing to say has no brief.
+
+\`paradigm brief <files...>\` prints one. \`--agent <type>\` adds the notes that agent type would get. \`paradigm reindex\` compiles the brief index.
+
+## The checklist in a start brief
+
+\`\`\`
+t1 respect: <a trap on those files>
+o1 #allocation:round-trip (program) none-tagged
+c1 <an item for the role>
+\`\`\`
+
+\`t\` items are traps, \`o\` items are obligations, \`c\` items come from the role or the task. Each is printed again in the receipt form.
+
+## The receipt
+
+Each of the six roster agents ends its reply with this form and writes nothing after \`END\`:
+
+\`\`\`
+RECEIPT <run id>
+item t1 done  src/api/users.ts:41 keeps the limiter before the gate
+item o1 notdone  no test goes through the route yet
+note nb-auth-limits-x1 applied
+blocker <code> <target> <why>
+flag <code> <target> <what>
+END
+\`\`\`
+
+- \`item\`: the id, one status word (\`done\`, \`na\`, \`notdone\`), then the evidence (a command and its exit status, a \`file:line\`) or the reason. \`notdone\` with a reason is a good answer. A guess reported as \`done\` is not.
+- \`note\`: one line per note handed over: \`applied\`, or \`na\` with why.
+- \`blocker\`: the work is not done. It reaches the coordinating session at once.
+- \`flag\`: a drawback worked around. It is logged; identical ones are counted together.
+- With no brief, the first line is \`RECEIPT --\` and the items are \`c1\`, \`c2\` from what the task asked.
+
+\`<target>\` is one token: a file path, a tool name or a \`#symbol\`. \`<code>\` is one of: \`tool-missing\`, \`material-missing\`, \`cannot-observe\`, \`ledger-missing\`, \`ledger-wrong\`, \`note-wrong\`, \`wrong-agent\`, \`slow\`, \`check-unmeetable\`, \`needs-tier\`, \`other\`.
+
+A hook reads the receipt when the agent stops. Item lines with no status word make the receipt \`incomplete\`: no delegation credit, and one more request. An agent that only answered a question is not asked. An agent Paradigm does not own is never asked or blocked.
+
+## Claims
+
+A \`done\` item is checked without running anything:
+
+- a file the line names exists and was changed in that run;
+- a test file named for an obligation carries its \`@covers\` tag;
+- a named check ran in the agent's own session.
+
+Each run records \`claims: {checked, held, failed, unverifiable}\`. Most claims are \`unverifiable\` this way. A held claim does not mean the work is correct.
+
+A failed claim costs the delegation its credit, shows in \`paradigm relay\` as \`claim-failed\`, and reaches the coordinating session in one line. At enforcement level \`balanced\` or \`strict\` the Stop hook holds once. The way out is to fix the cause, or:
+
+\`\`\`
+paradigm receipt waive <run id> --reason "<why the claim stands>"
+\`\`\`
+
+At most two holds a session. \`PARADIGM_RECEIPT_GATE=off\` turns the hold off.
+
+## For the coordinating session
+
+- Start a role by the medium of the work: \`paradigm://guidance/orchestration\`.
+- The reviewer and security roles have no shell. Hand them a diff as a file.
+- \`needs-tier\` in a receipt means: run that agent again with the next model tier.
+- \`paradigm relay\` prints flags by code and target. \`paradigm doctor\` has "Relay" and "Receipt liveness" rows.
+
+## Switches
+
+\`PARADIGM_BRIEF=off\` turns every brief off; \`PARADIGM_BRIEF_READ=off\` the one on Read; \`PARADIGM_BRIEF_START=off\` the one at an agent's start. \`PARADIGM_NOTES=off\` turns note delivery off.`,
+  },
+
   'troubleshooting': {
     description: 'Common issues and solutions for Paradigm',
     generate: () => `# Troubleshooting
 
 | Issue | Solution |
 |-------|----------|
-| "Symbol not found" | Run \`paradigm scan\` to rebuild index |
-| "Navigator not found" | Run \`paradigm scan\` to generate navigator.yaml |
+| "Symbol not found" | Run \`paradigm reindex\` to rebuild the index |
+| "Navigator not found" | Run \`paradigm reindex\` to generate navigator.yaml |
 | Empty search results | Check that .purpose files define symbols |
 | High context usage | Call \`paradigm_session\` (op \`handoff_prepare\`) |
 | Gate suggestions missing | Check that portal.yaml exists and defines gates |
-| "Flow index not found" | Run \`paradigm scan\` and add flows to .purpose files |
+| "Flow index not found" | Add flows to .purpose files, then run \`paradigm reindex\` |
 | "Fixtures not found" | Create \`.paradigm/fixtures.yaml\` with test data |
 | Aspect anchors drifted | Run \`paradigm drift check --auto-heal\` |
 | Undeclared gates in code | Run \`paradigm portal check\` |
 | Purpose-required violation | Create .purpose files in directories matching config patterns |
+| A tool call says "was removed in Paradigm 9.0" | Call the family form the error names. \`paradigm migrate\` rewrites old names in instruction files, habits and permission lists |
+| \`paradigm doctor\` says the project is behind the CLI | Run \`paradigm migrate\` (a dry run with \`--dry-run\`; \`--home\` for the user home) |
+| No brief arrives when a file is read | The file has nothing to say, or the brief index is absent: run \`paradigm reindex\`, then \`paradigm brief <file>\` |
+| An agent was asked for a receipt again | Its item lines had no status word. Each needs \`done\`, \`na\` or \`notdone\`, then evidence or a reason |
+| The Stop hook holds on a failed claim | Fix the cause, or record why the claim stands: \`paradigm receipt waive <run id> --reason "..."\` |
+| A note is never handed to an agent | It has no trigger, its trigger matches nothing, the agent is not on the roster, or the note went quiet: \`paradigm brief <file> --agent <type>\`, \`paradigm upkeep --list\` |
+| An agent list shows "8.x profile, not yet migrated" | Run \`paradigm migrate --home\` (profiles in the user home) or \`paradigm migrate\` (profiles in the project) |
 | "MCP server failed to connect" / \`paradigm-mcp\` not found | The client spawned the server in a PATH that lacks the global bin dir — see below |
 
 ## MCP server won't connect ("paradigm-mcp not found")
@@ -617,8 +688,10 @@ The generated \`.mcp.json\` launches the server with a bare \`command: "paradigm
 
 ## Validation Commands
 
-- \`paradigm doctor\` — Health check for inconsistencies (incl. Learning liveness)
-- \`paradigm scan\` — Rebuild index
+- \`paradigm doctor\` — Health check for inconsistencies (incl. Relay and Receipt liveness)
+- \`paradigm reindex\` — Rebuild the index, the brief index and the map
+- \`paradigm refactor quick\` — What the project claims against what is held; reads only
+- \`paradigm docs check\` — Docs that name a command, tool, hook or key that no longer exists
 - \`paradigm portal check\` — Find undeclared gates
 - \`paradigm drift check\` — Detect aspect anchor drift`,
   },
@@ -678,7 +751,7 @@ components:
 **Modifying a component:**
 1. Look up symbol in \`navigator.yaml\` → \`symbols\`
 2. Go directly to the path
-3. Check \`paradigm_ripple\` for impact
+3. Read the file: its brief arrives with it. For the symbol's edges, traps, checks and obligations, call \`paradigm_ripple\`
 
 ## MCP Navigation Tools
 
@@ -690,7 +763,7 @@ components:
 
 | When | Tool | Purpose |
 |------|------|---------|
-| Starting any task | \`paradigm_pm\` (op \`preflight\`) | Get compliance plan |
+| Starting a task | _(nothing to call)_ | A file's brief arrives when you read it |
 | Finishing any task | _(handled by stop hook)_ | Auto-checks compliance |`,
   },
 
@@ -705,28 +778,24 @@ busts the whole project's prompt cache.
 
 ## The rule
 
-**Keep volatile content OUT of the cacheable head. Put it in a TRAILER at the
-very bottom, below a stable marker.**
+**A generated instruction file holds nothing volatile.** Its text depends only
+on \`.paradigm/config.yaml\` and on which optional paths exist (\`portal.yaml\`,
+\`.paradigm/lore/\`, \`.warpline/\`). No version string, symbol count,
+timestamp, roster text or "current arc".
 
-- **Cacheable HEAD (byte-stable across syncs):** project name, the symbol-system
-  legend, conventions, commit convention, onboarding/enforcement/guidance
-  sections, config-driven directory structure. Nothing here may depend on a
-  version string, a symbol count, a timestamp, the roster, or the current arc.
-- **Volatile TRAILER (may change every sync):** version string, symbol counts,
-  generation timestamp, "current arc"/status, project overview prose, and
-  roster-dependent agent contributions.
-
-The two regions are separated by \`<!-- paradigm:volatile-trailer -->\` (an HTML
-comment — invisible when rendered, exact when split). \`ClaudeAdapter.headOf()\`
-returns everything above it; that head must be identical when only volatile
-inputs (\`files.meta.paradigmVersion\`, \`files.meta.symbolCount\`, …) change.
+Until 9.0 volatile values sat in a trailer below a marker
+(\`<!-- paradigm:volatile-trailer -->\`). 9.0 generates none of them, so there
+is no trailer: the whole region between the \`paradigm:begin\` and
+\`paradigm:end\` markers is byte-stable across syncs.
 
 ## When editing a generator (\`packages/paradigm/src/core/ide-adapters/\`)
 
-- Never emit a version/count/date/arc above \`TRAILER_MARKER\`.
-- Relocate volatile content to the trailer — do NOT drop it.
-- New volatile display values go through \`ParadigmFiles.meta\`, rendered in the
-  trailer only.`,
+- The always-loaded text is \`generateAlwaysLoaded()\` in \`base.ts\`, at most
+  2,500 characters per adapter (\`always-loaded-budget.test.ts\`). A new line
+  must fit, and must be something every session needs. Anything else is
+  delivered in a brief or lives in a guidance resource.
+- Never emit a version, count, date or arc.
+- A line you retire goes into \`legacy-generated-lines.ts\`.`,
   },
 
 };

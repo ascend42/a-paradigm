@@ -1,6 +1,8 @@
 # Where learning lives (learning scopes)
 
-Paradigm keeps what your agents learn: notebooks, journals, verdicts, nominations, calibration samples and more. Each of these records lives in one of three **homes**. Decision: TD-2026-10-28-820.
+Paradigm keeps what your agents learn and record: notebooks, journals, verdicts, calibration samples, lore and more. Each of these records lives in one of three **homes**. Decision: TD-2026-10-28-820.
+
+9.0 removed nominations and debates, so they are no longer stores.
 
 ## The three homes
 
@@ -10,7 +12,7 @@ Paradigm keeps what your agents learn: notebooks, journals, verdicts, nomination
 | `user` | `~/.paradigm` | just you; per-repository stores sit under `projects/<repoId>` |
 | `machine` | your OS state folder (for example `~/Library/Application Support/paradigm/state` on macOS) | this computer only |
 
-Defaults: project notebooks, decisions, wisdom, habits, overrides and classroom certifications are `repo`. Journals, verdicts, nominations, debates and calibration samples are `user`. Hook timings, liveness probes, the team funnel and compliance history are `machine`. You can change a default in `.paradigm/config.yaml` under `learning.default_home.<store>`.
+Defaults: project notebooks, decisions, wisdom, habits, overrides and classroom certifications are `repo`. Journals, verdicts and calibration samples are `user`. Lore is `repo` unless you say otherwise (see "Lore: the repository or private" below). Hook timings, liveness probes, the team funnel and compliance history are `machine`. You can change a default in `.paradigm/config.yaml` under `learning.default_home.<store>`.
 
 A folder that is not in a git repository, or is your home folder, has no repo home. Everything then goes to the user home.
 
@@ -42,6 +44,24 @@ paradigm teach --home user nb-kit-x   # move one to just you
 - in a public repository, a lesson you taught whose home was only inferred. Confirm it with `paradigm teach --home repo`, or move it with `--home user`.
 
 It looks only at what the commit adds, and only at learning stores. `PARADIGM_OVERRIDE=learning-guard git commit ...` lets one commit through, and the override is logged.
+
+## Lore: the repository or private
+
+A lore entry can be recorded outside the repository.
+
+```bash
+paradigm lore record --private --title "..." --summary "..."
+```
+
+The MCP form is `home: 'private'` on `paradigm_lore` op `record`.
+
+- A private entry is kept in your user home, per repository. It never enters the repository.
+- Lists and searches show entries from both places and mark the private ones.
+- The default is the repository. Set `lore.default_home: private` in `.paradigm/config.yaml` to change it.
+- The pre-commit guard refuses a private entry that was copied into the repository.
+- An entry in either place counts for a project that requires lore at the end of a session.
+
+`paradigm refactor` records one lore entry when it closes. That entry states weaknesses, so you choose where it goes when the run starts: `--private`, `--public`, or `refactor.findings_home` in the config. At a terminal you are asked once. Anywhere else it is private.
 
 ## Moving older records
 

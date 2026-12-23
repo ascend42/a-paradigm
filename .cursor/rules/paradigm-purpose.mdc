@@ -1,32 +1,31 @@
 ---
-description: Purpose file conventions - .purpose file format and usage
+description: Purpose file conventions - what to write in a .purpose file
 globs: **/.purpose
 alwaysApply: false
 ---
 # Purpose Files
 
-Purpose files (`.purpose`) define the context for directories.
-
-## Format
+A `.purpose` file is the ledger for its directory. Paradigm derives owners, importers and obligations from the code and from these files. Write here only what cannot be derived.
 
 ```yaml
-# Directory context
-description: What this directory contains and why
-
-# Components (# symbol) — all documented code units
+description: What this directory is for
 components:
   component-name:
-    description: What this component does
-    tags: [feature]                # Classification via tag bank
-    gates: [^gate1, ^gate2]       # Required gates
-    signals: [!signal1]           # Events emitted
-    used-by: [#other-component]
+    description: What it does now, in present tense
+    path: file-or-folder          # what the component owns
+    traps:
+      - 'A quoted rule another file must respect.'
+    checks:
+      - 'the command that proves the trap holds'
+    situations:
+      - id: kebab-case-id
+        when: A real case, in one sentence.
+        expect:
+          - { medium: record, text: What must then be true. }
+        source: assumed             # confirmed | real-case | assumed
 ```
 
-## Symbol References (v2)
-
-- Reference components: `#component-name`
-- Reference flows: `$flow-name`
-- Reference gates: `^gate-name`
-- Reference signals: `!signal-name`
-- Reference aspects: `~aspect-name`
+- A reason, a trap or a situation belongs here. A description that restates the code does not.
+- A trap is delivered to whoever next reads or changes the files it covers; a description is not.
+- An agent writes `source: assumed`. A `ref` to a real task or incident makes it `real-case`.
+- Reference other items by prefix: `#component`, `$flow`, `^gate`, `!signal`, `~aspect`.

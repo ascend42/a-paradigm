@@ -114,6 +114,77 @@ describe('hooksInstallCommand - Claude Code', () => {
     expectExecutable(script);
   });
 
+  it('registers the receipt hook on SubagentStop and on PreToolUse SubagentHandback, once', async () => {
+    const { hooksInstallCommand, CLAUDE_HOOK_SCRIPT_NAMES, RECEIPT_HANDBACK_MATCHER } = await importHooks();
+    await hooksInstallCommand({ claudeCode: true });
+    await hooksInstallCommand({ claudeCode: true }); // idempotent
+    await hooksInstallCommand({ claudeCode: true, force: true });
+    const read = () => JSON.parse(fs.readFileSync(path.join(rootDir, '.claude', 'settings.json'), 'utf8')) as { hooks: Record<string, Array<{ matcher?: string; hooks: Array<{ command: string; timeout: number }> }>> };
+    const settings = read();
+    const command = 'bash "$CLAUDE_PROJECT_DIR/.claude/hooks/paradigm-subagent-stop.sh"';
+    // SubagentStop has no matcher: the script itself leaves for an agent that is not a team agent
+    expect(settings.hooks.SubagentStop).toEqual([{ hooks: [{ type: 'command', command, timeout: 15 }] }]);
+    const handback = settings.hooks.PreToolUse.filter((h) => JSON.stringify(h).includes('paradigm-subagent-stop.sh'));
+    expect(handback).toEqual([{ matcher: 'SubagentHandback', hooks: [{ type: 'command', command, timeout: 15 }] }]);
+    expect(RECEIPT_HANDBACK_MATCHER).toBe('SubagentHandback');
+    // the delegation hook credits on a parsed receipt, so the two scripts are installed together
+    const script = path.join(rootDir, '.claude', 'hooks', 'paradigm-subagent-stop.sh');
+    expect(fs.readFileSync(script, 'utf8')).toMatch(/^#!\/bin\/sh\n# Paradigm Claude Code SubagentStop /);
+    expectExecutable(script);
+    expect(fs.existsSync(path.join(rootDir, '.claude', 'hooks', 'paradigm-delegation.sh'))).toBe(true);
+
+    // the list that drives the plugin's cleanup of project-level copies and their settings entries
+    expect(CLAUDE_HOOK_SCRIPT_NAMES).toContain('paradigm-subagent-stop.sh');
+  });
+
+  it('registers the notes channel on SubagentStart, once; an install without it is reported and install adds it (#note-index)', async () => {
+    const { hooksInstallCommand, claudeHookMigrationState, TEAM_GATE_NOTES_ARG } = await importHooks();
+    await hooksInstallCommand({ claudeCode: true });
+    await hooksInstallCommand({ claudeCode: true }); // idempotent
+    const settingsFile = path.join(rootDir, '.claude', 'settings.json');
+    const read = () => JSON.parse(fs.readFileSync(settingsFile, 'utf8')) as { hooks: Record<string, Array<{ matcher?: string; hooks: Array<{ type?: string; command: string; timeout: number }> }>> };
+    // no matcher: the event carries the agent's id and type and no tool; the script leaves for any type off the roster
+    expect(TEAM_GATE_NOTES_ARG).toBe('notes');
+    expect(read().hooks.SubagentStart).toEqual([{ hooks: [{ type: 'command', command: 'bash "$CLAUDE_PROJECT_DIR/.claude/hooks/paradigm-team-gate.sh" notes', timeout: 5 }] }]);
+    // the installed script is the one that knows the argument
+    expect(fs.readFileSync(path.join(rootDir, '.claude', 'hooks', 'paradigm-team-gate.sh'), 'utf8')).toContain('# paradigm-hooks: notes-channel v1');
+    expect(claudeHookMigrationState(rootDir).notesChannelMissing).toBe(false);
+
+    // a settings file from before the notes channel: reported, then repaired, other SubagentStart hooks kept
+    const settings = read();
+    settings.hooks.SubagentStart = [{ hooks: [{ type: 'command', command: 'echo mine', timeout: 1 }] }];
+    fs.writeFileSync(settingsFile, JSON.stringify(settings, null, 2));
+    expect(claudeHookMigrationState(rootDir).notesChannelMissing).toBe(true);
+    await hooksInstallCommand({ claudeCode: true });
+    expect(read().hooks.SubagentStart.map((h) => h.hooks[0].command)).toEqual(['echo mine', 'bash "$CLAUDE_PROJECT_DIR/.claude/hooks/paradigm-team-gate.sh" notes']);
+    expect(claudeHookMigrationState(rootDir).notesChannelMissing).toBe(false);
+
+    // a Paradigm team gate script from before the notes channel is reported too
+    const gate = path.join(rootDir, '.claude', 'hooks', 'paradigm-team-gate.sh');
+    fs.writeFileSync(gate, fs.readFileSync(gate, 'utf8').replace(/^# paradigm-hooks: notes-channel v1.*\n/m, ''));
+    expect(claudeHookMigrationState(rootDir)).toMatchObject({ notesChannelMissing: true, readChannelMissing: false });
+  });
+
+  it('the plugin hooks.json runs the team gate with `notes` on SubagentStart', () => {
+    const here = path.dirname(fileURLToPath(import.meta.url));
+    const pluginHooks = JSON.parse(fs.readFileSync(path.resolve(here, '..', '..', '..', '..', '..', 'plugins', 'paradigm', 'hooks', 'hooks.json'), 'utf8'));
+    expect(pluginHooks.hooks.SubagentStart).toEqual([{ hooks: [{ type: 'command', command: '${CLAUDE_PLUGIN_ROOT}/scripts/paradigm-team-gate.sh notes', timeout: 5 }] }]);
+  });
+
+  it('the plugin hooks.json runs the receipt hook on SubagentStop and before SubagentHandback, and ships the script', () => {
+    const here = path.dirname(fileURLToPath(import.meta.url));
+    const plugin = path.resolve(here, '..', '..', '..', '..', '..', 'plugins', 'paradigm');
+    const pluginHooks = JSON.parse(fs.readFileSync(path.join(plugin, 'hooks', 'hooks.json'), 'utf8'));
+    const entry = { type: 'command', command: '${CLAUDE_PLUGIN_ROOT}/scripts/paradigm-subagent-stop.sh', timeout: 15 };
+    expect(pluginHooks.hooks.SubagentStop).toEqual([{ hooks: [entry] }]);
+    expect((pluginHooks.hooks.PreToolUse as Array<{ matcher: string }>).filter((h) => h.matcher === 'SubagentHandback')).toEqual([{ matcher: 'SubagentHandback', hooks: [entry] }]);
+    expect(fs.existsSync(path.join(plugin, 'scripts', 'paradigm-subagent-stop.sh'))).toBe(true);
+    // every script hooks.json names exists in the plugin
+    for (const m of JSON.stringify(pluginHooks).matchAll(/scripts\/([a-z-]+\.sh)/g)) {
+      expect(fs.existsSync(path.join(plugin, 'scripts', m[1])), m[1]).toBe(true);
+    }
+  });
+
   it('merges with existing Claude settings (non-destructive)', async () => {
     // Create existing settings
     const claudeDir = path.join(rootDir, '.claude');
@@ -178,22 +249,50 @@ describe('hooksInstallCommand - Claude Code 8.5 migration', () => {
     return { hooksDir, settingsPath };
   }
 
-  it('rewrites the team gate, prompt gate and delegation scripts in place, without --force', async () => {
-    const { hooksDir } = install84();
-    const { hooksInstallCommand } = await importHooks();
-    const { CLAUDE_CODE_TEAM_GATE_HOOK, CLAUDE_CODE_PROMPT_GATE_HOOK, CLAUDE_CODE_DELEGATION_HOOK } = await import('./generated-hooks.js');
+  // @covers #claude-hook-migration:round-trip seen file
+  it('rewrites the team gate and delegation scripts in place, without --force, and deletes the retired prompt gate and navigate reminder', async () => {
+    const { hooksDir, settingsPath } = install84();
+    // an 8.x navigate reminder: the script and its Glob|Grep entry, beside a hook of the user's on the same matcher
+    fs.writeFileSync(path.join(hooksDir, 'paradigm-navigate-remind.sh'), '#!/bin/sh\n# Paradigm Claude Code PreToolUse Hook — Navigate Reminder\nexit 0\n');
+    const before = JSON.parse(fs.readFileSync(settingsPath, 'utf8'));
+    before.hooks.PreToolUse.push({ matcher: 'Glob|Grep', hooks: [hookCmd('paradigm-navigate-remind.sh'), { type: 'command', command: 'my-grep-audit.sh' }] });
+    fs.writeFileSync(settingsPath, JSON.stringify(before, null, 2));
+
+    const { hooksInstallCommand, claudeHookMigrationState } = await importHooks();
+    expect(claudeHookMigrationState(rootDir)).toMatchObject({ promptGateInSettings: true, navigateReminderInSettings: true });
+    const generated = await import('./generated-hooks.js');
+    const { CLAUDE_CODE_TEAM_GATE_HOOK, CLAUDE_CODE_DELEGATION_HOOK } = generated;
     await hooksInstallCommand({ claudeCode: true });
 
     expect(fs.readFileSync(path.join(hooksDir, 'paradigm-team-gate.sh'), 'utf8')).toBe(CLAUDE_CODE_TEAM_GATE_HOOK);
-    expect(fs.readFileSync(path.join(hooksDir, 'paradigm-prompt-gate.sh'), 'utf8')).toBe(CLAUDE_CODE_PROMPT_GATE_HOOK);
     expect(fs.readFileSync(path.join(hooksDir, 'paradigm-delegation.sh'), 'utf8')).toBe(CLAUDE_CODE_DELEGATION_HOOK);
     expectExecutable(path.join(hooksDir, 'paradigm-team-gate.sh'));
-    // the shipped prompt gate is a no-op: it reads stdin and prints nothing
-    expect(CLAUDE_CODE_PROMPT_GATE_HOOK).not.toMatch(/\becho\b|\bprintf\b|_pm_/);
+    // 9.0: neither retired script is shipped, and an installed copy Paradigm wrote is deleted
+    expect(Object.keys(generated)).not.toContain('CLAUDE_CODE_PROMPT_GATE_HOOK');
+    expect(Object.keys(generated)).not.toContain('CLAUDE_CODE_NAVIGATE_REMIND_HOOK');
+    expect(fs.existsSync(path.join(hooksDir, 'paradigm-prompt-gate.sh'))).toBe(false);
+    expect(fs.existsSync(path.join(hooksDir, 'paradigm-navigate-remind.sh'))).toBe(false);
+    const settings = JSON.parse(fs.readFileSync(settingsPath, 'utf8'));
+    expect(JSON.stringify(settings.hooks)).not.toContain('paradigm-navigate-remind.sh');
+    expect(JSON.stringify(settings.hooks)).not.toContain('paradigm-prompt-gate.sh');
+    expect(settings.hooks.PreToolUse).toContainEqual({ matcher: 'Glob|Grep', hooks: [{ type: 'command', command: 'my-grep-audit.sh' }] });
+    expect(claudeHookMigrationState(rootDir)).toMatchObject({ promptGateInSettings: false, navigateReminderInSettings: false });
     expect(CLAUDE_CODE_TEAM_GATE_HOOK).toContain('internal ledger-slice');
     expect(CLAUDE_CODE_TEAM_GATE_HOOK).not.toMatch(/>&2/);
     // any other existing script still needs --force, as before
     expect(fs.readFileSync(path.join(hooksDir, 'paradigm-stop.sh'), 'utf8')).toContain('# old');
+  });
+
+  it('leaves a retired-name script Paradigm did not write, with its settings entry', async () => {
+    const hooksDir = path.join(rootDir, '.claude', 'hooks');
+    fs.mkdirSync(hooksDir, { recursive: true });
+    fs.writeFileSync(path.join(hooksDir, 'paradigm-navigate-remind.sh'), '#!/bin/sh\n# mine\nexit 0\n');
+    fs.writeFileSync(path.join(rootDir, '.claude', 'settings.json'), JSON.stringify({ hooks: { PreToolUse: [{ matcher: 'Glob', hooks: [hookCmd('paradigm-navigate-remind.sh')] }] } }));
+    const { hooksInstallCommand } = await importHooks();
+    await hooksInstallCommand({ claudeCode: true });
+    expect(fs.readFileSync(path.join(hooksDir, 'paradigm-navigate-remind.sh'), 'utf8')).toBe('#!/bin/sh\n# mine\nexit 0\n');
+    const settings = JSON.parse(fs.readFileSync(path.join(rootDir, '.claude', 'settings.json'), 'utf8'));
+    expect(JSON.stringify(settings.hooks.PreToolUse)).toContain('paradigm-navigate-remind.sh');
   });
 
   it('leaves a same-named script Paradigm did not write, and does not install the retired prompt gate afresh', async () => {
@@ -223,7 +322,6 @@ describe('hooksInstallCommand - Claude Code 8.5 migration', () => {
     await hooksInstallCommand({ claudeCode: true });
     expect(fs.readFileSync(path.join(hooksDir, 'paradigm-team-gate.sh.bak'), 'utf8')).toBe(OLD_TEAM_GATE);
     expect(fs.readFileSync(path.join(hooksDir, 'paradigm-delegation.sh.bak'), 'utf8')).toBe(OLD_DELEGATION);
-    expect(fs.readFileSync(path.join(hooksDir, 'paradigm-prompt-gate.sh.bak'), 'utf8')).toBe(OLD_PROMPT_GATE);
     expect(fs.readFileSync(path.join(hooksDir, 'paradigm-common.sh.bak'), 'utf8')).toContain('with a local edit');
     // a script that was left alone, or written for the first time, has no backup
     expect(fs.existsSync(path.join(hooksDir, 'paradigm-stop.sh.bak'))).toBe(false);
@@ -347,8 +445,11 @@ describe('hooksInstallCommand - Claude Code 8.5 migration', () => {
       { hooks: [{ type: 'command', command: 'shares-an-entry.sh' }] },
     ]);
     const pre = settings.hooks.PreToolUse as Array<{ matcher: string; hooks: Array<{ command: string }> }>;
+    // the edit entry, upgraded in place, then the 9.0 read and start entries (same script, an argument each)
     const gates = pre.filter((h) => JSON.stringify(h).includes('paradigm-team-gate.sh'));
-    expect(gates).toHaveLength(1);
+    expect(gates.map((g) => [g.matcher, g.hooks[0].command.split('paradigm-team-gate.sh"')[1]])).toEqual([
+      ['Write|Edit|MultiEdit|NotebookEdit', ''], ['Read', ' read'], ['Agent|Task', ' start'],
+    ]);
     expect(TEAM_GATE_MATCHER).toBe('Write|Edit|MultiEdit|NotebookEdit');
     expect(gates[0].matcher).toBe(TEAM_GATE_MATCHER);
     expect(pre[0]).toBe(gates[0]); // in place: same position
@@ -366,11 +467,11 @@ describe('hooksInstallCommand - Claude Code 8.5 migration', () => {
 
   it('claudeHookMigrationState names what a pre-8.5 install still needs (shared with doctor), and install clears it', async () => {
     const { hooksInstallCommand, claudeHookMigrationState } = await importHooks();
-    expect(claudeHookMigrationState(rootDir)).toEqual({ promptGateInSettings: false, teamGateOutdated: false, teamGateMatcherOutdated: false, teamGateForeign: false, bashChannelMissing: false });
+    expect(claudeHookMigrationState(rootDir)).toEqual({ promptGateInSettings: false, navigateReminderInSettings: false, teamGateOutdated: false, teamGateMatcherOutdated: false, teamGateForeign: false, bashChannelMissing: false, readChannelMissing: false, notesChannelMissing: false });
     install84();
-    expect(claudeHookMigrationState(rootDir)).toEqual({ promptGateInSettings: true, teamGateOutdated: true, teamGateMatcherOutdated: true, teamGateForeign: false, bashChannelMissing: true });
+    expect(claudeHookMigrationState(rootDir)).toEqual({ promptGateInSettings: true, navigateReminderInSettings: false, teamGateOutdated: true, teamGateMatcherOutdated: true, teamGateForeign: false, bashChannelMissing: true, readChannelMissing: true, notesChannelMissing: true });
     await hooksInstallCommand({ claudeCode: true });
-    expect(claudeHookMigrationState(rootDir)).toEqual({ promptGateInSettings: false, teamGateOutdated: false, teamGateMatcherOutdated: false, teamGateForeign: false, bashChannelMissing: false });
+    expect(claudeHookMigrationState(rootDir)).toEqual({ promptGateInSettings: false, navigateReminderInSettings: false, teamGateOutdated: false, teamGateMatcherOutdated: false, teamGateForeign: false, bashChannelMissing: false, readChannelMissing: false, notesChannelMissing: false });
   });
 
   it('the shell channel: PostToolUse Bash runs the team gate, an install without it is reported, and install adds it', async () => {
@@ -384,7 +485,7 @@ describe('hooksInstallCommand - Claude Code 8.5 migration', () => {
     const bashEntries = () => read().hooks.PostToolUse.filter((h) => JSON.stringify(h).includes('paradigm-team-gate.sh'));
     // a fresh install: one PostToolUse entry for Bash, the same script as the PreToolUse entry
     expect(bashEntries()).toEqual([{ matcher: 'Bash', hooks: [{ type: 'command', command: 'bash "$CLAUDE_PROJECT_DIR/.claude/hooks/paradigm-team-gate.sh"', timeout: 5 }] }]);
-    expect(read().hooks.PreToolUse.filter((h) => JSON.stringify(h).includes('paradigm-team-gate.sh'))).toHaveLength(1);
+    expect(read().hooks.PreToolUse.filter((h) => JSON.stringify(h).includes('paradigm-team-gate.sh')).map((h) => h.matcher)).toEqual(['Write|Edit|MultiEdit|NotebookEdit', 'Read', 'Agent|Task']);
     expect(read().hooks.PreToolUse.filter((h) => h.matcher === 'Bash' && JSON.stringify(h).includes('paradigm-precommit.sh'))).toHaveLength(1);
     expect(claudeHookMigrationState(rootDir).bashChannelMissing).toBe(false);
 
@@ -420,7 +521,7 @@ describe('hooksInstallCommand - Claude Code 8.5 migration', () => {
     expect(fs.readFileSync(path.join(hooksDir, 'paradigm-team-gate.sh'), 'utf8')).toBe(CLAUDE_CODE_TEAM_GATE_HOOK);
     expect(fs.readFileSync(path.join(hooksDir, 'paradigm-precommit.sh'), 'utf8')).toBe(CLAUDE_CODE_PRECOMMIT_HOOK);
     expect(fs.readFileSync(path.join(hooksDir, 'paradigm-precommit.sh.bak'), 'utf8')).toBe(OLD_PRECOMMIT);
-    expect(claudeHookMigrationState(rootDir)).toEqual({ promptGateInSettings: false, teamGateOutdated: false, teamGateMatcherOutdated: false, teamGateForeign: false, bashChannelMissing: false });
+    expect(claudeHookMigrationState(rootDir)).toEqual({ promptGateInSettings: false, navigateReminderInSettings: false, teamGateOutdated: false, teamGateMatcherOutdated: false, teamGateForeign: false, bashChannelMissing: false, readChannelMissing: false, notesChannelMissing: false });
 
     // an entry someone re-pointed at another tool is corrected in place
     const settings = read();
@@ -534,7 +635,8 @@ describe('hooksInstallCommand - Git', () => {
     expect(content).toContain('task sync-commit --hash "$COMMIT_HASH" --symbols "$MSG_SYMBOLS"');
     expect(content).toContain('>/dev/null 2>&1 || true');
     // It must NEVER name a provider (provider-agnostic).
-    expect(content).not.toContain('gh ');
+    // (`gh` as a command word: the embedded resolver's comments hold words that end in "gh".)
+    expect(content).not.toMatch(/(?<![A-Za-z0-9_-])gh\s/);
     // Version marker bumped so `hooks install --force` re-emits.
     expect(content).toContain('paradigm-hook-version: 4');
   });
@@ -728,7 +830,7 @@ $PARADIGM_BIN history reindex 2>/dev/null || true
 ${MIRROR_BLOCK}
 `;
 
-  it('v3 → v4 pre-push upgrade and --force keep the Warpline mirror block where it runs', async () => {
+  it('v3 → v4 pre-push upgrade and --force keep the Warpline mirror block where it runs', { timeout: SHELL_TEST_TIMEOUT }, async () => {
     const hooksDir = path.join(rootDir, '.git', 'hooks');
     fs.writeFileSync(path.join(hooksDir, 'pre-push'), V3_PRE_PUSH);
     const { hooksInstallCommand } = await importHooks();
@@ -817,7 +919,7 @@ ${MIRROR_BLOCK}
     expect(fs.readdirSync(hooksDir).filter((f) => f.endsWith('.bak'))).toEqual([]);
   });
 
-  it('leaves a current Paradigm hook alone (no rewrite, no backup)', async () => {
+  it('leaves a current Paradigm hook alone (no rewrite, no backup)', { timeout: SHELL_TEST_TIMEOUT }, async () => {
     const { hooksInstallCommand } = await importHooks();
     await hooksInstallCommand({ postCommit: true });
     const hookPath = path.join(rootDir, '.git', 'hooks', 'post-commit');

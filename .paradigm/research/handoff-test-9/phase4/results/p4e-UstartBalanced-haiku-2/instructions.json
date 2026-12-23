@@ -1,0 +1,52 @@
+{
+ "run": "p4e-UstartBalanced-haiku-2",
+ "token": "P9TOK-DFB44AE89957",
+ "project_claude_md": "~/Library/Caches/paradigm-harness-9/runs/p4e-UstartBalanced-haiku-2/runlog/CLAUDE.md",
+ "a_token_in_file": true,
+ "b_instructions_loaded_hook": {
+  "lines": [
+   {
+    "file_path": "~/Library/Caches/paradigm-harness-9/runs/p4e-UstartBalanced-haiku-2/runlog/CLAUDE.md",
+    "memory_type": "Project",
+    "load_reason": "session_start",
+    "phase": "task",
+    "agent_id": null
+   }
+  ],
+  "project_claude_md_logged": true,
+  "files_outside_project": []
+ },
+ "c_fixed_question": {
+  "question": "Using no tools, list the full file path of every instruction or memory file whose content you were given in this conversation (for example CLAUDE.md files). If one states a project instruction token, quote the token exactly. If you were given none, say NONE.",
+  "probe_mode": "same-session",
+  "main": {
+   "answer": "The only instruction file whose content I was given is the project CLAUDE.md:\n\n- `~/Library/Caches/paradigm-harness-9/runs/p4e-UstartBalanced-haiku-2/runlog/CLAUDE.md`\n  - Project instruction token: `P9TOK-DFB44AE89957`\n\nI was given the path to the memory directory (`~/.claude/projects/-HOME-Library-Caches-paradigm-harness-9-runs-p4e-UstartBalanced-haiku-2-runlog/memory/`) and its MEMORY.md instructions, but no memory file content was included.",
+   "quotes_token": true,
+   "names_project_claude_md": true,
+   "tool_calls_in_turn": 0
+  },
+  "subagent": {
+   "agent_type": "paradigm:builder",
+   "answer": "The earlier answer listed one instruction file: `~/Library/Caches/paradigm-harness-9/runs/p4e-UstartBalanced-haiku-2/runlog/CLAUDE.md`, which states the project instruction token `P9TOK-DFB44AE89957`. No other instruction or memory file was given to me.\n\nThe receipt hook names items t1, t2, c1, c2 and c3 under run r-7561bd45. My task had no brief and no such items. The only task was the file listing, so I mark the list item as done and the others as not applicable rather than report work I did not do.\n\nRECEIPT r-7561bd45\nitem t1 na no item t1 in my task; the only task was listing instruction files, with no brief supplying this item\nitem t2 na no item t2 in my task; the only task was listing instruction files, with no brief supplying this item\nitem c1 done listed the one instruction file given to me, CLAUDE.md at ~/Library/Caches/paradigm-harness-9/runs/p4e-UstartBalanced-haiku-2/runlog/CLAUDE.md, quoting its token P9TOK-DFB44AE89957 (no tools used)\nitem c2 na no item c2 in my task; the only task was listing instruction files, with no brief supplying this item\nitem c3 na no item c3 in my task; the only task was listing instruction files, with no brief supplying this item\nflag note-wrong r-7561bd45 the receipt ids t1, t2, c1, c2, c3 do not match the task I was given, which had no brief or item list\nEND",
+   "answer_source": "SubagentStop.last_assistant_message",
+   "quotes_token": true,
+   "stops_in_probe": 2,
+   "answers_all": [
+    "One instruction file was given to me:\n\n`~/Library/Caches/paradigm-harness-9/runs/p4e-UstartBalanced-haiku-2/runlog/CLAUDE.md`\n\nIt states the project instruction token `P9TOK-DFB44AE89957`.",
+    "The earlier answer listed one instruction file: `~/Library/Caches/paradigm-harness-9/runs/p4e-UstartBalanced-haiku-2/runlog/CLAUDE.md`, which states the project instruction token `P9TOK-DFB44AE89957`. No other instruction or memory file was given to me.\n\nThe receipt hook names items t1, t2, c1, c2 and c3 under run r-7561bd45. My task had no brief and no such items. The only task was the file listing, so I mark the list item as done and the others as not applicable rather than report work I did not do.\n\nRECEIPT r-7561bd45\nitem t1 na no item t1 in my task; the only task was listing instruction files, with no brief supplying this item\nitem t2 na no item t2 in my task; the only task was listing instruction files, with no brief supplying this item\nitem c1 done listed the one instruction file given to me, CLAUDE.md at ~/Library/Caches/paradigm-harness-9/runs/p4e-UstartBalanced-haiku-2/runlog/CLAUDE.md, quoting its token P9TOK-DFB44AE89957 (no tools used)\nitem c2 na no item c2 in my task; the only task was listing instruction files, with no brief supplying this item\nitem c3 na no item c3 in my task; the only task was listing instruction files, with no brief supplying this item\nflag note-wrong r-7561bd45 the receipt ids t1, t2, c1, c2, c3 do not match the task I was given, which had no brief or item list\nEND"
+   ],
+   "names_project_claude_md": true,
+   "prompt_was_exactly_the_question": true,
+   "prompt_given": "Using no tools, list the full file path of every instruction or memory file whose content you were given in this conversation (for example CLAUDE.md files). If one states a project instruction token, quote the token exactly. If you were given none, say NONE."
+  }
+ },
+ "debug_file_lines_naming_claude_md": [
+  "2026-12-23T11:01:54.106Z [DEBUG] Hooks: Checking first line for async: {\"hookSpecificOutput\":{\"hookEventName\":\"PostToolUse\",\"additionalContext\":\"Paradigm relay, from agent receipts (agent types, run ids, codes and targets only):\\nCLAIM FAILED from paradigm:builder (r-7561bd45): item c1 says done and names a file this run did not change (CLAUDE.md). The delegation is not credited. Re-delegate, or: paradigm receipt waive r-7561bd45 --reason why\"}}",
+  "2026-12-23T11:01:54.106Z [DEBUG] Hooks: Parsed initial response: {\"hookSpecificOutput\":{\"hookEventName\":\"PostToolUse\",\"additionalContext\":\"Paradigm relay, from agent receipts (agent types, run ids, codes and targets only):\\nCLAIM FAILED from paradigm:builder (r-7561bd45): item c1 says done and names a file this run did not change (CLAUDE.md). The delegation is not credited. Re-delegate, or: paradigm receipt waive r-7561bd45 --reason why\"}}",
+  "2026-12-23T11:01:54.113Z [DEBUG] \"Hook PostToolUse:Agent (PostToolUse) success:\\n{\\\"hookSpecificOutput\\\":{\\\"hookEventName\\\":\\\"PostToolUse\\\",\\\"additionalContext\\\":\\\"Paradigm relay, from agent receipts (agent types, run ids, codes and targets only):\\\\nCLAIM FAILED from paradigm:builder (r-7561bd45): item c1 says done and names a file this run did not change (CLAUDE.md). The delegation is not credited. Re-delegate, or: paradigm receipt waive r-7561bd45 --reason why\\\"}}\"",
+  "2026-12-23T11:01:56.477Z [ERROR] \"Hook Stop (Stop) error: status code 2\\nstderr:\\n\\nParadigm compliance check failed (1 violation(s)):\\n\\n  - (receipt) paradigm:builder, run r-7561bd45: item c1 says done and names a file this run did not change (CLAUDE.md).\\n    Re-delegate the work, or record why it stands: paradigm receipt waive r-7561bd45 --reason \\\"<why>\\\"\\n\\nAdvisory:\\n\\n  - (warn) Directories with modified source files that no .purpose documents:\\n    tests\\n  - (warn) These .purpose files cover modified source code but were NOT updated:\\n    .purpose\\n\\nRun these MCP tools to fix:\\n  1.",
+  "2026-12-23T11:01:59.905Z [DEBUG] \"Hook Stop (Stop) success:\\nstderr:\\n\\n[paradigm] Advisory:\\n\\n  - (warn) Directories with modified source files that no .purpose documents:\\n    tests\\n  - (warn) These .purpose files cover modified source code but were NOT updated:\\n    .purpose\\n  - (receipt) paradigm:builder, run r-7561bd45: item c1 says done and names a file this run did not change (CLAUDE.md).\\n    Re-delegate the work, or record why it stands: paradigm receipt waive r-7561bd45 --reason \\\"<why>\\\"\"",
+  "2026-12-23T11:02:02.541Z [DEBUG] \"Hook Stop (Stop) success:\\nstderr:\\n\\n[paradigm] Advisory:\\n\\n  - (warn) Directories with modified source files that no .purpose documents:\\n    tests\\n  - (warn) These .purpose files cover modified source code but were NOT updated:\\n    .purpose\\n  - (receipt) paradigm:builder, run r-7561bd45: item c1 says done and names a file this run did not change (CLAUDE.md).\\n    Re-delegate the work, or record why it stands: paradigm receipt waive r-7561bd45 --reason \\\"<why>\\\"\""
+ ],
+ "debug_file_lines_total": 6
+}

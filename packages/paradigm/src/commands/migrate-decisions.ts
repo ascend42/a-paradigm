@@ -22,6 +22,7 @@ import * as fs from 'fs';
 import * as path from 'path';
 import * as yaml from 'js-yaml';
 import { out, success, warn, error, dim, header } from '../utils/cli-output.js';
+import { removeStateFile, safeMkdirAt, safeRemoveDir, writeStateFile } from '../../../paradigm-mcp/src/utils/safe-write.js';
 
 export interface MigrateDecisionsOptions {
   dryRun?: boolean;
@@ -93,7 +94,7 @@ export async function migrateDecisionsCommand(options: MigrateDecisionsOptions =
   };
 
   if (!options.dryRun) {
-    fs.mkdirSync(decisionsDir, { recursive: true });
+    safeMkdirAt(decisionsDir, { root: cwd });
   }
 
   // Build a set of existing migrated_from ids (idempotence check).
@@ -244,13 +245,9 @@ export function migrateWisdomDecisions(
     }
 
     try {
-      fs.writeFileSync(
-        path.join(decisionsDir, `${tdId}.yaml`),
-        yaml.dump(td, { lineWidth: 120, noRefs: true }),
-        'utf-8',
-      );
+      writeStateFile(path.join(decisionsDir, `${tdId}.yaml`), yaml.dump(td, { lineWidth: 120, noRefs: true }), { root: rootDir });
       // Delete source file (per spec §6.3 step 1)
-      fs.unlinkSync(full);
+      removeStateFile(full, { root: rootDir });
       result.wisdomConverted++;
     } catch (err) {
       result.warnings.push(`wisdom convert failed: ${file} — ${(err as Error).message}`);
@@ -261,7 +258,7 @@ export function migrateWisdomDecisions(
   if (!options.dryRun) {
     try {
       if (fs.existsSync(wisdomDir) && fs.readdirSync(wisdomDir).length === 0) {
-        fs.rmdirSync(wisdomDir);
+        safeRemoveDir(wisdomDir, { root: rootDir, emptyOnly: true });
       }
     } catch {
       // non-fatal
@@ -329,11 +326,7 @@ function migrateLoreDecisions(
     }
 
     try {
-      fs.writeFileSync(
-        path.join(decisionsDir, `${tdId}.yaml`),
-        yaml.dump(td, { lineWidth: 120, noRefs: true }),
-        'utf-8',
-      );
+      writeStateFile(path.join(decisionsDir, `${tdId}.yaml`), yaml.dump(td, { lineWidth: 120, noRefs: true }), { root: rootDir });
       result.loreConverted++;
 
       // Rewrite lore entry to type: 'insight' with references.decision_id.
@@ -346,7 +339,7 @@ function migrateLoreDecisions(
         },
         body: `${entry.body ? entry.body + '\n\n---\n\n' : ''}Original type was 'decision'; migrated to ${tdId} on ${new Date().toISOString().slice(0, 10)}.`,
       };
-      fs.writeFileSync(full, yaml.dump(rewritten, { lineWidth: 120, noRefs: true }), 'utf-8');
+      writeStateFile(full, yaml.dump(rewritten, { lineWidth: 120, noRefs: true }), { root: rootDir });
       result.loreRewrittenToInsight++;
     } catch (err) {
       result.warnings.push(`lore convert failed: ${path.relative(rootDir, full)} — ${(err as Error).message}`);

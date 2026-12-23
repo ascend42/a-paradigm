@@ -26,7 +26,7 @@
  */
 
 import { createHash } from 'crypto';
-import { execSync } from 'child_process';
+import { gitRead } from '../../../../paradigm-mcp/src/utils/safe-git.js';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
@@ -48,6 +48,7 @@ import { out, success, warn, error, dim, header, kv, json } from '../../utils/cl
 import { recordLore } from '../../core/lore/storage.js';
 import type { LoreEntry } from '../../core/lore/types.js';
 import { createTask, type Claimant } from '../../../../paradigm-mcp/src/utils/task-loader.js';
+import { safeMkdirAt, safeRename, writeStateFile } from '../../../../paradigm-mcp/src/utils/safe-write.js';
 
 // ── shared surface ──────────────────────────────────────────
 
@@ -317,7 +318,7 @@ export async function emitRemediations(rootDir: string, digest: Digest): Promise
   let cleared = 0;
 
   try {
-    fs.mkdirSync(dir, { recursive: true });
+    safeMkdirAt(dir, { root: rootDir });
   } catch {
     return { written, cleared };
   }
@@ -357,7 +358,7 @@ export async function emitRemediations(rootDir: string, digest: Digest): Promise
     };
 
     try {
-      fs.writeFileSync(filePath, yaml.dump(record, { lineWidth: 100, sortKeys: false }), 'utf8');
+      writeStateFile(filePath, yaml.dump(record, { lineWidth: 100, sortKeys: false }), { root: rootDir });
       written++;
     } catch {
       // fail-open: skip this one
@@ -381,12 +382,14 @@ export async function emitRemediations(rootDir: string, digest: Digest): Promise
 }
 
 function archiveRemediationFile(remediationsDir: string, filename: string): boolean {
+  // `<root>/.paradigm/remediations`: the link checks start at the project root, two folders up.
+  const projectRoot = path.resolve(remediationsDir, '..', '..');
   try {
     const src = path.join(remediationsDir, filename);
     if (!fs.existsSync(src)) return false;
     const archiveDir = path.join(remediationsDir, ARCHIVED_DIRNAME);
-    fs.mkdirSync(archiveDir, { recursive: true });
-    fs.renameSync(src, path.join(archiveDir, filename));
+    safeMkdirAt(archiveDir, { root: projectRoot });
+    safeRename(src, path.join(archiveDir, filename), { root: projectRoot });
     return true;
   } catch {
     return false;
@@ -404,8 +407,8 @@ function clearRemediationForEntry(rootDir: string, entryFile: string): void {
 export function writeReviewStamp(rootDir: string): void {
   try {
     const file = path.join(rootDir, REVIEW_STAMP_FILE);
-    fs.mkdirSync(path.dirname(file), { recursive: true });
-    fs.writeFileSync(file, new Date().toISOString() + '\n', 'utf8');
+    safeMkdirAt(path.dirname(file), { root: rootDir });
+    writeStateFile(file, new Date().toISOString() + '\n', { root: rootDir });
   } catch {
     // fail-open
   }
@@ -430,9 +433,9 @@ export function loadPins(rootDir: string): Set<string> {
 
 function savePins(rootDir: string, pins: Set<string>): void {
   const file = path.join(rootDir, PINS_FILE);
-  fs.mkdirSync(path.dirname(file), { recursive: true });
+  safeMkdirAt(path.dirname(file), { root: rootDir });
   const state: PinsState = { pins: Array.from(pins).sort() };
-  fs.writeFileSync(file, JSON.stringify(state, null, 2) + '\n', 'utf8');
+  writeStateFile(file, JSON.stringify(state, null, 2) + '\n', { root: rootDir });
 }
 
 // ── entry archival (path-safe) ──────────────────────────────
@@ -446,12 +449,12 @@ export function archiveEntryFile(file: string, memoryDir: string): boolean {
   try {
     if (!fs.existsSync(file)) return false;
     const archiveDir = path.join(memoryDir, ARCHIVED_DIRNAME);
-    fs.mkdirSync(archiveDir, { recursive: true });
+    safeMkdirAt(archiveDir, { root: memoryDir });
     let dest = path.join(archiveDir, path.basename(file));
     if (fs.existsSync(dest)) {
       dest = path.join(archiveDir, `${path.basename(file)}.${Date.now().toString(36)}`);
     }
-    fs.renameSync(file, dest);
+    safeRename(file, dest, { root: memoryDir });
     return true;
   } catch {
     return false;
@@ -653,7 +656,7 @@ async function routeToLore(rootDir: string, entry: ParsedMemoryEntry): Promise<s
 
 function currentHumanRef(): string {
   try {
-    const email = execSync('git config user.email', { encoding: 'utf-8', timeout: 3000 }).trim();
+    const email = gitRead(['config', 'user.email'], { encoding: 'utf-8', timeout: 3000 }).trim();
     if (email) return email;
   } catch {
     // git not configured
@@ -686,7 +689,7 @@ async function routeToTask(rootDir: string, entry: ParsedMemoryEntry): Promise<s
  */
 function routeToHabits(rootDir: string, entry: ParsedMemoryEntry): string {
   const dir = path.join(rootDir, '.paradigm', 'habits');
-  fs.mkdirSync(dir, { recursive: true });
+  safeMkdirAt(dir, { root: rootDir });
   const slug = stableId(entry.file);
   const habit = {
     id: slug,
@@ -700,7 +703,7 @@ function routeToHabits(rootDir: string, entry: ParsedMemoryEntry): string {
     enabled: false,
   };
   const file = path.join(dir, `${slug}.habit`);
-  fs.writeFileSync(file, yaml.dump(habit, { lineWidth: 100, sortKeys: false }), 'utf8');
+  writeStateFile(file, yaml.dump(habit, { lineWidth: 100, sortKeys: false }), { root: rootDir });
   return path.relative(rootDir, file);
 }
 
@@ -711,7 +714,7 @@ function routeToHabits(rootDir: string, entry: ParsedMemoryEntry): string {
  */
 export function routeToDecisionStub(rootDir: string, entry: ParsedMemoryEntry): string {
   const dir = path.join(rootDir, '.paradigm', 'decisions');
-  fs.mkdirSync(dir, { recursive: true });
+  safeMkdirAt(dir, { root: rootDir });
   const date = new Date().toISOString().slice(0, 10);
   // Collision-safe id: never overwrite an existing decision. Take max+1 over
   // today's TD-<date>-NNN files, then guard with an existence check. (A random
@@ -742,7 +745,7 @@ export function routeToDecisionStub(rootDir: string, entry: ParsedMemoryEntry): 
     tags: ['from-native-memory', 'stub'],
   };
   const file = path.join(dir, `${id}.yaml`);
-  fs.writeFileSync(file, yaml.dump(stub, { lineWidth: 100, sortKeys: false }), 'utf8');
+  writeStateFile(file, yaml.dump(stub, { lineWidth: 100, sortKeys: false }), { root: rootDir });
   return path.relative(rootDir, file);
 }
 
@@ -804,7 +807,8 @@ export async function applyMerge(root: string, ids: string[]): Promise<ApplyMerg
         )
         .join('') +
       '\n';
-    fs.writeFileSync(primary.file, merged, 'utf8');
+    // The native memory folder is the person's own (under ~/.claude): it is the base, by its real path.
+    writeStateFile(primary.file, merged, { root: memoryDir });
   } catch (err) {
     return { ok: false, error: `Merge failed while writing primary: ${(err as Error).message}` };
   }

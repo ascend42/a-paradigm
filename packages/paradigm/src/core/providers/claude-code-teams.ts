@@ -26,18 +26,8 @@ import {
   MODEL_PRICING, AGENT_MODELS, ModelPrice,
 } from '../agent-provider.js';
 import { AgentDefinition } from '../../commands/team/types.js';
-
-// ============================================================================
-// Constants
-// ============================================================================
-
-const DEFAULT_MODELS: Record<string, AgentModel> = {
-  architect: 'opus',
-  security: 'opus',
-  reviewer: 'sonnet',
-  builder: 'haiku',
-  tester: 'haiku',
-};
+import { getDefaultModel } from '../agent-prompts.js';
+import { safeMkdirAt, writeStateFile } from '../../../../paradigm-mcp/src/utils/safe-write.js';
 
 // ============================================================================
 // Claude Code Agent Teams Provider
@@ -47,8 +37,10 @@ export class ClaudeCodeTeamsProvider implements AgentProvider {
   readonly name = 'claude-code-teams';
 
   private tasksDir: string;
+  private projectRoot: string;
 
   constructor(rootDir: string = process.cwd()) {
+    this.projectRoot = rootDir;
     this.tasksDir = path.join(rootDir, '.paradigm', 'tasks', 'teams');
   }
 
@@ -106,12 +98,12 @@ export class ClaudeCodeTeamsProvider implements AgentProvider {
 
     // Ensure tasks directory exists
     if (!fs.existsSync(this.tasksDir)) {
-      fs.mkdirSync(this.tasksDir, { recursive: true });
+      safeMkdirAt(this.tasksDir, { root: this.projectRoot });
     }
 
     // Build the teammate prompt
     const teammatePrompt = this.buildTeammatePrompt(agent, options);
-    const model = options.model || DEFAULT_MODELS[agent.name] || 'sonnet';
+    const model = options.model || getDefaultModel(agent.name) || 'sonnet';
 
     // Create task file for the teammate
     const taskContent = {
@@ -134,7 +126,7 @@ export class ClaudeCodeTeamsProvider implements AgentProvider {
       },
     };
 
-    fs.writeFileSync(taskFile, yaml.dump(taskContent));
+    writeStateFile(taskFile, yaml.dump(taskContent), { root: this.projectRoot });
 
     yield {
       type: 'text',

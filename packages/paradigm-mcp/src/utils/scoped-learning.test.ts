@@ -35,15 +35,22 @@ import {
   resetLearningStoreCaches,
   readLearningRows,
 } from './learning-stores.js';
-import { GNOMON_REPO_ID, repoIdOf, repoIdSegment } from './repo-id.js';
+import { GNOMON_REPO_ID, repoIdOf, repoIdRegistryFile, repoIdSegment, repoIdStanding, resetRepoIdCache } from './repo-id.js';
 import { recordJournalEntry } from './journal-loader.js';
-import { autoPromoteJournalEntries, gatedPromoteJournalEntry, getNominationStats } from './nomination-engine.js';
+import { gatedPromoteJournalEntry } from './gated-promotion.js';
 import { loadNotebookEntries } from './notebook-loader.js';
-import { appendVerdictEntry, markVerdictsConsumed, readPendingVerdicts } from './session-work-log.js';
 import { learnedTablePath, rebuildLearnedTable } from './calibration-aggregate.js';
 import { loadLearnedTokenTable } from '../tools/orchestration.js';
 import { readClassroomCertifications } from './field-failures.js';
 import type { JournalEntry } from '../types/knowledge-streams.js';
+import { recordHumanRuling } from './human-ruling.js';
+// 9.0 slice 1.7: a gated promotion needs a recorded human ruling (#human-ruling).
+// These tests are about what happens after the ruling, so each promotion is ruled first.
+const ruledPromote: typeof gatedPromoteJournalEntry = (root, agent, journalId, opts) => {
+  recordHumanRuling(root, { agent, journalId, allowRefined: Boolean(opts?.refinedForm), ...(opts?.refinedForm ? { refinedForm: opts.refinedForm } : {}) });
+  return gatedPromoteJournalEntry(root, agent, journalId, opts);
+};
+
 
 const mockHome = shared.mockHome;
 let root: string;
@@ -169,7 +176,7 @@ describe('promotion carries the journal home', () => {
   it('teach with transferable:false produces a repo notebook, cert and decision row', () => {
     const j = journal('kit', { transferable: false, tags: ['repo-only-thing'] });
     expect(promotionHomeOf(j)).toBe('repo');
-    const res = gatedPromoteJournalEntry(root, 'kit', j.id, { certifiedBy: 'peer' });
+    const res = ruledPromote(root, 'kit', j.id, { certifiedBy: 'peer' });
     expect(res.promoted).toBe(true);
     const repoDir = path.join(root, '.paradigm', 'notebooks', 'kit');
     expect(fs.readdirSync(repoDir).some(f => f.startsWith(res.notebookId!))).toBe(true);
@@ -181,106 +188,17 @@ describe('promotion carries the journal home', () => {
     expect(fs.existsSync(events('classroom-certifications.jsonl'))).toBe(true);
   });
 
-  it('promotion-decisions sit in the same home as the journal they measure', () => {
-    journal('kit', { transferable: false, tags: ['local-pattern'] });
-    journal('kit', { transferable: true, tags: ['portable-pattern'] });
-    expect(autoPromoteJournalEntries(root, 'kit').promoted).toBe(2);
-    const repoRows = fs.readFileSync(events('promotion-decisions.jsonl'), 'utf8').trim().split('\n').map(l => JSON.parse(l));
-    const userRows = fs.readFileSync(pathFor('promotion-decisions', 'user', root), 'utf8').trim().split('\n').map(l => JSON.parse(l));
-    expect(repoRows.map(r => r.concepts[0])).toEqual(['local-pattern']);
-    expect(repoRows[0].home).toBe('repo');
-    expect(userRows.map(r => r.concepts[0])).toEqual(['portable-pattern']);
-    expect(userRows[0].home).toBe('user');
-    // and the notebooks followed the same homes
-    const homes = Object.fromEntries(loadNotebookEntries('kit', root).map(e => [e.concepts[0], e.home]));
-    expect(homes).toEqual({ 'local-pattern': 'repo', 'portable-pattern': 'user' });
-  });
 });
 
 describe('classroom metrics see every home (F1)', () => {
   it('counts a transferable:true promotion cert from the user home in the tool rollup', async () => {
     const j = journal('kit', { transferable: true, tags: ['portable-cert'] });
-    gatedPromoteJournalEntry(root, 'kit', j.id, { certifiedBy: 'peer' });
+    ruledPromote(root, 'kit', j.id, { certifiedBy: 'peer' });
     expect(fs.existsSync(events('classroom-certifications.jsonl'))).toBe(false);
     const { handleClassroomTool } = await import('../tools/classroom.js');
     const out = await handleClassroomTool('paradigm_classroom_status', {}, { rootDir: root } as never);
     const parsed = JSON.parse(out.text) as { perAgent: Record<string, { certifications: { total: number } }> };
     expect(parsed.perAgent.kit.certifications.total).toBe(1);
-  });
-});
-
-describe('verdicts', () => {
-  it('go to the user home with an author, and never consume a teammate repo verdict', () => {
-    process.env.PARADIGM_AUTHOR = 'me';
-    appendVerdictEntry(root, { timestamp: 't1', type: 'user-verdict', agent: 'kit', nominationId: 'mine', verdict: 'accepted' });
-    expect(fs.existsSync(events('verdicts.jsonl'))).toBe(false);
-    writeJsonl(events('verdicts.jsonl'), [
-      { timestamp: 't0', type: 'user-verdict', agent: 'kit', nominationId: 'theirs', verdict: 'dismissed', author: 'teammate' },
-      { timestamp: 't0', type: 'user-verdict', agent: 'kit', nominationId: 'legacy', verdict: 'revised' },
-    ]);
-    expect(readPendingVerdicts(root).map(v => v.nominationId).sort()).toEqual(['legacy', 'mine']);
-    markVerdictsConsumed(root, ['mine', 'legacy', 'theirs']);
-    expect(readPendingVerdicts(root)).toEqual([]);
-    const repo = fs.readFileSync(events('verdicts.jsonl'), 'utf8');
-    expect(JSON.parse(repo.split('\n')[0]).consumed).toBeUndefined(); // the teammate's row is untouched
-  });
-});
-
-describe('calibration is per scope', () => {
-  it('tags nomination samples and computes accept rates per home', () => {
-    const base = { agent: 'kit', relevance: 1, urgency: 'low', type: 'observation', brief: 'b', surfaced: true, timestamp: new Date().toISOString() };
-    writeJsonl(events('nominations.jsonl'), [
-      { ...base, id: 'r1', engaged: true, response: 'dismissed', home: 'repo' },
-      { ...base, id: 'r2', engaged: true, response: 'dismissed', home: 'repo' },
-    ]);
-    appendLearningRows('nominations', root, [
-      { ...base, id: 'u1', engaged: true, response: 'accepted' },
-      { ...base, id: 'u2', engaged: true, response: 'dismissed' },
-    ]);
-    const stats = getNominationStats(root, 'kit');
-    expect(stats.home).toBe('user');
-    expect(stats.acceptRate).toBe(0.5); // user scope only, not pooled with repo's 0/2
-    expect(stats.byHome.repo?.acceptRate).toBe(0);
-    expect(stats.byHome.user?.total).toBe(2);
-  });
-
-  it('learns token bands from one population and reports the others', () => {
-    const row = (total: number) => ({ archetype: 'builder', taskType: 'feature', actualTokens: { input: 0, output: 0, total } });
-    appendLearningRows('estimate-actuals', root, Array.from({ length: 8 }, (_, i) => row(1000 + i)));
-    writeJsonl(events('estimate-actuals.jsonl'), [{ ...row(99999), home: 'repo' }, row(50000)]);
-    const res = rebuildLearnedTable(root)!;
-    expect(res.home).toBe('user');
-    expect(res.population).toBe('user');
-    expect(res.coldStartPrior).toBe(false);
-    expect(res.otherHomes).toEqual({ repo: 1 });
-    expect(res.legacySamples).toBe(1); // the legacy row is its own population, not pooled
-    expect(res.table.builder.feature.n).toBe(8);
-    expect(res.table.builder.feature.max).toBeLessThan(2000);
-  });
-
-  it('uses legacy rows only as a labelled cold-start prior when the scope has no samples', () => {
-    const row = (total: number) => ({ archetype: 'builder', taskType: 'feature', actualTokens: { input: 0, output: 0, total } });
-    writeJsonl(events('estimate-actuals.jsonl'), Array.from({ length: 8 }, (_, i) => row(500 + i)));
-    const res = rebuildLearnedTable(root)!;
-    expect(res.population).toBe('legacy-repo');
-    expect(res.coldStartPrior).toBe(true);
-    expect(res.table.builder.feature.n).toBe(8);
-  });
-
-  it('reports legacy nominations apart and labels a cold-start threshold prior', async () => {
-    const base = { agent: 'kit', relevance: 1, urgency: 'low', type: 'observation', brief: 'b', surfaced: true, timestamp: new Date().toISOString() };
-    writeJsonl(events('nominations.jsonl'), Array.from({ length: 5 }, (_, i) => ({ ...base, id: `l${i}`, engaged: true, response: 'dismissed' })));
-    const stats = getNominationStats(root, 'kit');
-    expect(stats.total).toBe(0); // the user scope has no samples
-    expect(stats.legacy?.total).toBe(5);
-    expect(stats.byHome.repo).toBeUndefined();
-    const agents = path.join(root, '.paradigm', 'agents');
-    fs.mkdirSync(agents, { recursive: true });
-    fs.writeFileSync(path.join(agents, 'kit.agent'), 'id: kit\nrole: test\nattention:\n  threshold: 0.6\n', 'utf8');
-    const { adjustAttentionFromFeedback } = await import('./nomination-engine.js');
-    const adj = adjustAttentionFromFeedback(root, 'kit');
-    expect(adj.population).toBe('legacy-repo');
-    expect(adj.reason).toContain('cold-start prior: legacy repo population');
   });
 });
 
@@ -313,7 +231,7 @@ describe('no repo home (F4)', () => {
     // the mocked os.homedir() IS the root here
     const j = journal('kit', { transferable: false, tags: ['home-root-thing'] });
     expect(hasRepoHome(mockHome)).toBe(false);
-    const res = gatedPromoteJournalEntry(mockHome, 'kit', j.id, { certifiedBy: 'peer' });
+    const res = ruledPromote(mockHome, 'kit', j.id, { certifiedBy: 'peer' });
     expect(res.promoted).toBe(true);
     const nb = loadNotebookEntries('kit', mockHome).find(e => e.id === res.notebookId);
     expect(nb?.home).toBe('user');
@@ -344,7 +262,41 @@ describe('no repo home (F4)', () => {
   });
 });
 
+// The parity contract since the registry of supplied ids (9.0 review H4):
+//   - a path the registry KNOWS for the id it supplies (the first path to
+//     present that id, or one a person confirmed) gets exactly the id Gnomon
+//     computes: the project.yaml id, else `path:` + the realpath hash;
+//   - a path the registry does NOT know, presenting an id another path holds,
+//     gets its own path hash (what Gnomon computes for a folder with no
+//     project.yaml) until a person confirms it.
+// So each test starts from an empty registry: its root is the first to
+// present every id it writes.
 describe('repoIdOf parity with gnomon', () => {
+  beforeEach(() => {
+    const reg = repoIdRegistryFile();
+    if (reg) fs.rmSync(reg, { force: true });
+    resetRepoIdCache();
+  });
+
+  it('a new path presenting an id another path already holds gets its own path hash, never the id, and the holder keeps the id', () => {
+    const other = fs.mkdtempSync(path.join(os.tmpdir(), 'scoped-root-b-'));
+    try {
+      for (const r of [root, other]) {
+        fs.mkdirSync(path.join(r, '.gnomon'), { recursive: true });
+        fs.writeFileSync(path.join(r, '.gnomon', 'project.yaml'), 'repoId: "gh:acme/widgets"\n', 'utf8');
+      }
+      expect(repoIdOf(root)).toBe('gh:acme/widgets');
+      const ownHash = `path:${createHash('sha256').update(fs.realpathSync(other)).digest('hex').slice(0, 16)}`;
+      expect(repoIdStanding(other).state).toBe('unconfirmed');
+      expect(repoIdOf(other)).toBe(ownHash);
+      expect(repoIdSegment(other)).toBe(`h-${ownHash.slice(5)}`);
+      // the known path is unchanged by the second one presenting its id
+      expect(repoIdOf(root)).toBe('gh:acme/widgets');
+    } finally {
+      fs.rmSync(other, { recursive: true, force: true });
+    }
+  });
+
   it('uses project.yaml repoId when present', () => {
     fs.mkdirSync(path.join(root, '.gnomon'), { recursive: true });
     fs.writeFileSync(path.join(root, '.gnomon', 'project.yaml'), 'name: x\nrepoId: "gh:acme/widgets"\n', 'utf8');

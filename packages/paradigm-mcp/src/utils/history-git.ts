@@ -25,11 +25,12 @@
 
 import * as fs from 'fs';
 import * as path from 'path';
-import { execFileSync } from 'child_process';
 import * as yaml from 'js-yaml';
 import { log } from './mcp-logger.js';
 import { machineHomeFor } from './learning-stores.js';
 import type { HistoryEntry, HistoryIntent } from '../types/history.js';
+import { gitEnv as sharedGitEnv, gitRead, gitReadBuffer } from './safe-git.js';
+import { appendStateFile, removeStateFile, safeMkdirAt, safeRename, writeStateFile } from './safe-write.js';
 
 /** Bump when the derivation of a row changes; cached rows of another version are re-derived. */
 export const HISTORY_DERIVE_VERSION = 2; // 2: narrowed .purpose fallback (only symbols whose path matches a changed file)
@@ -102,12 +103,13 @@ export function historyGitEnv(): NodeJS.ProcessEnv {
   delete env.GIT_PREFIX;
   env.GIT_TERMINAL_PROMPT = '0';
   env.GIT_NO_LAZY_FETCH = '1';
-  return env;
+  return sharedGitEnv(env);
 }
 const gitEnv = historyGitEnv;
 
 function git(root: string, args: readonly string[], input?: string | Buffer): string {
-  return execFileSync('git', ['--no-optional-locks', '-c', 'core.quotePath=false', ...args], {
+  // Read-only (log, rev-list, cat-file): #safe-git's flags first.
+  return gitRead(['--no-optional-locks', '-c', 'core.quotePath=false', ...args], {
     cwd: root,
     env: gitEnv(),
     encoding: 'utf8',
@@ -120,7 +122,7 @@ function git(root: string, args: readonly string[], input?: string | Buffer): st
 }
 
 function gitBuffer(root: string, args: readonly string[], input: string): Buffer {
-  return execFileSync('git', ['--no-optional-locks', ...args], {
+  return gitReadBuffer(['--no-optional-locks', ...args], {
     cwd: root,
     env: gitEnv(),
     input,
@@ -498,14 +500,16 @@ function readCache(file: string): CacheRead {
 }
 
 /** Write `text` to `file` atomically (temp file + rename in the same folder). */
-export function writeFileAtomic(file: string, text: string): void {
-  fs.mkdirSync(path.dirname(file), { recursive: true });
+export function writeFileAtomic(file: string, text: string, root?: string): void {
+  // `root`: the project root for a file under a project; left out for the cache in the machine home.
+  const at = root ? { root } : {};
+  safeMkdirAt(path.dirname(file), at);
   const tmp = `${file}.tmp-${process.pid}-${Date.now()}`;
-  fs.writeFileSync(tmp, text, 'utf8');
+  writeStateFile(tmp, text, at);
   try {
-    fs.renameSync(tmp, file);
+    safeRename(tmp, file, at);
   } catch (err) {
-    fs.rmSync(tmp, { force: true });
+    removeStateFile(tmp, at);
     throw err;
   }
 }
@@ -629,8 +633,8 @@ export function deriveCommitEntries(root: string, opts: DeriveOptions = {}): Der
     }
     if (cacheFile && rows.length > 0) {
       try {
-        fs.mkdirSync(path.dirname(cacheFile), { recursive: true });
-        fs.appendFileSync(cacheFile, rows.map((r) => JSON.stringify(r)).join('\n') + '\n', 'utf8');
+        safeMkdirAt(path.dirname(cacheFile), { root: root });
+        appendStateFile(cacheFile, rows.map((r) => JSON.stringify(r)).join('\n') + '\n', { root: root });
       } catch (err) {
         log.component('#history-git').warn('Could not write the history cache', { error: (err as Error).message });
       }

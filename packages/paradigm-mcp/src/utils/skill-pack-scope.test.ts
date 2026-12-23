@@ -210,6 +210,7 @@ describe('projection refuses pack skills', () => {
 });
 
 describe('importPackSkill', () => {
+  // @covers #skill-loader:round-trip seen file
   it('copies to project scope as provisional with provenance.source pack (+ resources, no symlinks)', () => {
     writePack(['trace-debug']);
     const src = path.join(packRoot, 'skills', 'trace-debug');
@@ -253,7 +254,7 @@ describe('v7.11 fix pass — pack skills stay out of agent prompts', () => {
     expect(resolveSkill('trace-debug', env)?.metadata.paradigm.steward).toBe('designer');
     const summaries = resolveAgentSkills(profile, env);
     expect(summaries).toEqual([]);
-    expect(buildProfileEnrichment(profile, [], undefined, undefined, undefined, summaries)).not.toContain('Your Skills');
+    expect(buildProfileEnrichment(profile, [], undefined, undefined, summaries)).not.toContain('Your Skills');
     expect(resolveSkill('trace-debug', env, { includePack: false })).toBeNull();
   });
 });

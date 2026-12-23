@@ -12,7 +12,7 @@
  * Symbol: #learning-guard-command
  */
 
-import { execFileSync } from 'child_process';
+import { gitRead } from '../../../../paradigm-mcp/src/utils/safe-git.js';
 import * as fs from 'fs';
 
 import * as path from 'path';
@@ -30,7 +30,7 @@ import {
 import { appendLearningRows, machineStateDir, safeHomeDir } from '../../../../paradigm-mcp/src/utils/learning-stores.js';
 
 function git(cwd: string, args: string[]): string {
-  return execFileSync('git', args, { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], maxBuffer: 64 * 1024 * 1024 });
+  return gitRead(args, { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], maxBuffer: 64 * 1024 * 1024 });
 }
 
 /** The lines `git diff --cached -U0` adds to one file. */

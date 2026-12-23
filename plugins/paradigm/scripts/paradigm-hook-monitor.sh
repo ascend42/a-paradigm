@@ -8,7 +8,7 @@
 # + outcome ok|blocked|error|killed) when it exits, to the bounded ring
 # hook-timings.jsonl in the project's MACHINE home (scoped learning S2: the OS
 # state dir, resolved by `_pm_learn_path hook-timings` in paradigm-resolve.sh
-# and cached per root in .paradigm/.sessions/learn-paths; the legacy
+# and cached per root in the machine home's hooks/learn-paths; the legacy
 # .paradigm/events/hook-timings.jsonl is no longer written). A hook killed with SIGKILL cannot write
 # its end record; the next SessionStart (paradigm-session-start.sh) and
 # `paradigm doctor` treat a start with no end, older than its timeout, as
@@ -81,6 +81,8 @@ _pm_count() {
 _pm_sections_flush() {
   [ -n "$_PM_SECS$_PM_SEC" ] || return 0
   _pm_sf="${_PM_RING%/*}/stop-timing.jsonl"
+  # The ring's folder was accepted by _pm_learn_ok (machine home); neither it nor this file may be a link.
+  if [ -L "${_PM_RING%/*}" ] || [ -L "$_pm_sf" ]; then _PM_SECS=; _PM_SEC=; return 0; fi
   _pm_inflight=
   if [ -n "$_PM_SEC" ]; then
     _PM_SECS="$_PM_SECS${_PM_SECS:+,}\"$_PM_SEC\":$(( _pm_t - _PM_SEC_T ))"
@@ -104,6 +106,8 @@ _pm_begin() {
   [ -d "${CLAUDE_PROJECT_DIR:-$PWD}/.paradigm" ] || return 0
   command -v _pm_learn_path >/dev/null 2>&1 || { [ -f "${_PM_DIR:-.}/paradigm-resolve.sh" ] && . "${_PM_DIR:-.}/paradigm-resolve.sh"; } 2>/dev/null
   command -v _pm_learn_path >/dev/null 2>&1 || return 0
+  # The home folder is not a project (~/.paradigm is the machine home): no timing rows, no cache there.
+  command -v _pm_is_project >/dev/null 2>&1 && { _pm_is_project "${CLAUDE_PROJECT_DIR:-$PWD}" || return 0; }
   # The project root (a linked worktree resolves to its main checkout), so the
   # learn-path cache and the skip counter live with the root's session state.
   _pm_mroot=${CLAUDE_PROJECT_DIR:-$PWD}
@@ -115,7 +119,10 @@ _pm_begin() {
     command -v _pm_learn_skip >/dev/null 2>&1 && _pm_learn_skip hook-timings "$_pm_mroot" 2>/dev/null
     return 0
   }
-  mkdir -p "${_PM_RING%/*}" 2>/dev/null || { _PM_RING=; return 0; }
+  # _pm_learn_path answers only a path _pm_learn_ok accepts: the machine home, never the project (H1).
+  [ -L "${_PM_RING%/*}" ] && { _PM_RING=; return 0; }
+  [ -d "${_PM_RING%/*}" ] || mkdir -p "${_PM_RING%/*}" 2>/dev/null || { _PM_RING=; return 0; }
+  if [ -L "${_PM_RING%/*}" ] || [ -L "$_PM_RING" ]; then _PM_RING=; return 0; fi
   _PM_OUTCOME=
   _pm_now
   _PM_T0=$_pm_t

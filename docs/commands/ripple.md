@@ -1,333 +1,140 @@
 # paradigm ripple
 
-Analyze the impact and dependencies of a symbol before making changes - your "blast radius" checker.
-
-## Overview
-
-Shows what would be affected if you modify a symbol, what it depends on, and which flows it's part of. Essential for safe refactoring and understanding change impact.
-
-## What It Does
-
-**Analyzes a symbol to show:**
-- **Upstream dependencies** - What this symbol requires (gates, flows)
-- **Downstream impact** - What would break if you change this (features, components, signals)
-- **Flow membership** - Which flows include this symbol (step X of Y)
-- **Direct relationships** - What it references and what references it
-- **Impact level** - Low, Medium, High, or Critical
-
-**Reads the project directly** - Builds the relationship graph from `.purpose` files on each run
-
-## Why You Need It
-
-**Before refactoring:**
-- **Safety check** - Know what breaks before you break it
-- **Scope understanding** - How big is this change really?
-- **Test planning** - What needs testing after this change?
-
-**For code review:**
-- **Impact assessment** - Evaluate PR risk level
-- **Dependency verification** - Confirm required changes were made
-
-**For architecture:**
-- **Coupling analysis** - Find tightly coupled symbols
-- **Isolation verification** - Confirm proper boundaries
-
-## When to Run It
-
-### ✅ Run before:
-- **Modifying a symbol** - Check impact first
-- **Refactoring** - Understand blast radius
-- **Removing features** - See what depends on it
-- **Changing APIs** - Find all consumers
-
-### 🔄 Use with:
-- **Code reviews** - Assess PR impact
-- **Planning** - Estimate refactoring scope
-- **Debugging** - Trace dependencies
-
-### ⏩ Fast operation:
-- Runs in ~50-200ms
-- Call liberally
-
-## Usage
+What a change to a symbol touches: its edges, its traps, its checks and what the change obliges.
 
 ```bash
-# Analyze a symbol
-paradigm ripple #checkout
-paradigm ripple #Button
-paradigm ripple ^authenticated
-paradigm ripple !login-success
-
-# Custom depth for indirect dependents (default 3, the same as paradigm_ripple; 1 to 5)
-paradigm ripple #feature --depth 2
-
-# JSON output (for tooling)
-paradigm ripple #feature --json
-
-# Quiet mode (no console output, just JSON)
-paradigm ripple #feature --quiet --json
-
-# Target specific directory
-paradigm ripple #feature ./src
+paradigm ripple <symbol> [path]
 ```
 
-## Output
+| Option | Meaning |
+|---|---|
+| `-d, --depth <depth>` | hops to follow for indirect dependents, 1 to 5. Default 3, the same as the `paradigm_ripple` MCP tool |
+| `--json` | print one JSON document and nothing else |
+| `-q, --quiet` | suppress output |
+
+It reads the project and changes no source file. It may save the generated import scan, `.paradigm/import-edges.json`, which git ignores.
+
+## What it does not do
+
+- It never says a symbol is safe to change. Until 8.5.0 it printed "safe to proceed" for any symbol with no recorded dependents. That wording is gone.
+- With no recorded or derived edge it says `impact: unknown`. That is not evidence that nothing depends on the symbol.
+- It does not run your checks. It lists them.
+
+Since 9.0 nothing tells an agent to call ripple before each task. The same facts reach an agent in a file's brief when the file is first read. See [`paradigm brief`](./brief.md). Ripple is for asking about a symbol on request.
+
+## Where the edges come from
+
+| Source | How |
+|---|---|
+| recorded | a `.purpose` entry names another symbol in `components`, `gates`, `signals`, `flows` or a flow's `steps` |
+| derived | `paradigm reindex` scans TypeScript and JavaScript imports, and a component owns the files its `path`, `paths`, `file`, `files` or `anchors` name |
+
+The answer says which it had: `recorded`, `derived`, `recorded+derived` or `none`, with a reason when the import scan could not help (`not-in-scan`, for example).
+
+## Example
+
+Real output from this repository, trimmed:
 
 ```
-🌊 Ripple Analysis for #checkout
-
-Symbol Info
-──────────────────────────────────────────────────
-  Type:        feature
-  Path:        src/features/checkout/index.tsx
-  Description: Purchase completion flow
+$ paradigm ripple '#situation-command'
 
 ⬆️  Upstream (What this requires)
-──────────────────────────────────────────────────
-  Gates:    ^authenticated, ^payment-ready
-  Flows:    $checkout-flow
+  Other:    #component, #situation-confirm
 
 ⬇️  Downstream (What would be affected)
-──────────────────────────────────────────────────
-  Features:    #admin-dashboard
-  Components:  (none)
-  Signals:     !checkout-complete
+  Other:       $situation-confirmation
 
 🔄 Part of Flows
-──────────────────────────────────────────────────
-  $checkout-flow (step 3 of 4)
+  $situation-confirmation (step 1 of 3)
+
+🧪 Test Suggestion
+  cd "packages/paradigm" && npx vitest run "src/commands/situation"
 
 📊 Impact Summary
-──────────────────────────────────────────────────
-  Direct dependents: 2
-  Impact level:      MEDIUM
+  Edges: recorded (not-in-scan)
+  Impact: medium
+  Dependents: 1 direct (0 components), 0 indirect
+  Importers: 0
 
-  ⚠️  Changes to this symbol may affect the above dependents.
+  Traps
+    confirm rules only when stdin and stdout are both TTYs. With no terminal it refuses before anything is read or written: an agent's shell tool cannot make an expectation believed through it. No flag answers the question.
+    A refusal is one plain line that ends by saying nothing was written, with exit 1.
+
+  Traps of what it depends on
+    #situation-confirm: confirmSituation prompts nobody and checks no terminal: who may call it is the caller's rule.
+
+  Checks
+    cd packages/paradigm && npx vitest run src/commands/situation/index.test.ts src/__tests__/readonly-commands.test.ts
+    cd packages/paradigm-mcp && npx vitest run src/utils/situation-confirm.test.ts
+
+  Review 1 direct dependent for breaking changes
+  Recorded edges only: none could be derived from imports (`not-in-scan`). Search for usages before changing its interface. Run `paradigm reindex` to refresh the import scan.
 ```
 
-## Ripple Analysis Structure
+How to read it:
 
-### Symbol Info
-Basic information about the analyzed symbol:
-- Type (#feature, #component, etc.)
-- File path
-- Description from `.purpose`
-- Tags (if any)
+- **Upstream** is what the symbol needs. **Downstream** is what names it.
+- **Traps** are rules another file must respect, written on the component in its `.purpose`. **Traps of what it depends on** come from up to two imports away.
+- **Checks** are the commands the component names as proof of a change. They are listed, not run.
+- **Impact** counts direct dependents that are components: high from 8, medium from 5. A flow or gate among the dependents makes it at least medium. `unknown` means there was no edge to count.
 
-### Upstream Dependencies
-What this symbol needs to function:
-- **Gates** (^) - Authorization requirements
-- **Flows** ($) - Process dependencies
+## Obligations
 
-### Downstream Impact
-What depends on this symbol:
-- **Features** (#) - Features that use this
-- **Components** (#) - Components that depend on this
-- **Signals** (!) - Events that this triggers/consumes
-
-### Flow Membership
-Which workflows include this:
-- Flow name
-- Position in sequence (step N of M)
-
-### Impact Level
-
-| Level | Dependents | Recommendation |
-|-------|------------|----------------|
-| **Low** | 0-1 | Safe to modify freely |
-| **Medium** | 2-5 | Review dependents before changes |
-| **High** | 6-10 | Plan carefully, test thoroughly |
-| **Critical** | 10+ | Major impact, coordinate with team |
-
-## Integration with Other Commands
-
-**Standard workflow:**
-```bash
-# 1. Check impact before changes
-paradigm ripple #feature
-
-# 2. Make changes
-
-# 3. Verify affected symbols
-paradigm ripple #affected-feature
-```
-
-**With MCP tools:**
-```
-AI: [Calls paradigm_ripple before modifying]
-AI: "I see #checkout has 3 dependents. Proceeding carefully."
-AI: [Makes changes]
-AI: [Tests affected dependents]
-```
-
-## Common Workflows
-
-### Pre-Refactoring Check
-```bash
-# Before changing a component
-paradigm ripple #Button
-
-# Output shows 15 features depend on it
-# Decision: Create #ButtonV2, migrate gradually
-```
-
-### Safe Deletion
-```bash
-# Want to remove a feature
-paradigm ripple #old-feature
-
-# If 0 dependents: Safe to remove
-# If >0 dependents: Must update/migrate first
-```
-
-### Code Review
-```bash
-# PR changes #checkout
-paradigm ripple #checkout
-
-# Verify PR also updates:
-# - #admin-dashboard (dependent)
-# - Tests for both features
-```
-
-### Architecture Analysis
-```bash
-# Find highly coupled features
-for feature in $(paradigm status --json | jq -r '.features[]'); do
-  paradigm ripple "$feature" --json | jq -r "{feature: \"$feature\", deps: .requiredBy | length}"
-done | sort -t: -k2 -nr
-```
-
-## Tips & Gotchas
-
-**Pro tips:**
-- **Call before every modification** - Make it a habit
-- **JSON output for scripts** - Automate impact checks
-- **Check both ways** - Ripple symbol AND its dependents
-- **The default depth is 3** - `--depth 1` shows direct dependents only
-
-**Watch out for:**
-- Ripple reads `.purpose` files - keep them current
-- Symbol must exist - check spelling
-- A missing edge is not evidence: `impact: unknown` means nothing was recorded or derived
-- Impact level is a guide, not absolute
-
-## JSON Output Format
+`--json` and the MCP tool also return what a change obliges, each item marked by whether a tagged check claims it. From the same run:
 
 ```json
 {
-  "symbol": "#checkout",
-  "type": "feature",
-  "path": "src/features/checkout/index.tsx",
-  "description": "Purchase completion",
-  
-  "requires": ["^authenticated", "^payment-ready"],
-  "requiredBy": ["#admin-dashboard", "$checkout-flow"],
-  
-  "downstream": {
-    "features": ["#admin-dashboard"],
-    "components": [],
-    "signals": ["!checkout-complete"]
-  },
-  
-  "upstream": {
-    "gates": ["^authenticated", "^payment-ready"],
-    "flows": ["$checkout-flow"]
-  },
-  
-  "partOfFlows": [
-    {"flow": "$checkout-flow", "position": 3, "total": 4}
-  ],
-  
-  "testPath": "src/features/checkout/**/*.test.{ts,tsx}",
-  "testCommand": "npx vitest run \"src/features/checkout\""
+  "id": "o1",
+  "symbol": "#situation-command",
+  "name": "round-trip",
+  "medium": "program",
+  "status": "tagged",
+  "discharge": "preserves",
+  "checks": ["packages/paradigm/src/commands/situation/index.test.ts"],
+  "state": "has a check that preserves"
+}
+{
+  "id": "o2",
+  "symbol": "#situation-command",
+  "name": "entry",
+  "via": "cli:situation confirm",
+  "status": "none-tagged",
+  "checks": [],
+  "state": "has no tagged check"
 }
 ```
 
-## Examples
+A component obliges a `round-trip` and one `entry` for each way in it owns. A flow obliges its steps and each recorded situation. A gate obliges an `allowed` and a `refused` case. A signal obliges `observed`. See [Checks and the map](../guides/checks-and-the-map.md).
 
-**Example 1: Before modifying a component**
-```bash
-paradigm ripple #Button
+## The JSON shape
 
-# Output: Used by 12 features
-# Action: Ensure backward compatibility
+`paradigm ripple --json` prints only JSON. The top-level keys:
+
+```
+symbol, type, files, edgeStatus, edgeReason, impact, analysis, traps, checks,
+dependencyTraps, obligations, summary, path, requires, requiredBy, downstream,
+upstream, partOfFlows, testPath, testCommand, reviewScope
 ```
 
-**Example 2: Safe feature removal**
-```bash
-paradigm ripple #experimental-feature
+`summary` holds the counts: `directCount`, `componentDependents`, `indirectCount`, `totalAffected`, `dependsOnCount`, `levelsAnalyzed`. Long lists are cut and marked `truncated`.
 
-# Output: 0 dependents
-# Action: Safe to delete
-```
+Changed in 8.5.0, if your own tooling reads this: `description`, `recommendation`, `depth` and `indirectByLevel` are gone, and `suggestedReviewScope` is now `reviewScope`.
 
-**Example 3: Refactoring gate**
-```bash
-paradigm ripple ^authenticated
+## The MCP tool
 
-# Output: 15 features require this
-# Action: Plan migration path for all 15
-```
+`paradigm_ripple({ symbol: "#situation-command" })` returns the same answer. Pass `includeDescription: true` for the symbol's own description, and `includeWorkspace: true` to look across the projects of a workspace.
 
-**Example 4: Automated PR check**
-```bash
-#!/bin/bash
-# check-pr-impact.sh
+## When the answer is thin
 
-for symbol in $(git diff main... | grep -o '#[a-z-]*' | sort -u); do
-  echo "Checking impact of $symbol..."
-  paradigm ripple "$symbol" --json | jq '{symbol: .symbol, dependents: (.requiredBy | length)}'
-done
-```
+| You see | Do |
+|---|---|
+| `Edges: recorded (not-in-scan)` | run `paradigm reindex` to refresh the import scan |
+| `impact: unknown` | search for usages yourself before changing the interface |
+| no traps and no checks | the component's `.purpose` entry lists none. Add a `traps` string for a rule another file must respect, and the command that proves it under `checks` |
+| the symbol is not found | check the spelling and the prefix; `paradigm reindex` after adding it to a `.purpose` file |
 
-## Advanced Usage
+## Related
 
-### Find Isolated Symbols
-```bash
-# Find symbols with no dependents (safe to remove)
-paradigm util constellation --quiet
-jq '.stars | to_entries[] | select(.value.referencedBy | length == 0) | .key' .paradigm/constellation.json | while read symbol; do
-  paradigm ripple "$symbol" --json
-done
-```
-
-### Impact Matrix
-```bash
-# Create impact matrix for all features
-for feature in #login #checkout #dashboard; do
-  count=$(paradigm ripple "$feature" --json | jq '.requiredBy | length')
-  echo "$feature: $count dependents"
-done
-```
-
-## Performance
-
-**Speed:**
-- Simple symbol: ~50ms
-- Complex (many deps): ~100-200ms
-- Very large projects: ~200-500ms
-
-Always fast enough for interactive use.
-
-## Troubleshooting
-
-**Problem: "Symbol not found"**
-- Solution: Check symbol name, run `paradigm status` to see all symbols
-- Check that a `.purpose` file declares the symbol
-
-**Problem: "Empty ripple analysis"**
-- Solution: Symbol exists but has no relationships
-- Check `.purpose` files for references
-
-**Problem: "Outdated dependencies shown"**
-- Solution: Check the `.purpose` files that declare its relationships
-
-**Problem: "Wrong impact level"**
-- Solution: Impact levels are estimates, review actual dependents
-
-## See Also
-
-- `paradigm status` - List all symbols
-- `paradigm graph` - Symbol relationship graph
-- [Symbol system](../../CLAUDE.md#symbol-system) - Symbol prefixes and conventions
+- [`paradigm brief`](./brief.md): the same facts for a file, delivered on first read
+- [`paradigm refactor`](./refactor.md): what the project claims against what is held
+- [Checks and the map](../guides/checks-and-the-map.md)

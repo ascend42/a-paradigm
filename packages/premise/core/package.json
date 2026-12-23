@@ -1,6 +1,6 @@
 {
   "name": "@a-company/premise-core",
-  "version": "3.15.0",
+  "version": "3.16.0",
   "description": "Symbol aggregation and project knowledge management",
   "type": "module",
   "main": "./dist/index.js",
@@ -24,7 +24,7 @@
     "prepublishOnly": "npm run build"
   },
   "dependencies": {
-    "@a-company/purpose-core": "^3.10.0",
+    "@a-company/purpose-core": "^3.11.0",
     "@a-company/portal-core": "^3.5.2",
     "js-yaml": "^4.1.0",
     "zod": "^4.6.7"

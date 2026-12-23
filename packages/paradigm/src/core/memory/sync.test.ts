@@ -314,6 +314,7 @@ describe('computeSync — idempotency', () => {
   });
 });
 
+// @covers #memory-steward-sync:round-trip seen file
 describe('writeSyncResult — backup + atomic + fail-open', () => {
   it('dry-run compute writes nothing to disk', async () => {
     const file = writeMemoryMd(baseMemory());

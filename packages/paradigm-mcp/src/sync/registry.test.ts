@@ -1,3 +1,4 @@
+// @keeps guards the claimant projection: an agent or peer claimant must never be pushed to a tracker as a person's assignee
 /**
  * Tests for the SyncProvider registry (#sync-provider) + claimant projection.
  *
@@ -64,6 +65,7 @@ describe('projectClaimant (Loid\'s outbound rule)', () => {
       .toEqual({ assignee: 'matt@x.com', labels: [] });
   });
 
+  // @covers #sync-provider:agent-claim-never-assigned
   it('archetype → unassigned + paradigm:agent/<ref> label', () => {
     expect(projectClaimant({ kind: 'archetype', ref: 'builder' }))
       .toEqual({ labels: ['paradigm:agent/builder'] });
@@ -76,10 +78,5 @@ describe('projectClaimant (Loid\'s outbound rule)', () => {
 
   it('no claimant → empty projection', () => {
     expect(projectClaimant(undefined)).toEqual({ labels: [] });
-  });
-
-  it('never sets an assignee for a non-human claimant', () => {
-    expect(projectClaimant({ kind: 'archetype', ref: 'forge' }).assignee).toBeUndefined();
-    expect(projectClaimant({ kind: 'peer', ref: 'p1' }).assignee).toBeUndefined();
   });
 });

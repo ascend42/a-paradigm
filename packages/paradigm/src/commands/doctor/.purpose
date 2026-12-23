@@ -18,6 +18,12 @@ components:
     file: explain.ts
     tests:
       - packages/paradigm/src/commands/doctor/explain.test.ts
+    situations:
+      - id: explain-shows-every-detail-line
+        when: "A person runs paradigm doctor --explain on a project with failing, missing, warning and advisory checks."
+        expect:
+          - { medium: message, text: "Every such check is explained, most severe first, with what the check looks at, every detail line and the fix; with nothing to explain it says so plainly." }
+        source: assumed
   doctor-honest-counts:
     description: >-
       Doctor reads its gate count, isolated symbols and .purpose file count from #project-counts,
@@ -57,6 +63,10 @@ components:
     description: 7.15.2 hook-health section (hook-health.ts). Per-hook p50/p95/max wall time, kills (a start with no end older than timeout + 5 s, or a killed end) and over-budget runs from the #hook-monitor ring; repo traits that slow hooks (nested git repos/worktrees under the root, .purpose count, aspect-anchor lines, untracked-file count); plugin cache staleness (user-scope install vs marketplace/repo plugin.json, project-scope pins older than the user install, from ~/.claude/plugins/installed_plugins.json). 8.0: "Stop sections" explains the latest slow or killed Stop run from .paradigm/events/stop-timing.jsonl (top sections, the section it was stuck in; section names allowlisted by shape, Aegis M-A); "Hook version in running sessions" warns when .paradigm/.purpose-paths was written in the last 24 h, which only the pre-7.15.2 Stop hook does, i.e. a session started before a plugin update still runs the old hooks. Every non-ok line carries a concrete remedy. Advisory, never throws.
     file: hook-health.ts
     type: utility
+    traps:
+      - "The Hook timings row names the file the ring was read from (hookRingDir: the machine home since scoped learning S2, the legacy .paradigm/events copy only when no new ring exists), with the home folder shown as ~. Do not write a path into the message by hand: it named .paradigm/events/hook-timings.jsonl for months after the file had moved."
+    checks:
+      - "cd packages/paradigm && npx vitest run tests/doctor-fresh-project.test.ts tests/hooks-monitor.test.ts"
     tags:
       - doctor
       - hooks
@@ -71,6 +81,17 @@ components:
       - In --json mode nothing else may reach stdout; the operation trackers here and in context-audit.ts are skipped.
     checks:
       - cd packages/paradigm && npx vitest run src/commands/doctor.test.ts src/__tests__/readonly-commands.test.ts
+  doctor-relay-rows:
+    description: "paradigm doctor prints two rows from relayDoctorRows (paradigm-mcp utils/relay.ts, #relay). Relay: the open flag keys of the last 30 days, the top three as `<code> <target> x<count> (<agent types>)`, the blocker lines of the last 7 days and the keys raised 3 or more times across 2 or more sessions; warn when either of the last two is above zero. Receipt liveness: returns of Paradigm-owned agents (paradigm:*) against parsed receipts, by tier, leaving out team agents that were never given the form; returns above zero with none parsed is a warn row whose text starts FAIL. With no data each is an info row. Both carry measure: true."
+    type: utility
+    path: index.ts
+    tags: [doctor, relay, receipt]
+    traps:
+      - "Both rows are measurements: a warn is shown and left out of the warning count and of what doctorCommand returns. A FAIL line that counted would turn every project unhealthy on its first agent run without a receipt."
+      - "doctor is read-only: the rows are read from the machine and user homes, and the SessionStart cache is not refreshed here."
+      - "The rows never carry a flag's free text; the test plants a marker word in it and asserts the JSON report does not hold it."
+    checks:
+      - "cd packages/paradigm && npx vitest run src/commands/doctor.test.ts src/__tests__/readonly-commands.test.ts"
   doctor-team-funnel:
     description: 'paradigm doctor''s "Team funnel (30d)" line, from core/team-funnel summarizeTeamFunnel: first edits (subagent rows apart, and how many of all first edits came through the shell channel when any did), reminders, credited delegations, orchestrated, solo, bypass, invocation per session (team sessions over first-edit sessions), the pre-8.5 event-count rate, and the legible rate. `eligible` is printed only while the window still holds legacy prompt-gate rows. It warns when bypasses outnumber orchestrations plus credited delegations.'
     type: utility
@@ -79,7 +100,7 @@ components:
     checks:
       - cd packages/paradigm && npx vitest run src/commands/doctor.test.ts src/core/team-funnel.test.ts
   doctor-claude-hooks-migration:
-    description: 'paradigm doctor''s "Claude Code hooks (8.5)" warning, from hooks/index.ts claudeHookMigrationState: .claude/settings.json still runs the retired prompt gate, the installed paradigm-team-gate.sh predates 8.5 (its reminder went to stderr, which the model never sees), or its matcher misses MultiEdit and NotebookEdit. Fix: paradigm hooks install. A separate "Claude Code team gate" warning reports a .claude/hooks/paradigm-team-gate.sh that Paradigm did not write (teamGateForeign): the installer leaves it, so the ledger push does not run until it is replaced with --force. Silent when nothing is pending.'
+    description: 'paradigm doctor''s "Claude Code hooks (8.5)" warning, from hooks/index.ts claudeHookMigrationState: .claude/settings.json still runs the retired prompt gate or the navigate reminder (both removed in 9.0), the installed paradigm-team-gate.sh predates 8.5 (its reminder went to stderr, which the model never sees), or its matcher misses MultiEdit and NotebookEdit. Fix: paradigm hooks install. A separate "Claude Code team gate" warning reports a .claude/hooks/paradigm-team-gate.sh that Paradigm did not write (teamGateForeign): the installer leaves it, so the ledger push does not run until it is replaced with --force. Silent when nothing is pending.'
     type: utility
     path: index.ts
     tags: [doctor, hooks]
@@ -90,6 +111,27 @@ components:
     tags: [doctor, notebooks]
     traps:
       - "provenanceTier needs readFrom; pass the located entry's scope, or a project file claiming `source: founder` is counted as founder tier."
+  doctor-upkeep:
+    description: "paradigm doctor's \"Upkeep\" measure row, from upkeepDoctorRows (#upkeep): how many proposals about notes wait for a ruling, by kind, and the oldest. Shown only when the queue is non-empty; it never changes what doctor returns."
+    type: utility
+    path: index.ts
+    tags: [doctor, upkeep, notebooks]
+    traps:
+      - "doctor is in READ_ONLY_COMMANDS, so this row only reads the queue. The pass that reduces the note-use log and queues new proposals runs in `paradigm reindex` and `paradigm upkeep`; do not call runUpkeepPass from doctor."
+    checks:
+      - "cd packages/paradigm && npx vitest run src/__tests__/readonly-commands.test.ts"
+      - "cd packages/paradigm-mcp && npx vitest run src/utils/upkeep.test.ts"
+  doctor-medium-judges:
+    description: "paradigm doctor's \"Medium judges\" measure row, from mediumDoctorRows (paradigm-mcp utils/medium-map.ts, #medium-map): the mediums this project's obligations and situations use, and any of them no agent on the roster can judge (a rendered expectation with no designer), with who the map names for it. The roster is .paradigm/roster.yaml, or the default six when there is none. A second row, \"Medium map\", appears only when `mediums:` in .paradigm/config.yaml held values the tolerant reader left out. Both are measurements: they never change what doctor returns."
+    type: utility
+    path: index.ts
+    tags: [doctor, agents, mediums]
+    traps:
+      - "Both rows are pushed with measure: true. A warn here must stay out of doctor's warning count and exit status; do not push them without the flag."
+      - "mediumDoctorRows aggregates the project's symbols itself (about 120 ms on this repository). It reads and never builds or writes: doctor is in READ_ONLY_COMMANDS."
+    checks:
+      - "cd packages/paradigm-mcp && npx vitest run src/utils/medium-map.test.ts"
+      - "cd packages/paradigm && npx vitest run src/__tests__/readonly-commands.test.ts"
   doctor-learning-guard:
     description: 'Scoped learning S2 doctor lines (hook-health.ts): learningGuardChecks reports learning guard installed / not installed / foreign pre-commit hook; learnPathSkipChecks counts hook writes skipped because learn-path could not resolve (.paradigm/.sessions/learn-path-skips, written by _pm_learn_skip), per artifact, so lost data is told apart from no data.'
     type: handler
@@ -121,12 +163,14 @@ components:
       - context-quality
     file: context-audit.ts
   agent-audit:
-    description: 'v7.9.1 (TD-2026-09-26-846) auditAgents(rootDir, {globalDir?}) — pure check behind doctor''s "Agent profile keys" (warn on keys outside a local KNOWN_AGENT_KEYS copy; info when `behaviors:` is present but unread until skills Phase 1) and "Roster dispatchability" (warn on active roster ids with no project/global .agent and no agents.yaml entry, or benched on the roster; fix = paradigm agent sync-global or deactivate). Scans project .agent files plus roster-relevant global ones. v7.10.0 (Skills Phase 1): `skills` is a known key; skillMigrations() scans project + global SKILL.md provenance.migratedFrom and auditAgents returns migratedBehaviors, which doctor renders as info lines "<file> `behaviors.<block>` migrated to skill <id>".'
+    description: 'v7.9.1 (TD-2026-09-26-846) auditAgents(rootDir, {globalDir?}) — pure check behind doctor''s "Agent profile keys" (warn on keys outside a local KNOWN_AGENT_KEYS copy, which since 9.0 includes the twelve definition keys of paradigm-mcp DEFINITION_AGENT_KEYS; info when `behaviors:` is present: 9.0 does not read it and `paradigm migrate` removes it from the agents Paradigm ships) and "Roster dispatchability" (warn on active roster ids with no project/global .agent and no agents.yaml entry, or benched on the roster; fix = paradigm agent sync-global or deactivate). Scans project .agent files plus roster-relevant global ones. v7.10.0 (Skills Phase 1): `skills` is a known key; skillMigrations() scans project + global SKILL.md provenance.migratedFrom and auditAgents returns migratedBehaviors, which doctor renders as info lines "<file> `behaviors.<block>` migrated to skill <id>".'
     type: utility
     file: agent-audit.ts
     tags:
       - doctor
       - agent-identity
+    traps:
+      - "`benched: true` on a rostered agent is not a dispatch gap: the roster entry wins (#agent-registry). Only a roster id with no profile and no agents.yaml entry is reported."
   mcp-portability-audit:
     description: 'auditMcpPortability(rootDir) — scans the committed project MCP configs (.mcp.json, .cursor/mcp.json, .cline/mcp.json) for a server whose cwd or an args entry is an absolute path (POSIX or Windows; ${...} placeholders pass). Doctor renders "MCP config portability" warn (with `paradigm sync` as the fix when only the paradigm server is affected) or ok. Advisory — never fails doctor. 2x-engineers report 2026-11-01.'
     type: utility
@@ -134,6 +178,14 @@ components:
     tags:
       - doctor
       - mcp-config
+    situations:
+      - id: committed-config-has-absolute-cwd
+        when: "A project's committed .mcp.json or .cursor/mcp.json carries an absolute cwd written on another machine, and paradigm sync runs."
+        expect:
+          - { medium: file, text: "The paradigm entry loses its absolute cwd; other servers and keys are kept." }
+          - { medium: message, text: "Doctor names an absolute cwd or args path in any project MCP config." }
+        source: assumed
+        ref: "the 2x-engineers report of 2026-11-01, named in packages/paradigm/src/commands/doctor/mcp-portability-audit.test.ts"
   legacy-names-audit:
     description: 'v7.13.0 (T-2026-09-26-005, MCP surface cut) auditLegacyToolNames(rootDir) — scans CLAUDE.md, AGENTS.md, .cursor/rules/** and .claude/settings{,.local}.json permissions.{allow,deny,ask} for renamed pre-7.13 `paradigm_<family>_<op>` tool names (anchors and same-name entries excluded). Driven by #legacy-tool-map (single source of truth, imported from paradigm-mcp). Doctor renders "Legacy tool names (permissions)" warn (dead allowlist entries re-prompt) and "Legacy tool names" warn with the family({op}) replacement; ok when clean. 8.3.0: messages say the aliases are removed in Paradigm 9.0; doctor also runs the legacy-tool-names migration scan (habits, skills, commands, protocols, agents) and suggests `paradigm migrate --only legacy-tool-names`. The permissions warning lists each legacy entry with what the family-level entry would also allow (ops from #legacy-tool-map) and tells the user to add it only if they want that; settings are never auto-rewritten. Advisory — never fails doctor.'
     type: utility

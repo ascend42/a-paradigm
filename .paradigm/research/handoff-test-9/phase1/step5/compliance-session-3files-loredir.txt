@@ -1,0 +1,4 @@
+{"total": 3, "followed": 0, "skipped": 3, "partial": 0, "unknown": 0, "blockingViolations": 0, "blocksCompletion": false}
+record-lore-for-significant | warn | skipped | 3 source files modified, no lore entry
+confidence-on-decisions | advisory | skipped | None of [paradigm_lore_record] were called this session
+hot-mode-incident | advisory | skipped | 3 source files modified, no lore entry

@@ -4,6 +4,7 @@
  * Main command for incident triage, pattern management, and statistics.
  */
 
+import * as path from 'path';
 import chalk from 'chalk';
 import ora from 'ora';
 import {
@@ -511,6 +512,7 @@ export async function triagePatternsSeedCommand(): Promise<void> {
 // ═══════════════════════════════════════════════════════════════════
 
 import * as fs from 'fs';
+import { writeStateFile } from '../../../../paradigm-mcp/src/utils/safe-write.js';
 
 export async function triageExportCommand(
   type: 'patterns' | 'backup',
@@ -532,7 +534,8 @@ export async function triageExportCommand(
   }
 
   const outputPath = options.output || defaultFilename;
-  fs.writeFileSync(outputPath, JSON.stringify(data, null, 2));
+  // A file the person named with --output (or the default name in the folder the command runs in): its own folder is the base.
+  writeStateFile(outputPath, JSON.stringify(data, null, 2), { root: path.dirname(path.resolve(outputPath)) });
 
   console.log(chalk.green(`Exported to ${outputPath}`));
 }

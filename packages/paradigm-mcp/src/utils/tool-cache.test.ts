@@ -1,3 +1,4 @@
+// @keeps guards the cache against serving a result computed for an older index: a compute that straddles a rebind, a clear or an invalidation must not write back
 /**
  * tool-cache.test — a compute that straddles an index rebind (or clear) must
  * not repopulate the cache with a result computed against the old index.
@@ -81,5 +82,41 @@ describe('ToolCache — targeted invalidation races', () => {
     await Promise.all([a, b]);
     expect(await cache.getOrCompute('search:x', () => 'fresh')).toBe('fresh');
     expect(await cache.getOrCompute('nav:y', () => 'recomputed')).toBe('kept');
+  });
+});
+
+// Moved from packages/paradigm/src/__tests__/integration-tool-cache.test.ts (9.0 prune batch):
+// the three cases there that nothing in this file caught. Each fails for one defect:
+// an entry served past its TTL; invalidate() or invalidatePrefix() leaving a SETTLED entry.
+describe('ToolCache — settled entries', () => {
+  it('recomputes after the TTL expires', async () => {
+    const cache = new ToolCache(100);
+    expect(cache.stats()).toEqual({ size: 0, ttlMs: 100 });
+    let calls = 0;
+    const compute = () => `result-${++calls}`;
+    expect(await cache.getOrCompute('key', compute)).toBe('result-1');
+    await new Promise((resolve) => setTimeout(resolve, 150));
+    expect(await cache.getOrCompute('key', compute)).toBe('result-2');
+    expect(calls).toBe(2);
+  });
+
+  it('invalidate(key) removes a settled entry, and only that one', async () => {
+    const cache = new ToolCache(30_000);
+    await cache.getOrCompute('a', () => 'a1');
+    await cache.getOrCompute('b', () => 'b1');
+    cache.invalidate('a');
+    expect(await cache.getOrCompute('a', () => 'a2')).toBe('a2');
+    expect(await cache.getOrCompute('b', () => 'b2')).toBe('b1');
+  });
+
+  it('invalidatePrefix() removes the settled entries under the prefix and leaves the rest', async () => {
+    const cache = new ToolCache(30_000);
+    await cache.getOrCompute('search:foo', () => 'a');
+    await cache.getOrCompute('search:bar', () => 'b');
+    await cache.getOrCompute('status', () => 'c');
+    cache.invalidatePrefix('search:');
+    expect(cache.stats().size).toBe(1);
+    expect(await cache.getOrCompute('search:foo', () => 'fresh')).toBe('fresh');
+    expect(await cache.getOrCompute('status', () => 'recomputed')).toBe('c');
   });
 });

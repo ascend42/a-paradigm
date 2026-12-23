@@ -206,6 +206,67 @@ components:
     file: src/memory-scan.ts
 states:
   index: {}
+  work-map:
+    description: "The two-way map between symbols, files, ways in and checks, .paradigm/map.json (generated, gitignored; 9.0). buildWorkMap joins ownership both ways (explicit by a path key, derived-name when a component names no file and exactly one source file under its .purpose directory has its id as basename, folder, none), the ways in attached to components, gates and flows, the check map from the tags test files carry, the prune candidates (#prune-candidates, in `prune`), and five derived worklist kinds: flow-no-situation, refusal-no-gate, tag-invalid (one per tag), prune-candidate, and file-no-owner (one per ledger folder, or per top-level folder where no .purpose is above the files). A hook script Paradigm installed (.claude/hooks/paradigm-*, .cursor/hooks/paradigm-*) is not source. symbolObligations is the rule for what each symbol obliges; isMapFile shape-checks a persisted map."
+    path: src/work-map.ts
+    components:
+      - '#ways-in'
+      - '#check-tags'
+      - '#import-edges'
+      - '#prune-candidates'
+      - '#check-commands'
+    tags: [index, ledger, map]
+    traps:
+      - "`prune` is optional in a persisted map: one written before the field existed still reads. A reader that needs the list builds the map again when it is absent (the assessment does); never read its absence as no candidates."
+      - "A file's role is verifies only when a believed situation is reached through the real entry. A key the file reaches only behind its way in preserves, whatever the situation's source."
+      - "symbolObligations is the one rule: a tag is validated against it and obligationsFor counts from it. Change what a kind obliges here and nowhere else."
+      - "Whether a check verifies or preserves is derived from the situation's source at build time. Nothing an agent writes sets it."
+      - "A flow's derived ways in (reached through its steps) are listed and are not obligations; only its recorded ways_in are, so a flow through a CLI component does not inherit hundreds of entries."
+      - "A persisted map that names a path outside the root, or is a symbolic link, is refused whole by readMapFile."
+      - "A derived way in is attached to ONE component: owners[file].symbol of the handler file (else of the registering file), through ownerOf. Never attach it to every name in componentsOf: eleven components that list one command file made cli:doctor eleven obligations."
+    checks:
+      - cd packages/premise/core && npx vitest run src/work-map.test.ts
+  ways-in:
+    description: "Derives how a project can be entered, one `<kind>:<id>` string each: http from portal.yaml routes, cli from workspace package.json bin entries and commander-style .command('name') calls, mcp from tool registrations with a literal name, hook from hooks.json and .claude/settings.json. Line-level patterns on TS and JS only, each entry tied to the file it enters and, when a line shows it, to its `handler`, which decides the owner in #work-map: the file a route's path is registered in (directly or under one `.use('/prefix', router)` mount), the file a command's action is imported from, the project file a hook script is a byte-for-byte copy of. A subcommand is recorded with its parent (`cli:situation confirm`); a tool that a `{ tool, op }` table maps is recorded in the family form (`mcp:paradigm_lore#record`), never under its per-operation name. The same pass collects requireGate / checkGate calls for the refusal-no-gate worklist kind. notScanned says in words what it cannot see."
+    path: src/ways-in.ts
+    tags: [index, ledger, map]
+    traps:
+      - "No compiler: a name built at run time is not seen, and a pattern inside a string is read as code. A subcommand gets its parent only when it is added to a variable a command in the same file was assigned to; a word a command takes as an argument (`refactor status`) is not a subcommand and derives as `cli:refactor`. `none derived` is never `none`: ui, file and job ways in are only ever recorded by hand."
+      - "A way-in id is part of every `entry via` obligation key and of every tag that names it. Changing how an id is formed, or which file is the handler, moves obligations between components and makes the tags written against the old id invalid: run `paradigm internal map --json` and rewrite the tags it lists."
+      - "A handler is named only when exactly one file fits: two routers that register the same method and path under one mount, or two files with the same bytes as a hook script, name none, and the way in stays with the file that declares it."
+      - "Every pattern runs on one line cut at WAYS_IN_LINE_MAX, a file over 2 MB is skipped, and a symbolic link is never read."
+    checks:
+      - cd packages/premise/core && npx vitest run src/ways-in.test.ts
+  check-tags:
+    description: "The one tag a check carries and its scanner (9.0). A comment on its own line: `@covers <symbol>:<obligation>[ via|behind <way-in>][ seen <where>]` or `@keeps <reason of 8 or more characters>`. parseCheckTags reads one file, scanCheckTags a list of test files, validateCheckTags holds each tag against the obligations its symbol really has and returns every failure with file and line. In TS and JS a tag binds to the next test title, and before `it.each(table)('title', ...)` to the title after the table. `via` is the real entry and `behind` the handler called directly; a component round-trip must say `seen` record, file, output, message, rendered, document or access, and a return value is refused."
+    path: src/check-tags.ts
+    tags: [index, checks, map]
+    traps:
+      - "The scanner cannot read what a test body does: a tag is the author's claim. The validator holds the form only (the symbol exists, it has that obligation, the way in is one it has, a round trip names where it is seen)."
+      - "A line is a tag only when a comment leader opens it and the comment's text starts with the tag word. A test that builds tag text for a fixture must not put it at the start of a comment line in its own source."
+      - "An invalid tag is listed or counted, never dropped: a file keeps 50 with the rest counted, and a line with an invisible character is refused, not repaired."
+    checks:
+      - cd packages/premise/core && npx vitest run src/check-tags.test.ts
+  prune-candidates:
+    description: "Test files a person might judge removable, derived in the work map and acted on by nothing (9.0, spec B6). derivePruneCandidates lists a file for three reasons read from the tags (untagged: no valid tag, no @keeps, nothing names it, and every source file it imports belongs to a component with a tagged check; duplicate: every obligation it is tagged to has another tagged file with the same via or behind and the same seen; already-verified: another file verifies each through the real entry) and two signals read from the text (all-skipped, no-tests). What is held back is counted by why in `held`. scanTestSignals counts test(, it( and describe( sites in JS and TS test files."
+    path: src/prune-candidates.ts
+    tags: [index, checks, map]
+    traps:
+      - "No command, hook or migration may delete, move or edit a test because it is on this list. The wording is fixed: a candidate for a person to judge, never a file that can go."
+      - "The list is built so that removing every listed file at once still leaves each tagged obligation a tagged file: a file is listed against twins that are themselves off the list. Keep that when adding a reason."
+      - "Without the import scan no untagged file can be told from the only check on its code, so none is listed (held.importsNotKnown). A test that imports no project source (it starts a process) is held too, not listed."
+      - "all-skipped and no-tests are what a line scan saw, not what the runner does: a conditional skip is not counted, and a script that checks by its exit status has no test( call."
+    checks:
+      - cd packages/premise/core && npx vitest run src/prune-candidates.test.ts src/work-map.test.ts
+  check-commands:
+    description: "parseCheckCommand reads the words of a .purpose `checks` command without running it: the folders it changes into, the files it names (a word with a known extension, no glob, no expansion, no option dash) and the package scripts it runs (`npm|pnpm|yarn|bun run <name>`, `npm test`). The work map uses it so a test file a check names is never a prune candidate; the assessment uses it to list checks that cannot fire."
+    path: src/check-commands.ts
+    tags: [index, checks]
+    traps:
+      - "It is a narrow reading, not a shell parser. A command it cannot read returns read false or names nothing, and must be counted as not judged, never as broken."
+      - "Every path it returns is root-relative with no `..`; a word that leaves the root is dropped. Callers still lstat, never follow."
+    checks:
+      - cd packages/premise/core && npx vitest run src/check-commands.test.ts
 signals:
   aggregation-complete:
     description: '!aggregation-complete: Symbol aggregation finished'
@@ -241,6 +302,22 @@ aspects:
       - '#aggregator'
       - '#symbol-index'
 flows:
+  work-map-build:
+    description: Reindex builds the work map from the ledger, the source files and the tags test files carry, and every reader takes obligations from it.
+    steps: ['#work-map', '#ways-in', '#check-tags', '#work-map-store', '#obligations']
+    situations:
+      - id: tagged-check-is-counted
+        when: A test file carries a @covers tag for a situation whose expectation came from a real case.
+        expect:
+          - { medium: file, text: "map.json lists the file under that obligation, and the obligation reads tagged and verifies." }
+          - { medium: program, text: "obligationsFor returns it with the file among its checks." }
+        source: assumed
+      - id: return-value-test-is-not-a-round-trip
+        when: A test that calls a function and checks only what it returns is tagged as a component round trip.
+        expect:
+          - { medium: file, text: "The tag is listed as invalid with its file and line, and the round trip stays none-tagged." }
+        source: real-case
+        ref: ".paradigm/research/test-sample-9/REPORT.md: 26 of 45 taggable files rested on round-trip alone, and read loosely 57 of 60 would qualify"
   symbol-aggregation:
     description: Aggregate all symbols from .purpose and portal.yaml files into a unified index
     signals:

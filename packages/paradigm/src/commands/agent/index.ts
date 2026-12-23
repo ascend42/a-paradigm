@@ -5,7 +5,6 @@
  *   paradigm agent list    — List all agent profiles
  *   paradigm agent show    — Show full agent profile
  *   paradigm agent create  — Create a new .agent file
- *   paradigm agent sync    — Bootstrap expertise from project lore
  */
 
 import * as fs from 'fs';
@@ -14,7 +13,10 @@ import * as os from 'os';
 import chalk from 'chalk';
 import * as yaml from 'js-yaml';
 import { log } from '../../utils/logger.js';
-import type { AgentListOptions, AgentShowOptions, AgentCreateOptions, AgentSyncOptions } from './types.js';
+import type { AgentListOptions, AgentShowOptions, AgentCreateOptions } from './types.js';
+// Relative, not a package import: agent-view.ts imports only agent-definition.ts (see doctor/legacy-names-audit.ts for the same pattern).
+import { agentView, agentViewLines, agentTierLine, AGENT_MIGRATE_STEP, type AgentView } from '../../../../paradigm-mcp/src/utils/agent-view.js';
+import { safeMkdirAt, writeStateFile } from '../../../../paradigm-mcp/src/utils/safe-write.js';
 
 // ============================================================================
 // Types (duplicated from paradigm-mcp to avoid cross-package import)
@@ -46,6 +48,8 @@ interface AgentProfile {
   permissions?: AgentPermissions;
   integrityHash?: string;
   partners?: PartnerRef[];
+  /** The home marker `paradigm migrate --home` writes. Honoured only when the project has no roster. */
+  benched?: boolean;
 }
 
 const GLOBAL_AGENTS_DIR = path.join(os.homedir(), '.paradigm', 'agents');
@@ -67,27 +71,43 @@ function loadRoster(rootDir: string): string[] | null {
 function saveRoster(rootDir: string, active: string[]): void {
   const rosterPath = path.join(rootDir, ROSTER_FILE);
   const dir = path.dirname(rosterPath);
-  if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true });
+  if (!fs.existsSync(dir)) safeMkdirAt(dir, { root: rootDir });
   const data = { version: '1.0', active: active.sort() };
-  fs.writeFileSync(rosterPath, yaml.dump(data, { lineWidth: -1, noRefs: true }), 'utf8');
+  writeStateFile(rosterPath, yaml.dump(data, { lineWidth: -1, noRefs: true }), { root: rootDir });
 }
 
-function listAllGlobalAgentIds(): string[] {
-  if (!fs.existsSync(GLOBAL_AGENTS_DIR)) return [];
-  try {
-    return fs.readdirSync(GLOBAL_AGENTS_DIR)
-      .filter(f => f.endsWith(AGENT_EXT))
-      .map(f => f.replace(AGENT_EXT, ''));
-  } catch { return []; }
+/**
+ * The ids a project with no roster.yaml dispatches: every profile (project
+ * over home) that is not `benched: true`. A first roster is written from
+ * these, so benching or activating one agent never rosters the home's benched
+ * agents with it. Mirrors listUnbenchedAgentIds in paradigm-mcp's agent-loader.
+ */
+export function listUnbenchedAgentIds(rootDir: string, homeAgentsDir: string = GLOBAL_AGENTS_DIR): string[] {
+  const benchedById = new Map<string, boolean>();
+  for (const dir of [homeAgentsDir, path.join(rootDir, PROJECT_AGENTS_DIR)]) {
+    let files: string[] = [];
+    try { files = fs.readdirSync(dir).filter(f => f.endsWith(AGENT_EXT)); } catch { continue; }
+    for (const file of files) {
+      try {
+        const p = yaml.load(fs.readFileSync(path.join(dir, file), 'utf-8')) as AgentProfile | null;
+        if (p && typeof p === 'object' && typeof p.id === 'string' && p.id) benchedById.set(p.id, p.benched === true);
+      } catch { /* a profile that does not read is not dispatched */ }
+    }
+  }
+  return [...benchedById.entries()].filter(([, benched]) => !benched).map(([id]) => id);
 }
 
-const DEFAULT_PERSONALITIES: Record<string, { style: string; risk: string; verbosity: string }> = {
-  architect: { style: 'deliberate', risk: 'conservative', verbosity: 'detailed' },
-  builder: { style: 'rapid', risk: 'balanced', verbosity: 'concise' },
-  tester: { style: 'methodical', risk: 'conservative', verbosity: 'concise' },
-  reviewer: { style: 'deliberate', risk: 'conservative', verbosity: 'detailed' },
-  security: { style: 'methodical', risk: 'conservative', verbosity: 'detailed' },
-};
+/**
+ * The roster after `paradigm agent activate <id>`, or null when the roster
+ * already lists it. A roster entry is what brings back an agent whose home
+ * profile says `benched: true`. With no roster, the first one is what the
+ * project dispatches now (every unbenched profile) plus this agent.
+ */
+export function rosterAfterActivate(rootDir: string, id: string, homeAgentsDir: string = GLOBAL_AGENTS_DIR): string[] | null {
+  const current = loadRoster(rootDir);
+  if (current) return current.includes(id) ? null : [...current, id];
+  return [...new Set([...listUnbenchedAgentIds(rootDir, homeAgentsDir), id])];
+}
 
 // ============================================================================
 // paradigm agent list
@@ -134,14 +154,14 @@ export async function agentListCommand(options: AgentListOptions = {}) {
   }
 
   if (options.json) {
-    console.log(JSON.stringify({ count: profiles.length, agents: profiles.map(summarize) }, null, 2));
+    console.log(JSON.stringify({ count: profiles.length, agents: profiles.map(p => viewOf(cwd, p)) }, null, 2));
     tracker.success(`Found ${profiles.length} agents`);
     return;
   }
 
   console.log(chalk.blue('\n┌─────────────────────────────────────────────────┐'));
   console.log(chalk.blue('│') + chalk.white.bold('  paradigm agent list                              ') + chalk.blue('│'));
-  console.log(chalk.blue('│') + chalk.gray('  Persistent agent identity profiles              ') + chalk.blue('│'));
+  console.log(chalk.blue('│') + chalk.gray('  Installed agent definitions                     ') + chalk.blue('│'));
   console.log(chalk.blue('└─────────────────────────────────────────────────┘\n'));
 
   if (profiles.length === 0) {
@@ -154,15 +174,22 @@ export async function agentListCommand(options: AgentListOptions = {}) {
   const installedIds = new Set(profiles.map(p => p.id));
   let anyMissing = false;
 
-  for (const p of profiles) {
-    const expertise = (p.expertise || []).sort((a, b) => b.confidence - a.confidence);
-    const topSymbols = expertise.slice(0, 3).map(e =>
-      `${e.symbol} (${(e.confidence * 100).toFixed(0)}%)`
-    ).join(', ') || chalk.gray('none yet');
+  let anyUnmigrated = false;
 
-    console.log(`  ${chalk.white.bold(p.id)} — ${chalk.gray(p.role)}`);
-    console.log(`    Style: ${p.personality?.style || '?'} | Risk: ${p.personality?.risk || '?'} | Verbosity: ${p.personality?.verbosity || '?'}`);
-    console.log(`    Top expertise: ${topSymbols}`);
+  for (const p of profiles) {
+    const v = viewOf(cwd, p);
+    const nickname = v.nickname ? chalk.gray(` (${v.nickname})`) : '';
+    console.log(`  ${chalk.white.bold(p.id)}${nickname} — ${chalk.gray(v.role || 'no role given')}`);
+    if (v.shape === '9.0') {
+      console.log(`    ${v.purpose}`);
+      console.log(`    Judges: ${(v.judges || []).join(', ') || 'nothing listed'} | Writes: ${v.writes} | Tier: ${agentTierLine(v)}`);
+    } else if (v.shape === '8.x') {
+      anyUnmigrated = true;
+      console.log(`    ${chalk.yellow('8.x profile, not yet migrated')}`);
+    } else {
+      console.log(chalk.gray(`    No 9.0 definition${v.tier ? ` | Tier: ${agentTierLine(v)}` : ''}`));
+    }
+    console.log(`    ${v.standing === 'roster' ? 'On the roster' : 'On the bench'} | ${v.file}`);
     if (p.partners && p.partners.length > 0) {
       const rendered = p.partners.map(part => {
         if (!installedIds.has(part.id)) {
@@ -173,7 +200,11 @@ export async function agentListCommand(options: AgentListOptions = {}) {
       });
       console.log(`    Partners: ${rendered.join(', ')}`);
     }
-    console.log(`    Projects: ${Object.keys(p.contexts || {}).join(', ') || chalk.gray('none')}`);
+    console.log('');
+  }
+
+  if (anyUnmigrated) {
+    console.log(chalk.yellow(`  ${AGENT_MIGRATE_STEP}`));
     console.log('');
   }
 
@@ -207,7 +238,7 @@ export async function agentShowCommand(id: string, options: AgentShowOptions = {
   }
 
   if (options.json) {
-    console.log(JSON.stringify(profile, null, 2));
+    console.log(JSON.stringify({ ...viewOf(cwd, profile), ...(profile.partners ? { partners: profile.partners } : {}), ...(profile.permissions ? { permissions: profile.permissions } : {}) }, null, 2));
     tracker.success(`Showed agent ${id}`);
     return;
   }
@@ -216,20 +247,14 @@ export async function agentShowCommand(id: string, options: AgentShowOptions = {
   console.log(chalk.blue('│') + chalk.white.bold(`  Agent: ${id}`.padEnd(50)) + chalk.blue('│'));
   console.log(chalk.blue('└─────────────────────────────────────────────────┘\n'));
 
-  console.log(`  ${chalk.white.bold('Role:')} ${profile.role}`);
-  console.log(`  ${chalk.white.bold('Description:')} ${profile.description}`);
-  console.log(`  ${chalk.white.bold('Version:')} ${profile.version}`);
-  console.log(`  ${chalk.white.bold('Created:')} ${profile.created}`);
-  console.log(`  ${chalk.white.bold('Updated:')} ${profile.updated}`);
-  console.log('');
-
-  // Personality
-  if (profile.personality) {
-    const p = profile.personality;
-    console.log(`  ${chalk.white.bold('Personality')}`);
-    console.log(`    Style: ${p.style}  |  Risk: ${p.risk}  |  Verbosity: ${p.verbosity}`);
-    console.log('');
+  const view = viewOf(cwd, profile);
+  for (const line of agentViewLines(view)) {
+    const at = line.indexOf(':');
+    const label = line.slice(0, at + 1);
+    const rest = line.slice(at + 1);
+    console.log(`  ${chalk.white.bold(label)}${label === 'Shape:' ? chalk.yellow(rest) : rest}`);
   }
+  console.log('');
 
   // Partners — Full B (a) v6.0.3
   if (profile.partners && profile.partners.length > 0) {
@@ -248,49 +273,6 @@ export async function agentShowCommand(id: string, options: AgentShowOptions = {
       } else {
         console.log(`    ${part.id}  ${chalk.yellow('⚠ pending')} ${chalk.dim(`(${part.id} does not list ${profile.id})`)}`);
       }
-    }
-    console.log('');
-  }
-
-  // Expertise table
-  const expertise = (profile.expertise || []).sort((a, b) => b.confidence - a.confidence);
-  if (expertise.length > 0) {
-    console.log(`  ${chalk.white.bold('Expertise')} (${expertise.length} symbols)`);
-    console.log(`  ${'Symbol'.padEnd(30)} ${'Confidence'.padEnd(12)} ${'Sessions'.padEnd(10)} Last Touch`);
-    console.log(`  ${'-'.repeat(70)}`);
-    for (const e of expertise.slice(0, 20)) {
-      const conf = `${(e.confidence * 100).toFixed(0)}%`.padEnd(12);
-      const sessions = String(e.sessions).padEnd(10);
-      const date = e.lastTouch ? e.lastTouch.split('T')[0] : '—';
-      console.log(`  ${e.symbol.padEnd(30)} ${conf} ${sessions} ${date}`);
-    }
-    if (expertise.length > 20) {
-      console.log(chalk.gray(`  ... and ${expertise.length - 20} more`));
-    }
-    console.log('');
-  } else {
-    console.log(chalk.gray('  No expertise recorded. Run `paradigm agent sync` to bootstrap from lore.\n'));
-  }
-
-  // Transferable patterns
-  const patterns = profile.transferable || [];
-  if (patterns.length > 0) {
-    console.log(`  ${chalk.white.bold('Transferable Patterns')} (${patterns.length})`);
-    for (const p of patterns) {
-      console.log(`    ${p.id}: ${(p.successRate * 100).toFixed(0)}% success — ${p.description}`);
-      console.log(chalk.gray(`      Learned in: ${p.learnedIn} | Applied in: ${p.appliedIn.join(', ') || 'none'}`));
-    }
-    console.log('');
-  }
-
-  // Project contexts
-  const contexts = Object.entries(profile.contexts || {});
-  if (contexts.length > 0) {
-    console.log(`  ${chalk.white.bold('Project Contexts')} (${contexts.length})`);
-    for (const [name, ctx] of contexts) {
-      console.log(`    ${chalk.white(name)}: ${ctx.sessionsInProject || 0} sessions, last active ${ctx.lastActive?.split('T')[0] || '—'}`);
-      if (ctx.defaultModel) console.log(`      Model: ${ctx.defaultModel}`);
-      if (ctx.focus?.length) console.log(`      Focus: ${ctx.focus.join(', ')}`);
     }
     console.log('');
   }
@@ -322,7 +304,7 @@ export async function agentCreateCommand(id: string, options: AgentCreateOptions
 
   const dir = scope === 'global' ? GLOBAL_AGENTS_DIR : path.join(cwd, PROJECT_AGENTS_DIR);
   if (!fs.existsSync(dir)) {
-    fs.mkdirSync(dir, { recursive: true });
+    safeMkdirAt(dir, { root: cwd });
   }
 
   const filePath = path.join(dir, `${id}${AGENT_EXT}`);
@@ -333,20 +315,21 @@ export async function agentCreateCommand(id: string, options: AgentCreateOptions
     return;
   }
 
-  const now = new Date().toISOString();
-  const personality = DEFAULT_PERSONALITIES[id] || { style: 'deliberate', risk: 'balanced', verbosity: 'concise' };
-
-  const profile: AgentProfile = {
+  // The 9.0 shape (#agent-definition): a one-sentence `purpose` is what makes a file a definition, so a
+  // new agent is not "8.x, not yet migrated" the moment it is made. The defaults are the most
+  // restrictive ones (read-only, three read tools); the person edits the file to widen them.
+  const title = `${id.charAt(0).toUpperCase() + id.slice(1)} agent`;
+  const profile: Record<string, unknown> = {
     id,
-    role: options.role || `${id.charAt(0).toUpperCase() + id.slice(1)} agent`,
-    description: options.description || `Persistent identity for the ${id} agent role`,
-    version: '1.0.0',
-    personality,
-    expertise: [],
-    transferable: [],
-    contexts: {},
-    created: now,
-    updated: now,
+    role: options.role || title,
+    description: options.description || `Use for the work of the ${id} role. Edit this line to say when to launch it.`,
+    version: '9.0.0',
+    purpose: options.purpose || `You do the work a task hands the ${id} role and report what you did.`,
+    observe: ['reading the files the task names'],
+    writes: 'none',
+    rules: [],
+    tools: ['Read', 'Grep', 'Glob'],
+    tier: { floor: 'sonnet' },
   };
 
   // Handle --deny-paths
@@ -358,125 +341,12 @@ export async function agentCreateCommand(id: string, options: AgentCreateOptions
   }
 
   const content = yaml.dump(profile, { lineWidth: 120, noRefs: true, sortKeys: false });
-  fs.writeFileSync(filePath, content, 'utf-8');
+  writeStateFile(filePath, content, { root: cwd });
 
   console.log(chalk.green(`\n  ✓ Created agent "${id}" at ${filePath}`));
-  console.log(chalk.gray(`  Run \`paradigm agent sync\` to bootstrap expertise from lore.\n`));
+  console.log('');
 
   tracker.success(`Created agent ${id}`);
-}
-
-// ============================================================================
-// paradigm agent sync
-// ============================================================================
-
-export async function agentSyncCommand(id: string, options: AgentSyncOptions = {}) {
-  const cwd = process.cwd();
-  const tracker = log.command('agent-sync').start(`Syncing expertise for ${id}`, { cwd });
-
-  // Load lore entries
-  const lorePath = path.join(cwd, '.paradigm', 'lore', 'entries');
-  if (!fs.existsSync(lorePath)) {
-    console.log(chalk.yellow('\n  No lore directory found. Nothing to sync from.\n'));
-    tracker.error('No lore found');
-    return;
-  }
-
-  // Load or create profile
-  let profile = loadProfile(cwd, id);
-  // Scope chosen at auto-create time; the save step must honour it rather than
-  // re-deriving scope from files that do not exist yet for a new agent.
-  let createdScope: 'global' | 'project' | undefined;
-  if (!profile) {
-    if (options.dryRun) {
-      console.log(chalk.yellow(`\n  Agent "${id}" not found. Would create with --no-dry-run.\n`));
-      tracker.success('Dry run — would create');
-      return;
-    }
-    // Auto-create in the project: the expertise comes from this project's lore.
-    createdScope = 'project';
-
-    const now = new Date().toISOString();
-    const personality = DEFAULT_PERSONALITIES[id] || { style: 'deliberate', risk: 'balanced', verbosity: 'concise' };
-    profile = {
-      id, role: `${id.charAt(0).toUpperCase() + id.slice(1)} agent`,
-      description: `Persistent identity for the ${id} agent role`,
-      version: '1.0.0', personality, expertise: [], transferable: [], contexts: {},
-      created: now, updated: now,
-    };
-  }
-
-  // Scan lore entries
-  const expertise = profile.expertise || [];
-  let entriesProcessed = 0;
-  const symbolsUpdated = new Set<string>();
-
-  const loreEntries = scanLoreDir(lorePath);
-  for (const entry of loreEntries) {
-    if (!entry.symbols_touched || entry.symbols_touched.length === 0) continue;
-    entriesProcessed++;
-
-    for (const symbol of entry.symbols_touched) {
-      symbolsUpdated.add(symbol);
-      const existing = expertise.find(e => e.symbol === symbol);
-      if (existing) {
-        existing.sessions++;
-        existing.lastTouch = entry.timestamp || existing.lastTouch;
-        if (entry.confidence != null) {
-          existing.confidence = 0.7 * existing.confidence + 0.3 * entry.confidence;
-        }
-      } else {
-        expertise.push({
-          symbol,
-          confidence: entry.confidence ?? 0.5,
-          sessions: 1,
-          lastTouch: entry.timestamp || new Date().toISOString(),
-        });
-      }
-    }
-  }
-
-  profile.expertise = expertise;
-
-  if (options.json) {
-    console.log(JSON.stringify({
-      agentId: id,
-      entriesProcessed,
-      symbolsUpdated: symbolsUpdated.size,
-      dryRun: !!options.dryRun,
-      topExpertise: expertise.sort((a, b) => b.confidence - a.confidence).slice(0, 10),
-    }, null, 2));
-  } else {
-    console.log(chalk.blue(`\n  Syncing expertise for "${id}" from ${entriesProcessed} lore entries...`));
-    console.log(`  ${chalk.green('✓')} ${symbolsUpdated.size} symbols updated`);
-    console.log(`  ${chalk.green('✓')} ${entriesProcessed} entries processed`);
-
-    if (expertise.length > 0) {
-      console.log(`\n  Top expertise:`);
-      for (const e of expertise.sort((a, b) => b.confidence - a.confidence).slice(0, 5)) {
-        console.log(`    ${e.symbol}: ${(e.confidence * 100).toFixed(0)}% (${e.sessions} sessions)`);
-      }
-    }
-  }
-
-  if (!options.dryRun) {
-    profile.updated = new Date().toISOString();
-    const projectPath = path.join(cwd, PROJECT_AGENTS_DIR, `${id}${AGENT_EXT}`);
-    const globalPath = path.join(GLOBAL_AGENTS_DIR, `${id}${AGENT_EXT}`);
-    const scope = createdScope ?? (fs.existsSync(projectPath) ? 'project' : 'global');
-    const dir = scope === 'global' ? GLOBAL_AGENTS_DIR : path.join(cwd, PROJECT_AGENTS_DIR);
-    if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true });
-    const filePath = scope === 'global' ? globalPath : projectPath;
-    fs.writeFileSync(filePath, yaml.dump(profile, { lineWidth: 120, noRefs: true, sortKeys: false }), 'utf-8');
-
-    if (!options.json) {
-      console.log(chalk.green(`\n  ✓ Saved to ${filePath}\n`));
-    }
-  } else if (!options.json) {
-    console.log(chalk.yellow('\n  Dry run — no changes written.\n'));
-  }
-
-  tracker.success(`Synced ${symbolsUpdated.size} symbols from ${entriesProcessed} entries`);
 }
 
 // ============================================================================
@@ -514,10 +384,11 @@ export async function agentRosterCommand(options: { json?: boolean } = {}) {
     }
   }
 
-  // Use project roster to determine active vs benched (not global profile.benched)
+  // The project roster decides active vs benched; with no roster, a profile's own `benched: true` does
+  // (the marker `paradigm migrate --home` writes). Same rule as resolveDispatchableAgents.
   const roster = loadRoster(cwd);
-  const active = roster ? profiles.filter(p => roster.includes(p.id)) : profiles;
-  const benched = roster ? profiles.filter(p => !roster.includes(p.id)) : [];
+  const active = roster ? profiles.filter(p => roster.includes(p.id)) : profiles.filter(p => p.benched !== true);
+  const benched = roster ? profiles.filter(p => !roster.includes(p.id)) : profiles.filter(p => p.benched === true);
 
   if (options.json) {
     console.log(JSON.stringify({
@@ -556,30 +427,22 @@ export async function agentRosterCommand(options: { json?: boolean } = {}) {
 }
 
 function printRosterRow(p: AgentProfile, dimmed = false) {
-  const expertise = (p.expertise || []).sort((a, b) => b.confidence - a.confidence);
-  const topSymbol = expertise[0] ? `${expertise[0].symbol} (${(expertise[0].confidence * 100).toFixed(0)}%)` : chalk.gray('—');
   const color = dimmed ? chalk.gray : chalk.white;
-  const nickname = (p as any).nickname ? ` (${(p as any).nickname})` : '';
-  const threshold = (p as any).attention?.threshold;
-  const thresholdStr = threshold != null ? ` | thr: ${threshold.toFixed(2)}` : '';
-
-  console.log(`    ${color.bold(p.id)}${chalk.gray(nickname)} — ${chalk.gray(p.role)}`);
-  console.log(`      Top: ${topSymbol} | ${expertise.length} symbols${thresholdStr}`);
+  const v = viewOf(process.cwd(), p);
+  const nickname = v.nickname ? ` (${v.nickname})` : '';
+  console.log(`    ${color.bold(p.id)}${chalk.gray(nickname)} — ${chalk.gray(v.role || 'no role given')}`);
+  console.log(`      ${v.shape === '9.0' ? `Judges: ${(v.judges || []).join(', ') || 'nothing listed'} | Writes: ${v.writes} | Tier: ${agentTierLine(v)}` : v.shape === '8.x' ? chalk.yellow('8.x profile, not yet migrated: paradigm migrate') : chalk.gray(`No 9.0 definition${v.tier ? ` | Tier: ${agentTierLine(v)}` : ''}`)}`);
 }
 
 function rosterSummarize(p: AgentProfile, isBenched = false) {
-  const expertise = (p.expertise || []).sort((a, b) => b.confidence - a.confidence);
+  const v = viewOf(process.cwd(), p);
   return {
     id: p.id,
     role: p.role,
-    nickname: (p as any).nickname,
+    nickname: v.nickname,
     benched: isBenched,
-    expertiseCount: expertise.length,
-    topExpertise: expertise.slice(0, 3).map(e => ({
-      symbol: e.symbol,
-      confidence: parseFloat(e.confidence.toFixed(2)),
-    })),
-    threshold: (p as any).attention?.threshold,
+    shape: v.shape,
+    ...(v.shape === '9.0' ? { judges: v.judges, writes: v.writes, tier: v.tier, model: v.model } : v.next_step ? { next_step: v.next_step } : {}),
   };
 }
 
@@ -603,13 +466,13 @@ export async function agentBenchCommand(id: string) {
   if (currentRoster) {
     currentRoster = currentRoster.filter(agentId => agentId !== profile.id);
   } else {
-    // No roster yet — create one with all agents MINUS this one
-    currentRoster = listAllGlobalAgentIds().filter(agentId => agentId !== profile.id);
+    // No roster yet: create one with every agent the project dispatches now (benched home profiles are not among them) MINUS this one
+    currentRoster = listUnbenchedAgentIds(cwd).filter(agentId => agentId !== profile.id);
   }
   saveRoster(cwd, currentRoster);
 
   console.log(chalk.yellow(`\n  Agent "${profile.id}" removed from this project's roster.`));
-  console.log(chalk.gray('  Maestro will skip this agent during orchestration. Still available globally.\n'));
+  console.log(chalk.gray('  Orchestration does not dispatch it in this project. Its profile stays where it is.\n'));
   tracker.success(`Benched ${profile.id} (roster: ${currentRoster.length} active)`);
 }
 
@@ -624,22 +487,17 @@ export async function agentActivateCommand(id: string) {
     return;
   }
 
-  // Add to project roster (per-project, not global)
-  let currentRoster = loadRoster(cwd);
-  if (currentRoster) {
-    if (!currentRoster.includes(profile.id)) {
-      currentRoster.push(profile.id);
-    }
-  } else {
-    // No roster yet — create one with all agents PLUS this one
-    const allAgents = listAllGlobalAgentIds();
-    currentRoster = allAgents.includes(profile.id) ? allAgents : [...allAgents, profile.id];
-  }
-  saveRoster(cwd, currentRoster);
+  // Add to project roster (per-project, not global). The roster entry wins over `benched: true` in the profile.
+  const nextRoster = rosterAfterActivate(cwd, profile.id);
+  if (nextRoster) saveRoster(cwd, nextRoster);
 
-  console.log(chalk.green(`\n  ▶ Agent "${profile.id}" added to this project's roster.`));
-  console.log(chalk.gray('  Maestro will include this agent in orchestration. Roster is per-project.\n'));
-  tracker.success(`Activated ${profile.id} (roster: ${currentRoster.length} active)`);
+  if (nextRoster) {
+    console.log(chalk.green(`\n  ▶ Agent "${profile.id}" added to this project's roster.`));
+  } else {
+    console.log(chalk.green(`\n  ▶ Agent "${profile.id}" is already active in this project.`));
+  }
+  console.log(chalk.gray('  Orchestration can dispatch it in this project. The roster is per project.\n'));
+  tracker.success(`Activated ${profile.id}${nextRoster ? ` (roster: ${nextRoster.length} active)` : ''}`);
 }
 
 // ============================================================================
@@ -698,55 +556,15 @@ function loadAllProfiles(rootDir: string): AgentProfile[] {
   return profiles;
 }
 
-function summarize(p: AgentProfile) {
-  return {
-    id: p.id,
-    role: p.role,
-    personality: p.personality,
-    expertiseCount: (p.expertise || []).length,
-    topExpertise: (p.expertise || []).sort((a, b) => b.confidence - a.confidence).slice(0, 3).map(e => ({
-      symbol: e.symbol,
-      confidence: parseFloat(e.confidence.toFixed(2)),
-    })),
-    projectContexts: Object.keys(p.contexts || {}),
-    transferableCount: (p.transferable || []).length,
-  };
+/** Where a profile's file lives, as printed: the project file when there is one, else the user-home file. */
+function fileOf(rootDir: string, id: string): { file: string; scope: 'project' | 'global' | 'project over global' } {
+  const inProject = fs.existsSync(path.join(rootDir, PROJECT_AGENTS_DIR, `${id}${AGENT_EXT}`));
+  const inGlobal = fs.existsSync(path.join(GLOBAL_AGENTS_DIR, `${id}${AGENT_EXT}`));
+  if (inProject) return { file: `${PROJECT_AGENTS_DIR}/${id}${AGENT_EXT}`, scope: inGlobal ? 'project over global' : 'project' };
+  return { file: `~/.paradigm/agents/${id}${AGENT_EXT}`, scope: 'global' };
 }
 
-interface LoreEntryMinimal {
-  symbols_touched: string[];
-  confidence?: number;
-  timestamp: string;
-}
-
-function scanLoreDir(lorePath: string): LoreEntryMinimal[] {
-  const entries: LoreEntryMinimal[] = [];
-
-  try {
-    // Look for date directories
-    const items = fs.readdirSync(lorePath, { withFileTypes: true });
-    for (const item of items) {
-      if (!item.isDirectory()) continue;
-
-      const dayDir = path.join(lorePath, item.name);
-      try {
-        const files = fs.readdirSync(dayDir).filter(f => f.endsWith('.yaml') || f.endsWith('.yml'));
-        for (const file of files) {
-          try {
-            const content = fs.readFileSync(path.join(dayDir, file), 'utf-8');
-            const data = yaml.load(content) as Record<string, unknown>;
-            if (data?.symbols_touched && Array.isArray(data.symbols_touched)) {
-              entries.push({
-                symbols_touched: data.symbols_touched as string[],
-                confidence: typeof data.confidence === 'number' ? data.confidence : undefined,
-                timestamp: (data.timestamp as string) || item.name,
-              });
-            }
-          } catch { /* skip invalid */ }
-        }
-      } catch { /* skip dir read error */ }
-    }
-  } catch { /* no lore */ }
-
-  return entries;
+/** The 9.0 view of a profile (#agent-view): an 8.x profile comes back labelled, never throws. */
+function viewOf(rootDir: string, p: AgentProfile): AgentView {
+  return agentView(p, { roster: loadRoster(rootDir), ...fileOf(rootDir, p.id) }) ?? { id: String(p.id), shape: '8.x', standing: 'roster', next_step: AGENT_MIGRATE_STEP };
 }

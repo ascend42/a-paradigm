@@ -22,6 +22,7 @@ import * as path from 'path';
 import * as yaml from 'js-yaml';
 import { log } from './mcp-logger.js';
 import { stampProvenance } from './provenance.js';
+import { safeMkdirAt, writeStateFile } from './safe-write.js';
 
 const TASKS_ROOT = '.paradigm/tasks';
 const ENTRIES_DIR = 'entries';
@@ -487,7 +488,7 @@ export async function createTask(
   const now = new Date();
   const dateStr = now.toISOString().slice(0, 10);
   const datePath = path.join(rootDir, TASKS_ROOT, ENTRIES_DIR, dateStr);
-  fs.mkdirSync(datePath, { recursive: true });
+  safeMkdirAt(datePath, { root: rootDir });
 
   const id = generateTaskId(rootDir, dateStr);
 
@@ -511,7 +512,7 @@ export async function createTask(
   normalizeTask(entry);
   stampProvenance(entry, 'task');
 
-  fs.writeFileSync(path.join(datePath, `${id}.yaml`), yaml.dump(pruneUndefined(entry), { lineWidth: -1, noRefs: true }));
+  writeStateFile(path.join(datePath, `${id}.yaml`), yaml.dump(pruneUndefined(entry), { lineWidth: -1, noRefs: true }), { root: rootDir });
   await rebuildTaskIndex(rootDir);
   return id;
 }
@@ -554,18 +555,18 @@ export async function updateTask(rootDir: string, taskId: string, partial: Parti
 
   const updated: Task = { ...task, ...safePartial };
 
-  fs.writeFileSync(taskPath, yaml.dump(pruneUndefined(updated), { lineWidth: -1, noRefs: true }));
+  writeStateFile(taskPath, yaml.dump(pruneUndefined(updated), { lineWidth: -1, noRefs: true }), { root: rootDir });
   await rebuildTaskIndex(rootDir);
 
   // §2: settlement trigger. When a task reaches terminal AND has a parent, check
-  // whether the parent's whole sibling-set is now terminal and, if so, fire the
-  // learning chain (recordWorkLog → runPostflightLearning → autoPromoteJournalEntries).
+  // whether the parent's whole sibling-set is now terminal and, if so, settle it
+  // (a work log entry and `settledAt`; no learning stage since 9.0).
   // Gated INSIDE updateTask (the real chokepoint) so completeTask, shelveTask, and
   // direct status sets all trigger without drifting. Best-effort: a settlement
   // failure must NEVER break this write — log and continue.
   //
   // Lazy/dynamic import breaks the task-settlement ⇄ task-loader cycle at
-  // module-eval time (mirrors the autoPromoteJournalEntries pattern).
+  // module-eval time.
   //
   // T-2026-06-13-004: the trigger is now decoupled from the parentTaskId gate.
   // A parented task settles through its parent DAG (settleParentIfComplete); a
@@ -683,8 +684,8 @@ export async function rebuildTaskIndex(rootDir: string): Promise<TaskIndex> {
     roots,
     last_updated: new Date().toISOString(),
   };
-  fs.mkdirSync(tasksRootPath, { recursive: true });
-  fs.writeFileSync(path.join(tasksRootPath, INDEX_FILE), yaml.dump(index, { lineWidth: -1, noRefs: true }));
+  safeMkdirAt(tasksRootPath, { root: rootDir });
+  writeStateFile(path.join(tasksRootPath, INDEX_FILE), yaml.dump(index, { lineWidth: -1, noRefs: true }), { root: rootDir });
   return index;
 }
 

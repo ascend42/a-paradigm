@@ -11,6 +11,10 @@
 export type { UniversityCoreLogger } from './logger.js';
 export { setUniversityCoreLogger, getUniversityCoreLogger } from './logger.js';
 
+// ── Writer seam: the core never writes a file itself ─────
+export type { UniversityCoreWriter } from './writer.js';
+export { setUniversityCoreWriter } from './writer.js';
+
 // ── Types (§4.5 — core is the MCP superset) ──────────────
 export type {
   UniversityContentType,
@@ -75,11 +79,14 @@ export {
   normalizeSections,
   SECTION_STYLES,
   discoverPacks,
+  inspectNpmPackPointers,
   resolveEntryAddress,
   resolveSkillDirs,
 } from './pack-discovery.js';
 export type {
   PackLoadErrorClass,
+  NpmPackPointers,
+  IgnoredPackPointerReason,
   ResolvedEntryAddress,
   AddressContext,
 } from './pack-discovery.js';
@@ -88,6 +95,7 @@ export type {
 export {
   // pack resolution
   resolveDefaultPackRoot,
+  PackOutsideProjectError,
   loadOrFabricatePackManifest,
   discoverDisciplineSubPacks,
   packDeclaresSections,

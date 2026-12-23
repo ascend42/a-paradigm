@@ -4,18 +4,18 @@
  */
 
 import chalk from 'chalk';
+import { gitRead } from '../../../../paradigm-mcp/src/utils/safe-git.js';
 import * as path from 'path';
 import { saveNote, saveQuiz, rebuildUniversityIndex } from '../../core/university/index.js';
 import type { UniversityFrontmatter, UniversityQuiz, Difficulty } from '../../core/university/types.js';
 import { resolvePackContext, readPackSections, type SelectorOptions } from './selectors.js';
-import { execSync } from 'child_process';
 import * as os from 'os';
 
 const UNIVERSITY_DIR = '.paradigm/university';
 
 function resolveAuthor(): string {
   try {
-    return execSync('git config user.name', { encoding: 'utf-8', timeout: 3000 }).trim()
+    return gitRead(['config', 'user.name'], { encoding: 'utf-8', timeout: 3000 }).trim()
       .toLowerCase().replace(/[^a-z0-9-]/g, '-').replace(/-+/g, '-').slice(0, 20) || 'unknown';
   } catch {
     try { return os.userInfo().username; } catch { return 'unknown'; }
@@ -49,6 +49,9 @@ export async function universityAddCommand(type: string, options: AddOptions): P
   // for a specific pack. On the bare `add` path, pass undefined so saveNote/
   // saveQuiz take their byte-identical project-pack branch (no stamping).
   const writePackRoot = userSelector ? resolvedPackRoot : undefined;
+  // A pack outside the project is written to only when the person named it with --pack (university-core
+  // refuses it otherwise). That fact is stated here and nowhere else: discovery never sets it.
+  const named = { packNamedByPerson: Boolean(options.pack) };
   // Only rebuild the project `index.yaml` when the write target IS the project
   // pack — non-project packs (first-party, discipline, external) scan-on-read,
   // so rebuilding the project index on those writes would churn the wrong file.
@@ -108,7 +111,7 @@ export async function universityAddCommand(type: string, options: AddOptions): P
       ...(options.section ? { section: options.section } : {}),
       ...(orderNum !== undefined ? { order: orderNum } : {}),
     };
-    saveQuiz(rootDir, quiz, writePackRoot);
+    saveQuiz(rootDir, quiz, writePackRoot, named);
     if (isProjectTarget) rebuildUniversityIndex(rootDir);
     console.log(chalk.green(`\n  Created quiz: ${id}`));
     console.log(chalk.gray('  Add questions by editing the YAML file\n'));
@@ -134,7 +137,7 @@ export async function universityAddCommand(type: string, options: AddOptions): P
     ...(orderNum !== undefined ? { order: orderNum } : {}),
   };
 
-  saveNote(rootDir, frontmatter, options.body || '', writePackRoot);
+  saveNote(rootDir, frontmatter, options.body || '', writePackRoot, named);
   if (isProjectTarget) rebuildUniversityIndex(rootDir);
   console.log(chalk.green(`\n  Created ${type}: ${id}`));
   console.log(chalk.gray(`  Edit at .paradigm/university/content/${type === 'policy' ? 'policies' : 'notes'}/${id}.md\n`));

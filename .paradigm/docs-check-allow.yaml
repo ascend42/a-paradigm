@@ -1,0 +1,38 @@
+# What `paradigm docs check` treats as history or accepts in this repository.
+# See docs/commands/docs-check.md.
+
+# Records of the past, skipped whole. Each describes the release it was written for.
+history:
+  - docs/guides/v6-migration.md
+  - docs/guides/warpline-*.md
+  - .paradigm/docs/migration-prompt.md
+  - .paradigm/docs/purpose-migration.md
+  - .paradigm/docs/university-plan.md
+  - .paradigm/docs/agentic-efficiency-study.md
+  - .paradigm/specs/none-enforcement-rune-promotion-spec.md
+  - .paradigm/specs/capability-discovery-spec.md
+  - .paradigm/specs/symbols-v2.md
+  - .paradigm/specs/scan.md
+  - .paradigm/specs/fix-university-pack-selector.md
+  - .paradigm/specs/fix-university-pack-selector-full.md
+  - .paradigm/specs/extract-university-core.md
+  - .paradigm/specs/caching.md
+  - pages/captures/**
+
+# Names accepted on purpose.
+allow:
+  # An example line in the command's own page.
+  - name: paradigm frobnicate
+    file: docs/commands/docs-check.md
+  # "paradigm probe" is a phrase said to the agent with an image, not a CLI command (specs/probe.md says so).
+  - name: paradigm probe
+    file: "**/specs/probe.md"
+  # Wrong-answer choices in quizzes: names that never existed, offered so a learner can rule them out.
+  - { name: paradigm_doctor, file: "packages/university/src/content/quizzes/**" }
+  - { name: paradigm_arch_full, file: "packages/university/src/content/quizzes/**" }
+  - { name: paradigm disciplines, file: "packages/university/src/content/quizzes/**" }
+  - { name: paradigm config, file: "packages/university/src/content/quizzes/**" }
+  - { name: paradigm symphony recover, file: "packages/university/src/content/quizzes/**" }
+  - { name: paradigm symphony peers add, file: "packages/university/src/content/quizzes/**" }
+  # A made-up old version in an upgrade scenario.
+  - { name: "3.1.6", file: "packages/university/src/content/quizzes/Q-plsat-v3.yaml" }

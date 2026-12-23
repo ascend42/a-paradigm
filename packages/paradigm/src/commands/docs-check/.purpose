@@ -1,0 +1,21 @@
+version: 2.0.0
+description: "`paradigm docs check`: list names in a project's docs that no longer exist. Reads only."
+components:
+  docs-check:
+    description: "`paradigm docs check [paths...] [--json] [--root <dir>]` reads a project's docs and lists names of things that no longer exist: a `paradigm <command> [sub]` the CLI does not register (read from the commander program, not from help text), a `paradigm_<tool>` that is a legacy per-op name or a removed family, a real tool beside an op it does not have, a `paradigm-*.sh` hook script that is not shipped, a config key the schema does not hold or 9.0 ignores, and a Paradigm version older than the previous minor on a line that presents it as current. Each finding is file:line, the kind, the name and a replacement when a table knows one. Exit 1 when anything is found. check.ts is the pure checker; index.ts gathers files, reads `.paradigm/docs-check-allow.yaml` (`include`, `history`, `allow`) and prints. `docsCheckSummary` is the one line `paradigm refactor docs quick` and `paradigm refactor quick` print."
+    type: command
+    path: index.ts
+    tags: [cli, docs, read-only]
+    traps:
+      - "It checks names, not meaning. A sentence with no command, tool, hook or key in it passes whatever it says. Never report a clean run as 'the docs are correct'."
+      - "A line is skipped when it says the thing is gone (HISTORY_LINE in check.ts: removed, no longer, replaced, deprecated, legacy and the like). That is what lets a migration guide name what was removed. Widening that list hides findings; narrowing it makes migration guides fail."
+      - "Commands are read from inline code, and from a fenced block only where the line reads as a command (starts with `paradigm`, a prompt, `npx`, or follows `&&`). Program output pasted in a block is not parsed for commands."
+      - "A word after a command that takes its own arguments is not checked as a subcommand (`paradigm ripple checkout`). It may be an argument."
+      - "REMOVED_COMMANDS and REMOVED_OPS in check.ts hold what 9.0 removed even when the running CLI still registers it. Remove an entry only when the thing is brought back."
+      - "The tool and op lists come from families.ts and legacy-tool-map.ts in paradigm-mcp, so a new family or op is known without an edit here. SHIPPED_HOOKS is a constant: a new hook script needs a line there (the test compares it with plugins/paradigm/scripts)."
+      - "A dotted name is judged as a config key only on a line that names config.yaml, and only for a section whose keys the Zod schema lists. `orchestration.default_mode` lives in agents.yaml and is not a config.yaml key."
+      - "The command is not in READ_ONLY_COMMANDS (core/command-policy.ts) yet. Its own action writes nothing, but until it is listed there with a case in readonly-commands.test.ts, the global preAction hook treats it as a write command and may record a notice acknowledgement."
+      - "Default history globs skip docs/specs/** whole (a design spec describes the day it was written). A path given on the command line is checked even when it is history."
+    checks:
+      - cd packages/paradigm && npx vitest run src/commands/docs-check/docs-check.test.ts
+    ways_in: ['cli:docs check']

@@ -14,7 +14,6 @@
 import * as fs from 'fs';
 import * as path from 'path';
 import * as crypto from 'crypto';
-import { execSync } from 'child_process';
 import initSqlJs, { type Database, type SqlValue } from 'sql.js';
 import type { SymbolEntry, SymbolIndex } from '@a-company/premise-core';
 import { resolveSectionAnchorLines } from '@a-company/premise-core';
@@ -28,7 +27,9 @@ import type {
   DriftResult,
 } from '../types/aspect-graph.js';
 import { resolveAnchorPath } from './anchor-path.js';
-import { gitDiffSinceCommit } from './safe-git.js';
+import { gitDiffSinceCommit, gitRead } from './safe-git.js';
+import { atomicWrite } from './safe-write.js';
+import { safeMkdirAt, writeStateFile } from './safe-write.js';
 
 export type { Database };
 
@@ -242,7 +243,7 @@ export async function openAspectGraph(rootDir: string): Promise<Database> {
     db = new SQL.Database(buffer);
   } else {
     if (!fs.existsSync(dbDir)) {
-      fs.mkdirSync(dbDir, { recursive: true });
+      safeMkdirAt(dbDir, { root: rootDir });
     }
     db = new SQL.Database();
   }
@@ -283,13 +284,14 @@ export async function openAspectGraph(rootDir: string): Promise<Database> {
  */
 export function closeAspectGraph(db: Database, rootDir?: string): void {
   if (rootDir) {
-    const dbDir = path.join(rootDir, '.paradigm');
-    if (!fs.existsSync(dbDir)) {
-      fs.mkdirSync(dbDir, { recursive: true });
-    }
-    const dbPath = path.join(dbDir, 'aspect-graph.db');
     const data = db.export();
-    fs.writeFileSync(dbPath, Buffer.from(data));
+    // Saved by reindex in whatever folder was opened: never through a symbolic link (#safe-write).
+    try {
+      atomicWrite(rootDir, '.paradigm/aspect-graph.db', Buffer.from(data));
+    } catch (err) {
+      db.close();
+      throw err;
+    }
   }
   db.close();
 }
@@ -313,7 +315,7 @@ export function materializeAspects(db: Database, symbols: SymbolEntry[], rootDir
   // Record current git HEAD for Layer 2 drift detection
   let headCommit: string | null = null;
   try {
-    headCommit = execSync('git rev-parse HEAD', { cwd: rootDir, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim();
+    headCommit = gitRead(['rev-parse', 'HEAD'], { cwd: rootDir, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim();
   } catch {
     // Not a git repo or git not available — skip Layer 2 support
   }
@@ -1359,7 +1361,8 @@ export function healAnchorInPurposeFile(
     if (!content.includes(oldAnchor)) return false;
 
     const updated = content.replace(oldAnchor, newAnchor);
-    fs.writeFileSync(absolutePurpose, updated, 'utf8');
+    // A .purpose lives in the source tree: the checks start at the project root, so a linked folder on the way is refused (L4).
+    writeStateFile(absolutePurpose, updated, { root: rootDir });
     return true;
   } catch {
     return false;

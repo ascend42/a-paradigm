@@ -55,6 +55,7 @@ function readLog(): Array<Record<string, unknown>> {
 const quiet = { notify: () => {} };
 
 describe('command consent', () => {
+  // @covers ^command-execution-consent:refused
   it('unset + not a TTY: run_command is not offered, and a call is refused without asking', async () => {
     const prompt = vi.fn(async () => true);
     const gate = new CommandGate({}, { configPath, prompt, isInteractive: () => false, ...quiet });
@@ -74,6 +75,8 @@ describe('command consent', () => {
     expect(offered(gate)).toBe(false);
   });
 
+  // @covers #command-consent:round-trip seen file
+  // @covers ^command-execution-consent:allowed
   it('unset + TTY: offered, asks once on first use, saves yes, and runs', async () => {
     const prompt = vi.fn(async () => true);
     const gate = new CommandGate({}, { configPath, prompt, isInteractive: () => true, ...quiet });
@@ -94,6 +97,7 @@ describe('command consent', () => {
     expect(prompt2).not.toHaveBeenCalled();
   });
 
+  // @covers ^command-execution-consent:refused
   it('unset + TTY: a no is saved, refuses the call, and removes the tool', async () => {
     const prompt = vi.fn(async () => false);
     const gate = new CommandGate({}, { configPath, prompt, isInteractive: () => true, ...quiet });
@@ -124,6 +128,7 @@ describe('command consent', () => {
     expect(readAllowCommandsSetting(configPath)).toBeUndefined();
   });
 
+  // @covers ^command-execution-consent:allowed
   it('saved true: offered, runs without asking, and logs command, cwd, exit code and timestamp', async () => {
     writeAllowCommandsSetting(true, configPath);
     const prompt = vi.fn(async () => false);
@@ -144,6 +149,7 @@ describe('command consent', () => {
     expect(JSON.stringify(log)).not.toContain(process.env.PATH ?? '\0');
   });
 
+  // @covers ^command-execution-consent:refused
   it('saved false: not offered, and a call is refused and logged', async () => {
     writeAllowCommandsSetting(false, configPath);
     const gate = new CommandGate({}, { configPath, isInteractive: () => true, ...quiet });

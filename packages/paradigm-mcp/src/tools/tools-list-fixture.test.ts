@@ -1,3 +1,4 @@
+// @keeps guards the golden tools list a second repository reads: a dropped tool or a network tool listed in staged mode would go unnoticed
 /**
  * Gnomon slice C2' (#capability-index): Paradigm's real tools/list is the golden input of the kernel's narrowing
  * (capability-index.test.ts in ascend42/a-gnomon). Since the Gnomon split (PR-A1) each repo keeps its own copy:

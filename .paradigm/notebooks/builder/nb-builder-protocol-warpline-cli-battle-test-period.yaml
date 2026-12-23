@@ -1,0 +1,41 @@
+context: 'When the task is: Warpline CLI battle-test (periodic firsthand dogfood)'
+snippet: >-
+  Periodically dogfood the Warpline CLI FIRSTHAND through pseudo-real-life scenarios — the team actually runs the
+  commands on real branches + throwaway swarm repos, captures what works vs what breaks, and files findings. Run this
+  after CLI/engine changes and on a periodic cadence, not just once.
+
+
+  Steps:
+
+  1. run: Build the CLI first so agents test the current code. Invocation: node packages/warpline/dist/cli.js <cmd> from
+  repo root.
+
+  2. run: Dispatch the team to run FIRSTHAND in parallel, each a distinct lens: Cid = daily-driver flows (oracle/weave
+  --vs-git/diff/consolidate on DIVERGING branches — merged ones give empty results); Nora (ftux) = cold-newcomer
+  friction (--help, blind commands, first-impression with the raw stderr flood); Jinx = break it
+  (bad/degenerate/injection refs, --json validity, and the SILENT-LIE hunt — confident green on a real conflict is the
+  worst class); Loid = the multi-agent dogfood (build a throwaway swar
+
+  3. verify: Each agent reports the REAL command + observed output + a works/doesn't verdict + confidence (0-1). Tip:
+  2>/dev/null to read clean output past the .purpose warning flood. Separate 'crashes/ugly' from 'lies green'.
+
+  4. create: Synthesize works-vs-doesn't; file each finding as a paradigm task (tag battle-test, mark lies-green
+  findings high); record a review-type lore entry. Re-run periodically as the CLI grows.
+provenance:
+  source: protocol
+  createdBy: paradigm-migrate
+concepts:
+  - protocol-warpline-cli-battle-test-periodic-firsthand-dogfood
+tags:
+  - from-protocol
+trigger:
+  - symbol: '#warpline-cli'
+  - symbol: '#oracle'
+  - symbol: '#consolidate'
+id: nb-builder-protocol-warpline-cli-battle-test-period
+scope: platform-specific
+home: repo
+publishable: true
+created: '2026-12-23T19:51:17.631Z'
+updated: '2026-12-23T19:51:17.631Z'
+trigger_derived: true

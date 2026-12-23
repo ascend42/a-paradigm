@@ -13,7 +13,7 @@
  * Output goes through cli-output.ts helpers per CLAUDE.md (never raw console.log).
  */
 
-import { execSync } from 'child_process';
+import { gitRead } from '../../../../paradigm-mcp/src/utils/safe-git.js';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
@@ -50,7 +50,7 @@ function resolveRoot(options: CommonOptions): string {
  */
 export function currentHumanRef(): string {
   try {
-    const email = execSync('git config user.email', { encoding: 'utf-8', timeout: 3000 }).trim();
+    const email = gitRead(['config', 'user.email'], { encoding: 'utf-8', timeout: 3000 }).trim();
     if (email) return email;
   } catch {
     // git not available / not configured

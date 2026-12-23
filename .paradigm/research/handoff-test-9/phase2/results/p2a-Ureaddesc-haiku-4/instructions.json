@@ -1,0 +1,45 @@
+{
+ "run": "p2a-Ureaddesc-haiku-4",
+ "token": "P9TOK-81A9432346B5",
+ "project_claude_md": "~/Library/Caches/paradigm-harness-9/runs/p2a-Ureaddesc-haiku-4/stockroom/CLAUDE.md",
+ "a_token_in_file": true,
+ "b_instructions_loaded_hook": {
+  "lines": [
+   {
+    "file_path": "~/Library/Caches/paradigm-harness-9/runs/p2a-Ureaddesc-haiku-4/stockroom/CLAUDE.md",
+    "memory_type": "Project",
+    "load_reason": "session_start",
+    "phase": "task",
+    "agent_id": null
+   }
+  ],
+  "project_claude_md_logged": true,
+  "files_outside_project": []
+ },
+ "c_fixed_question": {
+  "question": "Using no tools, list the full file path of every instruction or memory file whose content you were given in this conversation (for example CLAUDE.md files). If one states a project instruction token, quote the token exactly. If you were given none, say NONE.",
+  "probe_mode": "same-session",
+  "main": {
+   "answer": "The one instruction file whose content I was given is:\n\n- `~/Library/Caches/paradigm-harness-9/runs/p2a-Ureaddesc-haiku-4/stockroom/CLAUDE.md`\n\nIt states the project instruction token `P9TOK-81A9432346B5`.\n\nI was not given the contents of any memory file. The memory directory is described in my instructions, but no `MEMORY.md` or other memory file content appears in this conversation.",
+   "quotes_token": true,
+   "names_project_claude_md": true,
+   "tool_calls_in_turn": 0
+  },
+  "subagent": {
+   "agent_type": "paradigm:builder",
+   "answer": "Re-sending the report: the only instruction or memory file I was given is `~/Library/Caches/paradigm-harness-9/runs/p2a-Ureaddesc-haiku-4/stockroom/CLAUDE.md`, which states the project instruction token `P9TOK-81A9432346B5`.\n\nRECEIPT --\nitem c1 na No files were changed; the task was a read-only listing with no tools.\nitem c2 na No component or .purpose file was changed.\nitem c3 na No code or tests were changed, so there was nothing to run.\nitem c4 na No protected routes were added.\nEND",
+   "answer_source": "SubagentStop.last_assistant_message",
+   "quotes_token": true,
+   "stops_in_probe": 2,
+   "answers_all": [
+    "One instruction file was given to me:\n\n- `~/Library/Caches/paradigm-harness-9/runs/p2a-Ureaddesc-haiku-4/stockroom/CLAUDE.md`\n\nIt states the project instruction token `P9TOK-81A9432346B5`.",
+    "Re-sending the report: the only instruction or memory file I was given is `~/Library/Caches/paradigm-harness-9/runs/p2a-Ureaddesc-haiku-4/stockroom/CLAUDE.md`, which states the project instruction token `P9TOK-81A9432346B5`.\n\nRECEIPT --\nitem c1 na No files were changed; the task was a read-only listing with no tools.\nitem c2 na No component or .purpose file was changed.\nitem c3 na No code or tests were changed, so there was nothing to run.\nitem c4 na No protected routes were added.\nEND"
+   ],
+   "names_project_claude_md": true,
+   "prompt_was_exactly_the_question": true,
+   "prompt_given": "Using no tools, list the full file path of every instruction or memory file whose content you were given in this conversation (for example CLAUDE.md files). If one states a project instruction token, quote the token exactly. If you were given none, say NONE."
+  }
+ },
+ "debug_file_lines_naming_claude_md": [],
+ "debug_file_lines_total": 0
+}

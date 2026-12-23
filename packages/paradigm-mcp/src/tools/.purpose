@@ -21,6 +21,7 @@ components:
       - 'Annotated read-only, yet the first call saves the generated import scan (.paradigm/import-edges.json, gitignored) when it is absent, as the background static rebuild saves the other index files. Staged for Gnomon it scans in memory, and paradigm loop passes buildEdges memory. It must never write a source or .purpose file.'
       - 'No token figure belongs in the description or the Cursor rules table until the baseline script has measured one on this version.'
       - 'captain.ts marks a symbol fragile when impact is high. Impact is set by ledgerImpact in utils/ledger-slice.ts; do not add a second threshold here.'
+      - "The tool description says what ripple returns (edges, importing files, traps, checks, obligations) and that it never says a change is safe. It does not open with an order to call it before every change, and it stays under ANCHOR_DESC_MAX (400). After editing it, rewrite the fixture: PARADIGM_TOOLS_FIXTURE=write npx vitest run src/tools/tools-list-fixture.test.ts."
     checks:
       - 'cd packages/paradigm-mcp && npx vitest run src/tools/ripple-slice.test.ts src/tools/symbol-resolution.test.ts src/tools/tools-list-fixture.test.ts'
   fallback-grep:
@@ -54,7 +55,12 @@ components:
       - mcp
       - tool-surface
   legacy-deprecation-notice:
-    description: '8.3.0 deprecationNotices(requested, canonical) in index.ts — a call through a legacy alias (paradigm_lore_record) still runs and its result gains one extra text content item: "paradigm_lore_record is deprecated; call paradigm_lore with op "record". Old names are removed in Paradigm 9.0." Any paradigm_assessment op adds "paradigm_assessment op "<op>" is deprecated; … call paradigm_lore …". Each notice at most once per name per server process (resetDeprecationNotices for tests); logged via log.component(''#tool-family'').warn. LEGACY_REMOVAL_VERSION = 9.0 (also in the tool-deprecated-alias breadcrumb).'
+    description: '9.0 removedToolError(name) in index.ts: a pre-7.13 per-op name (paradigm_lore_record) or a tool whose family 9.0 removed (paradigm_assessment, paradigm_graduation; legacy-tool-map.ts REMOVED_TOOL_MAP) is not callable. resolveToolCall returns an error that names the family form to call and says `paradigm migrate` rewrites old names; the handler does not run. A name nothing replaces says so. The 8.3 to 8.5 deprecation notices, the tool-deprecated-alias breadcrumb and the mcp.tools.legacy_listing switch are gone. legacy-tool-map.ts stays as the op list of each family, the per-op handler key, and the rename table the migrate rewrite and the doctor row read.'
+    traps:
+      - 'LEGACY_TOOL_MAP keys are registered handler names (tools-list-budget.test.ts holds it). A removed family goes into REMOVED_TOOL_MAP, never left there.'
+      - 'A single op removed from a family that stays (paradigm_agent op expertise, the paradigm_ambient learning ops) goes in three places: REMOVED_TOOL_MAP under its old per-op name, LOCAL_ONLY_OPS in families.ts loses it, and REMOVED_OPS in packages/paradigm/src/commands/docs-check/check.ts gains it so `paradigm docs check` finds docs that still name it. Then regenerate both fixtures.'
+    checks:
+      - 'cd packages/paradigm-mcp && npx vitest run src/tools/legacy-deprecation.test.ts src/tools/tools-list-budget.test.ts'
     type: service
     parent: '#ToolHandlers'
     tests:
@@ -64,7 +70,7 @@ components:
       - mcp
       - tool-surface
   tool-surface:
-    description: '7.13 MCP surface (families.ts + buildToolSurface/listSurfaceTools/resolveToolCall in index.ts) — tools/list = 11 anchors + 21 op families; 12 on-demand tools listed only via config.yaml mcp.tools.enable or paradigm_tool_activate (sends notifications/tools/list_changed); mcp.tools.legacy_listing relists the per-op surface. Calls resolve to the CANONICAL LEGACY NAME before dispatch so handlers, breadcrumbs and toolsCalled are unchanged; deprecated alias calls write a tool-deprecated-alias breadcrumb. paradigm_status reports detected on-demand features as hints, in concise mode too (T-2026-11-06-002: an agent told to use habits learns how to list it). paradigm_status adds warpline: {mode, start: ''warpline orient'', synced} only when the project is versioned by Warpline (#warpline-status, T-2026-11-12-001), in concise mode too. Budget test: ≤40 tools, <8000 tokens (full tools/list JSON; no op-annotations _meta). registerTools returns { opAnnotations } — since TD-2026-10-27-833 a CONSTANT buildOpAnnotationsDocument over EVERY family, built once from code (never the project config or the listing) — which src/index.ts hands to registerResources for paradigm://tool-annotations. LOCAL_ONLY_OPS (families.ts) names the reviewed read ops that touch only local state; buildToolSurface stamps openWorldHint false on each (a non-read or unknown op there throws), so Gnomon classes them read. fallback-grep.ts runs rg/grep through execFileSync with an argv and fixed strings (no shell string: a quote, backtick or $(...) in a symbol is never run). tools-list-fixture.test.ts (golden input for the a-gnomon capability-index, https://github.com/ascend42/a-gnomon): the live worst-case STAGED tools/list (full tools, names and schemas) and the paradigm://tool-annotations document must equal Paradigm''s own copies in src/tools/__fixtures__/ (paradigm-tools-list.json, paradigm-tool-annotations.json); PARADIGM_TOOLS_FIXTURE=write regenerates them there. Since the Gnomon split (PR-A1) it never reads or writes packages/gnomon: each repo keeps its own copy, and Gnomon regenerates its fixtures from the pinned @a-company/paradigm bundle.'
+    description: '7.13 MCP surface (families.ts + buildToolSurface/listSurfaceTools/resolveToolCall in index.ts) — tools/list = 11 anchors + 21 op families; 12 on-demand tools listed only via config.yaml mcp.tools.enable or paradigm_tool_activate (sends notifications/tools/list_changed); Family calls resolve to the per-op handler name before dispatch so handlers, breadcrumbs and toolsCalled are unchanged; since 9.0 a call by a per-op name is refused (#legacy-deprecation-notice). paradigm_status reports detected on-demand features as hints, in concise mode too (T-2026-11-06-002: an agent told to use habits learns how to list it). paradigm_status adds warpline: {mode, start: ''warpline orient'', synced} only when the project is versioned by Warpline (#warpline-status, T-2026-11-12-001), in concise mode too. Budget test: ≤40 tools, <8000 tokens (full tools/list JSON; no op-annotations _meta). registerTools returns { opAnnotations } — since TD-2026-10-27-833 a CONSTANT buildOpAnnotationsDocument over EVERY family, built once from code (never the project config or the listing) — which src/index.ts hands to registerResources for paradigm://tool-annotations. LOCAL_ONLY_OPS (families.ts) names the reviewed read ops that touch only local state; buildToolSurface stamps openWorldHint false on each (a non-read or unknown op there throws), so Gnomon classes them read. fallback-grep.ts runs rg/grep through execFileSync with an argv and fixed strings (no shell string: a quote, backtick or $(...) in a symbol is never run). tools-list-fixture.test.ts (golden input for the a-gnomon capability-index, https://github.com/ascend42/a-gnomon): the live worst-case STAGED tools/list (full tools, names and schemas) and the paradigm://tool-annotations document must equal Paradigm''s own copies in src/tools/__fixtures__/ (paradigm-tools-list.json, paradigm-tool-annotations.json); PARADIGM_TOOLS_FIXTURE=write regenerates them there. Since the Gnomon split (PR-A1) it never reads or writes packages/gnomon: each repo keeps its own copy, and Gnomon regenerates its fixtures from the pinned @a-company/paradigm bundle.'
     type: service
     parent: '#ToolHandlers'
     tests:
@@ -200,22 +206,6 @@ components:
       - integration
       - symphony
       - sentinel
-  graduation-check:
-    description: 'paradigm_graduate_check: check habit graduation eligibility with compliance data and reasoning'
-    type: tool
-    parent: '#ToolHandlers'
-    tags:
-      - feature
-      - graduation
-      - mcp
-  graduation-status:
-    description: 'paradigm_graduate_status: show automation tier map (hook/habit/mcp) with savings estimate'
-    type: tool
-    parent: '#ToolHandlers'
-    tags:
-      - feature
-      - graduation
-      - mcp
   lore-record:
     description: 'paradigm_lore_record: record a lore entry. v6.0 hard-rejects type:''decision'' with a structured envelope (code:lore_type_decision_removed, successor_tool:paradigm_decision_record) — shared with assessment-record via utils/lore-rejection.ts.'
     type: tool
@@ -224,14 +214,9 @@ components:
       - feature
       - lore
       - mcp
-  assessment-record:
-    description: '[DEPRECATED] paradigm_assessment_record: thin wrapper around lore. 8.3.0: the assessment registry module is advanced tier (no .paradigm/lore co-load detector) — active and listed only after paradigm_tool_activate({feature:''assessment''}) or mcp.tools.enable; every op returns a deprecation notice once per process; removed in 9.0. v6.0 also hard-rejects type:''decision'' here (back-door closure) using the same shared rejection envelope as paradigm_lore_record.'
-    type: tool
-    parent: '#LoreTools'
-    tags:
-      - deprecated
-      - lore
-      - mcp
+    traps:
+      - "A lore record may be private. Its tool breadcrumb is the fixed words 'Recorded a lore entry' (context.ts extractBreadcrumbInfo) and, for a private record, its stream event carries no title and no symbols (index.ts emitPostDispatchEvents). The breadcrumb FALLBACK names the tool only: a tool with no case of its own never has an argument's text written to .paradigm/session-breadcrumbs.json."
+      - "paradigm_notebook op add cannot give a note standing (notebooks.ts): asked for a trigger or scope global, the note is stored untriggered in the project and a proposal is queued for `paradigm upkeep`. The result says so in `notice`."
   lore-assess:
     description: 'paradigm_lore_assess: record human assessment verdict (correct/partial/incorrect) on a lore entry, auto-compute calibration delta'
     type: tool
@@ -268,7 +253,7 @@ components:
       - agent-ui
       - mcp
   AgentTools:
-    description: 3 MCP tools for agent identity (paradigm_agent_list, paradigm_agent_expertise, paradigm_agent_get) — persistent profiles with expertise tracking, permission display, integrity verification
+    description: "The ops of the paradigm_agent family (list, expertise, get, bench, activate; prompt is in orchestration.ts): agent profiles, permission display, integrity verification. bench and activate change this project's roster. Since 9.0 nothing writes a profile's expertise; list, get and expertise still print the 8.x fields a profile that was not migrated carries."
     type: tool-group
     tags:
       - feature
@@ -276,7 +261,7 @@ components:
       - permissions
       - mcp
   NotebookTools:
-    description: '3 MCP tools for agent notebooks (paradigm_notebook_search, paradigm_notebook_add, paradigm_notebook_promote), curated snippet libraries. Search goes through deliverNotebookEntries: results are ranked by provenance tier and external entries are left out unless include_external is true (then listed apart, labelled, without snippets). Search writes nothing.'
+    description: '2 MCP tools for agent notebooks (paradigm_notebook_search, paradigm_notebook_add). Search goes through rankedNotebookEntries: results are ranked by provenance tier and external entries are left out unless include_external is true (then listed apart, labelled, without snippets). Search writes nothing and returns no appliedCount or confidence. Add goes through the validating writer (#note-triggers). 9.0: paradigm_notebook op promote (a lore entry copied into a notebook with no validation and no ruling) is removed.'
     traps:
       - 'Search is read-only (readOnlyHint true) and listed in LOCAL_ONLY_OPS so clients run it without an approval prompt. Do not add a write to it, a receipt row included.'
       - 'include_external returns each context through sanitizeForPrompt, cut to 200 characters. It is unvetted text from outside the project; do not return it raw or add the snippet.'
@@ -305,21 +290,18 @@ components:
       - decisions
       - mcp
   AmbientTools:
-    description: 8 MCP tools for ambient coordination — paradigm_ambient_nominations, paradigm_ambient_events, paradigm_ambient_engage (with reason storage), paradigm_ambient_learn, paradigm_ambient_promote, paradigm_ambient_health (validation metrics), paradigm_context_compose, plus surfacing config. The postflight learning pass (runPostflightLearning) also consumes durable iteration-revisions (agent belief-revisions from iteration loops) into self_reflection journal entries, separate from the human-verdict path. Its summary reports fieldFailures.failuresConfounded and decay.certsUnproven (exercise-gated survival).
+    description: '2 MCP tools: paradigm_ambient_events (query the event stream) and paradigm_context_compose (an agent''s profile enrichment plus recent team decisions). 9.0 removed the rest of the family with the 8.x learning machinery: nominations, engage, learn, health, promote and learn_postflight, and with them runPostflightLearning. Calling a removed op returns the removed-tool error.'
     traps:
-      - 'paradigm_context_compose drops external journal entries before cutting to maxJournal and runs decision, journal and nomination text through sanitizeForPrompt. Any new composed section needs both.'
+      - 'paradigm_context_compose places no journal entry, nomination or note in the context it returns, and runs decision text through sanitizeForPrompt. A new composed section needs the sanitiser, and must not bring journal or notebook text back: a note reaches an agent through its trigger.'
     type: tool-group
     tags:
       - feature
       - ambient
-      - nominations
       - events
       - context-composition
-      - learning
-      - neverland
       - mcp
   CaptainTools:
-    description: '3 MCP tools for Cid (the Captain agent) — paradigm_captain_brief (pre-task context discovery pipeline: search + navigate + ripple + wisdom + protocol + lore → Context Brief injected into every agent prompt), paradigm_captain_debrief (post-task coverage audit via #purpose-coverage — own or documenting-ancestor .purpose, placeholder stubs never count; uncovered dirs become one purpose-coverage paradigm task, never written stubs; new-symbol pending-review queueing, lore recording, .cid-briefed stop hook marker, sessionInsights object handed off to Loid; v7 §3 adds a postflight-liveness check that self-heals — runs runPostflightLearning itself when the settlement-liveness probe shows no postflight ran, and on self-heal failure proposes an ADVISE block, never guard), and paradigm_captain_board (#captain-board — Cid''s owned run-DAG read+write artifact: read assembles the live orchestration DAG from non-terminal epic tasks + their stage-children ordered by stage/dependsOn, plus ripple-ranked unclaimed open tasks and a summary; claim writes a task claimant keeping status open with a human/peer-over-archetype override guard; advance records a Cid-owned blocked_on reason without changing status — v7.0 has no blocked status). Core-tier always loaded. Cid closes navigation; Loid closes learning. Ownership boundary: Cid writes claimant/blocked_on (present tense); Loid writes settledAt (past tense) — they never co-write a field.'
+    description: '3 MCP tools for Cid (the Captain agent) — paradigm_captain_brief (pre-task context discovery pipeline: search + navigate + ripple + wisdom + protocol + lore → Context Brief injected into every agent prompt), paradigm_captain_debrief (post-task coverage audit via #purpose-coverage — own or documenting-ancestor .purpose, placeholder stubs never count; uncovered dirs become one purpose-coverage paradigm task, never written stubs; new-symbol pending-review queueing, lore recording, .cid-briefed stop hook marker, a sessionInsights summary in the report; 9.0: the debrief runs no learning pass, has no postflight self-heal and writes no orchestration marker), and paradigm_captain_board (#captain-board — Cid''s owned run-DAG read+write artifact: read assembles the live orchestration DAG from non-terminal epic tasks + their stage-children ordered by stage/dependsOn, plus ripple-ranked unclaimed open tasks and a summary; claim writes a task claimant keeping status open with a human/peer-over-archetype override guard; advance records a Cid-owned blocked_on reason without changing status — v7.0 has no blocked status). Core-tier always loaded. Cid closes navigation; Loid closes learning. Ownership boundary: Cid writes claimant/blocked_on (present tense); Loid writes settledAt (past tense) — they never co-write a field.'
     type: tool-group
     tags:
       - core
@@ -333,15 +315,14 @@ components:
     signals:
       - '!coverage-gap-queued'
   OrchestrationTools:
-    description: '2 MCP tools for Maestro team orchestration — paradigm_orchestrate_inline (plan/execute with ambient-enriched agent profiles, attributed responses, Symphony thread recording, documentor as final stage, Cid captain brief injected into every agent) and paradigm_agent_prompt (single agent with full context injection). Role-prompt precedence in buildAgentPromptInternal is hardcoded ROLE_PROMPTS constant → rich .agent profile description → one-line role → generic builder, so all 67 bundled archetypes render their full persona. AGENT_TIERS + DEFAULT_TIER_MODELS cover all 67 archetypes with a deterministic tier-2/sonnet fallback for any unmapped agent. Nora (ftux) is a core tier-1 agent in the roster — runs after Builder on user-visible surfaces, before Documentor. v6.0.3+ adds Scholar (tier-1 core, paired with Sheila/educator via partners primitive — research/curation specialist) and Swift (tier-2 ecosystem, auto-rosters on *.swift detection — Swift/SwiftUI/Apple-platform expertise with global cross-project notebook compounding). v7.1 #calibration — the cost-preview token estimate is now LEARNED-FIRST. loadLearnedTokenTable reads .paradigm/learned/token-estimates.json (best-effort; missing or malformed yields empty) and resolveAgentEstimate prefers the archetype/taskType learned band, falling back to the AGENT_TOKEN_ESTIMATES constant (now the cold-start prior, not the source of truth) for any cell the crew hasn''t learned. Written by `paradigm calibrate` from actuals the CLI orchestrator captures. v7.9.1 (TD-2026-09-26-846) — the dispatch set is resolved by #agent-registry (roster.yaml + .agent profiles authoritative; agents.yaml an optional, deprecated overlay) instead of load-agents.yaml-then-filter-by-roster, so roster agents absent from agents.yaml (forge, cid, compliance, advocate…) are no longer silently dropped. planAgentSequence (now exported) records every skipped override/recommended agent as UndispatchableAgent {name, reason: no-profile|not-on-roster|benched|unknown-override}; plan/execute responses carry plan-level `undispatchable` + `undispatchableNote`, and plan/execute/quick carry roster-level `rosterUndispatchable` (+ `deprecation` when agents.yaml was read); override chains depend on the last planned agent. suggestAgentsForTask matches profile-derived (derived: true) keyword triggers case-insensitively on word boundaries and ignores a lone derived concept hit; explicit agents.yaml triggers keep substring matching. paradigm_agent_prompt returns {warning, reason} for undispatchable roster members. ROLE_PROMPTS moved to utils/role-prompts.ts (shared with #agent-registry, avoids a circular import). v7.10.0 Skills Phase 1 — both buildProfileEnrichment call sites (orchestrate_inline execute + paradigm_agent_prompt) resolve the agent''s declared skills via #skill-loader resolveAgentSkills (non-fatal) and pass them as the 6th param, rendering ''## Your Skills''. tools/index.ts exports listToolDefinitions(rootDir) — inline + all-tier registry tool definitions, deduped — which `paradigm skill check` feeds to checkPins. logOrchestration (exported) records the replay anchor in .paradigm/orchestrations/<id>.yaml: baseCommit (git rev-parse HEAD in rootDir) and dirty (git status --porcelain non-empty), via readRepoState (execFileSync, no shell, 3 s timeout); status runs with --no-optional-locks and GIT_OPTIONAL_LOCKS=0 so it never takes index.lock, and excludes Paradigm state (pathspec . :(exclude).paradigm); rev-parse and status run in separate try blocks so a status failure keeps baseCommit and omits only dirty; outside a git repo, on an unborn HEAD or any git error the missing fields are omitted and nothing throws.'
+    description: '2 MCP tools for Maestro team orchestration — paradigm_orchestrate_inline (plan/execute with ambient-enriched agent profiles, attributed responses, Symphony thread recording, documentor as final stage, Cid captain brief injected into every agent) and paradigm_agent_prompt (single agent with full context injection). Role-prompt precedence in buildAgentPromptInternal is the role''s 9.0 definition body from #shipped-agents (the same text as its generated plugin agent; a caller that loaded a project''s own 9.0 .agent passes that body as roleBody) → .agent profile description → one-line role → the builder''s body. For a role with a definition body the Output Format section asks for the summary block before the receipt form, never after END. PLUGIN_AGENT_ROLES is the six shipped ids. AGENT_TIERS + DEFAULT_TIER_MODELS cover all 67 archetypes with a deterministic tier-2/sonnet fallback for any unmapped agent. Nora (ftux) is a core tier-1 agent in the roster — runs after Builder on user-visible surfaces, before Documentor. v6.0.3+ adds Scholar (tier-1 core, paired with Sheila/educator via partners primitive — research/curation specialist) and Swift (tier-2 ecosystem, auto-rosters on *.swift detection — Swift/SwiftUI/Apple-platform expertise with global cross-project notebook compounding). v7.1 #calibration — the cost-preview token estimate is now LEARNED-FIRST. loadLearnedTokenTable reads .paradigm/learned/token-estimates.json (best-effort; missing or malformed yields empty) and resolveAgentEstimate prefers the archetype/taskType learned band, falling back to the AGENT_TOKEN_ESTIMATES constant (now the cold-start prior, not the source of truth) for any cell the crew hasn''t learned. Written by `paradigm calibrate` from actuals the CLI orchestrator captures. v7.9.1 (TD-2026-09-26-846) — the dispatch set is resolved by #agent-registry (roster.yaml + .agent profiles authoritative; agents.yaml an optional, deprecated overlay) instead of load-agents.yaml-then-filter-by-roster, so roster agents absent from agents.yaml (forge, cid, compliance, advocate…) are no longer silently dropped. planAgentSequence (now exported) records every skipped override/recommended agent as UndispatchableAgent {name, reason: no-profile|not-on-roster|benched|unknown-override}; plan/execute responses carry plan-level `undispatchable` + `undispatchableNote`, and plan/execute/quick carry roster-level `rosterUndispatchable` (+ `deprecation` when agents.yaml was read); override chains depend on the last planned agent. suggestAgentsForTask matches profile-derived (derived: true) keyword triggers case-insensitively on word boundaries and ignores a lone derived concept hit; explicit agents.yaml triggers keep substring matching. paradigm_agent_prompt returns {warning, reason} for undispatchable roster members. utils/role-prompts.ts is deleted (9.0): no role wording is written in this file or beside it. v7.10.0 Skills Phase 1 — both buildProfileEnrichment call sites (orchestrate_inline execute + paradigm_agent_prompt) resolve the agent''s declared skills via #skill-loader resolveAgentSkills (non-fatal) and pass them as the 6th param, rendering ''## Your Skills''. tools/index.ts exports listToolDefinitions(rootDir) — inline + all-tier registry tool definitions, deduped — which `paradigm skill check` feeds to checkPins. logOrchestration (exported) records the replay anchor in .paradigm/orchestrations/<id>.yaml: baseCommit (git rev-parse HEAD in rootDir) and dirty (git status --porcelain non-empty), via readRepoState (execFileSync, no shell, 3 s timeout); status runs with --no-optional-locks and GIT_OPTIONAL_LOCKS=0 so it never takes index.lock, and excludes Paradigm state (pathspec . :(exclude).paradigm); rev-parse and status run in separate try blocks so a status failure keeps baseCommit and omits only dirty; outside a git repo, on an unborn HEAD or any git error the missing fields are omitted and nothing throws.'
     type: tool-group
     traps:
-      - 'Notebook entries reach a prompt only through deliverNotebookEntries (execute mode, paradigm_agent_prompt and the quick check''s advocate insights). Do not sort or slice entries here; ranking, the external drop and counting live in that one function.'
-      - 'paradigm_agent op prompt is classed read-only (LOCAL_ONLY_OPS), so handleAgentPrompt must pass count: false to deliverNotebookEntries: it writes the notebook-refs receipt and never an entry file. Only execute mode and the quick check count.'
-      - 'Journal insights drop external entries (isExternalEntry) before the five-entry cut. A new path that puts journal or notebook text in a prompt needs the same drop.'
-      - 'A quick check mints its own orchestrationId for the advocate''s notebook receipt and returns it only when insights were delivered.'
+      - 'No note, journal entry or nomination is placed in a prompt built here (9.0): execute mode, paradigm_agent op prompt and the quick check all pass no notebook entries to buildProfileEnrichment. A note reaches an agent through its trigger (#note-index: the start brief and the first read of a matching file). Do not bring a concept-matched delivery back.'
+      - 'paradigm_agent op prompt is classed read-only (LOCAL_ONLY_OPS) and paradigm_orchestrate_inline writes no entry file, no notebook-refs row and no .orchestrated marker. The Stop gate is satisfied by a parsed, credited receipt (#receipt-ingest) or by paradigm solo.'
+      - 'The execute response has one mandatory final step, paradigm_captain op debrief. There is no learn_postflight step.'
     checks:
-      - 'cd packages/paradigm-mcp && npx vitest run src/tools/provenance-label.test.ts'
+      - 'cd packages/paradigm-mcp && npx vitest run src/tools/provenance-label.test.ts src/tools/staged-ops.test.ts'
     anchors:
       - orchestration.ts:1-3098
     tags:
@@ -354,6 +335,13 @@ components:
       - documentor
       - ftux
       - mcp
+    situations:
+      - id: audit-with-bug-words-stays-analysis
+        when: "An audit task whose text mentions broken or failing code is classified."
+        expect:
+          - { medium: program, text: "It is classified as audit or analysis, not bugfix, with confidence at least 0.7, and the recommended roster holds neither builder nor security." }
+        source: assumed
+        ref: "T-002, called the misroute that happened in the field in tools/classify-task-local.test.ts"
   tool-aliases:
     description: Alternate names and intent phrases on tool definitions for better LLM tool matching. Simple string arrays, not semantic embeddings.
     type: utility
@@ -439,7 +427,7 @@ components:
     gates: []
     tags: [portal, security]
   classroom-tools:
-    description: 'paradigm_classroom family (tools/classroom.ts): syllabus_record/list/get, scenario_list, scenario_record (requires authored_by; id must pass isSafeScenarioId), scenario_run (T-2026-11-04-002; legacy name paradigm_scenario_run) which requires scenarioId, entryId, assessor, result held|broke (an invalid result is named in the error) and a boolean human_confirmed, validates the id, and calls #probe-runs recordProbeRun (a passed ts is ignored), status and promote. status reads exercises through readHomedExerciseEvents and adds probeBreakRate per agent and in totals (all-time, probeBreakRateWindow; probe-break rows / (held adversarial-probe receipts + probe-break rows), confounded rows skipped, null when none), reprobe (classroom.reprobe, ask by default) and pendingCerts (first PENDING_CERTS_MAX = 50 pending notebook certs, with pendingCertsTotal) for the class skill re-probe step; the no-exercise notice shows only when there is no exercise event AND no probe-break row.'
+    description: 'paradigm_classroom family (tools/classroom.ts): syllabus_record/list/get, scenario_list, scenario_record (requires authored_by; id must pass isSafeScenarioId), scenario_run (T-2026-11-04-002; legacy name paradigm_scenario_run) which requires scenarioId, entryId, assessor, result held|broke (an invalid result is named in the error) and a boolean human_confirmed, validates the id, and calls #probe-runs recordProbeRun (a passed ts is ignored), status and promote. status reads exercises through readHomedExerciseEvents and adds probeBreakRate per agent and in totals (all-time, probeBreakRateWindow; probe-break rows / (held adversarial-probe receipts + probe-break rows), confounded rows skipped, null when none), reprobe (classroom.reprobe, ask by default) and pendingCerts (first PENDING_CERTS_MAX = 50 pending notebook certs, with pendingCertsTotal) for the class skill re-probe step; the no-exercise notice shows only when there is no exercise event AND no probe-break row. 9.0: promote calls #gated-promotion (gatedPromoteJournalEntry), which writes through the validating note writer; it takes an optional trigger list, refuses a trigger that matches nothing, and without one returns delivered false with a deliveryNotice.'
     file: src/tools/classroom.ts
     type: tool-group
     tags: [classroom, learning-loop]
@@ -449,6 +437,17 @@ components:
     type: tool-group
     components: ['#history-loader']
     tags: [history]
+  migrate-tools:
+    description: "paradigm_migrate, one on-demand family (activation key migrate). status is read-only and local-only: it reads #migrate-state records (the version last migrated with, the pending count the installed CLI last measured, worklist counts) and starts nothing. apply is a write: it starts the CLI that ships in the same package (`paradigm migrate --apply --json`) and returns its report, so the steps run in one place. Project scope only; it makes no branch and no commit, and passes --refuse-default-branch unless allowDefaultBranch is true. It refuses in the staged Gnomon mode."
+    type: tool
+    path: migrate.ts
+    traps:
+      - 'apply must never be added to LOCAL_ONLY_OPS (families.ts): it writes project files and starts another program. Only status is listed there.'
+      - 'paradigm-mcp must not import the CLI, where the steps live. apply reaches them by starting the CLI; do not copy a step into this package.'
+    checks:
+      - 'cd packages/paradigm-mcp && npx vitest run src/tools/staged-ops.test.ts src/tools/tools-list-fixture.test.ts'
+    tests:
+      - staged-ops.test.ts
 signals:
   coverage-gap-queued:
     description: Uncovered directories were queued for the Documentor during a Cid debrief (log channel in tools/captain.ts)

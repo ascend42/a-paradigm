@@ -1,3 +1,4 @@
+// @keeps guards the PATH form of a generated MCP config per platform and client: the inherited PATH is appended to, never replaced, and clients that do not expand variables get none
 /**
  * TESTER verification suite for the portable MCP-config PATH fix.
  *

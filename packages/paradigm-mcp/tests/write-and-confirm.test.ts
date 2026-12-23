@@ -30,7 +30,7 @@ describe('writeAndConfirm', () => {
     const filePath = path.join(tmpDir, 'out.yaml');
     const content = 'hello: world\n';
 
-    const envelope = await writeAndConfirm(filePath, content, (readBack) => readBack === content);
+    const envelope = await writeAndConfirm(filePath, content, (readBack) => readBack === content, path.dirname(filePath));
     expect(envelope.written).toBe(true);
     expect(envelope.path).toBe(filePath);
     expect(envelope.bytes).toBe(Buffer.byteLength(content, 'utf-8'));
@@ -43,7 +43,7 @@ describe('writeAndConfirm', () => {
     tmpDir = mktemp();
     const filePath = path.join(tmpDir, 'out.yaml');
     await expect(
-      writeAndConfirm(filePath, 'x: 1\n', () => false),
+      writeAndConfirm(filePath, 'x: 1\n', () => false, path.dirname(filePath)),
     ).rejects.toBeInstanceOf(WriteVerificationError);
     // File still written on disk — the wrapper does NOT roll back. Caller is
     // expected to surface the error; subsequent repair can reconcile state.
@@ -56,7 +56,7 @@ describe('writeAndConfirm', () => {
     await expect(
       writeAndConfirm(filePath, 'x: 1\n', () => {
         throw new Error('verify threw');
-      }),
+      }, path.dirname(filePath)),
     ).rejects.toBeInstanceOf(WriteVerificationError);
   });
 
@@ -64,8 +64,8 @@ describe('writeAndConfirm', () => {
     tmpDir = mktemp();
     const a = path.join(tmpDir, 'a.yaml');
     const b = path.join(tmpDir, 'b.yaml');
-    const envA = await writeAndConfirm(a, 'a: 1\n', () => true);
-    const envB = await writeAndConfirm(b, 'b: 2\n', () => true);
+    const envA = await writeAndConfirm(a, 'a: 1\n', () => true, path.dirname(a));
+    const envB = await writeAndConfirm(b, 'b: 2\n', () => true, path.dirname(b));
     expect(envA.hashHint).not.toBe(envB.hashHint);
   });
 
@@ -74,8 +74,8 @@ describe('writeAndConfirm', () => {
     const a = path.join(tmpDir, 'a.yaml');
     const b = path.join(tmpDir, 'b.yaml');
     const same = 'same: content\n';
-    const envA = await writeAndConfirm(a, same, () => true);
-    const envB = await writeAndConfirm(b, same, () => true);
+    const envA = await writeAndConfirm(a, same, () => true, path.dirname(a));
+    const envB = await writeAndConfirm(b, same, () => true, path.dirname(b));
     // HashHint is deterministic for a given content + per-install key
     expect(envA.hashHint).toBe(envB.hashHint);
   });
@@ -92,7 +92,7 @@ describe('writeAndConfirm', () => {
     const filePath = path.join(tmpDir, `${secretName}.yaml`);
     const secretContent = `gate: ${secretName}\n`;
     try {
-      await writeAndConfirm(filePath, secretContent, () => false);
+      await writeAndConfirm(filePath, secretContent, () => false, path.dirname(filePath));
       expect.fail('expected throw');
     } catch (err) {
       const msg = String((err as Error).message);
@@ -106,7 +106,7 @@ describe('writeAndConfirm', () => {
     tmpDir = mktemp();
     const filePath = path.join(tmpDir, 'out.yaml');
     fs.writeFileSync(filePath, 'before\n');
-    const env = await writeAndConfirm(filePath, 'after\n', () => true);
+    const env = await writeAndConfirm(filePath, 'after\n', () => true, path.dirname(filePath));
     expect(env.written).toBe(true);
     expect(fs.readFileSync(filePath, 'utf-8')).toBe('after\n');
   });

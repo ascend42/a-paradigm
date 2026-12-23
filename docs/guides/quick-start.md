@@ -48,13 +48,36 @@ paradigm mcp setup --client cursor    # or claude-desktop, continue, cline
 
 See the [MCP Setup Guide](mcp-setup.md) for each client.
 
-**Your first prompt.** Open your agent in the project and say:
+### The first five minutes
 
-```
-Map this codebase with Paradigm: draft .purpose files for the main directories, then tell me what would be affected if I changed <a module you know>.
-```
+1. **On a project set up with an earlier release, migrate first.**
 
-Replace `<a module you know>` with a part of your code you know well, so you can judge the answer.
+   ```bash
+   paradigm migrate --dry-run   # what would change; writes nothing
+   paradigm migrate             # applies it; every replaced file is backed up first
+   ```
+
+   A project `paradigm shift` has just created is already current. The [9.0 migration guide](v9-migration.md) has the whole procedure.
+
+2. **Ask for a first read.** Open your agent in the project and type:
+
+   ```
+   paradigm refactor quick
+   ```
+
+   It reads only. It prints the largest gaps, a `DAMAGE (claimed | held)` statement and a list of what it did not look at. In a terminal the same command is `paradigm refactor quick`.
+
+3. **Look at a brief.** Pick a source file you know:
+
+   ```bash
+   paradigm brief src/your/file.ts
+   ```
+
+   This is what a session gets the first time it reads that file: the owning component, what imports it, its traps and its checks. If it says there is no compiled index, run `paradigm reindex`.
+
+4. **Give a real task.** If it needs more than one agent, each Paradigm agent ends with a receipt. `paradigm relay` shows what they flagged.
+
+5. **When you want the whole pass:** type `paradigm refactor`. It works on a branch and never commits, pushes or merges. See [`paradigm refactor`](../commands/refactor.md).
 
 ### About enforcement
 
@@ -68,32 +91,9 @@ paradigm enforcement set balanced   # blocks on missing .purpose coverage and bl
 paradigm enforcement set strict     # most checks block
 ```
 
-Rune, the compliance agent, is on the roster `paradigm shift` writes for a new project. Being on the roster does not turn any check on: at level `none` everything stays off. Two aspect checks (the aspect advisory and aspect drift) report only when he is on the roster and the enforcement level enables them. On an older project without him, run:
+These levels govern the Stop hook's checks. Briefs and receipts work at every level. At `balanced` and `strict` the Stop hook also holds once when an agent's receipt claimed something that did not check out; `paradigm receipt waive <run> --reason "<why>"` records why it stands.
 
-```bash
-paradigm agent roster add compliance
-```
-
-### Option 2: Install from Source
-
-Use this if you want to build from source (e.g., for development or to get unreleased changes):
-
-```bash
-# 1. Clone to a permanent location (the global CLI symlinks to this directory)
-git clone https://github.com/ascend42/a-paradigm.git ~/.paradigm-cli
-cd ~/.paradigm-cli
-npm install && npm run build
-
-# 2. Install the CLI globally (it includes the paradigm-mcp server)
-cd packages/paradigm && npm install -g . && cd ../..
-
-# 3. Verify
-paradigm --version
-```
-
-> **Important:** Keep the `~/.paradigm-cli/` directory. The global CLIs symlink to it — deleting it will break the install. To uninstall: `npm uninstall -g @a-company/paradigm && rm -rf ~/.paradigm-cli`
-
----
+The default roster `paradigm shift` writes is six agents: builder, tester, reviewer, security, designer, architect. The compliance agent is on the bench. Two aspect checks report only when it is on the roster and the level enables them: `paradigm agent roster add compliance`.
 
 ## What Gets Created
 
@@ -129,6 +129,7 @@ This is the list `paradigm shift` prints when it finishes. It also writes Copilo
 | `paradigm shift` | Initialize and configure your project for AI-assisted development |
 | `paradigm sync --all` | Generate IDE instruction files for all IDEs |
 | `paradigm mcp setup --client <client>` | Configure MCP for `cursor`, `claude-desktop`, `continue` or `cline` (`all` configures every detected client, Claude Code included) |
+| `paradigm migrate` | Bring a project up to the installed CLI (`--dry-run` writes nothing) |
 | `paradigm doctor` | Verify setup is correct |
 
 ### Development Workflow
@@ -136,7 +137,10 @@ This is the list `paradigm shift` prints when it finishes. It also writes Copilo
 | Command | What It Does |
 |---------|--------------|
 | `paradigm status` | Show symbol counts and project health |
-| `paradigm ripple #symbol` | Impact analysis before modifying a symbol |
+| `paradigm ripple #symbol` | What a change to a symbol affects, and what it obliges |
+| `paradigm brief <files...>` | The brief an agent gets for a file |
+| `paradigm refactor quick` | How far the project's claims are held. Reads only |
+| `paradigm relay` | What agents flagged in their receipts |
 | `paradigm util thread save "message"` | Record session progress |
 | `paradigm util echo lookup ERROR_CODE` | Find symbols related to an error |
 
@@ -194,10 +198,10 @@ Should show which AI clients have MCP configured.
 
 Each feature you add needs its `.purpose` file kept current. We have not measured how long that takes. Here's what you get for it:
 
-- Every AI agent that touches your project starts with accurate context instead of guessing
+- A session that reads a file gets that file's brief with it: owner, importers, traps, checks
 - Change-impact analysis (`paradigm ripple`) knows which downstream code to warn about
 - Once you turn enforcement on, the Stop hook catches undocumented changes before they become drift
-- Lore entries make sessions recoverable — future agents pick up exactly where you left off
+- Lore entries record what happened, so a later session can read it
 
 If keeping a description next to each feature sounds like overhead, Paradigm is probably not the right fit.
 
@@ -207,7 +211,9 @@ If keeping a description next to each feature sounds like overhead, Paradigm is 
 
 After setup, you can:
 
-1. **Add features** - Create `.purpose` files in your directories
+1. **Add features** - Create `.purpose` files in your directories. Write reasons, traps and situations; ownership and importers are derived
+1. **Tag a test** - `// @covers #component:round-trip seen record` says what a test claims to check. See [Checks and the map](checks-and-the-map.md)
+1. **Teach an agent** - `paradigm notebook add <agent> --trigger ... --context ... --snippet ...`. See [Briefs, receipts and notes](briefs-receipts-notes.md)
 2. **Define gates** - Create `portal.yaml` for authorization
 3. **Use the logger** - After setup, `.paradigm/specs/logger.md` in your project has logging conventions for your stack
 4. **Get AI help** - After setup, `.paradigm/prompts/` contains reusable task templates for common AI workflows

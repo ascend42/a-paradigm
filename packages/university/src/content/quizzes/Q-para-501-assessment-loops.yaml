@@ -18,7 +18,7 @@ questions:
     question: You have completed a three-session effort to add rate limiting. You want to record a retrospective grouped with other rate-limiting work. What is the correct approach?
     choices:
       A: 'Call `paradigm_lore` (op `record`) with `type: "retro"`, a body with your reflection, and `tags: ["arc:rate-limiting"]`'
-      B: 'Call `paradigm_assessment` (op `record`) with `arc_id: "arc-rate-limiting"` and `type: "retro"`'
+      B: 'Call the removed `paradigm_assessment` tool with `arc_id: "arc-rate-limiting"` and `type: "retro"`'
       C: 'Call `paradigm_lore` (op `record`) with `type: "milestone"` — completing features is always a milestone'
       D: Create a separate `.paradigm/assessments/` directory and write the entry manually
       E: 'Call `paradigm_lore` (op `record`) with `type: "agent-session"` — all lore is session-level'
@@ -38,7 +38,7 @@ questions:
     question: You want to find every retrospective in the `arc:auth-hardening` arc that mentions `#payment-service`. Which approach is correct?
     choices:
       A: 'Call `paradigm_lore` (op `search`) with `tag: "arc:auth-hardening"`, `type: "retro"`, and `symbol: "#payment-service"`'
-      B: 'Call `paradigm_assessment` (op `search`) with `symbol: "#payment-service"` — it searches the old assessment system'
+      B: 'Call the removed `paradigm_assessment` tool with `symbol: "#payment-service"` — it searched the old assessment system'
       C: 'Call `paradigm_lore` (op `search`) with `tags: ["arc:auth-hardening", "retro"]`'
       D: 'Call `paradigm_search` with `query: "payment retro auth"` — general search covers lore'
       E: Read every file in `.paradigm/lore/entries/` and filter manually

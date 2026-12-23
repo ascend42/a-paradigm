@@ -1,3 +1,4 @@
+// @keeps guards the release preflight: CI never publishes a package whose exact first-party dependency is not on npm, and fails closed on a workspace glob it cannot expand
 /**
  * #release-publish (scripts/release.mjs): CI's `npm run release` never publishes a package whose exact first-party
  * dependency (one this repo does not build, today @a-company/gnomon from ascend42/a-gnomon) is not on npm, reads the

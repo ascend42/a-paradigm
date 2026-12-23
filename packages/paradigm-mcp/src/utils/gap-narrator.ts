@@ -5,7 +5,7 @@
  * surfaces during doctor, postflight, and compliance review passes. Narrations
  * explain WHY a gap matters and HOW to fix it — not just what was detected.
  *
- * Used by: paradigm doctor --explain, paradigm_ambient (op: learn_postflight)
+ * Used by: paradigm doctor --explain
  */
 
 // ────────────────────────────────────────────────────────

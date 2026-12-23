@@ -59,6 +59,7 @@ async function harness() {
 }
 
 describe('user-input symbol resolution', () => {
+  // @covers #CoreTools:entry via mcp:paradigm_related
   it('paradigm_related resolves a case variant to the canonical symbol', async () => {
     const call = await harness();
     const text = await call('paradigm_related', { symbol: '#Checkout' });

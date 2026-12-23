@@ -136,3 +136,9 @@ enforcement:
 
 learning:
   visibility: public   # a public GitHub repo; teach asks "this repo or just you?" when unsure (TD-2026-10-28-820)
+
+# Paradigm 9.0. The keys below are optional; an absent key means the shipped default.
+#   mediums:                 who judges which medium (absent: the shipped map)
+#   lore.default_home:       repo | private   where a lore entry is recorded (absent: repo)
+#   refactor.findings_home:  user | repo      where `paradigm refactor` records what it found (absent: user)
+paradigm_schema: '9.0'

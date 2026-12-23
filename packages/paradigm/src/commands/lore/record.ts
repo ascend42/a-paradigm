@@ -1,5 +1,6 @@
 import chalk from 'chalk';
 import { recordLore, resolveAuthor, type LoreEntry } from '../../core/lore/index.js';
+import { readLoreHome, resolveLoreHome } from '../../../../paradigm-mcp/src/utils/lore-home.js';
 
 export async function loreRecordCommand(options: Record<string, unknown>): Promise<void> {
   const rootDir = process.cwd();
@@ -36,7 +37,14 @@ export async function loreRecordCommand(options: Record<string, unknown>): Promi
     // git_context is auto-captured by recordLore
   };
 
-  await recordLore(rootDir, entry);
+  // #lore-home: --private, or --home repo|private; absent means config lore.default_home, else repo.
+  const asked = options.private ? 'private' : options.home;
+  if (asked !== undefined && readLoreHome(asked) === null) {
+    console.error(chalk.red('\n  Error: --home must be repo or private. Nothing was recorded.\n'));
+    process.exit(1);
+  }
+  const home = resolveLoreHome(rootDir, asked);
+  await recordLore(rootDir, entry, { home });
 
-  console.log(chalk.green(`\n  Lore entry recorded: ${entry.id}\n`));
+  console.log(chalk.green(`\n  Lore entry recorded: ${entry.id}${home === 'private' ? '  (private: in your user home, not in the repository)' : ''}\n`));
 }

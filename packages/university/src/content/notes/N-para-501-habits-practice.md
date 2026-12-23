@@ -82,24 +82,16 @@ Habits verify compliance through twelve check types:
 | `context-checked` | Session context/recovery tools (paradigm_session (op `health`), paradigm_session (op `recover`)) were called |
 | `aspect-anchored` | Touched aspects (~) have valid code anchors verified via paradigm_aspect (op `check`) |
 
-## The 14 Seed Habits
+## The Seed Habits
 
-Paradigm ships with 14 built-in habits that establish baseline discipline:
+Paradigm 9.0 ships two built-in habits, from one list (`packages/paradigm-mcp/src/utils/seed-habits.json`):
 
-1. **explore-before-implement** (preflight/advisory/discovery) — Called paradigm_ripple, paradigm_navigate, paradigm_search, or paradigm_related before coding
-2. **ripple-before-modify** (preflight/advisory/discovery) — Called paradigm_ripple specifically before modifying symbols
-3. **check-fragility** (preflight/advisory/discovery) — Called paradigm_history (op `fragility`) before touching symbols
-4. **wisdom-before-implement** (preflight/advisory/collaboration) — Checked paradigm_wisdom (op `context`) or paradigm_wisdom (op `expert`)
-5. **verify-before-done** (on-stop/warn/verification) — Called paradigm_pm (op `postflight`) before finishing
-6. **postflight-compliance** (on-stop/advisory/verification) — Ran postflight and reindex
-7. **test-new-components** (postflight/advisory/testing) — Test files exist for new components
-8. **purpose-coverage** (postflight/warn/documentation) — .purpose files cover modified directories
-9. **record-lore-for-significant** (on-stop/warn/documentation) — Lore recorded for 3+ file sessions
-10. **gates-for-routes** (postflight/warn/security) — Routes have portal.yaml gate coverage
-11. **commit-message-symbols** (on-commit/advisory/documentation) — Commit messages follow type(#symbol): format with Symbols: trailer
-12. **flow-coverage-for-multi-component** (postflight/advisory/documentation) — Changes spanning 3+ components have a documented $flow
-13. **context-session-awareness** (preflight/advisory/discovery) — Session recovery or context check tools were called for continuity
-14. **aspect-anchors-valid** (postflight/advisory/verification) — Aspects touched during the session have valid code anchors
+1. **record-lore-for-significant** (on-stop/warn/documentation): lore recorded in this session when 3 or more source files changed. A private lore entry counts.
+2. **gates-for-routes** (postflight/warn/security): routes have portal.yaml gate coverage.
+
+Releases before 9.0 shipped 14. Eleven were removed because they could not fire, tested only a file name, or checked that a tool was called and not what it found: the four "call a tool first" habits (explore-before-implement, ripple-before-modify, check-fragility, wisdom-before-implement), verify-before-done, postflight-compliance, test-new-components, purpose-coverage, commit-message-symbols, flow-coverage-for-multi-component, context-session-awareness and aspect-anchors-valid. What they asked for now arrives differently: a file's brief is delivered when the file is read, an agent's receipt says what it did, and the map between symbols and checks reports which obligations have a tagged check.
+
+Two rules changed with them. A habit marked `block` can now block. A habit that cannot know its answer reports `unknown`, not a pass. Habit graduation (`paradigm graduate`) was removed: a habit's tier changed no behaviour.
 
 ## Habit Loading and Overrides
 

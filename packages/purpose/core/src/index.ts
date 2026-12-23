@@ -27,6 +27,21 @@ export type {
   GraphNode,
   GraphEdge,
   GraphData,
+  Medium,
+  ExpectationSource,
+  Situation,
+  SituationExpectation,
+  WayInKind,
+} from './types.js';
+export {
+  MEDIUMS,
+  EXPECTATION_SOURCES,
+  WAY_IN_KINDS,
+  SITUATION_TEXT_MAX,
+  SITUATION_EXPECT_MAX,
+  SITUATION_ID_MAX,
+  SITUATION_REF_MAX,
+  WAY_IN_MAX,
 } from './types.js';
 
 // Parser
@@ -40,8 +55,23 @@ export {
   serializePurposeFile,
   getDefaultPurposeContent,
   readTrapsAndChecks,
+  readSituations,
+  readWaysIn,
+  parseWayIn,
+  isBelievedSource,
+  describeSituationIssue,
+  checkSituationsForWrite,
 } from './parser.js';
-export type { PurposeParseFailure, TrapsAndChecks, IgnoredTrapOrCheck } from './parser.js';
+export type {
+  PurposeParseFailure,
+  TrapsAndChecks,
+  IgnoredTrapOrCheck,
+  SituationsRead,
+  SituationIssue,
+  IgnoredSituationValue,
+  WaysInRead,
+  IgnoredWayIn,
+} from './parser.js';
 
 // Aggregator
 export type { ParsedPurposeFile, ExtractedFlow, ExtractedSymbolRef, ShadowCallback, FindPurposeFilesOptions, GetAllPurposeFilesOptions } from './aggregator.js';

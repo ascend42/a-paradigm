@@ -168,6 +168,7 @@ describe('platform /api/brain — leak-probe corpus', () => {
     fs.rmSync(brainFile(rootHash, 'configTampered', { homedir: home }), { force: true });
   });
 
+  // @covers ^brain-default-deny:refused
   it('a locked zone returns counts only — {folder, gate, count}, no filenames', async () => {
     const { json } = await getJson('/overview');
     expect(json.locked.length).toBeGreaterThan(0);
@@ -182,6 +183,7 @@ describe('platform /api/brain — leak-probe corpus', () => {
     expect(findLeaks(json, corpus.forbiddenFor('owner'))).toEqual([]);
   });
 
+  // @covers ^brain-default-deny:allowed
   it('find returns owner-visible files (open + private)', async () => {
     const { status, json } = await getJson('/find?q=lease');
     expect(status).toBe(200);
@@ -190,6 +192,7 @@ describe('platform /api/brain — leak-probe corpus', () => {
     expect(priv.json.hits.length).toBeGreaterThan(0);
   });
 
+  // @covers ^brain-default-deny:refused
   it('find does not return gated files', async () => {
     for (const s of corpus.gatedSentinels) {
       const { status, json } = await getJson(`/find?q=${encodeURIComponent(s)}`);
@@ -229,6 +232,7 @@ describe('platform /api/brain — leak-probe corpus', () => {
     expect(Array.isArray(json.sameName)).toBe(true);
   });
 
+  // @covers ^brain-owner-write:refused
   it('verdict without the cookie, with a wrong cookie, or without same-origin Origin → 403', async () => {
     const body = JSON.stringify({ suggestionId: 's_x', verdict: 'accept' });
     const post = (headers: Record<string, string>) => fetch(`${base}/verdict`, { method: 'POST', headers: { 'Content-Type': 'application/json', ...headers }, body });
@@ -251,6 +255,8 @@ describe('platform /api/brain — leak-probe corpus', () => {
     expect(res.status).toBe(400);
   });
 
+  // @covers ^local-only:allowed
+  // @covers ^brain-owner-write:allowed
   it('suggestions: ≤10, rationale beside each; token-bearing verdict is recorded', async () => {
     const { status, json } = await getJson('/suggestions');
     expect(status).toBe(200);
@@ -277,6 +283,7 @@ describe('platform /api/brain — leak-probe corpus', () => {
     expect(log).toContain(`"suggestionId":"${json.suggestions[0].id}"`);
   });
 
+  // @covers ^local-only:refused
   it('cross-origin write is blocked by ^local-only before the token check', async () => {
     const res = await fetch(`${base}/verdict`, {
       method: 'POST',
@@ -286,6 +293,7 @@ describe('platform /api/brain — leak-probe corpus', () => {
     expect(res.status).toBe(403);
   });
 
+  // @covers ^brain-default-deny:refused
   it('reads with a non-loopback Host are refused (DNS-rebinding guard)', async () => {
     const url = new URL(`${base}/overview`);
     const status = await new Promise<number>((resolve, reject) => {

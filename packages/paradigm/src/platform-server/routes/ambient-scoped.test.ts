@@ -1,7 +1,6 @@
 /**
- * Scoped learning F1: the platform ambient routes read nominations and debates
- * from every home (they default to the user home now) and engage a nomination
- * in whichever home holds it.
+ * The platform ambient routes after 9.0: nominations and debates are removed.
+ * The two nomination routes answer without touching the old files.
  */
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import * as fs from 'fs';
@@ -37,39 +36,36 @@ afterEach(async () => {
   fs.rmSync(root, { recursive: true, force: true });
 });
 
-describe('ambient routes read and write through the resolver', () => {
-  it('lists user-home and legacy repo nominations, with their debates', async () => {
+// Checks GET /api/ambient/nominations, POST /api/ambient/nominations/:id/engage (9.0: nominations are removed)
+// @keeps an existing nominations file is left in place: neither route reads it or writes it
+describe('ambient routes: nominations are removed in 9.0', () => {
+  const seed = (): { repoFile: string; userFile: string; before: string[] } => {
+    const repoFile = path.join(root, '.paradigm', 'events', 'nominations.jsonl');
+    fs.mkdirSync(path.dirname(repoFile), { recursive: true });
+    fs.writeFileSync(repoFile, JSON.stringify({ id: 'r1', agent: 'kit', urgency: 'high' }) + '\n', 'utf8');
     appendLearningRows('nominations', root, [{ id: 'u1', agent: 'kit', urgency: 'low' }]);
-    const legacy = path.join(root, '.paradigm', 'events', 'nominations.jsonl');
-    fs.mkdirSync(path.dirname(legacy), { recursive: true });
-    fs.writeFileSync(legacy, JSON.stringify({ id: 'r1', agent: 'kit', urgency: 'low' }) + '\n', 'utf8');
-    appendLearningRows('debates', root, [{ id: 'd1', nominationId: 'u1' }]);
+    const userFile = pathFor('nominations', 'user', root);
+    return { repoFile, userFile, before: [fs.readFileSync(repoFile, 'utf8'), fs.readFileSync(userFile, 'utf8')] };
+  };
 
-    const res = await fetch(`${base}/nominations?include_debates=true`);
-    const body = (await res.json()) as Array<{ id: string; debates?: unknown[] }>;
-    expect(body.map(n => n.id).sort()).toEqual(['r1', 'u1']);
-    expect(body.find(n => n.id === 'u1')!.debates).toHaveLength(1);
+  it('GET /nominations answers an empty list and says the data is not available in 9', async () => {
+    const { repoFile, userFile, before } = seed();
+    const res = await fetch(`${base}/nominations?pending_only=false&include_debates=true`);
+    expect(res.status).toBe(200);
+    expect(res.headers.get('x-paradigm-not-available-in-9')).toBe('nominations');
+    expect(await res.json()).toEqual([]);
+    expect([fs.readFileSync(repoFile, 'utf8'), fs.readFileSync(userFile, 'utf8')]).toEqual(before);
   });
 
-  it('engages a user-home nomination in place, never copying it into the repo', async () => {
-    appendLearningRows('nominations', root, [{ id: 'u1', agent: 'kit' }]);
+  it('POST /nominations/:id/engage answers 410 and changes no row', async () => {
+    const { repoFile, userFile, before } = seed();
     const res = await fetch(`${base}/nominations/u1/engage`, {
-      method: 'POST',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ response: 'accepted' }),
+      method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ response: 'accepted' }),
     });
-    expect(res.status).toBe(200);
-    expect(((await res.json()) as { engaged: boolean }).engaged).toBe(true);
-    const rows = readLearningRows<{ id: string; engaged?: boolean }>('nominations', root);
-    expect(rows).toHaveLength(1);
-    expect(rows[0].engaged).toBe(true);
-    expect(fs.existsSync(pathFor('nominations', 'repo', root))).toBe(false);
-
-    const missing = await fetch(`${base}/nominations/nope/engage`, {
-      method: 'POST',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ response: 'accepted' }),
-    });
-    expect(missing.status).toBe(404);
+    expect(res.status).toBe(410);
+    expect(await res.json()).toMatchObject({ not_available_in_9: true });
+    expect([fs.readFileSync(repoFile, 'utf8'), fs.readFileSync(userFile, 'utf8')]).toEqual(before);
+    expect(readLearningRows<{ id: string; engaged?: boolean }>('nominations', root).some(n => n.engaged)).toBe(false);
+    expect(broadcasts.filter(b => b.type === 'ambient:nomination')).toEqual([]);
   });
 });

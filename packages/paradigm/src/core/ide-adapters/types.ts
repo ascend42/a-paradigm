@@ -44,17 +44,15 @@ export interface ParadigmFiles {
       exports?: string[];
     }>;
   };
-  agents?: Array<{
-    id: string;
-    role?: string;
-    context?: {
-      contributions?: Array<{
-        section: string;
-        content?: string;
-        priority: string;
-      }>;
-    };
-  }>;
+  /**
+   * Whether the two optional paths the generated text names exist in the
+   * project: `portal.yaml` and `.paradigm/lore/`. A generated instruction file
+   * must not name a path the project does not have (doctor's stale-references
+   * reported both on a new project), so each line that names one has a
+   * wording without the path. Unset: both are taken as present (a caller that
+   * does not know the project). Changes once, when the file is first created.
+   */
+  present?: { portal: boolean; lore: boolean };
   /**
    * The project's enforcement config (core/enforcement loadEnforcementConfig).
    * Unset is treated as the default level (`none`: every check off), so a
@@ -70,26 +68,7 @@ export interface ParadigmFiles {
   warpline?: {
     mode: 'native' | 'git';
   };
-  /**
-   * VOLATILE display metadata (#cache-aligner). These values change on version
-   * bumps / reindex / arc shifts and MUST be rendered only in the trailer of a
-   * generated context file, never in the KV-cacheable head. See
-   * `ClaudeAdapter.generate` and `.paradigm/docs/` docgen guidance.
-   */
-  meta?: {
-    /** Symbol-schema version (NOT the product version), e.g. "v2". Rendered as "symbol schema v2". */
-    paradigmVersion?: string;
-    /** Total symbol count at generation time. */
-    symbolCount?: number;
-    /** ISO timestamp the file was generated. */
-    generatedAt?: string;
-    /** Current arc / status one-liner (the classic volatile "current arc"). */
-    currentArc?: string;
-  };
 }
-
-/** The public repository that generated files link to. */
-export const PARADIGM_REPO_URL = 'https://github.com/ascend42/a-paradigm';
 
 /**
  * Result of IDE detection
@@ -108,6 +87,19 @@ export interface SyncResult {
   ide: string;
   outputPath: string;
   message: string;
+  /**
+   * With `success: false`: nothing failed. Every target that was not written
+   * was LEFT because it is, or is reached through, a symbolic link (the
+   * SyncPlan's `refused` lines name each with its reason). A caller reports
+   * it as left and does not fail (fifth security check, C).
+   */
+  left?: boolean;
+  /**
+   * With `success: true`: the target is a link to this other root-level
+   * instruction file Paradigm manages, so that file serves for both and
+   * nothing was written here.
+   */
+  satisfiedBy?: string;
 }
 
 /**
@@ -145,6 +137,13 @@ export interface McpConfig {
 export interface IDEAdapter {
   /** IDE identifier */
   readonly name: string;
+
+  /**
+   * Multi-file adapters: file names (relative to outputPath) Paradigm owns and
+   * rewrote whole on every sync, deleted when a sync does not generate them.
+   * A rule file an adapter stops writing goes here, or it stays loaded.
+   */
+  readonly removableFiles?: readonly string[];
 
   /** Display name for UI */
   readonly displayName: string;

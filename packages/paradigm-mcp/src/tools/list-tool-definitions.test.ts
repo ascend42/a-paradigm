@@ -1,3 +1,4 @@
+// @keeps guards the catalogue skill pins are hashed from: tool names are unique and schema hashes are the same on every call
 /**
  * listToolDefinitions — the full paradigm_* catalogue used by skill pin checks.
  */

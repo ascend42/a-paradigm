@@ -35,6 +35,7 @@ afterEach(() => {
 });
 
 describe('MCP lore-loader: reads never migrate legacy entries', () => {
+  // @covers #lore-legacy:read-never-migrates
   it('loadLoreEntries shows legacy entries without moving a file', async () => {
     const before = tree(root);
     const entries = await loadLoreEntries(root);
@@ -50,6 +51,8 @@ describe('MCP lore-loader: reads never migrate legacy entries', () => {
     expect(tree(root)).toEqual(before);
   });
 
+  // @covers #lore-legacy:round-trip seen file
+  // @covers #lore-legacy:read-never-migrates
   it('migration yields exactly what the read showed; writes migrate first', async () => {
     const shown = await loadLoreEntries(root);
     expect(migrateLegacyEntries(root)).toBe(2);

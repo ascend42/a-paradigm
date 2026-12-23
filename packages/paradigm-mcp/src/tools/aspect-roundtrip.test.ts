@@ -1,3 +1,4 @@
+// @covers #PurposePortalTools:round-trip seen record
 /**
  * Roundtrip integration test: paradigm_purpose_add_aspect (writer)
  *   ↔ paradigm_aspect_check (reader).
@@ -62,6 +63,8 @@ afterEach(() => {
 });
 
 describe('paradigm_purpose_add_aspect ↔ paradigm_aspect_check roundtrip', () => {
+  // @covers #TagsTools:entry behind mcp:paradigm_aspect#check
+  // @covers #PurposePortalTools:entry behind mcp:paradigm_purpose#add_aspect
   it('reader sees exists:true for a crossing-directory anchor written by add_aspect', async () => {
     let ctx = await loadCtx();
     const reload = async () => {

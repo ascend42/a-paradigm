@@ -1,0 +1,28 @@
+context: 'When the task is: Add an integration test'
+snippet: >-
+  Create a multi-package integration test that tests CLI behavior end-to-end
+
+
+  Steps:
+
+  1. create packages/paradigm/src/{path}.test.ts (modelled on packages/paradigm/src/commands/doctor.test.ts): Use
+  createTempProject() fixture for isolated test directories. Spawn CLI subprocesses with execSync/spawn. Assert on
+  stdout, file outputs, and exit codes.
+
+  2. verify: Run: cd packages/paradigm && npx vitest run {path}.test.ts
+provenance:
+  source: protocol
+  createdBy: paradigm-migrate
+concepts:
+  - protocol-add-integration-test
+tags:
+  - from-protocol
+trigger:
+  - file: packages/paradigm/src/commands/doctor.test.ts
+id: nb-builder-protocol-add-integration-test
+scope: platform-specific
+home: repo
+publishable: true
+created: '2026-12-23T19:51:17.261Z'
+updated: '2026-12-23T19:51:17.261Z'
+trigger_derived: true

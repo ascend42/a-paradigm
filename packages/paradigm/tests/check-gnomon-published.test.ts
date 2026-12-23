@@ -1,3 +1,4 @@
+// @covers #check-gnomon-published:round-trip seen output
 /**
  * check-gnomon-published (prepublishOnly guard) against a stub `npm` on PATH.
  *
@@ -43,6 +44,7 @@ describe.skipIf(process.platform === 'win32')('check-gnomon-published', () => {
   it('passes when gnomon is on npm', () => {
     expect(run(stubNpm({ published: WANT })).status).toBe(0);
   });
+  // @covers #check-gnomon-published:publish-json-quoted-version
   it('passes inside `npm publish --json` (npm_config_json=true), the changesets case', () => {
     expect(run(stubNpm({ published: WANT }), { npm_config_json: 'true' }).status).toBe(0);
   });

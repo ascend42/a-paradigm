@@ -24,6 +24,7 @@ import * as yaml from 'js-yaml';
 // Relative-path import into bundled paradigm-mcp source (same pattern as legacy-names-audit).
 import { rewriteLegacyToolNames, renamedLegacyTools, type LegacyRewriteOptions } from '../../../../paradigm-mcp/src/tools/legacy-tool-rewrite.js';
 import { LEGACY_TOOL_MAP } from '../../../../paradigm-mcp/src/tools/legacy-tool-map.js';
+import { safeCopyFile, safeMkdirAt, writeStateFile } from '../../../../paradigm-mcp/src/utils/safe-write.js';
 
 export interface LegacyFileChange {
   /** Project-relative path */
@@ -147,10 +148,10 @@ export function migrateLegacyToolNames(rootDir: string, opts: { dryRun?: boolean
   for (const c of changes) {
     const src = path.join(rootDir, c.file);
     const dest = path.join(backupDir, c.file);
-    fs.mkdirSync(path.dirname(dest), { recursive: true });
-    fs.copyFileSync(src, dest);
+    safeMkdirAt(path.dirname(dest), { root: rootDir });
+    safeCopyFile(src, dest, { root: rootDir });
   }
-  for (const c of changes) fs.writeFileSync(path.join(rootDir, c.file), c.next, 'utf8');
+  for (const c of changes) writeStateFile(path.join(rootDir, c.file), c.next, { root: rootDir });
   return { changes, backupDir: path.relative(rootDir, backupDir).split(path.sep).join('/'), dryRun: false };
 }
 

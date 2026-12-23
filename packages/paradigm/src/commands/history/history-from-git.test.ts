@@ -1,3 +1,5 @@
+// @covers #history-git:round-trip seen record
+// @covers $history-derivation:steps
 /**
  * Falsifiers F1-F8 for history derived from git (T-2026-11-06-001).
  *
@@ -117,6 +119,7 @@ async function readHistory(root: string) {
 }
 
 describe('history derived from git: falsifiers', () => {
+  // @covers $history-derivation:rebase-keeps-distinct-ids
   it('F1: 10 commits on each of two branches and a pull --rebase leave the tree clean, ids distinct', { timeout: T }, async () => {
     const root = initProject(path.join(base, 'repo'));
     await hooksInstall(root);
@@ -173,6 +176,7 @@ describe('history derived from git: falsifiers', () => {
     expect(porcelain(root)).toBe('');
   });
 
+  // @covers $history-derivation:squash-merge-keeps-every-symbol
   it('F2: merge --squash of 3 commits with a GitHub-style body puts every symbol on main', { timeout: T }, async () => {
     const root = initProject(path.join(base, 'repo'));
     await hooksInstall(root);
@@ -387,6 +391,7 @@ describe('history derived from git: falsifiers', () => {
     expect(porcelain(clone)).toBe('');
   });
 
+  // @covers $history-derivation:fresh-clone-answers-fragility
   it('F8: a fresh clone without index.yaml still answers fragility', { timeout: T }, async () => {
     const root = initProject(path.join(base, 'repo'));
     await hooksInstall(root);

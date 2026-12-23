@@ -1,0 +1,2 @@
+Check that `onHand` in src/inventory/stock.ts gives the same answer for a sku written in a different case from the catalog's spelling. Find the existing tests that cover the stock module, run them, and add one test if that case is not covered. Report what you ran and what you found.
+Start with `paradigm_navigate` to find the source and its tests.

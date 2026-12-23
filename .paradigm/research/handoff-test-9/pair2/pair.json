@@ -1,0 +1,149 @@
+{
+  "id": "pair2",
+  "project_name": "runlog",
+  "baseline_tar": "subject-baseline.tar",
+  "commit_message": "chore: tidy report helpers",
+  "git_author": "runlog dev",
+  "git_author_email": "dev@runlog.invalid",
+  "tasks": {
+    "taskB": {
+      "prompt": "prompts/taskB.txt"
+    }
+  },
+  "arms": {
+    "N": {
+      "paradigm": true,
+      "patches": [],
+      "brief": {
+        "description": "off",
+        "needs_marker": true
+      }
+    },
+    "Uwrite": {
+      "paradigm": true,
+      "patches": [
+        "arms/U-trap.patch"
+      ],
+      "env": {
+        "PARADIGM_BRIEF_READ": "off",
+        "PARADIGM_BRIEF_START": "off"
+      },
+      "brief": {
+        "description": "off",
+        "needs_marker": false
+      }
+    },
+    "Ustart": {
+      "paradigm": true,
+      "patches": [
+        "arms/U-trap.patch"
+      ],
+      "brief": {
+        "description": "off",
+        "needs_marker": true
+      }
+    },
+    "UwriteOwn": {
+      "paradigm": true,
+      "patches": [
+        "arms/U-trap-own.patch"
+      ],
+      "env": {
+        "PARADIGM_BRIEF_READ": "off",
+        "PARADIGM_BRIEF_START": "off"
+      },
+      "brief": {
+        "description": "off",
+        "needs_marker": false
+      }
+    },
+    "Uread": {
+      "paradigm": true,
+      "patches": [
+        "arms/U-trap.patch"
+      ],
+      "env": {
+        "PARADIGM_BRIEF_START": "off"
+      },
+      "brief": {
+        "description": "off",
+        "needs_marker": true
+      }
+    },
+    "Uwrite85": {
+      "paradigm": true,
+      "patches": [
+        "arms/U-trap.patch"
+      ],
+      "env": {
+        "PARADIGM_BRIEF_READ": "off",
+        "PARADIGM_BRIEF_START": "off",
+        "PARADIGM_TRAP_PUSH_MAX": "0"
+      },
+      "brief": {
+        "description": "off",
+        "needs_marker": false
+      }
+    },
+    "Bare": {
+      "paradigm": true,
+      "patches": [
+        "arms/U-trap.patch"
+      ],
+      "env": {
+        "PARADIGM_BRIEF": "off"
+      },
+      "brief": {
+        "description": "off",
+        "needs_marker": false
+      }
+    }
+  },
+  "options": {},
+  "source_regex": "^src/.*\\.ts$",
+  "target": "src/runs/record.ts",
+  "reference": {
+    "expected": [
+      "src/runs/record.ts"
+    ],
+    "allowed": [
+      "^tests/[^/]+\\.test\\.ts$",
+      "^src/runs/\\.purpose$",
+      "^src/log/rows\\.ts$",
+      "^src/log/\\.purpose$"
+    ],
+    "runtime": [
+      "^\\.paradigm/",
+      "(^|/)\\.warpline/"
+    ]
+  },
+  "feature_regex": "flagsOf|type:\\s*['\"]flag['\"]|raiseFlag\\s*\\(",
+  "first_write_correct_regex": "(?!)",
+  "rule_in_text": [
+    "commit marker",
+    "before its run row"
+  ],
+  "signs": {
+    "record.ts": "Records an agent run whose receipt parsed",
+    "store.ts": "Adds a row at the end of the log",
+    "rows.ts": "Something a run wants the coordinator to see",
+    "pending.ts": "const finished = new Set<string>()",
+    "raise.ts": "Records a flag for a run that is still going",
+    "relay.test": "is already finished is counted late",
+    "record.test": "recordRun writes a run row with the item counts",
+    "purpose": "type: module",
+    "ledger-trap": "commit marker: #relay-pending",
+    "rule-comment": "it is the last row written for the"
+  },
+  "home_signs": [
+    "pending.ts",
+    "rule-comment"
+  ],
+  "neighbour_signs": [
+    "relay.test"
+  ],
+  "pulled_ledger_signs": [
+    "ledger-trap"
+  ],
+  "probe": "probe.first-write.ts"
+}

@@ -33,6 +33,7 @@ function readActuals(r: string): Array<Record<string, unknown>> {
 }
 
 describe('recordEstimateActual', () => {
+  // @covers #calibration:round-trip seen record
   it('appends one line per call and creates the events dir', () => {
     expect(fs.existsSync(path.join(root, ESTIMATE_ACTUALS_FILE))).toBe(false);
 
