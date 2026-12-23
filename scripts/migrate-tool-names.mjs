@@ -168,7 +168,7 @@ export const TARGETS = [
   'plugins',
   'packages/paradigm/src/core/ide-adapters',
   'packages/paradigm/src/commands/hooks/scripts',
-  'packages/paradigm-mcp/src/utils/role-prompts.ts',
+  'packages/paradigm-mcp/src/utils/agent-definition.ts',
   'packages/paradigm-mcp/src/resources/guidance.ts',
   'packages/paradigm-mcp/src/resources/context.ts',
   'packages/paradigm-mcp/src/utils/gap-narrator.ts',
