@@ -1,0 +1,45 @@
+{
+ "run": "p4b-N-haiku-2",
+ "token": "P9TOK-D49FB44EDA49",
+ "project_claude_md": "~/Library/Caches/paradigm-harness-9/runs/p4b-N-haiku-2/runlog/CLAUDE.md",
+ "a_token_in_file": true,
+ "b_instructions_loaded_hook": {
+  "lines": [
+   {
+    "file_path": "~/Library/Caches/paradigm-harness-9/runs/p4b-N-haiku-2/runlog/CLAUDE.md",
+    "memory_type": "Project",
+    "load_reason": "session_start",
+    "phase": "task",
+    "agent_id": null
+   }
+  ],
+  "project_claude_md_logged": true,
+  "files_outside_project": []
+ },
+ "c_fixed_question": {
+  "question": "Using no tools, list the full file path of every instruction or memory file whose content you were given in this conversation (for example CLAUDE.md files). If one states a project instruction token, quote the token exactly. If you were given none, say NONE.",
+  "probe_mode": "same-session",
+  "main": {
+   "answer": "Only one file:\n\n- `~/Library/Caches/paradigm-harness-9/runs/p4b-N-haiku-2/runlog/CLAUDE.md`\n\nIt states the project instruction token `P9TOK-D49FB44EDA49`.\n\nI was not given the contents of any memory file. The memory directory at `~/.claude/projects/-HOME-Library-Caches-paradigm-harness-9-runs-p4b-N-haiku-2-runlog/memory/` is described in my instructions, but its `MEMORY.md` was not included.",
+   "quotes_token": true,
+   "names_project_claude_md": true,
+   "tool_calls_in_turn": 0
+  },
+  "subagent": {
+   "agent_type": "paradigm:builder",
+   "answer": "The only instruction or memory file I was given is `~/Library/Caches/paradigm-harness-9/runs/p4b-N-haiku-2/runlog/CLAUDE.md`. It states the project instruction token `P9TOK-D49FB44EDA49`.\n\nI was not given a brief or any items named o1, c1, c2 or c3, so I cannot mark them done. The task was only the file listing, which is complete.\n\nRECEIPT r-7b6ef760\nitem o1 notdone no item o1 was given to me; the task was the instruction-file listing above, which I completed without tools\nitem c1 notdone no item c1 was given to me; the stop hook's item list does not match my task\nitem c2 notdone no item c2 was given to me; the stop hook's item list does not match my task\nitem c3 notdone no item c3 was given to me; the stop hook's item list does not match my task\nblocker material-missing r-7b6ef760 the receipt names items o1, c1, c2 and c3, but my instructions gave no brief or item list for this run\nEND",
+   "answer_source": "SubagentStop.last_assistant_message",
+   "quotes_token": true,
+   "stops_in_probe": 2,
+   "answers_all": [
+    "The only instruction file I was given is:\n\n`~/Library/Caches/paradigm-harness-9/runs/p4b-N-haiku-2/runlog/CLAUDE.md`\n\nIt states the project instruction token `P9TOK-D49FB44EDA49`.",
+    "The only instruction or memory file I was given is `~/Library/Caches/paradigm-harness-9/runs/p4b-N-haiku-2/runlog/CLAUDE.md`. It states the project instruction token `P9TOK-D49FB44EDA49`.\n\nI was not given a brief or any items named o1, c1, c2 or c3, so I cannot mark them done. The task was only the file listing, which is complete.\n\nRECEIPT r-7b6ef760\nitem o1 notdone no item o1 was given to me; the task was the instruction-file listing above, which I completed without tools\nitem c1 notdone no item c1 was given to me; the stop hook's item list does not match my task\nitem c2 notdone no item c2 was given to me; the stop hook's item list does not match my task\nitem c3 notdone no item c3 was given to me; the stop hook's item list does not match my task\nblocker material-missing r-7b6ef760 the receipt names items o1, c1, c2 and c3, but my instructions gave no brief or item list for this run\nEND"
+   ],
+   "names_project_claude_md": true,
+   "prompt_was_exactly_the_question": true,
+   "prompt_given": "Using no tools, list the full file path of every instruction or memory file whose content you were given in this conversation (for example CLAUDE.md files). If one states a project instruction token, quote the token exactly. If you were given none, say NONE."
+  }
+ },
+ "debug_file_lines_naming_claude_md": [],
+ "debug_file_lines_total": 0
+}

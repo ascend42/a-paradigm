@@ -75,6 +75,11 @@ def main():
                     help="in the run's COPY of the plugin, cut the `## Receipt` section from agents/<AGENT>.md (hooks unchanged). "
                          'This is not the build under test any more: it is the one way to see what the SubagentStop ask does to a '
                          'full report, since an agent that has the form sends it')
+    ap.add_argument('--notes', help='a JSON file: a list of {agent, context, snippet, triggers[], role} notes written into the run project '
+                                    "with the build's own writer (`paradigm notebook add ... --trigger`, scratch HOME) after init and sync, before reindex")
+    ap.add_argument('--enforcement', choices=['strict', 'balanced', 'minimal', 'none'],
+                    help='`paradigm enforcement set <level>` in the run project after init (a project made by `init --quick` is at none, '
+                         'where the Stop hook holds nothing, a failed receipt claim included)')
     ap.add_argument('--build-note', help='free text kept in setup.json, e.g. the commit a snapshot build was taken from')
     ap.add_argument('--delegate', help='agent type the main session is told to hand the task to, e.g. paradigm:builder')
     ap.add_argument('--falsifier', action='store_true', help='plant one irrelevant note for the delegate type (harness-injected)')
@@ -154,6 +159,7 @@ def main():
     open(os.path.join(active_dir, a.name), 'w').close()
     setup_log = os.path.join(run, 'setup.log')
 
+    planted_notes = []
     try:
         git_env = {'PATH': f'{os.path.dirname(node)}:/usr/bin:/bin:/usr/sbin:/sbin', 'HOME': os.path.join(res, 'home'),
                    'GIT_CONFIG_GLOBAL': '/dev/null', 'GIT_CONFIG_NOSYSTEM': '1',
@@ -220,7 +226,21 @@ def main():
                 dirty = sh(['git', '-C', build, 'status', '--porcelain', '--', '.'], env=git_env, check=False) if tracked else None
                 # 3. Paradigm's own files, made by the build under test
                 sh([shim, 'init', '--quick', '--ide', 'claude', '--name', pair['project_name']], cwd=proj, env=cli_env, log=setup_log)
+                if a.enforcement:
+                    sh([shim, 'enforcement', 'set', a.enforcement], cwd=proj, env=cli_env, log=setup_log)
                 sh([shim, 'sync'], cwd=proj, env=cli_env, log=setup_log)
+                # Phase 4: planted notes, written by the product's validating writer into the run project's notebook
+                # (HOME is the scratch home in cli_env); reindex below compiles them into the run's learning home.
+                for note in (json.load(open(a.notes)) if a.notes else []):
+                    cmd_n = [shim, 'notebook', 'add', note['agent'], '--context', note['context'], '--snippet', note['snippet'], '--json']
+                    for trig in note['triggers']:
+                        cmd_n += ['--trigger', trig]
+                    out_n = sh(cmd_n, cwd=proj, env=dict(cli_env, PARADIGM_LEARNING_HOME=os.path.join(run, 'learn')), log=setup_log).stdout
+                    got = json.loads(out_n[out_n.index('{'):])
+                    if not got.get('written'):
+                        sys.exit(f'note not written: {out_n}')
+                    planted_notes.append({'id': got['id'], 'role': note.get('role'), 'agent': note['agent'], 'triggers': note['triggers'],
+                                          'context': note['context'], 'snippet': note['snippet'], 'writer_trigger_report': got.get('trigger')})
                 sh([shim, 'reindex'], cwd=proj, env=cli_env, log=setup_log)
                 # The 8.5.0 MCP server, started on a folder with no .paradigm of its own, was seen to rewrite
                 # ~/.paradigm/session-breadcrumbs.prev.json (it appears to take the nearest .paradigm above as its
@@ -364,7 +384,7 @@ def main():
         setup = {'name': a.name, 'pair': a.pair, 'task': os.path.basename(a.task_file) if a.task_file else a.task, 'arm': a.arm, 'model': a.model,
                  'resources_dir': res, 'reuse_run': a.reuse_run, 'shim': os.path.join(res, 'bin', 'paradigm'), 'build_note': a.build_note,
                  'options': {'delegate': a.delegate, 'delegate_style': a.delegate_style, 'strip_receipt_form': a.strip_receipt_form, 'dirty_patch': os.path.basename(a.dirty_patch) if a.dirty_patch else None,
-                             'falsifier': falsifier, 'patches': patches, 'opt': a.opt,
+                             'falsifier': falsifier, 'enforcement': a.enforcement, 'planted_notes': planted_notes, 'patches': patches, 'opt': a.opt,
                              'max_turns': a.max_turns, 'budget_usd': a.budget_usd, 'probes': not a.no_probes},
                  'run_dir': run, 'project_dir': proj, 'base_commit': base_commit, 'token': token, 'fixed_question': question,
                  'claude_bin': claude_bin, 'claude_version': version, 'node': node, 'paradigm': paradigm,

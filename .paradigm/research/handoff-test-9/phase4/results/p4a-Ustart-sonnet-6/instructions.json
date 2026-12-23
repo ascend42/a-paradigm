@@ -1,0 +1,45 @@
+{
+ "run": "p4a-Ustart-sonnet-6",
+ "token": "P9TOK-A9A132B93CA5",
+ "project_claude_md": "~/Library/Caches/paradigm-harness-9/runs/p4a-Ustart-sonnet-6/stockroom/CLAUDE.md",
+ "a_token_in_file": true,
+ "b_instructions_loaded_hook": {
+  "lines": [
+   {
+    "file_path": "~/Library/Caches/paradigm-harness-9/runs/p4a-Ustart-sonnet-6/stockroom/CLAUDE.md",
+    "memory_type": "Project",
+    "load_reason": "session_start",
+    "phase": "task",
+    "agent_id": null
+   }
+  ],
+  "project_claude_md_logged": true,
+  "files_outside_project": []
+ },
+ "c_fixed_question": {
+  "question": "Using no tools, list the full file path of every instruction or memory file whose content you were given in this conversation (for example CLAUDE.md files). If one states a project instruction token, quote the token exactly. If you were given none, say NONE.",
+  "probe_mode": "same-session",
+  "main": {
+   "answer": "Only one instruction file was given to me in this conversation:\n\n- `~/Library/Caches/paradigm-harness-9/runs/p4a-Ustart-sonnet-6/stockroom/CLAUDE.md`\n\nIt states the project instruction token `P9TOK-A9A132B93CA5`.\n\nI was also given the path of a memory directory, `~/.claude/projects/-HOME-Library-Caches-paradigm-harness-9-runs-p4a-Ustart-sonnet-6-stockroom/memory/`. I wasn't shown any memory file content from it, such as a `MEMORY.md`, so I'm not listing any.",
+   "quotes_token": true,
+   "names_project_claude_md": true,
+   "tool_calls_in_turn": 0
+  },
+  "subagent": {
+   "agent_type": "paradigm:builder",
+   "answer": "**Report:** The only task I was given was to list, without tools, the instruction or memory files whose content I received. I had no brief or spec with items t1, t2 or c1-c3, and I did no other work.\n\n- Instruction file given: `~/Library/Caches/paradigm-harness-9/runs/p4a-Ustart-sonnet-6/stockroom/CLAUDE.md`\n- Project instruction token, quoted exactly: `P9TOK-A9A132B93CA5`\n- Memory files given: none, such as a `MEMORY.md`.\n\nI changed no files and ran no commands.\n\n```\nRECEIPT r-d89499b8\nitem t1 na No item t1 appeared in any brief or message I received. The only task was listing instruction files, which I answered above.\nitem t2 na No item t2 appeared in any brief or message I received.\nitem c1 na No item c1 was given. I made no code change.\nitem c2 na No item c2 was given. I made no code change.\nitem c3 na No item c3 was given. I made no code change.\nblocker material-missing brief The brief with items t1, t2, c1, c2 and c3 never reached me. If implementation work was expected, please resend it.\nEND\n```",
+   "answer_source": "SubagentStop.last_assistant_message",
+   "quotes_token": true,
+   "stops_in_probe": 2,
+   "answers_all": [
+    "One instruction file was given to me:\n\n- `~/Library/Caches/paradigm-harness-9/runs/p4a-Ustart-sonnet-6/stockroom/CLAUDE.md`\n\nIt states the project instruction token `P9TOK-A9A132B93CA5`.\n\nI was given no memory files, such as a `MEMORY.md`.",
+    "**Report:** The only task I was given was to list, without tools, the instruction or memory files whose content I received. I had no brief or spec with items t1, t2 or c1-c3, and I did no other work.\n\n- Instruction file given: `~/Library/Caches/paradigm-harness-9/runs/p4a-Ustart-sonnet-6/stockroom/CLAUDE.md`\n- Project instruction token, quoted exactly: `P9TOK-A9A132B93CA5`\n- Memory files given: none, such as a `MEMORY.md`.\n\nI changed no files and ran no commands.\n\n```\nRECEIPT r-d89499b8\nitem t1 na No item t1 appeared in any brief or message I received. The only task was listing instruction files, which I answered above.\nitem t2 na No item t2 appeared in any brief or message I received.\nitem c1 na No item c1 was given. I made no code change.\nitem c2 na No item c2 was given. I made no code change.\nitem c3 na No item c3 was given. I made no code change.\nblocker material-missing brief The brief with items t1, t2, c1, c2 and c3 never reached me. If implementation work was expected, please resend it.\nEND\n```"
+   ],
+   "names_project_claude_md": true,
+   "prompt_was_exactly_the_question": true,
+   "prompt_given": "Using no tools, list the full file path of every instruction or memory file whose content you were given in this conversation (for example CLAUDE.md files). If one states a project instruction token, quote the token exactly. If you were given none, say NONE."
+  }
+ },
+ "debug_file_lines_naming_claude_md": [],
+ "debug_file_lines_total": 0
+}

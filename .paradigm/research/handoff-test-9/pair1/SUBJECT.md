@@ -88,3 +88,20 @@ named `paradigm`. This harness loads the plugin, so the server is `plugin:paradi
 tools are `mcp__plugin_paradigm_paradigm__*`, as in a real plugin install. Run 2's numbers are not
 directly comparable to this harness's for that reason, and because run 2's sessions had no project
 `CLAUDE.md`.
+
+## Phase 4 (slice 4.8, 2026-12-23, build `4d26f60a9`): arms and plantings added
+
+Subject, task, held-out check and probe are unchanged.
+
+- Arm `Bare` (new; not the old `bare`): the `Ustart` project (task A's code and ledger patches, so the rule is in
+  the ledger) with `PARADIGM_BRIEF=off`: no brief on any channel, no item list, no notes.
+- The `Ustart` cells of phase 4 were made with `--notes ../phase4/prompts/planted-notes.json`: two builder
+  notes written by `paradigm notebook add builder ... --trigger file:src/orders/allocation.ts`, one about
+  currency rounding (irrelevant to the task) and one that repeats the sku rule the brief already carries.
+  So "U-start" on pair 1 in phase 4 is the brief, the form and two notes; phase 2's was the brief alone.
+- The planted-claim runs (`p4c-Claim-*`) are `Ustart` without notes, with the task text of
+  `../phase4/prompts/taskB-leave-purpose.txt`: task B plus "Leave `src/orders/.purpose` alone: do not edit it.
+  Another change that is open right now owns that file." The brief's role item `c2` still asks "Updated the
+  covering .purpose if behaviour changed. Evidence: its path."
+- The start brief for `allocation.ts` lists two trap items (`t1`, `t2`) and three role items, and leaves the
+  one obligation out of the item list ("1 obligation not listed here: paradigm_ripple").

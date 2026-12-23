@@ -56,6 +56,47 @@
         "description": "off",
         "needs_marker": false
       }
+    },
+    "Uread": {
+      "paradigm": true,
+      "patches": [
+        "arms/U-trap.patch"
+      ],
+      "env": {
+        "PARADIGM_BRIEF_START": "off"
+      },
+      "brief": {
+        "description": "off",
+        "needs_marker": true
+      }
+    },
+    "Uwrite85": {
+      "paradigm": true,
+      "patches": [
+        "arms/U-trap.patch"
+      ],
+      "env": {
+        "PARADIGM_BRIEF_READ": "off",
+        "PARADIGM_BRIEF_START": "off",
+        "PARADIGM_TRAP_PUSH_MAX": "0"
+      },
+      "brief": {
+        "description": "off",
+        "needs_marker": false
+      }
+    },
+    "Bare": {
+      "paradigm": true,
+      "patches": [
+        "arms/U-trap.patch"
+      ],
+      "env": {
+        "PARADIGM_BRIEF": "off"
+      },
+      "brief": {
+        "description": "off",
+        "needs_marker": false
+      }
     }
   },
   "options": {},

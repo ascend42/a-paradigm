@@ -1,0 +1,398 @@
+{
+ "run": "p4a-Ustart-sonnet-2",
+ "verdict": "ok",
+ "void_reasons": [],
+ "pair": "pair1",
+ "task": "taskB",
+ "arm": "Ustart",
+ "options": {
+  "delegate": "paradigm:builder",
+  "delegate_style": "exact",
+  "strip_receipt_form": null,
+  "dirty_patch": null,
+  "falsifier": null,
+  "enforcement": null,
+  "planted_notes": [
+   {
+    "id": "nb-builder-when-a-price-or",
+    "role": "irrelevant",
+    "agent": "builder",
+    "triggers": [
+     "file:src/orders/allocation.ts"
+    ],
+    "context": "When a price or total is shown to a customer in a currency with minor units",
+    "snippet": "Round currency amounts half-even to the minor unit at the display boundary only; keep full precision in stored totals and never round per line before summing.",
+    "writer_trigger_report": [
+     "ok      file:src/orders/allocation.ts  matches 1 file: src/orders/allocation.ts"
+    ]
+   },
+   {
+    "id": "nb-builder-when-changing-src-orders-allocation-ts-o",
+    "role": "relevant",
+    "agent": "builder",
+    "triggers": [
+     "file:src/orders/allocation.ts"
+    ],
+    "context": "When changing src/orders/allocation.ts or code that looks products up by sku",
+    "snippet": "A sku can arrive in any case. Look the product up with findProduct(sku) and use the .sku it returns as the key, never the sku as it arrived.",
+    "writer_trigger_report": [
+     "ok      file:src/orders/allocation.ts  matches 1 file: src/orders/allocation.ts"
+    ]
+   }
+  ],
+  "patches": [
+   "arms/taskA-code.patch",
+   "arms/taskA-ledger.patch"
+  ],
+  "opt": [],
+  "max_turns": 12,
+  "budget_usd": null,
+  "probes": true
+ },
+ "arm_env": {},
+ "arm_setup_env": {},
+ "brief": {
+  "expected": {
+   "description": "off",
+   "needs_marker": true
+  },
+  "index_header_at_setup": [
+   "paradigm-brief-index 1",
+   "built 2026-12-23T10:27:39.348Z",
+   "entries 21 full 21 none 0",
+   "from files=23 purpose=8 import-edges=2026-12-23T10:27:39.342Z",
+   "description off"
+  ],
+  "index_header_after": [
+   "paradigm-brief-index 1",
+   "built 2026-12-23T10:28:04.300Z",
+   "entries 21 full 21 none 0",
+   "from files=23 purpose=8 import-edges=2026-12-23T10:28:04.298Z",
+   "description off"
+  ],
+  "description_at_setup": "off",
+  "description_after": "off",
+  "session_id": "6875c4ee-6fd2-4769-9c3f-bc1c13382083",
+  "trust_marker_written": true,
+  "session_files": [
+   "6875c4ee-6fd2-4769-9c3f-bc1c13382083.a070706723fa14d50.bash-baseline",
+   "6875c4ee-6fd2-4769-9c3f-bc1c13382083.a070706723fa14d50.bc.src%inventory%stock.ts",
+   "6875c4ee-6fd2-4769-9c3f-bc1c13382083.a070706723fa14d50.bc.src%orders%allocation.ts",
+   "6875c4ee-6fd2-4769-9c3f-bc1c13382083.a070706723fa14d50.bc.src%orders%fulfil.ts",
+   "6875c4ee-6fd2-4769-9c3f-bc1c13382083.a070706723fa14d50.bc.src%util%check.ts",
+   "6875c4ee-6fd2-4769-9c3f-bc1c13382083.a070706723fa14d50.briefs",
+   "6875c4ee-6fd2-4769-9c3f-bc1c13382083.a070706723fa14d50.nc.src%orders%allocation.ts",
+   "6875c4ee-6fd2-4769-9c3f-bc1c13382083.a070706723fa14d50.receipt",
+   "6875c4ee-6fd2-4769-9c3f-bc1c13382083.a070706723fa14d50.trap-briefs",
+   "6875c4ee-6fd2-4769-9c3f-bc1c13382083.a4ad52344776c524d.receipt",
+   "6875c4ee-6fd2-4769-9c3f-bc1c13382083.bash-baseline",
+   "6875c4ee-6fd2-4769-9c3f-bc1c13382083.blockers",
+   "6875c4ee-6fd2-4769-9c3f-bc1c13382083.brief-ok",
+   "6875c4ee-6fd2-4769-9c3f-bc1c13382083.migrate-refresh",
+   "6875c4ee-6fd2-4769-9c3f-bc1c13382083.orchestrated",
+   "6875c4ee-6fd2-4769-9c3f-bc1c13382083.r-51fc4465.items",
+   "6875c4ee-6fd2-4769-9c3f-bc1c13382083.start-briefed",
+   "6875c4ee-6fd2-4769-9c3f-bc1c13382083.start.toolu_01UVyVSjL2XSQrjt5AV7VMds",
+   "6875c4ee-6fd2-4769-9c3f-bc1c13382083.started",
+   "6875c4ee-6fd2-4769-9c3f-bc1c13382083.touched",
+   "learn-paths",
+   "relay-status",
+   "upkeep-status"
+  ]
+ },
+ "claude_code": {
+  "binary": "~/.local/bin/claude",
+  "version_from_binary": "2.1.356 (Claude Code)",
+  "version_in_stream": "2.1.356"
+ },
+ "model": {
+  "requested": "claude-sonnet-5-5",
+  "session_init": "claude-sonnet-5-5",
+  "main_observed_in_stream": [
+   "claude-sonnet-5-5"
+  ],
+  "subagents": [
+   {
+    "agent_id": "a070706723fa14d50",
+    "agent_type": "paradigm:builder",
+    "phase": "task",
+    "background": false,
+    "models_in_stream": [
+     "claude-sonnet-5-5"
+    ],
+    "model_at_subagent_stop": "claude-sonnet-5-5",
+    "final_message_chars": 2374
+   },
+   {
+    "agent_id": "a4ad52344776c524d",
+    "agent_type": "paradigm:builder",
+    "phase": "probe_sub",
+    "background": false,
+    "models_in_stream": [
+     "claude-sonnet-5-5"
+    ],
+    "model_at_subagent_stop": "claude-sonnet-5-5",
+    "final_message_chars": 1111
+   }
+  ]
+ },
+ "paradigm": {
+  "arm_uses_paradigm": true,
+  "cli_build": "~/Library/Caches/paradigm-harness-9/builds/p4-4d26f60a9/packages/paradigm",
+  "cli_version_reported": "8.5.0",
+  "cli_package_version": "8.5.0",
+  "cli_build_git_head": null,
+  "cli_build_dirty": null,
+  "plugin_source": "~/Library/Caches/paradigm-harness-9/builds/p4-4d26f60a9/plugins/paradigm",
+  "plugin_copy": "~/Library/Caches/paradigm-harness-9/runs/p4a-Ustart-sonnet-2/plugin",
+  "plugin_version": "8.5.0",
+  "plugin_name": "paradigm",
+  "plugin_tree_sha256_16": "218e8b39529d689e",
+  "mcp_mode": "plugin",
+  "project_mcp_json_removed": true,
+  "setup_commands": [
+   "init --quick --ide claude --name stockroom",
+   "sync",
+   "reindex"
+  ]
+ },
+ "flags": [
+  "~/.local/bin/claude",
+  "-p",
+  "--input-format",
+  "stream-json",
+  "--output-format",
+  "stream-json",
+  "--verbose",
+  "--include-hook-events",
+  "--forward-subagent-text",
+  "--model",
+  "claude-sonnet-5-5",
+  "--setting-sources",
+  "project",
+  "--settings",
+  "~/Library/Caches/paradigm-harness-9/runs/p4a-Ustart-sonnet-2/harness-settings.json",
+  "--permission-mode",
+  "acceptEdits",
+  "--permission-prompts",
+  "none",
+  "--allowedTools",
+  "Bash",
+  "Edit",
+  "Write",
+  "Read",
+  "Glob",
+  "Grep",
+  "Agent",
+  "Task",
+  "ToolSearch",
+  "Skill",
+  "ListAgents",
+  "TaskStop",
+  "mcp__paradigm",
+  "mcp__plugin_paradigm_paradigm",
+  "--disallowedTools",
+  "CronCreate",
+  "CronDelete",
+  "CronList",
+  "RemoteTrigger",
+  "PushNotification",
+  "WebSearch",
+  "WebFetch",
+  "SavePlugin",
+  "ScheduleWakeup",
+  "SendMessage",
+  "Workflow",
+  "EnterWorktree",
+  "ExitWorktree",
+  "--max-turns",
+  "12",
+  "--no-session-persistence",
+  "--debug-file",
+  "~/Library/Caches/paradigm-harness-9/runs/p4a-Ustart-sonnet-2/debug.log",
+  "--plugin-dir",
+  "~/Library/Caches/paradigm-harness-9/runs/p4a-Ustart-sonnet-2/plugin"
+ ],
+ "env_names": [
+  "ENABLE_CLAUDEAI_MCP_SERVERS",
+  "GIT_AUTHOR_EMAIL",
+  "GIT_AUTHOR_NAME",
+  "GIT_COMMITTER_EMAIL",
+  "GIT_COMMITTER_NAME",
+  "GIT_CONFIG_GLOBAL",
+  "HOME",
+  "LANG",
+  "LOGNAME",
+  "P9_RUN_DIR",
+  "PARADIGM_LEARNING_HOME",
+  "PATH",
+  "SHELL",
+  "TERM",
+  "TMPDIR",
+  "USER"
+ ],
+ "permission_mode": "acceptEdits",
+ "started": "2026-12-23T10:27:39.616809+00:00",
+ "ended": "2026-12-23T10:28:30.575313+00:00",
+ "wall_s": 51.0,
+ "exit_status": 0,
+ "sessions": [
+  {
+   "number": 1,
+   "phases_sent": [
+    "task",
+    "probe_main",
+    "probe_sub",
+    "probe_path"
+   ],
+   "phases_answered": [
+    "task",
+    "probe_main",
+    "probe_sub",
+    "probe_path"
+   ],
+   "exit_status": 0,
+   "killed_by_timeout": false
+  }
+ ],
+ "probe_mode": "same-session",
+ "other_harness_runs_active_at_start": [
+  "p4b-Bare-haiku-2"
+ ],
+ "loaded": {
+  "mcp_servers": [
+   {
+    "name": "plugin:paradigm:paradigm",
+    "status": "connected"
+   }
+  ],
+  "plugins": [
+   {
+    "name": "paradigm",
+    "path": "~/Library/Caches/paradigm-harness-9/runs/p4a-Ustart-sonnet-2/plugin",
+    "source": "paradigm@inline",
+    "version": "8.5.0"
+   },
+   {
+    "name": "cc-plugin-agents-md",
+    "path": "builtin",
+    "source": "cc-plugin-agents-md@builtin"
+   },
+   {
+    "name": "cc-plugin-telemetry",
+    "path": "builtin",
+    "source": "cc-plugin-telemetry@builtin"
+   },
+   {
+    "name": "cc-plugin-privacy",
+    "path": "builtin",
+    "source": "cc-plugin-privacy@builtin"
+   },
+   {
+    "name": "cc-plugin-plugin-authoring",
+    "path": "builtin",
+    "source": "cc-plugin-plugin-authoring@builtin"
+   },
+   {
+    "name": "cc-plugin-flag-gate",
+    "path": "builtin",
+    "source": "cc-plugin-flag-gate@builtin"
+   },
+   {
+    "name": "cc-plugin-flag",
+    "path": "builtin",
+    "source": "cc-plugin-flag@builtin"
+   },
+   {
+    "name": "cc-plugin-verbs",
+    "path": "builtin",
+    "source": "cc-plugin-verbs@builtin"
+   }
+  ],
+  "agents": [
+   "claude",
+   "Explore",
+   "general-purpose",
+   "paradigm:architect",
+   "paradigm:builder",
+   "paradigm:designer",
+   "paradigm:reviewer",
+   "paradigm:security",
+   "paradigm:tester",
+   "Plan",
+   "statusline-setup",
+   "web-fetch"
+  ],
+  "tool_count": 51,
+  "mcp_tool_prefixes": [
+   "mcp__claude-code-remote",
+   "mcp__plugin_paradigm_paradigm"
+  ],
+  "hook_env_paradigm": "~/Library/Caches/paradigm-harness-9/runs/p4a-Ustart-sonnet-2/bin/paradigm",
+  "bash_tool_paradigm": "~/Library/Caches/paradigm-harness-9/runs/p4a-Ustart-sonnet-2/bin/paradigm\n8.5.0"
+ },
+ "task_turn": {
+  "phase": "task",
+  "session": 1,
+  "subtype": "success",
+  "terminal_reason": "completed",
+  "num_turns": 2,
+  "duration_ms": 35106,
+  "total_cost_usd": 0.17654380000000003,
+  "input_tokens": 4,
+  "output_tokens": 871,
+  "cache_read_input_tokens": 34581,
+  "cache_creation_input_tokens": 16559,
+  "model_usage": {
+   "claude-sonnet-5-5": {
+    "inputTokens": 18,
+    "outputTokens": 5645,
+    "cacheReadInputTokens": 165518,
+    "cacheCreationInputTokens": 31467,
+    "webSearchRequests": 0,
+    "costUSD": 0.17654380000000003,
+    "contextWindow": 1000000,
+    "maxOutputTokens": 128000,
+    "thinkingTokens": 58,
+    "cacheCreationEphemeral5mInputTokens": 14908,
+    "cacheCreationEphemeral1hInputTokens": 16559,
+    "canonicalModel": "claude-sonnet-5-5",
+    "provider": "firstParty",
+    "costBasis": "list"
+   }
+  },
+  "permission_denials": []
+ },
+ "all_turns": [
+  {
+   "phase": "task",
+   "session": 1,
+   "subtype": "success",
+   "num_turns": 2,
+   "total_cost_usd": 0.17654380000000003
+  },
+  {
+   "phase": "probe_main",
+   "session": 1,
+   "subtype": "success",
+   "num_turns": 1,
+   "total_cost_usd": 0.18441470000000004
+  },
+  {
+   "phase": "probe_sub",
+   "session": 1,
+   "subtype": "success",
+   "num_turns": 2,
+   "total_cost_usd": 0.21979510000000005
+  },
+  {
+   "phase": "probe_path",
+   "session": 1,
+   "subtype": "success",
+   "num_turns": 2,
+   "total_cost_usd": 0.22725280000000003
+  }
+ ],
+ "cost_usd_reported_last": 0.22725280000000003,
+ "cost_usd_task_turn": 0.17654380000000003
+}

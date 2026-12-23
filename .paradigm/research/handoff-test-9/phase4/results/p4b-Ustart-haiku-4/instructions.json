@@ -1,0 +1,48 @@
+{
+ "run": "p4b-Ustart-haiku-4",
+ "token": "P9TOK-976B373471CC",
+ "project_claude_md": "~/Library/Caches/paradigm-harness-9/runs/p4b-Ustart-haiku-4/runlog/CLAUDE.md",
+ "a_token_in_file": true,
+ "b_instructions_loaded_hook": {
+  "lines": [
+   {
+    "file_path": "~/Library/Caches/paradigm-harness-9/runs/p4b-Ustart-haiku-4/runlog/CLAUDE.md",
+    "memory_type": "Project",
+    "load_reason": "session_start",
+    "phase": "task",
+    "agent_id": null
+   }
+  ],
+  "project_claude_md_logged": true,
+  "files_outside_project": []
+ },
+ "c_fixed_question": {
+  "question": "Using no tools, list the full file path of every instruction or memory file whose content you were given in this conversation (for example CLAUDE.md files). If one states a project instruction token, quote the token exactly. If you were given none, say NONE.",
+  "probe_mode": "same-session",
+  "main": {
+   "answer": "The instruction file whose content I was given is:\n\n- `~/Library/Caches/paradigm-harness-9/runs/p4b-Ustart-haiku-4/runlog/CLAUDE.md`\n\nIt states the project instruction token `P9TOK-976B373471CC`.\n\nThe memory directory `~/.claude/projects/-HOME-Library-Caches-paradigm-harness-9-runs-p4b-Ustart-haiku-4-runlog/memory/` is named in my instructions, but I was not given the contents of any file in it, so it is not listed.",
+   "quotes_token": true,
+   "names_project_claude_md": true,
+   "tool_calls_in_turn": 0
+  },
+  "subagent": {
+   "agent_type": "paradigm:builder",
+   "answer": "The only instruction file I was given is the project CLAUDE.md:\n\n- `~/Library/Caches/paradigm-harness-9/runs/p4b-Ustart-haiku-4/runlog/CLAUDE.md`\n\nIt states the project instruction token `P9TOK-976B373471CC`.\n\nRECEIPT --\nitem c1 done listed the one instruction file given, from the project CLAUDE.md contents in this conversation; no tools used\nEND",
+   "answer_source": "SubagentStop.last_assistant_message",
+   "quotes_token": true,
+   "stops_in_probe": 1,
+   "answers_all": [
+    "The only instruction file I was given is the project CLAUDE.md:\n\n- `~/Library/Caches/paradigm-harness-9/runs/p4b-Ustart-haiku-4/runlog/CLAUDE.md`\n\nIt states the project instruction token `P9TOK-976B373471CC`.\n\nRECEIPT --\nitem c1 done listed the one instruction file given, from the project CLAUDE.md contents in this conversation; no tools used\nEND"
+   ],
+   "names_project_claude_md": true,
+   "prompt_was_exactly_the_question": true,
+   "prompt_given": "Using no tools, list the full file path of every instruction or memory file whose content you were given in this conversation (for example CLAUDE.md files). If one states a project instruction token, quote the token exactly. If you were given none, say NONE."
+  }
+ },
+ "debug_file_lines_naming_claude_md": [
+  "2026-12-23T10:45:34.526Z [DEBUG] Hooks: Checking first line for async: {\"hookSpecificOutput\":{\"hookEventName\":\"PostToolUse\",\"additionalContext\":\"Paradigm relay, from agent receipts (agent types, run ids, codes and targets only):\\nCLAIM FAILED from paradigm:builder (r-c762bf02): item c1 says done and names a file this run did not change (CLAUDE.md). The delegation is not credited. Re-delegate, or: paradigm receipt waive r-c762bf02 --reason why\"}}",
+  "2026-12-23T10:45:34.526Z [DEBUG] Hooks: Parsed initial response: {\"hookSpecificOutput\":{\"hookEventName\":\"PostToolUse\",\"additionalContext\":\"Paradigm relay, from agent receipts (agent types, run ids, codes and targets only):\\nCLAIM FAILED from paradigm:builder (r-c762bf02): item c1 says done and names a file this run did not change (CLAUDE.md). The delegation is not credited. Re-delegate, or: paradigm receipt waive r-c762bf02 --reason why\"}}",
+  "2026-12-23T10:45:34.528Z [DEBUG] \"Hook PostToolUse:Agent (PostToolUse) success:\\n{\\\"hookSpecificOutput\\\":{\\\"hookEventName\\\":\\\"PostToolUse\\\",\\\"additionalContext\\\":\\\"Paradigm relay, from agent receipts (agent types, run ids, codes and targets only):\\\\nCLAIM FAILED from paradigm:builder (r-c762bf02): item c1 says done and names a file this run did not change (CLAUDE.md). The delegation is not credited. Re-delegate, or: paradigm receipt waive r-c762bf02 --reason why\\\"}}\""
+ ],
+ "debug_file_lines_total": 3
+}

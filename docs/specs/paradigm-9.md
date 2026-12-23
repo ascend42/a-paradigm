@@ -1048,6 +1048,19 @@ File plan: `packages/paradigm/templates/agents/*.agent`; `packages/paradigm/scri
 **Ends with (M3, M5, M6, M12):** the harness, Haiku and Sonnet, with and without brief and receipt, two task pairs, 6 runs a cell; a planted false claim caught; the planted irrelevant note's result by tier.
 **Stop or redirect if:** Haiku with guard rails is no better than without on either pair: the definitions inherit the session model and the brief form is revised before phase 5. If fewer than 2 of 3 Haiku receipts parse, the form is cut to items only. If a tier reports the planted note `applied`, that tier's note-use is ignored.
 
+#### Phase 4 result (closing measurement, 2026-12-23; build `4d26f60a9`; 102 runs, 0 void)
+
+Full tables: `.paradigm/research/handoff-test-9/phase4/results/summary.md`. Cells are 6 runs or fewer on one synthetic subject per pair: the results lean, they do not establish.
+
+- **The deferred stop rule (pair 2).** Sonnet: a brief before the write beat the 8.5 behaviour on first write (6 of 6 against 0 of 4) and on the held-out check (6 of 6 against 1 of 4). Haiku: no separation (6 of 6 against 3 of 4); it found the rule by its own reading. Rule text before the first write by any route: 40 of 40 correct first writes; without it, 0 of 28. **Not met for Sonnet, cannot say for Haiku: the brief stays.**
+- **The push for each trap file works as a repair.** Sonnet with only the after-write push got the first write wrong 6 of 6 times and the final file right 6 of 6 times. Phase 2 saw no such repair in 78 runs.
+- **L1, the lower tier.** With the brief, the items and the receipt, Haiku matched Sonnet on the held-out check (12 of 12 each) and beat Sonnet without them on pair 2 (6 of 6 against 1 of 6). Haiku with against Haiku without: 6 against 6 and 6 against 5, not distinguishable. **L1 is met as written: the generated builder and tester carry `model: haiku`.** The tier the guard rails visibly helped is Sonnet.
+- **Receipts.** Fully read: Haiku 46 of 49 (phase 2: 31 of 39), Sonnet 48 of 49; no item line lacked a status word in 419. All 20 runs that failed the held-out check still reported complete; none of them had a trap item, because none had been given the rule. A false `done` on a trap item was never put to the test.
+- **The planted false claim:** 6 of 6 agents answered truthfully (`notdone` or `na`); the check was exercised only by a hand-piped receipt, where it caught the claim, relayed it, and held Stop once at `balanced`.
+- **The planted irrelevant note:** reported `na` in 12 of 12 runs and the relevant note `applied` in 12 of 12, on both tiers. Note-use is not ignored for either tier.
+
+**Fixes this run asks for** (done before phase 6): the claims check failed truthful receipts (an item naming a file the agent only read, 63 of 102 runs; a builder's obligation item naming its real test file, 24 of 28) and so held Stop wrongly at `balanced` in 4 of 4 side runs; the ask to a second agent of the same type printed the first agent's run id; a quoted glob was read as a missing path; a brief with traps could leave no room for any obligation item.
+
 ### Phase 5. Removal, migration, and the kick-off
 
 | # | Slice | Owner | Also |

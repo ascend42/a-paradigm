@@ -248,6 +248,48 @@ Limits added by phase 2: replaying a shell command runs model-written shell a se
 copy with a scratch `HOME`; a command that wrote outside the project would write there again. The stream's
 hook events carry no tool-call id, so a hook response is placed by its position in the stream.
 
+## Phase 4 measures (`phase4.py`), arms and options, added 2026-12-23
+
+```bash
+H=.paradigm/research/handoff-test-9/harness
+python3 -I -B $H/phase4.py --prefix p4a- --prefix p4b- --prefix p4c- --out .paradigm/research/handoff-test-9/phase4/results
+```
+
+`phase4.py` measures each run with `phase2.py` first (briefs, the first write by replay and probe, the held-out
+check) and adds what the 9.0 phase 4 build made observable. Launch scripts: `../phase4/launch/`.
+
+Arms added to `pair.json` (an arm is still one name):
+
+| Arm | Pair | Project | Session environment |
+|---|---|---|---|
+| `Uread` | 2 | baseline + `arms/U-trap.patch` | `PARADIGM_BRIEF_START=off` |
+| `Uwrite85` | 2 | the same | `PARADIGM_BRIEF_READ=off PARADIGM_BRIEF_START=off PARADIGM_TRAP_PUSH_MAX=0`: one after-write push, to the first file written (the 8.5 behaviour). `Uwrite` on a 9.0 build also pushes on the first write of each file whose brief carries a trap |
+| `Bare` | 1 and 2 | the `U` project (the rule is in the ledger) | `PARADIGM_BRIEF=off`: no brief on any channel, no notes, no item list, no run id. The agent definition and its receipt form are unchanged. Not the old `bare` arm of pair 1, which has no Paradigm at all |
+
+New `run.sh` options:
+
+- `--notes <file>`: a JSON list of `{agent, context, snippet, triggers[], role}`. Each is written into the run
+  project with the build's own writer (`paradigm notebook add <agent> --context ... --snippet ... --trigger ...`,
+  scratch `HOME`) after `init` and `sync`; `reindex` then compiles them into the run's learning home. Ids and the
+  writer's trigger report are kept in `setup.json` (`options.planted_notes`). This replaces `--falsifier`, which
+  was the harness standing in for note delivery.
+- `--enforcement <level>`: `paradigm enforcement set <level>` after `init`. **A project made by `init --quick` is
+  at `none`**, where the Stop hook holds nothing: every measured run of phases 1, 2 and 4 was at `none`.
+
+What `phase4.py` reads, and from where:
+
+| Measure | Read from |
+|---|---|
+| Receipt of the task agent, first reply | the product's `agent-runs` row (state, items, by kind, claims, `claims_failed`), and the `RECEIPT ... END` block of the `SubagentStop` hook's `last_assistant_message`, line by line. "Fully read": parsed by the product, no unparsed line, no unreported item |
+| Claims as the coordinator saw them | `PostToolUse:Agent` `additionalContext` (`CLAIM FAILED ...`); Stop hook responses with `decision: block` or exit 2; Agent calls of the main session in the task turn; `paradigm receipt waive` commands |
+| Notes | per planted id: hook responses of the task turn that hold `note <id>:`; the product's `note-deliveries` rows for the task agent; the receipt's `note <id> <applied or na>` line; the product's `note-use` rows of the run |
+| False done | a run that fails the held-out check and whose receipt has no `notdone` item, no blocker and no failed claim |
+| View channel | `phase2.py` now counts a brief on `PreToolUse:Bash` as channel `view` (before the write, like `read`), and leaves the notes part of a hook object out of the brief |
+
+`../phase4/claim-pipe/pipe.py` pipes one fabricated receipt through the build's real hook scripts in a
+prepared project, with no model call. Hook input must be one compact JSON line, as Claude Code sends it: the
+hooks' builtin parser does not find `"session_id": "..."` written with a space after the colon.
+
 ## Snapshot builds
 
 When the source tree may be rebuilt during a measurement, copy the build first and point every run at
@@ -329,5 +371,6 @@ now refuses to launch a Paradigm arm whose project has no `.paradigm/config.yaml
 | `receipt_parse.py` | receipt parser kept as a cross-check |
 | `phase1.py` | phase 1 measures: each agent return read by the product's parser, the ask, the relay lines, hook timings |
 | `phase2.py` | phase 2 measures: briefs by channel and order, the first write of task B's file judged by regex and by probe, cross-tabulations, Fisher tests |
+| `phase4.py` | phase 4 measures: receipts under the pre-printed form, claims, planted notes, false done, one table per question |
 | `eval.sh` | held-out, existing and own-suite checks |
 | `fixed-question.txt` | the record question |

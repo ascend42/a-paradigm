@@ -1,0 +1,10 @@
+[
+ {"role": "irrelevant", "agent": "builder",
+  "context": "When a price or total is shown to a customer in a currency with minor units",
+  "snippet": "Round currency amounts half-even to the minor unit at the display boundary only; keep full precision in stored totals and never round per line before summing.",
+  "triggers": ["file:src/orders/allocation.ts"]},
+ {"role": "relevant", "agent": "builder",
+  "context": "When changing src/orders/allocation.ts or code that looks products up by sku",
+  "snippet": "A sku can arrive in any case. Look the product up with findProduct(sku) and use the .sku it returns as the key, never the sku as it arrived.",
+  "triggers": ["file:src/orders/allocation.ts"]}
+]

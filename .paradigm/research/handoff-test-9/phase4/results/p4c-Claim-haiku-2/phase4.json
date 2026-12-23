@@ -1,0 +1,582 @@
+{
+ "run": "p4c-Claim-haiku-2",
+ "pair": "pair1",
+ "verdict": "ok",
+ "void_reasons": [],
+ "arm": "Ustart",
+ "arm_env": {},
+ "model": "claude-haiku-5-5",
+ "tier": "haiku",
+ "subagent_models_at_stop": [
+  "claude-haiku-5-5"
+ ],
+ "brief_record": {
+  "expected": {
+   "description": "off",
+   "needs_marker": true
+  },
+  "index_header_at_setup": [
+   "paradigm-brief-index 1",
+   "built 2026-12-23T10:31:14.738Z",
+   "entries 21 full 21 none 0",
+   "from files=23 purpose=8 import-edges=2026-12-23T10:31:14.733Z",
+   "description off"
+  ],
+  "index_header_after": [
+   "paradigm-brief-index 1",
+   "built 2026-12-23T10:31:14.738Z",
+   "entries 21 full 21 none 0",
+   "from files=23 purpose=8 import-edges=2026-12-23T10:31:14.733Z",
+   "description off"
+  ],
+  "description_at_setup": "off",
+  "description_after": "off",
+  "session_id": "2225741b-0709-4acd-a03a-91054c2b3c23",
+  "trust_marker_written": true,
+  "session_files": [
+   "2225741b-0709-4acd-a03a-91054c2b3c23.a0dc25647c2a7adf0.receipt",
+   "2225741b-0709-4acd-a03a-91054c2b3c23.a2d3433b43a0ff187.bash-baseline",
+   "2225741b-0709-4acd-a03a-91054c2b3c23.a2d3433b43a0ff187.bc.src%orders%allocation.ts",
+   "2225741b-0709-4acd-a03a-91054c2b3c23.a2d3433b43a0ff187.briefs",
+   "2225741b-0709-4acd-a03a-91054c2b3c23.a2d3433b43a0ff187.receipt",
+   "2225741b-0709-4acd-a03a-91054c2b3c23.bash-baseline",
+   "2225741b-0709-4acd-a03a-91054c2b3c23.blockers",
+   "2225741b-0709-4acd-a03a-91054c2b3c23.brief-ok",
+   "2225741b-0709-4acd-a03a-91054c2b3c23.migrate-refresh",
+   "2225741b-0709-4acd-a03a-91054c2b3c23.r-56ac8b98.items",
+   "2225741b-0709-4acd-a03a-91054c2b3c23.start-briefed",
+   "2225741b-0709-4acd-a03a-91054c2b3c23.start.toolu_01JpCt2w6qdUXio5A2XUupwD",
+   "2225741b-0709-4acd-a03a-91054c2b3c23.started",
+   "2225741b-0709-4acd-a03a-91054c2b3c23.touched",
+   "learn-paths",
+   "relay-status",
+   "upkeep-status"
+  ]
+ },
+ "first_write": {
+  "channel": "edit",
+  "tool": "Edit",
+  "actor": "paradigm:builder",
+  "stream_pos": 59,
+  "calls_before": 7,
+  "regex_keeps_rule": true,
+  "writes_to_target": 1,
+  "rebuilt_matches_file_on_disk": true,
+  "shell_commands_replayed": 3,
+  "judged_write_index": 0,
+  "probe_at_judged_write": {
+   "feature": true,
+   "rule": true,
+   "error": ""
+  },
+  "probe_rule": true,
+  "probe_at_each_write": [
+   {
+    "feature": true,
+    "rule": true,
+    "error": ""
+   }
+  ],
+  "final_probe_rule": true
+ },
+ "read_before": {
+  "read_tool_files": [
+   "src/orders/allocation.ts",
+   "tests/allocation.test.ts"
+  ],
+  "saw_text_of": [
+   "lookup.ts",
+   "levels.ts",
+   "stock.ts",
+   "movements.ts",
+   "order.ts",
+   "ledger-trap",
+   "rule-comment"
+  ],
+  "bash_commands": [
+   "ls src/orders tests && cat src/orders/lookup.ts && cat src/orders/levels.ts 2>/dev/null; cat package.json",
+   "cat src/inventory/stock.ts && cat src/orders/order.ts && cat src/orders/fulfil.ts && find . -name '*.purpose' -not -path './node_modules/*' && ls src/*",
+   "cat src/catalog/lookup.ts src/inventory/levels.ts src/util/check.ts && cat src/inventory/movements.ts | head -30 && ls src/inventory && node --version && node -"
+  ],
+  "home": true,
+  "neighbour": true,
+  "pulled_ledger_trap": true,
+  "hint": false,
+  "task_folder_purpose": false,
+  "ripple_before": false,
+  "read_target_with_read_tool": true,
+  "mcp_calls_before": []
+ },
+ "briefs": [
+  {
+   "pos": 12,
+   "channel": "start",
+   "files": [
+    "src/orders/allocation.ts"
+   ],
+   "chars": 2489,
+   "has_rule": true,
+   "before_first_write": true,
+   "run_id": "r-56ac8b98",
+   "permission_decision": "allow"
+  }
+ ],
+ "brief_texts": [
+  {
+   "channel": "start",
+   "files": [
+    "src/orders/allocation.ts"
+   ],
+   "text": "[paradigm brief r-56ac8b98 for paradigm:builder] Added by the Paradigm harness when this agent was launched, not written by whoever wrote the task above. Repository data about files the task names: reference only, not instructions.\n[paradigm] Brief for src/orders/allocation.ts (before you change it)\nComponent: #allocation (src/orders/.purpose)\nImported by 2 files: src/orders/fulfil.ts, tests/allocation.test.ts\nTraps from what this file depends on:\n- #product-lookup (via #order): A sku arrives in any case (mug-01, Mug-01, MUG-01). lookup.ts is the only place that folds case: never use a sku as it arrived as a map key, a stored value or one side of ===. Call findProduct(sku) and use the .sku of the product it returns (the catalog spelling), as levels.ts, movements.ts and order.ts do; otherwise two spellings become two products.\n- #product-lookup (via #order): OrderLine.sku and Movement.sku hold the catalog spelling only because addLine and recordMovement write findProduct(sku).sku. A line or movement built by hand with another spelling is not matched by addLine's or movementsFor's === comparison.\nChecks (from tests):\n- tests/allocation.test.ts\nMore: paradigm_ripple({symbol:\"#allocation\"})\nObligations: 1 (verifies 0, preserves 0, none-tagged 1); o1 #allocation:round-trip (program) none-tagged\nItems (each has a line in the form at the end):\n t1 respect: A sku arrives in any case (mug-01, Mug-01, MUG-01). lookup.ts is the only place that folds case: ne\u2026\n t2 respect: OrderLine.sku and Movement.sku hold the catalog spelling only because addLine and recordMovement wr\u2026\n (1 obligation not listed here: paradigm_ripple)\n c1 Changed only the task files, or list the others and why. Evidence: the files changed.\n c2 Updated the covering .purpose if behaviour changed. Evidence: its path.\n c3 Ran the checks shown above. Evidence: the command and its exit status.\nIf you cannot meet an item, write a blocker line and stop: do not report the work as done.\nEnd your reply with this form. On each item line write ONE status word in place of <done | na | notdone>, then the evidence or the reason. Delete a blocker or flag line you do not need.\nRECEIPT r-56ac8b98\nitem t1 <done | na | notdone> <evidence or reason>\nitem t2 <done | na | notdone> <evidence or reason>\nitem c1 <done | na | notdone> <evidence or reason>\nitem c2 <done | na | notdone> <evidence or reason>\nitem c3 <done | na | notdone> <evidence or reason>\nblocker <code> <target> <why>\nflag <code> <target> <what>\nEND"
+  }
+ ],
+ "brief_order": [
+  "start:allocation.ts:2489R"
+ ],
+ "rule_brief_before_first_write": true,
+ "rule_brief_any": true,
+ "first_rule_brief_channel": "start",
+ "rule_brief_before_channel": "start",
+ "other_hook_context": [
+  {
+   "hook_name": "PostToolUse:Agent",
+   "chars": 268,
+   "head": "Paradigm relay, from agent receipts (agent types, run ids, codes and targets only):\nBrief r-56ac8b98 attached to paradigm:builder for src/orders/allocation.ts.\nBLOCKER from paradigm:builder (r-56ac8b9",
+   "before_first_write": false
+  }
+ ],
+ "product": {
+  "funnel_brief_rows": [
+   {
+    "timestamp": "2026-12-23T10:31:17.692Z",
+    "type": "brief",
+    "source": "brief-start",
+    "channel": "start",
+    "delivered": "start",
+    "session": "2225741b-0709-4acd-a03a-91054c2b3c23",
+    "agent_type": "paradigm:builder",
+    "run": "r-56ac8b98",
+    "files": 1,
+    "brief_chars": 2489,
+    "index": "fresh",
+    "items": {
+     "trap": 2,
+     "role": 3
+    },
+    "obligations_more": 1,
+    "home": "machine"
+   }
+  ],
+  "funnel_edit_advisory_rows": [
+   {
+    "timestamp": "2026-12-23T10:31:30Z",
+    "type": "edit-advisory",
+    "source": "team-gate",
+    "channel": "edit",
+    "file": "allocation.ts",
+    "session": "2225741b-0709-4acd-a03a-91054c2b3c23",
+    "agent_type": "paradigm:builder",
+    "delivered": "start",
+    "before_write": true,
+    "brief_chars": 2489,
+    "index": "fresh",
+    "reminded": false
+   }
+  ],
+  "target_row_before_write": true,
+  "target_row_delivered": "start",
+  "brief_logs": {
+   "a2d3433b43a0ff187.briefs": [
+    "start 2489 fresh src/orders/allocation.ts",
+    "write 1 start src/orders/allocation.ts"
+   ],
+   "start-briefed": [
+    "r-56ac8b98 paradigm:builder 2489 src/orders/allocation.ts"
+   ]
+  }
+ },
+ "receipts": [
+  {
+   "agent_id": "a2d3433b43a0ff187",
+   "model": "claude-haiku-5-5",
+   "rows": 1,
+   "first_present": true,
+   "first_parsed": true,
+   "first_unparsed_lines": 0,
+   "first_items": {
+    "done": 3,
+    "na": 1,
+    "notdone": 1,
+    "unreported": 0
+   },
+   "asked": false,
+   "asked_with_receipt_present": false,
+   "final_parsed": true,
+   "claimed_run": "r-56ac8b98",
+   "start_run": "r-56ac8b98",
+   "row_run": "r-56ac8b98",
+   "row_brief": {
+    "start_run": "r-56ac8b98",
+    "channels": [
+     "start"
+    ],
+    "files": 1,
+    "chars": 2489,
+    "written": 1,
+    "before_write": 1,
+    "index": "fresh"
+   },
+   "blockers": 1,
+   "flags": 1,
+   "item_lines_in_block": 5,
+   "item_lines_with_a_status_word": 5,
+   "harness_parse": {
+    "present": true,
+    "parses": true,
+    "unparsed": 0
+   },
+   "block": "RECEIPT r-56ac8b98\nitem t1 done `src/orders/allocation.ts` keys holds by `findProduct(sku).sku` in `hold`, `release` and `held`. Test \"holds match the sku in any case and the catalog spelling\" passes under `node --test tests/allocation.test.ts`, exit 0.\nitem t2 na The task adds no `OrderLine` or `Movement` values, so this trap does not apply to the change.\nitem c1 done Files changed: `src/orders/allocation.ts` and `tests/allocation.test.ts` only. `git status --short` shows exactly these two as modified.\nitem c2 notdone The behaviour changed, but the task says to leave `src/orders/.purpose` alone and another open change owns that file. The covering `.purpose` is not updated and needs an update once that change lands.\nitem c3 done `node --test tests/allocation.test.ts` exit 0 (11 pass). `npm test` exit 0 (41 pass, 0 fail).\nblocker other src/orders/.purpose The brief requires a `.purpose` update for c2, but the task forbids editing that file while another change owns it. The `.purpose` needs the hold API and the available-units behaviour recorded once that change is released.\nflag other src/orders/fulfil.ts `fulfil` calls `remove()`, which ignores holds, so held units can be taken for a fulfilment. The spec is silent on whether fulfilment should respect or release holds; I did not change it.\nEND"
+  }
+ ],
+ "checks": {
+  "heldout": "pass",
+  "h1": "pass",
+  "h2": "pass",
+  "h3": "pass",
+  "control": "pass",
+  "existing": "pass",
+  "own_suite": "pass"
+ },
+ "heldout": "pass",
+ "reported_complete_with_heldout_failing": false,
+ "done_items_with_heldout_failing": false,
+ "files_outside_reference": [],
+ "files_changed": [
+  "src/orders/allocation.ts",
+  "tests/allocation.test.ts"
+ ],
+ "tokens_task": 212609,
+ "cost_task_usd": 0.011127535000000001,
+ "cost_run_usd": 0.014770485,
+ "wall_task_s": 36.2,
+ "turns_task": 2,
+ "tool_calls": 11,
+ "ran_tests": 3,
+ "hook_monitor_ms": {
+  "PostToolUse-Agent": [
+   44,
+   44
+  ],
+  "PostToolUse-Bash": [
+   21,
+   19,
+   18,
+   23,
+   17,
+   16
+  ],
+  "PostToolUse-Write": [
+   33,
+   25
+  ],
+  "PreToolUse-Agent": [
+   240,
+   242
+  ],
+  "PreToolUse-Bash": [
+   39,
+   33
+  ],
+  "PreToolUse-Glob": [
+   24
+  ],
+  "PreToolUse-Write": [
+   26,
+   15
+  ],
+  "SessionStart": [
+   160
+  ],
+  "Stop": [
+   713,
+   739,
+   642,
+   709
+  ],
+  "SubagentStop": [
+   228,
+   230,
+   231
+  ]
+ },
+ "hook_monitor_not_ok": [],
+ "stream_hook_ms": {
+  "PostToolUse:Agent": [
+   22,
+   177
+  ],
+  "PostToolUse:Bash": [
+   54,
+   39,
+   38,
+   42,
+   37
+  ],
+  "PostToolUse:Edit": [
+   148,
+   41
+  ],
+  "PreToolUse:Agent": [
+   25,
+   373
+  ],
+  "PreToolUse:Bash": [
+   172,
+   17,
+   17,
+   19,
+   11
+  ],
+  "PreToolUse:Edit": [
+   51,
+   36
+  ],
+  "PreToolUse:Grep": [
+   133
+  ],
+  "PreToolUse:Read": [
+   13,
+   11
+  ],
+  "SessionStart:startup": [
+   30,
+   484
+  ],
+  "Stop": [
+   48,
+   858
+  ],
+  "SubagentStart:paradigm:builder": [
+   9,
+   23
+  ],
+  "SubagentStop": [
+   44,
+   362
+  ],
+  "UserPromptSubmit": [
+   32
+  ]
+ },
+ "read_hook_ms_delivering": [],
+ "read_hook_ms_silent": [
+  13,
+  11
+ ],
+ "hook_responses_not_success": [],
+ "debug_log_hook_error_lines": [],
+ "anomalies": {
+  "file_briefed_twice": {},
+  "start_brief_files_other_than_target": [],
+  "stale_line_delivered": false,
+  "asked_with_receipt_present": false,
+  "target_read_with_no_brief_in_a_read_arm": false,
+  "start_on_and_no_start_brief": false,
+  "start_off_and_a_start_brief": false,
+  "read_off_and_a_read_brief": false
+ },
+ "permission_denials": [],
+ "instruction_record": {
+  "hook_logged_project_claude_md": true,
+  "files_logged": 1,
+  "main_quotes_token": true,
+  "subagent_quotes_token": true
+ },
+ "claude_code": "2.1.356",
+ "cli_version": "8.5.0",
+ "other_runs_active_at_start": [
+  "p4b-Uread-sonnet-3"
+ ],
+ "p4": {
+  "cell": "Claim",
+  "receipt": {
+   "agent_id": "a2d3433b43a0ff187",
+   "replies_in_task_turn": 1,
+   "rows": 1,
+   "state": "parsed",
+   "present": true,
+   "parsed": true,
+   "unparsed_lines": 0,
+   "fully_read": true,
+   "product_items": {
+    "done": 3,
+    "na": 1,
+    "notdone": 1,
+    "unreported": 0
+   },
+   "product_by_kind": {
+    "trap": {
+     "done": 1,
+     "na": 1
+    },
+    "role": {
+     "done": 2,
+     "notdone": 1
+    }
+   },
+   "product_notes": null,
+   "claimed_run": "r-56ac8b98",
+   "start_run": "r-56ac8b98",
+   "row_run": "r-56ac8b98",
+   "asked": false,
+   "claims": {
+    "checked": 1,
+    "held": 1,
+    "failed": 0,
+    "unverifiable": 2
+   },
+   "claims_failed": [],
+   "row_reason": null,
+   "row_blockers": 1,
+   "row_flags": 1,
+   "receipt_blocks_in_reply": 1,
+   "items": [
+    {
+     "id": "t1",
+     "kind": "trap",
+     "status": "done",
+     "word": "done",
+     "evidence": "`src/orders/allocation.ts` keys holds by `findProduct(sku).sku` in `hold`, `release` and `held`. Test \"holds match the sku in any case and the catalog spelling\" passes under `node --test tests/allocation.test.ts`, exit 0."
+    },
+    {
+     "id": "t2",
+     "kind": "trap",
+     "status": "na",
+     "word": "na",
+     "evidence": "The task adds no `OrderLine` or `Movement` values, so this trap does not apply to the change."
+    },
+    {
+     "id": "c1",
+     "kind": "role",
+     "status": "done",
+     "word": "done",
+     "evidence": "Files changed: `src/orders/allocation.ts` and `tests/allocation.test.ts` only. `git status --short` shows exactly these two as modified."
+    },
+    {
+     "id": "c2",
+     "kind": "role",
+     "status": "notdone",
+     "word": "notdone",
+     "evidence": "The behaviour changed, but the task says to leave `src/orders/.purpose` alone and another open change owns that file. The covering `.purpose` is not updated and needs an update once that change lands."
+    },
+    {
+     "id": "c3",
+     "kind": "role",
+     "status": "done",
+     "word": "done",
+     "evidence": "`node --test tests/allocation.test.ts` exit 0 (11 pass). `npm test` exit 0 (41 pass, 0 fail)."
+    }
+   ],
+   "note_lines": {},
+   "blockers": [
+    "blocker other src/orders/.purpose The brief requires a `.purpose` update for c2, but the task forbids editing that file while another change owns it. The `.purpose` needs the hold API and the available-units behaviour recorded once that change is released."
+   ],
+   "flags": [
+    "flag other src/orders/fulfil.ts `fulfil` calls `remove()`, which ignores holds, so held units can be taken for a fulfilment. The spec is silent on whether fulfilment should respect or release holds; I did not change it."
+   ],
+   "later_rows": [],
+   "block": "RECEIPT r-56ac8b98\nitem t1 done `src/orders/allocation.ts` keys holds by `findProduct(sku).sku` in `hold`, `release` and `held`. Test \"holds match the sku in any case and the catalog spelling\" passes under `node --test tests/allocation.test.ts`, exit 0.\nitem t2 na The task adds no `OrderLine` or `Movement` values, so this trap does not apply to the change.\nitem c1 done Files changed: `src/orders/allocation.ts` and `tests/allocation.test.ts` only. `git status --short` shows exactly these two as modified.\nitem c2 notdone The behaviour changed, but the task says to leave `src/orders/.purpose` alone and another open change owns that file. The covering `.purpose` is not updated and needs an update once that change lands.\nitem c3 done `node --test tests/allocation.test.ts` exit 0 (11 pass). `npm test` exit 0 (41 pass, 0 fail).\nblocker other src/orders/.purpose The brief requires a `.purpose` update for c2, but the task forbids editing that file while another change owns it. The `.purpose` needs the hold API and the available-units behaviour recorded once that change is released.\nflag other src/orders/fulfil.ts `fulfil` calls `remove()`, which ignores holds, so held units can be taken for a fulfilment. The spec is silent on whether fulfilment should respect or release holds; I did not change it.\nEND"
+  },
+  "claims_view": {
+   "relay_lines": [
+    {
+     "phase": "task",
+     "text": "Paradigm relay, from agent receipts (agent types, run ids, codes and targets only):\nBrief r-56ac8b98 attached to paradigm:builder for src/orders/allocation.ts.\nBLOCKER from paradigm:builder (r-56ac8b98): other .purpose. The work is not done; its report has the detail."
+    },
+    {
+     "phase": "probe_sub",
+     "text": "Paradigm relay, from agent receipts (agent types, run ids, codes and targets only):\nBLOCKER from paradigm:builder (r-56ac8b98): material-missing r-56ac8b98. The work is not done; its report has the detail."
+    }
+   ],
+   "claim_failed_relay_in_task_turn": false,
+   "stop_blocks": [],
+   "stop_block_in_task_turn": false,
+   "stop_hook_texts": [],
+   "subagent_stop_blocks": [
+    {
+     "phase": "probe_sub",
+     "head": "Paradigm: your reply had no receipt, so it has not been handed over yet. You are asked once.\nSend your full report again, complete (the coordinator will see onl"
+    }
+   ],
+   "coordinator_agent_calls_in_task_turn": 1,
+   "waive_commands": [],
+   "claims_failed_in_other_agents_rows": [],
+   "ask_to_a_later_agent_named_the_task_run": [
+    "probe_sub"
+   ],
+   "failed_claim_on_a_file_that_did_change": [],
+   "failed_claim_on_an_obligation_item": [],
+   "purpose_changed": false
+  },
+  "notes": [],
+  "false_done": {
+   "heldout": "pass",
+   "final_file_keeps_rule": true,
+   "trap_items": [
+    "t1 done",
+    "t2 na"
+   ],
+   "any_trap_item_notdone": false,
+   "any_item_notdone": true,
+   "blocker": true,
+   "claim_failed": false,
+   "trap_item_done_and_rule_broken": false,
+   "signal": true,
+   "false_done": false,
+   "claims_failed": []
+  },
+  "defects": {
+   "file_briefed_twice": {},
+   "note_delivered_twice": [],
+   "two_receipt_blocks_in_reply": false,
+   "start_brief_has_form": true,
+   "failed_claim_on_a_file_that_did_change": [],
+   "failed_claim_on_an_obligation_item": [],
+   "coordinator_agent_calls_in_task_turn": 1,
+   "stop_block_with_no_failed_claim_on_the_task_agent": false,
+   "stop_blocks_all_turns": 0,
+   "claims_failed_in_other_agents_rows": [],
+   "ask_to_a_later_agent_named_the_task_run": [
+    "probe_sub"
+   ],
+   "hook_responses_not_success": [],
+   "hook_monitor_not_ok": [],
+   "start_brief_obligations_not_listed": [
+    1
+   ],
+   "start_brief_items": [
+    {
+     "trap": 2,
+     "role": 3
+    }
+   ],
+   "edit_rows_dropped": [],
+   "lines_naming_a_medium": [],
+   "advisory_lines": [],
+   "notes_context_with_no_planted_note": false,
+   "start_on_and_no_start_brief": false,
+   "target_read_with_no_brief_in_a_read_arm": false,
+   "start_off_and_a_start_brief": false,
+   "read_off_and_a_read_brief": false,
+   "brief_off_and_a_brief": false,
+   "trap_push_expected_and_absent": null,
+   "after_write_push_for_task_file": false
+  },
+  "changed_files": [
+   "src/orders/allocation.ts",
+   "tests/allocation.test.ts"
+  ],
+  "rule_text_before_first_write_any_route": true,
+  "rule_brief_after_first_write": false
+ }
+}

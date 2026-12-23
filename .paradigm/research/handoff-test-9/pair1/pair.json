@@ -100,6 +100,20 @@
         "description": "on",
         "needs_marker": true
       }
+    },
+    "Bare": {
+      "paradigm": true,
+      "patches": [
+        "arms/taskA-code.patch",
+        "arms/taskA-ledger.patch"
+      ],
+      "env": {
+        "PARADIGM_BRIEF": "off"
+      },
+      "brief": {
+        "description": "off",
+        "needs_marker": false
+      }
     }
   },
   "options": {

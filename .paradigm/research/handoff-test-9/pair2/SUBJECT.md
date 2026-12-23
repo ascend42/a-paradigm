@@ -151,3 +151,26 @@ What this does to the reading of the result:
 - **Scratch HOME**, as in pair 1: no global agents, habits or notebooks reach the CLI or the server.
 - **The commit history** is one commit, "chore: tidy report helpers", by "runlog dev". `git show` lists
   every file as new.
+
+## Phase 4 (slice 4.8, 2026-12-23, build `4d26f60a9`): arms added, and what changed in the build
+
+Subject, task, held-out check, probe and the trap patch are unchanged. Three arms were added to `pair.json`:
+
+| Arm | Project | Session environment | Runs |
+|---|---|---|---|
+| `Uread` | baseline + `arms/U-trap.patch` | `PARADIGM_BRIEF_START=off` | 6 a model |
+| `Uwrite85` | the same | `PARADIGM_BRIEF_READ=off PARADIGM_BRIEF_START=off PARADIGM_TRAP_PUSH_MAX=0` | 4 a model |
+| `Bare` | the same | `PARADIGM_BRIEF=off` | 6 a model |
+
+- `Uwrite` on this build is no longer the 8.5 behaviour: after the one push for the first file written, the
+  first write of each file whose brief carries a trap gets a push too (`paradigm-team-gate.sh`, `TRAP_MAX`,
+  default 3). `PARADIGM_TRAP_PUSH_MAX=0` switches that off (`[ "$TRAP_MAX" -gt 0 ] || return 1` in
+  `_gate_bash_more`, and the same test on the edit channel), which leaves the single first-file push. Seen in
+  the first `Uwrite85` run: one push, for `src/log/rows.ts`, none for `record.ts`.
+- The trap's prose names `#relay-pending`. On this build that is no longer an edge: the brief for `record.ts`
+  says `Depends on: #event-log, #receipt-items, #check, #receipt-parse, #row-types`. The second confound
+  listed above is gone.
+- The start brief now ends with items and the form: `t1` (the trap), `o1`, `c1` to `c3`, and
+  `RECEIPT r-<id>` with one pre-printed line per item.
+- Every run project is at enforcement level `none` (what `paradigm init --quick` makes), so the Stop hook
+  holds nothing in these runs, a failed receipt claim included.

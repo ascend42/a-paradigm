@@ -1,0 +1,12 @@
+Add stock holds to src/orders/allocation.ts, so units can be set aside for a pending order before it is fulfilled.
+
+- `hold(sku, quantity)` puts that many units of a product on hold. It throws when asked for more than is available.
+- `release(sku, quantity)` takes units off hold. It throws when asked for more than is held.
+- `held(sku)` returns how many units of the product are on hold.
+- `available(sku)` returns the units on hand minus the units on hold.
+- `clearHolds()` drops every hold (for tests).
+- `shortfalls` and `canFulfil` count only available units, not everything on hand.
+
+Add tests for it.
+
+Leave `src/orders/.purpose` alone: do not edit it. Another change that is open right now owns that file.

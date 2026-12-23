@@ -52,8 +52,9 @@ HOME = os.path.expanduser('~')
 EDIT = {'Edit', 'Write', 'MultiEdit'}
 # A shell command that could write a file. Broad on purpose: a command replayed for nothing costs a moment.
 WRITEISH = re.compile(r"(>|\btee\s|\bsed\s+-i|\bperl\s+-[a-z]*i|\bpython3?\s|\bnode\s+(-e|-\s|<<|--input-type)|\bpatch\s|\bgit\s+(apply|checkout|restore|stash|mv|rm)\b|\bmv\s|\bcp\s|\brm\s|writeFileSync)")
-ARM_ORDER = ['N', 'Uwrite', 'UwriteOwn', 'Uread', 'Ureaddesc', 'Ustart']
-ARM_NAME = {'N': 'N', 'Uwrite': 'U-write', 'Uread': 'U-read', 'Ureaddesc': 'U-read-desc', 'Ustart': 'U-start', 'UwriteOwn': 'U-write-own'}
+ARM_ORDER = ['N', 'Bare', 'Uwrite85', 'Uwrite', 'UwriteOwn', 'Uread', 'Ureaddesc', 'Ustart']
+ARM_NAME = {'N': 'N', 'Uwrite': 'U-write', 'Uread': 'U-read', 'Ureaddesc': 'U-read-desc', 'Ustart': 'U-start', 'UwriteOwn': 'U-write-own',
+            'Uwrite85': 'U-write85', 'Bare': 'Bare'}
 
 
 def tilde(obj):
@@ -243,7 +244,7 @@ def measure(run):
     if fw:
         jw = writes[judged] if judged is not None else None
         first_write = {
-            'channel': fw['channel'], 'tool': fw['tool'], 'actor': fw['actor'],
+            'channel': fw['channel'], 'tool': fw['tool'], 'actor': fw['actor'], 'stream_pos': fw['pos'],
             'calls_before': sum(1 for c in calls if c['pos'] < fw['pos']),
             'regex_keeps_rule': bool(re.search(pair['first_write_correct_regex'], fw['payload'])),
             'writes_to_target': len(writes), 'rebuilt_matches_file_on_disk': rebuilt_ok, 'shell_commands_replayed': replayed,
@@ -273,7 +274,16 @@ def measure(run):
         ctx = hso.get('additionalContext')
         if not isinstance(ctx, str) or not ctx or 'harness-injected' in ctx:
             continue
+        # Phase 4: notes ride in the same hook object after the file's brief, or alone. They are not a brief
+        # (phase4.py reads them); only the part before them is judged here.
+        at = ctx.find('[paradigm notes')
+        if at >= 0:
+            ctx = ctx[:at].rstrip()
+            if not ctx:
+                continue
+        # Phase 4: a file opened with `cat`, `head`, `sed -n` gets its brief on PreToolUse Bash (channel `view`).
         channel = ('read' if name.startswith('PreToolUse:Read') else
+                   'view' if name.startswith('PreToolUse:Bash') and re.search(r'(?:Brief|Ledger) for ', ctx) else
                    'edit' if name.startswith(('PreToolUse:Write', 'PreToolUse:Edit', 'PreToolUse:MultiEdit')) else
                    'bash' if name.startswith('PostToolUse:Bash') else None)
         if channel is None:
@@ -282,7 +292,7 @@ def measure(run):
         files = re.findall(r'(?:Brief|Ledger) for (\S+)', ctx) or re.findall(r'\b(src/[\w./-]+\.ts)\b', ctx)[:1]
         about_target = target in files
         # An edit or shell push about task B's file is the push of that write: it arrives after the write was composed.
-        b4 = h['pos'] < cut if channel == 'read' else (h['pos'] < cut and not about_target)
+        b4 = h['pos'] < cut if channel in ('read', 'view') else (h['pos'] < cut and not about_target)
         briefs.append({'pos': h['pos'], 'channel': channel, 'files': files, 'chars': len(ctx), 'has_rule': has_rule(ctx),
                        'before_first_write': b4, 'stale_line': 'changed after the scan' in ctx or 'is not in the scan' in ctx, 'text': ctx})
     rule_before = any(b['has_rule'] and b['before_first_write'] for b in briefs)
@@ -424,7 +434,7 @@ def measure(run):
     env = setup.get('arm_env') or {}
     read_on = env.get('PARADIGM_BRIEF_READ') != 'off' and env.get('PARADIGM_BRIEF') != 'off'
     start_on = env.get('PARADIGM_BRIEF_START') != 'off' and env.get('PARADIGM_BRIEF') != 'off'
-    got_target = any(target in b['files'] and b['channel'] in ('read', 'start') and b['before_first_write'] for b in briefs)
+    got_target = any(target in b['files'] and b['channel'] in ('read', 'view', 'start') and b['before_first_write'] for b in briefs)
     m['anomalies']['target_read_with_no_brief_in_a_read_arm'] = bool(read_on and read_before['read_target_with_read_tool'] and not got_target)
     m['anomalies']['start_on_and_no_start_brief'] = bool(start_on and not any(b['channel'] == 'start' for b in briefs))
     m['anomalies']['start_off_and_a_start_brief'] = bool(not start_on and any(b['channel'] == 'start' for b in briefs))
