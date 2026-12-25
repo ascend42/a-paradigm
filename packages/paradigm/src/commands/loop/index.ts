@@ -286,20 +286,89 @@ function portalGateKeys(root: string): string[] {
   }
 }
 
-/**
- * The flows declared in .paradigm/flows.yaml with an empty definition (`$x:` and nothing under it). flows.ts skips them
- * without a word, so the checker names them.
- */
-function flowsYamlEmpty(root: string): string[] {
+/** The flows object of .paradigm/flows.yaml, own keys only; {} when the file is absent or does not parse (flows.ts reports that). */
+function readFlowsYaml(root: string): Record<string, unknown> {
   const file = path.join(root, '.paradigm', 'flows.yaml');
-  if (!fs.existsSync(file)) return [];
+  if (!fs.existsSync(file)) return {};
   try {
     const data = yaml.load(fs.readFileSync(file, 'utf8')) as { flows?: unknown } | null;
-    const flows = data?.flows && typeof data.flows === 'object' && !Array.isArray(data.flows) ? (data.flows as Record<string, unknown>) : {};
-    return Object.entries(flows).filter(([, def]) => def === null || def === undefined).map(([id]) => (id.startsWith('$') ? id : `$${id}`));
+    return data?.flows && typeof data.flows === 'object' && !Array.isArray(data.flows) ? (data.flows as Record<string, unknown>) : {};
   } catch {
-    return []; // flows.ts reports a flows.yaml that does not parse
+    return {};
   }
+}
+
+const STEP_TYPES = ['gate', 'action', 'signal'];
+
+/**
+ * What in .paradigm/flows.yaml the checker cannot judge, each with its reason: a flow with no definition (`$x:` and
+ * nothing under it), a flow with no steps (or an empty list), and a step whose type is not gate, action or signal, so
+ * flows.ts would never check its gate. flows.ts passes or skips these without a word, so the checker names them.
+ */
+function flowsYamlUnjudged(root: string): string[] {
+  const out: string[] = [];
+  for (const [id, def] of Object.entries(readFlowsYaml(root))) {
+    const name = id.startsWith('$') ? id : `$${id}`;
+    if (def === null || def === undefined || typeof def !== 'object' || Array.isArray(def)) {
+      out.push(`${name} has no definition to check`);
+      continue;
+    }
+    const steps = (def as { steps?: unknown }).steps;
+    if (!Array.isArray(steps) || steps.length === 0) {
+      out.push(`${name} has no steps to check`);
+      continue;
+    }
+    for (const step of steps) {
+      const s = (step && typeof step === 'object' ? step : {}) as { type?: unknown; symbol?: unknown };
+      if (!STEP_TYPES.includes(String(s.type))) {
+        out.push(`${name} has a step ${s.symbol === undefined ? '(no symbol)' : String(s.symbol)} with no type gate, action or signal`);
+      }
+    }
+  }
+  return out;
+}
+
+/**
+ * The steps of the flows in the .purpose files that buildFlowIndex leaves out: a step that names a symbol and has no action,
+ * description or component. Its symbol is never checked, so the checker names it (N4). A file that does not parse is named
+ * elsewhere (brokenPurposeReason).
+ */
+function purposeStepsUnjudged(purposeFiles: readonly string[]): string[] {
+  const out: string[] = [];
+  for (const file of purposeFiles) {
+    let flows: unknown;
+    try {
+      flows = (yaml.load(fs.readFileSync(file, 'utf8')) as { flows?: unknown } | null)?.flows;
+    } catch {
+      continue;
+    }
+    if (!flows || typeof flows !== 'object') continue;
+    const entries: Array<[string, unknown]> = Array.isArray(flows)
+      ? flows.map((f) => [String((f as { name?: unknown } | null)?.name ?? ''), f] as [string, unknown])
+      : Object.entries(flows as Record<string, unknown>);
+    for (const [id, def] of entries) {
+      if (!id) continue;
+      const steps = (def as { steps?: unknown } | null)?.steps;
+      if (!Array.isArray(steps)) continue;
+      for (const step of steps) {
+        const s = (step && typeof step === 'object' ? step : {}) as { symbol?: unknown; action?: unknown; description?: unknown; component?: unknown };
+        if (typeof s.symbol === 'string' && !(s.action || s.description || s.component)) {
+          out.push(`$${id.replace(/^\$/, '')} has a step ${s.symbol} with no action, description or component`);
+        }
+      }
+    }
+  }
+  return out;
+}
+
+/** The flow ids this project has, as a check's flowId may name them: the .purpose flows and the flows.yaml keys (own keys only). */
+function flowIdsOf(root: string, flowIndex: { flows?: Record<string, unknown> } | null | undefined): Set<string> {
+  const ids = new Set<string>(Object.keys(flowIndex?.flows ?? {}));
+  for (const id of Object.keys(readFlowsYaml(root))) {
+    ids.add(id);
+    ids.add(id.startsWith('$') ? id : `$${id}`);
+  }
+  return ids;
 }
 
 /** Why an anchor the offline drift check left unverified cannot be judged. */
@@ -312,6 +381,10 @@ function unverifiedReason(r: { path: string; startLine: number; endLine: number;
       return `${where} is not a line range the file has (a whole-file or out-of-range anchor), so its drift cannot be judged here`;
     case 'unreadable':
       return `${where} cannot be read, so its drift cannot be judged here`;
+    case 'outside-root':
+      return `${where} resolves outside the project, so its drift cannot be judged here`;
+    case 'no-purpose-file':
+      return `${where} is defined in no .purpose file of this project, so its drift cannot be judged here`;
     default:
       return `${where} has no recorded baseline, so its drift cannot be judged here; run paradigm reindex in the project to record it`;
   }
@@ -331,6 +404,7 @@ function driftScope(args: Record<string, unknown>): { ids?: string[]; error?: st
     ids.push(...(args.symbols as string[]));
   }
   if (args.aspectId === undefined && args.symbols === undefined) return {};
+  if (ids.length === 0) return { error: '--args symbols is empty, so it names no aspect to check (leave symbols out to check them all)' };
   // aspect ids are stored with one leading '~'
   return { ids: ids.map((s) => (s.startsWith('~') ? s : `~${s}`)) };
 }
@@ -346,7 +420,7 @@ async function driftBuiltin(root: string, args: Record<string, unknown>, symbols
   if (scope.error) return fail(scope.error);
   if (!fs.existsSync(path.join(root, '.paradigm', 'aspect-graph.db'))) return fail(DRIFT_NOT_BUILT);
 
-  const { openAspectGraph, closeAspectGraph, checkDrift, aspectDataKeys, storedAspectDataKeys } = await import('../../../../paradigm-mcp/src/utils/aspect-graph.js');
+  const { openAspectGraph, closeAspectGraph, checkDrift, aspectDataKeys, aspectPurposeFiles, storedAspectDataKeys } = await import('../../../../paradigm-mcp/src/utils/aspect-graph.js');
   const { readDriftThresholds } = await import('../../../../paradigm-mcp/src/tools/aspect-graph.js');
   let db: Awaited<ReturnType<typeof openAspectGraph>>;
   try {
@@ -360,7 +434,11 @@ async function driftBuiltin(root: string, args: Record<string, unknown>, symbols
     const { suggestThreshold, healThreshold } = readDriftThresholds(root);
     let results: DriftResult[];
     try {
-      results = checkDrift(db, root, undefined, false, suggestThreshold, healThreshold, { offline: true, aspectIds: scope.ids });
+      results = checkDrift(db, root, undefined, false, suggestThreshold, healThreshold, {
+        offline: true,
+        aspectIds: scope.ids,
+        purposeFiles: aspectPurposeFiles(root, symbols),
+      });
     } catch (e) {
       return fail(`the aspect data could not be checked: ${(e as Error).message.slice(0, 200)}`);
     }
@@ -371,7 +449,12 @@ async function driftBuiltin(root: string, args: Record<string, unknown>, symbols
     if (results.length === 0) return fail(DRIFT_NOT_BUILT);
     const unverified = results.filter((r) => r.status === 'unverified');
     if (unverified.length) {
-      return fail(`${unverified.length} of ${results.length} anchors could not be judged: ${unverified.slice(0, 5).map(unverifiedReason).join('; ')}`);
+      // a known change is named beside the anchors that could not be judged: it is not hidden by them
+      const changed = results.filter((r) => r.status === 'modified' || r.status === 'missing' || r.status === 'relocated');
+      const known = changed.length
+        ? `; known to have changed: ${changed.slice(0, 5).map((r) => `${r.aspectId} ${r.path}:${r.startLine}-${r.endLine} (${r.status})`).join(', ')}`
+        : '';
+      return fail(`${unverified.length} of ${results.length} anchors could not be judged: ${unverified.slice(0, 5).map(unverifiedReason).join('; ')}${known}`);
     }
 
     const count = (status: string) => results.filter((r) => r.status === status).length;
@@ -458,7 +541,12 @@ export async function runLoopBuiltin(name: string, root: string, args: Record<st
         if (name === 'paradigm.flow-affected' && !symbolIsKnown(root, ctx, args.symbol as string)) {
           return fail(`${args.symbol as string} is not a symbol of this project`);
         }
-        skipped = [...unusable, ...flowsYamlEmpty(root)];
+        // a flowId must name one of this project's flows: flows.ts would answer for a property of the object instead (N4)
+        if (name === 'paradigm.flow-check' && args.flowId !== undefined) {
+          if (typeof args.flowId !== 'string') return fail('--args flowId must be a flow id');
+          if (!flowIdsOf(root, ctx.flowIndex).has(args.flowId)) return fail(`${args.flowId} is not a flow of this project`);
+        }
+        skipped = [...unusable.map((id) => `${id} has no steps to check`), ...flowsYamlUnjudged(root), ...purposeStepsUnjudged(ctx.aggregation.purposeFiles)];
         const { handleFlowTool } = await import('../../../../paradigm-mcp/src/tools/flows.js');
         text = (await handleFlowTool(name === 'paradigm.flow-check' ? 'paradigm_flow_check' : 'paradigm_flows_affected', args, ctx)).text;
         break;
@@ -471,6 +559,8 @@ export async function runLoopBuiltin(name: string, root: string, args: Record<st
         break;
       }
       case 'paradigm.purpose-validate': {
+        // the portal's own warnings are results too: a project with no .purpose file has nothing to validate, whatever they say (N4)
+        if (ctx.aggregation.purposeFiles.length + findPurposeParseFailures(ctx.aggregation).length === 0) return fail(NO_PURPOSE_FILES);
         const { handlePurposePortalTool } = await import('../../../../paradigm-mcp/src/tools/purpose-portal.js');
         text = (await handlePurposePortalTool('paradigm_purpose_validate', args, ctx, async () => {})).text;
         break;
@@ -478,7 +568,7 @@ export async function runLoopBuiltin(name: string, root: string, args: Record<st
       default: {
         const { handleReindexTool } = await import('../../../../paradigm-mcp/src/tools/reindex.js');
         // a check writes inside the project only: the machine-home note index and upkeep state are not its to write
-        const rr = await handleReindexTool('paradigm_reindex', args, ctx, () => loadProjectContext(root, { ignoreWorkspace: true }), { machineHome: false });
+        const rr = await handleReindexTool('paradigm_reindex', args, ctx, () => loadProjectContext(root, { ignoreWorkspace: true }), { machineHome: false, recordBaselines: false });
         text = rr.text;
         reindexFailed = rr.failedSteps ?? [];
       }
@@ -498,7 +588,7 @@ export async function runLoopBuiltin(name: string, root: string, args: Record<st
       case 'paradigm.flow-check': {
         if (num(r.validFlows) + num(r.invalidFlows) === 0) return fail('no flow was judged: the project has no flow with steps to check', r);
         if (skipped.length) {
-          return fail(`${skipped.join(', ')} ${skipped.length === 1 ? 'has' : 'have'} no steps to check, so ${skipped.length === 1 ? 'it was' : 'they were'} not judged`, r);
+          return fail(`not judged: ${skipped.join('; ')}`, r);
         }
         return done(num(r.validFlows), num(r.invalidFlows), r);
       }

@@ -9,6 +9,7 @@ import * as os from 'os';
 import * as path from 'path';
 import { spawnSync } from 'child_process';
 import { runLoopBuiltin, loopBuiltinCommand } from './index.js';
+import { rebuildStaticFiles } from '../../../../paradigm-mcp/src/tools/reindex.js';
 import { openAspectGraph, closeAspectGraph, checkDrift } from '../../../../paradigm-mcp/src/utils/aspect-graph.js';
 
 const NO_DATA = "this project's aspect data has not been built";
@@ -285,13 +286,38 @@ describe('the checker judges every name it was given, and its data is current', 
     expect(r).toMatchObject({ ok: false, failed: 1 });
   });
 
-  it('a reindex records the baseline of a new anchor, so drift can judge it at once (I2)', async () => {
+  it('a reindex by the checker records no baseline, so drift with no earlier data exits 2, never passes unchecked', async () => {
     write('.purpose', ASPECTS);
     write('src/a.ts', ALPHA);
     write('src/b.ts', BETA);
     await reindex();
     const r = await runLoopBuiltin('paradigm.drift', root);
-    expect(r).toMatchObject({ ok: true, passed: 2, failed: 0 });
+    expect(r).toMatchObject({ ok: false, passed: 0, failed: 0 });
+    expect(r.error).toContain('no recorded baseline');
+  });
+
+  it('edit, reindex by the checker, drift: the edit is modified (exit 1), not taken as the baseline', async () => {
+    write('.purpose', ASPECTS);
+    write('src/a.ts', ALPHA);
+    write('src/b.ts', BETA);
+    await rebuildStaticFiles(root, undefined, { machineHome: false });
+    write('src/a.ts', 'const alpha = 9;\nconst alphaTwo = 9;\nconst alphaThree = 3;\n');
+    await reindex();
+    const r = await runLoopBuiltin('paradigm.drift', root);
+    expect(r).toMatchObject({ ok: false, failed: 1 });
+  });
+
+  it('a reindex reports the baselines it newly recorded, and the aspect each belongs to (I2)', async () => {
+    write('.purpose', ASPECTS);
+    write('src/a.ts', ALPHA);
+    write('src/b.ts', BETA);
+    const first = await rebuildStaticFiles(root, undefined, { machineHome: false });
+    expect(first.aspectGraphStats?.baselinesRecorded).toEqual({ count: 2, aspects: ['~alpha', '~beta'] });
+    const db = await openAspectGraph(root);
+    db.run('UPDATE anchors SET content_hash = NULL, normalized_hash = NULL WHERE aspect_id = ?', ['~beta']);
+    closeAspectGraph(db, root);
+    const second = await rebuildStaticFiles(root, undefined, { machineHome: false });
+    expect(second.aspectGraphStats?.baselinesRecorded).toEqual({ count: 1, aspects: ['~beta'] });
   });
 });
 
@@ -399,5 +425,190 @@ describe('a check that cannot judge is an error, never a pass or a fail (B7, B8,
     write('src/a.ts', `new top\nnew second\n${ALPHA}`);
     const r = await runLoopBuiltin('paradigm.drift', root);
     expect(r.error).toMatch(/1 of 2/);
+  });
+});
+
+/** An aspect in a folder below the root whose anchor is written relative to that .purpose file (the writer's convention). */
+const NESTED = `name: nested
+aspects:
+  ~gamma:
+    description: gamma aspect
+    anchors:
+      - src/a.ts:1-2
+`;
+
+describe('paradigm.drift judges the project it runs in, not the place its data was built (N1)', () => {
+  const copies: string[] = [];
+  /** A copy of the project, with its aspect database, in a new folder. */
+  const copyOf = (): string => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'builtin-copy-'));
+    copies.push(dir);
+    fs.cpSync(root, dir, { recursive: true });
+    return dir;
+  };
+  afterEach(() => {
+    for (const c of copies.splice(0)) fs.rmSync(c, { recursive: true, force: true });
+  });
+
+  it('an edit in a copy of the project is modified, not judged against the original folder (N1)', async () => {
+    write('packages/x/.purpose', NESTED);
+    write('packages/x/src/a.ts', ALPHA);
+    await reindex();
+    await recordBaseline();
+    const copy = copyOf();
+    fs.writeFileSync(path.join(copy, 'packages/x/src/a.ts'), 'const alpha = 9;\nconst alphaTwo = 9;\nconst alphaThree = 3;\n');
+    const r = await runLoopBuiltin('paradigm.drift', copy);
+    expect(r).toMatchObject({ ok: false, failed: 1 });
+  });
+
+  it('an unedited copy still passes after the original folder is deleted (N1)', async () => {
+    write('packages/x/.purpose', NESTED);
+    write('packages/x/src/a.ts', ALPHA);
+    await reindex();
+    await recordBaseline();
+    const copy = copyOf();
+    fs.rmSync(root, { recursive: true, force: true });
+    const r = await runLoopBuiltin('paradigm.drift', copy);
+    expect(r).toMatchObject({ ok: true, passed: 1, failed: 0 });
+    expect(r.result).toMatchObject({ results: [expect.objectContaining({ status: 'clean' })] });
+  });
+
+  it('an edited copy is modified after the original folder is deleted, not missing (N1)', async () => {
+    write('packages/x/.purpose', NESTED);
+    write('packages/x/src/a.ts', ALPHA);
+    await reindex();
+    await recordBaseline();
+    const copy = copyOf();
+    fs.writeFileSync(path.join(copy, 'packages/x/src/a.ts'), 'const alpha = 9;\nconst alphaTwo = 9;\nconst alphaThree = 3;\n');
+    fs.rmSync(root, { recursive: true, force: true });
+    const r = await runLoopBuiltin('paradigm.drift', copy);
+    expect(r).toMatchObject({ ok: false, failed: 1 });
+    expect(r.result).toMatchObject({ results: [expect.objectContaining({ status: 'modified' })] });
+  });
+
+  it('a file behind a folder that may not be read is unverified, never missing or modified (N1)', async () => {
+    if (process.getuid?.() === 0) return; // root reads every folder, so there is nothing to refuse
+    write('packages/x/.purpose', NESTED);
+    write('packages/x/src/a.ts', ALPHA);
+    await reindex();
+    await recordBaseline();
+    const copy = copyOf();
+    const locked = path.join(copy, 'packages/x/src');
+    fs.chmodSync(locked, 0o000);
+    try {
+      const r = await runLoopBuiltin('paradigm.drift', copy);
+      expect(r.failed).toBe(0);
+      expect(r.error).toContain('could not be judged');
+    } finally {
+      fs.chmodSync(locked, 0o755);
+    }
+  });
+});
+
+describe('a drift check that cannot judge some anchors still names the ones it knows changed (I5)', () => {
+  it('an unverified anchor is reported beside a known modified one, so the change is not hidden (I5)', async () => {
+    write('.purpose', ASPECTS);
+    write('src/a.ts', ALPHA);
+    write('src/b.ts', BETA);
+    await reindex();
+    await recordBaseline();
+    write('src/a.ts', 'const alpha = 9;\nconst alphaTwo = 9;\nconst alphaThree = 3;\n');
+    const db = await openAspectGraph(root);
+    db.run("UPDATE anchors SET content_hash = NULL, normalized_hash = NULL WHERE file_path = 'src/b.ts'");
+    closeAspectGraph(db, root);
+    const r = await runLoopBuiltin('paradigm.drift', root);
+    expect(r.ok).toBe(false);
+    expect(r.error).toContain('could not be judged');
+    expect(r.error).toContain('known to have changed: ~alpha src/a.ts:1-2 (modified)');
+  });
+
+  it('symbols given as an empty list is named as such, not as data that is not built (I5)', async () => {
+    write('.purpose', ASPECTS);
+    write('src/a.ts', ALPHA);
+    write('src/b.ts', BETA);
+    await reindex();
+    await recordBaseline();
+    const r = await runLoopBuiltin('paradigm.drift', root, { symbols: [] });
+    expect(r).toMatchObject({ ok: false, passed: 0, failed: 0 });
+    expect(r.error).toContain('symbols is empty');
+    expect(r.error).not.toContain('not been built');
+  });
+});
+
+describe('a reindex while a .purpose file is broken keeps that file\'s baselines (N2)', () => {
+  it('break a .purpose, edit the anchored code, reindex, repair, reindex: drift still says modified (N2)', async () => {
+    write('.purpose', ASPECTS);
+    write('src/a.ts', ALPHA);
+    write('src/b.ts', BETA);
+    await rebuildStaticFiles(root, undefined, { machineHome: false });
+    write('.purpose', 'name: [unclosed\n');
+    write('src/a.ts', 'const alpha = 9;\nconst alphaTwo = 9;\nconst alphaThree = 3;\n');
+    await rebuildStaticFiles(root, undefined, { machineHome: false });
+    write('.purpose', ASPECTS);
+    await rebuildStaticFiles(root, undefined, { machineHome: false });
+    const r = await runLoopBuiltin('paradigm.drift', root);
+    expect(r).toMatchObject({ ok: false, failed: 1 });
+  });
+});
+
+describe('a flow check names every flow it did not judge, and every name it was given (N4)', () => {
+  it('a flows.yaml flow with a description and no steps is named, never a pass beside the judged flows (N4)', async () => {
+    write('.purpose', FLOW_A);
+    write('portal.yaml', PORTAL);
+    write('.paradigm/flows.yaml', 'flows:\n  $documented:\n    description: has no steps\n');
+    const r = await runLoopBuiltin('paradigm.flow-check', root);
+    expect(r.ok).toBe(false);
+    expect(r.error).toContain('$documented');
+  });
+
+  it('a flows.yaml flow with an empty steps list is named (N4)', async () => {
+    write('.purpose', FLOW_A);
+    write('portal.yaml', PORTAL);
+    write('.paradigm/flows.yaml', 'flows:\n  $empty:\n    description: no steps\n    steps: []\n');
+    const r = await runLoopBuiltin('paradigm.flow-check', root);
+    expect(r.ok).toBe(false);
+    expect(r.error).toContain('$empty');
+  });
+
+  it('a flows.yaml step with a gate symbol and no type is named, its gate is not silently unchecked (N4)', async () => {
+    write('.purpose', FLOW_A);
+    write('portal.yaml', PORTAL);
+    write('.paradigm/flows.yaml', 'flows:\n  $checkout:\n    description: c\n    steps:\n      - type: action\n        symbol: "@check"\n      - symbol: ^gone\n');
+    const r = await runLoopBuiltin('paradigm.flow-check', root);
+    expect(r.ok).toBe(false);
+    expect(r.error).toContain('$checkout');
+  });
+
+  it('a flowId that only the prototype has (constructor) is not a flow, never a pass (N4)', async () => {
+    write('.purpose', FLOW_A);
+    write('portal.yaml', PORTAL);
+    const r = await runLoopBuiltin('paradigm.flow-check', root, { flowId: 'constructor' });
+    expect(r.ok).toBe(false);
+    expect(r.error).toContain('constructor');
+  });
+
+  it('a flowId that is not a string is refused (N4)', async () => {
+    write('.purpose', FLOW_A);
+    write('portal.yaml', PORTAL);
+    const r = await runLoopBuiltin('paradigm.flow-check', root, { flowId: 3 });
+    expect(r.error).toBeDefined();
+  });
+
+  it('purpose-validate with no .purpose file exits 2 even when portal.yaml has a warning to report (N4)', async () => {
+    write('.paradigm/.keep', '');
+    write('portal.yaml', "version: '1.0'\ngates:\n  ^cart-valid:\n    description: the cart is valid\n");
+    const r = await runLoopBuiltin('paradigm.purpose-validate', root);
+    expect(r.error).toContain('no .purpose files');
+  });
+});
+
+describe('a .purpose flow step the flow index drops is named by the checker (N4)', () => {
+  it('a step that names a gate and has no action is named, not dropped while the other steps pass (N4)', async () => {
+    write('.purpose', 'name: a\ndescription: a\nflows:\n  checkout-flow:\n    description: f\n    steps:\n      - action: check\n        symbol: ^cart-valid\n      - symbol: ^gone\n');
+    write('portal.yaml', PORTAL);
+    const r = await runLoopBuiltin('paradigm.flow-check', root);
+    expect(r.ok).toBe(false);
+    expect(r.error).toContain('checkout-flow');
+    expect(r.error).toContain('^gone');
   });
 });
