@@ -11,9 +11,10 @@ export const sha256 = (buf) => createHash('sha256').update(buf).digest('hex');
 
 /**
  * Check a checker folder against its manifest: every listed file is present, a regular file (no link), of the listed
- * size and hash, and the folder holds nothing else. Returns {ok, problems}.
+ * size and hash, and the folder holds nothing else. A trial copy (manifest trial: true) is a problem unless the caller
+ * passes {trial: true}. Returns {ok, problems}.
  */
-export function verifyLoopChecks(dir) {
+export function verifyLoopChecks(dir, { trial = false } = {}) {
   const problems = [];
   let manifest;
   try {
@@ -22,6 +23,9 @@ export function verifyLoopChecks(dir) {
     return { ok: false, problems: [`manifest.json cannot be read: ${e.code ?? e.message}`] };
   }
   if (manifest.schema !== LOOP_CHECKS_SCHEMA) problems.push(`manifest schema is ${manifest.schema}, not ${LOOP_CHECKS_SCHEMA}`);
+  if (manifest.trial === true && !trial) {
+    problems.push('the manifest marks a trial copy (built from a checkout whose node_modules are links), not a release copy');
+  }
   const listed = new Set();
   for (const f of manifest.files ?? []) {
     listed.add(f.relativePath);

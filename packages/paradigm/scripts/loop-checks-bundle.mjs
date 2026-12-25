@@ -4,11 +4,14 @@
 //   sql-wasm.wasm            loaded by sql.js beside the script (__dirname), as in the MCP bundle
 //   THIRD_PARTY_NOTICES      the licence text of each inlined package
 //   manifest.json            {schema: 'paradigm-loop-checks:v1', version, entry, files: [{relativePath, sha256, size}],
-//                             packages: [{name, version, license}]}
+//                             packages: [{name, version, license, lockKey}], trial: true (a trial build only)}
 //
 // The same sources give the same bytes: esbuild is deterministic, the manifest carries no time, and files are sorted.
+// A release build reads only this checkout: a workspace package from its src folder, a third-party package and the wasm
+// from node_modules inside it. A trial build (--trial) may read outside (a checkout whose node_modules are links), and its
+// manifest says so with trial: true; the audit and verifyLoopChecks refuse that mark unless the caller asks for a trial copy.
 // Gnomon re-hashes the folder against manifest.json before it runs anything; verifyLoopChecks does the same check.
-import { createRequire } from 'node:module';
+import { createRequire, isBuiltin } from 'node:module';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -21,11 +24,14 @@ const WASM = 'sql-wasm.wasm';
 const NOTICES = 'THIRD_PARTY_NOTICES';
 
 const PKG = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const REPO = fs.realpathSync(path.resolve(PKG, '..', '..'));
 const ENTRY = path.join(PKG, 'src', 'loop-checks', 'main.ts');
 export const LOOP_CHECKS_OUT = path.join(PKG, 'dist', 'loop-checks');
 
 // ESM has no require/__filename/__dirname; the bundled sql.js locates its wasm by __dirname.
 const SHIM = [
+  // where a check reads or writes is steered by these: cleared before any module of the checker runs
+  "for (const __lcKey of ['HOME', 'XDG_STATE_HOME', 'PARADIGM_LEARNING_HOME', 'PARADIGM_IMPORT_EDGES_FILE']) delete process.env[__lcKey];",
   "import { createRequire as __lcCreateRequire } from 'node:module';",
   "import { fileURLToPath as __lcFileURLToPath } from 'node:url';",
   "import { dirname as __lcDirname } from 'node:path';",
@@ -42,6 +48,77 @@ const ZOD_V4_ROOT = {
     b.onResolve({ filter: /^zod\/v4$/ }, (args) => b.resolve('zod', { resolveDir: args.resolveDir, kind: args.kind, importer: args.importer }));
   },
 };
+
+/** Directories one level below `dir` (for the `*` of a workspace pattern). */
+function childDirs(dir) {
+  if (!fs.existsSync(dir)) return [];
+  return fs.readdirSync(dir, { withFileTypes: true }).filter((d) => d.isDirectory()).map((d) => path.join(dir, d.name));
+}
+
+/** The package directories of this checkout's workspaces (root package.json "workspaces"). */
+export function workspaceDirs(repo = REPO) {
+  const patterns = JSON.parse(fs.readFileSync(path.join(repo, 'package.json'), 'utf8')).workspaces ?? [];
+  const dirs = new Set();
+  for (const pattern of patterns) {
+    let bases = [repo];
+    for (const seg of pattern.split('/')) bases = seg === '*' ? bases.flatMap(childDirs) : bases.map((b) => path.join(b, seg));
+    for (const b of bases) if (fs.existsSync(path.join(b, 'package.json'))) dirs.add(b);
+  }
+  return [...dirs].sort();
+}
+
+/** Workspace package name -> its src/index.ts (bundled from there, never from its dist). */
+function workspaceSources(repo = REPO) {
+  const out = new Map();
+  for (const dir of workspaceDirs(repo)) {
+    const name = JSON.parse(fs.readFileSync(path.join(dir, 'package.json'), 'utf8')).name;
+    const entry = path.join(dir, 'src', 'index.ts');
+    if (name && fs.existsSync(entry)) out.set(name, entry);
+  }
+  return out;
+}
+
+/** The first problem with reading `realFile` (a resolved path), or null. Outside `repo` only a trial build may read. */
+export function realPathProblem(realFile, repo = REPO, { trial = false } = {}) {
+  const rel = path.relative(repo, realFile);
+  if (rel === '' || (!rel.startsWith('..') && !path.isAbsolute(rel))) return null;
+  return trial
+    ? null
+    : `${realFile} leaves the repository (${repo}): a release build reads only this checkout. A trial build (--trial) may, in a checkout whose node_modules are links`;
+}
+
+/** A workspace package is bundled from its src in this checkout, never from its dist or through node_modules. */
+function workspacePlugin(sources) {
+  return {
+    name: 'workspace-src',
+    setup(b) {
+      b.onResolve({ filter: /^@a-company\// }, (args) => (sources.has(args.path) ? { path: sources.get(args.path) } : undefined));
+    },
+  };
+}
+
+/**
+ * The aspect-suggest module is not part of the checker: the MCP tool that imports it is never served here. The import is
+ * a literal path that does not resolve, so esbuild would leave it to load from beside the bundle (outside the folder).
+ */
+const SUGGEST_STUB = {
+  name: 'aspect-suggest-stub',
+  setup(b) {
+    b.onResolve({ filter: /aspect-suggest\.js$/ }, () => ({ path: 'aspect-suggest', namespace: 'loop-checks-stub' }));
+    b.onLoad({ filter: /.*/, namespace: 'loop-checks-stub' }, () => ({
+      contents: "export function suggestAspects() { throw new Error('aspect suggestions are not part of the built-in checker'); }\n",
+      loader: 'js',
+    }));
+  },
+};
+
+/** What the bundle must not have: an esbuild warning, or an import that is not a Node built-in. */
+export function bundleOutputProblems({ warnings = [], externals = [] } = {}) {
+  const problems = [];
+  for (const w of warnings) problems.push(`esbuild warning: ${w.text}${w.location?.file ? ` (${w.location.file})` : ''}`);
+  for (const e of externals) if (!isBuiltin(e.path)) problems.push(`imports ${e.path}, which is not a Node built-in`);
+  return problems;
+}
 
 /** The nearest package.json with a name, walking up from a file. */
 function owningPackage(file) {
@@ -66,15 +143,17 @@ function licenseOf(pj) {
 }
 
 /**
- * The root package-lock.json key of an inlined package: `node_modules/<name>` (nested ones by their full path), or
- * `packages/<dir>` for a workspace package. Null when neither. The release audit checks the version at this key.
+ * The root package-lock.json key of an inlined package: its path inside this checkout (`node_modules/<name>`, nested by
+ * full path, or `packages/<dir>` for a workspace package). A trial build's package outside the checkout takes its place
+ * under the first node_modules of its real path. Null when neither.
  */
 function lockKeyOf(dir) {
-  const d = dir.split(path.sep).join('/');
-  const nm = d.indexOf('/node_modules/');
-  if (nm >= 0) return d.slice(nm + 1);
-  const ws = d.indexOf('/packages/');
-  return ws >= 0 ? d.slice(ws + 1) : null;
+  const real = fs.realpathSync(dir);
+  const rel = path.relative(REPO, real).split(path.sep).join('/');
+  if (!rel.startsWith('..') && !path.isAbsolute(rel)) return rel;
+  const posix = real.split(path.sep).join('/');
+  const nm = posix.indexOf('/node_modules/');
+  return nm >= 0 ? posix.slice(nm + 1) : null;
 }
 
 /** The licence file shipped with a package, if any (LICENSE, LICENCE, COPYING, NOTICE...). */
@@ -88,10 +167,12 @@ function licenseText(dir) {
 }
 
 /**
- * Build the checker into `outDir` (replaced). Returns the manifest. Nothing is written outside `outDir`, except that
- * esbuild writes no metafile and no sourcemap.
+ * Build the checker into `outDir` (replaced). Returns {manifest, inputs, externals, warnings}: the manifest, the files
+ * bundled (relative to the package), the imports the bundle keeps and esbuild's warnings. Nothing is written outside
+ * `outDir`. Throws when the build reads a file outside this checkout (unless trial), reads a workspace package's dist,
+ * or its output has a warning or an import that is not a Node built-in.
  */
-export async function buildLoopChecks({ outDir = LOOP_CHECKS_OUT } = {}) {
+export async function buildLoopChecksReport({ outDir = LOOP_CHECKS_OUT, trial = false } = {}) {
   const version = JSON.parse(fs.readFileSync(path.join(PKG, 'package.json'), 'utf8')).version;
   fs.rmSync(outDir, { recursive: true, force: true });
   fs.mkdirSync(outDir, { recursive: true });
@@ -112,23 +193,38 @@ export async function buildLoopChecks({ outDir = LOOP_CHECKS_OUT } = {}) {
     logLevel: 'silent',
     absWorkingDir: PKG,
     banner: { js: `#!/usr/bin/env node\n${SHIM}` },
-    plugins: [ZOD_V4_ROOT],
+    plugins: [ZOD_V4_ROOT, workspacePlugin(workspaceSources()), SUGGEST_STUB],
   });
+
+  // the wasm sql.js loads, from the copy the MCP bundle uses (the same installed package)
+  const req = createRequire(path.join(PKG, '..', 'paradigm-mcp', 'package.json'));
+  const wasmSrc = path.join(path.dirname(req.resolve('sql.js')), WASM);
+
+  // every file the build read, resolved: outside this checkout only a trial build may read; a workspace dist is never read
+  const inputs = Object.keys(result.metafile.inputs).filter((i) => !i.startsWith('<') && !/^[a-z-]+:/.test(i)).sort();
+  const reads = [...inputs.map((i) => path.resolve(PKG, i)), wasmSrc].filter((f) => fs.existsSync(f)).map((f) => fs.realpathSync(f));
+  const dists = workspaceDirs().map((d) => path.join(fs.realpathSync(d), 'dist') + path.sep);
+  const problems = [];
+  for (const real of reads) {
+    const p = realPathProblem(real, REPO, { trial });
+    if (p) problems.push(p);
+    if (dists.some((d) => real.startsWith(d))) problems.push(`${real} is a workspace package's dist: a workspace package is bundled from its src`);
+  }
+  const externals = Object.values(result.metafile.outputs).flatMap((o) => o.imports.map((i) => ({ path: i.path, kind: i.kind })));
+  problems.push(...bundleOutputProblems({ warnings: result.warnings, externals }));
+  if (problems.length) throw new Error(`build-loop-checks: ${problems.join('\n  ')}`);
 
   // the inlined packages: every input file's owning package (node_modules, workspace links and this package alike)
   const owners = new Map();
-  for (const input of Object.keys(result.metafile.inputs)) {
-    if (input.startsWith('<') || input.includes('node:')) continue;
-    const owner = owningPackage(path.resolve(PKG, input));
+  for (const real of reads.filter((f) => f !== fs.realpathSync(wasmSrc))) {
+    const owner = owningPackage(real);
     if (owner && !owners.has(owner.dir)) owners.set(owner.dir, owner);
   }
   const packages = [...owners.values()]
     .map((o) => ({ name: o.name, version: o.version, license: o.license, lockKey: lockKeyOf(o.dir), dir: o.dir }))
     .sort((a, b) => (a.name === b.name ? a.version.localeCompare(b.version) : a.name.localeCompare(b.name)));
 
-  // the wasm sql.js loads, from the copy the MCP bundle uses (the same installed package)
-  const req = createRequire(path.join(PKG, '..', 'paradigm-mcp', 'package.json'));
-  fs.copyFileSync(path.join(path.dirname(req.resolve('sql.js')), 'sql-wasm.wasm'), path.join(outDir, WASM));
+  fs.copyFileSync(wasmSrc, path.join(outDir, WASM));
 
   const sections = packages.map((p) => {
     const text = licenseText(p.dir);
@@ -157,7 +253,18 @@ export async function buildLoopChecks({ outDir = LOOP_CHECKS_OUT } = {}) {
     entry: LOOP_CHECKS_ENTRY,
     files,
     packages: packages.map(({ name, version: v, license, lockKey }) => ({ name, version: v, license, lockKey })),
+    ...(trial ? { trial: true } : {}),
   };
   fs.writeFileSync(path.join(outDir, LOOP_CHECKS_MANIFEST), `${JSON.stringify(manifest, null, 2)}\n`);
-  return manifest;
+  return {
+    manifest,
+    inputs: inputs.map((i) => i.split(path.sep).join('/')),
+    externals: externals.map((e) => ({ path: e.path, kind: e.kind })),
+    warnings: result.warnings,
+  };
+}
+
+/** The manifest of the checker built into `outDir` (see buildLoopChecksReport). */
+export async function buildLoopChecks(options = {}) {
+  return (await buildLoopChecksReport(options)).manifest;
 }

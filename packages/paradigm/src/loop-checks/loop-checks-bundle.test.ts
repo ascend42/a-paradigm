@@ -1,21 +1,48 @@
 // @covers #loop-checks-bundle:standalone
 /**
- * The Gnomon built-in checker (dist/loop-checks): the folder runs alone, with no node_modules above it and an empty
- * environment, and a changed file no longer matches its manifest.
+ * The Gnomon built-in checker (dist/loop-checks). It is built into a temp folder (never over the shipped one), the
+ * folder runs alone with no node_modules above it and an empty environment, and a crash or an unhandled rejection exits
+ * 2 with the reason. The build is deterministic, reads only this checkout (a trial build may read the linked node_modules)
+ * and fails on any esbuild warning or any import that is not a Node built-in. A changed file no longer matches its manifest.
  */
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
+import { createHash } from 'crypto';
+import { isBuiltin } from 'module';
+import { pathToFileURL } from 'url';
 import { spawnSync } from 'child_process';
-import { buildLoopChecks, verifyLoopChecks, LOOP_CHECKS_OUT, LOOP_CHECKS_SCHEMA } from '../../scripts/loop-checks-bundle.mjs';
+import {
+  buildLoopChecks,
+  buildLoopChecksReport,
+  verifyLoopChecks,
+  realPathProblem,
+  bundleOutputProblems,
+  LOOP_CHECKS_SCHEMA,
+} from '../../scripts/loop-checks-bundle.mjs';
 
+const PKG = path.resolve(__dirname, '..', '..');
+const REPO = path.resolve(PKG, '..', '..');
 const dirs: string[] = [];
 const tmp = (prefix: string): string => {
   const d = fs.mkdtempSync(path.join(os.tmpdir(), prefix));
   dirs.push(d);
   return d;
 };
+const sha = (file: string): string => createHash('sha256').update(fs.readFileSync(file)).digest('hex');
+
+/** The trial build every test copies from: this worktree links its node_modules, so only a trial build may read them. */
+let BUILT: string;
+
+beforeAll(async () => {
+  BUILT = tmp('loop-checks-built-');
+  await buildLoopChecks({ outDir: BUILT, trial: true });
+}, 300_000);
+
+afterAll(() => {
+  for (const d of dirs) fs.rmSync(d, { recursive: true, force: true });
+});
 
 /** A small project the built-ins can read: one aspect with an anchor, one flow, a portal and a config. */
 function fixtureProject(): string {
@@ -24,7 +51,7 @@ function fixtureProject(): string {
   fs.mkdirSync(path.join(root, 'src'));
   fs.writeFileSync(path.join(root, '.paradigm', 'config.yaml'), "version: '1.0'\nproject: fixture\n");
   fs.writeFileSync(path.join(root, 'src', 'a.ts'), 'const a = 1;\nconst b = 2;\n');
-  fs.writeFileSync(path.join(root, 'portal.yaml'), 'gates:\n  ^cart-valid:\n    description: the cart is valid\n');
+  fs.writeFileSync(path.join(root, 'portal.yaml'), "version: '1.0'\ngates:\n  ^cart-valid:\n    description: the cart is valid\n");
   fs.writeFileSync(path.join(root, '.purpose'), [
     'name: fixture',
     'description: checker fixture',
@@ -45,10 +72,10 @@ function fixtureProject(): string {
 }
 
 /** Copy the built folder and nothing else. */
-function copyDistAlone(): string {
+function copyDistAlone(from: string = BUILT): string {
   const dest = tmp('loop-checks-alone-');
-  for (const n of fs.readdirSync(LOOP_CHECKS_OUT)) {
-    fs.copyFileSync(path.join(LOOP_CHECKS_OUT, n), path.join(dest, n));
+  for (const n of fs.readdirSync(from)) {
+    fs.copyFileSync(path.join(from, n), path.join(dest, n));
   }
   return dest;
 }
@@ -62,19 +89,20 @@ function runBuiltin(copy: string, cwd: string, name: string, args?: object) {
   try {
     json = JSON.parse(r.stdout) as Record<string, unknown>;
   } catch { /* checked below */ }
-  return { status: r.status, json, stderr: r.stderr };
+  return { status: r.status, json, stderr: r.stderr, stdout: r.stdout };
 }
 
-beforeAll(async () => {
-  await buildLoopChecks();
-}, 300_000);
-
-afterAll(() => {
-  for (const d of dirs) fs.rmSync(d, { recursive: true, force: true });
-});
+/** The same run with a script loaded first (--import), to make the checker crash or start a program on purpose. */
+function runWithPreload(copy: string, cwd: string, name: string, preload: string) {
+  const pre = path.join(tmp('loop-checks-preload-'), 'preload.mjs');
+  fs.writeFileSync(pre, preload);
+  const argv = ['--import', pathToFileURL(pre).href, path.join(copy, 'loop-checks.mjs'), 'loop', 'builtin', name, '--json'];
+  const r = spawnSync(process.execPath, argv, { cwd, env: {}, encoding: 'utf8', timeout: 120_000 });
+  return { status: r.status, stdout: r.stdout, stderr: r.stderr };
+}
 
 describe('dist/loop-checks runs alone', () => {
-  it('runs every built-in in an empty folder against a fixture, with an empty environment, and gives each a real verdict', () => {
+  it('runs every built-in in an empty folder against a fixture and gives each its verdict', () => {
     const copy = copyDistAlone();
     // no node_modules anywhere above the copy
     for (let d = copy; ; d = path.dirname(d)) {
@@ -84,34 +112,38 @@ describe('dist/loop-checks runs alone', () => {
     const project = fixtureProject();
 
     const reindex = runBuiltin(copy, project, 'paradigm.reindex');
-    expect(reindex.status).not.toBe(2);
-    expect(reindex.json).toMatchObject({ builtin: 'paradigm.reindex', result: { success: true } });
+    expect(reindex).toMatchObject({ status: 0, json: { builtin: 'paradigm.reindex', ok: true, failed: 0 } });
     expect(fs.existsSync(path.join(project, '.paradigm', 'aspect-graph.db'))).toBe(true);
 
     const purpose = runBuiltin(copy, project, 'paradigm.purpose-validate');
     expect(purpose).toMatchObject({ status: 0, json: { builtin: 'paradigm.purpose-validate', ok: true } });
 
     const flows = runBuiltin(copy, project, 'paradigm.flow-check');
-    expect(JSON.stringify(flows.json)).toContain('$checkout-flow');
-    expect([0, 1]).toContain(flows.status);
+    expect(flows).toMatchObject({ status: 0, json: { builtin: 'paradigm.flow-check', ok: true, passed: 1, failed: 0 } });
 
     const affected = runBuiltin(copy, project, 'paradigm.flow-affected', { symbol: '^cart-valid' });
     expect(affected).toMatchObject({ status: 0, json: { builtin: 'paradigm.flow-affected', ok: true } });
 
     const ripple = runBuiltin(copy, project, 'paradigm.ripple', { symbol: '~alpha' });
-    expect([0, 1, 2]).toContain(ripple.status);
-    expect(ripple.json).toMatchObject({ builtin: 'paradigm.ripple' });
+    expect(ripple).toMatchObject({ status: 0, json: { builtin: 'paradigm.ripple', ok: true } });
 
-    // no drift baseline has been recorded in this folder, so the checker says so: exit 2, never a pass
+    // the reindex recorded the baseline of the anchor (it was new), so the drift check judges it and passes
     const drift = runBuiltin(copy, project, 'paradigm.drift');
-    expect(drift).toMatchObject({ status: 2, json: { builtin: 'paradigm.drift', ok: false, passed: 0, failed: 0 } });
-    expect(String(drift.json?.error)).toContain('baseline');
+    expect(drift).toMatchObject({ status: 0, json: { builtin: 'paradigm.drift', ok: true, passed: 1, failed: 0 } });
 
     // git.clean is not part of the checker
     const git = runBuiltin(copy, project, 'git.clean');
     expect(git).toMatchObject({ status: 2, json: { builtin: 'git.clean', ok: false } });
     expect(String(git.json?.error)).toContain('Gnomon runs git itself');
   }, 300_000);
+
+  it('a drift check before any reindex exits 2 (no data), never a pass', () => {
+    const copy = copyDistAlone();
+    const project = fixtureProject();
+    const drift = runBuiltin(copy, project, 'paradigm.drift');
+    expect(drift).toMatchObject({ status: 2, json: { builtin: 'paradigm.drift', ok: false, passed: 0, failed: 0 } });
+    expect(String(drift.json?.error)).toContain('has not been built');
+  }, 120_000);
 
   it('a project with no Paradigm files gets the plain reason, exit 2', () => {
     const copy = copyDistAlone();
@@ -120,25 +152,95 @@ describe('dist/loop-checks runs alone', () => {
     expect(r).toMatchObject({ status: 2, json: { ok: false, error: 'This project has no Paradigm files, so this check has nothing to look at.' } });
   }, 120_000);
 
-  it('the manifest is the one the checker is built with: schema, version, every file hashed, nothing unlisted', () => {
-    const verdict = verifyLoopChecks(LOOP_CHECKS_OUT);
-    expect(verdict).toEqual({ ok: true, problems: [] });
-    const manifest = JSON.parse(fs.readFileSync(path.join(LOOP_CHECKS_OUT, 'manifest.json'), 'utf8'));
+  it('an uncaught exception after the checker starts exits 2 with the reason, not 1', () => {
+    const copy = copyDistAlone();
+    const r = runWithPreload(copy, fixtureProject(), 'paradigm.purpose-validate', "setTimeout(() => { throw new Error('boom from the test'); }, 0);\n");
+    expect(r.status).toBe(2);
+    expect(r.stdout).toContain('boom from the test');
+  }, 120_000);
+
+  it('an unhandled rejection after the checker starts exits 2 with the reason', () => {
+    const copy = copyDistAlone();
+    const r = runWithPreload(copy, fixtureProject(), 'paradigm.purpose-validate', "setTimeout(() => { Promise.reject(new Error('rejected from the test')); }, 0);\n");
+    expect(r.status).toBe(2);
+    expect(r.stdout).toContain('rejected from the test');
+  }, 120_000);
+
+  it('a program started with a callback gets "not found" in the callback and does not crash the checker', () => {
+    const copy = copyDistAlone();
+    const preload = [
+      "import { createRequire } from 'module';",
+      "setTimeout(() => { createRequire(import.meta.url)('node:child_process').exec('echo hi', () => {}); }, 200);",
+      '',
+    ].join('\n');
+    const r = runWithPreload(copy, fixtureProject(), 'paradigm.purpose-validate', preload);
+    expect(r.status).toBe(0);
+    expect(r.stdout + r.stderr).not.toContain('ENOENT');
+  }, 120_000);
+});
+
+describe('the build', () => {
+  it('the manifest is the one the checker is built with: schema, version, every file hashed, the trial mark', () => {
+    expect(verifyLoopChecks(BUILT, { trial: true })).toEqual({ ok: true, problems: [] });
+    const manifest = JSON.parse(fs.readFileSync(path.join(BUILT, 'manifest.json'), 'utf8'));
     expect(manifest.schema).toBe(LOOP_CHECKS_SCHEMA);
-    expect(manifest.version).toBe(JSON.parse(fs.readFileSync(path.resolve(__dirname, '..', '..', 'package.json'), 'utf8')).version);
+    expect(manifest.trial).toBe(true);
+    expect(manifest.version).toBe(JSON.parse(fs.readFileSync(path.join(PKG, 'package.json'), 'utf8')).version);
     expect(manifest.files.map((f: { relativePath: string }) => f.relativePath)).toEqual(['THIRD_PARTY_NOTICES', 'loop-checks.mjs', 'sql-wasm.wasm']);
     expect(manifest.packages.length).toBeGreaterThan(0);
     for (const p of manifest.packages) expect(p.license).toBeTruthy();
   });
+
+  it('a trial copy is refused unless the caller asks for one', () => {
+    const verdict = verifyLoopChecks(BUILT);
+    expect(verdict.ok).toBe(false);
+    expect(verdict.problems.join('\n')).toContain('trial copy');
+  });
+
+  it('the same sources give the same bytes', async () => {
+    const a = tmp('loop-checks-det-a-');
+    const b = tmp('loop-checks-det-b-');
+    await buildLoopChecks({ outDir: a, trial: true });
+    await buildLoopChecks({ outDir: b, trial: true });
+    expect(sha(path.join(a, 'loop-checks.mjs'))).toBe(sha(path.join(b, 'loop-checks.mjs')));
+    expect(sha(path.join(a, 'manifest.json'))).toBe(sha(path.join(b, 'manifest.json')));
+    expect(sha(path.join(a, 'THIRD_PARTY_NOTICES'))).toBe(sha(path.join(b, 'THIRD_PARTY_NOTICES')));
+  }, 300_000);
+
+  it('bundles the workspace packages from their src, never from a dist (B2)', async () => {
+    const report = await buildLoopChecksReport({ outDir: tmp('loop-checks-src-'), trial: true });
+    expect(report.inputs.some((i) => /premise\/core\/src\//.test(i))).toBe(true);
+    expect(report.inputs.filter((i) => /\/dist\//.test(i) && /(premise|purpose|portal)\//.test(i))).toEqual([]);
+    const premise = report.manifest.packages.find((p: { name: string }) => p.name === '@a-company/premise-core');
+    expect(premise?.lockKey).toBe('packages/premise/core');
+  }, 300_000);
+
+  it('names a file that the build would read from outside this checkout, unless it is a trial build (B2)', () => {
+    expect(realPathProblem('/somewhere/else/x.js', REPO, { trial: false })).toMatch(/leaves the repository/);
+    expect(realPathProblem('/somewhere/else/x.js', REPO, { trial: true })).toBeNull();
+    expect(realPathProblem(path.join(REPO, 'node_modules', 'zod', 'index.js'), REPO, { trial: false })).toBeNull();
+  });
+
+  it('fails on an esbuild warning or on an import that is not a Node built-in (I6)', () => {
+    expect(bundleOutputProblems({ warnings: [{ text: 'Could not resolve "x"' }], externals: [] })).toEqual([expect.stringContaining('Could not resolve')]);
+    expect(bundleOutputProblems({ warnings: [], externals: [{ path: 'fs' }, { path: 'node:path' }] })).toEqual([]);
+    expect(bundleOutputProblems({ warnings: [], externals: [{ path: '../utils/aspect-suggest.js' }] })).toEqual([expect.stringContaining('aspect-suggest')]);
+  });
+
+  it('the real build has no import but Node built-ins, so the aspect-suggest module is stubbed (I6)', async () => {
+    const report = await buildLoopChecksReport({ outDir: tmp('loop-checks-ext-'), trial: true });
+    expect(report.externals.filter((e: { path: string }) => !isBuiltin(e.path))).toEqual([]);
+    expect(report.externals.map((e: { path: string }) => e.path)).not.toContain('../utils/aspect-suggest.js');
+  }, 300_000);
 });
 
 describe('a changed file no longer matches the manifest', () => {
   it('one changed byte in the checker is named, and the folder fails verification', () => {
     const copy = copyDistAlone();
-    expect(verifyLoopChecks(copy).ok).toBe(true);
+    expect(verifyLoopChecks(copy, { trial: true }).ok).toBe(true);
     const target = path.join(copy, 'loop-checks.mjs');
     fs.appendFileSync(target, '\n');
-    const verdict = verifyLoopChecks(copy);
+    const verdict = verifyLoopChecks(copy, { trial: true });
     expect(verdict.ok).toBe(false);
     expect(verdict.problems.join('\n')).toContain('loop-checks.mjs does not match');
   });
@@ -146,7 +248,7 @@ describe('a changed file no longer matches the manifest', () => {
   it('a file added to the folder is not in the manifest and fails verification', () => {
     const copy = copyDistAlone();
     fs.writeFileSync(path.join(copy, 'extra.mjs'), 'export {};\n');
-    const verdict = verifyLoopChecks(copy);
+    const verdict = verifyLoopChecks(copy, { trial: true });
     expect(verdict.ok).toBe(false);
     expect(verdict.problems.join('\n')).toContain('extra.mjs is not in the manifest');
   });

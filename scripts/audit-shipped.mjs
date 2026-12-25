@@ -299,6 +299,7 @@ export function distProblems(root = REPO) {
     if (!existsSync(file)) problems.push(`${VENDORED_BUNDLE_PACKAGES}: missing (rebuild with build:mcp-bundle)`);
     else problems.push(...vendoredBundleProblems(JSON.parse(readFileSync(file, 'utf8')), JSON.parse(readFileSync(path.join(root, 'package-lock.json'), 'utf8'))));
   }
+  problems.push(...checkerPresenceProblems(root));
   if (existsSync(path.join(root, VENDORED_CHECKER_DIR))) {
     const dir = path.join(root, VENDORED_CHECKER_DIR);
     problems.push(...verifyLoopChecks(dir).problems.map((p) => `${VENDORED_CHECKER_DIR}: ${p}`));
@@ -350,9 +351,18 @@ export function installedDistProblems(app) {
   for (const name of readdirSync(scope)) {
     const dist = path.join(scope, name, 'dist');
     if (!existsSync(dist)) continue;
-    for (const f of walk(dist, new Set([path.join(dist, 'mcp-bundle')]))) problems.push(...fileProblems(`installed ${path.relative(app, f)}`, readFileSync(f, 'utf8')));
+    // the built-in checker is inlined by design: it is judged by its own manifest, below, not by the signatures
+    const checker = path.join(dist, 'loop-checks');
+    for (const f of walk(dist, new Set([path.join(dist, 'mcp-bundle'), checker]))) problems.push(...fileProblems(`installed ${path.relative(app, f)}`, readFileSync(f, 'utf8')));
+    if (existsSync(checker)) problems.push(...verifyLoopChecks(checker).problems.map((p) => `installed ${path.relative(app, checker)}: ${p}`));
   }
   return problems;
+}
+
+/** A paradigm that is built (packages/paradigm/dist exists) must carry its built-in checker folder (#loop-checks-bundle). */
+export function checkerPresenceProblems(root = REPO) {
+  if (!existsSync(path.join(root, 'packages', 'paradigm', 'dist'))) return [];
+  return existsSync(path.join(root, VENDORED_CHECKER_DIR)) ? [] : [`${VENDORED_CHECKER_DIR}: missing (rebuild with build:loop-checks)`];
 }
 
 /** (b) */

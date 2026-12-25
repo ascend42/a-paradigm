@@ -4,7 +4,8 @@
  * loopBuiltinCommand the `paradigm loop builtin` CLI command runs, so there is one implementation.
  *
  * The checker starts no other program: child_process answers every attempt as "not found" before any check runs, and
- * git.clean is refused here (Gnomon runs git itself).
+ * git.clean is refused here (Gnomon runs git itself). The environment variables that steer where a check reads or writes
+ * are cleared before this module loads (the bundle banner, scripts/loop-checks-bundle.mjs). A crash exits 2 (crashed).
  */
 import { EventEmitter } from 'node:events';
 import type { ChildProcess } from 'node:child_process';
@@ -21,10 +22,11 @@ function refuseChildProcesses(): void {
   const cp = createRequire(import.meta.url)('node:child_process') as Record<string, unknown>;
   const notFound = (call: string): NodeJS.ErrnoException =>
     Object.assign(new Error(`spawn ${call} ENOENT`), { code: 'ENOENT', errno: -2, syscall: `spawn ${call}` });
-  const inert = (err: NodeJS.ErrnoException): ChildProcess => {
+  // emit: an error event goes to a listener the caller attached; a caller that gave a callback gets the error there, not as an event
+  const inert = (err: NodeJS.ErrnoException, emit = true): ChildProcess => {
     const child = new EventEmitter() as ChildProcess;
     Object.assign(child, { pid: undefined, stdin: null, stdout: null, stderr: null, kill: () => false });
-    process.nextTick(() => child.emit('error', err));
+    if (emit) process.nextTick(() => child.emit('error', err));
     return child;
   };
   cp.spawn = (cmd: string) => inert(notFound(`spawn ${cmd}`));
@@ -39,12 +41,30 @@ function refuseChildProcesses(): void {
   const asyncRun = (call: string) => (...args: unknown[]) => {
     const cb = args.find((a) => typeof a === 'function') as ((e: unknown, o: string, s: string) => void) | undefined;
     const err = notFound(call);
-    if (cb) process.nextTick(cb, err, '', '');
+    if (cb) {
+      process.nextTick(cb, err, '', '');
+      return inert(err, false);
+    }
     return inert(err);
   };
   cp.exec = asyncRun('exec');
   cp.execFile = asyncRun('execFile');
   syncBuiltinESMExports();
+}
+
+/**
+ * A crash after the checker starts (an uncaught exception or an unhandled rejection) is a check that could not judge:
+ * one JSON object (with --json) or a plain line, then exit 2. Never exit 1, which reads as a failed check.
+ */
+let crashing = false;
+function crashed(err: unknown): void {
+  if (crashing) return;
+  crashing = true;
+  const message = err instanceof Error ? err.message : String(err);
+  const json = process.argv.includes('--json');
+  const builtin = process.argv[4] ?? null;
+  const text = json ? `${JSON.stringify({ builtin, ok: false, passed: 0, failed: 0, error: message }, null, 2)}\n` : `${message}\n`;
+  (json ? process.stdout : process.stderr).write(text, () => process.exit(2));
 }
 
 const NO_GIT = 'git.clean is not part of the built-in checker: Gnomon runs git itself';
@@ -82,4 +102,6 @@ async function main(argv: readonly string[]): Promise<void> {
 }
 
 refuseChildProcesses();
+process.on('uncaughtException', crashed);
+process.on('unhandledRejection', crashed);
 await main(process.argv.slice(2));
