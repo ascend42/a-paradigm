@@ -127,9 +127,10 @@ describe('dist/loop-checks runs alone', () => {
     const ripple = runBuiltin(copy, project, 'paradigm.ripple', { symbol: '~alpha' });
     expect(ripple).toMatchObject({ status: 0, json: { builtin: 'paradigm.ripple', ok: true } });
 
-    // the reindex recorded the baseline of the anchor (it was new), so the drift check judges it and passes
+    // the checker's reindex records no baseline (an edit nobody accepted is never one): drift cannot judge the anchor yet, so exit 2
     const drift = runBuiltin(copy, project, 'paradigm.drift');
-    expect(drift).toMatchObject({ status: 0, json: { builtin: 'paradigm.drift', ok: true, passed: 1, failed: 0 } });
+    expect(drift).toMatchObject({ status: 2, json: { builtin: 'paradigm.drift', ok: false, passed: 0, failed: 0 } });
+    expect(String(drift.json?.error)).toContain('no recorded baseline');
 
     // git.clean is not part of the checker
     const git = runBuiltin(copy, project, 'git.clean');
@@ -251,5 +252,25 @@ describe('a changed file no longer matches the manifest', () => {
     const verdict = verifyLoopChecks(copy, { trial: true });
     expect(verdict.ok).toBe(false);
     expect(verdict.problems.join('\n')).toContain('extra.mjs is not in the manifest');
+  });
+});
+
+describe('the environment variables that steer where a check reads or writes are cleared before it loads', () => {
+  it('a reindex whose environment points the import scan outside the project writes it inside the project', () => {
+    const copy = copyDistAlone();
+    const project = fixtureProject();
+    const outside = path.join(tmp('loop-checks-steer-'), 'steered-import-edges.json');
+    const argv = [path.join(copy, 'loop-checks.mjs'), 'loop', 'builtin', 'paradigm.reindex', '--json'];
+    const r = spawnSync(process.execPath, argv, { cwd: project, env: { PARADIGM_IMPORT_EDGES_FILE: outside }, encoding: 'utf8', timeout: 120_000 });
+    expect(r.status).toBe(0);
+    expect(fs.existsSync(outside)).toBe(false);
+    expect(fs.existsSync(path.join(project, '.paradigm', 'import-edges.json'))).toBe(true);
+  });
+
+  it('the built checker names every variable it clears in the first line of its script', () => {
+    const head = fs.readFileSync(path.join(BUILT, 'loop-checks.mjs'), 'utf8').split('\n').slice(0, 3).join('\n');
+    for (const key of ['HOME', 'XDG_STATE_HOME', 'PARADIGM_LEARNING_HOME', 'PARADIGM_IMPORT_EDGES_FILE']) {
+      expect(head).toContain(`'${key}'`);
+    }
   });
 });
