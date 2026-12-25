@@ -207,7 +207,7 @@ const num = (v: unknown): number => (typeof v === 'number' && Number.isFinite(v)
 export const CHECKER_FORMAT = '1.0';
 
 /** A check that finds no aspect data is an error (exit 2), never a pass. */
-export const DRIFT_NOT_BUILT = "this project's aspect data has not been built";
+export const DRIFT_NOT_BUILT = "this project's aspect data has not been built; run paradigm reindex in the project";
 export const NO_PARADIGM_FILES = 'This project has no Paradigm files, so this check has nothing to look at.';
 export const NO_PURPOSE_FILES = 'This project has no .purpose files to validate.';
 export const ASPECT_DATA_STALE = "this project's aspect data is out of date: the .purpose files changed after the last reindex; run paradigm reindex";
@@ -423,7 +423,7 @@ function unverifiedReason(r: { path: string; startLine: number; endLine: number;
     case 'no-purpose-file':
       return `${where} is defined in no .purpose file of this project, so its drift cannot be judged here`;
     default:
-      return `${where} has no recorded baseline, so its drift cannot be judged here; run paradigm reindex in the project to record it`;
+      return `${where} has no recorded baseline, so its drift cannot be judged. Run paradigm reindex in a terminal: it records the text as it is now, so review the code first. A loop's own reindex does not record one.`;
   }
 }
 

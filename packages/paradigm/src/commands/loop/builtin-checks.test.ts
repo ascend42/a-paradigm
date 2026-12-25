@@ -14,7 +14,7 @@ import { openAspectGraph, closeAspectGraph, checkDrift } from '../../../../parad
 import { loopTemplate, LOOP_TEMPLATE_NAMES, type LoopTemplateName } from '../../../../paradigm-mcp/src/utils/loop-templates.js';
 import * as yaml from 'js-yaml';
 
-const NO_DATA = "this project's aspect data has not been built";
+const NO_DATA = "this project's aspect data has not been built; run paradigm reindex in the project";
 const NO_FILES = 'This project has no Paradigm files, so this check has nothing to look at.';
 
 let root: string;
@@ -103,6 +103,27 @@ describe('a check writes only inside the project it reads', () => {
       }
       fs.rmSync(home, { recursive: true, force: true });
     }
+  });
+});
+
+describe('the not-built and no-baseline reasons say what a person does next (Q3)', () => {
+  it('a project with no aspect database says to run paradigm reindex in the project', async () => {
+    write('.purpose', ASPECTS);
+    write('src/a.ts', ALPHA);
+    write('src/b.ts', BETA);
+    const r = await runLoopBuiltin('paradigm.drift', root);
+    expect(r.error).toBe("this project's aspect data has not been built; run paradigm reindex in the project");
+  });
+
+  it('an anchor with no baseline says to review the code, then run paradigm reindex in a terminal', async () => {
+    write('.purpose', ASPECTS);
+    write('src/a.ts', ALPHA);
+    write('src/b.ts', BETA);
+    await reindex();
+    const r = await runLoopBuiltin('paradigm.drift', root);
+    expect(r.error).toContain(
+      'src/a.ts:1-2 has no recorded baseline, so its drift cannot be judged. Run paradigm reindex in a terminal: it records the text as it is now, so review the code first. A loop\'s own reindex does not record one.',
+    );
   });
 });
 
