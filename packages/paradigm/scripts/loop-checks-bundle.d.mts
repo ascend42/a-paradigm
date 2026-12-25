@@ -36,3 +36,5 @@ export function verifyLoopChecks(dir: string, options?: { trial?: boolean }): { 
 export function realPathProblem(realFile: string, repo?: string, options?: { trial?: boolean }): string | null;
 export function bundleOutputProblems(output: { warnings?: Array<{ text: string }>; externals?: Array<{ path: string }> }): string[];
 export function workspaceDirs(repo?: string): string[];
+/** The imports the written file holds, read from the file (a path held in a variable is literal there once minified). */
+export function writtenImports(file: string): Promise<Array<{ path: string; kind: string }>>;
