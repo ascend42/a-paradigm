@@ -6,7 +6,9 @@
  * Writing or validating a file never makes a loop run: Gnomon runs a loop only after a human trusts its exact
  * content hash (`gnomon loop trust`, LP2).
  */
+import * as fs from 'fs';
 import * as path from 'path';
+import * as yaml from 'js-yaml';
 import { gitSpawnRead } from '../../../../paradigm-mcp/src/utils/safe-git.js';
 import { out, success, warn, error, dim, header, kv, json } from '../../utils/cli-output.js';
 import {
@@ -28,6 +30,9 @@ import {
   TemplateParamError,
 } from '../../../../paradigm-mcp/src/utils/loop-templates.js';
 import { log as libraryLog } from '../../../../paradigm-mcp/src/utils/mcp-logger.js';
+import { buildFlowIndex } from '../../../../paradigm-mcp/src/utils/flow-index-build.js';
+import { MIGRATE_STATE_MAX } from '../../../../paradigm-mcp/src/utils/migrate-state.js';
+import type { DriftResult } from '../../../../paradigm-mcp/src/types/aspect-graph.js';
 
 export interface LoopCliOptions {
   json?: boolean;
@@ -197,6 +202,140 @@ export interface LoopBuiltinResult {
 
 const num = (v: unknown): number => (typeof v === 'number' && Number.isFinite(v) ? v : 0);
 
+/** The project file format this checker reads: `version` in .paradigm/migrate.yaml. */
+export const CHECKER_FORMAT = '1.0';
+
+/** A check that finds no aspect data is an error (exit 2), never a pass. */
+export const DRIFT_NOT_BUILT = "this project's aspect data has not been built";
+export const NO_PARADIGM_FILES = 'This project has no Paradigm files, so this check has nothing to look at.';
+
+/** `version` from .paradigm/migrate.yaml (the record of the project's file format), or null. */
+function projectFormat(root: string): string | null {
+  const file = path.join(root, '.paradigm', 'migrate.yaml');
+  try {
+    if (!fs.existsSync(file) || fs.statSync(file).size > MIGRATE_STATE_MAX) return null;
+    const data = yaml.load(fs.readFileSync(file, 'utf8')) as { version?: unknown } | null;
+    return data && data.version !== undefined && data.version !== null ? String(data.version) : null;
+  } catch {
+    return null;
+  }
+}
+
+/** True when format `v` (major.minor) is newer than `known`. An unparseable version is not called newer. */
+function formatIsNewer(v: string, known: string): boolean {
+  const parse = (s: string): [number, number] | null => {
+    const m = /^(\d+)(?:\.(\d+))?/.exec(s);
+    return m ? [Number(m[1]), Number(m[2] ?? 0)] : null;
+  };
+  const a = parse(v);
+  const b = parse(known);
+  if (!a || !b) return false;
+  return a[0] > b[0] || (a[0] === b[0] && a[1] > b[1]);
+}
+
+/** Why this checker cannot read the project's Paradigm files, or null when it can. */
+function unreadableProjectReason(root: string, purposeFiles: readonly string[]): string | null {
+  if (!fs.existsSync(path.join(root, '.paradigm')) && !fs.existsSync(path.join(root, 'portal.yaml')) && purposeFiles.length === 0) {
+    return NO_PARADIGM_FILES;
+  }
+  const format = projectFormat(root);
+  if (format !== null && formatIsNewer(format, CHECKER_FORMAT)) {
+    return `this project's Paradigm files are format ${format}, newer than this checker reads (format ${CHECKER_FORMAT}); update Paradigm`;
+  }
+  return null;
+}
+
+/** The aspect ids a drift check is scoped to (`aspectId` and/or `symbols` in --args), or undefined for all. */
+function driftScope(args: Record<string, unknown>): { ids?: string[]; error?: string } {
+  const ids: string[] = [];
+  if (args.aspectId !== undefined) {
+    if (typeof args.aspectId !== 'string') return { error: '--args aspectId must be a symbol id' };
+    ids.push(args.aspectId);
+  }
+  if (args.symbols !== undefined) {
+    if (!Array.isArray(args.symbols) || !args.symbols.every((s) => typeof s === 'string')) {
+      return { error: '--args symbols must be a list of symbol ids' };
+    }
+    ids.push(...(args.symbols as string[]));
+  }
+  if (args.aspectId === undefined && args.symbols === undefined) return {};
+  // aspect ids are stored with one leading '~'
+  return { ids: ids.map((s) => (s.startsWith('~') ? s : `~${s}`)) };
+}
+
+/** Why an anchor the offline drift check left unverified cannot be judged. */
+function unverifiedReason(r: { path: string; startLine: number; endLine: number; unverified?: string }): string {
+  const where = `${r.path}:${r.startLine}-${r.endLine}`;
+  return r.unverified === 'needs-git'
+    ? `${where} may have moved; only git can place it, and this check does not run git`
+    : `${where} has no recorded baseline, so its drift cannot be judged here; run the aspect drift check in the project once to record it`;
+}
+
+/**
+ * paradigm.drift: the code anchors checked against their recorded hashes, read-only. Git is never run and nothing is
+ * saved. Data that is missing, empty or only judged by git is an error (exit 2), never a pass.
+ */
+async function driftBuiltin(root: string, args: Record<string, unknown>): Promise<LoopBuiltinResult> {
+  const name = 'paradigm.drift';
+  const fail = (error: string): LoopBuiltinResult => ({ builtin: name, ok: false, passed: 0, failed: 0, error });
+  const scope = driftScope(args);
+  if (scope.error) return fail(scope.error);
+  if (!fs.existsSync(path.join(root, '.paradigm', 'aspect-graph.db'))) return fail(DRIFT_NOT_BUILT);
+
+  const { openAspectGraph, closeAspectGraph, checkDrift } = await import('../../../../paradigm-mcp/src/utils/aspect-graph.js');
+  const { readDriftThresholds } = await import('../../../../paradigm-mcp/src/tools/aspect-graph.js');
+  let db: Awaited<ReturnType<typeof openAspectGraph>>;
+  try {
+    db = await openAspectGraph(root);
+  } catch (e) {
+    return fail(`the aspect data could not be read: ${(e as Error).message.slice(0, 200)}`);
+  }
+  let results: DriftResult[];
+  const { suggestThreshold, healThreshold } = readDriftThresholds(root);
+  try {
+    results = checkDrift(db, root, undefined, false, suggestThreshold, healThreshold, { offline: true, aspectIds: scope.ids });
+  } catch (e) {
+    return fail(`the aspect data could not be checked: ${(e as Error).message.slice(0, 200)}`);
+  } finally {
+    closeAspectGraph(db);
+  }
+  if (results.length === 0) {
+    return fail(scope.ids ? `the named symbols have no code anchor (${scope.ids.join(', ')})` : DRIFT_NOT_BUILT);
+  }
+  const unverified = results.find((r) => r.status === 'unverified');
+  if (unverified) return fail(unverifiedReason(unverified));
+
+  const count = (status: string) => results.filter((r) => r.status === status).length;
+  const clean = count('clean');
+  const cosmetic = count('cosmetic');
+  const shifted = count('shifted');
+  const modified = count('modified');
+  const missing = count('missing');
+  const relocated = count('relocated');
+  const report = {
+    ...(scope.ids ? { scope: scope.ids } : { scope: 'all' }),
+    totalAnchors: results.length,
+    clean,
+    cosmetic,
+    shifted,
+    modified,
+    missing,
+    status: modified > 0 || missing > 0 || relocated > 0 ? 'drift-detected' : cosmetic > 0 || shifted > 0 ? 'clean-with-heals' : 'clean',
+    results: results.map((r) => ({
+      aspectId: r.aspectId,
+      path: r.path,
+      startLine: r.startLine,
+      endLine: r.endLine,
+      status: r.status,
+      resolvedBy: r.resolvedBy,
+      exists: r.exists,
+    })),
+  };
+  // a relocation is drift: the check does not move anchors, so the anchor stays where it was
+  const failed = modified + missing + relocated;
+  return { builtin: name, ok: failed === 0, passed: clean + cosmetic + shifted, failed, result: report };
+}
+
 /** Run one builtin against `root` through the existing MCP handlers (never reimplemented) and count pass/fail. */
 export async function runLoopBuiltin(name: string, root: string, args: Record<string, unknown> = {}): Promise<LoopBuiltinResult> {
   if (!(LOOP_BUILTIN_NAMES as readonly string[]).includes(name)) {
@@ -213,15 +352,21 @@ export async function runLoopBuiltin(name: string, root: string, args: Record<st
     }
     const { loadProjectContext } = await import('../../../../paradigm-mcp/src/utils/index-loader.js');
     const ctx = await loadProjectContext(root);
+    const unreadable = unreadableProjectReason(root, ctx.aggregation.purposeFiles);
+    if (unreadable) return { builtin: name, ok: false, passed: 0, failed: 0, error: unreadable };
+    if (name === 'paradigm.drift') return await driftBuiltin(root, args);
     let text: string;
     switch (name as LoopBuiltinName) {
       case 'paradigm.flow-check':
       case 'paradigm.flow-affected': {
+        // The flows come from the .purpose files now, not from a saved .paradigm/flow-index.json (which may be old or missing).
+        ctx.flowIndex = buildFlowIndex(root, ctx.aggregation.purposeFiles);
         const { handleFlowTool } = await import('../../../../paradigm-mcp/src/tools/flows.js');
         text = (await handleFlowTool(name === 'paradigm.flow-check' ? 'paradigm_flow_check' : 'paradigm_flows_affected', args, ctx)).text;
         break;
       }
       case 'paradigm.ripple': {
+        ctx.flowIndex = buildFlowIndex(root, ctx.aggregation.purposeFiles);
         const { handleRippleTool } = await import('../../../../paradigm-mcp/src/tools/ripple.js');
         // A loop check reads; it never saves the import scan (#command-policy).
         text = (await handleRippleTool('paradigm_ripple', args, ctx, { buildEdges: 'memory' })).text;
@@ -232,15 +377,10 @@ export async function runLoopBuiltin(name: string, root: string, args: Record<st
         text = (await handlePurposePortalTool('paradigm_purpose_validate', args, ctx, async () => {})).text;
         break;
       }
-      case 'paradigm.drift': {
-        const { handleAspectGraphTool } = await import('../../../../paradigm-mcp/src/tools/aspect-graph.js');
-        // a check never heals: report drift, write nothing
-        text = (await handleAspectGraphTool('paradigm_aspect_drift', { ...args, autoHeal: false }, ctx)).text;
-        break;
-      }
       default: {
         const { handleReindexTool } = await import('../../../../paradigm-mcp/src/tools/reindex.js');
-        text = (await handleReindexTool('paradigm_reindex', args, ctx, () => loadProjectContext(root))).text;
+        // a check writes inside the project only: the machine-home note index and upkeep state are not its to write
+        text = (await handleReindexTool('paradigm_reindex', args, ctx, () => loadProjectContext(root), { machineHome: false })).text;
       }
     }
     let r: Record<string, unknown>;
@@ -262,8 +402,6 @@ export async function runLoopBuiltin(name: string, root: string, args: Record<st
         const files = Array.isArray(r.results) ? (r.results as Array<{ valid?: boolean }>) : [];
         return done(files.filter((f) => f.valid !== false).length, files.filter((f) => f.valid === false).length, r);
       }
-      case 'paradigm.drift':
-        return done(num(r.clean) + num(r.cosmetic) + num(r.shifted), num(r.modified) + num(r.missing), r);
       default:
         return done(num(r.symbolCount), num(r.issues), r);
     }
