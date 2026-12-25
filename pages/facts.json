@@ -27,7 +27,7 @@
   "facts": [
     {
       "id": "paradigm.version",
-      "value": "9.0.0",
+      "value": "9.0.1",
       "claim": "is the current release on npm.",
       "source": "packages/paradigm/package.json at the 9.0.0 release commit; npm view @a-company/paradigm version once published",
       "measured": "2026-12-23",
@@ -1589,100 +1589,106 @@
     "capture": "pages/captures/lately.txt",
     "paradigm": [
       {
+        "version": "9.0.1",
+        "date": "2026-12-25",
+        "line": 10,
+        "lead": "Fixes found while releasing 9.0.0 and running it for the first time."
+      },
+      {
         "version": "9.0.0",
         "date": "2026-12-23",
-        "line": 10,
+        "line": 46,
         "lead": "Paradigm stops telling agents what to do and starts handing each agent what it needs and checking what comes back.",
         "moved": "briefs, receipts and the map: in progress -> built"
       },
       {
         "version": "8.5.0",
         "date": "2026-12-21",
-        "line": 280,
+        "line": 316,
         "lead": "The ledger now knows what imports what, says so when it does not, and reaches a session at the moment it changes a file."
       },
       {
         "version": "8.4.1",
         "date": "2026-12-15",
-        "line": 316,
+        "line": 352,
         "lead": "Paradigm now installs Gnomon 8.2.7."
       },
       {
         "version": "8.4.0",
         "date": "2026-12-15",
-        "line": 320,
+        "line": 356,
         "lead": "Every Paradigm reader now parses `.purpose` files the same way and reports a file it cannot read, and `paradigm sync` keeps your own text in more places."
       },
       {
         "version": "8.3.0",
         "date": "2026-12-15",
-        "line": 336,
+        "line": 372,
         "lead": "Old commands and tool names start their exit, every `paradigm triage` command works again, and CI now holds a coverage floor."
       },
       {
         "version": "8.2.9",
         "date": "2026-12-14",
-        "line": 365,
+        "line": 401,
         "lead": "A cleanup release: dead code, dead settings and stale symbols are gone, doctor recognizes every setting Paradigm reads, and the orchestration threshold now reaches the Stop hook."
       },
       {
         "version": "8.2.8",
         "date": "2026-12-13",
-        "line": 391,
+        "line": 427,
         "lead": "`paradigm shift` and `paradigm sync` no longer replace a CLAUDE.md you wrote, and a fresh setup passes its own `paradigm doctor`."
       },
       {
         "version": "8.2.7",
         "date": "2026-12-11",
-        "line": 399,
+        "line": 435,
         "lead": "Gnomon now lives in its own repository, ascend42/a-gnomon"
       },
       {
         "version": "8.2.6",
         "date": "2026-12-04",
-        "line": 410,
+        "line": 446,
         "lead": "A security fix: Paradigm no longer ships its own frozen copies of glob and minimatch."
       },
       {
         "version": "8.2.5",
         "date": "2026-12-03",
-        "line": 430,
+        "line": 466,
         "lead": "Auto-work runs more checks."
       },
       {
         "version": "8.2.4",
         "date": "2026-12-01",
-        "line": 468,
+        "line": 504,
         "lead": "Auto-work mode."
       },
       {
         "version": "8.2.3",
         "date": "2026-11-29",
-        "line": 537,
+        "line": 573,
         "lead": "Gnomon: click approvals on macOS"
       },
       {
         "version": "8.2.2",
         "date": "2026-11-29",
-        "line": 567,
+        "line": 603,
         "lead": "Gnomon: every mod's MCP server now runs outside the session, in its own sandbox"
       },
       {
         "version": "8.2.1",
         "date": "2026-11-28",
-        "line": 600,
+        "line": 636,
         "lead": "8.2.0's platform package carried a stale 8.0.0 app, so `gnomon` refused to update"
       },
       {
         "version": "8.2.0",
         "date": "2026-11-27",
-        "line": 607,
+        "line": 643,
         "lead": "What Paradigm says about itself in the first hour is now true."
       },
       {
         "version": "8.1.3",
         "date": "2026-11-12",
-        "line": 729,
+        "line": 765,
         "lead": "Agents now know when a project uses Warpline."
       }
     ],
