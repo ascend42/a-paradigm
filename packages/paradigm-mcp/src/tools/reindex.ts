@@ -146,7 +146,7 @@ export function summarizeRebuild(result: RebuildResult): Record<string, unknown>
     breakdown: result.breakdown,
     flowCount: result.flowCount,
     filesWritten: result.filesWritten.length,
-    ...(result.aspectGraphStats ? { aspects: result.aspectGraphStats.aspects, loreLinks: result.aspectGraphStats.loreLinks } : {}),
+    ...(result.aspectGraphStats ? { aspects: result.aspectGraphStats.aspects, loreLinks: result.aspectGraphStats.loreLinks, baselinesRecorded: result.aspectGraphStats.baselinesRecorded } : {}),
     ...(result.protocolHealth ? { protocols: result.protocolHealth.total, staleProtocols: result.protocolHealth.stale } : {}),
     ...(result.syllabusHealth ? {
       syllabi: result.syllabusHealth.total,
@@ -278,6 +278,8 @@ export interface RebuildResult {
     anchors: number;
     edges: number;
     loreLinks: number;
+    /** The baselines this rebuild newly recorded: the anchors, and the aspects they belong to (none when recordBaselines is off). */
+    baselinesRecorded?: { count: number; aspects: string[] };
   };
   protocolHealth?: {
     total: number;
@@ -321,6 +323,8 @@ export interface RebuildResult {
 export interface RebuildOptions {
   /** false: the rebuild writes only inside the project (a loop check does this; the note index and upkeep state stay put). */
   machineHome?: boolean;
+  /** false: a new anchor is written with no baseline (a loop check does this: an edit nobody accepted is never recorded). */
+  recordBaselines?: boolean;
 }
 
 export async function rebuildStaticFiles(
@@ -412,6 +416,7 @@ export async function rebuildStaticFiles(
     log.component('#reindex').warn('Import edge scan failed; derived edges are unavailable', {
       error: (e as Error)?.message ?? String(e),
     });
+    failure('import-edges', e);
   }
 
   // 4b'. The work map (#work-map): who owns which file, the ways in, and the
@@ -425,6 +430,7 @@ export async function rebuildStaticFiles(
     log.component('#reindex').warn('The work map could not be built; obligations read as unknown', {
       error: (e as Error)?.message ?? String(e),
     });
+    failure('work-map', e);
   }
 
   // 4c. The compiled brief index (#brief-index): every source file's brief,
@@ -477,7 +483,11 @@ export async function rebuildStaticFiles(
   let aspectGraphStats: RebuildResult['aspectGraphStats'];
   try {
     const db = await openAspectGraph(rootDir);
-    materializeAspects(db, aggregation.symbols, rootDir);
+    // The .purpose files that did not parse keep their aspect rows (N2); a new baseline is recorded only when asked (options).
+    const baselines = materializeAspects(db, aggregation.symbols, rootDir, {
+      brokenFiles: findPurposeParseFailures(aggregation).map((f) => f.file),
+      recordBaselines: options.recordBaselines !== false,
+    });
     const loreLinks = await materializeLoreLinks(db, rootDir);
     await inferLoreEdges(db, rootDir);
 
@@ -493,6 +503,7 @@ export async function rebuildStaticFiles(
       anchors: anchorCount,
       edges: edgeCount,
       loreLinks,
+      baselinesRecorded: baselines,
     };
   } catch (e) {
     // Non-fatal for the MCP reindex (it still writes the rest); the loop checker reports it as a failed step.
@@ -507,8 +518,8 @@ export async function rebuildStaticFiles(
     if (personaCount > 0) {
       filesWritten.push('.paradigm/personas/index.yaml');
     }
-  } catch {
-    // Persona index build is non-fatal
+  } catch (e) {
+    failure('personas', e);
   }
 
   // 7. Rebuild protocol index
@@ -519,8 +530,8 @@ export async function rebuildStaticFiles(
       protocolHealth = protocolIndex.health;
       filesWritten.push('.paradigm/protocols/index.yaml');
     }
-  } catch {
-    // Protocol index build is non-fatal
+  } catch (e) {
+    failure('protocols', e);
   }
 
   // 7b. The Classroom: rebuild syllabus + scenario indexes (gate-zero). Mirrors
@@ -533,8 +544,8 @@ export async function rebuildStaticFiles(
       syllabusHealth = syllabusIndex.health;
       filesWritten.push('.paradigm/curriculum/index.yaml');
     }
-  } catch {
-    // Syllabus index build is non-fatal
+  } catch (e) {
+    failure('syllabus', e);
   }
 
   let scenarioHealth: RebuildResult['scenarioHealth'];
@@ -548,8 +559,8 @@ export async function rebuildStaticFiles(
       };
       filesWritten.push('.paradigm/curriculum/scenarios/index.yaml');
     }
-  } catch {
-    // Scenario index build is non-fatal
+  } catch (e) {
+    failure('scenarios', e);
   }
 
   // 8. Rebuild university index (non-fatal)
@@ -570,8 +581,8 @@ export async function rebuildStaticFiles(
         filesWritten.push('.paradigm/university/index.yaml');
       }
     }
-  } catch {
-    // University index build is non-fatal
+  } catch (e) {
+    failure('university', e);
   }
 
   // 9. Run integrity checks (non-fatal)

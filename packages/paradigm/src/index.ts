@@ -1155,6 +1155,14 @@ driftCmd
     await driftCheckCommand(options);
   });
 
+driftCmd
+  .command('accept <aspect-id>')
+  .description("Accept the current text of one aspect's anchors as their baseline, after a reviewed edit")
+  .action(async (aspectId: string) => {
+    const { driftAcceptCommand } = await import('./commands/drift.js');
+    await driftAcceptCommand(aspectId);
+  });
+
 // paradigm global <subcommand>
 const globalCmd = program
   .command('global')

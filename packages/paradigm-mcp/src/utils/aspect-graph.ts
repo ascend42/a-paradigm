@@ -309,9 +309,17 @@ export function closeAspectGraph(db: Database, rootDir?: string): void {
  * @param symbols - All SymbolEntry objects from the aggregated index
  * @param rootDir - Optional project root for git HEAD resolution (Layer 2 drift detection)
  */
-export function materializeAspects(db: Database, symbols: SymbolEntry[], rootDir?: string): void {
+export function materializeAspects(
+  db: Database,
+  symbols: SymbolEntry[],
+  rootDir?: string,
+  options: MaterializeOptions = {},
+): BaselineReport {
   const aspects = symbols.filter((s) => s.type === 'aspect');
   const now = new Date().toISOString();
+  const recordBaselines = options.recordBaselines !== false;
+  const recordedAspects = new Set<string>();
+  let recordedCount = 0;
 
   // Record current git HEAD for Layer 2 drift detection
   let headCommit: string | null = null;
@@ -324,6 +332,10 @@ export function materializeAspects(db: Database, symbols: SymbolEntry[], rootDir
   // The baselines of the anchors this rebuild keeps: the same aspect, path and lines (or heading/block key). A reindex
   // must not erase them; read before the rows are cleared (#drift-offline-checker).
   const kept = keptBaselines(db);
+  const byCanonicalId = canonicalAspects(aspects);
+  // The aspects of a .purpose file that did not parse are not in `symbols`: their rows (with their anchors, baselines and
+  // edges) are kept as they were, not erased by a reindex that could not read them (N2).
+  const preserved = rowsOfBrokenFiles(db, options.brokenFiles ?? [], rootDir, byCanonicalId);
 
   // Clear existing data (full rebuild)
   db.run('DELETE FROM anchors');
@@ -336,8 +348,6 @@ export function materializeAspects(db: Database, symbols: SymbolEntry[], rootDir
   } catch {
     // FTS not available
   }
-
-  const byCanonicalId = canonicalAspects(aspects);
 
   for (const [aspectId, entry] of byCanonicalId) {
     const data = (entry.data ?? {}) as Record<string, unknown>;
@@ -375,7 +385,16 @@ export function materializeAspects(db: Database, symbols: SymbolEntry[], rootDir
           // (0/0 when unresolvable — checkDrift reports it as drift).
           const resolved = resolveSectionAnchorRange(anchor, entry.filePath, rootDir);
           const prior = kept.get(anchorKeyOf(aspectId, anchor.path, section.kind, section.key));
-          const base = prior ?? { exact: resolved.exact, normalized: resolved.normalized, content: resolved.normalizedContent, commit: headCommit };
+          const base = prior ?? {
+            exact: recordBaselines ? resolved.exact : null,
+            normalized: recordBaselines ? resolved.normalized : null,
+            content: recordBaselines ? resolved.normalizedContent : null,
+            commit: headCommit,
+          };
+          if (!prior && recordBaselines && resolved.exact != null) {
+            recordedCount++;
+            recordedAspects.add(aspectId);
+          }
           db.run(
             `INSERT INTO anchors (aspect_id, file_path, start_line, end_line, content_hash, normalized_hash, materialized_at_commit, last_verified, original_content, anchor_kind, anchor_key)
              VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
@@ -390,7 +409,18 @@ export function materializeAspects(db: Database, symbols: SymbolEntry[], rootDir
         const prior = kept.get(anchorKeyOf(aspectId, anchor.path, 'lines', `${startLine}-${endLine}`));
         const purposeDir = rootDir ? path.dirname(path.isAbsolute(entry.filePath) ? entry.filePath : path.resolve(rootDir, entry.filePath)) : undefined;
         const hashes = computeAnchorHash(anchor, rootDir ?? null, purposeDir);
-        const base = prior ?? { exact: hashes.exact, normalized: hashes.normalized, content: null, commit: headCommit };
+        // A new anchor takes the text the file has now only when the rebuild records baselines; the loop checker does not, so
+        // an edit nobody accepted never becomes the baseline (the check then reports it unverified, not clean).
+        const base = prior ?? {
+          exact: recordBaselines ? hashes.exact : null,
+          normalized: recordBaselines ? hashes.normalized : null,
+          content: null,
+          commit: headCommit,
+        };
+        if (!prior && recordBaselines && hashes.exact != null) {
+          recordedCount++;
+          recordedAspects.add(aspectId);
+        }
 
         db.run(
           `INSERT INTO anchors (aspect_id, file_path, start_line, end_line, content_hash, normalized_hash, materialized_at_commit, last_verified, original_content, anchor_kind)
@@ -448,6 +478,64 @@ export function materializeAspects(db: Database, symbols: SymbolEntry[], rootDir
       // FTS not available
     }
   }
+
+  // Put back the rows of the broken files, as they were (N2), with the FTS entry of each aspect.
+  for (const row of preserved.aspects) {
+    insertRow(db, 'aspects', row);
+    try {
+      db.run('INSERT INTO aspects_fts (id, description, enforcement, tags) VALUES (?, ?, ?, ?)',
+        [row.id as string, (row.description as string | null) ?? '', (row.enforcement as string | null) ?? '', (row.tags as string | null) ?? '']);
+    } catch {
+      // FTS not available
+    }
+  }
+  for (const row of preserved.anchors) insertRow(db, 'anchors', row);
+  for (const row of preserved.edges) insertRow(db, 'edges', row);
+
+  return { count: recordedCount, aspects: [...recordedAspects].sort() };
+}
+
+/** What a reindex is told about the .purpose files and the baselines it records (materializeAspects). */
+export interface MaterializeOptions {
+  /** The .purpose files that did not parse: the aspects they define keep their rows (N2). */
+  brokenFiles?: readonly string[];
+  /** false: a new anchor gets no baseline, so an edit nobody accepted is never recorded as one (the loop checker). Default true. */
+  recordBaselines?: boolean;
+}
+
+/** The baselines one rebuild recorded: how many anchors, and the aspect ids they belong to. */
+export interface BaselineReport {
+  count: number;
+  aspects: string[];
+}
+
+/** Rows as read from the table, put back as they were. The id of an anchor or an edge is the table's own (not kept). */
+function insertRow(db: Database, table: 'aspects' | 'anchors' | 'edges', row: Record<string, unknown>): void {
+  const cols = Object.keys(row).filter((c) => table === 'aspects' || c !== 'id');
+  db.run(`INSERT INTO ${table} (${cols.join(', ')}) VALUES (${cols.map(() => '?').join(', ')})`, cols.map((c) => row[c] as SqlValue));
+}
+
+/**
+ * The rows of the aspects defined in the given .purpose files, when those files are not in the rebuild (they did not
+ * parse), with their anchors and their edges. An aspect the rebuild has is not kept here: the rebuild writes it.
+ */
+function rowsOfBrokenFiles(
+  db: Database,
+  brokenFiles: readonly string[],
+  rootDir: string | undefined,
+  rebuilt: Map<string, SymbolEntry>,
+): { aspects: Record<string, unknown>[]; anchors: Record<string, unknown>[]; edges: Record<string, unknown>[] } {
+  const none = { aspects: [], anchors: [], edges: [] };
+  if (brokenFiles.length === 0) return none;
+  const absolute = (p: string): string => (path.isAbsolute(p) || !rootDir ? path.normalize(p) : path.resolve(rootDir, p));
+  const broken = new Set(brokenFiles.map(absolute));
+  const aspects = queryRows<Record<string, unknown> & { id: string; defined_in: string }>(db, 'SELECT * FROM aspects')
+    .filter((r) => !rebuilt.has(r.id) && broken.has(absolute(r.defined_in)));
+  if (aspects.length === 0) return none;
+  const keep = new Set(aspects.map((r) => r.id));
+  const anchors = queryRows<Record<string, unknown> & { aspect_id: string }>(db, 'SELECT * FROM anchors').filter((r) => keep.has(r.aspect_id));
+  const edges = queryRows<Record<string, unknown> & { source: string }>(db, 'SELECT * FROM edges').filter((r) => keep.has(r.source));
+  return { aspects, anchors, edges };
 }
 
 /**
@@ -834,6 +922,32 @@ export function getHeatmap(
 
 // ─── Drift Detection ─────────────────────────────────────────────────
 
+/**
+ * Heal an anchor to new lines: the .purpose file is patched first, and the database row moves (with its new exact hash,
+ * when one is given) only once the patch is done. A database and a .purpose file that disagree about where an anchor is
+ * would judge the anchor in the wrong place, so an anchor the .purpose file could not be patched for stays where it was.
+ */
+function healAnchorLines(
+  db: Database,
+  rootDir: string,
+  anchor: AnchorRowWithKind,
+  newStart: number,
+  newEnd: number,
+  newContentHash?: string,
+): boolean {
+  const aspectRow = queryRows<{ defined_in: string }>(db, 'SELECT defined_in FROM aspects WHERE id = ?', [anchor.aspect_id]);
+  if (aspectRow.length === 0) return false;
+  if (!healAnchorInPurposeFile(rootDir, aspectRow[0].defined_in, anchor.file_path, anchor.start_line, anchor.end_line, newStart, newEnd)) {
+    return false;
+  }
+  if (newContentHash !== undefined) {
+    db.run('UPDATE anchors SET start_line = ?, end_line = ?, content_hash = ?, drifted = 0 WHERE id = ?', [newStart, newEnd, newContentHash, anchor.id]);
+  } else {
+    db.run('UPDATE anchors SET start_line = ?, end_line = ?, drifted = 0 WHERE id = ?', [newStart, newEnd, anchor.id]);
+  }
+  return true;
+}
+
 /** Options for checkDrift. The defaults are the MCP tool's: git is used, and a first check records baselines. */
 export interface DriftOptions {
   /**
@@ -843,6 +957,49 @@ export interface DriftOptions {
   offline?: boolean;
   /** Check only the anchors of these aspects (ids with the leading '~'). */
   aspectIds?: string[];
+  /**
+   * Offline: the .purpose file each aspect is defined in now, by aspect id (see aspectPurposeFiles). A purpose-relative
+   * anchor resolves from this file, never from the folder the database was built in.
+   */
+  purposeFiles?: ReadonlyMap<string, string>;
+}
+
+/**
+ * The .purpose file each aspect is defined in, read from the aggregated symbols (the files as they are now), by the
+ * canonical aspect id. The offline drift check resolves anchors from it (DriftOptions.purposeFiles).
+ */
+export function aspectPurposeFiles(rootDir: string, symbols: SymbolEntry[]): Map<string, string> {
+  const files = new Map<string, string>();
+  for (const [aspectId, entry] of canonicalAspects(symbols.filter((s) => s.type === 'aspect'))) {
+    files.set(aspectId, path.resolve(rootDir, entry.filePath));
+  }
+  return files;
+}
+
+/**
+ * Offline, where an anchor's file is, as the live check finds it (the project root first, then the .purpose folder, as
+ * resolveAnchorPath does) — but a folder that may not be read is 'unreadable' and not 'missing' (only ENOENT and ENOTDIR
+ * mean missing), and a file outside the project is 'outside-root'. Nothing is refused by git here: it is not run.
+ */
+function offlineAnchorFile(
+  anchorPath: string,
+  purposeDir: string,
+  rootDir: string,
+): { state: 'found'; file: string } | { state: 'missing' | 'unreadable' | 'outside-root' } {
+  const candidates = path.isAbsolute(anchorPath) ? [anchorPath] : [path.join(rootDir, anchorPath), path.resolve(purposeDir, anchorPath)];
+  for (const file of candidates) {
+    try {
+      fs.statSync(file);
+    } catch (err) {
+      const code = (err as NodeJS.ErrnoException).code;
+      if (code === 'ENOENT' || code === 'ENOTDIR') continue;
+      return { state: 'unreadable' };
+    }
+    const rel = path.relative(rootDir, file);
+    if (rel === '..' || rel.startsWith(`..${path.sep}`) || path.isAbsolute(rel)) return { state: 'outside-root' };
+    return { state: 'found', file };
+  }
+  return { state: 'missing' };
 }
 
 /**
@@ -915,31 +1072,65 @@ export function checkDrift(
     // resolve purpose-dir-relative anchors (writer-rewrite convention)
     // alongside project-root-relative ones. Shared with reader via
     // utils/anchor-path.ts — see Option B fix in v6.0.5.
-    const aspectRow = queryRows<{ defined_in: string }>(
-      db,
-      'SELECT defined_in FROM aspects WHERE id = ?',
-      [anchor.aspect_id],
-    );
-    const definedIn = aspectRow[0]?.defined_in;
+    // Offline, the .purpose file is the one the project has now (options.purposeFiles): a copy of the project, or one
+    // whose original folder is gone, is judged where it is.
+    let definedIn: string | undefined;
+    if (options.purposeFiles) {
+      definedIn = options.purposeFiles.get(anchor.aspect_id);
+      if (options.offline && definedIn === undefined) {
+        results.push(unverifiedResult(anchor, 'no-purpose-file'));
+        continue;
+      }
+    } else {
+      const aspectRow = queryRows<{ defined_in: string }>(
+        db,
+        'SELECT defined_in FROM aspects WHERE id = ?',
+        [anchor.aspect_id],
+      );
+      definedIn = aspectRow[0]?.defined_in;
+    }
     const purposeDir = definedIn
       ? path.dirname(path.isAbsolute(definedIn) ? definedIn : path.resolve(rootDir, definedIn))
       : rootDir;
 
-    const resolution = resolveAnchorPath(anchor.file_path, purposeDir, rootDir);
-    const absolutePath = resolution.resolvedPath;
+    let absolutePath: string;
+    if (options.offline) {
+      const found = offlineAnchorFile(anchor.file_path, purposeDir, rootDir);
+      if (found.state === 'unreadable' || found.state === 'outside-root') {
+        results.push(unverifiedResult(anchor, found.state));
+        continue;
+      }
+      if (found.state === 'missing') {
+        results.push({
+          aspectId: anchor.aspect_id,
+          path: anchor.file_path,
+          startLine: anchor.start_line,
+          endLine: anchor.end_line,
+          status: 'missing',
+          resolvedBy: 'none',
+          exists: false,
+          drifted: true,
+        });
+        continue;
+      }
+      absolutePath = found.file;
+    } else {
+      const resolution = resolveAnchorPath(anchor.file_path, purposeDir, rootDir);
+      absolutePath = resolution.resolvedPath;
 
-    if (!resolution.exists) {
-      results.push({
-        aspectId: anchor.aspect_id,
-        path: anchor.file_path,
-        startLine: anchor.start_line,
-        endLine: anchor.end_line,
-        status: 'missing',
-        resolvedBy: 'none',
-        exists: false,
-        drifted: true,
-      });
-      continue;
+      if (!resolution.exists) {
+        results.push({
+          aspectId: anchor.aspect_id,
+          path: anchor.file_path,
+          startLine: anchor.start_line,
+          endLine: anchor.end_line,
+          status: 'missing',
+          resolvedBy: 'none',
+          exists: false,
+          drifted: true,
+        });
+        continue;
+      }
     }
 
     // Heading/block anchors (D9): re-resolve the KEY first, then hash the range.
@@ -1072,34 +1263,8 @@ export function checkDrift(
           const shiftedExactHash = crypto.createHash('sha256').update(shiftedContent).digest('hex');
 
           if (anchor.content_hash != null && shiftedExactHash === anchor.content_hash) {
-            // Content matches at the shifted location — auto-heal
-            const healed = autoHeal;
-
-            if (healed) {
-              // Update DB with new line numbers
-              db.run(
-                'UPDATE anchors SET start_line = ?, end_line = ?, drifted = 0 WHERE id = ?',
-                [mapping.currentStart, mapping.currentEnd, anchor.id]
-              );
-
-              // Look up the .purpose file that defines this aspect
-              const aspectRow = queryRows<{ defined_in: string }>(
-                db,
-                'SELECT defined_in FROM aspects WHERE id = ?',
-                [anchor.aspect_id]
-              );
-              if (aspectRow.length > 0) {
-                healAnchorInPurposeFile(
-                  rootDir,
-                  aspectRow[0].defined_in,
-                  anchor.file_path,
-                  anchor.start_line,
-                  anchor.end_line,
-                  mapping.currentStart,
-                  mapping.currentEnd,
-                );
-              }
-            }
+            // Content matches at the shifted location — auto-heal: the row moves only once its .purpose file was patched
+            const healed = autoHeal && healAnchorLines(db, rootDir, anchor, mapping.currentStart, mapping.currentEnd);
 
             results.push({
               aspectId: anchor.aspect_id,
@@ -1119,44 +1284,22 @@ export function checkDrift(
             // Lines shifted but content also changed — check normalized hash at shifted location
             const shiftedNormalized = crypto.createHash('sha256').update(normalizeForHash(shiftedContent)).digest('hex');
             if (anchor.normalized_hash != null && shiftedNormalized === anchor.normalized_hash) {
-              // Shifted + cosmetic change
-              if (autoHeal) {
-                const shiftedNewHash = crypto.createHash('sha256').update(shiftedContent).digest('hex');
-                db.run(
-                  'UPDATE anchors SET start_line = ?, end_line = ?, content_hash = ?, drifted = 0 WHERE id = ?',
-                  [mapping.currentStart, mapping.currentEnd, shiftedNewHash, anchor.id]
-                );
-
-                const aspectRow = queryRows<{ defined_in: string }>(
-                  db,
-                  'SELECT defined_in FROM aspects WHERE id = ?',
-                  [anchor.aspect_id]
-                );
-                if (aspectRow.length > 0) {
-                  healAnchorInPurposeFile(
-                    rootDir,
-                    aspectRow[0].defined_in,
-                    anchor.file_path,
-                    anchor.start_line,
-                    anchor.end_line,
-                    mapping.currentStart,
-                    mapping.currentEnd,
-                  );
-                }
-              }
+              // Shifted + cosmetic change: the row moves (with its new hash) only once its .purpose file was patched
+              const shiftedNewHash = crypto.createHash('sha256').update(shiftedContent).digest('hex');
+              const healed = autoHeal && healAnchorLines(db, rootDir, anchor, mapping.currentStart, mapping.currentEnd, shiftedNewHash);
 
               results.push({
                 aspectId: anchor.aspect_id,
                 path: anchor.file_path,
-                startLine: autoHeal ? mapping.currentStart : anchor.start_line,
-                endLine: autoHeal ? mapping.currentEnd : anchor.end_line,
+                startLine: healed ? mapping.currentStart : anchor.start_line,
+                endLine: healed ? mapping.currentEnd : anchor.end_line,
                 status: 'shifted',
                 resolvedBy: 'git-line-mapping',
                 exists: true,
                 drifted: false,
                 suggestedStart: mapping.currentStart,
                 suggestedEnd: mapping.currentEnd,
-                autoHealed: autoHeal,
+                autoHealed: healed,
               });
               resolvedByGit = true;
             }
@@ -1174,13 +1317,10 @@ export function checkDrift(
         if (searchResult.found && searchResult.score >= suggestThreshold) {
           const isAutoHeal = autoHeal && searchResult.score >= healThreshold && !searchResult.suggestedPath;
 
-          if (isAutoHeal && searchResult.suggestedStart && searchResult.suggestedEnd) {
-            // Auto-relocate within same file
-            db.run(
-              'UPDATE anchors SET start_line = ?, end_line = ?, drifted = 0 WHERE id = ?',
-              [searchResult.suggestedStart, searchResult.suggestedEnd, anchor.id]
-            );
-
+          // Auto-relocate within the same file: the row moves only once its .purpose file was patched; otherwise the
+          // relocation is only suggested below (drifted, not healed)
+          if (isAutoHeal && searchResult.suggestedStart && searchResult.suggestedEnd
+            && healAnchorLines(db, rootDir, anchor, searchResult.suggestedStart, searchResult.suggestedEnd)) {
             // Record in anchor_history
             try {
               db.run(
@@ -1189,18 +1329,6 @@ export function checkDrift(
                 [anchor.id, anchor.start_line, anchor.end_line, searchResult.suggestedStart, searchResult.suggestedEnd, searchResult.score, new Date().toISOString()]
               );
             } catch { /* history table optional */ }
-
-            // Heal .purpose file
-            const aspectRow = queryRows<{ defined_in: string }>(
-              db, 'SELECT defined_in FROM aspects WHERE id = ?', [anchor.aspect_id]
-            );
-            if (aspectRow.length > 0) {
-              healAnchorInPurposeFile(
-                rootDir, aspectRow[0].defined_in, anchor.file_path,
-                anchor.start_line, anchor.end_line,
-                searchResult.suggestedStart, searchResult.suggestedEnd,
-              );
-            }
 
             results.push({
               aspectId: anchor.aspect_id,
@@ -1376,6 +1504,80 @@ function checkSectionAnchorDrift(db: Database, anchor: AnchorRowWithKind, absolu
       status: 'modified', resolvedBy: 'none', exists: true, drifted: true,
     };
   }
+}
+
+/** One anchor an accept action takes the current text of as its baseline (see acceptAspectBaselines). */
+export interface AcceptedAnchor {
+  path: string;
+  startLine: number;
+  endLine: number;
+  /** The exact hash the anchor had (null when it had none, as in a database built without baselines). */
+  oldHash: string | null;
+  /** The exact hash of the anchor's current text. */
+  newHash: string;
+}
+
+/**
+ * Accept the current text of every anchor of one aspect as its baseline: the reviewed edit becomes the thing drift judges
+ * the anchor against. Every anchor is read first; when one cannot be read (or is not a line range the file has), nothing
+ * is written and the reason names it. The lines of a line anchor do not change; a heading or block anchor takes the lines
+ * its key resolves to now.
+ */
+export function acceptAspectBaselines(
+  db: Database,
+  rootDir: string,
+  aspectId: string,
+  purposeFiles: ReadonlyMap<string, string>,
+): { ok: true; anchors: AcceptedAnchor[] } | { ok: false; reason: string } {
+  const rows = queryRows<AnchorRowWithKind>(db, 'SELECT * FROM anchors WHERE aspect_id = ?', [aspectId]);
+  if (rows.length === 0) return { ok: false, reason: `${aspectId} has no code anchor in the aspect data` };
+  const definedIn = purposeFiles.get(aspectId);
+  if (definedIn === undefined) return { ok: false, reason: `${aspectId} is defined in no .purpose file of this project` };
+  const purposeDir = path.dirname(definedIn);
+
+  const planned: Array<{ row: AnchorRowWithKind; startLine: number; endLine: number; exact: string; normalized: string; content: string; sliceContent: string }> = [];
+  for (const row of rows) {
+    const where = `${row.file_path}:${row.start_line}-${row.end_line}`;
+    const found = offlineAnchorFile(row.file_path, purposeDir, rootDir);
+    if (found.state !== 'found') {
+      return { ok: false, reason: `${where} cannot be read (${found.state}), so ${aspectId} was not accepted` };
+    }
+    let content: string;
+    try {
+      content = fs.readFileSync(found.file, 'utf8');
+    } catch {
+      return { ok: false, reason: `${where} cannot be read, so ${aspectId} was not accepted` };
+    }
+    if (row.anchor_kind === 'heading' || row.anchor_kind === 'block') {
+      const range = row.anchor_key
+        ? resolveSectionAnchorLines(content, row.anchor_kind === 'heading' ? { kind: 'heading', heading: row.anchor_key } : { kind: 'block', block: row.anchor_key })
+        : null;
+      if (!range) return { ok: false, reason: `${where}: the ${row.anchor_kind} is not in the file, so ${aspectId} was not accepted` };
+      const h = hashSlice(content.split('\n'), range.startLine, range.endLine);
+      planned.push({ row, startLine: range.startLine, endLine: range.endLine, exact: h.exact, normalized: h.normalized, content: h.normalizedContent, sliceContent: h.sliceContent });
+      continue;
+    }
+    const lines = content.split('\n');
+    if (row.start_line < 1 || row.end_line < row.start_line || row.end_line > lines.length) {
+      return { ok: false, reason: `${where} is not a line range the file has, so ${aspectId} was not accepted` };
+    }
+    const h = hashSlice(lines, row.start_line, row.end_line);
+    planned.push({ row, startLine: row.start_line, endLine: row.end_line, exact: h.exact, normalized: h.normalized, content: '', sliceContent: h.sliceContent });
+  }
+
+  const anchors: AcceptedAnchor[] = [];
+  for (const p of planned) {
+    if (p.row.anchor_kind === 'heading' || p.row.anchor_kind === 'block') {
+      db.run(
+        'UPDATE anchors SET start_line = ?, end_line = ?, content_hash = ?, normalized_hash = ?, original_content = ?, drifted = 0 WHERE id = ?',
+        [p.startLine, p.endLine, p.exact, p.normalized, p.content, p.row.id],
+      );
+    } else {
+      db.run('UPDATE anchors SET content_hash = ?, normalized_hash = ?, drifted = 0 WHERE id = ?', [p.exact, p.normalized, p.row.id]);
+    }
+    anchors.push({ path: p.row.file_path, startLine: p.startLine, endLine: p.endLine, oldHash: p.row.content_hash, newHash: p.exact });
+  }
+  return { ok: true, anchors };
 }
 
 // ─── Internal helpers ────────────────────────────────────────────────

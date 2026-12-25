@@ -16,6 +16,7 @@ import { gitDiffSinceCommit } from '../../../paradigm-mcp/src/utils/safe-git.js'
 import { resolveInsideRoot } from '../utils/path-containment.js';
 import chalk from 'chalk';
 import { writeStateFile } from '../../../paradigm-mcp/src/utils/safe-write.js';
+import { errorSafe, kvSafe, outSafe, successSafe } from '../utils/cli-output.js';
 
 interface AnchorRow {
   id: number;
@@ -268,30 +269,31 @@ export async function driftCheckCommand(options: {
 
             if ((anchor.content_hash != null && shiftedHash === anchor.content_hash) ||
                 (anchor.normalized_hash != null && crypto.createHash('sha256').update(normalizeForHash(shiftedSlice)).digest('hex') === anchor.normalized_hash)) {
-              // Shifted — auto-heal
+              // Shifted — auto-heal: the .purpose file is patched first, and the row moves only once it was (the two agree)
+              let healed = false;
               if (autoHeal) {
-                const newHash = crypto.createHash('sha256').update(shiftedSlice).digest('hex');
-                db.run('UPDATE anchors SET start_line = ?, end_line = ?, content_hash = ?, drifted = 0 WHERE id = ?',
-                  [shift.newStart, shift.newEnd, newHash, anchor.id]);
-
-                // Heal .purpose file
                 const aspectStmt = db.prepare('SELECT defined_in FROM aspects WHERE id = ?');
                 aspectStmt.bind([anchor.aspect_id]);
                 if (aspectStmt.step()) {
                   const aspectRow = aspectStmt.getAsObject() as { defined_in: string };
-                  healPurposeFile(rootDir, aspectRow.defined_in, anchor.file_path,
+                  healed = healPurposeFile(rootDir, aspectRow.defined_in, anchor.file_path,
                     anchor.start_line, anchor.end_line, shift.newStart, shift.newEnd);
                 }
                 aspectStmt.free();
+              }
+              if (healed) {
+                const newHash = crypto.createHash('sha256').update(shiftedSlice).digest('hex');
+                db.run('UPDATE anchors SET start_line = ?, end_line = ?, content_hash = ?, drifted = 0 WHERE id = ?',
+                  [shift.newStart, shift.newEnd, newHash, anchor.id]);
               }
 
               results.push({
                 aspectId: anchor.aspect_id,
                 path: anchor.file_path,
-                startLine: autoHeal ? shift.newStart : anchor.start_line,
-                endLine: autoHeal ? shift.newEnd : anchor.end_line,
+                startLine: healed ? shift.newStart : anchor.start_line,
+                endLine: healed ? shift.newEnd : anchor.end_line,
                 status: 'shifted',
-                autoHealed: autoHeal,
+                autoHealed: healed,
               });
               resolved = true;
             }
@@ -359,5 +361,45 @@ export async function driftCheckCommand(options: {
     } else {
       console.log(chalk.red(`Drift check failed: ${err}`));
     }
+  }
+}
+
+/**
+ * `paradigm drift accept <aspect-id>`: a reviewed edit of one named aspect becomes the baseline its anchors are judged
+ * against (N3). Only named aspects are accepted, and the command is the one writer of a baseline a person accepted: it is
+ * not a loop builtin, no loop check reaches it, and no MCP tool offers it. Every anchor is read first; when one cannot be
+ * read, nothing is written and the reason names it.
+ */
+export async function driftAcceptCommand(aspectArg: string, options: { root?: string } = {}): Promise<void> {
+  const rootDir = options.root ?? process.cwd();
+  const aspectId = aspectArg.startsWith('~') ? aspectArg : `~${aspectArg}`;
+  if (!fs.existsSync(path.join(rootDir, '.paradigm', 'aspect-graph.db'))) {
+    errorSafe('No aspect data is built here, so there is no baseline to accept. Run paradigm reindex first.');
+    process.exitCode = 1;
+    return;
+  }
+  const { openAspectGraph, closeAspectGraph, acceptAspectBaselines, aspectPurposeFiles } = await import('../../../paradigm-mcp/src/utils/aspect-graph.js');
+  const { aggregateFromDirectory } = await import('@a-company/premise-core');
+  const db = await openAspectGraph(rootDir);
+  let result: ReturnType<typeof acceptAspectBaselines>;
+  try {
+    const symbols = (await aggregateFromDirectory(rootDir)).symbols;
+    result = acceptAspectBaselines(db, rootDir, aspectId, aspectPurposeFiles(rootDir, symbols));
+  } catch (err) {
+    closeAspectGraph(db); // nothing is saved when the accept fails
+    throw err;
+  }
+  if (!result.ok) {
+    closeAspectGraph(db);
+    errorSafe(`${result.reason}. Nothing was accepted.`);
+    process.exitCode = 1;
+    return;
+  }
+  closeAspectGraph(db, rootDir);
+  successSafe(`${aspectId}: ${result.anchors.length} anchor(s) accepted; their current text is the baseline drift checks against`);
+  for (const a of result.anchors) {
+    outSafe(`  ${a.path}:${a.startLine}-${a.endLine}`);
+    kvSafe('    old hash', a.oldHash ?? 'none');
+    kvSafe('    new hash', a.newHash);
   }
 }
