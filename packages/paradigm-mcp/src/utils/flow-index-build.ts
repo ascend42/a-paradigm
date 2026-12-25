@@ -31,9 +31,14 @@ interface ExtendedFlowDefinition {
   components?: string[];
 }
 
+/**
+ * The flow index of the flows in these .purpose files. `unusable` (optional) receives the id of each declared flow that
+ * was left out: a flow with no usable steps, or one whose definition is empty (the loop checks report these).
+ */
 export function buildFlowIndex(
   rootDir: string,
   purposeFiles: string[],
+  unusable: string[] = [],
 ): FlowIndex | null {
   const flows: Record<string, TestableFlow> = {};
   const symbolToFlows: Record<string, string[]> = {};
@@ -52,6 +57,7 @@ export function buildFlowIndex(
 
           const flowId = `$${flow.name}`;
           const steps = parseFlowSteps(flow.steps);
+          if (steps.length === 0) unusable.push(flowId);
 
           if (steps.length > 0) {
             flows[flowId] = {
@@ -66,7 +72,8 @@ export function buildFlowIndex(
       } else {
         for (const [name, flowDef] of Object.entries(data.flows as Record<string, ExtendedFlowDefinition>)) {
           const flowId = name.startsWith('$') ? name : `$${name}`;
-          const steps = parseFlowSteps(flowDef.steps);
+          const steps = parseFlowSteps(flowDef?.steps);
+          if (steps.length === 0) unusable.push(flowId);
 
           if (steps.length > 0) {
             flows[flowId] = {

@@ -23,22 +23,7 @@ All notable changes to Paradigm will be documented in this file.
 
 ## [Unreleased]
 
-### Fixed
-
-- **`paradigm loop builtin` no longer passes a check it cannot judge.** A check that cannot judge exits 2, never 0. Existing CLI users will see these changes:
-  - `paradigm.drift` with no `.paradigm/aspect-graph.db`, or with zero anchors, exits 2 with "this project's aspect data has not been built". It used to create an empty database in the project and pass with 0 anchors.
-  - `paradigm.drift` exits 2 for an anchor that only git could place (its lines moved since the recorded commit), and for an anchor with no recorded baseline. It used to record a first check as clean, and it did not run the offline check at all.
-  - `paradigm.drift` is read-only: it no longer saves `.paradigm/aspect-graph.db` into the project.
-  - `paradigm.drift` honours `--args` `symbols` (and `aspectId`). It used to ignore them and check every anchor.
-  - `paradigm.flow-check`, `paradigm.flow-affected` and `paradigm.ripple` read the flows from the `.purpose` files, built in memory. A stale or missing `.paradigm/flow-index.json` used to give a wrong answer, and a flow defined only in a `.purpose` file could be missed.
-  - A project with no Paradigm files exits 2 with "This project has no Paradigm files, so this check has nothing to look at.". A project whose `.paradigm/migrate.yaml` format is newer than 1.0 exits 2 with a plain reason.
-  - `paradigm.reindex` writes only inside the project. It no longer writes the machine-home note index, brief index and upkeep state (the hooks' copies, in the user's Paradigm state folder); the next `paradigm reindex` run writes them as before.
-- The drift builtin's pure helpers (`checkDrift`, `contentSearch`) take the new options and no longer `require()` the fingerprint module, which an ES module cannot do.
-
 ### Added
-
-- **Built-in loop checker (`dist/loop-checks/`)** — the built-in checks as one folder, so Gnomon needs no Paradigm install to run them: `loop-checks.mjs` (every dependency inlined), `sql-wasm.wasm`, `THIRD_PARTY_NOTICES` and `manifest.json` (schema `paradigm-loop-checks:v1`: version, sha256 and size of each file, and the inlined packages with version, licence and lock key). Built by `npm run build:loop-checks` as part of `npm run build`, and published in `dist`. It runs `loop builtin <name> [--json] [--args <json>]` with the CLI's arguments, JSON output and exit codes 0, 1 and 2, for every builtin except `git.clean` (Gnomon runs git itself). It starts no other program.
-
 
 - **Lore System** — Unified project timeline with queryable history
   - YAML storage with date-partitioned entries (`.paradigm/lore/entries/YYYY-MM-DD/`)

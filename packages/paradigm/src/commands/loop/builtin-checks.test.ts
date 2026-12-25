@@ -56,6 +56,13 @@ async function recordBaseline(): Promise<void> {
   closeAspectGraph(db, root);
 }
 
+/** Removes every recorded baseline, as a database built without one has them. */
+async function clearBaselines(): Promise<void> {
+  const db = await openAspectGraph(root);
+  db.run('UPDATE anchors SET content_hash = NULL, normalized_hash = NULL');
+  closeAspectGraph(db, root);
+}
+
 const lastJson = () => JSON.parse(stdout.slice(stdout.indexOf('{')));
 
 beforeEach(() => {
@@ -78,9 +85,10 @@ describe('a check writes only inside the project it reads', () => {
     write('src/b.ts', BETA);
     // the test setup points HOME and the learning home at temp folders: both are pointed at one canary folder here
     const home = fs.mkdtempSync(path.join(os.tmpdir(), 'builtin-checks-home-'));
-    const saved = { HOME: process.env.HOME, PARADIGM_LEARNING_HOME: process.env.PARADIGM_LEARNING_HOME };
+    const saved = { HOME: process.env.HOME, PARADIGM_LEARNING_HOME: process.env.PARADIGM_LEARNING_HOME, XDG_STATE_HOME: process.env.XDG_STATE_HOME };
     process.env.HOME = home;
     process.env.PARADIGM_LEARNING_HOME = path.join(home, 'learning');
+    process.env.XDG_STATE_HOME = path.join(home, 'state');
     try {
       const r = await runLoopBuiltin('paradigm.reindex', root);
       expect(r.error).toBeUndefined();
@@ -120,6 +128,7 @@ describe('paradigm.drift is a check, not a pass, when it has no data', () => {
     write('src/a.ts', ALPHA);
     write('src/b.ts', BETA);
     await reindex();
+    await clearBaselines();
     const r = await runLoopBuiltin('paradigm.drift', root);
     expect(r).toMatchObject({ ok: false, passed: 0, error: expect.stringContaining('baseline') });
   });
@@ -224,5 +233,171 @@ describe('a project the checker cannot read is an error (exit 2)', () => {
     } finally {
       fs.rmSync(empty, { recursive: true, force: true });
     }
+  });
+});
+
+const PORTAL = "version: '1.0'\ngates:\n  ^cart-valid:\n    description: the cart is valid\n";
+const FLOW_A = 'name: a\ndescription: a\nflows:\n  checkout-flow:\n    description: f\n    steps:\n      - action: check\n        symbol: ^cart-valid\n';
+
+describe('the checker judges every name it was given, and its data is current', () => {
+  it('exits 2 naming each requested symbol that has no anchor, never passing the rest (B3)', async () => {
+    write('.purpose', ASPECTS);
+    write('src/a.ts', ALPHA);
+    write('src/b.ts', BETA);
+    await reindex();
+    await recordBaseline();
+    const r = await runLoopBuiltin('paradigm.drift', root, { symbols: ['~alpha', '~typo'] });
+    expect(r).toMatchObject({ ok: false, passed: 0, failed: 0 });
+    expect(r.error).toContain('~typo');
+  });
+
+  it('exits 2 when the aspect data is older than the .purpose files (B4)', async () => {
+    write('.purpose', ASPECTS);
+    write('src/a.ts', ALPHA);
+    write('src/b.ts', BETA);
+    await reindex();
+    await recordBaseline();
+    write('.purpose', ASPECTS.replace('- src/a.ts:1-2', '- src/a.ts:1-3'));
+    const r = await runLoopBuiltin('paradigm.drift', root);
+    expect(r).toMatchObject({ ok: false, passed: 0, failed: 0, error: expect.stringContaining('aspect data is out of date') });
+  });
+
+  it('a reindex keeps the baseline, so drift passes straight after it (I2)', async () => {
+    write('.purpose', ASPECTS);
+    write('src/a.ts', ALPHA);
+    write('src/b.ts', BETA);
+    await reindex();
+    await recordBaseline();
+    await reindex();
+    const r = await runLoopBuiltin('paradigm.drift', root);
+    expect(r).toMatchObject({ ok: true, passed: 2, failed: 0 });
+  });
+
+  it('an edited anchor is modified after a reindex, because the kept baseline still judges it (I2)', async () => {
+    write('.purpose', ASPECTS);
+    write('src/a.ts', ALPHA);
+    write('src/b.ts', BETA);
+    await reindex();
+    await recordBaseline();
+    await reindex();
+    write('src/a.ts', 'const alpha = 9;\nconst alphaTwo = 9;\nconst alphaThree = 3;\n');
+    const r = await runLoopBuiltin('paradigm.drift', root);
+    expect(r).toMatchObject({ ok: false, failed: 1 });
+  });
+
+  it('a reindex records the baseline of a new anchor, so drift can judge it at once (I2)', async () => {
+    write('.purpose', ASPECTS);
+    write('src/a.ts', ALPHA);
+    write('src/b.ts', BETA);
+    await reindex();
+    const r = await runLoopBuiltin('paradigm.drift', root);
+    expect(r).toMatchObject({ ok: true, passed: 2, failed: 0 });
+  });
+});
+
+describe('a check that cannot judge is an error, never a pass or a fail (B7, B8, B9, B10, I4, I5)', () => {
+  it('a .purpose file that does not parse makes flow-check exit 2 and names the file (B7)', async () => {
+    write('a/.purpose', FLOW_A);
+    write('b/.purpose', 'name: b\nflows: [ : broken\n');
+    write('portal.yaml', PORTAL);
+    const r = await runLoopBuiltin('paradigm.flow-check', root);
+    expect(r.error).toMatch(/b\/\.purpose/);
+  });
+
+  it('a project whose only .purpose does not parse is reported as that file, not as having no Paradigm files (B7)', async () => {
+    write('.purpose', 'name: [broken\n');
+    const r = await runLoopBuiltin('paradigm.purpose-validate', root);
+    // a finding (exit 1): the file is judged invalid and named in the result
+    expect(r).toMatchObject({ ok: false, failed: 1 });
+    expect(r.error).toBeUndefined();
+    expect(JSON.stringify(r.result)).toContain('.purpose');
+    expect(JSON.stringify(r.result)).not.toContain('no Paradigm files');
+  });
+
+  it('a drift check with a broken .purpose elsewhere in the project exits 2 (B7)', async () => {
+    write('.purpose', ASPECTS);
+    write('src/a.ts', ALPHA);
+    write('src/b.ts', BETA);
+    await reindex();
+    await recordBaseline();
+    write('c/.purpose', 'name: [broken\n');
+    const r = await runLoopBuiltin('paradigm.drift', root);
+    expect(r.error).toMatch(/c\/\.purpose/);
+  });
+
+  it('a portal.yaml that does not parse exits 2 for flow-check, not a list of missing gates (B8)', async () => {
+    write('.purpose', FLOW_A);
+    write('portal.yaml', 'gates: [broken\n');
+    const r = await runLoopBuiltin('paradigm.flow-check', root);
+    expect(r.error).toMatch(/portal\.yaml/);
+  });
+
+  it('a flows.yaml with only an empty flow exits 2: nothing was judged (B8)', async () => {
+    write('.purpose', ASPECTS);
+    write('.paradigm/flows.yaml', 'flows:\n  $x:\n');
+    const r = await runLoopBuiltin('paradigm.flow-check', root);
+    expect(r.error).toBeDefined();
+  });
+
+  it('a flow with no usable steps is named, not left out of a check that passes the others (B8)', async () => {
+    write('.purpose', `${FLOW_A}  empty-flow:\n    description: no steps\n    steps: []\n`);
+    write('portal.yaml', PORTAL);
+    const r = await runLoopBuiltin('paradigm.flow-check', root);
+    expect(r.error).toContain('empty-flow');
+  });
+
+  it('purpose-validate with a .paradigm folder and no .purpose files exits 2 (B9)', async () => {
+    write('.paradigm/config.yaml', "version: '1.0'\nproject: demo\n");
+    const r = await runLoopBuiltin('paradigm.purpose-validate', root);
+    expect(r.error).toBeDefined();
+  });
+
+  it('flow-affected with no symbol, or one the project does not have, exits 2 (B9)', async () => {
+    write('.purpose', FLOW_A);
+    write('portal.yaml', PORTAL);
+    expect((await runLoopBuiltin('paradigm.flow-affected', root, {})).error).toBeDefined();
+    expect((await runLoopBuiltin('paradigm.flow-affected', root, { symbol: '^typo-gate' })).error).toBeDefined();
+  });
+
+  it('flow-affected for a known symbol with no affected flow still passes (B9)', async () => {
+    write('.purpose', `${ASPECTS}flows:\n  checkout-flow:\n    description: f\n    steps:\n      - action: check\n        symbol: ^cart-valid\n`);
+    write('portal.yaml', PORTAL);
+    const r = await runLoopBuiltin('paradigm.flow-affected', root, { symbol: '~alpha' });
+    expect(r.error).toBeUndefined();
+    expect(r.ok).toBe(true);
+  });
+
+  it('ripple with a symbol the project does not index exits 2, as the CLI does (B9)', async () => {
+    write('.purpose', FLOW_A);
+    write('portal.yaml', PORTAL);
+    const r = await runLoopBuiltin('paradigm.ripple', root, { symbol: '^not-indexed-here' });
+    expect(r.error).toBeDefined();
+  });
+
+  it('a reindex whose aspect-graph step fails exits 2, never success (B10)', async () => {
+    write('.purpose', ASPECTS);
+    write('src/a.ts', ALPHA);
+    write('src/b.ts', BETA);
+    write('.paradigm/aspect-graph.db', 'not a sqlite database at all\n');
+    const r = await runLoopBuiltin('paradigm.reindex', root);
+    expect(r.error).toMatch(/aspect/);
+  });
+
+  it('a migrate.yaml whose version is not a format number exits 2 (I4)', async () => {
+    write('.purpose', ASPECTS);
+    write('.paradigm/migrate.yaml', 'version: v2\ncliVersion: 9.0.0\napplied: []\n');
+    const r = await runLoopBuiltin('paradigm.purpose-validate', root);
+    expect(r.error).toMatch(/migrate\.yaml/);
+  });
+
+  it('an anchor the check cannot judge is counted with the rest, so a known failure stays visible (I5)', async () => {
+    write('.purpose', ASPECTS);
+    write('src/a.ts', ALPHA);
+    write('src/b.ts', BETA);
+    await reindex();
+    await recordBaseline();
+    write('src/a.ts', `new top\nnew second\n${ALPHA}`);
+    const r = await runLoopBuiltin('paradigm.drift', root);
+    expect(r.error).toMatch(/1 of 2/);
   });
 });

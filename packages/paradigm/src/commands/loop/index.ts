@@ -9,6 +9,7 @@
 import * as fs from 'fs';
 import * as path from 'path';
 import * as yaml from 'js-yaml';
+import { findPurposeParseFailures, type SymbolEntry } from '@a-company/premise-core';
 import { gitSpawnRead } from '../../../../paradigm-mcp/src/utils/safe-git.js';
 import { out, success, warn, error, dim, header, kv, json } from '../../utils/cli-output.js';
 import {
@@ -31,7 +32,7 @@ import {
 } from '../../../../paradigm-mcp/src/utils/loop-templates.js';
 import { log as libraryLog } from '../../../../paradigm-mcp/src/utils/mcp-logger.js';
 import { buildFlowIndex } from '../../../../paradigm-mcp/src/utils/flow-index-build.js';
-import { MIGRATE_STATE_MAX } from '../../../../paradigm-mcp/src/utils/migrate-state.js';
+import { MIGRATE_STATE_MAX, migrationStateProblem } from '../../../../paradigm-mcp/src/utils/migrate-state.js';
 import type { DriftResult } from '../../../../paradigm-mcp/src/types/aspect-graph.js';
 
 export interface LoopCliOptions {
@@ -208,6 +209,8 @@ export const CHECKER_FORMAT = '1.0';
 /** A check that finds no aspect data is an error (exit 2), never a pass. */
 export const DRIFT_NOT_BUILT = "this project's aspect data has not been built";
 export const NO_PARADIGM_FILES = 'This project has no Paradigm files, so this check has nothing to look at.';
+export const NO_PURPOSE_FILES = 'This project has no .purpose files to validate.';
+export const ASPECT_DATA_STALE = "this project's aspect data is out of date: the .purpose files changed after the last reindex; run paradigm reindex";
 
 /** `version` from .paradigm/migrate.yaml (the record of the project's file format), or null. */
 function projectFormat(root: string): string | null {
@@ -221,7 +224,7 @@ function projectFormat(root: string): string | null {
   }
 }
 
-/** True when format `v` (major.minor) is newer than `known`. An unparseable version is not called newer. */
+/** True when format `v` (major.minor) is newer than `known`. */
 function formatIsNewer(v: string, known: string): boolean {
   const parse = (s: string): [number, number] | null => {
     const m = /^(\d+)(?:\.(\d+))?/.exec(s);
@@ -233,16 +236,85 @@ function formatIsNewer(v: string, known: string): boolean {
   return a[0] > b[0] || (a[0] === b[0] && a[1] > b[1]);
 }
 
-/** Why this checker cannot read the project's Paradigm files, or null when it can. */
-function unreadableProjectReason(root: string, purposeFiles: readonly string[]): string | null {
-  if (!fs.existsSync(path.join(root, '.paradigm')) && !fs.existsSync(path.join(root, 'portal.yaml')) && purposeFiles.length === 0) {
+/** The .purpose files that do not parse, as a reason a check that reads the project cannot judge it (exit 2), or null. */
+function brokenPurposeReason(root: string, aggregation: Parameters<typeof findPurposeParseFailures>[0]): string | null {
+  const broken = findPurposeParseFailures(aggregation);
+  if (broken.length === 0) return null;
+  const files = broken.map((f) => path.relative(root, f.file) || f.file).join(', ');
+  return broken.length === 1
+    ? `${files} does not parse, so this check would judge only part of the project: fix the file or restore it from git`
+    : `${files} do not parse, so this check would judge only part of the project: fix the files or restore them from git`;
+}
+
+/** Why this checker cannot read the project's Paradigm files, or null when it can. A file that does not parse is a file present. */
+function unreadableProjectReason(root: string, aggregation: { purposeFiles: readonly string[] } & Parameters<typeof findPurposeParseFailures>[0]): string | null {
+  const present = aggregation.purposeFiles.length + findPurposeParseFailures(aggregation).length;
+  if (!fs.existsSync(path.join(root, '.paradigm')) && !fs.existsSync(path.join(root, 'portal.yaml')) && present === 0) {
     return NO_PARADIGM_FILES;
   }
+  const state = migrationStateProblem(root);
+  if (state) return `this project's format record cannot be read, so its format is unknown: ${state}`;
   const format = projectFormat(root);
+  if (format !== null && !/^\d+(\.\d+)?$/.test(format)) {
+    return `the project format in .paradigm/migrate.yaml is "${format}", which this checker cannot read (format ${CHECKER_FORMAT})`;
+  }
   if (format !== null && formatIsNewer(format, CHECKER_FORMAT)) {
     return `this project's Paradigm files are format ${format}, newer than this checker reads (format ${CHECKER_FORMAT}); update Paradigm`;
   }
   return null;
+}
+
+/** The portal.yaml parse error, as a reason flow-check cannot judge the gates (exit 2), or null. */
+function portalProblem(root: string): string | null {
+  const file = path.join(root, 'portal.yaml');
+  if (!fs.existsSync(file)) return null;
+  try {
+    yaml.load(fs.readFileSync(file, 'utf8'));
+    return null;
+  } catch (e) {
+    return `portal.yaml does not parse, so the gates cannot be checked: ${(e as Error).message.split('\n')[0].slice(0, 200)}`;
+  }
+}
+
+/** The gate keys portal.yaml declares, or [] when it is absent or does not parse (portalProblem reports that). */
+function portalGateKeys(root: string): string[] {
+  try {
+    const data = yaml.load(fs.readFileSync(path.join(root, 'portal.yaml'), 'utf8')) as { gates?: Record<string, unknown> } | null;
+    return Object.keys(data?.gates ?? {});
+  } catch {
+    return [];
+  }
+}
+
+/**
+ * The flows declared in .paradigm/flows.yaml with an empty definition (`$x:` and nothing under it). flows.ts skips them
+ * without a word, so the checker names them.
+ */
+function flowsYamlEmpty(root: string): string[] {
+  const file = path.join(root, '.paradigm', 'flows.yaml');
+  if (!fs.existsSync(file)) return [];
+  try {
+    const data = yaml.load(fs.readFileSync(file, 'utf8')) as { flows?: unknown } | null;
+    const flows = data?.flows && typeof data.flows === 'object' && !Array.isArray(data.flows) ? (data.flows as Record<string, unknown>) : {};
+    return Object.entries(flows).filter(([, def]) => def === null || def === undefined).map(([id]) => (id.startsWith('$') ? id : `$${id}`));
+  } catch {
+    return []; // flows.ts reports a flows.yaml that does not parse
+  }
+}
+
+/** Why an anchor the offline drift check left unverified cannot be judged. */
+function unverifiedReason(r: { path: string; startLine: number; endLine: number; unverified?: string }): string {
+  const where = `${r.path}:${r.startLine}-${r.endLine}`;
+  switch (r.unverified) {
+    case 'needs-git':
+      return `${where} may have moved; only git can place it, and this check does not run git`;
+    case 'out-of-range':
+      return `${where} is not a line range the file has (a whole-file or out-of-range anchor), so its drift cannot be judged here`;
+    case 'unreadable':
+      return `${where} cannot be read, so its drift cannot be judged here`;
+    default:
+      return `${where} has no recorded baseline, so its drift cannot be judged here; run paradigm reindex in the project to record it`;
+  }
 }
 
 /** The aspect ids a drift check is scoped to (`aspectId` and/or `symbols` in --args), or undefined for all. */
@@ -263,26 +335,18 @@ function driftScope(args: Record<string, unknown>): { ids?: string[]; error?: st
   return { ids: ids.map((s) => (s.startsWith('~') ? s : `~${s}`)) };
 }
 
-/** Why an anchor the offline drift check left unverified cannot be judged. */
-function unverifiedReason(r: { path: string; startLine: number; endLine: number; unverified?: string }): string {
-  const where = `${r.path}:${r.startLine}-${r.endLine}`;
-  return r.unverified === 'needs-git'
-    ? `${where} may have moved; only git can place it, and this check does not run git`
-    : `${where} has no recorded baseline, so its drift cannot be judged here; run the aspect drift check in the project once to record it`;
-}
-
 /**
  * paradigm.drift: the code anchors checked against their recorded hashes, read-only. Git is never run and nothing is
- * saved. Data that is missing, empty or only judged by git is an error (exit 2), never a pass.
+ * saved. Data that is missing, out of date, empty, only judged by git or unreadable is an error (exit 2), never a pass.
  */
-async function driftBuiltin(root: string, args: Record<string, unknown>): Promise<LoopBuiltinResult> {
+async function driftBuiltin(root: string, args: Record<string, unknown>, symbols: SymbolEntry[]): Promise<LoopBuiltinResult> {
   const name = 'paradigm.drift';
   const fail = (error: string): LoopBuiltinResult => ({ builtin: name, ok: false, passed: 0, failed: 0, error });
   const scope = driftScope(args);
   if (scope.error) return fail(scope.error);
   if (!fs.existsSync(path.join(root, '.paradigm', 'aspect-graph.db'))) return fail(DRIFT_NOT_BUILT);
 
-  const { openAspectGraph, closeAspectGraph, checkDrift } = await import('../../../../paradigm-mcp/src/utils/aspect-graph.js');
+  const { openAspectGraph, closeAspectGraph, checkDrift, aspectDataKeys, storedAspectDataKeys } = await import('../../../../paradigm-mcp/src/utils/aspect-graph.js');
   const { readDriftThresholds } = await import('../../../../paradigm-mcp/src/tools/aspect-graph.js');
   let db: Awaited<ReturnType<typeof openAspectGraph>>;
   try {
@@ -290,50 +354,65 @@ async function driftBuiltin(root: string, args: Record<string, unknown>): Promis
   } catch (e) {
     return fail(`the aspect data could not be read: ${(e as Error).message.slice(0, 200)}`);
   }
-  let results: DriftResult[];
-  const { suggestThreshold, healThreshold } = readDriftThresholds(root);
   try {
-    results = checkDrift(db, root, undefined, false, suggestThreshold, healThreshold, { offline: true, aspectIds: scope.ids });
-  } catch (e) {
-    return fail(`the aspect data could not be checked: ${(e as Error).message.slice(0, 200)}`);
+    // the stored data must be the .purpose files' current data: a check against data from before an edit is no check
+    if (storedAspectDataKeys(db).join('\n') !== aspectDataKeys(symbols).join('\n')) return fail(ASPECT_DATA_STALE);
+    const { suggestThreshold, healThreshold } = readDriftThresholds(root);
+    let results: DriftResult[];
+    try {
+      results = checkDrift(db, root, undefined, false, suggestThreshold, healThreshold, { offline: true, aspectIds: scope.ids });
+    } catch (e) {
+      return fail(`the aspect data could not be checked: ${(e as Error).message.slice(0, 200)}`);
+    }
+    if (scope.ids) {
+      const missing = scope.ids.filter((id) => !results.some((r) => r.aspectId === id));
+      if (missing.length) return fail(`the named symbols have no code anchor (${missing.join(', ')})`);
+    }
+    if (results.length === 0) return fail(DRIFT_NOT_BUILT);
+    const unverified = results.filter((r) => r.status === 'unverified');
+    if (unverified.length) {
+      return fail(`${unverified.length} of ${results.length} anchors could not be judged: ${unverified.slice(0, 5).map(unverifiedReason).join('; ')}`);
+    }
+
+    const count = (status: string) => results.filter((r) => r.status === status).length;
+    const clean = count('clean');
+    const cosmetic = count('cosmetic');
+    const shifted = count('shifted');
+    const modified = count('modified');
+    const missing = count('missing');
+    const relocated = count('relocated');
+    const report = {
+      ...(scope.ids ? { scope: scope.ids } : { scope: 'all' }),
+      totalAnchors: results.length,
+      clean,
+      cosmetic,
+      shifted,
+      modified,
+      missing,
+      status: modified > 0 || missing > 0 || relocated > 0 ? 'drift-detected' : cosmetic > 0 || shifted > 0 ? 'clean-with-heals' : 'clean',
+      results: results.map((r) => ({
+        aspectId: r.aspectId,
+        path: r.path,
+        startLine: r.startLine,
+        endLine: r.endLine,
+        status: r.status,
+        resolvedBy: r.resolvedBy,
+        exists: r.exists,
+      })),
+    };
+    // a relocation is drift: the check does not move anchors, so the anchor stays where it was
+    const failed = modified + missing + relocated;
+    return { builtin: name, ok: failed === 0, passed: clean + cosmetic + shifted, failed, result: report };
   } finally {
     closeAspectGraph(db);
   }
-  if (results.length === 0) {
-    return fail(scope.ids ? `the named symbols have no code anchor (${scope.ids.join(', ')})` : DRIFT_NOT_BUILT);
-  }
-  const unverified = results.find((r) => r.status === 'unverified');
-  if (unverified) return fail(unverifiedReason(unverified));
+}
 
-  const count = (status: string) => results.filter((r) => r.status === status).length;
-  const clean = count('clean');
-  const cosmetic = count('cosmetic');
-  const shifted = count('shifted');
-  const modified = count('modified');
-  const missing = count('missing');
-  const relocated = count('relocated');
-  const report = {
-    ...(scope.ids ? { scope: scope.ids } : { scope: 'all' }),
-    totalAnchors: results.length,
-    clean,
-    cosmetic,
-    shifted,
-    modified,
-    missing,
-    status: modified > 0 || missing > 0 || relocated > 0 ? 'drift-detected' : cosmetic > 0 || shifted > 0 ? 'clean-with-heals' : 'clean',
-    results: results.map((r) => ({
-      aspectId: r.aspectId,
-      path: r.path,
-      startLine: r.startLine,
-      endLine: r.endLine,
-      status: r.status,
-      resolvedBy: r.resolvedBy,
-      exists: r.exists,
-    })),
-  };
-  // a relocation is drift: the check does not move anchors, so the anchor stays where it was
-  const failed = modified + missing + relocated;
-  return { builtin: name, ok: failed === 0, passed: clean + cosmetic + shifted, failed, result: report };
+/** The symbols a loop check may name: in the .purpose files, in the flow index, or a gate in portal.yaml. */
+function symbolIsKnown(root: string, ctx: { aggregation: { symbols: SymbolEntry[] }; flowIndex?: { symbolToFlows?: Record<string, string[]> } | null }, symbol: string): boolean {
+  return ctx.aggregation.symbols.some((s) => s.symbol === symbol)
+    || ctx.flowIndex?.symbolToFlows?.[symbol] !== undefined
+    || portalGateKeys(root).includes(symbol);
 }
 
 /** Run one builtin against `root` through the existing MCP handlers (never reimplemented) and count pass/fail. */
@@ -342,25 +421,44 @@ export async function runLoopBuiltin(name: string, root: string, args: Record<st
     return { builtin: name, ok: false, passed: 0, failed: 0, error: `unknown builtin (one of: ${LOOP_BUILTIN_NAMES.join(', ')})` };
   }
   const done = (passed: number, failed: number, result: unknown): LoopBuiltinResult => ({ builtin: name, ok: failed === 0, passed, failed, result });
+  const fail = (error: string, result?: unknown): LoopBuiltinResult => ({ builtin: name, ok: false, passed: 0, failed: 0, error, ...(result !== undefined ? { result } : {}) });
   const errorOf = (r: unknown): string | null => (r && typeof r === 'object' && typeof (r as { error?: unknown }).error === 'string' ? (r as { error: string }).error : null);
   try {
     if (name === 'git.clean') {
       const g = gitSpawnRead(['-c', 'core.fsmonitor=false', 'status', '--porcelain'], { cwd: root, encoding: 'utf8' });
-      if (g.status !== 0) return { builtin: name, ok: false, passed: 0, failed: 0, error: `git status failed: ${(g.stderr || String(g.error ?? '')).trim().slice(0, 300)}` };
+      if (g.status !== 0) return fail(`git status failed: ${(g.stderr || String(g.error ?? '')).trim().slice(0, 300)}`);
       const lines = g.stdout.split('\n').filter(Boolean);
       return done(lines.length ? 0 : 1, lines.length, { dirty: lines });
     }
     const { loadProjectContext } = await import('../../../../paradigm-mcp/src/utils/index-loader.js');
-    const ctx = await loadProjectContext(root);
-    const unreadable = unreadableProjectReason(root, ctx.aggregation.purposeFiles);
-    if (unreadable) return { builtin: name, ok: false, passed: 0, failed: 0, error: unreadable };
-    if (name === 'paradigm.drift') return await driftBuiltin(root, args);
+    const ctx = await loadProjectContext(root, { ignoreWorkspace: true });
+    const unreadable = unreadableProjectReason(root, ctx.aggregation);
+    if (unreadable) return fail(unreadable);
+    // purpose-validate reports a broken file as one of its results; the checks that read the project's data cannot judge it
+    if (name !== 'paradigm.purpose-validate' && name !== 'paradigm.reindex') {
+      const broken = brokenPurposeReason(root, ctx.aggregation);
+      if (broken) return fail(broken);
+    }
+    if (name === 'paradigm.drift') return await driftBuiltin(root, args, ctx.aggregation.symbols);
+    if ((name === 'paradigm.flow-affected' || name === 'paradigm.ripple') && (typeof args.symbol !== 'string' || args.symbol === '')) {
+      return fail('--args symbol must be a symbol id');
+    }
+
     let text: string;
+    let skipped: string[] = [];
+    let reindexFailed: Array<{ step: string; error: string }> = [];
     switch (name as LoopBuiltinName) {
       case 'paradigm.flow-check':
       case 'paradigm.flow-affected': {
+        const portal = name === 'paradigm.flow-check' ? portalProblem(root) : null;
+        if (portal) return fail(portal);
         // The flows come from the .purpose files now, not from a saved .paradigm/flow-index.json (which may be old or missing).
-        ctx.flowIndex = buildFlowIndex(root, ctx.aggregation.purposeFiles);
+        const unusable: string[] = [];
+        ctx.flowIndex = buildFlowIndex(root, ctx.aggregation.purposeFiles, unusable);
+        if (name === 'paradigm.flow-affected' && !symbolIsKnown(root, ctx, args.symbol as string)) {
+          return fail(`${args.symbol as string} is not a symbol of this project`);
+        }
+        skipped = [...unusable, ...flowsYamlEmpty(root)];
         const { handleFlowTool } = await import('../../../../paradigm-mcp/src/tools/flows.js');
         text = (await handleFlowTool(name === 'paradigm.flow-check' ? 'paradigm_flow_check' : 'paradigm_flows_affected', args, ctx)).text;
         break;
@@ -380,26 +478,38 @@ export async function runLoopBuiltin(name: string, root: string, args: Record<st
       default: {
         const { handleReindexTool } = await import('../../../../paradigm-mcp/src/tools/reindex.js');
         // a check writes inside the project only: the machine-home note index and upkeep state are not its to write
-        text = (await handleReindexTool('paradigm_reindex', args, ctx, () => loadProjectContext(root), { machineHome: false })).text;
+        const rr = await handleReindexTool('paradigm_reindex', args, ctx, () => loadProjectContext(root, { ignoreWorkspace: true }), { machineHome: false });
+        text = rr.text;
+        reindexFailed = rr.failedSteps ?? [];
       }
+    }
+    if (reindexFailed.length) {
+      return fail(`the reindex did not finish: ${reindexFailed.map((f) => `${f.step}: ${f.error}`).join('; ')}`);
     }
     let r: Record<string, unknown>;
     try {
       r = JSON.parse(text) as Record<string, unknown>;
     } catch {
-      return { builtin: name, ok: false, passed: 0, failed: 0, error: text.slice(0, 300) };
+      return fail(text.slice(0, 300));
     }
     const e = errorOf(r);
     if (e) return { builtin: name, ok: false, passed: 0, failed: 0, error: e, result: r };
     switch (name as LoopBuiltinName) {
-      case 'paradigm.flow-check':
+      case 'paradigm.flow-check': {
+        if (num(r.validFlows) + num(r.invalidFlows) === 0) return fail('no flow was judged: the project has no flow with steps to check', r);
+        if (skipped.length) {
+          return fail(`${skipped.join(', ')} ${skipped.length === 1 ? 'has' : 'have'} no steps to check, so ${skipped.length === 1 ? 'it was' : 'they were'} not judged`, r);
+        }
         return done(num(r.validFlows), num(r.invalidFlows), r);
+      }
       case 'paradigm.flow-affected':
         return done(num(r.totalFlows), 0, r);
       case 'paradigm.ripple':
+        if (r.status === 'not-indexed') return fail(`${args.symbol as string} is not indexed in this project, so its impact cannot be judged here`, r);
         return done(num((r.summary as Record<string, unknown> | undefined)?.totalAffected), 0, r);
       case 'paradigm.purpose-validate': {
         const files = Array.isArray(r.results) ? (r.results as Array<{ valid?: boolean }>) : [];
+        if (files.length === 0) return fail(NO_PURPOSE_FILES, r);
         return done(files.filter((f) => f.valid !== false).length, files.filter((f) => f.valid === false).length, r);
       }
       default:

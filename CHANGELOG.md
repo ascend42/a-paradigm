@@ -5,6 +5,31 @@ All notable changes to Paradigm will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+**The built-in loop checker is judged by what it can see, and a reindex keeps its baselines.** For Gnomon's loop checks (`paradigm loop builtin`, the same code in the checker folder). Nothing here changes the MCP tools' answers, except the reindex baselines below.
+
+### Changed
+
+- **A reindex keeps the drift baseline of every anchor it did not change**, and records the current text of a new or moved one. Before, a reindex erased every baseline, so the next drift check had none to compare with. You will notice that drift passes straight after `paradigm reindex`, and that an edited anchor is still reported as modified after one.
+- **An edited anchor in a git project exits 1 (modified) when its text is gone.** It exited 2 before, as if only git could tell. It exits 2 only when the same text is elsewhere in the file (it moved, and git would place it).
+- **A drift check exits 2 when the aspect data is older than the `.purpose` files**, for example after an edit without a reindex. Run `paradigm reindex`.
+- **A reindex exits 2 when a step failed**, for example a corrupt `.paradigm/aspect-graph.db`, a portal error, or an integrity check that threw. Before, it reported success.
+- **flow-check, flow-affected, ripple and drift exit 2 when a `.purpose` file does not parse**, and name the file. A project whose only `.purpose` does not parse is no longer told it has no Paradigm files: purpose-validate names the file as invalid (exit 1).
+- **flow-check exits 2 for a `portal.yaml` that does not parse**, when no flow was judged, and when a flow has no steps (it is named).
+- **flow-affected and ripple need a symbol**, and exit 2 for one the project does not have (flow-affected) or does not index (ripple).
+- **purpose-validate exits 2 in a project with no `.purpose` files**, instead of reporting nothing as valid.
+- **A `.paradigm/migrate.yaml` that cannot be read, or whose version is not a number, exits 2.**
+- **A checker crash exits 2 with the reason**, never 1. A program the checker tries to start is answered as not found, without a crash.
+- **The checker ignores the project's `workspace` setting** and does not read `HOME`, `XDG_STATE_HOME`, `PARADIGM_LEARNING_HOME` or `PARADIGM_IMPORT_EDGES_FILE` for where it reads or writes.
+
+### Fixed
+
+- **A whole-file or out-of-range anchor is no longer judged clean** offline (it was checked against an empty slice of the file), and a file that cannot be read is unverified instead of modified.
+- **A drift check names every symbol it was asked for that has no anchor**, instead of passing the others silently.
+- **The release audit no longer refuses the built-in checker** for the minimatch code it inlines. The installed copy is checked by its own manifest, and a built paradigm without its checker folder is named.
+- **A trial copy of the checker is refused** by the audit and by `verifyLoopChecks` unless the caller asks for one (`npm run build:loop-checks -- --trial` makes a local trial copy).
+
 ## [9.0.2] — 2026-12-25
 
 **A true receipt is no longer failed, and a failed one no longer disappears.** Fixes found by running 9.0.1 with a team of agents. No new features.

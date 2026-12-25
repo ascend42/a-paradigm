@@ -68,7 +68,7 @@ export type ReloadContextFn = (opts?: { rebuildStatic?: boolean }) => Promise<Pr
 /**
  * Load project context from a directory
  */
-export async function loadProjectContext(rootDir: string): Promise<ProjectContext> {
+export async function loadProjectContext(rootDir: string, options: { ignoreWorkspace?: boolean } = {}): Promise<ProjectContext> {
   const absoluteRoot = path.resolve(rootDir);
 
   // Aggregate symbols from .purpose files (cached live index)
@@ -112,7 +112,8 @@ export async function loadProjectContext(rootDir: string): Promise<ProjectContex
         }
       }
 
-      if (config && typeof config.workspace === 'string') {
+      // the loop checks ignore the workspace: a check reads the project it runs in, and nothing the project names beyond it
+      if (!options.ignoreWorkspace && config && typeof config.workspace === 'string') {
         workspace = loadWorkspaceContext(absoluteRoot, config.workspace);
       }
     } catch (e) {
