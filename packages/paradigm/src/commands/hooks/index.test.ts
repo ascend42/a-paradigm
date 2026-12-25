@@ -17,6 +17,13 @@ let rootDir: string;
 let homeDir: string;
 let originalHome: string | undefined;
 let originalUserProfile: string | undefined;
+/** The old copy of a rewritten editor hook: under `.paradigm/hooks-backup/<stamp>/` at the hook's path under the root, never beside it. */
+const editorBackupOf = (rel: string): string => {
+  const base = path.join(rootDir, '.paradigm', 'hooks-backup');
+  if (!fs.existsSync(base)) return path.join(base, 'none', `${rel}.bak`);
+  const stamp = fs.readdirSync(base).filter((n) => n !== '.gitignore').sort().pop() ?? 'none';
+  return path.join(base, stamp, `${rel}.bak`);
+};
 
 beforeEach(() => {
   const project = createTempProject({ withGit: true });
@@ -310,7 +317,7 @@ describe('hooksInstallCommand - Claude Code 8.5 migration', () => {
     expect(claudeHookMigrationState(rootDir)).toMatchObject({ teamGateForeign: true, teamGateOutdated: false });
     // --force replaces it, and the user's file survives beside it
     await hooksInstallCommand({ claudeCode: true, force: true });
-    expect(fs.readFileSync(path.join(hooksDir, 'paradigm-team-gate.sh.bak'), 'utf8')).toBe('#!/bin/sh\n# mine\nexit 0\n');
+    expect(fs.readFileSync(editorBackupOf('.claude/hooks/paradigm-team-gate.sh'), 'utf8')).toBe('#!/bin/sh\n# mine\nexit 0\n');
     expect(claudeHookMigrationState(rootDir)).toMatchObject({ teamGateForeign: false, teamGateOutdated: false });
   });
 
@@ -320,15 +327,17 @@ describe('hooksInstallCommand - Claude Code 8.5 migration', () => {
     const { hooksInstallCommand } = await importHooks();
     const { CLAUDE_CODE_TEAM_GATE_HOOK } = await import('./generated-hooks.js');
     await hooksInstallCommand({ claudeCode: true });
-    expect(fs.readFileSync(path.join(hooksDir, 'paradigm-team-gate.sh.bak'), 'utf8')).toBe(OLD_TEAM_GATE);
-    expect(fs.readFileSync(path.join(hooksDir, 'paradigm-delegation.sh.bak'), 'utf8')).toBe(OLD_DELEGATION);
-    expect(fs.readFileSync(path.join(hooksDir, 'paradigm-common.sh.bak'), 'utf8')).toContain('with a local edit');
+    expect(fs.readFileSync(editorBackupOf('.claude/hooks/paradigm-team-gate.sh'), 'utf8')).toBe(OLD_TEAM_GATE);
+    expect(fs.readFileSync(editorBackupOf('.claude/hooks/paradigm-delegation.sh'), 'utf8')).toBe(OLD_DELEGATION);
+    expect(fs.readFileSync(editorBackupOf('.claude/hooks/paradigm-common.sh'), 'utf8')).toContain('with a local edit');
     // a script that was left alone, or written for the first time, has no backup
-    expect(fs.existsSync(path.join(hooksDir, 'paradigm-stop.sh.bak'))).toBe(false);
-    expect(fs.existsSync(path.join(hooksDir, 'paradigm-postwrite.sh.bak'))).toBe(false);
+    expect(fs.existsSync(editorBackupOf('.claude/hooks/paradigm-stop.sh'))).toBe(false);
+    // nothing is written beside a hook: the backups are in the backup folder
+    expect(fs.readdirSync(hooksDir).filter((f) => f.endsWith('.bak'))).toEqual([]);
+    expect(fs.existsSync(editorBackupOf('.claude/hooks/paradigm-postwrite.sh'))).toBe(false);
     // a second run changes nothing, so the backups still hold the pre-8.5 files
     await hooksInstallCommand({ claudeCode: true });
-    expect(fs.readFileSync(path.join(hooksDir, 'paradigm-team-gate.sh.bak'), 'utf8')).toBe(OLD_TEAM_GATE);
+    expect(fs.readFileSync(editorBackupOf('.claude/hooks/paradigm-team-gate.sh'), 'utf8')).toBe(OLD_TEAM_GATE);
     expect(fs.readFileSync(path.join(hooksDir, 'paradigm-team-gate.sh'), 'utf8')).toBe(CLAUDE_CODE_TEAM_GATE_HOOK);
   });
 
@@ -520,7 +529,7 @@ describe('hooksInstallCommand - Claude Code 8.5 migration', () => {
     expect(bashEntries()[0].matcher).toBe('Bash');
     expect(fs.readFileSync(path.join(hooksDir, 'paradigm-team-gate.sh'), 'utf8')).toBe(CLAUDE_CODE_TEAM_GATE_HOOK);
     expect(fs.readFileSync(path.join(hooksDir, 'paradigm-precommit.sh'), 'utf8')).toBe(CLAUDE_CODE_PRECOMMIT_HOOK);
-    expect(fs.readFileSync(path.join(hooksDir, 'paradigm-precommit.sh.bak'), 'utf8')).toBe(OLD_PRECOMMIT);
+    expect(fs.readFileSync(editorBackupOf('.claude/hooks/paradigm-precommit.sh'), 'utf8')).toBe(OLD_PRECOMMIT);
     expect(claudeHookMigrationState(rootDir)).toEqual({ promptGateInSettings: false, navigateReminderInSettings: false, teamGateOutdated: false, teamGateMatcherOutdated: false, teamGateForeign: false, bashChannelMissing: false, readChannelMissing: false, notesChannelMissing: false });
 
     // an entry someone re-pointed at another tool is corrected in place

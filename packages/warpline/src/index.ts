@@ -275,6 +275,7 @@ export {
   admitDecision,
   ADMIT_RESULT_SCHEMA,
   type AdmitStatus,
+  type AdmitBaseSource,
   type AdmitConfidence,
   type AdmitDecision,
   type AdmitOptions,

@@ -1048,7 +1048,7 @@ export function formatAssessment(a: Assessment): string[] {
     }
     if (a.untagged) {
       const u = a.untagged.totals;
-      row('this branch', `against ${a.untagged.from}: ${fmt(a.untagged.changedFiles)} files changed, ${fmt(u.symbols)} symbols own them | ${fmt(u.tagged)} of ${fmt(u.obligations)} obligations tagged, ${fmt(u.noneTagged)} none-tagged; ${fmt(a.untagged.unowned.length)} changed source files nobody owns`);
+      row('this branch', `against ${a.untagged.from}: ${fmt(a.untagged.changedFiles)} files changed, ${fmt(u.symbols)} symbols own them | ${fmt(u.tagged)} of ${fmt(u.obligations)} obligations tagged, ${fmt(u.noneTagged)} none-tagged; ${fmt(a.untagged.unowned.length)} changed source files nobody owns (counted: the commits since ${a.untagged.from} and the tracked edits; untracked files and Paradigm session and generated state are left out)`);
     }
     if (a.obligations?.noneTaggedKeys && a.obligations.noneTaggedKeys.length > 0) {
       lines.push('');

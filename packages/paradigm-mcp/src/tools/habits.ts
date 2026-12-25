@@ -10,6 +10,7 @@
 
 import * as fs from 'fs';
 import { gitRead } from '../utils/safe-git.js';
+import { isSafeId } from '../utils/safe-id.js';
 import * as path from 'path';
 import * as yaml from 'js-yaml';
 import type { ProjectContext } from '../utils/index-loader.js';
@@ -635,6 +636,7 @@ function handleHabitsEdit(
   }
 
   // Find the existing .habit file
+  if (!isSafeId(id)) return JSON.stringify({ message: 'Not a valid habit id (letters, digits, _ and -, at most 80): nothing was read or written.' });
   const projectPath = path.join(ctx.rootDir, '.paradigm', 'habits', `${id}.habit`);
   const home = process.env.HOME || process.env.USERPROFILE || '~';
   const globalPath = path.join(home, '.paradigm', 'habits', `${id}.habit`);

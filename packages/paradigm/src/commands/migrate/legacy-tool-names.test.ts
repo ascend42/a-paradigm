@@ -119,10 +119,10 @@ describe('legacy-tool-names migration', () => {
     expect(rec.familyEntry).toBe('mcp__paradigm__paradigm_lore');
     expect(rec.alsoAllows).toContain('search');
     expect(rec.alsoAllows).not.toContain('record');
-    expect(rec.note).toMatch(/^mcp__paradigm__paradigm_lore_record → the new name is mcp__paradigm__paradigm_lore, which also allows ops: .*search.*; add it yourself if you want that$/);
+    expect(rec.note).toMatch(/^mcp__paradigm__paradigm_lore_record → paradigm migrate rewrites it to mcp__paradigm__paradigm_lore, which also allows ops: .*search.*$/);
     const step = migrations.find(m => m.id === 'legacy-tool-names')!;
     const check = await step.check(root);
     expect(check.needed).toBe(false);
-    expect(check.details?.join('\n')).toContain('(not rewritten): mcp__paradigm__paradigm_lore_record → the new name is mcp__paradigm__paradigm_lore');
+    expect(check.details?.join('\n')).toContain('(not rewritten): mcp__paradigm__paradigm_lore_record → paradigm migrate rewrites it to mcp__paradigm__paradigm_lore');
   });
 });

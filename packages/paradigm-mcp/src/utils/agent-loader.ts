@@ -12,6 +12,7 @@
  * Merge priority: project .agent > global .agent > agents.yaml
  */
 
+import { isSafeId, safeId } from './safe-id.js';
 import * as fs from 'fs';
 import * as path from 'path';
 import * as os from 'os';
@@ -144,6 +145,7 @@ export function normalizeAgentProfile(raw: any): AgentProfile {
  */
 export function loadAgentProfile(rootDir: string, agentId: string): AgentProfile | null {
   // Try project-level first
+  if (!isSafeId(agentId)) return null;
   const projectPath = path.join(rootDir, PROJECT_AGENTS_DIR, `${agentId}${AGENT_EXT}`);
   if (fs.existsSync(projectPath)) {
     try {
@@ -202,6 +204,7 @@ export function loadAgentProfile(rootDir: string, agentId: string): AgentProfile
  * with `~`. `scope` says whether a project file overrides a global one.
  */
 export function agentProfileFile(rootDir: string, agentId: string): { file?: string; scope?: 'project' | 'global' | 'project over global' } {
+  if (!isSafeId(agentId)) return {};
   const inProject = fs.existsSync(path.join(rootDir, PROJECT_AGENTS_DIR, `${agentId}${AGENT_EXT}`));
   const inGlobal = fs.existsSync(path.join(globalAgentsDir(), `${agentId}${AGENT_EXT}`));
   if (inProject) return { file: `${PROJECT_AGENTS_DIR}/${agentId}${AGENT_EXT}`, scope: inGlobal ? 'project over global' : 'project' };
@@ -319,6 +322,7 @@ export function saveAgentProfile(
     safeMkdirAt(dir, { root: rootDir });
   }
 
+  safeId(agentId, 'agent');
   const filePath = path.join(dir, `${agentId}${AGENT_EXT}`);
 
   // Auto-compute integrity hash if permissions are set

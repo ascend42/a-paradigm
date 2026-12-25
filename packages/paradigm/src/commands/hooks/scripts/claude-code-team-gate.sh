@@ -810,13 +810,32 @@ fi
 # HOOK started, then stops it. Sets SLICE_RC: the CLI's exit status, or 124
 # when it was stopped. Why the budget counts from the start of the hook is
 # told where the edit channel calls this.
-SLICE_BUDGET_MS=3000
+# The team gate's entry in hooks.json has a 5 s timeout (index.ts, TEAM_GATE).
+# The wait for the CLI is a share of that timeout, counted from the start of
+# this hook (see _gate_cli): under load the share is what is left after the
+# steps above, never more. The hook timeout is mirrored here, not read at run
+# time (reading hooks.json would cost a process on every call).
+HOOK_TIMEOUT_MS=5000
+SLICE_SHARE_PCT=70
+SLICE_BUDGET_MS=$(( HOOK_TIMEOUT_MS * SLICE_SHARE_PCT / 100 ))
+# _gate_slice_wait <launch ms> — the CLI was stopped at the budget: one row
+# into the hook ring (when the monitor started one) with the channel and the
+# milliseconds it waited. `paradigm doctor` reads the overruns from it.
+_gate_slice_wait() {
+  _gate_now
+  [ -n "${_PM_RING:-}" ] || return 0
+  _gw_ch=${CHANNEL:-edit}
+  printf '{"ev":"slice-wait","hook":"%s","id":"%s","t":%s,"channel":"%s","waitedMs":%s}\n' "$_PM_HOOK" "$_PM_ID" "$_pm_t" "$_gw_ch" "$(( _pm_t - $1 ))" >> "$_PM_RING" 2>/dev/null
+  return 0
+}
 _gate_cli() {
   GATE_OUT=$1
   shift
   mkdir -p "${GATE_OUT%/*}" 2>/dev/null
   # node itself is the background job for the project copy, so stopping the
   # job stops the CLI and not just a subshell around it.
+  _gate_now
+  _gc_t0=$_pm_t
   if [ "$PARADIGM_BIN" = "_pm_paradigm_local" ]; then
     node "$_PM_LOCAL_PARADIGM" "$@" </dev/null >"$GATE_OUT" 2>/dev/null &
   else
@@ -848,11 +867,13 @@ _gate_cli() {
     _gate_now
     # no sleep that would end after the budget
     [ $(( _pm_t + 100 )) -lt "$SLICE_END" ] || break
-    sleep 0.1 2>/dev/null || sleep 1
+    # the one-second fallback (a sleep without fractions) only when it ends inside the budget
+    sleep 0.1 2>/dev/null || { [ $(( _pm_t + 1000 )) -lt "$SLICE_END" ] || break; sleep 1; }
   done
   if [ "$SLICE_RC" = "124" ]; then
     kill "$SLICE_PID" 2>/dev/null
     wait "$SLICE_PID" 2>/dev/null
+    _gate_slice_wait "$_gc_t0"
   fi
   return 0
 }

@@ -10,6 +10,7 @@
  *       onboarding.yaml
  */
 
+import { isSafeId, safeId } from './safe-id.js';
 import * as fs from 'fs';
 import * as path from 'path';
 import * as yaml from 'js-yaml';
@@ -58,6 +59,7 @@ export async function loadPersonas(rootDir: string, filter?: PersonaFilter): Pro
 }
 
 export async function loadPersona(rootDir: string, id: string): Promise<Persona | null> {
+  if (!isSafeId(id)) return null;
   const filePath = path.join(rootDir, PERSONAS_ROOT, `${id}.persona`);
   if (!fs.existsSync(filePath)) return null;
 
@@ -113,6 +115,7 @@ export async function createPersona(
   const personasDir = path.join(rootDir, PERSONAS_ROOT);
   safeMkdirAt(personasDir, { root: rootDir });
 
+  safeId(data.id, 'persona');
   const filePath = path.join(personasDir, `${data.id}.persona`);
   if (fs.existsSync(filePath)) {
     throw new Error(`Persona ${data.id} already exists`);
@@ -146,6 +149,7 @@ export async function updatePersona(
   const persona = await loadPersona(rootDir, id);
   if (!persona) return false;
 
+  if (!isSafeId(id)) return false;
   const filePath = path.join(rootDir, PERSONAS_ROOT, `${id}.persona`);
   const updated: Persona = {
     ...persona,
@@ -162,6 +166,7 @@ export async function updatePersona(
 }
 
 export async function deletePersona(rootDir: string, id: string): Promise<{ deleted: boolean; warnings: string[] }> {
+  if (!isSafeId(id)) return { deleted: false, warnings: [] };
   const filePath = path.join(rootDir, PERSONAS_ROOT, `${id}.persona`);
   if (!fs.existsSync(filePath)) {
     return { deleted: false, warnings: [] };

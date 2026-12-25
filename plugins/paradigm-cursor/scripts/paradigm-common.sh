@@ -1442,7 +1442,7 @@ _pm_mark check15-memory
 #   $HOME/.claude/projects/<slug>/memory/
 # where <slug> is Claude Code's project key: the absolute repo path ($CWD) with
 # every character other than A-Z a-z 0-9 replaced by '-' (so '/', '.', '_',
-# spaces, and on Windows ':' and '\': C:\Users\me\repo -> C--Users-me-repo).
+# spaces, and on Windows ':' and '\': C:\Users\<you>\repo -> C--Users-<you>-repo).
 # Under Git Bash / MSYS a POSIX-form $CWD (/c/Users/...) is first turned back
 # into the Windows path Claude Code keys on ($OSTYPE, no fork elsewhere).
 #

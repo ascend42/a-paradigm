@@ -44,7 +44,7 @@ export const SHIPPED_ROLE_DEFINITIONS: Readonly<Record<string, RoleDefinition>> 
     ],
     "nickname": "Arky",
     "tier": {
-      "floor": "sonnet"
+      "floor": "opus"
     },
     "max_turns": 100
   },
@@ -212,7 +212,7 @@ export const SHIPPED_ROLE_DEFINITIONS: Readonly<Record<string, RoleDefinition>> 
     "nickname": "Aegis",
     "change_arrives": "diff-file",
     "tier": {
-      "floor": "sonnet"
+      "floor": "opus"
     },
     "max_turns": 100
   },

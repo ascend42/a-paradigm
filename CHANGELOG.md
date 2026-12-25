@@ -11,7 +11,28 @@ Fixes found while releasing 9.0.0 and running it for the first time. No new feat
 
 ### Fixed
 
+- **`paradigm migrate --home` kept flipping agents you had switched on.** A shipped agent off the default roster that you had set `benched: false` was changed to `benched: true`. Your setting is now kept, and the dry run says so. Only a profile with no `benched` line gains one.
+- **Home notes were given guessed triggers.** A note in your user home names no file or symbol the migration can check, so 9.0.0 guessed a medium from its words. It no longer does: such a note stays without a trigger and is counted, with the command to give it one. In a project, a word-based guess is kept only for `rendered` and `access`.
+- **Doctor gave opposite advice in two rows.** "No hooks installed: run `paradigm hooks install`" appeared beside a row saying the plugin's hooks were running. The hooks row now says the plugin provides them, with its version.
+- **`paradigm reindex` did not clear the reindex step.** Doctor listed it as pending seconds after a reindex, because the step's check did not look where reindex writes.
+- **Hook backups were left beside the hooks.** A refresh wrote `paradigm-*.sh.bak` files next to the Cursor hooks. Backups now go to the run's backup folder, and old ones are moved there.
+- **On Windows, one project could get two state folders.** The folder name came from the path as it was spelled, so a short name (`RUNNER~1`) or another letter case gave a different folder. It now comes from one canonical form. A folder made by 9.0.0 is still found.
+- **The Read hook could return nothing on a busy machine.** It waited a fixed three seconds for the CLI. The wait is now a share of the hook's own budget, and a wait that runs out is recorded.
+- **`paradigm refactor quick` miscounted a branch.** It counted uncommitted session files as changes against `main`. It now counts commits against the base and tracked files changed in the working tree, and says what it counted.
+- **The test run left a development build in `dist`.** A test built the package inside the test run, leaving files with absolute paths in the web assets. The test now restores a release build when it finishes, and the shipped-files audit fails on a home-style path in any shipped `dist`, whatever produced it.
+- **Doctor counted steps that were not waiting.** A project whose hooks come from the plugin was told to refresh hooks it does not have, a step for a person was counted with the automatic ones, and a project fresh from `paradigm init` showed a step pending. Doctor now says "N steps pending" for the automatic steps and "M for a person" for the rest.
+- **The start brief covered the files a prompt said to leave alone.** It took the first files a launch prompt named, so a prompt that listed files to stay out of first got a brief for those. A file named in a keep-out clause ("stay out of", "do not touch", "others are editing") is no longer chosen, and the brief's first line names the files it covers.
+- **`paradigm migrate --home` printed one line a file.** With 68 agent profiles the first screen was 68 near-identical lines. Lines are now grouped by kind of change with a count and three examples, and a long list of files prints by folder. `--verbose` and `--json` still give every file.
+- **Ids from a caller reached file paths unchecked** in more loaders (tasks, decisions, notes, skills, lore, scenarios, personas, habits and others). Each is now one safe name before it becomes part of a path.
+
 ### Changed
+
+- **The architect and security agents start on Opus again.** 9.0.0 took the starting model from each definition, which said Sonnet for both, a tier lower than before 9.0. The plugin definitions still inherit the session's model; only the builder names one.
+- **A learning home kept in git is accepted.** 9.0.0 refused a `PARADIGM_LEARNING_HOME` that was itself a git repository. A home is now refused only when it lies inside a project or is itself a Paradigm project.
+- **With no state folder, the Stop hook says so each time.** It cannot hold anything it cannot remember; it now names the cause and the fix whenever a hold would have applied.
+- **`paradigm migrate` rewrites retired tool names in permission lists.** A project's `.claude/settings.json` and `settings.local.json` may still allow tools by their old per-operation names. Each is rewritten to its family name where one replaces it; a name with no replacement is listed and left. The file is backed up first and nothing else in it changes.
+- **`paradigm migrate` removes the note triggers 9.0.0 guessed.** A note that 9.0.0 gave a word-derived medium trigger goes back to having none, unless it is a project note for `rendered` or `access`. Only a trigger marked as derived is touched, and the note is backed up first.
+- **The hand-written top of this repository's `CLAUDE.md` is rewritten for 9.0.**
 
 ## [9.0.0] — 2026-12-23
 

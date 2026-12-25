@@ -374,9 +374,11 @@ _pm_session_id() {
 # nothing, and SessionStart says so once.
 
 # _pm_home_in_project — status 0 when $PARADIGM_LEARNING_HOME lies inside a
-# project: its real path, or an ancestor of it below the user's home (all the
-# way up when it is not under the user's home), holds a .git (a folder, a
-# worktree's file, a link) or a regular .paradigm/config.yaml. Such a learning
+# project: its real path holds a regular .paradigm/config.yaml (a Paradigm
+# project at its own top), or an ancestor of it below the user's home (all the
+# way up when it is not under the user's home) holds a .git (a folder, a
+# worktree's file, a link) or a regular .paradigm/config.yaml. The top of a
+# repository with a .git and no config is a home (9.0.1). Such a learning
 # home is not a home (fifth check, I): no lookup file is read under it and no
 # learning row is appended there. The same test as homeInsideProject in
 # paradigm-mcp utils/safe-write.ts (a test holds the two equal). Status 1 when
@@ -410,10 +412,13 @@ _pm_home_in_project() {
     _pm_js=$(CDPATH= cd -P -- "$HOME" 2>/dev/null && pwd -P) || _pm_js=${HOME%/}
   fi
   case "$_pm_jp" in "$_pm_js"/?*) ;; *) _pm_js="" ;; esac
+  # the learning home's own top: a Paradigm project only; an ancestor: a .git or a Paradigm project (9.0.1)
+  _pm_jown=1
   while :; do
     [ -n "$_pm_js" ] && [ "$_pm_jp" = "$_pm_js" ] && return 1
-    if [ -e "$_pm_jp/.git" ] || [ -L "$_pm_jp/.git" ]; then _PM_JP_IS=0; return 0; fi
     if [ -f "$_pm_jp/.paradigm/config.yaml" ] && [ ! -L "$_pm_jp/.paradigm/config.yaml" ]; then _PM_JP_IS=0; return 0; fi
+    if [ -z "$_pm_jown" ] && { [ -e "$_pm_jp/.git" ] || [ -L "$_pm_jp/.git" ]; }; then _PM_JP_IS=0; return 0; fi
+    _pm_jown=
     case "$_pm_jp" in */*) _pm_jp=${_pm_jp%/*} ;; *) return 1 ;; esac
     [ -n "$_pm_jp" ] || return 1
   done
@@ -588,6 +593,18 @@ _pm_state_mk() {
   [ -n "${PM_ST:-}" ] || _pm_state_dir || return 1
   [ -d "$PM_ST/${PM_SID:-nosid}" ] || ( umask 077; mkdir -p "$PM_ST/${PM_SID:-nosid}" ) 2>/dev/null
   [ -d "$PM_ST/${PM_SID:-nosid}" ]
+}
+
+# _pm_no_home_advisory — the one stderr line a Stop hook prints when it holds
+# nothing because no machine home resolves (9.0.1). It names the cause (a
+# learning home inside a project, else no home at all) and the one-line fix.
+# Said every time, never a hold: with no home there is nowhere to remember a block.
+_pm_no_home_advisory() {
+  if _pm_home_in_project; then
+    echo "[paradigm] Advisory: no machine state folder could be resolved for this project, so the Stop checks did not run and nothing was held. Cause: a learning home inside a project ($PARADIGM_LEARNING_HOME). Fix: export PARADIGM_LEARNING_HOME=\"\$HOME/.paradigm\" (or any folder outside the project)." >&2
+  else
+    echo "[paradigm] Advisory: no machine state folder could be resolved for this project, so the Stop checks did not run and nothing was held. Cause: no machine home (no home directory, or no paradigm CLI to ask). Fix: put the paradigm CLI on PATH, then run: paradigm doctor" >&2
+  fi
 }
 
 # _pm_session_file <kind> — sets PM_SF to this session's file <kind> in the

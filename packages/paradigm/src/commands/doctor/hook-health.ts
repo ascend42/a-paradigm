@@ -239,7 +239,7 @@ export function repoTraits(rootDir: string, maxDepth = 4, projectFiles?: Project
 export function repoTraitChecks(t: RepoTraits): HookHealthCheck[] {
   const out: HookHealthCheck[] = [];
   out.push(t.nestedRepos.length > 0
-    ? { name: 'Hook trait: nested repos', status: 'warn', message: `${t.nestedRepos.length} nested git repo(s)/worktree(s) under the root (e.g. ${t.nestedRepos.slice(0, 3).join(', ')})`, fix: 'Plugin hooks before 7.15.2 scanned every one of them on each Stop; update the plugin, and prune stale ones (`git worktree prune`, remove old .claude/worktrees/<name>)' }
+    ? { name: 'Hook trait: nested repos', status: 'warn', message: `${t.nestedRepos.length} nested git repo(s)/worktree(s) under the root (e.g. ${t.nestedRepos.slice(0, 3).join(', ')})`, fix: 'Remove the ones you no longer use: `git worktree prune`, and old .claude/worktrees/<name> folders' }
     : { name: 'Hook trait: nested repos', status: 'ok', message: 'None under the root' });
   out.push(t.purposeCount > 1000 || t.anchorLines > 5000
     ? { name: 'Hook trait: .purpose / anchors', status: 'warn', message: `${t.purposeCount} .purpose file(s), ${t.anchorLines} aspect-anchor line(s) checked on every Stop`, fix: 'Remove stale ~aspect anchors and merge tiny .purpose files; each anchor is checked for existence on every Stop' }
@@ -267,6 +267,27 @@ function readVersion(file: string): string | null {
 }
 
 interface InstallEntry { scope?: string; projectPath?: string; version?: string; installPath?: string }
+
+/**
+ * The Paradigm Claude Code plugin that provides this project's hooks: a user-scope install, or a project-scope one whose
+ * project is `rootDir`. Null when none is installed. Read-only: nothing is written.
+ */
+export function pluginProvidesHooks(rootDir: string, homeDir: string): { version: string | null } | null {
+  let installed: Record<string, InstallEntry[]> = {};
+  try {
+    installed = (JSON.parse(fs.readFileSync(path.join(homeDir, '.claude', 'plugins', 'installed_plugins.json'), 'utf8')) as { plugins?: Record<string, InstallEntry[]> }).plugins ?? {};
+  } catch {
+    return null;
+  }
+  for (const [key, entries] of Object.entries(installed)) {
+    if (!key.startsWith('paradigm@')) continue;
+    for (const e of entries) {
+      const here = e.scope === 'user' || (e.scope === 'project' && !!e.projectPath && path.resolve(e.projectPath) === path.resolve(rootDir));
+      if (here) return { version: e.version ?? null };
+    }
+  }
+  return null;
+}
 
 export function pluginCacheChecks(rootDir: string, homeDir: string): HookHealthCheck[] {
   const pluginsDir = path.join(homeDir, '.claude', 'plugins');

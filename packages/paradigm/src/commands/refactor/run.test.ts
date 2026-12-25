@@ -421,7 +421,9 @@ describe('scope home', () => {
     const t = text();
     expect(t.split('\n')[0]).toBe(REFACTOR_DEFINITION);
     expect(t).toContain(`Home steps read and write only ${path.join(home, '.paradigm')}`);
-    expect(t).toContain('.paradigm/agents/builder.agent: remove personality (1 entry)');
+    // the agents step groups its lines by kind of change; the file-by-file line is --verbose only
+    expect(t).toContain('1 default profile: remove personality, expertise, transferable');
+    expect(t).toContain('e.g. builder');
     expect(t).toContain('Dry run: nothing was written.');
     expect(t).toContain('To apply: paradigm refactor home --apply');
     expect(snapshot(home)).toBe(before);

@@ -29,7 +29,7 @@ import * as os from 'os';
 import * as path from 'path';
 import * as yaml from 'js-yaml';
 import type { LearningHome } from '../types/knowledge-streams.js';
-import { pathIdSegment, repoIdSegment, resetRepoIdCache } from './repo-id.js';
+import { pathIdSegmentCandidates, repoIdSegment, resetRepoIdCache } from './repo-id.js';
 import { NO_HOME_OUTSIDE_PROJECT, appendStateFile, homeInsideProject, writeStateFile } from './safe-write.js';
 
 export type { LearningHome } from '../types/knowledge-streams.js';
@@ -628,8 +628,19 @@ export function machineHomeFor(root: string, opts: PathForOptions = {}): string 
 export function machineHomeByPath(root: string, opts: PathForOptions = {}): string {
   const r = path.resolve(root);
   const override = opts.learningHome ?? process.env.PARADIGM_LEARNING_HOME;
-  if (override) return path.join(override, 'machine', pathIdSegment(r));
-  return path.join(machineStateDir(opts), pathIdSegment(r));
+  const base = override ? path.join(override, 'machine') : machineStateDir(opts);
+  return pickMachineSegment(base, pathIdSegmentCandidates(r));
+}
+
+/**
+ * The folder under `base` for the first candidate segment that exists; the
+ * first (canonical) one when none exists yet. A home a 9.0.0 install wrote
+ * under the old segment is adopted in place, never copied or stranded (9.0.1).
+ */
+function pickMachineSegment(base: string, segments: string[]): string {
+  const [first, ...rest] = segments;
+  for (const seg of [first!, ...rest]) if (fs.existsSync(path.join(base, seg))) return path.join(base, seg);
+  return path.join(base, first!);
 }
 
 /** The raw location of `artifact` in `home` (no guard, no mapping). */

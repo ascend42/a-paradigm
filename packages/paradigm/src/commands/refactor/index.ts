@@ -80,6 +80,7 @@ import { aggregateFromDirectory } from '@a-company/premise-core';
 import { mediumOfFile } from '../../../../paradigm-mcp/src/utils/note-triggers.js';
 import type { Assessment } from '../../../../paradigm-mcp/src/utils/assessment.js';
 import { gitEnv, gitRead } from '../../../../paradigm-mcp/src/utils/safe-git.js';
+import { isManagedIgnore } from '../../core/session-markers-gitignore.js';
 
 export interface RefactorCommandOptions extends RefactorFlags {
   json?: boolean;
@@ -135,17 +136,21 @@ export function changedAgainst(rootDir: string, base: string): NonNullable<Asses
   try {
     const top = fs.realpathSync(run(rootDir, ['rev-parse', '--show-toplevel']).trim());
     const prefix = path.relative(top, fs.realpathSync(rootDir)).split(path.sep).join('/');
-    const named = run(top, ['-c', 'diff.autoRefreshIndex=false', 'diff', '--name-only', '-z', base, '--']).split('\0').filter(Boolean);
+    // What the branch changed in its COMMITS (from the merge base to HEAD), and the TRACKED files whose bytes now differ
+    // from HEAD's (staged or not). Untracked files are not counted (9.0.1): a file git does not track is not a change
+    // the branch has made yet, and a session's untracked files under .paradigm/ were 11 of the 11 in the old count.
+    const committed = run(top, ['-c', 'diff.autoRefreshIndex=false', 'diff', '--name-only', '-z', `${base}...HEAD`, '--']).split('\0').filter(Boolean);
+    const edited = run(top, ['-c', 'diff.autoRefreshIndex=false', 'diff', '--name-only', '-z', 'HEAD', '--']).split('\0').filter(Boolean);
 
-    // The base's blob for each named path, and the hash of the bytes now on disk.
-    const baseSha = new Map<string, string>();
-    for (let at = 0; at < named.length; at += 200) {
-      for (const row of run(top, ['ls-tree', '-r', '-z', base, '--', ...named.slice(at, at + 200)]).split('\0')) {
+    // HEAD's blob for each edited path, and the hash of the bytes now on disk.
+    const headSha = new Map<string, string>();
+    for (let at = 0; at < edited.length; at += 200) {
+      for (const row of run(top, ['ls-tree', '-r', '-z', 'HEAD', '--', ...edited.slice(at, at + 200)]).split('\0')) {
         const tab = row.indexOf('\t');
-        if (tab > 0) baseSha.set(row.slice(tab + 1), row.slice(0, tab).split(' ')[2] ?? '');
+        if (tab > 0) headSha.set(row.slice(tab + 1), row.slice(0, tab).split(' ')[2] ?? '');
       }
     }
-    const onDisk = named.filter((f) => {
+    const onDisk = edited.filter((f) => {
       if (f.includes('\n')) return false;
       try { return fs.lstatSync(path.join(top, f)).isFile(); } catch { return false; }
     });
@@ -154,13 +159,18 @@ export function changedAgainst(rootDir: string, base: string): NonNullable<Asses
       const hashes = run(top, ['hash-object', '--stdin-paths'], `${onDisk.join('\n')}\n`).split('\n');
       onDisk.forEach((f, i) => nowSha.set(f, hashes[i] ?? ''));
     }
-    const changed = named.filter((f) => !nowSha.get(f) || nowSha.get(f) !== baseSha.get(f));
-    const untracked = run(top, ['ls-files', '--others', '--exclude-standard', '--full-name', '-z']).split('\0').filter(Boolean);
+    const editedChanged = edited.filter((f) => !nowSha.get(f) || nowSha.get(f) !== headSha.get(f));
 
+    // Paradigm's own session and generated state (#session-markers-gitignore) is left out, wherever its .paradigm/ folder is.
     const files = new Set<string>();
-    for (const f of [...changed, ...untracked]) {
-      if (!prefix) files.add(f);
-      else if (f.startsWith(`${prefix}/`)) files.add(f.slice(prefix.length + 1));
+    for (const f of [...new Set([...committed, ...editedChanged])]) {
+      let rel: string | null = null;
+      if (!prefix) rel = f;
+      else if (f.startsWith(`${prefix}/`)) rel = f.slice(prefix.length + 1);
+      if (rel === null) continue;
+      const managed = /(?:^|\/)\.paradigm\/(.+)$/.exec(rel);
+      if (managed && isManagedIgnore(managed[1]!)) continue;
+      files.add(rel);
     }
     return { base, files: [...files].sort() };
   } catch (e) {

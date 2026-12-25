@@ -91,6 +91,8 @@ export interface MigrationContext {
   /** The stored state before this run; null on a first run. */
   state: MigrationState | null;
   cliVersion: string;
+  /** `--verbose`: a step shows its file-by-file list after its grouped lines. */
+  verbose?: boolean;
   /**
    * Where this run's backups go: `<root>/.paradigm/migrate-backup/<cli version>-<timestamp>/`
    * (the project's, or `~/.paradigm/migrate-backup/...` for a home step). Not created

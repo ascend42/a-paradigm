@@ -12,6 +12,7 @@ import type { ProjectContext } from '../utils/index-loader.js';
 import { trackToolCall } from './context.js';
 import { log } from '../utils/mcp-logger.js';
 import { safeMkdirAt, writeStateFile } from '../utils/safe-write.js';
+import { safeId } from '../utils/safe-id.js';
 
 const GRAPHS_DIR = '.paradigm/graphs';
 
@@ -209,6 +210,7 @@ export async function handleGraphTool(
     // Always write to .paradigm/graphs/{slug}.graph.json
     const graphsDir = path.join(ctx.rootDir, GRAPHS_DIR);
     if (!fs.existsSync(graphsDir)) safeMkdirAt(graphsDir, { root: ctx.rootDir });
+    safeId(slug, 'graph'); // the name becomes a file name: letters, digits and - only, or it throws (#safe-id)
     const outPath = path.join(graphsDir, `${slug}.graph.json`);
     writeStateFile(outPath, json, { root: ctx.rootDir });
 

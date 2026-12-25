@@ -183,6 +183,44 @@ function packagesOf(inputs, baseDir, root) {
 const readJson = (f) => JSON.parse(readFileSync(f, 'utf8'));
 const posix = (p) => p.split(path.sep).join('/');
 
+/** Every shipped dist: the built package dists and the platform UI build the package carries (9.0.1). */
+export const SHIPPED_DIST_DIRS = Object.freeze([...SCANNED_DISTS, 'packages/paradigm/platform-ui/dist']);
+/**
+ * An absolute home-style path: a real user folder under /Users or /home, or a drive's Users folder (C:\\Users, and
+ * Git Bash's /c/Users). A doc string such as "/c/Users/..." has no folder name after Users, so it is not one.
+ */
+export const HOME_PATH_RE = /(?:\/Users|\/home|\/[a-z]\/Users|[A-Za-z]:[\\/]{1,2}Users)[\\/]{1,2}[A-Za-z0-9][A-Za-z0-9_.-]*[\\/]{1,2}[A-Za-z0-9_.@-]/;
+/** Literal strings a vendored dependency carries that look like a home path and are not one (a sandbox stub home). */
+export const HOME_PATH_ALLOWED = Object.freeze(['/home/web_user']);
+/**
+ * A build that embeds a source or home path ships it: a test build left in dist (absolute source paths in a dev
+ * output) or a map of the author's machine. Any file under a shipped dist is read; `dirs` are repo-relative.
+ */
+export function homePathProblems(root = REPO, dirs = SHIPPED_DIST_DIRS) {
+  const problems = [];
+  for (const d of dirs) {
+    const dir = path.join(root, d);
+    if (!existsSync(dir)) continue;
+    for (const f of walkAll(dir)) {
+      let text;
+      try { text = readFileSync(f, 'utf8'); } catch { continue; }
+      for (const a of HOME_PATH_ALLOWED) text = text.split(a).join('');
+      const m = HOME_PATH_RE.exec(text);
+      if (m) problems.push(`${posix(path.relative(root, f))}: holds an absolute home-style path (${m[0]}): a shipped file must not name a source or home folder; rebuild from a clean tree`);
+    }
+  }
+  return problems;
+}
+
+function walkAll(dir, out = []) {
+  for (const name of readdirSync(dir)) {
+    const abs = path.join(dir, name);
+    if (statSync(abs).isDirectory()) walkAll(abs, out);
+    else out.push(abs);
+  }
+  return out;
+}
+
 /** (c) */
 export function distProblems(root = REPO) {
   const problems = [];
@@ -219,6 +257,7 @@ export function distProblems(root = REPO) {
   const skip = new Set([path.join(root, VENDORED_BUNDLE_DIR)]);
   const built = SCANNED_DISTS.filter((d) => existsSync(path.join(root, d))).flatMap((d) => walk(path.join(root, d), skip).map((f) => posix(path.relative(root, f))));
   problems.push(...unrecordedOutputs(built, recorded));
+  problems.push(...homePathProblems(root));
   for (const d of SCANNED_DISTS) {
     const dir = path.join(root, d);
     if (!existsSync(dir)) {

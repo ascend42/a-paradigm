@@ -331,6 +331,19 @@ describe('proposeTriggers: a dry run over existing entries', () => {
     expect(report).toMatchObject({ read: 2, none: 2, byKind: { medium: 0 } });
   });
 
+  it('a project note takes a keyword medium only for rendered or access; a withheld keyword is counted, never proposed', async () => {
+    entry('tester', 'user', 'nb-tester-home-css', { context: 'When styling a list', concepts: ['css'], tags: ['layout'] });
+    entry('tester', 'repo', 'nb-tester-repo-css', { context: 'When styling a list', concepts: ['css'], tags: ['layout'] });
+    entry('builder', 'repo', 'nb-builder-repo-sql', { context: 'When the schema migration runs', concepts: ['sql', 'migration'] });
+    entry('builder', 'repo', 'nb-builder-repo-auth', { context: 'When a route needs a session check', concepts: ['auth', 'jwt'] });
+    const report = proposeTriggers(await env());
+    expect(report.proposals).toEqual([
+      { agent: 'builder', id: 'nb-builder-repo-auth', home: 'repo', propose: [{ medium: 'access' }], by: 'keyword' },
+      { agent: 'tester', id: 'nb-tester-repo-css', home: 'repo', propose: [{ medium: 'rendered' }], by: 'keyword' },
+    ]);
+    expect(report).toMatchObject({ none: 2, withheld: 2, byKind: { medium: 2 } });
+  });
+
   it('derives file, symbol and medium triggers from the entry itself, invents none, and writes nothing', async () => {
     const files = [
       entry('builder', 'repo', 'nb-builder-path', { snippet: 'See src/orders/allocation.ts:12 for the reserve call.' }),
@@ -348,12 +361,12 @@ describe('proposeTriggers: a dry run over existing entries', () => {
     const before = files.map((f) => fs.readFileSync(f, 'utf8'));
     const report = proposeTriggers(await env());
     expect(report.agents).toEqual([...DEFAULT_ROSTER]);
-    expect(report).toMatchObject({ read: 9, alreadyTriggered: 1, skipped: 1, none: 3, byKind: { file: 2, symbol: 1, medium: 1 } });
+    // a user-home note takes no keyword medium: nb-tester-kw stays untriggered and is withheld
+    expect(report).toMatchObject({ read: 9, alreadyTriggered: 1, skipped: 1, none: 4, withheld: 1, byKind: { file: 2, symbol: 1, medium: 0 } });
     expect(report.proposals).toEqual([
       { agent: 'builder', id: 'nb-builder-base', home: 'user', propose: [{ file: 'src/orders/fulfil.ts' }], by: 'basename' },
       { agent: 'builder', id: 'nb-builder-path', home: 'repo', propose: [{ file: 'src/orders/allocation.ts' }], by: 'path' },
       { agent: 'builder', id: 'nb-builder-sym', home: 'repo', propose: [{ symbol: '#orders' }], by: 'symbol' },
-      { agent: 'tester', id: 'nb-tester-kw', home: 'user', propose: [{ medium: 'rendered' }], by: 'keyword' },
     ]);
     // the report carries ids and triggers, never a note's words
     expect(JSON.stringify(report)).not.toMatch(/reserve call|same trap|styling a list/);

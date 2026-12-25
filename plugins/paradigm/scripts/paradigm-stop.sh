@@ -66,7 +66,8 @@ if command -v _pm_state_mk >/dev/null 2>&1; then
   if _pm_state_mk; then
     STOP_FP_FILE="$PM_ST/${PM_SID:-nosid}/stop-fp"
   else
-    echo "[paradigm] Advisory: no machine state folder could be resolved for this project (no home directory, or no paradigm CLI to ask), so the Stop checks did not run. Run: paradigm doctor" >&2
+    # said on every Stop with no home (9.0.1): the cause and the one-line fix; nothing is held
+    _pm_no_home_advisory
     exit 0
   fi
 fi

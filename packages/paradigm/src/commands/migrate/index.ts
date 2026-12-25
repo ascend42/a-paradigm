@@ -172,6 +172,30 @@ function plural(n: number, word: string): string {
   return `${n} ${word}${n === 1 ? '' : 's'}`;
 }
 
+/**
+ * The file list a step report prints. Up to 12 files: each one. Longer: a
+ * folder with 3 or more files is one line with its count, and the files in
+ * any other place (the root, a folder with fewer) are listed singly. Verbose
+ * lists every file. The --json output is not built from this.
+ */
+function fileListLines(files: string[], verbose: boolean): string[] {
+  if (verbose || files.length <= 12) return files;
+  const dirOf = (f: string): string => { const i = f.lastIndexOf('/'); return i < 0 ? '' : f.slice(0, i); };
+  const counts = new Map<string, number>();
+  for (const f of files) counts.set(dirOf(f), (counts.get(dirOf(f)) ?? 0) + 1);
+  const done = new Set<string>();
+  const lines: string[] = [];
+  for (const f of files) {
+    const dir = dirOf(f);
+    const n = counts.get(dir) ?? 0;
+    if (dir === '' || n < 3) { lines.push(f); continue; }
+    if (done.has(dir)) continue;
+    done.add(dir);
+    lines.push(`${dir}: ${plural(n, 'file')}`);
+  }
+  return lines;
+}
+
 function kindSummary(byKind: Record<string, number>): string {
   return Object.entries(byKind).map(([k, n]) => `${k} ${n}`).join(', ');
 }
@@ -200,9 +224,7 @@ function printReport(result: MigrateResult, options: MigrateOptions, mode: 'dry-
   if (r.filesChanged.length > 0) {
     out('');
     out(chalk.bold(mode === 'applied' ? `Files changed (${r.filesChanged.length})` : `Files that would change (${r.filesChanged.length})`));
-    const shown = options.verbose ? r.filesChanged : r.filesChanged.slice(0, 25);
-    for (const f of shown) dim(`  ${f}`);
-    if (shown.length < r.filesChanged.length) dim(`  ... and ${r.filesChanged.length - shown.length} more (--verbose lists all)`);
+    for (const line of fileListLines(r.filesChanged, options.verbose === true)) dim(`  ${line}`);
   }
   if (r.filesLeft.length > 0) {
     out('');

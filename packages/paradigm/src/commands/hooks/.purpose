@@ -15,6 +15,7 @@ components:
       - "The Stop hook emits no event: `paradigm event emit` appended to .paradigm/events/stream.jsonl, a file in the repository, on every held turn. A hook writes nothing new into the repository; do not add the call back. The generated copies (generated-hooks.ts, plugins/paradigm/scripts/paradigm-stop.sh) follow the source only after generate-hooks.mjs runs."
     checks:
       - 'cd packages/paradigm && npx vitest run tests/hooks-stop.test.ts tests/hooks-severity.test.ts tests/hooks-stop-loop-guard.test.ts'
+      - 'cd packages/paradigm && npx vitest run tests/hooks-stop-home-9.test.ts'
       - 'cd packages/paradigm && node scripts/generate-hooks.mjs --check'
     tests:
       - ../../../tests/hooks-stop.test.ts
@@ -269,6 +270,7 @@ components:
     checks:
       - "cd packages/paradigm && npx vitest run tests/resolve-gitlink.test.ts tests/home-in-project-shell-5.test.ts tests/state-path-canon.test.ts"
     traps:
+      - "A learning home is refused only when it lies inside a project (an ancestor holds .git or .paradigm/config.yaml) or is itself a Paradigm project (its own top holds .paradigm/config.yaml); a plain git repository top is accepted as a home."
       - "A root or a home is keyed and compared in ONE form, `_pm_canon` (the same function as canonicalStatePath in paradigm-mcp utils/session-state.ts; tests/state-path-canon.test.ts feeds both the same Windows-shaped strings under sh, bash and dash): a drive path C:\\x, C:/x or c:/x becomes /c/x, one trailing slash goes, anything else is unchanged. Under Git Bash a hook knows its root as /c/x from `pwd` and as C:/x from CLAUDE_PROJECT_DIR, the CLI prints C:/x, and $HOME is /c/Users/x: `_pm_state_key`, the lookup file's `root` line, the inside-the-workspace test of `_pm_state_read` and every comparison in `_pm_learn_ok` go through it. Do not compare a root, a home or a CLI answer as written, and do not map /c/x to C:/x (on POSIX /c/x is an ordinary folder). It reads no file: an 8.3 name or another case is another string, which is a miss, never a wrong answer."
       - "A hook writes under the project only through `_pm_rm_markers` and `_pm_touch_marker` (they test `-L` on .paradigm and on the name first, and take single-segment names). No other `rm`, `mkdir`, `mv`, `cp`, `touch` or `>`/`>>` in scripts/*.sh may name `.paradigm/`, `$ROOT`, `$PM_ROOT`, `$CWD` or `$CLAUDE_PROJECT_DIR`: hooks-shell-write-lint.test.ts fails on one."
       - "`_pm_learn_path` returns 1 when `_pm_learn_ok` rejects the CLI's answer: an unbelieved path is never used, only skipped and counted. `_pm_learn_ok` rejects any path under the project for a machine-kept log (the case list beside it mirrors isMachineKept in learning-stores.ts): keep the two lists the same. A test stub must answer a path of the believed shape (test-shell-utils stubStateDir)."
@@ -526,8 +528,10 @@ components:
       - "On the shell channel the reminder goes out only together with a push: with PARADIGM_LEDGER_PUSH=off, PARADIGM_LEDGER_PUSH_MAX=0 or outside a git repository the channel does nothing at all."
       - "A test file (_pm_is_test_path: a test/, tests/ or __tests__/ folder, or .test. / .spec. in the name) never claims ledger-pushed on either channel; on the edit channel the reminder still goes out for it, with a funnel row that has no slice."
       - "The shell channel attributes to this session any source file that became modified or untracked since its baseline and that the session did not write with the Edit tools (<session>.touched) or already report (<session>.bash-seen). A file that was already dirty before the baseline is never noticed again, and another session's write between two commands is attributed here."
+      - "The team gate's wait for the CLI (_gate_cli, on the read channel and the edit slice) ends at SLICE_SHARE_PCT (70) of HOOK_TIMEOUT_MS (5000, mirrored from hooks.json), counted from the hook's start, never a fixed wait; an overrun writes one slice-wait row."
     checks:
       - cd packages/paradigm && npx vitest run tests/hooks-severity.test.ts tests/hooks-timing.test.ts src/commands/hooks/index.test.ts
+      - cd packages/paradigm && npx vitest run tests/hooks-slice-budget-9.test.ts
       - node packages/paradigm/scripts/generate-hooks.mjs --check
   receipt-hook-install:
     description: "index.ts: `paradigm hooks install --claude-code` writes .claude/hooks/paradigm-subagent-stop.sh (#subagent-stop-hook) and adds two settings entries that run it: SubagentStop with no matcher, and PreToolUse with matcher SubagentHandback (RECEIPT_HANDBACK_MATCHER), timeout 15. Both are added once and kept on reinstall. The script is in CLAUDE_HOOK_SCRIPT_NAMES, so the cleanup that runs when the plugin takes over removes the file and its entries. plugins/paradigm/hooks/hooks.json holds the same two entries for the plugin install."
@@ -554,13 +558,14 @@ components:
       - "bashChannelMissing is true for any of three gaps: no PostToolUse entry with matcher Bash running the team gate, a team gate without the line `# paradigm-hooks: bash-channel v1`, a Paradigm PreToolUse Bash script without `# paradigm-hooks: bash-baseline v1`. It is only raised when the team gate is installed at project level."
       - Only .claude/settings.json is edited and reported; settings.local.json is the user's.
       - "A .claude/settings.json that exists and does not parse to an object stops the install before any file is written (exit code 1). Never start from an empty object there: the rewrite would drop the user's permissions and env."
-      - "Any file rewritten in .claude/hooks/ that differed is first copied to <name>.bak (one backup per name, overwritten on the next rewrite)."
+      - "A rewritten hook's old copy goes to the run's backup folder or .paradigm/hooks-backup/<stamp>/ as <name>.bak, never beside the hook; a leftover paradigm-*.sh.bak beside the hooks is moved there on the next install."
       - "With the plugin active, cleanup deletes only the names in CLAUDE_HOOK_SCRIPT_NAMES and only a file with a Paradigm header, and drops only the settings commands that run those files (namesHookScript matches the file name at a path boundary, so my-paradigm-stop.sh is not ours). A kept file keeps its settings entry."
       - "The header check accepts CRLF line endings and the path boundary accepts a backslash (also doubled, as in JSON text) and %VAR% forms; index.test.ts holds a case for each."
       - "isParadigmPluginActive reads os.homedir(), which is %USERPROFILE% on Windows and $HOME elsewhere. A test that plants a plugin in a temp home must set both, or on Windows the real profile is read, the plugin is not seen and a plain install runs (17 files where the cleanup test expects 3)."
       - "withoutHookCommand removes one command from an entry and keeps the others; an entry is dropped only when no command is left."
     checks:
       - cd packages/paradigm && npx vitest run src/commands/hooks/index.test.ts
+      - cd packages/paradigm && npx vitest run src/commands/hooks/editor-backups.test.ts
   stop-hook-output-cleaning:
     description: "Every string the Stop hook prints that came from a file in the repository goes through _pm_clean (printable ASCII, line breaks as spaces, 200 characters) or _pm_clean_id ([A-Za-z0-9._-], 80) in scripts/paradigm-common.sh: habit names, remediation ids, claimants and reasons, aspect anchors, undeclared gate names, directory names. purpose-required patterns are expanded by _pm_req_expand, which ignores a pattern that is absolute, holds `..`, holds a character outside [A-Za-z0-9._/@+*?-] or more than 4 wildcards, looks at 500 matches at most and skips a match reached through a symbolic link. Directories reach `paradigm purpose coverage` through _pm_cov_run: one argument each, after `--`, under set -f."
     type: hook

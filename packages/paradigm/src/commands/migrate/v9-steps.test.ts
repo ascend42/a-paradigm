@@ -263,25 +263,32 @@ describe('the fixture home, 8.5 shape (paradigm migrate --home)', () => {
     const before = treeHash(home);
     const { report } = await migrateRoot(home, { scope: 'home', dryRun: true });
     expect(treeHash(home)).toEqual(before);
-    expect(report.steps.map((s) => [s.id, s.status])).toEqual([['v9-home-agents', 'would-apply'], ['v9-home-notebooks', 'would-apply'], ['v9-home-habits', 'would-apply']]);
+    expect(report.steps.map((s) => [s.id, s.status])).toEqual([['v9-home-agents', 'would-apply'], ['v9-home-habits', 'would-apply']]);
     const details = Object.fromEntries(report.steps.map((s) => [s.id, s.details ?? []]));
-    // agents: every file, and every field it would remove
+    // agents: one line per kind of change, with a count and three examples; the file-by-file list is --verbose only
     expect(details['v9-home-agents']).toEqual(expect.arrayContaining([
-      '.paradigm/agents/builder.agent: remove personality (3 entries), behaviors (2 entries), transferable (1 entry), expertise (1 entry), contexts (0 entries); add purpose, judges, observe, writes, rules, tools, paradigm_tools, tier, max_turns, model; replace description, version (id, role and permissions are not changed; the whole file is backed up first; comments are not carried over)',
-      expect.stringMatching(/^\.paradigm\/agents\/tester\.agent: remove personality/),
-      '.paradigm/agents/advocate.agent: remove personality (3 entries), behaviors (2 entries), transferable (1 entry), expertise (1 entry), contexts (0 entries); add tier, benched: true (id, role and permissions are not changed; the whole file is backed up first; comments are not carried over)',
-      "1 agent off the default roster (builder, tester, reviewer, security, designer, architect) would be benched, not deleted: `paradigm agent activate <id>` brings one back. A project's own roster.yaml is not touched",
+      '1 shipped agent off the default roster: remove personality, expertise, transferable, contexts, behaviors; add tier, benched: true; e.g. advocate',
+      '2 default profiles: remove personality, expertise, transferable, contexts, behaviors; add tier; add the 9.0 definition fields; replace description, version; e.g. builder, tester',
       '.paradigm/agents: 1 profile Paradigm does not ship (your own) not touched',
       'Left: .paradigm/agents/reviewer.agent (written by hand)',
     ]));
     // notebooks: ids and triggers, never a note's text
-    expect(details['v9-home-notebooks'][0]).toBe('4 notes of the default roster read; 0 already triggered; 1 external or retired (not touched); 2 with no derivable trigger (left untriggered)');
-    expect(details['v9-home-notebooks']).toEqual(expect.arrayContaining([
-      '.paradigm/notebooks/builder/nb-builder-founder.yaml: add trigger medium:rendered with trigger_derived: true (from a keyword); nothing else in the file changes',
+    // a user-home note takes no keyword medium: the founder note (words say rendered) stays untriggered and is counted
+    // the step is not pending (nothing to change), so the runner does not list it: its details come from its check
+    const nb = (await v9Steps.find((x) => x.id === 'v9-home-notebooks')!.check(home)).details ?? [];
+    expect(nb[0]).toBe('4 notes of the default roster read; 0 already triggered; 1 external or retired (not touched); 3 with no derivable trigger (left untriggered); 1 of those had keyword words only, which a user-home note does not take');
+    expect(nb.join('\n')).not.toContain('nb-builder-founder.yaml: add trigger');
+    // the step ends with the one line that says how to give a note a trigger
+    expect(nb.at(-1)).toBe('Untriggered notes stay as they are. To give one a trigger, run `paradigm notebook trigger <agent> <id> --trigger <kind:value>`; to see the triggers that could be derived where a note\'s paths resolve, run `paradigm notebook triggers --propose` in a project');
+    // --verbose keeps the file-by-file list after the grouped lines
+    const verbose = (await migrateRoot(home, { scope: 'home', dryRun: true, verbose: true })).report;
+    expect(verbose.steps.find((x) => x.id === 'v9-home-agents')?.details).toEqual(expect.arrayContaining([
+      expect.stringMatching(/^\.paradigm\/agents\/builder\.agent: remove personality \(3 entries\)/),
     ]));
+    expect(details['v9-home-agents']?.some((d) => /^\.paradigm\/agents\/builder\.agent:/.test(d))).toBe(false);
     // `medium:program` is never derived from a note's words (it is the medium of every file with no other): the vitest note stays untriggered
-    expect(details['v9-home-notebooks'].join('\n')).not.toMatch(/medium:program|nb-builder-vitest/);
-    expect(details['v9-home-notebooks'].join('\n')).not.toContain('FOUNDER TEXT');
+    expect(nb.join('\n')).not.toMatch(/medium:program|nb-builder-vitest/);
+    expect(nb.join('\n')).not.toContain('FOUNDER TEXT');
     // habits
     expect(details['v9-home-habits']).toEqual(expect.arrayContaining([
       '.paradigm/habits.yaml: remove explore-before-implement (1 copy of seed habits 9.0 deleted; the other lines are kept as written; overrides are not touched)',
@@ -289,9 +296,30 @@ describe('the fixture home, 8.5 shape (paradigm migrate --home)', () => {
       'Kept, and since 9.0 a `block` habit can block at Stop: .paradigm/habits.yaml: my-own-habit',
       'Left: .paradigm/habits.yaml (ripple-before-modify is a habit 9.0 removed, but this copy was edited)',
     ]));
-    expect(report.filesChanged).toEqual(expect.arrayContaining(['.paradigm/agents/builder.agent', '.paradigm/notebooks/builder/nb-builder-founder.yaml', '.paradigm/habits.yaml', '.paradigm/habits/university-onboarded.habit (removed)']));
+    expect(report.filesChanged).toEqual(expect.arrayContaining(['.paradigm/agents/builder.agent', '.paradigm/habits.yaml', '.paradigm/habits/university-onboarded.habit (removed)']));
     // what needs a person: the hand-written profile and the edited habit
     expect(report.worklist.byKind).toEqual({ 'agent-hand-edited': 1, 'habit-edited': 1 });
+  });
+
+  it('a home with all 68 shipped agents: the dry run groups the agent lines by kind of change, and --verbose keeps the file list', async () => {
+    // every shipped template, in the 8.5 shape: the six of the default roster and the 62 benched ones
+    const shipped = path.resolve(__dirname, '../../../templates/agents');
+    const ids = fs.readdirSync(shipped).filter((f) => f.endsWith('.agent')).map((f) => f.slice(0, -'.agent'.length));
+    expect(ids).toHaveLength(68);
+    for (const id of ids) w(home, `.paradigm/agents/${id}.agent`, agent85(id, 'Nick').replace('benched: false\n', ''));
+    const { report } = await migrateRoot(home, { scope: 'home', dryRun: true });
+    const details = report.steps.find((s) => s.id === 'v9-home-agents')?.details ?? [];
+    // no per-file line in the dry run: the 62 benched profiles are one line, the six default ones are a few more
+    expect(details.filter((d) => /^\.paradigm\/agents\//.test(d))).toEqual([]);
+    expect(details.length).toBeLessThanOrEqual(8);
+    // the three example ids are the first three in directory order: the test checks their shape, not which three
+    expect(details.filter((d) => /shipped agents off the default roster/.test(d))).toEqual([
+      expect.stringMatching(/^62 shipped agents off the default roster: remove personality, expertise, transferable, contexts, behaviors; add tier, benched: true; e\.g\. [\w-]+, [\w-]+, [\w-]+$/),
+    ]);
+    // the exception of a file the person wrote is its own line, and the file list comes back with --verbose
+    const verbose = (await migrateRoot(home, { scope: 'home', dryRun: true, verbose: true })).report;
+    const vDetails = verbose.steps.find((s) => s.id === 'v9-home-agents')?.details ?? [];
+    expect(vDetails.some((d) => d.startsWith('.paradigm/agents/a11y.agent:'))).toBe(true);
   });
 
   // @covers #migrate-v9-steps:second-apply-changes-nothing seen file
@@ -300,7 +328,7 @@ describe('the fixture home, 8.5 shape (paradigm migrate --home)', () => {
     const originals = { builder: read(home, '.paradigm/agents/builder.agent'), habits: read(home, '.paradigm/habits.yaml'), founder: read(home, '.paradigm/notebooks/builder/nb-builder-founder.yaml') };
     const first = (await migrateRoot(home, { scope: 'home', apply: true })).report;
     expect(first.errors).toBe(0);
-    expect(first.steps.map((s) => [s.id, s.status])).toEqual([['v9-home-agents', 'applied'], ['v9-home-notebooks', 'applied'], ['v9-home-habits', 'applied']]);
+    expect(first.steps.map((s) => [s.id, s.status])).toEqual([['v9-home-agents', 'applied'], ['v9-home-habits', 'applied']]);
 
     // ── the backup: one folder, the files as they were, and it ignores itself in git ──
     expect(first.backups).toHaveLength(1);
@@ -308,7 +336,6 @@ describe('the fixture home, 8.5 shape (paradigm migrate --home)', () => {
     const backup = path.join(home, first.backups[0]);
     expect(read(backup, '.paradigm/agents/builder.agent')).toBe(originals.builder);
     expect(read(backup, '.paradigm/habits.yaml')).toBe(originals.habits);
-    expect(read(backup, '.paradigm/notebooks/builder/nb-builder-founder.yaml')).toBe(originals.founder);
     expect(fs.existsSync(path.join(backup, '.paradigm/habits/university-onboarded.habit'))).toBe(true);
     expect(read(home, '.paradigm/migrate-backup/.gitignore')).toContain('\n*\n');
 
@@ -334,8 +361,7 @@ describe('the fixture home, 8.5 shape (paradigm migrate --home)', () => {
 
     // ── notebooks: the trigger is appended; every byte before it is the file as it was ──
     const founder = read(home, '.paradigm/notebooks/builder/nb-builder-founder.yaml');
-    expect(founder.startsWith(originals.founder.replace(/\n*$/, '\n'))).toBe(true);
-    expect(founder.slice(originals.founder.replace(/\n*$/, '\n').length)).toBe('trigger:\n  - medium: rendered\ntrigger_derived: true\n');
+    expect(founder).toBe(originals.founder);
     for (const untouched of ['.paradigm/notebooks/builder/nb-builder-external.yaml', '.paradigm/notebooks/builder/nb-builder-vague.yaml', '.paradigm/notebooks/advocate/nb-advocate-risk.yaml']) {
       expect(treeHash(home)[untouched]).toBe(before[untouched]);
     }
@@ -406,8 +432,8 @@ describe('the fixture project, 8.5 shape (paradigm migrate)', () => {
     expect(Object.keys(byId)).toEqual(expect.arrayContaining(['v9-config', 'v9-project-agents', 'v9-project-notebooks', 'v9-project-habits', 'v9-protocols', 'instruction-files', 'refresh-hooks', 'reindex']));
     expect(byId['v9-config'].details).toEqual([".paradigm/config.yaml: append paradigm_schema: '9.0' and 4 comment lines; no existing line changes; mediums is not added"]);
     expect(byId['v9-project-notebooks'].details).toEqual(expect.arrayContaining([
-      '.paradigm/notebooks/builder/nb-builder-cart.yaml: add trigger file:src/cart.ts with trigger_derived: true (from a path); nothing else in the file changes',
-      '.paradigm/notebooks/tester/nb-tester-symbol.yaml: add trigger symbol:#cart with trigger_derived: true (from a symbol); nothing else in the file changes',
+      '1 note: add a file trigger (a path the note names); e.g. nb-builder-cart',
+      '1 note: add a symbol trigger (a symbol the note names); e.g. nb-tester-symbol',
     ]));
     expect(byId['v9-protocols'].details).toEqual([
       '.paradigm/protocols/add-cart-rule.protocol: becomes a project note for builder, trigger file:src/cart.ts (trigger_derived: true); the protocol file moves to the backup',
@@ -469,6 +495,23 @@ describe('the command line', () => {
     return lines.join('').replace(/\u001b\[[0-9;]*m/g, '');
   }
 
+  it('a long file list is grouped by folder past 12 files; --verbose lists every file and --json still lists every file', async () => {
+    const shipped = path.resolve(__dirname, '../../../templates/agents');
+    const ids = fs.readdirSync(shipped).filter((f) => f.endsWith('.agent')).map((f) => f.slice(0, -'.agent'.length));
+    for (const id of ids) w(home, `.paradigm/agents/${id}.agent`, agent85(id, 'Nick').replace('benched: false\n', ''));
+    const text = await captured(() => migrateCommand({ home: true, dryRun: true }));
+    // 68 files in one folder: one line with the count; no per-file line and no "and N more" cut-off
+    expect(text).toContain('.paradigm/agents: 68 files');
+    expect(text).not.toContain('.paradigm/agents/a11y.agent');
+    expect(text).not.toMatch(/and \d+ more/);
+    const verbose = await captured(() => migrateCommand({ home: true, dryRun: true, verbose: true }));
+    expect(verbose).toContain('  .paradigm/agents/a11y.agent');
+    expect(verbose).not.toContain('.paradigm/agents: 68 files');
+    const asJson = await captured(() => migrateCommand({ home: true, dryRun: true, json: true }));
+    expect(asJson).toContain('.paradigm/agents/a11y.agent');
+    expect(asJson).toContain('.paradigm/agents/3d.agent');
+  });
+
   it('--root names the one project to migrate, from any folder; a dry run there writes nothing', async () => {
     makeProject(root);
     const before = treeHash(root);
@@ -497,7 +540,7 @@ describe('the command line', () => {
     expect(table).toBeGreaterThan(found);
     for (const name of ['alpha', 'beta', 'gamma']) expect(text.slice(0, table)).toContain(path.join(repos, name));
     expect(text).toContain(`The home (${path.join(home, '.paradigm')}) is checked and never written by --all.`);
-    expect(text).toMatch(/~\/\.paradigm \(home\) .* not applied from --all: 3 pending\. Run: paradigm migrate --home/);
+    expect(text).toMatch(/~\/\.paradigm \(home\) .* not applied from --all: 2 pending\. Run: paradigm migrate --home/);
     expect(text).toMatch(/gamma .* skipped: \.paradigm\/config\.yaml could not be read/);
     expect(text).toContain('1 project skipped because the config could not be read: gamma.');
     expect(text).toContain('3 projects, 0 up to date, 2 with steps pending, 1 skipped.');
@@ -573,7 +616,7 @@ describe('each 9.0 step alone', () => {
     const kept = judgeAgentFile('advocate', `${agent85('advocate', 'Jinx')}tier: { floor: opus, up_when: [needs-tier, my-own] }\n`, { bench: true });
     expect(kept.kind === 'reduce' && kept.next.tier).toEqual({ floor: 'opus', up_when: ['needs-tier', 'my-own'] });
     expect(bundledTierOf('no-such-agent')).toBeNull();
-    const bench = judgeAgentFile('advocate', agent85('advocate', 'Jinx'), { bench: true });
+    const bench = judgeAgentFile('advocate', agent85('advocate', 'Jinx').replace('benched: false\n', ''), { bench: true });
     expect(bench.kind === 'reduce' && bench.next.benched).toBe(true);
     const noBench = judgeAgentFile('advocate', agent85('advocate', 'Jinx'));
     expect(noBench.kind === 'reduce' && noBench.next.benched).toBe(false);
@@ -583,18 +626,28 @@ describe('each 9.0 step alone', () => {
     expect(judgeAgentFile('my-own', agent85('my-own', 'Mine'), { bench: true })).toEqual({ kind: 'custom' });
   });
 
-  it('agents: an 8.5 profile with `benched: false` is counted among the benched, not only one with no flag', async () => {
+  it('agents: an explicit `benched: false` is the person\'s choice and is kept; only a profile with no `benched` key gains `benched: true`', async () => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'v9-bench-count-'));
     try {
       w(dir, '.paradigm/agents/advocate.agent', agent85('advocate', 'Jinx'));
       w(dir, '.paradigm/agents/debugger.agent', agent85('debugger', 'Bug').replace('benched: false\n', ''));
       const { report } = await migrateRoot(dir, { scope: 'home', dryRun: true });
       const details = report.steps.find((s) => s.id === 'v9-home-agents')?.details ?? [];
-      expect(details.filter((d) => /off the default roster/.test(d))).toEqual([expect.stringMatching(/^2 agents off the default roster /)]);
-      expect(details.find((d) => d.startsWith('.paradigm/agents/advocate.agent'))).toContain('replace benched: false with benched: true');
+      // only the profile with no key is benched: one grouped line, and the file list only with --verbose
+      expect(details.filter((d) => /benched: true/.test(d))).toEqual(['1 shipped agent off the default roster: remove personality, expertise, transferable, contexts, behaviors; add tier, benched: true; e.g. debugger']);
+      const verbose = (await migrateRoot(dir, { scope: 'home', dryRun: true, verbose: true })).report;
+      const files = verbose.steps.find((s) => s.id === 'v9-home-agents')?.details ?? [];
+      expect(files.find((d) => d.startsWith('.paradigm/agents/advocate.agent'))).not.toContain('benched');
+      expect(files.find((d) => d.startsWith('.paradigm/agents/debugger.agent'))).toContain('add tier, benched: true');
+      // the dry run says the person's choice is left alone
+      expect(details).toContain('advocate: left active: you set benched: false');
     } finally {
       fs.rmSync(dir, { recursive: true, force: true });
     }
+    // the verdict itself keeps `benched: false` whatever the bench flag says
+    const kept = judgeAgentFile('advocate', agent85('advocate', 'Jinx'), { bench: true });
+    expect(kept.kind === 'reduce' && kept.next.benched).toBe(false);
+    expect(kept.kind === 'reduce' && kept.replaced).not.toContain('benched');
   });
 
   // @keeps a person's own model value in a profile is never replaced by the shipped one
@@ -708,19 +761,68 @@ describe('hostile fixtures', () => {
     expect(() => atomicWrite(home, '.paradigm/notebooks/builder/x.yaml', 'x')).toThrow(/outside/);
   });
 
+  it('9.0.1 takes back the keyword triggers 9.0.0 derived: a home note is untriggered again, a project note keeps rendered and access, and a second apply changes nothing', async () => {
+    const appended = (base: string, trigger: unknown[]): string => `${base.replace(/\n*$/, '')}\n${yaml.dump({ trigger, trigger_derived: true }, { lineWidth: 120, noRefs: true, sortKeys: false })}`;
+    const homeBase = note85('nb-builder-kw-home', 'Styling a react component with tailwind css', 'Keep the spacing on the scale.');
+    w(home, '.paradigm/notebooks/builder/nb-builder-kw-home.yaml', appended(homeBase, [{ medium: 'rendered' }]));
+    const pathBase = note85('nb-builder-path', 'When the cart changes', 'See src/cart.ts.');
+    w(home, '.paradigm/notebooks/builder/nb-builder-path.yaml', appended(pathBase, [{ file: 'src/cart.ts' }]));
+    const handBase = note85('nb-builder-hand', 'Styling a react component with tailwind css', 'Written by hand.');
+    w(home, '.paradigm/notebooks/builder/nb-builder-hand.yaml', `${handBase}trigger:\n  - medium: rendered\n`);
+    const before = { kw: read(home, '.paradigm/notebooks/builder/nb-builder-kw-home.yaml'), path: read(home, '.paradigm/notebooks/builder/nb-builder-path.yaml'), hand: read(home, '.paradigm/notebooks/builder/nb-builder-hand.yaml') };
+    const dry = (await migrateRoot(home, { scope: 'home', dryRun: true, only: ['v9-0-1-home-notebook-triggers'] })).report;
+    expect(dry.steps[0].details).toEqual(['1 note: remove a keyword trigger 9.0.0 derived (the note is untriggered again); e.g. nb-builder-kw-home']);
+    const dryVerbose = (await migrateRoot(home, { scope: 'home', dryRun: true, verbose: true, only: ['v9-0-1-home-notebook-triggers'] })).report;
+    expect(dryVerbose.steps[0].details).toContain('.paradigm/notebooks/builder/nb-builder-kw-home.yaml: remove trigger medium:rendered and trigger_derived: true (a keyword 9.0.0 derived, which 9.0.1 does not derive here); the note is untriggered again');
+    expect(read(home, '.paradigm/notebooks/builder/nb-builder-kw-home.yaml')).toBe(before.kw);
+    const first = (await migrateRoot(home, { scope: 'home', apply: true, only: ['v9-0-1-home-notebook-triggers'] })).report;
+    expect(first.errors).toBe(0);
+    expect(first.backups).toHaveLength(1);
+    expect(read(path.join(home, first.backups[0]), '.paradigm/notebooks/builder/nb-builder-kw-home.yaml')).toBe(before.kw);
+    // exact: the note is the one 9.0.0 read, its appended trigger lines gone
+    expect(read(home, '.paradigm/notebooks/builder/nb-builder-kw-home.yaml')).toBe(homeBase);
+    // a path trigger and a hand-written trigger are never touched
+    expect(read(home, '.paradigm/notebooks/builder/nb-builder-path.yaml')).toBe(before.path);
+    expect(read(home, '.paradigm/notebooks/builder/nb-builder-hand.yaml')).toBe(before.hand);
+    const second = (await migrateRoot(home, { scope: 'home', apply: true, only: ['v9-0-1-home-notebook-triggers'] })).report;
+    expect(second.filesChanged).toEqual([]);
+    expect(read(home, '.paradigm/notebooks/builder/nb-builder-kw-home.yaml')).toBe(homeBase);
+  });
+
+  it('9.0.1 in a project keeps a derived rendered or access trigger and removes any other derived keyword trigger', async () => {
+    const appended = (base: string, trigger: unknown[]): string => `${base.replace(/\n*$/, '')}\n${yaml.dump({ trigger, trigger_derived: true }, { lineWidth: 120, noRefs: true, sortKeys: false })}`;
+    const css = note85('nb-builder-css', 'Styling a react component with tailwind css', 'Keep the spacing.');
+    const sql = note85('nb-builder-sql', 'When the schema migration runs', 'Index the column first.');
+    w(root, '.paradigm/notebooks/builder/nb-builder-css.yaml', appended(css, [{ medium: 'rendered' }]));
+    w(root, '.paradigm/notebooks/builder/nb-builder-sql.yaml', appended(sql, [{ medium: 'record' }]));
+    const report = (await migrateRoot(root, { scope: 'project', apply: true, only: ['v9-0-1-project-notebook-triggers'] })).report;
+    expect(report.errors).toBe(0);
+    expect(read(root, '.paradigm/notebooks/builder/nb-builder-css.yaml')).toBe(appended(css, [{ medium: 'rendered' }]));
+    expect(read(root, '.paradigm/notebooks/builder/nb-builder-sql.yaml')).toBe(sql);
+  });
+
+  it('9.0.1 never takes back a note with more than one trigger, even when every item is a medium', async () => {
+    const appendedTwo = (text: string): string => `${text.replace(/\n*$/, '')}\n${yaml.dump({ trigger: [{ medium: 'rendered' }, { medium: 'record' }], trigger_derived: true }, { lineWidth: 120, noRefs: true, sortKeys: false })}`;
+    const two = note85('nb-builder-two-mediums', 'Styling a react component with tailwind css', 'Both kinds.');
+    w(home, '.paradigm/notebooks/builder/nb-builder-two-mediums.yaml', appendedTwo(two));
+    const before = read(home, '.paradigm/notebooks/builder/nb-builder-two-mediums.yaml');
+    const report = (await migrateRoot(home, { scope: 'home', apply: true, only: ['v9-0-1-home-notebook-triggers'] })).report;
+    expect(report.filesChanged).not.toContain('.paradigm/notebooks/builder/nb-builder-two-mediums.yaml');
+    expect(read(home, '.paradigm/notebooks/builder/nb-builder-two-mediums.yaml')).toBe(before);
+  });
+
   it('a 5 MB notebook entry is left, not read into a rewrite', async () => {
-    makeHome(home);
-    // its words derive a trigger (medium:rendered), so the step would rewrite it if it could be read
-    const big = note85('nb-builder-big', 'Styling a react component with tailwind css', 'x'.repeat(5 * 1024 * 1024));
-    w(home, '.paradigm/notebooks/builder/nb-builder-big.yaml', big);
-    expect(readDataFile(home, '.paradigm/notebooks/builder/nb-builder-big.yaml')).toMatchObject({ ok: false, reason: 'too-large' });
-    const report = (await migrateRoot(home, { scope: 'home', apply: true, only: ['v9-home-notebooks'] })).report;
+    makeProject(root);
+    // its path names a file of the project, so the step would derive a trigger and rewrite it if it could be read
+    const big = note85('nb-builder-big', 'Changing the cart', `Read src/cart.ts first. ${'x'.repeat(5 * 1024 * 1024)}`);
+    w(root, '.paradigm/notebooks/builder/nb-builder-big.yaml', big);
+    expect(readDataFile(root, '.paradigm/notebooks/builder/nb-builder-big.yaml')).toMatchObject({ ok: false, reason: 'too-large' });
+    const report = (await migrateRoot(root, { scope: 'project', apply: true, only: ['v9-project-notebooks'] })).report;
     expect(report.errors).toBe(0);
     expect(report.filesLeft).toContain('.paradigm/notebooks/builder/nb-builder-big.yaml');
-    expect(read(home, '.paradigm/notebooks/builder/nb-builder-big.yaml')).toBe(big);
+    expect(read(root, '.paradigm/notebooks/builder/nb-builder-big.yaml')).toBe(big);
     // the ordinary note beside it was still migrated
-    expect(read(home, '.paradigm/notebooks/builder/nb-builder-founder.yaml')).toContain('trigger_derived: true');
-    expect(read(home, '.paradigm/notebooks/builder/nb-builder-vitest.yaml')).not.toContain('trigger');
+    expect(read(root, '.paradigm/notebooks/builder/nb-builder-cart.yaml')).toContain('trigger_derived: true');
   }, 60_000);
 
   it('an agent file with YAML anchors is left, and an alias bomb is refused before anything expands it', async () => {

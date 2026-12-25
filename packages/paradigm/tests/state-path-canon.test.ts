@@ -15,9 +15,11 @@
  */
 import { afterAll, describe, expect, it } from 'vitest';
 import { spawnSync } from 'child_process';
+import { createHash } from 'crypto';
 import * as fs from 'fs';
 import * as path from 'path';
 import { BASH, SH, SHELL_TEST_TIMEOUT, SYS_PATH, WIN, baseEnv, pathValue, recordStateDir, shellPath, tempDir } from '../src/test-shell-utils.js';
+import { pathIdSegment, pathIdSegmentCandidates } from '../../paradigm-mcp/src/utils/repo-id.js';
 import { STATE_LOOKUP_NAME, canonicalStatePath, stateLookupContent, stateLookupFile, stateLookupSegments } from '../../paradigm-mcp/src/utils/session-state.js';
 
 const RESOLVE = path.resolve(__dirname, '..', 'src', 'commands', 'hooks', 'scripts', 'paradigm-resolve.sh');
@@ -261,4 +263,19 @@ describe('one canonical form of a path, in the shell and in TypeScript', () => {
       ], { HOME: '/c/Users/x', PARADIGM_LEARNING_HOME: 'C:\\pd-canon-none\\RUNNER~1\\Temp\\lh' })).toEqual(['ok', 'ok', 'no', 'no']);
     }, SHELL_TEST_TIMEOUT);
   }
+});
+
+describe('the machine-home segment hashes the canonical form of the real path (9.0.1)', () => {
+  it('pathIdSegment is h-<sha256 of canonicalStatePath(realpathSync.native(root))>, and its legacy candidate is the 9.0.0 hash', () => {
+    const root = tempDir('paradigm-canon-seg-');
+    try {
+      const real = fs.realpathSync.native(root);
+      const canonHash = createHash('sha256').update(canonicalStatePath(real)).digest('hex').slice(0, 16);
+      const legacyHash = createHash('sha256').update(fs.realpathSync(root)).digest('hex').slice(0, 16);
+      expect(pathIdSegment(root)).toBe(`h-${canonHash}`);
+      expect(pathIdSegmentCandidates(root)).toEqual(canonHash === legacyHash ? [`h-${canonHash}`] : [`h-${canonHash}`, `h-${legacyHash}`]);
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+  });
 });

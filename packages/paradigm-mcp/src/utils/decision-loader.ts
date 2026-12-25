@@ -14,6 +14,7 @@
  *     recordDecision — sub-phase 2 will wire the consumer.
  */
 
+import { isSafeId } from './safe-id.js';
 import * as fs from 'fs';
 import * as path from 'path';
 import * as yaml from 'js-yaml';
@@ -87,6 +88,7 @@ export function updateDecision(
   const updated = { ...existing, ...updates };
 
   const dir = path.join(rootDir, DECISIONS_DIR);
+  if (!isSafeId(id)) return null;
   const filePath = path.join(dir, `${id}.yaml`);
   writeStateFile(filePath, yaml.dump(updated, { lineWidth: 120, noRefs: true }), { root: rootDir });
 
@@ -163,6 +165,7 @@ export function writeCompanionLoreEntry(rootDir: string, decisionId: string): st
 
     const loreEntriesDir = path.join(rootDir, LORE_DIR, 'entries', today);
     safeMkdirAt(loreEntriesDir, { root: rootDir });
+    if (!isSafeId(loreId)) return null;
     const filePath = path.join(loreEntriesDir, `${loreId}.lore`);
     writeStateFile(filePath, yaml.dump(loreEntry, { lineWidth: 120, noRefs: true }), { root: rootDir });
 
@@ -233,6 +236,7 @@ export function loadDecisions(rootDir: string, filter?: DecisionFilter): TeamDec
 
 export function loadDecision(rootDir: string, id: string): TeamDecision | null {
   const dir = path.join(rootDir, DECISIONS_DIR);
+  if (!isSafeId(id)) return null;
   const filePath = path.join(dir, `${id}.yaml`);
 
   if (!fs.existsSync(filePath)) return null;

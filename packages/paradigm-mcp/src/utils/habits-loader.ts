@@ -9,6 +9,7 @@
  * Also provides the evaluator for checking session state against habits.
  */
 
+import { isSafeId, safeId } from './safe-id.js';
 import * as fs from 'fs';
 import { gitRead } from './safe-git.js';
 import * as path from 'path';
@@ -453,6 +454,7 @@ export function saveHabit(rootDir: string, habit: HabitDefinition, scope: 'proje
   }
 
   stampProvenance(habit, 'habit');
+  safeId(habit.id, 'habit');
   const filePath = path.join(baseDir, `${habit.id}.habit`);
   const content = yaml.dump(habit, { lineWidth: 120, noRefs: true });
   writeStateFile(filePath, content, { root: rootDir });
@@ -464,6 +466,7 @@ export function saveHabit(rootDir: string, habit: HabitDefinition, scope: 'proje
 }
 
 export function removeHabit(rootDir: string, id: string): { removed: boolean; reason?: string } {
+  if (!isSafeId(id)) return { removed: false, reason: 'not a valid habit id' };
   if (isSeedHabit(id)) {
     return { removed: false, reason: `"${id}" is a seed habit and cannot be removed. Use overrides in habits.yaml to disable it.` };
   }

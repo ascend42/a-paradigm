@@ -1448,7 +1448,7 @@ _pm_mark check15-memory
 #   $HOME/.claude/projects/<slug>/memory/
 # where <slug> is Claude Code's project key: the absolute repo path ($CWD) with
 # every character other than A-Z a-z 0-9 replaced by '-' (so '/', '.', '_',
-# spaces, and on Windows ':' and '\\': C:\\Users\\me\\repo -> C--Users-me-repo).
+# spaces, and on Windows ':' and '\\': C:\\Users\\<you>\\repo -> C--Users-<you>-repo).
 # Under Git Bash / MSYS a POSIX-form $CWD (/c/Users/...) is first turned back
 # into the Windows path Claude Code keys on ($OSTYPE, no fork elsewhere).
 #
@@ -1922,9 +1922,11 @@ _pm_session_id() {
 # nothing, and SessionStart says so once.
 
 # _pm_home_in_project — status 0 when $PARADIGM_LEARNING_HOME lies inside a
-# project: its real path, or an ancestor of it below the user's home (all the
-# way up when it is not under the user's home), holds a .git (a folder, a
-# worktree's file, a link) or a regular .paradigm/config.yaml. Such a learning
+# project: its real path holds a regular .paradigm/config.yaml (a Paradigm
+# project at its own top), or an ancestor of it below the user's home (all the
+# way up when it is not under the user's home) holds a .git (a folder, a
+# worktree's file, a link) or a regular .paradigm/config.yaml. The top of a
+# repository with a .git and no config is a home (9.0.1). Such a learning
 # home is not a home (fifth check, I): no lookup file is read under it and no
 # learning row is appended there. The same test as homeInsideProject in
 # paradigm-mcp utils/safe-write.ts (a test holds the two equal). Status 1 when
@@ -1958,10 +1960,13 @@ _pm_home_in_project() {
     _pm_js=$(CDPATH= cd -P -- "$HOME" 2>/dev/null && pwd -P) || _pm_js=\${HOME%/}
   fi
   case "$_pm_jp" in "$_pm_js"/?*) ;; *) _pm_js="" ;; esac
+  # the learning home's own top: a Paradigm project only; an ancestor: a .git or a Paradigm project (9.0.1)
+  _pm_jown=1
   while :; do
     [ -n "$_pm_js" ] && [ "$_pm_jp" = "$_pm_js" ] && return 1
-    if [ -e "$_pm_jp/.git" ] || [ -L "$_pm_jp/.git" ]; then _PM_JP_IS=0; return 0; fi
     if [ -f "$_pm_jp/.paradigm/config.yaml" ] && [ ! -L "$_pm_jp/.paradigm/config.yaml" ]; then _PM_JP_IS=0; return 0; fi
+    if [ -z "$_pm_jown" ] && { [ -e "$_pm_jp/.git" ] || [ -L "$_pm_jp/.git" ]; }; then _PM_JP_IS=0; return 0; fi
+    _pm_jown=
     case "$_pm_jp" in */*) _pm_jp=\${_pm_jp%/*} ;; *) return 1 ;; esac
     [ -n "$_pm_jp" ] || return 1
   done
@@ -2136,6 +2141,18 @@ _pm_state_mk() {
   [ -n "\${PM_ST:-}" ] || _pm_state_dir || return 1
   [ -d "$PM_ST/\${PM_SID:-nosid}" ] || ( umask 077; mkdir -p "$PM_ST/\${PM_SID:-nosid}" ) 2>/dev/null
   [ -d "$PM_ST/\${PM_SID:-nosid}" ]
+}
+
+# _pm_no_home_advisory — the one stderr line a Stop hook prints when it holds
+# nothing because no machine home resolves (9.0.1). It names the cause (a
+# learning home inside a project, else no home at all) and the one-line fix.
+# Said every time, never a hold: with no home there is nowhere to remember a block.
+_pm_no_home_advisory() {
+  if _pm_home_in_project; then
+    echo "[paradigm] Advisory: no machine state folder could be resolved for this project, so the Stop checks did not run and nothing was held. Cause: a learning home inside a project ($PARADIGM_LEARNING_HOME). Fix: export PARADIGM_LEARNING_HOME=\\"\\$HOME/.paradigm\\" (or any folder outside the project)." >&2
+  else
+    echo "[paradigm] Advisory: no machine state folder could be resolved for this project, so the Stop checks did not run and nothing was held. Cause: no machine home (no home directory, or no paradigm CLI to ask). Fix: put the paradigm CLI on PATH, then run: paradigm doctor" >&2
+  fi
 }
 
 # _pm_session_file <kind> — sets PM_SF to this session's file <kind> in the
@@ -3514,7 +3531,8 @@ if command -v _pm_state_mk >/dev/null 2>&1; then
   if _pm_state_mk; then
     STOP_FP_FILE="$PM_ST/\${PM_SID:-nosid}/stop-fp"
   else
-    echo "[paradigm] Advisory: no machine state folder could be resolved for this project (no home directory, or no paradigm CLI to ask), so the Stop checks did not run. Run: paradigm doctor" >&2
+    # said on every Stop with no home (9.0.1): the cause and the one-line fix; nothing is held
+    _pm_no_home_advisory
     exit 0
   fi
 fi
@@ -4806,13 +4824,32 @@ fi
 # HOOK started, then stops it. Sets SLICE_RC: the CLI's exit status, or 124
 # when it was stopped. Why the budget counts from the start of the hook is
 # told where the edit channel calls this.
-SLICE_BUDGET_MS=3000
+# The team gate's entry in hooks.json has a 5 s timeout (index.ts, TEAM_GATE).
+# The wait for the CLI is a share of that timeout, counted from the start of
+# this hook (see _gate_cli): under load the share is what is left after the
+# steps above, never more. The hook timeout is mirrored here, not read at run
+# time (reading hooks.json would cost a process on every call).
+HOOK_TIMEOUT_MS=5000
+SLICE_SHARE_PCT=70
+SLICE_BUDGET_MS=$(( HOOK_TIMEOUT_MS * SLICE_SHARE_PCT / 100 ))
+# _gate_slice_wait <launch ms> — the CLI was stopped at the budget: one row
+# into the hook ring (when the monitor started one) with the channel and the
+# milliseconds it waited. \`paradigm doctor\` reads the overruns from it.
+_gate_slice_wait() {
+  _gate_now
+  [ -n "\${_PM_RING:-}" ] || return 0
+  _gw_ch=\${CHANNEL:-edit}
+  printf '{"ev":"slice-wait","hook":"%s","id":"%s","t":%s,"channel":"%s","waitedMs":%s}\\n' "$_PM_HOOK" "$_PM_ID" "$_pm_t" "$_gw_ch" "$(( _pm_t - $1 ))" >> "$_PM_RING" 2>/dev/null
+  return 0
+}
 _gate_cli() {
   GATE_OUT=$1
   shift
   mkdir -p "\${GATE_OUT%/*}" 2>/dev/null
   # node itself is the background job for the project copy, so stopping the
   # job stops the CLI and not just a subshell around it.
+  _gate_now
+  _gc_t0=$_pm_t
   if [ "$PARADIGM_BIN" = "_pm_paradigm_local" ]; then
     node "$_PM_LOCAL_PARADIGM" "$@" </dev/null >"$GATE_OUT" 2>/dev/null &
   else
@@ -4844,11 +4881,13 @@ _gate_cli() {
     _gate_now
     # no sleep that would end after the budget
     [ $(( _pm_t + 100 )) -lt "$SLICE_END" ] || break
-    sleep 0.1 2>/dev/null || sleep 1
+    # the one-second fallback (a sleep without fractions) only when it ends inside the budget
+    sleep 0.1 2>/dev/null || { [ $(( _pm_t + 1000 )) -lt "$SLICE_END" ] || break; sleep 1; }
   done
   if [ "$SLICE_RC" = "124" ]; then
     kill "$SLICE_PID" 2>/dev/null
     wait "$SLICE_PID" 2>/dev/null
+    _gate_slice_wait "$_gc_t0"
   fi
   return 0
 }
@@ -6312,6 +6351,12 @@ fi
 
 # --- Final verdict ---
 if [ "$VIOLATION_COUNT" -gt 0 ]; then
+  # No machine home: nowhere to remember a block, so this Stop holds nothing.
+  # Said here, with the cause and the one-line fix (9.0.1); exit 0, no followup.
+  if [ -z "$STOP_FP_FILE" ]; then
+    command -v _pm_no_home_advisory >/dev/null 2>&1 && _pm_no_home_advisory
+    exit 0
+  fi
   # Fingerprint rule (same as the Claude Code hook): on a retry, an unchanged
   # violation set means the fix attempt changed nothing — end the loop, log
   # stop-block-unresolved, keep the marker; the next turn blocks again.

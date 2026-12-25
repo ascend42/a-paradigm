@@ -6,6 +6,7 @@
  */
 
 import * as fs from 'fs';
+import * as os from 'os';
 import { LEGACY_BRIEF_INDEX_DIR, briefIndexRefusal } from '../../../../paradigm-mcp/src/utils/brief-index.js';
 import * as path from 'path';
 import * as yaml from 'js-yaml';
@@ -818,6 +819,8 @@ export async function doctorCommand(options: DoctorOptions = {}): Promise<boolea
     // Check hook freshness
     const hooksJsonPath = path.join(cwd, '.claude', 'hooks.json');
     const pluginHooksPath = path.join(cwd, 'plugins', 'paradigm', 'hooks.json');
+    const { pluginProvidesHooks } = await import('./hook-health.js');
+    const pluginHooks = pluginProvidesHooks(cwd, options.homeDir ?? os.homedir());
     if (fs.existsSync(hooksJsonPath)) {
       const stat = fs.statSync(hooksJsonPath);
       const ageMs = Date.now() - stat.mtime.getTime();
@@ -842,6 +845,13 @@ export async function doctorCommand(options: DoctorOptions = {}): Promise<boolea
         name: 'Claude Code hooks',
         status: 'ok',
         message: 'Using plugin hooks',
+      });
+    } else if (pluginHooks) {
+      // The Paradigm plugin is installed for the user or this project: it provides the hooks, so there is nothing to install.
+      results.push({
+        name: 'Claude Code hooks',
+        status: 'ok',
+        message: `Provided by the Paradigm plugin${pluginHooks.version ? ` ${pluginHooks.version}` : ''}; no project hooks to install`,
       });
     } else {
       results.push({
@@ -1044,7 +1054,7 @@ export async function doctorCommand(options: DoctorOptions = {}): Promise<boolea
         results.push({
           name: 'Legacy tool names (permissions)',
           status: 'warn',
-          message: `${permEntries.length || permHits.length} legacy name(s) in .claude permission lists no longer match a listed tool (removed in Paradigm 9.0; not rewritten by migrate): ${permEntries.map(p => `${p.file} ${p.list}: ${p.note}`).join(' | ')}`,
+          message: `${permEntries.length || permHits.length} legacy name(s) in .claude permission lists no longer match a listed tool (removed in Paradigm 9.0; names with a replacement are rewritten by \`paradigm migrate\`, names with none are listed and left): ${permEntries.map(p => `${p.file} ${p.list}: ${p.note}`).join(' | ')}`,
           fix: 'Decide per entry: a family-level entry (e.g. `mcp__paradigm__paradigm_lore`) grants every op of that family, so add it only if you want all of them',
         });
       }
@@ -1251,11 +1261,15 @@ export async function doctorCommand(options: DoctorOptions = {}): Promise<boolea
       const { report } = await migrateRoot(cwd, { status: true });
       const last = report.migratedWith ?? 'never';
       const home = report.homePending > 0 ? `; ${report.homePending} home step${report.homePending === 1 ? '' : 's'} pending (\`paradigm migrate --home\`)` : '';
+      // Advisory (manual) steps are listed for a person and never counted as pending (#migrate-advisory).
+      const automatic = report.steps.filter((s) => s.status !== 'manual');
+      const forPerson = report.steps.length - automatic.length;
+      const person = forPerson > 0 ? `; ${forPerson} for a person (${report.steps.filter((s) => s.status === 'manual').map((s) => s.id).join(', ')})` : '';
       results.push(report.pending > 0
         ? {
             name: 'Paradigm version',
             status: 'warn',
-            message: `project migrated with ${last}, CLI is ${report.cliVersion}, ${report.pending} step${report.pending === 1 ? '' : 's'} pending (${report.steps.map((s) => s.id).join(', ')})${home}`,
+            message: `project migrated with ${last}, CLI is ${report.cliVersion}, ${report.pending} step${report.pending === 1 ? '' : 's'} pending (${automatic.map((s) => s.id).join(', ')})${person}${home}`,
             fix: 'paradigm migrate   (preview with --dry-run)',
             // Shown as a warning, never an issue: a project one migrate behind is not unhealthy.
             measure: true,
@@ -1263,7 +1277,7 @@ export async function doctorCommand(options: DoctorOptions = {}): Promise<boolea
         : {
             name: 'Paradigm version',
             status: 'ok',
-            message: `project migrated with ${last}, CLI is ${report.cliVersion}, 0 steps pending${home}`,
+            message: `project migrated with ${last}, CLI is ${report.cliVersion}, 0 steps pending${person}${home}`,
           });
       if (report.worklist.total > 0) {
         results.push({

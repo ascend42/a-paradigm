@@ -8,11 +8,12 @@
  * AGENTS.md (outside the `paradigm:begin/end` managed region, which
  * `paradigm sync` owns).
  *
- * NEVER rewritten: .claude/settings{,.local}.json. Claude Code permissions
- * cannot target an op, so `mcp__paradigm__paradigm_lore_record` →
- * `mcp__paradigm__paradigm_lore` would silently widen a one-op grant to the
- * whole family (delete included). legacyPermissionEntries() reports them
- * with the widening note instead; the user decides.
+ * NOT in this step: .claude/settings{,.local}.json. Their permission lists are
+ * rewritten by the separate legacy-permission-names step (permission-names.ts).
+ * A permission cannot target an op, so `mcp__paradigm__paradigm_lore_record` →
+ * `mcp__paradigm__paradigm_lore` widens a one-op grant to the whole family
+ * (delete included). legacyPermissionEntries() reports those rewrites with
+ * the widening note.
  *
  * Safe: each changed file is copied to .paradigm/backups/legacy-tool-names-<ts>/
  * before it is written. Idempotent: a second run finds nothing to change.
@@ -173,8 +174,10 @@ export interface LegacyPermissionEntry {
 }
 
 /**
- * Legacy names in .claude/settings{,.local}.json permission lists. Read-only:
- * these are reported, never rewritten (a family entry grants every op).
+ * Legacy names with a replacement in .claude/settings{,.local}.json permission
+ * lists. Read-only: paradigm migrate rewrites each one to its family form via
+ * the legacy-permission-names step, and this reports it with the widening note
+ * (the family form grants every op). Names with no replacement are not listed here.
  */
 export function legacyPermissionEntries(rootDir: string): LegacyPermissionEntry[] {
   const renamed = renamedLegacyTools();
@@ -198,7 +201,7 @@ export function legacyPermissionEntries(rootDir: string): LegacyPermissionEntry[
         const scope = alsoAllows.length > 0 ? `which also allows ops: ${alsoAllows.join(', ')}` : `which allows the whole ${t.tool} tool`;
         out.push({
           file: `.claude/${name}`, list, entry, familyEntry, op: t.op, alsoAllows,
-          note: `${entry} → the new name is ${familyEntry}, ${scope}; add it yourself if you want that`,
+          note: `${entry} → paradigm migrate rewrites it to ${familyEntry}, ${scope}`,
         });
       }
     }

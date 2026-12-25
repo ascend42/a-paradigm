@@ -14,7 +14,9 @@ import * as yaml from 'js-yaml';
 import type { MigrationStep, WorklistItem } from './types.js';
 import { CLI_VERSION, loadMigrationState, orderSteps, stepsFor } from './detector.js';
 import { migrateRoot } from './runner.js';
-import { migrations, planTemplateDocs } from './migrations.js';
+import { hookSurfaces, migrations, planTemplateDocs } from './migrations.js';
+import { briefIndexDir } from '../../../../paradigm-mcp/src/utils/brief-index.js';
+import { noteIndexDir } from '../../../../paradigm-mcp/src/utils/note-index.js';
 import { promptBatch } from './worklist.js';
 import { readMigrateStatusCache } from '../../../../paradigm-mcp/src/utils/migrate-state.js';
 import { createAgentProfile, loadAgentProfile } from '../../../../paradigm-mcp/src/utils/agent-loader.js';
@@ -161,7 +163,10 @@ describe('paradigm migrate: one call per project (real registry)', () => {
     expect(applied.filesChanged).toContain('.claude/hooks/paradigm-stop.sh (removed)');
     expect(fs.readFileSync(path.join(root, 'AGENTS.md'), 'utf8')).toContain('mine');
     expect(fs.readFileSync(path.join(root, '.cursor/hooks/paradigm-pretooluse.sh'), 'utf8')).toContain('my own script');
-    expect(fs.readFileSync(path.join(root, '.cursor/hooks/paradigm-stop.sh.bak'), 'utf8')).toContain('(v1)');
+    // the old copy went to this run's backup folder, at its path under the root: never beside the hook
+    expect(fs.existsSync(path.join(root, '.cursor/hooks/paradigm-stop.sh.bak'))).toBe(false);
+    const runs = fs.readdirSync(path.join(root, '.paradigm', 'migrate-backup')).filter((n) => n !== '.gitignore');
+    expect(fs.readFileSync(path.join(root, '.paradigm', 'migrate-backup', runs[runs.length - 1], '.cursor/hooks/paradigm-stop.sh.bak'), 'utf8')).toContain('(v1)');
     expect(JSON.parse(fs.readFileSync(path.join(root, '.mcp.json'), 'utf8')).mcpServers.other).toEqual({ command: 'x' });
     expect(JSON.parse(fs.readFileSync(path.join(root, '.claude/settings.json'), 'utf8')).permissions).toEqual({ allow: ['Bash(ls)'] });
 
@@ -242,7 +247,7 @@ describe('step order and versions', () => {
     expect(ordered.slice(-4)).toEqual(['reindex', 'instruction-files', 'description-over-size', 'work-map']);
     // the 9.0 steps (#migrate-v9-steps), in the spec's run order, project and home scope apart
     expect(migrations.filter((m) => m.introducedIn === '9.0.0' && (m.scope ?? 'project') === 'project').map((m) => m.id)).toEqual(['v9-config', 'v9-project-agents', 'v9-project-notebooks', 'v9-project-habits', 'v9-graduation', 'v9-protocols']);
-    expect(stepsFor('home').map((s) => s.id)).toEqual(['v9-home-agents', 'v9-home-notebooks', 'v9-home-habits']);
+    expect(stepsFor('home').map((s) => s.id)).toEqual(['v9-home-agents', 'v9-home-notebooks', 'v9-home-habits', 'v9-0-1-home-notebook-triggers']);
   });
 
   it('a failing step is reported and the run goes on', async () => {
@@ -656,3 +661,97 @@ describe('a config that does not load', () => {
     expect(worklist.find((i) => i.kind === 'config-unreadable')).toMatchObject({ target: '.paradigm/config.yaml', step: 'instruction-files' });
   }, 60_000);
 });
+
+describe('the pending steps that are not pending (9.0.1)', () => {
+  let dir: string;
+  let learning: string;
+  const savedLearning = process.env.PARADIGM_LEARNING_HOME;
+  const step = (id: string): MigrationStep => migrations.find((m) => m.id === id)!;
+  const ctxWith = (appliedThisRun: string[]) => ({ scope: 'project' as const, appliedThisRun, state: null, cliVersion: CLI_VERSION, backupDir: dir });
+  beforeEach(() => {
+    dir = fs.mkdtempSync(path.join(os.tmpdir(), 'v901-pending-'));
+    learning = fs.mkdtempSync(path.join(os.tmpdir(), 'v901-learning-'));
+    process.env.PARADIGM_LEARNING_HOME = learning;
+  });
+  afterEach(() => {
+    if (savedLearning === undefined) delete process.env.PARADIGM_LEARNING_HOME; else process.env.PARADIGM_LEARNING_HOME = savedLearning;
+    fs.rmSync(dir, { recursive: true, force: true });
+    fs.rmSync(learning, { recursive: true, force: true });
+  });
+
+  it('reindex: its check reads the project index and the machine-home indexes that reindex writes, and only a step applied in this run makes it needed', async () => {
+    fs.mkdirSync(path.join(dir, '.paradigm'), { recursive: true });
+    fs.writeFileSync(path.join(dir, '.paradigm/config.yaml'), 'version: "2.0"\nproject: fixture\n');
+    for (const f of ['scan-index.json', 'navigator.yaml', 'import-edges.json', 'map.json']) fs.writeFileSync(path.join(dir, '.paradigm', f), '{}\n');
+    // the brief and note indexes live in the machine home: until reindex has written them, a rebuild is needed
+    expect(await step('reindex').check(dir, ctxWith([]))).toMatchObject({ needed: true });
+    fs.mkdirSync(briefIndexDir(dir), { recursive: true });
+    fs.mkdirSync(noteIndexDir(dir), { recursive: true });
+    expect(await step('reindex').check(dir, ctxWith([]))).toMatchObject({ needed: false });
+    // a step pending in a status run is not a reason for a rebuild; one applied in this run is
+    expect(await step('reindex').check(dir, ctxWith(['refresh-hooks']))).toMatchObject({ needed: true });
+  });
+
+  it('a status run does not list reindex when no step applied in it', async () => {
+    fs.mkdirSync(path.join(dir, '.paradigm'), { recursive: true });
+    fs.writeFileSync(path.join(dir, '.paradigm/config.yaml'), 'version: "2.0"\nproject: fixture\n');
+    fs.mkdirSync(briefIndexDir(dir), { recursive: true });
+    fs.mkdirSync(noteIndexDir(dir), { recursive: true });
+    for (const f of ['scan-index.json', 'navigator.yaml', 'import-edges.json', 'map.json']) fs.writeFileSync(path.join(dir, '.paradigm', f), '{}\n');
+    const { report } = await migrateRoot(dir, { status: true });
+    // other steps may be pending in this project; reindex is not one of them
+    expect(report.steps.map((s) => s.id)).not.toContain('reindex');
+  });
+
+  it('refresh-hooks: a project whose hooks come from the plugin gets no Claude Code install; its own hooks are still refreshed', () => {
+    const plugins = path.join(os.homedir(), '.claude', 'plugins');
+    fs.mkdirSync(plugins, { recursive: true });
+    fs.writeFileSync(path.join(plugins, 'installed_plugins.json'), JSON.stringify({ plugins: { 'paradigm@ascend42': [{ scope: 'user', version: '9.0.0' }] } }));
+    expect(hookSurfaces(dir)).toEqual({ claudeCode: false, cursor: false });
+    // a project that installed its own Claude Code hooks is still a surface to refresh
+    fs.mkdirSync(path.join(dir, '.claude', 'hooks'), { recursive: true });
+    fs.writeFileSync(path.join(dir, '.claude', 'hooks', 'paradigm-stop.sh'), '#!/bin/sh\n');
+    expect(hookSurfaces(dir).claudeCode).toBe(true);
+    fs.rmSync(path.join(dir, '.claude'), { recursive: true, force: true });
+    // no plugin and no hooks at all: the default surface is still Claude Code
+    fs.rmSync(path.join(plugins, 'installed_plugins.json'));
+    expect(hookSurfaces(dir).claudeCode).toBe(true);
+  });
+
+  it('learning-stores-7.12: the reason names the command that acts on it', async () => {
+    fs.mkdirSync(path.join(dir, '.paradigm', 'wisdom', 'decisions'), { recursive: true });
+    const r = await step('learning-stores-7.12').check(dir);
+    expect(r).toMatchObject({ needed: true });
+    expect(r.reason).toContain('paradigm migrate learning-stores --dry-run');
+  });
+
+  it('refresh-hooks: a git project whose hooks come from the plugin, with none of its own installed, is not pending', async () => {
+    const plugins = path.join(os.homedir(), '.claude', 'plugins');
+    fs.mkdirSync(plugins, { recursive: true });
+    fs.writeFileSync(path.join(plugins, 'installed_plugins.json'), JSON.stringify({ plugins: { 'paradigm@ascend42': [{ scope: 'user', version: '9.0.0' }] } }));
+    execFileSync('git', ['init', '-q', '-b', 'main'], { cwd: dir });
+    const r = await step('refresh-hooks').check(dir, ctxWith([]));
+    expect(r).toMatchObject({ needed: false });
+  });
+
+  it('reindex: a project made by init --quick (no generated index yet) is not pending', async () => {
+    // init --quick records the project as created and leaves the index to shift: migrate must not call it pending
+    fs.mkdirSync(path.join(dir, '.paradigm'), { recursive: true });
+    fs.writeFileSync(path.join(dir, '.paradigm/config.yaml'), 'version: "2.0"\nproject: fixture\n');
+    const { recordCreatedProject } = await import('./created.js');
+    expect((await recordCreatedProject(dir)).recorded).toBe(true);
+    const { report } = await migrateRoot(dir, { dryRun: true });
+    // In-process fixture: it has no installed templates, so other steps still report work; only reindex is asserted here.
+    expect(report.steps.map((s) => s.id)).not.toContain('reindex');
+  });
+
+  it('advisory steps: the pending count and the listed steps agree (a manual step is listed as advisory, not counted)', async () => {
+    fs.mkdirSync(path.join(dir, '.paradigm', 'wisdom', 'decisions'), { recursive: true });
+    fs.writeFileSync(path.join(dir, '.paradigm/config.yaml'), 'version: "2.0"\nproject: fixture\n');
+    const { report } = await migrateRoot(dir, { status: true });
+    const counted = report.steps.filter((s) => s.status !== 'manual').length;
+    expect(report.steps.some((s) => s.id === 'learning-stores-7.12' && s.status === 'manual')).toBe(true);
+    expect(report.pending).toBe(counted);
+  });
+});
+

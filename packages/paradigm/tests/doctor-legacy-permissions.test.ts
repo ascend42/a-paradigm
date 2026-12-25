@@ -24,7 +24,7 @@ describe('doctor legacy permission entries', () => {
     await doctorCommand({ rootDir: proj.rootDir });
     const out = spy.mock.calls.map((a) => a.join(' ')).join('\n').replace(ANSI_RE, '');
     expect(out).toContain('Legacy tool names (permissions)');
-    expect(out).toMatch(/mcp__paradigm__paradigm_lore_record → the new name is mcp__paradigm__paradigm_lore, which also allows ops: [a-z_, ]*search[a-z_, ]*; add it yourself if you want that/);
+    expect(out).toMatch(/mcp__paradigm__paradigm_lore_record → paradigm migrate rewrites it to mcp__paradigm__paradigm_lore, which also allows ops: [a-z_, ]*search[a-z_, ]*/);
     expect(fs.readFileSync(path.join(proj.rootDir, '.claude', 'settings.json'), 'utf8')).toBe(settings);
   });
 });

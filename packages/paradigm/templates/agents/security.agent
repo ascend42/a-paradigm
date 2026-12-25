@@ -22,7 +22,7 @@ rules:
   - Give each finding a `file:line` and a severity (critical, high, medium, low). Do not approve a change with a known critical or high finding.
 tools: [Read, Grep, Glob]
 paradigm_tools: [status, search, related, ripple, navigate, gates_for_route, retrieve]
-tier: { floor: sonnet }
+tier: { floor: opus }
 max_turns: 100
 attention:
   symbols: ['^*', '#*-auth', '#*-middleware', '#*-guard', '#*-rbac']

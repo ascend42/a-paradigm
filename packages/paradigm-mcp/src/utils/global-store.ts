@@ -20,6 +20,7 @@
  *           └── {id}-{slug}.yaml
  */
 
+import { isSafeId, safeId } from './safe-id.js';
 import { findProjectRoot, isProjectRoot, isUserHomeDir } from './project-root.js';
 import * as fs from 'fs';
 import * as path from 'path';
@@ -164,6 +165,7 @@ export interface PendingHandoff {
  */
 export function writePendingHandoff(rootDir: string, handoff: PendingHandoff): void {
   const sessionDir = getSessionDir(rootDir);
+  safeId(handoff.id, 'handoff');
   const filePath = path.join(sessionDir, 'pending-handoffs', `${handoff.id}.json`);
   writeStateFile(filePath, JSON.stringify(handoff, null, 2), { root: rootDir });
 }
@@ -208,6 +210,7 @@ export function loadPendingHandoffs(rootDir: string): PendingHandoff[] {
  */
 export function markHandoffDelivered(rootDir: string, handoffId: string): void {
   const sessionDir = getSessionDir(rootDir);
+  if (!isSafeId(handoffId)) return;
   const filePath = path.join(sessionDir, 'pending-handoffs', `${handoffId}.json`);
 
   if (!fs.existsSync(filePath)) return;

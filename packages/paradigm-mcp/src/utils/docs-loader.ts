@@ -9,6 +9,7 @@
  *   docs/                      → custom handwritten markdown pages
  */
 
+import { isSafeId } from './safe-id.js';
 import * as fs from 'fs';
 import * as path from 'path';
 import * as yaml from 'js-yaml';
@@ -384,6 +385,7 @@ export function loadCustomPages(rootDir: string, customContentDir: string): Cust
 export function loadCustomPage(rootDir: string, slug: string, config?: DocsConfig): CustomPageData | null {
   const resolvedConfig = config || loadDocsConfig(rootDir);
   const dir = path.join(rootDir, resolvedConfig.customContent);
+  if (!isSafeId(slug)) return null;
   const filePath = path.join(dir, `${slug}.md`);
 
   if (!fs.existsSync(filePath)) return null;

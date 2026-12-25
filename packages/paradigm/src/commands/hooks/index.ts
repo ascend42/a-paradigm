@@ -36,7 +36,7 @@ import {
   CURSOR_POSTTOOLUSE_HOOK,
 } from './generated-hooks.js';
 import { error as printError, dim } from '../../utils/cli-output.js';
-import { atomicWriteAt, relUnder, removeStateFile, safeRemoveDir, unsafeReason } from '../../../../paradigm-mcp/src/utils/safe-write.js';
+import { atomicWriteAt, relUnder, removeStateFile, safeMkdirAt, safeRemoveDir, safeRename, unsafeReason } from '../../../../paradigm-mcp/src/utils/safe-write.js';
 import { GIT_HOOK_VERSION, HISTORY_FREE_POST_COMMIT_VERSION, foreignManagedBlocks, gitHookBackupDir, gitHookState, gitHookVersion, gitHooksDir, gitHooksDirOutside, hooksDirInWorkTree, type GitHookName } from './git-hook-state.js';
 
 /**
@@ -697,6 +697,8 @@ export async function hooksInstallCommand(options: {
    */
   upgrade?: boolean;
   plan?: HookInstallPlan;
+  /** Where a rewritten Claude Code or Cursor hook's old copy goes: migrate's run folder; else `.paradigm/hooks-backup/<stamp>/`. */
+  backupDir?: string;
 } = {}): Promise<void> {
   const rootDir = process.cwd();
   const dryRun = options.dryRun || false;
@@ -817,9 +819,9 @@ export async function hooksInstallCommand(options: {
       console.log(chalk.gray(`  → ${path.join(rootDir, '.claude', 'hooks')}/`));
       console.log(chalk.gray('  → Update .claude/settings.json with hook configuration'));
       // With a plan the installer itself runs, writing nothing, so the list is exact.
-      if (plan) await installClaudeCodeHooks(rootDir, options.force, { dryRun: true, plan, upgrade: options.upgrade });
+      if (plan) await installClaudeCodeHooks(rootDir, options.force, { dryRun: true, plan, upgrade: options.upgrade, backupDir: options.backupDir });
     } else {
-      await installClaudeCodeHooks(rootDir, options.force, { plan, upgrade: options.upgrade });
+      await installClaudeCodeHooks(rootDir, options.force, { plan, upgrade: options.upgrade, backupDir: options.backupDir });
     }
   }
 
@@ -829,9 +831,9 @@ export async function hooksInstallCommand(options: {
       console.log(chalk.gray('  Cursor hooks: would install paradigm-session-start.sh, paradigm-stop.sh, paradigm-precommit.sh, paradigm-postwrite.sh, paradigm-pretooluse.sh, paradigm-posttooluse.sh'));
       console.log(chalk.gray(`  → ${path.join(rootDir, '.cursor', 'hooks')}/`));
       console.log(chalk.gray('  → Update .cursor/hooks.json'));
-      if (plan) await installCursorHooks(rootDir, options.force, { dryRun: true, plan, upgrade: options.upgrade });
+      if (plan) await installCursorHooks(rootDir, options.force, { dryRun: true, plan, upgrade: options.upgrade, backupDir: options.backupDir });
     } else {
-      await installCursorHooks(rootDir, options.force, { plan, upgrade: options.upgrade });
+      await installCursorHooks(rootDir, options.force, { plan, upgrade: options.upgrade, backupDir: options.backupDir });
     }
   }
 
@@ -848,7 +850,50 @@ export async function hooksInstallCommand(options: {
  * which always resolves to the latest cached version. In that case, we skip
  * installation and clean up any existing stale project hooks.
  */
-async function installClaudeCodeHooks(rootDir: string, force?: boolean, run: { dryRun?: boolean; plan?: HookInstallPlan; upgrade?: boolean } = {}): Promise<void> {
+interface EditorHookRun { dryRun?: boolean; plan?: HookInstallPlan; upgrade?: boolean; backupDir?: string }
+
+/**
+ * Where the old copy of a rewritten Claude Code or Cursor hook goes: the backup folder the caller gave (migrate's run folder),
+ * else `.paradigm/hooks-backup/<stamp>/`. Never beside the hook, so a repository does not collect `.bak` files next to
+ * Paradigm's own scripts (#hooks-backup).
+ */
+function editorHookBackupRoot(rootDir: string, given?: string): string {
+  return given ?? path.join(rootDir, '.paradigm', 'hooks-backup', new Date().toISOString().replace(/[:.]/g, '-'));
+}
+
+/** The backup of `file` (under `rootDir`): the same path under the backup folder, with `.bak` added. */
+function editorHookBackupPath(rootDir: string, backupRoot: string, file: string): string {
+  return path.join(backupRoot, path.relative(rootDir, file)) + '.bak';
+}
+
+/** A default backup folder ignores itself, as the migrate backup folder does. Written once, with the first backup. */
+function ensureHookBackupIgnored(rootDir: string): void {
+  const ignore = path.join(rootDir, '.paradigm', 'hooks-backup', '.gitignore');
+  if (!fs.existsSync(ignore)) atomicWriteAt(rootDir, ignore, '*\n');
+}
+
+/**
+ * A `paradigm-*.sh.bak` an earlier install left beside Paradigm's own scripts moves to the backup folder: the next install
+ * does it. A dry run lists it as a change and moves nothing.
+ */
+function moveLeftoverEditorBackups(rootDir: string, hooksDir: string, backupRoot: string, run: EditorHookRun): void {
+  let names: string[] = [];
+  try { names = fs.readdirSync(hooksDir).filter((n) => /^paradigm-.*\.sh\.bak$/.test(n)).sort(); } catch { return; }
+  for (const name of names) {
+    const from = path.join(hooksDir, name);
+    const rel = path.relative(rootDir, from).split(path.sep).join('/');
+    const to = path.join(backupRoot, path.relative(rootDir, from));
+    if (leftBecause(run.plan, rootDir, from, rel)) continue;
+    if (leftBecause(run.plan, rootDir, to, `${rel} (its backup)`)) continue;
+    if (run.plan && !run.plan.changed.includes(`${rel} (moved to the backup folder)`)) run.plan.changed.push(`${rel} (moved to the backup folder)`);
+    if (run.dryRun) continue;
+    if (!run.backupDir) ensureHookBackupIgnored(rootDir);
+    safeMkdirAt(path.dirname(to), { root: rootDir });
+    safeRename(from, to, { root: rootDir });
+  }
+}
+
+async function installClaudeCodeHooks(rootDir: string, force?: boolean, run: EditorHookRun = {}): Promise<void> {
   const dry = run.dryRun === true;
   const changed = (rel: string): void => { if (run.plan && !run.plan.changed.includes(rel)) run.plan.changed.push(rel); };
   // Check if the plugin is handling hooks
@@ -904,6 +949,8 @@ async function installClaudeCodeHooks(rootDir: string, force?: boolean, run: { d
   const hooksLeft = leftBecause(run.plan, rootDir, claudeHooksDir, '.claude/hooks');
   const settingsLeft = leftBecause(run.plan, rootDir, path.join(rootDir, '.claude', 'settings.json'), '.claude/settings.json');
   if (hooksLeft || settingsLeft) return;
+  const backupRoot = editorHookBackupRoot(rootDir, run.backupDir);
+  moveLeftoverEditorBackups(rootDir, claudeHooksDir, backupRoot, run);
 
   const installed: string[] = [];
   const backedUp: string[] = [];
@@ -916,8 +963,10 @@ async function installClaudeCodeHooks(rootDir: string, force?: boolean, run: { d
     if (previous !== content) changed(`.claude/hooks/${name}`);
     if (dry) return;
     if (previous !== null && previous !== content) {
-      if (leftBecause(run.plan, rootDir, `${dest}.bak`, `.claude/hooks/${name}.bak`)) return;
-      atomicWriteAt(rootDir, `${dest}.bak`, previous);
+      const bak = editorHookBackupPath(rootDir, backupRoot, dest);
+      if (leftBecause(run.plan, rootDir, bak, path.relative(rootDir, bak).split(path.sep).join('/'))) return;
+      if (!run.backupDir) ensureHookBackupIgnored(rootDir);
+      atomicWriteAt(rootDir, bak, previous);
       backedUp.push(`${name}.bak`);
     }
     // A temp file made 0755 beside the script, then a rename: the mode is never set on a final path.
@@ -1229,7 +1278,7 @@ async function installClaudeCodeHooks(rootDir: string, force?: boolean, run: { d
 /**
  * Install Cursor hooks (.cursor/hooks/ scripts + hooks.json)
  */
-async function installCursorHooks(rootDir: string, force?: boolean, run: { dryRun?: boolean; plan?: HookInstallPlan; upgrade?: boolean } = {}): Promise<void> {
+async function installCursorHooks(rootDir: string, force?: boolean, run: EditorHookRun = {}): Promise<void> {
   const dry = run.dryRun === true;
   const changed = (rel: string): void => { if (run.plan && !run.plan.changed.includes(rel)) run.plan.changed.push(rel); };
   const cursorHooksDir = path.join(rootDir, '.cursor', 'hooks');
@@ -1237,6 +1286,8 @@ async function installCursorHooks(rootDir: string, force?: boolean, run: { dryRu
   const hooksLeft = leftBecause(run.plan, rootDir, cursorHooksDir, '.cursor/hooks');
   const jsonLeft = leftBecause(run.plan, rootDir, path.join(rootDir, '.cursor', 'hooks.json'), '.cursor/hooks.json');
   if (hooksLeft || jsonLeft) return;
+  const backupRoot = editorHookBackupRoot(rootDir, run.backupDir);
+  moveLeftoverEditorBackups(rootDir, cursorHooksDir, backupRoot, run);
 
   const installed: string[] = [];
   /** Write one script into .cursor/hooks/, recording it when the bytes differ. `keep` saves the old copy as <name>.bak. */
@@ -1248,8 +1299,10 @@ async function installCursorHooks(rootDir: string, force?: boolean, run: { dryRu
     if (previous !== content) changed(`.cursor/hooks/${name}`);
     if (dry) return;
     if (keep && previous !== null && previous !== content) {
-      if (leftBecause(run.plan, rootDir, `${dest}.bak`, `.cursor/hooks/${name}.bak`)) return;
-      atomicWriteAt(rootDir, `${dest}.bak`, previous);
+      const bak = editorHookBackupPath(rootDir, backupRoot, dest);
+      if (leftBecause(run.plan, rootDir, bak, path.relative(rootDir, bak).split(path.sep).join('/'))) return;
+      if (!run.backupDir) ensureHookBackupIgnored(rootDir);
+      atomicWriteAt(rootDir, bak, previous);
     }
     // A temp file made 0755 beside the script, then a rename: the mode is never set on a final path.
     atomicWriteAt(rootDir, dest, content, { mode: 0o755 });

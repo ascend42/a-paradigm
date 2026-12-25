@@ -303,6 +303,11 @@ function userHomeReal(): string | null {
 /** A folder that is a project's: it holds a `.git` (a folder, or a worktree's file) or a `.paradigm/config.yaml`. */
 function holdsProject(dir: string): boolean {
   try { fs.lstatSync(path.join(dir, '.git')); return true; } catch { /* no .git */ }
+  return holdsParadigmConfig(dir);
+}
+
+/** A Paradigm project at `dir`: its own `.paradigm/config.yaml` (a regular file). */
+function holdsParadigmConfig(dir: string): boolean {
   try { return fs.lstatSync(path.join(dir, '.paradigm', 'config.yaml')).isFile(); } catch { return false; }
 }
 
@@ -316,9 +321,11 @@ function holdsProject(dir: string): boolean {
  *
  *   - With `root`: `home` is inside that root, as written or by real path.
  *   - A home from `$PARADIGM_LEARNING_HOME` (it, or a folder below it): the
- *     learning home's REAL path, or an ancestor of it BELOW the user's home
- *     (all the way up when it is not under the user's home), holds a `.git`
- *     or a `.paradigm/config.yaml`. A learning home is set once in a shell
+ *     learning home's REAL path holds a `.paradigm/config.yaml` (a Paradigm
+ *     project at its own top), or an ANCESTOR of it BELOW the user's home
+ *     (all the way up when it is not under the user's home) holds a `.git`
+ *     or a `.paradigm/config.yaml`. The top of a repository with a `.git` and
+ *     no config is a home (9.0.1: people keep one in git for backup). A learning home is set once in a shell
  *     profile and then holds every project's state; pointed into a
  *     repository, that state would be the repository's to ship and to write.
  *
@@ -342,7 +349,7 @@ export function homeInsideProject(home: string, root?: string, learningHome?: st
   const underUserHome = stop !== null && learningReal !== stop && isInside(learningReal, stop);
   for (let at = learningReal; ; at = path.dirname(at)) {
     if (underUserHome && at === stop) return null;
-    if (holdsProject(at)) return at;
+    if (at === learningReal ? holdsParadigmConfig(at) : holdsProject(at)) return at;
     if (path.dirname(at) === at) return null;
   }
 }

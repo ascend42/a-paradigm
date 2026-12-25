@@ -757,6 +757,13 @@ const MEDIUM_WORDS: ReadonlyArray<readonly [Medium, RegExp]> = [
   ['program', /\b(cli|api|endpoint|server|runtime|hook|hooks|typescript|node|python|rust|swift|shell|bash|test|tests|testing|vitest|jest|build|ci)\b/],
 ];
 
+/**
+ * The mediums a keyword may derive a trigger for, and only in a project's note. A user-home note
+ * (no project) takes no keyword medium at all: its words are not a place it fires. Other mediums are
+ * named by hand (`paradigm notebook trigger`), never by a guess from a word.
+ */
+export const KEYWORD_MEDIUMS_KEPT: readonly Medium[] = ['rendered', 'access'];
+
 const PATH_TOKEN = /[A-Za-z0-9_@.+\-/[\]()]+\.[A-Za-z0-9]{1,8}\b/g;
 const SYMBOL_TOKEN = /(?:^|[\s(`'"])([#$^!~][a-z][a-z0-9-]{1,60})\b/g;
 
@@ -780,6 +787,8 @@ export interface TriggerProposalReport {
   proposals: TriggerProposal[];
   /** Entries no trigger could be derived for: left untriggered, nothing invented. */
   none: number;
+  /** Of `none`, the entries whose words named a medium the keyword rule does not take here (a user-home note, or a project note outside rendered and access). */
+  withheld: number;
   byKind: Record<'file' | 'symbol' | 'medium', number>;
 }
 
@@ -799,7 +808,7 @@ export function proposeTriggers(env: WriteNoteEnv, opts: { agents?: readonly str
     const b = baseOf(f);
     byBase.set(b, [...(byBase.get(b) ?? []), f]);
   }
-  const out: TriggerProposalReport = { agents, read: 0, alreadyTriggered: 0, skipped: 0, proposals: [], none: 0, byKind: { file: 0, symbol: 0, medium: 0 } };
+  const out: TriggerProposalReport = { agents, read: 0, alreadyTriggered: 0, skipped: 0, proposals: [], none: 0, withheld: 0, byKind: { file: 0, symbol: 0, medium: 0 } };
   for (const agent of agents) {
     const { entries } = loadNotebookEntriesWithPaths(agent, env.rootDir);
     for (const entry of [...entries.values()].sort((a, b) => (String(a.id) < String(b.id) ? -1 : 1))) {
@@ -848,8 +857,12 @@ export function proposeTriggers(env: WriteNoteEnv, opts: { agents?: readonly str
         // so a derived `medium:program` note would start with nearly every run. Its words still
         // count against the others, so a note about tests is not pushed into another medium.
         if (scores.length > 0 && scores[0].medium !== 'program' && (scores.length === 1 || scores[0].n > scores[1].n)) {
-          propose.push({ medium: scores[0].medium });
-          by = 'keyword';
+          if (home === 'repo' && KEYWORD_MEDIUMS_KEPT.includes(scores[0].medium)) {
+            propose.push({ medium: scores[0].medium });
+            by = 'keyword';
+          } else {
+            out.withheld++;
+          }
         }
       }
       if (propose.length === 0 || !by) {

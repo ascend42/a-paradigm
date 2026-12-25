@@ -123,20 +123,36 @@ describe('paradigm refactor quick', () => {
     write('src/orders.ts', 'export const orders = 2;\n');
     write('src/new.ts', 'export const added = 1;\n');
     const index = fs.readFileSync(path.join(root, '.git/index'));
-    expect(changedAgainst(root, 'main')).toEqual({ base: 'main', files: ['src/new.ts', 'src/orders.ts'] });
+    expect(changedAgainst(root, 'main')).toEqual({ base: 'main', files: ['src/orders.ts'] });
     expect(fs.readFileSync(path.join(root, '.git/index')).equals(index)).toBe(true);
     // Stale stat data (a file touched, same bytes) is what makes `git diff` rewrite the index: it must not.
     const later = new Date(Date.now() + 60_000);
     fs.utimesSync(path.join(root, 'src/cart.ts'), later, later);
     // ...and the touched file is not named: its bytes are the base's.
-    expect(changedAgainst(root, 'main')).toEqual({ base: 'main', files: ['src/new.ts', 'src/orders.ts'] });
+    expect(changedAgainst(root, 'main')).toEqual({ base: 'main', files: ['src/orders.ts'] });
     expect(fs.readFileSync(path.join(root, '.git/index')).equals(index)).toBe(true);
     // a deleted file is a change
     fs.rmSync(path.join(root, 'src/free.ts'));
-    expect(changedAgainst(root, 'main')).toEqual({ base: 'main', files: ['src/free.ts', 'src/new.ts', 'src/orders.ts'] });
+    expect(changedAgainst(root, 'main')).toEqual({ base: 'main', files: ['src/free.ts', 'src/orders.ts'] });
     write('src/free.ts', 'export const free = 1;\n');
     await refactorCommand(['quick'], { root });
-    expect(text()).toContain('this branch against main: 2 files changed, 1 symbols own them | 0 of 1 obligations tagged, 1 none-tagged; 1 changed source files nobody owns');
+    expect(text()).toContain('this branch against main: 1 files changed, 1 symbols own them | 0 of 1 obligations tagged, 1 none-tagged; 0 changed source files nobody owns (counted: the commits since main and the tracked edits; untracked files and Paradigm session and generated state are left out)');
+  }, SHELL_TEST_TIMEOUT);
+
+  it('counts the commits since the base and the tracked edits; untracked files and Paradigm session or generated state are left out (9.0.1)', () => {
+    git('init', '-q');
+    write('.paradigm/events/hook-timings.jsonl', '{}\n');
+    git('add', '-A');
+    git('commit', '-qm', 'base');
+    git('branch', '-M', 'main');
+    git('checkout', '-qb', 'work');
+    write('src/orders.ts', 'export const orders = 2;\n');
+    git('add', 'src/orders.ts');
+    git('commit', '-qm', 'orders');
+    write('src/cart.ts', 'export const cart = 9;\n'); // a tracked edit, not committed
+    write('src/new.ts', 'export const added = 1;\n'); // untracked
+    write('.paradigm/events/hook-timings.jsonl', '{"ev":"x"}\n'); // tracked session state Paradigm ignores
+    expect(changedAgainst(root, 'main')).toEqual({ base: 'main', files: ['src/cart.ts', 'src/orders.ts'] });
   }, SHELL_TEST_TIMEOUT);
 
   const refs: Array<[string, RegExp]> = [

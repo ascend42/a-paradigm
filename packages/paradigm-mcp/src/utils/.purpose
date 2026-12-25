@@ -654,8 +654,10 @@ components:
       - "A supplied id equal to a folder name the homes use (RESERVED_REPO_IDS: machine, sessions, state-at, brief-trust, projects; compared without case, after the segment's character replacement) is treated as not supplied. Add a name to that list when a new fixed child of the user home or the machine home is introduced. Keep the list to real folder names: an ordinary project name must keep the id Gnomon computes."
       - "A cached standing is keyed by the supplied id and the registry file's mtime and size, so a long-lived process (the MCP server) sees `paradigm repo-id confirm` run in another process, and an id added to .gnomon/project.yaml later. Do not cache by root alone."
       - "Parity with Gnomon is stated for a KNOWN path: the first path to present an id, or one a person confirmed, gets exactly the id Gnomon computes. A new path presenting an id another path holds gets its own path hash until confirmed. A parity test must start from an empty registry (scoped-learning.test.ts does)."
+      - "The machine-home folder is named from the canonical path (realpath.native then canonicalStatePath, pathIdSegmentCandidates); the 9.0.0 segment is the second candidate and machineHomeByPath adopts it when it exists, so a 9.0.0 home is never stranded or copied. Never name a machine folder from a second form of the path."
     checks:
       - cd packages/paradigm-mcp && npx vitest run src/utils/repo-id-commondir.test.ts
+      - cd packages/paradigm-mcp && npx vitest run src/utils/repo-id-hash.test.ts
       - "cd packages/paradigm-mcp && npx vitest run src/utils/scoped-learning.test.ts src/utils/authority-review-9.test.ts"
   lore-home:
     description: "Where a lore entry lives (9.0). repo is <root>/.paradigm/lore/ as before; private is the same layout in the user home, per repository (learning artifact `lore`, pathFor('lore', 'user', root)). resolveLoreHome: the caller's home, else config lore.default_home (repo | private), else repo. recordPrivateLoreEntry writes the entry with `home: private` in its file and touches nothing in the repository (no timeline rebuild). loadPrivateLoreEntries and mergeLoreByHome give readers one list, each entry labelled with the home it was READ from; privateLoreEntryPath lets update, review, assess and delete find a private entry where it lives; privateLoreIds reserves private ids so the two homes never share one. isRepoLorePath and isPrivateLoreText are what #learning-commit-guard refuses a staged private entry with. Both lore implementations (lore-loader.ts here and the CLI's core/lore/storage.ts) call these and build no private path themselves."
@@ -857,9 +859,11 @@ components:
       - "A brief with obligations always lists at least one obligation item (buildStartItems keeps one when cutting to START_ITEMS_CHARS; trap texts are shortened next, and that one item may take the list over the budget). Two trap items and three role items used to leave none: the agent was never asked about the obligation in 18 of 18 phase 4 runs."
       - "An obligation item's line is worded for the role (obligationItemText in brief-role-items.ts). The <run>.items record keeps the obligation's key, not the printed words: the claims check reads the key."
       - "The team gate treats a file in <session>.start-briefed as already delivered to any subagent of that type in the session. Two agents of one type launched side by side share that record: the second is taken to have the first's brief."
+      - "A file named in a keep-out clause of the launch prompt (stay out, keep out, hands off, do not edit, leave it alone) is not chosen for the start brief: the clause is split off before the files are picked (KEEP_OUT, startFilesOf). The brief's first line names the files it covers (startHeadLine, `Covers ...`)."
     checks:
       - cd packages/paradigm && npx vitest run src/commands/internal/brief.test.ts
       - "cd packages/paradigm && npx vitest run src/commands/internal/brief-items.test.ts tests/hooks-claims-phase4.test.ts"
+      - cd packages/paradigm-mcp && npx vitest run src/utils/brief-start.test.ts
   ledger-slice:
     description: 'buildLedgerSlice(ctx, {symbol} | {file}, opts) is the one builder of what the ledger knows about a symbol or a file: recorded edges, edges derived from TS/JS imports through file ownership, the importing files, traps and checks, and dependencyTraps (the traps of what the target directly depends on, then of what those depend on when slots are left: two hops at most). impact comes from ledgerImpact: the count of direct component dependents, with flows and gates; with no edge recorded or derived it is unknown and edgeReason says why. isTestPath is the one test-file rule, and a file request for a test file is marked testFile. Used by paradigm_ripple, the CLI paradigm ripple and the first-edit hook verb.'
     type: utility
@@ -932,9 +936,9 @@ components:
     tags: [security, ids, filesystem]
     traps:
       - "An id from a caller (a tool argument, a CLI argument, an HTTP route), from a file (a record's own id field) or from a network frame is data. Before it is joined into a path it goes through safeId or isSafeId: one name, no dot, no slash. Do not write a second validator beside this one."
-      - "Still joined as they come, under a project root where the writer refuses a path that leaves the root (found in the fifth check, not changed): habit, persona, scenario, task, decision, lore entry, chain, handoff and orchestration ids, and agent ids in agent-loader, agent-state, notebook-loader, journal-loader and syllabus-loader. A read through one of them is not confined."
+      - "A caller-supplied id that names a task, decision, note, skill, lore entry, scenario, persona, habit, handoff, orchestration or agent is checked by safeId or isSafeId in its loader before the path is built (9.0.1); a loader added later does the same, or its reads leave the root."
     checks:
-      - "cd packages/paradigm-mcp && npx vitest run src/utils/safe-id.test.ts src/utils/symphony-ids-5.test.ts"
+      - "cd packages/paradigm-mcp && npx vitest run src/utils/safe-id.test.ts src/utils/symphony-ids-5.test.ts src/utils/caller-ids-5.test.ts"
 
   safe-git:
     description: 'git calls that never go through a shell. runGit(rootDir, args) is execFileSync(''git'', [''--literal-pathspecs'', ...argv], shell false), so a path like :(glob)** or *.ts names only that literal file. gitDiffSinceCommit(rootDir, fromCommit, filePath) runs git diff --no-ext-diff --no-textconv <sha>..HEAD --unified=0 -- <path> and returns null when fromCommit fails COMMIT_SHA_RE (^[0-9a-f]{7,64}$; warns via the Paradigm logger) or git fails. gitRenameLog(rootDir, filePath) runs git log --follow --diff-filter=R --name-status -- <path>. Used by #aspect-graph, #aspect-fingerprint and the CLI `paradigm drift` command, whose paths and commit ids are repo content.'
@@ -1128,6 +1132,7 @@ components:
       - "readWorkState makes three git calls with a 1.5 s timeout each and is called from the SubagentStart path only, never from the Read hook."
       - "DEFAULT_ROSTER is written twice: here and as a case pattern in scripts/claude-code-team-gate.sh (_gate_notes_agent). tests/hooks-notes.test.ts holds the two equal."
       - "proposeTriggers reports ids and proposed triggers, never note text, and takes a medium from keywords only when one medium is named more often than any other. Its keyword map is a starting map, unsampled."
+      - "proposeTriggers takes a keyword medium only for a project note and only rendered or access (KEYWORD_MEDIUMS_KEPT); a user-home note stays without a trigger and is counted in withheld, never guessed."
       - "reviseNote is called by two CLI commands (`paradigm upkeep` on an accepted proposal, `paradigm notebook trigger`) and by no MCP tool. `change.context` is honoured only together with `change.trigger`."
       - "detectWork counts only work files (isWorkPath): `.paradigm/**`, other tool state (.git, .claude, .cursor, .warpline, .gnomon) and build output (node_modules, dist, build, coverage) detect no situation and have no medium. Hooks and tools write under .paradigm while a session runs; counting those files starts every agent with its `medium:program` notes."
       - "proposeTriggers never proposes `medium:program` from a note's words: it is the medium of every file with no other, so a derived one fires on nearly every run. Program words still count in the score, so a note about tests is not pushed into another medium. A person can still write `medium:program` by hand."

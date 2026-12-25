@@ -35,6 +35,7 @@ import * as os from 'os';
 import * as path from 'path';
 import { writeStateFile } from './safe-write.js';
 import { gitEnv, gitRead } from './safe-git.js';
+import { canonicalStatePath } from './session-state.js';
 
 export const GNOMON_REPO_ID = /^repoId:\s*['"]?([A-Za-z0-9._:/-]{1,128})['"]?\s*$/m;
 
@@ -195,10 +196,41 @@ const pathHash = (real: string): string => createHash('sha256').update(real).dig
  * `h-<16 hex>` of the root's real path: the segment nothing in the repository
  * can choose. Session state that judges agents (#session-state) is keyed by
  * it always, whatever id the repository supplies.
+ *
+ * The path is hashed in its canonical form (9.0.1): `realpathSync.native`
+ * (long names, real case) then canonicalStatePath, so one folder reached by an
+ * 8.3 short name or another letter case keeps one machine home. An ordinary
+ * POSIX path hashes to the same value as in 9.0.0 (see pathIdSegmentCandidates).
  */
 export function pathIdSegment(root: string): string {
+  return pathIdSegmentCandidates(root)[0]!;
+}
+
+/**
+ * The segments a root's machine home may be filed under, the canonical one
+ * first, then the 9.0.0 one (`fs.realpathSync`, hashed as written). They are
+ * equal on macOS and Linux for an ordinary path; on Windows they can differ.
+ * machineHomeByPath uses the first that exists, so a home written under 9.0.0
+ * is still found and nothing is stranded.
+ */
+export function pathIdSegmentCandidates(root: string): string[] {
   const r = path.resolve(root);
-  return `h-${pathHash(realKeyPath(r, mainCheckoutPathOf(r)))}`;
+  const keyPath = mainCheckoutPathOf(r) ?? r;
+  const canonical = canonicalStatePath(realNativeOr(keyPath));
+  const legacy = realOr(keyPath);
+  const out = [`h-${pathHash(canonical)}`];
+  const old = `h-${pathHash(legacy)}`;
+  if (old !== out[0]) out.push(old);
+  return out;
+}
+
+/** realpathSync.native, else the path as given. Never throws. */
+function realNativeOr(p: string): string {
+  try {
+    return fs.realpathSync.native(p);
+  } catch {
+    return p;
+  }
 }
 
 // --- The registry of supplied ids (Paradigm 9.0, review H4) -----------------

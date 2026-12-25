@@ -6,6 +6,7 @@
  * Lifecycle: Durable — carries forward as long as the agent exists.
  */
 
+import { isSafeId, safeId } from './safe-id.js';
 import * as fs from 'fs';
 import * as path from 'path';
 import * as yaml from 'js-yaml';
@@ -72,6 +73,7 @@ export function externalConfidenceCap(tags: unknown): number {
 // ────────────────────────────────────────────────────────
 
 function getJournalDir(agentId: string): string {
+  safeId(agentId, 'agent'); // the id joins the home path: one safe name, or it throws (#safe-id)
   const home = process.env.HOME || process.env.USERPROFILE || '';
   return path.join(home, '.paradigm', 'agents', agentId, 'journal');
 }
@@ -203,6 +205,7 @@ export function recordJournalEntry(
 // ────────────────────────────────────────────────────────
 
 export function loadJournalEntries(agentId: string, filter?: JournalFilter): JournalEntry[] {
+  if (!isSafeId(agentId)) return [];
   const dir = getJournalDir(agentId);
   if (!fs.existsSync(dir)) return [];
 
@@ -254,6 +257,7 @@ export function loadJournalEntries(agentId: string, filter?: JournalFilter): Jou
 }
 
 export function loadJournalEntry(agentId: string, id: string): JournalEntry | null {
+  if (!isSafeId(agentId) || !isSafeId(id)) return null;
   const dir = getJournalDir(agentId);
   const filePath = path.join(dir, `${id}.yaml`);
 
