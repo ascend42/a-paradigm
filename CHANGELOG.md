@@ -5,6 +5,14 @@ All notable changes to Paradigm will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [9.0.1] — in progress (branch fix/paradigm-9.0.1, not published)
+
+Fixes found while releasing 9.0.0 and running it for the first time. No new features.
+
+### Fixed
+
+### Changed
+
 ## [9.0.0] — 2026-12-23
 
 **Paradigm stops telling agents what to do and starts handing each agent what it needs and checking what comes back.** A file's brief arrives when the file is read and when an agent starts. Each Paradigm agent returns a receipt, and what it claims is checked. A map joins symbols to the checks that claim them. A note reaches an agent by its trigger. The default roster is six agents. One command, `paradigm migrate`, brings a project and your home up to date. The long generated instruction files, automatic promotion and the learning pass are gone. Ships with `@a-company/purpose-core` 3.11.0 and `@a-company/premise-core` 3.16.0. The CLI bundles `@a-company/sentinel` 3.9.3 and `@a-company/university-core` 0.3.0, and the Cursor plugin is 3.4.0. Spec: `docs/specs/paradigm-9.md`.
