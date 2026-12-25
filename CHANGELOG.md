@@ -5,6 +5,12 @@ All notable changes to Paradigm will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Maintenance
+
+- **This repository is migrated to 9.0.1.** `paradigm migrate` refreshed the three generated Cursor hook scripts in `.cursor/hooks/` and updated `.paradigm/migrate.yaml`. Nothing in the published packages changed.
+
 ## [9.0.1] — 2026-12-25
 
 **Fixes found while releasing 9.0.0 and running it for the first time.** No new features.

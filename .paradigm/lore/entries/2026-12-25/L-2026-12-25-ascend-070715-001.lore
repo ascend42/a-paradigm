@@ -1,0 +1,35 @@
+id: L-2026-12-25-ascend-070715-001
+type: agent-session
+timestamp: '2026-12-25T07:07:15.753Z'
+author: ascend
+agent:
+  provider: anthropic
+  model: claude-opus-4-6
+title: Applied the 9.0.1 plugin update and project migration to a-paradigm
+summary: 'The Paradigm plugin install record moved from 9.0.0 to 9.0.1 with `claude plugin update`; a restart alone had not moved it. `paradigm migrate --apply --no-sync` then applied legacy-permission-names and refresh-hooks. Follow-ups (instruction files, reindex) were skipped because the approved preview did not list them. Still open: learning-stores (35 boilerplate nominations), one home step, a 183-item worklist. Nothing committed.'
+symbols_touched: []
+files_modified:
+  - .cursor/hooks/paradigm-common.sh
+  - .cursor/hooks/paradigm-resolve.sh
+  - .cursor/hooks/paradigm-stop.sh
+  - .paradigm/migrate.yaml
+  - .claude/settings.local.json
+learnings:
+  - After a restart the session still launched plugin 9.0.0; /reload-plugins ran 9.0.1 but left the install record at 9.0.0. `claude plugin update paradigm@a-paradigm` corrected the record.
+  - The migrate dry run lists 5 files but does not mention the instruction-file and reindex follow-ups that run unless --no-sync is passed.
+verification:
+  status: partial
+  details:
+    checked: install record reads 9.0.1; migrate --status shows 0 pending; hook scripts pass bash -n; no non-Paradigm permission changed
+    not_checked: hooks and permissions in a new session
+habit_compliance:
+  rate: 71
+  followed: 82
+  skipped: 34
+  partial: 0
+  weakAreas:
+    - documentation
+git_context:
+  ref: c75e776e505d66d1ee1469be351588436a040a01
+  branch: main
+  dirty: true

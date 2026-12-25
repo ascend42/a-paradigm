@@ -104,6 +104,12 @@ fi
 
 # --- Final verdict ---
 if [ "$VIOLATION_COUNT" -gt 0 ]; then
+  # No machine home: nowhere to remember a block, so this Stop holds nothing.
+  # Said here, with the cause and the one-line fix (9.0.1); exit 0, no followup.
+  if [ -z "$STOP_FP_FILE" ]; then
+    command -v _pm_no_home_advisory >/dev/null 2>&1 && _pm_no_home_advisory
+    exit 0
+  fi
   # Fingerprint rule (same as the Claude Code hook): on a retry, an unchanged
   # violation set means the fix attempt changed nothing — end the loop, log
   # stop-block-unresolved, keep the marker; the next turn blocks again.
