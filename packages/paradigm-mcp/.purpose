@@ -918,7 +918,7 @@ aspects:
       anchors get their drifted flag set to 1 in the database. Missing
       files are reported as drifted with exists=false.
   drift-offline-checker:
-    description: checkDrift with options.offline is the read-only drift check the Gnomon loop checker runs (paradigm loop builtin paradigm.drift). Git is never run, nothing is saved, and an anchor is never judged clean or modified when the answer needs git or a recorded baseline. It comes back with status unverified and unverified set to no-baseline or needs-git, and the loop builtin exits 2.
+    description: checkDrift with options.offline is the read-only drift check the Gnomon loop checker runs (paradigm loop builtin paradigm.drift). Git is never run, nothing is saved, and an anchor is never judged clean or modified when the answer needs git or a recorded baseline. It comes back with status unverified and unverified set to no-baseline, needs-git, out-of-range or unreadable, and the loop builtin exits 2.
     tags:
       - aspect-graph
       - loops
@@ -928,9 +928,9 @@ aspects:
     applies-to:
       - '#AspectGraph'
     traps:
-      - An anchor's stored hash is written at its first drift check and only the MCP tool and the CLI save it. An offline check cannot record it, so a missing hash is unverified, not a first record that reads as clean.
-      - Layer 2 (git line mapping) is the only place a moved anchor is placed. Offline, a recorded materialization commit makes the anchor needs-git: the check must not fall through to a fingerprint search and call it clean.
-      - contentSearch takes git = false offline, so no rename is followed through git.
+      - A baseline is written by the first drift check (the MCP tool and the CLI save it) and by a reindex. A reindex keeps the baseline of an anchor whose aspect, path and lines (or heading/block key) did not change, and records the current text of a new or moved one. An offline check records nothing, so a missing baseline is unverified, not a first record that reads as clean.
+      - Offline, git is never run and no fingerprint search runs. A changed anchor whose baseline text is elsewhere in the file is needs-git; text nowhere in the file is modified (exit 1). The offline path must not call contentSearch or git.
+      - A range the file does not have (a whole-file or out-of-range anchor) is out-of-range, and a file that cannot be read is unreadable: both are unverified, never clean and never modified.
     enforcement: |
       checkDrift(db, rootDir, undefined, false, suggest, heal, { offline: true, aspectIds }). Results with status unverified
       never count as pass or fail; the loop builtin refuses the whole check (exit 2) when one is present.
@@ -1271,7 +1271,7 @@ aspects:
       (note index, upkeep state, brief index) run unless options.machineHome is
       false; the loop checks pass false so they write only inside the project.
   aspect-graph-build-non-fatal:
-    description: Aspect graph build failure during reindex is non-fatal — it is caught and silently skipped
+    description: Aspect graph build failure during reindex does not stop the rest of the reindex. It is recorded as a failed step (RebuildResult.failedSteps, returned beside the MCP text); the MCP summary does not show it and the loop checker exits 2 on it.
     tags:
       - reindex
       - resilience
@@ -1283,8 +1283,8 @@ aspects:
     enforcement: |
       The aspect graph build block (openAspectGraph, materializeAspects,
       materializeLoreLinks, inferLoreEdges, closeAspectGraph) is wrapped
-      in try/catch with an empty catch. Failure does not block the rest
-      of the reindex pipeline.
+      in try/catch. A failure is recorded as the step 'aspect-graph' and
+      does not block the rest of the reindex pipeline.
   stdio-transport-only:
     description: The MCP server uses stdio transport exclusively (no HTTP, no WebSocket)
     tags:

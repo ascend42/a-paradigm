@@ -321,6 +321,10 @@ export function materializeAspects(db: Database, symbols: SymbolEntry[], rootDir
     // Not a git repo or git not available — skip Layer 2 support
   }
 
+  // The baselines of the anchors this rebuild keeps: the same aspect, path and lines (or heading/block key). A reindex
+  // must not erase them; read before the rows are cleared (#drift-offline-checker).
+  const kept = keptBaselines(db);
+
   // Clear existing data (full rebuild)
   db.run('DELETE FROM anchors');
   db.run('DELETE FROM edges');
@@ -333,24 +337,7 @@ export function materializeAspects(db: Database, symbols: SymbolEntry[], rootDir
     // FTS not available
   }
 
-  // Canonical aspect id: exactly ONE leading '~'. entry.symbol arrives doubled
-  // ('~~determinism') when a .purpose declares its aspect key WITH the '~' prefix
-  // — the symbol builder prepends '~' un-idempotently. Collapse to one '~' so the
-  // DB id matches what readers expect (aspect_check/aspect_get strip a single '~').
-  // Without this a '~'-keyed aspect is search-visible but unreachable by check/get,
-  // while purpose_validate still passes. Dedupe by canonical id so the SAME aspect
-  // declared both bare ('determinism:') and prefixed ('~determinism:') across
-  // .purpose files folds to ONE row instead of a UNIQUE-constraint failure; prefer
-  // the definition carrying anchors so coverage isn't dropped. (T-2026-06-24-002)
-  const canonicalAspectId = (sym: string): string => '~' + sym.replace(/^~+/, '');
-  const byCanonicalId = new Map<string, SymbolEntry>();
-  for (const entry of aspects) {
-    const id = canonicalAspectId(entry.symbol);
-    const existing = byCanonicalId.get(id);
-    if (!existing || (entry.anchors?.length ?? 0) > (existing.anchors?.length ?? 0)) {
-      byCanonicalId.set(id, entry);
-    }
-  }
+  const byCanonicalId = canonicalAspects(aspects);
 
   for (const [aspectId, entry] of byCanonicalId) {
     const data = (entry.data ?? {}) as Record<string, unknown>;
@@ -387,22 +374,28 @@ export function materializeAspects(db: Database, symbols: SymbolEntry[], rootDir
           // Heading/block anchor: resolve to the section's CURRENT line range
           // (0/0 when unresolvable — checkDrift reports it as drift).
           const resolved = resolveSectionAnchorRange(anchor, entry.filePath, rootDir);
+          const prior = kept.get(anchorKeyOf(aspectId, anchor.path, section.kind, section.key));
+          const base = prior ?? { exact: resolved.exact, normalized: resolved.normalized, content: resolved.normalizedContent, commit: headCommit };
           db.run(
             `INSERT INTO anchors (aspect_id, file_path, start_line, end_line, content_hash, normalized_hash, materialized_at_commit, last_verified, original_content, anchor_kind, anchor_key)
              VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-            [aspectId, anchor.path, resolved.startLine, resolved.endLine, resolved.exact, resolved.normalized,
-              headCommit, now, resolved.normalizedContent, section.kind, section.key]
+            [aspectId, anchor.path, resolved.startLine, resolved.endLine, base.exact, base.normalized,
+              base.commit, now, base.content, section.kind, section.key]
           );
           continue;
         }
 
         const { startLine, endLine } = resolveAnchorLines(anchor);
-        const hashes = computeAnchorHash(anchor, null);
+        // A kept baseline stays. A new or moved anchor takes the text the file has now, as drift's first look does.
+        const prior = kept.get(anchorKeyOf(aspectId, anchor.path, 'lines', `${startLine}-${endLine}`));
+        const purposeDir = rootDir ? path.dirname(path.isAbsolute(entry.filePath) ? entry.filePath : path.resolve(rootDir, entry.filePath)) : undefined;
+        const hashes = computeAnchorHash(anchor, rootDir ?? null, purposeDir);
+        const base = prior ?? { exact: hashes.exact, normalized: hashes.normalized, content: null, commit: headCommit };
 
         db.run(
           `INSERT INTO anchors (aspect_id, file_path, start_line, end_line, content_hash, normalized_hash, materialized_at_commit, last_verified, original_content, anchor_kind)
            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'lines')`,
-          [aspectId, anchor.path, startLine, endLine, hashes.exact, hashes.normalized, headCommit, now, hashes.normalizedContent]
+          [aspectId, anchor.path, startLine, endLine, base.exact, base.normalized, base.commit, now, base.content]
         );
       }
     }
@@ -455,6 +448,91 @@ export function materializeAspects(db: Database, symbols: SymbolEntry[], rootDir
       // FTS not available
     }
   }
+}
+
+/**
+ * The aspects a materialize writes, by canonical id. Canonical aspect id: exactly ONE leading '~'. entry.symbol arrives
+ * doubled ('~~determinism') when a .purpose declares its aspect key WITH the '~' prefix. Dedupe by canonical id so the
+ * same aspect declared bare and prefixed folds to ONE row, preferring the definition carrying anchors (T-2026-06-24-002).
+ */
+function canonicalAspects(aspects: SymbolEntry[]): Map<string, SymbolEntry> {
+  const canonicalAspectId = (sym: string): string => '~' + sym.replace(/^~+/, '');
+  const byCanonicalId = new Map<string, SymbolEntry>();
+  for (const entry of aspects) {
+    const id = canonicalAspectId(entry.symbol);
+    const existing = byCanonicalId.get(id);
+    if (!existing || (entry.anchors?.length ?? 0) > (existing.anchors?.length ?? 0)) {
+      byCanonicalId.set(id, entry);
+    }
+  }
+  return byCanonicalId;
+}
+
+/** A baseline a rebuild keeps: the stored hashes, the original text and the commit they were taken at. */
+interface KeptBaseline {
+  exact: string | null;
+  normalized: string | null;
+  content: string | null;
+  commit: string | null;
+}
+
+function anchorKeyOf(aspectId: string, filePath: string, kind: string, key: string): string {
+  return [aspectId, filePath, kind, key].join('\u0000');
+}
+
+/** The baselines of every anchor that has one, by aspect, path and lines (or heading/block key). */
+function keptBaselines(db: Database): Map<string, KeptBaseline> {
+  const map = new Map<string, KeptBaseline>();
+  const rows = queryRows<{
+    aspect_id: string; file_path: string; start_line: number; end_line: number; anchor_kind: string | null;
+    anchor_key: string | null; content_hash: string | null; normalized_hash: string | null;
+    original_content: string | null; materialized_at_commit: string | null;
+  }>(db, 'SELECT aspect_id, file_path, start_line, end_line, anchor_kind, anchor_key, content_hash, normalized_hash, original_content, materialized_at_commit FROM anchors');
+  for (const r of rows) {
+    if (r.content_hash == null && r.normalized_hash == null) continue;
+    const section = r.anchor_kind === 'heading' || r.anchor_kind === 'block';
+    const key = section ? (r.anchor_key ?? '') : `${r.start_line}-${r.end_line}`;
+    map.set(anchorKeyOf(r.aspect_id, r.file_path, section ? (r.anchor_kind as string) : 'lines', key), {
+      exact: r.content_hash, normalized: r.normalized_hash, content: r.original_content, commit: r.materialized_at_commit,
+    });
+  }
+  return map;
+}
+
+/**
+ * The keys of the aspect data a rebuild writes for these symbols: each aspect, and each anchor by its aspect, path and
+ * lines (or heading/block key). The loop checker compares them with the aspect graph: a difference means the data is
+ * out of date.
+ */
+export function aspectDataKeys(symbols: SymbolEntry[]): string[] {
+  const keys: string[] = [];
+  for (const [aspectId, entry] of canonicalAspects(symbols.filter((s) => s.type === 'aspect'))) {
+    keys.push(`aspect|${aspectId}`);
+    for (const anchor of entry.anchors ?? []) {
+      const section = sectionAnchorKey(anchor);
+      if (section) {
+        keys.push(`anchor|${aspectId}|${anchor.path}|${section.kind}|${section.key}`);
+      } else {
+        const { startLine, endLine } = resolveAnchorLines(anchor);
+        keys.push(`anchor|${aspectId}|${anchor.path}|lines|${startLine}-${endLine}`);
+      }
+    }
+  }
+  return keys.sort();
+}
+
+/** The same keys, read from an aspect graph (see aspectDataKeys). */
+export function storedAspectDataKeys(db: Database): string[] {
+  const keys = queryRows<{ id: string }>(db, 'SELECT id FROM aspects').map((r) => `aspect|${r.id}`);
+  const rows = queryRows<{
+    aspect_id: string; file_path: string; start_line: number; end_line: number; anchor_kind: string | null; anchor_key: string | null;
+  }>(db, 'SELECT aspect_id, file_path, start_line, end_line, anchor_kind, anchor_key FROM anchors');
+  for (const r of rows) {
+    keys.push(r.anchor_kind === 'heading' || r.anchor_kind === 'block'
+      ? `anchor|${r.aspect_id}|${r.file_path}|${r.anchor_kind}|${r.anchor_key}`
+      : `anchor|${r.aspect_id}|${r.file_path}|lines|${r.start_line}-${r.end_line}`);
+  }
+  return keys.sort();
 }
 
 // ─── Queries ─────────────────────────────────────────────────────────
@@ -767,8 +845,26 @@ export interface DriftOptions {
   aspectIds?: string[];
 }
 
+/**
+ * Offline (no git), whether the anchor's baseline text is at another place in the file: a window of the anchor's length
+ * slid over every position, by the exact or the normalized hash. Only the file is read; a match elsewhere means git could
+ * place the anchor, and no match means its text is gone.
+ */
+function baselineElsewhere(lines: string[], anchor: AnchorRowWithKind): boolean {
+  const len = anchor.end_line - anchor.start_line + 1;
+  if (len < 1 || len > lines.length) return false;
+  const own = anchor.start_line - 1;
+  for (let start = 0; start + len <= lines.length; start++) {
+    if (start === own) continue;
+    const slice = lines.slice(start, start + len).join('\n');
+    if (anchor.content_hash != null && crypto.createHash('sha256').update(slice).digest('hex') === anchor.content_hash) return true;
+    if (anchor.normalized_hash != null && crypto.createHash('sha256').update(normalizeForHash(slice)).digest('hex') === anchor.normalized_hash) return true;
+  }
+  return false;
+}
+
 /** An anchor the offline check could not judge (see DriftOptions.offline). */
-function unverifiedResult(anchor: AnchorRowWithKind, reason: 'no-baseline' | 'needs-git'): DriftResult {
+function unverifiedResult(anchor: AnchorRowWithKind, reason: NonNullable<DriftResult['unverified']>): DriftResult {
   return {
     aspectId: anchor.aspect_id,
     path: anchor.file_path,
@@ -853,9 +949,16 @@ export function checkDrift(
       continue;
     }
 
+    let read = false;
     try {
       const fileContent = fs.readFileSync(absolutePath, 'utf8');
+      read = true;
       const lines = fileContent.split('\n');
+      // Offline, a line range the file does not have is unverified: an empty slice would hash like an empty baseline.
+      if (options.offline && (anchor.start_line < 1 || anchor.end_line < anchor.start_line || anchor.end_line > lines.length)) {
+        results.push(unverifiedResult(anchor, 'out-of-range'));
+        continue;
+      }
       const startIdx = Math.max(0, anchor.start_line - 1);
       const endIdx = Math.min(lines.length, anchor.end_line);
       const sliceContent = lines.slice(startIdx, endIdx).join('\n');
@@ -927,13 +1030,30 @@ export function checkDrift(
         continue;
       }
 
-      // Layer 2: Git-aware line mapping
-      // If we have a materialization commit, check if lines just shifted
-      // Offline, git is not run: an anchor that git would place is unverified, never a pass or a fail.
-      if (options.offline && anchor.materialized_at_commit) {
-        results.push(unverifiedResult(anchor, 'needs-git'));
+      // Offline, git is not run and nothing is searched but the file itself: the baseline text at another place in the
+      // file means git could place the anchor (unverified, never a pass or a fail); text nowhere in the file is modified.
+      if (options.offline) {
+        if (baselineElsewhere(lines, anchor)) {
+          results.push(unverifiedResult(anchor, 'needs-git'));
+          continue;
+        }
+        db.run('UPDATE anchors SET drifted = 1 WHERE id = ?', [anchor.id]);
+        results.push({
+          aspectId: anchor.aspect_id,
+          path: anchor.file_path,
+          startLine: anchor.start_line,
+          endLine: anchor.end_line,
+          status: 'modified',
+          resolvedBy: 'none',
+          exists: true,
+          currentContent: sliceContent,
+          drifted: true,
+        });
         continue;
       }
+
+      // Layer 2: Git-aware line mapping
+      // If we have a materialization commit, check if lines just shifted
       let resolvedByGit = false;
       if (anchor.materialized_at_commit) {
         const mapping = computeLineShift(
@@ -1048,7 +1168,8 @@ export function checkDrift(
 
       // Layer 3: Content fingerprint search (Phase 3)
       if (anchor.original_content) {
-        const searchResult = contentSearch(rootDir, anchor.file_path, anchor.original_content, autoHeal, options.offline !== true);
+        // offline returned above, so only the live check reaches here: git may be used
+        const searchResult = contentSearch(rootDir, anchor.file_path, anchor.original_content, autoHeal, true);
 
         if (searchResult.found && searchResult.score >= suggestThreshold) {
           const isAutoHeal = autoHeal && searchResult.score >= healThreshold && !searchResult.suggestedPath;
@@ -1132,6 +1253,11 @@ export function checkDrift(
         drifted: true,
       });
     } catch {
+      // Offline, a file that cannot be read is unverified: nothing was compared, so it is neither a pass nor a change.
+      if (options.offline && !read) {
+        results.push(unverifiedResult(anchor, 'unreadable'));
+        continue;
+      }
       results.push({
         aspectId: anchor.aspect_id,
         path: anchor.file_path,
@@ -1244,6 +1370,7 @@ function checkSectionAnchorDrift(db: Database, anchor: AnchorRowWithKind, absolu
       status: 'modified', resolvedBy: 'none', exists: true, currentContent: h.sliceContent, drifted: true,
     };
   } catch {
+    if (offline) return unverifiedResult(anchor, 'unreadable');
     return {
       ...base, startLine: anchor.start_line, endLine: anchor.end_line,
       status: 'modified', resolvedBy: 'none', exists: true, drifted: true,

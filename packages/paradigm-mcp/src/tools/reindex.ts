@@ -214,7 +214,7 @@ export async function handleReindexTool(
   ctx: ProjectContext,
   reloadContext: ReloadContextFn,
   options: RebuildOptions = {},
-): Promise<{ handled: boolean; text: string }> {
+): Promise<{ handled: boolean; text: string; failedSteps?: Array<{ step: string; error: string }> }> {
   if (name !== 'paradigm_reindex') {
     return { handled: false, text: '' };
   }
@@ -245,7 +245,7 @@ export async function handleReindexTool(
 
     const text = JSON.stringify(summary, null, 2);
     trackToolCall(text.length, name);
-    return { handled: true, text };
+    return { handled: true, text, failedSteps: result.failedSteps ?? [] };
   } catch (err) {
     const text = JSON.stringify({ error: (err as Error).message }, null, 2);
     trackToolCall(text.length, name);
@@ -313,6 +313,8 @@ export interface RebuildResult {
    * security guardrails.
    */
   consistency?: ConsistencyReport;
+  /** Steps that failed (an error was caught): the loop checker exits 2 on any, the MCP summary does not show them. */
+  failedSteps?: Array<{ step: string; error: string }>;
 }
 
 /** What a rebuild may write beyond the project. The default is the person's machine home (the hooks read it). */
@@ -327,6 +329,10 @@ export async function rebuildStaticFiles(
   options: RebuildOptions = {},
 ): Promise<RebuildResult> {
   const filesWritten: string[] = [];
+  const failedSteps: Array<{ step: string; error: string }> = [];
+  const failure = (step: string, e: unknown): void => {
+    failedSteps.push({ step, error: (e as Error)?.message ?? String(e) });
+  };
   const tracker = new ConsistencyTracker();
 
   // 1. Aggregate symbols (reuse context if available, otherwise re-aggregate)
@@ -340,6 +346,9 @@ export async function rebuildStaticFiles(
   const projectName = ctx?.projectName || path.basename(rootDir);
 
   // A .purpose that did not parse is reported, never skipped (T-2026-12-14-001).
+  for (const err of aggregation.errors) {
+    if (!(err.source === 'purpose' && err.kind === 'parse')) failure('aggregate', new Error(err.message));
+  }
   const purposeParseFailures = findPurposeParseFailures(aggregation).map((f) => ({
     file: path.relative(rootDir, f.file) || f.file,
     message: f.message,
@@ -485,8 +494,9 @@ export async function rebuildStaticFiles(
       edges: edgeCount,
       loreLinks,
     };
-  } catch {
-    // Aspect graph build is non-fatal — log but don't block reindex
+  } catch (e) {
+    // Non-fatal for the MCP reindex (it still writes the rest); the loop checker reports it as a failed step.
+    failure('aspect-graph', e);
   }
 
   // 6. Rebuild persona index
@@ -568,8 +578,8 @@ export async function rebuildStaticFiles(
   let integrityReport: IntegrityReport | undefined;
   try {
     integrityReport = checkIntegrity(aggregation, rootDir);
-  } catch {
-    // Integrity check is non-fatal
+  } catch (e) {
+    failure('integrity', e); // non-fatal; reported as a failed step
   }
 
   // 9. Component anchor validation (non-fatal)
@@ -580,16 +590,16 @@ export async function rebuildStaticFiles(
     if (issues > 0) {
       componentAnchorIssues = issues;
     }
-  } catch {
-    // Component anchor check is non-fatal
+  } catch (e) {
+    failure('component-anchors', e);
   }
 
   // 10. Purpose file health (non-fatal)
   let purposeHealth: PurposeHealthReport | undefined;
   try {
     purposeHealth = checkPurposeHealth(aggregation.purposeFiles, rootDir);
-  } catch {
-    // Purpose health check is non-fatal
+  } catch (e) {
+    failure('purpose-health', e);
   }
 
   // 11. Cross-file .purpose validation (non-fatal)
@@ -609,8 +619,8 @@ export async function rebuildStaticFiles(
         crossFileIssues = warningCount;
       }
     }
-  } catch {
-    // Cross-file validation is non-fatal
+  } catch (e) {
+    failure('cross-file', e);
   }
 
   // Build breakdown
@@ -662,6 +672,7 @@ export async function rebuildStaticFiles(
     ...(syllabusHealth ? { syllabusHealth } : {}),
     ...(scenarioHealth ? { scenarioHealth } : {}),
     consistency,
+    ...(failedSteps.length > 0 ? { failedSteps } : {}),
     ...(Object.keys(componentTypeBreakdown).length > 0 ? { componentTypeBreakdown } : {}),
     ...(universityStats ? { universityStats } : {}),
     ...(integrityReport ? { integrityReport } : {}),
