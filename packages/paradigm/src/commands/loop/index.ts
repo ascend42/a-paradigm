@@ -444,7 +444,17 @@ async function driftBuiltin(root: string, args: Record<string, unknown>, symbols
     }
     if (scope.ids) {
       const missing = scope.ids.filter((id) => !results.some((r) => r.aspectId === id));
-      if (missing.length) return fail(`the named symbols have no code anchor (${missing.join(', ')})`);
+      if (missing.length) {
+        // a flow is never an aspect: drift has no anchor for it, so the name is said as a flow and the fix is named (R1)
+        const flows = missing.filter((id) => id.startsWith('~$')).map((id) => id.slice(1));
+        const others = missing.filter((id) => !id.startsWith('~$'));
+        const parts: string[] = [];
+        if (flows.length) {
+          parts.push(`${flows.join(', ')} ${flows.length === 1 ? 'is a flow' : 'are flows'}, and drift checks aspects, so ${flows.length === 1 ? 'it has' : 'they have'} no code anchor: remove ${flows.length === 1 ? 'it' : 'them'} from symbols (leave symbols out to check every aspect), or name the aspects ${flows.length === 1 ? 'it uses' : 'they use'} as ~<id>`);
+        }
+        if (others.length) parts.push(`the named symbols have no code anchor (${others.join(', ')})`);
+        return fail(parts.join('; '));
+      }
     }
     if (results.length === 0) return fail(DRIFT_NOT_BUILT);
     const unverified = results.filter((r) => r.status === 'unverified');

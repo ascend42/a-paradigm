@@ -11,6 +11,8 @@ import { spawnSync } from 'child_process';
 import { runLoopBuiltin, loopBuiltinCommand } from './index.js';
 import { rebuildStaticFiles } from '../../../../paradigm-mcp/src/tools/reindex.js';
 import { openAspectGraph, closeAspectGraph, checkDrift } from '../../../../paradigm-mcp/src/utils/aspect-graph.js';
+import { loopTemplate, LOOP_TEMPLATE_NAMES, type LoopTemplateName } from '../../../../paradigm-mcp/src/utils/loop-templates.js';
+import * as yaml from 'js-yaml';
 
 const NO_DATA = "this project's aspect data has not been built";
 const NO_FILES = 'This project has no Paradigm files, so this check has nothing to look at.';
@@ -602,6 +604,82 @@ describe('a flow check names every flow it did not judge, and every name it was 
   });
 });
 
+describe('a flow check of one flow is not refused by another flow it did not judge (R2)', () => {
+  it('flowId names one flow: an unrelated flow with no steps does not refuse it', async () => {
+    write('.purpose', FLOW_A);
+    write('portal.yaml', PORTAL);
+    write('.paradigm/flows.yaml', 'flows:\n  $empty:\n    description: no steps\n    steps: []\n');
+    const r = await runLoopBuiltin('paradigm.flow-check', root, { flowId: '$checkout-flow' });
+    expect(r).toMatchObject({ ok: true, passed: 1, failed: 0 });
+  });
+
+  it('flowId names the unjudged flow itself: it is not a pass', async () => {
+    write('.purpose', FLOW_A);
+    write('portal.yaml', PORTAL);
+    write('.paradigm/flows.yaml', 'flows:\n  $empty:\n    description: no steps\n    steps: []\n');
+    const r = await runLoopBuiltin('paradigm.flow-check', root, { flowId: '$empty' });
+    expect(r.ok).toBe(false);
+    expect(r.error).toBeDefined();
+  });
+
+  it('without flowId every unjudged flow is still named (R2 keeps the whole-project check)', async () => {
+    write('.purpose', FLOW_A);
+    write('portal.yaml', PORTAL);
+    write('.paradigm/flows.yaml', 'flows:\n  $empty:\n    description: no steps\n    steps: []\n');
+    const r = await runLoopBuiltin('paradigm.flow-check', root);
+    expect(r.ok).toBe(false);
+    expect(r.error).toContain('$empty');
+  });
+});
+
+describe('a flows.yaml step the checker would not judge is named, and a flows.yaml that is not a mapping is an error (R3)', () => {
+  it('an action step whose symbol is a gate (^) is named, not counted as checked', async () => {
+    write('.purpose', FLOW_A);
+    write('portal.yaml', PORTAL);
+    write('.paradigm/flows.yaml', 'flows:\n  $checkout:\n    description: c\n    steps:\n      - type: action\n        symbol: ^gone\n');
+    const r = await runLoopBuiltin('paradigm.flow-check', root);
+    expect(r.ok).toBe(false);
+    expect(r.error).toContain('$checkout');
+    expect(r.error).toContain('^gone');
+  });
+
+  it('a gate step whose symbol has no ^ prefix is named, not skipped', async () => {
+    write('.purpose', FLOW_A);
+    write('portal.yaml', PORTAL);
+    write('.paradigm/flows.yaml', 'flows:\n  $checkout:\n    description: c\n    steps:\n      - type: gate\n        symbol: gone\n');
+    const r = await runLoopBuiltin('paradigm.flow-check', root);
+    expect(r.ok).toBe(false);
+    expect(r.error).toContain('$checkout');
+    expect(r.error).toContain('gone');
+  });
+
+  it('a gate step with no symbol is named', async () => {
+    write('.purpose', FLOW_A);
+    write('portal.yaml', PORTAL);
+    write('.paradigm/flows.yaml', 'flows:\n  $checkout:\n    description: c\n    steps:\n      - type: gate\n');
+    const r = await runLoopBuiltin('paradigm.flow-check', root);
+    expect(r.ok).toBe(false);
+    expect(r.error).toContain('$checkout');
+  });
+
+  it('flows written as a list exits 2 and names flows.yaml, never counts the list entries as flows', async () => {
+    write('.purpose', FLOW_A);
+    write('portal.yaml', PORTAL);
+    write('.paradigm/flows.yaml', 'flows:\n  - name: checkout\n    steps: []\n');
+    const r = await runLoopBuiltin('paradigm.flow-check', root);
+    expect(r.error).toContain('flows.yaml');
+    expect(r.ok).toBe(false);
+  });
+
+  it('flows written as text exits 2 and names flows.yaml', async () => {
+    write('.purpose', FLOW_A);
+    write('portal.yaml', PORTAL);
+    write('.paradigm/flows.yaml', 'flows: checkout\n');
+    const r = await runLoopBuiltin('paradigm.flow-check', root);
+    expect(r.error).toContain('flows.yaml');
+  });
+});
+
 describe('a .purpose flow step the flow index drops is named by the checker (N4)', () => {
   it('a step that names a gate and has no action is named, not dropped while the other steps pass (N4)', async () => {
     write('.purpose', 'name: a\ndescription: a\nflows:\n  checkout-flow:\n    description: f\n    steps:\n      - action: check\n        symbol: ^cart-valid\n      - symbol: ^gone\n');
@@ -610,5 +688,62 @@ describe('a .purpose flow step the flow index drops is named by the checker (N4)
     expect(r.ok).toBe(false);
     expect(r.error).toContain('checkout-flow');
     expect(r.error).toContain('^gone');
+  });
+});
+
+describe('every built-in node of every template can pass on a healthy project (R1)', () => {
+  const FLOW_FIXTURE = `${ASPECTS}flows:\n  checkout-flow:\n    description: f\n    steps:\n      - action: check\n        symbol: ^cart-valid\n`;
+  /** The exit code the CLI gives a builtin result (loopBuiltinCommand): 2 error, 1 fail, 0 pass. */
+  const exitOf = (r: { error?: string; ok: boolean }) => (r.error ? 2 : r.ok ? 0 : 1);
+  const builtinNodes = (name: LoopTemplateName) => {
+    const doc = yaml.load(loopTemplate('probe-loop', name, { flow: '$checkout-flow' })) as { nodes: Array<{ id: string; builtin?: string; args?: Record<string, unknown> }> };
+    return doc.nodes.filter((n) => n.builtin !== undefined);
+  };
+
+  it('each template builtin, with its own args, exits 0 on a healthy project', async () => {
+    write('.purpose', FLOW_FIXTURE);
+    write('portal.yaml', PORTAL);
+    write('src/a.ts', ALPHA);
+    write('src/b.ts', BETA);
+    await reindex();
+    await recordBaseline();
+    for (const name of LOOP_TEMPLATE_NAMES.filter((n) => n !== 'green' && n !== 'watch')) {
+      for (const node of builtinNodes(name)) {
+        const r = await runLoopBuiltin(node.builtin!, root, node.args ?? {});
+        expect({ template: name, node: node.id, exit: exitOf(r), error: r.error }).toEqual({ template: name, node: node.id, exit: 0, error: undefined });
+      }
+    }
+  });
+
+  it('a flow named in drift symbols says what to change: drift checks aspects, not flows (R1)', async () => {
+    write('.purpose', FLOW_FIXTURE);
+    write('portal.yaml', PORTAL);
+    write('src/a.ts', ALPHA);
+    write('src/b.ts', BETA);
+    await reindex();
+    await recordBaseline();
+    const r = await runLoopBuiltin('paradigm.drift', root, { symbols: ['$checkout-flow'] });
+    expect(r).toMatchObject({ ok: false, passed: 0, failed: 0 });
+    expect(r.error).toContain('$checkout-flow is a flow');
+    expect(r.error).toContain('remove it from symbols');
+    expect(r.error).not.toContain('~$checkout-flow');
+  });
+
+  it('each template builtin, with its own args, does not exit 0 on a broken project', async () => {
+    write('.purpose', FLOW_FIXTURE);
+    write('portal.yaml', PORTAL);
+    write('src/a.ts', ALPHA);
+    write('src/b.ts', BETA);
+    await reindex();
+    await recordBaseline();
+    write('src/a.ts', 'const alpha = 9;\nconst alphaTwo = 9;\nconst alphaThree = 3;\n');
+    write('portal.yaml', "version: '1.0'\ngates: {}\n");
+    write('broken/.purpose', 'name: b\nflows: [ : broken\n');
+    for (const name of LOOP_TEMPLATE_NAMES.filter((n) => n !== 'green' && n !== 'watch')) {
+      for (const node of builtinNodes(name)) {
+        const r = await runLoopBuiltin(node.builtin!, root, node.args ?? {});
+        expect({ template: name, node: node.id, passed: exitOf(r) !== 0 }).toEqual({ template: name, node: node.id, passed: true });
+      }
+    }
   });
 });
