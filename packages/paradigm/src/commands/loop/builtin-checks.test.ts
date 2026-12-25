@@ -452,6 +452,27 @@ describe('paradigm.drift judges the project it runs in, not the place its data w
     for (const c of copies.splice(0)) fs.rmSync(c, { recursive: true, force: true });
   });
 
+  it('an anchor whose first candidate lies outside the project is skipped for the file inside it (N1)', async () => {
+    // the anchor ../y/a.ts in sub/.purpose names <outer>/y/a.ts (outside the project) first and proj/y/a.ts second
+    const outer = fs.mkdtempSync(path.join(os.tmpdir(), 'builtin-outer-'));
+    const first = root;
+    root = path.join(outer, 'proj');
+    try {
+      fs.mkdirSync(root);
+      write('sub/.purpose', 'name: s\ndescription: s\naspects:\n  ~gamma:\n    description: g\n    anchors:\n      - ../y/a.ts:1-2\n');
+      write('y/a.ts', ALPHA);
+      await reindex();
+      await recordBaseline();
+      fs.mkdirSync(path.join(outer, 'y'));
+      fs.writeFileSync(path.join(outer, 'y', 'a.ts'), 'const other = 1;\n');
+      const r = await runLoopBuiltin('paradigm.drift', root);
+      expect(r).toMatchObject({ ok: true, passed: 1, failed: 0 });
+    } finally {
+      fs.rmSync(outer, { recursive: true, force: true });
+      root = first; // the shared afterEach removes the original folder
+    }
+  });
+
   it('an edit in a copy of the project is modified, not judged against the original folder (N1)', async () => {
     write('packages/x/.purpose', NESTED);
     write('packages/x/src/a.ts', ALPHA);

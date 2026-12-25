@@ -987,7 +987,14 @@ function offlineAnchorFile(
   rootDir: string,
 ): { state: 'found'; file: string } | { state: 'missing' } | { state: 'unreadable' } | { state: 'outside-root' } {
   const candidates = path.isAbsolute(anchorPath) ? [anchorPath] : [path.join(rootDir, anchorPath), path.resolve(purposeDir, anchorPath)];
+  // A candidate outside the project is never looked at: a file inside it is the answer when there is one (N1).
+  let outside = false;
   for (const file of candidates) {
+    const rel = path.relative(rootDir, file);
+    if (rel === '..' || rel.startsWith(`..${path.sep}`) || path.isAbsolute(rel)) {
+      outside = true;
+      continue;
+    }
     try {
       fs.statSync(file);
     } catch (err) {
@@ -995,11 +1002,9 @@ function offlineAnchorFile(
       if (code === 'ENOENT' || code === 'ENOTDIR') continue;
       return { state: 'unreadable' };
     }
-    const rel = path.relative(rootDir, file);
-    if (rel === '..' || rel.startsWith(`..${path.sep}`) || path.isAbsolute(rel)) return { state: 'outside-root' };
     return { state: 'found', file };
   }
-  return { state: 'missing' };
+  return outside ? { state: 'outside-root' } : { state: 'missing' };
 }
 
 /**
