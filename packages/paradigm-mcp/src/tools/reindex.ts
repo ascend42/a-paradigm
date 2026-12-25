@@ -146,6 +146,8 @@ export function summarizeRebuild(result: RebuildResult): Record<string, unknown>
     breakdown: result.breakdown,
     flowCount: result.flowCount,
     filesWritten: result.filesWritten.length,
+    // a step that failed is named here, in the MCP and CLI summaries alike (R4)
+    ...(result.failedSteps?.length ? { failedSteps: result.failedSteps } : {}),
     ...(result.aspectGraphStats ? { aspects: result.aspectGraphStats.aspects, loreLinks: result.aspectGraphStats.loreLinks, baselinesRecorded: result.aspectGraphStats.baselinesRecorded } : {}),
     ...(result.protocolHealth ? { protocols: result.protocolHealth.total, staleProtocols: result.protocolHealth.stale } : {}),
     ...(result.syllabusHealth ? {

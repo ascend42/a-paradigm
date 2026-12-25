@@ -68,6 +68,10 @@ export async function reindexCommand(targetPath: string | undefined, options: Re
       for (const file of result.filesWritten) {
         dim('    ' + file);
       }
+      // the baselines this reindex recorded: the first baseline of an anchor is what drift judges it against (R4)
+      const recorded = result.aspectGraphStats?.baselinesRecorded;
+      if (recorded && recorded.count > 0) kv('Baselines', baselinesLine(recorded));
+      for (const f of result.failedSteps ?? []) warn(`${f.step} did not finish: ${f.error}`);
       const issues = typeof summary.issues === 'number' ? summary.issues : 0;
       const dangling = typeof summary.danglingCount === 'number' ? summary.danglingCount : 0;
       // A build that was refused wrote nothing and removed nothing: say why (the same words as the doctor row).
@@ -90,6 +94,13 @@ export async function reindexCommand(targetPath: string | undefined, options: Re
     tracker?.error('Reindex failed', { error: message });
     return false;
   }
+}
+
+/** The baselines a reindex recorded, for the plain output: the count and at most ten aspect ids, then "and N more" (R4). */
+function baselinesLine(b: { count: number; aspects: string[] }): string {
+  const shown = b.aspects.slice(0, 10).join(', ');
+  const more = b.aspects.length > 10 ? ` and ${b.aspects.length - 10} more` : '';
+  return `${b.count} baseline${b.count === 1 ? '' : 's'} recorded for ${shown}${more}`;
 }
 
 /**
