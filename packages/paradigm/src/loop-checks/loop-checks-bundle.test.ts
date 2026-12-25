@@ -12,6 +12,7 @@ import * as path from 'path';
 import { createHash } from 'crypto';
 import { isBuiltin } from 'module';
 import { pathToFileURL } from 'url';
+import { rebuildStaticFiles } from '../../../paradigm-mcp/src/tools/reindex.js';
 import { spawnSync } from 'child_process';
 import {
   buildLoopChecks,
@@ -272,5 +273,35 @@ describe('the environment variables that steer where a check reads or writes are
     for (const key of ['HOME', 'XDG_STATE_HOME', 'PARADIGM_LEARNING_HOME', 'PARADIGM_IMPORT_EDGES_FILE']) {
       expect(head).toContain(`'${key}'`);
     }
+  });
+});
+
+describe('the built checker judges a copy of a project where the copy is (N1)', () => {
+  /** A project whose aspect is defined in packages/x/.purpose and anchored relative to it, with its baselines recorded. */
+  async function nestedProject(): Promise<string> {
+    const root = tmp('loop-checks-nested-');
+    fs.mkdirSync(path.join(root, 'packages', 'x', 'src'), { recursive: true });
+    fs.writeFileSync(path.join(root, 'packages', 'x', '.purpose'), 'name: nested\naspects:\n  ~gamma:\n    description: gamma\n    anchors:\n      - src/a.ts:1-2\n');
+    fs.writeFileSync(path.join(root, 'packages', 'x', 'src', 'a.ts'), 'const a = 1;\nconst b = 2;\nconst c = 3;\n');
+    await rebuildStaticFiles(root, undefined, { machineHome: false });
+    return root;
+  }
+
+  it('an edit in the copy exits 1 with the copy\'s anchor modified, not judged against the original folder', async () => {
+    const original = await nestedProject();
+    const copy = tmp('loop-checks-copy-');
+    fs.cpSync(original, copy, { recursive: true });
+    fs.writeFileSync(path.join(copy, 'packages', 'x', 'src', 'a.ts'), 'const a = 9;\nconst b = 9;\nconst c = 3;\n');
+    const drift = runBuiltin(copyDistAlone(), copy, 'paradigm.drift');
+    expect(drift).toMatchObject({ status: 1, json: { builtin: 'paradigm.drift', ok: false, failed: 1 } });
+  });
+
+  it('an unedited copy still passes after the original folder is deleted', async () => {
+    const original = await nestedProject();
+    const copy = tmp('loop-checks-copy-');
+    fs.cpSync(original, copy, { recursive: true });
+    fs.rmSync(original, { recursive: true, force: true });
+    const drift = runBuiltin(copyDistAlone(), copy, 'paradigm.drift');
+    expect(drift).toMatchObject({ status: 0, json: { builtin: 'paradigm.drift', ok: true, passed: 1, failed: 0 } });
   });
 });

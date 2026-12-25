@@ -985,7 +985,7 @@ function offlineAnchorFile(
   anchorPath: string,
   purposeDir: string,
   rootDir: string,
-): { state: 'found'; file: string } | { state: 'missing' | 'unreadable' | 'outside-root' } {
+): { state: 'found'; file: string } | { state: 'missing' } | { state: 'unreadable' } | { state: 'outside-root' } {
   const candidates = path.isAbsolute(anchorPath) ? [anchorPath] : [path.join(rootDir, anchorPath), path.resolve(purposeDir, anchorPath)];
   for (const file of candidates) {
     try {
