@@ -20,6 +20,7 @@ import {
   verifyLoopChecks,
   realPathProblem,
   bundleOutputProblems,
+  writtenImports,
   LOOP_CHECKS_SCHEMA,
 } from '../../scripts/loop-checks-bundle.mjs';
 
@@ -230,10 +231,22 @@ describe('the build', () => {
   });
 
   it('the real build has no import but Node built-ins, so the aspect-suggest module is stubbed (I6)', async () => {
-    const report = await buildLoopChecksReport({ outDir: tmp('loop-checks-ext-'), trial: true });
+    const out = tmp('loop-checks-ext-');
+    const report = await buildLoopChecksReport({ outDir: out, trial: true });
     expect(report.externals.filter((e: { path: string }) => !isBuiltin(e.path))).toEqual([]);
     expect(report.externals.map((e: { path: string }) => e.path)).not.toContain('../utils/aspect-suggest.js');
+    // the written file itself, not only what the build says about it
+    const written = await writtenImports(path.join(out, 'loop-checks.mjs'));
+    expect(written.length).toBeGreaterThan(0);
+    expect(written.filter((e: { path: string }) => !isBuiltin(e.path))).toEqual([]);
   }, 300_000);
+
+  it('an import whose path is held in a variable is found in the written file (I6)', async () => {
+    const dir = tmp('loop-checks-held-');
+    const file = path.join(dir, 'held.mjs');
+    fs.writeFileSync(file, "import 'node:fs';const a=async()=>await import(\"../utils/elsewhere.js\");export{a};\n");
+    expect((await writtenImports(file)).map((e: { path: string }) => e.path).sort()).toEqual(['../utils/elsewhere.js', 'node:fs']);
+  });
 });
 
 describe('a changed file no longer matches the manifest', () => {

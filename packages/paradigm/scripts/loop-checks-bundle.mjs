@@ -98,13 +98,20 @@ function workspacePlugin(sources) {
 }
 
 /**
- * The aspect-suggest module is not part of the checker: the MCP tool that imports it is never served here. The import is
- * a literal path that does not resolve, so esbuild would leave it to load from beside the bundle (outside the folder).
+ * The aspect-suggest module is not part of the checker: the MCP tool that imports it is never served here. The import path is
+ * held in a variable, so esbuild neither resolves nor reports it: it is made literal here, and then resolves to the stub.
+ * Left alone, it would load from beside the bundle (outside the folder).
  */
 const SUGGEST_STUB = {
   name: 'aspect-suggest-stub',
   setup(b) {
     b.onResolve({ filter: /aspect-suggest\.js$/ }, () => ({ path: 'aspect-suggest', namespace: 'loop-checks-stub' }));
+    b.onLoad({ filter: /paradigm-mcp[\\/]src[\\/]tools[\\/]aspect-graph\.ts$/ }, (args) => {
+      const source = fs.readFileSync(args.path, 'utf8');
+      const contents = source.replace('import(/* webpackIgnore: true */ modulePath)', "import('../utils/aspect-suggest.js')");
+      if (contents === source) return { errors: [{ text: 'the aspect-suggest import was not found: its stub must follow the source' }] };
+      return { contents, loader: 'ts' };
+    });
     b.onLoad({ filter: /.*/, namespace: 'loop-checks-stub' }, () => ({
       contents: "export function suggestAspects() { throw new Error('aspect suggestions are not part of the built-in checker'); }\n",
       loader: 'js',
@@ -118,6 +125,35 @@ export function bundleOutputProblems({ warnings = [], externals = [] } = {}) {
   for (const w of warnings) problems.push(`esbuild warning: ${w.text}${w.location?.file ? ` (${w.location.file})` : ''}`);
   for (const e of externals) if (!isBuiltin(e.path)) problems.push(`imports ${e.path}, which is not a Node built-in`);
   return problems;
+}
+
+/**
+ * The imports the written file holds, read from the file itself: a path that was in a variable is literal there once
+ * minified, and the first build's report does not name it.
+ */
+export async function writtenImports(file) {
+  const found = new Map();
+  await build({
+    entryPoints: [file],
+    bundle: true,
+    write: false,
+    platform: 'node',
+    format: 'esm',
+    logLevel: 'silent',
+    plugins: [
+      {
+        name: 'written-imports',
+        setup(b) {
+          b.onResolve({ filter: /.*/ }, (args) => {
+            if (args.kind === 'entry-point') return undefined;
+            found.set(args.path, { path: args.path, kind: args.kind });
+            return { path: args.path, external: true };
+          });
+        },
+      },
+    ],
+  });
+  return [...found.values()];
 }
 
 /** The nearest package.json with a name, walking up from a file. */
@@ -211,7 +247,7 @@ export async function buildLoopChecksReport({ outDir = LOOP_CHECKS_OUT, trial = 
     if (dists.some((d) => real.startsWith(d))) problems.push(`${real} is a workspace package's dist: a workspace package is bundled from its src`);
   }
   const externals = Object.values(result.metafile.outputs).flatMap((o) => o.imports.map((i) => ({ path: i.path, kind: i.kind })));
-  problems.push(...bundleOutputProblems({ warnings: result.warnings, externals }));
+  problems.push(...bundleOutputProblems({ warnings: result.warnings, externals: [...externals, ...(await writtenImports(path.join(outDir, LOOP_CHECKS_ENTRY)))] }));
   if (problems.length) throw new Error(`build-loop-checks: ${problems.join('\n  ')}`);
 
   // the inlined packages: every input file's owning package (node_modules, workspace links and this package alike)
