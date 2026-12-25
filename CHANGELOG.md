@@ -5,7 +5,34 @@ All notable changes to Paradigm will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [9.0.2] — 2026-12-25
+
+**A true receipt is no longer failed, and a failed one no longer disappears.** Fixes found by running 9.0.1 with a team of agents. No new features.
+
+### Fixed
+
+- **A failed claim could disappear.** A clean receipt from any agent of the same type cleared every failed claim of that type, so a real failure was lost and `paradigm receipt waive` found nothing to waive. A later receipt now clears a failure only for the same run, the same agent, or work on a shared file. 9.0.1 improved the waiver's message but not this cause.
+- **A true claim about a `.purpose` file could still fail.** A bare `.purpose` was read as the one at the repository root, and the 9.0.1 fix for files already modified before a run could not take effect, because the baseline never listed `.purpose` files.
+- **A true claim about committed work could fail.** So could one about a file the run renamed, or changed again when it was already modified. The other way round, a test or document modified before the run no longer counts as the run's change.
+- **"Changed only the task files" failed for true answers.** The check knew at most three task files and read at most four paths. It now reads up to 40; a longer or cut line is reported as unverifiable.
+- **A stopped agent is seen when it is stopped**, and an agent that runs longer than 30 minutes is no longer taken for a dead one.
+- **A start brief could still reach the wrong agent** when an agent with no brief was launched beside one that had one.
+- **Files changed by a delegated agent counted as the main session's** when the Stop hook judged the size of the task.
+- **A background agent's credited work was missing from the delegation record** when it sent its receipt by handing its report back.
+- **A receipt that rejects its brief is no longer credited** for claims that cannot be checked without that brief.
+- **A list under "Stay out of:" was briefed as work to do.**
+- **The changelog habit blocked a session that changed only Paradigm's own files**, such as hook scripts refreshed by `paradigm migrate`. Those scripts no longer count as source for the lore habit or the size of a task either.
+- **A resumed agent's later receipt was ignored.** Paradigm read only the first complete receipt an agent sent, so an agent that was blocked, resumed and then finished stayed on record as blocked. The receipt sent after a resume is now read.
+- **`paradigm migrate --dry-run` left out the follow-ups**, `--status` listed a step for a person under "Pending steps (0)", and `--no-sync` left a stale "steps pending" notice at session start.
+- **`paradigm refactor quick`** said plugin hooks were not installed, counted Paradigm's session logs as changes on the branch, and kept reporting an invalid tag from a deleted test file.
+- **Doctor did not see a plugin installed for one project only.** It now accepts the local install scope.
+- **Files changed by a shell command that failed were not recorded.** The plugin now listens for failed commands too.
+- **On Linux, the check that a `.purpose` file is up to date could compare the wrong values.** It read file system details in place of the modification time.
+- **A new `.purpose` in a folder with a non-English name was reported as missing its update.**
+
+### Changed
+
+- **The end-of-turn check is faster on large changes.** With 200 changed files it took about 0.6 seconds in our test, against about 2 seconds in 9.0.1.
 
 ### Maintenance
 

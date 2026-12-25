@@ -27,7 +27,7 @@
   "facts": [
     {
       "id": "paradigm.version",
-      "value": "9.0.1",
+      "value": "9.0.2",
       "claim": "is the current release on npm.",
       "source": "packages/paradigm/package.json at the 9.0.0 release commit; npm view @a-company/paradigm version once published",
       "measured": "2026-12-23",
@@ -1583,112 +1583,118 @@
     "source": "CHANGELOG.md",
     "pinned_to": {
       "branch": "main",
-      "commit": "2da3509a097d2c00735ba3f57f9b9ea171c3fc78",
+      "commit": "d8d1ae295db2ff7043f8a1f1d0c9934114b80295",
       "note": "T-2026-11-30-005: the lately rows' own pin, separate from excerpts_pinned_to. At each release add the row and move this commit to a main commit that has the new CHANGELOG; the excerpts stay where they are. 8.2.6 release: pinned to 97cc36a05 on release/8.2.6, the chore(#release) 8.2.6 commit that holds the final CHANGELOG (the PR merges as a merge commit, so it lands on main unchanged); the 8.2.6 paradigm row is added at line 10, Gnomon (8.2.5) and Warpline (0.3.3) get no row because neither changed, and every older row moved down 19 lines. 8.2.7 release: pinned to 7e0b8850a on release/8.2.7, the chore(#release) 8.2.7 commit; the 8.2.7 paradigm row is added at line 10, Gnomon 8.2.6 ships from a-gnomon (its CHANGELOG is there) so it gets no row here, Warpline (0.3.3) is unchanged, and every older row moved down 11 lines. 8.2.8 release: pinned to aa43c33de on release/8.2.8, the chore(#release) 8.2.8 commit; the 8.2.8 paradigm row is added at line 10 and every older row moved down 8 lines. 8.2.9 release: pinned to 7c2e648af on chore/cleanup-audit, the chore(#release) 8.2.9 commit; the 8.2.9 paradigm row is added at line 10 and every older row moved down 26 lines. 8.3.0 release: pinned to d10325f0a on release/8.3.0, the chore(#release) 8.3.0 commit; the 8.3.0 paradigm row is added at line 10 and every older row moved down 29 lines. 8.4.0 release: pinned to 656b39763 on release/8.3.1, the chore(#release) 8.4.0 commit; row at line 10, older rows moved down 16 lines. 8.4.1 release: pinned to 4bcc27a53 on chore/gnomon-827; row at line 10, older rows moved down 4 lines. 8.5.0 release: pinned to 464f56be4 on feat/ledger-trust-8.5, the chore(#release) 8.5.0 commit; row at line 10, older rows moved down 36 lines. 9.0.0 release: pinned to e142c8f74, row at line 10, older rows moved down 270 lines (269 at the release commit, one more for a Fixed line added before the merge). 9.0.1 release: pinned to 2da3509a0, the commit that carries the 9.0.1 entry with its bold lead."
     },
     "capture": "pages/captures/lately.txt",
     "paradigm": [
       {
-        "version": "9.0.1",
+        "version": "9.0.2",
         "date": "2026-12-25",
         "line": 10,
+        "lead": "A true receipt is no longer failed, and a failed one no longer disappears."
+      },
+      {
+        "version": "9.0.1",
+        "date": "2026-12-25",
+        "line": 43,
         "lead": "Fixes found while releasing 9.0.0 and running it for the first time."
       },
       {
         "version": "9.0.0",
         "date": "2026-12-23",
-        "line": 46,
+        "line": 79,
         "lead": "Paradigm stops telling agents what to do and starts handing each agent what it needs and checking what comes back.",
         "moved": "briefs, receipts and the map: in progress -> built"
       },
       {
         "version": "8.5.0",
         "date": "2026-12-21",
-        "line": 316,
+        "line": 349,
         "lead": "The ledger now knows what imports what, says so when it does not, and reaches a session at the moment it changes a file."
       },
       {
         "version": "8.4.1",
         "date": "2026-12-15",
-        "line": 352,
+        "line": 385,
         "lead": "Paradigm now installs Gnomon 8.2.7."
       },
       {
         "version": "8.4.0",
         "date": "2026-12-15",
-        "line": 356,
+        "line": 389,
         "lead": "Every Paradigm reader now parses `.purpose` files the same way and reports a file it cannot read, and `paradigm sync` keeps your own text in more places."
       },
       {
         "version": "8.3.0",
         "date": "2026-12-15",
-        "line": 372,
+        "line": 405,
         "lead": "Old commands and tool names start their exit, every `paradigm triage` command works again, and CI now holds a coverage floor."
       },
       {
         "version": "8.2.9",
         "date": "2026-12-14",
-        "line": 401,
+        "line": 434,
         "lead": "A cleanup release: dead code, dead settings and stale symbols are gone, doctor recognizes every setting Paradigm reads, and the orchestration threshold now reaches the Stop hook."
       },
       {
         "version": "8.2.8",
         "date": "2026-12-13",
-        "line": 427,
+        "line": 460,
         "lead": "`paradigm shift` and `paradigm sync` no longer replace a CLAUDE.md you wrote, and a fresh setup passes its own `paradigm doctor`."
       },
       {
         "version": "8.2.7",
         "date": "2026-12-11",
-        "line": 435,
+        "line": 468,
         "lead": "Gnomon now lives in its own repository, ascend42/a-gnomon"
       },
       {
         "version": "8.2.6",
         "date": "2026-12-04",
-        "line": 446,
+        "line": 479,
         "lead": "A security fix: Paradigm no longer ships its own frozen copies of glob and minimatch."
       },
       {
         "version": "8.2.5",
         "date": "2026-12-03",
-        "line": 466,
+        "line": 499,
         "lead": "Auto-work runs more checks."
       },
       {
         "version": "8.2.4",
         "date": "2026-12-01",
-        "line": 504,
+        "line": 537,
         "lead": "Auto-work mode."
       },
       {
         "version": "8.2.3",
         "date": "2026-11-29",
-        "line": 573,
+        "line": 606,
         "lead": "Gnomon: click approvals on macOS"
       },
       {
         "version": "8.2.2",
         "date": "2026-11-29",
-        "line": 603,
+        "line": 636,
         "lead": "Gnomon: every mod's MCP server now runs outside the session, in its own sandbox"
       },
       {
         "version": "8.2.1",
         "date": "2026-11-28",
-        "line": 636,
+        "line": 669,
         "lead": "8.2.0's platform package carried a stale 8.0.0 app, so `gnomon` refused to update"
       },
       {
         "version": "8.2.0",
         "date": "2026-11-27",
-        "line": 643,
+        "line": 676,
         "lead": "What Paradigm says about itself in the first hour is now true."
       },
       {
         "version": "8.1.3",
         "date": "2026-11-12",
-        "line": 765,
+        "line": 798,
         "lead": "Agents now know when a project uses Warpline."
       }
     ],
@@ -1696,56 +1702,56 @@
       {
         "version": "8.2.5",
         "date": "2026-12-03",
-        "line": 481,
+        "line": 514,
         "lead": "Gnomon: auto-work runs `npx vitest`, `npx eslint` and cargo"
       },
       {
         "version": "8.2.4",
         "date": "2026-12-01",
-        "line": 525,
+        "line": 558,
         "lead": "Gnomon: auto-work mode"
       },
       {
         "version": "8.2.3",
         "date": "2026-11-29",
-        "line": 573,
+        "line": 606,
         "lead": "Gnomon: click approvals on macOS"
       },
       {
         "version": "8.2.2",
         "date": "2026-11-29",
-        "line": 603,
+        "line": 636,
         "lead": "Gnomon: every mod's MCP server now runs outside the session, in its own sandbox"
       },
       {
         "version": "8.2.1",
         "date": "2026-11-28",
-        "line": 636,
+        "line": 669,
         "lead": "8.2.0's platform package carried a stale 8.0.0 app, so `gnomon` refused to update"
       },
       {
         "version": "8.2.0",
         "date": "2026-11-27",
-        "line": 646,
+        "line": 679,
         "lead": "Gnomon boards, S1.4 P5: the gnomon-mods bridge is on, so an agent can view, draw on and undo on a board"
       },
       {
         "version": "8.1.0",
         "date": "2026-10-29",
-        "line": 830,
+        "line": 863,
         "lead": "Local models in Gnomon can use tools, and you stay in charge of every one."
       },
       {
         "version": "8.0.2",
         "date": "2026-10-24",
-        "line": 986,
+        "line": 1019,
         "lead": "Gnomon, the Paradigm 8.0 kernel, ships as a signed Mac app installed through npm.",
         "moved": "the app: not built -> built"
       },
       {
         "version": "8.0.2",
         "date": "2026-10-24",
-        "line": 969,
+        "line": 1002,
         "lead": "Gnomon 8.0 for testers, with loops switched off for this round."
       }
     ],
