@@ -854,7 +854,7 @@ export async function refactorCommand(words: string[] = [], options: RefactorCom
   const items = Math.max(0, Math.min(WORK_ITEMS_MAX, Number.parseInt(String(options.items ?? WORK_ITEMS_MAX), 10) || 0));
   const run: RefactorRun = {
     version: 1,
-    id: newRunId(now),
+    id: newRunId(now, [...(open ? [open.id] : []), ...archivedRuns(root).map((r) => r.id)]),
     scope: { kind: asked.kind, ...(asked.kind === 'path' ? { value: asked.path } : asked.kind === 'symbol' ? { value: asked.symbol } : {}), label },
     depth,
     stage: 'migrate',

@@ -32,6 +32,7 @@ components:
     traps:
       - ".paradigm/refactor/ ignores itself in git (a .gitignore holding `*`, written by writeRefactorFile through selfIgnore). The report lists a project's weaknesses: never write a file of it anywhere else in the repository, and never rely on .paradigm/.gitignore for it, which exists only after a sync."
       - "Only kinds in WORK_ROLE_OF_KIND are handed to an agent. A prune-candidate is for a person to judge and must never become a work item; a test is never deleted by this command or by an agent it briefs."
+      - "The archive has one file per run id, so newRunId never returns an id the current or an archived run has; with seconds only, two runs in one second shared an id and the second replaced the first in the archive."
       - "A receipt is matched to an order by agent role and by being returned after the hand-out, and is used once. The CLI cannot pre-assign a run id: the launch hook mints it."
       - "damageRows cuts the DAMAGE block out of #assessment's formatAssessment so there is one wording of those lines. Do not format a damage line here."
     checks:

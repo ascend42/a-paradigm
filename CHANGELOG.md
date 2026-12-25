@@ -22,6 +22,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **The MCP drift advice** names `paradigm drift accept <aspect-id>` for a reviewed edit, and asks the person to review the edit before the command is run. It used to say to run `paradigm scan`.
 - **The `flow-health` loop template checks every aspect.** Its drift node named the flow in `symbols`, and drift checks aspects, so the template always exited 2. The node has no args now. **If you made a loop from the old template:** its file still names `symbols: [$flow]`, so it keeps exiting 2, and its drift message says what to change. To fix it, delete the `args:` of its drift node in `.paradigm/loops/<id>.yaml`, run `paradigm loop validate <id>`, then trust the new content hash in Gnomon: nothing runs until you do.
 
+### Fixed
+
+- **Two `paradigm refactor` runs started in the same second no longer share an id.** The second replaced the first in the archive of closed runs. An id now carries milliseconds, and one that is taken is not used again.
+
 ### The checker's answers
 
 The checker exits 0 when every check it ran passed, 1 when it judged something failed, and 2 when it could not judge: a check with nothing it could judge, or a project it cannot read, is 2 and says why. It never passes what it did not judge.

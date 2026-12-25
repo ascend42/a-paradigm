@@ -452,8 +452,16 @@ export function archivedRuns(rootDir: string): RefactorRun[] {
   }
 }
 
-export function newRunId(now: Date): string {
-  return `r-${now.toISOString().replace(/[-:]/g, '').replace(/\.\d+Z$/, 'Z')}`;
+/**
+ * A run's id: its start time, to the millisecond. An id in `taken` (the current run and the archived ones) is never
+ * used again, because the archive has one file per id: the next free millisecond is taken, so ids keep their order.
+ */
+export function newRunId(now: Date, taken: readonly string[]): string {
+  const used = new Set(taken);
+  for (let ms = now.getTime(); ; ms++) {
+    const id = `r-${new Date(ms).toISOString().replace(/[-:.]/g, '')}`;
+    if (!used.has(id)) return id;
+  }
 }
 
 export function refactorBranchName(now: Date): string {
