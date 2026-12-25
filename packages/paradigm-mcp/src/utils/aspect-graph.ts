@@ -29,6 +29,7 @@ import type {
 import { resolveAnchorPath } from './anchor-path.js';
 import { gitDiffSinceCommit, gitRead } from './safe-git.js';
 import { atomicWrite } from './safe-write.js';
+import { contentSearch } from './aspect-fingerprint.js';
 import { safeMkdirAt, writeStateFile } from './safe-write.js';
 
 export type { Database };
@@ -755,6 +756,32 @@ export function getHeatmap(
 
 // ─── Drift Detection ─────────────────────────────────────────────────
 
+/** Options for checkDrift. The defaults are the MCP tool's: git is used, and a first check records baselines. */
+export interface DriftOptions {
+  /**
+   * The read-only check (the loop builtin): git is never run, and an anchor that needs git or a recorded baseline is
+   * reported with status 'unverified' instead of being judged. Nothing here is saved by the caller either.
+   */
+  offline?: boolean;
+  /** Check only the anchors of these aspects (ids with the leading '~'). */
+  aspectIds?: string[];
+}
+
+/** An anchor the offline check could not judge (see DriftOptions.offline). */
+function unverifiedResult(anchor: AnchorRowWithKind, reason: 'no-baseline' | 'needs-git'): DriftResult {
+  return {
+    aspectId: anchor.aspect_id,
+    path: anchor.file_path,
+    startLine: anchor.start_line,
+    endLine: anchor.end_line,
+    status: 'unverified',
+    resolvedBy: 'none',
+    exists: true,
+    drifted: false,
+    unverified: reason,
+  };
+}
+
 /**
  * Check if code at anchor locations has changed since last materialization.
  *
@@ -777,14 +804,17 @@ export function checkDrift(
   autoHeal: boolean = true,
   suggestThreshold: number = 0.7,
   healThreshold: number = 0.85,
+  options: DriftOptions = {},
 ): DriftResult[] {
   const anchorRows: AnchorRowWithKind[] = aspectId
     ? queryRows<AnchorRowWithKind>(db, 'SELECT * FROM anchors WHERE aspect_id = ?', [aspectId])
     : queryRows<AnchorRowWithKind>(db, 'SELECT * FROM anchors');
 
   const results: DriftResult[] = [];
+  const scope = options.aspectIds ? new Set(options.aspectIds) : null;
 
   for (const anchor of anchorRows) {
+    if (scope && !scope.has(anchor.aspect_id)) continue;
     // Look up the .purpose file the aspect was defined in so we can
     // resolve purpose-dir-relative anchors (writer-rewrite convention)
     // alongside project-root-relative ones. Shared with reader via
@@ -819,7 +849,7 @@ export function checkDrift(
     // Heading/block anchors (D9): re-resolve the KEY first, then hash the range.
     // A missing heading/block is drift — no git line-shift or content-search heal.
     if ((anchor.anchor_kind === 'heading' || anchor.anchor_kind === 'block') && anchor.anchor_key) {
-      results.push(checkSectionAnchorDrift(db, anchor, absolutePath));
+      results.push(checkSectionAnchorDrift(db, anchor, absolutePath, options.offline === true));
       continue;
     }
 
@@ -873,6 +903,11 @@ export function checkDrift(
 
       // No hash stored yet (first check after materialization without rootDir)
       if (anchor.content_hash == null && anchor.normalized_hash == null) {
+        // Offline, nothing is saved: a first record would read as a pass that is never compared, so it is unverified.
+        if (options.offline) {
+          results.push(unverifiedResult(anchor, 'no-baseline'));
+          continue;
+        }
         // Store both hashes now
         db.run(
           'UPDATE anchors SET content_hash = ?, normalized_hash = ?, drifted = 0 WHERE id = ?',
@@ -894,6 +929,11 @@ export function checkDrift(
 
       // Layer 2: Git-aware line mapping
       // If we have a materialization commit, check if lines just shifted
+      // Offline, git is not run: an anchor that git would place is unverified, never a pass or a fail.
+      if (options.offline && anchor.materialized_at_commit) {
+        results.push(unverifiedResult(anchor, 'needs-git'));
+        continue;
+      }
       let resolvedByGit = false;
       if (anchor.materialized_at_commit) {
         const mapping = computeLineShift(
@@ -1008,8 +1048,7 @@ export function checkDrift(
 
       // Layer 3: Content fingerprint search (Phase 3)
       if (anchor.original_content) {
-        const { contentSearch } = require('./aspect-fingerprint.js');
-        const searchResult = contentSearch(rootDir, anchor.file_path, anchor.original_content, autoHeal);
+        const searchResult = contentSearch(rootDir, anchor.file_path, anchor.original_content, autoHeal, options.offline !== true);
 
         if (searchResult.found && searchResult.score >= suggestThreshold) {
           const isAutoHeal = autoHeal && searchResult.score >= healThreshold && !searchResult.suggestedPath;
@@ -1160,7 +1199,7 @@ function resolveSectionAnchorRange(
  * section that merely MOVED is clean (row lines updated, .purpose untouched);
  * a renamed/removed heading or block is drift (status 'missing', file exists).
  */
-function checkSectionAnchorDrift(db: Database, anchor: AnchorRowWithKind, absolutePath: string): DriftResult {
+function checkSectionAnchorDrift(db: Database, anchor: AnchorRowWithKind, absolutePath: string, offline = false): DriftResult {
   const base = { aspectId: anchor.aspect_id, path: anchor.file_path };
   try {
     const content = fs.readFileSync(absolutePath, 'utf8');
@@ -1180,6 +1219,7 @@ function checkSectionAnchorDrift(db: Database, anchor: AnchorRowWithKind, absolu
     const clean = { ...base, startLine: range.startLine, endLine: range.endLine, exists: true, drifted: false };
 
     if (anchor.content_hash == null && anchor.normalized_hash == null) {
+      if (offline) return unverifiedResult(anchor, 'no-baseline');
       db.run(
         'UPDATE anchors SET start_line = ?, end_line = ?, content_hash = ?, normalized_hash = ?, original_content = ?, drifted = 0 WHERE id = ?',
         [range.startLine, range.endLine, h.exact, h.normalized, h.normalizedContent, anchor.id],

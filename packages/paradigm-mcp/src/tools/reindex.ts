@@ -8,7 +8,8 @@
 import * as fs from 'fs';
 import * as path from 'path';
 import * as yaml from 'js-yaml';
-import { aggregateFromDirectory, buildSymbolIndex, findPurposeParseFailures, invalidateLiveIndex, type AggregationResult, type FlowIndex, type TestableFlow, type FlowStep } from '@a-company/premise-core';
+import { aggregateFromDirectory, buildSymbolIndex, findPurposeParseFailures, invalidateLiveIndex, type AggregationResult } from '@a-company/premise-core';
+import { buildFlowIndex } from '../utils/flow-index-build.js';
 import { generateScanIndex, serializeScanIndex } from '@a-company/probe-core';
 import { refreshContextSafely, resetFreshnessDebounce, type ProjectContext, type ReloadContextFn } from '../utils/index-loader.js';
 import { trackToolCall } from './context.js';
@@ -212,6 +213,7 @@ export async function handleReindexTool(
   _args: Record<string, unknown>,
   ctx: ProjectContext,
   reloadContext: ReloadContextFn,
+  options: RebuildOptions = {},
 ): Promise<{ handled: boolean; text: string }> {
   if (name !== 'paradigm_reindex') {
     return { handled: false, text: '' };
@@ -234,7 +236,7 @@ export async function handleReindexTool(
       });
       fresh = ctx;
     }
-    const result = await rebuildStaticFiles(fresh.rootDir, fresh);
+    const result = await rebuildStaticFiles(fresh.rootDir, fresh, options);
     clearMigrateStatusCache(fresh.rootDir);
     toolCache.clear();
     invalidateFeatureCache();
@@ -313,9 +315,16 @@ export interface RebuildResult {
   consistency?: ConsistencyReport;
 }
 
+/** What a rebuild may write beyond the project. The default is the person's machine home (the hooks read it). */
+export interface RebuildOptions {
+  /** false: the rebuild writes only inside the project (a loop check does this; the note index and upkeep state stay put). */
+  machineHome?: boolean;
+}
+
 export async function rebuildStaticFiles(
   rootDir: string,
   ctx?: ProjectContext,
+  options: RebuildOptions = {},
 ): Promise<RebuildResult> {
   const filesWritten: string[] = [];
   const tracker = new ConsistencyTracker();
@@ -373,7 +382,7 @@ export async function rebuildStaticFiles(
   filesWritten.push('.paradigm/navigator.yaml');
 
   // 4. Generate and write flow-index.json
-  const flowIndex = generateFlowIndex(rootDir, aggregation.purposeFiles);
+  const flowIndex = buildFlowIndex(rootDir, aggregation.purposeFiles);
   let flowCount = 0;
   if (flowIndex && Object.keys(flowIndex.flows).length > 0) {
     atomicWrite(rootDir, '.paradigm/flow-index.json', JSON.stringify(flowIndex, null, 2));
@@ -413,7 +422,7 @@ export async function rebuildStaticFiles(
   //     rendered once from the ledger and the scan above, for the Read hook
   //     (which starts no process and so cannot render one). Non-fatal.
   let briefIndexStats: RebuildResult['briefIndexStats'];
-  try {
+  if (options.machineHome !== false) try {
     briefIndexStats = compileBriefIndex(
       { rootDir, index: ctx?.index ?? buildSymbolIndex(aggregation), aggregation },
       importEdgeFiles ? { files: importEdgeFiles } : {},
@@ -443,14 +452,16 @@ export async function rebuildStaticFiles(
   //     the quiet list, and new proposals queued. No entry file is written.
   //     The order of earned notes reads the stats of the previous pass. Non-fatal.
   let noteIndexStats: RebuildResult['noteIndexStats'];
-  try {
-    const noteCtx = { rootDir, index: ctx?.index ?? buildSymbolIndex(aggregation), aggregation };
-    noteIndexStats = compileNoteIndex(noteCtx);
-    runUpkeepPass(rootDir, { index: noteCtx.index });
-  } catch (e) {
-    log.component('#reindex').warn('The note index could not be compiled; the hooks deliver no notes', {
-      error: (e as Error)?.message ?? String(e),
-    });
+  if (options.machineHome !== false) {
+    try {
+      const noteCtx = { rootDir, index: ctx?.index ?? buildSymbolIndex(aggregation), aggregation };
+      noteIndexStats = compileNoteIndex(noteCtx);
+      runUpkeepPass(rootDir, { index: noteCtx.index });
+    } catch (e) {
+      log.component('#reindex').warn('The note index could not be compiled; the hooks deliver no notes', {
+        error: (e as Error)?.message ?? String(e),
+      });
+    }
   }
 
   // 5. Build aspect-graph.db (SQLite graph of aspects, anchors, edges, lore)
@@ -965,132 +976,4 @@ function buildSymbolMap(
   }
 
   return symbolMap;
-}
-
-// ============================================================================
-// Flow Index Generation (ported from packages/paradigm/src/commands/scan/index.ts)
-// ============================================================================
-
-interface ExtendedFlowDefinition {
-  description?: string;
-  trigger?: string;
-  steps?: Array<{
-    id: string;
-    action: string;
-    symbol?: string;
-    expect?: string;
-  }>;
-  validation?: {
-    command?: string;
-    manual?: string;
-  };
-  gates?: string[];
-  signals?: string[];
-  components?: string[];
-}
-
-function generateFlowIndex(
-  rootDir: string,
-  purposeFiles: string[],
-): FlowIndex | null {
-  const flows: Record<string, TestableFlow> = {};
-  const symbolToFlows: Record<string, string[]> = {};
-
-  for (const filePath of purposeFiles) {
-    try {
-      const content = fs.readFileSync(filePath, 'utf8');
-      const data = yaml.load(content) as { flows?: Record<string, ExtendedFlowDefinition> | unknown[] };
-
-      if (!data?.flows) continue;
-
-      if (Array.isArray(data.flows)) {
-        for (const flowItem of data.flows) {
-          const flow = flowItem as { name: string; description?: string; steps?: unknown[] };
-          if (!flow.name) continue;
-
-          const flowId = `$${flow.name}`;
-          const steps = parseFlowSteps(flow.steps);
-
-          if (steps.length > 0) {
-            flows[flowId] = {
-              id: flowId,
-              description: flow.description || '',
-              steps,
-              definedIn: path.relative(rootDir, filePath),
-            };
-            indexFlowSymbols(flowId, steps, symbolToFlows);
-          }
-        }
-      } else {
-        for (const [name, flowDef] of Object.entries(data.flows as Record<string, ExtendedFlowDefinition>)) {
-          const flowId = name.startsWith('$') ? name : `$${name}`;
-          const steps = parseFlowSteps(flowDef.steps);
-
-          if (steps.length > 0) {
-            flows[flowId] = {
-              id: flowId,
-              description: flowDef.description || '',
-              trigger: flowDef.trigger,
-              steps,
-              validation: flowDef.validation,
-              definedIn: path.relative(rootDir, filePath),
-            };
-            indexFlowSymbols(flowId, steps, symbolToFlows);
-          }
-        }
-      }
-    } catch {
-      // Skip files that can't be parsed
-    }
-  }
-
-  if (Object.keys(flows).length === 0) {
-    return null;
-  }
-
-  return {
-    version: '1.0',
-    generatedAt: new Date().toISOString(),
-    flows,
-    symbolToFlows,
-  };
-}
-
-function parseFlowSteps(steps: unknown[] | undefined): FlowStep[] {
-  if (!steps || !Array.isArray(steps)) return [];
-
-  const result: FlowStep[] = [];
-  for (let i = 0; i < steps.length; i++) {
-    const step = steps[i];
-    if (typeof step === 'object' && step !== null) {
-      const s = step as Record<string, unknown>;
-      const action = (s.action as string) || (s.description as string) || (s.component as string) || '';
-      if (action) {
-        result.push({
-          id: (s.id as string) || `step-${i + 1}`,
-          action,
-          symbol: (s.symbol as string | undefined) || (s.component as string | undefined),
-          expect: s.expect as string | undefined,
-        });
-      }
-    }
-  }
-  return result;
-}
-
-function indexFlowSymbols(
-  flowId: string,
-  steps: FlowStep[],
-  symbolToFlows: Record<string, string[]>,
-): void {
-  for (const step of steps) {
-    if (step.symbol) {
-      if (!symbolToFlows[step.symbol]) {
-        symbolToFlows[step.symbol] = [];
-      }
-      if (!symbolToFlows[step.symbol].includes(flowId)) {
-        symbolToFlows[step.symbol].push(flowId);
-      }
-    }
-  }
 }

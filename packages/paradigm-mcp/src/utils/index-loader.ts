@@ -16,6 +16,7 @@ import {
   getLiveIndex,
   type SymbolIndex,
   type AggregationResult,
+  type FlowIndex,
 } from '@a-company/premise-core';
 import { parseGateConfig, type ParsedGateConfig } from '@a-company/portal-core';
 import type { WisdomContext, HistoryContext } from '../types/index.js';
@@ -41,6 +42,11 @@ export interface ProjectContext {
   history: HistoryContext | null;
   /** Workspace context for multi-project awareness (if workspace configured) */
   workspace?: WorkspaceContext | null;
+  /**
+   * The flow index the flow tools answer from, when the caller built one (the loop checks, from the .purpose files).
+   * Unset: the saved .paradigm/flow-index.json is read.
+   */
+  flowIndex?: FlowIndex | null;
   /** Timestamp when the index was last (re)loaded into this context */
   _loadedAt?: number;
   /**

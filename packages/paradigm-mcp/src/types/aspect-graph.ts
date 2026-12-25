@@ -119,7 +119,7 @@ export interface HeatmapEntry {
 // ============================================
 
 /** Drift detection status */
-export type DriftStatus = 'clean' | 'cosmetic' | 'shifted' | 'relocated' | 'modified' | 'missing';
+export type DriftStatus = 'clean' | 'cosmetic' | 'shifted' | 'relocated' | 'modified' | 'missing' | 'unverified';
 
 /** Which detection layer resolved the check */
 export type DriftResolvedBy = 'exact-hash' | 'normalized-hash' | 'git-line-mapping' | 'content-search' | 'none';
@@ -139,6 +139,11 @@ export interface DriftResult {
   resolvedBy: DriftResolvedBy;
   /** Whether the file still exists */
   exists: boolean;
+  /**
+   * Set only with status 'unverified' (checkDrift offline): why the anchor cannot be judged without git or a recorded
+   * baseline. Such a result is never a pass and never a fail.
+   */
+  unverified?: 'no-baseline' | 'needs-git';
   /** Current content (if drifted/modified) */
   currentContent?: string;
   /** Similarity score for content-search layer (0.0-1.0) */

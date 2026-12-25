@@ -11,7 +11,7 @@ import * as path from 'path';
 import * as yaml from 'js-yaml';
 import type { ProjectContext } from '../utils/index-loader.js';
 import {
-  loadFlowIndex,
+  flowIndexOf,
   getFlowImpactSummary,
 } from '../utils/flow-loader.js';
 
@@ -93,7 +93,7 @@ export async function handleFlowTool(
       };
 
       // Load flow index
-      const flowIndex = await loadFlowIndex(ctx.rootDir);
+      const flowIndex = await flowIndexOf(ctx);
 
       if (!flowIndex) {
         const text = JSON.stringify(
@@ -196,7 +196,7 @@ flows:
         ...(flowsConfig?.flows ?? {}),
       };
 
-      const flowIndex = await loadFlowIndex(ctx.rootDir);
+      const flowIndex = await flowIndexOf(ctx);
       if (flowIndex?.flows) {
         for (const [id, tf] of Object.entries(flowIndex.flows)) {
           // flows.yaml entries take precedence over index entries.

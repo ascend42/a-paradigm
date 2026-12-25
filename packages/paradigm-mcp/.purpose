@@ -386,6 +386,17 @@ components:
       - workspace
     components:
       - '#IndexLoader'
+  flow-index-build:
+    description: The flow index (flows, and symbol to flow) built from the flows in the .purpose files. paradigm reindex saves it as .paradigm/flow-index.json; the loop checks build it in memory, so a saved index that is old or missing never answers for the project.
+    type: utility
+    anchors:
+      - src/utils/flow-index-build.ts:1-138
+    tags:
+      - flows
+      - loop-checks
+    traps:
+      - .paradigm/flow-index.json is a cache of buildFlowIndex. A reader that must reflect the current .purpose files builds the index again (flowIndexOf with ctx.flowIndex set); it does not trust the saved file.
+      - buildFlowIndex returns null when no flow has steps. A caller must treat null as no flows (an error for the flow checks), never as a pass.
   AspectGraph:
     description: SQLite graph engine for the Aspect Graph system (v3.5). Provides materialization from SymbolEntry[], weighted BFS ripple traversal, heatmap tracking, and drift detection for code anchors. Database stored at .paradigm/aspect-graph.db.
     anchors:
@@ -623,7 +634,10 @@ aspects:
       - '#CoreTools'
     enforcement: |
       FLOW_CACHE_TTL_MS = 30 * 1000. Flow index is loaded from
-      .paradigm/flow-index.json and cached per root directory.
+      .paradigm/flow-index.json and cached per root directory. flowIndexOf(ctx)
+      returns ctx.flowIndex instead when the caller set it (the loop checks build
+      it from the .purpose files, #flow-index-build), so the flow tools answer
+      from the same flows the checks read.
   fixtures-cache-ttl-60s:
     description: Fixtures cache uses a 60-second TTL (longer than other caches because fixtures change less frequently)
     tags:
@@ -894,8 +908,8 @@ aspects:
       - aspect-graph
       - data-integrity
     anchors:
-      - src/utils/aspect-graph.ts:771-1108
-      - src/utils/aspect-graph.ts:1112-1210
+      - src/utils/aspect-graph.ts:800-1149
+      - src/utils/aspect-graph.ts:1202-1252
     applies-to:
       - '#AspectGraph'
     enforcement: |
@@ -903,6 +917,23 @@ aspects:
       SHA-256 of the slice, and compares to stored content_hash. Drifted
       anchors get their drifted flag set to 1 in the database. Missing
       files are reported as drifted with exists=false.
+  drift-offline-checker:
+    description: checkDrift with options.offline is the read-only drift check the Gnomon loop checker runs (paradigm loop builtin paradigm.drift). Git is never run, nothing is saved, and an anchor is never judged clean or modified when the answer needs git or a recorded baseline. It comes back with status unverified and unverified set to no-baseline or needs-git, and the loop builtin exits 2.
+    tags:
+      - aspect-graph
+      - loops
+      - data-integrity
+    anchors:
+      - src/utils/aspect-graph.ts:759-783
+    applies-to:
+      - '#AspectGraph'
+    traps:
+      - An anchor's stored hash is written at its first drift check and only the MCP tool and the CLI save it. An offline check cannot record it, so a missing hash is unverified, not a first record that reads as clean.
+      - Layer 2 (git line mapping) is the only place a moved anchor is placed. Offline, a recorded materialization commit makes the anchor needs-git: the check must not fall through to a fingerprint search and call it clean.
+      - contentSearch takes git = false offline, so no rename is followed through git.
+    enforcement: |
+      checkDrift(db, rootDir, undefined, false, suggest, heal, { offline: true, aspectIds }). Results with status unverified
+      never count as pass or fail; the loop builtin refuses the whole check (exit 2) when one is present.
   fts5-graceful-degradation:
     description: FTS5 full-text search is optional — the system degrades gracefully if sql.js lacks FTS5 support
     tags:
@@ -1233,9 +1264,12 @@ aspects:
     enforcement: |
       rebuildStaticFiles() executes 5 stages: (1) aggregate symbols from
       .purpose files, (2) generate and write scan-index.json, (3) generate
-      and write navigator.yaml, (4) generate and write flow-index.json,
+      and write navigator.yaml, (4) generate and write flow-index.json
+      (buildFlowIndex, #flow-index-build),
       (5) build aspect-graph.db with materializeAspects + materializeLoreLinks +
-      inferLoreEdges. Stage 5 failure is non-fatal.
+      inferLoreEdges. Stage 5 failure is non-fatal. The machine-home stages
+      (note index, upkeep state, brief index) run unless options.machineHome is
+      false; the loop checks pass false so they write only inside the project.
   aspect-graph-build-non-fatal:
     description: Aspect graph build failure during reindex is non-fatal — it is caught and silently skipped
     tags:

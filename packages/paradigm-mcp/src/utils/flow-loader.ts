@@ -51,6 +51,15 @@ export async function loadFlowIndex(rootDir: string): Promise<FlowIndex | null> 
 }
 
 /**
+ * The flow index a caller should answer from: the one the context carries when it has one (the loop checks build it
+ * from the .purpose files in memory), else the saved .paradigm/flow-index.json.
+ */
+export async function flowIndexOf(ctx: { rootDir: string; flowIndex?: FlowIndex | null }): Promise<FlowIndex | null> {
+  if (ctx.flowIndex !== undefined) return ctx.flowIndex;
+  return loadFlowIndex(ctx.rootDir);
+}
+
+/**
  * Load flow index without caching (internal)
  */
 async function loadFlowIndexFresh(rootDir: string): Promise<FlowIndex | null> {

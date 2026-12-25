@@ -23,7 +23,7 @@ import {
 } from '../utils/ledger-slice.js';
 import { gnomonStaged } from '../utils/gnomon-staged.js';
 import { grepForReferences } from './fallback-grep.js';
-import { loadFlowIndex, getFlowImpactSummary } from '../utils/flow-loader.js';
+import { flowIndexOf, getFlowImpactSummary } from '../utils/flow-loader.js';
 import { getAffectedPersonas } from '../utils/personas-loader.js';
 import { getAffectedUniversityContent } from '../utils/university-loader.js';
 import { rippleWorkspace } from '../utils/workspace-loader.js';
@@ -143,7 +143,7 @@ export async function handleRippleTool(
   const directSymbols = slice.analysis.directlyAffected.map((d) => d.symbol);
 
   // ── Affected flows ($) ──────────────────────────────
-  const flowIndex = await loadFlowIndex(ctx.rootDir);
+  const flowIndex = await flowIndexOf(ctx);
   let flowImpact: {
     totalFlows: number;
     affectedFlows: Array<{

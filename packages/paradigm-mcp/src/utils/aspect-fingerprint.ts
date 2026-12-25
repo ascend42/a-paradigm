@@ -360,7 +360,9 @@ export function contentSearch(
   rootDir: string,
   filePath: string,
   originalContent: string,
-  _autoHeal: boolean = true
+  _autoHeal: boolean = true,
+  /** false: no git call (the offline drift check); a file rename is then not followed. */
+  git: boolean = true,
 ): ContentSearchResult {
   const fingerprint = generateFingerprint(originalContent);
   const absolutePath = path.isAbsolute(filePath) ? filePath : path.join(rootDir, filePath);
@@ -384,7 +386,7 @@ export function contentSearch(
   }
 
   // Step 2: Check for file rename via git
-  const renamedTo = detectFileRename(rootDir, filePath);
+  const renamedTo = git ? detectFileRename(rootDir, filePath) : null;
   if (renamedTo) {
     const renamedPath = path.join(rootDir, renamedTo);
     if (fs.existsSync(renamedPath)) {

@@ -725,6 +725,25 @@ async function handleAspectSuggestScan(
 }
 
 /**
+ * Drift thresholds from .paradigm/config.yaml (the defaults when absent or unreadable). Shared by the MCP tool and the
+ * loop builtin, so both judge drift at the same thresholds.
+ */
+export function readDriftThresholds(rootDir: string): { suggestThreshold: number; healThreshold: number } {
+  let suggestThreshold = 0.7;
+  let healThreshold = 0.85;
+  try {
+    const configPath = path.join(rootDir, '.paradigm', 'config.yaml');
+    if (fs.existsSync(configPath)) {
+      const raw = yaml.load(fs.readFileSync(configPath, 'utf-8')) as Record<string, unknown>;
+      const drift = raw?.drift as Record<string, number> | undefined;
+      if (typeof drift?.['suggest-threshold'] === 'number') suggestThreshold = drift['suggest-threshold'];
+      if (typeof drift?.['auto-heal-threshold'] === 'number') healThreshold = drift['auto-heal-threshold'];
+    }
+  } catch { /* config read failure is non-fatal */ }
+  return { suggestThreshold, healThreshold };
+}
+
+/**
  * paradigm_aspect_drift — Detect code anchor drift
  */
 async function handleAspectDrift(
@@ -739,18 +758,7 @@ async function handleAspectDrift(
     ? (aspectId.startsWith('~') ? aspectId.slice(1) : aspectId)
     : undefined;
 
-  // Read drift thresholds from .paradigm/config.yaml (fall back to defaults)
-  let suggestThreshold = 0.7;
-  let healThreshold = 0.85;
-  try {
-    const configPath = path.join(ctx.rootDir, '.paradigm', 'config.yaml');
-    if (fs.existsSync(configPath)) {
-      const raw = yaml.load(fs.readFileSync(configPath, 'utf-8')) as Record<string, unknown>;
-      const drift = raw?.drift as Record<string, number> | undefined;
-      if (typeof drift?.['suggest-threshold'] === 'number') suggestThreshold = drift['suggest-threshold'];
-      if (typeof drift?.['auto-heal-threshold'] === 'number') healThreshold = drift['auto-heal-threshold'];
-    }
-  } catch { /* config read failure is non-fatal */ }
+  const { suggestThreshold, healThreshold } = readDriftThresholds(ctx.rootDir);
 
   let db: Database | null = null;
   try {
