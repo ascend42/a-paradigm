@@ -234,11 +234,34 @@ describe('buildAssessment, the whole project', () => {
     expect(failed.notLookedAt).toContain('symbols changed on this branch: git has no ref `main` here');
   });
 
+  it('builds the map in memory, and says how many files are newer, when a tag changed after the saved map was built', async () => {
+    const aggregation = await aggregateFromDirectory(root);
+    const map = computeWorkMap({ rootDir: root, aggregation }, undefined, { edges: 'memory' });
+    write('.paradigm/map.json', JSON.stringify(map));
+    const saved = await buildAssessment(root);
+    expect(saved.map.source).toBe('map.json');
+    expect(saved.tags?.invalid).toBe(1);
+
+    // The invalid tag in bad.test.ts is fixed after the map was saved; its mtime is pinned later than the build so the test does not race the clock.
+    write('tests/bad.test.ts', `import { cart } from '../src/cart';\n// ${AT}covers #cart:round-trip seen record\nit('x', () => { cart; });\n`);
+    const later = new Date(Date.parse(map.generatedAt) + 60_000);
+    fs.utimesSync(path.join(root, 'tests/bad.test.ts'), later, later);
+
+    const a = await buildAssessment(root);
+    expect(a.map.source).toBe('memory');
+    expect(a.map.newerFiles).toBe(1);
+    expect(a.tags?.invalid).toBe(0);
+    expect(formatAssessment(a)[2]).toBe('Read-only: nothing was written and no model was called. The map was built in memory: 1 file is newer than .paradigm/map.json.');
+  });
+
   it('reads a persisted map when it holds the prune list, and builds again when it predates it', async () => {
     const aggregation = await aggregateFromDirectory(root);
     const map = computeWorkMap({ rootDir: root, aggregation }, undefined, { edges: 'memory' });
-    write('.paradigm/map.json', JSON.stringify({ ...map, generatedAt: '2026-01-01T00:00:00.000Z' }));
-    expect((await buildAssessment(root)).map).toEqual({ source: 'map.json', generatedAt: '2026-01-01T00:00:00.000Z' });
+    const built = new Date(Date.now() + 60_000).toISOString();
+    write('.paradigm/map.json', JSON.stringify({ ...map, generatedAt: built }));
+    const read = await buildAssessment(root);
+    expect(read.map).toEqual({ source: 'map.json', generatedAt: built });
+    expect(formatAssessment(read)[2]).toContain(`The map was read from .paradigm/map.json (built ${built.slice(0, 16).replace('T', ' ')} UTC).`);
     const { prune: _prune, ...old } = map;
     write('.paradigm/map.json', JSON.stringify(old));
     const rebuilt = await buildAssessment(root);

@@ -1876,4 +1876,22 @@ describe('the relay: one SessionStart line, and queued lines on the coordinator\
     expect(text).toHaveLength(8);
     expect(text[7]).toBe('and 3 more. Run: paradigm relay');
   });
+
+  // Keeps: the two credit-keeping relay lines (brief-wrong, waiting-on) are printed in their exact shapes; a near miss of each is dropped and counted
+  it('the brief-wrong and waiting-on lines print in their exact shapes; a near miss of each is dropped', () => {
+    const root = relayProject();
+    const good = [
+      'BRIEF-WRONG from paradigm:builder (r-6713e308): src/a.ts. The brief or its items are for another task; the work is credited and nothing is held.',
+      'WAITING-ON from paradigm:tester (r-6713e308): tests/a.test.ts. The work is done; a check waits on tests/a.test.ts, which another agent is producing.',
+    ];
+    const nearMiss = [
+      'BRIEF-WRONG from paradigm:builder (r-6713e308): two words. The brief or its items are for another task; the work is credited and nothing is held.',
+      'BRIEF-WRONG from paradigm:builder (r-6713e308): src/a.ts. The brief or its items are for another task; the work is held.',
+      'WAITING-ON from paradigm:tester (r-6713e308): tests/a.test.ts. The work is done; a check waits on src/a.ts, which another agent is producing.',
+      'WAITING-ON from paradigm:tester (r-6713e30): tests/a.test.ts. The work is done; a check waits on tests/a.test.ts, which another agent is producing.',
+    ];
+    fs.writeFileSync(judge(root, 'c3.pending'), `${[...good, ...nearMiss].join('\n')}\n`);
+    const out = JSON.parse(hook('claude-code-precommit.sh', root, { session_id: 'c3', cwd: root, hook_event_name: 'PreToolUse', tool_name: 'Bash', tool_input: { command: 'ls' } }).stdout);
+    expect(out.hookSpecificOutput.additionalContext.split('\n')).toEqual(['Paradigm relay, from agent receipts (agent types, run ids, codes and targets only):', ...good, '4 line(s) dropped: not in a shape Paradigm writes.']);
+  });
 });

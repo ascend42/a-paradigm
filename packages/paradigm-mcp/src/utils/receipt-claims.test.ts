@@ -401,3 +401,39 @@ describe('a failed claim at ingest: no credit, a flag for the relay, a line for 
     expect(flags()).toEqual([]);
   });
 });
+
+describe('a .purpose dirty at the run\'s baseline: changed in this run only when written after the baseline', () => {
+  const purposeBrief = (): RunItems => ({
+    run: 'r-0a0a0a0a', agentType: 'paradigm:builder', files: ['src/orders/allocation.ts'],
+    items: [{ id: 'c2', kind: 'role', trace: 'purpose' }],
+    checks: [],
+  });
+  const checkPurpose = (evidence: string) =>
+    checkClaims({ rootDir: root, sessionId: SID, agentId: AID, brief: purposeBrief(), items: [{ id: 'c2', status: 'done', evidence }] });
+  const BASE_AT = new Date(Date.now() - 60_000);
+  const PAST = new Date(Date.now() - 120_000);
+  /** A run baseline dated BASE_AT that lists the given dirty paths. */
+  const baseline = (dirty: string[]): void => {
+    const head = git('rev-parse', 'HEAD').trim();
+    const file = sessions(`${SID}.${AID}.bash-baseline`);
+    fs.writeFileSync(file, `#dir ${root}\n#map A \n#head ${head}\n${dirty.join('\n')}\n`);
+    fs.utimesSync(file, BASE_AT, BASE_AT);
+  };
+
+  it('dirty at the baseline and untouched since: failed file-unchanged', () => {
+    write('src/orders/.purpose', 'version: "2.0"\ncomponents: {}\n# dirty before the run\n');
+    fs.utimesSync(path.join(root, 'src', 'orders', '.purpose'), PAST, PAST);
+    baseline(['src/orders/.purpose']);
+    const r = checkPurpose('src/orders/.purpose');
+    expect(r.failures).toEqual([{ item: 'c2', code: 'file-unchanged', target: '.purpose' }]);
+    expect(r.claims.failed).toBe(1);
+  });
+
+  it('dirty at the baseline, then modified after it (mtime newer): held', () => {
+    baseline(['src/orders/.purpose']);
+    write('src/orders/.purpose', 'version: "2.0"\ncomponents: {}\n# edited through paradigm_purpose\n');
+    const later = new Date(Date.now() + 60_000);
+    fs.utimesSync(path.join(root, 'src', 'orders', '.purpose'), later, later);
+    expect(checkPurpose('src/orders/.purpose').claims).toEqual({ checked: 1, held: 1, located: 0, failed: 0, unverifiable: 0 });
+  });
+});

@@ -48,6 +48,8 @@ End every reply with this form, after your report, and write nothing after `END`
  slow              a tool or a check took too long to be useful
  check-unmeetable  a check you were given cannot be run or cannot pass as written
  needs-tier        this needs a larger model
+ brief-wrong       the brief is for another task
+ waiting-on        done; a check waits on another agent
  other             none of these; say what in the reason
 
 ```

@@ -133,3 +133,23 @@ components:
       - regression
       - portal
       - security
+  hooks-claims-phase4-tests:
+    description: >-
+      hooks-claims-phase4.test.ts: the team gate's start-brief binding (#team-invocation-gates). One brief is bound only when exactly one unbound brief of the agent type is waiting and it is under 20 seconds old; otherwise none is delivered and older ones expire. Relays one line per claim code.
+    type: test
+    anchors:
+      - hooks-claims-phase4.test.ts
+    tags:
+      - test
+      - hooks
+      - team-gate
+  hooks-stop-delegates-9-tests:
+    description: >-
+      hooks-stop-delegates-9.test.ts: an .async mark older than 30 minutes is ignored and removed (_pm_async_fresh, Check 13 and claude-code-stop.sh); a fresh mark makes the orchestration check advise and say how many agents are out.
+    type: test
+    anchors:
+      - hooks-stop-delegates-9.test.ts
+    tags:
+      - test
+      - hooks
+      - stop-hook

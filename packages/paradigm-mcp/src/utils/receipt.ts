@@ -95,6 +95,9 @@ import { appendStateFile, removeStateFile, safeMkdirAt, writeStateFile } from '.
 /** The closed code list. Its text lives in #receipt-form (one form text for every printer); these are the names this module has always exported. */
 export const RECEIPT_CODES = RECEIPT_FORM_CODES;
 export type ReceiptCode = ReceiptFormCode;
+/** Codes that say the work is done (or was never this agent's to do): a blocker or flag with one does not withhold credit, and is relayed with its own sentence. */
+const CREDIT_KEEPING_CODES: ReadonlySet<string> = new Set<ReceiptCode>(['brief-wrong', 'waiting-on']);
+const withholds = (b: ReceiptFlag): boolean => !CREDIT_KEEPING_CODES.has(b.code);
 
 /** Free text of one receipt line, after stripping. */
 export const RECEIPT_TEXT_MAX = 120;
@@ -157,6 +160,8 @@ export interface ParsedReceipt {
   flags: ReceiptFlag[];
   /** Non-empty lines of the block that matched nothing. */
   unparsed: number;
+  /** Blocker and flag lines whose target is none, -, n/a or empty: dropped, counted as form lines left unfilled. */
+  unfilled: number;
   /** Blocker and flag lines that were read from outside the block (above the header, after END, or with no block). */
   loose: number;
   /**
@@ -338,7 +343,7 @@ function restText(tokens: string[], from: number): string {
  * Returns `template` for a form line nobody filled in, `nothing` for a line
  * that says there is nothing to report, null for a line that is not one.
  */
-function relayLineOf(line: string, anywhere: boolean): ReceiptFlag | 'template' | 'nothing' | null {
+function relayLineOf(line: string, anywhere: boolean): ReceiptFlag | 'template' | 'nothing' | 'unfilled' | null {
   const raw = line.split(/\s+/);
   const tokens = fieldTokens(raw);
   const rawCode = strip(tokens[1]).toLowerCase();
@@ -351,14 +356,13 @@ function relayLineOf(line: string, anywhere: boolean): ReceiptFlag | 'template' 
   if (!known && NOTHING.test(rawCode)) return 'nothing';
   if (!known && anywhere) return null;
   const code = known ? (rawCode as ReceiptCode) : 'other';
+  // A target that is missing, or `none`, `n/a`, `-`, is no target: the line is a form line left unfilled, whatever
+  // the reason says after it (a reason with no target is not a report anyone can act on).
+  const targetToken = (tokens[2] ?? '').replace(/[.;:,]+$/, '');
+  if (targetToken === '' || NOTHING.test(targetToken)) return 'unfilled';
   const target = targetOf(tokens[2]);
-  // `none`, `n/a`, `-` in the target's place is no target and not part of the reason.
-  // (a lone `-` there was dropped as a separator: `flag slow -` is read from the line as written)
-  const nothing = NOTHING.test((tokens[2] ?? '').replace(/[.;:,]+$/, '')) || (raw.length === 3 && NOTHING.test(raw[2]));
   // Not a target: the token is the first word of the reason and stays in the text.
-  const text = target !== null || nothing ? restText(tokens, 3) : restText(tokens, 2);
-  // `flag tool-missing none`: nothing to report. `flag other none` is kept: `other` has no meaning without its line.
-  if (nothing && text === '' && code !== 'other') return 'nothing';
+  const text = target !== null ? restText(tokens, 3) : restText(tokens, 2);
   const written = known ? '' : cleanToken(rawCode, /[a-z0-9_-]/, TARGET_MAX);
   return { code, target: target ?? '-', text, ...(written ? { written } : {}) };
 }
@@ -368,7 +372,7 @@ function relayLineOf(line: string, anywhere: boolean): ReceiptFlag | 'template' 
  * written anywhere else in it. Never throws.
  */
 export function parseReceipt(text: unknown): ParsedReceipt {
-  const out: ParsedReceipt = { present: false, parsed: false, complete: false, run: null, ended: false, items: [], notes: [], blockers: [], flags: [], unparsed: 0, loose: 0, evidence: {} };
+  const out: ParsedReceipt = { present: false, parsed: false, complete: false, run: null, ended: false, items: [], notes: [], blockers: [], flags: [], unparsed: 0, unfilled: 0, loose: 0, evidence: {} };
   if (typeof text !== 'string' || text.length === 0) return out;
   // One over-long line (a 200 KB evidence line) must not push the header out of the tail that
   // is read: lines are cut to RECEIPT_LINE_MAX first, over a bounded end of the reply.
@@ -477,6 +481,7 @@ export function parseReceipt(text: unknown): ParsedReceipt {
       const entry = relayLineOf(line, false);
       // The form prints both optional lines: one left as printed, or filled in with "none", is not a line that failed to parse.
       if (entry === null) out.unparsed++;
+      else if (entry === 'unfilled') out.unfilled++;
       else if (typeof entry === 'object') add(kind, entry);
       continue;
     }
@@ -492,7 +497,8 @@ export function parseReceipt(text: unknown): ParsedReceipt {
     const kind = strip(line.split(/\s+/, 1)[0]).toLowerCase();
     if (kind !== 'blocker' && kind !== 'flag') continue;
     const entry = relayLineOf(line, true);
-    if (entry && typeof entry === 'object' && add(kind, entry)) out.loose++;
+    if (entry === 'unfilled') out.unfilled++;
+    else if (entry && typeof entry === 'object' && add(kind, entry)) out.loose++;
   }
 
   out.items = [...items.values()];
@@ -952,6 +958,16 @@ function writeState(file: string | null, state: ReceiptState, run: string, asked
 export const PENDING_LINE = /^[A-Za-z0-9 .,:;()#$^!~_/@=+-]{1,240}$/;
 
 /**
+ * The coordinator's line for a `brief-wrong` or `waiting-on` blocker or flag:
+ * fixed words, the agent, the run and the code's one target token. It never
+ * says the work is not done: these codes keep the credit.
+ */
+function creditKeepingLine(agent: string, run: string, f: ReceiptFlag): string {
+  if (f.code === 'brief-wrong') return `BRIEF-WRONG from ${agent} (${run}): ${f.target}. The brief or its items are for another task; the work is credited and nothing is held.`;
+  return `WAITING-ON from ${agent} (${run}): ${f.target}. The work is done; a check waits on ${f.target}, which another agent is producing.`;
+}
+
+/**
  * The coordinator's line for one failed claim. Fixed words, the item id and a
  * file basename. At a level where the Stop hook will not hold the turn for it
  * (`clause`, from claimsStopHold) the line says so. A pending line may have 240
@@ -1113,13 +1129,15 @@ export function ingestReceipt(rootDir: string, input: IngestInput, opts: IngestO
   const agent = input.agentType || 'agent';
   const count = (s: ItemStatus): number => receipt.items.filter((i) => i.status === s).length;
   const wayUp = receipt.blockers.find((b) => b.code === 'needs-tier');
+  // The blockers that say the work is not done. Only these hold the credit and the session.
+  const holding = receipt.blockers.filter(withholds);
 
   // The credit is per delegation and needs work. A blocker withholds it: the
   // work is not done. An owned agent needs a parsed receipt. Any other team
   // agent keeps the pre-9 rule, judged on its real final reply (this event
   // never carries a launch acknowledgement): a non-empty reply.
   const replied = typeof input.text === 'string' && input.text.trim().length > 0;
-  let credited = receipt.blockers.length === 0 && worked && (owned ? receipt.complete : replied);
+  let credited = holding.length === 0 && worked && (owned ? receipt.complete : replied);
   let reason: AgentRunRow['reason'] = worked ? undefined : 'no-work';
 
   // The claims (#receipt-claims): what the `done` lines can be held to. Judged
@@ -1242,12 +1260,17 @@ export function ingestReceipt(rootDir: string, input: IngestInput, opts: IngestO
       if (b.code === 'needs-tier') {
         const up = nextTier(tier);
         pending.push(`${agent} (${tier}) asked to go up on ${b.target}. ${up ? `Re-run with model: ${up}.` : 'Re-run on a higher tier.'}`);
+      } else if (!withholds(b)) {
+        pending.push(creditKeepingLine(agent, run, b));
       } else {
         pending.push(`BLOCKER from ${agent} (${run}): ${b.code} ${b.target}. The work is not done; its report has the detail.`);
       }
     }
-    if (owned && receipt.blockers.length > 0) {
-      open = [...open, ...receipt.blockers.map((b) => `${agent} ${run} ${b.code} ${b.target}`)].slice(-50);
+    for (const f of receipt.flags) {
+      if (!withholds(f)) pending.push(creditKeepingLine(agent, run, f));
+    }
+    if (owned && holding.length > 0) {
+      open = [...open, ...holding.map((b) => `${agent} ${run} ${b.code} ${b.target}`)].slice(-50);
       writeOpenBlockers(root, input.sessionId, open, opts);
     } else if (credited && open.length > 0) {
       // A later worked, clean receipt from the same agent type is that work done: its blockers are resolved.
@@ -1289,7 +1312,7 @@ export function ingestReceipt(rootDir: string, input: IngestInput, opts: IngestO
 
   row.ingest_ms = Date.now() - started;
   tryAppend('agent-runs', root, [row], opts);
-  writeState(file, state, run, ask || alreadyAsked ? 1 : 0, credited, reason ?? (receipt.blockers.length > 0 ? 'blocker' : '-'));
+  writeState(file, state, run, ask || alreadyAsked ? 1 : 0, credited, reason ?? (holding.length > 0 ? 'blocker' : '-'));
   const queued = queuePending(root, input.sessionId, pending, opts);
   sweepSessionState(root, opts);
   try {

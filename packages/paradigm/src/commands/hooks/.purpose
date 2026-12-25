@@ -13,9 +13,11 @@ components:
       - 'Check 7 must not go back to "any lore file under today''s date folder": another session''s entry, or one from this morning, then satisfies the check for work it never described. A lore entry kept in the private lore home is seen only through .paradigm/.sessions/lore-recorded, which the lore writer must touch on every record.'
       - 'A warn habit reaches the Stop advisory only through .paradigm/.habits-warned (compliance.ts writes or removes it on every on-stop run). On a passing Stop the advisory is stderr at exit 0, which the model does not read: it reaches the model only when the Stop blocks for another reason.'
       - "The Stop hook emits no event: `paradigm event emit` appended to .paradigm/events/stream.jsonl, a file in the repository, on every held turn. A hook writes nothing new into the repository; do not add the call back. The generated copies (generated-hooks.ts, plugins/paradigm/scripts/paradigm-stop.sh) follow the source only after generate-hooks.mjs runs."
+      - "An .async mark older than 30 minutes is ignored and removed (_pm_async_fresh in paradigm-common.sh, read by Check 13 and by claude-code-stop.sh); while a fresh mark exists the orchestration check advises and says how many agents are out."
     checks:
       - 'cd packages/paradigm && npx vitest run tests/hooks-stop.test.ts tests/hooks-severity.test.ts tests/hooks-stop-loop-guard.test.ts'
       - 'cd packages/paradigm && npx vitest run tests/hooks-stop-home-9.test.ts'
+      - 'cd packages/paradigm && npx vitest run tests/hooks-stop-delegates-9.test.ts'
       - 'cd packages/paradigm && node scripts/generate-hooks.mjs --check'
     tests:
       - ../../../tests/hooks-stop.test.ts
@@ -420,9 +422,11 @@ components:
     traps:
       - "The last blocked violation set and the Cursor retry counter decide whether a Stop blocks, so they are read from the machine home only (STOP_FP_FILE and LOOP_GUARD_FILE come from _pm_state_mk). Never read .paradigm/.sessions/<id>.stop-fp, .paradigm/.stop-block-fingerprint or .paradigm/.stop-hook-active again: an agent that may write in the workspace could write the set, or the count 3, ahead of the hook and turn a block into an advisory."
       - "With no machine home known both variables are empty and nothing is remembered: Claude Code blocks at each turn's first Stop and the continuation ends the turn (the `[ -z \"$STOP_FP_FILE\" ]` arm of the loop cap); Cursor blocks on every call and its own loop_limit ends the loop. Every use of either variable is guarded with `[ -n ... ]`; an unguarded `rm -f \"$STOP_FP_FILE\"` or a write to an empty path must not come back."
+      - "An .async mark older than 30 minutes is ignored and removed (_pm_async_fresh in paradigm-common.sh, read here through Check 13); while a fresh mark exists the orchestration check advises and says how many agents are out."
       - "The Cursor path (cursor-*.sh) has no receipt ingest, no claims hold and no relay: none of those files is read or written there. Of the state that judges, it uses the Stop fingerprint, the retry counter and Check 13's orchestrated and solo-declared marks, all through the same machine-home helpers as Claude Code."
     checks:
       - cd packages/paradigm && npx vitest run tests/hooks-stop-loop-guard.test.ts tests/hooks-severity.test.ts
+      - cd packages/paradigm && npx vitest run tests/hooks-stop-delegates-9.test.ts
     tags:
       - hooks
       - stop-hook
@@ -489,10 +493,10 @@ components:
       - ledger
     file: scripts/claude-code-team-gate.sh
     traps:
-      - "No channel returns a permissionDecision or an updatedInput. The start channel (PreToolUse Agent|Task) prints NOTHING: the CLI stashes the start brief in the machine home and the notes channel (SubagentStart) binds the run to the starting agent and prints the block once as additionalContext, in the same object as the start notes (_gate_bind_start, _gate_start_emit). A stash older than GATE_STASH_S seconds is marked spent and never delivered."
+      - "No channel returns a permissionDecision or an updatedInput. The start channel (PreToolUse Agent|Task) prints NOTHING: the CLI stashes the start brief in the machine home and the notes channel (SubagentStart) binds the run to the starting agent and prints the block once as additionalContext, in the same object as the start notes (_gate_bind_start, _gate_start_emit). A stash older than GATE_START_WINDOW_S (20 seconds) expires: it is marked spent and never delivered."
       - "The read and edit channels skip a file only when the start brief DELIVERED to this agent id carried it (start-bound line with the `d` mark, then start-briefed), never because an agent of the same type was once briefed."
       - "The Read channel prints an index entry only when it is a regular file (not a symbolic link) and its hook line is at most 4,000 characters (BRIEF_ENTRY_LINE_MAX in paradigm-mcp utils/brief-index.ts), and the file name in the `not in the scan` line is cut to 200 characters. _gate_notes_dir takes the notes folder from the machine state folder (_pm_brief_trust_dir), never from .paradigm/.brief/notes-at."
-      - "On SubagentStart (argument notes) the script first binds the oldest unbound start run of the agent's type to its agent id in <session>.start-bound (_gate_bind_start), before any notes switch or roster test: the receipt ask reads that line (boundStartRun in paradigm-mcp utils/brief-start.ts). It starts no process, binds an agent once, and the <session>.start-bind.<run> claim keeps a project install and the plugin from binding one run twice. Moving it below the notes exits leaves every non-roster agent, and every session with PARADIGM_NOTES=off, asked with no run id."
+      - "A start brief is bound only when exactly one unbound brief of that agent type is waiting and it is under 20 seconds old; otherwise none is delivered at start and older ones expire. On SubagentStart (argument notes) the script first binds that run to its agent id in <session>.start-bound (_gate_bind_start), before any notes switch or roster test: the receipt ask reads that line (boundStartRun in paradigm-mcp utils/brief-start.ts). It starts no process, binds an agent once, and the <session>.start-bind.<run> claim keeps a project install and the plugin from binding one run twice. Moving it below the notes exits leaves every non-roster agent, and every session with PARADIGM_NOTES=off, asked with no run id."
       - "A brief that carries a trap (the entry's meta line: traps=N or deptraps=N) does not count against PARADIGM_BRIEF_MAX on a Read; it has its own cap, PARADIGM_BRIEF_TRAP_MAX (6), counted in <session>[.<agent_id>].trap-briefs. The briefs log line keeps its four fields: other readers split it by position."
       - "After the session's one push is spent, the first write of each file whose compiled brief carries a trap, and whose brief this run has not had, still gets the after-write push: at most PARADIGM_TRAP_PUSH_MAX (3) per session or subagent, counted in .trap-pushed, one claim file .tp.<key> per file. Without a compiled index nothing is known about traps and the 8.5 rule stands."
       - "Once the push is spent the shell channel looks at a command only when _gate_bash_more says it can write (a redirect, -i, cp, mv, patch, an interpreter, git, a package script) and the trap cap is not reached. Removing that test puts one `git status` on every Bash call of every session."
@@ -532,6 +536,7 @@ components:
     checks:
       - cd packages/paradigm && npx vitest run tests/hooks-severity.test.ts tests/hooks-timing.test.ts src/commands/hooks/index.test.ts
       - cd packages/paradigm && npx vitest run tests/hooks-slice-budget-9.test.ts
+      - cd packages/paradigm && npx vitest run tests/hooks-claims-phase4.test.ts
       - node packages/paradigm/scripts/generate-hooks.mjs --check
   receipt-hook-install:
     description: "index.ts: `paradigm hooks install --claude-code` writes .claude/hooks/paradigm-subagent-stop.sh (#subagent-stop-hook) and adds two settings entries that run it: SubagentStop with no matcher, and PreToolUse with matcher SubagentHandback (RECEIPT_HANDBACK_MATCHER), timeout 15. Both are added once and kept on reinstall. The script is in CLAUDE_HOOK_SCRIPT_NAMES, so the cleanup that runs when the plugin takes over removes the file and its entries. plugins/paradigm/hooks/hooks.json holds the same two entries for the plugin install."

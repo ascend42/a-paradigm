@@ -196,7 +196,7 @@ components:
       - override
     file: packages/paradigm/src/commands/override.ts
   receipt-command:
-    description: "paradigm receipt waive <run> --reason <why> [--json] (9.0): the recorded way past the Stop hold for a failed receipt claim. It removes the run's lines from .paradigm/.sessions/*.claims-failed and appends one row to the overrides store with mechanism receipt-waive, the run, the agent type, the items and the reason, plus a count-only row in the machine-home team funnel. The delegation stays uncredited and the run's own row is not edited."
+    description: "paradigm receipt waive <run> --reason <why> [--json] (9.0): the recorded way past the Stop hold for a failed receipt claim. It removes the run's lines from the session's claims-failed file in the machine home and appends one row to the overrides store with mechanism receipt-waive, the run, the agent type, the items and the reason, plus a count-only row in the machine-home team funnel. The delegation stays uncredited and the run's own row is not edited."
     type: command-group
     path: receipt/index.ts
     tags: [receipt, agents, override]
@@ -205,8 +205,10 @@ components:
       - "The reason is a person's sentence: at least 8 characters, stored stripped and capped at 300, and never put into a prompt or a hook line."
       - "A waiver releases the hold only. Restoring the credit here would let a false `done` count as a delegation."
       - "The run id is checked as r- and 8 hex before any file name is built from it."
+      - "`paradigm receipt waive <run>` searches every session folder of the project's machine home, newest claim first, names the session it found on success, and lists the folders it searched on a miss."
     checks:
       - "cd packages/paradigm && npx vitest run src/commands/internal/brief-items.test.ts"
+      - "cd packages/paradigm && npx vitest run src/commands/receipt/waive-any-session.test.ts"
   paradigm-arch-cli:
     description: paradigm arch — CLI command for symbol architecture inspection. Delegates to arch MCP tools; surfaces project component graph, flows, and gates as human-readable output.
     file: packages/paradigm/src/commands/arch.ts

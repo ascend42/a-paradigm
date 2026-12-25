@@ -114,10 +114,10 @@ const SAFE_LINE = /^[\x21-\x7e]+(?: [\x21-\x7e]+)*$/;
 
 /**
  * A stashed block is delivered to an agent that starts within this many seconds of the launch (the
- * shell holds the same number, GATE_STASH_S). 30 minutes: a person may take that long to answer a
- * permission prompt. It was 300 until the review of 9.0, and a slow answer lost the brief silently.
+ * shell holds the same number, GATE_START_WINDOW_S in claude-code-team-gate.sh). 20 seconds: a run
+ * still unbound after that is marked spent and never delivered.
  */
-export const START_STASH_SECONDS = 1800;
+export const START_STASH_SECONDS = 20;
 /**
  * What the coordinator is told, once, after `Brief <run> `, when a stash expired unused (the team
  * gate writes the line to the session's pending file; the shell holds the same words, GATE_STASH_EXPIRED).

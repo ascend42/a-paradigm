@@ -150,7 +150,7 @@ describe('parseReceipt', () => {
     expect(r.flags).toEqual([{ code: 'other', target: 'vitest', text: 'retries needed', written: 'flaky-tests' }]);
     expect(r.blockers).toEqual([{ code: 'needs-tier', target: 'o2', text: 'too large for me' }]);
     expect(RECEIPT_CODES).toContain('needs-tier');
-    expect(RECEIPT_CODES).toHaveLength(11);
+    expect(RECEIPT_CODES).toHaveLength(13);
   });
 
   // ── Phase 1 closing measurement, finding A: lines written outside the block were lost ──
@@ -284,12 +284,12 @@ describe('parseReceipt', () => {
     it('the real reply that wrote `flag tool-missing none; …` and two invented codes', () => {
       const r = parseReceipt(REAL['p1i-ask-haiku'].final_message);
       expect(r.unparsed).toBe(0);
+      // `tool-missing none`: no target, so the line is an unfilled form line and not a flag (9.0.1)
+      expect(r.unfilled).toBe(1);
       expect(r.flags.map((f) => [f.code, f.target, f.written ?? ''])).toEqual([
-        ['tool-missing', '-', ''],
         ['other', '-', 'fulfil-held-orders'],
         ['other', '-', 'stock-remove-ignores-holds'], // no target to collapse on: the written code keeps the two apart
       ]);
-      expect(r.flags[0].text).toBe('the holds were added to an existing module, no new component file.');
     });
 
     it('`none`, `n/a` or `-` as the whole of an optional line is nothing to report', () => {
@@ -297,10 +297,10 @@ describe('parseReceipt', () => {
         const r = parseReceipt(`RECEIPT --\nitem c1 done x\n${line}\nEND`);
         expect([r.blockers, r.flags, r.unparsed], line).toEqual([[], [], 0]);
       }
-      // `other` with nothing after it is kept: the code says only that something is there
-      expect(parseReceipt('RECEIPT --\nflag other none\nEND').flags).toEqual([{ code: 'other', target: '-', text: '' }]);
-      // a code with no target and no text is still a report
-      expect(parseReceipt('RECEIPT --\nblocker cannot-observe\nEND').blockers).toEqual([{ code: 'cannot-observe', target: '-', text: '' }]);
+      // `other` with no target is dropped as well (9.0.1): a target of none, -, n/a or nothing is an unfilled line
+      expect(parseReceipt('RECEIPT --\nflag other none\nEND')).toMatchObject({ flags: [], unfilled: 1 });
+      // a code with no target and no text is an unfilled line too (9.0.1)
+      expect(parseReceipt('RECEIPT --\nblocker cannot-observe\nEND')).toMatchObject({ blockers: [], unfilled: 1 });
     });
 
     it('an unknown code is stored as other with the written code beside it, in the flags row too', () => {

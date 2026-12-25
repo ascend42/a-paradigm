@@ -12,6 +12,10 @@
 
 import type { ProjectContext } from '../utils/index-loader.js';
 import { trackResourceRead } from '../tools/context.js';
+import { RECEIPT_FORM_CODES } from '../utils/receipt-form.js';
+
+/** The receipt codes, as the form accepts them: printed from #receipt-form so this page cannot drift from it. */
+const RECEIPT_CODE_LIST = RECEIPT_FORM_CODES.map((c) => '`' + c + '`').join(', ');
 
 interface GuidanceTopic {
   name: string;
@@ -619,7 +623,7 @@ END
 - \`flag\`: a drawback worked around. It is logged; identical ones are counted together.
 - With no brief, the first line is \`RECEIPT --\` and the items are \`c1\`, \`c2\` from what the task asked.
 
-\`<target>\` is one token: a file path, a tool name or a \`#symbol\`. \`<code>\` is one of: \`tool-missing\`, \`material-missing\`, \`cannot-observe\`, \`ledger-missing\`, \`ledger-wrong\`, \`note-wrong\`, \`wrong-agent\`, \`slow\`, \`check-unmeetable\`, \`needs-tier\`, \`other\`.
+\`<target>\` is one token: a file path, a tool name or a \`#symbol\`. \`<code>\` is one of: ${RECEIPT_CODE_LIST}.
 
 A hook reads the receipt when the agent stops. Item lines with no status word make the receipt \`incomplete\`: no delegation credit, and one more request. An agent that only answered a question is not asked. An agent Paradigm does not own is never asked or blocked.
 

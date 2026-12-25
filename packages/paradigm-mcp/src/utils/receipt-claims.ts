@@ -74,7 +74,9 @@ import { parseCheckTags } from '@a-company/premise-core';
 import { isTestPath } from './test-path.js';
 import type { BriefItemTrace } from './brief-role-items.js';
 import type { PathForOptions } from './learning-stores.js';
-import { sessionStateDir, sessionStateFile, sessionStateRoot } from './session-state.js';
+import { sessionStateDir, sessionStateFile } from './session-state.js';
+import { machineStateDir } from './learning-stores.js';
+import { pathIdSegmentCandidates } from './repo-id.js';
 import { gitEnv, gitRead } from './safe-git.js';
 import { appendStateFile, removeStateFile, safeMkdirAt, writeStateFile } from './safe-write.js';
 
@@ -270,6 +272,15 @@ function git(root: string, args: string[]): string | null {
   }
 }
 
+/** True when the file's mtime is later than the given time. False when it cannot be read. */
+function mtimeAfter(abs: string, ms: number): boolean {
+  try {
+    return fs.statSync(abs).mtimeMs > ms;
+  } catch {
+    return false;
+  }
+}
+
 /** What this run changed. One `git status`, and one `git diff --name-only` when HEAD moved since the run's baseline. */
 export function changedInRun(rootDir: string, sessionId: string, agentId: string): Changed {
   const root = path.resolve(rootDir);
@@ -297,6 +308,8 @@ export function changedInRun(rootDir: string, sessionId: string, agentId: string
   // git: dirty or untracked now and not already so at the run's baseline; and the files of commits since.
   const baseLines = linesOf(runFile('bash-baseline'));
   const before = new Set(baseLines.filter((l) => !l.startsWith('#')));
+  let baseMtime = 0;
+  try { baseMtime = fs.statSync(runFile('bash-baseline')).mtimeMs; } catch { /* no baseline file: nothing is after it */ }
   const baseHead = [...baseLines].reverse().find((l) => l.startsWith('#head '))?.slice(6) ?? '';
   const prefix = git(root, ['rev-parse', '--show-prefix']);
   if (prefix !== null) {
@@ -309,6 +322,8 @@ export function changedInRun(rootDir: string, sessionId: string, agentId: string
         const full = rec.slice(3);
         const rel = pre && full.startsWith(pre) ? full.slice(pre.length) : full;
         if (!before.has(rel)) files.add(rel);
+        // dirty at the baseline, but written after it was taken: this run's (a paradigm_purpose edit is in no log)
+        else if (rel.endsWith('.purpose') && baseMtime > 0 && mtimeAfter(path.join(root, rel), baseMtime)) files.add(rel);
       }
     }
     if (/^[0-9a-f]{7,64}$/.test(baseHead)) {
@@ -706,41 +721,74 @@ export function resolveFailedClaims(rootDir: string, sessionId: string, agentTyp
 export interface Waived { run: string; agentType: string; items: Array<{ item: string; code: string; target: string }>; sessions: number }
 
 /**
- * Remove a run's failed claims from every session that holds them. Returns
+ * Every `sessions` folder this project's machine home may be filed under: one
+ * per candidate segment of the root (#repo-id pathIdSegmentCandidates), so a
+ * home a 9.0.0 install wrote under the other segment is searched too. Computes
+ * only; creates nothing. Throws when there is no home directory.
+ */
+export function failedClaimSessionRoots(rootDir: string, opts: PathForOptions = {}): string[] {
+  const override = opts.learningHome ?? process.env.PARADIGM_LEARNING_HOME;
+  const base = override ? path.join(override, 'machine') : machineStateDir(opts);
+  const out: string[] = [];
+  for (const seg of pathIdSegmentCandidates(path.resolve(rootDir))) {
+    const dir = path.join(base, seg, 'sessions');
+    if (!out.includes(dir)) out.push(dir);
+  }
+  return out;
+}
+
+/**
+ * Remove a run's failed claims from every session that holds them, in every
+ * session folder of the project's machine home, newest claim first. Returns
  * what was removed, or null when no session has a failed claim for that run.
+ * `opts.onSession` is told each session's folder name as it is waived.
  * The caller records the waiver. `terminal: false` (the waiver was not made
  * by a person at a terminal, review M5): the claims are moved to
  * `claims-waived`, so the Stop hook stops holding and keeps saying, as an
  * advisory, that they were waived away from a terminal.
  */
-export function waiveFailedClaims(rootDir: string, run: string, opts: PathForOptions & { terminal?: boolean } = {}): Waived | null {
+export function waiveFailedClaims(rootDir: string, run: string, opts: PathForOptions & { terminal?: boolean; onSession?: (session: string) => void } = {}): Waived | null {
   if (!/^r-[0-9a-f]{8}$/.test(run)) return null;
-  let dir: string;
-  let names: string[] = [];
+  const found: Array<{ session: string; file: string; mtime: number; had: string[]; mine: string[] }> = [];
   try {
-    dir = sessionStateRoot(path.resolve(rootDir), opts);
-    names = fs.readdirSync(dir).filter((n) => /^[A-Za-z0-9_-]{1,80}$/.test(n)).slice(0, 500);
+    for (const dir of failedClaimSessionRoots(rootDir, opts)) {
+      let names: string[] = [];
+      try {
+        names = fs.readdirSync(dir).filter((n) => /^[A-Za-z0-9_-]{1,80}$/.test(n)).slice(0, 500);
+      } catch {
+        continue;
+      }
+      for (const name of names) {
+        const file = path.join(dir, name, 'claims-failed');
+        const had = readFailedClaims(file);
+        const mine = had.filter((l) => l.startsWith(`${run} `));
+        if (mine.length === 0) continue;
+        let mtime = 0;
+        try { mtime = fs.statSync(file).mtimeMs; } catch { /* the mtime only orders the folders */ }
+        found.push({ session: name, file, mtime, had, mine });
+      }
+    }
   } catch {
     return null;
   }
+  if (found.length === 0) return null;
+  found.sort((a, b) => b.mtime - a.mtime);
   const out: Waived = { run, agentType: '', items: [], sessions: 0 };
-  for (const name of names) {
-    const file = path.join(dir, name, 'claims-failed');
-    const had = readFailedClaims(file);
-    const mine = had.filter((l) => l.startsWith(`${run} `));
-    if (mine.length === 0) continue;
+  for (const f of found) {
     out.sessions++;
-    for (const l of mine) {
+    for (const l of f.mine) {
       const [, type, item, code, target] = l.split(' ');
       out.agentType = type;
       out.items.push({ item, code, target });
     }
+    const sessionDir = path.dirname(f.file);
     if (opts.terminal === false) {
       try {
-        appendStateFile(path.join(dir, name, 'claims-waived'), `${mine.join('\n')}\n`, { root: rootDir });
+        appendStateFile(path.join(sessionDir, 'claims-waived'), `${f.mine.join('\n')}\n`, { root: rootDir });
       } catch { /* the override row still says how it was waived */ }
     }
-    writeFailedClaims(file, had.filter((l) => !l.startsWith(`${run} `)));
+    writeFailedClaims(f.file, f.had.filter((l) => !l.startsWith(`${run} `)));
+    opts.onSession?.(f.session);
   }
   return out.items.length > 0 ? out : null;
 }

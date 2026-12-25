@@ -1737,6 +1737,22 @@ _pm_pending_shape() {
       [ "$_pm_hl" = "BLOCKER from $_pm_ha ($_pm_hr): $_pm_hc $_pm_ht. The work is not done; its report has the detail." ]
       return
       ;;
+    'BRIEF-WRONG from '*' (r-'????????'): '*'. The brief or its items are for another task; the work is credited and nothing is held.')
+      _pm_h1=${_pm_hl#BRIEF-WRONG from }; _pm_ha=${_pm_h1%% *}
+      _pm_h1=${_pm_h1#"$_pm_ha" (}; _pm_hr=${_pm_h1%%)*}
+      _pm_h1=${_pm_h1#"$_pm_hr"): }; _pm_ht=${_pm_h1%%. The brief or its items*}
+      _pm_pending_token "$_pm_ha" && _pm_pending_run "$_pm_hr" && _pm_pending_token "$_pm_ht" || return 1
+      [ "$_pm_hl" = "BRIEF-WRONG from $_pm_ha ($_pm_hr): $_pm_ht. The brief or its items are for another task; the work is credited and nothing is held." ]
+      return
+      ;;
+    'WAITING-ON from '*' (r-'????????'): '*'. The work is done; a check waits on '*', which another agent is producing.')
+      _pm_h1=${_pm_hl#WAITING-ON from }; _pm_ha=${_pm_h1%% *}
+      _pm_h1=${_pm_h1#"$_pm_ha" (}; _pm_hr=${_pm_h1%%)*}
+      _pm_h1=${_pm_h1#"$_pm_hr"): }; _pm_ht=${_pm_h1%%. The work is done*}
+      _pm_pending_token "$_pm_ha" && _pm_pending_run "$_pm_hr" && _pm_pending_token "$_pm_ht" || return 1
+      [ "$_pm_hl" = "WAITING-ON from $_pm_ha ($_pm_hr): $_pm_ht. The work is done; a check waits on $_pm_ht, which another agent is producing." ]
+      return
+      ;;
     'CLAIM FAILED from '*' (r-'????????'): item '*' says done and '*)
       _pm_h1=${_pm_hl#CLAIM FAILED from }; _pm_ha=${_pm_h1%% *}
       _pm_h1=${_pm_h1#"$_pm_ha" (}; _pm_hr=${_pm_h1%%)*}
