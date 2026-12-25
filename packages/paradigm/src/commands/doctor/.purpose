@@ -64,6 +64,7 @@ components:
     file: hook-health.ts
     type: utility
     traps:
+      - 'pluginProvidesHooks needs BOTH the installed_plugins.json record (user scope, or project scope for this project) AND an enabled value for paradigm@… in the settings files, read local (.claude/settings.local.json) then project (.claude/settings.json) then user (~/.claude/settings.json), the first file that sets it deciding. An installed plugin that is disabled provides no hooks, so doctor, refactor quick and migrate refresh-hooks offer the install. An unreadable settings file means enabled is unknown: nothing is counted as provided. The hooks installer (hooks/index.ts isParadigmPluginActive) reads only the user settings; that is a separate rule and is not changed here.'
       - "The Hook timings row names the file the ring was read from (hookRingDir: the machine home since scoped learning S2, the legacy .paradigm/events copy only when no new ring exists), with the home folder shown as ~. Do not write a path into the message by hand: it named .paradigm/events/hook-timings.jsonl for months after the file had moved."
     checks:
       - "cd packages/paradigm && npx vitest run tests/doctor-fresh-project.test.ts tests/hooks-monitor.test.ts"

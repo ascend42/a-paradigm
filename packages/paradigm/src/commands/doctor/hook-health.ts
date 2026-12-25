@@ -57,7 +57,7 @@ const GRACE_MS = 5000;
  * rest. Keep in sync with HOOK_ALLOW in scripts/claude-code-session-start.sh.
  */
 export const HOOK_NAMES: readonly string[] = Object.freeze([
-  'SessionStart', 'Stop', 'PreToolUse-Bash', 'PreToolUse-Glob', 'PreToolUse-Write', 'UserPromptSubmit', 'PostToolUse-Write', 'PostToolUse-Skill', 'PostToolUse-Agent', 'PostToolUse-Bash', 'SubagentStop', 'PreToolUse-Handback', 'PreToolUse-Agent', 'SubagentStart',
+  'SessionStart', 'Stop', 'PreToolUse-Bash', 'PreToolUse-Glob', 'PreToolUse-Write', 'UserPromptSubmit', 'PostToolUse-Write', 'PostToolUse-Skill', 'PostToolUse-Agent', 'PostToolUse-Bash', 'PostToolUse-TaskStop', 'SubagentStop', 'PreToolUse-Handback', 'PreToolUse-Agent', 'SubagentStart',
 ]);
 const num = (v: unknown): number | undefined => (typeof v === 'number' && Number.isFinite(v) ? v : undefined);
 
@@ -269,8 +269,36 @@ function readVersion(file: string): string | null {
 interface InstallEntry { scope?: string; projectPath?: string; version?: string; installPath?: string }
 
 /**
- * The Paradigm Claude Code plugin that provides this project's hooks: a user-scope install, or a project-scope one whose
- * project is `rootDir`. Null when none is installed. Read-only: nothing is written.
+ * Whether `key` is enabled for the project at `rootDir`, the way Claude Code merges `enabledPlugins`: the
+ * project's local settings (`.claude/settings.local.json`) win over its shared ones (`.claude/settings.json`),
+ * which win over the user's (`~/.claude/settings.json`). The first file that sets the key decides. A file that
+ * is absent is skipped; a file that cannot be read returns null (enabled is unknown, so nothing is reported).
+ */
+function pluginEnabledHere(key: string, rootDir: string, homeDir: string): boolean | null {
+  const files = [
+    path.join(rootDir, '.claude', 'settings.local.json'),
+    path.join(rootDir, '.claude', 'settings.json'),
+    path.join(homeDir, '.claude', 'settings.json'),
+  ];
+  for (const file of files) {
+    let parsed: { enabledPlugins?: Record<string, unknown> };
+    try {
+      parsed = JSON.parse(fs.readFileSync(file, 'utf8')) as { enabledPlugins?: Record<string, unknown> };
+    } catch (e) {
+      if ((e as NodeJS.ErrnoException)?.code === 'ENOENT') continue;
+      return null;
+    }
+    const value = parsed?.enabledPlugins?.[key];
+    if (typeof value === 'boolean') return value;
+  }
+  return false;
+}
+
+/**
+ * The Paradigm Claude Code plugin that provides this project's hooks: a user-scope install, or a project- or local-scope one whose
+ * project is `rootDir`, and enabled for that project (pluginEnabledHere: user, project or local settings). An installed
+ * plugin that is disabled provides nothing, and neither does one whose install record or settings cannot be read. Null
+ * when none does. Read-only: nothing is written. Shared by doctor, refactor and migrate: one rule, not three.
  */
 export function pluginProvidesHooks(rootDir: string, homeDir: string): { version: string | null } | null {
   let installed: Record<string, InstallEntry[]> = {};
@@ -281,10 +309,10 @@ export function pluginProvidesHooks(rootDir: string, homeDir: string): { version
   }
   for (const [key, entries] of Object.entries(installed)) {
     if (!key.startsWith('paradigm@')) continue;
-    for (const e of entries) {
-      const here = e.scope === 'user' || (e.scope === 'project' && !!e.projectPath && path.resolve(e.projectPath) === path.resolve(rootDir));
-      if (here) return { version: e.version ?? null };
-    }
+    const here0 = entries.find((e) => e.scope === 'user' || ((e.scope === 'project' || e.scope === 'local') && !!e.projectPath && path.resolve(e.projectPath) === path.resolve(rootDir)));
+    if (!here0) continue;
+    if (pluginEnabledHere(key, rootDir, homeDir) !== true) continue;
+    return { version: here0.version ?? null };
   }
   return null;
 }

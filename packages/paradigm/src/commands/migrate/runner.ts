@@ -189,7 +189,7 @@ export async function migrateRoot(rootDir: string, options: RunOptions = {}): Pr
   const applying = options.apply === true && !options.dryRun && !options.status && !options.refreshStatus;
   const verbose = options.verbose === true && !options.json;
   const existing = loadMigrationState(rootDir);
-  const ctx: MigrationContext = { scope, appliedThisRun: [], state: existing, cliVersion: CLI_VERSION, backupDir: backupDirFor(rootDir), verbose: options.verbose === true };
+  const ctx: MigrationContext = { scope, appliedThisRun: [], wouldApply: [], state: existing, cliVersion: CLI_VERSION, backupDir: backupDirFor(rootDir), verbose: options.verbose === true };
   const appliedIds = new Set(existing?.applied.map((a) => a.id) ?? []);
   const now = new Date().toISOString();
 
@@ -216,7 +216,7 @@ export async function migrateRoot(rootDir: string, options: RunOptions = {}): Pr
   let remaining = 0;
   const remainingIds: string[] = [];
 
-  const base = (step: MigrationStep) => ({ id: step.id, introducedIn: step.introducedIn, category: step.category, auto: step.auto });
+  const base = (step: MigrationStep) => ({ id: step.id, introducedIn: step.introducedIn, category: step.category, auto: step.auto, ...(step.followUp ? { followUp: true } : {}) });
 
   const handle = async (step: MigrationStep): Promise<void> => {
     const evergreen = step.introducedIn === 'evergreen';
@@ -248,6 +248,8 @@ export async function migrateRoot(rootDir: string, options: RunOptions = {}): Pr
       let message = check.reason;
       // --status and the cache refresh stop at the check; a dry run also asks the step what it would do.
       if (!options.status && !options.refreshStatus) {
+        // The follow-ups are checked against the tree as the steps would leave it (see reindex's check).
+        ctx.wouldApply?.push(step.id);
         try {
           const would = await muted(verbose, () => step.apply(rootDir, { ...options, dryRun: true }, ctx));
           if (would.message) message = would.message;
@@ -335,13 +337,16 @@ export async function migrateRoot(rootDir: string, options: RunOptions = {}): Pr
   }
 
   // ─── The status cache the SessionStart hook reads ──────────────────
-  if (scope === 'project' && !filtered && (applying || options.refreshStatus)) {
+  // Always the unfiltered count: a run limited by --only, --category or --no-sync
+  // measures every step again (read-only) before it writes, so the startup notice never shows a filtered number.
+  if (scope === 'project' && (applying || options.refreshStatus)) {
+    const measured = filtered ? await measureUnfiltered(rootDir, options) : { pending: remaining, pendingSteps: remainingIds };
     writeMigrateStatusCache(rootDir, {
       cliVersion: CLI_VERSION,
-      pending: remaining,
+      pending: measured.pending,
       migratedWith: (applying ? ctx.state?.cliVersion : existing?.cliVersion) ?? 'never',
       cliPackageJson: CLI_PACKAGE_JSON,
-      pendingSteps: remainingIds,
+      pendingSteps: measured.pendingSteps,
     });
   }
 
@@ -366,6 +371,26 @@ export async function migrateRoot(rootDir: string, options: RunOptions = {}): Pr
     upToDate: pending === 0 && errors === 0,
   };
   return { report, worklist };
+}
+
+/**
+ * The pending steps of every step in the scope, unfiltered, measured read-only
+ * (a status run: checks only, nothing written). The cache after an apply reads it.
+ */
+async function measureUnfiltered(rootDir: string, options: RunOptions): Promise<{ pending: number; pendingSteps: string[] }> {
+  const full = await migrateRoot(rootDir, {
+    ...options,
+    only: undefined,
+    category: undefined,
+    noSync: false,
+    status: true,
+    apply: false,
+    dryRun: true,
+    refreshStatus: false,
+    scope: 'project',
+  });
+  const ids = full.report.steps.filter((s) => s.status === 'would-apply').map((s) => s.id);
+  return { pending: ids.length, pendingSteps: ids };
 }
 
 /**

@@ -456,6 +456,8 @@ components:
       - 'A `.paradigm` that is a symbolic link, or resolves outside the root, is refused before any step is checked (paradigmDirProblem): the report carries `refused` and no step reads or writes through the link.'
       - 'Files changed is a snapshot diff of the watched folders with generated state left out (SKIP_DIRS: migrate-backup, refactor, .brief and the rest). A new generated folder must be added there or every run reports hundreds of files.'
       - 'The commands the steps call (sync, hooks install, reindex) print and read process.cwd(): steps run them inside inDir() and the runner silences stdout and stderr, or --json stops being one document.'
+      - 'The status cache after an apply is always the UNFILTERED pending count (measureUnfiltered re-checks every step read-only when --only, --category or --no-sync filtered the run), so the SessionStart notice never shows a filtered number.'
+      - 'A dry run passes the steps that would apply to the follow-up checks (ctx.wouldApply, read as applied by the reindex check), so the dry run lists the follow-ups an applied run would run. It still writes nothing; the would-apply list is never saved.'
     checks:
       - 'cd packages/paradigm && npx vitest run src/commands/migrate/'
     tests:

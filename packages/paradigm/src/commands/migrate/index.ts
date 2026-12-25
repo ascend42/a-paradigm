@@ -209,15 +209,39 @@ function printReport(result: MigrateResult, options: MigrateOptions, mode: 'dry-
   kv('Last migrated with', r.migratedWith ?? 'never');
   out('');
 
+  // A manual step is not pending: it is listed under "Needs a person or an agent" below. A dry run
+  // lists its follow-ups (the reindex, the instruction files) in their own section, not as pending steps.
+  const shown = r.steps.filter((s) => s.status !== 'manual' && !(mode === 'dry-run' && s.followUp));
   if (r.steps.length === 0) {
     success(mode === 'applied' && r.filesChanged.length > 0 ? 'No steps pending; recorded this CLI version.' : 'Nothing to do: every step is applied.');
-  } else {
-    out(chalk.bold(mode === 'applied' ? 'Steps' : `Pending steps (${r.pending})`));
+  } else if (mode === 'applied') {
+    out(chalk.bold('Steps'));
     for (const step of r.steps) {
       out(`  ${MARK[step.status]} ${step.id.padEnd(28)} ${chalk.gray(step.message)}`);
-      if (step.details && (mode !== 'applied' || options.verbose || step.status === 'manual')) {
+      if (step.details && (options.verbose || step.status === 'manual')) {
         for (const d of step.details) dim(`      ${d}`);
       }
+    }
+  } else if (shown.length > 0) {
+    out(chalk.bold(`Pending steps (${shown.length})`));
+    for (const step of shown) {
+      out(`  ${MARK[step.status]} ${step.id.padEnd(28)} ${chalk.gray(step.message)}`);
+      if (step.details) {
+        for (const d of step.details) dim(`      ${d}`);
+      }
+    }
+  }
+
+  // Follow-ups: checked after the steps, against what they left. A dry run names the ones an applied run would run.
+  if (mode === 'dry-run') {
+    const follow = r.steps.filter((s) => s.followUp && s.status === 'would-apply');
+    if (options.noSync) {
+      out('');
+      dim('  Follow-ups skipped (--no-sync): the instruction files and the reindex are not run, so the index may be stale after the steps.');
+    } else if (follow.length > 0 || shown.length > 0) {
+      out(chalk.bold('Follow-ups after the steps'));
+      for (const step of follow) out(`  ${MARK[step.status]} ${step.id.padEnd(28)} ${chalk.gray(step.message)}`);
+      dim('  Instruction files are checked again after the steps, from the tree as they leave it.');
     }
   }
 

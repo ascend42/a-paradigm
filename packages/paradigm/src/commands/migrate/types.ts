@@ -88,6 +88,12 @@ export interface MigrationContext {
   scope: MigrationScope;
   /** Steps already applied in this run (the reindex step runs when any did). */
   appliedThisRun: string[];
+  /**
+   * A dry run only: the steps that would apply in this run. A follow-up check
+   * (the reindex) reads them as applied, so a dry run lists the follow-ups an
+   * applied run would run. Never written.
+   */
+  wouldApply?: string[];
   /** The stored state before this run; null on a first run. */
   state: MigrationState | null;
   cliVersion: string;
@@ -202,6 +208,8 @@ export interface StepReport {
   introducedIn: string;
   category: MigrationCategory;
   auto: boolean;
+  /** A follow-up step (checked after the main steps, against what they left). */
+  followUp?: boolean;
   /** `would-apply` is a dry run; `manual` needs a person. */
   status: 'applied' | 'would-apply' | 'skipped' | 'error' | 'manual';
   message: string;

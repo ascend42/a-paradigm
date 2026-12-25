@@ -62,10 +62,12 @@ components:
     tests:
       - packages/paradigm/src/commands/compliance.test.ts
   reindex-command:
-    description: 'paradigm reindex [path] [--json] [-q] (reindex/index.ts): the CLI form of the MCP tool paradigm_reindex. Calls the same rebuildStaticFiles and prints the same compact summary (summarizeRebuild), both imported from packages/paradigm-mcp/src/tools/reindex.ts, so no rebuild logic lives in the CLI. Writes .paradigm/scan-index.json (the probe index), navigator.yaml, the flow index, the lore timeline and the other generated indexes. Refuses (exit 1, "paradigm shift") when there is no .paradigm/ directory, so it never scaffolds one. --json and --quiet skip the operation tracker so stdout is only the JSON (or nothing). Doctor names this command for a missing or stale scan-index.json (#doctor-fix-commands). Bare `paradigm scan` still only prints usage, and `paradigm reindex` (commands/probe/index.ts) still writes scan-index.json through the older probe-core path without navigator.yaml or the aspect graph.'
+    description: 'paradigm reindex [path] [--json] [-q] (reindex/index.ts): the CLI form of the MCP tool paradigm_reindex. Calls the same rebuildStaticFiles and prints the same compact summary (summarizeRebuild), both imported from packages/paradigm-mcp/src/tools/reindex.ts, so no rebuild logic lives in the CLI. Writes .paradigm/scan-index.json (the probe index), navigator.yaml, the flow index, the lore timeline and the other generated indexes. Refuses (exit 1, "paradigm shift") when there is no .paradigm/ directory, so it never scaffolds one. --json and --quiet skip the operation tracker so stdout is only the JSON (or nothing). After a successful rebuild it removes .paradigm/.migrate-status (clearMigrateStatusCache, same helper as the MCP tool), so the SessionStart hook measures the pending steps again at the next session start. Doctor names this command for a missing or stale scan-index.json (#doctor-fix-commands). Bare `paradigm scan` still only prints usage, and `paradigm reindex` (commands/probe/index.ts) still writes scan-index.json through the older probe-core path without navigator.yaml or the aspect graph.'
     type: command
     file: packages/paradigm/src/commands/reindex/index.ts
     tags: [index, cli, onboarding]
+    traps:
+      - 'The status cache is removed only after the rebuild succeeds, and only when it is a regular file: a symbolic link is left alone (nothing is removed or written through a link). A failed rebuild leaves the cache as it was.'
     tests:
       - packages/paradigm/src/commands/reindex/index.test.ts
   shift-first-prompt:
