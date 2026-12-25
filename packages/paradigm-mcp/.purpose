@@ -152,7 +152,7 @@ components:
     description: Reindex tool that rebuilds scan-index.json, navigator.yaml, flow-index.json, and aspect-graph.db from .purpose files. Runs 11 pipeline steps including integrity checks, component anchor validation, purpose health scoring, and cross-file validation. Clears ToolCache on success.
     type: tool
     anchors:
-      - src/tools/reindex.ts:1-920
+      - src/tools/reindex.ts:1-1003
     tags:
       - mcp
     signals:
@@ -400,7 +400,7 @@ components:
   AspectGraph:
     description: SQLite graph engine for the Aspect Graph system (v3.5). Provides materialization from SymbolEntry[], weighted BFS ripple traversal, heatmap tracking, and drift detection for code anchors. Database stored at .paradigm/aspect-graph.db.
     anchors:
-      - src/utils/aspect-graph.ts:1-1836
+      - src/utils/aspect-graph.ts:1-1853
     tags:
       - feature
       - aspect-graph
@@ -883,7 +883,7 @@ aspects:
       - aspect-graph
       - heuristics
     anchors:
-      - src/utils/aspect-graph.ts:1797-1808
+      - src/utils/aspect-graph.ts:1814-1825
     applies-to:
       - '#AspectGraph'
     enforcement: |
@@ -896,7 +896,7 @@ aspects:
       - aspect-graph
       - heuristics
     anchors:
-      - src/utils/aspect-graph.ts:1815-1824
+      - src/utils/aspect-graph.ts:1832-1841
     applies-to:
       - '#AspectGraph'
     enforcement: |
@@ -908,8 +908,8 @@ aspects:
       - aspect-graph
       - data-integrity
     anchors:
-      - src/utils/aspect-graph.ts:1053-1403
-      - src/utils/aspect-graph.ts:1456-1518
+      - src/utils/aspect-graph.ts:1058-1408
+      - src/utils/aspect-graph.ts:1461-1512
     applies-to:
       - '#AspectGraph'
     enforcement: |
@@ -925,13 +925,14 @@ aspects:
       - data-integrity
     anchors:
       - src/utils/aspect-graph.ts:952-965
-      - src/utils/aspect-graph.ts:984-1003
+      - src/utils/aspect-graph.ts:984-1008
     applies-to:
       - '#AspectGraph'
     traps:
       - A baseline is written by the first drift check (the MCP tool and paradigm drift check save the baselines they record) and by a reindex of the MCP tool or the CLI. That reindex keeps the baseline of an anchor whose aspect, path and lines (or heading/block key) did not change, records the current text of a new or moved one, and keeps the rows of an aspect whose .purpose file did not parse. The loop checker's reindex records no baseline (recordBaselines false), so drift straight after it is unverified and an edit nobody accepted never becomes the baseline.
       - Offline, the .purpose file an aspect is judged from is the one the project has now (DriftOptions.purposeFiles), never the folder the database was built in. A path the process may not read (EACCES, EPERM) is unreadable; only ENOENT and ENOTDIR mean missing.
       - Offline, git is never run and no fingerprint search runs. A changed anchor whose baseline text is elsewhere in the file is needs-git; text nowhere in the file is modified (exit 1). The offline path must not call contentSearch or git.
+      - A candidate path outside the project is never looked at (offlineAnchorFile). A file inside the project is the answer when one exists; outside-root is the answer only when no inside candidate exists. A sandbox refusal on an outside path cannot hide the file inside.
       - A range the file does not have (a whole-file or out-of-range anchor) is out-of-range, and a file that cannot be read is unreadable: both are unverified, never clean and never modified.
     enforcement: |
       checkDrift(db, rootDir, undefined, false, suggest, heal, { offline: true, aspectIds, purposeFiles }). Results with status unverified
@@ -954,12 +955,13 @@ aspects:
       - data-integrity
       - security
     anchors:
-      - src/utils/aspect-graph.ts:1520-1581
+      - src/utils/aspect-graph.ts:1525-1598
     applies-to:
       - '#AspectGraph'
     traps:
       - No loop builtin, MCP tool or other command accepts an edit. The accept action is the CLI command paradigm drift accept (commands/drift.ts) and nothing else.
       - Every anchor of the aspect is read and checked before anything is written; a refused aspect writes nothing, and the reason names the anchor that cannot be read.
+      - Each accept is recorded in .paradigm/events/drift-accepts.jsonl (drift-accepts.ts), and drift check shows the latest. The accept prints the old text from git and the new text, so a person can review the edit; where git has no old text it says only the hashes are known. The MCP advice asks the person to review the edit before the command is run.
     enforcement: |
       acceptAspectBaselines() takes the current exact and normalized hash of each anchor of one aspect as its baseline. A line anchor keeps its lines; a heading or block anchor takes the lines its key resolves to now.
   fts5-graceful-degradation:
@@ -1286,7 +1288,7 @@ aspects:
       - reindex
       - pipeline
     anchors:
-      - src/tools/reindex.ts:256-543
+      - src/tools/reindex.ts:258-545
     applies-to:
       - '#ReindexTools'
     enforcement: |
@@ -1304,7 +1306,7 @@ aspects:
       - reindex
       - resilience
     anchors:
-      - src/tools/reindex.ts:290-313
+      - src/tools/reindex.ts:292-315
     applies-to:
       - '#ReindexTools'
       - '#AspectGraph'

@@ -13,3 +13,8 @@ components:
     tests:
       - index.test.ts
       - builtin-checks.test.ts
+      - reindex-steps.test.ts
+    traps:
+      - 'The flow-health template drift node has no args: drift checks aspects, so a flow named in symbols never has a code anchor and always exits 2. Loops made from the old template keep symbols: [$flow]; they exit 2 with the drift message that says what to change, and are fixed by editing the drift node and trusting the new content hash.'
+      - 'A flow-check of one flow (flowId) is refused only by that flow''s own unjudged parts. A flows.yaml step whose type and symbol disagree is named (a gate needs ^, a ^ symbol needs type gate), and flows.yaml holding a non-mapping under flows: exits 2 naming the file.'
+      - 'The not-built and no-baseline reasons are wording a person acts on: run paradigm reindex in the project; a baseline is recorded by a reindex in a terminal, never by a loop''s own reindex.'
