@@ -400,7 +400,7 @@ components:
   AspectGraph:
     description: SQLite graph engine for the Aspect Graph system (v3.5). Provides materialization from SymbolEntry[], weighted BFS ripple traversal, heatmap tracking, and drift detection for code anchors. Database stored at .paradigm/aspect-graph.db.
     anchors:
-      - src/utils/aspect-graph.ts:1-1853
+      - src/utils/aspect-graph.ts:1-1860
     tags:
       - feature
       - aspect-graph
@@ -883,7 +883,7 @@ aspects:
       - aspect-graph
       - heuristics
     anchors:
-      - src/utils/aspect-graph.ts:1814-1825
+      - src/utils/aspect-graph.ts:1821-1832
     applies-to:
       - '#AspectGraph'
     enforcement: |
@@ -896,7 +896,7 @@ aspects:
       - aspect-graph
       - heuristics
     anchors:
-      - src/utils/aspect-graph.ts:1832-1841
+      - src/utils/aspect-graph.ts:1839-1848
     applies-to:
       - '#AspectGraph'
     enforcement: |
@@ -908,8 +908,8 @@ aspects:
       - aspect-graph
       - data-integrity
     anchors:
-      - src/utils/aspect-graph.ts:1058-1408
-      - src/utils/aspect-graph.ts:1461-1512
+      - src/utils/aspect-graph.ts:1059-1409
+      - src/utils/aspect-graph.ts:1462-1513
     applies-to:
       - '#AspectGraph'
     enforcement: |
@@ -925,7 +925,7 @@ aspects:
       - data-integrity
     anchors:
       - src/utils/aspect-graph.ts:952-965
-      - src/utils/aspect-graph.ts:984-1008
+      - src/utils/aspect-graph.ts:984-1009
     applies-to:
       - '#AspectGraph'
     traps:
@@ -955,7 +955,7 @@ aspects:
       - data-integrity
       - security
     anchors:
-      - src/utils/aspect-graph.ts:1525-1598
+      - src/utils/aspect-graph.ts:1515-1605
     applies-to:
       - '#AspectGraph'
     traps:

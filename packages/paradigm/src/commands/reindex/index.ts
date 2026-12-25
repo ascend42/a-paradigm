@@ -14,7 +14,7 @@
 import * as fs from 'fs';
 import * as path from 'path';
 import { log } from '../../utils/logger.js';
-import { out, success, warn, error, dim, kv, json as jsonOut } from '../../utils/cli-output.js';
+import { out, success, warn, error, dim, kv, kvSafe, warnSafe, termLine, json as jsonOut } from '../../utils/cli-output.js';
 import { clearMigrateStatusCache, rebuildStaticFiles, summarizeRebuild } from '../../../../paradigm-mcp/src/tools/reindex.js';
 import { unsafeReason } from '../../../../paradigm-mcp/src/utils/safe-write.js';
 
@@ -70,8 +70,8 @@ export async function reindexCommand(targetPath: string | undefined, options: Re
       }
       // the baselines this reindex recorded: the first baseline of an anchor is what drift judges it against (R4)
       const recorded = result.aspectGraphStats?.baselinesRecorded;
-      if (recorded && recorded.count > 0) kv('Baselines', baselinesLine(recorded));
-      for (const f of result.failedSteps ?? []) warn(`${f.step} did not finish: ${f.error}`);
+      if (recorded && recorded.count > 0) kvSafe('Baselines', baselinesLine(recorded));
+      for (const f of result.failedSteps ?? []) warnSafe(`${termLine(f.step)} did not finish: ${termLine(f.error)}`);
       const issues = typeof summary.issues === 'number' ? summary.issues : 0;
       const dangling = typeof summary.danglingCount === 'number' ? summary.danglingCount : 0;
       // A build that was refused wrote nothing and removed nothing: say why (the same words as the doctor row).
@@ -98,7 +98,7 @@ export async function reindexCommand(targetPath: string | undefined, options: Re
 
 /** The baselines a reindex recorded, for the plain output: the count and at most ten aspect ids, then "and N more" (R4). */
 function baselinesLine(b: { count: number; aspects: string[] }): string {
-  const shown = b.aspects.slice(0, 10).join(', ');
+  const shown = b.aspects.slice(0, 10).map((a) => termLine(a)).join(', ');
   const more = b.aspects.length > 10 ? ` and ${b.aspects.length - 10} more` : '';
   return `${b.count} baseline${b.count === 1 ? '' : 's'} recorded for ${shown}${more}`;
 }

@@ -987,14 +987,15 @@ function offlineAnchorFile(
   rootDir: string,
 ): { state: 'found'; file: string } | { state: 'missing' } | { state: 'unreadable' } | { state: 'outside-root' } {
   const candidates = path.isAbsolute(anchorPath) ? [anchorPath] : [path.join(rootDir, anchorPath), path.resolve(purposeDir, anchorPath)];
-  // A candidate outside the project is never looked at: a file inside it is the answer when there is one (N1).
-  let outside = false;
-  for (const file of candidates) {
+  const insideRoot = (file: string): boolean => {
     const rel = path.relative(rootDir, file);
-    if (rel === '..' || rel.startsWith(`..${path.sep}`) || path.isAbsolute(rel)) {
-      outside = true;
-      continue;
-    }
+    return !(rel === '..' || rel.startsWith(`..${path.sep}`) || path.isAbsolute(rel));
+  };
+  // outside-root only when every candidate is outside; a candidate outside the project is never looked at (N1). An inside
+  // candidate that does not exist is missing, not outside (S4).
+  if (!candidates.some(insideRoot)) return { state: 'outside-root' };
+  for (const file of candidates) {
+    if (!insideRoot(file)) continue;
     try {
       fs.statSync(file);
     } catch (err) {
@@ -1004,7 +1005,7 @@ function offlineAnchorFile(
     }
     return { state: 'found', file };
   }
-  return outside ? { state: 'outside-root' } : { state: 'missing' };
+  return { state: 'missing' };
 }
 
 /**
@@ -1524,6 +1525,10 @@ export interface AcceptedAnchor {
   newText: string[];
   /** The commit the baseline was taken at (null when it was taken without git). */
   commit: string | null;
+  /** The file the anchor was read from, relative to the project root (for `git show <rev>:./<file>`). */
+  file: string;
+  /** The number of lines the old baseline had (its row's length, also for a heading or block anchor). */
+  oldLength: number;
 }
 
 /**
@@ -1544,7 +1549,7 @@ export function acceptAspectBaselines(
   if (definedIn === undefined) return { ok: false, reason: `${aspectId} is defined in no .purpose file of this project` };
   const purposeDir = path.dirname(definedIn);
 
-  const planned: Array<{ row: AnchorRowWithKind; startLine: number; endLine: number; exact: string; normalized: string; content: string; sliceContent: string }> = [];
+  const planned: Array<{ row: AnchorRowWithKind; file: string; startLine: number; endLine: number; exact: string; normalized: string; content: string; sliceContent: string }> = [];
   for (const row of rows) {
     const where = `${row.file_path}:${row.start_line}-${row.end_line}`;
     const found = offlineAnchorFile(row.file_path, purposeDir, rootDir);
@@ -1563,7 +1568,7 @@ export function acceptAspectBaselines(
         : null;
       if (!range) return { ok: false, reason: `${where}: the ${row.anchor_kind} is not in the file, so ${aspectId} was not accepted` };
       const h = hashSlice(content.split('\n'), range.startLine, range.endLine);
-      planned.push({ row, startLine: range.startLine, endLine: range.endLine, exact: h.exact, normalized: h.normalized, content: h.normalizedContent, sliceContent: h.sliceContent });
+      planned.push({ row, file: found.file, startLine: range.startLine, endLine: range.endLine, exact: h.exact, normalized: h.normalized, content: h.normalizedContent, sliceContent: h.sliceContent });
       continue;
     }
     const lines = content.split('\n');
@@ -1571,7 +1576,7 @@ export function acceptAspectBaselines(
       return { ok: false, reason: `${where} is not a line range the file has, so ${aspectId} was not accepted` };
     }
     const h = hashSlice(lines, row.start_line, row.end_line);
-    planned.push({ row, startLine: row.start_line, endLine: row.end_line, exact: h.exact, normalized: h.normalized, content: '', sliceContent: h.sliceContent });
+    planned.push({ row, file: found.file, startLine: row.start_line, endLine: row.end_line, exact: h.exact, normalized: h.normalized, content: '', sliceContent: h.sliceContent });
   }
 
   const anchors: AcceptedAnchor[] = [];
@@ -1592,6 +1597,8 @@ export function acceptAspectBaselines(
       newHash: p.exact,
       newText: p.sliceContent.split('\n'),
       commit: p.row.materialized_at_commit ?? null,
+      file: path.relative(rootDir, p.file),
+      oldLength: p.row.end_line - p.row.start_line + 1,
     });
   }
   return { ok: true, anchors };

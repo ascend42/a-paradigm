@@ -16,7 +16,7 @@ import { gitDiffSinceCommit } from '../../../paradigm-mcp/src/utils/safe-git.js'
 import { resolveInsideRoot } from '../utils/path-containment.js';
 import chalk from 'chalk';
 import { writeStateFile } from '../../../paradigm-mcp/src/utils/safe-write.js';
-import { errorSafe, kvSafe, outSafe, successSafe } from '../utils/cli-output.js';
+import { errorSafe, kvSafe, outSafe, successSafe, termLine } from '../utils/cli-output.js';
 import { DRIFT_ACCEPTS_FILE, latestDriftAccepts, oldTextFromGit, recordDriftAccepts, type DriftAcceptRecord } from '../../../paradigm-mcp/src/utils/drift-accepts.js';
 
 interface AnchorRow {
@@ -366,7 +366,7 @@ export async function driftCheckCommand(options: {
       if (recentAccepts.length > 0) {
         console.log(chalk.blue(`  Recent accepts (latest ${recentAccepts.length}, from ${DRIFT_ACCEPTS_FILE}):`));
         for (const a of recentAccepts) {
-          console.log(chalk.gray(`    ${a.at} ${a.aspect} ${a.path}:${a.startLine}-${a.endLine}`));
+          console.log(chalk.gray(`    ${termLine(a.at)} ${termLine(a.aspect)} ${termLine(a.path)}:${Number(a.startLine)}-${Number(a.endLine)}`));
         }
         console.log('');
       }
@@ -411,20 +411,27 @@ export async function driftAcceptCommand(aspectArg: string, options: { root?: st
     process.exitCode = 1;
     return;
   }
-  closeAspectGraph(db, rootDir);
-  // the record is written before anything is printed: a person reads it in .paradigm/events/drift-accepts.jsonl (accept visibility)
+  // the record is appended first, then the database is saved: if the record cannot be written nothing is accepted (S2)
   const at = new Date().toISOString();
-  recordDriftAccepts(rootDir, result.anchors.map((a) => ({ at, aspect: aspectId, path: a.path, startLine: a.startLine, endLine: a.endLine, oldHash: a.oldHash, newHash: a.newHash })));
+  try {
+    recordDriftAccepts(rootDir, result.anchors.map((a) => ({ at, aspect: aspectId, path: a.path, startLine: a.startLine, endLine: a.endLine, oldHash: a.oldHash, newHash: a.newHash })));
+  } catch (err) {
+    closeAspectGraph(db);
+    errorSafe(`the accept record ${DRIFT_ACCEPTS_FILE} could not be written (${termLine((err as Error).message, 200)}). Nothing was accepted.`);
+    process.exitCode = 1;
+    return;
+  }
+  closeAspectGraph(db, rootDir);
   successSafe(`${aspectId}: ${result.anchors.length} anchor(s) accepted; their current text is the baseline drift checks against`);
   for (const a of result.anchors) {
     outSafe(`  ${a.path}:${a.startLine}-${a.endLine}`);
     kvSafe('    old hash', a.oldHash ?? 'none');
     kvSafe('    new hash', a.newHash);
-    const old = oldTextFromGit(rootDir, { path: a.path, startLine: a.startLine, endLine: a.endLine, oldHash: a.oldHash }, a.commit);
+    const old = oldTextFromGit(rootDir, { file: a.file, length: a.oldLength, oldHash: a.oldHash }, a.commit);
     if (old) {
       printBounded('    old text (from git)', old, '-');
     } else {
-      outSafe('    only the hashes are known: the old text is not in git here');
+      outSafe('    the old text was not found in git, so only the hashes are known');
     }
     printBounded('    new text', a.newText, '+');
   }

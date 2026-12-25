@@ -473,6 +473,25 @@ describe('paradigm.drift judges the project it runs in, not the place its data w
     for (const c of copies.splice(0)) fs.rmSync(c, { recursive: true, force: true });
   });
 
+  it('an anchor whose inside file is gone is missing (exit 1), not outside the project (S4)', async () => {
+    const outer = fs.mkdtempSync(path.join(os.tmpdir(), 'builtin-outer-'));
+    const first = root;
+    root = path.join(outer, 'proj');
+    try {
+      fs.mkdirSync(root);
+      write('sub/.purpose', 'name: s\ndescription: s\naspects:\n  ~gamma:\n    description: g\n    anchors:\n      - ../y/a.ts:1-2\n');
+      write('y/a.ts', ALPHA);
+      await reindex();
+      await recordBaseline();
+      fs.rmSync(path.join(root, 'y', 'a.ts'));
+      const r = await runLoopBuiltin('paradigm.drift', root);
+      expect(r).toMatchObject({ ok: false, failed: 1 });
+    } finally {
+      fs.rmSync(outer, { recursive: true, force: true });
+      root = first;
+    }
+  });
+
   it('an anchor whose first candidate lies outside the project is skipped for the file inside it (N1)', async () => {
     // the anchor ../y/a.ts in sub/.purpose names <outer>/y/a.ts (outside the project) first and proj/y/a.ts second
     const outer = fs.mkdtempSync(path.join(os.tmpdir(), 'builtin-outer-'));
@@ -621,6 +640,15 @@ describe('a flow check names every flow it did not judge, and every name it was 
     const r = await runLoopBuiltin('paradigm.flow-check', root);
     expect(r.ok).toBe(false);
     expect(r.error).toContain('$checkout');
+  });
+
+  it('a flows: with nothing under it holds no flows, so the flows that are there are judged (S5)', async () => {
+    write('.purpose', FLOW_A);
+    write('portal.yaml', PORTAL);
+    write('.paradigm/flows.yaml', 'flows:\n');
+    const r = await runLoopBuiltin('paradigm.flow-check', root);
+    expect(r.error).toBeUndefined();
+    expect(r).toMatchObject({ ok: true, passed: 1, failed: 0 });
   });
 
   it('a flowId that only the prototype has (constructor) is not a flow, never a pass (N4)', async () => {

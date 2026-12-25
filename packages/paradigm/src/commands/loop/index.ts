@@ -321,7 +321,9 @@ function flowsYamlShapeProblem(root: string): string | null {
     const data = yaml.load(fs.readFileSync(file, 'utf8')) as { flows?: unknown } | null;
     if (!data || typeof data !== 'object' || !('flows' in data)) return null;
     const flows = data.flows;
-    if (flows !== null && typeof flows === 'object' && !Array.isArray(flows)) return null;
+    // nothing under flows: holds no flows, as {} does (S5)
+    if (flows === null || flows === undefined) return null;
+    if (typeof flows === 'object' && !Array.isArray(flows)) return null;
     return '.paradigm/flows.yaml does not hold a mapping of flows under flows:, so its flows cannot be checked';
   } catch {
     return null;

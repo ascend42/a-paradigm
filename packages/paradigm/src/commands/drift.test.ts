@@ -149,7 +149,7 @@ describe('a drift accept is recorded where a person sees it, and shows the chang
     await rebuildStaticFiles(root, undefined, { machineHome: false });
     write('src/a.ts', EDITED);
     await driftAcceptCommand('alpha', { root });
-    expect(captured).toContain('only the hashes are known');
+    expect(captured).toContain('the old text was not found in git, so only the hashes are known');
   });
 
   it('drift check shows the latest accepts, briefly', async () => {
@@ -163,6 +163,50 @@ describe('a drift accept is recorded where a person sees it, and shows the chang
     await driftCheckCommand({ json: false, autoHeal: false });
     expect(captured).toContain('Recent accepts');
     expect(captured).toContain('~alpha src/a.ts:1-2');
+  });
+});
+
+describe('the accept record cannot hide drift, and a refused record refuses the accept (review S1-S3)', () => {
+  const LOG = '.paradigm/events/drift-accepts.jsonl';
+
+  it('a record path that cannot be read does not hide drift: drift check --json still reports the edited anchor (S1)', async () => {
+    write('.purpose', ALPHA_PURPOSE);
+    write('src/a.ts', ALPHA);
+    await rebuildStaticFiles(root, undefined, { machineHome: false });
+    write('src/a.ts', EDITED);
+    fs.mkdirSync(path.join(root, LOG), { recursive: true });
+    vi.spyOn(process, 'cwd').mockReturnValue(root);
+    await driftCheckCommand({ json: true, autoHeal: false });
+    const parsed = JSON.parse(captured.slice(captured.indexOf('{')));
+    expect(parsed).toMatchObject({ driftedCount: 1 });
+    expect(parsed.error).toBeUndefined();
+  });
+
+  it('a record that cannot be written refuses the accept: nothing is saved and the stored hash is unchanged (S2)', async () => {
+    write('.purpose', ALPHA_PURPOSE);
+    write('src/a.ts', ALPHA);
+    await rebuildStaticFiles(root, undefined, { machineHome: false });
+    write('src/a.ts', EDITED);
+    const before = await stored('~alpha');
+    fs.mkdirSync(path.join(root, LOG), { recursive: true });
+    await driftAcceptCommand('alpha', { root });
+    expect(process.exitCode).toBe(1);
+    expect(captured).toContain('Nothing was accepted');
+    expect(await stored('~alpha')).toEqual(before);
+  });
+
+  it('control characters in a record are not printed by drift check (S3)', async () => {
+    write('.purpose', ALPHA_PURPOSE);
+    write('src/a.ts', ALPHA);
+    await rebuildStaticFiles(root, undefined, { machineHome: false });
+    const bad = { at: '2026-12-25T00:00:00Z\u001b]0;x\u0007', aspect: '~al\u001b[31mpha\u0007', path: 'src/a.ts\n\u001b[2J', startLine: 1, endLine: 2, oldHash: null, newHash: 'h' };
+    write(LOG, `${JSON.stringify(bad)}\n`);
+    vi.spyOn(process, 'cwd').mockReturnValue(root);
+    await driftCheckCommand({ json: false, autoHeal: false });
+    expect(captured).toContain('pha');
+    expect(captured).not.toContain('\u001b[31m');
+    expect(captured).not.toContain('\u001b[2J');
+    expect(captured).not.toContain('\u0007');
   });
 });
 
