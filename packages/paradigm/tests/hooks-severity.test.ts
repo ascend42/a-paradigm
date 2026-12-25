@@ -882,7 +882,8 @@ exit 0
       write(off, 'src/b.ts');
       silent(after(off, so, { bin: cli.bin, env }));
     }
-    expect(fs.existsSync(marker(off, 'off.bash-baseline'))).toBe(false);
+    // 9.0.2: the baseline is saved whatever the push says (the claims check needs it); the push itself makes no CLI call
+    expect(fs.existsSync(marker(off, 'off.bash-baseline'))).toBe(true);
     expect(cli.calls()).toHaveLength(0);
 
     // the CLI fails: the reminder alone, as PostToolUse, and the row says so

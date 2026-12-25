@@ -27,6 +27,7 @@ import {
   CLAUDE_CODE_SKILL_USED_HOOK,
   CLAUDE_CODE_DELEGATION_HOOK,
   CLAUDE_CODE_SUBAGENT_STOP_HOOK,
+  CLAUDE_CODE_TASKSTOP_HOOK,
   CLAUDE_CODE_SESSION_START_HOOK,
   CURSOR_SESSION_START_HOOK,
   CURSOR_STOP_HOOK,
@@ -37,20 +38,18 @@ import {
 } from './generated-hooks.js';
 import { error as printError, dim } from '../../utils/cli-output.js';
 import { atomicWriteAt, relUnder, removeStateFile, safeMkdirAt, safeRemoveDir, safeRename, unsafeReason } from '../../../../paradigm-mcp/src/utils/safe-write.js';
+import { pluginProvidesHooks } from '../doctor/hook-health.js';
 import { GIT_HOOK_VERSION, HISTORY_FREE_POST_COMMIT_VERSION, foreignManagedBlocks, gitHookBackupDir, gitHookState, gitHookVersion, gitHooksDir, gitHooksDirOutside, hooksDirInWorkTree, type GitHookName } from './git-hook-state.js';
 
 /**
- * Detect whether the Paradigm plugin is active in Claude Code.
- * Checks ~/.claude/settings.json for enabledPlugins and verifies the cache exists.
+ * Detect whether the Paradigm plugin is active for the project at `rootDir` in Claude Code.
+ * The shared rule (pluginProvidesHooks, doctor/hook-health.ts): the install record, and the plugin
+ * enabled for this project (its local, shared or user settings, the first that sets it). Then the
+ * cache must exist with hooks.json.
  */
-function isParadigmPluginActive(): { active: boolean; cacheVersion?: string } {
+function isParadigmPluginActive(rootDir: string): { active: boolean; cacheVersion?: string } {
   try {
-    const globalSettingsPath = path.join(os.homedir(), '.claude', 'settings.json');
-    if (!fs.existsSync(globalSettingsPath)) return { active: false };
-
-    const settings = JSON.parse(fs.readFileSync(globalSettingsPath, 'utf8'));
-    const enabled = settings.enabledPlugins?.['paradigm@a-paradigm'];
-    if (!enabled) return { active: false };
+    if (!pluginProvidesHooks(rootDir, os.homedir())) return { active: false };
 
     // Verify the cache actually exists with hooks
     const cacheBase = path.join(os.homedir(), '.claude', 'plugins', 'cache', 'a-paradigm', 'paradigm');
@@ -77,9 +76,9 @@ function isParadigmPluginActive(): { active: boolean; cacheVersion?: string } {
  * Check if the cached plugin version is compatible with the current paradigm version.
  * Reads compatibleVersions from the plugin's hooks.json if available.
  */
-function checkPluginVersionCompatibility(): { compatible: boolean; message?: string } {
+function checkPluginVersionCompatibility(rootDir: string): { compatible: boolean; message?: string } {
   try {
-    const pluginInfo = isParadigmPluginActive();
+    const pluginInfo = isParadigmPluginActive(rootDir);
     if (!pluginInfo.active || !pluginInfo.cacheVersion) {
       return { compatible: true }; // No plugin, no check needed
     }
@@ -386,7 +385,7 @@ export const RECEIPT_HANDBACK_MATCHER = 'SubagentHandback';
 export const RETIRED_CLAUDE_HOOK_SCRIPT_NAMES = ['paradigm-navigate-remind.sh', 'paradigm-prompt-gate.sh'] as const;
 
 /** Every file `paradigm hooks install` writes into `.claude/hooks/`: the three sourced libraries, then the hook scripts. */
-export const CLAUDE_HOOK_SCRIPT_NAMES = ['paradigm-common.sh', 'paradigm-resolve.sh', 'paradigm-hook-monitor.sh', 'paradigm-stop.sh', 'paradigm-precommit.sh', 'paradigm-postwrite.sh', 'paradigm-team-gate.sh', 'paradigm-skill-used.sh', 'paradigm-delegation.sh', 'paradigm-subagent-stop.sh', 'paradigm-session-start.sh'] as const;
+export const CLAUDE_HOOK_SCRIPT_NAMES = ['paradigm-common.sh', 'paradigm-resolve.sh', 'paradigm-hook-monitor.sh', 'paradigm-stop.sh', 'paradigm-precommit.sh', 'paradigm-postwrite.sh', 'paradigm-team-gate.sh', 'paradigm-skill-used.sh', 'paradigm-delegation.sh', 'paradigm-subagent-stop.sh', 'paradigm-session-start.sh', 'paradigm-taskstop.sh'] as const;
 
 /** A hook script or one of the sourced libraries (paradigm-common.sh, paradigm-resolve.sh, the hook monitor), by its header. */
 function isParadigmHookFile(content: string): boolean {
@@ -727,6 +726,7 @@ export async function hooksInstallCommand(options: {
       { name: 'claude-code-skill-used', content: CLAUDE_CODE_SKILL_USED_HOOK },
       { name: 'claude-code-delegation', content: CLAUDE_CODE_DELEGATION_HOOK },
       { name: 'claude-code-subagent-stop', content: CLAUDE_CODE_SUBAGENT_STOP_HOOK },
+      { name: 'claude-code-taskstop', content: CLAUDE_CODE_TASKSTOP_HOOK },
       { name: 'claude-code-session-start', content: CLAUDE_CODE_SESSION_START_HOOK },
       { name: 'cursor-session-start', content: CURSOR_SESSION_START_HOOK },
       { name: 'cursor-stop', content: CURSOR_STOP_HOOK },
@@ -747,7 +747,7 @@ export async function hooksInstallCommand(options: {
   }
 
   // Check plugin version compatibility
-  const compat = checkPluginVersionCompatibility();
+  const compat = checkPluginVersionCompatibility(rootDir);
   if (!compat.compatible) {
     console.log(chalk.yellow(`\n⚠  ${compat.message}`));
     console.log(chalk.gray('  Hook installation will continue, but behavior may differ from plugin expectations.\n'));
@@ -897,7 +897,7 @@ async function installClaudeCodeHooks(rootDir: string, force?: boolean, run: Edi
   const dry = run.dryRun === true;
   const changed = (rel: string): void => { if (run.plan && !run.plan.changed.includes(rel)) run.plan.changed.push(rel); };
   // Check if the plugin is handling hooks
-  const plugin = isParadigmPluginActive();
+  const plugin = isParadigmPluginActive(rootDir);
 
   if (plugin.active) {
     console.log(chalk.cyan(`  Paradigm plugin v${plugin.cacheVersion} is active — hooks are managed by the plugin.`));
@@ -998,6 +998,8 @@ async function installClaudeCodeHooks(rootDir: string, force?: boolean, run: Edi
     // 9.0: the delegation hook credits on a parsed receipt, and this script is what ingests it
     { name: 'paradigm-subagent-stop.sh', content: CLAUDE_CODE_SUBAGENT_STOP_HOOK, upgrade: true },
     { name: 'paradigm-session-start.sh', content: CLAUDE_CODE_SESSION_START_HOOK, upgrade: true },
+    // 9.0.2: a stopped background agent's .async mark is removed here (TaskStop)
+    { name: 'paradigm-taskstop.sh', content: CLAUDE_CODE_TASKSTOP_HOOK, upgrade: true },
   ];
 
   // Scripts 9.0 removed: a copy Paradigm wrote is deleted; a file someone else
@@ -1197,6 +1199,18 @@ async function installClaudeCodeHooks(rootDir: string, force?: boolean, run: Edi
   } else if (paradigmBashChannel.matcher !== TEAM_GATE_BASH_MATCHER) {
     paradigmBashChannel.matcher = TEAM_GATE_BASH_MATCHER;
   }
+  // PostToolUse `TaskStop` — removes a stopped background agent's <agent>.async
+  // mark (9.0.2): SubagentStop never fires for a stopped agent. Silent, never blocks.
+  if (!postToolUseHooks.some((h) => JSON.stringify(h).includes('paradigm-taskstop.sh'))) {
+    postToolUseHooks.push({
+      matcher: 'TaskStop',
+      hooks: [{
+        type: 'command',
+        command: `bash "$CLAUDE_PROJECT_DIR/.claude/hooks/paradigm-taskstop.sh"`,
+        timeout: 5,
+      }],
+    });
+  }
   // PostToolUse `Skill` — !skill-used ledger for Paradigm projections (silent, never blocks)
   if (!postToolUseHooks.some((h) => JSON.stringify(h).includes('paradigm-skill-used.sh'))) {
     postToolUseHooks.push({
@@ -1221,6 +1235,21 @@ async function installClaudeCodeHooks(rootDir: string, force?: boolean, run: Edi
     });
   }
   hooks.PostToolUse = postToolUseHooks;
+  // PostToolUseFailure `Bash` — a command that exits non-zero fires this event, not PostToolUse (verified live on
+  // Claude Code 2.1.358). The same team gate does its state work for it and prints nothing (9.0.2, D1b). A host
+  // that does not know the event never fires it.
+  const failureHooks = (hooks.PostToolUseFailure || []) as Array<Record<string, unknown>>;
+  if (!failureHooks.some((h) => JSON.stringify(h).includes('paradigm-team-gate.sh'))) {
+    failureHooks.push({
+      matcher: TEAM_GATE_BASH_MATCHER,
+      hooks: [{
+        type: 'command',
+        command: `bash "$CLAUDE_PROJECT_DIR/.claude/hooks/paradigm-team-gate.sh"`,
+        timeout: 5,
+      }],
+    });
+  }
+  hooks.PostToolUseFailure = failureHooks;
 
   // SubagentStop — the receipt at the end of an agent's reply (#receipt-ingest).
   // The delegation hook above credits only on a parsed receipt, so the two are
@@ -1628,7 +1657,7 @@ export async function hooksStatusCommand(): Promise<void> {
   // Claude Code hooks status
   console.log(chalk.magenta('  Claude Code Hooks Status\n'));
 
-  const plugin = isParadigmPluginActive();
+  const plugin = isParadigmPluginActive(rootDir);
   if (plugin.active) {
     console.log(chalk.cyan(`  Plugin: paradigm v${plugin.cacheVersion} (active)`));
     console.log(chalk.green('  Hooks are managed by the plugin — auto-updates with each session.'));

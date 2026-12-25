@@ -105,6 +105,7 @@ export const SHIPPED_HOOKS: readonly string[] = Object.freeze([
   'paradigm-skill-used.sh',
   'paradigm-stop.sh',
   'paradigm-subagent-stop.sh',
+  'paradigm-taskstop.sh',
   'paradigm-team-gate.sh',
 ]);
 

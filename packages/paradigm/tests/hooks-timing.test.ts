@@ -219,7 +219,11 @@ describe('plugin hooks close their pipes within budget', () => {
         const code = line.replace(/^\s*#.*$/, '');
         if (/[^&]&\s*$/.test(code)) {
           // stdin from /dev/null, and stdout to /dev/null or to a file the hook reads back (never the hook's own pipe)
-          expect(code, `${f}: ${line.trim()}`).toMatch(/<\s*\/dev\/null\s*>\s*(\/dev\/null\s+2>&1|"\$[A-Z_]+"\s+2>\s*\/dev\/null)\s*&\s*$/);
+          // Either order of the two redirections detaches stderr: `2>/dev/null` after the file (the old form) or
+          // before it (9.0.2, D7: a failed open of the file is then silent too).
+          const detached = /<\s*\/dev\/null\s*>\s*(\/dev\/null\s+2>&1|"\$[A-Z_]+"\s+2>\s*\/dev\/null)\s*&\s*$/.test(code)
+            || /<\s*\/dev\/null\s+2>\s*\/dev\/null\s*>\s*"\$[A-Z_]+"\s*&\s*$/.test(code);
+          expect(detached, `${f}: ${line.trim()}`).toBe(true);
         }
       }
     }

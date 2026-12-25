@@ -512,7 +512,7 @@ _pm_state_read() {
   [ -f "$PM_SK" ] || return 1
   [ -L "$PM_SK" ] && return 1
   _pm_k1=""; _pm_k2=""; _pm_k3=""; _pm_k4=""
-  { IFS= read -r _pm_k1; IFS= read -r _pm_k2; IFS= read -r _pm_k3; IFS= read -r _pm_k4; } < "$PM_SK" 2>/dev/null
+  { IFS= read -r _pm_k1; IFS= read -r _pm_k2; IFS= read -r _pm_k3; IFS= read -r _pm_k4; } 2>/dev/null < "$PM_SK"
   # line 2 is the root in its canonical form, whichever form this hook was given
   [ "$_pm_k1" = "paradigm-state 2" ] && [ "$_pm_k2" = "root $PM_SKR" ] || return 1
   case "$_pm_k3" in /?*/sessions|[A-Za-z]:/?*/sessions) ;; *) return 1 ;; esac
@@ -579,6 +579,7 @@ _pm_state_quick() {
   fi
   _pm_state_read "$_pm_qd" || return 1
   PM_SS="$PM_ST/$PM_QSID"
+  PM_SQR=$_pm_qd
   return 0
 }
 
@@ -670,6 +671,31 @@ _pm_gate_resolved() {
   return 1
 }
 
+# _pm_async_running — status 0 when a background agent of this session has a
+# fresh <agent>.async mark (younger than 30 minutes, the expiry _pm_async_fresh
+# applies in paradigm-common.sh). Read by the team reminder only: a mark is
+# never credit. Needs PM_ST and PM_SID; no process unless a mark exists.
+_pm_async_running() {
+  [ -n "${PM_ST:-}" ] && [ -n "$PM_SID" ] || return 1
+  for _pm_af in "$PM_ST/$PM_SID"/*.async; do
+    [ -f "$_pm_af" ] && [ ! -L "$_pm_af" ] || continue
+    [ -n "$(find "$_pm_af" -prune -mmin -30 2>/dev/null)" ] && return 0
+  done
+  return 1
+}
+
+# _pm_async_touch <agent id> <session folder> — refreshes the mtime of a
+# background agent's own <agent>.async mark when the agent makes a tool call,
+# so a live agent past 30 minutes keeps its mark. Only an existing mark is
+# touched (never created here, a symbolic link is refused), and `: >` rewrites
+# the empty mark, so it is builtins only.
+_pm_async_touch() {
+  case "$1" in ''|*[!A-Za-z0-9_-]*) return 0 ;; esac
+  [ -n "$2" ] || return 0
+  [ -f "$2/$1.async" ] && [ ! -L "$2/$1.async" ] && ( : > "$2/$1.async" ) 2>/dev/null
+  return 0
+}
+
 # _pm_once <kind> — status 0 the first time per session (per TTL window when
 # the input has no session id) and records it; 1 afterwards. The marker is in
 # the machine home (the session's folder, else hooks/<kind>). The claim is
@@ -709,7 +735,7 @@ _pm_is_test_path() {
 _pm_push_spent() {
   [ -f "$1" ] || return 1
   _pm_n=0
-  while IFS= read -r _pm_l || [ -n "$_pm_l" ]; do _pm_n=$(( _pm_n + 1 )); done < "$1" 2>/dev/null
+  while IFS= read -r _pm_l || [ -n "$_pm_l" ]; do _pm_n=$(( _pm_n + 1 )); done 2>/dev/null < "$1"
   [ "$_pm_n" -ge "${2:-1}" ]
 }
 
@@ -865,7 +891,7 @@ _pm_brief_at() {
   [ -L "$_pm_bx/index" ] && return 1
   _pm_b1=""
   _pm_b2=""
-  { IFS= read -r _pm_b1; IFS= read -r _pm_b2; } < "$_pm_bx/index" 2>/dev/null
+  { IFS= read -r _pm_b1; IFS= read -r _pm_b2; } 2>/dev/null < "$_pm_bx/index"
   [ "$_pm_b1" = "paradigm-brief-index 1" ] || return 1
   [ "$_pm_b2" = "root $PM_RP" ] || return 1
   PM_BX=$_pm_bx
@@ -991,7 +1017,7 @@ _pm_brief_delivered() {
       write) PM_BW=1 ;;
       read|none|edit|bash|start) [ -n "$PM_BD" ] || { PM_BD=$_pm_d1; PM_BDC=$_pm_d2; } ;;
     esac
-  done < "$1" 2>/dev/null
+  done 2>/dev/null < "$1"
   [ -n "$PM_BD" ]
 }
 
@@ -1009,11 +1035,11 @@ _pm_brief_started() {
       [ "$_pm_s4" = "d" ] && _pm_sr=$_pm_s1
       break
     fi
-  done < "$1/start-bound" 2>/dev/null
+  done 2>/dev/null < "$1/start-bound"
   [ -n "$_pm_sr" ] || return 1
   while read -r _pm_s1 _pm_s2 _pm_s3 _pm_s4 _pm_s5 || [ -n "$_pm_s1" ]; do
     if [ "$_pm_s1" = "$_pm_sr" ] && [ "$_pm_s4" = "$3" ]; then PM_BDC=$_pm_s3; return 0; fi
-  done < "$1/start-briefed" 2>/dev/null
+  done 2>/dev/null < "$1/start-briefed"
   return 1
 }
 
@@ -1047,7 +1073,7 @@ _pm_learn_quick() {
         # Believed only when it is a file the CLI's resolver produces for this artifact (_pm_learn_ok).
         _pm_learn_ok "$_pm_lqf" "$3" "$1" || return 1
         [ -d "${_pm_lqf%/*}" ] || mkdir -p "${_pm_lqf%/*}" 2>/dev/null
-        printf '%s\n' "$2" >> "$_pm_lqf" 2>/dev/null
+        printf '%s\n' "$2" 2>/dev/null >> "$_pm_lqf"
         return 0
         ;;
     esac
@@ -1070,8 +1096,10 @@ _pm_learn_quick() {
 #                           worktree sits below the root (prepend), S = the
 #                           root sits below the repository top (strip)
 #       #head <commit>      (the last line of this kind counts)
-#       then every source file already modified or untracked at capture
-#       (root-relative). `#nogit` alone: not a git repository.
+#       then every source file already modified or untracked at capture, and
+#       every .purpose file already modified or untracked (root-relative, as
+#       plain lines: the claims check reads them as "dirty before the run").
+#       `#nogit` alone: not a git repository.
 #   bash-seen               files the shell channel already reported, for the
 #                           whole session (a parent does not re-report what
 #                           its subagent's hook saw)
@@ -1127,10 +1155,12 @@ _pm_bash_map() {
 #   N <path>     each source file (root-relative) that is modified or
 #                untracked, exists in the listing as not deleted, and is in
 #                none of $PM_BASE, $PM_SEEN, $PM_TOUCHED, $PM_MARK
+#   P <path>     with $PM_PURP=1 only: each .purpose file modified or untracked
+#                (the baseline's list; never a source file, so never N)
 # Without $PM_BASE the map comes from $PM_MAPK / $PM_MAPV (capture). One awk.
 _pm_bash_scan() {
   PM_PLAIN="${1:-}" PM_BASE="${PM_BASE:-}" PM_SEEN="${PM_SEEN:-}" PM_TOUCHED="${PM_TOUCHED:-}" PM_MARK="${PM_MARK:-}" \
-  PM_GDIR="${PM_GDIR:-}" PM_MAPK="${PM_MAPK:-A}" PM_MAPV="${PM_MAPV:-}" awk '
+  PM_GDIR="${PM_GDIR:-}" PM_MAPK="${PM_MAPK:-A}" PM_MAPV="${PM_MAPV:-}" PM_PURP="${PM_PURP:-}" awk '
 function load(f,   l) {
   if (f == "") return
   while ((getline l < f) > 0) if (l != "" && substr(l, 1, 1) != "#") known[l] = 1
@@ -1151,7 +1181,7 @@ function src(p,   n, i, b, e, parts) {
 }
 function strip(s, n,   i) { for (i = 0; i < n; i++) sub(/^[^ ]* /, "", s); return s }
 BEGIN {
-  plain = ENVIRON["PM_PLAIN"]; base = ENVIRON["PM_BASE"]; gdir = ENVIRON["PM_GDIR"]
+  plain = ENVIRON["PM_PLAIN"]; base = ENVIRON["PM_BASE"]; gdir = ENVIRON["PM_GDIR"]; purp = ENVIRON["PM_PURP"]
   mapk = ENVIRON["PM_MAPK"]; mapv = ENVIRON["PM_MAPV"]
   if (base != "") {
     while ((getline l < base) > 0) {
@@ -1179,6 +1209,11 @@ p == "" || substr(p, 1, 1) == "\"" { next }
 {
   if (mapk == "A") p = mapv p
   else if (mapv != "") { if (index(p, mapv) != 1) next; p = substr(p, length(mapv) + 1) }
+  if (purp == "1" && p ~ /\.purpose$/) {
+    # .purpose is not source for the shell channel: the baseline lists it on its own (P)
+    if (!(p in pseen)) { pseen[p] = 1; print "P " p }
+    next
+  }
   if ((p in known) || !src(p)) next
   known[p] = 1
   print "N " p
@@ -1190,7 +1225,8 @@ p == "" || substr(p, 1, 1) == "\"" { next }
 # lists every untracked file, not just its folder, and prints paths from the
 # top of the checkout (porcelain v2 follows status.relativePaths otherwise).
 _pm_bash_status() {
-  git --no-optional-locks -c status.relativePaths=false -C "$PM_GDIR" status --porcelain=v2 --branch --untracked-files=all 2>/dev/null
+  # core.quotePath=false: a non-ASCII name comes out as itself, not quoted (9.0.2, D6), as the claims reader reads it
+  git --no-optional-locks -c core.quotePath=false -c status.relativePaths=false -C "$PM_GDIR" status --porcelain=v2 --branch --untracked-files=all 2>/dev/null
 }
 
 # _pm_bash_files <agent_id> — sets the state paths for this session or
@@ -1220,12 +1256,15 @@ _pm_bash_capture() {
     ( set -C; printf '#nogit\n' > "$PM_BASE" ) 2>/dev/null
     return 1
   fi
-  _pm_bc=$(_pm_bash_status | PM_BASE="" PM_SEEN="" PM_TOUCHED="" PM_MARK="" _pm_bash_scan)
+  _pm_bc=$(_pm_bash_status | PM_BASE="" PM_SEEN="" PM_TOUCHED="" PM_MARK="" PM_PURP=1 _pm_bash_scan)
   case "$_pm_bc" in 'H '*) ;; *) return 1 ;; esac
   _pm_bh=$(printf '%s\n' "$_pm_bc" | sed -n '1s/^H //p')
+  # Source files, then the .purpose files already dirty or untracked: both as
+  # ordinary root-relative lines, so a later run can tell a .purpose dirty
+  # before it from one it changed.
   ( set -C
     { printf '#dir %s\n#map %s %s\n#head %s\n' "$PM_GDIR" "$PM_MAPK" "$PM_MAPV" "$_pm_bh"
-      printf '%s\n' "$_pm_bc" | sed -n 's/^N //p'
+      printf '%s\n' "$_pm_bc" | sed -n 's/^[NP] //p'
     } > "$PM_BASE" ) 2>/dev/null
   return 0
 }
@@ -1263,7 +1302,7 @@ _pm_bash_detect() {
     _pm_bash_capture "$1" "$2"
     return 1
   fi
-  IFS= read -r _pm_b1 < "$PM_BASE" 2>/dev/null
+  IFS= read -r _pm_b1 2>/dev/null < "$PM_BASE"
   [ "$_pm_b1" = "#nogit" ] && return 1
   _pm_bash_dir "$2"
   _pm_bash_read "$(_pm_bash_status | _pm_bash_scan)"
@@ -1271,7 +1310,7 @@ _pm_bash_detect() {
     # A directory not seen before. Same checkout as the baseline: note it
     # and read again. Another checkout (a worktree): start a new baseline.
     if _pm_bash_map && [ "$PM_MAPK $PM_MAPV" = "$_pm_bm" ]; then
-      printf '#dir %s\n' "$PM_GDIR" >> "$PM_BASE" 2>/dev/null
+      printf '#dir %s\n' "$PM_GDIR" 2>/dev/null >> "$PM_BASE"
       _pm_bash_read "$(_pm_bash_status | _pm_bash_scan)"
     else
       rm -f "$PM_BASE" 2>/dev/null
@@ -1293,10 +1332,10 @@ _pm_bash_detect() {
         fi
         ;;
     esac
-    printf '#head %s\n' "$_pm_bh" >> "$PM_BASE" 2>/dev/null
+    printf '#head %s\n' "$_pm_bh" 2>/dev/null >> "$PM_BASE"
   fi
   [ -n "$_pm_bn" ] || return 1
-  printf '%s\n' "$_pm_bn" >> "$PM_SEEN" 2>/dev/null
+  printf '%s\n' "$_pm_bn" 2>/dev/null >> "$PM_SEEN"
   while IFS= read -r _pm_bf; do
     [ -n "$_pm_bf" ] || continue
     if [ -z "$PM_BASH_FILE" ]; then PM_BASH_FILE=$_pm_bf; else PM_BASH_OTHERS=$(( PM_BASH_OTHERS + 1 )); fi
@@ -1314,7 +1353,7 @@ _pm_session_started() {
   _pm_session_file started || return 0
   [ -f "$PM_SF" ] && return 0
   _pm_state_mk || return 0
-  { : > "$PM_SF"; } 2>/dev/null
+  ( : > "$PM_SF" ) 2>/dev/null
   return 0
 }
 
@@ -1498,7 +1537,7 @@ _pm_learn_path() {
             esac
           done < "$_pm_lc"; } > "$_pm_lc.$$" ) 2>/dev/null && mv -f "$_pm_lc.$$" "$_pm_lc" 2>/dev/null
     fi
-    printf '%s%s%s%s\n' "$_pm_lk" "$_pm_la" "$_pm_tab" "$_pm_lp" >> "$_pm_lc" 2>/dev/null
+    printf '%s%s%s%s\n' "$_pm_lk" "$_pm_la" "$_pm_tab" "$_pm_lp" 2>/dev/null >> "$_pm_lc"
   fi
   printf '%s\n' "$_pm_lp"
 }
@@ -1516,7 +1555,7 @@ _pm_learn_skip() {
   [ -L "$PM_MH/hooks" ] && return 0
   _pm_ksf="$PM_MH/hooks/learn-path-skips"
   [ -L "$_pm_ksf" ] && return 0
-  printf '%s\t%s\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ 2>/dev/null)" "$1" >> "$_pm_ksf" 2>/dev/null
+  printf '%s\t%s\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ 2>/dev/null)" "$1" 2>/dev/null >> "$_pm_ksf"
   rm -f "$_pm_ksf.$$" 2>/dev/null
   { ( set -C; tail -n 500 "$_pm_ksf" > "$_pm_ksf.$$" ) && mv -f "$_pm_ksf.$$" "$_pm_ksf"; } 2>/dev/null || rm -f "$_pm_ksf.$$" 2>/dev/null
   return 0
@@ -1533,7 +1572,7 @@ _pm_learn_append() {
   [ -d "${_pm_lf%/*}" ] || mkdir -p "${_pm_lf%/*}" 2>/dev/null
   [ -L "${_pm_lf%/*}" ] && return 1
   [ -L "$_pm_lf" ] && return 1
-  printf '%s\n' "$2" >> "$_pm_lf" 2>/dev/null
+  printf '%s\n' "$2" 2>/dev/null >> "$_pm_lf"
 }
 
 # --- Marker files in ./.paradigm (the workspace) ---
@@ -1562,12 +1601,25 @@ _pm_touch_marker() {
   case "$1" in ''|*/*|.|..) return 0 ;; esac
   [ -L ".paradigm/$1" ] && return 0
   [ -e ".paradigm/$1" ] && return 0
-  : >> ".paradigm/$1" 2>/dev/null
+  ( : >> ".paradigm/$1" ) 2>/dev/null
   return 0
 }
 
 # --- Agent returns: the roster test, receipt ingest, lines for the coordinator (9.0) ---
 #
+# _pm_bash_stamp <session folder> <tool_use_id> — the start of one Bash command of the MAIN thread
+# (9.0.2, B): the stamp bash-begin.<tool_use_id>, which the command's PostToolUse hook reads and removes
+# (claude-code-team-gate.sh _gate_main_shell). A stamp whose PostToolUse never comes is swept here:
+# one find removes the stamps older than 60 minutes. No usable id (not one safe token), no stamp.
+_pm_bash_stamp() {
+  case "$2" in ''|*[!A-Za-z0-9_-]*) return 0 ;; esac
+  [ "${#2}" -le 80 ] || return 0
+  [ -d "$1" ] && [ ! -L "$1" ] || return 0
+  find "$1" -maxdepth 1 -name 'bash-begin.*' -mmin +60 -exec rm -f {} + 2>/dev/null
+  [ -L "$1/bash-begin.$2" ] || ( : > "$1/bash-begin.$2" ) 2>/dev/null
+  return 0
+}
+
 # _pm_is_roster_agent <type> <root> — a team agent: a `paradigm:*` plugin
 # agent, a project agent (<root>/.claude/agents) or a user-global one
 # (~/.claude/agents, e.g. atelier-mika), by file name <type>.md or a `name:`
@@ -1607,8 +1659,8 @@ _pm_receipt_state() {
   _pm_state_dir || return 1
   _pm_rsf="$PM_ST/${PM_SID:-nosid}/$1.receipt"
   [ -f "$_pm_rsf" ] || return 1
-  read -r PM_RS _pm_rsrun _pm_rsasked PM_RS_CREDIT _pm_rswhy _pm_rsx < "$_pm_rsf" 2>/dev/null
-  case "$_pm_rswhy" in no-work|open-blocker|claim-failed) PM_RS_WHY=$_pm_rswhy ;; esac
+  read -r PM_RS _pm_rsrun _pm_rsasked PM_RS_CREDIT _pm_rswhy _pm_rsx 2>/dev/null < "$_pm_rsf"
+  case "$_pm_rswhy" in no-work|open-blocker|claim-failed|brief-wrong) PM_RS_WHY=$_pm_rswhy ;; esac
   # `incomplete`: a receipt with no item line read with a status (9.0): not parsed, no credit.
   case "$PM_RS" in parsed|incomplete|unparsed|none|unread) return 0 ;; esac
   PM_RS=""
@@ -1655,9 +1707,9 @@ _pm_receipt_ingest() {
   # node itself is the background job for the project copy, so stopping the
   # job stops the CLI and not just a subshell around it.
   if [ "$PARADIGM_BIN" = "_pm_paradigm_local" ]; then
-    node "$_PM_LOCAL_PARADIGM" "$@" </dev/null >"$PM_RI_TMP" 2>/dev/null &
+    node "$_PM_LOCAL_PARADIGM" "$@" </dev/null 2>/dev/null >"$PM_RI_TMP" &
   else
-    $PARADIGM_BIN "$@" </dev/null >"$PM_RI_TMP" 2>/dev/null &
+    $PARADIGM_BIN "$@" </dev/null 2>/dev/null >"$PM_RI_TMP" &
   fi
   _pm_rpid=$!
   _pm_rlim=${PARADIGM_RECEIPT_INGEST_S:-6}
@@ -1679,7 +1731,7 @@ _pm_receipt_ingest() {
     kill "$_pm_rpid" 2>/dev/null
     wait "$_pm_rpid" 2>/dev/null
   elif [ "$_pm_rrc" = "0" ]; then
-    IFS= read -r PM_RI_OUT < "$PM_RI_TMP" 2>/dev/null
+    IFS= read -r PM_RI_OUT 2>/dev/null < "$PM_RI_TMP"
     case "$PM_RI_OUT" in *"$(printf '\r')") PM_RI_OUT=${PM_RI_OUT%?} ;; esac
   fi
   rm -f "$_pm_rin" "$PM_RI_TMP" 2>/dev/null
@@ -1922,7 +1974,7 @@ _pm_pending_deliver() {
     _pm_pn=$(( _pm_pn + 1 ))
     [ "$_pm_pn" -le 6 ] || continue
     _pm_pt="$_pm_pt\\n$_pm_pl"
-  done < "$_pm_pf" 2>/dev/null
+  done 2>/dev/null < "$_pm_pf"
   rm -f "$_pm_pf" 2>/dev/null
   [ "$_pm_pd" -gt 0 ] && _pm_pt="$_pm_pt\\n$_pm_pd line(s) dropped: not in a shape Paradigm writes."
   [ -n "$_pm_pt" ] || return 1

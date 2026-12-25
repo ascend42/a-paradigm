@@ -379,6 +379,8 @@ describe('hooksInstallCommand - Claude Code 8.5 migration', () => {
     fs.mkdirSync(path.join(homeDir, '.claude', 'plugins', 'cache', 'a-paradigm', 'paradigm', '8.5.0', 'hooks'), { recursive: true });
     fs.writeFileSync(path.join(homeDir, '.claude', 'plugins', 'cache', 'a-paradigm', 'paradigm', '8.5.0', 'hooks', 'hooks.json'), '{}');
     fs.writeFileSync(path.join(homeDir, '.claude', 'settings.json'), JSON.stringify({ enabledPlugins: { 'paradigm@a-paradigm': true } }));
+    // and the install record Claude Code keeps beside it (the shared rule reads both, 9.0.2)
+    fs.writeFileSync(path.join(homeDir, '.claude', 'plugins', 'installed_plugins.json'), JSON.stringify({ version: 2, plugins: { 'paradigm@a-paradigm': [{ scope: 'user', version: '8.5.0' }] } }));
 
     const { hooksDir, settingsPath } = install84();
     const { COMMON_HOOK, RESOLVE_HOOK, HOOK_MONITOR } = await import('./generated-hooks.js');

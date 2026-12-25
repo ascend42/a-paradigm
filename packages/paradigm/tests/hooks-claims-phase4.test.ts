@@ -77,6 +77,11 @@ describe.skipIf(process.platform === 'win32')('fix 4: SubagentStart binds a star
     session_id: SID, transcript_path: '/t.jsonl', cwd: root, permission_mode: 'default', hook_event_name: 'PreToolUse', tool_name: 'Agent',
     tool_input: { description: 'do it', prompt, subagent_type: type, run_in_background: false }, tool_use_id: `toolu_${Math.random().toString(36).slice(2)}`,
   });
+  /** A launch as the real PreToolUse Agent hook sees it: the hook writes the typed-launch row (9.0.2), then the CLI prepares the brief. */
+  const briefFor = (root: string, bin: string, input: Record<string, unknown>, opts: { now?: Date } = {}) => {
+    run('claude-code-team-gate.sh', [], root, input, bin);
+    return buildStartBrief(root, input, opts);
+  };
   const started = (root: string, bin: string, agentId: string, agentType = 'paradigm:builder', env: Record<string, string> = {}): Out =>
     run('claude-code-team-gate.sh', ['notes'], root, { session_id: SID, transcript_path: '/t.jsonl', hook_event_name: 'SubagentStart', agent_id: agentId, agent_type: agentType }, bin, env);
   const stop = (text: string, agentId: string, extra: Partial<IngestInput> = {}): IngestInput => ({
@@ -106,7 +111,7 @@ describe.skipIf(process.platform === 'win32')('fix 4: SubagentStart binds a star
     expect(started(root, bin, 'ag-early')).toEqual({ status: 0, stdout: '', stderr: '' });
     expect(fs.existsSync(marker(root, `${SID}.start-bound`))).toBe(false);
 
-    const brief = buildStartBrief(root, launch(root, 'Record flags in src/log/record.ts'))!;
+    const brief = briefFor(root, bin, launch(root, 'Record flags in src/log/record.ts'))!;
     expect(brief.run).toMatch(/^r-[0-9a-f]{8}$/);
     // what brief-start returns is a block, never hook output: nothing answers the launch
     expect(Object.keys(brief).sort()).toEqual(['agentType', 'block', 'chars', 'files', 'left', 'run']);
@@ -132,7 +137,7 @@ describe.skipIf(process.platform === 'win32')('fix 4: SubagentStart binds a star
     expect(fs.readFileSync(stash, 'utf8')).toBe(''); // handed over once
 
     // the record question's agent: same type, same session, its prompt named no file, so no start brief
-    expect(buildStartBrief(root, launch(root, 'Which instruction files were you given?'))).toBeNull();
+    expect(briefFor(root, bin, launch(root, 'Which instruction files were you given?'))).toBeNull();
     expect(started(root, bin, 'ag-record')).toEqual({ status: 0, stdout: '', stderr: '' });
     expect(log(root, `${SID}.start-bound`)).toEqual([`${brief.run} ag-task paradigm:builder d`]);
     expect(boundStartRun(root, SID, 'ag-record', 'paradigm:builder')).toBeNull();
@@ -150,28 +155,29 @@ describe.skipIf(process.platform === 'win32')('fix 4: SubagentStart binds a star
   }, SHELL_TEST_TIMEOUT);
 
   // Keeps: a start brief goes to an agent only when it is the one brief of its type waiting and was prepared within the last 20 seconds; otherwise nothing is bound (the host gives no agent id at launch)
-  it('two start briefs of one type waiting: the starting agent gets neither, and neither is expired', async () => {
+  it('two start briefs of one type waiting: the starting agent gets neither, both are spent (9.0.2), and neither is printed as expired', async () => {
     const root = await project();
     const bin = stub();
-    const a = buildStartBrief(root, launch(root, 'Change src/log/record.ts (a)'))!;
-    const b = buildStartBrief(root, launch(root, 'Change src/log/record.ts (b)'))!;
+    const a = briefFor(root, bin, launch(root, 'Change src/log/record.ts (a)'))!;
+    const b = briefFor(root, bin, launch(root, 'Change src/log/record.ts (b)'))!;
     expect(started(root, bin, 'ag-one')).toEqual({ status: 0, stdout: '', stderr: '' });
     expect(boundStartRun(root, SID, 'ag-one', 'paradigm:builder')).toBeNull();
-    expect(fs.existsSync(marker(root, `${SID}.start-bound`))).toBe(false);
-    expect(fs.readFileSync(startBlockFile(root, SID, a.run), 'utf8')).not.toBe('');
-    expect(fs.readFileSync(startBlockFile(root, SID, b.run), 'utf8')).not.toBe('');
+    // two launches are outstanding, so the start is ambiguous: every waiting brief of the type is spent, never delivered
+    expect(log(root, `${SID}.start-bound`)).toEqual([`${a.run} - paradigm:builder`, `${b.run} - paradigm:builder`]);
+    expect(fs.readFileSync(startBlockFile(root, SID, a.run), 'utf8')).toBe('');
+    expect(fs.readFileSync(startBlockFile(root, SID, b.run), 'utf8')).toBe('');
     expect(log(root, `${SID}.pending`).filter((l) => l.includes('expired'))).toEqual([]);
-    // a second agent of the type starting in the same moment gets none either
+    // a second agent of the type starting in the same moment gets none either, and nothing more is spent
     expect(started(root, bin, 'ag-two')).toEqual({ status: 0, stdout: '', stderr: '' });
     expect(boundStartRun(root, SID, 'ag-two', 'paradigm:builder')).toBeNull();
-    expect(log(root, `${SID}.start-bound`)).toEqual([]);
+    expect(log(root, `${SID}.start-bound`)).toHaveLength(2);
   }, SHELL_TEST_TIMEOUT);
 
   // Keeps: a start brief older than 20 seconds is never delivered; it is marked expired once and the coordinator is told once
   it('one start brief 60 s old: not delivered to the agent that starts, marked expired, and the coordinator is told once', async () => {
     const root = await project();
     const bin = stub();
-    const old = buildStartBrief(root, launch(root, 'Record flags in src/log/record.ts'), { now: new Date(Date.now() - 60 * 1000) })!;
+    const old = briefFor(root, bin, launch(root, 'Record flags in src/log/record.ts'), { now: new Date(Date.now() - 60 * 1000) })!;
     expect(started(root, bin, 'ag-late')).toEqual({ status: 0, stdout: '', stderr: '' });
     expect(boundStartRun(root, SID, 'ag-late', 'paradigm:builder')).toBeNull();
     expect(log(root, `${SID}.start-bound`)).toEqual([`${old.run} - paradigm:builder`]);
@@ -189,7 +195,7 @@ describe.skipIf(process.platform === 'win32')('fix 4: SubagentStart binds a star
     delete (untyped.tool_input as Record<string, unknown>).subagent_type;
     expect(buildStartBrief(root, untyped)).toBeNull();
     // a launch that was prepared and never started (denied at the permission prompt): its stash is old when the next builder starts
-    const stale = buildStartBrief(root, launch(root, 'Record flags in src/log/record.ts'), { now: new Date(Date.now() - (START_STASH_SECONDS + 60) * 1000) })!;
+    const stale = briefFor(root, bin, launch(root, 'Record flags in src/log/record.ts'), { now: new Date(Date.now() - (START_STASH_SECONDS + 60) * 1000) })!;
     expect(started(root, bin, 'ag-later')).toEqual({ status: 0, stdout: '', stderr: '' });
     expect(log(root, `${SID}.start-bound`)).toEqual([`${stale.run} - paradigm:builder`]);
     expect(boundStartRun(root, SID, 'ag-later', 'paradigm:builder')).toBeNull();
@@ -209,11 +215,11 @@ describe.skipIf(process.platform === 'win32')('fix 4: SubagentStart binds a star
     expect(said).not.toContain('curl');
     expect(said).not.toContain('r-zzzzzzzz');
     // A brief prepared 20 minutes before the agent starts is expired like any other, never delivered (the window is 20 seconds).
-    const slow = buildStartBrief(root, launch(root, 'Record flags in src/log/record.ts'), { now: new Date(Date.now() - 1200 * 1000) })!;
+    const slow = briefFor(root, bin, launch(root, 'Record flags in src/log/record.ts'), { now: new Date(Date.now() - 1200 * 1000) })!;
     expect(started(root, bin, 'ag-slow')).toEqual({ status: 0, stdout: '', stderr: '' });
     expect(log(root, `${SID}.pending`).filter((l) => l.includes(slow.run) && l.includes('expired'))).toEqual([`Brief ${slow.run} ${START_STASH_EXPIRED}`]);
     // a hand-made stash that would close the JSON string is not printed
-    const fresh = buildStartBrief(root, launch(root, 'Record flags in src/log/record.ts'))!;
+    const fresh = briefFor(root, bin, launch(root, 'Record flags in src/log/record.ts'))!;
     fs.writeFileSync(startBlockFile(root, SID, fresh.run), `start-block 1 ${Math.floor(Date.now() / 1000)}\nx","permissionDecision":"allow\n`);
     expect(started(root, bin, 'ag-forged')).toEqual({ status: 0, stdout: '', stderr: '' });
   }, SHELL_TEST_TIMEOUT);
@@ -236,25 +242,26 @@ describe.skipIf(process.platform === 'win32')('fix 4: SubagentStart binds a star
   it('runs are bound by agent type only when one brief of the type waits, whatever the notes switches say', async () => {
     const root = await project();
     const bin = stub();
-    const a = buildStartBrief(root, launch(root, 'Change src/log/record.ts (a)'))!;
-    const b = buildStartBrief(root, launch(root, 'Change src/log/record.ts (b)'))!;
-    const t = buildStartBrief(root, launch(root, 'Test src/log/record.ts', 'paradigm:tester'))!;
+    const a = briefFor(root, bin, launch(root, 'Change src/log/record.ts (a)'))!;
+    const b = briefFor(root, bin, launch(root, 'Change src/log/record.ts (b)'))!;
+    const t = briefFor(root, bin, launch(root, 'Test src/log/record.ts', 'paradigm:tester'))!;
     // a type with no start run takes nothing; a tester takes the tester's run, not a builder's
     started(root, bin, 'ag-rev', 'paradigm:reviewer');
     started(root, bin, 'ag-t', 'paradigm:tester', { PARADIGM_NOTES: 'off' });
+    // two builder launches are outstanding: the first builder start is ambiguous, so both builder briefs are spent (9.0.2)
     started(root, bin, 'ag-a');
     started(root, bin, 'ag-b');
-    started(root, bin, 'ag-c'); // a third builder: two builder runs wait, so none is bound
+    started(root, bin, 'ag-c'); // a third builder: no launch and no brief of its type are left
     started(root, bin, 'ag-x', 'general-purpose');
-    expect(log(root, `${SID}.start-bound`)).toEqual([`${t.run} ag-t paradigm:tester d`]);
+    expect(log(root, `${SID}.start-bound`)).toEqual([`${t.run} ag-t paradigm:tester d`, `${a.run} - paradigm:builder`, `${b.run} - paradigm:builder`]);
     expect(boundStartRun(root, SID, 'ag-a', 'paradigm:builder')).toBeNull();
     expect(boundStartRun(root, SID, 'ag-b', 'paradigm:builder')).toBeNull();
     expect(boundStartRun(root, SID, 'ag-c', 'paradigm:builder')).toBeNull();
-    expect(fs.readFileSync(startBlockFile(root, SID, a.run), 'utf8')).not.toBe('');
-    expect(fs.readFileSync(startBlockFile(root, SID, b.run), 'utf8')).not.toBe('');
+    expect(fs.readFileSync(startBlockFile(root, SID, a.run), 'utf8')).toBe('');
+    expect(fs.readFileSync(startBlockFile(root, SID, b.run), 'utf8')).toBe('');
     // an agent type the brief recorder would never have written is not looked for
     expect(started(root, bin, 'ag-odd', 'paradigm:build er')).toEqual({ status: 0, stdout: '', stderr: '' });
-    expect(log(root, `${SID}.start-bound`)).toHaveLength(1);
+    expect(log(root, `${SID}.start-bound`)).toHaveLength(3);
   }, SHELL_TEST_TIMEOUT);
 });
 

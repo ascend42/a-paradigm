@@ -9,6 +9,8 @@
 #
 # Hook type: PostToolUse (matcher: Write|Edit|MultiEdit|NotebookEdit)
 # Contract: NEVER fails loudly — always exit 0, no stdout/stderr output.
+# Per writer (9.0.2): touched-agent.<agent id> or touched-main beside `touched`;
+# a background agent's own <agent>.async mark is refreshed here.
 
 # Hook self-monitoring (#hook-monitor, fail open): wall time + outcome -> .paradigm/events/hook-timings.jsonl
 case "$0" in */*) _PM_DIR=${0%/*} ;; *) _PM_DIR=. ;; esac
@@ -44,7 +46,25 @@ _pm_state_mk || exit 0  # no machine home: no ledger
 LEDGER="$PM_ST/$PM_SID/touched"
 [ -L "$LEDGER" ] && exit 0
 if ! grep -qxF -- "$REL" "$LEDGER" 2>/dev/null; then
-  printf '%s\n' "$REL" >> "$LEDGER" 2>/dev/null
+  printf '%s\n' "$REL" 2>/dev/null >> "$LEDGER"
+fi
+
+# Who wrote it. A subagent's input carries its agent_id; the main thread's does
+# not. The session ledger above stays complete (the other checks read it). Each
+# writer also gets its own ledger: touched-agent.<agent id> for a subagent,
+# touched-main for the main thread. The Stop hook takes a file only delegated
+# agents wrote out of the orchestration magnitude, from these two kinds.
+AGENT=""
+if _pm_quick_ids "$INPUT"; then AGENT=$PM_QAID; else AGENT=$(_pm_json_field "$INPUT" agent_id | tr -cd 'A-Za-z0-9_-' | head -c 80); fi
+if [ -n "$AGENT" ]; then
+  # a background agent's own tool call keeps its <agent>.async mark fresh (9.0.2)
+  _pm_async_touch "$AGENT" "$PM_ST/$PM_SID"
+  WRITER="$PM_ST/$PM_SID/touched-agent.$AGENT"
+else
+  WRITER="$PM_ST/$PM_SID/touched-main"
+fi
+if [ ! -L "$WRITER" ] && ! grep -qxF -- "$REL" "$WRITER" 2>/dev/null; then
+  printf '%s\n' "$REL" 2>/dev/null >> "$WRITER"
 fi
 
 exit 0
