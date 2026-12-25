@@ -729,6 +729,21 @@ describe('every built-in node of every template can pass on a healthy project (R
     expect(r.error).not.toContain('~$checkout-flow');
   });
 
+  it('the default starter builtin (git.clean) exits 0 on a clean git project and not 0 with a change (R1)', () => {
+    git(['init', '-q']);
+    write('.paradigm/.keep', '');
+    git(['add', '-A']);
+    expect(git(['commit', '-q', '-m', 'start']).status).toBe(0);
+    const doc = yaml.load(loopTemplate('probe-loop', undefined)) as { nodes: Array<{ builtin?: string; args?: Record<string, unknown> }> };
+    const node = doc.nodes.find((n) => n.builtin !== undefined)!;
+    expect(node.builtin).toBe('git.clean');
+    return runLoopBuiltin(node.builtin!, root, node.args ?? {}).then((clean) => {
+      expect(exitOf(clean)).toBe(0);
+      write('dirty.txt', 'x');
+      return runLoopBuiltin(node.builtin!, root, node.args ?? {}).then((dirty) => expect(exitOf(dirty)).not.toBe(0));
+    });
+  });
+
   it('each template builtin, with its own args, does not exit 0 on a broken project', async () => {
     write('.purpose', FLOW_FIXTURE);
     write('portal.yaml', PORTAL);

@@ -300,28 +300,64 @@ function readFlowsYaml(root: string): Record<string, unknown> {
 
 const STEP_TYPES = ['gate', 'action', 'signal'];
 
+/** One flow the checker did not judge, and why (N4). `flow` is the flow's `$` id. */
+export interface UnjudgedFlow {
+  flow: string;
+  reason: string;
+}
+
+/** `$`-prefixed flow id, as a check's flowId names it. */
+const flowName = (id: string): string => (id.startsWith('$') ? id : `$${id}`);
+
+/**
+ * The flows.yaml file does not hold a mapping of flows under `flows:` (a list, text, or `flows:` with nothing under it), so
+ * flows.ts would count its entries or characters as flows (R3). Null when the file is absent, does not parse (flows.ts
+ * reports that) or holds a mapping.
+ */
+function flowsYamlShapeProblem(root: string): string | null {
+  const file = path.join(root, '.paradigm', 'flows.yaml');
+  if (!fs.existsSync(file)) return null;
+  try {
+    const data = yaml.load(fs.readFileSync(file, 'utf8')) as { flows?: unknown } | null;
+    if (!data || typeof data !== 'object' || !('flows' in data)) return null;
+    const flows = data.flows;
+    if (flows !== null && typeof flows === 'object' && !Array.isArray(flows)) return null;
+    return '.paradigm/flows.yaml does not hold a mapping of flows under flows:, so its flows cannot be checked';
+  } catch {
+    return null;
+  }
+}
+
 /**
  * What in .paradigm/flows.yaml the checker cannot judge, each with its reason: a flow with no definition (`$x:` and
- * nothing under it), a flow with no steps (or an empty list), and a step whose type is not gate, action or signal, so
- * flows.ts would never check its gate. flows.ts passes or skips these without a word, so the checker names them.
+ * nothing under it), a flow with no steps (or an empty list), and a step flows.ts would not check: a type that is not
+ * gate, action or signal, a gate step whose symbol is not a `^` gate, or a `^` gate typed action or signal (R3).
+ * flows.ts passes or skips these without a word, so the checker names them.
  */
-function flowsYamlUnjudged(root: string): string[] {
-  const out: string[] = [];
+function flowsYamlUnjudged(root: string): UnjudgedFlow[] {
+  const out: UnjudgedFlow[] = [];
   for (const [id, def] of Object.entries(readFlowsYaml(root))) {
-    const name = id.startsWith('$') ? id : `$${id}`;
+    const name = flowName(id);
     if (def === null || def === undefined || typeof def !== 'object' || Array.isArray(def)) {
-      out.push(`${name} has no definition to check`);
+      out.push({ flow: name, reason: `${name} has no definition to check` });
       continue;
     }
     const steps = (def as { steps?: unknown }).steps;
     if (!Array.isArray(steps) || steps.length === 0) {
-      out.push(`${name} has no steps to check`);
+      out.push({ flow: name, reason: `${name} has no steps to check` });
       continue;
     }
     for (const step of steps) {
       const s = (step && typeof step === 'object' ? step : {}) as { type?: unknown; symbol?: unknown };
-      if (!STEP_TYPES.includes(String(s.type))) {
-        out.push(`${name} has a step ${s.symbol === undefined ? '(no symbol)' : String(s.symbol)} with no type gate, action or signal`);
+      const sym = s.symbol === undefined ? '(no symbol)' : String(s.symbol);
+      const type = String(s.type);
+      const isGate = typeof s.symbol === 'string' && s.symbol.startsWith('^');
+      if (!STEP_TYPES.includes(type)) {
+        out.push({ flow: name, reason: `${name} has a step ${sym} with no type gate, action or signal` });
+      } else if (type === 'gate' && !isGate) {
+        out.push({ flow: name, reason: `${name} has a gate step ${sym} whose symbol is not a gate (^id), so its gate is not checked` });
+      } else if (type !== 'gate' && isGate) {
+        out.push({ flow: name, reason: `${name} has a ${type} step ${sym}, which names a gate: a gate step needs type gate, so the gate is not checked` });
       }
     }
   }
@@ -333,8 +369,8 @@ function flowsYamlUnjudged(root: string): string[] {
  * description or component. Its symbol is never checked, so the checker names it (N4). A file that does not parse is named
  * elsewhere (brokenPurposeReason).
  */
-function purposeStepsUnjudged(purposeFiles: readonly string[]): string[] {
-  const out: string[] = [];
+function purposeStepsUnjudged(purposeFiles: readonly string[]): UnjudgedFlow[] {
+  const out: UnjudgedFlow[] = [];
   for (const file of purposeFiles) {
     let flows: unknown;
     try {
@@ -353,7 +389,8 @@ function purposeStepsUnjudged(purposeFiles: readonly string[]): string[] {
       for (const step of steps) {
         const s = (step && typeof step === 'object' ? step : {}) as { symbol?: unknown; action?: unknown; description?: unknown; component?: unknown };
         if (typeof s.symbol === 'string' && !(s.action || s.description || s.component)) {
-          out.push(`$${id.replace(/^\$/, '')} has a step ${s.symbol} with no action, description or component`);
+          const name = flowName(id);
+          out.push({ flow: name, reason: `${name} has a step ${s.symbol} with no action, description or component` });
         }
       }
     }
@@ -538,13 +575,15 @@ export async function runLoopBuiltin(name: string, root: string, args: Record<st
     }
 
     let text: string;
-    let skipped: string[] = [];
+    let skipped: UnjudgedFlow[] = [];
     let reindexFailed: Array<{ step: string; error: string }> = [];
     switch (name as LoopBuiltinName) {
       case 'paradigm.flow-check':
       case 'paradigm.flow-affected': {
         const portal = name === 'paradigm.flow-check' ? portalProblem(root) : null;
         if (portal) return fail(portal);
+        const shape = name === 'paradigm.flow-check' ? flowsYamlShapeProblem(root) : null;
+        if (shape) return fail(shape);
         // The flows come from the .purpose files now, not from a saved .paradigm/flow-index.json (which may be old or missing).
         const unusable: string[] = [];
         ctx.flowIndex = buildFlowIndex(root, ctx.aggregation.purposeFiles, unusable);
@@ -556,7 +595,11 @@ export async function runLoopBuiltin(name: string, root: string, args: Record<st
           if (typeof args.flowId !== 'string') return fail('--args flowId must be a flow id');
           if (!flowIdsOf(root, ctx.flowIndex).has(args.flowId)) return fail(`${args.flowId} is not a flow of this project`);
         }
-        skipped = [...unusable.map((id) => `${id} has no steps to check`), ...flowsYamlUnjudged(root), ...purposeStepsUnjudged(ctx.aggregation.purposeFiles)];
+        skipped = [
+          ...unusable.map((id) => ({ flow: flowName(id), reason: `${flowName(id)} has no steps to check` })),
+          ...flowsYamlUnjudged(root),
+          ...purposeStepsUnjudged(ctx.aggregation.purposeFiles),
+        ];
         const { handleFlowTool } = await import('../../../../paradigm-mcp/src/tools/flows.js');
         text = (await handleFlowTool(name === 'paradigm.flow-check' ? 'paradigm_flow_check' : 'paradigm_flows_affected', args, ctx)).text;
         break;
@@ -597,8 +640,11 @@ export async function runLoopBuiltin(name: string, root: string, args: Record<st
     switch (name as LoopBuiltinName) {
       case 'paradigm.flow-check': {
         if (num(r.validFlows) + num(r.invalidFlows) === 0) return fail('no flow was judged: the project has no flow with steps to check', r);
-        if (skipped.length) {
-          return fail(`not judged: ${skipped.join('; ')}`, r);
+        // a check of one flow (flowId) is refused only by that flow's own unjudged parts (R2)
+        const named = typeof args.flowId === 'string' ? flowName(args.flowId) : null;
+        const mine = named ? skipped.filter((u) => u.flow === named) : skipped;
+        if (mine.length) {
+          return fail(`not judged: ${mine.map((u) => u.reason).join('; ')}`, r);
         }
         return done(num(r.validFlows), num(r.invalidFlows), r);
       }
