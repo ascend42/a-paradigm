@@ -102,6 +102,70 @@ describe('paradigm drift accept <aspect-id> records a reviewed edit as the basel
   });
 });
 
+describe('a drift accept is recorded where a person sees it, and shows the changed text (accept visibility)', () => {
+  const LOG = '.paradigm/events/drift-accepts.jsonl';
+
+  it('writes one record per anchor (aspect, path, lines, both hashes, time) that survives a reindex', async () => {
+    write('.purpose', ALPHA_PURPOSE);
+    write('src/a.ts', ALPHA);
+    await rebuildStaticFiles(root, undefined, { machineHome: false });
+    write('src/a.ts', EDITED);
+    await driftAcceptCommand('alpha', { root });
+
+    const lines = fs.readFileSync(path.join(root, LOG), 'utf8').trim().split('\n');
+    expect(lines).toHaveLength(1);
+    expect(JSON.parse(lines[0])).toMatchObject({
+      aspect: '~alpha',
+      path: 'src/a.ts',
+      startLine: 1,
+      endLine: 2,
+      oldHash: sha(ALPHA.split('\n').slice(0, 2).join('\n')),
+      newHash: sha(EDITED.split('\n').slice(0, 2).join('\n')),
+    });
+    expect(typeof JSON.parse(lines[0]).at).toBe('string');
+    await rebuildStaticFiles(root, undefined, { machineHome: false });
+    expect(fs.readFileSync(path.join(root, LOG), 'utf8')).toBe(lines.join('\n') + '\n');
+  });
+
+  it('prints the old and the new text when git still has the old text', async () => {
+    write('.purpose', ALPHA_PURPOSE);
+    write('src/a.ts', ALPHA);
+    git(['init', '-q']);
+    git(['add', '-A']);
+    git(['commit', '-q', '-m', 'base']);
+    await rebuildStaticFiles(root, undefined, { machineHome: false });
+    write('src/a.ts', EDITED);
+    await driftAcceptCommand('alpha', { root });
+    expect(captured).toContain('old text');
+    expect(captured).toContain('const alpha = 1;');
+    expect(captured).toContain('new text');
+    expect(captured).toContain('const alpha = 9;');
+    expect(captured).not.toContain('only the hashes are known');
+  });
+
+  it('says only the hashes are known when no git copy of the old text can be found', async () => {
+    write('.purpose', ALPHA_PURPOSE);
+    write('src/a.ts', ALPHA);
+    await rebuildStaticFiles(root, undefined, { machineHome: false });
+    write('src/a.ts', EDITED);
+    await driftAcceptCommand('alpha', { root });
+    expect(captured).toContain('only the hashes are known');
+  });
+
+  it('drift check shows the latest accepts, briefly', async () => {
+    write('.purpose', ALPHA_PURPOSE);
+    write('src/a.ts', ALPHA);
+    await rebuildStaticFiles(root, undefined, { machineHome: false });
+    write('src/a.ts', EDITED);
+    await driftAcceptCommand('alpha', { root });
+    captured = '';
+    vi.spyOn(process, 'cwd').mockReturnValue(root);
+    await driftCheckCommand({ json: false, autoHeal: false });
+    expect(captured).toContain('Recent accepts');
+    expect(captured).toContain('~alpha src/a.ts:1-2');
+  });
+});
+
 describe('paradigm drift check (CLI) moves an anchor in the database only when its .purpose file was patched (N3)', () => {
   it('a shifted anchor whose .purpose text cannot be patched keeps its database lines and is not reported healed', async () => {
     write('.purpose', 'name: t\naspects:\n  ~alpha:\n    description: alpha\n    anchors:\n      - src/a.ts:3-4\n');

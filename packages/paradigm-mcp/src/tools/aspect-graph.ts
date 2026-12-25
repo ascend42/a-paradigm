@@ -814,7 +814,7 @@ async function handleAspectDrift(
         : {}),
       ...(hasIssues
         ? {
-            suggestion: 'Review drifted anchors to ensure aspects still apply. After a reviewed edit, run `paradigm drift accept <aspect-id>` for each aspect to record its new text as the baseline.',
+            suggestion: 'Review drifted anchors to ensure aspects still apply. Ask the person to review the edit, then run `paradigm drift accept <aspect-id>` for each aspect: it records the new text as the baseline, and the record goes to .paradigm/events/drift-accepts.jsonl.',
           }
         : {}),
     };

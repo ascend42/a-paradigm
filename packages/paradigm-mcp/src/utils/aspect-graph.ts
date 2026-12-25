@@ -1520,6 +1520,10 @@ export interface AcceptedAnchor {
   oldHash: string | null;
   /** The exact hash of the anchor's current text. */
   newHash: string;
+  /** The current text of the anchor, one entry per line. */
+  newText: string[];
+  /** The commit the baseline was taken at (null when it was taken without git). */
+  commit: string | null;
 }
 
 /**
@@ -1580,7 +1584,15 @@ export function acceptAspectBaselines(
     } else {
       db.run('UPDATE anchors SET content_hash = ?, normalized_hash = ?, drifted = 0 WHERE id = ?', [p.exact, p.normalized, p.row.id]);
     }
-    anchors.push({ path: p.row.file_path, startLine: p.startLine, endLine: p.endLine, oldHash: p.row.content_hash, newHash: p.exact });
+    anchors.push({
+      path: p.row.file_path,
+      startLine: p.startLine,
+      endLine: p.endLine,
+      oldHash: p.row.content_hash,
+      newHash: p.exact,
+      newText: p.sliceContent.split('\n'),
+      commit: p.row.materialized_at_commit ?? null,
+    });
   }
   return { ok: true, anchors };
 }
