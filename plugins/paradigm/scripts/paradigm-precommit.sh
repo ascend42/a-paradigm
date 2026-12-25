@@ -23,10 +23,11 @@
 #
 # Contract: always exit 0, no stderr; it never blocks a command and carries no
 # permission decision. stdout is empty unless a queued line or a brief is delivered.
-# Cost: once the baseline exists, or the push is spent, it leaves after one
-# file test, before the hook monitor: the `cat` that reads stdin is the only
-# process it starts (_pm_quick_state). The capture itself is two git calls, once.
-# Off with PARADIGM_LEDGER_PUSH=off or PARADIGM_LEDGER_PUSH_MAX=0.
+# Cost: once the baseline exists it leaves after one file test, before the hook
+# monitor: the `cat` that reads stdin is the only process it starts
+# (_pm_quick_state). The capture itself is two git calls, once per agent.
+# The baseline is saved whatever PARADIGM_LEDGER_PUSH and PARADIGM_LEDGER_PUSH_MAX
+# say (9.0.2): the claims check needs it to tell what the run committed.
 
 case "$0" in */*) _PM_DIR=${0%/*} ;; *) _PM_DIR=. ;; esac
 
@@ -58,19 +59,24 @@ if [ "$_PM_PENDING_SAID" = "false" ] && [ "${PARADIGM_BRIEF:-}" != "off" ] && [ 
   esac
 fi
 
-[ "$PARADIGM_LEDGER_PUSH" = "off" ] && exit 0
-PUSH_MAX=${PARADIGM_LEDGER_PUSH_MAX:-1}
-case "$PUSH_MAX" in ''|*[!0-9]*) PUSH_MAX=1 ;; esac
-[ "$PUSH_MAX" -gt 0 ] || exit 0
-
+# The baseline is saved at the first shell command of every session and subagent,
+# whatever the ledger push decides (9.0.2): the claims check treats a run with no
+# baseline as one that made no commits. So nothing below depends on
+# PARADIGM_LEDGER_PUSH or PARADIGM_LEDGER_PUSH_MAX; this script prints nothing
+# for the push, and the push itself is decided by claude-code-team-gate.sh.
 command -v _pm_bash_capture >/dev/null 2>&1 || exit 0
 
-# The two common cases, with builtins only.
+# An existing baseline (the common case) is one builtins test, before any git call.
 QUICK=false
 if _pm_quick_ids "$INPUT"; then
   QUICK=true
+  # The start of this main-thread command (9.0.2, R1, B): its own stamp, which its PostToolUse reads and removes.
+  if [ -z "$PM_QAID" ] && _pm_state_quick; then
+    PM_QV=""
+    _pm_quick_field "$INPUT" tool_use_id
+    _pm_bash_stamp "$PM_SS" "${PM_QV:-}"
+  fi
   _pm_quick_state bash-baseline && exit 0
-  _pm_quick_state ledger-pushed && _pm_push_spent "$PM_QF" "$PUSH_MAX" && exit 0
 fi
 
 # Hook self-monitoring (#hook-monitor, fail open): wall time + outcome -> hook-timings.jsonl
@@ -90,7 +96,9 @@ fi
 _pm_session_started
 
 _pm_bash_files "$AGENT_ID" || exit 0  # no machine home: no baseline
-_pm_push_spent "$PM_MARK" "$PUSH_MAX" && exit 0
+if [ -z "$AGENT_ID" ]; then
+  _pm_bash_stamp "$PM_ST/$PM_SID" "$(_pm_json_field "$INPUT" tool_use_id | tr -cd 'A-Za-z0-9_-' | head -c 80)"
+fi
 _pm_bash_capture "$AGENT_ID" "$CWD" >/dev/null 2>&1
 
 exit 0

@@ -120,7 +120,10 @@ export interface RunItem {
 export interface RunItems {
   run: string;
   agentType: string;
+  /** The files the start brief covered (at most START_BRIEF_FILES). */
   files: string[];
+  /** Every path-like name the prompt gave that was not kept out (capped at 40); the task's own files. */
+  taskFiles?: string[];
   items: RunItem[];
   /** The checks the briefs showed (plain test commands only). */
   checks: string[];
@@ -156,6 +159,11 @@ export interface ClaimResult {
 export const CLAIM_ITEMS_MAX = 30;
 /** Paths read from one item's evidence. */
 export const CLAIM_PATHS_PER_ITEM = 4;
+/** How many paths of one evidence line the extra-files check reads (a truthful list of up to this many names is read whole). */
+const EXTRA_PATHS_READ = 40;
+/** Codes that say the work is done (or was never this agent's to do): a blocker or flag with one does not withhold credit, and does not count as a blocker. */
+export const CREDIT_KEEPING_CODES: ReadonlySet<string> = new Set(['brief-wrong', 'waiting-on']);
+export const withholdsCredit = (code: string): boolean => !CREDIT_KEEPING_CODES.has(code);
 const FILE_READ_MAX = 2 * 1024 * 1024;
 const TRANSCRIPT_READ_MAX = 8 * 1024 * 1024;
 const GIT_TIMEOUT_MS = 2500;
@@ -180,7 +188,7 @@ export interface NamedPath { rel: string; line?: number }
  * Nor is a glob or pattern: a token holding `*`, a brace, or a `?` that is not
  * its last character, and every piece of a `{a,b}` group.
  */
-export function namedPaths(rootDir: string, evidence: string, cut = false): NamedPath[] {
+export function namedPaths(rootDir: string, evidence: string, cut = false, max = CLAIM_PATHS_PER_ITEM): NamedPath[] {
   const root = path.resolve(rootDir).split(path.sep).join('/');
   // a `{a,b}` group would be split at its comma into pieces that look like paths: the whole pattern goes first
   const raw = evidence.replace(/[^\s`'"]*\{[^{}\s]*\}[^\s`'"]*/g, ' ').split(/[\s,;`'"<>=|]+/).filter(Boolean);
@@ -188,11 +196,12 @@ export function namedPaths(rootDir: string, evidence: string, cut = false): Name
   if (cut) raw.pop();
   const out: NamedPath[] = [];
   for (const tok of raw.slice(0, 80)) {
-    if (out.length >= CLAIM_PATHS_PER_ITEM) break;
+    if (out.length >= max) break;
     // emphasis a model wrapped a path in (`**src/a.ts**`) is not a pattern; any other `*` is
     const plain = tok.replace(/^(\*{1,3})([^*]+)\1$/, '$2').replace(/([^*/])\*{2,3}$/, '$1');
     if (/[*{}]/.test(plain) || /\?(?=[^?.,:!)\]])/.test(plain)) continue;
-    let t = plain.replace(/\\/g, '/').replace(/^[([{]+/, '').replace(/[)\]}.,:!?]+$/, '');
+    // a leading `[` belongs to the path when the token closes it (`[id]/page.ts`); only `(` and `{` are never part of a path
+    let t = plain.replace(/\\/g, '/').replace(/^[({]+/, '').replace(/^\[(?![^\]]*\])/, '').replace(/[)\]}.,:!?]+$/, '');
     if (t.includes('://')) continue;
     let line: number | undefined;
     const m = /^(.*?):(\d{1,7})(?:[-:]\d{1,7})*$/.exec(t);
@@ -255,10 +264,44 @@ function linesOf(file: string, max = 5000): string[] {
 interface Changed {
   /** Root-relative files changed in this run, by any of the four routes. */
   files: Set<string>;
+  /** Files whose state at the agent's start cannot be told (no start time, or a kind the baseline does not list): a claim about one is unverifiable. */
+  unknown: Set<string>;
   /** Source files the run's own hooks logged as written (never a test file). */
   wrote: string[];
   /** False when neither a log nor git could say: the question has no answer. */
   known: boolean;
+  /**
+   * True when the picture is whole: the run's baseline was taken and every git call the run needed answered.
+   * With it, a negative judgment (`file-unchanged`, an unchanged diff or purpose) is made on `files`.
+   */
+  complete: boolean;
+  /** Files this run's own logs name (write and touched lines): the run changed them, whatever git says. */
+  logged: Set<string>;
+  /** Files git shows dirty or untracked now, root-relative. Empty when git did not answer. */
+  dirty: Set<string>;
+  /** True when git answered everything asked of it: `status`, and the commits since the baseline. Without a baseline, a file git shows clean and no log names was not changed by this run. */
+  gitAnswered: boolean;
+}
+
+/**
+ * A file that is absent, git shows dirty (a deletion), and no log names: without a complete picture that deletion is unknown,
+ * so it is unverifiable rather than file-missing (a missing file git does not show stays file-missing).
+ */
+export function isDeletedUnknown(c: Changed, rel: string, present: boolean): boolean {
+  return !present && !c.complete && c.dirty.has(rel) && !changedIn(c, rel);
+}
+
+/** Whether this run changed the file. With a complete picture, `files`; without one, only what the run's own logs name. */
+export function changedIn(c: Changed, rel: string): boolean {
+  return c.complete ? c.files.has(rel) : c.logged.has(rel);
+}
+
+/** True when the folder is inside a git work tree (a `.git` at it or above it). */
+function inGitRepo(root: string): boolean {
+  for (let d = path.resolve(root); ; d = path.dirname(d)) {
+    if (fs.existsSync(path.join(d, '.git'))) return true;
+    if (path.dirname(d) === d) return false;
+  }
 }
 
 function git(root: string, args: string[]): string | null {
@@ -272,14 +315,52 @@ function git(root: string, args: string[]): string | null {
   }
 }
 
-/** True when the file's mtime is later than the given time. False when it cannot be read. */
-function mtimeAfter(abs: string, ms: number): boolean {
+/**
+ * The first start of an agent, in whole epoch seconds, from its start file: `first <epoch>` at the first start, or
+ * `resume <resume epoch> <first epoch>` after a resume (the first epoch is the start). Anything else, a symlink or an
+ * unreadable file gives null: no start time.
+ */
+export function startEpochOf(file: string): number | null {
   try {
-    return fs.statSync(abs).mtimeMs > ms;
+    if (!fs.lstatSync(file).isFile()) return null;
+    const line = fs.readFileSync(file, 'utf8').split('\n')[0].trim();
+    const m = /^first (\d{1,12})$/.exec(line) ?? /^resume \d{1,12} (\d{1,12})$/.exec(line);
+    return m ? Number(m[1]) : null;
+  } catch {
+    return null;
+  }
+}
+
+/** The epoch second an agent was last resumed at, from the same file (word 2 of a `resume` line). Null for a first start or no file. */
+export function resumeEpochOf(file: string): number | null {
+  try {
+    if (!fs.lstatSync(file).isFile()) return null;
+    const m = /^resume (\d{1,12})(?: \d{1,12})?$/.exec(fs.readFileSync(file, 'utf8').split('\n')[0].trim());
+    return m ? Number(m[1]) : null;
+  } catch {
+    return null;
+  }
+}
+
+/** True when the file was written in second `sec` or later (a write in the start second is after the start). False when it cannot be read. */
+function writtenAtOrAfter(abs: string, sec: number): boolean {
+  try {
+    // the later of mtime and ctime: `mv` and `cp -p` keep an old mtime, and ctime cannot be set back
+    const st = fs.statSync(abs);
+    return Math.floor(Math.max(st.mtimeMs, st.ctimeMs) / 1000) >= sec;
   } catch {
     return false;
   }
 }
+
+/** Later baseline heads read for commits left on another branch. */
+const HEADS_READ = 12;
+
+/** Folders the hook's own source rule leaves out (paradigm-resolve.sh `src()`): docs/, build output, dependencies, dot-folders and dot-files. */
+const UNLISTED_FOLDER = /(?:^|\/)(?:\.[^/]*|docs|node_modules|dist|coverage)(?:\/|$)/;
+/** Source files the baseline lists (what the PreToolUse Bash hook writes): source and .purpose files, never tests. */
+const listedKind = (rel: string): boolean => rel.endsWith('.purpose') || (!UNLISTED_FOLDER.test(rel) && /\.(?:ts|tsx|js|jsx|mjs|cjs|mts|cts|go|py|rs|java|kt|rb|php|cs|swift|c|h|cc|cpp|hpp)$/.test(rel) && !isTestPath(rel));
+
 
 /** What this run changed. One `git status`, and one `git diff --name-only` when HEAD moved since the run's baseline. */
 export function changedInRun(rootDir: string, sessionId: string, agentId: string): Changed {
@@ -290,6 +371,8 @@ export function changedInRun(rootDir: string, sessionId: string, agentId: string
   try { dir = sessionStateDir(root, sid); } catch { dir = ''; }
   const runFile = (name: string): string => (dir ? path.join(dir, `${agentId ? `${agentId}.` : ''}${name}`) : '');
   const files = new Set<string>();
+  const logged = new Set<string>();
+  const dirty = new Set<string>();
   const wrote: string[] = [];
   let known = false;
   const runLog = runFile('briefs');
@@ -298,43 +381,104 @@ export function changedInRun(rootDir: string, sessionId: string, agentId: string
     const [word, , , key] = line.split(' ');
     if (word === 'write' && key) {
       files.add(key);
+      logged.add(key);
       wrote.push(key);
     }
   }
   const touched = dir ? path.join(dir, 'touched') : '';
   if (touched && fs.existsSync(touched)) known = true;
-  for (const f of linesOf(touched)) files.add(f);
+  for (const f of linesOf(touched)) {
+    files.add(f);
+    logged.add(f);
+  }
 
-  // git: dirty or untracked now and not already so at the run's baseline; and the files of commits since.
-  const baseLines = linesOf(runFile('bash-baseline'));
+  // git: what is dirty now against what was dirty at the run's baseline, and the files of the commits since the FIRST baseline HEAD
+  // (the hook appends a `#head` after each command that moves HEAD: the first one is the run's start).
+  const baseLines = linesOf(runFile('bash-baseline'), 5000);
   const before = new Set(baseLines.filter((l) => !l.startsWith('#')));
-  let baseMtime = 0;
-  try { baseMtime = fs.statSync(runFile('bash-baseline')).mtimeMs; } catch { /* no baseline file: nothing is after it */ }
-  const baseHead = [...baseLines].reverse().find((l) => l.startsWith('#head '))?.slice(6) ?? '';
+  const baseHead = baseLines.find((l) => l.startsWith('#head '))?.slice(6).trim() ?? '';
+  const hasBaseline = fs.existsSync(runFile('bash-baseline'));
+  const unknown = new Set<string>();
+  let gitBroken = false;
+  let gitAnswered = false;
+  // The agent's start (`started.<agent id>`, its first epoch). No start time: a file dirty at the baseline cannot be placed in time.
+  const startSec: number | null = dir && agentId ? startEpochOf(path.join(dir, `started.${agentId}`)) : null;
   const prefix = git(root, ['rev-parse', '--show-prefix']);
-  if (prefix !== null) {
+  if (prefix === null) {
+    if (inGitRepo(root)) gitBroken = true;
+  } else {
     const pre = prefix.trim();
     const status = git(root, ['status', '--porcelain=v1', '-z', '--untracked-files=all', '--no-renames', '--', '.']);
-    if (status !== null) {
+    if (status === null) gitBroken = true;
+    else {
       known = true;
+      gitAnswered = true;
+      const dirtyNow = new Set<string>();
       for (const rec of status.split('\0')) {
         if (rec.length < 4) continue;
         const full = rec.slice(3);
         const rel = pre && full.startsWith(pre) ? full.slice(pre.length) : full;
-        if (!before.has(rel)) files.add(rel);
-        // dirty at the baseline, but written after it was taken: this run's (a paradigm_purpose edit is in no log)
-        else if (rel.endsWith('.purpose') && baseMtime > 0 && mtimeAfter(path.join(root, rel), baseMtime)) files.add(rel);
+        dirty.add(rel);
+        dirtyNow.add(rel);
+        const abs = path.join(root, rel);
+        const present = fs.existsSync(abs);
+        if (before.has(rel)) {
+          // dirty at the baseline and deleted now: the run did that
+          if (!present) files.add(rel);
+          else if (startSec === null) unknown.add(rel);
+          else if (writtenAtOrAfter(abs, startSec)) files.add(rel);
+        } else if (!hasBaseline) {
+          // no baseline: a dirty source file is taken as this run's; a dirty .purpose cannot be placed
+          if (listedKind(rel) && rel.endsWith('.purpose')) unknown.add(rel);
+          else files.add(rel);
+        } else if (listedKind(rel)) {
+          files.add(rel); // clean at the baseline, dirty now: the run's
+        } else if (!present) {
+          files.add(rel);
+        } else if (startSec === null) {
+          unknown.add(rel); // a kind the baseline does not list: it may have been dirty before the run
+        } else if (writtenAtOrAfter(abs, startSec)) {
+          files.add(rel);
+        }
       }
+      // dirty at the baseline and clean now: the run put it back (or committed it)
+      if (hasBaseline) for (const b of before) if (!dirtyNow.has(b)) files.add(b);
     }
-    if (/^[0-9a-f]{7,64}$/.test(baseHead)) {
-      const head = git(root, ['rev-parse', '-q', '--verify', 'HEAD'])?.trim() ?? '';
-      if (head && head !== baseHead) {
-        const diff = git(root, ['diff', '--name-only', '--relative', baseHead, 'HEAD', '--']);
-        for (const f of (diff ?? '').split('\n')) if (f) files.add(f);
+    if (baseHead === '(initial)' || /^[0-9a-f]{7,64}$/.test(baseHead)) {
+      // The commits reachable from HEAD or from any later `#head` (a branch the run committed on and left), and not from the first.
+      // -c: a merge lists only the files that differ from every parent, the ones resolved by hand. --no-renames: a committed rename
+      // shows the old path as deleted. A commit older than the start came in with a pull or a checkout. No start time: every commit.
+      const later = [...new Set(baseLines.filter((l) => /^#head [0-9a-f]{7,64}$/.test(l)).map((l) => l.slice(6)))].filter((h) => h !== baseHead).slice(-HEADS_READ);
+      const tips = ['HEAD', ...later.reverse()];
+      const log = git(root, ['log', '-c', '--root', '--no-renames', '--relative', '--name-only', '--format=%x00%H %ct', ...tips, ...(baseHead === '(initial)' ? [] : [`^${baseHead}`]), '--', '.']);
+      if (log === null) gitBroken = true;
+      else {
+        const committed = new Set<string>();
+        for (const chunk of log.split('\0').slice(1)) {
+          const [header, ...names] = chunk.split('\n');
+          const sec = Number((header ?? '').split(' ')[1]);
+          if (!Number.isFinite(sec)) continue;
+          if (startSec !== null && sec < startSec) continue;
+          for (const f of names) if (f) committed.add(f);
+        }
+        // An amended or rebased commit lists files the run never changed: one counts only when it differs between the start and a tip.
+        if (baseHead === '(initial)') for (const f of committed) files.add(f);
+        else {
+          for (const tip of tips) {
+            if (committed.size === 0) break;
+            const net = git(root, ['diff', '--name-only', '--no-renames', '--relative', baseHead, tip, '--']);
+            if (net === null) { gitBroken = true; break; }
+            for (const f of net.split('\n')) if (committed.delete(f)) files.add(f);
+          }
+        }
       }
+    } else if (hasBaseline) {
+      gitBroken = true; // a baseline with no readable start commit: what was committed since cannot be told
     }
   }
-  return { files, wrote, known };
+  // A history that could not be read is no answer: a clean file may have been committed by the run, so nothing is judged unchanged.
+  if (gitBroken) gitAnswered = false;
+  return { files, unknown, wrote, known, complete: hasBaseline && gitAnswered, logged, dirty, gitAnswered };
 }
 
 /**
@@ -477,7 +621,13 @@ export function checkClaims(input: ClaimInput): ClaimResult {
         yield* changedOnce().files;
       };
       const paths: NamedPath[] = [];
+      // A bare `.purpose` names no folder: it is never resolved to the root's file (the one it names may be another's).
+      let bareNamed = false;
       for (const p of namedPaths(input.rootDir, evidence, item.evidenceCut === true)) {
+        if (p.rel === '.purpose') {
+          bareNamed = true;
+          continue;
+        }
         const at = resolveNamed(input.rootDir, p.rel, candidates, below);
         if (at) paths.push({ ...p, rel: at });
         // A path with a folder that is found nowhere is a missing file only when its first folder is
@@ -509,13 +659,16 @@ export function checkClaims(input: ClaimInput): ClaimResult {
           }
           let there = false;
           let changedHere = false;
+          let deletedUnknown = false;
           for (const p of paths) {
             const c = changedOnce();
-            if (c.known && c.files.has(p.rel)) changedHere = true;
-            if (insideFile(input.rootDir, p.rel) !== null || c.files.has(p.rel)) there = true;
+            if (c.known && changedIn(c, p.rel)) changedHere = true;
+            const present = insideFile(input.rootDir, p.rel) !== null;
+            if (present || changedIn(c, p.rel)) there = true;
+            if (isDeletedUnknown(c, p.rel, present)) deletedUnknown = true;
           }
           if (changedHere) held();
-          else if (there) claims.unverifiable++;
+          else if (there || deletedUnknown || paths.some((p) => changedOnce().unknown.has(p.rel))) claims.unverifiable++;
           else fail(item.id, 'file-missing', baseOf(paths[0].rel));
           continue;
         }
@@ -526,9 +679,13 @@ export function checkClaims(input: ClaimInput): ClaimResult {
         }
         let ok = false;
         let untagged = '';
+        let deletedUnknown = false;
         for (const p of tests) {
           const file = insideFile(input.rootDir, p.rel);
-          if (!file) continue;
+          if (!file) {
+            if (isDeletedUnknown(changedOnce(), p.rel, false)) deletedUnknown = true;
+            continue;
+          }
           const text = readBounded(file);
           const now = text === null ? [] : parseCheckTags(text).covers.map((c) => c.key);
           if (now.includes(meta.key) || (input.mapCovers?.(p.rel) ?? []).includes(meta.key)) ok = true;
@@ -537,6 +694,7 @@ export function checkClaims(input: ClaimInput): ClaimResult {
         // the more specific result first: a file that is there and has no tag says more than one that is not there
         if (ok) held();
         else if (untagged) fail(item.id, 'tag-missing', baseOf(untagged));
+        else if (deletedUnknown) claims.unverifiable++;
         else fail(item.id, 'file-missing', baseOf(tests[0].rel));
         continue;
       }
@@ -582,17 +740,26 @@ export function checkClaims(input: ClaimInput): ClaimResult {
       if (trace === 'diff' && meta.kind === 'role' && (input.brief?.files.length ?? 0) > 0) {
         const c = changedOnce();
         if (c.known && c.wrote.length > 0) {
-          const task = new Set(input.brief?.files ?? []);
+          // A line that names no path says nothing the extra-files check can read: unverifiable, not failed.
+          if (paths.length === 0) {
+            claims.unverifiable++;
+            continue;
+          }
+          const task = new Set([...(input.brief?.taskFiles ?? []), ...(input.brief?.files ?? [])]);
           const named = new Set<string>();
+          // A line that names more paths than are read, or that was cut at the evidence limit, may name the extra file in
+          // the part not read: then an unnamed changed file is unverifiable, not failed.
+          let truncated = false;
           for (const other of input.items) {
             if (typeof other.evidence !== 'string') continue;
-            for (const p of namedPaths(input.rootDir, other.evidence, other.evidenceCut === true)) {
-              named.add(resolveNamed(input.rootDir, p.rel, candidates, below) ?? p.rel);
-            }
+            const got = namedPaths(input.rootDir, other.evidence, other.evidenceCut === true, EXTRA_PATHS_READ);
+            if (other.evidenceCut === true || got.length >= EXTRA_PATHS_READ || other.evidence.split(/\s+/).length > 80) truncated = true;
+            for (const p of got) named.add(resolveNamed(input.rootDir, p.rel, candidates, below) ?? p.rel);
           }
           const extra = c.wrote.filter((f) => !task.has(f) && !named.has(f) && !f.endsWith('.purpose') && !`/${f}`.includes('/.paradigm/')).sort();
           if (extra.length > 0) {
-            fail(item.id, 'extra-files', baseOf(extra[0]));
+            if (truncated) claims.unverifiable++;
+            else fail(item.id, 'extra-files', baseOf(extra[0]));
             continue;
           }
         }
@@ -600,7 +767,14 @@ export function checkClaims(input: ClaimInput): ClaimResult {
       // file, diff, purpose: about the paths the evidence names
       const about = trace === 'purpose' ? paths.filter((p) => p.rel === '.purpose' || p.rel.endsWith('/.purpose')) : paths;
       if (about.length === 0) {
-        claims.unverifiable++;
+        // A bare `.purpose` is held when this run changed a .purpose file; otherwise it cannot be judged.
+        // Changed: held. Not changed and git answers with no .purpose dirty, untracked or logged: failed. Anything it cannot attribute: unverifiable.
+        const c = bareNamed && trace === 'purpose' ? changedOnce() : null;
+        const isPurpose = (f: string): boolean => f === '.purpose' || f.endsWith('/.purpose');
+        if (c && c.known && [...(c.complete ? c.files : c.logged)].some(isPurpose)) held();
+        else if (c && [...c.unknown].some(isPurpose)) claims.unverifiable++;
+        else if (c && c.known && c.gitAnswered && ![...c.dirty].some(isPurpose)) fail(item.id, 'file-unchanged', '.purpose');
+        else claims.unverifiable++;
         continue;
       }
       // An evidence line may also name files it did NOT touch ("fulfil.ts was left alone"): a
@@ -611,14 +785,18 @@ export function checkClaims(input: ClaimInput): ClaimResult {
       let exists = 0;
       let changedHere = 0;
       let unknown = false;
+      let absentUnknown = false;
       let badLine = '';
       for (const p of about) {
         const file = insideFile(input.rootDir, p.rel);
         if (!file) {
-          // a file this run deleted is a change, not a missing file
-          if (wantsChange && changedOnce().files.has(p.rel)) {
-            exists++;
-            changedHere++;
+          // a file this run deleted is a change, not a missing file. Without a complete picture, a deletion no log names is unknown.
+          if (wantsChange) {
+            const c = changedOnce();
+            if (changedIn(c, p.rel)) {
+              exists++;
+              changedHere++;
+            } else if (!c.complete && c.dirty.has(p.rel)) absentUnknown = true;
           }
           continue;
         }
@@ -630,15 +808,24 @@ export function checkClaims(input: ClaimInput): ClaimResult {
         if (wantsChange) {
           const c = changedOnce();
           if (!c.known) unknown = true;
-          else if (c.files.has(p.rel)) changedHere++;
+          else if (changedIn(c, p.rel)) changedHere++;
         }
       }
-      if (exists === 0) fail(item.id, 'file-missing', baseOf(about[0].rel));
+      if (exists === 0) {
+        if (absentUnknown) claims.unverifiable++;
+        else fail(item.id, 'file-missing', baseOf(about[0].rel));
+        continue;
+      }
       else if (badLine) fail(item.id, 'line-missing', baseOf(badLine));
       else if (!wantsChange) located();
       else if (changedHere > 0) held();
-      else if (unknown) claims.unverifiable++;
-      else fail(item.id, 'file-unchanged', baseOf(about[0].rel));
+      // "unchanged" is a negative. With a complete picture it is judged on the files. Without a baseline (no shell call
+      // can have committed, so git's clean files are this run's) it fails when git answers and no named file is dirty
+      // or untracked: a dirty one cannot be attributed to this run, so it is unverifiable.
+      else if (unknown || about.some((p) => changedOnce().unknown.has(p.rel))) claims.unverifiable++;
+      else if (changedOnce().complete) fail(item.id, 'file-unchanged', baseOf(about[0].rel));
+      else if (changedOnce().gitAnswered && !about.some((p) => changedOnce().dirty.has(p.rel))) fail(item.id, 'file-unchanged', baseOf(about[0].rel));
+      else claims.unverifiable++;
     } catch {
       claims.unverifiable++;
     }
@@ -688,10 +875,34 @@ export const claimsFailedFile = (rootDir: string, sessionId: string, opts: PathF
 /** `claims-waived`: failed claims waived away from a terminal (`<run> <agent type> <item> <code> <target>`). The Stop hook keeps saying so; it never holds for them. */
 export const claimsWaivedFile = (rootDir: string, sessionId: string, opts: PathForOptions = {}): string => sessionStateFile(path.resolve(rootDir), sessionId || 'nosid', 'claims-waived', opts);
 
+/** The failed-claim file keeps this many lines: reads take the last ones, and every rewrite keeps the same count (one limit). */
+const FAILED_LINES = 200;
 const FAILED_LINE = /^r-[0-9a-f]{8} [A-Za-z0-9:._-]{1,80} [a-z][a-z0-9._-]{0,23} [a-z-]{1,24} [A-Za-z0-9#$^!~@._:/-]{1,40}$/;
 
+/** The last `max` lines of a file, reading at most its last 256 KB (appends grow the file; the head is not the newest). */
+function tailLinesOf(file: string, max: number): string[] {
+  try {
+    const size = fs.statSync(file).size;
+    const from = Math.max(0, size - 256 * 1024);
+    const fd = fs.openSync(file, 'r');
+    let text = '';
+    try {
+      const buf = Buffer.alloc(size - from);
+      fs.readSync(fd, buf, 0, buf.length, from);
+      text = buf.toString('utf8');
+    } finally {
+      fs.closeSync(fd);
+    }
+    const lines = text.split('\n');
+    if (from > 0) lines.shift();
+    return lines.filter(Boolean).slice(-max);
+  } catch {
+    return [];
+  }
+}
+
 export function readFailedClaims(file: string): string[] {
-  return linesOf(file, 200).filter((l) => FAILED_LINE.test(l));
+  return tailLinesOf(file, FAILED_LINES).filter((l) => FAILED_LINE.test(l));
 }
 
 function writeFailedClaims(file: string, lines: string[]): void {
@@ -700,22 +911,60 @@ function writeFailedClaims(file: string, lines: string[]): void {
     return;
   }
   safeMkdirAt(path.dirname(file), { mode: 0o700 });
-  writeStateFile(file, `${lines.slice(-100).join('\n')}\n`);
+  writeStateFile(file, `${lines.slice(-FAILED_LINES).join('\n')}\n`);
 }
 
+/** Appends the run's failed claims: two runs ending at once must not lose each other's lines (no read-modify-write). */
 export function recordFailedClaims(rootDir: string, sessionId: string, run: string, agentType: string, failures: readonly ClaimFailure[], opts: PathForOptions = {}): void {
   const file = claimsFailedFile(rootDir, sessionId, opts);
   const lines = failures.map((f) => `${run} ${agentType} ${f.item} ${f.code} ${f.target}`).filter((l) => FAILED_LINE.test(l));
   if (lines.length === 0) return;
-  writeFailedClaims(file, [...readFailedClaims(file), ...lines]);
+  safeMkdirAt(path.dirname(file), { mode: 0o700 });
+  appendStateFile(file, `${lines.join('\n')}\n`, { root: rootDir });
 }
 
-/** A later clean, credited receipt from the same agent type is that work done again: its failed claims are resolved. */
-export function resolveFailedClaims(rootDir: string, sessionId: string, agentType: string, opts: PathForOptions = {}): void {
+/**
+ * A later clean, credited receipt from the same agent type is that work done again: its failed claims are resolved
+ * when it is the same run, or when the failed run's files (`filesOf`) share a file with this run's. A run with no known
+ * files on either side does not clear. The rewrite is read-modify-write: a line appended in between can be lost.
+ */
+export function resolveFailedClaims(rootDir: string, sessionId: string, agentType: string, now: RunWork, workOf: (run: string) => RunWork, opts: PathForOptions = {}): void {
   const file = claimsFailedFile(rootDir, sessionId, opts);
   const had = readFailedClaims(file);
-  const left = had.filter((l) => l.split(' ')[1] !== agentType);
+  if (had.length === 0) return;
+  const left = had.filter((l) => {
+    const [failedRun, type] = l.split(' ');
+    if (type !== agentType) return true;
+    return !sameWork(now, workOf(failedRun));
+  });
   if (left.length !== had.length) writeFailedClaims(file, left);
+}
+
+/** One run's work, for the same-work rule: its run id, the agent id it ran as (null when unknown), and the files it covers. */
+export interface RunWork { run: string; agentId: string | null; files: ReadonlySet<string> }
+
+/** The files a run's own write log names (`<agent id>.briefs` write lines), root-relative. Empty without an agent id or a log. */
+export function writtenBy(rootDir: string, sessionId: string, agentId: string | null): Set<string> {
+  const out = new Set<string>();
+  if (!agentId || !/^[A-Za-z0-9_-]{1,80}$/.test(agentId)) return out;
+  let dir: string;
+  try { dir = sessionStateDir(path.resolve(rootDir), sessionId || 'nosid'); } catch { return out; }
+  for (const line of linesOf(path.join(dir, `${agentId}.briefs`), 2000)) {
+    const [word, , , key] = line.split(' ');
+    if (word === 'write' && key) out.add(key);
+  }
+  return out;
+}
+
+/**
+ * Whether an older run's failed claim or blocker is the same work as this run's: the same run, the same agent id (a resumed
+ * agent returns under a new run id), or a shared file. A run with no known file and another agent id is not the same work.
+ */
+export function sameWork(now: RunWork, older: RunWork): boolean {
+  if (now.run === older.run) return true;
+  if (now.agentId !== null && now.agentId === older.agentId) return true;
+  for (const f of older.files) if (now.files.has(f)) return true;
+  return false;
 }
 
 export interface Waived { run: string; agentType: string; items: Array<{ item: string; code: string; target: string }>; sessions: number }

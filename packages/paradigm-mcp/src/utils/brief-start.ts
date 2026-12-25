@@ -274,7 +274,40 @@ export interface StartBriefOptions extends PathForOptions {
 }
 
 /** A sentence that tells the agent to keep out of what it names: nothing in it is chosen for the brief. */
-const KEEP_OUT = /\b(?:stay out|keep out|hands off|not yours|others are editing|do not (?:touch|edit|change|modify)|don'?t (?:touch|edit|change|modify)|leave\b.*\balone)\b/i;
+const KEEP_OUT = /\b(?:stay out|keep out|hands off|not yours|(?:others|another (?:agent|person|developer|session)|someone else) (?:is|are) editing|(?:do not|don'?t|must not|never|you (?:should not|shouldn'?t|cannot|can'?t)) (?:touch|edit|change|modify)|must not be (?:changed|edited|touched|modified)|leave\b.*\balone)\b/i;
+/** After a keep-out phrase, what follows is the work, inline or in a list: "anything except", "any files other than", "anything but". */
+const EXCEPTION = /^[\s,.;:]*(?:(?:anything|everything|any|all)(?:\s+else)?\s+|(?:(?:any|the)\s+)?(?:other\s+)?files?\s+)?(?:except|but|other than|besides)\b/i;
+/** After a keep-out phrase, the object is the rest, so a list under the line is the work. A file named inline is still kept out ("anything else, including x.ts"). */
+const THE_REST = /^[\s,.;:]*(?:anything else|(?:(?:any|the)\s+)?other files?|others|the rest)\b/i;
+/** "leave everything else alone": the same, with the object inside the phrase. */
+const LEAVES_THE_REST = /^leave\s+(?:(?:everything|anything|all)\s+else|(?:all\s+|any\s+)?(?:the\s+)?other\s+files?|the\s+rest)\b/i;
+
+/** Clauses end at `;`, and at " but " when a word follows it ("... but fix src/a.ts"); "anything but src/a.ts" stays whole. */
+const CLAUSE_END = /;|,?\s+but\s+(?=[a-z]+[\s:])|,?\s+and\s+(?=(?:edit|fix|change|update|add|write|create|refactor|implement|modify|make|build|run|test|read|review|check)\b)|,\s+(?=only\s)/i;
+
+/**
+ * A line that heads a keep-out list: it ends in ':' and the keep-out phrase in its LAST clause (split at sentences and CLAUSE_END)
+ * governs the list. Not when that clause says what to change before the phrase ("Edit only these files; do not touch anything else:"),
+ * nor when an exception or "the rest" follows the phrase ("do not edit anything except:", "do not touch other files:"): then the list after it is the work.
+ */
+function headingKeepsOut(line: string): boolean {
+  if (!/:\s*$/.test(line)) return false;
+  const last = (line.split(/(?<=[.!?])\s+/).pop() ?? '').split(CLAUSE_END).pop() ?? '';
+  const m = KEEP_OUT.exec(last);
+  if (!m) return false;
+  if (TO_CHANGE.test(last.slice(0, m.index))) return false;
+  const after = last.slice(m.index + m[0].length);
+  if (EXCEPTION.test(after) || THE_REST.test(after) || LEAVES_THE_REST.test(m[0])) return false;
+  return true;
+}
+
+/** Words that make a clause a bare list of paths (commas, "and", "or"): such a clause inherits keep-out from the clause before it. */
+const PATH_WORD = /^[`'"([]*[^\s`'"()[\],]*[/.][^\s`'"()[\],]*[`'")\].,;:]*$/;
+function onlyPaths(text: string): boolean {
+  const words = text.replace(/,/g, ' ').trim().split(/\s+/).filter(Boolean);
+  return words.length > 0 && words.every((w) => w === 'and' || w === 'or' || w === '&' || (w.length <= 400 && PATH_WORD.test(w)));
+}
+
 /** A sentence that says what to change: the files it names are chosen before the rest. */
 const TO_CHANGE = /\b(?:edit only|only edit|you own|change|edit)\b/i;
 const TOKEN = /[A-Za-z0-9_@.+/\\[\]()#$~:-]+/g;
@@ -286,14 +319,59 @@ const TOKEN = /[A-Za-z0-9_@.+/\\[\]()#$~:-]+/g;
  * the sentences with no marker, each in the order it is written.
  */
 export function candidateTokens(prompt: string): string[] {
-  const sentences = prompt.slice(0, PROMPT_SCAN_CHARS).split(/(?<=[.!?])\s+|\n+/).filter((s) => s.trim() !== '');
-  // A sentence splits into clauses: from its keep-out phrase to its end is keep-out; the text before it splits at `;` and ` but `.
+  // Lines first. A line ending in ':' that holds a keep-out phrase is a heading: blank lines directly after it are skipped, then
+  // its list items (`-`, `*`, `+` or numbered, and indented continuation lines) are keep-out, and the list ends at the first
+  // line that is not one. A blank line after a list also ends it, so a live list that follows is live.
   const clauses: Array<{ text: string; keepOut: boolean }> = [];
-  for (const s of sentences) {
-    const m = KEEP_OUT.exec(s);
-    const head = m ? s.slice(0, m.index) : s;
-    for (const c of head.split(/;|\s+but\s+/)) if (c.trim() !== '') clauses.push({ text: c, keepOut: false });
-    if (m) clauses.push({ text: s.slice(m.index), keepOut: true });
+  let list: 'none' | 'heading' | 'items' | 'gap' = 'none';
+  // A curly apostrophe is a straight one; bold (**) and a Markdown heading (#) carry no words of the wording.
+  const text = prompt.slice(0, PROMPT_SCAN_CHARS).replace(/[\u2018\u2019]/g, "'");
+  for (const raw of text.split('\n')) {
+    const line = raw.replace(/\*\*/g, '').replace(/^\s*#{1,6}\s+/, '');
+    if (line.trim() === '') {
+      if (list === 'items') list = 'gap'; // a blank line between items does not end the keep-out list
+      else if (list === 'gap') list = 'none';
+      continue;
+    }
+    const item = /^\s*(?:[-*+]|\d{1,3}[.)])\s+\S/.test(line);
+    const continues = list === 'heading' || list === 'items' ? item || (list === 'items' && /^\s+\S/.test(line)) : list === 'gap' ? item : false;
+    if (continues) {
+      clauses.push({ text: line, keepOut: true });
+      list = 'items';
+      continue;
+    }
+    list = 'none';
+    for (const sentence of line.split(/(?<=[.!?])\s+/)) {
+      // Clauses split at CLAUSE_END. A keep-out phrase governs its own clause from the phrase on, unless an exception follows it
+      // ("do not edit anything except src/a.ts"). A clause of bare paths inherits keep-out from the clause before it.
+      let prevOut = false;
+      for (const clause of sentence.split(CLAUSE_END)) {
+        if (clause.trim() === '') continue;
+        const m = KEEP_OUT.exec(clause);
+        if (!m) {
+          const inherits: boolean = prevOut && onlyPaths(clause);
+          clauses.push({ text: clause, keepOut: inherits });
+          prevOut = inherits;
+          continue;
+        }
+        const before = clause.slice(0, m.index);
+        const after = clause.slice(m.index + m[0].length);
+        if (EXCEPTION.test(after)) {
+          clauses.push({ text: clause, keepOut: false });
+          prevOut = false;
+          continue;
+        }
+        // "`a.ts` is not yours": the phrase follows a bare "is", so the subject before it is what is kept out.
+        if (/\b(?:is|are|be|was|were)\s*$/i.test(before) || /^must not be/i.test(m[0])) {
+          clauses.push({ text: clause, keepOut: true });
+        } else {
+          clauses.push({ text: before, keepOut: false });
+          clauses.push({ text: clause.slice(m.index), keepOut: true });
+        }
+        prevOut = true;
+      }
+    }
+    if (headingKeepsOut(line)) list = 'heading';
   }
   const live = clauses.filter((c) => !c.keepOut);
   const ordered = [...live.filter((c) => TO_CHANGE.test(c.text)), ...live.filter((c) => !TO_CHANGE.test(c.text))];
@@ -348,7 +426,7 @@ export function namedFiles(rootDir: string, prompt: string, physicalRoot?: strin
         break;
       }
     }
-    t = t.replace(/^[(\[]+/, '').replace(/^\.\//, '');
+    t = t.replace(/^\(+/, '').replace(/^\[(?![^\]]*\])/, '').replace(/^\.\//, '');
     // as written, then without a `:line` suffix and trailing punctuation
     add(t);
     add(t.replace(/[.,:;)\]]+$/, '').replace(/:\d+(-\d+)?$/, '').replace(/[.,:;)\]]+$/, ''));
@@ -383,6 +461,33 @@ function itemCounts(items: readonly RunItem[]): Record<string, number> {
 
 const ITEM_TRACES = new Set(['command', 'file', 'diff', 'no-source', 'purpose', 'claim']);
 
+/** The root-relative path names a prompt gives (not `#components`, not kept out), at most 40. Found by the same candidateTokens as the start brief's files. */
+export function promptPaths(rootDir: string, prompt: string, physicalRoot?: string): string[] {
+  const root = path.resolve(rootDir).split(path.sep).join('/');
+  const roots = [root, ...(physicalRoot && physicalRoot !== root ? [physicalRoot] : [])];
+  const out: string[] = [];
+  for (const raw of candidateTokens(prompt)) {
+    if (raw.startsWith('#')) continue;
+    let t = raw.replace(/\\+/g, '/');
+    for (const r of roots) {
+      if (t.startsWith(`${r}/`)) {
+        t = t.slice(r.length + 1);
+        break;
+      }
+    }
+    t = t.replace(/^\(+/, '').replace(/^\[(?![^\]]*\])/, '').replace(/^\.\//, '').replace(/[.,:;)\]]+$/, '').replace(/:\d+(-\d+)?$/, '').replace(/[.,:;)\]]+$/, '');
+    if (!t.includes('/') && !/\.[A-Za-z0-9]/.test(t)) continue;
+    // A plain word ("and/or", "e.g.") is not a path: it counts only if the project has it or its last segment has a real extension.
+    const last = t.split('/').pop() ?? '';
+    const hasExt = /\.[A-Za-z][A-Za-z0-9]{1,9}$/.test(last);
+    if (!isBriefPath(t) || out.includes(t)) continue;
+    if (!hasExt && !fs.existsSync(path.join(path.resolve(rootDir), t))) continue;
+    out.push(t);
+    if (out.length >= 40) break;
+  }
+  return out;
+}
+
 /**
  * The items a run's start brief handed out, for the claims check and the one
  * ask. Read strictly (a session file is a file on disk): ids of the printed
@@ -414,6 +519,7 @@ export function startItemsOf(rootDir: string, sessionId: string, run: string, op
       run,
       agentType: typeof raw.agentType === 'string' ? raw.agentType.slice(0, 80) : '',
       files: strings(raw.files, 10, 400).filter(isBriefPath),
+      taskFiles: strings(raw.taskFiles, 40, 400).filter(isBriefPath),
       items,
       checks: strings(raw.checks, 6, 200),
     };
@@ -475,6 +581,7 @@ export function buildStartBrief(rootDir: string, payload: unknown, opts: StartBr
 
   const named = namedFiles(root, prompt, header.root);
   if (named.length === 0) return null;
+  const taskFiles = promptPaths(root, prompt, header.root);
 
   // The block is delivered to the agent that STARTS with this type (SubagentStart binds by type):
   // a launch that names none has nothing to bind to, so it gets no start brief (the Read channel covers it).
@@ -540,7 +647,7 @@ export function buildStartBrief(rootDir: string, payload: unknown, opts: StartBr
     // The stash first: a run on record with no block could be bound and deliver nothing.
     writeStateFile(path.join(stateDir, `start.${run}.block`), `start-block 1 ${Math.floor(at.getTime() / 1000)}\n${jsonBodyNoQuote(block)}\n`, { root: rootDir, mode: 0o600, exclusive: true });
     if (checklist && checklist.items.length > 0) {
-      const record: RunItems = { run, agentType, files, items: checklist.items, checks: checklist.checks };
+      const record: RunItems = { run, agentType, files, taskFiles, items: checklist.items, checks: checklist.checks };
       writeStateFile(runItemsFile(root, sessionId, run, opts), `${JSON.stringify(record)}\n`, { root: rootDir, mode: 0o600 });
     }
     appendStateFile(path.join(stateDir, 'start-briefed'), files.map((f, i) => `${run} ${agentType} ${perFile[i]} ${f}\n`).join(''), { root: rootDir });

@@ -82,7 +82,8 @@ describe('ingest: the two new codes do not withhold credit and are relayed with 
   const flags = () => readLearningRows<Record<string, any>>('flags', root);
 
   it('brief-wrong: credited, relayed as BRIEF-WRONG, not held, not an open blocker', () => {
-    const r = ingestReceipt(root, input({ text: 'Done.\nRECEIPT --\nitem c1 done changed src/a.ts only\nblocker brief-wrong paradigm_ripple the brief is for another task\nEND' }));
+    // the item is na: a `done` claim the rejected brief would have to judge is not credited (rework S3, receipt-claims-rework.test.ts)
+    const r = ingestReceipt(root, input({ text: 'Done.\nRECEIPT --\nitem c1 na the brief is for another task\nblocker brief-wrong paradigm_ripple the brief is for another task\nEND' }));
     expect(r).toMatchObject({ state: 'parsed', credited: true });
     expect(r.pending).toEqual([`BRIEF-WRONG from paradigm:builder (${r.run}): paradigm_ripple. The brief or its items are for another task; the work is credited and nothing is held.`]);
     expect(r.pending[0]).not.toContain('not done');

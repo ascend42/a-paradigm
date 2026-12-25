@@ -15,7 +15,7 @@ import * as fs from 'fs';
 import * as path from 'path';
 import { log } from '../../utils/logger.js';
 import { out, success, warn, error, dim, kv, json as jsonOut } from '../../utils/cli-output.js';
-import { rebuildStaticFiles, summarizeRebuild } from '../../../../paradigm-mcp/src/tools/reindex.js';
+import { clearMigrateStatusCache, rebuildStaticFiles, summarizeRebuild } from '../../../../paradigm-mcp/src/tools/reindex.js';
 import { unsafeReason } from '../../../../paradigm-mcp/src/utils/safe-write.js';
 
 export interface ReindexOptions {
@@ -51,6 +51,7 @@ export async function reindexCommand(targetPath: string | undefined, options: Re
   try {
     const result = await rebuildStaticFiles(rootDir);
     await rebuildLoreTimeline(rootDir);
+    clearMigrateStatusCache(rootDir);
     const summary = summarizeRebuild(result);
 
     if (options.json) {

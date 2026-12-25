@@ -61,7 +61,7 @@ if [ ! -f "$ROOT/.paradigm/scan-index.json" ] || [ ! -f "$ROOT/.paradigm/navigat
   _PM_REINDEX=true
 elif command -v _pm_brief_at >/dev/null 2>&1 && ! _pm_brief_at "$ROOT" && command -v _pm_marker_fresh >/dev/null 2>&1 && _pm_hook_file brief-index-asked; then
   if ! _pm_marker_fresh "$PM_HF" && [ ! -L "$PM_HF" ] && _pm_hooks_mk; then
-    { : > "$PM_HF"; } 2>/dev/null
+    ( : > "$PM_HF" ) 2>/dev/null
     _PM_REINDEX=true
   fi
 fi
@@ -98,14 +98,14 @@ fi
 _pm_migrate_notice() {
   _mc="$ROOT/.paradigm/.migrate-status"
   _mv=""; _mn=""; _mw=""; _mp=""
-  [ -f "$_mc" ] && read -r _mv _mn _mw _mp < "$_mc" 2>/dev/null
+  [ -f "$_mc" ] && read -r _mv _mn _mw _mp 2>/dev/null < "$_mc"
   _cur=""
   if [ -n "$_mp" ] && [ -f "$_mp" ]; then
     while IFS= read -r _ml || [ -n "$_ml" ]; do
       case "$_ml" in
         *'"version"'*) _cur=${_ml#*\"version\"}; _cur=${_cur#*\"}; _cur=${_cur%%\"*}; break ;;
       esac
-    done < "$_mp" 2>/dev/null
+    done 2>/dev/null < "$_mp"
   fi
   if [ -z "$_mv" ] || [ -z "$_cur" ] || [ "$_cur" != "$_mv" ]; then
     # Stale or absent: measure once for this CLI version, in the background.
@@ -142,7 +142,7 @@ _pm_relay_notice() {
   _rc=$PM_HF
   [ -f "$_rc" ] && [ ! -L "$_rc" ] || return 0
   _rb=""; _rk=""; _rx=""
-  read -r _rb _rk _rx < "$_rc" 2>/dev/null
+  read -r _rb _rk _rx 2>/dev/null < "$_rc"
   case "$_rb" in ''|*[!0-9]*) return 0 ;; esac
   case "$_rk" in ''|*[!0-9]*) return 0 ;; esac
   [ "${#_rb}" -le 6 ] && [ "${#_rk}" -le 6 ] || return 0
@@ -150,7 +150,7 @@ _pm_relay_notice() {
   _rn="${_rc%/*}/relay-noticed"
   [ -L "$_rn" ] && return 0
   _rl=""
-  [ -f "$_rn" ] && IFS= read -r _rl < "$_rn" 2>/dev/null
+  [ -f "$_rn" ] && IFS= read -r _rl 2>/dev/null < "$_rn"
   [ "$_rl" = "$_rb $_rk" ] && return 0
   command -v _pm_once >/dev/null 2>&1 && { _pm_once relay-notice || return 0; }
   { printf '%s %s\n' "$_rb" "$_rk" > "$_rn"; } 2>/dev/null
@@ -169,13 +169,13 @@ _pm_upkeep_notice() {
   _uc=$PM_HF
   [ -f "$_uc" ] && [ ! -L "$_uc" ] || return 0
   _un=""; _ux=""
-  read -r _un _ux < "$_uc" 2>/dev/null
+  read -r _un _ux 2>/dev/null < "$_uc"
   case "$_un" in ''|*[!0-9]*) return 0 ;; esac
   [ "${#_un}" -le 6 ] && [ "$_un" -gt 0 ] || return 0
   _uf="${_uc%/*}/upkeep-noticed"
   [ -L "$_uf" ] && return 0
   _ul=""
-  [ -f "$_uf" ] && IFS= read -r _ul < "$_uf" 2>/dev/null
+  [ -f "$_uf" ] && IFS= read -r _ul 2>/dev/null < "$_uf"
   [ "$_ul" = "$_un" ] && return 0
   command -v _pm_once >/dev/null 2>&1 && { _pm_once upkeep-notice || return 0; }
   { printf '%s\n' "$_un" > "$_uf"; } 2>/dev/null
@@ -195,7 +195,7 @@ MARK=$PM_HF
 SID=$(printf '%s' "$INPUT" | grep -o '"session_id"[[:space:]]*:[[:space:]]*"[^"]*"' | head -1 | sed 's/.*"\([^"]*\)"$/\1/')
 SINCE=0
 if [ -f "$MARK" ]; then
-  read -r _m_sid _m_ts < "$MARK" 2>/dev/null
+  read -r _m_sid _m_ts 2>/dev/null < "$MARK"
   # once per session
   [ -n "$SID" ] && [ "$_m_sid" = "$SID" ] && exit 0
   case "$_m_ts" in ''|*[!0-9]*) ;; *) SINCE=$_m_ts ;; esac
@@ -209,7 +209,7 @@ NOW=$_pm_t
 # (Aegis M-A) no ring text reaches stdout except numbers printed with %d and
 # hook names from this exact allowlist; a record with any other `hook` value
 # is dropped whole. Keep in sync with HOOK_NAMES in doctor/hook-health.ts.
-HOOK_ALLOW="SessionStart Stop PreToolUse-Bash PreToolUse-Glob PreToolUse-Write UserPromptSubmit PostToolUse-Write PostToolUse-Skill PostToolUse-Agent PostToolUse-Bash SubagentStop PreToolUse-Handback PreToolUse-Agent SubagentStart"
+HOOK_ALLOW="SessionStart Stop PreToolUse-Bash PreToolUse-Glob PreToolUse-Write UserPromptSubmit PostToolUse-Write PostToolUse-Skill PostToolUse-Agent PostToolUse-Bash PostToolUse-TaskStop SubagentStop PreToolUse-Handback PreToolUse-Agent SubagentStart"
 
 # One awk pass: per hook, killed and over-budget counts after SINCE, earliest time, total lines.
 SUMMARY=$(awk -v now="$NOW" -v since="$SINCE" -v grace=5000 -v allow="$HOOK_ALLOW" '

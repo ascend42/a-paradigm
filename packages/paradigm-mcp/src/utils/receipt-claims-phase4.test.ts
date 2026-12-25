@@ -83,6 +83,10 @@ function work(): void {
   write('src/log/record.ts', 'export const recordRun = () => 2;\nexport const flagsOf = () => [];\n');
   write('tests/record.test.ts', 'it("records", () => {});\nit("flags come back through flagsOf", () => {});\n');
   write('src/log/.purpose', 'version: "2.0"\ncomponents:\n  event-log:\n    description: The run log.\n');
+  // the run's own write log names what it wrote (a PostToolUse hook logs each Write or Edit)
+  for (const a of ['a', 'ag-task', 'ag-record', 'ag-tester']) {
+    fs.writeFileSync(sessions(`${SID}.${a}.briefs`), 'write 1 edit src/log/record.ts\nwrite 1 edit tests/record.test.ts\nwrite 1 edit src/log/.purpose\n');
+  }
 }
 
 describe('fix 1: an item the brief did not print is the agent\'s own numbering, and is never judged as a diff', () => {
@@ -255,6 +259,7 @@ describe('fix 6: a truthful run fails nothing, the fabricated claim still fails,
 
   it('the fabricated claim (c2 done, .purpose never touched) is still caught, relayed and written for the Stop hook', () => {
     write('src/log/record.ts', 'export const recordRun = () => 2;\n');
+    fs.writeFileSync(sessions(`${SID}.ag-task.briefs`), 'write 1 edit src/log/record.ts\n');
     briefed();
     const r = ingestReceipt(root, stop(`RECEIPT ${RUN}\nitem c1 done changed src/log/record.ts only\nitem c2 done src/log/.purpose updated for the flags\nitem c3 notdone not run\nEND`));
     expect(r).toMatchObject({ credited: false, reason: 'claim-failed', claims: { checked: 2, held: 1, failed: 1 } });

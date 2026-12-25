@@ -155,6 +155,19 @@ describe('paradigm refactor quick', () => {
     expect(changedAgainst(root, 'main')).toEqual({ base: 'main', files: ['src/cart.ts', 'src/orders.ts'] });
   }, SHELL_TEST_TIMEOUT);
 
+  it('a tracked session log (.paradigm/events/stream.jsonl) and a real source file both changed: one change, not two', () => {
+    git('init', '-q');
+    write('.paradigm/events/stream.jsonl', '{"ev":"start"}\n');
+    write('src/cart.ts', 'export const cart = 1;\n');
+    git('add', '-A');
+    git('commit', '-qm', 'base');
+    git('branch', '-M', 'main');
+    git('checkout', '-qb', 'work');
+    write('.paradigm/events/stream.jsonl', '{"ev":"start"}\n{"ev":"more"}\n');
+    write('src/cart.ts', 'export const cart = 2;\n');
+    expect(changedAgainst(root, 'main')).toEqual({ base: 'main', files: ['src/cart.ts'] });
+  }, SHELL_TEST_TIMEOUT);
+
   const refs: Array<[string, RegExp]> = [
     ['--upload-pack=touch /tmp/x', /not a plain ref name/],
     ['-n', /not a plain ref name/],
@@ -204,10 +217,74 @@ describe('paradigm refactor, what is refused', () => {
 });
 
 describe('hookStateRows', () => {
+  const NOT_PROVIDED = 'not installed in this project (no enabled Paradigm plugin was found)';
+  let home = '';
+  let savedHome: string | undefined;
+
+  beforeEach(() => {
+    // os.homedir() reads HOME: a temp home keeps the real ~/.claude and ~/.paradigm out of the test.
+    home = fs.mkdtempSync(path.join(os.tmpdir(), 'refactor-hooks-home-'));
+    savedHome = process.env.HOME;
+    process.env.HOME = home;
+  });
+
+  afterEach(() => {
+    if (savedHome === undefined) delete process.env.HOME;
+    else process.env.HOME = savedHome;
+    fs.rmSync(home, { recursive: true, force: true });
+  });
+
+  const installed = (scope: 'user' | 'project' = 'user'): void => {
+    fs.mkdirSync(path.join(home, '.claude', 'plugins'), { recursive: true });
+    const entry = scope === 'user' ? { scope: 'user', version: '9.0.0' } : { scope: 'project', projectPath: root, version: '9.0.0' };
+    fs.writeFileSync(path.join(home, '.claude', 'plugins', 'installed_plugins.json'), JSON.stringify({ plugins: { 'paradigm@ascend42': [entry] } }));
+  };
+  const settings = (file: string, enabled: boolean): void => {
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    fs.writeFileSync(file, JSON.stringify({ enabledPlugins: { 'paradigm@ascend42': enabled } }));
+  };
+
   it('says not installed, and not run, in a project with no hooks and no timing record', async () => {
     const rows = await hookStateRows(root);
-    expect(rows[0]).toEqual({ name: 'Claude Code hooks', status: 'missing', message: 'not installed in this project (a plugin may provide them)' });
+    expect(rows[0]).toEqual({ name: 'Claude Code hooks', status: 'missing', message: NOT_PROVIDED });
     expect(rows.find((r) => r.name === 'Hook timings')?.message).toMatch(/^not run: /);
+  });
+
+  it('installed and enabled in the user settings: the row says the plugin provides them, with its version', async () => {
+    installed();
+    settings(path.join(home, '.claude', 'settings.json'), true);
+    const rows = await hookStateRows(root);
+    expect(rows[0]).toEqual({ name: 'Claude Code hooks', status: 'ok', message: 'the Paradigm plugin provides them (installed and enabled, 9.0.0)' });
+  });
+
+  it('installed but disabled: the row says nothing provides them', async () => {
+    installed();
+    settings(path.join(home, '.claude', 'settings.json'), false);
+    expect((await hookStateRows(root))[0]).toEqual({ name: 'Claude Code hooks', status: 'missing', message: NOT_PROVIDED });
+  });
+
+  it('absent (no install record, enabled in settings): the row says nothing provides them', async () => {
+    settings(path.join(home, '.claude', 'settings.json'), true);
+    expect((await hookStateRows(root))[0]).toEqual({ name: 'Claude Code hooks', status: 'missing', message: NOT_PROVIDED });
+  });
+
+  it('unreadable settings: the enabled state is unknown and the row says nothing provides them', async () => {
+    installed();
+    fs.mkdirSync(path.join(home, '.claude'), { recursive: true });
+    fs.writeFileSync(path.join(home, '.claude', 'settings.json'), '{ not json');
+    expect((await hookStateRows(root))[0]).toEqual({ name: 'Claude Code hooks', status: 'missing', message: NOT_PROVIDED });
+  });
+
+  it('enabled only at project level (.claude/settings.json) is not reported as missing', async () => {
+    installed();
+    settings(path.join(root, '.claude', 'settings.json'), true);
+    expect((await hookStateRows(root))[0]).toEqual({ name: 'Claude Code hooks', status: 'ok', message: 'the Paradigm plugin provides them (installed and enabled, 9.0.0)' });
+  });
+
+  it('enabled only in .claude/settings.local.json is not reported as missing', async () => {
+    installed('project');
+    settings(path.join(root, '.claude', 'settings.local.json'), true);
+    expect((await hookStateRows(root))[0]).toMatchObject({ status: 'ok' });
   });
 });
 

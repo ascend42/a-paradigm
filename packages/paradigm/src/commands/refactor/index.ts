@@ -69,7 +69,7 @@ import {
 import { CLI_VERSION } from '../migrate/detector.js';
 import { countHomePending, migrateRoot } from '../migrate/runner.js';
 import { configProblem } from '../migrate/all.js';
-import { createBranch, gitState, porcelain, restoreBranch } from '../migrate/git.js';
+import { createBranch, gitState, isSessionWritten, porcelain, restoreBranch } from '../migrate/git.js';
 import { paradigmDirProblem } from '../migrate/safe-fs.js';
 import type { StoredWorklistItem } from '../migrate/types.js';
 import { readLearningRows } from '../../../../paradigm-mcp/src/utils/learning-stores.js';
@@ -108,8 +108,8 @@ export interface RefactorCommandOptions extends RefactorFlags {
 const REF_RE = /^[A-Za-z0-9][A-Za-z0-9._/-]{0,99}$/;
 
 /**
- * The files this branch changed against `base`, tracked and untracked.
- * Read-only: git is told not to take its optional locks and not to refresh
+ * The files this branch changed against `base`: committed on the branch, and tracked files whose bytes differ from HEAD.
+ * Untracked files are not counted, and neither are the session-written logs under .paradigm/. Read-only: git is told not to take its optional locks and not to refresh
  * the index for `diff`, so `.git/index` is not rewritten. Without the
  * refresh `git diff` also names a file whose stat data is stale and whose
  * bytes are the same, so each named file's bytes are hashed and held against
@@ -164,6 +164,8 @@ export function changedAgainst(rootDir: string, base: string): NonNullable<Asses
     // Paradigm's own session and generated state (#session-markers-gitignore) is left out, wherever its .paradigm/ folder is.
     const files = new Set<string>();
     for (const f of [...new Set([...committed, ...editedChanged])]) {
+      // Session-written logs (events, lore, hook timings: migrate/git.ts isSessionWritten) are not the branch's changes.
+      if (isSessionWritten(f)) continue;
       let rel: string | null = null;
       if (!prefix) rel = f;
       else if (f.startsWith(`${prefix}/`)) rel = f.slice(prefix.length + 1);
@@ -181,11 +183,15 @@ export function changedAgainst(rootDir: string, base: string): NonNullable<Asses
 /** Hook state as `paradigm doctor` derives it: installed or not, entries that predate the current channels, and the last timings. */
 export async function hookStateRows(rootDir: string): Promise<AssessmentHookRow[]> {
   const rows: AssessmentHookRow[] = [];
+  const { pluginProvidesHooks } = await import('../doctor/hook-health.js');
+  const plugin = pluginProvidesHooks(rootDir, os.homedir());
   const installed = fs.existsSync(path.join(rootDir, '.claude', 'hooks.json'))
     ? 'installed in this project (.claude/hooks.json)'
     : fs.existsSync(path.join(rootDir, 'plugins', 'paradigm', 'hooks.json'))
       ? 'the plugin in this repository provides them'
-      : 'not installed in this project (a plugin may provide them)';
+      : plugin
+        ? `the Paradigm plugin provides them (installed and enabled${plugin.version ? `, ${plugin.version}` : ''})`
+        : 'not installed in this project (no enabled Paradigm plugin was found)';
   rows.push({ name: 'Claude Code hooks', status: installed.startsWith('not') ? 'missing' : 'ok', message: installed });
   try {
     const { claudeHookMigrationState } = await import('../hooks/index.js');

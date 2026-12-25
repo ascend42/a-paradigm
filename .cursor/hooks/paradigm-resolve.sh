@@ -353,13 +353,14 @@ _pm_session_id() {
 # and its answer is kept in the user's own folder at a path made from the root
 # itself,
 #   <$PARADIGM_LEARNING_HOME, else $HOME/.paradigm>/state-at<root>/.paradigm-state
-# (a Windows root C:/x is filed as /C/x). ONE escape, nothing else: a path
+# (the root in its canonical form, _pm_canon: a Windows root C:\x, C:/x or
+# /c/x is filed as /c/x). ONE escape, nothing else: a path
 # segment of the root that begins `.paradigm-state` is filed with one `_`
 # appended, so no root's folder can be another root's lookup file (N11; a file
 # named `at` collided with a project in a folder named `at`). The same
 # derivation in TypeScript: stateLookupFile in utils/session-state.ts. The file is
 #   paradigm-state 2
-#   root <the root as this hook knows it>
+#   root <the root in its canonical form: _pm_canon>
 #   <absolute folder: <machine home>/sessions>
 #   real <the root's real path>
 # Decided against a hash: a builtin-only hash differs between shells, and
@@ -373,9 +374,11 @@ _pm_session_id() {
 # nothing, and SessionStart says so once.
 
 # _pm_home_in_project — status 0 when $PARADIGM_LEARNING_HOME lies inside a
-# project: its real path, or an ancestor of it below the user's home (all the
-# way up when it is not under the user's home), holds a .git (a folder, a
-# worktree's file, a link) or a regular .paradigm/config.yaml. Such a learning
+# project: its real path holds a regular .paradigm/config.yaml (a Paradigm
+# project at its own top), or an ancestor of it below the user's home (all the
+# way up when it is not under the user's home) holds a .git (a folder, a
+# worktree's file, a link) or a regular .paradigm/config.yaml. The top of a
+# repository with a .git and no config is a home (9.0.1). Such a learning
 # home is not a home (fifth check, I): no lookup file is read under it and no
 # learning row is appended there. The same test as homeInsideProject in
 # paradigm-mcp utils/safe-write.ts (a test holds the two equal). Status 1 when
@@ -409,19 +412,60 @@ _pm_home_in_project() {
     _pm_js=$(CDPATH= cd -P -- "$HOME" 2>/dev/null && pwd -P) || _pm_js=${HOME%/}
   fi
   case "$_pm_jp" in "$_pm_js"/?*) ;; *) _pm_js="" ;; esac
+  # the learning home's own top: a Paradigm project only; an ancestor: a .git or a Paradigm project (9.0.1)
+  _pm_jown=1
   while :; do
     [ -n "$_pm_js" ] && [ "$_pm_jp" = "$_pm_js" ] && return 1
-    if [ -e "$_pm_jp/.git" ] || [ -L "$_pm_jp/.git" ]; then _PM_JP_IS=0; return 0; fi
     if [ -f "$_pm_jp/.paradigm/config.yaml" ] && [ ! -L "$_pm_jp/.paradigm/config.yaml" ]; then _PM_JP_IS=0; return 0; fi
+    if [ -z "$_pm_jown" ] && { [ -e "$_pm_jp/.git" ] || [ -L "$_pm_jp/.git" ]; }; then _PM_JP_IS=0; return 0; fi
+    _pm_jown=
     case "$_pm_jp" in */*) _pm_jp=${_pm_jp%/*} ;; *) return 1 ;; esac
     [ -n "$_pm_jp" ] || return 1
   done
 }
 
-# _pm_state_key <root> — sets PM_SK to the lookup file for <root>. Status 1
-# with no home, or for a root that is not a plain absolute path. No process.
+# _pm_canon <path> — sets PM_CV to the ONE form in which a root or a home is
+# keyed and compared (the same function in TypeScript: canonicalStatePath in
+# paradigm-mcp utils/session-state.ts; a test feeds both the same strings):
+#   - a drive path (C:\x, C:\\x from JSON, C:/x, c:/x) becomes /c/x: forward
+#     slashes, the drive letter in lower case and without its colon. That is
+#     the form Git Bash's `pwd` already gives, so the root a hook takes from
+#     its cwd (/c/x) and the one it takes from $CLAUDE_PROJECT_DIR or the CLI
+#     prints (C:\x) are one key and one `root` line;
+#   - one trailing slash is dropped;
+#   - anything else is left as it is: a path that is not a drive path keeps
+#     its backslashes (a name may hold one on POSIX) and its case.
+# It reads no file: an 8.3 short name (RUNNER~1) or another spelling of the
+# same folder stays a different string, and is then a miss that asks the CLI
+# again, never a wrong answer. No process.
+_pm_canon() {
+  PM_CV=$1
+  case "$1" in
+    [A-Za-z]:|[A-Za-z]:[\\/]*)
+      _pm_cu=${PM_UV:-}
+      _pm_unslash "$1"
+      PM_CV=$PM_UV
+      PM_UV=$_pm_cu
+      _pm_cd=${PM_CV%%:*}
+      case "$_pm_cd" in
+        A) _pm_cd=a ;; B) _pm_cd=b ;; C) _pm_cd=c ;; D) _pm_cd=d ;; E) _pm_cd=e ;; F) _pm_cd=f ;; G) _pm_cd=g ;;
+        H) _pm_cd=h ;; I) _pm_cd=i ;; J) _pm_cd=j ;; K) _pm_cd=k ;; L) _pm_cd=l ;; M) _pm_cd=m ;; N) _pm_cd=n ;;
+        O) _pm_cd=o ;; P) _pm_cd=p ;; Q) _pm_cd=q ;; R) _pm_cd=r ;; S) _pm_cd=s ;; T) _pm_cd=t ;; U) _pm_cd=u ;;
+        V) _pm_cd=v ;; W) _pm_cd=w ;; X) _pm_cd=x ;; Y) _pm_cd=y ;; Z) _pm_cd=z ;;
+      esac
+      PM_CV="/$_pm_cd${PM_CV#?:}"
+      ;;
+  esac
+  case "$PM_CV" in ?*/) PM_CV=${PM_CV%/} ;; esac
+  return 0
+}
+
+# _pm_state_key <root> — sets PM_SK to the lookup file for <root> and PM_SKR
+# to the root's canonical form (_pm_canon). Status 1 with no home, or for a
+# root that is not a plain absolute path. No process.
 _pm_state_key() {
   PM_SK=""
+  PM_SKR=""
   # a learning home inside a project is not a home: no lookup file there
   _pm_home_in_project && return 1
   _pm_kb=${PARADIGM_LEARNING_HOME:-}
@@ -431,13 +475,11 @@ _pm_state_key() {
   fi
   case "$_pm_kb" in *\\*) _pm_unslash "$_pm_kb"; _pm_kb=$PM_UV ;; esac
   case "$_pm_kb" in /?*|[A-Za-z]:/?*) ;; *) return 1 ;; esac
-  _pm_kr=${1%/}
+  _pm_canon "$1"
+  _pm_kr=$PM_CV
   case "$_pm_kr/" in *\\*|*/../*|*/./*|*//*) return 1 ;; esac
-  case "$_pm_kr" in
-    [A-Za-z]:/?*) _pm_kr="/${_pm_kr%%:*}${_pm_kr#*:}" ;;
-    /?*) ;;
-    *) return 1 ;;
-  esac
+  case "$_pm_kr" in /?*) ;; *) return 1 ;; esac
+  PM_SKR=$_pm_kr
   # The one escape: a segment that begins with the lookup file's name.
   case "$_pm_kr/" in
     */.paradigm-state*)
@@ -471,13 +513,17 @@ _pm_state_read() {
   [ -L "$PM_SK" ] && return 1
   _pm_k1=""; _pm_k2=""; _pm_k3=""; _pm_k4=""
   { IFS= read -r _pm_k1; IFS= read -r _pm_k2; IFS= read -r _pm_k3; IFS= read -r _pm_k4; } < "$PM_SK" 2>/dev/null
-  [ "$_pm_k1" = "paradigm-state 2" ] && [ "$_pm_k2" = "root ${1%/}" ] || return 1
+  # line 2 is the root in its canonical form, whichever form this hook was given
+  [ "$_pm_k1" = "paradigm-state 2" ] && [ "$_pm_k2" = "root $PM_SKR" ] || return 1
   case "$_pm_k3" in /?*/sessions|[A-Za-z]:/?*/sessions) ;; *) return 1 ;; esac
   case "$_pm_k3/" in */../*|*/./*|*//*) return 1 ;; esac
   case "$_pm_k4" in 'real /'?*|'real '[A-Za-z]:/?*) ;; *) return 1 ;; esac
   _pm_k4=${_pm_k4#real }
-  # never a folder inside the workspace, by either name of it
-  case "$_pm_k3/" in "${1%/}"/*|"${_pm_k4%/}"/*) return 1 ;; esac
+  # never a folder inside the workspace, by either name of it (compared in the canonical form: C:/x is /c/x)
+  _pm_canon "$_pm_k3"
+  _pm_kc3=$PM_CV
+  _pm_canon "$_pm_k4"
+  case "$_pm_kc3/" in "$PM_SKR"/*|"$PM_CV"/*) return 1 ;; esac
   PM_ST=$_pm_k3
   PM_MH=${_pm_k3%/sessions}
   PM_RP=${_pm_k4%/}
@@ -508,7 +554,7 @@ _pm_state_dir() {
   ( umask 077; mkdir -p "${PM_SK%/*}" ) 2>/dev/null || return 1
   [ -L "$PM_SK" ] && return 1
   rm -f "$PM_SK.$$" 2>/dev/null
-  ( umask 077; set -C; printf 'paradigm-state 2\nroot %s\n%s\nreal %s\n' "${_pm_sdr%/}" "$_pm_sdp" "$_pm_sdq" > "$PM_SK.$$" ) 2>/dev/null \
+  ( umask 077; set -C; printf 'paradigm-state 2\nroot %s\n%s\nreal %s\n' "$PM_SKR" "$_pm_sdp" "$_pm_sdq" > "$PM_SK.$$" ) 2>/dev/null \
     && mv -f "$PM_SK.$$" "$PM_SK" 2>/dev/null
   _pm_state_read "$_pm_sdr"
 }
@@ -547,6 +593,18 @@ _pm_state_mk() {
   [ -n "${PM_ST:-}" ] || _pm_state_dir || return 1
   [ -d "$PM_ST/${PM_SID:-nosid}" ] || ( umask 077; mkdir -p "$PM_ST/${PM_SID:-nosid}" ) 2>/dev/null
   [ -d "$PM_ST/${PM_SID:-nosid}" ]
+}
+
+# _pm_no_home_advisory — the one stderr line a Stop hook prints when it holds
+# nothing because no machine home resolves (9.0.1). It names the cause (a
+# learning home inside a project, else no home at all) and the one-line fix.
+# Said every time, never a hold: with no home there is nowhere to remember a block.
+_pm_no_home_advisory() {
+  if _pm_home_in_project; then
+    echo "[paradigm] Advisory: no machine state folder could be resolved for this project, so the Stop checks did not run and nothing was held. Cause: a learning home inside a project ($PARADIGM_LEARNING_HOME). Fix: export PARADIGM_LEARNING_HOME=\"\$HOME/.paradigm\" (or any folder outside the project)." >&2
+  else
+    echo "[paradigm] Advisory: no machine state folder could be resolved for this project, so the Stop checks did not run and nothing was held. Cause: no machine home (no home directory, or no paradigm CLI to ask). Fix: put the paradigm CLI on PATH, then run: paradigm doctor" >&2
+  fi
 }
 
 # _pm_session_file <kind> — sets PM_SF to this session's file <kind> in the
@@ -1314,8 +1372,9 @@ _pm_learn_tail() {
 #   <project root>/.paradigm/T                         a repo-home store, and
 #       then no segment from .paradigm down may be a symbolic link
 # No process.
-_pm_learn_under() { # <path> <base> — 0 when <path> is <base>/<one folder>/$PM_LT
-  _pm_lu=${2%/}
+_pm_learn_under() { # <canonical path> <base> — 0 when <path> is <base>/<one folder>/$PM_LT
+  _pm_canon "$2"
+  _pm_lu=$PM_CV
   case "$1" in "$_pm_lu"/?*/"$PM_LT") ;; *) return 1 ;; esac
   _pm_lu=${1#"$_pm_lu"/}
   _pm_lu=${_pm_lu%/"$PM_LT"}
@@ -1331,16 +1390,22 @@ _pm_learn_ok() {
   _pm_learn_tail "${3:-}" || return 1
   [ -L "$1" ] && return 1
   [ -L "${1%/*}" ] && return 1
+  # The path, the root and every home are compared in the canonical form (_pm_canon): under Git Bash the CLI
+  # answers C:/x while $HOME and `pwd -P` are /c/x. The file tests below use the paths as they were given.
+  _pm_canon "$1"
+  _pm_okp=$PM_CV
+  _pm_canon "$2"
+  _pm_okq=$PM_CV
   # a machine-kept log (its rows carry session ids and timings) is never under the project root, whatever a config says
   case "${3:-}" in
     hook-timings|settlement-liveness|postflight-liveness|team-funnel|compliance-history|agent-runs|note-deliveries)
-      [ -n "$2" ] && case "$1" in "$2"/*) return 1 ;; esac ;;
+      [ -n "$2" ] && case "$_pm_okp" in "$_pm_okq"/*) return 1 ;; esac ;;
   esac
   # a repo-home store: exactly the artifact's file, and every segment below the root is looked at
-  case "$1" in
-    "$2/.paradigm"/?*)
+  case "$_pm_okp" in
+    "$_pm_okq/.paradigm"/?*)
       [ -n "$2" ] || return 1
-      [ "$1" = "$2/.paradigm/$PM_LT" ] || return 1
+      [ "$_pm_okp" = "$_pm_okq/.paradigm/$PM_LT" ] || return 1
       _pm_okw="$2/.paradigm"
       [ -L "$_pm_okw" ] && return 1
       _pm_okr=$PM_LT
@@ -1356,28 +1421,29 @@ _pm_learn_ok() {
       ;;
   esac
   # anything else under the project is not a place a store lives
-  case "$1" in "$2"/*) return 1 ;; esac
+  case "$_pm_okp" in "$_pm_okq"/*) return 1 ;; esac
   if [ -n "${PARADIGM_LEARNING_HOME:-}" ]; then
     # a learning home inside a project is not a home: nothing is appended under it
     _pm_home_in_project && return 1
     _pm_unslash "$PARADIGM_LEARNING_HOME"
-    case "$PM_UV" in /*|[A-Za-z]:/*) ;; *) return 1 ;; esac
-    _pm_learn_under "$1" "${PM_UV%/}/projects" && return 0
-    _pm_learn_under "$1" "${PM_UV%/}/machine" && return 0
+    _pm_okl=${PM_UV%/}
+    case "$_pm_okl" in /*|[A-Za-z]:/*) ;; *) return 1 ;; esac
+    _pm_learn_under "$_pm_okp" "$_pm_okl/projects" && return 0
+    _pm_learn_under "$_pm_okp" "$_pm_okl/machine" && return 0
     return 1
   fi
   _pm_unslash "${HOME:-}"
   _pm_okh=${PM_UV%/}
   if [ -n "$_pm_okh" ]; then
-    _pm_learn_under "$1" "$_pm_okh/.paradigm/projects" && return 0
-    _pm_learn_under "$1" "$_pm_okh/Library/Application Support/paradigm/state" && return 0
-    _pm_learn_under "$1" "$_pm_okh/.local/state/paradigm" && return 0
-    _pm_learn_under "$1" "$_pm_okh/AppData/Local/paradigm/state" && return 0
+    _pm_learn_under "$_pm_okp" "$_pm_okh/.paradigm/projects" && return 0
+    _pm_learn_under "$_pm_okp" "$_pm_okh/Library/Application Support/paradigm/state" && return 0
+    _pm_learn_under "$_pm_okp" "$_pm_okh/.local/state/paradigm" && return 0
+    _pm_learn_under "$_pm_okp" "$_pm_okh/AppData/Local/paradigm/state" && return 0
   fi
-  case "${XDG_STATE_HOME:-}" in /*) _pm_learn_under "$1" "${XDG_STATE_HOME%/}/paradigm" && return 0 ;; esac
+  case "${XDG_STATE_HOME:-}" in /*) _pm_learn_under "$_pm_okp" "${XDG_STATE_HOME%/}/paradigm" && return 0 ;; esac
   if [ -n "${LOCALAPPDATA:-}" ]; then
     _pm_unslash "$LOCALAPPDATA"
-    _pm_learn_under "$1" "${PM_UV%/}/paradigm/state" && return 0
+    _pm_learn_under "$_pm_okp" "${PM_UV%/}/paradigm/state" && return 0
   fi
   return 1
 }
@@ -1669,6 +1735,22 @@ _pm_pending_shape() {
       _pm_h1=${_pm_h1#"$_pm_hc" }; _pm_ht=${_pm_h1%". The work is not done; its report has the detail."}
       _pm_pending_token "$_pm_ha" && _pm_pending_run "$_pm_hr" && _pm_pending_code "$_pm_hc" && _pm_pending_token "$_pm_ht" || return 1
       [ "$_pm_hl" = "BLOCKER from $_pm_ha ($_pm_hr): $_pm_hc $_pm_ht. The work is not done; its report has the detail." ]
+      return
+      ;;
+    'BRIEF-WRONG from '*' (r-'????????'): '*'. The brief or its items are for another task; the work is credited and nothing is held.')
+      _pm_h1=${_pm_hl#BRIEF-WRONG from }; _pm_ha=${_pm_h1%% *}
+      _pm_h1=${_pm_h1#"$_pm_ha" (}; _pm_hr=${_pm_h1%%)*}
+      _pm_h1=${_pm_h1#"$_pm_hr"): }; _pm_ht=${_pm_h1%%. The brief or its items*}
+      _pm_pending_token "$_pm_ha" && _pm_pending_run "$_pm_hr" && _pm_pending_token "$_pm_ht" || return 1
+      [ "$_pm_hl" = "BRIEF-WRONG from $_pm_ha ($_pm_hr): $_pm_ht. The brief or its items are for another task; the work is credited and nothing is held." ]
+      return
+      ;;
+    'WAITING-ON from '*' (r-'????????'): '*'. The work is done; a check waits on '*', which another agent is producing.')
+      _pm_h1=${_pm_hl#WAITING-ON from }; _pm_ha=${_pm_h1%% *}
+      _pm_h1=${_pm_h1#"$_pm_ha" (}; _pm_hr=${_pm_h1%%)*}
+      _pm_h1=${_pm_h1#"$_pm_hr"): }; _pm_ht=${_pm_h1%%. The work is done*}
+      _pm_pending_token "$_pm_ha" && _pm_pending_run "$_pm_hr" && _pm_pending_token "$_pm_ht" || return 1
+      [ "$_pm_hl" = "WAITING-ON from $_pm_ha ($_pm_hr): $_pm_ht. The work is done; a check waits on $_pm_ht, which another agent is producing." ]
       return
       ;;
     'CLAIM FAILED from '*' (r-'????????'): item '*' says done and '*)

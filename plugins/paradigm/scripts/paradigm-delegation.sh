@@ -126,7 +126,7 @@ if [ "$IS_ROSTER" = "true" ]; then
     # the agent's stop was already ingested (a fast agent): nothing would
     # remove it, and the Stop hook only advises while one is left.
     if [ -n "$AGENT_ID" ] && ! _pm_receipt_state "$AGENT_ID" && _pm_state_mk; then
-      { : > "$PM_ST/${PM_SID:-nosid}/$AGENT_ID.async"; } 2>/dev/null
+      ( : > "$PM_ST/${PM_SID:-nosid}/$AGENT_ID.async" ) 2>/dev/null
     fi
   elif [ "$HAS_RESPONSE" = "true" ]; then
     if _pm_receipt_state "$AGENT_ID"; then
@@ -165,9 +165,9 @@ TS=$(date -u +"%Y-%m-%dT%H:%M:%SZ")
 # Both are in the machine home, never in the workspace (H5).
 if [ "$CREDITED" = "true" ] && _pm_state_mk; then
   if [ -n "$PM_SID" ]; then
-    printf '{"timestamp":"%s","type":"orchestrated","verdicts":1,"source":"delegation","subagent":"%s","session":"%s"}\n' "$TS" "$SUBAGENT" "$PM_SID" > "$PM_ST/$PM_SID/orchestrated" 2>/dev/null || true
+    printf '{"timestamp":"%s","type":"orchestrated","verdicts":1,"source":"delegation","subagent":"%s","session":"%s"}\n' "$TS" "$SUBAGENT" "$PM_SID" 2>/dev/null > "$PM_ST/$PM_SID/orchestrated" || true
   else
-    printf '{"timestamp":"%s","type":"orchestrated","verdicts":1,"source":"delegation","subagent":"%s"}\n' "$TS" "$SUBAGENT" > "$PM_ST/orchestrated" 2>/dev/null || true
+    printf '{"timestamp":"%s","type":"orchestrated","verdicts":1,"source":"delegation","subagent":"%s"}\n' "$TS" "$SUBAGENT" 2>/dev/null > "$PM_ST/orchestrated" || true
   fi
 fi
 
@@ -179,7 +179,7 @@ _RECEIPT_FIELD=""
 [ -n "$RECEIPT" ] && _RECEIPT_FIELD=",\"receipt\":\"$RECEIPT\""
 # Why a team agent's return was not credited, when a rule says so (a fixed word).
 _REASON_FIELD=""
-[ "$CREDITED" = "false" ] && case "$REASON" in no-work|open-blocker|claim-failed) _REASON_FIELD=",\"reason\":\"$REASON\"" ;; esac
+[ "$CREDITED" = "false" ] && case "$REASON" in no-work|open-blocker|claim-failed|brief-wrong) _REASON_FIELD=",\"reason\":\"$REASON\"" ;; esac
 _pm_learn_append team-funnel "$(printf '{"timestamp":"%s","type":"delegation","source":"delegation-hook","subagent":"%s","credited":%s%s%s%s}' "$TS" "$SUBAGENT" "$CREDITED" "$_RECEIPT_FIELD" "$_REASON_FIELD" "$_SESSION_FIELD")" || true
 
 # What the ingest queued for the coordinator (a blocker, a missing receipt):

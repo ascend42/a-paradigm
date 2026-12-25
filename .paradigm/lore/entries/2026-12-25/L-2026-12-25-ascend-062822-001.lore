@@ -1,0 +1,76 @@
+id: L-2026-12-25-ascend-062822-001
+type: milestone
+timestamp: '2026-12-25T06:28:22.998Z'
+author: ascend
+agent:
+  provider: anthropic
+  model: claude-opus-4-6
+title: 'Paradigm 9.0.1 released: fixes from releasing 9.0.0 and running it on real work'
+summary: '9.0.1 (fixes only, 26 changelog lines) was built under 9.0''s own plugin, hooks and agents, merged as PR #197, and published. Only @a-company/paradigm published; purpose-core 3.11.0 and premise-core 3.16.0 unchanged. Pages pin PR #198 and CI pin PR #199 followed. Fresh install audits at 0 vulnerabilities; Windows CI passes against the published package.'
+symbols_touched:
+  - '#receipt-ingest'
+  - '#receipt-form'
+  - '#receipt-claims'
+  - '#receipt-command'
+  - '#team-invocation-gates'
+  - '#stop-loop-guard'
+  - '#assessment'
+  - '#brief-start'
+  - '#paradigm-resolve'
+  - '#changelog'
+  - '#pages-facts'
+  - '#plugin-ci'
+decisions:
+  - id: version-9-0-1
+    decision: Ship as 9.0.1, not 9.1.0, though it adds two receipt codes (brief-wrong, waiting-on) and changes how start briefs are bound.
+    rationale: Each change corrects a defect in what 9.0.0 shipped; the founder agreed to the version.
+  - id: one-item-slices
+    decision: One item per agent, one owner per file, prompt under about 150 words starting with the files it may edit; the builder runs only its own tests and the coordinator runs one full gate per batch.
+    rationale: Units of agent work fell from 25 to 60 minutes to between 17 seconds and 5 minutes, and CI went green on the first push including Windows.
+  - id: claims-rescue-only
+    decision: A file already modified at a run's baseline counts as changed by the run only when it was written after the baseline was taken. No new outcomes.
+    rationale: New evidence may rescue a truthful claim but must never excuse a false one; two looser rules each broke an existing planted-false-claim test.
+errors_encountered:
+  - description: Start briefs were bound oldest-first by agent type, so builders launched together received each other's briefs.
+    resolution: A start brief binds only when exactly one unbound brief of that type is waiting and under 20 seconds old; others expire with a pending line.
+  - description: 'Two claim failures were raised and both were false: a swapped brief, and a .purpose edited through the paradigm_purpose tool on a file already dirty at baseline.'
+    resolution: Brief binding fixed; the baseline rule gained the written-after-baseline condition; waive now searches every session and says where it looked.
+  - description: The coordinator prescribed a claims rule three times without first reading the rule already in the code; a slice took four passes.
+    resolution: Each wrong instruction was stopped by the gate or by a check-unmeetable blocker. Ask the agent for the existing rule and its pinning tests before prescribing a new one.
+  - description: The pages row for 9.0.1 needed a bold lead sentence in the changelog; found at the pin step after the merge.
+    resolution: Second small PR (#198) made the lead bold and re-pinned every row.
+learnings:
+  - 'The receipt earned its keep: notdone, na, flag and check-unmeetable lines gave agents a sanctioned way to disagree, and about 30 returns contained no dishonest claim.'
+  - '9.0 does not yet help verification speed: the map knows which tests guard a component and no brief says so. Four regressions were caught only by the full gate. A brief naming the checks that guard what is about to change is the first candidate for 9.1.'
+  - 'The full CLI suite is flaky on a loaded machine: five of seven local gates had one or two different failures (timing assertions, git init contention), all passing alone and in CI.'
+  - 'Open: what removed a claims-failed record before it could be waived; most claims remain unverifiable.'
+  - 'Held for the founder: paradigm migrate --home --apply. With 9.0.1 the dry run shows 68 agent profiles, leaves the three explicitly activated agents active, and no longer adds word-derived triggers to home notes.'
+verification:
+  status: pass
+  details:
+    ci: 7 of 7 jobs on the release commit, Windows included
+    fresh_clone: npm ci and build exit 0, CLI reports 9.0.1, tarball 570 files with no home paths
+    published: 'npm shows 9.0.1; fresh install audits at 0 vulnerabilities; PR #199 CI passes against the published package'
+tags:
+  - release
+  - 9.0.1
+  - dogfood
+  - turnaround
+habit_compliance:
+  rate: 71
+  followed: 80
+  skipped: 32
+  partial: 0
+  weakAreas:
+    - documentation
+linked_commits:
+  - c83569a40
+  - eb15ff0fb
+  - 768ba84ec
+  - 575346d75
+  - efe476d2b
+  - c75e776e5
+git_context:
+  ref: c75e776e505d66d1ee1469be351588436a040a01
+  branch: main
+  dirty: true

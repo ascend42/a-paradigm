@@ -100,9 +100,14 @@ if [ -n "$PM_SID" ]; then
   LEDGER="$PM_ST/$PM_SID/touched"
   STARTED="$PM_ST/$PM_SID/started"
   MODIFIED=""
+  # The ledger is read once (9.0.2, D8): a membership test per file is a builtin, not a grep per file.
+  _LEDGER_ALL=""
+  [ -f "$LEDGER" ] && _LEDGER_ALL="$_NL$(cat "$LEDGER" 2>/dev/null)$_NL"
   while IFS= read -r _f; do
     [ -n "$_f" ] || continue
-    if [ -f "$LEDGER" ] && grep -qxF -- "$_f" "$LEDGER" 2>/dev/null; then
+    _in_ledger=no
+    [ -f "$LEDGER" ] && case "$_LEDGER_ALL" in *"$_NL$_f$_NL"*) _in_ledger=yes ;; esac
+    if [ "$_in_ledger" = yes ]; then
       MODIFIED="$MODIFIED$_f$_NL"
     else
       case "$_f" in
@@ -146,6 +151,36 @@ EOF_UNTRACKED
   fi
   MODIFIED=${MODIFIED%"$_NL"}
   UNATTRIBUTED=${UNATTRIBUTED%"$_NL"}
+  # Who wrote the judged files (9.0.2). A file only delegated agents wrote (listed
+  # in a touched-agent.<id> ledger and in no touched-main or bash-seen record) is
+  # judged like any other, but left out of the orchestration magnitude
+  # (ORCH_MODIFIED). A file the main thread also wrote counts. A shell-written
+  # file cannot be attributed to an agent, so bash-seen counts as the main thread.
+  _DL_AG=""
+  for _dl_f in "$PM_ST/$PM_SID"/touched-agent.*; do
+    [ -f "$_dl_f" ] && [ ! -L "$_dl_f" ] || continue
+    _DL_AG="$_DL_AG$(cat "$_dl_f" 2>/dev/null)$_NL"
+  done
+  _DL_MAIN="$_NL"
+  for _dl_f in "$PM_ST/$PM_SID/touched-main" "$PM_ST/$PM_SID/bash-seen"; do
+    [ -f "$_dl_f" ] && [ ! -L "$_dl_f" ] || continue
+    _DL_MAIN="$_DL_MAIN$(cat "$_dl_f" 2>/dev/null)$_NL"
+  done
+  DELEGATED_ONLY=""
+  ORCH_MODIFIED=""
+  if [ -n "$_DL_AG" ]; then
+    while IFS= read -r _f; do
+      [ -n "$_f" ] || continue
+      _dl=no
+      case "$_NL$_DL_AG" in *"$_NL$_f$_NL"*) _dl=yes ;; esac
+      case "$_DL_MAIN" in *"$_NL$_f$_NL"*) _dl=no ;; esac
+      if [ "$_dl" = yes ]; then DELEGATED_ONLY="$DELEGATED_ONLY$_f$_NL"; else ORCH_MODIFIED="$ORCH_MODIFIED$_f$_NL"; fi
+    done <<EOF_DELEGATED
+$MODIFIED
+EOF_DELEGATED
+  else
+    ORCH_MODIFIED=$MODIFIED
+  fi
   # Whether the start marker predates this run: Check 1 dates an unattributed
   # .purpose change by it (paradigm-common.sh), and a marker created below
   # would date nothing.
@@ -153,10 +188,12 @@ EOF_UNTRACKED
   [ -f "$STARTED" ] && PM_STARTED_KNOWN=true
   # From now on the session has a known start.
   if [ ! -f "$STARTED" ]; then
-    { : > "$STARTED"; } 2>/dev/null
+    ( : > "$STARTED" ) 2>/dev/null
   fi
 else
   MODIFIED=$MODIFIED_ALL
+  DELEGATED_ONLY=""
+  ORCH_MODIFIED=$MODIFIED
 fi
 
 # _print_unattributed — advisory list of changes this session did not make
@@ -220,7 +257,7 @@ if [ -n "$_CL_DIR" ] && [ "${PARADIGM_RECEIPT_GATE:-}" != "off" ] && [ -s "$_CL_
     [ "$_CW_N" -le 5 ] || continue
     ADVISORY="$ADVISORY
   - (receipt) run $_cl_run: its failed claims were waived, and not by a person at a terminal. Check the waiver: paradigm relay"
-  done < "$_CL_DIR/claims-waived" 2>/dev/null
+  done 2>/dev/null < "$_CL_DIR/claims-waived"
 fi
 if [ -n "$_CL_FILE" ] && [ "${PARADIGM_RECEIPT_GATE:-}" != "off" ] && [ -s "$_CL_FILE" ]; then
   _CL_SEV=$(_check_severity "receipt-claims" "block")
@@ -251,7 +288,7 @@ if [ -n "$_CL_FILE" ] && [ "${PARADIGM_RECEIPT_GATE:-}" != "off" ] && [ -s "$_CL
       _CL_TEXT="$_CL_TEXT
   - (receipt) $_cl_type, run $_cl_run: item $_cl_item says done and $_cl_why ($_cl_target).
     Re-delegate the work, or record why it stands: paradigm receipt waive $_cl_run --reason \"<why>\""
-    done < "$_CL_FILE" 2>/dev/null
+    done 2>/dev/null < "$_CL_FILE"
     if [ "$_CL_N" -gt 0 ]; then
       [ "$_CL_N" -gt 5 ] && _CL_TEXT="$_CL_TEXT
     ... and $((_CL_N - 5)) more failed claim(s): paradigm relay"
@@ -263,7 +300,7 @@ if [ -n "$_CL_FILE" ] && [ "${PARADIGM_RECEIPT_GATE:-}" != "off" ] && [ -s "$_CL
         while IFS= read -r _cl_l || [ -n "$_cl_l" ]; do
           _CL_HOLDS=$((_CL_HOLDS + 1))
           [ "$_cl_l" = "$_CL_FP" ] && _CL_SEEN=true
-        done < "$_CL_HELD" 2>/dev/null
+        done 2>/dev/null < "$_CL_HELD"
       fi
       # A background agent's mark older than 30 minutes is absent (9.0.1): an agent the
       # coordinator stopped never returns, so its mark is removed here, not counted.

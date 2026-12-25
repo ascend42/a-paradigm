@@ -790,12 +790,18 @@ const reindexStep: MigrationStep = {
         details: [...missing.map((f) => `.paradigm/${f} (generated, not committed)`), ...machine.map((m) => `${m} (machine home, not built yet)`)],
       };
     }
-    const applied = ctx?.appliedThisRun ?? [];
+    // A dry run reads the steps that would apply as applied, so it lists this follow-up as an applied run would run it.
+    const applied = [...(ctx?.appliedThisRun ?? []), ...(ctx?.wouldApply ?? [])];
     if (applied.length > 0) return { needed: true, reason: `Rebuild after ${applied.length} step(s) changed the project` };
     return { needed: false, reason: 'Index present and nothing changed' };
   },
   async apply(rootDir, opts) {
-    if (opts.dryRun) return { status: 'skipped', message: 'Would rebuild the symbol index and import scan (generated files, not committed)' };
+    if (opts.dryRun) {
+      return {
+        status: 'skipped',
+        message: 'Would rebuild the generated index (.paradigm/scan-index.json, navigator.yaml, flow-index.json, import-edges.json, map.json; not committed) and the brief and note indexes in the machine home',
+      };
+    }
     try {
       const { reindexCommand } = await import('../reindex/index.js');
       const ok = await inDir(rootDir, () => reindexCommand(rootDir, { quiet: true }));

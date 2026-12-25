@@ -1,6 +1,6 @@
 version: "1.0"
-cliVersion: 9.0.0
-lastMigrated: "2026-12-23T19:51:20.678Z"
+cliVersion: 9.0.1
+lastMigrated: "2026-12-25T07:06:53.105Z"
 applied:
   - id: legacy-file-to-directory
     appliedAt: "2026-03-12T18:40:11.722Z"
@@ -54,8 +54,8 @@ applied:
     appliedAt: "2026-12-23T19:51:16.178Z"
     cliVersion: 9.0.0
   - id: refresh-hooks
-    appliedAt: "2026-12-23T19:51:16.178Z"
-    cliVersion: 9.0.0
+    appliedAt: "2026-12-25T07:06:51.403Z"
+    cliVersion: 9.0.1
   - id: v9-config
     appliedAt: "2026-12-23T19:51:16.178Z"
     cliVersion: 9.0.0
@@ -74,6 +74,9 @@ applied:
   - id: instruction-files
     appliedAt: "2026-12-23T19:51:16.178Z"
     cliVersion: 9.0.0
+  - id: legacy-permission-names
+    appliedAt: "2026-12-25T07:06:51.403Z"
+    cliVersion: 9.0.1
 templates:
   docs/error-patterns.md: 6cc35ac8a32dabb2065c89ade25382c715fe93c0b8aca7169d851568a678d2e2
   docs/queries.md: 0e76d70bb398dc8d282c96bbfd8aa44ec6cfc85e2987cf6d34d8f38a779aaf1c

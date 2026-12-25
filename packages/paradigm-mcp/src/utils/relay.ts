@@ -19,7 +19,7 @@ import { readLearningRows, type PathForOptions } from './learning-stores.js';
 import { hookStateFile, writeHookState } from './session-state.js';
 // Types only: receipt.ts imports this module's refreshRelayStatus at run time.
 import type { AgentRunRow, FlagRow } from './receipt.js';
-import { claimsStopHold } from './receipt-claims.js';
+import { claimsStopHold, withholdsCredit } from './receipt-claims.js';
 
 export const RELAY_WINDOW_DAYS = 30;
 export const RELAY_BLOCKER_DAYS = 7;
@@ -80,7 +80,7 @@ export function collapseFlags(rows: readonly FlagRow[], runSession: ReadonlyMap<
       byKey.set(id, e);
     }
     e.key.count++;
-    if (row.severity === 'blocker') e.key.blockers++;
+    if (row.severity === 'blocker' && withholdsCredit(row.code)) e.key.blockers++;
     e.agents.add(shown(row.agent_type, 'agent').replace(/^paradigm:/, ''));
     const run = typeof row.run === 'string' ? row.run : '';
     e.sessions.add(runSession.get(run) ?? `run:${run}`);
@@ -136,7 +136,7 @@ export function relaySummary(rootDir: string, opts: RelayOptions = {}): RelaySum
     windowDays: days,
     total: flags.length,
     keys,
-    blockers7d: flags.filter((f) => f.severity === 'blocker' && !(at(f) < recent)).length,
+    blockers7d: flags.filter((f) => f.severity === 'blocker' && withholdsCredit(f.code) && !(at(f) < recent)).length,
     thresholdKeys: keys.filter((k) => k.atThreshold).length,
   };
 }

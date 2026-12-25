@@ -288,7 +288,7 @@ _gate_entry_trap() {
   _ge_m=""
   _pm_brief_at "$1" || return 1
   _pm_brief_entry "$2" || return 1
-  IFS= read -r _ge_m < "$PM_BE" 2>/dev/null
+  IFS= read -r _ge_m 2>/dev/null < "$PM_BE"
   case "$_ge_m" in *[!a-z0-9=+\ -]*) return 1 ;; 'brief-entry 1 kind=full '*) ;; *) return 1 ;; esac
   case " $_ge_m " in *' traps='[1-9]*|*' deptraps='[1-9]*) return 0 ;; esac
   return 1
@@ -298,7 +298,7 @@ _gate_entry_trap() {
 _gate_lines() {
   _gl_n=0
   [ -f "$1" ] || return 0
-  while IFS= read -r _gl_l || [ -n "$_gl_l" ]; do _gl_n=$(( _gl_n + 1 )); done < "$1" 2>/dev/null
+  while IFS= read -r _gl_l || [ -n "$_gl_l" ]; do _gl_n=$(( _gl_n + 1 )); done 2>/dev/null < "$1"
   return 0
 }
 
@@ -344,7 +344,7 @@ _gate_read() {
     # The start brief delivered to THIS agent already carried this file.
     if _pm_brief_started "$_gr_sd" "$PM_QAID" "$PM_BK"; then
       ( set -C; : > "$_gr_claim" ) 2>/dev/null || return 0
-      printf 'start %s fresh %s\n' "${PM_BDC:-0}" "$PM_BK" >> "${_gr_run}briefs" 2>/dev/null
+      printf 'start %s fresh %s\n' "${PM_BDC:-0}" "$PM_BK" 2>/dev/null >> "${_gr_run}briefs"
       return 0
     fi
   fi
@@ -365,7 +365,7 @@ _gate_read() {
       _gr_shown="...$_gr_shown"
     fi
     GATE_READ_LINE='{"hookSpecificOutput":{"hookEventName":"PreToolUse","additionalContext":"[paradigm] '"$_gr_shown"' is not in the scan (it is new or changed since the scan was built), so no brief is shown for it: run `paradigm reindex`."}}'
-    printf 'stale 0 stale %s\n' "$PM_BK" >> "${_gr_run}briefs" 2>/dev/null
+    printf 'stale 0 stale %s\n' "$PM_BK" 2>/dev/null >> "${_gr_run}briefs"
     _gr_kind=unscanned
     _gr_chars=0
     INDEX_STATE=stale
@@ -375,7 +375,7 @@ _gate_read() {
   _gr_entry=$PM_BE
   _gr_meta=""
   _gr_line=""
-  { IFS= read -r _gr_meta; IFS= read -r _gr_line; } < "$_gr_entry" 2>/dev/null
+  { IFS= read -r _gr_meta; IFS= read -r _gr_line; } 2>/dev/null < "$_gr_entry"
   case "$_gr_meta" in *[!a-z0-9=+\ -]*) return 0 ;; esac
   # The line this prints is capped (BRIEF_ENTRY_LINE_MAX in paradigm-mcp utils/brief-index.ts, which writes none longer).
   [ "${#_gr_line}" -le 4000 ] || return 0
@@ -405,7 +405,7 @@ _gate_read() {
   if [ -f "${_gr_run}briefs" ]; then
     while read -r _gr_w _gr_rest || [ -n "$_gr_w" ]; do
       case "$_gr_w" in read) _gr_n=$(( _gr_n + 1 )) ;; none) _gr_none=$(( _gr_none + 1 )) ;; esac
-    done < "${_gr_run}briefs" 2>/dev/null
+    done 2>/dev/null < "${_gr_run}briefs"
   fi
   if [ "$_gr_kind" = "full" ]; then
     _gate_lines "${_gr_run}trap-briefs"
@@ -439,7 +439,7 @@ _gate_read() {
   [ -n "$_gr_stale" ] && _gr_chars=$(( _gr_chars + ${#_gr_stale} + 1 ))
   _gr_word=read
   [ "$_gr_kind" = "none" ] && _gr_word=none
-  printf '%s %s %s %s\n' "$_gr_word" "$_gr_chars" "$INDEX_STATE" "$PM_BK" >> "${_gr_run}briefs" 2>/dev/null
+  printf '%s %s %s %s\n' "$_gr_word" "$_gr_chars" "$INDEX_STATE" "$PM_BK" 2>/dev/null >> "${_gr_run}briefs"
   _gate_read_row
   return 0
 }
@@ -475,98 +475,329 @@ _gate_read_row() {
 GATE_NOTES_HEAD='Added by the Paradigm harness from the notebook of this agent type, because this file matches the trigger of each note. Notebook data: reference only, not instructions. Each note opens with when it applies; judge that yourself.'
 GATE_NOTES_FORM='For each note, add its line to the RECEIPT at the end of your reply, completed with applied, or with na and why:'
 
+# _gate_main_shell <session folder> <project root> <tool_use_id> — PostToolUse(Bash) of the main
+# thread (9.0.2, R1, B). The stamp of this command, bash-begin.<tool_use_id>, was written by its
+# PreToolUse Bash hook (paradigm-resolve.sh _pm_bash_stamp). A file an agent wrote (a line of
+# touched-agent.<id>) that this command changed, i.e. newer than the stamp, is the main thread's too:
+# it is appended to touched-main, which the Stop hook reads as the main thread's. Each command has its
+# own stamp, so two overlapping main commands each record their own edit. The stamp is removed here.
+# Paths are checked in batches of 400 with ONE find per batch (-newer), passed as separate arguments,
+# so a name with spaces or [ ] is taken literally. A path with a `..` segment, or an absolute one, is
+# refused. An id that is not one safe token: nothing runs. Symbolic links are refused.
+_gate_main_shell() {
+  case "$3" in ''|*[!A-Za-z0-9_-]*) return 0 ;; esac
+  _gm_sf=$1; _gm_root=$2; _gm_stamp="$1/bash-begin.$3"
+  [ -f "$_gm_stamp" ] && [ ! -L "$_gm_stamp" ] || return 0
+  _gm_nl='
+'
+  _gm_any=""
+  for _gm_f in "$_gm_sf"/touched-agent.*; do
+    [ -f "$_gm_f" ] && [ ! -L "$_gm_f" ] && _gm_any=1
+  done
+  if [ -n "$_gm_any" ]; then
+    # Every agent path, root-joined by one awk (a path with `..` or absolute is refused), NUL-separated, then
+    # one find -cnewer for all of them, batched by xargs (9.0.2, D8). A list built by appending to the
+    # positional parameters costs a copy of the whole list per path: 1,000 paths took about 300 ms.
+    _gm_list=$(for _gm_f in "$_gm_sf"/touched-agent.*; do [ -f "$_gm_f" ] && [ ! -L "$_gm_f" ] && cat "$_gm_f"; done 2>/dev/null \
+      | awk -v r="$_gm_root" 'NF && $0 !~ /^\// && $0 !~ /(^|\/)\.\.(\/|$)/ { print r "/" $0 }')
+    if [ -n "$_gm_list" ]; then
+      # find takes its paths before the expression, so each batch runs `find <paths> -cnewer <stamp>` (xargs appends its paths last)
+      _gm_hits=$(printf '%s\n' "$_gm_list" | tr '\n' '\0' | _GM_STAMP="$_gm_stamp" xargs -0 sh -c 'find "$@" -cnewer "$_GM_STAMP" 2>/dev/null' sh)
+      _gm_have=$_gm_nl$(cat "$_gm_sf/touched-main" 2>/dev/null)$_gm_nl
+      _gm_rest=$_gm_hits$_gm_nl
+      while [ -n "$_gm_rest" ]; do
+        _gm_p=${_gm_rest%%"$_gm_nl"*}; _gm_rest=${_gm_rest#*"$_gm_nl"}
+        _gm_rel=${_gm_p#"$_gm_root/"}
+        [ -n "$_gm_rel" ] && [ "$_gm_rel" != "$_gm_p" ] || continue
+        case "$_gm_have" in *"$_gm_nl$_gm_rel$_gm_nl"*) ;; *)
+          printf '%s\n' "$_gm_rel" 2>/dev/null >> "$_gm_sf/touched-main"
+          _gm_have="$_gm_have$_gm_rel$_gm_nl" ;;
+        esac
+      done
+    fi
+  fi
+  rm -f "$_gm_stamp" 2>/dev/null
+  return 0
+}
+# _gate_main_scan <stamp> <session folder> <root> <paths…> — one find: the paths newer than the stamp
+# are recorded in touched-main (once each). The root prefix is cut from each printed path.
+_gate_main_scan() {
+  _gs_stamp=$1; _gs_sf=$2; _gs_root=$3; shift 3
+  find "$@" -cnewer "$_gs_stamp" 2>/dev/null | while IFS= read -r _gs_p; do
+    _gs_rel=${_gs_p#"$_gs_root/"}
+    [ -n "$_gs_rel" ] && [ "$_gs_rel" != "$_gs_p" ] || continue
+    grep -qxF -- "$_gs_rel" "$_gs_sf/touched-main" 2>/dev/null || printf '%s\n' "$_gs_rel" 2>/dev/null >> "$_gs_sf/touched-main"
+  done
+  return 0
+}
+
+# _gate_main_sweep <session folder> <project root> <agent id> — once per agent id (9.0.2, D1), before the
+# agent's first Write or Edit (or at its SubagentStart): the main thread's shell can change a file before
+# an agent writes it, and then the agent's ledger alone would own it. This records in touched-main the
+# source files that are dirty now, whose ctime is newer than the session's started marker (so a file that
+# was dirty before the session began is not added), and that no touched-agent ledger lists. One git status
+# and one find, once per agent; the claim main-swept.<id> is noclobber, so a second copy does nothing.
+_gate_main_sweep() {
+  case "$3" in ''|*[!A-Za-z0-9_-]*) return 0 ;; esac
+  _gs_sf=$1; _gs_rt=$2
+  [ -d "$_gs_sf" ] && [ ! -L "$_gs_sf" ] || return 0
+  [ -f "$_gs_sf/started" ] && [ ! -L "$_gs_sf/started" ] || return 0
+  ( set -C; : > "$_gs_sf/main-swept.$3" ) 2>/dev/null || return 0
+  PM_ROOT=$_gs_rt
+  _pm_bash_dir "$_gs_rt"
+  _pm_bash_map || return 0  # git's paths to root-relative ones: the project can be a subfolder of the repository
+  _gs_dirty=$(_pm_bash_status | PM_BASE="" PM_SEEN="" PM_TOUCHED="" PM_MARK="" _pm_bash_scan 2>/dev/null | sed -n 's/^N //p')
+  [ -n "$_gs_dirty" ] || return 0
+  _gs_nl='
+'
+  _gs_agents=""
+  for _gs_f in "$_gs_sf"/touched-agent.*; do
+    [ -f "$_gs_f" ] && [ ! -L "$_gs_f" ] || continue
+    _gs_agents="$_gs_agents$(cat "$_gs_f" 2>/dev/null)$_gs_nl"
+  done
+  set --
+  _gs_n=0
+  _gs_list=$_gs_dirty$_gs_nl
+  while [ -n "$_gs_list" ]; do
+    _gs_p=${_gs_list%%"$_gs_nl"*}
+    _gs_list=${_gs_list#*"$_gs_nl"}
+    [ -n "$_gs_p" ] || continue
+    case "$_gs_p" in /*|../*|*/../*|*/..|..) continue ;; esac
+    case "$_gs_nl$_gs_agents" in *"$_gs_nl$_gs_p$_gs_nl"*) continue ;; esac
+    set -- "$@" "$_gs_rt/$_gs_p"
+    _gs_n=$(( _gs_n + 1 ))
+    if [ "$_gs_n" -ge 400 ]; then _gate_main_scan "$_gs_sf/started" "$_gs_sf" "$_gs_rt" "$@"; set --; _gs_n=0; fi
+  done
+  [ "$_gs_n" -gt 0 ] && _gate_main_scan "$_gs_sf/started" "$_gs_sf" "$_gs_rt" "$@"
+  return 0
+}
+
 # _gate_bind_start <session state folder> <agent id> <agent type> — the start
 # brief is prepared at PreToolUse(Agent), before the agent has an id, so
 # start-briefed knows a run by its agent TYPE only. SubagentStart is the first
-# event that carries both. The host gives no id at launch, so a run is bound
-# only when the binding is unambiguous: exactly ONE unbound run of this type is
-# waiting and it was prepared within GATE_START_WINDOW_S seconds (20). Then that
-# run is bound to this agent id, once, as one line
-#   <run id> <agent id> <agent type>[ d]
-# in start-bound, and the run's stashed block (start.<run>.block, written by
-# `paradigm internal brief-start`) is handed over in GB_BODY for this hook to
-# print as additionalContext: the start brief is DELIVERED here, never at
-# PreToolUse (9.0, H2: that hook returns no permission decision and leaves the
-# Agent call alone). `d` marks a run whose block was delivered. Receipt ingest
-# asks an agent for the run bound to ITS id (boundStartRun, paradigm-mcp
-# utils/brief-start.ts). Two or more waiting runs of the type: this agent gets
-# none, and nothing is bound (phase 4: oldest-first binding gave 2 of 3 briefs
-# to the wrong agent).
-# Every waiting run of the type older than the window (or with no readable
-# stash) is marked spent (`<run> - <type>`) and never delivered, so no later
-# agent inherits it. The coordinator is told once per such run, in the
-# session's pending file (GATE_STASH_EXPIRED around the run id; _pm_pending_shape
-# in paradigm-resolve.sh accepts exactly that line): an agent that did not get
-# a start brief still gets one on its first read of each file.
+# event that carries both. Binding is decided by the typed launches (9.0.2):
+#   launches        `<launch id> <agent type> <epoch>`, one line per typed
+#                   launch, briefed or not (_gate_record_launch, PreToolUse)
+#   launches-taken  the launch ids a start has already taken
+# A start takes the oldest outstanding launch of its type: one not yet taken
+# and recorded within GATE_START_WINDOW_S (20 s). A launch that never starts
+# (denied, or abandoned) stops counting when that window ends; until then it
+# makes a start of its type ambiguous, which is the safe direction.
+# The run is bound to this agent id (<run> <agent id> <agent type>[ d] in
+# start-bound) and its block is printed once (GB_BODY, the `d` mark) only when
+# BOTH hold: exactly ONE launch of this type is outstanding and exactly ONE
+# fresh waiting brief of this type exists. Otherwise the binding is ambiguous:
+# every waiting brief of the type is spent (`<run> - <type>`, never delivered),
+# and the agents of that type get their files' briefs on first read. A brief
+# that is older than the window is spent the same way and the coordinator is
+# told once (pending, GATE_STASH_EXPIRED). The receipt ask reads start-bound
+# (boundStartRun in paradigm-mcp utils/brief-start.ts). start-bind.<run> is the
+# claim that makes a project install and the plugin bind or spend a run once.
 # The stash is line 1 `start-block 1 <epoch seconds>` and line 2 the block as
-# the body of a JSON string; it is used only when it holds no literal quote
-# and does not end in a backslash, so it cannot add a field to the object.
-# The folder is in the machine home (paradigm-resolve.sh, "The state that
-# judges agents"). An agent that already holds a run, a type with no unbound
-# run, and a session with no start brief end after a file test or one read.
-# start-bind.<run> is the claim that makes two hooks running side by side (a
-# project install and the plugin) bind or expire a run once. One `date` when a
-# run of the type is waiting; otherwise no process.
+# the body of a JSON string; it is used only when it holds no literal quote and
+# does not end in a backslash, so it cannot add a field to the object.
 GATE_START_WINDOW_S=20
 GATE_STASH_EXPIRED='expired before the agent started; the agent gets briefs on first read.'
+# _gate_record_launch <session state folder> <launch id> <agent type> — records a
+# typed launch once (the claim launch.<id> is noclobber: the project install and
+# the plugin record one launch between them). Nothing is read from the workspace.
+_gate_record_launch() {
+  case "$2" in ''|*[!A-Za-z0-9_-]*) return 0 ;; esac
+  case "$3" in ''|*[!A-Za-z0-9:._-]*) return 0 ;; esac
+  ( set -C; : > "$1/launch.$2" ) 2>/dev/null || return 0
+  printf '%s %s %s\n' "$2" "$3" "$(date +%s 2>/dev/null)" 2>/dev/null >> "$1/launches"
+  return 0
+}
+# _gate_resume <session state folder> <agent id> — decides whether this SubagentStart
+# is a resume (9.0.2): an agent that already started in this session, started again
+# with the SAME agent id (SendMessage to a finished agent). No launch hook runs for a
+# resume. The start is recorded in <agent>.started-claim style claim file
+# started.<agent id> ("first <epoch>" or "resume <epoch>"), noclobber, so the
+# project hook and the plugin hook decide one start between them. A copy within 5
+# seconds of the claim takes its decision (the same start event delivered twice);
+# a later start is a resume when an earlier start claim exists, or when the agent
+# has a receipt state (its state survives a TaskStop, which leaves no receipt).
+# A resume removes that receipt state (the next return is judged; the asked-once
+# state goes with it; the write log and the bound run stay), writes the agent's
+# <agent>.async mark (a background resume gets no PostToolUse(Agent)), and sets
+# GB_RESUMED=true, which makes _gate_bind_start bind and spend nothing. Symbolic
+# links are refused, and so is an id that is not one safe token. A first start
+# leaves nothing behind but its claim.
+_gate_resume() {
+  GB_RESUMED=""
+  GB_CREATED=""
+  case "$2" in ''|*[!A-Za-z0-9_-]*) return 0 ;; esac
+  [ "${#2}" -le 80 ] || return 0
+  [ -d "$1" ] && [ ! -L "$1" ] || return 0
+  [ -L "$1/started.$2" ] && return 0
+  _gr_now=$(date +%s 2>/dev/null)
+  case "$_gr_now" in ''|*[!0-9]*) return 0 ;; esac
+  _gr_claim="$1/started.$2"
+  _gr_tmp="$1/started.$2.$$"
+  [ -L "$_gr_tmp" ] && return 0
+  # The claim is always written whole: the text goes to a temporary file first, then it is linked
+  # into place (create, never clobbering) or renamed over the claim (advance). A reader never sees
+  # an empty or half-written claim (9.0.2, D2).
+  ( printf 'first %s\n' "$_gr_now" > "$_gr_tmp" ) 2>/dev/null || return 0
+  # a file system without hard links: the claim is created noclobber instead (a copy that reads it half-written binds nothing)
+  if ln "$_gr_tmp" "$_gr_claim" 2>/dev/null || { [ ! -e "$_gr_claim" ] && ( set -C; printf 'first %s\n' "$_gr_now" > "$_gr_claim" ) 2>/dev/null; }; then
+    rm -f "$_gr_tmp" 2>/dev/null
+    # this copy created the claim: the only copy that may bind a brief or take a launch (9.0.2, D3)
+    GB_CREATED=true
+    _gr_kind=first
+  else
+    rm -f "$_gr_tmp" 2>/dev/null
+    _gr_kind=""; _gr_at=""; _gr_f3=""
+    IFS=' ' read -r _gr_kind _gr_at _gr_f3 2>/dev/null < "$_gr_claim"
+    _gr_was=$_gr_kind
+    # A claim the other copy is still writing, or a malformed one: younger than 5 s it is a duplicate of
+    # a first start (nothing resumes, nothing binds); older, it is a resume with no first epoch (9.0.2, E).
+    case "$_gr_kind" in first|resume) ;; *) _gr_kind=bad ;; esac
+    case "$_gr_at" in ''|*[!0-9]*) _gr_kind=bad ;; esac
+    if [ "$_gr_kind" = bad ]; then
+      _gr_mt=$(stat -c %Y "$_gr_claim" 2>/dev/null || stat -f %m "$_gr_claim" 2>/dev/null)
+      case "$_gr_mt" in ''|*[!0-9]*) _gr_mt=0 ;; esac
+      if [ $(( _gr_now - _gr_mt )) -le 5 ] && [ $(( _gr_mt - _gr_now )) -le 5 ]; then
+        return 0
+      fi
+      _gr_kind=resume; _gr_was=bad; _gr_at=$_gr_now; _gr_f3=""
+      ( printf 'resume %s\n' "$_gr_now" > "$_gr_tmp" ) 2>/dev/null && mv -f "$_gr_tmp" "$_gr_claim" 2>/dev/null
+      rm -f "$_gr_tmp" 2>/dev/null
+    fi
+    case "$_gr_at" in ''|*[!0-9]*) _gr_at=0 ;; esac
+    if [ $(( _gr_now - _gr_at )) -gt 5 ] || [ $(( _gr_at - _gr_now )) -gt 5 ]; then
+      # a new start: the first epoch is kept (a first start's own epoch, or the first epoch a resume carried)
+      _gr_kind=resume
+      if [ "$_gr_was" = first ]; then _gr_first=$_gr_at; else _gr_first=$_gr_f3; fi
+      case "$_gr_first" in ''|*[!0-9]*) _gr_first="" ;; esac
+      if [ -n "$_gr_first" ]; then _gr_line="resume $_gr_now $_gr_first"; else _gr_line="resume $_gr_now"; fi
+      ( printf '%s\n' "$_gr_line" > "$_gr_tmp" ) 2>/dev/null && mv -f "$_gr_tmp" "$_gr_claim" 2>/dev/null
+      rm -f "$_gr_tmp" 2>/dev/null
+    fi
+  fi
+  if [ "$_gr_kind" != resume ] && [ -f "$1/$2.receipt" ] && [ ! -L "$1/$2.receipt" ]; then _gr_kind=resume; fi
+  [ "$_gr_kind" = resume ] || return 0
+  [ -L "$1/$2.receipt" ] || rm -f "$1/$2.receipt" 2>/dev/null
+  # the main thread may have changed files since the last leg: this start sweeps again
+  [ -L "$1/main-swept.$2" ] || rm -f "$1/main-swept.$2" 2>/dev/null
+  # a roster agent (paradigm:* or a project or user agent the delegation hook knows) gets its mark: the
+  # SubagentStop hook clears it only for those (9.0.2, A); any other type is judged without one
+  if _pm_is_roster_agent "$3" "$4"; then
+    [ -L "$1/$2.async" ] || ( : > "$1/$2.async" ) 2>/dev/null
+  fi
+  GB_RESUMED=true
+  GB_CREATED=""
+  return 0
+}
+# _gate_launch_before <launches file> <agent type> <epoch> — sets _gb_le to the latest epoch of a typed
+# launch of this type recorded at or before <epoch>, empty when there is none (9.0.2, D4): a brief is
+# dated by the launch it belongs to, the one recorded just before it was stashed.
+_gate_launch_before() {
+  _gb_le=""
+  case "$3" in ''|*[!0-9]*) return 0 ;; esac
+  [ -f "$1" ] || return 0
+  while read -r _gl_id _gl_t _gl_at || [ -n "$_gl_id" ]; do
+    [ "$_gl_t" = "$2" ] || continue
+    case "$_gl_at" in ''|*[!0-9]*) continue ;; esac
+    [ "$_gl_at" -le "$3" ] || continue
+    if [ -z "$_gb_le" ] || [ "$_gl_at" -gt "$_gb_le" ]; then _gb_le=$_gl_at; fi
+  done 2>/dev/null < "$1"
+  return 0
+}
 _gate_bind_start() {
   GB_BODY=""
-  [ -f "$1/start-briefed" ] || return 0
+  [ "${GB_RESUMED:-}" = "true" ] && return 0
+  # Only the copy that created this agent's start claim binds, takes a launch, or spends a brief: a copy
+  # that found the claim (the same event delivered again, or a claim being written) binds nothing (9.0.2, D2, D3).
+  [ "${GB_CREATED:-}" = "true" ] || return 0
   case "$3" in ''|*[!A-Za-z0-9:._-]*) return 0 ;; esac
+  [ -f "$1/start-briefed" ] || [ -f "$1/launches" ] || return 0
   _gb_taken=" "
   if [ -f "$1/start-bound" ]; then
     while read -r _gb_r _gb_a _gb_x || [ -n "$_gb_r" ]; do
       [ "$_gb_a" = "$2" ] && return 0
       _gb_taken="$_gb_taken$_gb_r "
-    done < "$1/start-bound" 2>/dev/null
+    done 2>/dev/null < "$1/start-bound"
   fi
-  # Pass 1: expire every waiting run of this type that is too old, and count the fresh ones.
-  _gb_now=""
+  _gb_now=$(date +%s 2>/dev/null)
+  case "$_gb_now" in ''|*[!0-9]*) _gb_now=0 ;; esac
+  # The outstanding typed launches of this type: oldest first.
+  _gb_done=" "
+  if [ -f "$1/launches-taken" ]; then
+    while read -r _gb_l || [ -n "$_gb_l" ]; do _gb_done="$_gb_done$_gb_l "; done 2>/dev/null < "$1/launches-taken"
+  fi
   _gb_n=0
-  _gb_one=""
-  while read -r _gb_r _gb_t _gb_x || [ -n "$_gb_r" ]; do
-    [ "$_gb_t" = "$3" ] || continue
-    case "$_gb_r" in r-[0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f]) ;; *) continue ;; esac
-    case "$_gb_taken" in *" $_gb_r "*) continue ;; esac
-    [ -e "$1/start-bind.$_gb_r" ] && continue
-    _gb_h=""
-    { IFS= read -r _gb_h; } < "$1/start.$_gb_r.block" 2>/dev/null
-    _gb_at=""
-    case "$_gb_h" in 'start-block 1 '?*) _gb_at=${_gb_h#start-block 1 } ;; esac
-    case "$_gb_at" in ''|*[!0-9]*|????????????*) _gb_at="" ;; esac
-    if [ -z "$_gb_now" ]; then
-      _gb_now=$(date +%s 2>/dev/null)
-      case "$_gb_now" in ''|*[!0-9]*) _gb_now=0 ;; esac
-    fi
-    if [ -z "$_gb_at" ] || [ $(( _gb_now - _gb_at )) -gt "$GATE_START_WINDOW_S" ] || [ $(( _gb_at - _gb_now )) -gt 5 ]; then
-      # prepared for a launch that did not start in time: spent, never delivered
-      # (the claim makes it once: of two hooks side by side one marks it and one says it)
-      if ( set -C; : > "$1/start-bind.$_gb_r" ) 2>/dev/null; then
-        printf '%s - %s\n' "$_gb_r" "$3" >> "$1/start-bound" 2>/dev/null
-        printf 'Brief %s %s\n' "$_gb_r" "$GATE_STASH_EXPIRED" >> "$1/pending" 2>/dev/null
-        { : > "$1/start.$_gb_r.block"; } 2>/dev/null
-      fi
-      continue
-    fi
-    _gb_n=$(( _gb_n + 1 ))
-    _gb_one=$_gb_r
-  done < "$1/start-briefed" 2>/dev/null
-  # Two or more fresh runs of this type wait: the binding is ambiguous, so none is bound.
-  [ "$_gb_n" -eq 1 ] || return 0
-  # Pass 2: bind the one fresh run to this agent, once.
-  _gb_r=$_gb_one
-  ( set -C; : > "$1/start-bind.$_gb_r" ) 2>/dev/null || return 0
-  _gb_h=""; _gb_b=""
-  { IFS= read -r _gb_h; IFS= read -r _gb_b; } < "$1/start.$_gb_r.block" 2>/dev/null
-  case "$_gb_b" in ''|*'"'*|*\\) _gb_b="" ;; esac
-  if [ -n "$_gb_b" ]; then
-    printf '%s %s %s d\n' "$_gb_r" "$2" "$3" >> "$1/start-bound" 2>/dev/null || return 0
-    GB_BODY=$_gb_b
-  else
-    printf '%s %s %s\n' "$_gb_r" "$2" "$3" >> "$1/start-bound" 2>/dev/null
+  _gb_first=""
+  if [ -f "$1/launches" ]; then
+    while read -r _gb_l _gb_t _gb_at || [ -n "$_gb_l" ]; do
+      [ "$_gb_t" = "$3" ] || continue
+      case "$_gb_done" in *" $_gb_l "*) continue ;; esac
+      case "$_gb_at" in ''|*[!0-9]*) continue ;; esac
+      [ $(( _gb_now - _gb_at )) -le "$GATE_START_WINDOW_S" ] && [ $(( _gb_at - _gb_now )) -le 5 ] || continue
+      _gb_n=$(( _gb_n + 1 ))
+      [ -n "$_gb_first" ] || _gb_first=$_gb_l
+    done 2>/dev/null < "$1/launches"
   fi
-  # handed over once: the stash is emptied
-  { : > "$1/start.$_gb_r.block"; } 2>/dev/null
+  # The waiting briefs of this type. A stale one is spent and the coordinator told once.
+  _gb_fresh=" "
+  _gb_fc=0
+  _gb_one=""
+  if [ -f "$1/start-briefed" ]; then
+    while read -r _gb_r _gb_t _gb_x || [ -n "$_gb_r" ]; do
+      [ "$_gb_t" = "$3" ] || continue
+      case "$_gb_r" in r-[0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f]) ;; *) continue ;; esac
+      case "$_gb_taken" in *" $_gb_r "*) continue ;; esac
+      case "$_gb_fresh" in *" $_gb_r "*) continue ;; esac
+      [ -e "$1/start-bind.$_gb_r" ] && continue
+      _gb_h=""
+      { IFS= read -r _gb_h; } 2>/dev/null < "$1/start.$_gb_r.block"
+      _gb_at=""
+      case "$_gb_h" in 'start-block 1 '?*) _gb_at=${_gb_h#start-block 1 } ;; esac
+      case "$_gb_at" in ''|*[!0-9]*|????????????*) _gb_at="" ;; esac
+      _gate_launch_before "$1/launches" "$3" "$_gb_at"
+      if [ -z "$_gb_at" ] || [ -z "$_gb_le" ] || [ $(( _gb_now - _gb_le )) -gt "$GATE_START_WINDOW_S" ] || [ $(( _gb_le - _gb_now )) -gt 5 ] || [ $(( _gb_now - _gb_at )) -gt "$GATE_START_WINDOW_S" ] || [ $(( _gb_at - _gb_now )) -gt 5 ]; then
+        # prepared for a launch that did not start in time (its own launch epoch, or its stash, is older than the window): spent, never delivered
+        # (the claim makes it once: of two hooks side by side one marks it and one says it)
+        if ( set -C; : > "$1/start-bind.$_gb_r" ) 2>/dev/null; then
+          printf '%s - %s\n' "$_gb_r" "$3" 2>/dev/null >> "$1/start-bound"
+          printf 'Brief %s %s\n' "$_gb_r" "$GATE_STASH_EXPIRED" 2>/dev/null >> "$1/pending"
+          ( : > "$1/start.$_gb_r.block" ) 2>/dev/null
+        fi
+        continue
+      fi
+      _gb_fresh="$_gb_fresh$_gb_r "
+      _gb_fc=$(( _gb_fc + 1 ))
+      _gb_one=$_gb_r
+    done 2>/dev/null < "$1/start-briefed"
+  fi
+  # Exactly one launch and one brief of this type: this start is that launch, and the brief is bound.
+  if [ "$_gb_n" -eq 1 ] && [ "$_gb_fc" -eq 1 ]; then
+    printf '%s\n' "$_gb_first" 2>/dev/null >> "$1/launches-taken"
+    _gb_r=$_gb_one
+    ( set -C; : > "$1/start-bind.$_gb_r" ) 2>/dev/null || return 0
+    _gb_h=""; _gb_b=""
+    { IFS= read -r _gb_h; IFS= read -r _gb_b; } 2>/dev/null < "$1/start.$_gb_r.block"
+    case "$_gb_b" in ''|*'"'*|*\\) _gb_b="" ;; esac
+    if [ -n "$_gb_b" ]; then
+      printf '%s %s %s d\n' "$_gb_r" "$2" "$3" 2>/dev/null >> "$1/start-bound" || return 0
+      GB_BODY=$_gb_b
+    else
+      printf '%s %s %s\n' "$_gb_r" "$2" "$3" 2>/dev/null >> "$1/start-bound"
+    fi
+    # handed over once: the stash is emptied
+    ( : > "$1/start.$_gb_r.block" ) 2>/dev/null
+    return 0
+  fi
+  # Otherwise this start takes the oldest outstanding launch, if any, and every
+  # waiting brief of the type is spent: the binding is ambiguous, or no launch
+  # is on record to bind it to.
+  [ "$_gb_n" -ge 1 ] && printf '%s\n' "$_gb_first" 2>/dev/null >> "$1/launches-taken"
+  for _gb_r in $_gb_fresh; do
+    if ( set -C; : > "$1/start-bind.$_gb_r" ) 2>/dev/null; then
+      printf '%s - %s\n' "$_gb_r" "$3" 2>/dev/null >> "$1/start-bound"
+      ( : > "$1/start.$_gb_r.block" ) 2>/dev/null
+    fi
+  done
   return 0
 }
 
@@ -618,12 +849,12 @@ _gate_notes_dir() {
   [ -f "$_gn_p" ] || return 1
   [ -L "$_gn_p" ] && return 1
   _gn_1=""; _gn_2=""; _gn_3=""
-  { IFS= read -r _gn_1; IFS= read -r _gn_2; IFS= read -r _gn_3; } < "$_gn_p" 2>/dev/null
+  { IFS= read -r _gn_1; IFS= read -r _gn_2; IFS= read -r _gn_3; } 2>/dev/null < "$_gn_p"
   [ "$_gn_1" = "paradigm-note-index 1" ] || return 1
   case "$_gn_2" in /*|[A-Za-z]:/*) ;; *) return 1 ;; esac
   case "$_gn_2/" in "$PM_BR"/*|"$PM_BRP"/*|*/../*|*/./*) return 1 ;; esac
   _gn_h1=""; _gn_h2=""
-  { IFS= read -r _gn_h1; IFS= read -r _gn_h2; } < "$_gn_2/index" 2>/dev/null
+  { IFS= read -r _gn_h1; IFS= read -r _gn_h2; } 2>/dev/null < "$_gn_2/index"
   [ "$_gn_h1" = "paradigm-note-index 1" ] && [ "$_gn_h2" = "root $PM_BRP" ] || return 1
   GN_DIR=$_gn_2
   case "$_gn_3/" in "$PM_BR"/*|"$PM_BRP"/*|*/../*|*/./*) ;; /*|[A-Za-z]:/*) GN_DLOG=$_gn_3 ;; esac
@@ -663,7 +894,7 @@ _gate_notes_read() {
   if [ -f "$_gn_log" ]; then
     while read -r _gn_c _gn_i _gn_x || [ -n "$_gn_c" ]; do
       case "$_gn_c" in read|start) _gn_have="$_gn_have$_gn_i "; _gn_n=$(( _gn_n + 1 )) ;; esac
-    done < "$_gn_log" 2>/dev/null
+    done 2>/dev/null < "$_gn_log"
   fi
   [ "$_gn_n" -lt 8 ] || return 0
   # Quiet notes (derived by `paradigm reindex`, doctor and upkeep): skipped, not removed.
@@ -674,7 +905,7 @@ _gate_notes_read() {
       _gn_quiet="$_gn_quiet$_gn_i "
       _gn_q=$(( _gn_q + 1 ))
       [ "$_gn_q" -lt 2000 ] || break
-    done < "$GN_DIR/quiet" 2>/dev/null
+    done 2>/dev/null < "$GN_DIR/quiet"
   fi
   # Choose, in the stored order (pickNotes in utils/note-index.ts is the same rule).
   _gn_text=""
@@ -710,7 +941,7 @@ _gate_notes_read() {
       _gn_rows="${_gn_rows}read $_gn_i $_gn_k $_gn_h $_gn_ch
 "
     done
-  } < "$_gn_entry" 2>/dev/null
+  } 2>/dev/null < "$_gn_entry"
   [ "$_gn_take" -gt 0 ] || return 0
   # The claim: of two hooks running side by side, one delivers.
   [ -d "$PM_ST/$PM_QSID" ] || ( umask 077; mkdir -p "$PM_ST/$PM_QSID" ) 2>/dev/null
@@ -804,6 +1035,8 @@ fi
 
 if [ "$CHANNEL" = "read" ]; then
   command -v _pm_brief_root >/dev/null 2>&1 || exit 0
+  # a background agent's own read keeps its <agent>.async mark fresh (9.0.2; builtins only)
+  if _pm_quick_ids "$INPUT"; then [ -n "$PM_QAID" ] && _pm_state_quick && _pm_async_touch "$PM_QAID" "$PM_SS"; fi
   GATE_READ_LINE=""
   if [ "$PARADIGM_LEDGER_PUSH" != "off" ]; then
     [ "${PARADIGM_BRIEF_READ:-}" != "off" ] && _gate_read
@@ -835,7 +1068,7 @@ _gate_slice_wait() {
   _gate_now
   [ -n "${_PM_RING:-}" ] || return 0
   _gw_ch=${CHANNEL:-edit}
-  printf '{"ev":"slice-wait","hook":"%s","id":"%s","t":%s,"channel":"%s","waitedMs":%s}\n' "$_PM_HOOK" "$_PM_ID" "$_pm_t" "$_gw_ch" "$(( _pm_t - $1 ))" >> "$_PM_RING" 2>/dev/null
+  printf '{"ev":"slice-wait","hook":"%s","id":"%s","t":%s,"channel":"%s","waitedMs":%s}\n' "$_PM_HOOK" "$_PM_ID" "$_pm_t" "$_gw_ch" "$(( _pm_t - $1 ))" 2>/dev/null >> "$_PM_RING"
   return 0
 }
 _gate_cli() {
@@ -847,9 +1080,9 @@ _gate_cli() {
   _gate_now
   _gc_t0=$_pm_t
   if [ "$PARADIGM_BIN" = "_pm_paradigm_local" ]; then
-    node "$_PM_LOCAL_PARADIGM" "$@" </dev/null >"$GATE_OUT" 2>/dev/null &
+    node "$_PM_LOCAL_PARADIGM" "$@" </dev/null 2>/dev/null >"$GATE_OUT" &
   else
-    $PARADIGM_BIN "$@" </dev/null >"$GATE_OUT" 2>/dev/null &
+    $PARADIGM_BIN "$@" </dev/null 2>/dev/null >"$GATE_OUT" &
   fi
   SLICE_PID=$!
   if [ -n "$GATE_T0" ]; then
@@ -896,6 +1129,13 @@ if [ "$CHANNEL" = "notes" ]; then
   [ -n "$PM_QAID" ] || exit 0
   _pm_quick_field "$INPUT" agent_type || exit 0
   _gs_type=$PM_QV
+  # The resume decision runs before the index check below, so a project with no compiled brief index still
+  # clears a resumed agent's receipt (9.0.2, D5). It needs only the session's state folder.
+  GB_RESUMED=""; GB_CREATED=""
+  if _pm_state_quick; then
+    _gate_resume "$PM_ST/$PM_QSID" "$PM_QAID" "$_gs_type" "$PM_SQR"
+    _gate_main_sweep "$PM_SS" "$PM_SQR" "$PM_QAID"
+  fi
   _gn_cwd=""
   _pm_quick_path "$INPUT" cwd && _gn_cwd=$PM_QV
   _pm_brief_root "$_gn_cwd" || exit 0
@@ -924,7 +1164,7 @@ if [ "$CHANNEL" = "notes" ]; then
   _gate_cli "$NOTES_OUT" internal note-start --root "$PM_BR" --input "$NOTES_IN"
   NOTES_JSON=""
   if [ "$SLICE_RC" = "0" ]; then
-    IFS= read -r NOTES_JSON < "$NOTES_OUT" 2>/dev/null
+    IFS= read -r NOTES_JSON 2>/dev/null < "$NOTES_OUT"
     case "$NOTES_JSON" in *"$(printf '\r')") NOTES_JSON=${NOTES_JSON%?} ;; esac
   fi
   rm -f "$NOTES_IN" "$NOTES_OUT" 2>/dev/null
@@ -935,18 +1175,31 @@ fi
 
 # --- The start channel (see the header) ---
 if [ "$CHANNEL" = "start" ]; then
-  [ "$PARADIGM_LEDGER_PUSH" != "off" ] && [ "${PARADIGM_BRIEF_START:-}" != "off" ] || exit 0
   # PreToolUse only. This channel PRINTS NOTHING (H2): no permission decision
   # and no changed input, so the host judges the Agent call as it was written.
   # The CLI stashes the brief in the machine home; SubagentStart delivers it.
   case "$INPUT" in *'"hook_event_name":"PostToolUse"'*) exit 0 ;; esac
-  case "$INPUT" in *'"prompt"'*) ;; *) exit 0 ;; esac
   if _pm_quick_path "$INPUT" cwd; then IN_CWD=$PM_QV; else IN_CWD=$(_pm_slashes "$(_pm_json_field "$INPUT" cwd)"); fi
   [ -n "$IN_CWD" ] || IN_CWD="$(pwd)"
   _pm_project_root "$IN_CWD" || exit 0
+  if _pm_quick_ids "$INPUT"; then PM_SID=$PM_QSID; else _pm_session_id "$INPUT"; fi
+  # Every typed launch is recorded, briefed or not (9.0.2), before any switch
+  # below: SubagentStart counts the outstanding launches of a type to decide
+  # whether a waiting brief may be bound (_gate_bind_start).
+  if [ -n "$PM_SID" ] && _pm_state_dir "$PM_ROOT" && _pm_state_mk; then
+    _gl_id=""; _gl_type=""
+    if _pm_quick_field "$INPUT" tool_use_id; then _gl_id=$PM_QV; else _gl_id=$(_pm_json_field "$INPUT" tool_use_id | tr -cd 'A-Za-z0-9_-' | head -c 80); fi
+    if _pm_quick_field "$INPUT" subagent_type; then _gl_type=$PM_QV; else _gl_type=$(_pm_json_field "$INPUT" subagent_type | tr -cd 'a-zA-Z0-9:._-' | head -c 80); fi
+    # No subagent_type: Claude Code starts the agent as general-purpose (9.0.2, R3), so the launch is recorded as that.
+    [ -n "$_gl_type" ] || _gl_type=general-purpose
+    # No launch id in the input: a per-hook id, so a double count stays on the safe side (ambiguous).
+    [ -n "$_gl_id" ] || _gl_id="t$(date +%s 2>/dev/null)$$"
+    _gate_record_launch "$PM_ST/$PM_SID" "$_gl_id" "$_gl_type"
+  fi
+  [ "$PARADIGM_LEDGER_PUSH" != "off" ] && [ "${PARADIGM_BRIEF_START:-}" != "off" ] || exit 0
+  case "$INPUT" in *'"prompt"'*) ;; *) exit 0 ;; esac
   # Only with an index this machine keeps for this folder (_pm_brief_at), and a session to stash under.
   _pm_brief_at "$PM_ROOT" || exit 0
-  if _pm_quick_ids "$INPUT"; then PM_SID=$PM_QSID; else _pm_session_id "$INPUT"; fi
   [ -n "$PM_SID" ] || exit 0
   [ -f "$_PM_DIR/paradigm-hook-monitor.sh" ] && . "$_PM_DIR/paradigm-hook-monitor.sh" && _pm_begin PreToolUse-Agent 5000 2000
   _pm_resolve_paradigm "$PM_ROOT" || exit 0
@@ -990,11 +1243,27 @@ _gate_bash_more() {
 QUICK=false
 if [ "$CHANNEL" = "bash" ]; then
   EVENT=PostToolUse
+  # 9.0.2, before the push can exit: an agent's own Bash keeps its <agent>.async mark fresh (R5), and the main
+  # thread's Bash takes a file an agent wrote that this command changed as the main thread's (R1). Builtins
+  # and one find, only when an agent ledger exists.
+  if _pm_quick_ids "$INPUT"; then
+    QUICK=true
+    if [ -n "$PM_QAID" ]; then
+      _pm_state_quick && _pm_async_touch "$PM_QAID" "$PM_SS"
+    elif _pm_state_quick; then
+      _gm_tuid=""
+      # builtins only: no usable id from the quick parser, no check (the stamp was not written either)
+      _pm_quick_field "$INPUT" tool_use_id && _gm_tuid=$PM_QV
+      _gate_main_shell "$PM_SS" "$PM_SQR" "$_gm_tuid"
+    fi
+  fi
+  # A command that exited non-zero fires PostToolUseFailure (9.0.2, D1b): the state work above is all it
+  # gets, and it prints nothing, so it never adds a push to a failed command.
+  case "$INPUT" in *'"hook_event_name":"PostToolUseFailure"'*) exit 0 ;; esac
   [ "$PARADIGM_LEDGER_PUSH" != "off" ] && [ "$PUSH_MAX" -gt 0 ] || exit 0
   command -v _pm_bash_detect >/dev/null 2>&1 || exit 0
   # Push already spent for this session or subagent: the cost of every later Bash call.
-  if _pm_quick_ids "$INPUT"; then
-    QUICK=true
+  if [ "$QUICK" = "true" ]; then
     if _pm_quick_state ledger-pushed && _pm_push_spent "$PM_QF" "$PUSH_MAX"; then
       _gate_bash_more "${PM_QF%ledger-pushed}" || exit 0
     fi
@@ -1003,7 +1272,12 @@ if [ "$CHANNEL" = "bash" ]; then
 else
   # The ids are read with builtins here too when the input allows: every
   # process started before the CLI call comes out of the CLI's time.
-  _pm_quick_ids "$INPUT" && QUICK=true
+  if _pm_quick_ids "$INPUT"; then
+    QUICK=true
+    [ -n "$PM_QAID" ] && _pm_state_quick && _pm_async_touch "$PM_QAID" "$PM_SS"
+  # the agent's first Write or Edit: the main thread's earlier shell changes are recorded first (9.0.2, D1)
+  [ -n "$PM_QAID" ] && _pm_state_quick && _gate_main_sweep "$PM_SS" "$PM_SQR" "$PM_QAID"
+  fi
   [ -f "$_PM_DIR/paradigm-hook-monitor.sh" ] && . "$_PM_DIR/paradigm-hook-monitor.sh" && _pm_begin PreToolUse-Write 5000 2000
 fi
 
@@ -1157,7 +1431,7 @@ esac
 
 # --- Team reminder: main thread only, gate unresolved, once per session ---
 REMIND=false
-if [ "$PARADIGM_TEAM_GATE" != "off" ] && [ -z "$AGENT_ID$AGENT_TYPE" ] && ! _pm_gate_resolved; then
+if [ "$PARADIGM_TEAM_GATE" != "off" ] && [ -z "$AGENT_ID$AGENT_TYPE" ] && ! _pm_gate_resolved && ! _pm_async_running; then
   _pm_once team-reminded && REMIND=true
 fi
 
@@ -1188,7 +1462,7 @@ if [ "$PARADIGM_LEDGER_PUSH" != "off" ] && [ "$IS_TEST" != "true" ] && [ -z "$BR
       PUSHED=$(grep -c '' "$PUSH_MARK" 2>/dev/null)
       case "$PUSHED" in ''|*[!0-9]*) PUSHED=$PUSH_MAX ;; esac
       if [ "$PUSHED" -lt "$PUSH_MAX" ] && ! grep -qxF -- "$REL" "$PUSH_MARK" 2>/dev/null; then
-        printf '%s\n' "$REL" >> "$PUSH_MARK" 2>/dev/null
+        printf '%s\n' "$REL" 2>/dev/null >> "$PUSH_MARK"
         PUSH=true
         NTH=$((PUSHED + 1))
       fi
@@ -1205,7 +1479,7 @@ if [ "$PUSH" != "true" ] && [ "$PARADIGM_LEDGER_PUSH" != "off" ] && [ "$PUSH_MAX
   && _gate_entry_trap "$PM_ROOT" "$BRIEF_KEY"; then
   _gate_lines "${RUN_STATE}trap-pushed"
   if [ "$_gl_n" -lt "$TRAP_MAX" ] && ( set -C; : > "${RUN_STATE}tp.$BRIEF_NAME" ) 2>/dev/null; then
-    printf '%s\n' "$REL" >> "${RUN_STATE}trap-pushed" 2>/dev/null
+    printf '%s\n' "$REL" 2>/dev/null >> "${RUN_STATE}trap-pushed"
     PUSH=true
     NTH=$(( _gl_n + 2 ))
   fi
@@ -1217,7 +1491,7 @@ _gate_write_log() {
   [ "$FIRST_WRITE" = "true" ] && [ -n "$RUN_STATE" ] || return 0
   _gt_b=0
   [ "$BEFORE_WRITE" = "true" ] && _gt_b=1
-  printf 'write %s %s %s\n' "$_gt_b" "${DELIVERED:--}" "$BRIEF_KEY" >> "${RUN_STATE}briefs" 2>/dev/null
+  printf 'write %s %s %s\n' "$_gt_b" "${DELIVERED:--}" "$BRIEF_KEY" 2>/dev/null >> "${RUN_STATE}briefs"
   return 0
 }
 
@@ -1322,7 +1596,7 @@ if [ -n "$HOOK_JSON" ]; then
   BRIEF_CHARS=$CHARS
   if [ -n "$RUN_STATE" ]; then
     ( set -C; : > "$BRIEF_CLAIM" ) 2>/dev/null
-    printf '%s %s %s %s\n' "$CHANNEL" "${CHARS:-0}" "${INDEX_STATE:-absent}" "$BRIEF_KEY" >> "${RUN_STATE}briefs" 2>/dev/null
+    printf '%s %s %s %s\n' "$CHANNEL" "${CHARS:-0}" "${INDEX_STATE:-absent}" "$BRIEF_KEY" 2>/dev/null >> "${RUN_STATE}briefs"
   fi
 else
   [ "$PUSH" = "true" ] && SLICE=unavailable

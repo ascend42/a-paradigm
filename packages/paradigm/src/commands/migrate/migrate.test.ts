@@ -146,6 +146,8 @@ describe('paradigm migrate: one call per project (real registry)', () => {
     w(root, '.claude/hooks/paradigm-stop.sh', '#!/bin/sh\n# Paradigm Claude Code Stop hook (old)\nexit 0\n');
     w(root, '.claude/settings.json', JSON.stringify({ permissions: { allow: ['Bash(ls)'] }, hooks: { Stop: [{ hooks: [{ type: 'command', command: 'bash "$CLAUDE_PROJECT_DIR/.claude/hooks/paradigm-stop.sh"' }] }] } }, null, 2));
     w(home, '.claude/settings.json', JSON.stringify({ enabledPlugins: { 'paradigm@a-paradigm': true } }));
+    // a real install has a record too; without one the plugin is not taken as active, and no project hook is removed
+    w(home, '.claude/plugins/installed_plugins.json', JSON.stringify({ plugins: { 'paradigm@a-paradigm': [{ scope: 'user', version: '9.9.9' }] } }));
     w(home, '.claude/plugins/cache/a-paradigm/paradigm/9.9.9/hooks/hooks.json', '{}');
     git(root, 'add', '-A');
     git(root, 'commit', '-qm', 'targets');
@@ -707,6 +709,8 @@ describe('the pending steps that are not pending (9.0.1)', () => {
     const plugins = path.join(os.homedir(), '.claude', 'plugins');
     fs.mkdirSync(plugins, { recursive: true });
     fs.writeFileSync(path.join(plugins, 'installed_plugins.json'), JSON.stringify({ plugins: { 'paradigm@ascend42': [{ scope: 'user', version: '9.0.0' }] } }));
+    // the plugin provides the hooks only when enabled (enabledPlugins in the user settings)
+    fs.writeFileSync(path.join(os.homedir(), '.claude', 'settings.json'), JSON.stringify({ enabledPlugins: { 'paradigm@ascend42': true } }));
     expect(hookSurfaces(dir)).toEqual({ claudeCode: false, cursor: false });
     // a project that installed its own Claude Code hooks is still a surface to refresh
     fs.mkdirSync(path.join(dir, '.claude', 'hooks'), { recursive: true });
@@ -729,6 +733,7 @@ describe('the pending steps that are not pending (9.0.1)', () => {
     const plugins = path.join(os.homedir(), '.claude', 'plugins');
     fs.mkdirSync(plugins, { recursive: true });
     fs.writeFileSync(path.join(plugins, 'installed_plugins.json'), JSON.stringify({ plugins: { 'paradigm@ascend42': [{ scope: 'user', version: '9.0.0' }] } }));
+    fs.writeFileSync(path.join(os.homedir(), '.claude', 'settings.json'), JSON.stringify({ enabledPlugins: { 'paradigm@ascend42': true } }));
     execFileSync('git', ['init', '-q', '-b', 'main'], { cwd: dir });
     const r = await step('refresh-hooks').check(dir, ctxWith([]));
     expect(r).toMatchObject({ needed: false });
@@ -740,9 +745,13 @@ describe('the pending steps that are not pending (9.0.1)', () => {
     fs.writeFileSync(path.join(dir, '.paradigm/config.yaml'), 'version: "2.0"\nproject: fixture\n');
     const { recordCreatedProject } = await import('./created.js');
     expect((await recordCreatedProject(dir)).recorded).toBe(true);
+    // A status run applies nothing, so the reindex is not needed by it.
+    const { report: status } = await migrateRoot(dir, { status: true });
+    expect(status.steps.map((s) => s.id)).not.toContain('reindex');
+    // A dry run lists the reindex only as a follow-up of a step that would apply (the rule since 9.0.2).
     const { report } = await migrateRoot(dir, { dryRun: true });
-    // In-process fixture: it has no installed templates, so other steps still report work; only reindex is asserted here.
-    expect(report.steps.map((s) => s.id)).not.toContain('reindex');
+    const wouldApply = report.steps.some((s) => s.status === 'would-apply' && !s.followUp);
+    expect(report.steps.some((s) => s.id === 'reindex')).toBe(wouldApply);
   });
 
   it('advisory steps: the pending count and the listed steps agree (a manual step is listed as advisory, not counted)', async () => {

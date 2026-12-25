@@ -14,6 +14,7 @@
 import { itemFormLine } from '../../../../paradigm-mcp/src/utils/brief-role-items.js';
 import { sessionFileByLegacyName } from '../../../../paradigm-mcp/src/utils/session-state.js';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { execFileSync } from 'node:child_process';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
@@ -279,6 +280,8 @@ describe('the brief, the receipt and the claims are one run', () => {
   });
 
   it('the planted false claim through the whole path: caught, not credited, held for the Stop hook, and waived by the CLI verb with a recorded reason', async () => {
+    // a repository: only git can say that src/orders/.purpose did not change (outside one the claim is unverifiable, not failed)
+    for (const args of [['init', '-q'], ['add', '-A'], ['commit', '-qm', 'base']]) execFileSync('git', ['-C', root, '-c', 'user.email=t@t', '-c', 'user.name=t', '-c', 'commit.gpgsign=false', ...args]);
     const start = buildStartBrief(root, launch('Fix src/orders/allocation.ts'))!;
     // the run wrote allocation.ts and nothing else
     fs.writeFileSync(sessions(`${SID}.ag1.briefs`), 'write 1 start src/orders/allocation.ts\n');

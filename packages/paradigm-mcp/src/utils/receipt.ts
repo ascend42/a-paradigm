@@ -60,6 +60,7 @@ import {
   homeOf,
   effectiveHome,
   readLearningHomeConfig,
+  readLearningRows,
   type PathForOptions,
 } from './learning-stores.js';
 import { log } from './mcp-logger.js';
@@ -67,6 +68,7 @@ import { refreshRelayStatus } from './relay.js';
 import { readBriefIndexHeader, type BriefIndexState } from './brief-index.js';
 import { boundStartRun, startBriefOf, startItemsOf } from './brief-start.js';
 import { ensureSessionStateDir, sessionStateFile, sharedOrchestratedFile, sweepSessionState } from './session-state.js';
+import { roleDefinitionFor } from './shipped-agents.js';
 import { TAGGING_ROLES, briefRoleOf } from './brief-role-items.js';
 import {
   RECEIPT_FORM_CODES,
@@ -83,9 +85,14 @@ import {
   checkClaims,
   claimsStopHold,
   recordFailedClaims,
+  withholdsCredit,
   resolveFailedClaims,
+  sameWork,
+  writtenBy,
+  type RunWork,
   type ClaimCounts,
   type ClaimFailure,
+  resumeEpochOf,
 } from './receipt-claims.js';
 import { loadWorkMap } from './work-map-store.js';
 import { noteRunLog, readRunLog } from './note-index.js';
@@ -95,9 +102,8 @@ import { appendStateFile, removeStateFile, safeMkdirAt, writeStateFile } from '.
 /** The closed code list. Its text lives in #receipt-form (one form text for every printer); these are the names this module has always exported. */
 export const RECEIPT_CODES = RECEIPT_FORM_CODES;
 export type ReceiptCode = ReceiptFormCode;
-/** Codes that say the work is done (or was never this agent's to do): a blocker or flag with one does not withhold credit, and is relayed with its own sentence. */
-const CREDIT_KEEPING_CODES: ReadonlySet<string> = new Set<ReceiptCode>(['brief-wrong', 'waiting-on']);
-const withholds = (b: ReceiptFlag): boolean => !CREDIT_KEEPING_CODES.has(b.code);
+/** A blocker or flag with a credit-keeping code does not withhold credit, and is relayed with its own sentence (#receipt-claims CREDIT_KEEPING_CODES). */
+const withholds = (b: ReceiptFlag): boolean => withholdsCredit(b.code);
 
 /** Free text of one receipt line, after stripping. */
 export const RECEIPT_TEXT_MAX = 120;
@@ -301,6 +307,8 @@ function headerRun(line: string): { run: string | null } | null {
   const tok = m[1];
   if (tok === undefined || /^-{1,2}$/.test(tok)) return { run: null };
   const bare = tok.replace(/^[<([]+|[>)\]:.,]+$/g, '');
+  // The form's placeholder `r-none` is not a run id.
+  if (/^r-none$/i.test(bare)) return { run: null };
   // Any other word after RECEIPT is prose ("Receipt below."), not a header.
   return RUN_TOKEN.test(bare) ? { run: bare.toLowerCase() } : null;
 }
@@ -591,6 +599,41 @@ const TOOL_COUNT_MAX = 50;
 const TRANSCRIPT_READ_MAX = 8 * 1024 * 1024;
 const TOOL_USE = /"type":"tool_use","id":"[^"]{1,80}","name":"([^"]{1,120})"/g;
 
+/** The tool calls of the records written at or after `sinceSec`, from the end of the transcript. A record with no readable time is counted. */
+function countToolCallsSince(file: string, sinceSec: number): number | null {
+  let fd: number | null = null;
+  try {
+    fd = fs.openSync(file, 'r');
+    const size = fs.fstatSync(fd).size;
+    const length = Math.min(size, TRANSCRIPT_READ_MAX);
+    const buf = Buffer.alloc(length);
+    const n = fs.readSync(fd, buf, 0, length, size - length);
+    let count = 0;
+    let mentioned = false;
+    let matched = false;
+    for (const line of buf.toString('latin1', 0, n).split('\n')) {
+      if (!line.includes('"tool_use"')) continue;
+      // the record's own time is written after its message, so it is the last one on the line
+      const at = line.lastIndexOf('"timestamp":"');
+      const ms = at < 0 ? NaN : Date.parse(line.slice(at + 13, at + 13 + 24));
+      if (Number.isFinite(ms) && Math.floor(ms / 1000) < sinceSec) continue;
+      mentioned = true;
+      for (const m of line.matchAll(TOOL_USE)) {
+        matched = true;
+        if (m[1] !== 'SubagentHandback') count++;
+      }
+    }
+    if (!matched && mentioned) return null;
+    return Math.min(count, TOOL_COUNT_MAX);
+  } catch {
+    return null;
+  } finally {
+    if (fd !== null) {
+      try { fs.closeSync(fd); } catch { /* nothing to do */ }
+    }
+  }
+}
+
 /**
  * How many tool calls an agent run made, from its transcript: the
  * `{"type":"tool_use",…,"name":…}` records, the hand-back call left out (in
@@ -601,9 +644,12 @@ const TOOL_USE = /"type":"tool_use","id":"[^"]{1,80}","name":"([^"]{1,120})"/g;
  * the transcript holds the words `"tool_use"` but the strict record shape
  * matched nothing (the host changed its key order: the count is unknown, not
  * zero). Unknown is never taken for "none".
+ * `sinceSec`: a resumed agent appends to the same transcript, so only the
+ * records written at or after its resume are this return's work.
  */
-export function countAgentToolCalls(file: string | undefined | null): number | null {
+export function countAgentToolCalls(file: string | undefined | null, sinceSec: number | null = null): number | null {
   if (!file || !path.isAbsolute(file) || !file.endsWith('.jsonl')) return null;
+  if (sinceSec !== null) return countToolCallsSince(file, sinceSec);
   let fd: number | null = null;
   try {
     fd = fs.openSync(file, 'r');
@@ -768,7 +814,7 @@ export interface AgentRunRow {
    * `no-work` the run made no tool call (a question answered from context: not asked, not a gap, not a delegation);
    * `open-blocker` the session has an unresolved blocker from a Paradigm agent and this return carried no receipt.
    */
-  reason?: 'no-work' | 'open-blocker' | 'claim-failed';
+  reason?: 'no-work' | 'open-blocker' | 'claim-failed' | 'brief-wrong';
   /**
    * What the `done` items could be held to (#receipt-claims): `checked` claims
    * a machine check ran on, of which `held` passed and `failed` did not;
@@ -905,7 +951,7 @@ export interface IngestResult {
   /** The delegation is credited: the run did something, sent no blocker, and (a Paradigm agent) its receipt parsed. */
   credited: boolean;
   /** Why not, when the reason is one of the rules of AgentRunRow.reason. */
-  reason?: 'no-work' | 'open-blocker' | 'claim-failed';
+  reason?: 'no-work' | 'open-blocker' | 'claim-failed' | 'brief-wrong';
   /** The claims this call judged. */
   claims?: ClaimCounts;
   /** Nothing was written: an earlier event already ingested this run, or the event carried no receipt and is not the place to ask. */
@@ -962,9 +1008,9 @@ export const PENDING_LINE = /^[A-Za-z0-9 .,:;()#$^!~_/@=+-]{1,240}$/;
  * fixed words, the agent, the run and the code's one target token. It never
  * says the work is not done: these codes keep the credit.
  */
-function creditKeepingLine(agent: string, run: string, f: ReceiptFlag): string {
-  if (f.code === 'brief-wrong') return `BRIEF-WRONG from ${agent} (${run}): ${f.target}. The brief or its items are for another task; the work is credited and nothing is held.`;
-  return `WAITING-ON from ${agent} (${run}): ${f.target}. The work is done; a check waits on ${f.target}, which another agent is producing.`;
+function creditKeepingLine(agent: string, run: string, f: ReceiptFlag, credited: boolean): string {
+  if (f.code === 'brief-wrong') return `BRIEF-WRONG from ${agent} (${run}): ${f.target}. The brief or its items are for another task${credited ? '; the work is credited and nothing is held' : ''}.`;
+  return `WAITING-ON from ${agent} (${run}): ${f.target}. ${credited ? 'The work is done; a' : 'A'} check waits on ${f.target}, which another agent is producing.`;
 }
 
 /**
@@ -1089,6 +1135,18 @@ export function ingestReceipt(rootDir: string, input: IngestInput, opts: IngestO
   const start = startRun ? startBriefOf(root, input.sessionId, startRun, input.agentType, opts) : null;
   const runMismatch = bound !== null && receipt.run !== null && receipt.run !== bound;
   const run = (start && startRun) || prev?.run || `r-${randomBytes(4).toString('hex')}`;
+  // The same-work rule (#receipt-claims sameWork): a run's files are its start brief's and its own write log's, and its agent id
+  // comes from its agent-runs row (the one record of which agent a run was). Read per run; nothing new is recorded.
+  const workFrom = (r: string, agentId: string | null): RunWork => {
+    const items = startItemsOf(root, input.sessionId, r, opts);
+    // The brief's covered files and the run's own write log (not taskFiles: a prompt names shared files, like CLAUDE.md, that unrelated runs share).
+    return { run: r, agentId, files: new Set([...(items?.files ?? []), ...writtenBy(root, input.sessionId, agentId)]) };
+  };
+  const workOfRun = (r: string): RunWork => {
+    const rows = readLearningRows<AgentRunRow>('agent-runs', root, opts).filter((x) => x.run === r && x.session === input.sessionId);
+    const a = rows.length > 0 ? rows[rows.length - 1].agent_id : undefined;
+    return workFrom(r, typeof a === 'string' && /^[A-Za-z0-9_-]{1,80}$/.test(a) ? a : null);
+  };
   const skip = (state: ReceiptState): IngestResult => ({ state, run, asked: false, output: null, pending: [], credited: prev?.credited ?? false, skipped: true });
   // The mark of a background launch (written by the delegation hook) goes at
   // EVERY final stop of the run, credited or not (review B1): while one is
@@ -1104,7 +1162,13 @@ export function ingestReceipt(rootDir: string, input: IngestInput, opts: IngestO
       return false;
     }
   };
-  if (input.event === 'subagent-stop' && prev?.state === 'parsed') clearAsync();
+  // A background agent: PostToolUse(Agent) ran at launch and will not run again, so its credited funnel row is written at its final
+  // stop, by whichever event ends the run. The mark is removed first, so one leg writes one row.
+  const creditBackground = (receiptState: 'parsed' | 'none'): void => {
+    tryAppend('team-funnel', root, [{ timestamp, type: 'delegation', source: 'receipt-ingest', subagent: input.agentType || 'agent', credited: true, receipt: receiptState, ...(input.sessionId ? { session: input.sessionId } : {}) }], opts);
+  };
+  // The receipt came in the hand-back call before this stop: it was judged there, and the run ends here.
+  if (input.event === 'subagent-stop' && prev?.state === 'parsed' && clearAsync() && prev.credited) creditBackground('parsed');
 
   // One run, one parsed receipt: a later event of the same run adds nothing.
   if (prev?.state === 'parsed') return skip('parsed');
@@ -1119,7 +1183,12 @@ export function ingestReceipt(rootDir: string, input: IngestInput, opts: IngestO
   const owned = isParadigmOwnedAgent(input.agentType);
   // Did the run DO something: at least one tool call. Unknown (no count on the
   // event and no transcript to read) is taken as yes, the rule before 9.0.
-  const tools = typeof input.toolCalls === 'number' ? input.toolCalls : countAgentToolCalls(input.transcriptPath);
+  // After a resume only the calls made since then count, except for the first complete receipt of an agent: it may have been
+  // resumed just to send it, and the work before the resume was never judged.
+  const resumedAt = file && input.agentId ? resumeEpochOf(path.join(path.dirname(file), `started.${input.agentId}`)) : null;
+  const judgedBefore = (): boolean => readLearningRows<AgentRunRow>('agent-runs', root, opts).some((x) => x.agent_id === input.agentId && x.session === input.sessionId && x.receipt?.state === 'parsed');
+  const since = resumedAt !== null && receipt.complete && !judgedBefore() ? null : resumedAt;
+  const tools = typeof input.toolCalls === 'number' ? input.toolCalls : countAgentToolCalls(input.transcriptPath, since);
   const worked = tools === null || tools > 0;
   // The ask: a Paradigm agent whose run did something and sent no receipt. A
   // question answered from context is not asked (15 of 15 such returns were, in
@@ -1146,6 +1215,11 @@ export function ingestReceipt(rootDir: string, input: IngestInput, opts: IngestO
   const brief = start ? startItemsOf(root, input.sessionId, run, opts) : null;
   const role = briefRoleOf(input.agentType);
   let judged: ReturnType<typeof checkClaims> | null = null;
+  // A receipt that says the brief was wrong is not checked against that brief: the claims are judged with none.
+  const briefWrong = [...receipt.blockers, ...receipt.flags].some((b) => b.code === 'brief-wrong');
+  // With the brief rejected, a `done` claim that needs the brief (an item the brief did not print, or a line with no file) cannot be judged:
+  // the receipt is not credited on it. Trap items are always unjudged, so they do not count.
+  let unjudged = false;
   if (receipt.complete) {
     try {
       let covers: ((file: string) => readonly string[] | undefined) | undefined;
@@ -1156,7 +1230,7 @@ export function ingestReceipt(rootDir: string, input: IngestInput, opts: IngestO
       judged = checkClaims({
         rootDir: root, sessionId: input.sessionId, agentId: input.agentId,
         tags: role !== null && TAGGING_ROLES.includes(role),
-        transcriptPath: input.transcriptPath, ...(input.cwd ? { cwd: input.cwd } : {}), brief, ...(covers ? { mapCovers: covers } : {}),
+        transcriptPath: input.transcriptPath, ...(input.cwd ? { cwd: input.cwd } : {}), brief: briefWrong ? null : brief, ...(covers ? { mapCovers: covers } : {}),
         items: receipt.items.map((i) => ({ id: i.id, status: i.status, evidence: receipt.evidence[i.id]?.text ?? '', ...(receipt.evidence[i.id]?.cut ? { evidenceCut: true as const } : {}), ...(i.answer ? { answer: i.answer } : {}) })),
       });
     } catch (err) {
@@ -1167,6 +1241,13 @@ export function ingestReceipt(rootDir: string, input: IngestInput, opts: IngestO
   if (credited && failures.length > 0) {
     credited = false;
     reason = 'claim-failed';
+  }
+  const trapsDone = receipt.items.filter((i) => i.status === 'done' && /^t\d+$/.test(i.id)).length;
+  if (briefWrong && (judged?.claims.unverifiable ?? 0) > trapsDone) {
+    unjudged = true;
+    credited = false;
+    // a withholding blocker keeps its own reason (the state line says `blocker`); only an otherwise unheld receipt says brief-wrong
+    if (reason === undefined && holding.length === 0) reason = 'brief-wrong';
   }
   // While the session has an unresolved blocker from a Paradigm agent, only a
   // worked, receipted return credits (and so writes the orchestration marker).
@@ -1203,7 +1284,7 @@ export function ingestReceipt(rootDir: string, input: IngestInput, opts: IngestO
     },
     claims: judged?.claims ?? { checked: 0, held: 0, located: 0, failed: 0, unverifiable: count('done') },
     ...(failures.length > 0 ? { claims_failed: failures } : {}),
-    blockers: receipt.blockers.length,
+    blockers: receipt.blockers.filter((b) => withholds(b)).length,
     flags: receipt.flags.length,
     ...(wayUp ? { way_up: { target: wayUp.target } } : {}),
     owned,
@@ -1261,34 +1342,58 @@ export function ingestReceipt(rootDir: string, input: IngestInput, opts: IngestO
         const up = nextTier(tier);
         pending.push(`${agent} (${tier}) asked to go up on ${b.target}. ${up ? `Re-run with model: ${up}.` : 'Re-run on a higher tier.'}`);
       } else if (!withholds(b)) {
-        pending.push(creditKeepingLine(agent, run, b));
+        // NOT CREDITED (below) already says that an unjudged receipt rejected its brief.
+        if (!(unjudged && b.code === 'brief-wrong')) pending.push(creditKeepingLine(agent, run, b, credited === true));
       } else {
         pending.push(`BLOCKER from ${agent} (${run}): ${b.code} ${b.target}. The work is not done; its report has the detail.`);
       }
     }
     for (const f of receipt.flags) {
-      if (!withholds(f)) pending.push(creditKeepingLine(agent, run, f));
+      if (!withholds(f) && !(unjudged && f.code === 'brief-wrong')) pending.push(creditKeepingLine(agent, run, f, credited === true));
     }
+    if (unjudged) pending.push(`NOT CREDITED: ${agent} (${run}) rejected its brief, and a claim could not be judged without it. Its claims are unverifiable.`);
+    if (runMismatch) pending.push(`RUN MISMATCH: ${agent} (${run}) returned a receipt for ${receipt.run}, not the run it was handed (${bound}). Check which run it answered.`);
     if (owned && holding.length > 0) {
       open = [...open, ...holding.map((b) => `${agent} ${run} ${b.code} ${b.target}`)].slice(-50);
       writeOpenBlockers(root, input.sessionId, open, opts);
-    } else if (credited && open.length > 0) {
-      // A later worked, clean receipt from the same agent type is that work done: its blockers are resolved.
-      const left = open.filter((l) => l.split(' ')[0] !== agent);
+    } else if (credited && open.length > 0 && !briefWrong) {
+      // A later worked, clean receipt from the same agent type clears a blocker of the same work (sameWork). A blocker whose run
+      // has no known files clears too: nothing else can release it (9.0.1). A blocker whose run has known files, none shared, stays.
+      // A wrong-agent or cannot-observe blocker is resolved by another agent type: any owned type clears it on a shared file.
+      // A run that rejected its brief clears nothing (the files come from that brief).
+      const now = workFrom(run, input.agentId || null);
+      // A cross-type clear needs work done: a receipt of only na or trap items clears nothing across types. A read-only role
+      // (its shipped definition says writes: none) may clear only cannot-observe, never wrong-agent.
+      const doneWork = receipt.items.some((i) => i.status === 'done' && !/^t\d+$/.test(i.id));
+      const readOnlyNow = roleDefinitionFor(agent.replace(/^paradigm:/, ''))?.writes === 'none';
+      const left = open.filter((l) => {
+        const [type, runL, code] = l.split(' ');
+        const shared = code === 'wrong-agent' || code === 'cannot-observe';
+        if (type !== agent) {
+          if (!(shared && owned) || !doneWork) return true;
+          if (readOnlyNow && code !== 'cannot-observe') return true;
+          const other = workOfRun(runL);
+          return ![...other.files].some((f) => now.files.has(f));
+        }
+        const older = workOfRun(runL);
+        if (sameWork(now, older)) return false;
+        return older.files.size > 0;
+      });
       if (left.length !== open.length) writeOpenBlockers(root, input.sessionId, left, opts);
     }
   }
   try {
     if (failures.length > 0) recordFailedClaims(root, input.sessionId, run, agent, failures, opts);
-    else if (credited && receipt.complete && owned) resolveFailedClaims(root, input.sessionId, agent, opts);
+    else if (credited && receipt.complete && owned && !briefWrong) {
+      resolveFailedClaims(root, input.sessionId, agent, workFrom(run, input.agentId || null), workOfRun, opts);
+    }
   } catch (err) {
     log.component('#receipt-claims').warn('Could not write the failed claims of the session', { error: (err as Error).message });
   }
   if (credited) creditDelegation(root, input, run, timestamp, opts);
   // The final stop of the run: this return is not being asked again. A handback is followed by a stop, which clears it.
   if (input.event === 'subagent-stop' && !ask && clearAsync() && credited) {
-    // A background agent: PostToolUse(Agent) ran at launch and will not run again, so the credited funnel row is written here.
-    tryAppend('team-funnel', root, [{ timestamp, type: 'delegation', source: 'receipt-ingest', subagent: agent, credited: true, receipt: receipt.parsed ? 'parsed' : 'none', ...(input.sessionId ? { session: input.sessionId } : {}) }], opts);
+    creditBackground(receipt.parsed ? 'parsed' : 'none');
   }
   // A missing receipt is a gap only for an agent that was given the form and whose run did something.
   if (!receipt.complete && !ask && owned && worked) {

@@ -18,6 +18,7 @@ import { canonicalizeToolRef } from './tool-family.js';
 import { stampProvenance } from './provenance.js';
 import { removeStateFile, safeMkdirAt, writeStateFile } from './safe-write.js';
 import seedHabitsData from './seed-habits.json' with { type: 'json' };
+import { isInstalledHookScript } from '@a-company/premise-core';
 
 // ═══════════════════════════════════════════════════════════════════
 // TYPES
@@ -637,10 +638,18 @@ function evalToolCalled(habit: HabitDefinition, ctx: EvaluationContext): HabitEv
   return { habit, result: 'skipped', reason: `None of [${required.join(', ')}] were called this session` };
 }
 
+/**
+ * Paradigm's own files, which a change to does not make the project's work: the hook scripts `paradigm hooks install`
+ * writes (.claude/hooks, .cursor/hooks), and everything under .paradigm/ and .warpline/ (session data, generated state).
+ */
+function isParadigmOwnPath(f: string): boolean {
+  return isInstalledHookScript(f) || /(?:^|\/)\.(?:paradigm|warpline)\//.test(f);
+}
+
 function isSourcePath(f: string): boolean {
   return !f.endsWith('.md') && !f.endsWith('.json') && !f.endsWith('.yaml') &&
     !f.endsWith('.yml') && !f.endsWith('.lock') && !f.endsWith('.purpose') &&
-    !f.includes('.paradigm/');
+    !f.includes('.paradigm/') && !isInstalledHookScript(f);
 }
 
 function evalFileExists(habit: HabitDefinition, ctx: EvaluationContext): HabitEvaluation {
@@ -735,7 +744,8 @@ export function matchesPattern(file: string, pattern: string): boolean {
  * line); without `when` it applies to any change. It is followed when a changed
  * file matches `patterns` (and, with `linePattern`, its diff changes a matching
  * line), skipped when none does, unknown when a line question cannot be
- * answered. A skipped `block` habit blocks on every trigger, on-stop included:
+ * answered. Without `when`, a change made only to Paradigm's own files
+ * (isParadigmOwnPath) does not apply it. A skipped `block` habit blocks on every trigger, on-stop included:
  * the caller's file list covers uncommitted and untracked files.
  */
 function evalFileModified(habit: HabitDefinition, ctx: EvaluationContext): HabitEvaluation {
@@ -744,6 +754,12 @@ function evalFileModified(habit: HabitDefinition, ctx: EvaluationContext): Habit
   const params = habit.check.params;
   const patterns = params.patterns || [];
   if (patterns.length === 0) return { habit, result: 'unknown', reason: 'No patterns specified' };
+
+  // Without `when` the habit applies to a change of the project's own files. A change made only by Paradigm
+  // (its installed hook scripts, .paradigm/, .warpline/) is not one: such a habit is not triggered by it.
+  if (!params.when && ctx.filesModified.every(isParadigmOwnPath)) {
+    return { habit, result: 'followed', reason: 'Not applicable: only Paradigm\'s own files changed' };
+  }
 
   // `true`: a file matching one of the patterns changed (on a matching line when asked).
   // `undefined`: files match but the line question has no answer.

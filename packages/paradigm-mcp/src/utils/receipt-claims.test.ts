@@ -187,12 +187,14 @@ describe('checkClaims: what a `done` line is held to', () => {
     expect(r.claims).toEqual({ checked: 1, held: 0, located: 0, failed: 1, unverifiable: 1 });
     expect(r.failures).toEqual([{ item: 'c1', code: 'file-unchanged', target: 'fulfil.ts' }]);
     expect(r.kinds).toEqual({ role: { done: 1 }, trap: { done: 1 } });
-    // the true claim holds
+    // the true claim holds: the run's own write log names the file it wrote
+    fs.writeFileSync(sessions(`${SID}.${AID}.briefs`), 'write 1 edit src/orders/allocation.ts\n');
     expect(check([{ id: 'c1', evidence: 'changed src/orders/allocation.ts only' }]).claims).toEqual({ checked: 1, held: 1, located: 0, failed: 0, unverifiable: 0 });
     // a line that names what it changed AND what it left alone is not failed for the second
     expect(check([{ id: 'c1', evidence: 'changed src/orders/allocation.ts; src/orders/fulfil.ts left alone' }]).claims.failed).toBe(0);
     // the run log alone (a committed change is clean in git): the hook's `write` line says it
     git('commit', '-q', '-am', 'by the run');
+    fs.writeFileSync(sessions(`${SID}.${AID}.briefs`), 'read 100 fresh src/orders/allocation.ts\n');
     expect(check([{ id: 'c1', evidence: 'src/orders/allocation.ts' }]).failures).toEqual([{ item: 'c1', code: 'file-unchanged', target: 'allocation.ts' }]);
     fs.writeFileSync(sessions(`${SID}.${AID}.briefs`), 'read 100 fresh src/orders/allocation.ts\nwrite 1 read src/orders/allocation.ts\n');
     expect(check([{ id: 'c1', evidence: 'src/orders/allocation.ts' }]).claims.held).toBe(1);
@@ -235,11 +237,19 @@ describe('checkClaims: what a `done` line is held to', () => {
     expect(check([{ id: 'c7', evidence: 'src/orders/allocation.ts:400' }], cited).failures).toEqual([{ item: 'c7', code: 'line-missing', target: 'allocation.ts' }]);
     // a bare name that is one of the task's files is that file; one found nowhere is a word
     write('src/orders/allocation.ts', 'export const a = 5;\n');
+    fs.writeFileSync(sessions(`${SID}.${AID}.briefs`), 'write 1 edit src/orders/allocation.ts\n');
     expect(check([{ id: 'c1', evidence: 'changed allocation.ts only' }]).claims.held).toBe(1);
     expect(check([{ id: 'c1', evidence: 'changed helper.ts only' }]).claims).toEqual({ checked: 0, held: 0, located: 0, failed: 0, unverifiable: 1 });
     // a file the run deleted is a change
     fs.rmSync(path.join(root, 'src', 'orders', 'fulfil.ts'));
+    // no log names the deletion and there is no baseline: without a complete picture a deletion is unknown, never a missing file
+    expect(check([{ id: 'c1', evidence: 'removed src/orders/fulfil.ts' }]).failures).toEqual([]);
+    expect(check([{ id: 'c1', evidence: 'removed src/orders/fulfil.ts' }]).claims).toMatchObject({ failed: 0, unverifiable: 1 });
+    // with a baseline (a complete picture), git shows the deletion as this run's change
+    fs.writeFileSync(sessions(`${SID}.${AID}.bash-baseline`), `#dir ${root}\n#map A \n#head ${git('rev-parse', 'HEAD').trim()}\n`);
     expect(check([{ id: 'c1', evidence: 'removed src/orders/fulfil.ts' }]).claims.held).toBe(1);
+    // and a missing file no change touched, with a complete picture, is still file-missing
+    expect(check([{ id: 'c1', evidence: 'changed src/orders/never-there.ts' }]).failures).toEqual([{ item: 'c1', code: 'file-missing', target: 'never-there.ts' }]);
     // a read-only role's `file` item cites files it did not change: existence only
     expect(check([{ id: 'c7', evidence: 'read tests/other.test.ts, nothing found' }], cited).claims).toEqual({ checked: 1, held: 0, located: 1, failed: 0, unverifiable: 0 });
     // and "changed no file" is held against the run's own write log
@@ -325,6 +335,7 @@ describe('hostile receipts: the receipt is data', () => {
     expect(parsed.evidence.c1.text.length).toBeLessThanOrEqual(600);
     expect(parsed.evidence.c1.cut).toBe(true);
     write('src/orders/allocation.ts', 'export const a = 7;\n');
+    fs.writeFileSync(sessions(`${SID}.${AID}.briefs`), 'write 1 edit src/orders/allocation.ts\n');
     briefed();
     const r = ingestReceipt(root, stop(`RECEIPT ${RUN}\nitem c1 done ${huge}\nEND`));
     expect(Date.now() - t0).toBeLessThan(2000);
@@ -388,6 +399,7 @@ describe('a failed claim at ingest: no credit, a flag for the relay, a line for 
     // again, then the same agent type returns a clean, credited receipt: resolved
     ingestReceipt(root, stop(`RECEIPT ${RUN}\nitem c1 done changed src/orders/fulfil.ts only\nEND`, { agentId: 'ag-2' }));
     expect(readFailedClaims(claimsFailedFile(root, SID))).toHaveLength(1);
+    fs.writeFileSync(sessions(`${SID}.ag-3.briefs`), 'write 1 edit src/orders/allocation.ts\n');
     const clean = ingestReceipt(root, stop(`RECEIPT ${RUN}\nitem c1 done changed src/orders/allocation.ts only\nEND`, { agentId: 'ag-3' }));
     expect(clean).toMatchObject({ credited: true, claims: { held: 1, failed: 0 } });
     expect(fs.existsSync(claimsFailedFile(root, SID))).toBe(false);
@@ -420,20 +432,64 @@ describe('a .purpose dirty at the run\'s baseline: changed in this run only when
     fs.utimesSync(file, BASE_AT, BASE_AT);
   };
 
-  it('dirty at the baseline and untouched since: failed file-unchanged', () => {
+  /** The agent's start file: `first <epoch seconds>` written at its first start (the epoch is what counts, not the mtime). */
+  const sec = (d: Date): number => Math.floor(d.getTime() / 1000);
+  const started = (at: Date): void => {
+    const file = sessions(`${SID}.started.${AID}`);
+    fs.writeFileSync(file, `first ${sec(at)}\n`);
+  };
+  /** The start file rewritten at a resume: `resume <resume epoch> <first epoch>`, with the mtime of the resume. */
+  const resumed = (resumeAt: Date, firstAt: Date): void => {
+    const file = sessions(`${SID}.started.${AID}`);
+    fs.writeFileSync(file, `resume ${sec(resumeAt)} ${sec(firstAt)}\n`);
+    fs.utimesSync(file, resumeAt, resumeAt);
+  };
+
+  it('dirty at the baseline, written before the agent started: not changed, so a claim of a change fails', () => {
     write('src/orders/.purpose', 'version: "2.0"\ncomponents: {}\n# dirty before the run\n');
-    fs.utimesSync(path.join(root, 'src', 'orders', '.purpose'), PAST, PAST);
     baseline(['src/orders/.purpose']);
+    // the start is a minute ahead of the file's write (its ctime), so the file was written before the agent started
+    started(new Date(Date.now() + 60_000));
     const r = checkPurpose('src/orders/.purpose');
     expect(r.failures).toEqual([{ item: 'c2', code: 'file-unchanged', target: '.purpose' }]);
     expect(r.claims.failed).toBe(1);
   });
 
-  it('dirty at the baseline, then modified after it (mtime newer): held', () => {
+  it('dirty at the baseline, written after the agent started (through paradigm_purpose, before its first Bash): held', () => {
+    started(PAST);
     baseline(['src/orders/.purpose']);
     write('src/orders/.purpose', 'version: "2.0"\ncomponents: {}\n# edited through paradigm_purpose\n');
     const later = new Date(Date.now() + 60_000);
     fs.utimesSync(path.join(root, 'src', 'orders', '.purpose'), later, later);
     expect(checkPurpose('src/orders/.purpose').claims).toEqual({ checked: 1, held: 1, located: 0, failed: 0, unverifiable: 0 });
+  });
+
+  it('an edit made before a resume holds: the first start counts, not the resume that rewrote the file', () => {
+    // the first start is 5 minutes ago; the resume is a minute ahead, so the edit (written now) is after the first start and before the resume
+    const FIRST = new Date(Date.now() - 300_000);
+    const RESUME = new Date(Date.now() + 60_000);
+    write('src/orders/.purpose', 'version: "2.0"\ncomponents: {}\n# edited between the first start and the resume\n');
+    baseline(['src/orders/.purpose']);
+    resumed(RESUME, FIRST);
+    expect(checkPurpose('src/orders/.purpose').claims).toEqual({ checked: 1, held: 1, located: 0, failed: 0, unverifiable: 0 });
+  });
+
+  it('an old-format resume line (no first epoch) gives no start time: unverifiable, never failed', () => {
+    write('src/orders/.purpose', 'version: "2.0"\ncomponents: {}\n# dirty, old resume line\n');
+    fs.utimesSync(path.join(root, 'src', 'orders', '.purpose'), PAST, PAST);
+    baseline(['src/orders/.purpose']);
+    fs.writeFileSync(sessions(`${SID}.started.${AID}`), `resume ${sec(BASE_AT)}\n`);
+    const r = checkPurpose('src/orders/.purpose');
+    expect(r.failures).toEqual([]);
+    expect(r.claims).toMatchObject({ failed: 0, unverifiable: 1 });
+  });
+
+  it('dirty at the baseline with no start file: it cannot be attributed, so a claim about it is unverifiable, never failed', () => {
+    write('src/orders/.purpose', 'version: "2.0"\ncomponents: {}\n# dirty, no start file\n');
+    fs.utimesSync(path.join(root, 'src', 'orders', '.purpose'), PAST, PAST);
+    baseline(['src/orders/.purpose']);
+    const r = checkPurpose('src/orders/.purpose');
+    expect(r.failures).toEqual([]);
+    expect(r.claims).toMatchObject({ failed: 0, unverifiable: 1 });
   });
 });

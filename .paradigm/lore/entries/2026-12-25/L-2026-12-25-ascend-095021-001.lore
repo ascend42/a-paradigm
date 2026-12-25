@@ -1,0 +1,37 @@
+id: L-2026-12-25-ascend-095021-001
+type: agent-session
+timestamp: '2026-12-25T09:50:21.196Z'
+author: ascend
+agent:
+  provider: anthropic
+  model: claude-opus-4-6
+title: 'Paradigm 9.0.2: claims judged by what a run really changed, and failures that stay until answered'
+summary: 'Built 9.0.2 from the findings of running 9.0.1 with agent teams. Receipts: a failed claim clears only for the same run, agent or shared file; commits, renames and bare .purpose names are judged correctly. Hooks: resumed and stopped agents are tracked, failed shell commands are recorded, the Stop hook is faster on large changes. Two reviewers and two testers; the hook half took three review rounds.'
+symbols_touched:
+  - '#receipt-claims'
+  - '#team-invocation-gates'
+  - '#migration-runner'
+  - '#release'
+learnings:
+  - 'Counting processes is not measuring time: a Stop hook with 400 fewer stat calls was 4 times slower, because taking a value out of a long string with ${x#*key} costs 6 to 12 ms a call in bash at 200 files. Time a hook against the released version before calling it faster.'
+  - Resuming a finished agent fires SubagentStart again with the same agent id and no Agent tool event; a failed Bash command fires PostToolUseFailure, not PostToolUse.
+  - Running test suites side by side on a loaded machine makes 5 second tests time out; confirm each failure alone before treating it as real.
+verification:
+  status: pass
+  details:
+    mcp: 2026 of 2026
+    warpline: 1449 passed
+    cli: 2450 passed; one Read-hook timing limit failed under load; a separate comparison gave about 34 ms against 30 ms in 9.0.1, limit 50 ms
+    typecheck: pass
+tags:
+  - release
+  - 9.0.2
+habit_compliance:
+  rate: 86
+  followed: 223
+  skipped: 37
+  partial: 0
+git_context:
+  ref: f725d8a919e0bfc6641ede81749210cb94badd05
+  branch: fix/paradigm-9.0.2
+  dirty: true
