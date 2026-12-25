@@ -550,6 +550,22 @@ function newerThanMap(root: string, files: readonly string[], builtAt: string): 
 }
 
 /**
+ * True when the persisted map names a file the project no longer has: a test
+ * deleted since the map was built (its invalid tag would still be reported),
+ * or a source file removed. Such a map is stale: the assessment builds one in memory.
+ */
+function mapNamesMissingFile(map: MapFile, present: ReadonlySet<string>): boolean {
+  const named = [
+    ...Object.keys(map.owners),
+    ...map.noLedger,
+    ...Object.keys(map.checks.byFile),
+    ...map.checks.invalid.map((i) => i.file),
+    ...(map.prune?.candidates ?? []).map((c) => c.file),
+  ];
+  return named.some((f) => !present.has(f));
+}
+
+/**
  * Build the mechanical assessment. Reads the project; writes nothing. A scope
  * that names a path outside the root or a symbol that is not declared throws
  * an Error whose message is one plain line.
@@ -567,7 +583,8 @@ export async function buildAssessment(rootDir: string, scope: AssessmentScope = 
   let map = given.map;
   if (!map) {
     const persisted = loadWorkMap(src, { build: false });
-    if (persisted?.prune) {
+    // A map that names a file no longer present is stale whatever its age: it is not used.
+    if (persisted?.prune && !mapNamesMissingFile(persisted, new Set(files))) {
       const newer = newerThanMap(root, files, persisted.generatedAt);
       if (newer === 0) {
         map = persisted;

@@ -8,8 +8,11 @@ components:
     type: utility
     file: packages/paradigm-mcp/src/tools/reindex.ts
     tags: [index, reindex]
+    traps:
+      - 'clearMigrateStatusCache(rootDir) removes .paradigm/.migrate-status after a successful reindex (handleReindexTool and the CLI reindex both call it). The SessionStart hook measures the pending steps again when the file is missing; without this a session shows the count from before the reindex. Only a regular file is removed: a symbolic link is left alone.'
     tests:
       - packages/paradigm/src/commands/reindex/index.test.ts
+      - packages/paradigm-mcp/src/tools/reindex-cache.test.ts
   ripple-tool:
     description: 'paradigm_ripple answers with the ledger slice (utils/ledger-slice.ts) and adds affected flows and gates, personas, university content and workspace impact. When the flow index names the symbol it asks ledgerImpact again (at least medium; heavy flow use lifts one level); reviewScope is built last, so its test advice matches the impact reported. Concise is { symbol, edgeStatus, impact, summary }. No description unless includeDescription. A symbol that is not indexed falls back to grep.'
     type: utility

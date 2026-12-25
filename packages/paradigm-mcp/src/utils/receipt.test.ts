@@ -602,6 +602,36 @@ describe('ingestReceipt', () => {
       for (const f of [undefined, null, '', 'relative.jsonl', path.join(root, 'notes.txt'), path.join(root, 'missing.jsonl')]) expect(countAgentToolCalls(f)).toBeNull();
     });
 
+    it('a resumed agent: only the calls made since the resume count, so a question answered after it is no work', () => {
+      const file = path.join(root, 'resumed.jsonl');
+      const rec = (at: string, name: string) => JSON.stringify({ type: 'assistant', message: { content: [{ type: 'tool_use', id: 'toolu_1', name, input: { timestamp: '2020-01-01T00:00:00.000Z' } }] }, timestamp: at });
+      const since = Date.parse('2026-12-25T08:10:00.000Z') / 1000;
+      fs.writeFileSync(file, [rec('2026-12-25T08:00:00.000Z', 'Read'), rec('2026-12-25T08:01:00.000Z', 'Edit'), rec('2026-12-25T08:11:00.000Z', 'SubagentHandback')].join('\n') + '\n');
+      expect(countAgentToolCalls(file)).toBe(2);
+      expect(countAgentToolCalls(file, since)).toBe(0);
+      fs.appendFileSync(file, rec('2026-12-25T08:12:00.000Z', 'Bash') + '\n');
+      expect(countAgentToolCalls(file, since)).toBe(1);
+      expect(countAgentToolCalls(path.join(root, 'missing.jsonl'), since)).toBeNull();
+
+      // through the ingest: the resume line in the session folder sets the time
+      fs.mkdirSync(path.dirname(session('sess-1.x')), { recursive: true });
+      fs.writeFileSync(session('sess-1.started.ag-1'), `resume ${since + 300} ${since - 900}\n`);
+      const r = ingestReceipt(root, input({ text: 'Just an answer.', toolCalls: undefined, transcriptPath: file }));
+      expect(r).toMatchObject({ asked: false, credited: false });
+    });
+
+    it('resumed only to send its receipt: the work before the resume is credited once, and not again after it was judged', () => {
+      const file = path.join(root, 'late-receipt.jsonl');
+      const rec = (at: string, name: string) => JSON.stringify({ type: 'assistant', message: { content: [{ type: 'tool_use', id: 'toolu_1', name, input: {} }] }, timestamp: at });
+      fs.writeFileSync(file, rec('2026-12-25T08:00:00.000Z', 'Edit') + '\n');
+      const at = Date.parse('2026-12-25T08:10:00.000Z') / 1000;
+      fs.writeFileSync(session('sess-1.started.ag-1'), `resume ${at} ${at - 900}\n`);
+      expect(ingestReceipt(root, input({ text: GOOD, toolCalls: undefined, transcriptPath: file }))).toMatchObject({ credited: true });
+      // resumed again (the SubagentStart hook removes the receipt state), and it only repeats its receipt
+      fs.rmSync(session('sess-1.ag-1.receipt'));
+      expect(ingestReceipt(root, input({ text: GOOD, toolCalls: undefined, transcriptPath: file }))).toMatchObject({ credited: false });
+    });
+
     it('a record cut by the read buffer edge is still counted once', () => {
       const file = path.join(root, 'edge.jsonl');
       const rec = '{"type":"tool_use","id":"toolu_edge","name":"Read"}';
@@ -715,11 +745,23 @@ describe('ingestReceipt', () => {
       fs.rmSync(session('sess-1.orchestrated'));
       expect(ingestReceipt(root, input({ agentId: 'ag-m2', agentType: 'atelier-mika', text: 'Again.', transcriptPath: worked('d4') }))).toMatchObject({ credited: false, reason: 'open-blocker' });
 
-      // the same agent type returns the work done, with a clean receipt: its blocker is resolved
+      // the same agent type returns the work done, with a clean receipt: its blocker is resolved (the blocker's run has no known files)
       const redo = ingestReceipt(root, input({ agentId: 'ag-b2', text: GOOD, transcriptPath: worked('d5') }));
       expect(redo).toMatchObject({ credited: true });
       expect(fs.existsSync(session('sess-1.blockers'))).toBe(false);
       expect(ingestReceipt(root, input({ agentId: 'ag-m3', agentType: 'atelier-mika', text: 'Approved.', transcriptPath: worked('d6') }))).toMatchObject({ credited: true });
+    });
+
+    it('a blocker whose run has known files stays after a clean return that shares none, and clears when one return writes the same file', () => {
+      fs.writeFileSync(session('sess-1.ag-k1.briefs'), 'write 1 edit src/k/one.ts\n');
+      const k1 = ingestReceipt(root, input({ agentId: 'ag-k1', text: 'RECEIPT --\nitem c1 notdone\nblocker cannot-observe ui no way to run the app\nEND', transcriptPath: worked('k1') }));
+      expect(read('sess-1.blockers')).toContain(`paradigm:builder ${k1.run} cannot-observe ui`);
+      fs.writeFileSync(session('sess-1.ag-k2.briefs'), 'write 1 edit src/k/two.ts\n');
+      expect(ingestReceipt(root, input({ agentId: 'ag-k2', text: GOOD, transcriptPath: worked('k2') }))).toMatchObject({ credited: true });
+      expect(read('sess-1.blockers')).toContain(k1.run);
+      fs.writeFileSync(session('sess-1.ag-k3.briefs'), 'write 1 edit src/k/one.ts\n');
+      expect(ingestReceipt(root, input({ agentId: 'ag-k3', text: GOOD, transcriptPath: worked('k3') }))).toMatchObject({ credited: true });
+      expect(fs.existsSync(session('sess-1.blockers')) ? read('sess-1.blockers') : '').not.toContain(k1.run);
     });
 
     it('a blocker in another session, or from an agent Paradigm does not own, holds nothing here', () => {
@@ -827,6 +869,20 @@ describe('ingestReceipt', () => {
     // a foreground agent has no mark and gets no row here: the delegation hook writes it
     ingestReceipt(root, input({ agentId: 'ag-2', text: GOOD }));
     expect(readLearningRows('team-funnel', root)).toHaveLength(1);
+  });
+
+  it('a background agent that hands its receipt back first: the stop after it writes the one credited funnel row', () => {
+    fs.mkdirSync(path.dirname(session('x')), { recursive: true });
+    const mark = session('sess-1.ag-1.async');
+    fs.writeFileSync(mark, '');
+    ingestReceipt(root, input({ event: 'handback', text: GOOD }));
+    expect(readLearningRows('team-funnel', root)).toEqual([]);
+    ingestReceipt(root, input({ event: 'subagent-stop', text: 'The pointer note.' }));
+    ingestReceipt(root, input({ event: 'subagent-stop', text: 'The pointer note.' }));
+    expect(readLearningRows<Record<string, any>>('team-funnel', root)).toEqual([
+      expect.objectContaining({ type: 'delegation', source: 'receipt-ingest', subagent: 'paradigm:builder', credited: true, receipt: 'parsed', session: 'sess-1' }),
+    ]);
+    expect(fs.existsSync(mark)).toBe(false);
   });
 
   it('without a session id the shared marker is written and nothing is queued', () => {

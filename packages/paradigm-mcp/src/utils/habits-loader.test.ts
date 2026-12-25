@@ -275,3 +275,61 @@ describe('makeGitLineProbe: the real diff', () => {
     fs.rmSync(bare, { recursive: true, force: true });
   });
 });
+
+describe("a file-modified habit with no `when` is not triggered by Paradigm's own files", () => {
+  // The shape of a project's changelog-updated habit: a block habit that needs CHANGELOG.md to change.
+  const changelog = habit('file-modified', { patterns: ['CHANGELOG.md'] }, { id: 'changelog-updated', name: 'Changelog updated' });
+
+  it('a change to only installed hook scripts and .paradigm/ or .warpline/ data is not triggered: nothing blocks', () => {
+    const r = run(changelog, {
+      filesModified: ['.claude/hooks/paradigm-stop.sh', '.cursor/hooks/paradigm-postwrite.sh', '.paradigm/events/stream.jsonl', '.warpline/ledger.json'],
+    });
+    expect(r.result).toBe('followed');
+    expect(r.reason).toMatch(/Not applicable: only Paradigm's own files changed/);
+    expect(r.blocks).toBe(false);
+  });
+
+  it('the same Paradigm files plus one source file blocks, because the project changed', () => {
+    const r = run(changelog, {
+      filesModified: ['.claude/hooks/paradigm-stop.sh', '.paradigm/events/stream.jsonl', 'src/cart.ts'],
+    });
+    expect(r.result).toBe('skipped');
+    expect(r.blocks).toBe(true);
+  });
+
+  it("a user's own script in .cursor/hooks is not Paradigm's and blocks", () => {
+    const r = run(changelog, { filesModified: ['.cursor/hooks/my-lint.sh'] });
+    expect(r.result).toBe('skipped');
+    expect(r.blocks).toBe(true);
+  });
+
+  it('a user script named like a Paradigm hook in .claude/hooks (not paradigm-*) blocks too', () => {
+    const r = run(changelog, { filesModified: ['.claude/hooks/lint.sh'] });
+    expect(r.blocks).toBe(true);
+  });
+
+  it('CHANGELOG.md changed, alone or with Paradigm files, is satisfied: nothing blocks', () => {
+    const alone = run(changelog, { filesModified: ['CHANGELOG.md'] });
+    expect(alone.result).toBe('followed');
+    expect(alone.blocks).toBe(false);
+    const withParadigm = run(changelog, { filesModified: ['.paradigm/events/stream.jsonl', 'CHANGELOG.md'] });
+    expect(withParadigm.result).toBe('followed');
+    expect(withParadigm.blocks).toBe(false);
+  });
+
+  it('a habit with `when` is unchanged: a watched Paradigm file that changed without the pattern still blocks', () => {
+    const withWhen = habit(
+      'file-modified',
+      { when: { patterns: ['.paradigm/'] }, patterns: ['CHANGELOG.md'] },
+      { id: 'changelog-when', name: 'Changelog when Paradigm data changed' },
+    );
+    const r = run(withWhen, { filesModified: ['.paradigm/events/stream.jsonl'] });
+    expect(r.result).toBe('skipped');
+    expect(r.blocks).toBe(true);
+  });
+
+  it('a folder merely named like x.paradigm/ or x.warpline/ is not excluded: it blocks', () => {
+    expect(run(changelog, { filesModified: ['x.paradigm/notes.md'] }).blocks).toBe(true);
+    expect(run(changelog, { filesModified: ['docs/x.warpline/a.txt'] }).blocks).toBe(true);
+  });
+});

@@ -9,7 +9,7 @@ import * as os from 'os';
 import * as path from 'path';
 import { buildAssessment, ciState, formatAssessment, formatUntaggedList, normalizeScopePath, untaggedFor, REFACTOR_DEFINITION, SCOPE_SECTIONS } from './assessment.js';
 import { aggregateFromDirectory } from '@a-company/premise-core';
-import { computeWorkMap } from './work-map-store.js';
+import { computeWorkMap, rebuildWorkMap } from './work-map-store.js';
 import { listProjectFiles } from './project-files.js';
 
 const AT = '@';
@@ -452,5 +452,30 @@ describe('normalizeScopePath and untaggedFor', () => {
     const list = untaggedFor({ rootDir: root, aggregation }, map, { from: '#orders', symbols: ['#orders', '#ghost'] });
     expect(list.symbols).toEqual([{ symbol: '#orders', files: ['src/orders.ts'], obligations: 1, noneTagged: ['#orders:round-trip'], testsBeside: ['tests/orders.test.ts'] }]);
     expect(list.totals).toEqual({ symbols: 1, obligations: 1, noneTagged: 1, tagged: 0 });
+  });
+});
+
+describe('buildAssessment, a saved map names only files that are still there', () => {
+  it('a test deleted after the map was saved no longer reports its invalid tag: the map is stale and built in memory', async () => {
+    const aggregation = await aggregateFromDirectory(root);
+    rebuildWorkMap({ rootDir: root, aggregation });
+    const saved = await buildAssessment(root);
+    expect(saved.map.source).toBe('map.json');
+    expect(saved.tags?.invalid).toBe(1);
+
+    fs.rmSync(path.join(root, 'tests/bad.test.ts'));
+    const after = await buildAssessment(root);
+    expect(after.map.source).toBe('memory');
+    expect(after.tags?.invalid).toBe(0);
+    expect(after.tags?.invalidList).toEqual([]);
+  });
+
+  it('a map from a normal reindex, with nothing deleted or edited, is used as saved and not built in memory', async () => {
+    const aggregation = await aggregateFromDirectory(root);
+    const built = rebuildWorkMap({ rootDir: root, aggregation });
+    const a = await buildAssessment(root);
+    expect(a.map).toEqual({ source: 'map.json', generatedAt: built.generatedAt });
+    expect(a.map.newerFiles).toBeUndefined();
+    expect(a.tags?.invalid).toBe(1);
   });
 });

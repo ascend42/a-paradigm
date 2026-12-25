@@ -32,7 +32,7 @@ import { rebuildWorkMap } from '../utils/work-map-store.js';
 import type { MapStats } from '@a-company/premise-core';
 import { briefIndexDir, compileBriefIndex, removeLegacyBriefDir, type BriefIndexBuild } from '../utils/brief-index.js';
 import { sweepStaleTemps } from '../utils/safe-write.js';
-import { atomicWrite, safeMkdir, unsafeReason } from '../utils/safe-write.js';
+import { atomicWrite, safeMkdir, safeRemoveFile, unsafeReason } from '../utils/safe-write.js';
 import { compileNoteIndex, type NoteIndexBuild } from '../utils/note-index.js';
 import { runUpkeepPass } from '../utils/upkeep.js';
 import {
@@ -43,6 +43,22 @@ import {
   type PurposeHealthReport,
 } from '../utils/integrity-checker.js';
 import { parsePurposeFile, validateCrossFile, type PurposeFile } from '@a-company/purpose-core';
+import { MIGRATE_STATUS_CACHE } from '../utils/migrate-state.js';
+
+/**
+ * Remove the SessionStart status cache (`.paradigm/.migrate-status`) after a
+ * reindex. The hook measures again when the file is missing, so the pending
+ * count shown at the next session start is never left from before the
+ * reindex. Removed through #safe-write: a symbolic link at `.paradigm` or at the
+ * file is left alone. Non-fatal.
+ */
+export function clearMigrateStatusCache(rootDir: string): void {
+  try {
+    safeRemoveFile(path.resolve(rootDir), `.paradigm/${MIGRATE_STATUS_CACHE}`);
+  } catch (e) {
+    log.component('#reindex').warn('The migrate status cache could not be removed', { error: (e as Error)?.message ?? String(e) });
+  }
+}
 
 // ============================================================================
 // Navigator constants (ported from packages/paradigm/src/commands/scan/navigator.ts)
@@ -219,6 +235,7 @@ export async function handleReindexTool(
       fresh = ctx;
     }
     const result = await rebuildStaticFiles(fresh.rootDir, fresh);
+    clearMigrateStatusCache(fresh.rootDir);
     toolCache.clear();
     invalidateFeatureCache();
 
