@@ -1583,8 +1583,8 @@
     "source": "CHANGELOG.md",
     "pinned_to": {
       "branch": "main",
-      "commit": "e142c8f743752192f89da586d59e0c74f7083fcc",
-      "note": "T-2026-11-30-005: the lately rows' own pin, separate from excerpts_pinned_to. At each release add the row and move this commit to a main commit that has the new CHANGELOG; the excerpts stay where they are. 8.2.6 release: pinned to 97cc36a05 on release/8.2.6, the chore(#release) 8.2.6 commit that holds the final CHANGELOG (the PR merges as a merge commit, so it lands on main unchanged); the 8.2.6 paradigm row is added at line 10, Gnomon (8.2.5) and Warpline (0.3.3) get no row because neither changed, and every older row moved down 19 lines. 8.2.7 release: pinned to 7e0b8850a on release/8.2.7, the chore(#release) 8.2.7 commit; the 8.2.7 paradigm row is added at line 10, Gnomon 8.2.6 ships from a-gnomon (its CHANGELOG is there) so it gets no row here, Warpline (0.3.3) is unchanged, and every older row moved down 11 lines. 8.2.8 release: pinned to aa43c33de on release/8.2.8, the chore(#release) 8.2.8 commit; the 8.2.8 paradigm row is added at line 10 and every older row moved down 8 lines. 8.2.9 release: pinned to 7c2e648af on chore/cleanup-audit, the chore(#release) 8.2.9 commit; the 8.2.9 paradigm row is added at line 10 and every older row moved down 26 lines. 8.3.0 release: pinned to d10325f0a on release/8.3.0, the chore(#release) 8.3.0 commit; the 8.3.0 paradigm row is added at line 10 and every older row moved down 29 lines. 8.4.0 release: pinned to 656b39763 on release/8.3.1, the chore(#release) 8.4.0 commit; row at line 10, older rows moved down 16 lines. 8.4.1 release: pinned to 4bcc27a53 on chore/gnomon-827; row at line 10, older rows moved down 4 lines. 8.5.0 release: pinned to 464f56be4 on feat/ledger-trust-8.5, the chore(#release) 8.5.0 commit; row at line 10, older rows moved down 36 lines. 9.0.0 release: pinned to e142c8f74, row at line 10, older rows moved down 270 lines (269 at the release commit, one more for a Fixed line added before the merge)."
+      "commit": "2da3509a097d2c00735ba3f57f9b9ea171c3fc78",
+      "note": "T-2026-11-30-005: the lately rows' own pin, separate from excerpts_pinned_to. At each release add the row and move this commit to a main commit that has the new CHANGELOG; the excerpts stay where they are. 8.2.6 release: pinned to 97cc36a05 on release/8.2.6, the chore(#release) 8.2.6 commit that holds the final CHANGELOG (the PR merges as a merge commit, so it lands on main unchanged); the 8.2.6 paradigm row is added at line 10, Gnomon (8.2.5) and Warpline (0.3.3) get no row because neither changed, and every older row moved down 19 lines. 8.2.7 release: pinned to 7e0b8850a on release/8.2.7, the chore(#release) 8.2.7 commit; the 8.2.7 paradigm row is added at line 10, Gnomon 8.2.6 ships from a-gnomon (its CHANGELOG is there) so it gets no row here, Warpline (0.3.3) is unchanged, and every older row moved down 11 lines. 8.2.8 release: pinned to aa43c33de on release/8.2.8, the chore(#release) 8.2.8 commit; the 8.2.8 paradigm row is added at line 10 and every older row moved down 8 lines. 8.2.9 release: pinned to 7c2e648af on chore/cleanup-audit, the chore(#release) 8.2.9 commit; the 8.2.9 paradigm row is added at line 10 and every older row moved down 26 lines. 8.3.0 release: pinned to d10325f0a on release/8.3.0, the chore(#release) 8.3.0 commit; the 8.3.0 paradigm row is added at line 10 and every older row moved down 29 lines. 8.4.0 release: pinned to 656b39763 on release/8.3.1, the chore(#release) 8.4.0 commit; row at line 10, older rows moved down 16 lines. 8.4.1 release: pinned to 4bcc27a53 on chore/gnomon-827; row at line 10, older rows moved down 4 lines. 8.5.0 release: pinned to 464f56be4 on feat/ledger-trust-8.5, the chore(#release) 8.5.0 commit; row at line 10, older rows moved down 36 lines. 9.0.0 release: pinned to e142c8f74, row at line 10, older rows moved down 270 lines (269 at the release commit, one more for a Fixed line added before the merge). 9.0.1 release: pinned to 2da3509a0, the commit that carries the 9.0.1 entry with its bold lead."
     },
     "capture": "pages/captures/lately.txt",
     "paradigm": [
@@ -1696,56 +1696,56 @@
       {
         "version": "8.2.5",
         "date": "2026-12-03",
-        "line": 445,
+        "line": 481,
         "lead": "Gnomon: auto-work runs `npx vitest`, `npx eslint` and cargo"
       },
       {
         "version": "8.2.4",
         "date": "2026-12-01",
-        "line": 489,
+        "line": 525,
         "lead": "Gnomon: auto-work mode"
       },
       {
         "version": "8.2.3",
         "date": "2026-11-29",
-        "line": 537,
+        "line": 573,
         "lead": "Gnomon: click approvals on macOS"
       },
       {
         "version": "8.2.2",
         "date": "2026-11-29",
-        "line": 567,
+        "line": 603,
         "lead": "Gnomon: every mod's MCP server now runs outside the session, in its own sandbox"
       },
       {
         "version": "8.2.1",
         "date": "2026-11-28",
-        "line": 600,
+        "line": 636,
         "lead": "8.2.0's platform package carried a stale 8.0.0 app, so `gnomon` refused to update"
       },
       {
         "version": "8.2.0",
         "date": "2026-11-27",
-        "line": 610,
+        "line": 646,
         "lead": "Gnomon boards, S1.4 P5: the gnomon-mods bridge is on, so an agent can view, draw on and undo on a board"
       },
       {
         "version": "8.1.0",
         "date": "2026-10-29",
-        "line": 794,
+        "line": 830,
         "lead": "Local models in Gnomon can use tools, and you stay in charge of every one."
       },
       {
         "version": "8.0.2",
         "date": "2026-10-24",
-        "line": 950,
+        "line": 986,
         "lead": "Gnomon, the Paradigm 8.0 kernel, ships as a signed Mac app installed through npm.",
         "moved": "the app: not built -> built"
       },
       {
         "version": "8.0.2",
         "date": "2026-10-24",
-        "line": 933,
+        "line": 969,
         "lead": "Gnomon 8.0 for testers, with loops switched off for this round."
       }
     ],
@@ -1753,25 +1753,25 @@
       {
         "version": "0.3.3 (in Paradigm 8.2.5)",
         "date": "2026-12-03",
-        "line": 463,
+        "line": 499,
         "lead": "Warpline: no vulnerable dependency in a fresh install"
       },
       {
         "version": "0.3.2 (in Paradigm 8.2.0)",
         "date": "2026-11-27",
-        "line": 607,
+        "line": 643,
         "lead": "What Paradigm says about itself in the first hour is now true."
       },
       {
         "version": "0.3.1 (in Paradigm 8.1.3)",
         "date": "2026-11-12",
-        "line": 729,
+        "line": 765,
         "lead": "Agents now know when a project uses Warpline."
       },
       {
         "version": "0.3.0 (in Paradigm 8.1.2)",
         "date": "2026-11-06",
-        "line": 745,
+        "line": 781,
         "lead": "Commits no longer leave your tree dirty."
       }
     ],
