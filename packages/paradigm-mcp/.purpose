@@ -400,7 +400,7 @@ components:
   AspectGraph:
     description: SQLite graph engine for the Aspect Graph system (v3.5). Provides materialization from SymbolEntry[], weighted BFS ripple traversal, heatmap tracking, and drift detection for code anchors. Database stored at .paradigm/aspect-graph.db.
     anchors:
-      - src/utils/aspect-graph.ts:1-1464
+      - src/utils/aspect-graph.ts:1-1836
     tags:
       - feature
       - aspect-graph
@@ -826,7 +826,7 @@ aspects:
       - aspect-graph
       - traversal
     anchors:
-      - src/utils/aspect-graph.ts:587-588
+      - src/utils/aspect-graph.ts:756-757
     applies-to:
       - '#AspectGraph'
     enforcement: |
@@ -840,8 +840,8 @@ aspects:
       - aspect-graph
       - performance
     anchors:
-      - src/utils/aspect-graph.ts:592-592
-      - src/utils/aspect-graph.ts:604-604
+      - src/utils/aspect-graph.ts:761-761
+      - src/utils/aspect-graph.ts:773-773
     applies-to:
       - '#AspectGraph'
     enforcement: |
@@ -854,7 +854,7 @@ aspects:
       - aspect-graph
       - edges
     anchors:
-      - src/utils/aspect-graph.ts:433-442
+      - src/utils/aspect-graph.ts:459-468
     applies-to:
       - '#AspectGraph'
     enforcement: |
@@ -868,8 +868,8 @@ aspects:
       - aspect-graph
       - traversal
     anchors:
-      - src/utils/aspect-graph.ts:663-663
-      - src/utils/aspect-graph.ts:678-678
+      - src/utils/aspect-graph.ts:832-832
+      - src/utils/aspect-graph.ts:847-847
     applies-to:
       - '#AspectGraph'
     enforcement: |
@@ -883,7 +883,7 @@ aspects:
       - aspect-graph
       - heuristics
     anchors:
-      - src/utils/aspect-graph.ts:1425-1436
+      - src/utils/aspect-graph.ts:1797-1808
     applies-to:
       - '#AspectGraph'
     enforcement: |
@@ -896,7 +896,7 @@ aspects:
       - aspect-graph
       - heuristics
     anchors:
-      - src/utils/aspect-graph.ts:1443-1452
+      - src/utils/aspect-graph.ts:1815-1824
     applies-to:
       - '#AspectGraph'
     enforcement: |
@@ -908,8 +908,8 @@ aspects:
       - aspect-graph
       - data-integrity
     anchors:
-      - src/utils/aspect-graph.ts:800-1149
-      - src/utils/aspect-graph.ts:1202-1252
+      - src/utils/aspect-graph.ts:1053-1403
+      - src/utils/aspect-graph.ts:1456-1518
     applies-to:
       - '#AspectGraph'
     enforcement: |
@@ -918,22 +918,50 @@ aspects:
       anchors get their drifted flag set to 1 in the database. Missing
       files are reported as drifted with exists=false.
   drift-offline-checker:
-    description: checkDrift with options.offline is the read-only drift check the Gnomon loop checker runs (paradigm loop builtin paradigm.drift). Git is never run, nothing is saved, and an anchor is never judged clean or modified when the answer needs git or a recorded baseline. It comes back with status unverified and unverified set to no-baseline, needs-git, out-of-range or unreadable, and the loop builtin exits 2.
+    description: checkDrift with options.offline is the read-only drift check the Gnomon loop checker runs (paradigm loop builtin paradigm.drift). Git is never run, nothing is saved, and an anchor is never judged clean or modified when the answer needs git, a recorded baseline or a file it may not read. It comes back with status unverified and unverified set to no-baseline, needs-git, out-of-range, unreadable, outside-root or no-purpose-file, and the loop builtin exits 2 and names any changed anchor beside the unverified ones.
     tags:
       - aspect-graph
       - loops
       - data-integrity
     anchors:
-      - src/utils/aspect-graph.ts:759-783
+      - src/utils/aspect-graph.ts:952-965
+      - src/utils/aspect-graph.ts:984-1003
     applies-to:
       - '#AspectGraph'
     traps:
-      - A baseline is written by the first drift check (the MCP tool and the CLI save it) and by a reindex. A reindex keeps the baseline of an anchor whose aspect, path and lines (or heading/block key) did not change, and records the current text of a new or moved one. An offline check records nothing, so a missing baseline is unverified, not a first record that reads as clean.
+      - A baseline is written by the first drift check (the MCP tool and paradigm drift check save the baselines they record) and by a reindex of the MCP tool or the CLI. That reindex keeps the baseline of an anchor whose aspect, path and lines (or heading/block key) did not change, records the current text of a new or moved one, and keeps the rows of an aspect whose .purpose file did not parse. The loop checker's reindex records no baseline (recordBaselines false), so drift straight after it is unverified and an edit nobody accepted never becomes the baseline.
+      - Offline, the .purpose file an aspect is judged from is the one the project has now (DriftOptions.purposeFiles), never the folder the database was built in. A path the process may not read (EACCES, EPERM) is unreadable; only ENOENT and ENOTDIR mean missing.
       - Offline, git is never run and no fingerprint search runs. A changed anchor whose baseline text is elsewhere in the file is needs-git; text nowhere in the file is modified (exit 1). The offline path must not call contentSearch or git.
       - A range the file does not have (a whole-file or out-of-range anchor) is out-of-range, and a file that cannot be read is unreadable: both are unverified, never clean and never modified.
     enforcement: |
-      checkDrift(db, rootDir, undefined, false, suggest, heal, { offline: true, aspectIds }). Results with status unverified
+      checkDrift(db, rootDir, undefined, false, suggest, heal, { offline: true, aspectIds, purposeFiles }). Results with status unverified
       never count as pass or fail; the loop builtin refuses the whole check (exit 2) when one is present.
+  drift-heal-moves-with-purpose:
+    description: A live drift check moves a healed anchor in the database only after its .purpose file was patched to the same lines, so the database and the .purpose file never disagree about where an anchor is
+    tags:
+      - aspect-graph
+      - data-integrity
+    anchors:
+      - src/utils/aspect-graph.ts:930-949
+    applies-to:
+      - '#AspectGraph'
+    enforcement: |
+      healAnchorLines() patches the .purpose file first (healAnchorInPurposeFile reports whether it did) and updates the row only when that returned true. An anchor that cannot be patched keeps its lines and its hash, and its result reports autoHealed false. The CLI check (paradigm drift check, commands/drift.ts) follows the same order.
+  drift-accept-named-only:
+    description: A reviewed edit becomes the baseline only through paradigm drift accept <aspect-id>, for one named aspect, and only when every anchor of that aspect can be read
+    tags:
+      - aspect-graph
+      - data-integrity
+      - security
+    anchors:
+      - src/utils/aspect-graph.ts:1520-1581
+    applies-to:
+      - '#AspectGraph'
+    traps:
+      - No loop builtin, MCP tool or other command accepts an edit. The accept action is the CLI command paradigm drift accept (commands/drift.ts) and nothing else.
+      - Every anchor of the aspect is read and checked before anything is written; a refused aspect writes nothing, and the reason names the anchor that cannot be read.
+    enforcement: |
+      acceptAspectBaselines() takes the current exact and normalized hash of each anchor of one aspect as its baseline. A line anchor keeps its lines; a heading or block anchor takes the lines its key resolves to now.
   fts5-graceful-degradation:
     description: FTS5 full-text search is optional — the system degrades gracefully if sql.js lacks FTS5 support
     tags:
@@ -941,7 +969,7 @@ aspects:
       - sqlite
       - resilience
     anchors:
-      - src/utils/aspect-graph.ts:255-260
+      - src/utils/aspect-graph.ts:257-262
       - src/utils/aspect-search.ts:114-124
     applies-to:
       - '#AspectGraph'

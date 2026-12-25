@@ -7,28 +7,36 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-**The built-in loop checker is judged by what it can see, and a reindex keeps its baselines.** For Gnomon's loop checks (`paradigm loop builtin`, the same code in the checker folder). Nothing here changes the MCP tools' answers, except the reindex baselines below.
+**The built-in loop checker says only what it judged, and a reindex keeps the drift baselines it did not change.** The checker is new in this release: `paradigm loop builtin <name> --json` runs the built-in checks Gnomon's loop checks use, from the folder `dist/loop-checks`. Where a change also alters a 9.0.2 answer of the MCP tools or the `paradigm drift` command, the entry gives the 9.0.2 answer; the checker itself has no 9.0.2 answer to compare with.
+
+### Added
+
+- **`dist/loop-checks`, the built-in checker as one folder.** `loop-checks.mjs` has every dependency inlined and imports only Node built-ins. It sits beside `sql-wasm.wasm`, `THIRD_PARTY_NOTICES` and `manifest.json`, which lists each file's hash and size and each inlined package's version and licence. Gnomon re-hashes the folder against the manifest before it runs anything. A trial build (`npm run build:loop-checks -- --trial`) is marked in its manifest and is refused by the release audit.
+- **`paradigm drift accept <aspect-id>`** records the current text of one named aspect's anchors as their baseline, after you have reviewed an edit. It prints each anchor's path, lines, and old and new hash. It refuses, and writes nothing, when an anchor cannot be read. It takes one aspect at a time; there is no "accept all". No loop check and no MCP tool accepts an edit.
 
 ### Changed
 
-- **A reindex keeps the drift baseline of every anchor it did not change**, and records the current text of a new or moved one. Before, a reindex erased every baseline, so the next drift check had none to compare with. You will notice that drift passes straight after `paradigm reindex`, and that an edited anchor is still reported as modified after one.
-- **An edited anchor in a git project exits 1 (modified) when its text is gone.** It exited 2 before, as if only git could tell. It exits 2 only when the same text is elsewhere in the file (it moved, and git would place it).
-- **A drift check exits 2 when the aspect data is older than the `.purpose` files**, for example after an edit without a reindex. Run `paradigm reindex`.
-- **A reindex exits 2 when a step failed**, for example a corrupt `.paradigm/aspect-graph.db`, a portal error, or an integrity check that threw. Before, it reported success.
-- **flow-check, flow-affected, ripple and drift exit 2 when a `.purpose` file does not parse**, and name the file. A project whose only `.purpose` does not parse is no longer told it has no Paradigm files: purpose-validate names the file as invalid (exit 1).
-- **flow-check exits 2 for a `portal.yaml` that does not parse**, when no flow was judged, and when a flow has no steps (it is named).
-- **flow-affected and ripple need a symbol**, and exit 2 for one the project does not have (flow-affected) or does not index (ripple).
-- **purpose-validate exits 2 in a project with no `.purpose` files**, instead of reporting nothing as valid.
-- **A `.paradigm/migrate.yaml` that cannot be read, or whose version is not a number, exits 2.**
-- **A checker crash exits 2 with the reason**, never 1. A program the checker tries to start is answered as not found, without a crash.
-- **The checker ignores the project's `workspace` setting** and does not read `HOME`, `XDG_STATE_HOME`, `PARADIGM_LEARNING_HOME` or `PARADIGM_IMPORT_EDGES_FILE` for where it reads or writes.
+- **A reindex keeps the drift baseline of every anchor it did not change.** In 9.0.2 a reindex cleared every line-anchor baseline, and the next drift check recorded whatever the file said then, so an edit made before that check became the baseline. Now an edit stays `modified` after a reindex until you accept it with `paradigm drift accept` or undo it. A new or moved anchor takes its baseline from the file as it is at the reindex, and the reindex reports how many baselines it recorded and for which aspects.
+- **`paradigm drift check` moves an anchor's lines in the database only when its `.purpose` file was patched.** In 9.0.2 the database moved even when the patch failed, so the two disagreed about where the anchor was. An anchor that cannot be patched keeps its lines and is reported as not healed.
+- **A failed step of a reindex is reported.** In 9.0.2 a failed aspect-graph step was silent and the reindex reported success. The MCP and CLI reindex still report success, and the checker's reindex exits 2 and names the step.
+- **The MCP drift advice** names `paradigm drift accept <aspect-id>` for a reviewed edit. It used to say to run `paradigm scan`.
 
-### Fixed
+### The checker's answers
 
-- **A whole-file or out-of-range anchor is no longer judged clean** offline (it was checked against an empty slice of the file), and a file that cannot be read is unverified instead of modified.
-- **A drift check names every symbol it was asked for that has no anchor**, instead of passing the others silently.
-- **The release audit no longer refuses the built-in checker** for the minimatch code it inlines. The installed copy is checked by its own manifest, and a built paradigm without its checker folder is named.
-- **A trial copy of the checker is refused** by the audit and by `verifyLoopChecks` unless the caller asks for one (`npm run build:loop-checks -- --trial` makes a local trial copy).
+The checker exits 0 when every check it ran passed, 1 when it judged something failed, and 2 when it could not judge: a check with nothing it could judge, or a project it cannot read, is 2 and says why. It never passes what it did not judge.
+
+- **A drift check exits 2 when it cannot judge an anchor**: the aspect data was not built, is older than the `.purpose` files, has no baseline, can be placed only by git, lies outside the project, or cannot be read. It exits 1 only for an anchor it judged changed or missing. A changed anchor is named beside the ones it could not judge.
+- **A drift check reads the `.purpose` files the project has now**, so a copy of a project is judged where it is, and a copy whose original folder was deleted still works.
+- **A drift check never creates or saves the database.** `paradigm drift check` in 9.0.2 saved it; the checker does not. Its reindex writes the database inside the project and records no baseline, so a drift check straight after it exits 2 until a reindex records one.
+- **`symbols` names what is checked**: each named aspect is checked, and a name with no anchor exits 2. An empty list exits 2 and says so.
+- **Flows come from the `.purpose` files**, not from a saved `.paradigm/flow-index.json`, which 9.0.2's flow checks read. A flow with no steps, a `flows.yaml` step with no type, or a `.purpose` step with a symbol and no action is named and exits 2 rather than passing. A `flowId` must name one of the project's flows.
+- **A `.purpose` file that does not parse exits 2** for flow-check, flow-affected, ripple and drift, and the file is named. A project whose only `.purpose` does not parse is reported as that file, not as a project with no Paradigm files.
+- **`portal.yaml` that does not parse exits 2** for flow-check. Flow-affected and ripple need a symbol the project has, or they exit 2.
+- **purpose-validate exits 2 in a project with no `.purpose` file.** In 9.0.2 an empty project reported as valid.
+- **A `.paradigm/migrate.yaml` that cannot be read, has a version that is not a number, or is newer than the checker reads, exits 2.**
+- **A crash exits 2 with the reason**, never 1, which reads as a failed check.
+- **The checker's reindex writes only inside the project.** 9.0.2's reindex also wrote the brief and note indexes to the person's home folder; the checker's reindex does not.
+- **The checker ignores the `workspace` setting** and clears `HOME`, `XDG_STATE_HOME`, `PARADIGM_LEARNING_HOME` and `PARADIGM_IMPORT_EDGES_FILE` before it loads, so none of them steers what it reads or writes.
 
 ## [9.0.2] — 2026-12-25
 
