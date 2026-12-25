@@ -31,6 +31,7 @@ import * as path from 'path';
 import {
   aggregateFromDirectory,
   buildSymbolIndex,
+  isMapSourceFile,
   parseCheckCommand,
   resolveSymbol,
   symbolObligations,
@@ -80,7 +81,7 @@ export interface AssessmentHookRow {
 export interface AssessmentGiven {
   aggregation?: AggregationResult;
   files?: readonly string[];
-  /** A map the caller already has. Otherwise `.paradigm/map.json` is read, and the map is built in memory when it is absent or predates the prune list. */
+  /** A map the caller already has. Otherwise `.paradigm/map.json` is read, and the map is built in memory when it is absent, predates the prune list, or a file it is built from is newer than it. */
   map?: MapFile;
   /** Hook state as the CLI's doctor derives it. Absent: listed under not looked at. */
   hooks?: { rows: AssessmentHookRow[] };
@@ -156,7 +157,8 @@ export interface Assessment {
   generatedAt: string;
   scope: { kind: AssessmentScope['kind']; value?: string; label: string };
   sections: AssessmentSection[];
-  map: { source: 'map.json' | 'memory'; generatedAt: string };
+  /** `memory`: the map was built now; `newerFiles` is set when that is because the saved map is older than files it is built from. */
+  map: { source: 'map.json' | 'memory'; generatedAt: string; newerFiles?: number };
   /** A path or symbol scope: what the area holds. */
   area?: { files: number; symbols: string[]; symbolsTotal: number; testFiles: number };
   ownership?: {
@@ -528,6 +530,26 @@ export function scopeLabel(scope: AssessmentScope): string {
 }
 
 /**
+ * How many of the files the map is built from (source, test and `.purpose`
+ * files) were modified after the map was built. Stats only: no content is read.
+ * A file deleted since the list was taken is not counted.
+ */
+function newerThanMap(root: string, files: readonly string[], builtAt: string): number {
+  const built = Date.parse(builtAt);
+  let newer = 0;
+  for (const rel of files) {
+    const isPurpose = rel === '.purpose' || rel.endsWith('/.purpose');
+    if (!isPurpose && !isMapSourceFile(rel) && !isTestPath(rel)) continue;
+    try {
+      if (fs.statSync(path.join(root, rel)).mtimeMs > built) newer++;
+    } catch {
+      // deleted since the file list was taken
+    }
+  }
+  return newer;
+}
+
+/**
  * Build the mechanical assessment. Reads the project; writes nothing. A scope
  * that names a path outside the root or a symbol that is not declared throws
  * an Error whose message is one plain line.
@@ -541,15 +563,20 @@ export async function buildAssessment(rootDir: string, scope: AssessmentScope = 
   // One import scan for the whole assessment: the persisted one, or one taken in memory.
   const scan = loadImportEdges(root, { build: 'memory' });
   let mapSource: 'map.json' | 'memory' = 'memory';
+  let newerFiles: number | undefined;
   let map = given.map;
   if (!map) {
     const persisted = loadWorkMap(src, { build: false });
     if (persisted?.prune) {
-      map = persisted;
-      mapSource = 'map.json';
-    } else {
-      map = computeWorkMap(src, files, { scan });
+      const newer = newerThanMap(root, files, persisted.generatedAt);
+      if (newer === 0) {
+        map = persisted;
+        mapSource = 'map.json';
+      } else {
+        newerFiles = newer;
+      }
     }
+    map ??= computeWorkMap(src, files, { scan });
   }
   const s = shared(root, aggregation, files, map, scan);
   const sections = [...SCOPE_SECTIONS[scope.kind]];
@@ -612,7 +639,7 @@ export async function buildAssessment(rootDir: string, scope: AssessmentScope = 
     generatedAt: (given.now ?? new Date()).toISOString(),
     scope: { kind: scope.kind, ...(value ? { value } : {}), label: value ?? scope.kind },
     sections,
-    map: { source: mapSource, generatedAt: map.generatedAt },
+    map: { source: mapSource, generatedAt: map.generatedAt, ...(newerFiles !== undefined ? { newerFiles } : {}) },
     ...(area ? { area } : {}),
     gaps: [],
     worklist: map.stats.worklist,
@@ -986,7 +1013,11 @@ export function formatAssessment(a: Assessment): string[] {
   const lines: string[] = [];
   lines.push(`paradigm refactor ${a.scope.label} (quick)  ${a.generatedAt.slice(0, 10)}`);
   lines.push(REFACTOR_DEFINITION);
-  lines.push(`Read-only: nothing was written and no model was called. The map was ${a.map.source === 'memory' ? 'built in memory' : `read from .paradigm/map.json (${a.map.generatedAt.slice(0, 10)})`}.`);
+  const n = a.map.newerFiles;
+  const mapState = a.map.source === 'memory'
+    ? n === undefined ? 'built in memory' : `built in memory: ${fmt(n)} ${n === 1 ? 'file is' : 'files are'} newer than .paradigm/map.json`
+    : `read from .paradigm/map.json (built ${a.map.generatedAt.slice(0, 16).replace('T', ' ')} UTC)`;
+  lines.push(`Read-only: nothing was written and no model was called. The map was ${mapState}.`);
   if (a.area) lines.push(`Area: ${fmt(a.area.files)} source files, ${fmt(a.area.symbolsTotal)} symbols (${a.area.symbols.slice(0, 6).join(', ')}${a.area.symbolsTotal > 6 ? ', ...' : ''}), ${fmt(a.area.testFiles)} test files beside or tagged to them.`);
 
   if (a.sections.length === 0) {
@@ -1048,7 +1079,7 @@ export function formatAssessment(a: Assessment): string[] {
     }
     if (a.untagged) {
       const u = a.untagged.totals;
-      row('this branch', `against ${a.untagged.from}: ${fmt(a.untagged.changedFiles)} files changed, ${fmt(u.symbols)} symbols own them | ${fmt(u.tagged)} of ${fmt(u.obligations)} obligations tagged, ${fmt(u.noneTagged)} none-tagged; ${fmt(a.untagged.unowned.length)} changed source files nobody owns`);
+      row('this branch', `against ${a.untagged.from}: ${fmt(a.untagged.changedFiles)} files changed, ${fmt(u.symbols)} symbols own them | ${fmt(u.tagged)} of ${fmt(u.obligations)} obligations tagged, ${fmt(u.noneTagged)} none-tagged; ${fmt(a.untagged.unowned.length)} changed source files nobody owns (counted: the commits since ${a.untagged.from} and the tracked edits; untracked files and Paradigm session and generated state are left out)`);
     }
     if (a.obligations?.noneTaggedKeys && a.obligations.noneTaggedKeys.length > 0) {
       lines.push('');

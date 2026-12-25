@@ -22,6 +22,7 @@
  *   current — none of the above.
  */
 
+import { isSafeId, safeId } from './safe-id.js';
 import * as fs from 'fs';
 import * as path from 'path';
 import * as yaml from 'js-yaml';
@@ -131,6 +132,7 @@ export async function loadLatestSyllabus(
   rootDir: string,
   agentId: string,
 ): Promise<Syllabus | null> {
+  if (!isSafeId(agentId)) return null;
   const filePath = path.join(rootDir, CURRICULUM_DIR, `${agentId}.syllabus`);
   if (fs.existsSync(filePath)) {
     try {
@@ -182,6 +184,7 @@ export async function recordSyllabus(
   }
 
   const now = new Date().toISOString();
+  safeId(syllabus.agent, 'agent');
   const filePath = path.join(dir, `${syllabus.agent}.syllabus`);
 
   // Bump version off any existing syllabus for this agent.
@@ -327,6 +330,7 @@ export async function rebuildSyllabusIndex(rootDir: string): Promise<SyllabusInd
 
     if (syllabus.status !== validation.status) {
       syllabus.status = validation.status;
+      if (!isSafeId(syllabus.agent)) continue;
       const filePath = path.join(rootDir, CURRICULUM_DIR, `${syllabus.agent}.syllabus`);
       if (fs.existsSync(filePath)) {
         // Rebuilt by reindex in whatever folder was opened: never through a symbolic link (#safe-write).

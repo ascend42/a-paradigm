@@ -9,6 +9,7 @@
  *   5. Handles spawn chains (topological order)
  */
 
+import { safeId } from './safe-id.js';
 import type {
   Persona,
   PersonaStep,
@@ -488,6 +489,7 @@ export async function runChain(
   const path = await import('path');
   const yaml = await import('js-yaml');
 
+  safeId(chainId, 'persona chain');
   const chainPath = path.join(rootDir, '.paradigm', 'personas', 'chains', `${chainId}.yaml`);
   if (!fs.existsSync(chainPath)) {
     return {

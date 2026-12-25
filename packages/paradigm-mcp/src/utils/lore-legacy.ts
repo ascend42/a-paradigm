@@ -16,6 +16,7 @@
 
 import * as fs from 'fs';
 import * as path from 'path';
+import { isSafeId } from './safe-id.js';
 import * as yaml from 'js-yaml';
 import { removeStateFile, writeStateFile } from './safe-write.js';
 
@@ -288,5 +289,5 @@ export function readLoreEntriesWithLegacy<T>(
  * not build a path from it; it may only compare it against stored ids.
  */
 export function isPathSafeLoreId(id: string): boolean {
-  return /^[A-Za-z0-9_-]{1,160}$/.test(id);
+  return isSafeId(id);
 }

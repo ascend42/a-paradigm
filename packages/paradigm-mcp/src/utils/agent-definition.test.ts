@@ -169,7 +169,8 @@ describe('the six generated definitions, as they are on disk', () => {
       });
 
       it('stays small', () => {
-        expect(def.text.length).toBeLessThanOrEqual(5600);
+        // 5800, not 5600: 9.0.1 added two receipt codes (brief-wrong, waiting-on), each printed in every definition.
+        expect(def.text.length).toBeLessThanOrEqual(5800);
         if (SIZE_BEFORE[role]) expect(def.text.length).toBeLessThan(SIZE_BEFORE[role]);
         expect(fs.readFileSync(path.join(TEMPLATES_DIR, `${role}.agent`), 'utf8').split('\n').length).toBeLessThanOrEqual(60);
         expect(def.body).not.toMatch(/WILL block|health\.yaml|paradigm_test_fixtures/);

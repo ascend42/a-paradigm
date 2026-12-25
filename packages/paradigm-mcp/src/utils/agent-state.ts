@@ -9,6 +9,7 @@
  * Global state: career stats across all projects (total sessions, project history)
  */
 
+import { isSafeId, safeId } from './safe-id.js';
 import * as fs from 'fs';
 import * as path from 'path';
 import * as os from 'os';
@@ -72,6 +73,7 @@ function globalAgentsDir(): string {
  * Load agent's project-scoped state.
  */
 export function loadAgentState(agentId: string, rootDir: string): AgentProjectState | null {
+  if (!isSafeId(agentId)) return null;
   const statePath = path.join(rootDir, PROJECT_STATE_DIR, `${agentId}.yaml`);
   if (!fs.existsSync(statePath)) return null;
 
@@ -92,6 +94,7 @@ export function saveAgentState(agentId: string, rootDir: string, state: AgentPro
     safeMkdirAt(stateDir, { root: rootDir });
   }
 
+  safeId(agentId, 'agent');
   const statePath = path.join(stateDir, `${agentId}.yaml`);
   writeStateFile(statePath, yaml.dump(state, { lineWidth: 120, noRefs: true, sortKeys: false }), { root: rootDir });
 }

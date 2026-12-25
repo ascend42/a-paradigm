@@ -35,7 +35,7 @@
 import * as fs from 'fs';
 import * as path from 'path';
 import { appendLearningRows } from '../../../../paradigm-mcp/src/utils/learning-stores.js';
-import { CLAIM_FAIL_TEXT, waiveFailedClaims, type ClaimFailCode } from '../../../../paradigm-mcp/src/utils/receipt-claims.js';
+import { CLAIM_FAIL_TEXT, failedClaimSessionRoots, waiveFailedClaims, type ClaimFailCode } from '../../../../paradigm-mcp/src/utils/receipt-claims.js';
 import { cleanReceiptText } from '../../../../paradigm-mcp/src/utils/receipt.js';
 import { error, json as jsonOut, out, success } from '../../utils/cli-output.js';
 
@@ -71,8 +71,14 @@ export async function receiptWaiveCommand(run: string, options: ReceiptWaiveOpti
 
   const terminal = options.terminal ?? atTerminal();
   const via = terminal ? 'terminal' : 'non-terminal';
-  const waived = waiveFailedClaims(root, id, { terminal });
-  if (!waived) return fail(`No failed claim is recorded for run ${id} in this project.`);
+  const sessions: string[] = [];
+  const waived = waiveFailedClaims(root, id, { terminal, onSession: (s) => sessions.push(s) });
+  if (!waived) {
+    let looked: string[] = [];
+    try { looked = failedClaimSessionRoots(root); } catch { /* no home directory: nothing was looked in */ }
+    const where = looked.length > 0 ? `\n  Looked in the session folders of this project's machine home:\n  ${looked.join('\n  ')}` : '\n  No machine home could be found for this project.';
+    return fail(`No failed claim is recorded for run ${id} in this project.${where}`);
+  }
 
   const timestamp = new Date().toISOString();
   appendLearningRows('overrides', root, [{
@@ -84,10 +90,10 @@ export async function receiptWaiveCommand(run: string, options: ReceiptWaiveOpti
     // the override row is the record; the funnel row is a count
   }
   if (options.json) {
-    jsonOut({ waived: true, run: id, agent_type: waived.agentType, items: waived.items, via });
+    jsonOut({ waived: true, run: id, agent_type: waived.agentType, items: waived.items, via, sessions });
     return;
   }
-  success(`Waived ${waived.items.length} failed claim${waived.items.length === 1 ? '' : 's'} of ${waived.agentType} run ${id}.`);
+  success(`Waived ${waived.items.length} failed claim${waived.items.length === 1 ? '' : 's'} of ${waived.agentType} run ${id}, in session ${sessions.join(', ')}.`);
   for (const i of waived.items) {
     out(`  item ${i.item}: ${CLAIM_FAIL_TEXT[i.code as ClaimFailCode] ?? i.code} (${i.target})`);
   }

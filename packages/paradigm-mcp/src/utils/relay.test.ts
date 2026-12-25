@@ -133,7 +133,8 @@ describe('relaySummary, from what ingest wrote', () => {
     expect(lines[0]).toBe('other fulfil.ts x3 (builder)');
     // prose in the target's place is no longer a key of its own
     expect(lines.join(' ')).not.toMatch(/shortfalls|stock\.remove| none /);
-    expect(lines).toContain('tool-missing - x1 (builder)');
+    // `tool-missing none` names no target: dropped and counted as unfilled (9.0.1), so no key
+    expect(lines.join(' ')).not.toMatch(/tool-missing/);
   });
 
   it('reads nothing as nothing', () => {

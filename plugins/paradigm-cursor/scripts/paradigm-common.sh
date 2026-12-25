@@ -1218,6 +1218,22 @@ fi
 
 
 _pm_mark check13-orchestration
+# _pm_async_fresh DIR — prints how many background-agent marks (<agent>.async) in DIR are
+# no older than 30 minutes. A mark older than that is absent (9.0.1): an agent the
+# coordinator stopped never returns, so the mark is removed here, not counted.
+_pm_async_fresh() {
+  _AF_N=0
+  for _AF_F in "$1"/*.async; do
+    [ -f "$_AF_F" ] || continue
+    if [ -n "$(find "$_AF_F" -prune -mmin +30 2>/dev/null)" ]; then
+      rm -f "$_AF_F" 2>/dev/null
+    else
+      _AF_N=$((_AF_N + 1))
+    fi
+  done
+  echo "$_AF_N"
+}
+
 # --- Check 13: Orchestration required for complex tasks (magnitude-based) ---
 _SEV=$(_check_severity "orchestration-required" "warn")
 if [ "$_SEV" != "off" ]; then
@@ -1346,7 +1362,15 @@ if [ "$_SEV" != "off" ]; then
         fi
       fi
 
-      if [ "$_SEV" = "block" ]; then
+      # Delegated agents still running (fresh <agent>.async marks, 9.0.1): advisory, whatever the severity.
+      _ASYNC_N=0
+      if [ -n "${PM_SID:-}" ] && [ -n "${PM_ST:-}" ]; then
+        _ASYNC_N=$(_pm_async_fresh "$PM_ST/$PM_SID")
+      fi
+      if [ "$_ASYNC_N" -gt 0 ]; then
+        ADVISORY="$ADVISORY
+  - (orchestration) Magnitude $MAGNITUDE ($MAGNITUDE_REASONS): $_ASYNC_N delegated agents have not returned yet. Credit is given when their receipts return."
+      elif [ "$_SEV" = "block" ]; then
         VIOLATIONS="$VIOLATIONS
   - Task magnitude $MAGNITUDE >= $ORCH_THRESHOLD without orchestration ($MAGNITUDE_REASONS).
     Delegate to a team agent (Agent tool: a paradigm:* agent, or one in .claude/agents or ~/.claude/agents), or declare solo explicitly:
@@ -1442,7 +1466,7 @@ _pm_mark check15-memory
 #   $HOME/.claude/projects/<slug>/memory/
 # where <slug> is Claude Code's project key: the absolute repo path ($CWD) with
 # every character other than A-Z a-z 0-9 replaced by '-' (so '/', '.', '_',
-# spaces, and on Windows ':' and '\': C:\Users\me\repo -> C--Users-me-repo).
+# spaces, and on Windows ':' and '\': C:\Users\<you>\repo -> C--Users-<you>-repo).
 # Under Git Bash / MSYS a POSIX-form $CWD (/c/Users/...) is first turned back
 # into the Windows path Claude Code keys on ($OSTYPE, no fork elsewhere).
 #

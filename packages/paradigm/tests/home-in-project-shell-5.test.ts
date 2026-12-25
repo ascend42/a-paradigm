@@ -59,7 +59,9 @@ describe('_pm_home_in_project equals homeInsideProject', () => {
       [path.join(repo, '.learning'), true],
       [path.join(repo, 'not', 'there', 'yet'), true],
       [path.join(gitRepo, 'state'), true],
-      [gitRepo, true],
+      [gitRepo, false], // the top of a repository with a .git and no config is a home (9.0.1)
+      [worktree, false], // a worktree top: the same
+      [repo, true], // a Paradigm project is never a home, at its own top either
       [path.join(worktree, 'state'), true],
       [path.join(home, 'linked'), true],
       [path.join(home, 'linked', 'deeper'), true],

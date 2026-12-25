@@ -10,6 +10,7 @@
  *         L-2026-03-02-ascend-143025-001.lore  (new)
  */
 
+import { safeId } from './safe-id.js';
 import * as fs from 'fs';
 import { gitRead } from './safe-git.js';
 import * as path from 'path';
@@ -412,6 +413,7 @@ export async function recordLoreEntry(rootDir: string, entry: LoreEntry, opts: {
   }
 
   stampProvenance(entry, 'lore');
+  safeId(entry.id, 'lore');
   const entryPath = path.join(datePath, `${entry.id}.lore`);
   writeStateFile(entryPath, yaml.dump(entry, { lineWidth: -1, noRefs: true }), { root: rootDir });
 

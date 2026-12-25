@@ -66,7 +66,8 @@ if command -v _pm_state_mk >/dev/null 2>&1; then
   if _pm_state_mk; then
     STOP_FP_FILE="$PM_ST/${PM_SID:-nosid}/stop-fp"
   else
-    echo "[paradigm] Advisory: no machine state folder could be resolved for this project (no home directory, or no paradigm CLI to ask), so the Stop checks did not run. Run: paradigm doctor" >&2
+    # said on every Stop with no home (9.0.1): the cause and the one-line fix; nothing is held
+    _pm_no_home_advisory
     exit 0
   fi
 fi
@@ -264,10 +265,10 @@ if [ -n "$_CL_FILE" ] && [ "${PARADIGM_RECEIPT_GATE:-}" != "off" ] && [ -s "$_CL
           [ "$_cl_l" = "$_CL_FP" ] && _CL_SEEN=true
         done < "$_CL_HELD" 2>/dev/null
       fi
+      # A background agent's mark older than 30 minutes is absent (9.0.1): an agent the
+      # coordinator stopped never returns, so its mark is removed here, not counted.
       _CL_RUNNING=false
-      for _cl_f in "$_CL_DIR"/*.async; do
-        [ -f "$_cl_f" ] && _CL_RUNNING=true && break
-      done
+      [ "$(_pm_async_fresh "$_CL_DIR")" -gt 0 ] && _CL_RUNNING=true
       if [ "$_CL_SEV" = "block" ] && [ "$_CL_SEEN" = "false" ] && [ "$_CL_HOLDS" -lt 2 ] && [ "$_CL_RUNNING" = "false" ] && [ "${SOURCE_COUNT:-0}" -gt 0 ] && [ -n "$_CL_FP" ]; then
         # recorded as a hold only where the verdict really blocks (below)
         _CL_HOLD_FP=$_CL_FP

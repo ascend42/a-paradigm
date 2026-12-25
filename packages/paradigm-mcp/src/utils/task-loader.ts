@@ -17,6 +17,7 @@
  * is intentionally NOT implemented here. `settledAt` exists as a field only.
  */
 
+import { isSafeId } from './safe-id.js';
 import * as fs from 'fs';
 import * as path from 'path';
 import * as yaml from 'js-yaml';
@@ -349,7 +350,7 @@ export async function tasksForClaimant(
  * compared against stored ids.
  */
 export function isPathSafeTaskId(id: string): boolean {
-  return /^[A-Za-z0-9_-]{1,160}$/.test(id);
+  return isSafeId(id);
 }
 
 export async function loadTask(rootDir: string, taskId: string): Promise<Task | null> {
@@ -523,6 +524,7 @@ export async function updateTask(rootDir: string, taskId: string, partial: Parti
 
   const dateStr = task.created.slice(0, 10);
   if (!isPathSafeTaskId(taskId) || !/^\d{4}-\d{2}-\d{2}$/.test(dateStr)) return false;
+  if (!isSafeId(taskId)) return false;
   const taskPath = path.join(rootDir, TASKS_ROOT, ENTRIES_DIR, dateStr, `${taskId}.yaml`);
   if (!fs.existsSync(taskPath)) return false;
 

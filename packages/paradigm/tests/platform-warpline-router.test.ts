@@ -56,14 +56,21 @@ describe('platform /api/warpline/fabric — daemon-backed console lane', () => {
   let base: string;
   let handle: DaemonHandle | null = null;
 
-  const get = async (p: string): Promise<Got> => {
-    const res = await fetch(`${base}${p}`);
-    return { status: res.status, body: await res.text() };
-  };
-  const send = async (method: string, p: string): Promise<number> => {
-    const res = await fetch(`${base}${p}`, { method });
-    return res.status;
-  };
+  // One request on a connection of its own: no global fetch (another test may have replaced it) and no pooled socket
+  // (a socket a closed server left open on this port would answer for this one).
+  const call = (method: string, p: string): Promise<Got> =>
+    new Promise((resolve, reject) => {
+      const u = new URL(`${base}${p}`);
+      const req = http.request({ host: '127.0.0.1', port: Number(u.port), path: u.pathname + u.search, method, agent: false }, (res) => {
+        const chunks: Buffer[] = [];
+        res.on('data', (c: Buffer) => chunks.push(c));
+        res.on('end', () => resolve({ status: res.statusCode ?? 0, body: Buffer.concat(chunks).toString('utf8') }));
+      });
+      req.on('error', reject);
+      req.end();
+    });
+  const get = (p: string): Promise<Got> => call('GET', p);
+  const send = async (method: string, p: string): Promise<number> => (await call(method, p)).status;
 
   beforeAll(async () => {
     root = fs.mkdtempSync(path.join(os.tmpdir(), 'plat-wl-'));
@@ -145,6 +152,19 @@ describe('platform /api/warpline/fabric — daemon-backed console lane', () => {
     expect(fabricRoutes.length).toBe(5);
     for (const layer of fabricRoutes) {
       expect(Object.keys(layer.route!.methods), layer.route!.path).toEqual(['get']);
+    }
+  });
+
+  // The lane is read on a connection of its own: a global fetch another test replaced, or a pooled socket that a
+  // server closed before this one took its port, must not answer for it (9.0.1, the flaky 403).
+  it('reads the lane without the global fetch, which another test in the same worker may have replaced', async () => {
+    const real = globalThis.fetch;
+    globalThis.fetch = (async () => new Response('forbidden', { status: 403 })) as unknown as typeof fetch;
+    try {
+      const r = await get('/fabric/refs');
+      expect(r.status).toBe(200);
+    } finally {
+      globalThis.fetch = real;
     }
   });
 

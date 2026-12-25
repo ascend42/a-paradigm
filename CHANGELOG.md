@@ -5,6 +5,42 @@ All notable changes to Paradigm will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [9.0.1] — 2026-12-25
+
+Fixes found while releasing 9.0.0 and running it for the first time. No new features.
+
+### Fixed
+
+- **`paradigm migrate --home` kept flipping agents you had switched on.** A shipped agent off the default roster that you had set `benched: false` was changed to `benched: true`. Your setting is now kept, and the dry run says so. Only a profile with no `benched` line gains one.
+- **Home notes were given guessed triggers.** A note in your user home names no file or symbol the migration can check, so 9.0.0 guessed a medium from its words. It no longer does: such a note stays without a trigger and is counted, with the command to give it one. In a project, a word-based guess is kept only for `rendered` and `access`.
+- **Doctor gave opposite advice in two rows.** "No hooks installed: run `paradigm hooks install`" appeared beside a row saying the plugin's hooks were running. The hooks row now says the plugin provides them, with its version.
+- **`paradigm reindex` did not clear the reindex step.** Doctor listed it as pending seconds after a reindex, because the step's check did not look where reindex writes.
+- **Hook backups were left beside the hooks.** A refresh wrote `paradigm-*.sh.bak` files next to the Cursor hooks. Backups now go to the run's backup folder, and old ones are moved there.
+- **On Windows, one project could get two state folders.** The folder name came from the path as it was spelled, so a short name (`RUNNER~1`) or another letter case gave a different folder. It now comes from one canonical form. A folder made by 9.0.0 is still found.
+- **The Read hook could return nothing on a busy machine.** It waited a fixed three seconds for the CLI. The wait is now a share of the hook's own budget, and a wait that runs out is recorded.
+- **`paradigm refactor quick` miscounted a branch.** It counted uncommitted session files as changes against `main`. It now counts commits against the base and tracked files changed in the working tree, and says what it counted.
+- **The test run left a development build in `dist`.** A test built the package inside the test run, leaving files with absolute paths in the web assets. The test now restores a release build when it finishes, and the shipped-files audit fails on a home-style path in any shipped `dist`, whatever produced it.
+- **Doctor counted steps that were not waiting.** A project whose hooks come from the plugin was told to refresh hooks it does not have, a step for a person was counted with the automatic ones, and a project fresh from `paradigm init` showed a step pending. Doctor now says "N steps pending" for the automatic steps and "M for a person" for the rest.
+- **The start brief covered the files a prompt said to leave alone.** It took the first files a launch prompt named, so a prompt that listed files to stay out of first got a brief for those. A file named in a keep-out clause ("stay out of", "do not touch", "others are editing") is no longer chosen, and the brief's first line names the files it covers.
+- **`paradigm migrate --home` printed one line a file.** With 68 agent profiles the first screen was 68 near-identical lines. Lines are now grouped by kind of change with a count and three examples, and a long list of files prints by folder. `--verbose` and `--json` still give every file.
+- **A start brief could reach the wrong agent.** Several agents of one type launched together were each handed a brief in order of arrival, and a brief nobody claimed went to the next agent of that type, minutes later. A brief is now delivered at start only when exactly one is waiting for that type and it is fresh; otherwise none is, and each agent still gets a file's brief when it first reads the file.
+- **The Stop hook asked for delegation while delegates were running.** A delegation counted only once its receipt returned. While a delegated agent has not returned, the check now advises and says how many are still out.
+- **A stopped agent weakened later checks.** An agent stopped by hand never returns, and its "still running" mark made failed claims advisory for the rest of the session. A mark older than 30 minutes is now ignored and removed.
+- **A blocker always meant "the work is not done".** Agents used it to say three different things. Two new codes, `brief-wrong` and `waiting-on`, say the brief was for another task or that a check waits on another agent; neither withholds credit. A form line left with no target is ignored.
+- **`paradigm refactor quick` could report from a stale map.** It read the map saved by the last reindex without checking whether files had changed since. When any are newer it now builds the map in memory and says how many.
+- **A ledger edit made through Paradigm's own tool failed the claims check.** An agent that updated a `.purpose` file through `paradigm_purpose` and said so was told it had named a file it did not change: the file had uncommitted edits from before the agent started, so the check took it as unchanged by this run. A file that was already modified when a run began now still counts as changed by it when it was written after the run's baseline was taken.
+- **`paradigm receipt waive` could not say where it had looked.** It now searches every session of the project, names the session it found the failure in, and lists the folders it searched when it finds none.
+- **Ids from a caller reached file paths unchecked** in more loaders (tasks, decisions, notes, skills, lore, scenarios, personas, habits and others). Each is now one safe name before it becomes part of a path.
+
+### Changed
+
+- **The architect and security agents start on Opus again.** 9.0.0 took the starting model from each definition, which said Sonnet for both, a tier lower than before 9.0. The plugin definitions still inherit the session's model; only the builder names one.
+- **A learning home kept in git is accepted.** 9.0.0 refused a `PARADIGM_LEARNING_HOME` that was itself a git repository. A home is now refused only when it lies inside a project or is itself a Paradigm project.
+- **With no state folder, the Stop hook says so each time.** It cannot hold anything it cannot remember; it now names the cause and the fix whenever a hold would have applied.
+- **`paradigm migrate` rewrites retired tool names in permission lists.** A project's `.claude/settings.json` and `settings.local.json` may still allow tools by their old per-operation names. Each is rewritten to its family name where one replaces it; a name with no replacement is listed and left. The file is backed up first and nothing else in it changes.
+- **`paradigm migrate` removes the note triggers 9.0.0 guessed.** A note that 9.0.0 gave a word-derived medium trigger goes back to having none, unless it is a project note for `rendered` or `access`. Only a trigger marked as derived is touched, and the note is backed up first.
+- **The hand-written top of this repository's `CLAUDE.md` is rewritten for 9.0.**
+
 ## [9.0.0] — 2026-12-23
 
 **Paradigm stops telling agents what to do and starts handing each agent what it needs and checking what comes back.** A file's brief arrives when the file is read and when an agent starts. Each Paradigm agent returns a receipt, and what it claims is checked. A map joins symbols to the checks that claim them. A note reaches an agent by its trigger. The default roster is six agents. One command, `paradigm migrate`, brings a project and your home up to date. The long generated instruction files, automatic promotion and the learning pass are gone. Ships with `@a-company/purpose-core` 3.11.0 and `@a-company/premise-core` 3.16.0. The CLI bundles `@a-company/sentinel` 3.9.3 and `@a-company/university-core` 0.3.0, and the Cursor plugin is 3.4.0. Spec: `docs/specs/paradigm-9.md`.

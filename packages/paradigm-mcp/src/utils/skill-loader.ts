@@ -48,6 +48,7 @@
  * (src/tools/index.ts) — injected, not imported, to keep this module light.
  */
 
+import { isSafeId } from './safe-id.js';
 import * as fs from 'fs';
 import * as path from 'path';
 import * as os from 'os';
@@ -722,6 +723,7 @@ export function repoPathTokens(line: string): string[] {
 }
 
 function notebookExists(agent: string, nbId: string, env: SkillEnv): boolean {
+  if (!isSafeId(nbId)) return false;
   const home = envHome(env);
   const dirs = [
     path.join(env.rootDir, '.paradigm', 'notebooks', agent),
@@ -746,6 +748,7 @@ function notebookExists(agent: string, nbId: string, env: SkillEnv): boolean {
 }
 
 function agentExists(agent: string, env: SkillEnv, known?: string[]): boolean {
+  if (!isSafeId(agent)) return false;
   if (known?.includes(agent)) return true;
   return [
     path.join(env.rootDir, '.paradigm', 'agents', `${agent}.agent`),
@@ -834,7 +837,7 @@ export function lintSkill(skill: SkillFile, env: SkillEnv, opts: LintOptions = {
   // locally is expected, so these downgrade to warnings for scope 'pack'.
   const resolutionLevel: 'error' | 'warn' = skill.scope === 'pack' ? 'warn' : 'error';
   for (const p of meta.protocols ?? []) {
-    if (!fs.existsSync(path.join(env.rootDir, '.paradigm', 'protocols', `${p}.protocol`))) {
+    if (!isSafeId(p) || !fs.existsSync(path.join(env.rootDir, '.paradigm', 'protocols', `${p}.protocol`))) {
       issues.push({ level: resolutionLevel, code: 'PROTOCOL_MISSING', message: `Protocol missing: ${p}` });
     }
   }

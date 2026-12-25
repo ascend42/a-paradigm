@@ -43,6 +43,7 @@ import {
   NOTE_CONTEXT_MAX,
   NoteWriteError,
   proposeTriggers,
+  KEYWORD_MEDIUMS_KEPT,
   validateTrigger,
   writeNote,
   type TriggerProposal,
@@ -76,8 +77,10 @@ function sameJson(a: unknown, b: unknown): boolean {
 
 /** One person-readable plan line and whether anything would be written. */
 interface Plan {
-  /** Lines for the dry run: what would change, file by file. */
+  /** Lines for the dry run: what would change, one line per kind of change (`files` has the file-by-file list). */
   lines: string[];
+  /** What would change file by file: shown in the dry run with --verbose only. */
+  files: string[];
   /** Files that would be (or were) modified, relative to the root. */
   modified: string[];
   created: string[];
@@ -87,7 +90,17 @@ interface Plan {
 }
 
 function emptyPlan(): Plan {
-  return { lines: [], modified: [], created: [], removed: [], left: [] };
+  return { lines: [], files: [], modified: [], created: [], removed: [], left: [] };
+}
+
+/** The plan a step shows: its grouped lines, and with --verbose the file-by-file list after them. */
+function shown(plan: Plan, verbose: boolean | undefined): Plan {
+  return verbose ? { ...plan, lines: [...plan.lines, ...plan.files] } : plan;
+}
+
+/** One dry-run line per kind of change: how many files, and three examples. */
+function groupLines(kinds: Map<string, string[]>, noun: string): string[] {
+  return [...kinds].map(([kind, ids]) => `${plural(ids.length, noun)}: ${kind}; e.g. ${ids.slice(0, 3).join(', ')}`);
 }
 
 function resultOf(plan: Plan, dryRun: boolean, what: string): MigrationApplyResult {
@@ -179,9 +192,9 @@ const AGENT_HEADER = '# Paradigm 9.0 agent profile, rewritten by `paradigm migra
 type Tier = { floor: string };
 
 type AgentVerdict =
-  | { kind: 'current' }
+  | { kind: 'current'; left: string[] }
   | { kind: 'custom' }
-  | { kind: 'reduce'; next: Record<string, unknown>; removed: string[]; added: string[]; replaced: string[] }
+  | { kind: 'reduce'; next: Record<string, unknown>; removed: string[]; added: string[]; replaced: string[]; left: string[] }
   | { kind: 'hand-written'; why: string }
   | { kind: 'unreadable'; why: string };
 
@@ -227,9 +240,10 @@ export function bundledTierOf(id: string): Tier | null {
  *   - an agent of the default roster gets the 9.0 definition fields;
  *   - every agent Paradigm ships loses the 8.x fields and gains `tier` when
  *     it has none (without it a bench agent resolves to the middle tier);
- *   - with `bench`, a shipped agent that is not on the default roster is
- *     marked `benched: true` (never deleted; `paradigm agent activate`
- *     brings it back);
+ *   - with `bench`, a shipped agent that is not on the default roster and has
+ *     NO `benched` key is marked `benched: true` (never deleted; `paradigm agent
+ *     activate` brings it back). An explicit `benched: false` is the person's
+ *     choice: kept, and listed in `left`;
  *   - an agent Paradigm does not ship is a person's own: `custom`, untouched.
  * `id`, `role` and `permissions` are never changed.
  */
@@ -249,8 +263,9 @@ export function judgeAgentFile(id: string, text: string, opts: { bench?: boolean
   }
   const needsDefinition = roster && !own && shipped !== null;
   const needsTier = tierFloorOf(old) === null && tier !== null;
-  const needsBench = opts.bench === true && !roster && old.benched !== true;
-  if (present.length === 0 && !needsDefinition && !needsTier && !needsBench) return { kind: 'current' };
+  const needsBench = opts.bench === true && !roster && old.benched === undefined;
+  const left = opts.bench === true && !roster && old.benched === false ? ['benched'] : [];
+  if (present.length === 0 && !needsDefinition && !needsTier && !needsBench) return { kind: 'current', left };
   if (parsed.aliases) return { kind: 'unreadable', why: 'it uses YAML anchors, which a rewrite would write out in full' };
 
   const next: Record<string, unknown> = {};
@@ -284,7 +299,7 @@ export function judgeAgentFile(id: string, text: string, opts: { bench?: boolean
   }
   if (needsTier && tier && tierFloorOf(next) === null) put('tier', tier);
   if (needsBench) put('benched', true);
-  return { kind: 'reduce', next, removed, added, replaced };
+  return { kind: 'reduce', next, removed, added, replaced, left };
 }
 
 function renderAgent(next: Record<string, unknown>): string {
@@ -300,7 +315,10 @@ function planAgents(rootDir: string, scope: MigrationScope): { plan: Plan; write
   // A project's own agents folder is judged for the six only; a project's roster.yaml is never read or written here.
   const ids = scope === 'home' ? all : all.filter((id) => (DEFAULT_ROSTER as readonly string[]).includes(id));
   let custom = 0;
-  let benching = 0;
+  // One dry-run line per set of changes: the agents that take the same changes are one line, whichever they are.
+  const groups = new Map<string, { noun: [string, string]; change: string; ids: string[] }>();
+  let benching = false;
+  const leftActive: string[] = [];
   // A link is not listed as a file by listDir: one that stands where a default profile would be is still said.
   for (const id of DEFAULT_ROSTER) {
     if (ids.includes(id)) continue;
@@ -321,7 +339,7 @@ function planAgents(rootDir: string, scope: MigrationScope): { plan: Plan; write
     const file = readDataFile(rootDir, rel);
     if (!file.ok) { unreadable(file.says); continue; }
     const verdict = judgeAgentFile(id, file.text, { bench: scope === 'home' });
-    if (verdict.kind === 'current') continue;
+    if (verdict.kind === 'current') { if (verdict.left.length) leftActive.push(id); continue; }
     if (verdict.kind === 'custom') { custom++; continue; }
     if (verdict.kind === 'unreadable') { unreadable(verdict.why); continue; }
     if (verdict.kind === 'hand-written') {
@@ -332,18 +350,35 @@ function planAgents(rootDir: string, scope: MigrationScope): { plan: Plan; write
       });
       continue;
     }
-    // `benched: false` on an 8.5 profile is replaced, not added: both are a benching.
-    if (verdict.added.includes('benched') || verdict.replaced.includes('benched')) benching++;
+    if (verdict.left.length) leftActive.push(id);
+    // the removed fields in the order they are listed in AGENT_FIELDS_REMOVED, so the same change reads the same for every agent
+    const removedKeys = (AGENT_FIELDS_REMOVED as readonly string[]).filter((k) => verdict.removed.some((r) => r.replace(/ \(.*$/, '') === k));
+    const others = verdict.added.filter((k) => k !== 'tier' && k !== 'benched');
+    const adds = [...(verdict.added.includes('tier') ? ['tier'] : []), ...(verdict.added.includes('benched') ? ['benched: true'] : [])];
+    const change = [
+      ...(removedKeys.length ? [`remove ${removedKeys.join(', ')}`] : []),
+      ...(adds.length ? [`add ${adds.join(', ')}`] : []),
+      ...(others.length ? [roster ? 'add the 9.0 definition fields' : `add ${others.join(', ')}`] : []),
+      ...(verdict.replaced.length ? [`replace ${verdict.replaced.join(', ')}`] : []),
+    ].join('; ');
+    if (verdict.added.includes('benched')) benching = true;
+    const noun: [string, string] = roster ? ['default profile', 'default profiles'] : ['shipped agent off the default roster', 'shipped agents off the default roster'];
+    const key = `${roster ? 'roster' : 'benched'}\u0000${change}`;
+    groups.set(key, { noun, change, ids: [...(groups.get(key)?.ids ?? []), id] });
     const parts = [
       ...(verdict.removed.length ? [`remove ${verdict.removed.join(', ')}`] : []),
       ...(verdict.added.length ? [`add ${verdict.added.map((k) => (k === 'benched' ? 'benched: true' : k)).join(', ')}`] : []),
-      ...(verdict.replaced.length ? [`replace ${verdict.replaced.map((k) => (k === 'benched' ? 'benched: false with benched: true' : k)).join(', ')}`] : []),
+      ...(verdict.replaced.length ? [`replace ${verdict.replaced.join(', ')}`] : []),
     ];
-    plan.lines.push(`${rel}: ${parts.join('; ')} (id, role and permissions are not changed; the whole file is backed up first; comments are not carried over)`);
+    plan.files.push(`${rel}: ${parts.join('; ')} (id, role and permissions are not changed; the whole file is backed up first; comments are not carried over)`);
     plan.modified.push(rel);
     writes.push({ rel, text: renderAgent(verdict.next) });
   }
-  if (benching > 0) plan.lines.push(`${plural(benching, 'agent')} off the default roster (${DEFAULT_ROSTER.join(', ')}) would be benched, not deleted: \`paradigm agent activate <id>\` brings one back. A project's own roster.yaml is not touched`);
+  for (const { noun, change, ids: group } of groups.values()) {
+    plan.lines.push(`${group.length} ${group.length === 1 ? noun[0] : noun[1]}: ${change}; e.g. ${group.slice(0, 3).join(', ')}`);
+  }
+  if (benching) plan.lines.push(`Off the default roster (${DEFAULT_ROSTER.join(', ')}) a profile is benched, not deleted: \`paradigm agent activate <id>\` brings one back. A project's own roster.yaml is not touched`);
+  for (const id of leftActive) plan.lines.push(`${id}: left active: you set benched: false`);
   if (custom > 0) plan.lines.push(`.paradigm/agents: ${plural(custom, 'profile')} Paradigm does not ship (your own) not touched`);
   if (scope === 'project' && all.length > ids.length) plan.lines.push(`.paradigm/agents: ${plural(all.length - ids.length, 'other profile')} not touched`);
   return { plan, writes, worklist };
@@ -360,9 +395,9 @@ function agentsStep(scope: MigrationScope): MigrationStep {
       : `In ${where}: the six default profiles get the 9.0 definition fields and lose personality, expertise, transferable, contexts and behaviors, after a backup of the whole file. id, role and permissions are never changed; other profiles and roster.yaml are not touched`,
     category: 'agent',
     auto: true,
-    async check(rootDir) {
+    async check(rootDir, ctx) {
       const { plan } = planAgents(rootDir, scope);
-      return checkOf(plan, `8.x agent profiles in ${where}`, `No 8.x profile to change in ${where}`);
+      return checkOf(shown(plan, ctx?.verbose), `8.x agent profiles in ${where}`, `No 8.x profile to change in ${where}`);
     },
     async apply(rootDir, opts, ctx) {
       const { plan, writes } = planAgents(rootDir, scope);
@@ -372,7 +407,7 @@ function agentsStep(scope: MigrationScope): MigrationStep {
           atomicWrite(rootDir, w.rel, w.text);
         }
       }
-      return resultOf(plan, opts.dryRun === true, `bring agent profiles in ${where} to the 9.0 shape`);
+      return resultOf(shown(plan, ctx?.verbose), opts.dryRun === true, `bring agent profiles in ${where} to the 9.0 shape`);
     },
     async derive(rootDir) {
       const { worklist } = planAgents(rootDir, scope);
@@ -423,6 +458,15 @@ function homeNoteEnv(rootDir: string): WriteNoteEnv {
   return { rootDir, files: [], index: { bySymbol: new Map() } as unknown as WriteNoteEnv['index'] };
 }
 
+/** The grouped dry-run line for each way a derived trigger is found. */
+const CLEANUP_KIND = 'remove a keyword trigger 9.0.0 derived (the note is untriggered again)';
+const NOTE_TRIGGER_KIND: Record<TriggerProposal['by'], string> = {
+  path: 'add a file trigger (a path the note names)',
+  basename: 'add a file trigger (a file name found once in the repository)',
+  symbol: 'add a symbol trigger (a symbol the note names)',
+  keyword: 'add a medium trigger (a keyword, in a project note)',
+};
+
 interface NotePlanItem {
   rel: string;
   proposal: TriggerProposal;
@@ -444,6 +488,7 @@ async function planNotebooks(rootDir: string, scope: MigrationScope): Promise<{ 
   const dirReal = fs.realpathSync.native(dirAbs);
   const rootReal = fs.realpathSync.native(rootDir);
   const pathsByAgent = new Map<string, Map<string, string>>();
+  const kinds = new Map<string, string[]>();
   for (const proposal of report.proposals) {
     if (scope === 'project' && proposal.home !== 'repo') continue;
     let paths = pathsByAgent.get(proposal.agent);
@@ -479,12 +524,18 @@ async function planNotebooks(rootDir: string, scope: MigrationScope): Promise<{ 
       plan.left.push({ file: rel, why: 'its layout does not take an appended key without changing what it holds' });
       continue;
     }
-    plan.lines.push(`${rel}: add trigger ${checked.items.map((t: NoteTrigger) => formatTriggerItem(t)).join(', ')} with trigger_derived: true (from a ${proposal.by}); nothing else in the file changes`);
+    plan.files.push(`${rel}: add trigger ${checked.items.map((t: NoteTrigger) => formatTriggerItem(t)).join(', ')} with trigger_derived: true (from a ${proposal.by}); nothing else in the file changes`);
+    kinds.set(NOTE_TRIGGER_KIND[proposal.by], [...(kinds.get(NOTE_TRIGGER_KIND[proposal.by]) ?? []), proposal.id]);
     plan.modified.push(rel);
     items.push({ rel, proposal, text: file.text, next });
   }
-  const summary = `${report.read} notes of the default roster read; ${report.alreadyTriggered} already triggered; ${report.skipped} external or retired (not touched); ${report.none} with no derivable trigger (left untriggered)`;
+  plan.lines.push(...groupLines(kinds, 'note'));
+  const summary = `${report.read} notes of the default roster read; ${report.alreadyTriggered} already triggered; ${report.skipped} external or retired (not touched); ${report.none} with no derivable trigger (left untriggered)${report.withheld > 0 ? `; ${report.withheld} of those had keyword words only, which a user-home note does not take` : ''}`;
   if (report.read > 0) plan.lines.unshift(summary);
+  // A user-home note stays untriggered by design: say how a person gives one a trigger, once, as the last line.
+  if (scope === 'home' && report.none > 0) {
+    plan.lines.push('Untriggered notes stay as they are. To give one a trigger, run `paradigm notebook trigger <agent> <id> --trigger <kind:value>`; to see the triggers that could be derived where a note\'s paths resolve, run `paradigm notebook triggers --propose` in a project');
+  }
   return { plan, items, summary };
 }
 
@@ -497,9 +548,9 @@ function notebooksStep(scope: MigrationScope): MigrationStep {
     description: `Add a derived trigger (trigger_derived: true) to the untriggered notes of the six default agents in ${where}. A note's text is never changed; external and retired notes and other agents' notes are not touched; counters stay in the files and are no longer read`,
     category: 'schema',
     auto: true,
-    async check(rootDir) {
+    async check(rootDir, ctx) {
       const { plan } = await planNotebooks(rootDir, scope);
-      return checkOf(plan, `notes in ${where} that can take a derived trigger`, `No note in ${where} needs a derived trigger`);
+      return checkOf(shown(plan, ctx?.verbose), `notes in ${where} that can take a derived trigger`, `No note in ${where} needs a derived trigger`);
     },
     async apply(rootDir, opts, ctx) {
       const { plan, items } = await planNotebooks(rootDir, scope);
@@ -510,7 +561,86 @@ function notebooksStep(scope: MigrationScope): MigrationStep {
         }
         envCache.delete(path.resolve(rootDir));
       }
-      return resultOf(plan, opts.dryRun === true, `add derived triggers to notes in ${where}`);
+      return resultOf(shown(plan, ctx?.verbose), opts.dryRun === true, `add derived triggers to notes in ${where}`);
+    },
+  };
+}
+
+// ─── Notebooks, 9.0.1: take back the keyword triggers 9.0.0 derived where 9.0.1 derives none ──
+
+/**
+ * A trigger 9.0.0 appended that 9.0.1 would not derive: `trigger_derived: true` and only
+ * keyword mediums the scope no longer takes (every medium at home; a project keeps
+ * `KEYWORD_MEDIUMS_KEPT`). The note is restored to untriggered by removing exactly the
+ * appended lines, and only when what remains parses to the note it was without them.
+ */
+function planNotebookCleanup(rootDir: string, scope: MigrationScope): { plan: Plan; items: Array<{ rel: string; next: string }> } {
+  const plan = emptyPlan();
+  const items: Array<{ rel: string; next: string }> = [];
+  const kinds = new Map<string, string[]>();
+  const dirAbs = boundedPath(rootDir, '.paradigm/notebooks');
+  if (!dirAbs || !fs.existsSync(dirAbs)) return { plan, items };
+  for (const agent of DEFAULT_ROSTER) {
+    for (const name of listDir(rootDir, `.paradigm/notebooks/${agent}`).filter((f) => f.endsWith('.yaml'))) {
+      const rel = `.paradigm/notebooks/${agent}/${name}`;
+      const file = readDataFile(rootDir, rel);
+      if (!file.ok) continue;
+      const parsed = loadYamlData(file.text);
+      if (!parsed.ok || parsed.aliases) continue;
+      const entry = parsed.value;
+      // Exactly one trigger: a note with more than one is never changed here, whatever its items are.
+      if (entry.trigger_derived !== true || !Array.isArray(entry.trigger) || entry.trigger.length !== 1) continue;
+      const dropped = (entry.trigger as unknown[]).every((item) => {
+        if (!item || typeof item !== 'object' || Object.keys(item).length !== 1 || typeof (item as { medium?: unknown }).medium !== 'string') return false;
+        const medium = (item as { medium: string }).medium;
+        return scope === 'home' || !(KEYWORD_MEDIUMS_KEPT as readonly string[]).includes(medium);
+      });
+      if (!dropped) continue;
+      const addition = yaml.dump({ trigger: entry.trigger, trigger_derived: true }, { lineWidth: 120, noRefs: true, sortKeys: false });
+      if (!file.text.endsWith(`\n${addition}`)) {
+        plan.left.push({ file: rel, why: 'its trigger is not the one 9.0.0 appended at its end: for a person to check' });
+        continue;
+      }
+      const next = file.text.slice(0, file.text.length - addition.length);
+      const { trigger: _trigger, trigger_derived: _derived, ...rest } = entry;
+      const after = loadYamlData(next);
+      if (!after.ok || !sameJson(after.value, rest)) {
+        plan.left.push({ file: rel, why: 'removing its trigger would change what else it holds: for a person to check' });
+        continue;
+      }
+      const removed = (entry.trigger as NoteTrigger[]).map((t) => formatTriggerItem(t)).join(', ');
+      plan.files.push(`${rel}: remove trigger ${removed} and trigger_derived: true (a keyword 9.0.0 derived, which 9.0.1 does not derive here); the note is untriggered again`);
+      kinds.set(CLEANUP_KIND, [...(kinds.get(CLEANUP_KIND) ?? []), entry.id ? String(entry.id) : rel]);
+      plan.modified.push(rel);
+      items.push({ rel, next });
+    }
+  }
+  plan.lines.push(...groupLines(kinds, 'note'));
+  return { plan, items };
+}
+
+function notebookCleanupStep(scope: MigrationScope): MigrationStep {
+  const where = scope === 'home' ? '~/.paradigm/notebooks' : '.paradigm/notebooks';
+  return {
+    id: scope === 'home' ? 'v9-0-1-home-notebook-triggers' : 'v9-0-1-project-notebook-triggers',
+    introducedIn: '9.0.1',
+    scope,
+    description: `In ${where}: remove a keyword trigger that 9.0.0 derived (trigger_derived: true) and that 9.0.1 no longer derives${scope === 'home' ? ' (every medium at home)' : ' (any medium but rendered and access)'}; the note is untriggered again. Hand-written triggers and path or symbol triggers are never touched`,
+    category: 'schema',
+    auto: true,
+    async check(rootDir, ctx) {
+      const { plan } = planNotebookCleanup(rootDir, scope);
+      return checkOf(shown(plan, ctx?.verbose), `notes in ${where} with a keyword trigger 9.0.1 no longer derives`, `No note in ${where} has a keyword trigger 9.0.1 no longer derives`);
+    },
+    async apply(rootDir, opts, ctx) {
+      const { plan, items } = planNotebookCleanup(rootDir, scope);
+      if (!opts.dryRun) {
+        for (const item of items) {
+          if (ctx) backupFile(ctx, rootDir, item.rel);
+          atomicWrite(rootDir, item.rel, item.next);
+        }
+      }
+      return resultOf(shown(plan, ctx?.verbose), opts.dryRun === true, `take back the keyword triggers 9.0.0 derived in ${where}`);
     },
   };
 }
@@ -934,4 +1064,7 @@ export const v9Steps: MigrationStep[] = [
   habitsStep('project'),
   v9Graduation,
   v9Protocols,
+  // 9.0.1: after every 9.0.0 step, since it takes back what the notebooks step derived
+  notebookCleanupStep('home'),
+  notebookCleanupStep('project'),
 ];

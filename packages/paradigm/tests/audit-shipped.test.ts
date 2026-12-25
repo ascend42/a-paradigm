@@ -179,3 +179,27 @@ describe('record-bundle-inputs', () => {
     expect(() => fire({ errors: [{ text: 'boom' }] })).not.toThrow();
   });
 });
+
+describe('audit-shipped: absolute home-style paths in a shipped dist (9.0.1)', () => {
+  it('a file that holds a home-style path is named; the doc form "/c/Users/..." and the vendored sandbox stub are not', async () => {
+    const { homePathProblems } = await import('../../../scripts/audit-shipped.mjs');
+    const fs = await import('node:fs');
+    const os = await import('node:os');
+    const path = await import('node:path');
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'audit-home-'));
+    try {
+      const dist = path.join(root, 'dist');
+      fs.mkdirSync(path.join(dist, 'assets'), { recursive: true });
+      fs.writeFileSync(path.join(dist, 'assets', 'a.js'), "const src = '/Users/someone/code/app/src/a.ts';\n");
+      fs.writeFileSync(path.join(dist, 'b.js'), "const hint = '(/c/Users/...)'; const home = '/home/web_user';\n");
+      fs.writeFileSync(path.join(dist, 'c.map'), '{"sources":["C:\\\\Users\\\\runneradmin\\\\AppData\\\\x.ts"]}\n');
+      const problems = homePathProblems(root, ['dist']);
+      expect(problems).toHaveLength(2);
+      expect(problems.some((p: string) => p.startsWith('dist/assets/a.js:'))).toBe(true);
+      expect(problems.some((p: string) => p.startsWith('dist/c.map:'))).toBe(true);
+      expect(problems.some((p: string) => p.startsWith('dist/b.js:'))).toBe(false);
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+  });
+});

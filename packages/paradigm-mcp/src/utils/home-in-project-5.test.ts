@@ -78,6 +78,18 @@ describe('a learning home inside a project', () => {
     expect(paradigmHomes()).not.toContain(path.join(home, 'lh'));
   });
 
+  it('the top of a git repository with no Paradigm config is a home (a backup kept in git); a Paradigm project at its own top is not (9.0.1)', () => {
+    const backup = path.join(home, 'src', 'backup');
+    fs.mkdirSync(path.join(backup, '.git'), { recursive: true });
+    process.env.PARADIGM_LEARNING_HOME = backup;
+    expect(homeInsideProject(backup)).toBeNull();
+    expect(paradigmHomes()).toContain(backup);
+    expect(() => writeStateFile(path.join(backup, 'x.json'), '{}')).not.toThrow();
+    // a Paradigm project at its own top: refused even without a .git
+    process.env.PARADIGM_LEARNING_HOME = repo;
+    expect(homeInsideProject(repo)).toBe(repo);
+  });
+
   it('the session state and the learning stores make the same judgment (one function)', () => {
     const other = path.join(home, 'work', 'other');
     fs.mkdirSync(path.join(other, '.paradigm'), { recursive: true });

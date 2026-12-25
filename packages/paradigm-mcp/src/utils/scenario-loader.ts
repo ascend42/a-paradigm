@@ -16,6 +16,7 @@
  * hooked into paradigm_reindex, and append-only outcome history.
  */
 
+import { isSafeId, safeId } from './safe-id.js';
 import * as fs from 'fs';
 import * as path from 'path';
 import * as yaml from 'js-yaml';
@@ -141,6 +142,7 @@ export async function loadScenarios(rootDir: string): Promise<Scenario[]> {
 
 /** Load a single scenario by id. */
 export async function loadScenario(rootDir: string, id: string): Promise<Scenario | null> {
+  if (!isSafeId(id)) return null;
   const filePath = path.join(rootDir, SCENARIOS_DIR, `${id}.scenario`);
   if (fs.existsSync(filePath)) {
     try {
@@ -196,6 +198,7 @@ export async function recordScenario(
     safeMkdirAt(dir, { root: rootDir });
   }
 
+  safeId(scenario.id, 'scenario');
   const filePath = path.join(dir, `${scenario.id}.scenario`);
   if (fs.existsSync(filePath)) {
     // Create-if-absent: existing scenario wins (preserves outcome history).
@@ -238,6 +241,7 @@ export async function appendScenarioOutcome(
   scenarioId: string,
   outcome: ScenarioOutcome,
 ): Promise<boolean> {
+  if (!isSafeId(scenarioId)) return false;
   const filePath = path.join(rootDir, SCENARIOS_DIR, `${scenarioId}.scenario`);
   if (!fs.existsSync(filePath)) return false;
 

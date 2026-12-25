@@ -132,7 +132,7 @@
 #   - SubagentStart: the oldest waiting run of the starting agent's type is
 #     bound to its id and the block is printed once as additionalContext, in
 #     the same object as the start notes (_gate_bind_start, _gate_start_emit).
-#     A block no agent claimed within GATE_STASH_S seconds is never delivered.
+#     A block no agent claimed within GATE_START_WINDOW_S seconds (20) is never delivered.
 #   - For a `paradigm:*` agent the block ends with the run id its receipt
 #     should start with (`RECEIPT r-…`); receipt ingest takes that id as the
 #     run's id, so the brief and the receipt join in agent-runs.
@@ -478,8 +478,10 @@ GATE_NOTES_FORM='For each note, add its line to the RECEIPT at the end of your r
 # _gate_bind_start <session state folder> <agent id> <agent type> — the start
 # brief is prepared at PreToolUse(Agent), before the agent has an id, so
 # start-briefed knows a run by its agent TYPE only. SubagentStart is the first
-# event that carries both: here the oldest start run of this type that no
-# agent holds yet is bound to this agent id, once, as one line
+# event that carries both. The host gives no id at launch, so a run is bound
+# only when the binding is unambiguous: exactly ONE unbound run of this type is
+# waiting and it was prepared within GATE_START_WINDOW_S seconds (20). Then that
+# run is bound to this agent id, once, as one line
 #   <run id> <agent id> <agent type>[ d]
 # in start-bound, and the run's stashed block (start.<run>.block, written by
 # `paradigm internal brief-start`) is handed over in GB_BODY for this hook to
@@ -487,17 +489,15 @@ GATE_NOTES_FORM='For each note, add its line to the RECEIPT at the end of your r
 # PreToolUse (9.0, H2: that hook returns no permission decision and leaves the
 # Agent call alone). `d` marks a run whose block was delivered. Receipt ingest
 # asks an agent for the run bound to ITS id (boundStartRun, paradigm-mcp
-# utils/brief-start.ts); without this a second agent of the same type was
-# asked for the first one's run id and items (phase 4: 38 of 46 runs).
-# A stash older than GATE_STASH_S seconds (30 minutes: a person may take that
-# long at a permission prompt; it was 5 until the review of 9.0, and a slow
-# answer lost the brief without a word) was prepared for a launch that never
-# started (denied, or failed), or that started too late: it is marked spent
-# (`<run> - <type>`) and never delivered, so a later agent of the same type
-# does not inherit it. The coordinator is told once, in the session's pending
-# file (GATE_STASH_EXPIRED around the run id; _pm_pending_shape in
-# paradigm-resolve.sh accepts exactly that line): the agent that did start
-# still gets a brief on its first read of each file.
+# utils/brief-start.ts). Two or more waiting runs of the type: this agent gets
+# none, and nothing is bound (phase 4: oldest-first binding gave 2 of 3 briefs
+# to the wrong agent).
+# Every waiting run of the type older than the window (or with no readable
+# stash) is marked spent (`<run> - <type>`) and never delivered, so no later
+# agent inherits it. The coordinator is told once per such run, in the
+# session's pending file (GATE_STASH_EXPIRED around the run id; _pm_pending_shape
+# in paradigm-resolve.sh accepts exactly that line): an agent that did not get
+# a start brief still gets one on its first read of each file.
 # The stash is line 1 `start-block 1 <epoch seconds>` and line 2 the block as
 # the body of a JSON string; it is used only when it holds no literal quote
 # and does not end in a backslash, so it cannot add a field to the object.
@@ -505,9 +505,9 @@ GATE_NOTES_FORM='For each note, add its line to the RECEIPT at the end of your r
 # judges agents"). An agent that already holds a run, a type with no unbound
 # run, and a session with no start brief end after a file test or one read.
 # start-bind.<run> is the claim that makes two hooks running side by side (a
-# project install and the plugin) bind a run once. One `date` when a run is
-# waiting; otherwise no process.
-GATE_STASH_S=1800
+# project install and the plugin) bind or expire a run once. One `date` when a
+# run of the type is waiting; otherwise no process.
+GATE_START_WINDOW_S=20
 GATE_STASH_EXPIRED='expired before the agent started; the agent gets briefs on first read.'
 _gate_bind_start() {
   GB_BODY=""
@@ -520,14 +520,17 @@ _gate_bind_start() {
       _gb_taken="$_gb_taken$_gb_r "
     done < "$1/start-bound" 2>/dev/null
   fi
+  # Pass 1: expire every waiting run of this type that is too old, and count the fresh ones.
   _gb_now=""
+  _gb_n=0
+  _gb_one=""
   while read -r _gb_r _gb_t _gb_x || [ -n "$_gb_r" ]; do
     [ "$_gb_t" = "$3" ] || continue
     case "$_gb_r" in r-[0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f]) ;; *) continue ;; esac
     case "$_gb_taken" in *" $_gb_r "*) continue ;; esac
-    _gb_taken="$_gb_taken$_gb_r "
-    _gb_h=""; _gb_b=""
-    { IFS= read -r _gb_h; IFS= read -r _gb_b; } < "$1/start.$_gb_r.block" 2>/dev/null
+    [ -e "$1/start-bind.$_gb_r" ] && continue
+    _gb_h=""
+    { IFS= read -r _gb_h; } < "$1/start.$_gb_r.block" 2>/dev/null
     _gb_at=""
     case "$_gb_h" in 'start-block 1 '?*) _gb_at=${_gb_h#start-block 1 } ;; esac
     case "$_gb_at" in ''|*[!0-9]*|????????????*) _gb_at="" ;; esac
@@ -535,7 +538,7 @@ _gate_bind_start() {
       _gb_now=$(date +%s 2>/dev/null)
       case "$_gb_now" in ''|*[!0-9]*) _gb_now=0 ;; esac
     fi
-    if [ -z "$_gb_at" ] || [ $(( _gb_now - _gb_at )) -gt "$GATE_STASH_S" ] || [ $(( _gb_at - _gb_now )) -gt 5 ]; then
+    if [ -z "$_gb_at" ] || [ $(( _gb_now - _gb_at )) -gt "$GATE_START_WINDOW_S" ] || [ $(( _gb_at - _gb_now )) -gt 5 ]; then
       # prepared for a launch that did not start in time: spent, never delivered
       # (the claim makes it once: of two hooks side by side one marks it and one says it)
       if ( set -C; : > "$1/start-bind.$_gb_r" ) 2>/dev/null; then
@@ -545,18 +548,25 @@ _gate_bind_start() {
       fi
       continue
     fi
-    ( set -C; : > "$1/start-bind.$_gb_r" ) 2>/dev/null || return 0
-    case "$_gb_b" in ''|*'"'*|*\\) _gb_b="" ;; esac
-    if [ -n "$_gb_b" ]; then
-      printf '%s %s %s d\n' "$_gb_r" "$2" "$3" >> "$1/start-bound" 2>/dev/null || return 0
-      GB_BODY=$_gb_b
-    else
-      printf '%s %s %s\n' "$_gb_r" "$2" "$3" >> "$1/start-bound" 2>/dev/null
-    fi
-    # handed over once: the stash is emptied
-    { : > "$1/start.$_gb_r.block"; } 2>/dev/null
-    return 0
+    _gb_n=$(( _gb_n + 1 ))
+    _gb_one=$_gb_r
   done < "$1/start-briefed" 2>/dev/null
+  # Two or more fresh runs of this type wait: the binding is ambiguous, so none is bound.
+  [ "$_gb_n" -eq 1 ] || return 0
+  # Pass 2: bind the one fresh run to this agent, once.
+  _gb_r=$_gb_one
+  ( set -C; : > "$1/start-bind.$_gb_r" ) 2>/dev/null || return 0
+  _gb_h=""; _gb_b=""
+  { IFS= read -r _gb_h; IFS= read -r _gb_b; } < "$1/start.$_gb_r.block" 2>/dev/null
+  case "$_gb_b" in ''|*'"'*|*\\) _gb_b="" ;; esac
+  if [ -n "$_gb_b" ]; then
+    printf '%s %s %s d\n' "$_gb_r" "$2" "$3" >> "$1/start-bound" 2>/dev/null || return 0
+    GB_BODY=$_gb_b
+  else
+    printf '%s %s %s\n' "$_gb_r" "$2" "$3" >> "$1/start-bound" 2>/dev/null
+  fi
+  # handed over once: the stash is emptied
+  { : > "$1/start.$_gb_r.block"; } 2>/dev/null
   return 0
 }
 
@@ -810,13 +820,32 @@ fi
 # HOOK started, then stops it. Sets SLICE_RC: the CLI's exit status, or 124
 # when it was stopped. Why the budget counts from the start of the hook is
 # told where the edit channel calls this.
-SLICE_BUDGET_MS=3000
+# The team gate's entry in hooks.json has a 5 s timeout (index.ts, TEAM_GATE).
+# The wait for the CLI is a share of that timeout, counted from the start of
+# this hook (see _gate_cli): under load the share is what is left after the
+# steps above, never more. The hook timeout is mirrored here, not read at run
+# time (reading hooks.json would cost a process on every call).
+HOOK_TIMEOUT_MS=5000
+SLICE_SHARE_PCT=70
+SLICE_BUDGET_MS=$(( HOOK_TIMEOUT_MS * SLICE_SHARE_PCT / 100 ))
+# _gate_slice_wait <launch ms> — the CLI was stopped at the budget: one row
+# into the hook ring (when the monitor started one) with the channel and the
+# milliseconds it waited. `paradigm doctor` reads the overruns from it.
+_gate_slice_wait() {
+  _gate_now
+  [ -n "${_PM_RING:-}" ] || return 0
+  _gw_ch=${CHANNEL:-edit}
+  printf '{"ev":"slice-wait","hook":"%s","id":"%s","t":%s,"channel":"%s","waitedMs":%s}\n' "$_PM_HOOK" "$_PM_ID" "$_pm_t" "$_gw_ch" "$(( _pm_t - $1 ))" >> "$_PM_RING" 2>/dev/null
+  return 0
+}
 _gate_cli() {
   GATE_OUT=$1
   shift
   mkdir -p "${GATE_OUT%/*}" 2>/dev/null
   # node itself is the background job for the project copy, so stopping the
   # job stops the CLI and not just a subshell around it.
+  _gate_now
+  _gc_t0=$_pm_t
   if [ "$PARADIGM_BIN" = "_pm_paradigm_local" ]; then
     node "$_PM_LOCAL_PARADIGM" "$@" </dev/null >"$GATE_OUT" 2>/dev/null &
   else
@@ -848,11 +877,13 @@ _gate_cli() {
     _gate_now
     # no sleep that would end after the budget
     [ $(( _pm_t + 100 )) -lt "$SLICE_END" ] || break
-    sleep 0.1 2>/dev/null || sleep 1
+    # the one-second fallback (a sleep without fractions) only when it ends inside the budget
+    sleep 0.1 2>/dev/null || { [ $(( _pm_t + 1000 )) -lt "$SLICE_END" ] || break; sleep 1; }
   done
   if [ "$SLICE_RC" = "124" ]; then
     kill "$SLICE_PID" 2>/dev/null
     wait "$SLICE_PID" 2>/dev/null
+    _gate_slice_wait "$_gc_t0"
   fi
   return 0
 }

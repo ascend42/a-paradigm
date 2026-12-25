@@ -189,7 +189,7 @@ export async function migrateRoot(rootDir: string, options: RunOptions = {}): Pr
   const applying = options.apply === true && !options.dryRun && !options.status && !options.refreshStatus;
   const verbose = options.verbose === true && !options.json;
   const existing = loadMigrationState(rootDir);
-  const ctx: MigrationContext = { scope, appliedThisRun: [], state: existing, cliVersion: CLI_VERSION, backupDir: backupDirFor(rootDir) };
+  const ctx: MigrationContext = { scope, appliedThisRun: [], state: existing, cliVersion: CLI_VERSION, backupDir: backupDirFor(rootDir), verbose: options.verbose === true };
   const appliedIds = new Set(existing?.applied.map((a) => a.id) ?? []);
   const now = new Date().toISOString();
 
@@ -234,19 +234,17 @@ export async function migrateRoot(rootDir: string, options: RunOptions = {}): Pr
     if (!selected(step)) return;
     const isPending = options.force ? true : (!appliedIds.has(step.id) || evergreen) && check.needed;
     if (!isPending) return;
-    pending++;
 
+    // An advisory (manual) step is listed for a person but is not counted as a pending step (#migrate-advisory).
     if (!step.auto) {
-      remaining++;
-      remainingIds.push(step.id);
       reports.push({ ...base(step), status: 'manual', message: check.reason, ...(check.details ? { details: check.details } : {}) });
       return;
     }
+    pending++;
 
     if (!applying) {
       remaining++;
       remainingIds.push(step.id);
-      ctx.appliedThisRun.push(step.id);
       let message = check.reason;
       // --status and the cache refresh stop at the check; a dry run also asks the step what it would do.
       if (!options.status && !options.refreshStatus) {

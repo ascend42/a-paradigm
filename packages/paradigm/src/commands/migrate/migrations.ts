@@ -6,13 +6,18 @@
  */
 
 import * as fs from 'fs';
+import * as os from 'os';
 import * as path from 'path';
 import * as yaml from 'js-yaml';
 import { createHash } from 'node:crypto';
 import type { MigrationStep } from './types.js';
 import { backupFile, getTemplatesDir } from './detector.js';
 import { v9Steps } from './v9-steps.js';
+import { legacyPermissionNames } from './permission-names.js';
 import { DESCRIPTION_OVER_SIZE, WORK_MAP_WORKLIST, descriptionOverSizeItems, workMapWorklistItems } from '../../../../paradigm-mcp/src/utils/migrate-state.js';
+import { briefIndexDir } from '../../../../paradigm-mcp/src/utils/brief-index.js';
+import { noteIndexDir } from '../../../../paradigm-mcp/src/utils/note-index.js';
+import { pluginProvidesHooks } from '../doctor/hook-health.js';
 import { removeStateFile, safeCopyFile, safeMkdirAt, safeRename, writeStateFile } from '../../../../paradigm-mcp/src/utils/safe-write.js';
 
 // ─── Helpers ────────────────────────────────────────────────────────
@@ -573,13 +578,20 @@ const syncTemplates: MigrationStep = {
 };
 
 /** Which editor hook surfaces the project already uses. Migration refreshes those and never adds an editor the project does not use. */
-function hookSurfaces(rootDir: string): { claudeCode: boolean; cursor: boolean } {
+export function hookSurfaces(rootDir: string): { claudeCode: boolean; cursor: boolean } {
   const has = (dir: string): boolean => {
     try { return fs.readdirSync(path.join(rootDir, dir, 'hooks')).some((f) => f.startsWith('paradigm-')); } catch { return false; }
   };
   const cursor = has('.cursor');
-  // Claude Code is the default surface: skipped only in a Cursor-only project.
-  return { claudeCode: has('.claude') || !cursor, cursor };
+  // Claude Code is the default surface: skipped in a Cursor-only project, and in a project whose hooks come from the
+  // Paradigm plugin (nothing of its own under .claude/hooks to refresh, and an install would be one the person does not use).
+  const claudeCode = has('.claude') || (!cursor && !pluginProvidesHooks(rootDir, os.homedir()));
+  return { claudeCode, cursor };
+}
+
+/** A Claude Code hook Paradigm wrote is in this project's .claude/hooks folder. */
+function hasParadigmClaudeHook(rootDir: string): boolean {
+  try { return fs.readdirSync(path.join(rootDir, '.claude', 'hooks')).some((f) => f.startsWith('paradigm-')); } catch { return false; }
 }
 
 /** A git hook Paradigm wrote is in this repository's hooks folder. */
@@ -601,13 +613,18 @@ function hasParadigmGitHook(rootDir: string): boolean {
  */
 function surfacesFor(rootDir: string, created: boolean): { git: boolean; claudeCode: boolean; cursor: boolean } {
   const s = hookSurfaces(rootDir);
-  if (!created) return { git: true, ...s };
+  if (!created) {
+    // The Paradigm plugin provides the hooks and the project has none of its own: nothing to refresh (#migrate-plugin-hooks).
+    const own = hasParadigmGitHook(rootDir) || s.cursor || hasParadigmClaudeHook(rootDir);
+    if (!own && pluginProvidesHooks(rootDir, os.homedir())) return { git: false, claudeCode: false, cursor: false };
+    return { git: true, ...s };
+  }
   let claude = false;
   try { claude = fs.readdirSync(path.join(rootDir, '.claude', 'hooks')).some((f) => f.startsWith('paradigm-')); } catch { /* none */ }
   return { git: hasParadigmGitHook(rootDir), claudeCode: claude, cursor: s.cursor };
 }
 
-async function runHookInstall(rootDir: string, dryRun: boolean, created = false): Promise<{ changed: string[]; refused: string[] }> {
+async function runHookInstall(rootDir: string, dryRun: boolean, created = false, backupDir?: string): Promise<{ changed: string[]; refused: string[] }> {
   const { hooksInstallCommand } = await import('../hooks/index.js');
   // `refused`: hook files that are, or sit behind, a symbolic link. They are left, named with the reason (#safe-write).
   const plan = { changed: [] as string[], refused: [] as string[] };
@@ -616,8 +633,9 @@ async function runHookInstall(rootDir: string, dryRun: boolean, created = false)
     // One call per surface: a combined call stops at "not a git repository" before the editors.
     // Never --force: a hook Paradigm did not write is left alone.
     if (surfaces.git) await hooksInstallCommand({ git: true, dryRun, upgrade: true, plan });
-    if (surfaces.claudeCode) await hooksInstallCommand({ claudeCode: true, dryRun, upgrade: true, plan });
-    if (surfaces.cursor) await hooksInstallCommand({ cursor: true, dryRun, upgrade: true, plan });
+    // A rewritten hook's old copy goes to the run's backup folder, never beside the hook.
+    if (surfaces.claudeCode) await hooksInstallCommand({ claudeCode: true, dryRun, upgrade: true, plan, backupDir });
+    if (surfaces.cursor) await hooksInstallCommand({ cursor: true, dryRun, upgrade: true, plan, backupDir });
   });
   return { changed: plan.changed, refused: plan.refused };
 }
@@ -658,7 +676,7 @@ const refreshHooks: MigrationStep = {
   },
   async apply(rootDir, opts, ctx) {
     try {
-      const { changed, refused } = await runHookInstall(rootDir, opts.dryRun === true, Boolean(ctx?.state?.created));
+      const { changed, refused } = await runHookInstall(rootDir, opts.dryRun === true, Boolean(ctx?.state?.created), ctx?.backupDir);
       const left = refused.length ? { filesLeft: refused } : {};
       const leftNote = refused.length ? `; left ${refused.length} (a symbolic link)` : '';
       if (opts.dryRun) return { status: 'skipped', message: `Would refresh ${changed.length} hook file(s)${leftNote}`, filesModified: changed, ...left };
@@ -760,8 +778,18 @@ const reindexStep: MigrationStep = {
   auto: true,
   followUp: true,
   async check(rootDir, ctx) {
-    const missing = GENERATED_INDEX_FILES.filter((f) => !fs.existsSync(path.join(rootDir, '.paradigm', f)));
-    if (missing.length > 0) return { needed: true, reason: `Generated index missing: ${missing.join(', ')}`, details: missing.map((f) => `.paradigm/${f} (generated, not committed)`) };
+    // A project `init --quick` created has no index yet: `shift` builds it, so a missing index is not pending for it (#migrate-created).
+    const createdNoIndex = Boolean(ctx?.state?.created);
+    const missing = createdNoIndex ? [] : GENERATED_INDEX_FILES.filter((f) => !fs.existsSync(path.join(rootDir, '.paradigm', f)));
+    // reindex also writes the brief index and the note index into the machine home (#brief-index, #note-index), not the repository
+    const machine = createdNoIndex ? [] : [['brief index', briefIndexDir(rootDir)], ['note index', noteIndexDir(rootDir)]].filter(([, dir]) => !fs.existsSync(dir)).map(([name]) => name);
+    if (missing.length > 0 || machine.length > 0) {
+      return {
+        needed: true,
+        reason: `Generated index missing: ${[...missing, ...machine.map((m) => `${m} (machine home)`)].join(', ')}`,
+        details: [...missing.map((f) => `.paradigm/${f} (generated, not committed)`), ...machine.map((m) => `${m} (machine home, not built yet)`)],
+      };
+    }
     const applied = ctx?.appliedThisRun ?? [];
     if (applied.length > 0) return { needed: true, reason: `Rebuild after ${applied.length} step(s) changed the project` };
     return { needed: false, reason: 'Index present and nothing changed' };
@@ -831,7 +859,7 @@ const learningStoresConsolidation: MigrationStep = {
     const { learningStoresMigrationNeeded } = await import('../migrate-learning-stores.js');
     const r = learningStoresMigrationNeeded(rootDir);
     return r.needed
-      ? { needed: true, reason: 'Legacy learning-store data found', details: r.reasons }
+      ? { needed: true, reason: 'Legacy learning-store data found: `paradigm migrate learning-stores --dry-run` previews it, `paradigm migrate learning-stores` applies it', details: r.reasons }
       : { needed: false, reason: 'Learning stores already consolidated' };
   },
   async apply(rootDir, opts) {
@@ -893,7 +921,7 @@ const legacyToolNames: MigrationStep = {
   async check(rootDir) {
     const { scanLegacyToolNameFiles, legacyPermissionEntries } = await import('./legacy-tool-names.js');
     const changes = scanLegacyToolNameFiles(rootDir);
-    // Settings permissions are never rewritten (a family entry grants every op); listed for the user to decide.
+    // A name with a replacement in a settings permission list is rewritten by `paradigm migrate` (the legacy-permission-names step); a name with none is listed and left.
     const perms = legacyPermissionEntries(rootDir).map(p => `${p.file} ${p.list} (not rewritten): ${p.note}`);
     return changes.length > 0
       ? { needed: true, reason: `${changes.length} file(s) name legacy tools`, details: [...changes.map(c => `${c.file} (${c.count})`), ...perms] }
@@ -948,6 +976,7 @@ export const migrations: MigrationStep[] = [
 
   // Evergreen
   legacyToolNames,
+  legacyPermissionNames,
   syncTemplates,
   refreshHooks,
   // Follow-ups: what a user would otherwise run by hand after upgrading.

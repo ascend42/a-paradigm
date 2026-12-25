@@ -13,6 +13,7 @@
  * writes through the learning-stores resolver and its guard.
  */
 
+import { safeId } from './safe-id.js';
 import * as fs from 'fs';
 import * as path from 'path';
 import { writeStateFile } from './safe-write.js';
@@ -526,6 +527,7 @@ export function addNotebookEntry(
   // content discriminator so neither is lost. Re-promoting the SAME learning keeps
   // the base id (no churn → merge-by-id stays stable; "latest measurement wins").
   let id = baseId;
+  safeId(baseId, 'notebook');
   const basePath = path.join(dir, `${baseId}${NOTEBOOK_EXT}`);
   if (fs.existsSync(basePath)) {
     try {

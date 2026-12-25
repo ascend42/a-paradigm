@@ -239,7 +239,9 @@ describe('compliance-check on-stop: the project block habits can block', () => {
       expect(fs.readFileSync(warned, 'utf8')).toMatch(/^Record Lore[^\n]*: /);
 
       // this session records lore: followed, and the file is gone
-      write('.paradigm/lore/entries/2026-12-23/L-now.lore', 'id: L-now\ntitle: t\n');
+      // the entry goes in today's date folder: the check skips folders older than a day before the session start
+      const today = new Date().toISOString().slice(0, 10);
+      write(`.paradigm/lore/entries/${today}/L-now.lore`, 'id: L-now\ntitle: t\n');
       r = await stop();
       expect(r.byId['record-lore-for-significant'].result).toBe('followed');
       expect(fs.existsSync(warned)).toBe(false);

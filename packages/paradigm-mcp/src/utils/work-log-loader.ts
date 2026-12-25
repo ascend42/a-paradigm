@@ -6,6 +6,7 @@
  * Lifecycle: Ephemeral — matters for days/weeks, archived after milestones.
  */
 
+import { isSafeId } from './safe-id.js';
 import * as fs from 'fs';
 import * as path from 'path';
 import * as yaml from 'js-yaml';
@@ -132,6 +133,7 @@ export function loadWorkLogEntry(rootDir: string, id: string): WorkLogEntry | nu
 
   const date = workLogDateFromId(id);
   if (date) {
+    if (!isSafeId(id)) return null;
     const filePath = path.join(baseDir, date, `${id}.yaml`);
     if (fs.existsSync(filePath)) {
       const content = fs.readFileSync(filePath, 'utf8');

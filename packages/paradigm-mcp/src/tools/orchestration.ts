@@ -25,6 +25,7 @@ import { learnedTablePath } from '../utils/calibration-aggregate.js';
 import { TIER_PRICING } from '../utils/model-pricing.js';
 import { appendLearningRows, homeOf, readLearningHomeConfig, type CalibrationPopulation } from '../utils/learning-stores.js';
 import { removeStateFile, safeMkdirAt, writeStateFile } from '../utils/safe-write.js';
+import { safeId } from '../utils/safe-id.js';
 
 // Import task classification and cost estimation (via dynamic import to avoid circular deps)
 export type TaskClassification = {
@@ -2734,6 +2735,7 @@ export function logOrchestration(
     safeMkdirAt(orchestrationsDir, { root: rootDir });
   }
 
+  safeId(orchestrationId, 'orchestration'); // a caller's id joins the path: one safe name, or it throws (#safe-id)
   const logPath = path.join(orchestrationsDir, `${orchestrationId}.yaml`);
   const logContent = {
     id: orchestrationId,

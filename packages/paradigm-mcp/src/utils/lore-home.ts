@@ -23,6 +23,7 @@
  * core/lore/storage.ts) call the functions here; neither builds a private
  * path itself.
  */
+import { safeId } from './safe-id.js';
 import * as fs from 'fs';
 import * as path from 'path';
 import * as yaml from 'js-yaml';
@@ -144,6 +145,7 @@ export function recordPrivateLoreEntry(rootDir: string, entry: PrivateLoreEntry,
   if (!entry.id) entry.id = allocatePrivateLoreId(rootDir, dateStr, sanitized, entry.timestamp, opts);
   if (!isPathSafeLoreId(entry.id)) throw new Error('Invalid lore entry id: ids use letters, digits, - and _ only');
   const dir = path.join(privateLoreDir(rootDir, opts), ENTRIES_DIR, dateStr);
+  safeId(entry.id, 'lore');
   const file = path.join(dir, `${entry.id}.lore`);
   assertHomePlacement('user', file, path.resolve(rootDir));
   // The repository's git state names a branch and a commit, nothing private; the home marker is what the guard keys on.

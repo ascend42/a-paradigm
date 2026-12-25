@@ -102,8 +102,12 @@ components:
   MigrateCommand:
     description: "paradigm migrate: the one call after upgrading the CLI. Runs pending steps in version order, then hooks, reindex and the instruction files through the existing command functions. --dry-run writes nothing; --all covers every known project; --home runs home steps; --worklist lists what is left for a person or an agent. Components and traps are under #migrate-command in packages/paradigm/.purpose."
     type: command
+    traps:
+      - "The home migration keeps a person's explicit `benched: false` (migrations.ts adds `benched: true` only to a profile with no benched key), and the dry run names the key it kept."
+    checks:
+      - "cd packages/paradigm && npx vitest run src/commands/migrate/v9-steps.test.ts"
   legacy-tool-names-migration:
-    description: '8.3.0 evergreen auto migration legacy-tool-names (migrate/legacy-tool-names.ts, registered in migrate/migrations.ts) — rewrites pre-7.13 paradigm_<family>_<op> names via #legacy-tool-rewrite in .paradigm/habits*, .paradigm/protocols/**, .paradigm/agents/**, .claude/skills/**, .claude/commands/**, and CLAUDE.md/AGENTS.md outside the paradigm:begin/end region. NEVER rewrites .claude/settings{,.local}.json: a permission cannot target an op, so a family entry would widen a one-op grant to every op (delete included); legacyPermissionEntries() lists each legacy entry with the ops the family entry would also allow, shown in check details (migrate --dry-run) and by doctor. YAML files stay parseable (call form, then double quotes, then dotted form). Backs up each changed file to .paradigm/backups/legacy-tool-names-<ts>/ before writing; idempotent; --dry-run writes nothing. Runs on `paradigm migrate`; `paradigm doctor` warns "Legacy tool names (project files)" and suggests `paradigm migrate --only legacy-tool-names`.'
+    description: '8.3.0 evergreen auto migration legacy-tool-names (migrate/legacy-tool-names.ts, registered in migrate/migrations.ts) — rewrites pre-7.13 paradigm_<family>_<op> names via #legacy-tool-rewrite in .paradigm/habits*, .paradigm/protocols/**, .paradigm/agents/**, .claude/skills/**, .claude/commands/**, and CLAUDE.md/AGENTS.md outside the paradigm:begin/end region. Does not touch .claude/settings{,.local}.json: a name there with a replacement is rewritten by `paradigm migrate` (the legacy-permission-names step) to its family form, which widens a one-op grant to every op (delete included); legacyPermissionEntries() lists each such entry with the ops the family entry would also allow, shown in check details (migrate --dry-run) and by doctor. A name with no replacement is listed and left. YAML files stay parseable (call form, then double quotes, then dotted form). Backs up each changed file to .paradigm/backups/legacy-tool-names-<ts>/ before writing; idempotent; --dry-run writes nothing. Runs on `paradigm migrate`; `paradigm doctor` warns "Legacy tool names (project files)" and suggests `paradigm migrate --only legacy-tool-names`.'
     type: command
     file: packages/paradigm/src/commands/migrate/legacy-tool-names.ts
     tests:
@@ -192,7 +196,7 @@ components:
       - override
     file: packages/paradigm/src/commands/override.ts
   receipt-command:
-    description: "paradigm receipt waive <run> --reason <why> [--json] (9.0): the recorded way past the Stop hold for a failed receipt claim. It removes the run's lines from .paradigm/.sessions/*.claims-failed and appends one row to the overrides store with mechanism receipt-waive, the run, the agent type, the items and the reason, plus a count-only row in the machine-home team funnel. The delegation stays uncredited and the run's own row is not edited."
+    description: "paradigm receipt waive <run> --reason <why> [--json] (9.0): the recorded way past the Stop hold for a failed receipt claim. It removes the run's lines from the session's claims-failed file in the machine home and appends one row to the overrides store with mechanism receipt-waive, the run, the agent type, the items and the reason, plus a count-only row in the machine-home team funnel. The delegation stays uncredited and the run's own row is not edited."
     type: command-group
     path: receipt/index.ts
     tags: [receipt, agents, override]
@@ -201,8 +205,10 @@ components:
       - "The reason is a person's sentence: at least 8 characters, stored stripped and capped at 300, and never put into a prompt or a hook line."
       - "A waiver releases the hold only. Restoring the credit here would let a false `done` count as a delegation."
       - "The run id is checked as r- and 8 hex before any file name is built from it."
+      - "`paradigm receipt waive <run>` searches every session folder of the project's machine home, newest claim first, names the session it found on success, and lists the folders it searched on a miss."
     checks:
       - "cd packages/paradigm && npx vitest run src/commands/internal/brief-items.test.ts"
+      - "cd packages/paradigm && npx vitest run src/commands/receipt/waive-any-session.test.ts"
   paradigm-arch-cli:
     description: paradigm arch — CLI command for symbol architecture inspection. Delegates to arch MCP tools; surfaces project component graph, flows, and gates as human-readable output.
     file: packages/paradigm/src/commands/arch.ts
