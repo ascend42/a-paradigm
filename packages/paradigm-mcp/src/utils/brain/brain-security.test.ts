@@ -44,6 +44,21 @@ afterAll(() => sb.cleanup());
 
 const rec = (rel: string) => records.find((r) => r.relpath === rel);
 
+const SECRET_VALUES = /AKIA|sk-ant-|ghp_|xoxb-|PRIVATE KEY|4111|123-45-6789|ERIKSSON/;
+/** The index without the values the machine makes up (numbers, times, hashes, the random folder). A value of any other form stays in. */
+function withoutMachineValues(text: string): string {
+  const made: Record<string, (v: unknown) => boolean> = {
+    ino: (v) => typeof v === 'number',
+    mtimeMs: (v) => typeof v === 'number',
+    scannedAt: (v) => typeof v === 'string' && /^\d{4}-\d\d-\d\dT[\d:.]+Z$/.test(v),
+    id: (v) => typeof v === 'string' && /^f_[0-9a-f]{10}$/.test(v),
+    hash: (v) => typeof v === 'string' && /^[0-9a-f]{64}$/.test(v),
+    rootHash: (v) => typeof v === 'string' && /^[0-9a-f]{16}$/.test(v),
+  };
+  const kept = JSON.stringify(JSON.parse(text), (key, value) => (Object.hasOwn(made, key) && made[key]!(value) ? undefined : value));
+  return kept.split(rootHash).join('').split(sb.tmp).join('');
+}
+
 describe('storage isolation', () => {
   it('never writes inside the user root', () => {
     expect(snapshotTree(root)).toEqual(before);
@@ -112,9 +127,14 @@ describe('detectors run before persistence', () => {
       expect(Object.keys(r!).sort()).toEqual(['ext', 'id', 'kind', 'relpath', 'size', 'status']);
     }
     expect(indexText).not.toContain(HEADING_SENTINEL);
-    // The index carries the brain's own root hash, 16 random hex digits that can hold
-    // "4111" by chance (it did once in CI): the hash is not project content.
-    expect(indexText.split(rootHash).join('')).not.toMatch(/AKIA|sk-ant-|ghp_|xoxb-|PRIVATE KEY|4111|123-45-6789|ERIKSSON/);
+    expect(withoutMachineValues(indexText)).not.toMatch(SECRET_VALUES);
+  });
+  it('the search above skips only what the machine made up, never a text from a file', () => {
+    // each of these held "4111" by chance in CI, or could: a file number, a time, a hash, the random folder name
+    const made = { rootHash: 'ab4111cd4111ab41', root: sb.tmp, records: [{ id: 'f_4111aabbcc', ino: 8541111, mtimeMs: 1798244111959.1199, hash: `4111${'a'.repeat(60)}` }] };
+    expect(withoutMachineValues(JSON.stringify(made))).not.toMatch(SECRET_VALUES);
+    const leaks = [{ title: '4111 1111' }, { size: 4111 }, { ino: '4111' }, { id: 'card 4111' }, { hash: '4111' }, { mtimeMs: 'x4111' }, { '4111': 1 }, { root: '/x/4111' }];
+    for (const leak of leaks) expect(withoutMachineValues(JSON.stringify({ records: [leak] })), JSON.stringify(leak)).toMatch(SECRET_VALUES);
   });
   it('chat exports become third-party-data, folder flagged, zone appended', () => {
     for (const rel of THIRD_PARTY_FILES) expect(rec(rel)?.status, rel).toBe('third-party-data');
