@@ -1,6 +1,6 @@
 version: "1.0"
-cliVersion: 9.0.1
-lastMigrated: "2026-12-25T07:06:53.105Z"
+cliVersion: 9.0.2
+lastMigrated: "2026-12-25T17:13:14.355Z"
 applied:
   - id: legacy-file-to-directory
     appliedAt: "2026-03-12T18:40:11.722Z"
@@ -54,8 +54,8 @@ applied:
     appliedAt: "2026-12-23T19:51:16.178Z"
     cliVersion: 9.0.0
   - id: refresh-hooks
-    appliedAt: "2026-12-25T07:06:51.403Z"
-    cliVersion: 9.0.1
+    appliedAt: "2026-12-25T17:13:11.320Z"
+    cliVersion: 9.0.2
   - id: v9-config
     appliedAt: "2026-12-23T19:51:16.178Z"
     cliVersion: 9.0.0
@@ -69,8 +69,8 @@ applied:
     appliedAt: "2026-12-23T19:51:16.178Z"
     cliVersion: 9.0.0
   - id: reindex
-    appliedAt: "2026-12-23T19:51:16.178Z"
-    cliVersion: 9.0.0
+    appliedAt: "2026-12-25T17:13:11.320Z"
+    cliVersion: 9.0.2
   - id: instruction-files
     appliedAt: "2026-12-23T19:51:16.178Z"
     cliVersion: 9.0.0
