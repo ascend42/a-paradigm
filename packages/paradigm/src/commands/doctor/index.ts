@@ -1047,14 +1047,14 @@ export async function doctorCommand(options: DoctorOptions = {}): Promise<boolea
       const legacy = auditLegacyToolNames(cwd);
       const permHits = legacy.hits.filter(h => h.permission);
       const textHits = legacy.hits.filter(h => !h.permission);
-      // 8.3.0: never auto-rewritten — a family entry would grant every op of the family.
+      // An allow entry is never widened without a person's yes: a family entry grants every op of the family.
       const { legacyPermissionEntries } = await import('../migrate/legacy-tool-names.js');
       const permEntries = legacyPermissionEntries(cwd);
       if (permHits.length > 0 || permEntries.length > 0) {
         results.push({
           name: 'Legacy tool names (permissions)',
           status: 'warn',
-          message: `${permEntries.length || permHits.length} legacy name(s) in .claude permission lists no longer match a listed tool (removed in Paradigm 9.0; names with a replacement are rewritten by \`paradigm migrate\`, names with none are listed and left): ${permEntries.map(p => `${p.file} ${p.list}: ${p.note}`).join(' | ')}`,
+          message: `${permEntries.length || permHits.length} legacy name(s) in .claude permission lists no longer match a listed tool (removed in Paradigm 9.0; \`paradigm migrate\` rewrites those whose replacement allows no more, and leaves the rest to you): ${permEntries.map(p => `${p.file} ${p.list}: ${p.note}`).join(' | ')}`,
           fix: 'Decide per entry: a family-level entry (e.g. `mcp__paradigm__paradigm_lore`) grants every op of that family, so add it only if you want all of them',
         });
       }

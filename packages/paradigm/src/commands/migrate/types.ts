@@ -105,6 +105,8 @@ export interface MigrationContext {
    * until a step calls `backupFile`; a run that changes nothing makes none.
    */
   backupDir: string;
+  /** The person said yes to permission entries that allow more than the ones they replace (MigrateOptions). */
+  allowWiderPermissions?: boolean;
 }
 
 export interface MigrationCheckResult {
@@ -156,6 +158,11 @@ export interface MigrateOptions {
   only?: string[];
   category?: string;
   noSync?: boolean;
+  /**
+   * `--allow-wider-permissions`: a person's yes to allow entries that grant more
+   * than the retired ones they replace. One project at a time, never `--all`.
+   */
+  allowWiderPermissions?: boolean;
   verbose?: boolean;
   list?: boolean;
   quiet?: boolean;

@@ -22,6 +22,7 @@ import { BACKUP_DIR, CLI_VERSION, homeRoot, loadMigrationState, stepsFor } from 
 import { paradigmDirProblem } from './safe-fs.js';
 import { migrateRoot, type MigrateResult, type RunOptions } from './runner.js';
 import { discoverProjects, migrateAll, type AllResult } from './all.js';
+import { WIDER_PERMISSION, WIDER_PERMISSIONS_FLAG } from './wider-permissions.js';
 import { createBranch, gitState, migrateBranchName, porcelain, restoreBranch } from './git.js';
 import { promptBatch, unionWorklist } from './worklist.js';
 import { dim, error, header, json as jsonOut, kv, out, success, warn } from '../../utils/cli-output.js';
@@ -30,6 +31,13 @@ import { behindLine } from '../../../../paradigm-mcp/src/utils/migrate-state.js'
 export async function migrateCommand(given: MigrateOptions & { sync?: boolean } = {}): Promise<void> {
   // commander turns `--no-sync` into `sync: false`; callers in code pass `noSync`.
   const options: MigrateOptions = { ...given, noSync: given.noSync || given.sync === false };
+  if (options.all && options.allowWiderPermissions) {
+    process.exitCode = 1;
+    const refused = `${WIDER_PERMISSIONS_FLAG} works on one project at a time, not with --all`;
+    if (options.json) return jsonOut({ cliVersion: CLI_VERSION, refused });
+    error(`Not migrated: ${refused}.`);
+    return;
+  }
   if (options.all) return allMode(options);
 
   const scope = options.home ? 'home' : 'project';
@@ -106,6 +114,14 @@ export async function migrateCommand(given: MigrateOptions & { sync?: boolean } 
         dim('  Nothing applied. Run with --apply to apply without asking.');
         out('');
         return;
+      }
+      // Asked on its own, and no is the default: yes lets Claude do more than the person approved before.
+      const wider = preview.worklist.filter((i) => i.kind === WIDER_PERMISSION);
+      if (wider.length > 0 && !options.allowWiderPermissions) {
+        out(chalk.bold(`Permission entries that would allow more (${wider.length})`));
+        for (const i of wider) dim(`  ${i.file}: ${i.target}. ${i.why.slice(i.why.indexOf('Its replacement'), i.why.indexOf(' Only the person'))}`);
+        const { widen } = await prompts({ type: 'confirm', name: 'widen', message: 'Let Claude use these wider permissions here?', initial: false });
+        run.allowWiderPermissions = widen === true;
       }
     }
     // Nothing pending but the version record is out of date: write it without asking.

@@ -365,6 +365,7 @@ const migrateCmd = program
   .option('--only <ids...>', 'Run specific migrations by ID')
   .option('--category <cat>', 'Run migrations in a category (directory, config, template, hook, schema, format, agent, docs)')
   .option('--no-sync', 'Skip the follow-ups (instruction files, reindex)')
+  .option('--allow-wider-permissions', 'Also replace retired permission entries whose new form lets Claude do more (without it they are left and listed)')
   .option('--list', 'List all migrations and their status')
   .option('--status', 'Pending steps and worklist counts (read-only)')
   .option('--worklist', 'Print what is left for a person or an agent, grouped by kind')

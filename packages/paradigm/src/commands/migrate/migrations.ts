@@ -10,8 +10,8 @@ import * as os from 'os';
 import * as path from 'path';
 import * as yaml from 'js-yaml';
 import { createHash } from 'node:crypto';
-import type { MigrationStep } from './types.js';
-import { backupFile, getTemplatesDir } from './detector.js';
+import type { MigrationContext, MigrationStep } from './types.js';
+import { backupFile, contextFor, getTemplatesDir } from './detector.js';
 import { v9Steps } from './v9-steps.js';
 import { legacyPermissionNames } from './permission-names.js';
 import { DESCRIPTION_OVER_SIZE, WORK_MAP_WORKLIST, descriptionOverSizeItems, workMapWorklistItems } from '../../../../paradigm-mcp/src/utils/migrate-state.js';
@@ -689,11 +689,15 @@ const refreshHooks: MigrationStep = {
   },
 };
 
-async function runInstructionSync(rootDir: string, dryRun: boolean): Promise<{ changed: string[]; refused: string[] }> {
+async function runInstructionSync(rootDir: string, dryRun: boolean, ctx?: MigrationContext): Promise<{ changed: string[]; refused: string[] }> {
   const { syncCommand } = await import('../sync.js');
   const { resolveSyncTargets, writeMcpConfig } = await import('../../core/ide-adapters/index.js');
   // `refused`: targets that are, or sit behind, a symbolic link. They are left, named with the reason, and the rest is written (#safe-write).
-  const plan = { dryRun, changed: [] as string[], refused: [] as string[] };
+  // `backup`: the old copy of every file replaced or removed goes to the run's backup folder first; git may not hold it.
+  const backup = (rel: string): void => {
+    if (ctx && !backupFile(ctx, rootDir, rel)) throw new Error(`${rel} could not be backed up, so it was left`);
+  };
+  const plan = { dryRun, changed: [] as string[], refused: [] as string[], backup };
   await inDir(rootDir, async () => {
     // The bare `paradigm sync`: the targets already in the project. MCP config
     // files are refreshed where one exists; migration never adds one.
@@ -740,9 +744,9 @@ const instructionFiles: MigrationStep = {
       return { needed: true, reason: `sync cannot run: ${(err as Error).message}` };
     }
   },
-  async apply(rootDir, opts) {
+  async apply(rootDir, opts, ctx) {
     try {
-      const { changed, refused } = await runInstructionSync(rootDir, opts.dryRun === true);
+      const { changed, refused } = await runInstructionSync(rootDir, opts.dryRun === true, ctx ?? contextFor(rootDir, 'project'));
       const left = refused.length ? { filesLeft: refused } : {};
       const leftNote = refused.length ? `; left ${refused.length} (a symbolic link)` : '';
       if (opts.dryRun) return { status: 'skipped', message: `Would regenerate ${changed.length} file(s)${leftNote}`, filesModified: changed, ...left };
@@ -927,7 +931,7 @@ const legacyToolNames: MigrationStep = {
   async check(rootDir) {
     const { scanLegacyToolNameFiles, legacyPermissionEntries } = await import('./legacy-tool-names.js');
     const changes = scanLegacyToolNameFiles(rootDir);
-    // A name with a replacement in a settings permission list is rewritten by `paradigm migrate` (the legacy-permission-names step); a name with none is listed and left.
+    // Settings permission lists belong to the legacy-permission-names step, which asks before it widens what is allowed.
     const perms = legacyPermissionEntries(rootDir).map(p => `${p.file} ${p.list} (not rewritten): ${p.note}`);
     return changes.length > 0
       ? { needed: true, reason: `${changes.length} file(s) name legacy tools`, details: [...changes.map(c => `${c.file} (${c.count})`), ...perms] }
