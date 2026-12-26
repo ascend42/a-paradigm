@@ -5,7 +5,7 @@ All notable changes to Paradigm will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [9.1.0] — 2026-12-26
 
 **The built-in loop checker says only what it judged, and a reindex keeps the drift baselines it did not change.** The checker is new in this release: `paradigm loop builtin <name> --json` runs the built-in checks Gnomon's loop checks use, from the folder `dist/loop-checks`. Where a change also alters a 9.0.3 answer of the MCP tools or the `paradigm drift` command, the entry gives the 9.0.3 answer; the checker itself has no 9.0.3 answer to compare with.
 
@@ -29,6 +29,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **Migrating or syncing an old instruction file keeps everything you wrote in it.** A `CLAUDE.md`, `AGENTS.md`, `.windsurfrules` or `copilot-instructions.md` from before the `paradigm:begin` markers was replaced as a whole when it had Paradigm's own title or footer. Your sections survived only above the generated title; between or below the generated sections, or in a file with your own title, they went to the backup and out of the file. Now a section with a line of yours, in its heading or anywhere in it, stays whole, above the markers and in the same order. Only lines Paradigm is known to have written are removed, so text of yours goes only where it repeats such a line word for word; before, any line that named a `.paradigm/` path or a `paradigm_` tool counted as Paradigm's, and could go with no backup. A section you added a line to therefore keeps its old generated text too: delete what you no longer need. **If you migrated or synced such a file with 9.0.3 or earlier:** compare the file with its copy in `.paradigm/migrate-backup/<version>-<time>/` or `.paradigm/backups/`, and move back what is yours, outside the markers.
 - **A whole-file anchor recorded by an earlier version has no baseline.** 9.0.3 and 9.0.2 recorded the hash of an empty text for an anchor with no line range, whatever the file held, so it never saw a change. `paradigm drift check`, the MCP drift check and `paradigm reindex` record the whole file the first time they meet such an anchor, and judge it from then on. The checker records nothing: it exits 2 and says to run `paradigm reindex` in a terminal. A file that really is empty stays clean.
 - **`paradigm drift check` finds an anchor written relative to its `.purpose` file.** 9.0.3 looked for it only from the project root and reported it `missing`; the MCP drift check found it. Expect such anchors to be judged now.
 - **A flow written as a plain text in a list is not indexed as `$undefined`.** The symbol count of such a project goes down by one, and validation names the item.

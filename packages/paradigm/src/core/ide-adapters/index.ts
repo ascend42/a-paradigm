@@ -478,7 +478,7 @@ function writeManagedFile(
     const noBackup = refusal(plan, rootDir, backupPath);
     if (noBackup) return { error: `Left ${display} unchanged: its backup could not be saved (${noBackup})`, left: true };
     if (!plan?.dryRun) atomicWriteAt(rootDir, backupPath, existing);
-    backupNote = ` (previous version saved to ${path.relative(rootDir, backupPath)}; move anything you wrote by hand outside the paradigm markers)`;
+    backupNote = ` (previous version saved to ${path.relative(rootDir, backupPath)}; what you wrote by hand is still in the file, outside the paradigm markers)`;
   }
   const why = planWrite(plan, rootDir, outputPath, merged.content);
   if (why) return { error: `Left ${display} unchanged: ${why}`, left: true };

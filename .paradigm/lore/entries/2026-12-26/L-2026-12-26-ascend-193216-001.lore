@@ -1,0 +1,27 @@
+id: L-2026-12-26-ascend-193216-001
+type: agent-session
+timestamp: '2026-12-26T19:32:16.000Z'
+author: ascend
+agent:
+  provider: anthropic
+  model: claude-opus-5-6
+title: 'Paradigm 9.1.0: the built-in loop checker, and a migration that keeps hand-written instructions'
+summary: 'Merged the loop checker (pull request 202) and fixed a loss found while migrating real projects with 9.0.3: an instruction file from before the paradigm markers was replaced whole, so sections a person wrote between or below the generated text left the file. They now stay. Three projects had lost text; it was put back from git. The rest of the rollout waits for 9.1.0.'
+symbols_touched:
+  - '#managed-region'
+  - '#legacy-generated-lines'
+  - '#loop-checks-bundle'
+  - '#release'
+learnings:
+  - After a migration, compare what left each file with what the generator is known to have written. An exit code of 0 and a tidy summary did not show the loss.
+  - A pattern that looks for a word (a tool name, a .paradigm path) to recognise generated text also matches what a person wrote about it. Match whole known lines.
+  - Two tests asserted the loss as expected behaviour because a backup existed. A backup is not a reason to drop text.
+  - Run a text-merging change over the real files of every local project; the fixtures passed while 33 real files held text at risk.
+verification:
+  status: pass
+  details:
+    corpus: 298 marker-less instruction files from about 100 projects; only lines Paradigm generated are removed, and a second merge changes nothing
+    end_to_end: built CLI migrated throwaway copies of the three affected projects with every hand-written line kept
+tags:
+  - release
+  - 9.1.0
