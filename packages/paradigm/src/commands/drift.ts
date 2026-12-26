@@ -18,6 +18,7 @@ import chalk from 'chalk';
 import { writeStateFile } from '../../../paradigm-mcp/src/utils/safe-write.js';
 import { errorSafe, kvSafe, outSafe, successSafe, termLine } from '../utils/cli-output.js';
 import { DRIFT_ACCEPTS_FILE, latestDriftAccepts, oldTextFromGit, recordDriftAccepts, type DriftAcceptRecord } from '../../../paradigm-mcp/src/utils/drift-accepts.js';
+import { baselineCommit } from '../../../paradigm-mcp/src/utils/aspect-graph.js';
 
 interface AnchorRow {
   id: number;
@@ -36,7 +37,8 @@ interface DriftDetail {
   path: string;
   startLine: number;
   endLine: number;
-  status: 'clean' | 'cosmetic' | 'shifted' | 'modified' | 'missing';
+  /** 'ambiguous': the baseline text is at several places, so the anchor cannot be judged; it counts as drift, never as clean. */
+  status: 'clean' | 'cosmetic' | 'shifted' | 'modified' | 'missing' | 'ambiguous';
   autoHealed?: boolean;
 }
 
@@ -163,6 +165,25 @@ function healPurposeFile(
   }
 }
 
+/**
+ * Moves an anchor to new lines: its .purpose file is patched first, and the row moves (with its hash and the commit that holds
+ * the text at the new lines, or none) only once that was done. Returns whether the anchor moved.
+ */
+interface StoreDb {
+  prepare(sql: string): { bind(p: any[]): unknown; step(): boolean; getAsObject(): unknown; free(): void };
+  run(sql: string, params?: any[]): unknown;
+}
+function moveAnchor(db: StoreDb, rootDir: string, anchor: AnchorRow, newStart: number, newEnd: number, newHash: string): boolean {
+  const stmt = db.prepare('SELECT defined_in FROM aspects WHERE id = ?');
+  stmt.bind([anchor.aspect_id]);
+  const definedIn = stmt.step() ? (stmt.getAsObject() as { defined_in: string }).defined_in : null;
+  stmt.free();
+  if (definedIn === null || !healPurposeFile(rootDir, definedIn, anchor.file_path, anchor.start_line, anchor.end_line, newStart, newEnd)) return false;
+  const commit = baselineCommit(rootDir, definedIn, anchor.file_path, newStart, newEnd, newHash);
+  db.run('UPDATE anchors SET start_line = ?, end_line = ?, content_hash = ?, materialized_at_commit = ?, drifted = 0 WHERE id = ?', [newStart, newEnd, newHash, commit, anchor.id]);
+  return true;
+}
+
 export async function driftCheckCommand(options: {
   json?: boolean;
   autoHeal?: boolean;
@@ -277,11 +298,13 @@ export async function driftCheckCommand(options: {
                 (anchor.normalized_hash != null && crypto.createHash('sha256').update(normalizeForHash(shiftedSlice)).digest('hex') === anchor.normalized_hash)) {
               // Shifted — auto-heal: the .purpose file is patched first, and the row moves only once it was (the two agree)
               let healed = false;
+              let definedIn: string | null = null;
               if (autoHeal) {
                 const aspectStmt = db.prepare('SELECT defined_in FROM aspects WHERE id = ?');
                 aspectStmt.bind([anchor.aspect_id]);
                 if (aspectStmt.step()) {
                   const aspectRow = aspectStmt.getAsObject() as { defined_in: string };
+                  definedIn = aspectRow.defined_in;
                   healed = healPurposeFile(rootDir, aspectRow.defined_in, anchor.file_path,
                     anchor.start_line, anchor.end_line, shift.newStart, shift.newEnd);
                 }
@@ -289,8 +312,10 @@ export async function driftCheckCommand(options: {
               }
               if (healed) {
                 const newHash = crypto.createHash('sha256').update(shiftedSlice).digest('hex');
-                db.run('UPDATE anchors SET start_line = ?, end_line = ?, content_hash = ?, drifted = 0 WHERE id = ?',
-                  [shift.newStart, shift.newEnd, newHash, anchor.id]);
+                // the commit moves with the lines: kept only where it holds the baseline text at the new lines (finding 1)
+                const commit = definedIn === null ? null : baselineCommit(rootDir, definedIn, anchor.file_path, shift.newStart, shift.newEnd, newHash);
+                db.run('UPDATE anchors SET start_line = ?, end_line = ?, content_hash = ?, materialized_at_commit = ?, drifted = 0 WHERE id = ?',
+                  [shift.newStart, shift.newEnd, newHash, commit, anchor.id]);
               }
 
               results.push({
@@ -307,14 +332,49 @@ export async function driftCheckCommand(options: {
         }
 
         if (!resolved) {
-          db.run('UPDATE anchors SET drifted = 1 WHERE id = ?', [anchor.id]);
-          results.push({
-            aspectId: anchor.aspect_id,
-            path: anchor.file_path,
-            startLine: anchor.start_line,
-            endLine: anchor.end_line,
-            status: 'modified',
-          });
+          // git could not place the anchor (no commit, or a commit out of step with its lines): the baseline text is looked for
+          // in the file. One place is the anchor's new place; several places are a question, never a change or a pass (findings 1, 2)
+          const len = anchor.end_line - anchor.start_line + 1;
+          const starts: number[] = [];
+          for (let s = 0; s + len <= lines.length; s++) {
+            const window = lines.slice(s, s + len).join('\n');
+            if ((anchor.content_hash != null && crypto.createHash('sha256').update(window).digest('hex') === anchor.content_hash) ||
+                (anchor.normalized_hash != null && crypto.createHash('sha256').update(normalizeForHash(window)).digest('hex') === anchor.normalized_hash)) {
+              starts.push(s);
+            }
+          }
+          const others = starts.filter((s) => s !== anchor.start_line - 1);
+          if (others.length === 1) {
+            const newStart = others[0] + 1;
+            const newEnd = newStart + len - 1;
+            const newHash = crypto.createHash('sha256').update(lines.slice(newStart - 1, newEnd).join('\n')).digest('hex');
+            const moved = autoHeal && moveAnchor(db, rootDir, anchor, newStart, newEnd, newHash);
+            results.push({
+              aspectId: anchor.aspect_id,
+              path: anchor.file_path,
+              startLine: moved ? newStart : anchor.start_line,
+              endLine: moved ? newEnd : anchor.end_line,
+              status: 'shifted',
+              autoHealed: moved,
+            });
+          } else if (others.length > 1) {
+            results.push({
+              aspectId: anchor.aspect_id,
+              path: anchor.file_path,
+              startLine: anchor.start_line,
+              endLine: anchor.end_line,
+              status: 'ambiguous',
+            });
+          } else {
+            db.run('UPDATE anchors SET drifted = 1 WHERE id = ?', [anchor.id]);
+            results.push({
+              aspectId: anchor.aspect_id,
+              path: anchor.file_path,
+              startLine: anchor.start_line,
+              endLine: anchor.end_line,
+              status: 'modified',
+            });
+          }
         }
       }
 
@@ -328,7 +388,7 @@ export async function driftCheckCommand(options: {
 
     const recentAccepts = latestDriftAccepts(rootDir, RECENT_ACCEPTS);
     const summary: DriftCheckResult = {
-      driftedCount: results.filter(r => r.status === 'modified').length,
+      driftedCount: results.filter(r => r.status === 'modified' || r.status === 'ambiguous').length,
       healedCount: results.filter(r => r.status === 'shifted' && r.autoHealed).length,
       cleanCount: results.filter(r => r.status === 'clean' || r.status === 'cosmetic').length,
       missingCount: results.filter(r => r.status === 'missing').length,

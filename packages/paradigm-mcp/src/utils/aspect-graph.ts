@@ -27,7 +27,7 @@ import type {
   DriftResult,
 } from '../types/aspect-graph.js';
 import { resolveAnchorPath } from './anchor-path.js';
-import { gitDiffSinceCommit, gitRead } from './safe-git.js';
+import { gitDiffSinceCommit, gitRead, gitSpawnRead } from './safe-git.js';
 import { atomicWrite } from './safe-write.js';
 import { contentSearch } from './aspect-fingerprint.js';
 import { safeMkdirAt, writeStateFile } from './safe-write.js';
@@ -415,7 +415,8 @@ export function materializeAspects(
           exact: recordBaselines ? hashes.exact : null,
           normalized: recordBaselines ? hashes.normalized : null,
           content: null,
-          commit: headCommit,
+          // the commit a new baseline is stored with holds its text at these lines, or none (findings 1 and 2)
+          commit: rootDir && recordBaselines ? baselineCommit(rootDir, entry.filePath, anchor.path, startLine, endLine, hashes.exact) : null,
         };
         if (!prior && recordBaselines && hashes.exact != null) {
           recordedCount++;
@@ -940,12 +941,43 @@ function healAnchorLines(
   if (!healAnchorInPurposeFile(rootDir, aspectRow[0].defined_in, anchor.file_path, anchor.start_line, anchor.end_line, newStart, newEnd)) {
     return false;
   }
+  // the commit moves with the lines: it is kept only where it holds the baseline text at the new lines (finding 1)
+  const commit = baselineCommit(rootDir, aspectRow[0].defined_in, anchor.file_path, newStart, newEnd, newContentHash ?? anchor.content_hash);
   if (newContentHash !== undefined) {
-    db.run('UPDATE anchors SET start_line = ?, end_line = ?, content_hash = ?, drifted = 0 WHERE id = ?', [newStart, newEnd, newContentHash, anchor.id]);
+    db.run('UPDATE anchors SET start_line = ?, end_line = ?, content_hash = ?, materialized_at_commit = ?, drifted = 0 WHERE id = ?', [newStart, newEnd, newContentHash, commit, anchor.id]);
   } else {
-    db.run('UPDATE anchors SET start_line = ?, end_line = ?, drifted = 0 WHERE id = ?', [newStart, newEnd, anchor.id]);
+    db.run('UPDATE anchors SET start_line = ?, end_line = ?, materialized_at_commit = ?, drifted = 0 WHERE id = ?', [newStart, newEnd, commit, anchor.id]);
   }
   return true;
+}
+
+/** HEAD's full commit id, or null when git has no HEAD here. */
+function headCommitOf(rootDir: string): string | null {
+  const g = gitSpawnRead(['rev-parse', '--verify', '-q', 'HEAD'], { cwd: rootDir, encoding: 'utf8' });
+  const sha = typeof g.stdout === 'string' ? g.stdout.trim() : '';
+  return g.status === 0 && /^[0-9a-f]{40}$/.test(sha) ? sha : null;
+}
+
+/**
+ * The commit a baseline is stored with, for lines of a file (project-relative): HEAD, but only when HEAD holds the baseline's
+ * exact text at exactly those lines. A commit that holds other text there would apply its diff to lines that already moved,
+ * so it is null instead, and the next drift check finds the text (finding 1 and 2).
+ */
+export function commitHoldingBaseline(rootDir: string, file: string, startLine: number, endLine: number, exactHash: string | null): string | null {
+  if (exactHash === null || startLine < 1 || endLine < startLine) return null;
+  const head = headCommitOf(rootDir);
+  if (head === null) return null;
+  const g = gitSpawnRead(['show', `HEAD:./${file}`], { cwd: rootDir, encoding: 'utf8' });
+  if (g.status !== 0 || typeof g.stdout !== 'string') return null;
+  const window = g.stdout.split('\n').slice(startLine - 1, endLine).join('\n');
+  return crypto.createHash('sha256').update(window).digest('hex') === exactHash ? head : null;
+}
+
+/** The commit to store with a baseline at these lines of an anchor's file (see commitHoldingBaseline), or null. */
+export function baselineCommit(rootDir: string, definedIn: string, filePath: string, startLine: number, endLine: number, exactHash: string | null): string | null {
+  const found = offlineAnchorFile(filePath, path.dirname(path.resolve(rootDir, definedIn)), rootDir);
+  if (found.state !== 'found') return null;
+  return commitHoldingBaseline(rootDir, path.relative(rootDir, found.file), startLine, endLine, exactHash);
 }
 
 /** Options for checkDrift. The defaults are the MCP tool's: git is used, and a first check records baselines. */
@@ -1589,6 +1621,8 @@ export function acceptAspectBaselines(
     } else {
       db.run('UPDATE anchors SET content_hash = ?, normalized_hash = ?, drifted = 0 WHERE id = ?', [p.exact, p.normalized, p.row.id]);
     }
+    // the accepted text is the baseline, so the commit that holds it is stored with it, or none (finding 2)
+    db.run('UPDATE anchors SET materialized_at_commit = ? WHERE id = ?', [commitHoldingBaseline(rootDir, path.relative(rootDir, p.file), p.startLine, p.endLine, p.exact), p.row.id]);
     anchors.push({
       path: p.row.file_path,
       startLine: p.startLine,
