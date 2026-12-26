@@ -33,6 +33,7 @@ import {
 } from '../../../../paradigm-mcp/src/utils/loop-templates.js';
 import { log as libraryLog } from '../../../../paradigm-mcp/src/utils/mcp-logger.js';
 import { buildFlowIndex, readPurposeFlows } from '../../../../paradigm-mcp/src/utils/flow-index-build.js';
+import { changedFileProblems, driftProblems, failureReason, flowProblems, validationProblems } from './reason.js';
 import { MIGRATE_STATE_MAX, migrationStateProblem } from '../../../../paradigm-mcp/src/utils/migrate-state.js';
 import type { DriftResult } from '../../../../paradigm-mcp/src/types/aspect-graph.js';
 
@@ -198,7 +199,10 @@ export interface LoopBuiltinResult {
   ok: boolean;
   passed: number;
   failed: number;
+  /** Why a check could not judge (exit 2). */
   error?: string;
+  /** The first problems of a check that judged and failed (exit 1), as plain text: see failureReason. */
+  reason?: string;
   result?: unknown;
 }
 
@@ -547,7 +551,7 @@ async function driftBuiltin(root: string, args: Record<string, unknown>, symbols
     };
     // a relocation is drift: the check does not move anchors, so the anchor stays where it was
     const failed = modified + ambiguous + missing + relocated;
-    return { builtin: name, ok: failed === 0, passed: clean + cosmetic + shifted, failed, result: report };
+    return { builtin: name, ok: failed === 0, passed: clean + cosmetic + shifted, failed, ...(failed > 0 ? { reason: failureReason(driftProblems(results), root) } : {}), result: report };
   } finally {
     closeAspectGraph(db);
   }
@@ -600,7 +604,8 @@ async function runBuiltin(name: string, root: string, args: Record<string, unkno
   if (!(LOOP_BUILTIN_NAMES as readonly string[]).includes(name)) {
     return { builtin: name, ok: false, passed: 0, failed: 0, error: `unknown builtin (one of: ${LOOP_BUILTIN_NAMES.join(', ')})` };
   }
-  const done = (passed: number, failed: number, result: unknown): LoopBuiltinResult => ({ builtin: name, ok: failed === 0, passed, failed, result });
+  const done = (passed: number, failed: number, result: unknown, problems: readonly string[] = []): LoopBuiltinResult =>
+    ({ builtin: name, ok: failed === 0, passed, failed, ...(failed > 0 ? { reason: failureReason(problems, root) } : {}), result });
   const fail = (error: string, result?: unknown): LoopBuiltinResult => ({ builtin: name, ok: false, passed: 0, failed: 0, error, ...(result !== undefined ? { result } : {}) });
   const errorOf = (r: unknown): string | null => (r && typeof r === 'object' && typeof (r as { error?: unknown }).error === 'string' ? (r as { error: string }).error : null);
   try {
@@ -608,7 +613,7 @@ async function runBuiltin(name: string, root: string, args: Record<string, unkno
       const g = gitSpawnRead(['-c', 'core.fsmonitor=false', 'status', '--porcelain'], { cwd: root, encoding: 'utf8' });
       if (g.status !== 0) return fail(`git status failed: ${(g.stderr || String(g.error ?? '')).trim().slice(0, 300)}`);
       const lines = g.stdout.split('\n').filter(Boolean);
-      return done(lines.length ? 0 : 1, lines.length, { dirty: lines });
+      return done(lines.length ? 0 : 1, lines.length, { dirty: lines }, changedFileProblems(lines));
     }
     const tooLarge = yamlTooLargeReason(root, name);
     if (tooLarge) return fail(tooLarge);
@@ -632,6 +637,7 @@ async function runBuiltin(name: string, root: string, args: Record<string, unkno
     let text: string;
     let skipped: UnjudgedFlow[] = [];
     let reindexFailed: Array<{ step: string; error: string }> = [];
+    let reindexProblems: string[] = [];
     switch (name as LoopBuiltinName) {
       case 'paradigm.flow-check':
       case 'paradigm.flow-affected': {
@@ -679,6 +685,7 @@ async function runBuiltin(name: string, root: string, args: Record<string, unkno
         const rr = await handleReindexTool('paradigm_reindex', args, ctx, () => loadProjectContext(root, { ignoreWorkspace: true }), { machineHome: false, recordBaselines: false });
         text = rr.text;
         reindexFailed = rr.failedSteps ?? [];
+        reindexProblems = rr.problems ?? [];
       }
     }
     if (reindexFailed.length) {
@@ -707,7 +714,7 @@ async function runBuiltin(name: string, root: string, args: Record<string, unkno
           const hint = named ? '' : '. A flowId names one flow to check on its own';
           return fail(`not judged: ${mine.map((u) => u.reason).join('; ')}${hint}`, r);
         }
-        return done(num(r.validFlows), num(r.invalidFlows), r);
+        return done(num(r.validFlows), num(r.invalidFlows), r, flowProblems(r));
       }
       case 'paradigm.flow-affected':
         return done(num(r.totalFlows), 0, r);
@@ -717,10 +724,10 @@ async function runBuiltin(name: string, root: string, args: Record<string, unkno
       case 'paradigm.purpose-validate': {
         const files = Array.isArray(r.results) ? (r.results as Array<{ valid?: boolean }>) : [];
         if (files.length === 0) return fail(NO_PURPOSE_FILES, r);
-        return done(files.filter((f) => f.valid !== false).length, files.filter((f) => f.valid === false).length, r);
+        return done(files.filter((f) => f.valid !== false).length, files.filter((f) => f.valid === false).length, r, validationProblems(r));
       }
       default:
-        return done(num(r.symbolCount), num(r.issues), r);
+        return done(num(r.symbolCount), num(r.issues), r, reindexProblems);
     }
   } catch (err) {
     return { builtin: name, ok: false, passed: 0, failed: 0, error: (err as Error).message };
@@ -730,7 +737,7 @@ async function runBuiltin(name: string, root: string, args: Record<string, unkno
 /**
  * paradigm loop builtin <name> --json [--args <json>] — the thin wrapper Gnomon's #loop-check runs as
  * `node <pinned paradigm cli> loop builtin <name> --json` inside the loop-check sandbox (gnomon-loops.md §2).
- * Prints one JSON object {builtin, ok, passed, failed, error?, result}; exit 0 pass, 1 fail, 2 error.
+ * Prints one JSON object {builtin, ok, passed, failed, error?, reason?, result}; exit 0 pass, 1 fail (reason), 2 error (error).
  */
 export async function loopBuiltinCommand(name: string, options: LoopCliOptions & { args?: string } = {}): Promise<void> {
   quiet();

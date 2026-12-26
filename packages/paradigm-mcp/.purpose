@@ -152,7 +152,7 @@ components:
     description: Reindex tool that rebuilds scan-index.json, navigator.yaml, flow-index.json, and aspect-graph.db from .purpose files. Runs 11 pipeline steps including integrity checks, component anchor validation, purpose health scoring, and cross-file validation. Clears ToolCache on success.
     type: tool
     anchors:
-      - src/tools/reindex.ts:1-1004
+      - src/tools/reindex.ts:1-1027
     tags:
       - mcp
     signals:
@@ -1308,7 +1308,7 @@ aspects:
       - reindex
       - pipeline
     anchors:
-      - src/tools/reindex.ts:258-545
+      - src/tools/reindex.ts:272-563
     applies-to:
       - '#ReindexTools'
     enforcement: |
@@ -1326,7 +1326,7 @@ aspects:
       - reindex
       - resilience
     anchors:
-      - src/tools/reindex.ts:292-315
+      - src/tools/reindex.ts:306-333
     applies-to:
       - '#ReindexTools'
       - '#AspectGraph'

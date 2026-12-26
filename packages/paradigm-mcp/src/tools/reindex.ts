@@ -206,6 +206,20 @@ export function summarizeRebuild(result: RebuildResult): Record<string, unknown>
   return summary;
 }
 
+/**
+ * Each issue summarizeRebuild counts, as one sentence that starts with its file or symbol: files that do not parse first.
+ * The loop checker names the first ones (its `reason`); paths may be absolute.
+ */
+export function rebuildProblems(result: RebuildResult): string[] {
+  return [
+    ...(result.purposeParseFailures ?? []).map((f) => `${f.file}: ${f.message}`),
+    ...(result.integrityReport?.brokenReferences ?? []).filter((b) => b.refType !== 'undeclared').map((b) => `${b.from} in ${b.file}: names ${b.to}, which is not defined`),
+    ...(result.integrityReport?.duplicateSymbols ?? []).map((d) => `${d.symbol}: is defined more than once (${d.files.join(', ')})`),
+    ...(result.componentAnchorProblems ?? []),
+    ...(result.crossFileProblems ?? []),
+  ];
+}
+
 // ============================================================================
 // Tool Handler
 // ============================================================================
@@ -216,7 +230,7 @@ export async function handleReindexTool(
   ctx: ProjectContext,
   reloadContext: ReloadContextFn,
   options: RebuildOptions = {},
-): Promise<{ handled: boolean; text: string; failedSteps?: Array<{ step: string; error: string }> }> {
+): Promise<{ handled: boolean; text: string; failedSteps?: Array<{ step: string; error: string }>; problems?: string[] }> {
   if (name !== 'paradigm_reindex') {
     return { handled: false, text: '' };
   }
@@ -247,7 +261,7 @@ export async function handleReindexTool(
 
     const text = JSON.stringify(summary, null, 2);
     trackToolCall(text.length, name);
-    return { handled: true, text, failedSteps: result.failedSteps ?? [] };
+    return { handled: true, text, failedSteps: result.failedSteps ?? [], problems: rebuildProblems(result) };
   } catch (err) {
     const text = JSON.stringify({ error: (err as Error).message }, null, 2);
     trackToolCall(text.length, name);
@@ -309,8 +323,12 @@ export interface RebuildResult {
   /** .purpose files that did not parse; each is logged and counted as an issue. */
   purposeParseFailures?: Array<{ file: string; message: string }>;
   componentAnchorIssues?: number;
+  /** What componentAnchorIssues counts, a sentence each. */
+  componentAnchorProblems?: string[];
   purposeHealth?: PurposeHealthReport;
   crossFileIssues?: number;
+  /** What crossFileIssues counts, a sentence each. */
+  crossFileProblems?: string[];
   /**
    * v5.38.0: round-trip consistency report — transformation classes only,
    * never gate names / route paths / file contents. See ConsistencyTracker
@@ -597,11 +615,14 @@ export async function rebuildStaticFiles(
 
   // 9. Component anchor validation (non-fatal)
   let componentAnchorIssues: number | undefined;
+  let componentAnchorProblems: string[] = [];
   try {
     const anchorReport = checkComponentAnchors(aggregation.symbols, rootDir);
     const issues = anchorReport.missing + anchorReport.outOfBounds;
     if (issues > 0) {
       componentAnchorIssues = issues;
+      componentAnchorProblems = anchorReport.issues.filter((i) => i.status !== 'ok')
+        .map((i) => `${i.symbol}: its anchor ${i.anchor} ${i.status === 'missing' ? 'names a file that is missing' : 'names lines the file does not have'}`);
     }
   } catch (e) {
     failure('component-anchors', e);
@@ -617,6 +638,7 @@ export async function rebuildStaticFiles(
 
   // 11. Cross-file .purpose validation (non-fatal)
   let crossFileIssues: number | undefined;
+  let crossFileProblems: string[] = [];
   try {
     const parsedFiles: Array<{ filePath: string; data: PurposeFile }> = [];
     for (const filePath of aggregation.purposeFiles) {
@@ -630,6 +652,7 @@ export async function rebuildStaticFiles(
       const warningCount = crossResult.issues.length;
       if (warningCount > 0) {
         crossFileIssues = warningCount;
+        crossFileProblems = crossResult.issues.map((i) => i.message);
       }
     }
   } catch (e) {
@@ -689,9 +712,9 @@ export async function rebuildStaticFiles(
     ...(Object.keys(componentTypeBreakdown).length > 0 ? { componentTypeBreakdown } : {}),
     ...(universityStats ? { universityStats } : {}),
     ...(integrityReport ? { integrityReport } : {}),
-    ...(componentAnchorIssues !== undefined ? { componentAnchorIssues } : {}),
+    ...(componentAnchorIssues !== undefined ? { componentAnchorIssues, componentAnchorProblems } : {}),
     ...(purposeHealth ? { purposeHealth } : {}),
-    ...(crossFileIssues !== undefined ? { crossFileIssues } : {}),
+    ...(crossFileIssues !== undefined ? { crossFileIssues, crossFileProblems } : {}),
     ...(purposeParseFailures.length > 0 ? { purposeParseFailures } : {}),
     ...(importEdgeStats ? { importEdgeStats } : {}),
     ...(workMapStats ? { workMapStats } : {}),

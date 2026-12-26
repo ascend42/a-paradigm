@@ -122,6 +122,13 @@ describe('dist/loop-checks runs alone', () => {
 
     const flows = runBuiltin(copy, project, 'paradigm.flow-check');
     expect(flows).toMatchObject({ status: 0, json: { builtin: 'paradigm.flow-check', ok: true, passed: 1, failed: 0 } });
+    expect(flows.json).not.toHaveProperty('reason');
+
+    // a check that judged and failed says the first problems at the top level
+    const gates = fs.readFileSync(path.join(project, 'portal.yaml'), 'utf8');
+    fs.writeFileSync(path.join(project, 'portal.yaml'), 'version: "1.0.0"\ngates: {}\n');
+    expect(runBuiltin(copy, project, 'paradigm.flow-check')).toMatchObject({ status: 1, json: { ok: false, failed: 1, reason: '$checkout-flow: ^cart-valid is a gate portal.yaml does not have' } });
+    fs.writeFileSync(path.join(project, 'portal.yaml'), gates);
 
     const affected = runBuiltin(copy, project, 'paradigm.flow-affected', { symbol: '^cart-valid' });
     expect(affected).toMatchObject({ status: 0, json: { builtin: 'paradigm.flow-affected', ok: true } });
