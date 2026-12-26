@@ -1,6 +1,6 @@
 /**
  * 8.3.0 — doctor lists each legacy permission entry with what the family-level
- * entry would ALSO allow; the migration never rewrites settings files.
+ * entry would ALSO allow; doctor never rewrites settings files.
  */
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import * as fs from 'fs';
@@ -24,7 +24,7 @@ describe('doctor legacy permission entries', () => {
     await doctorCommand({ rootDir: proj.rootDir });
     const out = spy.mock.calls.map((a) => a.join(' ')).join('\n').replace(ANSI_RE, '');
     expect(out).toContain('Legacy tool names (permissions)');
-    expect(out).toMatch(/mcp__paradigm__paradigm_lore_record → paradigm migrate rewrites it to mcp__paradigm__paradigm_lore, which also allows ops: [a-z_, ]*search[a-z_, ]*/);
+    expect(out).toMatch(/mcp__paradigm__paradigm_lore_record → mcp__paradigm__paradigm_lore replaces it and also allows ops: [a-z_, ]*search[a-z_, ]*; left until you decide/);
     expect(fs.readFileSync(path.join(proj.rootDir, '.claude', 'settings.json'), 'utf8')).toBe(settings);
   });
 });

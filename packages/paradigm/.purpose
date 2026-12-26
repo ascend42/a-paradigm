@@ -484,12 +484,13 @@ components:
         source: assumed
         ref: "Paradigm 9.0 phase 1 closing measurement, finding H; packages/paradigm/tests/doctor-fresh-project.test.ts"
   legacy-permission-names:
-    description: "The legacy-permission-names step (9.0.1, id legacy-permission-names, auto, format). It rewrites each retired per-operation name in the allow, deny and ask lists of .claude/settings.json and .claude/settings.local.json to its family form where a replacement exists, drops a rewritten entry the list already names, and lists retired names with no replacement, leaving them as they are. A file that is a symbolic link or is not valid JSON is left and named. Each changed file is copied to the run's backup folder before it is written; a second run finds nothing to rewrite."
+    description: "The legacy-permission-names step (9.0.1, id legacy-permission-names, auto, format). It rewrites each retired per-operation name in the allow, deny and ask lists of .claude/settings.json and .claude/settings.local.json to its family form where a replacement exists. An allow entry whose family form grants more is left and derived as a worklist item (kind permission-would-widen) until the person says yes, at the prompt or with --allow-wider-permissions. The step drops a rewritten entry the list already names, and lists retired names with no replacement, leaving them as they are. A file that is a symbolic link or is not valid JSON is left and named. Each changed file is copied to the run's backup folder before it is written; a second run finds nothing to rewrite."
     type: utility
     path: src/commands/migrate/permission-names.ts
     tags: [migrate, permissions]
     traps:
       - 'Changes only the permission lists: every other key of the settings file is kept, and the indentation and trailing newline are kept as far as JSON allows. Never widen the step to other settings keys.'
+      - 'An allow entry never grants more than the person approved without their own yes: the run needs allowWiderPermissions, which --all refuses and shift never sets. Deny and ask entries are still rewritten, because a retired name there restricts nothing.'
       - 'Never writes a settings file that is a symbolic link: it is left as it is and named in the step details. A linked settings file must not be written through.'
     checks:
       - 'cd packages/paradigm && npx vitest run src/commands/migrate/permission-names.test.ts'
@@ -500,6 +501,7 @@ components:
     type: config
     file: src/commands/migrate/migrations.ts
     traps:
+      - 'instruction-files passes SyncPlan.backup, so the old copy of every file sync replaces or removes is in the run backup folder first. A project may never have committed them; a failed copy stops that write.'
       - 'reindex is registered before instruction-files on purpose: the generated instruction files print the indexed symbol count, so the other order makes a second run change CLAUDE.md.'
       - 'A step check() must report exactly what apply() would change, by running the same command function in dry-run mode with a plan; a looser check makes the second run non-empty.'
       - 'A home step must leave ~/.paradigm readable by the previous release (it may add keys and move files to the backup). The rule is written on HomeStepRule in types.ts.'

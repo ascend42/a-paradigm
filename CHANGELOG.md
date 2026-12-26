@@ -5,6 +5,18 @@ All notable changes to Paradigm will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Changed
+
+- **`paradigm migrate` asks before it widens a permission.** It used to replace a retired `allow` entry, such as the one for recording lore, with one that covers the whole tool, deleting included. Such an entry is now left and listed for you. A terminal run asks about them separately, with no as the default, and `--allow-wider-permissions` says yes for one project (`--all` refuses it). `deny` and `ask` entries are still rewritten.
+
+### Fixed
+
+- **`paradigm migrate` replaced some files without a backup.** Cursor rules, Cursor's shared hook scripts, Copilot instructions and MCP configs were rewritten or removed with no copy, so a project that never committed them lost the old text. Every instruction file and config it replaces or removes is now copied to the run's backup folder first.
+- **Hooks stayed out of date in a project opened through a linked folder.** `paradigm migrate` took its own backup folder for one outside the project and left the old Claude Code and Cursor hook scripts in place.
+- **Two generated items showed up as new files in git.** `.paradigm/aspect-graph.db` and `.paradigm/backups/` are now in the ignore list Paradigm manages. `paradigm sync` stops tracking a committed `aspect-graph.db` and keeps it on disk; committed backups stay in git.
+
 ## [9.0.2] — 2026-12-25
 
 **A true receipt is no longer failed, and a failed one no longer disappears.** Fixes found by running 9.0.1 with a team of agents. No new features.

@@ -6,6 +6,14 @@
  * the replacement, drops a rewritten entry the list already has, and lists the
  * retired names with no replacement, leaving them as they are.
  *
+ * A family form grants every op of the family, so in the ALLOW list it lets
+ * Claude do more than the person approved (`lore_record` becomes all of lore,
+ * `delete` included). Such an entry is left and listed for a person, unless
+ * they said yes to it: the prompt of an interactive `paradigm migrate`, or
+ * `--allow-wider-permissions`. In deny and ask a wider entry only restricts
+ * more, and leaving the retired name would drop the restriction, so those are
+ * rewritten as before.
+ *
  * Only the permission lists change: every other key of the file is kept, and
  * the file's indentation and trailing newline are kept as far as JSON allows.
  * A file that is a symbolic link, or does not parse, is left and named. Each
@@ -14,9 +22,10 @@
  */
 import * as fs from 'fs';
 import * as path from 'path';
-import type { MigrationApplyResult, MigrationCheckResult, MigrationContext, MigrationStep } from './types.js';
+import type { MigrationApplyResult, MigrationCheckResult, MigrationContext, MigrationStep, WorklistItem } from './types.js';
 import { backupFile, contextFor } from './detector.js';
-import { REMOVED_TOOL_MAP } from '../../../../paradigm-mcp/src/tools/legacy-tool-map.js';
+import { WIDER_PERMISSION, WIDER_PERMISSIONS_FLAG } from './wider-permissions.js';
+import { LEGACY_TOOL_MAP, REMOVED_TOOL_MAP } from '../../../../paradigm-mcp/src/tools/legacy-tool-map.js';
 import { renamedLegacyTools } from '../../../../paradigm-mcp/src/tools/legacy-tool-rewrite.js';
 import { unsafeReason, writeStateFile } from '../../../../paradigm-mcp/src/utils/safe-write.js';
 
@@ -35,7 +44,16 @@ function replacementFor(bare: string): string | 'none' | null {
   return null;
 }
 
+/** The ops a family entry grants besides the one the retired name granted. Empty when the tool was only renamed. */
+function alsoGrants(bare: string, tool: string): string[] {
+  const own = (renamedLegacyTools()[bare] ?? REMOVED_TOOL_MAP[bare])?.op;
+  const ops = Object.values(LEGACY_TOOL_MAP).filter((t) => t.tool === tool && t.op).map((t) => t.op as string);
+  return [...new Set(ops)].filter((op) => op !== own).sort();
+}
+
 interface FilePlan {
+  /** Allow entries left because the rewrite would grant more than was approved */
+  wider: { entry: string; family: string; also: string[] }[];
   /** Project-relative path, e.g. .claude/settings.json */
   rel: string;
   /** Rewrites, e.g. `a to b (already listed: dropped)`; empty when nothing changes */
@@ -48,11 +66,11 @@ interface FilePlan {
   left: boolean;
 }
 
-function planFile(rootDir: string, name: string): FilePlan | null {
+function planFile(rootDir: string, name: string, allowWider: boolean): FilePlan | null {
   const rel = `.claude/${name}`;
   const abs = path.join(rootDir, rel);
   if (!fs.existsSync(abs) && !isLink(abs)) return null;
-  const plan: FilePlan = { rel, rewrites: [], details: [], next: null, left: false };
+  const plan: FilePlan = { rel, wider: [], rewrites: [], details: [], next: null, left: false };
   const why = unsafeReason(rootDir, rel);
   if (why) {
     plan.left = true;
@@ -94,6 +112,13 @@ function planFile(rootDir: string, name: string): FilePlan | null {
         notes.push(`${entry} to ${family} (already listed: dropped)`);
         continue;
       }
+      const also = list === 'allow' ? alsoGrants(m[2], r) : [];
+      if (also.length > 0 && !allowWider) {
+        out.push(entry);
+        plan.wider.push({ entry: entry as string, family, also });
+        plan.details.push(`${rel}: ${entry}: left as it is, because ${family} would also allow: ${also.join(', ')} (yours to decide: ${WIDER_PERMISSIONS_FLAG})`);
+        continue;
+      }
       present.add(family);
       out.push(family);
       notes.push(`${entry} to ${family}`);
@@ -113,18 +138,18 @@ function isLink(abs: string): boolean {
   try { return fs.lstatSync(abs).isSymbolicLink(); } catch { return false; }
 }
 
-function planAll(rootDir: string): FilePlan[] {
-  return SETTINGS_FILES.map((name) => planFile(rootDir, name)).filter((p): p is FilePlan => p !== null);
+function planAll(rootDir: string, allowWider = false): FilePlan[] {
+  return SETTINGS_FILES.map((name) => planFile(rootDir, name, allowWider)).filter((p): p is FilePlan => p !== null);
 }
 
 export const legacyPermissionNames: MigrationStep = {
   id: 'legacy-permission-names',
   introducedIn: 'evergreen',
-  description: 'Rewrite retired per-operation tool names in .claude/settings{,.local}.json permission lists to their family form',
+  description: 'Rewrite retired per-operation tool names in .claude/settings{,.local}.json permission lists to their family form (asks before an entry would allow more)',
   category: 'format',
   auto: true,
-  async check(rootDir): Promise<MigrationCheckResult> {
-    const plans = planAll(rootDir);
+  async check(rootDir, ctx): Promise<MigrationCheckResult> {
+    const plans = planAll(rootDir, ctx?.allowWiderPermissions === true);
     const details = plans.flatMap((p) => p.details);
     const files = plans.filter((p) => p.rewrites.length > 0).length;
     return files > 0
@@ -132,7 +157,7 @@ export const legacyPermissionNames: MigrationStep = {
       : { needed: false, reason: 'No retired permission names in the settings files', ...(details.length ? { details } : {}) };
   },
   async apply(rootDir, opts, ctx?: MigrationContext): Promise<MigrationApplyResult> {
-    const plans = planAll(rootDir);
+    const plans = planAll(rootDir, opts.allowWiderPermissions === true);
     const left = plans.filter((p) => p.left).map((p) => p.rel);
     const changing = plans.filter((p) => p.rewrites.length > 0 && p.next !== null);
     const files = changing.map((p) => p.rel);
@@ -152,5 +177,15 @@ export const legacyPermissionNames: MigrationStep = {
       filesModified: files,
       filesLeft: left,
     };
+  },
+  // Read from the settings files each time: an item goes once the person rewrites or removes the entry.
+  async derive(rootDir): Promise<WorklistItem[]> {
+    return planAll(rootDir).flatMap((p) => p.wider.map((w) => ({
+      id: `${WIDER_PERMISSION}:${p.rel}:${w.entry}`,
+      kind: WIDER_PERMISSION,
+      target: w.entry,
+      file: p.rel,
+      why: `Retired in 9.0, so it matches nothing now. Its replacement ${w.family} would also allow: ${w.also.join(', ')}. Only the person decides this, never an agent: they run \`paradigm migrate --apply ${WIDER_PERMISSIONS_FLAG}\`, or remove the entry.`,
+    })));
   },
 };
