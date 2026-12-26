@@ -1013,6 +1013,8 @@ export interface DriftOptions {
    * anchor resolves from this file, never from the folder the database was built in.
    */
   purposeFiles?: ReadonlyMap<string, string>;
+  /** How much the searches of this check may do together (newSearchBudget() when left out). */
+  searchBudget?: SearchBudget;
 }
 
 /**
@@ -1078,30 +1080,97 @@ export function isWholeFile(row: { start_line: number; end_line: number }): bool
   return row.start_line === 0 && row.end_line === 0;
 }
 
-/** The first lines of every other place in the file that holds the baseline text (a window of the anchor's length, slid over it). */
-function baselinePlaces(lines: string[], row: BaselineRow): number[] {
+/**
+ * How much searching a drift check may do, in bytes hashed. The row keeps only hashes of the baseline, and a hash says
+ * nothing about a part of its text, so every window has to be hashed whole: lines times length. The work is therefore
+ * bounded, and a search that would pass the bound says so (never clean, never modified).
+ */
+export interface SearchBudget { perSearch: number; left: number }
+/** One search: about a second. A 20,000-line file with a 1,000-line anchor stays inside it. */
+const SEARCH_MAX_BYTES = 2_000_000_000;
+/** All the searches of one check together. */
+const CHECK_SEARCH_MAX_BYTES = 4 * SEARCH_MAX_BYTES;
+/** What one hash call costs besides its text, in bytes. */
+const HASH_CALL_COST = 1024;
+/** What preparing a file for a search costs, per byte. */
+const PREPARE_COST = 8;
+
+export function newSearchBudget(perSearch = SEARCH_MAX_BYTES, all = CHECK_SEARCH_MAX_BYTES): SearchBudget {
+  return { perSearch, left: all };
+}
+
+/**
+ * The first lines of the other places in the file that hold the baseline text (a window of the anchor's length, slid over
+ * it), at most `most` of them: more than one is ambiguous whatever their number. Null when the budget ran out before the
+ * answer was known. Both texts of the file are laid out once, so a window is a slice of them and nothing is copied.
+ */
+export function baselinePlaces(lines: string[], row: BaselineRow, budget: SearchBudget, most = 2): number[] | null {
   const len = row.end_line - row.start_line + 1;
   const places: number[] = [];
-  if (isWholeFile(row) || len < 1) return places;
-  for (let start = 1; start + len - 1 <= lines.length; start++) {
-    if (start !== row.start_line && isBaselineText(lines.slice(start - 1, start - 1 + len).join('\n'), row)) places.push(start);
+  if (isWholeFile(row) || !(len >= 1) || len > lines.length) return places;
+  let left = Math.min(budget.perSearch, budget.left);
+  const spend = (cost: number): boolean => {
+    if (cost > left) return false;
+    left -= cost;
+    budget.left -= cost;
+    return true;
+  };
+
+  if (!spend(PREPARE_COST * lines.reduce((sum, line) => sum + line.length + 1, 0))) return null;
+  const exact = layOut(lines);
+  // normalizeForHash works line by line, so a window of the normalized lines is the normalized window
+  const normalized = layOut(lines.map(normalizeForHash), true);
+  const holds = (text: LaidOut, start: number, hash: string | null): boolean | null => {
+    if (hash == null) return false;
+    const bytes = text.window(start - 1, start - 2 + len);
+    if (!spend(bytes.length + HASH_CALL_COST)) return null;
+    return crypto.createHash('sha256').update(bytes).digest('hex') === hash;
+  };
+
+  for (let start = 1; start + len - 1 <= lines.length && places.length < most; start++) {
+    if (start === row.start_line) continue;
+    let same = holds(exact, start, row.content_hash);
+    if (same === false) same = holds(normalized, start, row.normalized_hash);
+    if (same === null) return null;
+    if (same) places.push(start);
   }
   return places;
+}
+
+/** Lines joined into one text, with the bytes of every run of them at hand. */
+interface LaidOut { window(first: number, last: number): Buffer }
+
+/** Lays lines out as one text; `skipEmpty` leaves the empty ones out, as normalizeForHash does. */
+function layOut(lines: string[], skipEmpty = false): LaidOut {
+  const kept = skipEmpty ? lines.filter((line) => line !== '') : lines;
+  const text = Buffer.from(kept.join('\n'), 'utf8');
+  // for line i: where the first kept line at or after it starts
+  const starts = new Float64Array(lines.length + 1);
+  let at = 0;
+  for (let i = 0; i < lines.length; i++) {
+    starts[i] = at;
+    if (!skipEmpty || lines[i] !== '') at += Buffer.byteLength(lines[i], 'utf8') + 1;
+  }
+  starts[lines.length] = at;
+  // the newline after the last line of a run is not part of it; a run with no kept line is the empty text
+  return { window: (first, last) => text.subarray(starts[first], Math.max(starts[first], starts[last + 1] - 1)) };
 }
 
 /** Where the baseline of an anchor whose lines hold another text is now. */
 export type BaselineSearch =
   | { state: 'shifted'; startLine: number; endLine: number; exactHash: string; resolvedBy: 'git-line-mapping' | 'baseline-text' }
   | { state: 'ambiguous' }
-  | { state: 'gone' };
+  | { state: 'gone' }
+  | { state: 'not-searched' };
 
 /**
  * Finds the baseline of a line anchor again: the one rule of the live check (MCP) and `paradigm drift check` (CLI). Git's
  * line mapping from the commit the baseline was taken at comes first, and counts only when the lines it names hold the
  * baseline text. Else the text is looked for in the file: one place is where the anchor is now; several are ambiguous,
- * which is drift and never clean; none means the text is gone (modified).
+ * which is drift and never clean; none means the text is gone (modified). A search that would pass the budget is not
+ * finished (not-searched): the anchor was not judged.
  */
-export function findBaselineAgain(rootDir: string, file: string, lines: string[], row: BaselineRow): BaselineSearch {
+export function findBaselineAgain(rootDir: string, file: string, lines: string[], row: BaselineRow, budget: SearchBudget): BaselineSearch {
   if (isWholeFile(row)) return { state: 'gone' };
   const found = (startLine: number, endLine: number, resolvedBy: 'git-line-mapping' | 'baseline-text'): BaselineSearch =>
     ({ state: 'shifted', startLine, endLine, exactHash: sha256(lines.slice(startLine - 1, endLine).join('\n')), resolvedBy });
@@ -1112,12 +1181,13 @@ export function findBaselineAgain(rootDir: string, file: string, lines: string[]
       return found(m.currentStart, m.currentEnd, 'git-line-mapping');
     }
   }
-  const places = baselinePlaces(lines, row);
+  const places = baselinePlaces(lines, row, budget);
+  if (places === null) return { state: 'not-searched' };
   if (places.length > 1) return { state: 'ambiguous' };
   return places.length === 1 ? found(places[0], places[0] + row.end_line - row.start_line, 'baseline-text') : { state: 'gone' };
 }
 
-/** An anchor the offline check could not judge (see DriftOptions.offline). */
+/** An anchor the check could not judge (see DriftResult.unverified). */
 function unverifiedResult(anchor: AnchorRowWithKind, reason: NonNullable<DriftResult['unverified']>): DriftResult {
   return {
     aspectId: anchor.aspect_id,
@@ -1162,6 +1232,9 @@ export function checkDrift(
 
   const results: DriftResult[] = [];
   const scope = options.aspectIds ? new Set(options.aspectIds) : null;
+  const budget = options.searchBudget ?? newSearchBudget();
+  // the anchors of one file mostly follow each other: it is read once for them, not once for each
+  let last = { file: '', lines: [] as string[] };
 
   for (const anchor of anchorRows) {
     if (scope && !scope.has(anchor.aspect_id)) continue;
@@ -1220,9 +1293,9 @@ export function checkDrift(
 
     let read = false;
     try {
-      const fileContent = readProjectText(absolutePath, rootDir);
+      if (last.file !== absolutePath) last = { file: absolutePath, lines: readProjectText(absolutePath, rootDir).split('\n') };
       read = true;
-      const lines = fileContent.split('\n');
+      const { lines } = last;
       // Offline, a line range the file does not have is unverified: an empty slice would hash like an empty baseline.
       const covered = coveredLines(anchor.start_line, anchor.end_line, lines.length);
       if (options.offline && (covered.start < 1 || covered.end < covered.start || covered.end > lines.length)) {
@@ -1303,8 +1376,9 @@ export function checkDrift(
       // Offline, git is not run and nothing is searched but the file itself: the baseline text at another place in the
       // file means git could place the anchor (unverified, never a pass or a fail); text nowhere in the file is modified.
       if (options.offline) {
-        if (baselinePlaces(lines, anchor).length > 0) {
-          results.push(unverifiedResult(anchor, 'needs-git'));
+        const places = baselinePlaces(lines, anchor, budget, 1);
+        if (places === null || places.length > 0) {
+          results.push(unverifiedResult(anchor, places === null ? 'search-too-long' : 'needs-git'));
           continue;
         }
         db.run('UPDATE anchors SET drifted = 1 WHERE id = ?', [anchor.id]);
@@ -1323,7 +1397,11 @@ export function checkDrift(
       }
 
       // Layer 2: the baseline is found again (git's line mapping, then its text in the file), by the rule the CLI uses too
-      const again = findBaselineAgain(rootDir, absolutePath, lines, anchor);
+      const again = findBaselineAgain(rootDir, absolutePath, lines, anchor, budget);
+      if (again.state === 'not-searched') {
+        results.push(unverifiedResult(anchor, 'search-too-long'));
+        continue;
+      }
       if (again.state === 'shifted') {
         // the row moves (with the hash of the text now there) only once its .purpose file was patched
         const healed = autoHeal && healAnchorLines(db, rootDir, anchor, again.startLine, again.endLine, again.exactHash);

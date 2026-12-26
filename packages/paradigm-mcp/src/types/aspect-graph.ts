@@ -141,10 +141,10 @@ export interface DriftResult {
   /** Whether the file still exists */
   exists: boolean;
   /**
-   * Set only with status 'unverified' (checkDrift offline): why the anchor cannot be judged without git or a recorded
-   * baseline. Such a result is never a pass and never a fail.
+   * Set only with status 'unverified' : why the anchor cannot be judged (offline: without git or a recorded baseline; live
+   * and offline: a file that cannot be read, or a search for the baseline that would take too long). Such a result is never a pass and never a fail.
    */
-  unverified?: 'no-baseline' | 'needs-git' | 'out-of-range' | 'unreadable' | 'outside-root' | 'no-purpose-file';
+  unverified?: 'no-baseline' | 'needs-git' | 'out-of-range' | 'unreadable' | 'outside-root' | 'no-purpose-file' | 'search-too-long';
   /** Current content (if drifted/modified) */
   currentContent?: string;
   /** Similarity score for content-search layer (0.0-1.0) */

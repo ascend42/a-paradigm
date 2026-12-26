@@ -19,7 +19,7 @@ import { errorSafe, kvSafe, outSafe, successSafe, termLine } from '../utils/cli-
 import { DRIFT_ACCEPTS_FILE, latestDriftAccepts, oldTextFromGit, recordDriftAccepts, type DriftAcceptRecord } from '../../../paradigm-mcp/src/utils/drift-accepts.js';
 import { GENERATED_FILE_MAX_BYTES, openProjectFile, readProjectBytes } from '@a-company/purpose-core';
 import type { Database } from 'sql.js';
-import { anchorFileOf, coveredLines, findBaselineAgain, healAnchorLines, normalizeForHash } from '../../../paradigm-mcp/src/utils/aspect-graph.js';
+import { anchorFileOf, coveredLines, findBaselineAgain, healAnchorLines, newSearchBudget, normalizeForHash } from '../../../paradigm-mcp/src/utils/aspect-graph.js';
 
 interface AnchorRow {
   id: number;
@@ -40,7 +40,8 @@ interface DriftDetail {
   endLine: number;
   /**
    * 'ambiguous': the baseline text is at several places, so nothing says which is the anchor; it counts as drift.
-   * 'unverified': the file is outside the project or cannot be read, so the anchor was not judged; it is never clean.
+   * 'unverified': the file is outside the project or cannot be read, or the search for the baseline would take too long, so
+   * the anchor was not judged; it is never clean.
    */
   status: 'clean' | 'cosmetic' | 'shifted' | 'modified' | 'missing' | 'ambiguous' | 'unverified';
   autoHealed?: boolean;
@@ -112,6 +113,7 @@ export async function driftCheckCommand(options: {
       }
       stmt.free();
 
+      const budget = newSearchBudget();
       for (const anchor of anchors) {
         // The file is found by the rule of the live check: the project root, then the folder of the .purpose file. A file
         // that is outside the project or cannot be read is not judged (unverified), and it is never opened.
@@ -180,7 +182,7 @@ export async function driftCheckCommand(options: {
         }
 
         // Layer 2: the baseline is found again by the rule of the live check (findBaselineAgain)
-        const again = findBaselineAgain(rootDir, found.file, lines, anchor);
+        const again = findBaselineAgain(rootDir, found.file, lines, anchor, budget);
         if (again.state === 'shifted') {
           const healed = autoHeal && healAnchorLines(db, rootDir, anchor, again.startLine, again.endLine, again.exactHash);
           results.push({
@@ -193,13 +195,13 @@ export async function driftCheckCommand(options: {
           });
           continue;
         }
-        db.run('UPDATE anchors SET drifted = 1 WHERE id = ?', [anchor.id]);
+        if (again.state !== 'not-searched') db.run('UPDATE anchors SET drifted = 1 WHERE id = ?', [anchor.id]);
         results.push({
           aspectId: anchor.aspect_id,
           path: anchor.file_path,
           startLine: anchor.start_line,
           endLine: anchor.end_line,
-          status: again.state === 'ambiguous' ? 'ambiguous' : 'modified',
+          status: again.state === 'ambiguous' ? 'ambiguous' : again.state === 'not-searched' ? 'unverified' : 'modified',
         });
       }
 
@@ -245,7 +247,7 @@ export async function driftCheckCommand(options: {
       }
 
       if (summary.unverifiedCount > 0) {
-        console.log(chalk.yellow(`  Not judged: ${summary.unverifiedCount} anchor(s) whose file is outside the project or cannot be read`));
+        console.log(chalk.yellow(`  Not judged: ${summary.unverifiedCount} anchor(s): the file is outside the project or cannot be read, or looking for the recorded text would take too long`));
         for (const d of results.filter(d => d.status === 'unverified')) {
           console.log(chalk.yellow(`    ${termLine(d.aspectId)}: ${termLine(d.path)}:${d.startLine}-${d.endLine}`));
         }

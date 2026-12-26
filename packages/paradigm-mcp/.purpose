@@ -67,7 +67,7 @@ components:
     description: Purpose file and portal.yaml management tools (init, add, remove, rename, validate). Validation includes clarification marker scanning. add_component also takes optional traps and checks (lists of sentences or commands, read with purpose-core readTrapsAndChecks); they are written only when passed, an empty list removes the key, and a value that is not a non-empty string is refused before anything is written. When the component written names a file and has no traps, the answer carries one hint line (TRAPS_HINT) saying what traps are for.
     type: tool
     anchors:
-      - src/tools/purpose-portal.ts:1-1350
+      - src/tools/purpose-portal.ts:1-1352
     tags:
       - mcp
     traps:
@@ -401,7 +401,7 @@ components:
   AspectGraph:
     description: SQLite graph engine for the Aspect Graph system (v3.5). Provides materialization from SymbolEntry[], weighted BFS ripple traversal, heatmap tracking, and drift detection for code anchors. Database stored at .paradigm/aspect-graph.db.
     anchors:
-      - src/utils/aspect-graph.ts:1-1923
+      - src/utils/aspect-graph.ts:1-2001
     tags:
       - feature
       - aspect-graph
@@ -884,7 +884,7 @@ aspects:
       - aspect-graph
       - heuristics
     anchors:
-      - src/utils/aspect-graph.ts:1884-1895
+      - src/utils/aspect-graph.ts:1962-1973
     applies-to:
       - '#AspectGraph'
     enforcement: |
@@ -897,7 +897,7 @@ aspects:
       - aspect-graph
       - heuristics
     anchors:
-      - src/utils/aspect-graph.ts:1902-1911
+      - src/utils/aspect-graph.ts:1980-1989
     applies-to:
       - '#AspectGraph'
     enforcement: |
@@ -909,8 +909,8 @@ aspects:
       - aspect-graph
       - data-integrity
     anchors:
-      - src/utils/aspect-graph.ts:1150-1455
-      - src/utils/aspect-graph.ts:1506-1563
+      - src/utils/aspect-graph.ts:1220-1533
+      - src/utils/aspect-graph.ts:1584-1641
     applies-to:
       - '#AspectGraph'
     enforcement: |
@@ -925,9 +925,9 @@ aspects:
       - loops
       - data-integrity
     anchors:
-      - src/utils/aspect-graph.ts:1003-1028
-      - src/utils/aspect-graph.ts:1035-1057
-      - src/utils/aspect-graph.ts:1059-1118
+      - src/utils/aspect-graph.ts:1003-1030
+      - src/utils/aspect-graph.ts:1037-1059
+      - src/utils/aspect-graph.ts:1061-1188
       - src/utils/aspect-graph.ts:969-1000
     applies-to:
       - '#AspectGraph'
@@ -957,12 +957,13 @@ aspects:
       - aspect-graph
       - data-integrity
     anchors:
-      - src/utils/aspect-graph.ts:1059-1118
+      - src/utils/aspect-graph.ts:1061-1188
     applies-to:
       - '#AspectGraph'
     traps:
       - Do not add a second search, hash or heal to commands/drift.ts. The two checks once normalized text differently, so the same edit was cosmetic in one and modified in the other. packages/paradigm/src/commands/drift-table.test.ts runs every case through both; add a case there.
       - The live check alone goes on to a similarity search when the text is gone and the index holds the original text. A match on the anchor's own lines is modified, not relocated.
+      - The search is limited (SearchBudget, bytes hashed, per search and per check). The row holds only hashes, and a hash of a text says nothing about a part of it, so every window is hashed whole and the work is lines times length; no fingerprint of the file alone makes it linear. A search that would pass the limit is not-searched, reported as unverified (search-too-long) and never as modified or clean. Tests are in src/utils/baseline-search.test.ts.
       - The commit stored with a baseline (a line, heading or block anchor) holds its exact text at its lines, or none is stored (commitHoldingBaseline). Never store HEAD without that check; an uncommitted edit would later be mapped by a diff that does not describe it.
     enforcement: |
       findBaselineAgain() is called by checkDrift() and driftCheckCommand(). Whole-file anchors (0-0) are never searched for.
@@ -973,7 +974,7 @@ aspects:
       - data-integrity
       - security
     anchors:
-      - src/utils/aspect-graph.ts:1566-1660
+      - src/utils/aspect-graph.ts:1644-1738
     applies-to:
       - '#AspectGraph'
     traps:

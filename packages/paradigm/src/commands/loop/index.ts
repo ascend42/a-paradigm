@@ -412,6 +412,8 @@ function unverifiedReason(r: { path: string; startLine: number; endLine: number;
       return `${where} cannot be read, so its drift cannot be judged here`;
     case 'outside-root':
       return `${where} resolves outside the project, so its drift cannot be judged here`;
+    case 'search-too-long':
+      return `${where} holds another text, and looking for its recorded text in the rest of the file would take too long, so its drift cannot be judged here: anchor fewer lines, or look at the change and accept it (paradigm drift accept)`;
     case 'no-purpose-file':
       return `${where} is defined in no .purpose file of this project, so its drift cannot be judged here`;
     default:
