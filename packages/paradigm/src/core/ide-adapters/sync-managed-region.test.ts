@@ -76,8 +76,8 @@ describe('syncToIDE single-file adapter (#managed-region)', () => {
     expect(result.message).toContain(path.join('.paradigm', 'backups', saved[0]));
     expect(result.message).toContain('outside the paradigm markers');
     const out = fs.readFileSync(path.join(root, 'CLAUDE.md'), 'utf8');
-    expect(out.startsWith(REGION_BEGIN)).toBe(true);
-    expect(out).not.toContain('A line I added by hand.');
+    expect(out.indexOf('A line I added by hand.')).toBeGreaterThanOrEqual(0);
+    expect(out.indexOf('A line I added by hand.')).toBeLessThan(out.indexOf(REGION_BEGIN));
   });
 
   it('does not back up an unedited pre-marker Paradigm file', () => {
