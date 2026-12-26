@@ -7,6 +7,7 @@ import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
+import { spawnSync } from 'child_process';
 import initSqlJs from 'sql.js';
 import type { SymbolEntry } from '@a-company/premise-core';
 import { parseAnchorString } from '@a-company/premise-core';
@@ -105,5 +106,60 @@ describe('aspect-graph section anchors', () => {
       expect(old).toEqual(['lines', null]);
       closeAspectGraph(db, root);
     }
+  });
+});
+
+describe('the commit stored with a heading or block baseline holds its text (the rule of commitHoldingBaseline)', () => {
+  const git = (...args: string[]) =>
+    spawnSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@example.invalid', ...args], { cwd: root, encoding: 'utf8' });
+  const commit = (msg: string): string => {
+    git('add', '-A');
+    expect(git('commit', '-q', '-m', msg).status).toBe(0);
+    return git('rev-parse', 'HEAD').stdout.trim();
+  };
+  const commits = (db: Awaited<ReturnType<typeof openAspectGraph>>): unknown[] =>
+    (db.exec('SELECT materialized_at_commit FROM anchors ORDER BY id')[0]?.values ?? []).map((v) => v[0]);
+  const guide = (text: string) => fs.writeFileSync(path.join(root, 'docs/guide.md'), text);
+  const sections = () => [aspect(['docs/guide.md#Setup', 'docs/guide.md#^rule-1'])];
+
+  // @covers #AspectGraph:drift-offline-checker
+  it('committed text is stored with its commit; an uncommitted edit is stored with none', async () => {
+    git('init', '-q');
+    const base = commit('base');
+    const db = await openAspectGraph(root);
+    materializeAspects(db, sections(), root);
+    expect(commits(db)).toEqual([base, base]);
+    closeAspectGraph(db);
+
+    guide(DOC.replace('install it', 'install it twice').replace('run it', 'run it once'));
+    const edited = await openAspectGraph(root);
+    materializeAspects(edited, sections(), root);
+    expect(commits(edited)).toEqual([null, null]);
+    closeAspectGraph(edited);
+  });
+
+  it('an uncommitted edit, a commit, then a shift: the section is clean where it is now, and its commit holds it there or is none', async () => {
+    git('init', '-q');
+    commit('base');
+    guide(DOC.replace('install it', 'install it twice').replace('run it', 'run it once'));
+    const db = await openAspectGraph(root);
+    materializeAspects(db, sections(), root);
+    commit('the edit');
+    expect(checkDrift(db, root).map((d) => d.status)).toEqual(['clean', 'clean']);
+
+    guide('intro\nmore intro\n' + fs.readFileSync(path.join(root, 'docs/guide.md'), 'utf8'));
+    expect(checkDrift(db, root)).toMatchObject([{ status: 'clean', startLine: 5, endLine: 7 }, { status: 'clean', startLine: 10, endLine: 10 }]);
+    expect(commits(db)).toEqual([null, null]); // the moved lines are in no commit yet
+    materializeAspects(db, sections(), root);
+    expect(commits(db)).toEqual([null, null]);
+
+    const shifted = commit('the shift');
+    guide('one more\n' + fs.readFileSync(path.join(root, 'docs/guide.md'), 'utf8'));
+    const again = commit('shifted again');
+    expect(again).not.toBe(shifted);
+    materializeAspects(db, sections(), root); // the reindex finds the sections moved: the commit that holds them there
+    expect(rows(db)).toMatchObject([{ start_line: 6, end_line: 8 }, { start_line: 11, end_line: 11 }]);
+    expect(commits(db)).toEqual([again, again]);
+    closeAspectGraph(db);
   });
 });

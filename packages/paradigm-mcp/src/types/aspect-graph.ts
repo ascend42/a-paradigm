@@ -119,10 +119,11 @@ export interface HeatmapEntry {
 // ============================================
 
 /** Drift detection status */
-export type DriftStatus = 'clean' | 'cosmetic' | 'shifted' | 'relocated' | 'modified' | 'missing' | 'unverified';
+/** 'ambiguous': the baseline text is at several other places in the file, so nothing says which one is the anchor. It is drift. */
+export type DriftStatus = 'clean' | 'cosmetic' | 'shifted' | 'relocated' | 'ambiguous' | 'modified' | 'missing' | 'unverified';
 
 /** Which detection layer resolved the check */
-export type DriftResolvedBy = 'exact-hash' | 'normalized-hash' | 'git-line-mapping' | 'content-search' | 'none';
+export type DriftResolvedBy = 'exact-hash' | 'normalized-hash' | 'git-line-mapping' | 'baseline-text' | 'content-search' | 'none';
 
 /** Result of checking an anchor for content drift */
 export interface DriftResult {

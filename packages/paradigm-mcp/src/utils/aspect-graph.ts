@@ -27,7 +27,8 @@ import type {
   DriftResult,
 } from '../types/aspect-graph.js';
 import { resolveAnchorPath } from './anchor-path.js';
-import { gitDiffSinceCommit, gitRead, gitSpawnRead } from './safe-git.js';
+import { gitDiffSinceCommit, gitSpawnRead } from './safe-git.js';
+import { GENERATED_FILE_MAX_BYTES, projectFileState, readProjectBytes, readProjectText } from '@a-company/purpose-core';
 import { atomicWrite } from './safe-write.js';
 import { contentSearch } from './aspect-fingerprint.js';
 import { safeMkdirAt, writeStateFile } from './safe-write.js';
@@ -240,7 +241,8 @@ export async function openAspectGraph(rootDir: string): Promise<Database> {
   let db: Database;
 
   if (fs.existsSync(dbPath)) {
-    const buffer = fs.readFileSync(dbPath);
+    // the database comes with the project like any other file: it is read under the same rules (#project-file)
+    const buffer = readProjectBytes(dbPath, rootDir, { maxBytes: GENERATED_FILE_MAX_BYTES });
     db = new SQL.Database(buffer);
   } else {
     if (!fs.existsSync(dbDir)) {
@@ -321,14 +323,6 @@ export function materializeAspects(
   const recordedAspects = new Set<string>();
   let recordedCount = 0;
 
-  // Record current git HEAD for Layer 2 drift detection
-  let headCommit: string | null = null;
-  try {
-    headCommit = gitRead(['rev-parse', 'HEAD'], { cwd: rootDir, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim();
-  } catch {
-    // Not a git repo or git not available — skip Layer 2 support
-  }
-
   // The baselines of the anchors this rebuild keeps: the same aspect, path and lines (or heading/block key). A reindex
   // must not erase them; read before the rows are cleared (#drift-offline-checker).
   const kept = keptBaselines(db);
@@ -385,11 +379,19 @@ export function materializeAspects(
           // (0/0 when unresolvable — checkDrift reports it as drift).
           const resolved = resolveSectionAnchorRange(anchor, entry.filePath, rootDir);
           const prior = kept.get(anchorKeyOf(aspectId, anchor.path, section.kind, section.key));
-          const base = prior ?? {
+          const taken = prior ?? {
             exact: recordBaselines ? resolved.exact : null,
             normalized: recordBaselines ? resolved.normalized : null,
             content: recordBaselines ? resolved.normalizedContent : null,
-            commit: headCommit,
+            commit: null,
+          };
+          // the commit stored with a baseline holds its text at these lines, or none is: a new baseline asks git, and so does
+          // a kept one whose section moved (its lines are the ones the key resolves to now)
+          const stays = prior !== undefined && prior.startLine === resolved.startLine && prior.endLine === resolved.endLine;
+          const base = {
+            ...taken,
+            commit: stays ? prior.commit
+              : rootDir ? baselineCommit(rootDir, entry.filePath, anchor.path, resolved.startLine, resolved.endLine, taken.exact) : null,
           };
           if (!prior && recordBaselines && resolved.exact != null) {
             recordedCount++;
@@ -559,6 +561,8 @@ function canonicalAspects(aspects: SymbolEntry[]): Map<string, SymbolEntry> {
 
 /** A baseline a rebuild keeps: the stored hashes, the original text and the commit they were taken at. */
 interface KeptBaseline {
+  startLine: number;
+  endLine: number;
   exact: string | null;
   normalized: string | null;
   content: string | null;
@@ -582,6 +586,7 @@ function keptBaselines(db: Database): Map<string, KeptBaseline> {
     const section = r.anchor_kind === 'heading' || r.anchor_kind === 'block';
     const key = section ? (r.anchor_key ?? '') : `${r.start_line}-${r.end_line}`;
     map.set(anchorKeyOf(r.aspect_id, r.file_path, section ? (r.anchor_kind as string) : 'lines', key), {
+      startLine: r.start_line, endLine: r.end_line,
       exact: r.content_hash, normalized: r.normalized_hash, content: r.original_content, commit: r.materialized_at_commit,
     });
   }
@@ -928,10 +933,10 @@ export function getHeatmap(
  * when one is given) only once the patch is done. A database and a .purpose file that disagree about where an anchor is
  * would judge the anchor in the wrong place, so an anchor the .purpose file could not be patched for stays where it was.
  */
-function healAnchorLines(
+export function healAnchorLines(
   db: Database,
   rootDir: string,
-  anchor: AnchorRowWithKind,
+  anchor: { id: number; aspect_id: string; file_path: string; start_line: number; end_line: number; content_hash: string | null },
   newStart: number,
   newEnd: number,
   newContentHash?: string,
@@ -951,15 +956,18 @@ function healAnchorLines(
   return true;
 }
 
+/** The real path of the project root (links followed), or the root as given when it cannot be resolved. */
+function realRootDir(rootDir: string): string {
+  try {
+    return fs.realpathSync(rootDir);
+  } catch {
+    return rootDir;
+  }
+}
+
 /** A real file path relative to the project root (the root's real path too: a link to the root is followed on both sides). */
 export function relToRoot(rootDir: string, file: string): string {
-  let root = rootDir;
-  try {
-    root = fs.realpathSync(rootDir);
-  } catch {
-    // the root that cannot be resolved is compared as given
-  }
-  return path.relative(root, file);
+  return path.relative(realRootDir(rootDir), file);
 }
 
 /** HEAD's full commit id, or null when git has no HEAD here. */
@@ -986,7 +994,7 @@ export function commitHoldingBaseline(rootDir: string, file: string, startLine: 
 
 /** The commit to store with a baseline at these lines of an anchor's file (see commitHoldingBaseline), or null. */
 export function baselineCommit(rootDir: string, definedIn: string, filePath: string, startLine: number, endLine: number, exactHash: string | null): string | null {
-  const found = offlineAnchorFile(filePath, path.dirname(path.resolve(rootDir, definedIn)), rootDir);
+  const found = anchorFileOf(filePath, path.dirname(path.resolve(rootDir, definedIn)), rootDir);
   if (found.state !== 'found') return null;
   return commitHoldingBaseline(rootDir, relToRoot(rootDir, found.file), startLine, endLine, exactHash);
 }
@@ -1020,20 +1028,22 @@ export function aspectPurposeFiles(rootDir: string, symbols: SymbolEntry[]): Map
 }
 
 /**
- * Offline, where an anchor's file is, as the live check finds it (the project root first, then the .purpose folder, as
+ * Where an anchor's file is, for every drift check (the project root first, then the .purpose folder, as
  * resolveAnchorPath does) — but a folder that may not be read is 'unreadable' and not 'missing' (only ENOENT and ENOTDIR
  * mean missing), and a file outside the project is 'outside-root'. Nothing is refused by git here: it is not run.
  */
-function offlineAnchorFile(
+export function anchorFileOf(
   anchorPath: string,
   purposeDir: string,
   rootDir: string,
 ): { state: 'found'; file: string } | { state: 'missing' } | { state: 'unreadable' } | { state: 'outside-root' } {
   const candidates = path.isAbsolute(anchorPath) ? [anchorPath] : [path.join(rootDir, anchorPath), path.resolve(purposeDir, anchorPath)];
-  const insideRoot = (file: string): boolean => {
-    const rel = path.relative(rootDir, file);
+  // the project may be reached through a link, and the database may name the .purpose file by either path of the root
+  const roots = [rootDir, realRootDir(rootDir)];
+  const insideRoot = (file: string): boolean => roots.some((root) => {
+    const rel = path.relative(root, file);
     return !(rel === '..' || rel.startsWith(`..${path.sep}`) || path.isAbsolute(rel));
-  };
+  });
   // outside-root only when every candidate is outside; a candidate outside the project is never looked at (N1). An inside
   // candidate that does not exist is missing, not outside (S4).
   if (!candidates.some(insideRoot)) return { state: 'outside-root' };
@@ -1046,71 +1056,65 @@ function offlineAnchorFile(
   return { state: 'missing' };
 }
 
-/**
- * Where a path of the project really is, for a read (findings 3): the real path (links followed) must be inside the real path
- * of the project, and it must be a regular file. A folder or a named pipe is unreadable and is never opened (a pipe would block).
- */
-export function projectFileState(file: string, rootDir: string): { state: 'found'; file: string } | { state: 'missing' } | { state: 'unreadable' } | { state: 'outside-root' } {
-  let real: string;
-  let rootReal: string;
-  try {
-    real = fs.realpathSync(file);
-  } catch (err) {
-    const code = (err as NodeJS.ErrnoException).code;
-    return code === 'ENOENT' || code === 'ENOTDIR' ? { state: 'missing' } : { state: 'unreadable' };
-  }
-  try {
-    rootReal = fs.realpathSync(rootDir);
-  } catch {
-    return { state: 'unreadable' };
-  }
-  const rel = path.relative(rootReal, real);
-  if (rel === '..' || rel.startsWith(`..${path.sep}`) || path.isAbsolute(rel)) return { state: 'outside-root' };
-  try {
-    if (!fs.statSync(real).isFile()) return { state: 'unreadable' };
-  } catch {
-    return { state: 'unreadable' };
-  }
-  return { state: 'found', file: real };
+/** What finding a baseline again needs of an anchor's row. */
+export interface BaselineRow {
+  start_line: number;
+  end_line: number;
+  content_hash: string | null;
+  normalized_hash: string | null;
+  materialized_at_commit: string | null;
 }
 
-/**
- * The text of a regular file, read without following a link and without blocking on a pipe: the file is opened non-blocking
- * with no-follow, the opened file is checked to be regular, and only then read. Null when it is not, or cannot be read.
- */
-export function readRegularText(file: string): string | null {
-  let fd: number;
-  try {
-    fd = fs.openSync(file, fs.constants.O_RDONLY | (fs.constants.O_NONBLOCK ?? 0) | (fs.constants.O_NOFOLLOW ?? 0));
-  } catch {
-    return null;
-  }
-  try {
-    if (!fs.fstatSync(fd).isFile()) return null;
-    return fs.readFileSync(fd, 'utf8');
-  } catch {
-    return null;
-  } finally {
-    fs.closeSync(fd);
-  }
+const sha256 = (text: string): string => crypto.createHash('sha256').update(text).digest('hex');
+
+/** Whether a text is the baseline: by its exact hash, or by the hash that ignores spacing. */
+function isBaselineText(text: string, row: BaselineRow): boolean {
+  return (row.content_hash != null && sha256(text) === row.content_hash)
+    || (row.normalized_hash != null && sha256(normalizeForHash(text)) === row.normalized_hash);
 }
 
-/**
- * Offline (no git), whether the anchor's baseline text is at another place in the file: a window of the anchor's length
- * slid over every position, by the exact or the normalized hash. Only the file is read; a match elsewhere means git could
- * place the anchor, and no match means its text is gone.
- */
-function baselineElsewhere(lines: string[], anchor: AnchorRowWithKind): boolean {
-  const len = anchor.end_line - anchor.start_line + 1;
-  if (len < 1 || len > lines.length) return false;
-  const own = anchor.start_line - 1;
-  for (let start = 0; start + len <= lines.length; start++) {
-    if (start === own) continue;
-    const slice = lines.slice(start, start + len).join('\n');
-    if (anchor.content_hash != null && crypto.createHash('sha256').update(slice).digest('hex') === anchor.content_hash) return true;
-    if (anchor.normalized_hash != null && crypto.createHash('sha256').update(normalizeForHash(slice)).digest('hex') === anchor.normalized_hash) return true;
+/** True for a whole-file anchor (0-0): it has no lines, so its text changed or it did not, and it is never searched for. */
+export function isWholeFile(row: { start_line: number; end_line: number }): boolean {
+  return row.start_line === 0 && row.end_line === 0;
+}
+
+/** The first lines of every other place in the file that holds the baseline text (a window of the anchor's length, slid over it). */
+function baselinePlaces(lines: string[], row: BaselineRow): number[] {
+  const len = row.end_line - row.start_line + 1;
+  const places: number[] = [];
+  if (isWholeFile(row) || len < 1) return places;
+  for (let start = 1; start + len - 1 <= lines.length; start++) {
+    if (start !== row.start_line && isBaselineText(lines.slice(start - 1, start - 1 + len).join('\n'), row)) places.push(start);
   }
-  return false;
+  return places;
+}
+
+/** Where the baseline of an anchor whose lines hold another text is now. */
+export type BaselineSearch =
+  | { state: 'shifted'; startLine: number; endLine: number; exactHash: string; resolvedBy: 'git-line-mapping' | 'baseline-text' }
+  | { state: 'ambiguous' }
+  | { state: 'gone' };
+
+/**
+ * Finds the baseline of a line anchor again: the one rule of the live check (MCP) and `paradigm drift check` (CLI). Git's
+ * line mapping from the commit the baseline was taken at comes first, and counts only when the lines it names hold the
+ * baseline text. Else the text is looked for in the file: one place is where the anchor is now; several are ambiguous,
+ * which is drift and never clean; none means the text is gone (modified).
+ */
+export function findBaselineAgain(rootDir: string, file: string, lines: string[], row: BaselineRow): BaselineSearch {
+  if (isWholeFile(row)) return { state: 'gone' };
+  const found = (startLine: number, endLine: number, resolvedBy: 'git-line-mapping' | 'baseline-text'): BaselineSearch =>
+    ({ state: 'shifted', startLine, endLine, exactHash: sha256(lines.slice(startLine - 1, endLine).join('\n')), resolvedBy });
+  if (row.materialized_at_commit) {
+    const m = computeLineShift(rootDir, relToRoot(rootDir, file), row.materialized_at_commit, row.start_line, row.end_line);
+    if (m && m.currentStart !== row.start_line && m.currentStart >= 1 && m.currentEnd <= lines.length
+      && isBaselineText(lines.slice(m.currentStart - 1, m.currentEnd).join('\n'), row)) {
+      return found(m.currentStart, m.currentEnd, 'git-line-mapping');
+    }
+  }
+  const places = baselinePlaces(lines, row);
+  if (places.length > 1) return { state: 'ambiguous' };
+  return places.length === 1 ? found(places[0], places[0] + row.end_line - row.start_line, 'baseline-text') : { state: 'gone' };
 }
 
 /** An anchor the offline check could not judge (see DriftOptions.offline). */
@@ -1186,62 +1190,37 @@ export function checkDrift(
       ? path.dirname(path.isAbsolute(definedIn) ? definedIn : path.resolve(rootDir, definedIn))
       : rootDir;
 
-    let absolutePath: string;
-    if (options.offline) {
-      const found = offlineAnchorFile(anchor.file_path, purposeDir, rootDir);
-      if (found.state === 'unreadable' || found.state === 'outside-root') {
-        results.push(unverifiedResult(anchor, found.state));
-        continue;
-      }
-      if (found.state === 'missing') {
-        results.push({
-          aspectId: anchor.aspect_id,
-          path: anchor.file_path,
-          startLine: anchor.start_line,
-          endLine: anchor.end_line,
-          status: 'missing',
-          resolvedBy: 'none',
-          exists: false,
-          drifted: true,
-        });
-        continue;
-      }
-      absolutePath = found.file;
-    } else {
-      const resolution = resolveAnchorPath(anchor.file_path, purposeDir, rootDir);
-      absolutePath = resolution.resolvedPath;
-
-      if (!resolution.exists) {
-        results.push({
-          aspectId: anchor.aspect_id,
-          path: anchor.file_path,
-          startLine: anchor.start_line,
-          endLine: anchor.end_line,
-          status: 'missing',
-          resolvedBy: 'none',
-          exists: false,
-          drifted: true,
-        });
-        continue;
-      }
+    // the file must really be inside the project and be a regular file, live as offline (#project-file)
+    const found = anchorFileOf(anchor.file_path, purposeDir, rootDir);
+    if (found.state === 'unreadable' || found.state === 'outside-root') {
+      results.push(unverifiedResult(anchor, found.state));
+      continue;
     }
+    if (found.state === 'missing') {
+      results.push({
+        aspectId: anchor.aspect_id,
+        path: anchor.file_path,
+        startLine: anchor.start_line,
+        endLine: anchor.end_line,
+        status: 'missing',
+        resolvedBy: 'none',
+        exists: false,
+        drifted: true,
+      });
+      continue;
+    }
+    const absolutePath = found.file;
 
     // Heading/block anchors (D9): re-resolve the KEY first, then hash the range.
     // A missing heading/block is drift — no git line-shift or content-search heal.
     if ((anchor.anchor_kind === 'heading' || anchor.anchor_kind === 'block') && anchor.anchor_key) {
-      results.push(checkSectionAnchorDrift(db, anchor, absolutePath, options.offline === true));
+      results.push(checkSectionAnchorDrift(db, rootDir, anchor, absolutePath, options.offline === true));
       continue;
     }
 
-    // the file must really be inside the project and be a regular file, live as offline (findings 3)
-    if (projectFileState(absolutePath, rootDir).state === 'outside-root') {
-      results.push(unverifiedResult(anchor, 'outside-root'));
-      continue;
-    }
     let read = false;
     try {
-      const fileContent = readRegularText(absolutePath);
-      if (fileContent === null) throw new Error('not a regular file');
+      const fileContent = readProjectText(absolutePath, rootDir);
       read = true;
       const lines = fileContent.split('\n');
       // Offline, a line range the file does not have is unverified: an empty slice would hash like an empty baseline.
@@ -1324,8 +1303,7 @@ export function checkDrift(
       // Offline, git is not run and nothing is searched but the file itself: the baseline text at another place in the
       // file means git could place the anchor (unverified, never a pass or a fail); text nowhere in the file is modified.
       if (options.offline) {
-        // a whole-file anchor has no window to slide: its text is the file, changed or not (finding 4)
-        if (!(anchor.start_line === 0 && anchor.end_line === 0) && baselineElsewhere(lines, anchor)) {
+        if (baselinePlaces(lines, anchor).length > 0) {
           results.push(unverifiedResult(anchor, 'needs-git'));
           continue;
         }
@@ -1344,14 +1322,34 @@ export function checkDrift(
         continue;
       }
 
-      // A whole-file anchor has no lines to shift: its text changed or it did not (finding 4)
-      if (anchor.start_line === 0 && anchor.end_line === 0) {
+      // Layer 2: the baseline is found again (git's line mapping, then its text in the file), by the rule the CLI uses too
+      const again = findBaselineAgain(rootDir, absolutePath, lines, anchor);
+      if (again.state === 'shifted') {
+        // the row moves (with the hash of the text now there) only once its .purpose file was patched
+        const healed = autoHeal && healAnchorLines(db, rootDir, anchor, again.startLine, again.endLine, again.exactHash);
+        results.push({
+          aspectId: anchor.aspect_id,
+          path: anchor.file_path,
+          startLine: healed ? again.startLine : anchor.start_line,
+          endLine: healed ? again.endLine : anchor.end_line,
+          status: 'shifted',
+          resolvedBy: again.resolvedBy,
+          exists: true,
+          drifted: false,
+          suggestedStart: again.startLine,
+          suggestedEnd: again.endLine,
+          autoHealed: healed,
+        });
+        continue;
+      }
+      if (again.state === 'ambiguous') {
+        db.run('UPDATE anchors SET drifted = 1 WHERE id = ?', [anchor.id]);
         results.push({
           aspectId: anchor.aspect_id,
           path: anchor.file_path,
           startLine: anchor.start_line,
           endLine: anchor.end_line,
-          status: 'modified',
+          status: 'ambiguous',
           resolvedBy: 'none',
           exists: true,
           drifted: true,
@@ -1359,78 +1357,14 @@ export function checkDrift(
         continue;
       }
 
-      // Layer 2: Git-aware line mapping
-      // If we have a materialization commit, check if lines just shifted
-      let resolvedByGit = false;
-      if (anchor.materialized_at_commit) {
-        const mapping = computeLineShift(
-          rootDir,
-          anchor.file_path,
-          anchor.materialized_at_commit,
-          anchor.start_line,
-          anchor.end_line,
-        );
-
-        if (mapping) {
-          // Lines shifted — read content at the new location and verify
-          const shiftedStartIdx = Math.max(0, mapping.currentStart - 1);
-          const shiftedEndIdx = Math.min(lines.length, mapping.currentEnd);
-          const shiftedContent = lines.slice(shiftedStartIdx, shiftedEndIdx).join('\n');
-          const shiftedExactHash = crypto.createHash('sha256').update(shiftedContent).digest('hex');
-
-          if (anchor.content_hash != null && shiftedExactHash === anchor.content_hash) {
-            // Content matches at the shifted location — auto-heal: the row moves only once its .purpose file was patched
-            const healed = autoHeal && healAnchorLines(db, rootDir, anchor, mapping.currentStart, mapping.currentEnd);
-
-            results.push({
-              aspectId: anchor.aspect_id,
-              path: anchor.file_path,
-              startLine: healed ? mapping.currentStart : anchor.start_line,
-              endLine: healed ? mapping.currentEnd : anchor.end_line,
-              status: 'shifted',
-              resolvedBy: 'git-line-mapping',
-              exists: true,
-              drifted: false,
-              suggestedStart: mapping.currentStart,
-              suggestedEnd: mapping.currentEnd,
-              autoHealed: healed,
-            });
-            resolvedByGit = true;
-          } else {
-            // Lines shifted but content also changed — check normalized hash at shifted location
-            const shiftedNormalized = crypto.createHash('sha256').update(normalizeForHash(shiftedContent)).digest('hex');
-            if (anchor.normalized_hash != null && shiftedNormalized === anchor.normalized_hash) {
-              // Shifted + cosmetic change: the row moves (with its new hash) only once its .purpose file was patched
-              const shiftedNewHash = crypto.createHash('sha256').update(shiftedContent).digest('hex');
-              const healed = autoHeal && healAnchorLines(db, rootDir, anchor, mapping.currentStart, mapping.currentEnd, shiftedNewHash);
-
-              results.push({
-                aspectId: anchor.aspect_id,
-                path: anchor.file_path,
-                startLine: healed ? mapping.currentStart : anchor.start_line,
-                endLine: healed ? mapping.currentEnd : anchor.end_line,
-                status: 'shifted',
-                resolvedBy: 'git-line-mapping',
-                exists: true,
-                drifted: false,
-                suggestedStart: mapping.currentStart,
-                suggestedEnd: mapping.currentEnd,
-                autoHealed: healed,
-              });
-              resolvedByGit = true;
-            }
-          }
-        }
-      }
-
-      if (resolvedByGit) continue;
-
       // Layer 3: Content fingerprint search (Phase 3)
-      if (anchor.original_content) {
+      if (anchor.original_content && !isWholeFile(anchor)) {
         // offline returned above, so only the live check reaches here: git may be used
         const searchResult = contentSearch(rootDir, anchor.file_path, anchor.original_content, autoHeal, true);
 
-        if (searchResult.found && searchResult.score >= suggestThreshold) {
+        // the anchor's own lines are no other place: text that changed where it is was modified, not relocated
+        const elsewhere = searchResult.suggestedPath !== undefined || searchResult.suggestedStart !== anchor.start_line;
+        if (searchResult.found && elsewhere && searchResult.score >= suggestThreshold) {
           const isAutoHeal = autoHeal && searchResult.score >= healThreshold && !searchResult.suggestedPath;
 
           // Auto-relocate within the same file: the row moves only once its .purpose file was patched; otherwise the
@@ -1497,8 +1431,8 @@ export function checkDrift(
         drifted: true,
       });
     } catch {
-      // Offline, a file that cannot be read is unverified: nothing was compared, so it is neither a pass nor a change.
-      if (options.offline && !read) {
+      // A file that cannot be read is unverified: nothing was compared, so it is neither a pass nor a change.
+      if (!read) {
         results.push(unverifiedResult(anchor, 'unreadable'));
         continue;
       }
@@ -1553,7 +1487,7 @@ function resolveSectionAnchorRange(
   const resolution = resolveAnchorPath(anchor.path, purposeDir, rootDir);
   if (!resolution.exists) return none;
   try {
-    const content = fs.readFileSync(resolution.resolvedPath, 'utf8');
+    const content = readProjectText(resolution.resolvedPath, rootDir);
     const range = resolveSectionAnchorLines(content, anchor);
     if (!range) return none;
     const h = hashSlice(content.split('\n'), range.startLine, range.endLine);
@@ -1569,10 +1503,10 @@ function resolveSectionAnchorRange(
  * section that merely MOVED is clean (row lines updated, .purpose untouched);
  * a renamed/removed heading or block is drift (status 'missing', file exists).
  */
-function checkSectionAnchorDrift(db: Database, anchor: AnchorRowWithKind, absolutePath: string, offline = false): DriftResult {
+function checkSectionAnchorDrift(db: Database, rootDir: string, anchor: AnchorRowWithKind, absolutePath: string, offline = false): DriftResult {
   const base = { aspectId: anchor.aspect_id, path: anchor.file_path };
   try {
-    const content = fs.readFileSync(absolutePath, 'utf8');
+    const content = readProjectText(absolutePath, rootDir);
     const kind = anchor.anchor_kind as 'heading' | 'block';
     const key = anchor.anchor_key as string;
     const range = resolveSectionAnchorLines(content, kind === 'heading' ? { kind, heading: key } : { kind, block: key });
@@ -1587,23 +1521,29 @@ function checkSectionAnchorDrift(db: Database, anchor: AnchorRowWithKind, absolu
 
     const h = hashSlice(content.split('\n'), range.startLine, range.endLine);
     const clean = { ...base, startLine: range.startLine, endLine: range.endLine, exists: true, drifted: false };
+    // the lines or the hash of the baseline change: the commit stored with it must hold that text at those lines, or none
+    // is stored (commitHoldingBaseline). Offline no git is run and nothing is saved, so the row's commit stays.
+    const commit = (): string | null => (offline ? anchor.materialized_at_commit
+      : commitHoldingBaseline(rootDir, relToRoot(rootDir, absolutePath), range.startLine, range.endLine, h.exact));
 
     if (anchor.content_hash == null && anchor.normalized_hash == null) {
       if (offline) return unverifiedResult(anchor, 'no-baseline');
       db.run(
-        'UPDATE anchors SET start_line = ?, end_line = ?, content_hash = ?, normalized_hash = ?, original_content = ?, drifted = 0 WHERE id = ?',
-        [range.startLine, range.endLine, h.exact, h.normalized, h.normalizedContent, anchor.id],
+        'UPDATE anchors SET start_line = ?, end_line = ?, content_hash = ?, normalized_hash = ?, original_content = ?, materialized_at_commit = ?, drifted = 0 WHERE id = ?',
+        [range.startLine, range.endLine, h.exact, h.normalized, h.normalizedContent, commit(), anchor.id],
       );
       return { ...clean, status: 'clean', resolvedBy: 'exact-hash' };
     }
     if (h.exact === anchor.content_hash) {
-      db.run('UPDATE anchors SET start_line = ?, end_line = ?, drifted = 0 WHERE id = ?', [range.startLine, range.endLine, anchor.id]);
+      const moved = range.startLine !== anchor.start_line || range.endLine !== anchor.end_line;
+      db.run('UPDATE anchors SET start_line = ?, end_line = ?, materialized_at_commit = ?, drifted = 0 WHERE id = ?',
+        [range.startLine, range.endLine, moved ? commit() : anchor.materialized_at_commit, anchor.id]);
       return { ...clean, status: 'clean', resolvedBy: 'exact-hash' };
     }
     if (h.normalized === anchor.normalized_hash) {
       db.run(
-        'UPDATE anchors SET start_line = ?, end_line = ?, content_hash = ?, drifted = 0 WHERE id = ?',
-        [range.startLine, range.endLine, h.exact, anchor.id],
+        'UPDATE anchors SET start_line = ?, end_line = ?, content_hash = ?, materialized_at_commit = ?, drifted = 0 WHERE id = ?',
+        [range.startLine, range.endLine, h.exact, commit(), anchor.id],
       );
       return { ...clean, status: 'cosmetic', resolvedBy: 'normalized-hash' };
     }
@@ -1662,15 +1602,13 @@ export function acceptAspectBaselines(
   const planned: Array<{ row: AnchorRowWithKind; file: string; startLine: number; endLine: number; exact: string; normalized: string; content: string; sliceContent: string }> = [];
   for (const row of rows) {
     const where = `${row.file_path}:${row.start_line}-${row.end_line}`;
-    const found = offlineAnchorFile(row.file_path, purposeDir, rootDir);
+    const found = anchorFileOf(row.file_path, purposeDir, rootDir);
     if (found.state !== 'found') {
       return { ok: false, reason: `${where} cannot be read (${found.state}), so ${aspectId} was not accepted` };
     }
     let content: string;
     try {
-      const text = readRegularText(found.file);
-      if (text === null) throw new Error('not a regular file');
-      content = text;
+      content = readProjectText(found.file, rootDir);
     } catch {
       return { ok: false, reason: `${where} cannot be read, so ${aspectId} was not accepted` };
     }
@@ -1861,10 +1799,11 @@ export function healAnchorInPurposeFile(
     ? purposeFilePath
     : path.join(rootDir, purposeFilePath);
 
-  if (!fs.existsSync(absolutePurpose)) return false;
+  // the path comes from the database (project content): only a .purpose file really inside the project is ever written
+  if (path.basename(absolutePurpose) !== '.purpose' || projectFileState(absolutePurpose, rootDir).state !== 'found') return false;
 
   try {
-    const content = fs.readFileSync(absolutePurpose, 'utf8');
+    const content = readProjectText(absolutePurpose, rootDir);
 
     // Build the old anchor string: "file.ts:15-35" or "file.ts:15"
     const oldAnchor = oldStart === oldEnd
@@ -1889,7 +1828,7 @@ export function healAnchorInPurposeFile(
  * Normalize content before hashing to ignore cosmetic changes.
  * Strips trailing whitespace, removes blank lines, and collapses internal whitespace.
  */
-function normalizeForHash(content: string): string {
+export function normalizeForHash(content: string): string {
   return content
     .split('\n')
     .map(line => line.trimEnd())
@@ -1921,7 +1860,7 @@ function computeAnchorHash(
   if (!resolution.exists) return { exact: null, normalized: null, normalizedContent: null };
 
   try {
-    const fileContent = fs.readFileSync(absolutePath, 'utf8');
+    const fileContent = readProjectText(absolutePath, rootDir);
     const lines = fileContent.split('\n');
     const range = resolveAnchorLines(anchor);
     const covered = coveredLines(range.startLine, range.endLine, lines.length);
