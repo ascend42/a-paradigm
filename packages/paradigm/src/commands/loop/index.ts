@@ -210,6 +210,8 @@ export const CHECKER_FORMAT = '1.0';
 export const DRIFT_NOT_BUILT = "this project's aspect data has not been built; run paradigm reindex in the project";
 export const NO_PARADIGM_FILES = 'This project has no Paradigm files, so this check has nothing to look at.';
 export const NO_PURPOSE_FILES = 'This project has no .purpose files to validate.';
+/** flow-check in a project with no flow (item 6): the flow-health template checks one flow, so a flow must be defined. */
+export const NO_FLOWS_FOUND = 'this project defines no flow, so there is nothing to check: define a flow with steps in a .purpose file (flows: with a steps list) or in .paradigm/flows.yaml, run paradigm reindex, then name it as the template flow';
 export const ASPECT_DATA_STALE = "this project's aspect data is out of date: the .purpose files changed after the last reindex; run paradigm reindex";
 
 /** `version` from .paradigm/migrate.yaml (the record of the project's file format), or null. */
@@ -638,6 +640,10 @@ export async function runLoopBuiltin(name: string, root: string, args: Record<st
       return fail(text.slice(0, 300));
     }
     const e = errorOf(r);
+    // item 6: a project with no flow says what a person does next; the flow-health template names the flow it checks
+    if (e === 'No flows found' && name === 'paradigm.flow-check') {
+      return { builtin: name, ok: false, passed: 0, failed: 0, error: NO_FLOWS_FOUND, result: r };
+    }
     if (e) return { builtin: name, ok: false, passed: 0, failed: 0, error: e, result: r };
     switch (name as LoopBuiltinName) {
       case 'paradigm.flow-check': {

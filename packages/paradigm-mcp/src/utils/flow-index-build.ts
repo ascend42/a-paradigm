@@ -111,6 +111,13 @@ function parseFlowSteps(steps: unknown[] | undefined): FlowStep[] {
   const result: FlowStep[] = [];
   for (let i = 0; i < steps.length; i++) {
     const step = steps[i];
+    // a step written as a symbol ('#profile-form', '^profile-owner') is the spec's form (docs/specs/paradigm-9.md B2) and
+    // the shared purpose reader (@a-company/purpose-core extractFlows) keeps it: the index keeps it too (item 7)
+    if (typeof step === 'string' && step.trim() !== '') {
+      const symbol = step.trim();
+      result.push({ id: `step-${i + 1}`, action: symbol, symbol });
+      continue;
+    }
     if (typeof step === 'object' && step !== null) {
       const s = step as Record<string, unknown>;
       const action = (s.action as string) || (s.description as string) || (s.component as string) || '';

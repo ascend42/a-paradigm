@@ -181,7 +181,7 @@ describe('paradigm loop builtin (#loop-check runs it inside the loop-check sandb
   it('flow-check with no flows is an error (exit 2), never a pass', async () => {
     const r = await runLoopBuiltin('paradigm.flow-check', root);
     expect(r.ok).toBe(false);
-    expect(r.error).toMatch(/No flows/);
+    expect(r.error).toMatch(/defines no flow/);
     await loopBuiltinCommand('paradigm.flow-check', { root, json: true });
     expect(process.exitCode).toBe(2);
   });

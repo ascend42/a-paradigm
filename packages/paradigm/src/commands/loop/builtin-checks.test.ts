@@ -751,6 +751,49 @@ describe('a flows.yaml step the checker would not judge is named, and a flows.ya
   });
 });
 
+describe('flows in .purpose files in nested folders, with and without $, and steps written as symbols (item 7)', () => {
+  const NESTED_A = 'name: a\ndescription: a\nflows:\n  auto-work-check:\n    description: f\n    steps: [\'#supervisor\', \'^app-gate\']\n';
+  const NESTED_B = 'name: b\ndescription: b\nflows:\n  $tainted-guard:\n    description: g\n    steps: [\'#guard\']\n';
+  const GATE_PORTAL = "version: '1.0'\ngates:\n  ^app-gate:\n    description: the app gate\n";
+
+  it('a flow in a nested .purpose, named without $, is judged by flowId', async () => {
+    write('packages/app/.purpose', NESTED_A);
+    write('portal.yaml', GATE_PORTAL);
+    const r = await runLoopBuiltin('paradigm.flow-check', root, { flowId: '$auto-work-check' });
+    expect(r.error).toBeUndefined();
+    expect(r).toMatchObject({ ok: true, passed: 1, failed: 0 });
+  });
+
+  it('flows with and without $ in nested folders are all judged when no flowId is given', async () => {
+    write('packages/app/.purpose', NESTED_A);
+    write('packages/guard/.purpose', NESTED_B);
+    write('portal.yaml', GATE_PORTAL);
+    const r = await runLoopBuiltin('paradigm.flow-check', root);
+    expect(r.error).toBeUndefined();
+    expect(r).toMatchObject({ ok: true, passed: 2, failed: 0 });
+  });
+
+  it('a project with no flow at all says what to define and that the template names a flow (item 6)', async () => {
+    write('.purpose', 'name: a\ndescription: a\ncomponents:\n  x:\n    description: x\n');
+    write('portal.yaml', GATE_PORTAL);
+    const r = await runLoopBuiltin('paradigm.flow-check', root);
+    expect(r.ok).toBe(false);
+    expect(r.error).toContain('defines no flow');
+    expect(r.error).toContain('paradigm reindex');
+  });
+
+  it('a flow in a nested .purpose with no steps is named (exit 2), and a flowId still checks the others', async () => {
+    write('packages/app/.purpose', NESTED_A);
+    write('packages/voice/.purpose', 'name: v\ndescription: v\nflows:\n  voice-turn:\n    description: no steps yet\n');
+    write('portal.yaml', GATE_PORTAL);
+    const whole = await runLoopBuiltin('paradigm.flow-check', root);
+    expect(whole.ok).toBe(false);
+    expect(whole.error).toContain('$voice-turn');
+    const one = await runLoopBuiltin('paradigm.flow-check', root, { flowId: '$auto-work-check' });
+    expect(one).toMatchObject({ ok: true, passed: 1 });
+  });
+});
+
 describe('a .purpose flow step the flow index drops is named by the checker (N4)', () => {
   it('a step that names a gate and has no action is named, not dropped while the other steps pass (N4)', async () => {
     write('.purpose', 'name: a\ndescription: a\nflows:\n  checkout-flow:\n    description: f\n    steps:\n      - action: check\n        symbol: ^cart-valid\n      - symbol: ^gone\n');
