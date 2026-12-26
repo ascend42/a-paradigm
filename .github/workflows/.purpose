@@ -29,6 +29,17 @@ components:
     path: paradigm-ci.yml
     tags: [ci]
 
+  plugin-windows-workflow:
+    description: >-
+      paradigm-plugin-windows.yml: the Windows (and ubuntu) run on PRs that touch
+      its paths. The plugin's launcher and hooks, doctor, the learning stores, a
+      real npx install, and #project-file: its own suite, then purpose validate and
+      an index build on a small project whose root is given in each spelling. Those
+      two steps are the only place #project-file runs on Windows, so a file that
+      changes how project files are opened belongs in the workflow's paths.
+    path: paradigm-plugin-windows.yml
+    tags: [ci, windows]
+
   release-workflow:
     description: >-
       release.yml — changesets version/publish on push to main. Publishing

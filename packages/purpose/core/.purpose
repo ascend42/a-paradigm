@@ -53,8 +53,12 @@ components:
       - "Pass the project root, not the folder of the file. A null root is only for a file the person or the caller chose outside any project (the machine home); projectOf(file, root) decides that."
       - "fs.existsSync before a read is fine (it opens nothing), but a catch around a read must not turn a refusal into a clean answer: the refusal is already reported, so return what a missing file would give."
       - "Discovery does not walk into a folder that is a link. A new walk with glob keeps that: follow stays false, and a pattern the project writes itself (portal.yaml include) asks mayWalk."
+      - "On Windows, never compare the id lstat gives with the id of an open file: Node may ask Windows in two ways, and the volume numbers need not agree. isStillNamed opens the path a second time there and compares two open files, in bigint (a file id does not fit a number)."
+      - "On Windows one folder has several spellings (letter case, 8.3 short names such as RUNNER~1). realInside asks for the system's own names only when the paths as written look outside, and gives the file back under the root's spelling, because callers make it relative to the root. Containment there ignores letter case, so two folders in one place whose names differ only by case (a folder switched to case sensitive) count as one."
     checks:
       - cd packages/purpose/core && npx vitest run src/project-file.test.ts
+      - cd packages/purpose/core && npx vitest run src/project-file-windows.test.ts
+      - cd packages/paradigm && npx vitest run tests/project-files-platform.test.ts
       - cd packages/paradigm && npx vitest run src/commands/loop/project-files.test.ts
   purpose-yaml-parser:
     description: '#purpose-yaml-parser: Parses YAML content from .purpose files'

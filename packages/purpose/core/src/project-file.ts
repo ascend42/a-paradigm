@@ -9,6 +9,14 @@
  *  - it is no larger than `maxBytes` (PROJECT_FILE_MAX_BYTES unless the reader names another limit).
  * A refused file is never read, so its content is never returned. Each refusal is reported once with its path: to the
  * collector of `collectRefusals` when a check runs inside one (it then says it could not judge), else as a warning.
+ *
+ * On Windows the same rules hold, reached another way where the system differs:
+ *  - no open flag refuses a link (O_NOFOLLOW) or a wait (O_NONBLOCK). A link put in place of the file is caught after the
+ *    open, before anything is read. A named pipe has no path inside a folder there, and Node gives the system full paths
+ *    (`\\?\`), so a file called NUL or CON is a plain name;
+ *  - the open file is compared with a second open of the path, not with lstat: Node may ask Windows in two ways, and the ids
+ *    need not agree (isStillNamed);
+ *  - one folder has several spellings (letter case, 8.3 short names): realInside compares the system's own names too.
  */
 import { AsyncLocalStorage } from 'async_hooks';
 import * as fs from 'fs';
@@ -78,10 +86,12 @@ export class ProjectFileRefusedError extends Error {
 
 // ── Where a path really is ───────────────────────────────────────────────────
 
-/** True when `file` is `folder` or inside it (both as given: resolve links first). */
-function insideFolder(folder: string, file: string): boolean {
-  const rel = path.relative(folder, file);
-  return !(rel === '..' || rel.startsWith(`..${path.sep}`) || path.isAbsolute(rel));
+const onWindows = (): boolean => process.platform === 'win32';
+
+/** True when `file` is `folder` or inside it (both as given: resolve links first). Windows paths compare without letter case. */
+export function insideFolder(folder: string, file: string, p: Pick<typeof path, 'relative' | 'sep' | 'isAbsolute'> = path): boolean {
+  const rel = p.relative(folder, file);
+  return !(rel === '..' || rel.startsWith(`..${p.sep}`) || p.isAbsolute(rel));
 }
 
 function realPathOf(file: string): { real: string } | { state: 'missing' } | Refused {
@@ -99,7 +109,23 @@ function realInside(file: string, rootDir: string): { real: string } | { state: 
   if (!('real' in at)) return at;
   const root = realPathOf(rootDir);
   if (!('real' in root)) return refused('unreadable', 'cannot be read (the project folder cannot be resolved)');
-  return insideFolder(root.real, at.real) ? at : OUTSIDE;
+  if (insideFolder(root.real, at.real)) return at;
+  return (onWindows() ? insideByFullName(root.real, at.real) : null) ?? OUTSIDE;
+}
+
+/**
+ * Windows: realpathSync follows links but keeps each name as it was written, so a root given by its 8.3 short name
+ * (RUNNER~1) and a link target written in full look like two folders. The system's own name of both decides, and the file is
+ * given back under the root's spelling. Null when it is outside, or when the system gives no name.
+ */
+function insideByFullName(root: string, file: string): { real: string } | null {
+  try {
+    const fullRoot = fs.realpathSync.native(root);
+    const fullFile = fs.realpathSync.native(file);
+    return insideFolder(fullRoot, fullFile) ? { real: path.join(root, path.relative(fullRoot, fullFile)) } : null;
+  } catch {
+    return null;
+  }
 }
 
 /**
@@ -140,6 +166,25 @@ function readBounded(fd: number, size: number, max: number): Buffer | null {
   }
 }
 
+/**
+ * True when `real` still names the open file, and is no link. Ids are bigint: a Windows file id does not fit a number.
+ * `reopen` (Windows) takes the path's id from a second open of it, so that both ids come from the same system call; lstat may
+ * answer from another one, whose volume number need not be equal. A link put there meanwhile fails both ways.
+ */
+export function isStillNamed(real: string, open: fs.BigIntStats, reopen = onWindows()): boolean {
+  let named = fs.lstatSync(real, { bigint: true });
+  if (!named.isFile()) return false;
+  if (reopen) {
+    const fd = fs.openSync(real, fs.constants.O_RDONLY);
+    try {
+      named = fs.fstatSync(fd, { bigint: true });
+    } finally {
+      fs.closeSync(fd);
+    }
+  }
+  return named.dev === open.dev && named.ino === open.ino;
+}
+
 /** Opens the real path of a file and reads it under the rules above. Containment is the caller's (realInside). */
 function readReal(real: string, max: number): { state: 'ok'; bytes: Buffer; real: string } | { state: 'missing' } | Refused {
   const changed = refused('unreadable', 'changed while it was opened');
@@ -154,14 +199,13 @@ function readReal(real: string, max: number): { state: 'ok'; bytes: Buffer; real
     return refused('unreadable', `cannot be read (${code ?? 'it cannot be opened'})`);
   }
   try {
-    const st = fs.fstatSync(fd);
+    const st = fs.fstatSync(fd, { bigint: true });
     if (!st.isFile()) return NOT_REGULAR;
     // the open file is the one the path still names, and no folder on the way became a link
-    const named = fs.lstatSync(real);
-    if (named.dev !== st.dev || named.ino !== st.ino || fs.realpathSync(real) !== real) return changed;
+    if (!isStillNamed(real, st) || fs.realpathSync(real) !== real) return changed;
     const large = refused('too-large', `is larger than ${max} bytes`);
     if (st.size > max) return large;
-    const bytes = readBounded(fd, st.size, max);
+    const bytes = readBounded(fd, Number(st.size), max);
     return bytes === null ? large : { state: 'ok', bytes, real };
   } catch (err) {
     const code = (err as NodeJS.ErrnoException).code;

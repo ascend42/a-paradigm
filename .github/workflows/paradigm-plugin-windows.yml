@@ -30,6 +30,15 @@ on:
       - 'packages/paradigm-mcp/src/utils/session-state.ts'
       - 'packages/paradigm/tests/e2e/**'
       - 'packages/paradigm-mcp/src/utils/learning-stores*'
+      # every project file is opened by #project-file; these read through it
+      - 'packages/purpose/core/src/project-file*'
+      - 'packages/purpose/core/src/test-file-ids.ts'
+      - 'packages/purpose/core/src/parser.ts'
+      - 'packages/purpose/core/src/aggregator.ts'
+      - 'packages/paradigm-mcp/src/utils/aspect-graph.ts'
+      - 'packages/paradigm-mcp/src/tools/reindex.ts'
+      - 'packages/paradigm/src/commands/purpose/validate.ts'
+      - 'packages/paradigm/tests/project-files-platform.test.ts'
       - '.gitattributes'
       - '.github/workflows/paradigm-plugin-windows.yml'
   workflow_dispatch:
@@ -127,6 +136,17 @@ jobs:
       - name: Test (learning-stores project key)
         working-directory: packages/paradigm-mcp
         run: npx vitest run src/utils/learning-stores.test.ts
+
+      # #project-file opens every project file, and compares ids and real paths that Windows gives in its own way (volume
+      # numbers, 8.3 short names such as RUNNER~1, letter case). The verbose reporter prints a skipped test's reason; a
+      # failed one prints both ids and both paths.
+      - name: Test (project files are opened, refused and found under any spelling of the root)
+        working-directory: packages/purpose/core
+        run: npx vitest run --reporter=verbose --testTimeout=60000 src/project-file.test.ts
+
+      - name: Test (purpose validate and an index build on a small project)
+        working-directory: packages/paradigm
+        run: npx vitest run --reporter=verbose --testTimeout=60000 tests/project-files-platform.test.ts
 
       # Real npm 11 and the published @a-company/paradigm (pinned through a temp plugin copy, E2E_VERSION):
       # devEngines pnpm/onFail error above the npx folder, planted node/sh(/cmd) shims in that ancestor's
