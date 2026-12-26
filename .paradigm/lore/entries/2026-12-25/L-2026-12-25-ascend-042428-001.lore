@@ -1,0 +1,26 @@
+id: L-2026-12-25-ascend-042428-001
+type: agent-session
+timestamp: '2026-12-26T04:24:28.000Z'
+author: ascend
+agent:
+  provider: anthropic
+  model: claude-opus-5-6
+title: 'Paradigm 9.0.3: migrate asks before it widens a permission, and backs up what it replaces'
+summary: 'Migrated a-quote, a-merge-project and a-core to 9.0.2 as a trial, and fixed what it showed before the other projects follow. An allow entry that would grant more is left for the person. Every instruction file, editor rule, MCP config and shared Cursor hook script is copied before it is replaced. The aspect index and the backups folder are ignored by git.'
+symbols_touched:
+  - '#legacy-permission-names'
+  - '#session-markers-gitignore'
+  - '#migration-runner'
+  - '#release'
+learnings:
+  - An import loop between migrate modules left a step undefined only in the built CLI; every source test passed. Run the built command, not just the tests, after adding an import between them.
+  - A project opened through a linked path (macOS temp folders are) names its files two ways. Compare resolved paths, or a safety check refuses the project's own folders.
+  - Compare backups by content, not by file name; hook backups end in .bak and were first reported as missing.
+verification:
+  status: pass
+  details:
+    ci: all required checks passed on the merged pull request 203
+    end_to_end: built CLI on a pre-migration copy of a real project, 32 old files changed, each with an exact copy
+tags:
+  - release
+  - 9.0.3

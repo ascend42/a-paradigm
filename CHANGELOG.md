@@ -5,7 +5,9 @@ All notable changes to Paradigm will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [9.0.3] — 2026-12-25
+
+**Migrating a project asks before it widens a permission, and backs up every file it replaces.** Fixes found by migrating the first three projects to 9.0.2.
 
 ### Changed
 
