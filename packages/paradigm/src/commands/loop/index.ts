@@ -10,7 +10,7 @@ import * as fs from 'fs';
 import * as path from 'path';
 import * as yaml from 'js-yaml';
 import { findPurposeParseFailures, type SymbolEntry } from '@a-company/premise-core';
-import { collectRefusals, readProjectText, type FlowSource, type ProjectFileRefusal } from '@a-company/purpose-core';
+import { collectRefusals, readProjectText, yamlAliasesTooLarge, type FlowSource, type ProjectFileRefusal } from '@a-company/purpose-core';
 import { gitSpawnRead } from '../../../../paradigm-mcp/src/utils/safe-git.js';
 import { out, success, warn, error, dim, header, kv, json } from '../../utils/cli-output.js';
 import {
@@ -277,6 +277,25 @@ function portalProblem(root: string): string | null {
   } catch (e) {
     return `portal.yaml does not parse, so the gates cannot be checked: ${(e as Error).message.split('\n')[0].slice(0, 200)}`;
   }
+}
+
+/** The project's own YAML files a check reads besides the .purpose files (their parser measures those). */
+const measuredYaml = (name: string): string[] =>
+  ['portal.yaml', '.paradigm/config.yaml', ...(name === 'paradigm.flow-check' ? ['.paradigm/flows.yaml'] : [])];
+
+/** Why no check can walk one of the project's YAML files: a few lines of aliases stand for too many values (#yaml-size). Else null. */
+function yamlTooLargeReason(root: string, name: string): string | null {
+  for (const rel of measuredYaml(name)) {
+    try {
+      const text = readProjectText(path.join(root, rel), root);
+      if (yamlAliasesTooLarge(yaml.load(text), text)) {
+        return `this check could not judge the project: ${rel} is too large once its aliases (*name) are written out, or nested too deep`;
+      }
+    } catch {
+      // absent, refused or broken: said by the reader that needs the file
+    }
+  }
+  return null;
 }
 
 /** The gate keys portal.yaml declares, or [] when it is absent or does not parse (portalProblem reports that). */
@@ -591,6 +610,8 @@ async function runBuiltin(name: string, root: string, args: Record<string, unkno
       const lines = g.stdout.split('\n').filter(Boolean);
       return done(lines.length ? 0 : 1, lines.length, { dirty: lines });
     }
+    const tooLarge = yamlTooLargeReason(root, name);
+    if (tooLarge) return fail(tooLarge);
     const { loadProjectContext } = await import('../../../../paradigm-mcp/src/utils/index-loader.js');
     const ctx = await loadProjectContext(root, { ignoreWorkspace: true });
     // a refused file ends the check here, before a reindex writes anything

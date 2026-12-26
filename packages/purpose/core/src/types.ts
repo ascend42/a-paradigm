@@ -299,6 +299,8 @@ export interface ParseError {
   path?: string;
   line?: number;
   type: 'yaml' | 'schema' | 'file';
+  /** A form of older files that every reader copes with: said as a note, and no reason to fail the file. */
+  olderForm?: true;
 }
 
 /** Something the parser accepted and corrected; never makes a file invalid. */

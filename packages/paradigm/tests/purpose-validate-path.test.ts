@@ -145,3 +145,21 @@ describe('paradigm purpose validate — release/build output is skipped', () => 
     fs.rmSync(path.join(repo, '.gitignore'));
   });
 });
+
+// @covers #purpose-parser:schema-problem-named
+describe('paradigm purpose validate — a file of another shape than the schema', () => {
+  it('fails, for a file and for its folder, and says which item to change', async () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'paradigm-validate-shape-'));
+    try {
+      fs.writeFileSync(path.join(dir, '.purpose'), 'components:\n  widget:\n    description: d\n    tests:\n      - Do not pass X: it does Y\n');
+      for (const target of [path.join(dir, '.purpose'), dir]) {
+        const r = await runValidate(target);
+        expect(r.exitCode).toBe(1);
+        expect(r.out).toContain('components "widget", field tests, item 1');
+        expect(r.out).toContain('Put quotes around a text that contains a colon');
+      }
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
+});

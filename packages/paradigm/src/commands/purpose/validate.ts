@@ -6,7 +6,7 @@ import * as path from 'path';
 import * as fs from 'fs';
 import chalk from 'chalk';
 import ora from 'ora';
-import { getAllPurposeFiles, parsePurposeFile, validatePurposeFile, formatValidationResult, type ParsedPurposeFile, type PurposeParseFailure } from '@a-company/purpose-core';
+import { getAllPurposeFiles, parsePurposeFile, validatePurposeFile, validatePurposeSchema, formatValidationResult, type ParsedPurposeFile, type PurposeParseFailure } from '@a-company/purpose-core';
 
 export async function purposeValidateCommand(targetPath: string) {
   const cwd = process.cwd();
@@ -63,7 +63,11 @@ export async function purposeValidateCommand(targetPath: string) {
 
     for (const { filePath, data } of files) {
       const relativePath = path.relative(cwd, filePath);
-      const result = validatePurposeFile(data, relativePath);
+      // a file of another shape does not pass, and only its shape is reported (validateOneFile of the MCP tool)
+      const shape = validatePurposeSchema(data);
+      const result = shape.length > 0
+        ? { valid: false, issues: shape }
+        : validatePurposeFile(data, relativePath);
 
       const errors = result.issues.filter(i => i.type === 'error').length;
       const warnings = result.issues.filter(i => i.type === 'warning').length;

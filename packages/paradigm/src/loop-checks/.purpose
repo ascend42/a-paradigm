@@ -18,9 +18,9 @@ components:
       - main.ts
     tags: [feature, gnomon, loops, checker]
     traps:
-      - The checker must stay self-contained: a new import that reaches a package outside the bundle, or a new program it starts, breaks Gnomon's run with no node_modules. The standalone test copies the folder alone and runs every builtin with an empty environment.
+      - 'The checker must stay self-contained: a new import that reaches a package outside the bundle, or a new program it starts, breaks Gnomon''s run with no node_modules. The standalone test copies the folder alone and runs every builtin with an empty environment.'
       - Refusing a program with ENOENT is a contract with the callers that treat a missing git as "not available". Changing it to a throw makes every check fail to load (premise-core's git ignore check).
-      - A crash (an uncaught exception or an unhandled rejection) exits 2 with the reason, never 1: 1 reads as a failed check. An error given to a child-process callback is not emitted as an event.
+      - 'A crash (an uncaught exception or an unhandled rejection) exits 2 with the reason, never 1: 1 reads as a failed check. An error given to a child-process callback is not emitted as an event.'
       - The build fails on any esbuild warning and on any import that is not a Node built-in; the written file is read for its imports too, since a path held in a variable is not in esbuild's report. The aspect-suggest import is such a path and is stubbed (no builtin reaches it). The environment variables that steer reads and writes are cleared by the bundle banner, before any module loads.
       - Every file of a project is opened by #project-file (purpose-core). The bundle test runs each builtin with a watch on every open and fails on one that was made without O_NOFOLLOW and O_NONBLOCK, so a new reader that opens a path by name turns it red.
     tests:

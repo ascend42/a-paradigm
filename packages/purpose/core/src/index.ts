@@ -44,6 +44,8 @@ export {
   WAY_IN_MAX,
 } from './types.js';
 
+export { yamlAliasesTooLarge, YAML_ALIAS_MAX } from './yaml-size.js';
+
 // Parser
 export {
   parsePurposeFile,
@@ -55,6 +57,7 @@ export {
   serializePurposeFile,
   getDefaultPurposeContent,
   readTrapsAndChecks,
+  validatePurposeSchema,
   readSituations,
   readWaysIn,
   parseWayIn,

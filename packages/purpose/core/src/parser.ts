@@ -5,7 +5,9 @@
 import * as yaml from 'js-yaml';
 import { z } from 'zod';
 import { readProjectText } from './project-file.js';
-import type { PurposeFile, ParseResult, ParseError, ParseWarning, Situation, SituationExpectation, ExpectationSource, Medium, WayInKind } from './types.js';
+import { yamlAliasesTooLarge } from './yaml-size.js';
+import { describeNotText, describeSchemaIssues, type SchemaIssue } from './schema-problems.js';
+import type { PurposeFile, ParseResult, ParseError, ParseWarning, ValidationIssue, Situation, SituationExpectation, ExpectationSource, Medium, WayInKind } from './types.js';
 import {
   MEDIUMS,
   EXPECTATION_SOURCES,
@@ -392,6 +394,14 @@ export function parseRawPurposeFileContent(rawContent: string): ParseResult {
     return { data: null, errors, detailedErrors, rawContent, isYamlValid: false };
   }
 
+  // A few lines of aliases can stand for more values than the schema or the index can walk (#yaml-size)
+  if (yamlAliasesTooLarge(data, processedContent)) {
+    const message = 'the file is too large once its aliases (*name) are written out, or nested too deep: write the values out, or alias less';
+    errors.push(`YAML syntax error: ${message}`);
+    detailedErrors.push({ message, type: 'yaml' });
+    return { data: null, errors, detailedErrors, rawContent, isYamlValid: false };
+  }
+
   // Handle empty files
   if (data === null || data === undefined) {
     return {
@@ -411,15 +421,9 @@ export function parseRawPurposeFileContent(rawContent: string): ParseResult {
   const parseResult = PurposeFileSchema.safeParse(data);
 
   if (!parseResult.success) {
-    for (const issue of parseResult.error.issues) {
-      const path = issue.path.join('.');
-      const message = issue.message;
-      errors.push(`Schema error at ${path || '/'}: ${message}`);
-      detailedErrors.push({
-        message,
-        path: path || '/',
-        type: 'schema',
-      });
+    for (const problem of describeSchemaIssues(data, parseResult.error.issues as SchemaIssue[])) {
+      errors.push(`Schema error: ${problem.message}`);
+      detailedErrors.push(problem);
     }
     // Return data even with schema errors - allows raw editing
     return { data: data as PurposeFile, errors, detailedErrors, warnings, rawContent, isYamlValid: true };
@@ -527,6 +531,26 @@ export function readTrapsAndChecks(item: unknown): TrapsAndChecks {
     });
   }
   return out;
+}
+
+/**
+ * What is wrong with the shape of a loaded .purpose file, for the two validate commands: the schema's problems, and the
+ * `traps` and `checks` that are no text (their readers skip those, so a rule someone wrote would reach nobody). A form of
+ * older files (ParseError.olderForm) is left out; everything else is an error, and the file does not pass.
+ */
+export function validatePurposeSchema(data: PurposeFile): ValidationIssue[] {
+  const parsed = PurposeFileSchema.safeParse(data);
+  const problems = parsed.success ? [] : describeSchemaIssues(data, parsed.error.issues as SchemaIssue[]);
+  for (const section of ['components', 'features'] as const) {
+    const entries: unknown = data[section];
+    if (typeof entries !== 'object' || entries === null) continue;
+    for (const [key, item] of Object.entries(entries)) {
+      for (const { field, index } of readTrapsAndChecks(item).ignored) {
+        problems.push(describeNotText(data, [section, key, field, ...(index !== undefined ? [index] : [])]));
+      }
+    }
+  }
+  return problems.filter((p) => !p.olderForm).map(({ message, path }) => ({ type: 'error', message, path }));
 }
 
 // ============================================
