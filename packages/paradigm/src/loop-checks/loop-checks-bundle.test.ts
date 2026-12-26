@@ -182,6 +182,81 @@ describe('dist/loop-checks runs alone', () => {
   }, 120_000);
 });
 
+/** Logs every read of a file below the working folder that was not opened with both O_NOFOLLOW and O_NONBLOCK. */
+const WATCH_READS = (log: string) => `
+import fs from 'node:fs';
+import path from 'node:path';
+import { syncBuiltinESMExports } from 'node:module';
+const root = fs.realpathSync(process.cwd()) + path.sep;
+const append = fs.appendFileSync.bind(fs);
+const needed = fs.constants.O_NOFOLLOW | fs.constants.O_NONBLOCK;
+let inside = false;
+const look = (name, file, flags) => {
+  if (inside || typeof file !== 'string' || !path.resolve(file).startsWith(root)) return;
+  if (typeof flags === 'string' && /^[wa]/.test(flags)) return;
+  const writes = typeof flags === 'number' && (flags & (fs.constants.O_WRONLY | fs.constants.O_RDWR)) !== 0;
+  if (writes) return;
+  const good = name === 'openSync' && typeof flags === 'number' && (flags & needed) === needed;
+  inside = true;
+  append(${JSON.stringify(log)}, (good ? 'ok ' : 'BAD ' + name + ' ') + path.resolve(file).slice(root.length) + '\\n');
+  inside = false;
+};
+const wrap = (target, name) => {
+  const real = target[name];
+  target[name] = function (file, flags, ...rest) { look(name, file, flags); return real.call(this, file, flags, ...rest); };
+};
+for (const n of ['openSync', 'open', 'readFileSync', 'readFile', 'createReadStream']) wrap(fs, n);
+for (const n of ['open', 'readFile']) wrap(fs.promises, n);
+syncBuiltinESMExports();
+`;
+
+describe('every project file the checker reads is opened by the shared reader (#project-file)', () => {
+  it('no built-in opens a file of the project in any other way', async () => {
+    const copy = copyDistAlone();
+    const project = fixtureProject();
+    const put = (rel: string, text: string) => {
+      fs.mkdirSync(path.dirname(path.join(project, rel)), { recursive: true });
+      fs.writeFileSync(path.join(project, rel), text);
+    };
+    // one of each kind of file a check or a reindex reads
+    put('.gitignore', 'dist\n');
+    put('package.json', '{"name":"fixture"}\n');
+    put('sub/portal.yaml', "version: '1.0'\ngates:\n  ^sub-valid:\n    description: g\n");
+    put('.paradigm/flows.yaml', "flows:\n  yaml-flow:\n    steps:\n      - type: gate\n        symbol: ^cart-valid\n");
+    put('.paradigm/migrate.yaml', "version: '1.0'\n");
+    put('.paradigm/protocols/p.protocol', 'id: P-one\nname: one\ndescription: d\ntrigger: [one]\nsteps: []\n');
+    put('.paradigm/personas/one.persona', 'id: one\nname: One\ntrigger: { type: root }\njourney: []\n');
+    put('.paradigm/notebooks/builder/nb-one.yaml', 'id: nb-one\nconcept: one\nsnippet: s\n');
+    put('.paradigm/lore/entries/2026-01-01/L-1.lore', 'id: L-1\ntitle: t\nsymbols_touched: ["~alpha"]\n');
+    put('.paradigm/university/content/notes/N-one.md', '---\nid: N-one\ntitle: One\ntype: note\n---\nbody\n');
+    put('.paradigm/university/content/quizzes/Q-one.yaml', 'id: Q-one\ntitle: Q\nquestions: []\n');
+    put('.paradigm/university/content/paths/LP-one.yaml', 'id: LP-one\ntitle: LP\nsteps: []\n');
+    await rebuildStaticFiles(project, undefined, { machineHome: false });
+
+    const log = path.join(tmp('loop-checks-reads-'), 'reads.txt');
+    const seen = new Set<string>();
+    for (const [name, args] of [
+      ['paradigm.reindex', {}], ['paradigm.flow-check', {}], ['paradigm.purpose-validate', {}], ['paradigm.drift', {}],
+      ['paradigm.ripple', { symbol: '~alpha' }], ['paradigm.flow-affected', { symbol: '^cart-valid' }],
+    ] as Array<[string, object]>) {
+      fs.writeFileSync(log, '');
+      const pre = path.join(tmp('loop-checks-preload-'), 'preload.mjs');
+      fs.writeFileSync(pre, WATCH_READS(log));
+      const r = spawnSync(process.execPath, ['--import', pathToFileURL(pre).href, path.join(copy, 'loop-checks.mjs'), 'loop', 'builtin', name, '--json', '--args', JSON.stringify(args)],
+        { cwd: project, env: {}, encoding: 'utf8', timeout: 60_000 });
+      expect(r.status, `${name}: ${r.stdout.slice(0, 400)}`).toBeLessThan(2);
+      const reads = fs.readFileSync(log, 'utf8').split('\n').filter(Boolean);
+      expect(reads.filter((l) => l.startsWith('BAD')), name).toEqual([]);
+      for (const l of reads) seen.add(l.slice(3));
+    }
+    // the watch saw the reads: an empty log would prove nothing
+    for (const rel of ['.purpose', 'portal.yaml', 'sub/portal.yaml', 'src/a.ts', '.gitignore', '.paradigm/config.yaml', '.paradigm/flows.yaml', '.paradigm/aspect-graph.db',
+      '.paradigm/university/content/notes/N-one.md', '.paradigm/university/content/quizzes/Q-one.yaml', '.paradigm/university/content/paths/LP-one.yaml', '.paradigm/protocols/p.protocol', '.paradigm/lore/entries/2026-01-01/L-1.lore']) {
+      expect([...seen], rel).toContain(rel);
+    }
+  }, 300_000);
+});
+
 describe('the build', () => {
   it('the manifest is the one the checker is built with: schema, version, every file hashed, the trial mark', () => {
     expect(verifyLoopChecks(BUILT, { trial: true })).toEqual({ ok: true, problems: [] });

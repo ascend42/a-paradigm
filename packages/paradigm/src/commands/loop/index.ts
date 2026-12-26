@@ -10,6 +10,7 @@ import * as fs from 'fs';
 import * as path from 'path';
 import * as yaml from 'js-yaml';
 import { findPurposeParseFailures, type SymbolEntry } from '@a-company/premise-core';
+import { collectRefusals, readProjectText, type FlowSource, type ProjectFileRefusal } from '@a-company/purpose-core';
 import { gitSpawnRead } from '../../../../paradigm-mcp/src/utils/safe-git.js';
 import { out, success, warn, error, dim, header, kv, json } from '../../utils/cli-output.js';
 import {
@@ -31,7 +32,7 @@ import {
   TemplateParamError,
 } from '../../../../paradigm-mcp/src/utils/loop-templates.js';
 import { log as libraryLog } from '../../../../paradigm-mcp/src/utils/mcp-logger.js';
-import { buildFlowIndex } from '../../../../paradigm-mcp/src/utils/flow-index-build.js';
+import { buildFlowIndex, readPurposeFlows } from '../../../../paradigm-mcp/src/utils/flow-index-build.js';
 import { MIGRATE_STATE_MAX, migrationStateProblem } from '../../../../paradigm-mcp/src/utils/migrate-state.js';
 import type { DriftResult } from '../../../../paradigm-mcp/src/types/aspect-graph.js';
 
@@ -218,8 +219,8 @@ export const ASPECT_DATA_STALE = "this project's aspect data is out of date: the
 function projectFormat(root: string): string | null {
   const file = path.join(root, '.paradigm', 'migrate.yaml');
   try {
-    if (!fs.existsSync(file) || fs.statSync(file).size > MIGRATE_STATE_MAX) return null;
-    const data = yaml.load(fs.readFileSync(file, 'utf8')) as { version?: unknown } | null;
+    if (!fs.existsSync(file)) return null;
+    const data = yaml.load(readProjectText(file, root, { maxBytes: MIGRATE_STATE_MAX })) as { version?: unknown } | null;
     return data && data.version !== undefined && data.version !== null ? String(data.version) : null;
   } catch {
     return null;
@@ -271,7 +272,7 @@ function portalProblem(root: string): string | null {
   const file = path.join(root, 'portal.yaml');
   if (!fs.existsSync(file)) return null;
   try {
-    yaml.load(fs.readFileSync(file, 'utf8'));
+    yaml.load(readProjectText(file, root));
     return null;
   } catch (e) {
     return `portal.yaml does not parse, so the gates cannot be checked: ${(e as Error).message.split('\n')[0].slice(0, 200)}`;
@@ -281,7 +282,7 @@ function portalProblem(root: string): string | null {
 /** The gate keys portal.yaml declares, or [] when it is absent or does not parse (portalProblem reports that). */
 function portalGateKeys(root: string): string[] {
   try {
-    const data = yaml.load(fs.readFileSync(path.join(root, 'portal.yaml'), 'utf8')) as { gates?: Record<string, unknown> } | null;
+    const data = yaml.load(readProjectText(path.join(root, 'portal.yaml'), root)) as { gates?: Record<string, unknown> } | null;
     return Object.keys(data?.gates ?? {});
   } catch {
     return [];
@@ -293,7 +294,7 @@ function readFlowsYaml(root: string): Record<string, unknown> {
   const file = path.join(root, '.paradigm', 'flows.yaml');
   if (!fs.existsSync(file)) return {};
   try {
-    const data = yaml.load(fs.readFileSync(file, 'utf8')) as { flows?: unknown } | null;
+    const data = yaml.load(readProjectText(file, root)) as { flows?: unknown } | null;
     return data?.flows && typeof data.flows === 'object' && !Array.isArray(data.flows) ? (data.flows as Record<string, unknown>) : {};
   } catch {
     return {};
@@ -320,7 +321,7 @@ function flowsYamlShapeProblem(root: string): string | null {
   const file = path.join(root, '.paradigm', 'flows.yaml');
   if (!fs.existsSync(file)) return null;
   try {
-    const data = yaml.load(fs.readFileSync(file, 'utf8')) as { flows?: unknown } | null;
+    const data = yaml.load(readProjectText(file, root)) as { flows?: unknown } | null;
     if (!data || typeof data !== 'object' || !('flows' in data)) return null;
     const flows = data.flows;
     // nothing under flows: holds no flows, as {} does (S5)
@@ -370,32 +371,19 @@ function flowsYamlUnjudged(root: string): UnjudgedFlow[] {
 
 /**
  * The steps of the flows in the .purpose files that buildFlowIndex leaves out: a step that names a symbol and has no action,
- * description or component. Its symbol is never checked, so the checker names it (N4). A file that does not parse is named
- * elsewhere (brokenPurposeReason).
+ * description or component. Its symbol is never checked, so the checker names it (N4). The flows come from the reader
+ * buildFlowIndex uses. A file that does not parse is named elsewhere (brokenPurposeReason).
  */
-function purposeStepsUnjudged(purposeFiles: readonly string[]): UnjudgedFlow[] {
+function purposeStepsUnjudged(flows: ReadonlyMap<string, FlowSource>): UnjudgedFlow[] {
   const out: UnjudgedFlow[] = [];
-  for (const file of purposeFiles) {
-    let flows: unknown;
-    try {
-      flows = (yaml.load(fs.readFileSync(file, 'utf8')) as { flows?: unknown } | null)?.flows;
-    } catch {
-      continue;
-    }
-    if (!flows || typeof flows !== 'object') continue;
-    const entries: Array<[string, unknown]> = Array.isArray(flows)
-      ? flows.map((f) => [String((f as { name?: unknown } | null)?.name ?? ''), f] as [string, unknown])
-      : Object.entries(flows as Record<string, unknown>);
-    for (const [id, def] of entries) {
-      if (!id) continue;
-      const steps = (def as { steps?: unknown } | null)?.steps;
-      if (!Array.isArray(steps)) continue;
-      for (const step of steps) {
-        const s = (step && typeof step === 'object' ? step : {}) as { symbol?: unknown; action?: unknown; description?: unknown; component?: unknown };
-        if (typeof s.symbol === 'string' && !(s.action || s.description || s.component)) {
-          const name = flowName(id);
-          out.push({ flow: name, reason: `${name} has a step ${s.symbol} with no action, description or component` });
-        }
+  for (const [id, { item }] of flows) {
+    const steps: unknown = item.steps;
+    if (!Array.isArray(steps)) continue;
+    for (const step of steps as unknown[]) {
+      const s = (step && typeof step === 'object' ? step : {}) as { symbol?: unknown; action?: unknown; description?: unknown; component?: unknown };
+      if (typeof s.symbol === 'string' && !(s.action || s.description || s.component)) {
+        const name = flowName(id);
+        out.push({ flow: name, reason: `${name} has a step ${s.symbol} with no action, description or component` });
       }
     }
   }
@@ -501,7 +489,7 @@ async function driftBuiltin(root: string, args: Record<string, unknown>, symbols
     const unverified = results.filter((r) => r.status === 'unverified');
     if (unverified.length) {
       // a known change is named beside the anchors that could not be judged: it is not hidden by them
-      const changed = results.filter((r) => r.status === 'modified' || r.status === 'missing' || r.status === 'relocated');
+      const changed = results.filter((r) => ['modified', 'ambiguous', 'missing', 'relocated'].includes(r.status));
       const known = changed.length
         ? `; known to have changed: ${changed.slice(0, 5).map((r) => `${r.aspectId} ${r.path}:${r.startLine}-${r.endLine} (${r.status})`).join(', ')}`
         : '';
@@ -515,6 +503,7 @@ async function driftBuiltin(root: string, args: Record<string, unknown>, symbols
     const modified = count('modified');
     const missing = count('missing');
     const relocated = count('relocated');
+    const ambiguous = count('ambiguous');
     const report = {
       ...(scope.ids ? { scope: scope.ids } : { scope: 'all' }),
       totalAnchors: results.length,
@@ -522,8 +511,9 @@ async function driftBuiltin(root: string, args: Record<string, unknown>, symbols
       cosmetic,
       shifted,
       modified,
+      ambiguous,
       missing,
-      status: modified > 0 || missing > 0 || relocated > 0 ? 'drift-detected' : cosmetic > 0 || shifted > 0 ? 'clean-with-heals' : 'clean',
+      status: modified > 0 || ambiguous > 0 || missing > 0 || relocated > 0 ? 'drift-detected' : cosmetic > 0 || shifted > 0 ? 'clean-with-heals' : 'clean',
       results: results.map((r) => ({
         aspectId: r.aspectId,
         path: r.path,
@@ -535,7 +525,7 @@ async function driftBuiltin(root: string, args: Record<string, unknown>, symbols
       })),
     };
     // a relocation is drift: the check does not move anchors, so the anchor stays where it was
-    const failed = modified + missing + relocated;
+    const failed = modified + ambiguous + missing + relocated;
     return { builtin: name, ok: failed === 0, passed: clean + cosmetic + shifted, failed, result: report };
   } finally {
     closeAspectGraph(db);
@@ -549,7 +539,21 @@ function symbolIsKnown(root: string, ctx: { aggregation: { symbols: SymbolEntry[
     || portalGateKeys(root).includes(symbol);
 }
 
-/** Run one builtin against `root` through the existing MCP handlers (never reimplemented) and count pass/fail. */
+/** How many refused files a check names. */
+const REFUSED_NAMED = 5;
+
+/**
+ * Why a check could not judge the project, when a file of the project was refused while it ran (#project-file: a link out
+ * of the project, a folder or a named pipe in the place of a file, a file that is too large or cannot be read). Null when
+ * none was. The files are named by path; nothing of what they hold is said.
+ */
+function refusedReason(root: string, refusals: readonly ProjectFileRefusal[]): string | null {
+  if (refusals.length === 0) return null;
+  const named = refusals.slice(0, REFUSED_NAMED).map((r) => `${path.relative(root, r.file) || r.file} ${r.why}`).join('; ');
+  const more = refusals.length > REFUSED_NAMED ? `; and ${refusals.length - REFUSED_NAMED} more` : '';
+  return `this check could not judge the project: ${named}${more}`;
+}
+
 /** The real folder of a project root, or the path as given when it cannot be resolved (one resolution for the whole check). */
 function realRootOf(root: string): string {
   try {
@@ -559,9 +563,19 @@ function realRootOf(root: string): string {
   }
 }
 
+/**
+ * Run one builtin against `root` through the existing MCP handlers (never reimplemented) and count pass/fail. A check
+ * during which a file of the project was refused could not judge the project: an error (exit 2), whatever it counted.
+ */
 export async function runLoopBuiltin(name: string, root: string, args: Record<string, unknown> = {}): Promise<LoopBuiltinResult> {
   // the project root is resolved once, here: a root reached through a link is checked where it really is (item 2)
-  root = realRootOf(root);
+  const real = realRootOf(root);
+  const { value, refusals } = await collectRefusals((soFar) => runBuiltin(name, real, args, soFar));
+  const refused = refusedReason(real, refusals);
+  return refused === null ? value : { builtin: name, ok: false, passed: 0, failed: 0, error: refused };
+}
+
+async function runBuiltin(name: string, root: string, args: Record<string, unknown>, refusals: readonly ProjectFileRefusal[]): Promise<LoopBuiltinResult> {
   if (!(LOOP_BUILTIN_NAMES as readonly string[]).includes(name)) {
     return { builtin: name, ok: false, passed: 0, failed: 0, error: `unknown builtin (one of: ${LOOP_BUILTIN_NAMES.join(', ')})` };
   }
@@ -577,6 +591,9 @@ export async function runLoopBuiltin(name: string, root: string, args: Record<st
     }
     const { loadProjectContext } = await import('../../../../paradigm-mcp/src/utils/index-loader.js');
     const ctx = await loadProjectContext(root, { ignoreWorkspace: true });
+    // a refused file ends the check here, before a reindex writes anything
+    const refused = refusedReason(root, refusals);
+    if (refused) return fail(refused);
     const unreadable = unreadableProjectReason(root, ctx.aggregation);
     if (unreadable) return fail(unreadable);
     // purpose-validate reports a broken file as one of its results; the checks that read the project's data cannot judge it
@@ -613,7 +630,7 @@ export async function runLoopBuiltin(name: string, root: string, args: Record<st
         skipped = [
           ...unusable.map((id) => ({ flow: flowName(id), reason: `${flowName(id)} has no steps to check` })),
           ...flowsYamlUnjudged(root),
-          ...purposeStepsUnjudged(ctx.aggregation.purposeFiles),
+          ...purposeStepsUnjudged(readPurposeFlows(root, ctx.aggregation.purposeFiles)),
         ];
         const { handleFlowTool } = await import('../../../../paradigm-mcp/src/tools/flows.js');
         text = (await handleFlowTool(name === 'paradigm.flow-check' ? 'paradigm_flow_check' : 'paradigm_flows_affected', args, ctx)).text;
