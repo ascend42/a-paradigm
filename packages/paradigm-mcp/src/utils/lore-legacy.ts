@@ -19,6 +19,7 @@ import * as path from 'path';
 import { isSafeId } from './safe-id.js';
 import * as yaml from 'js-yaml';
 import { removeStateFile, writeStateFile } from './safe-write.js';
+import { readProjectText } from '@a-company/purpose-core';
 
 const LORE_DIR = '.paradigm/lore';
 const ENTRIES_DIR = 'entries';
@@ -102,7 +103,7 @@ export function planLegacyMigration(rootDir: string, resolveAuthor: () => string
     const filePath = path.join(entriesPath, file);
     try {
       if (!fs.statSync(filePath).isFile()) continue;
-      const raw = yaml.load(fs.readFileSync(filePath, 'utf8')) as Record<string, unknown>;
+      const raw = yaml.load(readProjectText(filePath, rootDir)) as Record<string, unknown>;
 
       // Already v2 (author block as object — old style — or author string + timestamp): not legacy.
       if (raw.author && typeof raw.author === 'object') continue;
@@ -266,7 +267,7 @@ export function readLoreEntriesWithLegacy<T>(
     const items: { name: string; load: () => Record<string, unknown> }[] = [];
     if (fs.existsSync(dirPath)) {
       for (const f of fs.readdirSync(dirPath).filter(isLoreFile)) {
-        items.push({ name: f, load: () => yaml.load(fs.readFileSync(path.join(dirPath, f), 'utf8')) as Record<string, unknown> });
+        items.push({ name: f, load: () => yaml.load(readProjectText(path.join(dirPath, f), rootDir)) as Record<string, unknown> });
       }
     }
     for (const p of plannedByDate.get(dateDir) ?? []) items.push({ name: p.fileName, load: () => plannedEntryRaw(p) });

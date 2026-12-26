@@ -65,7 +65,7 @@ export interface RawPortalData {
 export function readPortalFile(rootDir: string): { data: RawPortalData; filePath: string } {
   const filePath = path.join(rootDir, 'portal.yaml');
 
-  const result = safeLoad<RawPortalData>(filePath);
+  const result = safeLoad<RawPortalData>(filePath, { root: rootDir });
   if (result.status === 'missing') {
     return {
       data: { version: '1.0.0', gates: {} },

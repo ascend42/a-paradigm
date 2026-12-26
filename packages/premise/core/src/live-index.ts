@@ -39,6 +39,7 @@ import {
   findPurposeFiles,
   isRecentMtime,
   parsePurposeFilesCached,
+  openProjectFile,
   PurposeParseCache,
 } from '@a-company/purpose-core';
 import { findGateFiles } from '@a-company/portal-core';
@@ -122,7 +123,7 @@ function stateFor(absRoot: string): RootState {
   return state;
 }
 
-function stampAll(files: readonly string[]): Stamp[] {
+function stampAll(files: readonly string[], rootDir: string): Stamp[] {
   const out: Stamp[] = [];
   for (const p of files) {
     try {
@@ -130,7 +131,8 @@ function stampAll(files: readonly string[]): Stamp[] {
       const stamp: Stamp = { path: p, mtimeMs: st.mtimeMs, size: st.size };
       // Same-size edits inside one mtime tick keep (mtime, size): hash recent files.
       if (isRecentMtime(st.mtimeMs)) {
-        stamp.sha1 = createHash('sha1').update(fs.readFileSync(p)).digest('hex');
+        const read = openProjectFile(p, rootDir);
+        if (read.state === 'ok') stamp.sha1 = createHash('sha1').update(read.text).digest('hex');
       }
       out.push(stamp);
     } catch {
@@ -157,8 +159,8 @@ async function refresh(absRoot: string, state: RootState): Promise<LiveIndex> {
     findPurposeFiles(absRoot, INDEX_DISCOVERY),
     findGateFiles(absRoot),
   ]);
-  const purposeStamps = stampAll(purposeFiles);
-  const portalStamps = stampAll(portalFiles);
+  const purposeStamps = stampAll(purposeFiles, absRoot);
+  const portalStamps = stampAll(portalFiles, absRoot);
 
   const baseStats = { purposeFiles: purposeFiles.length, portalFiles: portalFiles.length };
 
@@ -183,12 +185,10 @@ async function refresh(absRoot: string, state: RootState): Promise<LiveIndex> {
   // Re-aggregate the FULL set in discovery order. Only the root source is
   // pre-globbed; any other source path falls back to a cached walk of its own.
   const result = await aggregateFromDirectory(absRoot, {
-    loadPurposeFiles: async (sourcePath, failures) =>
-      parsePurposeFilesCached(
-        path.resolve(sourcePath) === absRoot ? purposeFiles : await findPurposeFiles(sourcePath, INDEX_DISCOVERY),
-        cache,
-        failures,
-      ),
+    loadPurposeFiles: async (sourcePath, failures) => {
+      const files = path.resolve(sourcePath) === absRoot ? purposeFiles : await findPurposeFiles(sourcePath, INDEX_DISCOVERY);
+      return parsePurposeFilesCached(files, cache, failures, sourcePath);
+    },
     findPortalFiles: async (sourcePath) =>
       path.resolve(sourcePath) === absRoot ? portalFiles : findGateFiles(sourcePath),
   });

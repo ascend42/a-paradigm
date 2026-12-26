@@ -74,7 +74,7 @@ export type {
 } from './parser.js';
 
 // Aggregator
-export type { ParsedPurposeFile, ExtractedFlow, ExtractedSymbolRef, ShadowCallback, FindPurposeFilesOptions, GetAllPurposeFilesOptions } from './aggregator.js';
+export type { ParsedPurposeFile, ExtractedFlow, FlowSource, ExtractedSymbolRef, ShadowCallback, FindPurposeFilesOptions, GetAllPurposeFilesOptions } from './aggregator.js';
 export {
   aggregatePurposes,
   findPurposeFiles,
@@ -130,3 +130,19 @@ export {
   validateCrossFile,
   formatValidationResult,
 } from './validator.js';
+
+// The one way a reader opens a file of a project (#project-file)
+export {
+  openProjectFile,
+  readProjectText,
+  readProjectBytes,
+  projectFileState,
+  projectFileAccess,
+  projectOf,
+  collectRefusals,
+  reportRefusal,
+  ProjectFileRefusedError,
+  PROJECT_FILE_MAX_BYTES,
+  GENERATED_FILE_MAX_BYTES,
+} from './project-file.js';
+export type { ProjectFile, ProjectFileAccess, ProjectFileOptions, ProjectFileRefusal, ProjectFileRefusalState } from './project-file.js';

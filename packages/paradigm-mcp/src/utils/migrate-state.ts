@@ -25,6 +25,7 @@ import { aggregateFromDirectory } from '@a-company/premise-core';
 import { ledgerReport } from './ledger-report.js';
 import { computeWorkMap } from './work-map-store.js';
 import { atomicWrite } from './safe-write.js';
+import { readProjectText } from '@a-company/purpose-core';
 
 export interface MigrateWorklistItem {
   id: string;
@@ -79,7 +80,7 @@ export function migrationStateProblem(rootDir: string): string | null {
   if (st.size > MIGRATE_STATE_MAX) return `.paradigm/migrate.yaml is ${Math.round(st.size / 1024)} KB, over the ${MIGRATE_STATE_MAX / 1024} KB a migration reads: nothing was run`;
   let value: unknown;
   try {
-    value = yaml.load(fs.readFileSync(p, 'utf8'));
+    value = yaml.load(readProjectText(p, rootDir, { maxBytes: MIGRATE_STATE_MAX }));
   } catch {
     return '.paradigm/migrate.yaml cannot be read as YAML, so what was already migrated is unknown: nothing was run. Repair the file or restore it from git';
   }
@@ -95,7 +96,7 @@ export function loadMigrationState(rootDir: string): MigrateStateFile | null {
     const st = fs.lstatSync(p);
     // A link is never read as the state file; neither is a file too large to be one.
     if (!st.isFile() || st.size > MIGRATE_STATE_MAX) return null;
-    const state = yaml.load(fs.readFileSync(p, 'utf8')) as MigrateStateFile | null;
+    const state = yaml.load(readProjectText(p, rootDir, { maxBytes: MIGRATE_STATE_MAX })) as MigrateStateFile | null;
     if (!state || typeof state !== 'object' || Array.isArray(state)) return null;
     if (!Array.isArray(state.applied)) state.applied = [];
     return state;

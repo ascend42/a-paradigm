@@ -63,6 +63,7 @@ import { PACK_MANIFEST_FILENAME } from './types/pack.js';
 import { loadPackManifest, PackLoadError, discoverPacks, normalizeSections } from './pack-discovery.js';
 import { getUniversityCoreLogger } from './logger.js';
 import { writeUnderRoot } from './writer.js';
+import { readUnderRoot } from './reader.js';
 
 const UNIVERSITY_DIR = '.paradigm/university';
 const CONTENT_DIR = 'content';
@@ -318,7 +319,7 @@ export function loadUniversityConfig(rootDir: string): UniversityConfig {
   }
 
   try {
-    const raw = fs.readFileSync(configPath, 'utf8');
+    const raw = readUnderRoot(rootDir, configPath);
     const data = yaml.load(raw) as Partial<UniversityConfig> | null;
     if (!data) return { ...DEFAULT_CONFIG };
 
@@ -418,7 +419,7 @@ export function loadUniversityIndex(rootDir: string): UniversityIndex | null {
   if (!fs.existsSync(indexPath)) return null;
 
   try {
-    const raw = fs.readFileSync(indexPath, 'utf8');
+    const raw = readUnderRoot(rootDir, indexPath);
     return yaml.load(raw) as UniversityIndex;
   } catch {
     return null;
@@ -828,11 +829,12 @@ export function countPackEntries(packRoot: string): number {
  * writes the project index) and `loadPackIndex` (probed base, no write) call
  * it, so the two paths can never diverge.
  *
+ * @param rootDir the folder the content belongs to (the project, or the pack), which every file read must stay in
  * @param contentBase absolute path to the resolved content dir
  * @param contentSubLabel relative sub-label (`content` / `src/content`) used to
  *   build each entry's `file` path so it round-trips for later body loads.
  */
-function scanPackEntries(contentBase: string, contentSubLabel: string): UniversityIndexEntry[] {
+function scanPackEntries(rootDir: string, contentBase: string, contentSubLabel: string): UniversityIndexEntry[] {
   const entries: UniversityIndexEntry[] = [];
   // L6 (fourth security check): the scan reads regular files in real folders only. A content folder, a
   // notes/quizzes/paths folder or an entry that is a symbolic link is not read, wherever it points.
@@ -846,7 +848,7 @@ function scanPackEntries(contentBase: string, contentSubLabel: string): Universi
     try {
       for (const file of plainFiles(dir).filter(f => f.endsWith('.md'))) {
         try {
-          const raw = fs.readFileSync(path.join(dir, file), 'utf8');
+          const raw = readUnderRoot(rootDir, path.join(dir, file));
           const parsed = parseFrontmatter(raw);
           if (!parsed) continue;
 
@@ -883,7 +885,7 @@ function scanPackEntries(contentBase: string, contentSubLabel: string): Universi
     try {
       for (const file of plainFiles(quizDir).filter(f => f.endsWith('.yaml'))) {
         try {
-          const raw = fs.readFileSync(path.join(quizDir, file), 'utf8');
+          const raw = readUnderRoot(rootDir, path.join(quizDir, file));
           const quiz = yaml.load(raw) as UniversityQuiz;
           if (!quiz || !quiz.id) continue;
 
@@ -919,7 +921,7 @@ function scanPackEntries(contentBase: string, contentSubLabel: string): Universi
     try {
       for (const file of plainFiles(pathDir).filter(f => f.endsWith('.yaml'))) {
         try {
-          const raw = fs.readFileSync(path.join(pathDir, file), 'utf8');
+          const raw = readUnderRoot(rootDir, path.join(pathDir, file));
           const lp = yaml.load(raw) as LearningPath;
           if (!lp || !lp.id) continue;
 
@@ -960,7 +962,7 @@ export function rebuildUniversityIndex(rootDir: string): UniversityIndex {
 
   // Project index is always built from the `content/` layout (forced label so
   // the on-disk index is byte-identical to pre-refactor output).
-  const entries = scanPackEntries(contentDir, CONTENT_DIR);
+  const entries = scanPackEntries(rootDir, contentDir, CONTENT_DIR);
 
   // Count diplomas
   let diplomaCount = 0;
@@ -1006,7 +1008,7 @@ export function loadPackIndex(packRoot: string, _rootDir: string): UniversityInd
   const indexPath = path.join(packRoot, INDEX_FILE);
   if (fs.existsSync(indexPath)) {
     try {
-      const raw = fs.readFileSync(indexPath, 'utf8');
+      const raw = readUnderRoot(packRoot, indexPath);
       const parsed = yaml.load(raw) as UniversityIndex | null;
       if (parsed) return parsed;
     } catch {
@@ -1019,7 +1021,7 @@ export function loadPackIndex(packRoot: string, _rootDir: string): UniversityInd
     return { version: '1.0', generatedAt: new Date().toISOString(), totalContent: 0, entries: [], diplomaCount: 0 };
   }
   const contentBase = path.join(packRoot, contentSubLabel);
-  const entries = scanPackEntries(contentBase, contentSubLabel);
+  const entries = scanPackEntries(packRoot, contentBase, contentSubLabel);
 
   return {
     version: '1.0',

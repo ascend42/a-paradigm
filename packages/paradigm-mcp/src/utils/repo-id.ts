@@ -36,6 +36,7 @@ import * as path from 'path';
 import { writeStateFile } from './safe-write.js';
 import { gitEnv, gitRead } from './safe-git.js';
 import { canonicalStatePath } from './session-state.js';
+import { readProjectText } from '@a-company/purpose-core';
 
 export const GNOMON_REPO_ID = /^repoId:\s*['"]?([A-Za-z0-9._:/-]{1,128})['"]?\s*$/m;
 
@@ -151,7 +152,7 @@ function isCheckoutOf(top: string, common: string): boolean {
 
 function readGnomonRepoId(dir: string): string | null {
   try {
-    const m = GNOMON_REPO_ID.exec(fs.readFileSync(path.join(dir, '.gnomon', 'project.yaml'), 'utf8'));
+    const m = GNOMON_REPO_ID.exec(readProjectText(path.join(dir, '.gnomon', 'project.yaml'), dir));
     return m ? m[1]! : null;
   } catch {
     return null;

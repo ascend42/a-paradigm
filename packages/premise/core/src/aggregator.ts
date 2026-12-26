@@ -2,7 +2,6 @@
  * Aggregator - pulls symbols from Purpose and Gate into a unified index
  */
 
-import * as fs from 'fs';
 import * as path from 'path';
 import * as yaml from 'js-yaml';
 import {
@@ -15,6 +14,8 @@ import {
   extractSignals,
   extractAspects,
   extractSymbolReferences,
+  projectFileAccess,
+  readProjectText,
   type ParsedPurposeFile,
   type PurposeParseFailure,
 } from '@a-company/purpose-core';
@@ -256,23 +257,29 @@ export async function aggregateFromPremise(
   }
 
   // Aggregate from Portal sources
+  const readGateFile = new Map<string, (file: string) => string>();
   if (premiseFile.sources.portal) {
     for (const source of premiseFile.sources.portal) {
       const sourcePath = path.resolve(rootDir, source.path);
       try {
-        // Check if it's a specific file or directory
+        // Check if it's a specific file or directory. Every gate file is read under the rules of #project-file, held to
+        // the folder this source names (the project itself for aggregateFromDirectory).
+        const isFile = sourcePath.endsWith('.yaml') || sourcePath.endsWith('.yml');
+        const access = projectFileAccess(isFile ? path.dirname(sourcePath) : sourcePath);
         let gateConfig: ParsedGateConfig;
-        if (sourcePath.endsWith('.yaml') || sourcePath.endsWith('.yml')) {
-          gateConfig = await parseGateConfig(sourcePath);
+        if (isFile) {
+          gateConfig = await parseGateConfig(sourcePath, access);
           portalFiles.push(sourcePath);
+          readGateFile.set(sourcePath, access.read);
         } else {
           const files = await findPortalFiles(sourcePath);
           portalFiles.push(...files);
+          for (const f of files) readGateFile.set(f, access.read);
           if (files.length > 0) {
-            gateConfig = await parseGateConfig(files[0]);
+            gateConfig = await parseGateConfig(files[0], access);
             // Merge additional files
             for (let i = 1; i < files.length; i++) {
-              const additional = await parseGateConfig(files[i]);
+              const additional = await parseGateConfig(files[i], access);
               gateConfig.gates.push(...additional.gates);
               gateConfig.flows.push(...additional.flows);
             }
@@ -355,7 +362,7 @@ export async function aggregateFromPremise(
 
   // Routes each gate protects (portal.yaml `routes:`). A route is not a symbol,
   // so this is not an edge; it is what makes a route-protecting gate connected.
-  const routesByGate = collectGateRoutes(portalFiles);
+  const routesByGate = collectGateRoutes(portalFiles, (file) => (readGateFile.get(file) ?? readUnowned)(file));
   if (routesByGate.size > 0) {
     for (const entry of canonical) {
       const routes = entry.type === 'gate' ? routesByGate.get(entry.symbol) : undefined;
@@ -381,6 +388,9 @@ export async function aggregateFromPremise(
   };
 }
 
+/** The reader of a gate file whose project the caller did not name: every rule of #project-file but containment. */
+const readUnowned = (file: string): string => readProjectText(file, null);
+
 /**
  * Read the `routes:` map of each portal.yaml and return, per gate symbol, the
  * routes that name it. A route's value is a list of gates (`- ^local-only`), a
@@ -388,12 +398,12 @@ export async function aggregateFromPremise(
  * without its prefix. Unreadable files are skipped: parseGateConfig has already
  * reported them.
  */
-export function collectGateRoutes(portalFiles: string[]): Map<string, string[]> {
+export function collectGateRoutes(portalFiles: string[], read: (file: string) => string = readUnowned): Map<string, string[]> {
   const byGate = new Map<string, Set<string>>();
   for (const file of portalFiles) {
     let doc: unknown;
     try {
-      doc = yaml.load(fs.readFileSync(file, 'utf8'));
+      doc = yaml.load(read(file));
     } catch {
       continue;
     }

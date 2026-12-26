@@ -43,7 +43,7 @@ import {
   type IntegrityReport,
   type PurposeHealthReport,
 } from '../utils/integrity-checker.js';
-import { parsePurposeFile, validateCrossFile, type PurposeFile } from '@a-company/purpose-core';
+import { parsePurposeFile, validateCrossFile, type PurposeFile, readProjectText } from '@a-company/purpose-core';
 import { MIGRATE_STATUS_CACHE } from '../utils/migrate-state.js';
 
 /**
@@ -377,7 +377,7 @@ export async function rebuildStaticFiles(
   // v5.38.0: scan portal.yaml for transformation classes (non-content).
   auditPortalTransformations(rootDir, tracker);
   // Scan .purpose files for transformation classes.
-  auditPurposeTransformations(aggregation.purposeFiles, tracker);
+  auditPurposeTransformations(rootDir, aggregation.purposeFiles, tracker);
 
   // 2. Generate and write scan-index.json
   const scanIndex = generateScanIndex(
@@ -620,7 +620,7 @@ export async function rebuildStaticFiles(
   try {
     const parsedFiles: Array<{ filePath: string; data: PurposeFile }> = [];
     for (const filePath of aggregation.purposeFiles) {
-      const result = parsePurposeFile(filePath);
+      const result = parsePurposeFile(filePath, rootDir);
       if (result.data) {
         parsedFiles.push({ filePath, data: result.data });
       }
@@ -721,7 +721,7 @@ function auditPortalTransformations(
 
   let content: string;
   try {
-    content = fs.readFileSync(portalPath, 'utf-8');
+    content = readProjectText(portalPath, rootDir);
   } catch {
     return;
   }
@@ -789,13 +789,14 @@ function auditPortalTransformations(
  * include the file path, aggregating counts instead.
  */
 function auditPurposeTransformations(
+  rootDir: string,
   purposeFiles: string[],
   tracker: ConsistencyTracker,
 ): void {
   for (const filePath of purposeFiles) {
     let content: string;
     try {
-      content = fs.readFileSync(filePath, 'utf-8');
+      content = readProjectText(filePath, rootDir);
     } catch {
       continue;
     }
@@ -933,7 +934,7 @@ function buildSkipPatterns(rootDir: string): {
   const gitignorePath = path.join(rootDir, '.gitignore');
   if (fs.existsSync(gitignorePath)) {
     try {
-      const content = fs.readFileSync(gitignorePath, 'utf8');
+      const content = readProjectText(gitignorePath, rootDir);
       const gitignorePatterns = content
         .split('\n')
         .map((line) => line.trim())

@@ -2,9 +2,9 @@
  * Parser for .premise files
  */
 
-import * as fs from 'fs';
 import * as yaml from 'js-yaml';
 import { z } from 'zod';
+import { readProjectText } from '@a-company/purpose-core';
 import type { PremiseFile, PremiseNode, PremiseConnection, PremiseSnapshot } from './types.js';
 
 // ============================================
@@ -108,7 +108,7 @@ export function parsePremiseFile(filePath: string): PremiseParseResult {
 
   // Read file
   try {
-    rawContent = fs.readFileSync(filePath, 'utf8');
+    rawContent = readProjectText(filePath, null);
   } catch (e: unknown) {
     errors.push(`Cannot read file: ${(e as Error).message}`);
     return { data: null, errors, rawContent: undefined };

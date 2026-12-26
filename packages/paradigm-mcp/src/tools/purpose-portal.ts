@@ -1574,7 +1574,7 @@ async function handleValidate(
   if (purposeFile) {
     // Validate single file
     const filePath = resolvePurposeFilePath(purposeFile, ctx.rootDir);
-    const parseResult = parsePurposeFileDetailed(filePath);
+    const parseResult = parsePurposeFileDetailed(filePath, ctx.rootDir);
 
     if (!parseResult.data) {
       results.push({
@@ -1613,7 +1613,7 @@ async function handleValidate(
     // Validate all .purpose files
     const files = await findPurposeFiles(ctx.rootDir, { respectGitignore: true });
     for (const filePath of files) {
-      const parseResult = parsePurposeFileDetailed(filePath);
+      const parseResult = parsePurposeFileDetailed(filePath, ctx.rootDir);
 
       if (!parseResult.data) {
         results.push({

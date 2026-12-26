@@ -152,7 +152,7 @@ components:
     description: Reindex tool that rebuilds scan-index.json, navigator.yaml, flow-index.json, and aspect-graph.db from .purpose files. Runs 11 pipeline steps including integrity checks, component anchor validation, purpose health scoring, and cross-file validation. Clears ToolCache on success.
     type: tool
     anchors:
-      - src/tools/reindex.ts:1-1003
+      - src/tools/reindex.ts:1-1004
     tags:
       - mcp
     signals:
@@ -241,7 +241,7 @@ components:
     description: 'Per-agent .syllabus artifact loader (The Classroom). Mirrors the protocol-loader machinery: recordSyllabus (write + version bump), loadLatestSyllabus/loadSyllabi, validateSyllabus (recomputes status current/stale/broken/expired — broken on a dangling source ref, stale when a referenced notebook is newer than last_ratified, expired past term_ttl_days), rebuildSyllabusIndex with a health rollup. validateSyllabus is the gate-zero instrument hooked into paradigm_reindex.'
     type: util
     anchors:
-      - src/utils/syllabus-loader.ts:1-360
+      - src/utils/syllabus-loader.ts:1-361
     tags:
       - classroom
       - curriculum
@@ -345,7 +345,7 @@ components:
     description: Loads project symbol index using premise-core aggregator
     type: loader
     anchors:
-      - src/utils/index-loader.ts:1-320
+      - src/utils/index-loader.ts:1-321
     tags:
       - integration
     signals:
@@ -362,7 +362,7 @@ components:
     description: Central utility for Paradigm symbol integrity validation — broken references, duplicate symbols, orphaned symbols, missing anchors, anchor out-of-bounds, component anchor validation, and purpose file health scoring
     type: utility
     anchors:
-      - src/utils/integrity-checker.ts:1-575
+      - src/utils/integrity-checker.ts:1-576
     tags:
       - quality
       - validation
@@ -589,10 +589,10 @@ aspects:
       - performance
       - caching
     anchors:
-      - src/utils/index-loader.ts:157-163
-      - src/utils/index-loader.ts:178-215
-      - src/utils/index-loader.ts:221-230
-      - src/utils/index-loader.ts:241-267
+      - src/utils/index-loader.ts:158-164
+      - src/utils/index-loader.ts:179-216
+      - src/utils/index-loader.ts:222-231
+      - src/utils/index-loader.ts:242-268
     applies-to:
       - '#IndexLoader'
     enforcement: |
@@ -629,7 +629,7 @@ aspects:
       - performance
       - caching
     anchors:
-      - src/utils/flow-loader.ts:14-15
+      - src/utils/flow-loader.ts:15-16
     applies-to:
       - '#CoreTools'
     enforcement: |

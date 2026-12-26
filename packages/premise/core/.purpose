@@ -279,7 +279,7 @@ aspects:
       - symbol-extraction
       - false-positives
     anchors:
-      - src/aggregator.ts:371-374
+      - src/aggregator.ts:378-381
     applies-to:
       - '#aggregator'
   ~symbol-ref-pattern-letter-guard:

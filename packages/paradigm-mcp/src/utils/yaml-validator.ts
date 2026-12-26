@@ -21,6 +21,7 @@ import * as yaml from 'js-yaml';
 import type { ZodType } from 'zod';
 import { classifyYamlError as sharedClassifyYamlError, type YamlErrorClass } from '@a-company/portal-core';
 import { isStrictMode } from './strict-mode.js';
+import { readProjectText } from '@a-company/purpose-core';
 
 export type { YamlErrorClass } from '@a-company/portal-core';
 
@@ -47,11 +48,12 @@ export function classifyYamlError(err: unknown): { errorClass: YamlErrorClass; d
  * on `status`.
  *
  * @param filePath Absolute path to the YAML file
- * @param opts Optional zod schema for post-parse validation
+ * @param opts Optional zod schema for post-parse validation; `root` is the project the file belongs to, so it is read only
+ *   when it is really inside that project (#project-file)
  */
 export function safeLoad<T>(
   filePath: string,
-  opts?: { schema?: ZodType<T>; strict?: boolean },
+  opts?: { schema?: ZodType<T>; strict?: boolean; root?: string },
 ): LoadResult<T> {
   if (!fs.existsSync(filePath)) {
     return { status: 'missing' };
@@ -59,7 +61,7 @@ export function safeLoad<T>(
 
   let content: string;
   try {
-    content = fs.readFileSync(filePath, 'utf-8');
+    content = readProjectText(filePath, opts?.root ?? null);
   } catch {
     // Treat read errors as "other" parse failure. Do not echo error message
     // as it may include the file path plus OS strings.

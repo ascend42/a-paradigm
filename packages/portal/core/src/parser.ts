@@ -27,9 +27,35 @@ const DEFAULT_DEV_SETTINGS = {
 };
 
 /**
+ * How the gate files of a project are read. This package has no dependency on purpose-core, so a caller that reads a
+ * project passes its #project-file reader (`projectFileAccess(root)`); without one, files are read by path.
+ */
+export interface GateFileAccess {
+  /** The text of a file; throws when it is absent or may not be read. */
+  read: (file: string) => string;
+  /** False for a folder outside the project, which is not walked. `named`: a file names it, so the refusal is reported. */
+  mayWalk: (dir: string, named?: boolean) => boolean;
+}
+
+const READ_BY_PATH: GateFileAccess = { read: (file) => fs.readFileSync(file, 'utf8'), mayWalk: () => true };
+
+/** The files an `include` pattern of a portal.yaml names, walking only the folders `access` allows. */
+async function includedFiles(rootDir: string, pattern: string, access: GateFileAccess): Promise<string[]> {
+  const full = path.join(rootDir, pattern).replace(/\\/g, '/');
+  // the folder the walk starts at: every segment before the first one with a wildcard
+  const segments = full.split('/');
+  const magic = segments.findIndex((s) => /[*?[\]{}()!+@]/.test(s));
+  const base = segments.slice(0, magic >= 0 ? magic : segments.length - 1).join('/') || '/';
+  if (!access.mayWalk(base, true)) return [];
+  return glob(full, {
+    ignore: { childrenIgnored: (p) => !access.mayWalk(p.fullpath()) },
+  });
+}
+
+/**
  * Parse a portal.yaml file and return normalized config
  */
-export async function parseGateConfig(configPath: string): Promise<ParsedGateConfig> {
+export async function parseGateConfig(configPath: string, access: GateFileAccess = READ_BY_PATH): Promise<ParsedGateConfig> {
   const absolutePath = path.resolve(configPath);
   const rootDir = path.dirname(absolutePath);
 
@@ -37,7 +63,7 @@ export async function parseGateConfig(configPath: string): Promise<ParsedGateCon
     throw new Error(`Gate config not found: ${absolutePath}`);
   }
 
-  const content = fs.readFileSync(absolutePath, 'utf8');
+  const content = access.read(absolutePath);
   const config = yaml.load(content) as GateConfig;
 
   // Validate basic structure
@@ -64,11 +90,8 @@ export async function parseGateConfig(configPath: string): Promise<ParsedGateCon
   // Parse included files
   if (config.include) {
     for (const pattern of config.include) {
-      const fullPattern = path.join(rootDir, pattern);
-      const files = await glob(fullPattern.replace(/\\/g, '/'));
-
-      for (const file of files) {
-        const additionalGates = await parseGateFile(file);
+      for (const file of await includedFiles(rootDir, pattern, access)) {
+        const additionalGates = await parseGateFile(file, access);
         gates.push(...additionalGates);
       }
     }
@@ -98,8 +121,8 @@ export async function parseGateConfig(configPath: string): Promise<ParsedGateCon
 /**
  * Parse a single .portal.yaml file containing one or more gates
  */
-export async function parseGateFile(filePath: string): Promise<Gate[]> {
-  const content = fs.readFileSync(filePath, 'utf8');
+export async function parseGateFile(filePath: string, access: GateFileAccess = READ_BY_PATH): Promise<Gate[]> {
+  const content = access.read(filePath);
   const data = yaml.load(content) as Record<string, unknown>;
 
   // Single gate file format
@@ -293,11 +316,18 @@ export function getDefaultGateConfig(): string {
 export async function findGateFiles(rootDir: string): Promise<string[]> {
   const absoluteRoot = path.resolve(rootDir);
 
-  const files = await glob('**/portal.yaml', {
-    cwd: absoluteRoot,
+  // As findPurposeFiles does: walked from the real folder of the root (glob does not descend from a root that is a link),
+  // and the paths returned are under the root as it was given.
+  let realRoot = absoluteRoot;
+  try {
+    realRoot = fs.realpathSync(absoluteRoot);
+  } catch { /* absent: the walk finds nothing */ }
+  const found = await glob('**/portal.yaml', {
+    cwd: realRoot,
     absolute: true,
     ignore: ['**/node_modules/**', '**/dist/**', '**/.git/**'],
   });
+  const files = realRoot === absoluteRoot ? found : found.map((f) => path.join(absoluteRoot, path.relative(realRoot, f)));
 
   // Deterministic order so portal/gate aggregation (and any duplicate-symbol
   // resolution downstream) is stable across parses, regardless of filesystem

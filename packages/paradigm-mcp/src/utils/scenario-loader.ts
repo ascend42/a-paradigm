@@ -22,6 +22,7 @@ import * as path from 'path';
 import * as yaml from 'js-yaml';
 import { atomicWrite } from './safe-write.js';
 import { safeMkdirAt, writeStateFile } from './safe-write.js';
+import { readProjectText } from '@a-company/purpose-core';
 
 const SCENARIOS_DIR = '.paradigm/curriculum/scenarios';
 const INDEX_FILE = 'index.yaml';
@@ -127,7 +128,7 @@ export async function loadScenarios(rootDir: string): Promise<Scenario[]> {
   const scenarios: Scenario[] = [];
   for (const file of files) {
     try {
-      const content = fs.readFileSync(path.join(dir, file), 'utf8');
+      const content = readProjectText(path.join(dir, file), rootDir);
       const scenario = yaml.load(content) as Scenario;
       if (scenario?.id) {
         scenarios.push(scenario);

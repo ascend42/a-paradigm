@@ -11,6 +11,7 @@ import * as fs from 'fs';
 import * as path from 'path';
 import { log } from './mcp-logger.js';
 import type { FlowIndex, TestableFlow } from '@a-company/premise-core';
+import { GENERATED_FILE_MAX_BYTES, readProjectText } from '@a-company/purpose-core';
 
 /** TTL for flow cache (30 seconds) */
 const FLOW_CACHE_TTL_MS = 30 * 1000;
@@ -70,7 +71,7 @@ async function loadFlowIndexFresh(rootDir: string): Promise<FlowIndex | null> {
   }
 
   try {
-    const content = fs.readFileSync(flowIndexPath, 'utf8');
+    const content = readProjectText(flowIndexPath, rootDir, { maxBytes: GENERATED_FILE_MAX_BYTES });
     return JSON.parse(content) as FlowIndex;
   } catch (error) {
     log.component('#flow-loader').error('Error parsing flow-index.json', { error });

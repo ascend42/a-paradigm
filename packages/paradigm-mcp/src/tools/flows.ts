@@ -14,6 +14,7 @@ import {
   flowIndexOf,
   getFlowImpactSummary,
 } from '../utils/flow-loader.js';
+import { readProjectText } from '@a-company/purpose-core';
 
 /**
  * Tool result type
@@ -176,7 +177,7 @@ flows:
 
       if (fs.existsSync(flowsPath)) {
         try {
-          const content = fs.readFileSync(flowsPath, 'utf-8');
+          const content = readProjectText(flowsPath, ctx.rootDir);
           flowsConfig = yaml.load(content) as FlowsConfig;
         } catch (e) {
           const text = JSON.stringify({
@@ -253,7 +254,7 @@ flows:
       let declaredGates: string[] = [];
       if (fs.existsSync(portalPath)) {
         try {
-          const portalContent = fs.readFileSync(portalPath, 'utf-8');
+          const portalContent = readProjectText(portalPath, ctx.rootDir);
           const portalConfig = yaml.load(portalContent) as { gates?: Record<string, unknown> };
           if (portalConfig?.gates) {
             declaredGates = Object.keys(portalConfig.gates).map(g =>

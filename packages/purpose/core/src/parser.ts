@@ -2,9 +2,9 @@
  * YAML parser for Purpose files
  */
 
-import * as fs from 'fs';
 import * as yaml from 'js-yaml';
 import { z } from 'zod';
+import { readProjectText } from './project-file.js';
 import type { PurposeFile, ParseResult, ParseError, ParseWarning, Situation, SituationExpectation, ExpectationSource, Medium, WayInKind } from './types.js';
 import {
   MEDIUMS,
@@ -285,22 +285,23 @@ export function normalizeSymbolKeys(data: unknown): ParseWarning[] {
 /**
  * Parse a .purpose file with basic error reporting
  */
-export function parsePurposeFile(filePath: string): { data: PurposeFile | null; errors: string[] } {
-  const result = parsePurposeFileDetailed(filePath);
+export function parsePurposeFile(filePath: string, rootDir: string | null = null): { data: PurposeFile | null; errors: string[] } {
+  const result = parsePurposeFileDetailed(filePath, rootDir);
   return { data: result.data, errors: result.errors };
 }
 
 /**
- * Parse a .purpose file with detailed error information
+ * Parse a .purpose file with detailed error information. It is read through #project-file: with `rootDir` it must really be
+ * inside that project; without one (a file a person named) every other rule still holds.
  */
-export function parsePurposeFileDetailed(filePath: string): ParseResult {
+export function parsePurposeFileDetailed(filePath: string, rootDir: string | null = null): ParseResult {
   const errors: string[] = [];
   const detailedErrors: ParseError[] = [];
   let rawContent: string | undefined;
 
   // Read file
   try {
-    rawContent = fs.readFileSync(filePath, 'utf8');
+    rawContent = readProjectText(filePath, rootDir);
   } catch (e: unknown) {
     const error = `Cannot read file: ${(e as Error).message}`;
     errors.push(error);
