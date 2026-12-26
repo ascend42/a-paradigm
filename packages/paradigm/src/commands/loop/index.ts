@@ -550,7 +550,18 @@ function symbolIsKnown(root: string, ctx: { aggregation: { symbols: SymbolEntry[
 }
 
 /** Run one builtin against `root` through the existing MCP handlers (never reimplemented) and count pass/fail. */
+/** The real folder of a project root, or the path as given when it cannot be resolved (one resolution for the whole check). */
+function realRootOf(root: string): string {
+  try {
+    return fs.realpathSync(path.resolve(root));
+  } catch {
+    return path.resolve(root);
+  }
+}
+
 export async function runLoopBuiltin(name: string, root: string, args: Record<string, unknown> = {}): Promise<LoopBuiltinResult> {
+  // the project root is resolved once, here: a root reached through a link is checked where it really is (item 2)
+  root = realRootOf(root);
   if (!(LOOP_BUILTIN_NAMES as readonly string[]).includes(name)) {
     return { builtin: name, ok: false, passed: 0, failed: 0, error: `unknown builtin (one of: ${LOOP_BUILTIN_NAMES.join(', ')})` };
   }

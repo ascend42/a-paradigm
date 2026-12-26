@@ -239,8 +239,20 @@ export interface FindPurposeFilesOptions {
 /**
  * Find all .purpose files in a directory tree, sorted by depth
  */
+/** The real path of a folder, or the path as given when it cannot be resolved. */
+export function realFolderOr(dir: string): string {
+  const abs = path.resolve(dir);
+  try {
+    return fs.realpathSync(abs);
+  } catch {
+    return abs;
+  }
+}
+
 export async function findPurposeFiles(rootDir: string, options: FindPurposeFilesOptions = {}): Promise<string[]> {
-  const absoluteRoot = path.resolve(rootDir);
+  // The root is resolved once: a root reached through a link is walked from its real folder. glob does not descend from a
+  // symbolic-link cwd, so the named path found no files (item 2). The name given is kept by the callers' messages.
+  const absoluteRoot = realFolderOr(rootDir);
 
   let files = await glob('**/.purpose', {
     cwd: absoluteRoot,

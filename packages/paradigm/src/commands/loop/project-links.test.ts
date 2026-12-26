@@ -89,6 +89,35 @@ describe('the offline drift check does not follow a link out of the project (fin
 
 });
 
+describe('the same project directly and through a link gives the same answer (item 2)', () => {
+  it('flow-check, purpose-validate, drift and the flow-health builtins agree for the project and its link', async () => {
+    const real = path.join(outer, 'real');
+    fs.mkdirSync(real);
+    root = real;
+    write('.purpose', `${PURPOSE}flows:\n  checkout-flow:\n    description: f\n    steps:\n      - action: check\n        symbol: ^cart-valid\n`);
+    write('portal.yaml', "version: '1.0'\ngates:\n  ^cart-valid:\n    description: the cart is valid\n");
+    write('src/a.ts', ALPHA);
+    await rebuildStaticFiles(real, undefined, { machineHome: false });
+    await recordBaseline();
+    const via = path.join(outer, 'via');
+    fs.symlinkSync(real, via);
+    const cases: Array<[string, Record<string, unknown>]> = [
+      ['paradigm.flow-check', { flowId: '$checkout-flow', checkImplementation: true }],
+      ['paradigm.flow-check', {}],
+      ['paradigm.purpose-validate', {}],
+      ['paradigm.drift', {}],
+    ];
+    for (const [name, args] of cases) {
+      const direct = await runLoopBuiltin(name, real, args);
+      const linked = await runLoopBuiltin(name, via, args);
+      const pick = (r: { ok: boolean; passed: number; failed: number; error?: string }) => ({ ok: r.ok, passed: r.passed, failed: r.failed, error: r.error });
+      expect(pick(linked), name).toEqual(pick(direct));
+      expect(direct.error, name).toBeUndefined();
+      expect(direct.ok, name).toBe(true);
+    }
+  });
+});
+
 describe('the offline drift check does not open a folder or a named pipe (finding 3)', () => {
   it('a folder at the anchor path is unverified, never read', async () => {
     await projectWithBaseline();
