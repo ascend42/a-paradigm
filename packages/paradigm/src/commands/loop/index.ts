@@ -646,7 +646,9 @@ export async function runLoopBuiltin(name: string, root: string, args: Record<st
         const named = typeof args.flowId === 'string' ? flowName(args.flowId) : null;
         const mine = named ? skipped.filter((u) => u.flow === named) : skipped;
         if (mine.length) {
-          return fail(`not judged: ${mine.map((u) => u.reason).join('; ')}`, r);
+          // a flow with no steps holds the whole project's check to exit 2; a flowId limits the check to one flow (item 6)
+          const hint = named ? '' : '. A flowId names one flow to check on its own';
+          return fail(`not judged: ${mine.map((u) => u.reason).join('; ')}${hint}`, r);
         }
         return done(num(r.validFlows), num(r.invalidFlows), r);
       }

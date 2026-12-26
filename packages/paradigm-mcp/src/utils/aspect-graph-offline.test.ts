@@ -87,11 +87,11 @@ function gitInit(): void {
 }
 
 describe('the offline drift check judges only what it can see', () => {
-  it('a whole-file anchor is unverified (out-of-range), never clean', async () => {
+  it('a whole-file anchor is the whole file: clean as recorded (finding 4)', async () => {
     await reindex(['src/a.ts']);
     await recordBaseline();
     const [r] = await offline();
-    expect(r).toMatchObject({ status: 'unverified', unverified: 'out-of-range' });
+    expect(r).toMatchObject({ status: 'clean' });
   });
 
   it('a line range past the end of the file is unverified (out-of-range), never clean', async () => {

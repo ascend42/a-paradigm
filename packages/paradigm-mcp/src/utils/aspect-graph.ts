@@ -1245,12 +1245,13 @@ export function checkDrift(
       read = true;
       const lines = fileContent.split('\n');
       // Offline, a line range the file does not have is unverified: an empty slice would hash like an empty baseline.
-      if (options.offline && (anchor.start_line < 1 || anchor.end_line < anchor.start_line || anchor.end_line > lines.length)) {
+      const covered = coveredLines(anchor.start_line, anchor.end_line, lines.length);
+      if (options.offline && (covered.start < 1 || covered.end < covered.start || covered.end > lines.length)) {
         results.push(unverifiedResult(anchor, 'out-of-range'));
         continue;
       }
-      const startIdx = Math.max(0, anchor.start_line - 1);
-      const endIdx = Math.min(lines.length, anchor.end_line);
+      const startIdx = Math.max(0, covered.start - 1);
+      const endIdx = Math.min(lines.length, covered.end);
       const sliceContent = lines.slice(startIdx, endIdx).join('\n');
       const currentExactHash = crypto.createHash('sha256').update(sliceContent).digest('hex');
 
@@ -1323,7 +1324,8 @@ export function checkDrift(
       // Offline, git is not run and nothing is searched but the file itself: the baseline text at another place in the
       // file means git could place the anchor (unverified, never a pass or a fail); text nowhere in the file is modified.
       if (options.offline) {
-        if (baselineElsewhere(lines, anchor)) {
+        // a whole-file anchor has no window to slide: its text is the file, changed or not (finding 4)
+        if (!(anchor.start_line === 0 && anchor.end_line === 0) && baselineElsewhere(lines, anchor)) {
           results.push(unverifiedResult(anchor, 'needs-git'));
           continue;
         }
@@ -1337,6 +1339,21 @@ export function checkDrift(
           resolvedBy: 'none',
           exists: true,
           currentContent: sliceContent,
+          drifted: true,
+        });
+        continue;
+      }
+
+      // A whole-file anchor has no lines to shift: its text changed or it did not (finding 4)
+      if (anchor.start_line === 0 && anchor.end_line === 0) {
+        results.push({
+          aspectId: anchor.aspect_id,
+          path: anchor.file_path,
+          startLine: anchor.start_line,
+          endLine: anchor.end_line,
+          status: 'modified',
+          resolvedBy: 'none',
+          exists: true,
           drifted: true,
         });
         continue;
@@ -1667,11 +1684,12 @@ export function acceptAspectBaselines(
       continue;
     }
     const lines = content.split('\n');
-    if (row.start_line < 1 || row.end_line < row.start_line || row.end_line > lines.length) {
+    const covered = coveredLines(row.start_line, row.end_line, lines.length);
+    if (covered.start < 1 || covered.end < covered.start || covered.end > lines.length) {
       return { ok: false, reason: `${where} is not a line range the file has, so ${aspectId} was not accepted` };
     }
-    const h = hashSlice(lines, row.start_line, row.end_line);
-    planned.push({ row, file: found.file, startLine: row.start_line, endLine: row.end_line, exact: h.exact, normalized: h.normalized, content: '', sliceContent: h.sliceContent });
+    const h = hashSlice(lines, covered.start, covered.end);
+    planned.push({ row, file: found.file, startLine: covered.start, endLine: covered.end, exact: h.exact, normalized: h.normalized, content: '', sliceContent: h.sliceContent });
   }
 
   const anchors: AcceptedAnchor[] = [];
@@ -1706,6 +1724,14 @@ export function acceptAspectBaselines(
 /**
  * Resolve a CodeAnchor's lines field into a startLine/endLine pair.
  */
+/**
+ * The lines an anchor covers in a file of `count` lines. A whole-file anchor (0-0, what a path with no range gives) covers
+ * every line, so it is hashed and judged as the file (finding 4); any other range is as written.
+ */
+export function coveredLines(startLine: number, endLine: number, count: number): { start: number; end: number } {
+  return startLine === 0 && endLine === 0 ? { start: 1, end: count } : { start: startLine, end: endLine };
+}
+
 function resolveAnchorLines(anchor: CodeAnchor): { startLine: number; endLine: number } {
   const { lines } = anchor;
 
@@ -1897,9 +1923,10 @@ function computeAnchorHash(
   try {
     const fileContent = fs.readFileSync(absolutePath, 'utf8');
     const lines = fileContent.split('\n');
-    const { startLine, endLine } = resolveAnchorLines(anchor);
-    const startIdx = Math.max(0, startLine - 1);
-    const endIdx = Math.min(lines.length, endLine);
+    const range = resolveAnchorLines(anchor);
+    const covered = coveredLines(range.startLine, range.endLine, lines.length);
+    const startIdx = Math.max(0, covered.start - 1);
+    const endIdx = Math.min(lines.length, covered.end);
     const sliceContent = lines.slice(startIdx, endIdx).join('\n');
     const normalizedContent = normalizeForHash(sliceContent);
     const exact = crypto.createHash('sha256').update(sliceContent).digest('hex');

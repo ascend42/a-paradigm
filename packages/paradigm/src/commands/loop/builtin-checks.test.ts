@@ -699,6 +699,7 @@ describe('a flow check of one flow is not refused by another flow it did not jud
     const r = await runLoopBuiltin('paradigm.flow-check', root);
     expect(r.ok).toBe(false);
     expect(r.error).toContain('$empty');
+    expect(r.error).toContain('A flowId names one flow to check on its own');
   });
 });
 

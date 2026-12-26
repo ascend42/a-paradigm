@@ -400,7 +400,7 @@ components:
   AspectGraph:
     description: SQLite graph engine for the Aspect Graph system (v3.5). Provides materialization from SymbolEntry[], weighted BFS ripple traversal, heatmap tracking, and drift detection for code anchors. Database stored at .paradigm/aspect-graph.db.
     anchors:
-      - src/utils/aspect-graph.ts:1-1860
+      - src/utils/aspect-graph.ts:1-1984
     tags:
       - feature
       - aspect-graph
@@ -883,7 +883,7 @@ aspects:
       - aspect-graph
       - heuristics
     anchors:
-      - src/utils/aspect-graph.ts:1821-1832
+      - src/utils/aspect-graph.ts:1945-1956
     applies-to:
       - '#AspectGraph'
     enforcement: |
@@ -896,7 +896,7 @@ aspects:
       - aspect-graph
       - heuristics
     anchors:
-      - src/utils/aspect-graph.ts:1839-1848
+      - src/utils/aspect-graph.ts:1963-1972
     applies-to:
       - '#AspectGraph'
     enforcement: |
@@ -908,8 +908,8 @@ aspects:
       - aspect-graph
       - data-integrity
     anchors:
-      - src/utils/aspect-graph.ts:1059-1409
-      - src/utils/aspect-graph.ts:1462-1513
+      - src/utils/aspect-graph.ts:1146-1521
+      - src/utils/aspect-graph.ts:1572-1623
     applies-to:
       - '#AspectGraph'
     enforcement: |
@@ -924,8 +924,10 @@ aspects:
       - loops
       - data-integrity
     anchors:
-      - src/utils/aspect-graph.ts:952-965
-      - src/utils/aspect-graph.ts:984-1009
+      - src/utils/aspect-graph.ts:995-1020
+      - src/utils/aspect-graph.ts:1027-1047
+      - src/utils/aspect-graph.ts:1053-1096
+      - src/utils/aspect-graph.ts:955-992
     applies-to:
       - '#AspectGraph'
     traps:
@@ -943,7 +945,7 @@ aspects:
       - aspect-graph
       - data-integrity
     anchors:
-      - src/utils/aspect-graph.ts:930-949
+      - src/utils/aspect-graph.ts:931-952
     applies-to:
       - '#AspectGraph'
     enforcement: |
@@ -955,7 +957,7 @@ aspects:
       - data-integrity
       - security
     anchors:
-      - src/utils/aspect-graph.ts:1515-1605
+      - src/utils/aspect-graph.ts:1626-1722
     applies-to:
       - '#AspectGraph'
     traps:

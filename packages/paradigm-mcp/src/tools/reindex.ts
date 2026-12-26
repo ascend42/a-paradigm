@@ -317,7 +317,7 @@ export interface RebuildResult {
    * security guardrails.
    */
   consistency?: ConsistencyReport;
-  /** Steps that failed (an error was caught): the loop checker exits 2 on any, the MCP summary does not show them. */
+  /** Steps that failed (an error was caught): summarizeRebuild names them (the MCP and CLI summaries), and the loop checker exits 2 on any. */
   failedSteps?: Array<{ step: string; error: string }>;
 }
 

@@ -18,7 +18,7 @@ import chalk from 'chalk';
 import { writeStateFile } from '../../../paradigm-mcp/src/utils/safe-write.js';
 import { errorSafe, kvSafe, outSafe, successSafe, termLine } from '../utils/cli-output.js';
 import { DRIFT_ACCEPTS_FILE, latestDriftAccepts, oldTextFromGit, recordDriftAccepts, type DriftAcceptRecord } from '../../../paradigm-mcp/src/utils/drift-accepts.js';
-import { baselineCommit } from '../../../paradigm-mcp/src/utils/aspect-graph.js';
+import { baselineCommit, coveredLines } from '../../../paradigm-mcp/src/utils/aspect-graph.js';
 
 interface AnchorRow {
   id: number;
@@ -238,8 +238,10 @@ export async function driftCheckCommand(options: {
 
         const fileContent = fs.readFileSync(absFile, 'utf8');
         const lines = fileContent.split('\n');
-        const startIdx = Math.max(0, anchor.start_line - 1);
-        const endIdx = Math.min(lines.length, anchor.end_line);
+        // a whole-file anchor (0-0) is the whole file (finding 4)
+        const covered = coveredLines(anchor.start_line, anchor.end_line, lines.length);
+        const startIdx = Math.max(0, covered.start - 1);
+        const endIdx = Math.min(lines.length, covered.end);
         const slice = lines.slice(startIdx, endIdx).join('\n');
         const exactHash = crypto.createHash('sha256').update(slice).digest('hex');
 
@@ -288,7 +290,9 @@ export async function driftCheckCommand(options: {
 
         // Layer 2: Git-aware line mapping
         let resolved = false;
-        if (anchor.materialized_at_commit) {
+        // a whole-file anchor has no lines to shift (finding 4): its text changed or it did not
+        const wholeFile = anchor.start_line === 0 && anchor.end_line === 0;
+        if (anchor.materialized_at_commit && !wholeFile) {
           const shift = computeShift(rootDir, anchor.file_path, anchor.materialized_at_commit, anchor.start_line, anchor.end_line);
           if (shift) {
             const shiftedSlice = lines.slice(Math.max(0, shift.newStart - 1), Math.min(lines.length, shift.newEnd)).join('\n');
@@ -334,9 +338,9 @@ export async function driftCheckCommand(options: {
         if (!resolved) {
           // git could not place the anchor (no commit, or a commit out of step with its lines): the baseline text is looked for
           // in the file. One place is the anchor's new place; several places are a question, never a change or a pass (findings 1, 2)
-          const len = anchor.end_line - anchor.start_line + 1;
+          const len = wholeFile ? 0 : anchor.end_line - anchor.start_line + 1;
           const starts: number[] = [];
-          for (let s = 0; s + len <= lines.length; s++) {
+          for (let s = 0; len > 0 && s + len <= lines.length; s++) {
             const window = lines.slice(s, s + len).join('\n');
             if ((anchor.content_hash != null && crypto.createHash('sha256').update(window).digest('hex') === anchor.content_hash) ||
                 (anchor.normalized_hash != null && crypto.createHash('sha256').update(normalizeForHash(window)).digest('hex') === anchor.normalized_hash)) {
