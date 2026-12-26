@@ -29,6 +29,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { BUNDLE_INPUTS_DIR as BUNDLE_INPUTS_DIR_NAME } from './record-bundle-inputs.mjs';
+import { LOOP_CHECKS_MANIFEST, verifyLoopChecks } from '../packages/paradigm/scripts/loop-checks-manifest.mjs';
 
 export const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -50,6 +51,8 @@ export const AUDITED_LOCKS = Object.freeze(['.', 'packages/paradigm/platform-ui'
 /** Inlined by design; checked through its recorded package list instead. */
 export const VENDORED_BUNDLE_DIR = 'packages/paradigm/dist/mcp-bundle';
 export const VENDORED_BUNDLE_PACKAGES = 'packages/paradigm/dist/mcp-bundle.packages.json';
+/** The Gnomon built-in checker (#loop-checks-bundle): inlined by design, checked against its own manifest. */
+export const VENDORED_CHECKER_DIR = 'packages/paradigm/dist/loop-checks';
 
 /** Strings that survive minification and only exist inside the named package's own code. */
 export const BUNDLE_SIGNATURES = Object.freeze([
@@ -114,6 +117,31 @@ export function vendoredBundleProblems(recorded, lock) {
   const names = new Set(pkgs.map((p) => p.name));
   if (names.has('glob') && !(names.has('minimatch') && names.has('path-scurry'))) {
     problems.push(`${VENDORED_BUNDLE_DIR} inlines glob without its minimatch/path-scurry from node_modules: it bundled glob's prebuilt root, import 'glob/raw'`);
+  }
+  return problems;
+}
+
+/**
+ * The vendored loop checker: every file matches its manifest (no link, no extra file), and every inlined package is the
+ * version the root lock resolves at the manifest's lockKey (a workspace link is audited with its own package).
+ */
+export function vendoredCheckerProblems(manifest, lock) {
+  const problems = [];
+  const pkgs = manifest?.packages;
+  if (!Array.isArray(pkgs) || pkgs.length === 0) return [`${VENDORED_CHECKER_DIR}/${LOOP_CHECKS_MANIFEST}: no packages recorded (rebuild with build:loop-checks)`];
+  for (const p of pkgs) {
+    if (!p.lockKey) {
+      problems.push(`${VENDORED_CHECKER_DIR} inlines ${p.name}@${p.version} from outside the lock: rebuild from npm ci`);
+      continue;
+    }
+    const entry = lock?.packages?.[p.lockKey];
+    if (entry?.link === true) continue;
+    if (entry?.version !== p.version) problems.push(`${VENDORED_CHECKER_DIR} inlines ${p.name}@${p.version} from ${p.lockKey}, but package-lock.json has ${entry?.version ?? 'no entry'}: rebuild from npm ci`);
+    else if (entry.dev === true) problems.push(`${VENDORED_CHECKER_DIR} inlines ${p.name}@${p.version}, a dev-only lock entry that npm audit --omit=dev never checks`);
+  }
+  const names = new Set(pkgs.map((p) => p.name));
+  if (names.has('glob') && !(names.has('minimatch') && names.has('path-scurry'))) {
+    problems.push(`${VENDORED_CHECKER_DIR} inlines glob without its minimatch/path-scurry from node_modules: it bundled glob's prebuilt root, import 'glob/raw'`);
   }
   return problems;
 }
@@ -254,7 +282,7 @@ export function distProblems(root = REPO) {
       problems.push(...vendoredLockProblems(posix(path.relative(root, f)), packagesOf(inputs, path.join(root, v.app), root), lock));
     }
   }
-  const skip = new Set([path.join(root, VENDORED_BUNDLE_DIR)]);
+  const skip = new Set([path.join(root, VENDORED_BUNDLE_DIR), path.join(root, VENDORED_CHECKER_DIR)]);
   const built = SCANNED_DISTS.filter((d) => existsSync(path.join(root, d))).flatMap((d) => walk(path.join(root, d), skip).map((f) => posix(path.relative(root, f))));
   problems.push(...unrecordedOutputs(built, recorded));
   problems.push(...homePathProblems(root));
@@ -270,6 +298,13 @@ export function distProblems(root = REPO) {
     const file = path.join(root, VENDORED_BUNDLE_PACKAGES);
     if (!existsSync(file)) problems.push(`${VENDORED_BUNDLE_PACKAGES}: missing (rebuild with build:mcp-bundle)`);
     else problems.push(...vendoredBundleProblems(JSON.parse(readFileSync(file, 'utf8')), JSON.parse(readFileSync(path.join(root, 'package-lock.json'), 'utf8'))));
+  }
+  problems.push(...checkerPresenceProblems(root));
+  if (existsSync(path.join(root, VENDORED_CHECKER_DIR))) {
+    const dir = path.join(root, VENDORED_CHECKER_DIR);
+    problems.push(...verifyLoopChecks(dir).problems.map((p) => `${VENDORED_CHECKER_DIR}: ${p}`));
+    const file = path.join(dir, LOOP_CHECKS_MANIFEST);
+    if (existsSync(file)) problems.push(...vendoredCheckerProblems(JSON.parse(readFileSync(file, 'utf8')), JSON.parse(readFileSync(path.join(root, 'package-lock.json'), 'utf8'))));
   }
   return problems;
 }
@@ -316,9 +351,18 @@ export function installedDistProblems(app) {
   for (const name of readdirSync(scope)) {
     const dist = path.join(scope, name, 'dist');
     if (!existsSync(dist)) continue;
-    for (const f of walk(dist, new Set([path.join(dist, 'mcp-bundle')]))) problems.push(...fileProblems(`installed ${path.relative(app, f)}`, readFileSync(f, 'utf8')));
+    // the built-in checker is inlined by design: it is judged by its own manifest, below, not by the signatures
+    const checker = path.join(dist, 'loop-checks');
+    for (const f of walk(dist, new Set([path.join(dist, 'mcp-bundle'), checker]))) problems.push(...fileProblems(`installed ${path.relative(app, f)}`, readFileSync(f, 'utf8')));
+    if (existsSync(checker)) problems.push(...verifyLoopChecks(checker).problems.map((p) => `installed ${path.relative(app, checker)}: ${p}`));
   }
   return problems;
+}
+
+/** A paradigm that is built (packages/paradigm/dist exists) must carry its built-in checker folder (#loop-checks-bundle). */
+export function checkerPresenceProblems(root = REPO) {
+  if (!existsSync(path.join(root, 'packages', 'paradigm', 'dist'))) return [];
+  return existsSync(path.join(root, VENDORED_CHECKER_DIR)) ? [] : [`${VENDORED_CHECKER_DIR}: missing (rebuild with build:loop-checks)`];
 }
 
 /** (b) */

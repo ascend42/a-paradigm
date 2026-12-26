@@ -31,19 +31,63 @@ components:
     description: '#purpose-parser: Main orchestrator for parsing .purpose files — column-0 symbol-key sugar, strict js-yaml load, normalization, and Zod validation. THE ONE .purpose PARSE RULE (T-2026-12-14-001): strict YAML plus one documented sugar, a column-0 key that starts with a symbol prefix character, quoted before js-yaml and moved into its section by normalizeSymbolKeys. A bare list item made only of a prefixed name (bang or hash, unquoted) is undocumented and strict YAML reads it as a tag or a comment, so it is a yaml-type parse error with its line and a quoting hint; quoteBareSymbolItems is the lint --fix repair. parseRawPurposeFileContent is the single pipeline behind parsePurposeFile(Detailed), parsePurposeContent, the parse cache and coverage.ts. A file that does not parse is reported, never skipped: getAllPurposeFiles({ failures }) and parsePurposeFilesCached(files, cache, failures) hand PurposeParseFailure records to the caller (reportPurposeParseFailure; stderr warning when no collector), and collectPurposeChain warns. Tests: src/one-parse-rule.test.ts (rule, loaders, the five converted repo files parse with unchanged symbol counts).'
     tags: [core, parser]
     anchors:
-      - src/parser.ts:1-467
+      - src/parser.ts:1-483
     signals:
       - '!parse-success'
       - '!parse-error'
     flows:
       - $purpose-parsing
+  project-file:
+    description: >-
+      #project-file: src/project-file.ts, the one way a reader opens a file that comes from a project. openProjectFile,
+      readProjectText and readProjectBytes read a file only when its real path is inside the real path of the project, it is a
+      regular file (looked at before it is opened, opened without following a link and without blocking, checked again on the
+      open file) and it is within the size limit (8 MB, 64 MB for the files Paradigm writes itself). A refused file is reported
+      with its path and never its content: to the check that is running (collectRefusals), which then says it could not judge,
+      else as one warning on stderr. projectFileAccess gives the same rules to portal-core as an argument, and paradigm-mcp
+      injects them into university-core, since neither depends on this package.
+    file: packages/purpose/core/src/project-file.ts
+    tags: [core, security, reader]
+    traps:
+      - "Every reader of a file that comes from a project uses this module: never fs.readFile, readFileSync, open or createReadStream with a path from a project or built under its root. The bundle test in packages/paradigm/src/loop-checks watches every open of the built checker and fails on one made another way."
+      - "Pass the project root, not the folder of the file. A null root is only for a file the person or the caller chose outside any project (the machine home); projectOf(file, root) decides that."
+      - "fs.existsSync before a read is fine (it opens nothing), but a catch around a read must not turn a refusal into a clean answer: the refusal is already reported, so return what a missing file would give."
+      - "Discovery does not walk into a folder that is a link. A new walk with glob keeps that: follow stays false, and a pattern the project writes itself (portal.yaml include) asks mayWalk."
+      - "On Windows, never compare the id lstat gives with the id of an open file: Node may ask Windows in two ways, and the volume numbers need not agree. isStillNamed opens the path a second time there and compares two open files, in bigint (a file id does not fit a number)."
+      - "On Windows one folder has several spellings (letter case, 8.3 short names such as RUNNER~1). realInside asks for the system's own names only when the paths as written look outside, and gives the file back under the root's spelling, because callers make it relative to the root. Containment there ignores letter case, so two folders in one place whose names differ only by case (a folder switched to case sensitive) count as one."
+    checks:
+      - cd packages/purpose/core && npx vitest run src/project-file.test.ts
+      - cd packages/purpose/core && npx vitest run src/project-file-windows.test.ts
+      - cd packages/paradigm && npx vitest run tests/project-files-platform.test.ts
+      - cd packages/paradigm && npx vitest run src/commands/loop/project-files.test.ts
   purpose-yaml-parser:
     description: '#purpose-yaml-parser: Parses YAML content from .purpose files'
+  purpose-schema-problems:
+    description: 'describeSchemaIssues turns what zod found in a .purpose file into sentences a person can act on: the section, the entry, the field and the item (counted from one), what is there and what to write. validatePurposeSchema (parser.ts) is what the MCP and CLI validate commands ask; it adds the traps and checks that are no text, which their reader skips.'
+    tags: [core, parser, validation]
+    anchors:
+      - src/schema-problems.ts
+      - src/parser.ts
+    tests:
+      - src/schema-problems.test.ts
+    traps:
+      - 'SCHEMA_PROBLEMS_FAIL (parser.ts) is the one line that decides whether a shape problem fails a file. It is false in Paradigm 9, so exit codes and counts stay as in 9.0.2, and the next major version sets it to true. The validate commands go through validateWithSchema; do not decide it anywhere else.'
+      - 'While they are warnings, the later checks still run on a file of another shape. One that they cannot read at all fails with its shape problems as errors, as it failed in 9.0.2.'
+      - 'isOlderForm lists the forms every reader copes with (a field left empty, no description, no steps, a step with symbol or a description only, several categories). They are left out of validatePurposeSchema, and the parser still lists them with olderForm. Add a form there only when a reader really copes with it.'
+  yaml-size:
+    description: 'yamlAliasesTooLarge measures a loaded YAML document as it is with its aliases written out. js-yaml shares one object between an anchor and its aliases, so a file of a few lines can stand for more values than the schema, the index or JSON can walk. The .purpose parser refuses such a file as a YAML error; the loop checks measure portal.yaml, flows.yaml and config.yaml.'
+    tags: [core, parser, security]
+    anchors:
+      - src/yaml-size.ts
+    tests:
+      - src/yaml-size.test.ts
+    traps:
+      - 'Measure a project YAML file before anything walks or serializes it. js-yaml limits the work of merge keys itself, and does not limit aliases.'
   traps-checks-reader:
     description: 'readTrapsAndChecks(item) is the one reader of a component or feature''s optional traps and checks keys (PurposeItem types both as string lists). The schema does not check either key, so a file using them in another shape still loads. The reader takes a string as a one-item list, keeps the non-blank strings of a list (trimmed), treats a missing or null key as empty, and returns everything else in ignored ({field, index?, value}) for the caller to report. It never throws. Tests: src/one-parse-rule.test.ts.'
     tags: [core, parser]
     anchors:
-      - src/parser.ts:469-517
+      - src/parser.ts:486-534
   zod-schemas:
     description: '#zod-schemas: Zod schemas (zod 4) for PurposeFile, PurposeItem, etc. Every z.record declares its string key schema. PurposeItemSchema is passthrough and does not declare traps or checks; they are read by #traps-checks-reader.'
   purpose-core-validator:
@@ -169,7 +213,7 @@ aspects:
     severity: medium
     tags: [schema, extensibility]
     anchors:
-      - src/parser.ts:16-39
+      - src/parser.ts:28-56
     applies-to:
       - "#zod-schemas"
 

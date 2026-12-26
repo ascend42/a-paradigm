@@ -26,6 +26,7 @@ import { stampProvenance } from './provenance.js';
 import { findHumanRuling } from './human-ruling.js';
 import { DEFAULT_PRIOR, hasExternalOrigin, isExternalEntry, normalizeConcept, provenanceTier, rankNotebookEntries, TIER_FOUNDER } from './notebook-rank.js';
 import { certEvidenceState } from '@a-company/premise-core';
+import { readProjectText } from '@a-company/purpose-core';
 import { readClassroomCertifications } from './field-failures.js';
 import { log } from './mcp-logger.js';
 import { safeMkdirAt } from './safe-write.js';
@@ -162,7 +163,7 @@ function loadEntriesWithPaths(
 
   // Load global entries first
   const globalDir = path.join(globalNotebooksDir(), agentId);
-  loadEntriesFromDir(globalDir, entries, 'user', 'global', paths);
+  loadEntriesFromDir(globalDir, entries, 'user', 'global', null, paths);
 
   // Load project entries: a project entry overrides a user-home entry of the
   // same id, so a project can specialise a generic note. One exception (Aegis,
@@ -177,7 +178,7 @@ function loadEntriesWithPaths(
   if (path.resolve(projectDir) !== path.resolve(globalDir)) {
     const projectEntries = new Map<string, NotebookEntry>();
     const projectPaths = new Map<string, string>();
-    loadEntriesFromDir(projectDir, projectEntries, hasRepoHome(rootDir) ? 'repo' : 'user', 'project', projectPaths, (journalId) => findHumanRuling(rootDir, agentId, journalId) !== null);
+    loadEntriesFromDir(projectDir, projectEntries, hasRepoHome(rootDir) ? 'repo' : 'user', 'project', rootDir, projectPaths, (journalId) => findHumanRuling(rootDir, agentId, journalId) !== null);
     for (const [id, entry] of projectEntries) {
       const userEntry = entries.get(id);
       // provenanceTier reads the entry's real readFrom ('global' here), so a
@@ -250,6 +251,8 @@ function loadEntriesFromDir(
   entries: Map<string, NotebookEntry>,
   home: LearningHome,
   readFrom: 'project' | 'global',
+  /** The project the folder belongs to, or null for the person's own home. */
+  project: string | null,
   paths?: Map<string, string>,
   /** Project entries only: whether a human ruling row in the USER home names this journal id (review M2). */
   ruled?: (journalId: string) => boolean,
@@ -265,7 +268,7 @@ function loadEntriesFromDir(
       try {
         const filePath = path.join(dir, file);
         if (!isRegularFile(filePath)) continue;
-        const content = fs.readFileSync(filePath, 'utf-8');
+        const content = readProjectText(filePath, project);
         const entry = yaml.load(content) as NotebookEntry;
         if (entry?.id) {
           // The physical home wins over a stale field: the file is where it is.
@@ -445,8 +448,8 @@ export function findLearningConflicts(rootDir: string): LearningConflict[] {
   for (const agent of agentsIn(repoBase).filter(a => userAgents.has(a)).sort()) {
     const repo = new Map<string, NotebookEntry>();
     const user = new Map<string, NotebookEntry>();
-    loadEntriesFromDir(path.join(repoBase, agent), repo, 'repo', 'project');
-    loadEntriesFromDir(path.join(globalNotebooksDir(), agent), user, 'user', 'global');
+    loadEntriesFromDir(path.join(repoBase, agent), repo, 'repo', 'project', rootDir);
+    loadEntriesFromDir(path.join(globalNotebooksDir(), agent), user, 'user', 'global', null);
     const userByKey = new Map<string, NotebookEntry[]>();
     for (const u of user.values()) {
       const k = keyOf(u);

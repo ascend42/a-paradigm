@@ -16,6 +16,7 @@ import {
   getLiveIndex,
   type SymbolIndex,
   type AggregationResult,
+  type FlowIndex,
 } from '@a-company/premise-core';
 import { parseGateConfig, type ParsedGateConfig } from '@a-company/portal-core';
 import type { WisdomContext, HistoryContext } from '../types/index.js';
@@ -23,6 +24,7 @@ import { loadWisdomContext } from './wisdom-loader.js';
 import { loadHistoryContext, isHistoryContextFresh } from './history-loader.js';
 import { loadWorkspaceContext, type WorkspaceContext } from './workspace-loader.js';
 import { gnomonStaged } from './gnomon-staged.js';
+import { projectFileAccess, readProjectText } from '@a-company/purpose-core';
 
 export interface ProjectContext {
   /** Root directory of the project */
@@ -41,6 +43,11 @@ export interface ProjectContext {
   history: HistoryContext | null;
   /** Workspace context for multi-project awareness (if workspace configured) */
   workspace?: WorkspaceContext | null;
+  /**
+   * The flow index the flow tools answer from, when the caller built one (the loop checks, from the .purpose files).
+   * Unset: the saved .paradigm/flow-index.json is read.
+   */
+  flowIndex?: FlowIndex | null;
   /** Timestamp when the index was last (re)loaded into this context */
   _loadedAt?: number;
   /**
@@ -62,7 +69,7 @@ export type ReloadContextFn = (opts?: { rebuildStatic?: boolean }) => Promise<Pr
 /**
  * Load project context from a directory
  */
-export async function loadProjectContext(rootDir: string): Promise<ProjectContext> {
+export async function loadProjectContext(rootDir: string, options: { ignoreWorkspace?: boolean } = {}): Promise<ProjectContext> {
   const absoluteRoot = path.resolve(rootDir);
 
   // Aggregate symbols from .purpose files (cached live index)
@@ -77,7 +84,7 @@ export async function loadProjectContext(rootDir: string): Promise<ProjectContex
   const premisePath = path.join(absoluteRoot, '.premise');
   if (fs.existsSync(premisePath)) {
     try {
-      const content = fs.readFileSync(premisePath, 'utf8');
+      const content = readProjectText(premisePath, absoluteRoot);
       // Try to extract name from YAML
       const match = content.match(/name:\s*["']?([^"'\n]+)["']?/);
       if (match) {
@@ -93,7 +100,7 @@ export async function loadProjectContext(rootDir: string): Promise<ProjectContex
   const configPath = path.join(absoluteRoot, '.paradigm', 'config.yaml');
   if (fs.existsSync(configPath)) {
     try {
-      const configContent = fs.readFileSync(configPath, 'utf8');
+      const configContent = readProjectText(configPath, absoluteRoot);
       const config = yaml.load(configContent) as Record<string, unknown>;
 
       // Lightweight config validation (full Zod schema runs in paradigm doctor)
@@ -106,7 +113,8 @@ export async function loadProjectContext(rootDir: string): Promise<ProjectContex
         }
       }
 
-      if (config && typeof config.workspace === 'string') {
+      // the loop checks ignore the workspace: a check reads the project it runs in, and nothing the project names beyond it
+      if (!options.ignoreWorkspace && config && typeof config.workspace === 'string') {
         workspace = loadWorkspaceContext(absoluteRoot, config.workspace);
       }
     } catch (e) {
@@ -141,7 +149,7 @@ async function loadGateConfig(absoluteRoot: string): Promise<ParsedGateConfig | 
   const portalPath = path.join(absoluteRoot, 'portal.yaml');
   if (!fs.existsSync(portalPath)) return null;
   try {
-    return await parseGateConfig(portalPath);
+    return await parseGateConfig(portalPath, projectFileAccess(absoluteRoot));
   } catch (e) {
     // Classify by name only — do not echo the full error message.
     const name = (e as Error)?.name ?? 'Error';

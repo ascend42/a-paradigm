@@ -15,6 +15,10 @@ export { setUniversityCoreLogger, getUniversityCoreLogger } from './logger.js';
 export type { UniversityCoreWriter } from './writer.js';
 export { setUniversityCoreWriter } from './writer.js';
 
+// ── Reader seam: a project's files are read by the consumer's rules ─
+export type { UniversityCoreReader } from './reader.js';
+export { setUniversityCoreReader } from './reader.js';
+
 // ── Types (§4.5 — core is the MCP superset) ──────────────
 export type {
   UniversityContentType,

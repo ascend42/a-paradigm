@@ -31,7 +31,7 @@ const PARAMS = { flow: '$checkout-flow', dir: 'packages/app' };
  * why in the commit.
  */
 const PINNED: Record<LoopTemplateName, { source: string; file: string }> = {
-  'flow-health': { source: 'c8169b8d20a99d160391458ba9c9feb29beb98f6a59769717edc15841ce632f6', file: '7ecc1b063734522265588481d9366842368e7c98ac0e4705efca06bf6b7a810b' },
+  'flow-health': { source: '83555747eacfb27ad75da8728f5a2aef8d17276dbc59010570c3e3bc2694a0b0', file: 'aed502029cd39860acec330c806154d5d2ae169a935ae2c0b0189d4300f594b4' },
   green: { source: 'c82814d5894ce243fb254a68fa13d13b6ca35807c54163336748ed92575255c9', file: 'b3dbb172bba6fa3743dc8b23696c6daeed844200e7e315fa571926c96147fa00' },
   watch: { source: '005ad30344bbb803c0684f1a4686bf49d7cde60d8c32cccbf0a4c58ef457981e', file: '081b077946eb2d62ec977b9308c36acdb28c9372ead02dce078a11ac02e95120' },
   tidy: { source: '177882e585a7898810519eead42e183ff96cf60d8fa4ae3f809885aa5979b840', file: '55c71d4e511442a6bd694457a1bf3f87f72290c65226bfaea09bf2b6c89a7583' },

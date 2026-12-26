@@ -30,6 +30,7 @@ import type {
 } from '../types/personas.js';
 import { atomicWrite } from './safe-write.js';
 import { removeStateFile, safeMkdirAt, writeStateFile } from './safe-write.js';
+import { readProjectText } from '@a-company/purpose-core';
 
 const PERSONAS_ROOT = '.paradigm/personas';
 const INDEX_FILE = 'index.yaml';
@@ -45,7 +46,7 @@ export async function loadPersonas(rootDir: string, filter?: PersonaFilter): Pro
 
   for (const file of files) {
     try {
-      const content = fs.readFileSync(path.join(personasDir, file), 'utf8');
+      const content = readProjectText(path.join(personasDir, file), rootDir);
       const persona = yaml.load(content) as Persona;
       if (persona && persona.id) {
         personas.push(persona);
@@ -64,7 +65,7 @@ export async function loadPersona(rootDir: string, id: string): Promise<Persona 
   if (!fs.existsSync(filePath)) return null;
 
   try {
-    return yaml.load(fs.readFileSync(filePath, 'utf8')) as Persona;
+    return yaml.load(readProjectText(filePath, rootDir)) as Persona;
   } catch {
     return null;
   }
@@ -348,7 +349,7 @@ export async function validatePersona(
 
     if (fs.existsSync(portalPath)) {
       try {
-        const portal = yaml.load(fs.readFileSync(portalPath, 'utf8')) as Record<string, unknown>;
+        const portal = yaml.load(readProjectText(portalPath, rootDir)) as Record<string, unknown>;
         if (portal.gates && typeof portal.gates === 'object') {
           portalGates = Object.keys(portal.gates as object);
         }
@@ -414,7 +415,7 @@ export async function validatePersona(
       const flowIndexPath = path.join(rootDir, '.paradigm', 'flow-index.json');
       if (fs.existsSync(flowIndexPath)) {
         try {
-          const flowIndex = JSON.parse(fs.readFileSync(flowIndexPath, 'utf8'));
+          const flowIndex = JSON.parse(readProjectText(flowIndexPath, rootDir));
           allFlows = Object.keys(flowIndex.flows || {});
         } catch { /* skip */ }
       }
@@ -558,7 +559,7 @@ export async function rebuildPersonaIndex(rootDir: string): Promise<PersonaIndex
   const portalPath = path.join(rootDir, 'portal.yaml');
   if (fs.existsSync(portalPath)) {
     try {
-      const portal = yaml.load(fs.readFileSync(portalPath, 'utf8')) as Record<string, unknown>;
+      const portal = yaml.load(readProjectText(portalPath, rootDir)) as Record<string, unknown>;
       if (portal.routes && typeof portal.routes === 'object') {
         const portalRoutes = Object.keys(portal.routes as object);
         uncoveredRoutes = portalRoutes.filter(pr => {
@@ -575,7 +576,7 @@ export async function rebuildPersonaIndex(rootDir: string): Promise<PersonaIndex
     const chainFiles = fs.readdirSync(chainsDir).filter(f => f.endsWith('.yaml'));
     for (const file of chainFiles) {
       try {
-        const content = fs.readFileSync(path.join(chainsDir, file), 'utf8');
+        const content = readProjectText(path.join(chainsDir, file), rootDir);
         const chain = yaml.load(content) as { id: string; description: string; order: Array<{ persona: string }> };
         if (chain && chain.id) {
           const orderIds = chain.order.map(o => o.persona);
@@ -642,7 +643,7 @@ export async function getPersonaCoverage(rootDir: string): Promise<{
   const portalPath = path.join(rootDir, 'portal.yaml');
   if (fs.existsSync(portalPath)) {
     try {
-      const portal = yaml.load(fs.readFileSync(portalPath, 'utf8')) as Record<string, unknown>;
+      const portal = yaml.load(readProjectText(portalPath, rootDir)) as Record<string, unknown>;
       if (portal.gates && typeof portal.gates === 'object') portalGates = Object.keys(portal.gates as object);
       if (portal.routes && typeof portal.routes === 'object') portalRoutes = Object.keys(portal.routes as object);
     } catch { /* skip */ }
@@ -653,7 +654,7 @@ export async function getPersonaCoverage(rootDir: string): Promise<{
   const flowIndexPath = path.join(rootDir, '.paradigm', 'flow-index.json');
   if (fs.existsSync(flowIndexPath)) {
     try {
-      const flowIndex = JSON.parse(fs.readFileSync(flowIndexPath, 'utf8'));
+      const flowIndex = JSON.parse(readProjectText(flowIndexPath, rootDir));
       allFlows = Object.keys(flowIndex.flows || {});
     } catch { /* skip */ }
   }

@@ -11,6 +11,7 @@ import * as fs from 'fs';
 import * as path from 'path';
 import { log } from './mcp-logger.js';
 import type { FlowIndex, TestableFlow } from '@a-company/premise-core';
+import { GENERATED_FILE_MAX_BYTES, readProjectText } from '@a-company/purpose-core';
 
 /** TTL for flow cache (30 seconds) */
 const FLOW_CACHE_TTL_MS = 30 * 1000;
@@ -51,6 +52,15 @@ export async function loadFlowIndex(rootDir: string): Promise<FlowIndex | null> 
 }
 
 /**
+ * The flow index a caller should answer from: the one the context carries when it has one (the loop checks build it
+ * from the .purpose files in memory), else the saved .paradigm/flow-index.json.
+ */
+export async function flowIndexOf(ctx: { rootDir: string; flowIndex?: FlowIndex | null }): Promise<FlowIndex | null> {
+  if (ctx.flowIndex !== undefined) return ctx.flowIndex;
+  return loadFlowIndex(ctx.rootDir);
+}
+
+/**
  * Load flow index without caching (internal)
  */
 async function loadFlowIndexFresh(rootDir: string): Promise<FlowIndex | null> {
@@ -61,7 +71,7 @@ async function loadFlowIndexFresh(rootDir: string): Promise<FlowIndex | null> {
   }
 
   try {
-    const content = fs.readFileSync(flowIndexPath, 'utf8');
+    const content = readProjectText(flowIndexPath, rootDir, { maxBytes: GENERATED_FILE_MAX_BYTES });
     return JSON.parse(content) as FlowIndex;
   } catch (error) {
     log.component('#flow-loader').error('Error parsing flow-index.json', { error });

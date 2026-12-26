@@ -26,6 +26,7 @@ import * as fs from 'fs';
 import * as path from 'path';
 import { spawnSync } from 'child_process';
 import { parseRawPurposeFileContent } from './parser.js';
+import { readProjectText } from './project-file.js';
 
 /** Content shorter than this (trimmed) is never real documentation. */
 export const MIN_PURPOSE_CONTENT_CHARS = 50;
@@ -178,10 +179,10 @@ export interface PurposeCoverage {
   placeholders: string[];
 }
 
-function readPurpose(dirAbs: string): string | null {
+function readPurpose(dirAbs: string, rootDir: string): string | null {
   const p = path.join(dirAbs, '.purpose');
   try {
-    return fs.existsSync(p) ? fs.readFileSync(p, 'utf8') : null;
+    return fs.existsSync(p) ? readProjectText(p, rootDir) : null;
   } catch {
     return null;
   }
@@ -199,7 +200,7 @@ export function resolvePurposeCoverage(rootDir: string, dir: string): PurposeCov
   const result: PurposeCoverage = { dir: relDir, covered: false, via: null, placeholders: [] };
   const relPurpose = (d: string) => toPosix(path.relative(absRoot, path.join(d, '.purpose')));
 
-  const own = readPurpose(absDir);
+  const own = readPurpose(absDir, absRoot);
   if (own !== null) {
     if (isPlaceholderPurposeContent(own)) {
       result.placeholders.push(relPurpose(absDir));
@@ -215,7 +216,7 @@ export function resolvePurposeCoverage(rootDir: string, dir: string): PurposeCov
     const parent = path.dirname(current);
     if (parent === current) break;
     current = parent;
-    const content = readPurpose(current);
+    const content = readPurpose(current, absRoot);
     if (content === null) continue;
     if (isPlaceholderPurposeContent(content)) {
       result.placeholders.push(relPurpose(current));

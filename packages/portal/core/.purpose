@@ -25,6 +25,8 @@ components:
   yaml-parser:
     description: '#yaml-parser: Parses YAML content from portal.yaml'
     type: utility
+    traps:
+      - 'This package does not depend on purpose-core, so a caller that reads a project passes GateFileAccess (purpose-core projectFileAccess(root)) to parseGateConfig and parseGateFile: read opens a file under the rules of #project-file, and mayWalk keeps the search and an include pattern out of a folder that is a link leading outside. Without it a file is read by its path.'
   gate-schemas:
     description: '#gate-schemas: Zod schemas for GateConfig, Gate, Lock, Key'
     type: schema
@@ -82,7 +84,7 @@ aspects:
     severity: critical
     tags: [validation, parsing]
     anchors:
-      - src/parser.ts:43-45
+      - src/parser.ts:69-71
     applies-to:
       - "#yaml-parser"
 
@@ -115,7 +117,7 @@ aspects:
     severity: low
     tags: [discovery, glob, determinism]
     anchors:
-      - src/parser.ts:292-310
+      - src/parser.ts:315-340
     applies-to:
       - "#yaml-parser"
 
@@ -135,7 +137,7 @@ aspects:
     severity: low
     tags: [parsing, backward-compatibility]
     anchors:
-      - src/parser.ts:48-55
+      - src/parser.ts:74-81
     applies-to:
       - "#yaml-parser"
 

@@ -30,6 +30,7 @@ import {
 } from '../utils/portal-writer.js';
 import {
   parsePurposeFileDetailed,
+  validateWithSchema,
   validatePurposeFile,
   findPurposeFiles,
   readTrapsAndChecks,
@@ -43,6 +44,7 @@ import type {
   PurposeItem,
   FlowDefinition,
   ValidationIssue,
+  ValidationResult,
 } from '@a-company/purpose-core';
 
 // ============================================
@@ -1494,7 +1496,7 @@ async function handlePortalAddRoute(
 
 // --- Clarification Marker Scanner ---
 
-const CLARIFICATION_REGEX = /\[NEEDS CLARIFICATION:\s*[^\]]+\]/gi;
+const CLARIFICATION_REGEX = /\[NEEDS CLARIFICATION:[^\]]+\]/gi;
 
 /**
  * Scan a parsed .purpose file for [NEEDS CLARIFICATION: ...] markers in description fields.
@@ -1505,7 +1507,8 @@ function scanClarificationMarkers(data: PurposeFile): ValidationIssue[] {
 
   function checkField(value: unknown, fieldPath: string) {
     if (typeof value === 'string') {
-      const matches = value.match(CLARIFICATION_REGEX);
+      // up to the last bracket only: a marker that is never closed would be read to the end of the text, once for each
+      const matches = value.slice(0, value.lastIndexOf(']') + 1).match(CLARIFICATION_REGEX);
       if (matches) {
         for (const match of matches) {
           issues.push({
@@ -1555,6 +1558,41 @@ function scanClarificationMarkers(data: PurposeFile): ValidationIssue[] {
 
 // --- 13. paradigm_purpose_validate ---
 
+/**
+ * One .purpose file: it parses, it has the shape the schema names (a warning in Paradigm 9: SCHEMA_PROBLEMS_FAIL), and
+ * what it says holds together.
+ */
+function validateOneFile(
+  filePath: string,
+  rootDir: string,
+): { valid: boolean; issues: Array<{ type: string; message: string; path?: string }> } {
+  const { data, errors } = parsePurposeFileDetailed(filePath, rootDir);
+  if (!data) return { valid: false, issues: errors.map(e => ({ type: 'error', message: e })) };
+
+  return validateWithSchema(data, () => validateContent(data, filePath));
+}
+
+/** What a .purpose file says, beyond its shape. */
+function validateContent(data: PurposeFile, filePath: string): ValidationResult {
+  const validation = validatePurposeFile(data, filePath);
+
+  // Additional: check aspects have anchors
+  for (const [aspId, aspect] of Object.entries(data.aspects ?? {})) {
+    if (!aspect.anchors || aspect.anchors.length === 0) {
+      validation.issues.push({
+        type: 'error',
+        message: `Aspect "${aspId}" is missing required anchors`,
+        path: `aspects.${aspId}`,
+      });
+      validation.valid = false;
+    }
+  }
+
+  // Check for clarification markers
+  validation.issues.push(...scanClarificationMarkers(data));
+  return validation;
+}
+
 async function handleValidate(
   args: Record<string, unknown>,
   ctx: ProjectContext,
@@ -1571,86 +1609,10 @@ async function handleValidate(
   }
   const results: FileIssue[] = [];
 
-  if (purposeFile) {
-    // Validate single file
-    const filePath = resolvePurposeFilePath(purposeFile, ctx.rootDir);
-    const parseResult = parsePurposeFileDetailed(filePath);
-
-    if (!parseResult.data) {
-      results.push({
-        file: filePath,
-        valid: false,
-        issues: parseResult.errors.map(e => ({ type: 'error', message: e })),
-      });
-    } else {
-      const validation = validatePurposeFile(parseResult.data, filePath);
-
-      // Additional: check aspects have anchors
-      if (parseResult.data.aspects) {
-        for (const [aspId, aspect] of Object.entries(parseResult.data.aspects)) {
-          if (!aspect.anchors || aspect.anchors.length === 0) {
-            validation.issues.push({
-              type: 'error',
-              message: `Aspect "${aspId}" is missing required anchors`,
-              path: `aspects.${aspId}`,
-            });
-            validation.valid = false;
-          }
-        }
-      }
-
-      // Check for clarification markers
-      const clarificationIssues = scanClarificationMarkers(parseResult.data);
-      validation.issues.push(...clarificationIssues);
-
-      results.push({
-        file: filePath,
-        valid: validation.valid,
-        issues: validation.issues,
-      });
-    }
-  } else {
-    // Validate all .purpose files
-    const files = await findPurposeFiles(ctx.rootDir, { respectGitignore: true });
-    for (const filePath of files) {
-      const parseResult = parsePurposeFileDetailed(filePath);
-
-      if (!parseResult.data) {
-        results.push({
-          file: filePath,
-          valid: false,
-          issues: parseResult.errors.map(e => ({ type: 'error', message: e })),
-        });
-        continue;
-      }
-
-      const validation = validatePurposeFile(parseResult.data, filePath);
-
-      // Check aspects have anchors
-      if (parseResult.data.aspects) {
-        for (const [aspId, aspect] of Object.entries(parseResult.data.aspects)) {
-          if (!aspect.anchors || aspect.anchors.length === 0) {
-            validation.issues.push({
-              type: 'error',
-              message: `Aspect "${aspId}" is missing required anchors`,
-              path: `aspects.${aspId}`,
-            });
-            validation.valid = false;
-          }
-        }
-      }
-
-      // Check for clarification markers
-      const clarificationIssues = scanClarificationMarkers(parseResult.data);
-      validation.issues.push(...clarificationIssues);
-
-      results.push({
-        file: filePath,
-        valid: validation.valid,
-        issues: validation.issues,
-      });
-    }
-  }
+  const files = purposeFile
+    ? [resolvePurposeFilePath(purposeFile, ctx.rootDir)]
+    : await findPurposeFiles(ctx.rootDir, { respectGitignore: true });
+  for (const filePath of files) results.push({ file: filePath, ...validateOneFile(filePath, ctx.rootDir) });
 
   // Validate portal.yaml
   if (includePortal) {

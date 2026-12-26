@@ -67,7 +67,7 @@ components:
     description: Purpose file and portal.yaml management tools (init, add, remove, rename, validate). Validation includes clarification marker scanning. add_component also takes optional traps and checks (lists of sentences or commands, read with purpose-core readTrapsAndChecks); they are written only when passed, an empty list removes the key, and a value that is not a non-empty string is refused before anything is written. When the component written names a file and has no traps, the answer carries one hint line (TRAPS_HINT) saying what traps are for.
     type: tool
     anchors:
-      - src/tools/purpose-portal.ts:1-1350
+      - src/tools/purpose-portal.ts:1-1353
     tags:
       - mcp
     traps:
@@ -152,7 +152,7 @@ components:
     description: Reindex tool that rebuilds scan-index.json, navigator.yaml, flow-index.json, and aspect-graph.db from .purpose files. Runs 11 pipeline steps including integrity checks, component anchor validation, purpose health scoring, and cross-file validation. Clears ToolCache on success.
     type: tool
     anchors:
-      - src/tools/reindex.ts:1-920
+      - src/tools/reindex.ts:1-1027
     tags:
       - mcp
     signals:
@@ -217,7 +217,7 @@ components:
     description: 7 MCP tools for the Aspect Graph system — search, get, graph, heatmap, suggest, drift, confirm. paradigm_aspect_suggest_scan marks all suggestions with inferred:true. paradigm_aspect_graph BFS edge output includes origin and inferred fields.
     type: tool
     anchors:
-      - src/tools/aspect-graph.ts:1-550
+      - src/tools/aspect-graph.ts:1-551
     tags:
       - mcp
       - aspect-graph
@@ -241,7 +241,7 @@ components:
     description: 'Per-agent .syllabus artifact loader (The Classroom). Mirrors the protocol-loader machinery: recordSyllabus (write + version bump), loadLatestSyllabus/loadSyllabi, validateSyllabus (recomputes status current/stale/broken/expired — broken on a dangling source ref, stale when a referenced notebook is newer than last_ratified, expired past term_ttl_days), rebuildSyllabusIndex with a health rollup. validateSyllabus is the gate-zero instrument hooked into paradigm_reindex.'
     type: util
     anchors:
-      - src/utils/syllabus-loader.ts:1-360
+      - src/utils/syllabus-loader.ts:1-361
     tags:
       - classroom
       - curriculum
@@ -345,7 +345,7 @@ components:
     description: Loads project symbol index using premise-core aggregator
     type: loader
     anchors:
-      - src/utils/index-loader.ts:1-320
+      - src/utils/index-loader.ts:1-321
     tags:
       - integration
     signals:
@@ -362,7 +362,7 @@ components:
     description: Central utility for Paradigm symbol integrity validation — broken references, duplicate symbols, orphaned symbols, missing anchors, anchor out-of-bounds, component anchor validation, and purpose file health scoring
     type: utility
     anchors:
-      - src/utils/integrity-checker.ts:1-575
+      - src/utils/integrity-checker.ts:1-576
     tags:
       - quality
       - validation
@@ -386,10 +386,22 @@ components:
       - workspace
     components:
       - '#IndexLoader'
+  flow-index-build:
+    description: The flow index (flows, and symbol to flow) built from the flows in the .purpose files, read by purpose-core's extractFlows, the reader of the symbol index, so both know the same flows. paradigm reindex saves it as .paradigm/flow-index.json; the loop checks build it in memory, so a saved index that is old or missing never answers for the project.
+    type: utility
+    anchors:
+      - src/utils/flow-index-build.ts:1-96
+    tags:
+      - flows
+      - loop-checks
+    traps:
+      - Flows have one parser, extractFlows in purpose-core. Do not read a flows section here or in a check; readPurposeFlows gives the flows with their file and their written definition.
+      - .paradigm/flow-index.json is a cache of buildFlowIndex. A reader that must reflect the current .purpose files builds the index again (flowIndexOf with ctx.flowIndex set); it does not trust the saved file.
+      - buildFlowIndex returns null when no flow has steps. A caller must treat null as no flows (an error for the flow checks), never as a pass.
   AspectGraph:
     description: SQLite graph engine for the Aspect Graph system (v3.5). Provides materialization from SymbolEntry[], weighted BFS ripple traversal, heatmap tracking, and drift detection for code anchors. Database stored at .paradigm/aspect-graph.db.
     anchors:
-      - src/utils/aspect-graph.ts:1-1464
+      - src/utils/aspect-graph.ts:1-2024
     tags:
       - feature
       - aspect-graph
@@ -578,10 +590,10 @@ aspects:
       - performance
       - caching
     anchors:
-      - src/utils/index-loader.ts:157-163
-      - src/utils/index-loader.ts:178-215
-      - src/utils/index-loader.ts:221-230
-      - src/utils/index-loader.ts:241-267
+      - src/utils/index-loader.ts:158-164
+      - src/utils/index-loader.ts:179-216
+      - src/utils/index-loader.ts:222-231
+      - src/utils/index-loader.ts:242-268
     applies-to:
       - '#IndexLoader'
     enforcement: |
@@ -618,12 +630,15 @@ aspects:
       - performance
       - caching
     anchors:
-      - src/utils/flow-loader.ts:14-15
+      - src/utils/flow-loader.ts:15-16
     applies-to:
       - '#CoreTools'
     enforcement: |
       FLOW_CACHE_TTL_MS = 30 * 1000. Flow index is loaded from
-      .paradigm/flow-index.json and cached per root directory.
+      .paradigm/flow-index.json and cached per root directory. flowIndexOf(ctx)
+      returns ctx.flowIndex instead when the caller set it (the loop checks build
+      it from the .purpose files, #flow-index-build), so the flow tools answer
+      from the same flows the checks read.
   fixtures-cache-ttl-60s:
     description: Fixtures cache uses a 60-second TTL (longer than other caches because fixtures change less frequently)
     tags:
@@ -812,7 +827,7 @@ aspects:
       - aspect-graph
       - traversal
     anchors:
-      - src/utils/aspect-graph.ts:587-588
+      - src/utils/aspect-graph.ts:763-764
     applies-to:
       - '#AspectGraph'
     enforcement: |
@@ -826,8 +841,8 @@ aspects:
       - aspect-graph
       - performance
     anchors:
-      - src/utils/aspect-graph.ts:592-592
-      - src/utils/aspect-graph.ts:604-604
+      - src/utils/aspect-graph.ts:768-768
+      - src/utils/aspect-graph.ts:780-780
     applies-to:
       - '#AspectGraph'
     enforcement: |
@@ -840,7 +855,7 @@ aspects:
       - aspect-graph
       - edges
     anchors:
-      - src/utils/aspect-graph.ts:433-442
+      - src/utils/aspect-graph.ts:461-470
     applies-to:
       - '#AspectGraph'
     enforcement: |
@@ -854,8 +869,8 @@ aspects:
       - aspect-graph
       - traversal
     anchors:
-      - src/utils/aspect-graph.ts:663-663
-      - src/utils/aspect-graph.ts:678-678
+      - src/utils/aspect-graph.ts:839-839
+      - src/utils/aspect-graph.ts:854-854
     applies-to:
       - '#AspectGraph'
     enforcement: |
@@ -869,7 +884,7 @@ aspects:
       - aspect-graph
       - heuristics
     anchors:
-      - src/utils/aspect-graph.ts:1425-1436
+      - src/utils/aspect-graph.ts:1985-1996
     applies-to:
       - '#AspectGraph'
     enforcement: |
@@ -882,7 +897,7 @@ aspects:
       - aspect-graph
       - heuristics
     anchors:
-      - src/utils/aspect-graph.ts:1443-1452
+      - src/utils/aspect-graph.ts:2003-2012
     applies-to:
       - '#AspectGraph'
     enforcement: |
@@ -894,8 +909,8 @@ aspects:
       - aspect-graph
       - data-integrity
     anchors:
-      - src/utils/aspect-graph.ts:771-1108
-      - src/utils/aspect-graph.ts:1112-1210
+      - src/utils/aspect-graph.ts:1241-1556
+      - src/utils/aspect-graph.ts:1607-1664
     applies-to:
       - '#AspectGraph'
     enforcement: |
@@ -903,6 +918,72 @@ aspects:
       SHA-256 of the slice, and compares to stored content_hash. Drifted
       anchors get their drifted flag set to 1 in the database. Missing
       files are reported as drifted with exists=false.
+  drift-offline-checker:
+    description: checkDrift with options.offline is the read-only drift check the Gnomon loop checker runs (paradigm loop builtin paradigm.drift). Git is never run, nothing is saved, and an anchor is never judged clean or modified when the answer needs git, a recorded baseline or a file it may not read. It comes back with status unverified and unverified set to no-baseline, needs-git, out-of-range, unreadable, outside-root or no-purpose-file, and the loop builtin exits 2 and names any changed anchor beside the unverified ones.
+    tags:
+      - aspect-graph
+      - loops
+      - data-integrity
+    anchors:
+      - src/utils/aspect-graph.ts:1005-1032
+      - src/utils/aspect-graph.ts:1039-1061
+      - src/utils/aspect-graph.ts:1063-1209
+      - src/utils/aspect-graph.ts:971-1002
+    applies-to:
+      - '#AspectGraph'
+    traps:
+      - A baseline is written by the first drift check (the MCP tool and paradigm drift check save the baselines they record) and by a reindex of the MCP tool or the CLI. That reindex keeps the baseline of an anchor whose aspect, path and lines (or heading/block key) did not change, records the current text of a new or moved one, and keeps the rows of an aspect whose .purpose file did not parse. The loop checker's reindex records no baseline (recordBaselines false), so drift straight after it is unverified and an edit nobody accepted never becomes the baseline.
+      - Offline, the .purpose file an aspect is judged from is the one the project has now (DriftOptions.purposeFiles), never the folder the database was built in. A path the process may not read (EACCES, EPERM) is unreadable; only ENOENT and ENOTDIR mean missing.
+      - Offline, git is never run and no fingerprint search runs. A changed anchor whose baseline text is elsewhere in the file is needs-git; text nowhere in the file is modified (exit 1). The offline path must not call contentSearch or git.
+      - A candidate path outside the project is never looked at (anchorFileOf, which the live check and the CLI use too). A file inside the project is the answer when one exists; outside-root is the answer only when no inside candidate exists. A sandbox refusal on an outside path cannot hide the file inside. The root counts by its path as given and by its real path, since the database may name the .purpose file by either.
+      - A whole-file anchor recorded by 9.0.2 holds the hash of no text in both columns, whatever the file held. hasBaseline says nothing was recorded for it; ask that, never compare the columns with null. An empty whole file is recorded without a normalized hash (baselineHashes), so the two stay apart. Use both in every place that reads or writes a baseline.
+      - A whole-file anchor (0-0) is the whole file, changed or not. A range the file does not have is out-of-range, and a file that cannot be read is unreadable: both are unverified, never clean and never modified.
+    enforcement: |
+      checkDrift(db, rootDir, undefined, false, suggest, heal, { offline: true, aspectIds, purposeFiles }). Results with status unverified
+      never count as pass or fail; the loop builtin refuses the whole check (exit 2) when one is present.
+  drift-heal-moves-with-purpose:
+    description: A live drift check moves a healed anchor in the database only after its .purpose file was patched to the same lines, so the database and the .purpose file never disagree about where an anchor is
+    tags:
+      - aspect-graph
+      - data-integrity
+    anchors:
+      - src/utils/aspect-graph.ts:938-959
+    applies-to:
+      - '#AspectGraph'
+    enforcement: |
+      healAnchorLines() patches the .purpose file first (healAnchorInPurposeFile reports whether it did) and updates the row only when that returned true. An anchor that cannot be patched keeps its lines and its hash, and its result reports autoHealed false. The CLI check (paradigm drift check, commands/drift.ts) calls the same function.
+  drift-one-baseline-search:
+    description: The live drift check (MCP) and paradigm drift check (CLI) find a moved baseline by one function, findBaselineAgain - git's line mapping first, counted only when those lines hold the baseline text, then the text in the file. One place is shifted, several places are ambiguous (drift, never clean), none is modified
+    tags:
+      - aspect-graph
+      - data-integrity
+    anchors:
+      - src/utils/aspect-graph.ts:1063-1209
+    applies-to:
+      - '#AspectGraph'
+    traps:
+      - Do not add a second search, hash or heal to commands/drift.ts. The two checks once normalized text differently, so the same edit was cosmetic in one and modified in the other. packages/paradigm/src/commands/drift-table.test.ts runs every case through both; add a case there.
+      - The live check alone goes on to a similarity search when the text is gone and the index holds the original text. A match on the anchor's own lines is modified, not relocated.
+      - The search is limited (SearchBudget, bytes hashed, per search and per check). The row holds only hashes, and a hash of a text says nothing about a part of it, so every window is hashed whole and the work is lines times length; no fingerprint of the file alone makes it linear. A search that would pass the limit is not-searched, reported as unverified (search-too-long) and never as modified or clean. Tests are in src/utils/baseline-search.test.ts.
+      - The commit stored with a baseline (a line, heading or block anchor) holds its exact text at its lines, or none is stored (commitHoldingBaseline). Never store HEAD without that check; an uncommitted edit would later be mapped by a diff that does not describe it.
+    enforcement: |
+      findBaselineAgain() is called by checkDrift() and driftCheckCommand(). Whole-file anchors (0-0) are never searched for.
+  drift-accept-named-only:
+    description: A reviewed edit becomes the baseline only through paradigm drift accept <aspect-id>, for one named aspect, and only when every anchor of that aspect can be read
+    tags:
+      - aspect-graph
+      - data-integrity
+      - security
+    anchors:
+      - src/utils/aspect-graph.ts:1667-1761
+    applies-to:
+      - '#AspectGraph'
+    traps:
+      - No loop builtin, MCP tool or other command accepts an edit. The accept action is the CLI command paradigm drift accept (commands/drift.ts) and nothing else.
+      - Every anchor of the aspect is read and checked before anything is written; a refused aspect writes nothing, and the reason names the anchor that cannot be read.
+      - Each accept is recorded in .paradigm/events/drift-accepts.jsonl (drift-accepts.ts), and drift check shows the latest. The accept prints the old text from git and the new text, so a person can review the edit; where git has no old text it says only the hashes are known. The MCP advice asks the person to review the edit before the command is run.
+    enforcement: |
+      acceptAspectBaselines() takes the current exact and normalized hash of each anchor of one aspect as its baseline. A line anchor keeps its lines; a heading or block anchor takes the lines its key resolves to now.
   fts5-graceful-degradation:
     description: FTS5 full-text search is optional — the system degrades gracefully if sql.js lacks FTS5 support
     tags:
@@ -910,7 +991,7 @@ aspects:
       - sqlite
       - resilience
     anchors:
-      - src/utils/aspect-graph.ts:255-260
+      - src/utils/aspect-graph.ts:259-264
       - src/utils/aspect-search.ts:114-124
     applies-to:
       - '#AspectGraph'
@@ -1227,30 +1308,33 @@ aspects:
       - reindex
       - pipeline
     anchors:
-      - src/tools/reindex.ts:256-543
+      - src/tools/reindex.ts:272-563
     applies-to:
       - '#ReindexTools'
     enforcement: |
       rebuildStaticFiles() executes 5 stages: (1) aggregate symbols from
       .purpose files, (2) generate and write scan-index.json, (3) generate
-      and write navigator.yaml, (4) generate and write flow-index.json,
+      and write navigator.yaml, (4) generate and write flow-index.json
+      (buildFlowIndex, #flow-index-build),
       (5) build aspect-graph.db with materializeAspects + materializeLoreLinks +
-      inferLoreEdges. Stage 5 failure is non-fatal.
+      inferLoreEdges. Stage 5 failure is non-fatal. The machine-home stages
+      (note index, upkeep state, brief index) run unless options.machineHome is
+      false; the loop checks pass false so they write only inside the project.
   aspect-graph-build-non-fatal:
-    description: Aspect graph build failure during reindex is non-fatal — it is caught and silently skipped
+    description: Aspect graph build failure during reindex does not stop the rest of the reindex. It is recorded as a failed step (RebuildResult.failedSteps, returned beside the MCP text); the MCP summary does not show it and the loop checker exits 2 on it.
     tags:
       - reindex
       - resilience
     anchors:
-      - src/tools/reindex.ts:290-313
+      - src/tools/reindex.ts:306-333
     applies-to:
       - '#ReindexTools'
       - '#AspectGraph'
     enforcement: |
       The aspect graph build block (openAspectGraph, materializeAspects,
       materializeLoreLinks, inferLoreEdges, closeAspectGraph) is wrapped
-      in try/catch with an empty catch. Failure does not block the rest
-      of the reindex pipeline.
+      in try/catch. A failure is recorded as the step 'aspect-graph' and
+      does not block the rest of the reindex pipeline.
   stdio-transport-only:
     description: The MCP server uses stdio transport exclusively (no HTTP, no WebSocket)
     tags:

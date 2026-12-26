@@ -8,7 +8,8 @@
 import * as fs from 'fs';
 import * as path from 'path';
 import * as yaml from 'js-yaml';
-import { aggregateFromDirectory, buildSymbolIndex, findPurposeParseFailures, invalidateLiveIndex, type AggregationResult, type FlowIndex, type TestableFlow, type FlowStep } from '@a-company/premise-core';
+import { aggregateFromDirectory, buildSymbolIndex, findPurposeParseFailures, invalidateLiveIndex, type AggregationResult } from '@a-company/premise-core';
+import { buildFlowIndex } from '../utils/flow-index-build.js';
 import { generateScanIndex, serializeScanIndex } from '@a-company/probe-core';
 import { refreshContextSafely, resetFreshnessDebounce, type ProjectContext, type ReloadContextFn } from '../utils/index-loader.js';
 import { trackToolCall } from './context.js';
@@ -42,7 +43,7 @@ import {
   type IntegrityReport,
   type PurposeHealthReport,
 } from '../utils/integrity-checker.js';
-import { parsePurposeFile, validateCrossFile, type PurposeFile } from '@a-company/purpose-core';
+import { parsePurposeFile, validateCrossFile, type PurposeFile, readProjectText } from '@a-company/purpose-core';
 import { MIGRATE_STATUS_CACHE } from '../utils/migrate-state.js';
 
 /**
@@ -145,7 +146,9 @@ export function summarizeRebuild(result: RebuildResult): Record<string, unknown>
     breakdown: result.breakdown,
     flowCount: result.flowCount,
     filesWritten: result.filesWritten.length,
-    ...(result.aspectGraphStats ? { aspects: result.aspectGraphStats.aspects, loreLinks: result.aspectGraphStats.loreLinks } : {}),
+    // a step that failed is named here, in the MCP and CLI summaries alike (R4)
+    ...(result.failedSteps?.length ? { failedSteps: result.failedSteps } : {}),
+    ...(result.aspectGraphStats ? { aspects: result.aspectGraphStats.aspects, loreLinks: result.aspectGraphStats.loreLinks, baselinesRecorded: result.aspectGraphStats.baselinesRecorded } : {}),
     ...(result.protocolHealth ? { protocols: result.protocolHealth.total, staleProtocols: result.protocolHealth.stale } : {}),
     ...(result.syllabusHealth ? {
       syllabi: result.syllabusHealth.total,
@@ -203,6 +206,20 @@ export function summarizeRebuild(result: RebuildResult): Record<string, unknown>
   return summary;
 }
 
+/**
+ * Each issue summarizeRebuild counts, as one sentence that starts with its file or symbol: files that do not parse first.
+ * The loop checker names the first ones (its `reason`); paths may be absolute.
+ */
+export function rebuildProblems(result: RebuildResult): string[] {
+  return [
+    ...(result.purposeParseFailures ?? []).map((f) => `${f.file}: ${f.message}`),
+    ...(result.integrityReport?.brokenReferences ?? []).filter((b) => b.refType !== 'undeclared').map((b) => `${b.from} in ${b.file}: names ${b.to}, which is not defined`),
+    ...(result.integrityReport?.duplicateSymbols ?? []).map((d) => `${d.symbol}: is defined more than once (${d.files.join(', ')})`),
+    ...(result.componentAnchorProblems ?? []),
+    ...(result.crossFileProblems ?? []),
+  ];
+}
+
 // ============================================================================
 // Tool Handler
 // ============================================================================
@@ -212,7 +229,8 @@ export async function handleReindexTool(
   _args: Record<string, unknown>,
   ctx: ProjectContext,
   reloadContext: ReloadContextFn,
-): Promise<{ handled: boolean; text: string }> {
+  options: RebuildOptions = {},
+): Promise<{ handled: boolean; text: string; failedSteps?: Array<{ step: string; error: string }>; problems?: string[] }> {
   if (name !== 'paradigm_reindex') {
     return { handled: false, text: '' };
   }
@@ -234,7 +252,7 @@ export async function handleReindexTool(
       });
       fresh = ctx;
     }
-    const result = await rebuildStaticFiles(fresh.rootDir, fresh);
+    const result = await rebuildStaticFiles(fresh.rootDir, fresh, options);
     clearMigrateStatusCache(fresh.rootDir);
     toolCache.clear();
     invalidateFeatureCache();
@@ -243,7 +261,7 @@ export async function handleReindexTool(
 
     const text = JSON.stringify(summary, null, 2);
     trackToolCall(text.length, name);
-    return { handled: true, text };
+    return { handled: true, text, failedSteps: result.failedSteps ?? [], problems: rebuildProblems(result) };
   } catch (err) {
     const text = JSON.stringify({ error: (err as Error).message }, null, 2);
     trackToolCall(text.length, name);
@@ -276,6 +294,8 @@ export interface RebuildResult {
     anchors: number;
     edges: number;
     loreLinks: number;
+    /** The baselines this rebuild newly recorded: the anchors, and the aspects they belong to (none when recordBaselines is off). */
+    baselinesRecorded?: { count: number; aspects: string[] };
   };
   protocolHealth?: {
     total: number;
@@ -303,21 +323,40 @@ export interface RebuildResult {
   /** .purpose files that did not parse; each is logged and counted as an issue. */
   purposeParseFailures?: Array<{ file: string; message: string }>;
   componentAnchorIssues?: number;
+  /** What componentAnchorIssues counts, a sentence each. */
+  componentAnchorProblems?: string[];
   purposeHealth?: PurposeHealthReport;
   crossFileIssues?: number;
+  /** What crossFileIssues counts, a sentence each. */
+  crossFileProblems?: string[];
   /**
    * v5.38.0: round-trip consistency report — transformation classes only,
    * never gate names / route paths / file contents. See ConsistencyTracker
    * security guardrails.
    */
   consistency?: ConsistencyReport;
+  /** Steps that failed (an error was caught): summarizeRebuild names them (the MCP and CLI summaries), and the loop checker exits 2 on any. */
+  failedSteps?: Array<{ step: string; error: string }>;
+}
+
+/** What a rebuild may write beyond the project. The default is the person's machine home (the hooks read it). */
+export interface RebuildOptions {
+  /** false: the rebuild writes only inside the project (a loop check does this; the note index and upkeep state stay put). */
+  machineHome?: boolean;
+  /** false: a new anchor is written with no baseline (a loop check does this: an edit nobody accepted is never recorded). */
+  recordBaselines?: boolean;
 }
 
 export async function rebuildStaticFiles(
   rootDir: string,
   ctx?: ProjectContext,
+  options: RebuildOptions = {},
 ): Promise<RebuildResult> {
   const filesWritten: string[] = [];
+  const failedSteps: Array<{ step: string; error: string }> = [];
+  const failure = (step: string, e: unknown): void => {
+    failedSteps.push({ step, error: (e as Error)?.message ?? String(e) });
+  };
   const tracker = new ConsistencyTracker();
 
   // 1. Aggregate symbols (reuse context if available, otherwise re-aggregate)
@@ -331,6 +370,9 @@ export async function rebuildStaticFiles(
   const projectName = ctx?.projectName || path.basename(rootDir);
 
   // A .purpose that did not parse is reported, never skipped (T-2026-12-14-001).
+  for (const err of aggregation.errors) {
+    if (!(err.source === 'purpose' && err.kind === 'parse')) failure('aggregate', new Error(err.message));
+  }
   const purposeParseFailures = findPurposeParseFailures(aggregation).map((f) => ({
     file: path.relative(rootDir, f.file) || f.file,
     message: f.message,
@@ -353,7 +395,7 @@ export async function rebuildStaticFiles(
   // v5.38.0: scan portal.yaml for transformation classes (non-content).
   auditPortalTransformations(rootDir, tracker);
   // Scan .purpose files for transformation classes.
-  auditPurposeTransformations(aggregation.purposeFiles, tracker);
+  auditPurposeTransformations(rootDir, aggregation.purposeFiles, tracker);
 
   // 2. Generate and write scan-index.json
   const scanIndex = generateScanIndex(
@@ -373,7 +415,7 @@ export async function rebuildStaticFiles(
   filesWritten.push('.paradigm/navigator.yaml');
 
   // 4. Generate and write flow-index.json
-  const flowIndex = generateFlowIndex(rootDir, aggregation.purposeFiles);
+  const flowIndex = buildFlowIndex(rootDir, aggregation.purposeFiles);
   let flowCount = 0;
   if (flowIndex && Object.keys(flowIndex.flows).length > 0) {
     atomicWrite(rootDir, '.paradigm/flow-index.json', JSON.stringify(flowIndex, null, 2));
@@ -394,6 +436,7 @@ export async function rebuildStaticFiles(
     log.component('#reindex').warn('Import edge scan failed; derived edges are unavailable', {
       error: (e as Error)?.message ?? String(e),
     });
+    failure('import-edges', e);
   }
 
   // 4b'. The work map (#work-map): who owns which file, the ways in, and the
@@ -407,13 +450,14 @@ export async function rebuildStaticFiles(
     log.component('#reindex').warn('The work map could not be built; obligations read as unknown', {
       error: (e as Error)?.message ?? String(e),
     });
+    failure('work-map', e);
   }
 
   // 4c. The compiled brief index (#brief-index): every source file's brief,
   //     rendered once from the ledger and the scan above, for the Read hook
   //     (which starts no process and so cannot render one). Non-fatal.
   let briefIndexStats: RebuildResult['briefIndexStats'];
-  try {
+  if (options.machineHome !== false) try {
     briefIndexStats = compileBriefIndex(
       { rootDir, index: ctx?.index ?? buildSymbolIndex(aggregation), aggregation },
       importEdgeFiles ? { files: importEdgeFiles } : {},
@@ -443,21 +487,27 @@ export async function rebuildStaticFiles(
   //     the quiet list, and new proposals queued. No entry file is written.
   //     The order of earned notes reads the stats of the previous pass. Non-fatal.
   let noteIndexStats: RebuildResult['noteIndexStats'];
-  try {
-    const noteCtx = { rootDir, index: ctx?.index ?? buildSymbolIndex(aggregation), aggregation };
-    noteIndexStats = compileNoteIndex(noteCtx);
-    runUpkeepPass(rootDir, { index: noteCtx.index });
-  } catch (e) {
-    log.component('#reindex').warn('The note index could not be compiled; the hooks deliver no notes', {
-      error: (e as Error)?.message ?? String(e),
-    });
+  if (options.machineHome !== false) {
+    try {
+      const noteCtx = { rootDir, index: ctx?.index ?? buildSymbolIndex(aggregation), aggregation };
+      noteIndexStats = compileNoteIndex(noteCtx);
+      runUpkeepPass(rootDir, { index: noteCtx.index });
+    } catch (e) {
+      log.component('#reindex').warn('The note index could not be compiled; the hooks deliver no notes', {
+        error: (e as Error)?.message ?? String(e),
+      });
+    }
   }
 
   // 5. Build aspect-graph.db (SQLite graph of aspects, anchors, edges, lore)
   let aspectGraphStats: RebuildResult['aspectGraphStats'];
   try {
     const db = await openAspectGraph(rootDir);
-    materializeAspects(db, aggregation.symbols, rootDir);
+    // The .purpose files that did not parse keep their aspect rows (N2); a new baseline is recorded only when asked (options).
+    const baselines = materializeAspects(db, aggregation.symbols, rootDir, {
+      brokenFiles: findPurposeParseFailures(aggregation).map((f) => f.file),
+      recordBaselines: options.recordBaselines !== false,
+    });
     const loreLinks = await materializeLoreLinks(db, rootDir);
     await inferLoreEdges(db, rootDir);
 
@@ -473,9 +523,11 @@ export async function rebuildStaticFiles(
       anchors: anchorCount,
       edges: edgeCount,
       loreLinks,
+      baselinesRecorded: baselines,
     };
-  } catch {
-    // Aspect graph build is non-fatal — log but don't block reindex
+  } catch (e) {
+    // Non-fatal for the MCP reindex (it still writes the rest); the loop checker reports it as a failed step.
+    failure('aspect-graph', e);
   }
 
   // 6. Rebuild persona index
@@ -486,8 +538,8 @@ export async function rebuildStaticFiles(
     if (personaCount > 0) {
       filesWritten.push('.paradigm/personas/index.yaml');
     }
-  } catch {
-    // Persona index build is non-fatal
+  } catch (e) {
+    failure('personas', e);
   }
 
   // 7. Rebuild protocol index
@@ -498,8 +550,8 @@ export async function rebuildStaticFiles(
       protocolHealth = protocolIndex.health;
       filesWritten.push('.paradigm/protocols/index.yaml');
     }
-  } catch {
-    // Protocol index build is non-fatal
+  } catch (e) {
+    failure('protocols', e);
   }
 
   // 7b. The Classroom: rebuild syllabus + scenario indexes (gate-zero). Mirrors
@@ -512,8 +564,8 @@ export async function rebuildStaticFiles(
       syllabusHealth = syllabusIndex.health;
       filesWritten.push('.paradigm/curriculum/index.yaml');
     }
-  } catch {
-    // Syllabus index build is non-fatal
+  } catch (e) {
+    failure('syllabus', e);
   }
 
   let scenarioHealth: RebuildResult['scenarioHealth'];
@@ -527,8 +579,8 @@ export async function rebuildStaticFiles(
       };
       filesWritten.push('.paradigm/curriculum/scenarios/index.yaml');
     }
-  } catch {
-    // Scenario index build is non-fatal
+  } catch (e) {
+    failure('scenarios', e);
   }
 
   // 8. Rebuild university index (non-fatal)
@@ -549,44 +601,48 @@ export async function rebuildStaticFiles(
         filesWritten.push('.paradigm/university/index.yaml');
       }
     }
-  } catch {
-    // University index build is non-fatal
+  } catch (e) {
+    failure('university', e);
   }
 
   // 9. Run integrity checks (non-fatal)
   let integrityReport: IntegrityReport | undefined;
   try {
     integrityReport = checkIntegrity(aggregation, rootDir);
-  } catch {
-    // Integrity check is non-fatal
+  } catch (e) {
+    failure('integrity', e); // non-fatal; reported as a failed step
   }
 
   // 9. Component anchor validation (non-fatal)
   let componentAnchorIssues: number | undefined;
+  let componentAnchorProblems: string[] = [];
   try {
     const anchorReport = checkComponentAnchors(aggregation.symbols, rootDir);
     const issues = anchorReport.missing + anchorReport.outOfBounds;
     if (issues > 0) {
       componentAnchorIssues = issues;
+      componentAnchorProblems = anchorReport.issues.filter((i) => i.status !== 'ok')
+        .map((i) => `${i.symbol}: its anchor ${i.anchor} ${i.status === 'missing' ? 'names a file that is missing' : 'names lines the file does not have'}`);
     }
-  } catch {
-    // Component anchor check is non-fatal
+  } catch (e) {
+    failure('component-anchors', e);
   }
 
   // 10. Purpose file health (non-fatal)
   let purposeHealth: PurposeHealthReport | undefined;
   try {
     purposeHealth = checkPurposeHealth(aggregation.purposeFiles, rootDir);
-  } catch {
-    // Purpose health check is non-fatal
+  } catch (e) {
+    failure('purpose-health', e);
   }
 
   // 11. Cross-file .purpose validation (non-fatal)
   let crossFileIssues: number | undefined;
+  let crossFileProblems: string[] = [];
   try {
     const parsedFiles: Array<{ filePath: string; data: PurposeFile }> = [];
     for (const filePath of aggregation.purposeFiles) {
-      const result = parsePurposeFile(filePath);
+      const result = parsePurposeFile(filePath, rootDir);
       if (result.data) {
         parsedFiles.push({ filePath, data: result.data });
       }
@@ -596,10 +652,11 @@ export async function rebuildStaticFiles(
       const warningCount = crossResult.issues.length;
       if (warningCount > 0) {
         crossFileIssues = warningCount;
+        crossFileProblems = crossResult.issues.map((i) => i.message);
       }
     }
-  } catch {
-    // Cross-file validation is non-fatal
+  } catch (e) {
+    failure('cross-file', e);
   }
 
   // Build breakdown
@@ -651,12 +708,13 @@ export async function rebuildStaticFiles(
     ...(syllabusHealth ? { syllabusHealth } : {}),
     ...(scenarioHealth ? { scenarioHealth } : {}),
     consistency,
+    ...(failedSteps.length > 0 ? { failedSteps } : {}),
     ...(Object.keys(componentTypeBreakdown).length > 0 ? { componentTypeBreakdown } : {}),
     ...(universityStats ? { universityStats } : {}),
     ...(integrityReport ? { integrityReport } : {}),
-    ...(componentAnchorIssues !== undefined ? { componentAnchorIssues } : {}),
+    ...(componentAnchorIssues !== undefined ? { componentAnchorIssues, componentAnchorProblems } : {}),
     ...(purposeHealth ? { purposeHealth } : {}),
-    ...(crossFileIssues !== undefined ? { crossFileIssues } : {}),
+    ...(crossFileIssues !== undefined ? { crossFileIssues, crossFileProblems } : {}),
     ...(purposeParseFailures.length > 0 ? { purposeParseFailures } : {}),
     ...(importEdgeStats ? { importEdgeStats } : {}),
     ...(workMapStats ? { workMapStats } : {}),
@@ -686,7 +744,7 @@ function auditPortalTransformations(
 
   let content: string;
   try {
-    content = fs.readFileSync(portalPath, 'utf-8');
+    content = readProjectText(portalPath, rootDir);
   } catch {
     return;
   }
@@ -754,13 +812,14 @@ function auditPortalTransformations(
  * include the file path, aggregating counts instead.
  */
 function auditPurposeTransformations(
+  rootDir: string,
   purposeFiles: string[],
   tracker: ConsistencyTracker,
 ): void {
   for (const filePath of purposeFiles) {
     let content: string;
     try {
-      content = fs.readFileSync(filePath, 'utf-8');
+      content = readProjectText(filePath, rootDir);
     } catch {
       continue;
     }
@@ -898,7 +957,7 @@ function buildSkipPatterns(rootDir: string): {
   const gitignorePath = path.join(rootDir, '.gitignore');
   if (fs.existsSync(gitignorePath)) {
     try {
-      const content = fs.readFileSync(gitignorePath, 'utf8');
+      const content = readProjectText(gitignorePath, rootDir);
       const gitignorePatterns = content
         .split('\n')
         .map((line) => line.trim())
@@ -965,132 +1024,4 @@ function buildSymbolMap(
   }
 
   return symbolMap;
-}
-
-// ============================================================================
-// Flow Index Generation (ported from packages/paradigm/src/commands/scan/index.ts)
-// ============================================================================
-
-interface ExtendedFlowDefinition {
-  description?: string;
-  trigger?: string;
-  steps?: Array<{
-    id: string;
-    action: string;
-    symbol?: string;
-    expect?: string;
-  }>;
-  validation?: {
-    command?: string;
-    manual?: string;
-  };
-  gates?: string[];
-  signals?: string[];
-  components?: string[];
-}
-
-function generateFlowIndex(
-  rootDir: string,
-  purposeFiles: string[],
-): FlowIndex | null {
-  const flows: Record<string, TestableFlow> = {};
-  const symbolToFlows: Record<string, string[]> = {};
-
-  for (const filePath of purposeFiles) {
-    try {
-      const content = fs.readFileSync(filePath, 'utf8');
-      const data = yaml.load(content) as { flows?: Record<string, ExtendedFlowDefinition> | unknown[] };
-
-      if (!data?.flows) continue;
-
-      if (Array.isArray(data.flows)) {
-        for (const flowItem of data.flows) {
-          const flow = flowItem as { name: string; description?: string; steps?: unknown[] };
-          if (!flow.name) continue;
-
-          const flowId = `$${flow.name}`;
-          const steps = parseFlowSteps(flow.steps);
-
-          if (steps.length > 0) {
-            flows[flowId] = {
-              id: flowId,
-              description: flow.description || '',
-              steps,
-              definedIn: path.relative(rootDir, filePath),
-            };
-            indexFlowSymbols(flowId, steps, symbolToFlows);
-          }
-        }
-      } else {
-        for (const [name, flowDef] of Object.entries(data.flows as Record<string, ExtendedFlowDefinition>)) {
-          const flowId = name.startsWith('$') ? name : `$${name}`;
-          const steps = parseFlowSteps(flowDef.steps);
-
-          if (steps.length > 0) {
-            flows[flowId] = {
-              id: flowId,
-              description: flowDef.description || '',
-              trigger: flowDef.trigger,
-              steps,
-              validation: flowDef.validation,
-              definedIn: path.relative(rootDir, filePath),
-            };
-            indexFlowSymbols(flowId, steps, symbolToFlows);
-          }
-        }
-      }
-    } catch {
-      // Skip files that can't be parsed
-    }
-  }
-
-  if (Object.keys(flows).length === 0) {
-    return null;
-  }
-
-  return {
-    version: '1.0',
-    generatedAt: new Date().toISOString(),
-    flows,
-    symbolToFlows,
-  };
-}
-
-function parseFlowSteps(steps: unknown[] | undefined): FlowStep[] {
-  if (!steps || !Array.isArray(steps)) return [];
-
-  const result: FlowStep[] = [];
-  for (let i = 0; i < steps.length; i++) {
-    const step = steps[i];
-    if (typeof step === 'object' && step !== null) {
-      const s = step as Record<string, unknown>;
-      const action = (s.action as string) || (s.description as string) || (s.component as string) || '';
-      if (action) {
-        result.push({
-          id: (s.id as string) || `step-${i + 1}`,
-          action,
-          symbol: (s.symbol as string | undefined) || (s.component as string | undefined),
-          expect: s.expect as string | undefined,
-        });
-      }
-    }
-  }
-  return result;
-}
-
-function indexFlowSymbols(
-  flowId: string,
-  steps: FlowStep[],
-  symbolToFlows: Record<string, string[]>,
-): void {
-  for (const step of steps) {
-    if (step.symbol) {
-      if (!symbolToFlows[step.symbol]) {
-        symbolToFlows[step.symbol] = [];
-      }
-      if (!symbolToFlows[step.symbol].includes(flowId)) {
-        symbolToFlows[step.symbol].push(flowId);
-      }
-    }
-  }
 }

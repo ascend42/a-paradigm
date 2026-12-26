@@ -10,7 +10,7 @@ import * as path from 'path';
 import * as yaml from 'js-yaml';
 import { stripSymbolPrefix } from './purpose-writer.js';
 import { log } from './mcp-logger.js';
-import { safeLoad } from './yaml-validator.js';
+import { FILE_NOT_READ, safeLoad } from './yaml-validator.js';
 import {
   writeAndConfirm,
   WriteVerificationError,
@@ -65,12 +65,15 @@ export interface RawPortalData {
 export function readPortalFile(rootDir: string): { data: RawPortalData; filePath: string } {
   const filePath = path.join(rootDir, 'portal.yaml');
 
-  const result = safeLoad<RawPortalData>(filePath);
+  const result = safeLoad<RawPortalData>(filePath, { root: rootDir });
   if (result.status === 'missing') {
     return {
       data: { version: '1.0.0', gates: {} },
       filePath,
     };
+  }
+  if (result.status === 'unparseable' && result.detail === FILE_NOT_READ) {
+    throw new Error('portal.yaml was not read: it must be a regular file inside the project, and not a very large one. Replace a link with the file itself.');
   }
   if (result.status === 'unparseable' || result.status === 'invalid') {
     log.component('#portal-writer').error('portal.yaml unparseable on read', {

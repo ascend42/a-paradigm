@@ -36,7 +36,7 @@
 import * as fs from 'fs';
 import * as path from 'path';
 import * as yaml from 'js-yaml';
-import { PURPOSE_PATH_KEYS } from '@a-company/purpose-core';
+import { GENERATED_FILE_MAX_BYTES, PURPOSE_PATH_KEYS, projectOf, readProjectText } from '@a-company/purpose-core';
 import type { SymbolEntry } from './types.js';
 
 /** Extensions scanned in this version: TypeScript and JavaScript only. */
@@ -207,11 +207,12 @@ export function stripJsonComments(text: string): string {
   return out.replace(/,(\s*[}\]])/g, '$1');
 }
 
-function readJson(abs: string): Record<string, unknown> | null {
+function readJson(root: string, rel: string): Record<string, unknown> | null {
+  const abs = path.join(root, rel);
   try {
     const st = fs.lstatSync(abs);
     if (st.isSymbolicLink() || !st.isFile() || st.size > CONFIG_JSON_MAX_BYTES) return null;
-    const parsed: unknown = JSON.parse(stripJsonComments(fs.readFileSync(abs, 'utf8')));
+    const parsed: unknown = JSON.parse(stripJsonComments(readProjectText(abs, root, { maxBytes: CONFIG_JSON_MAX_BYTES })));
     return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? (parsed as Record<string, unknown>) : null;
   } catch {
     return null;
@@ -254,7 +255,7 @@ function workspaceDirTest(rootDir: string, files: ReadonlySet<string>): (dir: st
     if (Array.isArray(v)) for (const x of v) if (typeof x === 'string') patterns.push(x);
   };
   if (files.has('package.json')) {
-    const ws = readJson(path.join(rootDir, 'package.json'))?.workspaces;
+    const ws = readJson(rootDir, 'package.json')?.workspaces;
     take(ws);
     if (ws && typeof ws === 'object' && !Array.isArray(ws)) take((ws as Record<string, unknown>).packages);
   }
@@ -263,7 +264,7 @@ function workspaceDirTest(rootDir: string, files: ReadonlySet<string>): (dir: st
       const abs = path.join(rootDir, 'pnpm-workspace.yaml');
       const st = fs.lstatSync(abs);
       if (st.isFile() && st.size <= CONFIG_JSON_MAX_BYTES) {
-        const doc = yaml.load(fs.readFileSync(abs, 'utf8'));
+        const doc = yaml.load(readProjectText(abs, rootDir, { maxBytes: CONFIG_JSON_MAX_BYTES }));
         if (doc && typeof doc === 'object') take((doc as Record<string, unknown>).packages);
       }
     } catch {
@@ -299,13 +300,13 @@ export function createImportResolver(rootDir: string, files: readonly string[]):
     if (base === 'package.json') {
       const dir = rel === base ? '' : rel.slice(0, -base.length - 1);
       if (!isWorkspaceDir(dir)) continue;
-      const name = readJson(path.join(rootDir, rel))?.name;
+      const name = readJson(rootDir, rel)?.name;
       // The shallowest package wins a duplicated name.
       if (typeof name === 'string' && name && (packages[name] === undefined || dir.length < packages[name].length)) {
         packages[name] = dir;
       }
     } else if (/^(?:tsconfig(?:\.[\w-]+)?|jsconfig)\.json$/.test(base)) {
-      const options = readJson(path.join(rootDir, rel))?.compilerOptions;
+      const options = readJson(rootDir, rel)?.compilerOptions;
       const paths = options && typeof options === 'object' ? (options as Record<string, unknown>).paths : undefined;
       if (paths && typeof paths === 'object') {
         for (const key of Object.keys(paths)) {
@@ -455,7 +456,7 @@ export function scanImportEdges(
       if (st.size <= IMPORT_EDGE_MAX_FILE_BYTES) {
         let content = '';
         try {
-          content = fs.readFileSync(path.join(root, rel), 'utf8');
+          content = readProjectText(path.join(root, rel), root, { maxBytes: IMPORT_EDGE_MAX_FILE_BYTES });
         } catch {
           // unreadable: recorded with no imports
         }
@@ -523,7 +524,7 @@ export function isImportEdgeFile(parsed: unknown): parsed is ImportEdgeFile {
 /** Read a persisted scan. Null when it is absent, unreadable, another version or not the expected shape. */
 export function readImportEdgeFile(rootDir: string, file: string = path.join(rootDir, IMPORT_EDGES_FILE)): ImportEdgeFile | null {
   try {
-    const parsed: unknown = JSON.parse(fs.readFileSync(file, 'utf8'));
+    const parsed: unknown = JSON.parse(readProjectText(file, projectOf(file, rootDir), { maxBytes: GENERATED_FILE_MAX_BYTES }));
     return isImportEdgeFile(parsed) ? parsed : null;
   } catch {
     return null;

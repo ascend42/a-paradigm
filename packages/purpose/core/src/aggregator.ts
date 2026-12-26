@@ -236,30 +236,36 @@ export interface FindPurposeFilesOptions {
   respectGitignore?: boolean;
 }
 
+/** The real path of a folder, or the path as given when it cannot be resolved. */
+function realFolderOr(dir: string): string {
+  try {
+    return fs.realpathSync(dir);
+  } catch {
+    return dir;
+  }
+}
+
 /**
- * Find all .purpose files in a directory tree, sorted by depth
+ * Find all .purpose files in a directory tree, sorted by depth. The walk starts at the real folder of the root, because
+ * glob does not descend from a root that is a symbolic link; the paths returned are under the root as it was given. A
+ * folder inside the tree that is a link is not walked.
  */
 export async function findPurposeFiles(rootDir: string, options: FindPurposeFilesOptions = {}): Promise<string[]> {
   const absoluteRoot = path.resolve(rootDir);
+  const realRoot = realFolderOr(absoluteRoot);
+  const walk = async (ignore: string[]): Promise<string[]> => {
+    const found = await glob('**/.purpose', { cwd: realRoot, absolute: true, dot: true, ignore });
+    return realRoot === absoluteRoot ? found : found.map((f) => path.join(absoluteRoot, path.relative(realRoot, f)));
+  };
 
-  let files = await glob('**/.purpose', {
-    cwd: absoluteRoot,
-    absolute: true,
-    dot: true,
-    ignore: [...DEFAULT_PURPOSE_IGNORE],
-  });
+  let files = await walk([...DEFAULT_PURPOSE_IGNORE]);
 
   if (options.respectGitignore) {
     const ignored = filterGitIgnored(absoluteRoot, files);
     if (ignored) {
       files = files.filter((f) => !ignored.has(path.resolve(f)));
     } else {
-      const fallback = await glob('**/.purpose', {
-        cwd: absoluteRoot,
-        absolute: true,
-        dot: true,
-        ignore: [...DEFAULT_PURPOSE_IGNORE, ...NON_GIT_RELEASE_IGNORE],
-      });
+      const fallback = await walk([...DEFAULT_PURPOSE_IGNORE, ...NON_GIT_RELEASE_IGNORE]);
       const keep = new Set(fallback.map((f) => path.resolve(f)));
       files = files.filter((f) => keep.has(path.resolve(f)));
     }
@@ -357,7 +363,7 @@ export async function getAllPurposeFiles(
   const parsed: ParsedPurposeFile[] = [];
 
   for (const filePath of files) {
-    const { data, errors } = parsePurposeFile(filePath);
+    const { data, errors } = parsePurposeFile(filePath, rootDir);
     if (data) {
       parsed.push({ filePath, data });
       if (errors.length > 0) {
@@ -479,18 +485,27 @@ function flowCases(flow: unknown): { situations?: unknown; ways_in?: unknown } {
   };
 }
 
+/** One flow of the project. `written` is its definition as the file has it (null when nothing is under its key). */
+export interface FlowSource {
+  item: ExtractedFlow;
+  filePath: string;
+  written: Record<string, unknown> | null;
+}
+
 /**
- * Extract all flows from parsed purpose files
- * Handles both array format [{name, steps}] and record format {flow-name: {description, gates}}
+ * Extract all flows from parsed purpose files: the one reader of `flows:` (the symbol index and the flow index both use it).
+ * Handles both array format [{name, steps}] and record format {flow-name: {description, gates}}. A file with schema errors
+ * still gives its data, so a flow with nothing under it is kept with no steps, and a list entry with no name is left out.
  */
-export function extractFlows(parsedFiles: ParsedPurposeFile[], onShadow?: ShadowCallback): Map<string, { item: ExtractedFlow; filePath: string }> {
-  const flows = new Map<string, { item: ExtractedFlow; filePath: string }>();
+export function extractFlows(parsedFiles: ParsedPurposeFile[], onShadow?: ShadowCallback): Map<string, FlowSource> {
+  const flows = new Map<string, FlowSource>();
 
   for (const { filePath, data } of parsedFiles) {
     if (data.flows) {
       if (Array.isArray(data.flows)) {
         // Array format: [{ name, steps, description }]
         for (const flow of data.flows as FlowWithSteps[]) {
+          if (!flow || typeof flow !== 'object' || typeof flow.name !== 'string' || !flow.name) continue;
           const prior = flows.get(flow.name);
           if (prior && onShadow) onShadow(flow.name, prior.filePath, filePath);
           flows.set(flow.name, {
@@ -501,24 +516,26 @@ export function extractFlows(parsedFiles: ParsedPurposeFile[], onShadow?: Shadow
               ...flowCases(flow),
             },
             filePath,
+            written: flow as unknown as Record<string, unknown>,
           });
         }
       } else {
         // Record format: { flow-name: { description, gates, signals } }
-        for (const [id, flowDef] of Object.entries(data.flows as Record<string, FlowDefinition>)) {
+        for (const [id, flowDef] of Object.entries(data.flows as Record<string, FlowDefinition | null>)) {
           const prior = flows.get(id);
           if (prior && onShadow) onShadow(id, prior.filePath, filePath);
           flows.set(id, {
             item: {
               id,
-              description: flowDef.description,
-              gates: flowDef.gates,
-              signals: flowDef.signals,
-              components: flowDef.components,
-              steps: flowDef.steps,
-              ...flowCases(flowDef),
+              description: flowDef?.description,
+              gates: flowDef?.gates,
+              signals: flowDef?.signals,
+              components: flowDef?.components,
+              steps: flowDef?.steps,
+              ...flowCases(flowDef ?? {}),
             },
             filePath,
+            written: flowDef && typeof flowDef === 'object' ? (flowDef as unknown as Record<string, unknown>) : null,
           });
         }
       }

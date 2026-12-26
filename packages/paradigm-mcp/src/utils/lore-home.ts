@@ -31,6 +31,7 @@ import { assertHomePlacement, pathFor, type PathForOptions } from './learning-st
 import { isLoreFile, isPathSafeLoreId } from './lore-legacy.js';
 import { writeHookState } from './session-state.js';
 import { writeStateFile } from './safe-write.js';
+import { readProjectText } from '@a-company/purpose-core';
 
 export type LoreHome = 'repo' | 'private';
 
@@ -47,7 +48,7 @@ export function readLoreHome(value: unknown): LoreHome | null {
 /** Config `lore.default_home`, else `repo` (the shipped default, so an upgrade changes nothing). Never throws. */
 export function loreDefaultHome(rootDir: string): LoreHome {
   try {
-    const config = yaml.load(fs.readFileSync(path.join(path.resolve(rootDir), '.paradigm', 'config.yaml'), 'utf8')) as { lore?: { default_home?: unknown } } | null;
+    const config = yaml.load(readProjectText(path.join(path.resolve(rootDir), '.paradigm', 'config.yaml'), rootDir)) as { lore?: { default_home?: unknown } } | null;
     return readLoreHome(config?.lore?.default_home) ?? 'repo';
   } catch {
     return 'repo';

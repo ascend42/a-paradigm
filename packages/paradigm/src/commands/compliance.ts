@@ -348,7 +348,9 @@ async function runDriftCheck(
       console.log = origLog;
     }
     if (capturedJson) {
-      return JSON.parse(capturedJson) as DriftResult;
+      const parsed = JSON.parse(capturedJson) as DriftResult & { error?: string };
+      // a drift check that failed says so in its error: that is no result, and it is never read as "no drift" (S1)
+      return parsed.error === undefined ? parsed : null;
     }
     return null;
   } catch {

@@ -35,6 +35,9 @@
 import * as fs from 'fs';
 import * as path from 'path';
 import {
+  GENERATED_FILE_MAX_BYTES,
+  projectOf,
+  readProjectText,
   readSituations,
   readWaysIn,
   readTrapsAndChecks,
@@ -503,7 +506,7 @@ function readRunnerText(root: string, files: readonly string[]): string {
       const abs = path.join(root, rel);
       const st = fs.lstatSync(abs);
       if (!st.isFile() || st.size > RUNNER_FILE_MAX) continue;
-      const raw = fs.readFileSync(abs, 'utf8');
+      const raw = readProjectText(abs, root, { maxBytes: RUNNER_FILE_MAX });
       if (isWorkflow) text += `${raw}\n`;
       else {
         const scripts = (JSON.parse(raw) as { scripts?: unknown }).scripts;
@@ -963,7 +966,7 @@ export function readMapFile(rootDir: string, file: string = path.join(rootDir, M
   try {
     const st = fs.lstatSync(file);
     if (!st.isFile()) return null;
-    const parsed: unknown = JSON.parse(fs.readFileSync(file, 'utf8'));
+    const parsed: unknown = JSON.parse(readProjectText(file, projectOf(file, rootDir), { maxBytes: GENERATED_FILE_MAX_BYTES }));
     return isMapFile(parsed) ? parsed : null;
   } catch {
     return null;

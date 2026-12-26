@@ -42,6 +42,7 @@
 
 import * as fs from 'fs';
 import * as path from 'path';
+import { readProjectText } from '@a-company/purpose-core';
 import type { CheckFileEntry } from './check-tags.js';
 
 export const TEST_SIGNAL_MAX_FILE_BYTES = 2 * 1024 * 1024;
@@ -120,7 +121,7 @@ export function scanTestSignals(rootDir: string, testFiles: readonly string[]): 
         out.notScanned.push(rel);
         continue;
       }
-      out.files[rel] = readTestSignal(fs.readFileSync(abs, 'utf8'));
+      out.files[rel] = readTestSignal(readProjectText(abs, root, { maxBytes: TEST_SIGNAL_MAX_FILE_BYTES }));
     } catch {
       out.notScanned.push(rel);
     }

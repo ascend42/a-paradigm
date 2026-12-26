@@ -37,6 +37,7 @@ import type {
   HeatmapAccessType,
 } from '../types/aspect-graph.js';
 import { trackToolCall } from './context.js';
+import { readProjectText } from '@a-company/purpose-core';
 
 // ============================================================================
 // Tool Definitions
@@ -725,6 +726,25 @@ async function handleAspectSuggestScan(
 }
 
 /**
+ * Drift thresholds from .paradigm/config.yaml (the defaults when absent or unreadable). Shared by the MCP tool and the
+ * loop builtin, so both judge drift at the same thresholds.
+ */
+export function readDriftThresholds(rootDir: string): { suggestThreshold: number; healThreshold: number } {
+  let suggestThreshold = 0.7;
+  let healThreshold = 0.85;
+  try {
+    const configPath = path.join(rootDir, '.paradigm', 'config.yaml');
+    if (fs.existsSync(configPath)) {
+      const raw = yaml.load(readProjectText(configPath, rootDir)) as Record<string, unknown>;
+      const drift = raw?.drift as Record<string, number> | undefined;
+      if (typeof drift?.['suggest-threshold'] === 'number') suggestThreshold = drift['suggest-threshold'];
+      if (typeof drift?.['auto-heal-threshold'] === 'number') healThreshold = drift['auto-heal-threshold'];
+    }
+  } catch { /* config read failure is non-fatal */ }
+  return { suggestThreshold, healThreshold };
+}
+
+/**
  * paradigm_aspect_drift — Detect code anchor drift
  */
 async function handleAspectDrift(
@@ -739,18 +759,7 @@ async function handleAspectDrift(
     ? (aspectId.startsWith('~') ? aspectId.slice(1) : aspectId)
     : undefined;
 
-  // Read drift thresholds from .paradigm/config.yaml (fall back to defaults)
-  let suggestThreshold = 0.7;
-  let healThreshold = 0.85;
-  try {
-    const configPath = path.join(ctx.rootDir, '.paradigm', 'config.yaml');
-    if (fs.existsSync(configPath)) {
-      const raw = yaml.load(fs.readFileSync(configPath, 'utf-8')) as Record<string, unknown>;
-      const drift = raw?.drift as Record<string, number> | undefined;
-      if (typeof drift?.['suggest-threshold'] === 'number') suggestThreshold = drift['suggest-threshold'];
-      if (typeof drift?.['auto-heal-threshold'] === 'number') healThreshold = drift['auto-heal-threshold'];
-    }
-  } catch { /* config read failure is non-fatal */ }
+  const { suggestThreshold, healThreshold } = readDriftThresholds(ctx.rootDir);
 
   let db: Database | null = null;
   try {
@@ -763,8 +772,11 @@ async function handleAspectDrift(
     const shiftedCount = results.filter((r) => r.status === 'shifted').length;
     const modifiedCount = results.filter((r) => r.status === 'modified').length;
     const missingCount = results.filter((r) => r.status === 'missing').length;
+    const ambiguousCount = results.filter((r) => r.status === 'ambiguous').length;
+    const unverifiedCount = results.filter((r) => r.status === 'unverified').length;
 
-    const hasIssues = modifiedCount > 0 || missingCount > 0;
+    // an anchor whose text is at several places, or that could not be read, is never part of a clean answer
+    const hasIssues = modifiedCount > 0 || missingCount > 0 || ambiguousCount > 0 || unverifiedCount > 0;
     const hasHeals = cosmeticCount > 0 || shiftedCount > 0;
     const overallStatus = hasIssues
       ? 'drift-detected'
@@ -778,6 +790,8 @@ async function handleAspectDrift(
       shifted: shiftedCount,
       modified: modifiedCount,
       missing: missingCount,
+      ambiguous: ambiguousCount,
+      unverified: unverifiedCount,
       status: overallStatus,
       results: results.map((r) => ({
         aspectId: r.aspectId,
@@ -787,6 +801,7 @@ async function handleAspectDrift(
         status: r.status,
         resolvedBy: r.resolvedBy,
         exists: r.exists,
+        ...(r.unverified ? { unverified: r.unverified } : {}),
         // Include shift details for shifted anchors
         ...(r.status === 'shifted'
           ? { suggestedStart: r.suggestedStart, suggestedEnd: r.suggestedEnd, autoHealed: r.autoHealed }
@@ -800,13 +815,13 @@ async function handleAspectDrift(
         ? {
             healed: [
               cosmeticCount > 0 ? `${cosmeticCount} cosmetic (whitespace/formatting — hashes updated)` : '',
-              shiftedCount > 0 ? `${shiftedCount} shifted (line numbers updated via git diff${autoHeal ? ' — .purpose files patched' : ''})` : '',
+              shiftedCount > 0 ? `${shiftedCount} shifted (line numbers updated${autoHeal ? ' — .purpose files patched' : ''})` : '',
             ].filter(Boolean).join(', '),
           }
         : {}),
       ...(hasIssues
         ? {
-            suggestion: 'Review drifted anchors to ensure aspects still apply. Run `paradigm scan` to re-materialize after fixing.',
+            suggestion: 'Review drifted anchors to ensure aspects still apply. Ask the person to review the edit, then run `paradigm drift accept <aspect-id>` for each aspect: it records the new text as the baseline, and the record goes to .paradigm/events/drift-accepts.jsonl.',
           }
         : {}),
     };
@@ -890,7 +905,7 @@ function readAnchorSnippet(rootDir: string, anchor: AnchorRow): string | null {
   }
 
   try {
-    const content = fs.readFileSync(absolutePath, 'utf8');
+    const content = readProjectText(absolutePath, rootDir);
     const lines = content.split('\n');
     const startIdx = Math.max(0, anchor.start_line - 1);
     const endIdx = Math.min(lines.length, anchor.end_line);

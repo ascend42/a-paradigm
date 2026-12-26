@@ -11,9 +11,10 @@ import * as path from 'path';
 import * as yaml from 'js-yaml';
 import type { ProjectContext } from '../utils/index-loader.js';
 import {
-  loadFlowIndex,
+  flowIndexOf,
   getFlowImpactSummary,
 } from '../utils/flow-loader.js';
+import { readProjectText } from '@a-company/purpose-core';
 
 /**
  * Tool result type
@@ -93,7 +94,7 @@ export async function handleFlowTool(
       };
 
       // Load flow index
-      const flowIndex = await loadFlowIndex(ctx.rootDir);
+      const flowIndex = await flowIndexOf(ctx);
 
       if (!flowIndex) {
         const text = JSON.stringify(
@@ -176,7 +177,7 @@ flows:
 
       if (fs.existsSync(flowsPath)) {
         try {
-          const content = fs.readFileSync(flowsPath, 'utf-8');
+          const content = readProjectText(flowsPath, ctx.rootDir);
           flowsConfig = yaml.load(content) as FlowsConfig;
         } catch (e) {
           const text = JSON.stringify({
@@ -196,7 +197,7 @@ flows:
         ...(flowsConfig?.flows ?? {}),
       };
 
-      const flowIndex = await loadFlowIndex(ctx.rootDir);
+      const flowIndex = await flowIndexOf(ctx);
       if (flowIndex?.flows) {
         for (const [id, tf] of Object.entries(flowIndex.flows)) {
           // flows.yaml entries take precedence over index entries.
@@ -253,7 +254,7 @@ flows:
       let declaredGates: string[] = [];
       if (fs.existsSync(portalPath)) {
         try {
-          const portalContent = fs.readFileSync(portalPath, 'utf-8');
+          const portalContent = readProjectText(portalPath, ctx.rootDir);
           const portalConfig = yaml.load(portalContent) as { gates?: Record<string, unknown> };
           if (portalConfig?.gates) {
             declaredGates = Object.keys(portalConfig.gates).map(g =>

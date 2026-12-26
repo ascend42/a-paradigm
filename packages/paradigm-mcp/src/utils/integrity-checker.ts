@@ -23,6 +23,7 @@ import {
   type SymbolEntry,
   type CodeAnchor,
 } from '@a-company/premise-core';
+import { readProjectText } from '@a-company/purpose-core';
 
 // ============================================================================
 // Types
@@ -335,7 +336,7 @@ function findAnchorOutOfBounds(
       if (maxLine <= 0) continue;
 
       try {
-        const content = fs.readFileSync(filePath, 'utf8');
+        const content = readProjectText(filePath, rootDir);
         const lineCount = content.split('\n').length;
         if (maxLine > lineCount) {
           outOfBounds.push({
@@ -391,7 +392,7 @@ export function checkComponentAnchors(
       const maxLine = getMaxLine(anchor);
       if (maxLine > 0) {
         try {
-          const content = fs.readFileSync(filePath, 'utf8');
+          const content = readProjectText(filePath, rootDir);
           const lineCount = content.split('\n').length;
           if (maxLine > lineCount) {
             report.outOfBounds++;
@@ -455,7 +456,7 @@ export function checkPurposeHealth(
 
     let content: string;
     try {
-      content = fs.readFileSync(absPath, 'utf8');
+      content = readProjectText(absPath, rootDir);
     } catch {
       continue;
     }

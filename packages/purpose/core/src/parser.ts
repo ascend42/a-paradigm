@@ -2,10 +2,12 @@
  * YAML parser for Purpose files
  */
 
-import * as fs from 'fs';
 import * as yaml from 'js-yaml';
 import { z } from 'zod';
-import type { PurposeFile, ParseResult, ParseError, ParseWarning, Situation, SituationExpectation, ExpectationSource, Medium, WayInKind } from './types.js';
+import { readProjectText } from './project-file.js';
+import { yamlAliasesTooLarge } from './yaml-size.js';
+import { describeNotText, describeSchemaIssues, type SchemaIssue } from './schema-problems.js';
+import type { PurposeFile, ParseResult, ParseError, ParseWarning, ValidationResult, Situation, SituationExpectation, ExpectationSource, Medium, WayInKind } from './types.js';
 import {
   MEDIUMS,
   EXPECTATION_SOURCES,
@@ -285,22 +287,23 @@ export function normalizeSymbolKeys(data: unknown): ParseWarning[] {
 /**
  * Parse a .purpose file with basic error reporting
  */
-export function parsePurposeFile(filePath: string): { data: PurposeFile | null; errors: string[] } {
-  const result = parsePurposeFileDetailed(filePath);
+export function parsePurposeFile(filePath: string, rootDir: string | null = null): { data: PurposeFile | null; errors: string[] } {
+  const result = parsePurposeFileDetailed(filePath, rootDir);
   return { data: result.data, errors: result.errors };
 }
 
 /**
- * Parse a .purpose file with detailed error information
+ * Parse a .purpose file with detailed error information. It is read through #project-file: with `rootDir` it must really be
+ * inside that project; without one (a file a person named) every other rule still holds.
  */
-export function parsePurposeFileDetailed(filePath: string): ParseResult {
+export function parsePurposeFileDetailed(filePath: string, rootDir: string | null = null): ParseResult {
   const errors: string[] = [];
   const detailedErrors: ParseError[] = [];
   let rawContent: string | undefined;
 
   // Read file
   try {
-    rawContent = fs.readFileSync(filePath, 'utf8');
+    rawContent = readProjectText(filePath, rootDir);
   } catch (e: unknown) {
     const error = `Cannot read file: ${(e as Error).message}`;
     errors.push(error);
@@ -391,6 +394,14 @@ export function parseRawPurposeFileContent(rawContent: string): ParseResult {
     return { data: null, errors, detailedErrors, rawContent, isYamlValid: false };
   }
 
+  // A few lines of aliases can stand for more values than the schema or the index can walk (#yaml-size)
+  if (yamlAliasesTooLarge(data, processedContent)) {
+    const message = 'the file is too large once its aliases (*name) are written out, or nested too deep: write the values out, or alias less';
+    errors.push(`YAML syntax error: ${message}`);
+    detailedErrors.push({ message, type: 'yaml' });
+    return { data: null, errors, detailedErrors, rawContent, isYamlValid: false };
+  }
+
   // Handle empty files
   if (data === null || data === undefined) {
     return {
@@ -410,15 +421,9 @@ export function parseRawPurposeFileContent(rawContent: string): ParseResult {
   const parseResult = PurposeFileSchema.safeParse(data);
 
   if (!parseResult.success) {
-    for (const issue of parseResult.error.issues) {
-      const path = issue.path.join('.');
-      const message = issue.message;
-      errors.push(`Schema error at ${path || '/'}: ${message}`);
-      detailedErrors.push({
-        message,
-        path: path || '/',
-        type: 'schema',
-      });
+    for (const problem of describeSchemaIssues(data, parseResult.error.issues as SchemaIssue[])) {
+      errors.push(`Schema error: ${problem.message}`);
+      detailedErrors.push(problem);
     }
     // Return data even with schema errors - allows raw editing
     return { data: data as PurposeFile, errors, detailedErrors, warnings, rawContent, isYamlValid: true };
@@ -526,6 +531,52 @@ export function readTrapsAndChecks(item: unknown): TrapsAndChecks {
     });
   }
   return out;
+}
+
+/**
+ * Whether a problem with the shape of a .purpose file fails the file. Paradigm 9 reports each one as a warning, since 9.0.2
+ * accepted such files; the next major version sets this to true.
+ */
+export const SCHEMA_PROBLEMS_FAIL: boolean = false;
+/** What a shape warning adds to its message while SCHEMA_PROBLEMS_FAIL is false. */
+export const SCHEMA_WARNING_NOTE = 'This is a warning in Paradigm 9 and becomes an error in the next major version.';
+
+/**
+ * What is wrong with the shape of a loaded .purpose file: the schema's problems, and the `traps` and `checks` that are no
+ * text (their readers skip those, so a rule someone wrote would reach nobody). A form of older files (ParseError.olderForm)
+ * is left out.
+ */
+export function validatePurposeSchema(data: PurposeFile): ParseError[] {
+  const parsed = PurposeFileSchema.safeParse(data);
+  const problems = parsed.success ? [] : describeSchemaIssues(data, parsed.error.issues as SchemaIssue[]);
+  for (const section of ['components', 'features'] as const) {
+    const entries: unknown = data[section];
+    if (typeof entries !== 'object' || entries === null) continue;
+    for (const [key, item] of Object.entries(entries)) {
+      for (const { field, index } of readTrapsAndChecks(item).ignored) {
+        problems.push(describeNotText(data, [section, key, field, ...(index !== undefined ? [index] : [])]));
+      }
+    }
+  }
+  return problems.filter((p) => !p.olderForm);
+}
+
+/**
+ * The answer of the validate commands (CLI, MCP and the loop checker) for one file: its shape, and what `later` finds in it.
+ * While shape problems are warnings they do not change the answer of `later`. A shape `later` cannot read at all fails, as
+ * it did before. Once they fail a file, only they are reported: `later` reads fields that may not be what it expects.
+ */
+export function validateWithSchema(data: PurposeFile, later: () => ValidationResult, fail = SCHEMA_PROBLEMS_FAIL): ValidationResult {
+  const problems = validatePurposeSchema(data);
+  if (problems.length === 0) return later();
+  const failed: ValidationResult = { valid: false, issues: problems.map(({ message, path }) => ({ type: 'error', message, path })) };
+  if (fail) return failed;
+  try {
+    const { valid, issues } = later();
+    return { valid, issues: [...issues, ...problems.map(({ message, path }) => ({ type: 'warning' as const, message: `${message} ${SCHEMA_WARNING_NOTE}`, path }))] };
+  } catch {
+    return failed;
+  }
 }
 
 // ============================================

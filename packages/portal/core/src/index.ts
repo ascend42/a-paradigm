@@ -27,6 +27,7 @@ export type {
 } from './types.js';
 
 // Parser
+export type { GateFileAccess } from './parser.js';
 export {
   parseGateConfig,
   parseGateFile,

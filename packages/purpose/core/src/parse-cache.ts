@@ -26,6 +26,7 @@ import * as fs from 'fs';
 import * as path from 'path';
 import { createHash } from 'crypto';
 import type { PurposeFile } from './types.js';
+import { readProjectText } from './project-file.js';
 import { parseRawPurposeFileContent, type PurposeParseFailure } from './parser.js';
 import { findPurposeFiles, reportPurposeParseFailure, type ParsedPurposeFile, type GetAllPurposeFilesOptions } from './aggregator.js';
 
@@ -74,8 +75,11 @@ export class PurposeParseCache {
     return this.entries.size;
   }
 
-  /** Parse `filePath` (absolute or relative), reusing the cached parse when unchanged. */
-  parse(filePath: string): CachedParseResult {
+  /**
+   * Parse `filePath` (absolute or relative), reusing the cached parse when unchanged. The file is read through #project-file,
+   * so with `rootDir` a file that is not really inside that project is an error and is not read.
+   */
+  parse(filePath: string, rootDir: string | null = null): CachedParseResult {
     const abs = path.resolve(filePath);
 
     let stat: fs.Stats;
@@ -94,7 +98,7 @@ export class PurposeParseCache {
 
     let raw: string;
     try {
-      raw = fs.readFileSync(abs, 'utf8');
+      raw = readProjectText(abs, rootDir);
     } catch (e: unknown) {
       this.entries.delete(abs);
       return { data: null, errors: [`Cannot read file: ${(e as Error).message}`], parsed: false };
@@ -150,10 +154,11 @@ export function parsePurposeFilesCached(
   files: readonly string[],
   cache: PurposeParseCache,
   failures?: PurposeParseFailure[],
+  rootDir: string | null = null,
 ): ParsedPurposeFile[] {
   const parsed: ParsedPurposeFile[] = [];
   for (const filePath of files) {
-    const { data, errors, parsed: fresh } = cache.parse(filePath);
+    const { data, errors, parsed: fresh } = cache.parse(filePath, rootDir);
     if (data) {
       parsed.push({ filePath, data });
       if (fresh && errors.length > 0) {
@@ -180,5 +185,5 @@ export async function getAllPurposeFilesCached(
 ): Promise<ParsedPurposeFile[]> {
   const { failures, ...findOptions } = options;
   const files = await findPurposeFiles(rootDir, findOptions);
-  return parsePurposeFilesCached(files, cache, failures);
+  return parsePurposeFilesCached(files, cache, failures, rootDir);
 }

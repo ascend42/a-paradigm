@@ -60,7 +60,8 @@ export function loopTemplate(id: string, name?: LoopTemplateName, params: LoopTe
   switch (name) {
     case 'flow-health':
       return `# Flow health check (spec Example A). Read-only checks on ${flow}, on a private copy of the repo;
-# a local model summarizes a failure. It changes no file.
+# a local model summarizes a failure. It changes no file. The drift node has no args: drift checks aspects, so
+# it checks every aspect (a flow is not an aspect, and a flow named in its symbols never has a code anchor).
 schema: loop:v2
 id: ${id}
 title: Flow health ${flow}
@@ -77,7 +78,7 @@ start: defn
 nodes:
   - { id: defn, type: check, builtin: paradigm.flow-check, args: { flowId: ${flow}, checkImplementation: true }, on: { pass: gates, fail: why } }
   - { id: gates, type: check, builtin: paradigm.purpose-validate, on: { pass: drift, fail: why } }
-  - { id: drift, type: check, builtin: paradigm.drift, args: { symbols: [${flow}] }, on: { pass: '@goal', fail: why } }
+  - { id: drift, type: check, builtin: paradigm.drift, on: { pass: '@goal', fail: why } }
   - { id: why, type: model, role: summarize, model: { use: local }, inputs: [last.evidence], on: { any: tell } }
   - { id: tell, type: notify, as: toast, text: "{{loop.id}} failed at {{failed.node}}", attach: [why.text], on: { any: '@stop' } }
 `;

@@ -119,10 +119,11 @@ export interface HeatmapEntry {
 // ============================================
 
 /** Drift detection status */
-export type DriftStatus = 'clean' | 'cosmetic' | 'shifted' | 'relocated' | 'modified' | 'missing';
+/** 'ambiguous': the baseline text is at several other places in the file, so nothing says which one is the anchor. It is drift. */
+export type DriftStatus = 'clean' | 'cosmetic' | 'shifted' | 'relocated' | 'ambiguous' | 'modified' | 'missing' | 'unverified';
 
 /** Which detection layer resolved the check */
-export type DriftResolvedBy = 'exact-hash' | 'normalized-hash' | 'git-line-mapping' | 'content-search' | 'none';
+export type DriftResolvedBy = 'exact-hash' | 'normalized-hash' | 'git-line-mapping' | 'baseline-text' | 'content-search' | 'none';
 
 /** Result of checking an anchor for content drift */
 export interface DriftResult {
@@ -139,6 +140,11 @@ export interface DriftResult {
   resolvedBy: DriftResolvedBy;
   /** Whether the file still exists */
   exists: boolean;
+  /**
+   * Set only with status 'unverified' : why the anchor cannot be judged (offline: without git or a recorded baseline; live
+   * and offline: a file that cannot be read, or a search for the baseline that would take too long). Such a result is never a pass and never a fail.
+   */
+  unverified?: 'no-baseline' | 'needs-git' | 'out-of-range' | 'unreadable' | 'outside-root' | 'no-purpose-file' | 'search-too-long';
   /** Current content (if drifted/modified) */
   currentContent?: string;
   /** Similarity score for content-search layer (0.0-1.0) */

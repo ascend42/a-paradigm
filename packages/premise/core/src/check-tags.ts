@@ -54,7 +54,7 @@
 
 import * as fs from 'fs';
 import * as path from 'path';
-import { parseWayIn } from '@a-company/purpose-core';
+import { parseWayIn, readProjectText } from '@a-company/purpose-core';
 
 /** A test file larger than this is not read. */
 export const CHECK_TAG_MAX_FILE_BYTES = 2 * 1024 * 1024;
@@ -376,7 +376,7 @@ export function scanCheckTags(rootDir: string, testFiles: readonly string[]): Ch
         out.skipped.push(rel);
         continue;
       }
-      content = fs.readFileSync(abs, 'utf8');
+      content = readProjectText(abs, root, { maxBytes: CHECK_TAG_MAX_FILE_BYTES });
     } catch {
       out.skipped.push(rel);
       continue;

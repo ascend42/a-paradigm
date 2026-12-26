@@ -39,7 +39,7 @@
 import * as fs from 'fs';
 import * as path from 'path';
 import * as yaml from 'js-yaml';
-import { parseWayIn, type WayInKind } from '@a-company/purpose-core';
+import { parseWayIn, readProjectText, type WayInKind } from '@a-company/purpose-core';
 import { CONFIG_JSON_MAX_BYTES, IMPORT_EDGE_EXTENSIONS, createImportResolver, stripJsonComments } from './import-edges.js';
 
 export const WAYS_IN_MAX_FILE_BYTES = 2 * 1024 * 1024;
@@ -366,18 +366,19 @@ export function extractToolNames(content: string): Array<{ name: string; line: n
   return out;
 }
 
-function readSmall(abs: string, max: number): string | null {
+function readSmall(root: string, rel: string, max: number): string | null {
+  const abs = path.join(root, rel);
   try {
     const st = fs.lstatSync(abs);
     if (!st.isFile() || st.size > max) return null;
-    return fs.readFileSync(abs, 'utf8');
+    return readProjectText(abs, root, { maxBytes: max });
   } catch {
     return null;
   }
 }
 
-function readJsonObject(abs: string): Record<string, unknown> | null {
-  const text = readSmall(abs, CONFIG_JSON_MAX_BYTES);
+function readJsonObject(root: string, rel: string): Record<string, unknown> | null {
+  const text = readSmall(root, rel, CONFIG_JSON_MAX_BYTES);
   if (text === null) return null;
   try {
     const parsed: unknown = JSON.parse(stripJsonComments(text));
@@ -519,7 +520,7 @@ export function scanWaysIn(rootDir: string, files: readonly string[], opts: Scan
   const portals = opts.portalFiles ?? files.filter((f) => baseName(f) === 'portal.yaml' && !skip(f));
   for (const rel of portals) {
     if (!listed.has(rel)) continue;
-    const text = readSmall(path.join(root, rel), PORTAL_MAX_BYTES);
+    const text = readSmall(root, rel, PORTAL_MAX_BYTES);
     if (text === null) {
       skipped++;
       continue;
@@ -535,7 +536,7 @@ export function scanWaysIn(rootDir: string, files: readonly string[], opts: Scan
   const packages = createImportResolver(root, files).packages;
   for (const [name, dir] of Object.entries(packages)) {
     const manifest = dir ? `${dir}/package.json` : 'package.json';
-    const bin = readJsonObject(path.join(root, manifest))?.bin;
+    const bin = readJsonObject(root, manifest)?.bin;
     const entries: Array<[string, unknown]> =
       typeof bin === 'string'
         ? [[name.slice(name.lastIndexOf('/') + 1), bin]]
@@ -565,7 +566,7 @@ export function scanWaysIn(rootDir: string, files: readonly string[], opts: Scan
     let answer: string | null = null;
     const dot = script.lastIndexOf('.');
     const ext = dot > script.lastIndexOf('/') ? script.slice(dot) : '';
-    const own = ext ? readSmall(path.join(root, script), WAYS_IN_MAX_FILE_BYTES) : null;
+    const own = ext ? readSmall(root, script, WAYS_IN_MAX_FILE_BYTES) : null;
     if (own !== null && own.length > 0) {
       let sized = sizesByExt.get(ext);
       if (!sized) {
@@ -586,7 +587,7 @@ export function scanWaysIn(rootDir: string, files: readonly string[], opts: Scan
       const same: string[] = [];
       for (const c of sized) {
         if (c.size !== size || c.rel === script || (home && c.rel.startsWith(home))) continue;
-        if (readSmall(path.join(root, c.rel), WAYS_IN_MAX_FILE_BYTES) === own) same.push(c.rel);
+        if (readSmall(root, c.rel, WAYS_IN_MAX_FILE_BYTES) === own) same.push(c.rel);
         if (same.length > 1) break;
       }
       if (same.length === 1) answer = same[0];
@@ -598,7 +599,7 @@ export function scanWaysIn(rootDir: string, files: readonly string[], opts: Scan
     const base = baseName(rel);
     const isSettings = rel === '.claude/settings.json';
     if ((base !== 'hooks.json' && !isSettings) || skip(rel)) continue;
-    const doc = readJsonObject(path.join(root, rel));
+    const doc = readJsonObject(root, rel);
     if (!doc) {
       skipped++;
       continue;
@@ -641,7 +642,7 @@ export function scanWaysIn(rootDir: string, files: readonly string[], opts: Scan
       if (otherCode.test(rel)) otherLanguages++;
       continue;
     }
-    const content = readSmall(path.join(root, rel), WAYS_IN_MAX_FILE_BYTES);
+    const content = readSmall(root, rel, WAYS_IN_MAX_FILE_BYTES);
     if (content === null) {
       skipped++;
       continue;

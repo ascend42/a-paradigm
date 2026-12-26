@@ -21,6 +21,7 @@ import * as fs from 'fs';
 import * as path from 'path';
 import * as crypto from 'crypto';
 import { gitRenameLog } from './safe-git.js';
+import { readProjectText } from '@a-company/purpose-core';
 
 // ═══════════════════════════════════════════════════════════════════
 // TYPES
@@ -318,7 +319,7 @@ export function searchSiblingFiles(
 
     for (const file of files) {
       try {
-        const content = fs.readFileSync(path.join(absoluteDir, file), 'utf8');
+        const content = readProjectText(path.join(absoluteDir, file), rootDir);
         const lines = content.split('\n');
         const matches = slidingWindowSearch(lines, fingerprint, originalContent, 1);
 
@@ -360,14 +361,16 @@ export function contentSearch(
   rootDir: string,
   filePath: string,
   originalContent: string,
-  _autoHeal: boolean = true
+  _autoHeal: boolean = true,
+  /** false: no git call (the offline drift check); a file rename is then not followed. */
+  git: boolean = true,
 ): ContentSearchResult {
   const fingerprint = generateFingerprint(originalContent);
   const absolutePath = path.isAbsolute(filePath) ? filePath : path.join(rootDir, filePath);
 
   // Step 1: Search within the same file
   if (fs.existsSync(absolutePath)) {
-    const fileContent = fs.readFileSync(absolutePath, 'utf8');
+    const fileContent = readProjectText(absolutePath, rootDir);
     const fileLines = fileContent.split('\n');
     const matches = slidingWindowSearch(fileLines, fingerprint, originalContent);
 
@@ -384,11 +387,11 @@ export function contentSearch(
   }
 
   // Step 2: Check for file rename via git
-  const renamedTo = detectFileRename(rootDir, filePath);
+  const renamedTo = git ? detectFileRename(rootDir, filePath) : null;
   if (renamedTo) {
     const renamedPath = path.join(rootDir, renamedTo);
     if (fs.existsSync(renamedPath)) {
-      const renamedContent = fs.readFileSync(renamedPath, 'utf8');
+      const renamedContent = readProjectText(renamedPath, rootDir);
       const renamedLines = renamedContent.split('\n');
       const matches = slidingWindowSearch(renamedLines, fingerprint, originalContent);
 

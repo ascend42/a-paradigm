@@ -31,6 +31,7 @@ import { loadNotebookEntries } from './notebook-loader.js';
 import type { NotebookScope } from '../types/notebooks.js';
 import { atomicWrite } from './safe-write.js';
 import { safeMkdirAt, writeStateFile } from './safe-write.js';
+import { readProjectText } from '@a-company/purpose-core';
 
 const CURRICULUM_DIR = '.paradigm/curriculum';
 const INDEX_FILE = 'index.yaml';
@@ -114,7 +115,7 @@ export async function loadSyllabi(rootDir: string): Promise<Syllabus[]> {
   const syllabi: Syllabus[] = [];
   for (const file of files) {
     try {
-      const content = fs.readFileSync(path.join(dir, file), 'utf8');
+      const content = readProjectText(path.join(dir, file), rootDir);
       const syllabus = yaml.load(content) as Syllabus;
       if (syllabus?.id && syllabus?.agent) {
         syllabi.push(syllabus);
@@ -300,7 +301,7 @@ function loadScenariosSync(rootDir: string): Set<string> {
     for (const file of fs.readdirSync(dir)) {
       if (!file.endsWith('.scenario')) continue;
       try {
-        const s = yaml.load(fs.readFileSync(path.join(dir, file), 'utf8')) as { id?: string };
+        const s = yaml.load(readProjectText(path.join(dir, file), rootDir)) as { id?: string };
         if (s?.id) ids.add(s.id);
       } catch {
         // skip

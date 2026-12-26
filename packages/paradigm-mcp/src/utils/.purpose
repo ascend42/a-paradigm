@@ -33,6 +33,18 @@ components:
       - 'cd packages/paradigm-mcp && npx vitest run src/utils/resolve-project-root.test.ts'
     tests:
       - src/utils/resolve-project-root.test.ts
+  drift-accepts:
+    description: "drift-accepts.ts: the record of each paradigm drift accept. recordDriftAccepts appends one JSON line per accepted anchor (aspect, path, lines, oldHash, newHash, at) to .paradigm/events/drift-accepts.jsonl; latestDriftAccepts reads the last records for paradigm drift check; oldTextFromGit reads the old text from git at the baseline's commit, then HEAD, by the old hash."
+    type: utility
+    path: src/utils/drift-accepts.ts
+    traps:
+      - 'The events folder is tracked by git (it is not in .gitignore), so a record is shared with the repository. The file is outside aspect-graph.db, which a reindex rebuilds: the record must not move into the database.'
+      - 'The file is append-only. A line that does not parse is skipped by the reader, never repaired or removed by a command.'
+      - 'The old text is read through gitSpawnRead with a commit that matches the hex pattern, or HEAD. An accept that cannot find the old text in git says only the hashes are known; it never invents text.'
+    checks:
+      - 'cd packages/paradigm && npx vitest run src/commands/drift.test.ts'
+    tests:
+      - src/commands/drift.test.ts
   human-ruling:
     description: "human-ruling.ts: the recorded human ruling a gated promotion needs. recordHumanRuling(root, {agent, journalId, allowRefined?, term?}) appends {kind: human-ruling, ruling: promote, via: terminal, ruledBy, ts} to the promotion-decisions store in the USER home; findHumanRuling reads that physical file only. gatedPromoteJournalEntry (#nomination-engine) refuses without a ruling for that agent and journal id, and refuses a refinedForm unless the ruling was given with allowRefined. The only writer is `paradigm classroom rule` (packages/paradigm/src/commands/classroom-rule.ts), which needs a terminal and a typed yes."
     type: utility

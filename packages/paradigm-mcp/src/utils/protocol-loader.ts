@@ -16,6 +16,7 @@ import { stampProvenance } from './provenance.js';
 import { atomicWrite } from './safe-write.js';
 import { safeMkdirAt, writeStateFile } from './safe-write.js';
 import { isSafeId, safeId } from './safe-id.js';
+import { readProjectText } from '@a-company/purpose-core';
 
 const PROTOCOLS_DIR = '.paradigm/protocols';
 const INDEX_FILE = 'index.yaml';
@@ -95,7 +96,7 @@ export async function loadProtocols(rootDir: string): Promise<Protocol[]> {
   const protocols: Protocol[] = [];
   for (const file of files) {
     try {
-      const content = fs.readFileSync(path.join(protocolsDir, file), 'utf8');
+      const content = readProjectText(path.join(protocolsDir, file), rootDir);
       const protocol = yaml.load(content) as Protocol;
       if (protocol?.id && protocol?.name) {
         protocols.push(protocol);

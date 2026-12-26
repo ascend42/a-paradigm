@@ -32,7 +32,7 @@
 import * as fs from 'fs';
 import * as path from 'path';
 import * as yaml from 'js-yaml';
-import { MEDIUMS, type Medium } from '@a-company/purpose-core';
+import { MEDIUMS, type Medium, readProjectText } from '@a-company/purpose-core';
 import { aggregateFromDirectory, symbolObligations, type SymbolEntry } from '@a-company/premise-core';
 import { loadProjectRoster } from './agent-loader.js';
 import { DEFAULT_ROSTER, globToRegExp, isNoteGlob, mediumOfFile, type MediumFileRule } from './note-triggers.js';
@@ -240,7 +240,7 @@ export function readMediumMap(rootDir: string): MediumMap {
   try {
     const st = fs.statSync(file);
     if (cached && cached.file === file && cached.mtimeMs === st.mtimeMs && cached.size === st.size) return cached.map;
-    const parsed = yaml.load(fs.readFileSync(file, 'utf8')) as unknown;
+    const parsed = yaml.load(readProjectText(file, rootDir)) as unknown;
     const raw = parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? (parsed as Record<string, unknown>).mediums : undefined;
     const map = parseMediumMap(raw);
     cached = { file, mtimeMs: st.mtimeMs, size: st.size, map };
