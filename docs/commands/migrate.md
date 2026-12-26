@@ -175,6 +175,7 @@ Hook scripts and settings entries are read when a session starts, so changes to 
 | `--only <ids...>` | Only these steps |
 | `--category <cat>` | Only one category: `directory`, `config`, `template`, `hook`, `schema`, `format`, `agent`, `docs` |
 | `--no-sync` | Skip the reindex and the instruction files |
+| `--allow-wider-permissions` | Also replace retired `allow` entries whose new form lets Claude do more. Without it they are left and listed. Refused with `--all` |
 | `-f, --force` | Run steps again even if recorded as applied |
 | `--json` | One JSON document |
 | `-v, --verbose` | Every file, each step's detail, and the output of the commands the steps call |
