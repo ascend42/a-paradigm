@@ -1,34 +1,23 @@
 /**
- * #flow-index-build — the flow index built from the flows defined in .purpose files (premise-core's aggregation of
- * the `flows:` sections). `paradigm reindex` saves it as .paradigm/flow-index.json; the loop checks call buildFlowIndex
- * in memory, so their answer never depends on a saved file.
+ * #flow-index-build — the flow index built from the flows defined in .purpose files. `paradigm reindex` saves it as
+ * .paradigm/flow-index.json; the loop checks call buildFlowIndex in memory, so an index that is old or missing never
+ * answers for them. The flows come from the shared reader (purpose-core extractFlows), the one the symbol index uses.
  */
-import * as fs from 'fs';
 import * as path from 'path';
-import * as yaml from 'js-yaml';
 import type { FlowIndex, TestableFlow, FlowStep } from '@a-company/premise-core';
+import { extractFlows, parsePurposeFile, type FlowSource, type ParsedPurposeFile } from '@a-company/purpose-core';
 
-// ============================================================================
-// Flow index (.paradigm/flow-index.json) from the flows in the .purpose files. Reindex writes it; the loop checks
-// build it in memory from the same files, so a flow index that is old or missing never answers for them.
-// ============================================================================
-
-interface ExtendedFlowDefinition {
-  description?: string;
-  trigger?: string;
-  steps?: Array<{
-    id: string;
-    action: string;
-    symbol?: string;
-    expect?: string;
-  }>;
-  validation?: {
-    command?: string;
-    manual?: string;
-  };
-  gates?: string[];
-  signals?: string[];
-  components?: string[];
+/**
+ * The flows these .purpose files define, by id with no `$`: the same flows, ids and last-one-wins rule as the symbol
+ * index. A file that does not parse gives none (its caller reports it).
+ */
+export function readPurposeFlows(rootDir: string, purposeFiles: readonly string[]): Map<string, FlowSource> {
+  const parsed: ParsedPurposeFile[] = [];
+  for (const filePath of purposeFiles) {
+    const { data } = parsePurposeFile(filePath, rootDir);
+    if (data) parsed.push({ filePath, data });
+  }
+  return extractFlows(parsed);
 }
 
 /**
@@ -43,54 +32,23 @@ export function buildFlowIndex(
   const flows: Record<string, TestableFlow> = {};
   const symbolToFlows: Record<string, string[]> = {};
 
-  for (const filePath of purposeFiles) {
-    try {
-      const content = fs.readFileSync(filePath, 'utf8');
-      const data = yaml.load(content) as { flows?: Record<string, ExtendedFlowDefinition> | unknown[] };
-
-      if (!data?.flows) continue;
-
-      if (Array.isArray(data.flows)) {
-        for (const flowItem of data.flows) {
-          const flow = flowItem as { name: string; description?: string; steps?: unknown[] };
-          if (!flow.name) continue;
-
-          const flowId = `$${flow.name}`;
-          const steps = parseFlowSteps(flow.steps);
-          if (steps.length === 0) unusable.push(flowId);
-
-          if (steps.length > 0) {
-            flows[flowId] = {
-              id: flowId,
-              description: flow.description || '',
-              steps,
-              definedIn: path.relative(rootDir, filePath),
-            };
-            indexFlowSymbols(flowId, steps, symbolToFlows);
-          }
-        }
-      } else {
-        for (const [name, flowDef] of Object.entries(data.flows as Record<string, ExtendedFlowDefinition>)) {
-          const flowId = name.startsWith('$') ? name : `$${name}`;
-          const steps = parseFlowSteps(flowDef?.steps);
-          if (steps.length === 0) unusable.push(flowId);
-
-          if (steps.length > 0) {
-            flows[flowId] = {
-              id: flowId,
-              description: flowDef.description || '',
-              trigger: flowDef.trigger,
-              steps,
-              validation: flowDef.validation,
-              definedIn: path.relative(rootDir, filePath),
-            };
-            indexFlowSymbols(flowId, steps, symbolToFlows);
-          }
-        }
-      }
-    } catch {
-      // Skip files that can't be parsed
+  for (const [id, { item, filePath, written }] of readPurposeFlows(rootDir, purposeFiles)) {
+    const flowId = `$${id}`;
+    const steps = flowSteps(item.steps);
+    if (steps.length === 0) {
+      unusable.push(flowId);
+      continue;
     }
+    flows[flowId] = {
+      id: flowId,
+      description: item.description || '',
+      // the index carries these two as the file has them
+      trigger: written?.trigger as TestableFlow['trigger'],
+      steps,
+      validation: written?.validation as TestableFlow['validation'],
+      definedIn: path.relative(rootDir, filePath),
+    };
+    indexFlowSymbols(flowId, steps, symbolToFlows);
   }
 
   if (Object.keys(flows).length === 0) {
@@ -105,14 +63,14 @@ export function buildFlowIndex(
   };
 }
 
-function parseFlowSteps(steps: unknown[] | undefined): FlowStep[] {
-  if (!steps || !Array.isArray(steps)) return [];
+/** The steps of a flow as the flow index has them. A step that says neither what it does nor a symbol is left out. */
+function flowSteps(steps: unknown): FlowStep[] {
+  if (!Array.isArray(steps)) return [];
 
   const result: FlowStep[] = [];
   for (let i = 0; i < steps.length; i++) {
-    const step = steps[i];
-    // a step written as a symbol ('#profile-form', '^profile-owner') is the spec's form (docs/specs/paradigm-9.md B2) and
-    // the shared purpose reader (@a-company/purpose-core extractFlows) keeps it: the index keeps it too (item 7)
+    const step: unknown = steps[i];
+    // a step written as a symbol ('#profile-form', '^profile-owner') is the spec's form (docs/specs/paradigm-9.md B2)
     if (typeof step === 'string' && step.trim() !== '') {
       const symbol = step.trim();
       result.push({ id: `step-${i + 1}`, action: symbol, symbol });

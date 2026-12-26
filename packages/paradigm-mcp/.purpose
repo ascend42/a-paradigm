@@ -387,14 +387,15 @@ components:
     components:
       - '#IndexLoader'
   flow-index-build:
-    description: The flow index (flows, and symbol to flow) built from the flows in the .purpose files. paradigm reindex saves it as .paradigm/flow-index.json; the loop checks build it in memory, so a saved index that is old or missing never answers for the project.
+    description: The flow index (flows, and symbol to flow) built from the flows in the .purpose files, read by purpose-core's extractFlows, the reader of the symbol index, so both know the same flows. paradigm reindex saves it as .paradigm/flow-index.json; the loop checks build it in memory, so a saved index that is old or missing never answers for the project.
     type: utility
     anchors:
-      - src/utils/flow-index-build.ts:1-138
+      - src/utils/flow-index-build.ts:1-96
     tags:
       - flows
       - loop-checks
     traps:
+      - Flows have one parser, extractFlows in purpose-core. Do not read a flows section here or in a check; readPurposeFlows gives the flows with their file and their written definition.
       - .paradigm/flow-index.json is a cache of buildFlowIndex. A reader that must reflect the current .purpose files builds the index again (flowIndexOf with ctx.flowIndex set); it does not trust the saved file.
       - buildFlowIndex returns null when no flow has steps. A caller must treat null as no flows (an error for the flow checks), never as a pass.
   AspectGraph:
