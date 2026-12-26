@@ -21,7 +21,7 @@ import * as fs from 'fs';
 import * as path from 'path';
 import * as os from 'os';
 import * as yaml from 'js-yaml';
-import { addGateToPortal, addRouteToPortal } from '../src/utils/portal-writer.js';
+import { addGateToPortal, addRouteToPortal, readPortalFile } from '../src/utils/portal-writer.js';
 
 interface PortalShape {
   version?: string;
@@ -223,5 +223,23 @@ describe('addRouteToPortal', () => {
         gates: ['authenticated'],
       }),
     ).rejects.toThrow();
+  });
+});
+
+describe('readPortalFile', () => {
+  // @covers #yaml-validator:refusal
+  it('says that a portal.yaml linked to a file outside the project is not read, not that it does not parse', () => {
+    const top = fs.mkdtempSync(path.join(os.tmpdir(), 'paradigm-portal-test-'));
+    try {
+      fs.mkdirSync(path.join(top, 'project'));
+      fs.writeFileSync(path.join(top, 'shared.yaml'), 'version: "1.0.0"\ngates: {}\n');
+      fs.symlinkSync('../shared.yaml', path.join(top, 'project', 'portal.yaml'));
+      expect(() => readPortalFile(path.join(top, 'project'))).toThrow(/portal\.yaml was not read: it must be a regular file inside the project/);
+      fs.rmSync(path.join(top, 'project', 'portal.yaml'));
+      fs.writeFileSync(path.join(top, 'project', 'portal.yaml'), 'gates: [x\n');
+      expect(() => readPortalFile(path.join(top, 'project'))).toThrow(/unparseable/);
+    } finally {
+      fs.rmSync(top, { recursive: true, force: true });
+    }
   });
 });

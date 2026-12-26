@@ -31,6 +31,9 @@ export type LoadResult<T> =
   | { status: 'unparseable'; errorClass: YamlErrorClass; detail: string }
   | { status: 'invalid'; errorClass: 'schema'; detail: string };
 
+/** The detail of a file that could not be read, or that #project-file refused. */
+export const FILE_NOT_READ = 'file read error';
+
 /**
  * Classify a js-yaml exception into one of our safe categories.
  *
@@ -65,7 +68,7 @@ export function safeLoad<T>(
   } catch {
     // Treat read errors as "other" parse failure. Do not echo error message
     // as it may include the file path plus OS strings.
-    const result: LoadResult<T> = { status: 'unparseable', errorClass: 'other', detail: 'file read error' };
+    const result: LoadResult<T> = { status: 'unparseable', errorClass: 'other', detail: FILE_NOT_READ };
     return enforceStrict(result, opts);
   }
 

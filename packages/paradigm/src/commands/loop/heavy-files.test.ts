@@ -1,13 +1,14 @@
 // @covers #loop-cli:project-files-bounded
 /**
  * A project the checker does not know cannot keep a check busy: a file whose aliases stand for more than a program can walk,
- * or a file too long to look through for a moved anchor, is "could not judge" (exit 2), in seconds. And a .purpose file of
- * another shape than the schema's does not pass purpose-validate.
+ * or a file too long to look through for a moved anchor, is "could not judge" (exit 2), in seconds. And purpose-validate names
+ * what is not the shape of the schema in a .purpose file.
  */
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
+import { SCHEMA_PROBLEMS_FAIL } from '@a-company/purpose-core';
 import { runLoopBuiltin } from './index.js';
 import { driftCheckCommand } from '../drift.js';
 import { openAspectGraph, closeAspectGraph, checkDrift } from '../../../../paradigm-mcp/src/utils/aspect-graph.js';
@@ -123,21 +124,24 @@ describe('an anchor whose text would take too long to look for', () => {
   }, 60_000);
 });
 
-describe('purpose-validate fails a file of another shape than the schema', () => {
-  it('and names the entry, the field and the item; the good file beside it still counts as passed', async () => {
+// SCHEMA_PROBLEMS_FAIL (purpose-core) decides: Paradigm 9 warns, the next major version fails the file
+describe('purpose-validate names what is not the shape of the schema', () => {
+  it('with the entry, the field and the item; it counts as the constant says', async () => {
     write('good/.purpose', 'name: g\ncomponents:\n  b:\n    description: b\n');
     write('.purpose', PURPOSE.replace('    description: a\n', '    description: a\n    tests:\n      - fine\n      - Do not pass X: it does Y\n'));
     const r = await runLoopBuiltin('paradigm.purpose-validate', root);
-    expect(r).toMatchObject({ ok: false, passed: 1, failed: 1 });
+    expect(r).toMatchObject(SCHEMA_PROBLEMS_FAIL ? { ok: false, passed: 1, failed: 1 } : { ok: true, passed: 2, failed: 0 });
     const { results } = r.result as { results: Array<{ file: string; valid: boolean; issues: unknown[] }> };
-    expect(results.find((f) => !f.valid)).toMatchObject({
-      file: path.join(root, '.purpose'),
-      issues: [{ type: 'error', path: 'components.a.tests.1', message: expect.stringMatching(/components "a", field tests, item 2: .*Put quotes around a text that contains a colon/) }],
+    expect(results.find((f) => f.file === path.join(root, '.purpose'))).toMatchObject({
+      valid: !SCHEMA_PROBLEMS_FAIL,
+      issues: [{ type: SCHEMA_PROBLEMS_FAIL ? 'error' : 'warning', path: 'components.a.tests.1', message: expect.stringMatching(/components "a", field tests, item 2: .*Put quotes around a text that contains a colon/) }],
     });
   });
 
-  it('a trap a reader would skip fails too', async () => {
+  it('a trap a reader would skip is named too', async () => {
     write('.purpose', PURPOSE.replace('    description: a\n', '    description: a\n    traps:\n      - Do not pass X: it does Y\n'));
-    expect(await runLoopBuiltin('paradigm.purpose-validate', root)).toMatchObject({ ok: false, passed: 0, failed: 1 });
+    const r = await runLoopBuiltin('paradigm.purpose-validate', root);
+    expect(r.ok).toBe(!SCHEMA_PROBLEMS_FAIL);
+    expect(JSON.stringify(r.result)).toContain('field traps, item 1');
   });
 });

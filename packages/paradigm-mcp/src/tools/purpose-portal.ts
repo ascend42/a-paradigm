@@ -30,7 +30,7 @@ import {
 } from '../utils/portal-writer.js';
 import {
   parsePurposeFileDetailed,
-  validatePurposeSchema,
+  validateWithSchema,
   validatePurposeFile,
   findPurposeFiles,
   readTrapsAndChecks,
@@ -44,6 +44,7 @@ import type {
   PurposeItem,
   FlowDefinition,
   ValidationIssue,
+  ValidationResult,
 } from '@a-company/purpose-core';
 
 // ============================================
@@ -1558,8 +1559,8 @@ function scanClarificationMarkers(data: PurposeFile): ValidationIssue[] {
 // --- 13. paradigm_purpose_validate ---
 
 /**
- * One .purpose file: it parses, it has the shape the schema names, and what it says holds together. A file of another
- * shape does not pass, and only its shape is reported: the later checks read fields that may not be what they expect.
+ * One .purpose file: it parses, it has the shape the schema names (a warning in Paradigm 9: SCHEMA_PROBLEMS_FAIL), and
+ * what it says holds together.
  */
 function validateOneFile(
   filePath: string,
@@ -1568,9 +1569,11 @@ function validateOneFile(
   const { data, errors } = parsePurposeFileDetailed(filePath, rootDir);
   if (!data) return { valid: false, issues: errors.map(e => ({ type: 'error', message: e })) };
 
-  const shape = validatePurposeSchema(data);
-  if (shape.length > 0) return { valid: false, issues: shape };
+  return validateWithSchema(data, () => validateContent(data, filePath));
+}
 
+/** What a .purpose file says, beyond its shape. */
+function validateContent(data: PurposeFile, filePath: string): ValidationResult {
   const validation = validatePurposeFile(data, filePath);
 
   // Additional: check aspects have anchors

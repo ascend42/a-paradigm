@@ -19,6 +19,7 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import { spawnSync } from 'child_process';
+import { SCHEMA_PROBLEMS_FAIL } from '@a-company/purpose-core';
 import { purposeValidateCommand } from '../src/commands/purpose/validate.js';
 
 let root: string;
@@ -148,13 +149,14 @@ describe('paradigm purpose validate — release/build output is skipped', () => 
 
 // @covers #purpose-parser:schema-problem-named
 describe('paradigm purpose validate — a file of another shape than the schema', () => {
-  it('fails, for a file and for its folder, and says which item to change', async () => {
+  it('says which item to change, for a file and for its folder; the exit code is as SCHEMA_PROBLEMS_FAIL says', async () => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'paradigm-validate-shape-'));
     try {
       fs.writeFileSync(path.join(dir, '.purpose'), 'components:\n  widget:\n    description: d\n    tests:\n      - Do not pass X: it does Y\n');
       for (const target of [path.join(dir, '.purpose'), dir]) {
         const r = await runValidate(target);
-        expect(r.exitCode).toBe(1);
+        expect(r.exitCode).toBe(SCHEMA_PROBLEMS_FAIL ? 1 : null);
+        if (!SCHEMA_PROBLEMS_FAIL) expect(r.out).toContain('becomes an error in the next major version');
         expect(r.out).toContain('components "widget", field tests, item 1');
         expect(r.out).toContain('Put quotes around a text that contains a colon');
       }

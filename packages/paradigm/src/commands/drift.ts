@@ -19,7 +19,7 @@ import { errorSafe, kvSafe, outSafe, successSafe, termLine } from '../utils/cli-
 import { DRIFT_ACCEPTS_FILE, latestDriftAccepts, oldTextFromGit, recordDriftAccepts, type DriftAcceptRecord } from '../../../paradigm-mcp/src/utils/drift-accepts.js';
 import { GENERATED_FILE_MAX_BYTES, openProjectFile, readProjectBytes } from '@a-company/purpose-core';
 import type { Database } from 'sql.js';
-import { anchorFileOf, coveredLines, findBaselineAgain, healAnchorLines, newSearchBudget, normalizeForHash } from '../../../paradigm-mcp/src/utils/aspect-graph.js';
+import { anchorFileOf, baselineHashes, coveredLines, findBaselineAgain, hasBaseline, healAnchorLines, newSearchBudget, normalizeForHash } from '../../../paradigm-mcp/src/utils/aspect-graph.js';
 
 interface AnchorRow {
   id: number;
@@ -143,6 +143,8 @@ export async function driftCheckCommand(options: {
           if (anchor.drifted === 1) {
             db.run('UPDATE anchors SET drifted = 0 WHERE id = ?', [anchor.id]);
           }
+          // a file that really is empty, recorded by 9.0.2: recorded as one from now on
+          if (!hasBaseline(anchor)) db.run('UPDATE anchors SET normalized_hash = NULL WHERE id = ?', [anchor.id]);
           results.push({
             aspectId: anchor.aspect_id,
             path: anchor.file_path,
@@ -155,8 +157,8 @@ export async function driftCheckCommand(options: {
 
         // Layer 1b: Normalized hash match
         const normHash = crypto.createHash('sha256').update(normalizeForHash(slice)).digest('hex');
-        if (anchor.normalized_hash != null && normHash === anchor.normalized_hash) {
-          db.run('UPDATE anchors SET content_hash = ?, drifted = 0 WHERE id = ?', [exactHash, anchor.id]);
+        if (hasBaseline(anchor) && anchor.normalized_hash != null && normHash === anchor.normalized_hash) {
+          db.run('UPDATE anchors SET content_hash = ?, normalized_hash = ?, drifted = 0 WHERE id = ?', [exactHash, baselineHashes(anchor, exactHash, normHash).normalized, anchor.id]);
           results.push({
             aspectId: anchor.aspect_id,
             path: anchor.file_path,
@@ -167,10 +169,10 @@ export async function driftCheckCommand(options: {
           continue;
         }
 
-        // No hash stored yet
-        if (anchor.content_hash == null && anchor.normalized_hash == null) {
+        // No hash stored yet (or a whole-file anchor 9.0.2 recorded without its text)
+        if (!hasBaseline(anchor)) {
           db.run('UPDATE anchors SET content_hash = ?, normalized_hash = ?, drifted = 0 WHERE id = ?',
-            [exactHash, normHash, anchor.id]);
+            [exactHash, baselineHashes(anchor, exactHash, normHash).normalized, anchor.id]);
           results.push({
             aspectId: anchor.aspect_id,
             path: anchor.file_path,

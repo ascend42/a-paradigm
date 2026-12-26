@@ -4,7 +4,7 @@
  * a form older files have is a note, not a failure.
  */
 import { describe, it, expect } from 'vitest';
-import { parsePurposeContent, validatePurposeSchema } from './index.js';
+import { parsePurposeContent, validatePurposeFile, validatePurposeSchema, validateWithSchema, SCHEMA_PROBLEMS_FAIL, SCHEMA_WARNING_NOTE } from './index.js';
 
 const check = (text: string) => {
   const { data, isYamlValid } = parsePurposeContent(text);
@@ -39,7 +39,7 @@ describe('a problem of the schema is named', () => {
     ['a file that is a list', '- a\n', '/', 'the file: expected a mapping, but it is a list. Write each entry as a key with its own fields.'],
   ];
   it.each(cases)('%s', (_name, text, path, message) => {
-    expect(check(text)).toEqual([{ type: 'error', path, message }]);
+    expect(check(text)).toEqual([{ type: 'schema', path, message }]);
   });
 
   it('the parser says the same, and keeps the data for an editor', () => {
@@ -73,5 +73,39 @@ describe('a form of older files does not fail', () => {
     ['an empty file', ''],
   ])('%s', (_name, text) => {
     expect(check(text)).toEqual([]);
+  });
+});
+
+describe('what a shape problem does to the answer', () => {
+  const answer = (text: string, fail?: boolean) => {
+    const { data } = parsePurposeContent(text);
+    return validateWithSchema(data!, () => validatePurposeFile(data!), fail);
+  };
+  const ODD = component('    tags: [a, 8.3]\n');
+
+  it('is a warning while it does not fail a file, and says it becomes an error', () => {
+    const r = answer(ODD, false);
+    expect(r.valid).toBe(true);
+    expect(r.issues).toEqual([{ type: 'warning', path: 'components.checkout.tags.1', message: expect.stringMatching(/item 2: .*read as text\. This is a warning in Paradigm 9 and becomes an error in the next major version\.$/) }]);
+  });
+
+  it('is an error once it fails a file', () => {
+    const r = answer(ODD, true);
+    expect(r.valid).toBe(false);
+    expect(r.issues).toEqual([{ type: 'error', path: 'components.checkout.tags.1', message: expect.not.stringContaining(SCHEMA_WARNING_NOTE) }]);
+  });
+
+  it('SCHEMA_PROBLEMS_FAIL decides when nothing is passed', () => {
+    expect(answer(ODD)).toEqual(answer(ODD, SCHEMA_PROBLEMS_FAIL));
+  });
+
+  it.each([true, false])('what failed before still fails (problems fail: %s)', (fail) => {
+    // a flow with no name is an error of its own, and an empty component cannot be read by the later check
+    expect(answer('flows:\n  - steps: [go]\n    signals: x\n', fail).valid).toBe(false);
+    expect(answer('components:\n  checkout:\n', fail)).toMatchObject({ valid: false, issues: [{ type: 'error', path: 'components.checkout' }] });
+  });
+
+  it.each([true, false])('a file with no problem passes (problems fail: %s)', (fail) => {
+    expect(answer(component('    tags: [a]\n'), fail)).toEqual({ valid: true, issues: [] });
   });
 });

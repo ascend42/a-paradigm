@@ -325,7 +325,7 @@ export function materializeAspects(
 
   // The baselines of the anchors this rebuild keeps: the same aspect, path and lines (or heading/block key). A reindex
   // must not erase them; read before the rows are cleared (#drift-offline-checker).
-  const kept = keptBaselines(db);
+  const kept = keptBaselines(db, recordBaselines);
   const byCanonicalId = canonicalAspects(aspects);
   // The aspects of a .purpose file that did not parse are not in `symbols`: their rows (with their anchors, baselines and
   // edges) are kept as they were, not erased by a reindex that could not read them (N2).
@@ -574,7 +574,7 @@ function anchorKeyOf(aspectId: string, filePath: string, kind: string, key: stri
 }
 
 /** The baselines of every anchor that has one, by aspect, path and lines (or heading/block key). */
-function keptBaselines(db: Database): Map<string, KeptBaseline> {
+function keptBaselines(db: Database, recordBaselines: boolean): Map<string, KeptBaseline> {
   const map = new Map<string, KeptBaseline>();
   const rows = queryRows<{
     aspect_id: string; file_path: string; start_line: number; end_line: number; anchor_kind: string | null;
@@ -583,6 +583,8 @@ function keptBaselines(db: Database): Map<string, KeptBaseline> {
   }>(db, 'SELECT aspect_id, file_path, start_line, end_line, anchor_kind, anchor_key, content_hash, normalized_hash, original_content, materialized_at_commit FROM anchors');
   for (const r of rows) {
     if (r.content_hash == null && r.normalized_hash == null) continue;
+    // recorded by 9.0.2 without its text: taken anew when this rebuild may record, else left for the check to report
+    if (recordBaselines && !hasBaseline(r)) continue;
     const section = r.anchor_kind === 'heading' || r.anchor_kind === 'block';
     const key = section ? (r.anchor_key ?? '') : `${r.start_line}-${r.end_line}`;
     map.set(anchorKeyOf(r.aspect_id, r.file_path, section ? (r.anchor_kind as string) : 'lines', key), {
@@ -1080,6 +1082,25 @@ export function isWholeFile(row: { start_line: number; end_line: number }): bool
   return row.start_line === 0 && row.end_line === 0;
 }
 
+/** The hash of no text at all. */
+const EMPTY_HASH = sha256('');
+
+/**
+ * False when nothing was recorded for a row: no hash, or a whole-file anchor (0-0) as 9.0.2 recorded it. That version hashed
+ * the lines 0 to 0, so the row holds the hash of no text in both columns, whatever the file held. A file that really is
+ * empty still matches it by its exact hash. Since then an empty whole file is recorded without a normalized hash
+ * (baselineHashes), so the two are told apart.
+ */
+export function hasBaseline(row: { start_line: number; end_line: number; content_hash: string | null; normalized_hash: string | null }): boolean {
+  if (row.content_hash == null && row.normalized_hash == null) return false;
+  return !(isWholeFile(row) && row.content_hash === EMPTY_HASH && row.normalized_hash === EMPTY_HASH);
+}
+
+/** The hashes to record for a row: those of its text, but no normalized hash for a whole file that is empty (hasBaseline). */
+export function baselineHashes(row: { start_line: number; end_line: number }, exact: string, normalized: string): { exact: string; normalized: string | null } {
+  return { exact, normalized: isWholeFile(row) && exact === EMPTY_HASH ? null : normalized };
+}
+
 /**
  * How much searching a drift check may do, in bytes hashed. The row keeps only hashes of the baseline, and a hash says
  * nothing about a part of its text, so every window has to be hashed whole: lines times length. The work is therefore
@@ -1323,16 +1344,18 @@ export function checkDrift(
         if (anchor.drifted === 1) {
           db.run('UPDATE anchors SET drifted = 0 WHERE id = ?', [anchor.id]);
         }
+        // a file that really is empty, recorded by 9.0.2: recorded as one from now on
+        if (!hasBaseline(anchor)) db.run('UPDATE anchors SET normalized_hash = NULL WHERE id = ?', [anchor.id]);
         continue;
       }
 
       // Layer 1b: Normalized hash match (cosmetic change only)
       const currentNormalizedHash = crypto.createHash('sha256').update(normalizeForHash(sliceContent)).digest('hex');
 
-      if (anchor.normalized_hash != null && currentNormalizedHash === anchor.normalized_hash) {
+      if (hasBaseline(anchor) && anchor.normalized_hash != null && currentNormalizedHash === anchor.normalized_hash) {
         // Cosmetic drift — whitespace/formatting changed but content is the same
         // Auto-heal: update the exact hash to the current value
-        db.run('UPDATE anchors SET content_hash = ?, drifted = 0 WHERE id = ?', [currentExactHash, anchor.id]);
+        db.run('UPDATE anchors SET content_hash = ?, normalized_hash = ?, drifted = 0 WHERE id = ?', [currentExactHash, baselineHashes(anchor, currentExactHash, currentNormalizedHash).normalized, anchor.id]);
 
         results.push({
           aspectId: anchor.aspect_id,
@@ -1348,7 +1371,7 @@ export function checkDrift(
       }
 
       // No hash stored yet (first check after materialization without rootDir)
-      if (anchor.content_hash == null && anchor.normalized_hash == null) {
+      if (!hasBaseline(anchor)) {
         // Offline, nothing is saved: a first record would read as a pass that is never compared, so it is unverified.
         if (options.offline) {
           results.push(unverifiedResult(anchor, 'no-baseline'));
@@ -1357,7 +1380,7 @@ export function checkDrift(
         // Store both hashes now
         db.run(
           'UPDATE anchors SET content_hash = ?, normalized_hash = ?, drifted = 0 WHERE id = ?',
-          [currentExactHash, currentNormalizedHash, anchor.id]
+          [currentExactHash, baselineHashes(anchor, currentExactHash, currentNormalizedHash).normalized, anchor.id]
         );
 
         results.push({
@@ -1716,7 +1739,7 @@ export function acceptAspectBaselines(
         [p.startLine, p.endLine, p.exact, p.normalized, p.content, p.row.id],
       );
     } else {
-      db.run('UPDATE anchors SET content_hash = ?, normalized_hash = ?, drifted = 0 WHERE id = ?', [p.exact, p.normalized, p.row.id]);
+      db.run('UPDATE anchors SET content_hash = ?, normalized_hash = ?, drifted = 0 WHERE id = ?', [p.exact, baselineHashes(p.row, p.exact, p.normalized).normalized, p.row.id]);
     }
     // the accepted text is the baseline, so the commit that holds it is stored with it, or none (finding 2)
     db.run('UPDATE anchors SET materialized_at_commit = ? WHERE id = ?', [commitHoldingBaseline(rootDir, relToRoot(rootDir, p.file), p.startLine, p.endLine, p.exact), p.row.id]);
@@ -1724,7 +1747,7 @@ export function acceptAspectBaselines(
       path: p.row.file_path,
       startLine: p.startLine,
       endLine: p.endLine,
-      oldHash: p.row.content_hash,
+      oldHash: hasBaseline(p.row) ? p.row.content_hash : null,
       newHash: p.exact,
       newText: p.sliceContent.split('\n'),
       commit: p.row.materialized_at_commit ?? null,
@@ -1947,7 +1970,7 @@ function computeAnchorHash(
     const sliceContent = lines.slice(startIdx, endIdx).join('\n');
     const normalizedContent = normalizeForHash(sliceContent);
     const exact = crypto.createHash('sha256').update(sliceContent).digest('hex');
-    const normalized = crypto.createHash('sha256').update(normalizedContent).digest('hex');
+    const { normalized } = baselineHashes({ start_line: range.startLine, end_line: range.endLine }, exact, crypto.createHash('sha256').update(normalizedContent).digest('hex'));
     return { exact, normalized, normalizedContent };
   } catch {
     return { exact: null, normalized: null, normalizedContent: null };

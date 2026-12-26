@@ -67,7 +67,7 @@ components:
     description: Purpose file and portal.yaml management tools (init, add, remove, rename, validate). Validation includes clarification marker scanning. add_component also takes optional traps and checks (lists of sentences or commands, read with purpose-core readTrapsAndChecks); they are written only when passed, an empty list removes the key, and a value that is not a non-empty string is refused before anything is written. When the component written names a file and has no traps, the answer carries one hint line (TRAPS_HINT) saying what traps are for.
     type: tool
     anchors:
-      - src/tools/purpose-portal.ts:1-1352
+      - src/tools/purpose-portal.ts:1-1353
     tags:
       - mcp
     traps:
@@ -401,7 +401,7 @@ components:
   AspectGraph:
     description: SQLite graph engine for the Aspect Graph system (v3.5). Provides materialization from SymbolEntry[], weighted BFS ripple traversal, heatmap tracking, and drift detection for code anchors. Database stored at .paradigm/aspect-graph.db.
     anchors:
-      - src/utils/aspect-graph.ts:1-2001
+      - src/utils/aspect-graph.ts:1-2024
     tags:
       - feature
       - aspect-graph
@@ -827,7 +827,7 @@ aspects:
       - aspect-graph
       - traversal
     anchors:
-      - src/utils/aspect-graph.ts:761-762
+      - src/utils/aspect-graph.ts:763-764
     applies-to:
       - '#AspectGraph'
     enforcement: |
@@ -841,8 +841,8 @@ aspects:
       - aspect-graph
       - performance
     anchors:
-      - src/utils/aspect-graph.ts:766-766
-      - src/utils/aspect-graph.ts:778-778
+      - src/utils/aspect-graph.ts:768-768
+      - src/utils/aspect-graph.ts:780-780
     applies-to:
       - '#AspectGraph'
     enforcement: |
@@ -869,8 +869,8 @@ aspects:
       - aspect-graph
       - traversal
     anchors:
-      - src/utils/aspect-graph.ts:837-837
-      - src/utils/aspect-graph.ts:852-852
+      - src/utils/aspect-graph.ts:839-839
+      - src/utils/aspect-graph.ts:854-854
     applies-to:
       - '#AspectGraph'
     enforcement: |
@@ -884,7 +884,7 @@ aspects:
       - aspect-graph
       - heuristics
     anchors:
-      - src/utils/aspect-graph.ts:1962-1973
+      - src/utils/aspect-graph.ts:1985-1996
     applies-to:
       - '#AspectGraph'
     enforcement: |
@@ -897,7 +897,7 @@ aspects:
       - aspect-graph
       - heuristics
     anchors:
-      - src/utils/aspect-graph.ts:1980-1989
+      - src/utils/aspect-graph.ts:2003-2012
     applies-to:
       - '#AspectGraph'
     enforcement: |
@@ -909,8 +909,8 @@ aspects:
       - aspect-graph
       - data-integrity
     anchors:
-      - src/utils/aspect-graph.ts:1220-1533
-      - src/utils/aspect-graph.ts:1584-1641
+      - src/utils/aspect-graph.ts:1241-1556
+      - src/utils/aspect-graph.ts:1607-1664
     applies-to:
       - '#AspectGraph'
     enforcement: |
@@ -925,10 +925,10 @@ aspects:
       - loops
       - data-integrity
     anchors:
-      - src/utils/aspect-graph.ts:1003-1030
-      - src/utils/aspect-graph.ts:1037-1059
-      - src/utils/aspect-graph.ts:1061-1188
-      - src/utils/aspect-graph.ts:969-1000
+      - src/utils/aspect-graph.ts:1005-1032
+      - src/utils/aspect-graph.ts:1039-1061
+      - src/utils/aspect-graph.ts:1063-1209
+      - src/utils/aspect-graph.ts:971-1002
     applies-to:
       - '#AspectGraph'
     traps:
@@ -936,6 +936,7 @@ aspects:
       - Offline, the .purpose file an aspect is judged from is the one the project has now (DriftOptions.purposeFiles), never the folder the database was built in. A path the process may not read (EACCES, EPERM) is unreadable; only ENOENT and ENOTDIR mean missing.
       - Offline, git is never run and no fingerprint search runs. A changed anchor whose baseline text is elsewhere in the file is needs-git; text nowhere in the file is modified (exit 1). The offline path must not call contentSearch or git.
       - A candidate path outside the project is never looked at (anchorFileOf, which the live check and the CLI use too). A file inside the project is the answer when one exists; outside-root is the answer only when no inside candidate exists. A sandbox refusal on an outside path cannot hide the file inside. The root counts by its path as given and by its real path, since the database may name the .purpose file by either.
+      - A whole-file anchor recorded by 9.0.2 holds the hash of no text in both columns, whatever the file held. hasBaseline says nothing was recorded for it; ask that, never compare the columns with null. An empty whole file is recorded without a normalized hash (baselineHashes), so the two stay apart. Use both in every place that reads or writes a baseline.
       - A whole-file anchor (0-0) is the whole file, changed or not. A range the file does not have is out-of-range, and a file that cannot be read is unreadable: both are unverified, never clean and never modified.
     enforcement: |
       checkDrift(db, rootDir, undefined, false, suggest, heal, { offline: true, aspectIds, purposeFiles }). Results with status unverified
@@ -946,7 +947,7 @@ aspects:
       - aspect-graph
       - data-integrity
     anchors:
-      - src/utils/aspect-graph.ts:936-957
+      - src/utils/aspect-graph.ts:938-959
     applies-to:
       - '#AspectGraph'
     enforcement: |
@@ -957,7 +958,7 @@ aspects:
       - aspect-graph
       - data-integrity
     anchors:
-      - src/utils/aspect-graph.ts:1061-1188
+      - src/utils/aspect-graph.ts:1063-1209
     applies-to:
       - '#AspectGraph'
     traps:
@@ -974,7 +975,7 @@ aspects:
       - data-integrity
       - security
     anchors:
-      - src/utils/aspect-graph.ts:1644-1738
+      - src/utils/aspect-graph.ts:1667-1761
     applies-to:
       - '#AspectGraph'
     traps:

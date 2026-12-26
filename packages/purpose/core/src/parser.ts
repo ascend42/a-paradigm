@@ -7,7 +7,7 @@ import { z } from 'zod';
 import { readProjectText } from './project-file.js';
 import { yamlAliasesTooLarge } from './yaml-size.js';
 import { describeNotText, describeSchemaIssues, type SchemaIssue } from './schema-problems.js';
-import type { PurposeFile, ParseResult, ParseError, ParseWarning, ValidationIssue, Situation, SituationExpectation, ExpectationSource, Medium, WayInKind } from './types.js';
+import type { PurposeFile, ParseResult, ParseError, ParseWarning, ValidationResult, Situation, SituationExpectation, ExpectationSource, Medium, WayInKind } from './types.js';
 import {
   MEDIUMS,
   EXPECTATION_SOURCES,
@@ -534,11 +534,19 @@ export function readTrapsAndChecks(item: unknown): TrapsAndChecks {
 }
 
 /**
- * What is wrong with the shape of a loaded .purpose file, for the two validate commands: the schema's problems, and the
- * `traps` and `checks` that are no text (their readers skip those, so a rule someone wrote would reach nobody). A form of
- * older files (ParseError.olderForm) is left out; everything else is an error, and the file does not pass.
+ * Whether a problem with the shape of a .purpose file fails the file. Paradigm 9 reports each one as a warning, since 9.0.2
+ * accepted such files; the next major version sets this to true.
  */
-export function validatePurposeSchema(data: PurposeFile): ValidationIssue[] {
+export const SCHEMA_PROBLEMS_FAIL: boolean = false;
+/** What a shape warning adds to its message while SCHEMA_PROBLEMS_FAIL is false. */
+export const SCHEMA_WARNING_NOTE = 'This is a warning in Paradigm 9 and becomes an error in the next major version.';
+
+/**
+ * What is wrong with the shape of a loaded .purpose file: the schema's problems, and the `traps` and `checks` that are no
+ * text (their readers skip those, so a rule someone wrote would reach nobody). A form of older files (ParseError.olderForm)
+ * is left out.
+ */
+export function validatePurposeSchema(data: PurposeFile): ParseError[] {
   const parsed = PurposeFileSchema.safeParse(data);
   const problems = parsed.success ? [] : describeSchemaIssues(data, parsed.error.issues as SchemaIssue[]);
   for (const section of ['components', 'features'] as const) {
@@ -550,7 +558,25 @@ export function validatePurposeSchema(data: PurposeFile): ValidationIssue[] {
       }
     }
   }
-  return problems.filter((p) => !p.olderForm).map(({ message, path }) => ({ type: 'error', message, path }));
+  return problems.filter((p) => !p.olderForm);
+}
+
+/**
+ * The answer of the validate commands (CLI, MCP and the loop checker) for one file: its shape, and what `later` finds in it.
+ * While shape problems are warnings they do not change the answer of `later`. A shape `later` cannot read at all fails, as
+ * it did before. Once they fail a file, only they are reported: `later` reads fields that may not be what it expects.
+ */
+export function validateWithSchema(data: PurposeFile, later: () => ValidationResult, fail = SCHEMA_PROBLEMS_FAIL): ValidationResult {
+  const problems = validatePurposeSchema(data);
+  if (problems.length === 0) return later();
+  const failed: ValidationResult = { valid: false, issues: problems.map(({ message, path }) => ({ type: 'error', message, path })) };
+  if (fail) return failed;
+  try {
+    const { valid, issues } = later();
+    return { valid, issues: [...issues, ...problems.map(({ message, path }) => ({ type: 'warning' as const, message: `${message} ${SCHEMA_WARNING_NOTE}`, path }))] };
+  } catch {
+    return failed;
+  }
 }
 
 // ============================================

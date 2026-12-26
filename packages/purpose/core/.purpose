@@ -67,7 +67,8 @@ components:
     tests:
       - src/schema-problems.test.ts
     traps:
-      - 'A validate command fails a file with any problem validatePurposeSchema returns, and then reports only those: the later checks read fields that may not have the type they expect.'
+      - 'SCHEMA_PROBLEMS_FAIL (parser.ts) is the one line that decides whether a shape problem fails a file. It is false in Paradigm 9, so exit codes and counts stay as in 9.0.2, and the next major version sets it to true. The validate commands go through validateWithSchema; do not decide it anywhere else.'
+      - 'While they are warnings, the later checks still run on a file of another shape. One that they cannot read at all fails with its shape problems as errors, as it failed in 9.0.2.'
       - 'isOlderForm lists the forms every reader copes with (a field left empty, no description, no steps, a step with symbol or a description only, several categories). They are left out of validatePurposeSchema, and the parser still lists them with olderForm. Add a form there only when a reader really copes with it.'
   yaml-size:
     description: 'yamlAliasesTooLarge measures a loaded YAML document as it is with its aliases written out. js-yaml shares one object between an anchor and its aliases, so a file of a few lines can stand for more values than the schema, the index or JSON can walk. The .purpose parser refuses such a file as a YAML error; the loop checks measure portal.yaml, flows.yaml and config.yaml.'
