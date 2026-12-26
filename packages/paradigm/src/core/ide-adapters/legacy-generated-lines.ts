@@ -958,4 +958,22 @@ export const LEGACY_GENERATED_LINES: ReadonlySet<string> = new Set([
   "| `paradigm_reindex` (scope `workspace`) | Rebuild all member indices |",
   "- `paradigm://docs/commands` - CLI reference (MCP resource)",
   "| `paradigm_gates_for_route` | Automatic — learns from sibling portal.yaml |",
+  "| **Stop** | This level's checks are off |",
+]);
+
+/** What the 8.x "Stop" row said each check tests, in any version. The row joins some of these with "; ". */
+export const LEGACY_STOP_CLAUSES: ReadonlySet<string> = new Set([
+  ".purpose files covering changed source but not updated",
+  "3+ changed source files and no lore entry (projects with .paradigm/lore/)",
+  "aspect anchors naming files that do not exist",
+  "aspects that may need new anchors (compliance agent on the roster only)",
+  "changed source directories no .purpose documents",
+  "drifted aspect anchors (compliance agent on the roster only)",
+  "gates used in code but not declared in portal.yaml, or the compliance check not running",
+  "large changes made without team orchestration",
+  "purpose-required directories with no .purpose",
+  "route code changed in a project with no portal.yaml",
+  "source changed and no Paradigm file updated",
+  "source changed and the .purpose that covers it was not",
+  "unmet blocking habits",
 ]);

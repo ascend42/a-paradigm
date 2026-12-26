@@ -131,6 +131,32 @@ describe('mergeManagedRegion (#managed-region)', () => {
       expect(mergeManagedRegion(file, GEN).content).toBe(`## Commit Messages\n\n### Login loop\n\nClear cookies.\n\n### Slow tests\n\nUse one worker.\n\n${region(GEN)}`);
     });
 
+    it('never cuts a code block or a list right under the title, and drops only Paradigm\'s own intro', () => {
+      for (const text of ['```sh\nparadigm flow validate --all\n\nnpm test\n```', '```\n\nnpm test\n```', '1. See `.paradigm/specs/symbols.md` for complete reference.\n\n2. Mine.', '- Keep gates minimal - one responsibility per gate\n\n- Mine.']) {
+        const file = `# proj - Claude Context\n\n> **Paradigm v2.0** | For Claude Code, Claude API, and Claude-native interfaces\n\n${text}\n\n## Symbols\n\n${FOOT}`;
+        expect(mergeManagedRegion(file, GEN)).toEqual({ content: `${text}\n\n${region(GEN)}`, backup: true });
+      }
+    });
+
+    it('takes a generated row or level line a person edited for the person\'s', () => {
+      const level = 'Enforcement level: `strict`. The stop hook **blocks once** for each new set of violations; the same set is advisory after that.';
+      const stop = '| **Stop** | Blocks on: source changed and no Paradigm file updated; unmet blocking habits. Warns on: route code changed in a project with no portal.yaml |';
+      const file = (l: string, s: string) => `# proj - Claude Context\n\n## Symbols\n\n${l}\n\n${s}\n\n${FOOT}`;
+      expect(mergeManagedRegion(file(level, stop), GEN)).toEqual({ content: region(GEN), backup: false });
+      const off = 'Enforcement level: `none`. This level\'s stop-hook checks are **off**. Turn them on with `paradigm enforcement set <level>` (`minimal`, `balanced` or `strict`).';
+      expect(mergeManagedRegion(file(off, '| **Stop** | This level\'s checks are off |'), GEN)).toEqual({ content: region(GEN), backup: false });
+      for (const f of [file(`${level} Ask Dana before lowering it.`, stop), file(level, stop.replace('portal.yaml |', 'portal.yaml; the auditors check it |'))]) {
+        const r = mergeManagedRegion(f, GEN);
+        expect(r.backup).toBe(true);
+        expect(r.content).toMatch(/Ask Dana|the auditors check it/);
+      }
+    });
+
+    it('takes a title for Paradigm\'s only on the first line', () => {
+      const mine = '# Copilot Instructions for reviewers of billing code\n\nPage Dana first.';
+      expect(mergeManagedRegion(`# proj - Claude Context\n\n## Symbols\n\n${mine}\n\n${FOOT}`, GEN).content).toBe(`${mine}\n\n${region(GEN)}`);
+    });
+
     it('drops the generated title of a project that was renamed', () => {
       expect(mergeManagedRegion(`# oldname - Claude Context\n\n## Mine\n\nx\n\n${FOOT}`, GEN).content).toBe(`## Mine\n\nx\n\n${region(GEN)}`);
     });
