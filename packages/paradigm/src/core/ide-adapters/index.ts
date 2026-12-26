@@ -251,6 +251,13 @@ export interface SyncPlan {
    * Filled in a dry run too. The run goes on with the other targets.
    */
   refused?: string[];
+  /**
+   * Called with the project-relative path of a file that is about to be
+   * replaced or removed, before it is. Migrate copies it to the run's backup
+   * folder: a throw stops the write, so nothing is lost without a copy
+   * (#migrate-instruction-backup).
+   */
+  backup?: (rel: string) => void;
 }
 
 function planRel(rootDir: string, abs: string): string {
@@ -289,6 +296,7 @@ function planWrite(plan: SyncPlan | undefined, rootDir: string, abs: string, con
   if (before !== content && plan && !plan.changed.includes(planRel(rootDir, abs))) plan.changed.push(planRel(rootDir, abs));
   if (plan?.dryRun) return null;
   if (before === content && !always) return null;
+  if (before !== null && before !== content) plan?.backup?.(planRel(rootDir, abs));
   // A temp file beside the target, then a rename; the folders on the way are made by the checked mkdir.
   atomicWriteAt(rootDir, abs, content);
   return null;
@@ -299,7 +307,10 @@ function planRemove(plan: SyncPlan | undefined, rootDir: string, abs: string): s
   const why = refusal(plan, rootDir, abs);
   if (why) return why;
   plan?.changed.push(planRel(rootDir, abs));
-  if (!plan?.dryRun) removeStateFile(abs, { root: rootDir });
+  if (!plan?.dryRun) {
+    plan?.backup?.(planRel(rootDir, abs));
+    removeStateFile(abs, { root: rootDir });
+  }
   return null;
 }
 

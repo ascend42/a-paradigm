@@ -94,9 +94,18 @@ Reports every Paradigm project this machine knows. Alone it is a dry run.
 - It never writes the home. Run `paradigm migrate --home --apply` yourself.
 - A project whose `.paradigm/config.yaml` does not read, or whose `.paradigm` is a symbolic link, is skipped by name.
 
+## Permissions that would widen
+
+Paradigm 9.0 has one tool per family, so a retired permission such as `mcp__paradigm__paradigm_lore_record` has only a wider replacement: `mcp__paradigm__paradigm_lore` also allows deleting lore. `paradigm migrate` does not make that choice for you:
+
+- An `allow` entry that would grant more is left and listed on the worklist as `permission-would-widen`. It matches nothing in 9.0, so Claude Code asks you when the tool is used.
+- In a terminal, `paradigm migrate` asks about these entries on their own, and the default is no.
+- `paradigm migrate --apply --allow-wider-permissions` says yes for one project. It is refused with `--all`.
+- `deny` and `ask` entries are still rewritten, because a retired name there no longer restricts anything.
+
 ## Backups, and how to go back
 
-Every file a step replaces or removes is copied first:
+Every file a step replaces or removes is copied first, the instruction files, editor rules and MCP configs included:
 
 | Scope | Backup folder |
 |---|---|

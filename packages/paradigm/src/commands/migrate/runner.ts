@@ -189,7 +189,7 @@ export async function migrateRoot(rootDir: string, options: RunOptions = {}): Pr
   const applying = options.apply === true && !options.dryRun && !options.status && !options.refreshStatus;
   const verbose = options.verbose === true && !options.json;
   const existing = loadMigrationState(rootDir);
-  const ctx: MigrationContext = { scope, appliedThisRun: [], wouldApply: [], state: existing, cliVersion: CLI_VERSION, backupDir: backupDirFor(rootDir), verbose: options.verbose === true };
+  const ctx: MigrationContext = { scope, appliedThisRun: [], wouldApply: [], state: existing, cliVersion: CLI_VERSION, backupDir: backupDirFor(rootDir), verbose: options.verbose === true, allowWiderPermissions: options.allowWiderPermissions === true };
   const appliedIds = new Set(existing?.applied.map((a) => a.id) ?? []);
   const now = new Date().toISOString();
 

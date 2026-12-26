@@ -83,6 +83,8 @@ export const GENERATED_STATE: readonly string[] = Object.freeze([
   'map.json.*.tmp',
   'navigator.yaml',
   'manifest.consistency.json',
+  // the aspect index: a binary database rebuilt by reindex and rewritten by aspect lookups
+  'aspect-graph.db',
   // the MCP server's record of tool calls in this session: per machine, per session, never history
   // (review B2: it is also the one repository file a tool argument could reach)
   'session-breadcrumbs.json',
@@ -112,6 +114,12 @@ export const GENERATED_STATE: readonly string[] = Object.freeze([
   'history/index.yaml',
 ]);
 
+/**
+ * Copies made on this machine before a file is rewritten. Ignored, but never
+ * untracked: a backup cannot be rebuilt, so one a project did commit stays in git.
+ */
+export const LOCAL_BACKUPS: readonly string[] = Object.freeze(['backups/']);
+
 const BEGIN = '# >>> paradigm session markers (managed by paradigm init/sync) >>>';
 const END = '# <<< paradigm session markers <<<';
 
@@ -123,6 +131,8 @@ export function sessionMarkersBlock(): string {
     '# machine telemetry below now goes to the machine home; legacy repo learning logs',
     '# (verdicts, nominations, ...) are frozen, still read, and not listed: new rows go to the user home',
     ...GENERATED_STATE.map((m) => `/${m}`),
+    '# copies made before Paradigm rewrites a file',
+    ...LOCAL_BACKUPS.map((m) => `/${m}`),
     END,
   ].join('\n');
 }

@@ -49,6 +49,25 @@ describe('ensureSessionMarkersGitignore', () => {
     expect(untracked).toContain('.paradigm/config.yaml');
   });
 
+  // @covers #session-markers-gitignore:round-trip seen file
+  it('the aspect index and the backups never show as new files; a committed index is untracked, a committed backup is not', () => {
+    const root = tmp();
+    const git = (...args: string[]) => execFileSync('git', ['-c', 'user.email=t@t', '-c', 'user.name=t', ...args], { cwd: root, encoding: 'utf8' });
+    git('init', '-q');
+    const p = path.join(root, '.paradigm');
+    fs.mkdirSync(path.join(p, 'backups'), { recursive: true });
+    fs.writeFileSync(path.join(p, 'aspect-graph.db'), 'x');
+    fs.writeFileSync(path.join(p, 'backups', 'old.bak'), 'x');
+    git('add', '-A');
+    git('commit', '-qm', 'one');
+    ensureSessionMarkersGitignore(p);
+    expect(untrackGeneratedState(root)).toEqual(['.paradigm/aspect-graph.db']);
+    expect(fs.existsSync(path.join(p, 'aspect-graph.db'))).toBe(true);
+    fs.writeFileSync(path.join(p, 'backups', 'new.bak'), 'x');
+    expect(git('ls-files', '-o', '--exclude-standard').trim()).toBe('.paradigm/.gitignore');
+    expect(git('ls-files')).toContain('.paradigm/backups/old.bak');
+  });
+
   it('untrackGeneratedState: git rm --cached on generated state only, safe to run again', () => {
     const root = tmp();
     const git = (...args: string[]) =>

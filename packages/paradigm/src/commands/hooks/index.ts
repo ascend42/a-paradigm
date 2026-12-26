@@ -1338,10 +1338,10 @@ async function installCursorHooks(rootDir: string, force?: boolean, run: EditorH
   };
 
   // Always write the shared compliance library alongside hook scripts
-  writeScript('paradigm-common.sh', COMMON_HOOK);
+  writeScript('paradigm-common.sh', COMMON_HOOK, true);
 
   // CLI resolution shared by paradigm-common.sh and the pre-commit hook
-  writeScript('paradigm-resolve.sh', RESOLVE_HOOK);
+  writeScript('paradigm-resolve.sh', RESOLVE_HOOK, true);
 
   const hookScripts = [
     { name: 'paradigm-session-start.sh', content: CURSOR_SESSION_START_HOOK },

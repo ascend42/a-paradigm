@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
-import { execSync } from 'child_process';
+import { execFileSync, execSync } from 'child_process';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
@@ -56,6 +56,19 @@ describe('Build Verification', () => {
       });
     }).not.toThrow();
   }, 60000); // vitest test budget must match execSync timeout — bundle grew with v6.1 Wave 1 (now ~5s, was ~4s)
+
+  // A loop between modules can leave a migration step undefined only in the bundle, where every source test passes.
+  it('the built CLI runs `migrate --dry-run --json` in a project', () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'paradigm-built-migrate-'));
+    try {
+      fs.mkdirSync(path.join(dir, '.paradigm'));
+      fs.writeFileSync(path.join(dir, '.paradigm', 'config.yaml'), 'version: "2.0"\nproject: fixture\n');
+      const text = execFileSync(process.execPath, [path.join(PKG, 'dist', 'index.js'), 'migrate', '--dry-run', '--json'], { cwd: dir, encoding: 'utf8', env: { ...process.env, HOME: dir }, timeout: 30000 });
+      expect(JSON.parse(text.slice(text.indexOf('{\n'))).errors).toBe(0);
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  }, 60000);
 
   it('the build leaves no absolute home-style path in the folders it ships (the audit check, --dist)', async () => {
     // @ts-expect-error: a plain .mjs script with no type declarations

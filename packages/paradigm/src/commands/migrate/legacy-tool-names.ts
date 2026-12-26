@@ -175,9 +175,9 @@ export interface LegacyPermissionEntry {
 
 /**
  * Legacy names with a replacement in .claude/settings{,.local}.json permission
- * lists. Read-only: paradigm migrate rewrites each one to its family form via
- * the legacy-permission-names step, and this reports it with the widening note
- * (the family form grants every op). Names with no replacement are not listed here.
+ * lists. Read-only: the legacy-permission-names step rewrites them, and leaves an
+ * allow entry whose family form grants more until a person says yes. This reports
+ * each with that note. Names with no replacement are not listed here.
  */
 export function legacyPermissionEntries(rootDir: string): LegacyPermissionEntry[] {
   const renamed = renamedLegacyTools();
@@ -198,10 +198,12 @@ export function legacyPermissionEntries(rootDir: string): LegacyPermissionEntry[
         const familyEntry = `${m[1] ?? ''}${t.tool}`;
         const familyOps = Object.values(LEGACY_TOOL_MAP).filter(x => x.tool === t.tool && x.op).map(x => x.op!);
         const alsoAllows = familyOps.filter(op => op !== t.op);
-        const scope = alsoAllows.length > 0 ? `which also allows ops: ${alsoAllows.join(', ')}` : `which allows the whole ${t.tool} tool`;
+        const wider = list === 'allow' && alsoAllows.length > 0;
         out.push({
           file: `.claude/${name}`, list, entry, familyEntry, op: t.op, alsoAllows,
-          note: `${entry} → paradigm migrate rewrites it to ${familyEntry}, ${scope}`,
+          note: wider
+            ? `${entry} → ${familyEntry} replaces it and also allows ops: ${alsoAllows.join(', ')}; left until you decide (paradigm migrate --apply --allow-wider-permissions, or remove it)`
+            : `${entry} → paradigm migrate rewrites it to ${familyEntry}`,
         });
       }
     }
