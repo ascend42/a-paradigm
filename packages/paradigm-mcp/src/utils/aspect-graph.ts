@@ -951,6 +951,17 @@ function healAnchorLines(
   return true;
 }
 
+/** A real file path relative to the project root (the root's real path too: a link to the root is followed on both sides). */
+export function relToRoot(rootDir: string, file: string): string {
+  let root = rootDir;
+  try {
+    root = fs.realpathSync(rootDir);
+  } catch {
+    // the root that cannot be resolved is compared as given
+  }
+  return path.relative(root, file);
+}
+
 /** HEAD's full commit id, or null when git has no HEAD here. */
 function headCommitOf(rootDir: string): string | null {
   const g = gitSpawnRead(['rev-parse', '--verify', '-q', 'HEAD'], { cwd: rootDir, encoding: 'utf8' });
@@ -977,7 +988,7 @@ export function commitHoldingBaseline(rootDir: string, file: string, startLine: 
 export function baselineCommit(rootDir: string, definedIn: string, filePath: string, startLine: number, endLine: number, exactHash: string | null): string | null {
   const found = offlineAnchorFile(filePath, path.dirname(path.resolve(rootDir, definedIn)), rootDir);
   if (found.state !== 'found') return null;
-  return commitHoldingBaseline(rootDir, path.relative(rootDir, found.file), startLine, endLine, exactHash);
+  return commitHoldingBaseline(rootDir, relToRoot(rootDir, found.file), startLine, endLine, exactHash);
 }
 
 /** Options for checkDrift. The defaults are the MCP tool's: git is used, and a first check records baselines. */
@@ -1028,16 +1039,60 @@ function offlineAnchorFile(
   if (!candidates.some(insideRoot)) return { state: 'outside-root' };
   for (const file of candidates) {
     if (!insideRoot(file)) continue;
-    try {
-      fs.statSync(file);
-    } catch (err) {
-      const code = (err as NodeJS.ErrnoException).code;
-      if (code === 'ENOENT' || code === 'ENOTDIR') continue;
-      return { state: 'unreadable' };
-    }
-    return { state: 'found', file };
+    const real = projectFileState(file, rootDir);
+    if (real.state === 'missing') continue;
+    return real;
   }
   return { state: 'missing' };
+}
+
+/**
+ * Where a path of the project really is, for a read (findings 3): the real path (links followed) must be inside the real path
+ * of the project, and it must be a regular file. A folder or a named pipe is unreadable and is never opened (a pipe would block).
+ */
+export function projectFileState(file: string, rootDir: string): { state: 'found'; file: string } | { state: 'missing' } | { state: 'unreadable' } | { state: 'outside-root' } {
+  let real: string;
+  let rootReal: string;
+  try {
+    real = fs.realpathSync(file);
+  } catch (err) {
+    const code = (err as NodeJS.ErrnoException).code;
+    return code === 'ENOENT' || code === 'ENOTDIR' ? { state: 'missing' } : { state: 'unreadable' };
+  }
+  try {
+    rootReal = fs.realpathSync(rootDir);
+  } catch {
+    return { state: 'unreadable' };
+  }
+  const rel = path.relative(rootReal, real);
+  if (rel === '..' || rel.startsWith(`..${path.sep}`) || path.isAbsolute(rel)) return { state: 'outside-root' };
+  try {
+    if (!fs.statSync(real).isFile()) return { state: 'unreadable' };
+  } catch {
+    return { state: 'unreadable' };
+  }
+  return { state: 'found', file: real };
+}
+
+/**
+ * The text of a regular file, read without following a link and without blocking on a pipe: the file is opened non-blocking
+ * with no-follow, the opened file is checked to be regular, and only then read. Null when it is not, or cannot be read.
+ */
+export function readRegularText(file: string): string | null {
+  let fd: number;
+  try {
+    fd = fs.openSync(file, fs.constants.O_RDONLY | (fs.constants.O_NONBLOCK ?? 0) | (fs.constants.O_NOFOLLOW ?? 0));
+  } catch {
+    return null;
+  }
+  try {
+    if (!fs.fstatSync(fd).isFile()) return null;
+    return fs.readFileSync(fd, 'utf8');
+  } catch {
+    return null;
+  } finally {
+    fs.closeSync(fd);
+  }
 }
 
 /**
@@ -1178,9 +1233,15 @@ export function checkDrift(
       continue;
     }
 
+    // the file must really be inside the project and be a regular file, live as offline (findings 3)
+    if (projectFileState(absolutePath, rootDir).state === 'outside-root') {
+      results.push(unverifiedResult(anchor, 'outside-root'));
+      continue;
+    }
     let read = false;
     try {
-      const fileContent = fs.readFileSync(absolutePath, 'utf8');
+      const fileContent = readRegularText(absolutePath);
+      if (fileContent === null) throw new Error('not a regular file');
       read = true;
       const lines = fileContent.split('\n');
       // Offline, a line range the file does not have is unverified: an empty slice would hash like an empty baseline.
@@ -1590,7 +1651,9 @@ export function acceptAspectBaselines(
     }
     let content: string;
     try {
-      content = fs.readFileSync(found.file, 'utf8');
+      const text = readRegularText(found.file);
+      if (text === null) throw new Error('not a regular file');
+      content = text;
     } catch {
       return { ok: false, reason: `${where} cannot be read, so ${aspectId} was not accepted` };
     }
@@ -1622,7 +1685,7 @@ export function acceptAspectBaselines(
       db.run('UPDATE anchors SET content_hash = ?, normalized_hash = ?, drifted = 0 WHERE id = ?', [p.exact, p.normalized, p.row.id]);
     }
     // the accepted text is the baseline, so the commit that holds it is stored with it, or none (finding 2)
-    db.run('UPDATE anchors SET materialized_at_commit = ? WHERE id = ?', [commitHoldingBaseline(rootDir, path.relative(rootDir, p.file), p.startLine, p.endLine, p.exact), p.row.id]);
+    db.run('UPDATE anchors SET materialized_at_commit = ? WHERE id = ?', [commitHoldingBaseline(rootDir, relToRoot(rootDir, p.file), p.startLine, p.endLine, p.exact), p.row.id]);
     anchors.push({
       path: p.row.file_path,
       startLine: p.startLine,
@@ -1631,7 +1694,7 @@ export function acceptAspectBaselines(
       newHash: p.exact,
       newText: p.sliceContent.split('\n'),
       commit: p.row.materialized_at_commit ?? null,
-      file: path.relative(rootDir, p.file),
+      file: relToRoot(rootDir, p.file),
       oldLength: p.row.end_line - p.row.start_line + 1,
     });
   }
