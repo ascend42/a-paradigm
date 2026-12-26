@@ -624,7 +624,10 @@ function surfacesFor(rootDir: string, created: boolean): { git: boolean; claudeC
   return { git: hasParadigmGitHook(rootDir), claudeCode: claude, cursor: s.cursor };
 }
 
-async function runHookInstall(rootDir: string, dryRun: boolean, created = false, backupDir?: string): Promise<{ changed: string[]; refused: string[] }> {
+async function runHookInstall(rootDir: string, dryRun: boolean, created = false, givenBackupDir?: string): Promise<{ changed: string[]; refused: string[] }> {
+  // The installer works from the current folder, whose links are resolved: the backup folder is named the same way, or a
+  // project reached through a link refuses its own backups and keeps its old hooks.
+  const backupDir = givenBackupDir && path.join(fs.realpathSync(rootDir), path.relative(rootDir, givenBackupDir));
   const { hooksInstallCommand } = await import('../hooks/index.js');
   // `refused`: hook files that are, or sit behind, a symbolic link. They are left, named with the reason (#safe-write).
   const plan = { changed: [] as string[], refused: [] as string[] };

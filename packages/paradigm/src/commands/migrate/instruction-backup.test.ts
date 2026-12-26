@@ -43,6 +43,7 @@ describe('the instruction-files step backs up what it replaces or removes', () =
     execFileSync('git', ['init', '-q'], { cwd: root });
     put('.cursor/hooks/paradigm-common.sh', '#!/bin/bash\n# Paradigm old common\n');
     const { report } = await migrateRoot(root, { apply: true, only: ['refresh-hooks'] });
+    expect(report.steps.filter((s) => s.status === 'error')).toEqual([]);
     expect(fs.readFileSync(path.join(root, '.cursor/hooks/paradigm-common.sh'), 'utf8')).not.toContain('old common');
     expect(fs.readFileSync(path.join(root, report.backups[0], '.cursor/hooks/paradigm-common.sh.bak'), 'utf8')).toContain('old common');
   });
